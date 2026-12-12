@@ -821,13 +821,25 @@ WITH resolved AS MATERIALIZED (
       -- the turn's instructions field — the same field memory recall rides
       -- (internal/application/agentexecution/projectcontext.go) — so the gate has
       -- nothing left to protect and is a refusal with no cause.
+      --
+      -- #3535: the same invalid-toolkit rule as ResolveCurrentApplicationTurn
+      -- (a toolkit participant no longer refuses the turn; one that names no
+      -- usable toolkit of this project does).
       AND NOT EXISTS (
           SELECT 1
-          FROM chat_participant_mapping AS toolkit_mapping
-          JOIN chat_participants AS toolkit_participant
-            ON toolkit_participant.id = toolkit_mapping.participant_id
-           AND toolkit_participant.entity_name = 'toolkit'
-          WHERE toolkit_mapping.conversation_id = conversation.id
+          FROM chat_participant_mapping AS invalid_toolkit_mapping
+          JOIN chat_participants AS invalid_toolkit_participant
+            ON invalid_toolkit_participant.id = invalid_toolkit_mapping.participant_id
+           AND invalid_toolkit_participant.entity_name = 'toolkit'
+          LEFT JOIN elitea_tools AS invalid_toolkit
+            ON invalid_toolkit.id::text = invalid_toolkit_participant.entity_meta ->> 'id'
+          WHERE invalid_toolkit_mapping.conversation_id = conversation.id
+            AND (
+                invalid_toolkit_participant.entity_meta ->> 'project_id'
+                    IS DISTINCT FROM ($8::integer)::text
+                OR invalid_toolkit.id IS NULL
+                OR invalid_toolkit.type = 'application'
+            )
       )
       AND NOT EXISTS (
           SELECT 1
@@ -2212,6 +2224,19 @@ SELECT conversation.id AS conversation_id,
        -- connection's DateStyle, so every replica hashes the same binding.
        to_char(target_mapping.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.US') AS participant_joined_at,
        COALESCE(conversation.meta -> 'internal_tools', '[]'::jsonb)::text AS internal_tools_json,
+       -- #3535: the conversation's toolkit/MCP participants as tool entries
+       -- (participant_tools below); the start path adds them to the agent's
+       -- own tools. '[]' with none.
+       COALESCE(participant_tools.tools, '[]'::jsonb)::text AS participant_tools_json,
+       -- #3580: the model a person picked for this agent in this conversation
+       -- (entity_settings.llm_settings), '{}' with none. The start path
+       -- applies it only to a PUBLISHED version of a catalogue agent, the one
+       -- case the participant-settings route lets a person store it.
+       (CASE
+           WHEN jsonb_typeof(target_mapping.entity_settings -> 'llm_settings') = 'object'
+           THEN target_mapping.entity_settings -> 'llm_settings'
+           ELSE '{}'::jsonb
+       END)::text AS participant_llm_settings_json,
        -- BEGIN shared application_version_details_json projection
        -- ADR-0050 decision 1a: ` + "`" + `soul` + "`" + ` joins the object only when the version
        -- has one, so a version without a soul projects (and digests) the
@@ -2907,7 +2932,40 @@ LEFT JOIN LATERAL (
     ) AS history_group
     WHERE jsonb_array_length(history_group.content) > 0
 ) AS current_history ON TRUE
-WHERE conversation.uuid = $4::uuid
+LEFT JOIN LATERAL (
+    SELECT jsonb_agg(
+               jsonb_build_object(
+                   'id', participant_tool.id,
+                   'type', participant_tool.type,
+                   'name', participant_tool.name,
+                   'description', participant_tool.description,
+                   'author_id', participant_tool.author_id,
+                   'project_id', $4::integer,
+                   'settings', participant_tool.settings,
+                   'meta', participant_tool.meta,
+                   'created_at', participant_tool.created_at,
+                   'toolkit_name', participant_tool.name,
+                   'author', NULL,
+                   'agent_type', NULL,
+                   'online', NULL,
+                   'icon_meta', NULL,
+                   'variables', '[]'::jsonb,
+                   'is_pinned', FALSE,
+                   'indexes_count', NULL
+               )
+               ORDER BY participant_toolkit_mapping.id
+           ) AS tools
+    FROM chat_participant_mapping AS participant_toolkit_mapping
+    JOIN chat_participants AS participant_toolkit
+      ON participant_toolkit.id = participant_toolkit_mapping.participant_id
+     AND participant_toolkit.entity_name = 'toolkit'
+    JOIN elitea_tools AS participant_tool
+      ON participant_tool.id::text = participant_toolkit.entity_meta ->> 'id'
+    WHERE participant_toolkit_mapping.conversation_id = conversation.id
+      AND participant_toolkit.entity_meta ->> 'project_id' = ($4::integer)::text
+      AND participant_tool.type <> 'application'
+) AS participant_tools ON TRUE
+WHERE conversation.uuid = $5::uuid
   -- THE TENANCY BOUNDARY, AND THE ONE HOLE IN IT.
   --
   -- First branch: the agent lives in the project the turn runs in. That is
@@ -2926,11 +2984,11 @@ WHERE conversation.uuid = $4::uuid
   -- own schema. A DRAFT in the catalogue project is refused there.
   AND (
       (
-          (target_participant.entity_meta ->> 'project_id')::integer = $5::integer
+          (target_participant.entity_meta ->> 'project_id')::integer = $4::integer
           AND application_version.id IS NOT NULL
       )
       OR (
-          (target_participant.entity_meta ->> 'project_id')::integer <> $5::integer
+          (target_participant.entity_meta ->> 'project_id')::integer <> $4::integer
           AND (target_participant.entity_meta ->> 'project_id')::integer
               = $6::integer
       )
@@ -3013,13 +3071,27 @@ WHERE conversation.uuid = $4::uuid
   -- the turn's instructions field — the same field memory recall rides
   -- (internal/application/agentexecution/projectcontext.go) — so the gate has
   -- nothing left to protect and is a refusal with no cause.
+  --
+  -- #3535: a toolkit participant used to refuse every agent and pipeline turn
+  -- here (toolkit_participant). The turn now carries those toolkits
+  -- (participant_tools above), so only a participant that names no usable
+  -- toolkit of this project refuses, as it does for a model chat
+  -- (ResolveCurrentAdhocTurn): never a silent drop.
   AND NOT EXISTS (
       SELECT 1
-      FROM chat_participant_mapping AS toolkit_mapping
-      JOIN chat_participants AS toolkit_participant
-        ON toolkit_participant.id = toolkit_mapping.participant_id
-       AND toolkit_participant.entity_name = 'toolkit'
-      WHERE toolkit_mapping.conversation_id = conversation.id
+      FROM chat_participant_mapping AS invalid_toolkit_mapping
+      JOIN chat_participants AS invalid_toolkit_participant
+        ON invalid_toolkit_participant.id = invalid_toolkit_mapping.participant_id
+       AND invalid_toolkit_participant.entity_name = 'toolkit'
+      LEFT JOIN elitea_tools AS invalid_toolkit
+        ON invalid_toolkit.id::text = invalid_toolkit_participant.entity_meta ->> 'id'
+      WHERE invalid_toolkit_mapping.conversation_id = conversation.id
+        AND (
+            invalid_toolkit_participant.entity_meta ->> 'project_id'
+                IS DISTINCT FROM ($4::integer)::text
+            OR invalid_toolkit.id IS NULL
+            OR invalid_toolkit.type = 'application'
+        )
   )
   AND NOT EXISTS (
       SELECT 1
@@ -3101,8 +3173,8 @@ type ResolveCurrentApplicationTurnParams struct {
 	ActorUserID         int64       `db:"actor_user_id" json:"actor_user_id"`
 	TargetParticipantID int32       `db:"target_participant_id" json:"target_participant_id"`
 	QuestionID          pgtype.UUID `db:"question_id" json:"question_id"`
-	ConversationUuid    pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
 	ProjectID           int32       `db:"project_id" json:"project_id"`
+	ConversationUuid    pgtype.UUID `db:"conversation_uuid" json:"conversation_uuid"`
 	CatalogueProjectID  int32       `db:"catalogue_project_id" json:"catalogue_project_id"`
 }
 
@@ -3119,6 +3191,8 @@ type ResolveCurrentApplicationTurnRow struct {
 	ParticipantContextHistory     string `db:"participant_context_history" json:"participant_context_history"`
 	ParticipantJoinedAt           string `db:"participant_joined_at" json:"participant_joined_at"`
 	InternalToolsJson             string `db:"internal_tools_json" json:"internal_tools_json"`
+	ParticipantToolsJson          string `db:"participant_tools_json" json:"participant_tools_json"`
+	ParticipantLlmSettingsJson    string `db:"participant_llm_settings_json" json:"participant_llm_settings_json"`
 	ApplicationVersionDetailsJson string `db:"application_version_details_json" json:"application_version_details_json"`
 }
 
@@ -3181,13 +3255,20 @@ type ResolveCurrentApplicationTurnRow struct {
 // validated beyond that: their shape is the worker's and the model's
 // contract, and silently reshaping stored content here would make the
 // projection disagree with what the transcript renders.
+// #3535: the conversation's toolkit (and MCP) participants, in the SAME tool
+// shape ResolveCurrentAdhocTurn gives a model chat. The start path appends
+// them to the agent's own tools (deduplicated by toolkit id), and the freeze
+// then resolves, guardrail-filters and connector-gates them exactly like the
+// agent's own toolkits. Every toolkit participant must be a toolkit row of
+// the conversation's project: the invalid-toolkit clause below refuses the
+// turn otherwise (toolkit_invalid), so none is dropped silently.
 func (q *Queries) ResolveCurrentApplicationTurn(ctx context.Context, arg ResolveCurrentApplicationTurnParams) (ResolveCurrentApplicationTurnRow, error) {
 	row := q.db.QueryRow(ctx, resolveCurrentApplicationTurn,
 		arg.ActorUserID,
 		arg.TargetParticipantID,
 		arg.QuestionID,
-		arg.ConversationUuid,
 		arg.ProjectID,
+		arg.ConversationUuid,
 		arg.CatalogueProjectID,
 	)
 	var i ResolveCurrentApplicationTurnRow
@@ -3204,6 +3285,8 @@ func (q *Queries) ResolveCurrentApplicationTurn(ctx context.Context, arg Resolve
 		&i.ParticipantContextHistory,
 		&i.ParticipantJoinedAt,
 		&i.InternalToolsJson,
+		&i.ParticipantToolsJson,
+		&i.ParticipantLlmSettingsJson,
 		&i.ApplicationVersionDetailsJson,
 	)
 	return i, err

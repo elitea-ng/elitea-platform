@@ -202,3 +202,36 @@ describe('Participants — a Local work thread (issue 3055)', () => {
     expect(sections()).toEqual(['participants-section-Agents', 'participants-section-Pipelines', 'participants-section-Toolkits']);
   });
 });
+
+// Issue 3536: a toolkit created from the chat's "+" > Create MCP was stored with empty `entity_settings` (no
+// `toolkit_type`). The grouping called `type.startsWith` on the missing type and the chat page crashed on every open.
+describe('Participants — a toolkit row with no toolkit_type (issue 3536)', () => {
+  const sections = (): string[] => [...document.querySelectorAll('[data-testid^="participants-section-"]')].map((node) => node.getAttribute('data-testid') ?? '');
+
+  function renderRows(rows: readonly Record<string, unknown>[]): void {
+    configureGeneratedClient({ baseUrl: BASE });
+    server.use(
+      http.get(`${BASE}/social/author`, () => HttpResponse.json({ id: '1', name: 'Reader' })),
+      http.get(`${BASE}/elitea_core/tool/prompt_lib/:project/:id`, ({ params }) => HttpResponse.json({ id: params['id'], name: 'Wiki', type: 'mcp', settings: {} })),
+    );
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+          <ParticipantDetailsProvider participants={rows as never}>
+            <Participants participants={rows as never} inspector isMcpVisible />
+          </ParticipantDetailsProvider>
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+  }
+
+  it('renders the row under Toolkits instead of throwing', () => {
+    renderRows([{ id: 31, entity_name: 'toolkit', entity_meta: { id: 28, project_id: 19, name: 'qa5-wiki' }, entity_settings: {} }]);
+    expect(sections()).toEqual(['participants-section-Toolkits']);
+  });
+
+  it('renders the row under MCPs when its meta marks it as one', () => {
+    renderRows([{ id: 31, entity_name: 'toolkit', entity_meta: { id: 28, project_id: 19, name: 'qa5-wiki' }, entity_settings: {}, meta: { mcp: true } }]);
+    expect(sections()).toEqual(['participants-section-MCPs']);
+  });
+});

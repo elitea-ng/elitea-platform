@@ -72,6 +72,11 @@ describe('AgentDescription', () => {
     expect(text).not.toHaveStyle({ maxHeight: remToPx('10rem') });
   });
 
+  it('keeps the line breaks of a clamped description (issue 3582)', () => {
+    renderWithTheme(<AgentDescription description={'First line\nSecond line\nThird line'} isSmallHeight={false} />);
+    expect(screen.getByTestId('agent-modal-description')).toHaveStyle({ whiteSpace: 'pre-wrap', WebkitLineClamp: '2' });
+  });
+
   it('leaves the description unbounded on a short window, whose content box already scrolls', () => {
     renderWithTheme(<AgentDescription description={'A long description. '.repeat(115)} isSmallHeight />);
     expect(screen.getByTestId('agent-modal-description')).not.toHaveStyle({ maxHeight: remToPx('10rem') });
@@ -98,6 +103,16 @@ describe('AgentWelcomeMessage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Show more' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Show less' })).toBeInTheDocument());
     expect(screen.getByTestId('agent-welcome-message-text')).not.toHaveStyle({ WebkitLineClamp: '8' });
+  });
+
+  it('keeps the line breaks of a multi-line welcome while clamped (issue 3582)', async () => {
+    const lines = Array.from({ length: 12 }, (_, index) => `Welcome line ${index + 1} of the team.`);
+    renderWithTheme(<AgentWelcomeMessage welcome_message={[...lines, 'WELCOME-END'].join('\n')} />);
+    const text = screen.getByTestId('agent-welcome-message-text');
+    expect(text).toHaveStyle({ whiteSpace: 'pre-wrap', WebkitLineClamp: '8' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Show more' }));
+    expect(text).toHaveStyle({ whiteSpace: 'pre-wrap' });
+    expect(text).not.toHaveStyle({ WebkitLineClamp: '8' });
   });
 
   it('offers no button for the empty state', async () => {

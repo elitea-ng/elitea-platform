@@ -85,6 +85,8 @@ export interface UseChatBoxParticipantResult {
   readonly grantableTools: readonly SensitiveToolRef[] | undefined;
   /** Whether the resolved target is a pipeline, which does not offer "Run to completion". */
   readonly isPipelineTarget: boolean;
+  /** The send target's fetched `version_details` (its own model, #3580), or undefined. */
+  readonly targetVersionDetails: unknown;
   /** Whether "Run to completion" may be offered for the current target (fails closed for unresolved application targets without `agent_type`). */
   readonly canOfferUnattended: boolean;
 }
@@ -138,14 +140,15 @@ export function useChatBoxParticipant({
     return { ...(id !== undefined ? { id } : {}), ...(name !== undefined ? { name } : {}), ...(versions !== undefined ? { versions } : {}) };
   }, [rawParticipantDetails]);
 
-  const greeting = useMemo(() => readAgentGreeting(rawParticipantDetails), [rawParticipantDetails]);
-
   const gate = useChatBoxAttachmentsGate({ target, isAgentsPage });
   // The editor's own gate, when it gives one (issue 3506): without it the test chat had no gate at all.
   const areAttachmentsGated = isGated(gate.gated, editorTest);
   // The tools the grant names are the TARGET's (the agent the send goes to); the editor surface keeps its own participant's.
   const versionDetails = isAgentsPage ? (participantForEditor === undefined ? undefined : rawParticipantDetails['version_details']) : gate.versionDetails;
   const resolvedDetails = isAgentsPage ? (participantForEditor === undefined ? undefined : rawParticipantDetails) : gate.participantDetails;
+  // #3551: the greeting is the TARGET's too. "Chat with agent" opens a chat with no active
+  // participant; the send (and "To:") still resolve to the only agent, so the greeting must as well.
+  const greeting = useMemo(() => readAgentGreeting(resolvedDetails), [resolvedDetails]);
   const tools = useMemo(() => (versionDetails === undefined ? undefined : grantableTools(versionDetails)), [versionDetails]);
   const isPipelineTarget = useMemo(
     () => isPipelineParticipant(target.participant, versionDetails) || isPipelineParticipant(resolvedDetails),
@@ -168,5 +171,6 @@ export function useChatBoxParticipant({
     grantableTools: tools,
     isPipelineTarget,
     canOfferUnattended,
+    targetVersionDetails: gate.versionDetails,
   };
 }

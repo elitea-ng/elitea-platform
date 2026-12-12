@@ -60,6 +60,7 @@ import { useChatBoxHandlers } from './hooks/useChatBoxHandlers';
 import { useChatBoxParticipant } from './hooks/useChatBoxParticipant';
 import { useResolvedTarget } from './hooks/useResolvedTarget';
 import { useChatBoxModelSelection } from './hooks/useChatBoxModelSelection';
+import { usePublicAgentModel } from './hooks/usePublicAgentModel';
 import { useChatBoxInternalTools } from './hooks/useChatBoxInternalTools';
 import { useChatBoxVersioning } from './hooks/useChatBoxVersioning';
 import { useAddEntityParticipant } from './hooks/useAddEntityParticipant';
@@ -105,7 +106,7 @@ const ChatBoxInner = memo(function ChatBox({
   const voiceButtonRef = useRef<VoiceButtonHandle>(null);
   const { activeConversation, isLoadingConversation, pendingConversationId, onConversationCreated: onCreated, onTurn } = unwrapChatBoxConversation(conversation);
   const onConversationCreated = withDraftCarry(onCreated, { projectId, scratch: [isAgentsPage, editorTest], text: () => chatInputRef.current?.getInputContent() ?? '' });
-  const { userId, userName, userAvatar, onSetLLMSettings, onDeleteAnswer, onDeleteAllMessages } = flattenChatBoxProps({ user, llm, onDelete });
+  const { userId, userName, userAvatar, onDeleteAnswer, onDeleteAllMessages } = flattenChatBoxProps({ user, llm, onDelete });
   const { conversationId, conversationParticipants, conversationUuid, conversationMeta, isConversationSending, projectIdString } = deriveChatBoxIds(activeConversation, projectId);
   const { activeParticipant, onChangeParticipant } = useActiveParticipantSelection(participant, conversationParticipants, conversationId, pendingConversationId);
 
@@ -113,7 +114,7 @@ const ChatBoxInner = memo(function ChatBox({
   const messages = data.messageList.messages;
   // ADR-0050 D7c: who an unaddressed message goes to, derived once for the send, the stream identity, the attachments gate and "To:".
   const target = useResolvedTarget(activeParticipant, conversationParticipants, messages, conversationMeta);
-  const { participantForEditor, normalisedParticipants, agentEditorParticipantDetails, isFetchingParticipantDetails, assistantName, areAttachmentsGated, grantableTools, canOfferUnattended, isPipelineTarget, welcomeMessage, participantStarters } = useChatBoxParticipant({ activeParticipant, conversationParticipants, target, isAgentsPage, editorTest });
+  const { participantForEditor, normalisedParticipants, agentEditorParticipantDetails, isFetchingParticipantDetails, assistantName, areAttachmentsGated, grantableTools, canOfferUnattended, isPipelineTarget, welcomeMessage, participantStarters, targetVersionDetails } = useChatBoxParticipant({ activeParticipant, conversationParticipants, target, isAgentsPage, editorTest });
   const activeParticipantVersions = agentEditorParticipantDetails?.versions;
   // #1988: the bound agent's own starters, unless the caller supplied a list (the editor's test pane passes its live form).
   const effectiveStarters = conversationStarters ?? participantStarters;
@@ -178,10 +179,11 @@ const ChatBoxInner = memo(function ChatBox({
   // `sendQuestion` knows not to ALSO emit `chat_predict`.
   // LLM model list + selection. Before the send: a configured model saved with
   // no project id runs in the project the picker resolved.
+  const chatModel = usePublicAgentModel({ projectId, conversationId, target: target.participant, versionDetails: targetVersionDetails, fallback: llm }); // #3580: a public agent's own model choice
   const modelSelection = useChatBoxModelSelection({
     projectId,
     selectedModel: data.selectedModel,
-    llm,
+    llm: chatModel,
     setSelectedModel: data.setSelectedModel,
   });
   const { configuredModelProjectId, effectiveLlmSettings } = modelSelection;
@@ -348,7 +350,7 @@ const ChatBoxInner = memo(function ChatBox({
             participant={{ participantForEditor, agentEditorParticipantDetails, normalisedParticipants, target, onChangeParticipant, onSelectVersion: handleSelectVersion, entityActions: entityParticipantActions }}
             inputState={{ ...inputState, isStreaming, isStopping: composer.isStopping, areAttachmentsDisabled }}
             media={{ readAloud, voiceFeedback }}
-            tools={{ internal: internalTools, model: modelSelection, llmSettings: effectiveLlmSettings, onSetLLMSettings, onEditLlmSettings: llmSettingsDialog.onEdit, unattended, orchestrator: orchestrator.binding }}
+            tools={{ internal: internalTools, model: modelSelection, llmSettings: effectiveLlmSettings, onSetLLMSettings: chatModel.onSetSettings, onResetLLMSettings: chatModel.onReset, onEditLlmSettings: llmSettingsDialog.onEdit, unattended, orchestrator: orchestrator.binding }}
             extensions={{ contextIndicator, editorCallbacks, entitySubmenus }}
           />
         )}
@@ -385,6 +387,7 @@ const ChatBoxInner = memo(function ChatBox({
       <ChatBoxShareHistoryDialog question={entityParticipantActions.shareHistory} />
       <ErrorToast message={entityParticipantActions.selectionError.message} onClose={entityParticipantActions.selectionError.onDismiss} testId="chat-participant-selection-error" />
       {llmSettingsDialog.dialog}
+      <ErrorToast message={chatModel.error} onClose={() => chatModel.clearError?.()} testId="chat-public-agent-model-error" />
       {voiceFeedback.alert}
     </Box>
   );

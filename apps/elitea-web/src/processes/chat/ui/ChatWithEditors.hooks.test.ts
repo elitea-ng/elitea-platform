@@ -321,6 +321,31 @@ describe('useChatWithEditors', () => {
       ]);
     });
 
+    // Issue 3536: the attach sent `version_id` alone, which a toolkit create response does not carry, so a Remote MCP
+    // made from "+" > Create MCP was stored with empty settings and the participants rail crashed on it.
+    it('attaches a created Remote MCP with its toolkit_type and server URL', async () => {
+      const seen: { body?: unknown } = {};
+      server.use(
+        http.post('/api/v2/elitea_core/participants/prompt_lib/:projectId/:conversationId', async ({ request }) => {
+          seen.body = await request.json();
+          return HttpResponse.json([{ id: 'p4', entity_name: 'toolkit', entity_meta: { id: '28' } }]);
+        }),
+      );
+      const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+
+      await act(async () => {
+        await result.current.toolkitCreation.onToolkitCreated({ id: '28', type: 'mcp', name: 'qa5-wiki', settings: { url: 'https://mcp.deepwiki.com/mcp' } });
+      });
+
+      expect(seen.body).toEqual([
+        {
+          entity_name: 'toolkit',
+          entity_meta: { id: '28', name: 'qa5-wiki' },
+          entity_settings: { toolkit_type: 'mcp', mcp_server_url: 'https://mcp.deepwiki.com/mcp' },
+        },
+      ]);
+    });
+
     it('pipelineCreation.onPipelineCreated POSTs the new pipeline as an "application" participant', async () => {
       const seen: { body?: unknown } = {};
       server.use(
@@ -386,6 +411,20 @@ describe('useChatWithEditors', () => {
         expect.objectContaining({ participantType: 'application', id: '99', name: 'New Agent', project_id: 'proj-1', version_details: { id: 'v9' } }),
       );
       expect(posted).toBe(false);
+    });
+
+    it('delivers a created MCP as a toolkit selection carrying its type and settings (issue 3536)', async () => {
+      const { result } = renderHook(() => useChatWithEditors({ projectId: 'proj-1', conversationId: 'convo-1' }), { wrapper });
+      const handler = vi.fn();
+      result.current.createdParticipants.register(handler);
+
+      await act(async () => {
+        await result.current.toolkitCreation.onToolkitCreated({ id: '28', type: 'mcp', name: 'qa5-wiki', settings: { url: 'https://mcp.deepwiki.com/mcp' } });
+      });
+
+      expect(handler).toHaveBeenCalledWith(
+        expect.objectContaining({ participantType: 'toolkit', id: '28', type: 'mcp', project_id: 'proj-1', settings: { url: 'https://mcp.deepwiki.com/mcp' } }),
+      );
     });
 
     it('delivers a created pipeline as a pipeline selection carrying its version', () => {

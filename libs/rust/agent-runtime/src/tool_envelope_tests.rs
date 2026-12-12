@@ -359,3 +359,37 @@ fn default_core_tools_grant_is_bounded_interactive_only_and_never_widens_explici
         tool("run_skill_script", false).as_ref()
     ));
 }
+
+/// ADR-0058 E6.9: the call past its limit gives its call the `tool_denied`
+/// notice, keyed by the call id, with nothing of the tool in the record.
+#[tokio::test]
+async fn a_call_past_its_limit_notes_tool_denied_on_its_call() {
+    use crate::tool_notice::{ToolNoticeKind, ToolNotices, call};
+
+    let limits = envelope(&ToolEnvelopeInput {
+        tool_limits: vec![("github/create_issue".to_owned(), 1)],
+        ..ToolEnvelopeInput::default()
+    });
+    let (toolsets, _) = limit_toolsets(github(), &limits, &kinds());
+    let create = toolsets[0]
+        .tools()
+        .iter()
+        .find(|tool| tool.name() == "create_issue")
+        .cloned()
+        .unwrap();
+    let ctx: Arc<dyn ToolContext> = Arc::new(SimpleToolContext::new("limit-notice-test"));
+    let notices = ToolNotices::new();
+    call(Arc::clone(&notices), "call-ok", async {
+        assert!(create.execute(Arc::clone(&ctx), json!({})).await.is_ok());
+    })
+    .await;
+    call(Arc::clone(&notices), "call-refused", async {
+        assert!(create.execute(Arc::clone(&ctx), json!({})).await.is_err());
+    })
+    .await;
+    assert_eq!(notices.take("call-ok"), None);
+    assert_eq!(
+        notices.take("call-refused"),
+        Some(ToolNoticeKind::ToolDenied)
+    );
+}

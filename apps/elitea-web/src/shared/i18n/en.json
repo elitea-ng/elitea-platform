@@ -8723,6 +8723,7 @@
   "features.toolkits.indexGates.indexDataDisabled": "Enable the “Index data” tool to activate indexing",
   "features.toolkits.indexGates.noSearchTool": "No search tools are selected in the toolkit",
   "features.toolkits.indexGates.notReady": "The index has no data to search yet",
+  "widgets.chatBox.publicAgentModel.saveFailed": "The model for this agent was not saved. Try again.",
   "features.agents.compareVersions.kind.agent": "Agent",
   "features.agents.compareVersions.kind.mcp": "MCP",
   "features.agents.compareVersions.kind.pipeline": "Pipeline",

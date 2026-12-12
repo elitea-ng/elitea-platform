@@ -189,8 +189,8 @@ export function DesktopSidebar(props: DesktopSidebarProps): React.JSX.Element {
         <LocalWorkSection location={location} run={run} projects={props.projects} projectId={selectedProjectId} />
         <Box component="nav" aria-label={t('desktop.shell.elitea', '{{product}}')}>
           {hasChat && (
-            <>
-              <ChatsCaption open={chatsOpen} onToggle={toggleChats} onExpand={expandChats} onNewFolder={onNewFolder} onNewChat={mayCreate('chat') ? newChat : undefined} />
+            <Box>
+              <ChatsCaption open={chatsOpen} onToggle={toggleChats} onExpand={expandChats} onNewFolder={onNewFolder} onNewChat={mayCreate('chat') ? newChat : undefined} surface="secondary" />
               {chatsOpen && (
                 <ChatsSection
                   projectId={selectedProjectId}
@@ -204,7 +204,7 @@ export function DesktopSidebar(props: DesktopSidebarProps): React.JSX.Element {
                   onNativeContextMenu={showMenu}
                 />
               )}
-            </>
+            </Box>
           )}
           <Box component="ul" sx={{ margin: 0, padding: 0, paddingTop: 1.5, listStyle: 'none' }}>
             <NavRows items={places} selected={highlightedItem(location.pathname, selected)} go={(to) => run({ type: 'go', to })} />

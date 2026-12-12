@@ -281,6 +281,8 @@ export interface ToolkitWriteResult {
   readonly id: string;
   readonly type: string;
   readonly name: string;
+  /** The stored (redacted) settings; a Remote MCP's server is `settings.url`. */
+  readonly settings?: Readonly<Record<string, unknown>>;
   readonly is_mcp?: boolean;
   readonly version_details?: {
     readonly id?: string | number;
