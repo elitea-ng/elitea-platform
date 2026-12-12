@@ -13138,6 +13138,62 @@ components:
         expired_at: { type: string, format: date-time, nullable: true }
         policy: { type: string, nullable: true }
 
+    AccessReasonCode:
+      type: string
+      enum: [incident_investigation, user_report, legal_request, routine_review, other]
+      description: >
+        Why a reader follows an evidence reference. A code, never free
+        text: it is kept in a chained audit event, which cannot be erased.
+
+    EvidenceReferenceResolveRequest:
+      type: object
+      additionalProperties: false
+      required: [reference]
+      properties:
+        reference:
+          type: string
+          minLength: 1
+          description: The `signal.evidence.ref` of an exported signal.
+        reason_code: { $ref: '#/components/schemas/AccessReasonCode' }
+      example:
+        reference: AQAAAAAAAAApZXhlYy0xAAsXL05tGkuOnzosXX6aGzwBAAAAAGd3XxBrMQ.c2lnbmF0dXJl
+        reason_code: user_report
+
+    EvidenceReferenceContent:
+      type: object
+      description: >
+        The referenced side of one step, as RunStepContent, and the event id
+        of the signal the reference was resolved through.
+      required: [signal_event_id, run_id, step_id, side, status, digest, media_type, truncated, filtered, encoding, content, expired_at, policy]
+      properties:
+        signal_event_id: { type: string, format: uuid }
+        run_id: { type: string }
+        step_id: { type: string }
+        side: { type: string, enum: [inputs, outputs] }
+        status: { type: string, enum: [stored, expired, empty, not_stored] }
+        digest: { type: string, nullable: true }
+        media_type: { type: string }
+        truncated: { type: boolean }
+        filtered: { type: boolean }
+        encoding: { type: string, enum: [utf-8, base64], nullable: true }
+        content: { type: string, nullable: true }
+        expired_at: { type: string, format: date-time, nullable: true }
+        policy: { type: string, nullable: true }
+      example:
+        signal_event_id: 0193a000-0000-7000-8000-000000000041
+        run_id: exec-1
+        step_id: 0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c
+        side: inputs
+        status: stored
+        digest: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+        media_type: application/json
+        truncated: false
+        filtered: false
+        encoding: utf-8
+        content: '{"tool_result":"..."}'
+        expired_at: null
+        policy: null
+
     ConversationRun:
       type: object
       required: [run_id, message_id, steps, anchored, started_at, updated_at]
@@ -34965,6 +35021,62 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /admin/evidence_references/administration/resolve:
+    post:
+      operationId: resolveCentralEvidenceReference
+      summary: Follow an evidence reference of any signal you may view, with a reason
+      description: >
+        The central form of resolveProjectEvidenceReference, for a Security
+        auditor who is not a member of the project (ADR-0058 decision 7,
+        story E7.1b). It resolves only a reference that a signal carries,
+        and only when the caller may view that signal (`security.signals.view`,
+        or `security.signals.project.view` in the signal's project). It
+        answers the referenced side of the referenced step only, never the
+        run. A reason code is required. Each accepted read is recorded in
+        the audit trail before it is answered, with a chained security audit
+        event that holds the reason code, and raises one access.evidence_read
+        signal; a read the trail cannot record is refused (503). Every
+        refused reference answers the same 404. Gated on `runs.evidence.read`
+        in the administration mode.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EvidenceReferenceResolveRequest' }
+            example:
+              reference: AQAAAAAAAAApZXhlYy0xAAsXL05tGkuOnzosXX6aGzwBAAAAAGd3XxBrMQ.c2lnbmF0dXJl
+              reason_code: incident_investigation
+      responses:
+        '200':
+          description: The referenced side, or why there is no content
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvidenceReferenceContent' }
+        '400':
+          description: A malformed body, or no reason code or one outside the list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: The reference cannot be resolved (one body for every refusal)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The stored content is missing or does not match its recorded digest
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500': { $ref: '#/components/responses/500' }
+        '503':
+          description: Step content storage or the database is unavailable, or the read could not be audited
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /admin/audit_export/chain_state:
     get:
       operationId: listAuditChainState
@@ -46196,6 +46308,61 @@ paths:
         '500': { $ref: '#/components/responses/500' }
         '503':
           description: Step content storage is not configured or unreachable, or the read could not be audited
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /elitea_core/evidence_references/prompt_lib/{project_id}/resolve:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    post:
+      operationId: resolveProjectEvidenceReference
+      summary: Follow an evidence reference of a signal of this project
+      description: >
+        Turns the reference of an exported security signal into the side of
+        the step it names (ADR-0058 decision 7, story E7.1b). The reference
+        is a signed token that expires; the run, the step and the side come
+        from it, never from the request, and the signal it names must still
+        be in this project's ledger and carry that step. The answer is the
+        referenced side only, as getRunStepContent answers it, checked
+        against its digest and recorded in the audit trail before it is
+        answered; a read the trail cannot record is refused (503). A
+        reason code is optional here. Every refused reference answers the
+        same 404. Requires `runs.evidence.read` in the project.
+      tags: [applications]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EvidenceReferenceResolveRequest' }
+            example:
+              reference: AQAAAAAAAAApZXhlYy0xAAsXL05tGkuOnzosXX6aGzwBAAAAAGd3XxBrMQ.c2lnbmF0dXJl
+      responses:
+        '200':
+          description: The referenced side, or why there is no content
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EvidenceReferenceContent' }
+        '400':
+          description: A malformed body, or a reason code outside the list
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: The reference cannot be resolved (one body for every refusal)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The stored content is missing or does not match its recorded digest
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500': { $ref: '#/components/responses/500' }
+        '503':
+          description: Step content storage or the database is unavailable, or the read could not be audited
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

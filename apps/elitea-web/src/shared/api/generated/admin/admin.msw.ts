@@ -104,6 +104,7 @@ import type {
   ElevationRevertList,
   ElevationReview,
   EntitlementGrantList,
+  EvidenceReferenceContent,
   ExecutionSuspension,
   ExecutionSuspensionList,
   ExternalAgentIdentity,
@@ -3040,6 +3041,23 @@ export const getResolveSecuritySignalReferenceResponseMock =
       count: 49,
       closed_at: "2026-12-07T09:42:10.118020Z",
     },
+  });
+
+export const getResolveCentralEvidenceReferenceResponseMock =
+  (): EvidenceReferenceContent => ({
+    signal_event_id: "0193a000-0000-7000-8000-000000000041",
+    run_id: "exec-1",
+    step_id: "0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c",
+    side: "inputs",
+    status: "stored",
+    digest: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+    media_type: "application/json",
+    truncated: false,
+    filtered: false,
+    encoding: "utf-8",
+    content: '{"tool_result":"..."}',
+    expired_at: null,
+    policy: null,
   });
 
 export const getListAuditChainStateResponseMock =
@@ -8398,6 +8416,32 @@ export const getResolveSecuritySignalReferenceMockHandler = (
   );
 };
 
+export const getResolveCentralEvidenceReferenceMockHandler = (
+  overrideResponse?:
+    | EvidenceReferenceContent
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<EvidenceReferenceContent> | EvidenceReferenceContent),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/evidence_references/administration/resolve",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getResolveCentralEvidenceReferenceResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListAuditChainStateMockHandler = (
   overrideResponse?:
     | AuditExportChainState
@@ -11113,6 +11157,7 @@ export const getAdminMock = () => [
   getEndSecuritySignalResponseMockHandler(),
   getGetSecuritySignalAggregatesMockHandler(),
   getResolveSecuritySignalReferenceMockHandler(),
+  getResolveCentralEvidenceReferenceMockHandler(),
   getListAuditChainStateMockHandler(),
   getReanchorAuditChainMockHandler(),
   getListAuditExportSinksMockHandler(),
