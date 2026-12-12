@@ -86,7 +86,7 @@ export function useEditPipelineEditorBridge(
         return;
       }
       // `name`/`description` stay on RHF: they are the two fields
-      // `applicationCreationSchema` validates and the two the Save button's
+      // `pipelineEditSchema` validates and the two the Save button's
       // `formState.isValid` gate reads. Anything else is a path no control on
       // this form emits.
       if (path !== 'name' && path !== 'description') return;

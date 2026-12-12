@@ -119,9 +119,8 @@ function parseApplicationId(agentId: string | undefined): number | undefined {
  * "Configuration form is not available yet", on the stated grounds that the
  * `features/agents` panels it needs were not on that slice's public API.
  * They were, and had been since the AGENT editor mounted them; see
- * `./ui/EditPipelineConfigurationPanel.tsx` for what it composes and for the
- * one section (EDITOR NOTES) that is still withheld because the backend
- * persists no `notes` field anywhere.
+ * `./ui/EditPipelineConfigurationPanel.tsx` for what it composes (EDITOR
+ * NOTES included since issue 3547; it saves to the version's `meta.notes`).
  *
  * **Composition notes, all measured rather than assumed:**
  *  - `ApplicationTabBar`/`ApplicationControls` were never promoted into an

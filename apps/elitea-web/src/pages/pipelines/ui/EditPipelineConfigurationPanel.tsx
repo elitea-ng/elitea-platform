@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 
 import Box from '@mui/material/Box';
 
-import { AgentTagEditor, ApplicationInformation, ApplicationMcpAccessToggle, CreateAgentForm } from '@/features/agents';
+import { AgentTagEditor, ApplicationEditorNotes, ApplicationInformation, ApplicationMcpAccessToggle, CreateAgentForm } from '@/features/agents';
 import type { AgentLlmSettings } from '@/shared/api/agentLlmSettings';
 import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { AgentModelSettings } from '@/widgets/agent-model-settings';
@@ -51,14 +51,11 @@ import { EditPipelineTriggersPanel } from './EditPipelineTriggersPanel';
  *    `EditPipelineToolsPanel` owns the tools grid — this file is a
  *    composition root and that one is a stateful feature with its own
  *    queries.
- *  - **EDITOR NOTES is absent, and that is a backend contract gap, not an
- *    omission.** `features/agents/ui/ApplicationEditorNotes.tsx` exists and
- *    is tested, but `version_details.notes` has no column on
- *    `application_versions` (`001_initial.sql`), no property on
- *    `VersionWriteRequest` (`services/elitea-main/api/openapi/v2.yaml`), and
- *    no branch in `UpdateVersion`. Mounting it would give a person a text box
- *    the next save silently discards — the exact defect class this form
- *    exists to end.
+ *  - **Editor notes** — rendered after the form (Advanced), before
+ *    Information, as the reference does (issue 3547). The note lives in the
+ *    version's `meta.notes` (#898 closed the backend half: `VersionMeta.notes`
+ *    and `VersionWriteRequest.notes` in `v2.yaml`, folded by every Go write
+ *    path), held in `useEditPipelineVersionFields` and sent by the Save body.
  */
 export interface EditPipelineConfigurationPanelProps {
   readonly projectId: string | undefined;
@@ -70,6 +67,11 @@ export interface EditPipelineConfigurationPanelProps {
   readonly isDirty: boolean;
   readonly isReadOnly: boolean;
   readonly onModelSettingsChange: (next: AgentLlmSettings) => void;
+}
+
+/** Issue 3547 — a published (or embedded) version's notes are read-only, as its tools are (`AgentToolsPanel`'s `isVersionLocked`). */
+function isVersionLocked(activeVersion: ApplicationVersionDetail | undefined): boolean {
+  return activeVersion?.status === 'published' || activeVersion?.status === 'embedded';
 }
 
 /** The `meta` keys the Information panel's "Forked from" row reads, narrowed to the string ids it needs. */
@@ -95,6 +97,10 @@ export function EditPipelineConfigurationPanel(props: EditPipelineConfigurationP
   const fork = forkOrigin(activeVersion);
   const tags = versionFields.fields.tags;
   const setTags = versionFields.setTags;
+  const applyVersionField = versionFields.applyFieldChange;
+  const handleNotesChange = useCallback((value: string) => {
+    applyVersionField('version_details.notes', value);
+  }, [applyVersionField]);
   const handleMcpAccessChange = useCallback((enabled: boolean) => {
     const withoutMcp = tags.filter((tag) => tag.name !== 'mcp');
     const mcpTag = tags.find((tag) => tag.name === 'mcp') ?? { id: -1, name: 'mcp', data: null };
@@ -147,6 +153,11 @@ export function EditPipelineConfigurationPanel(props: EditPipelineConfigurationP
             disabled={isEditorDisabled}
           />
         }
+      />
+      <ApplicationEditorNotes
+        notes={versionFields.fields.notes}
+        onNotesChange={handleNotesChange}
+        disabled={isEditorDisabled || isVersionLocked(activeVersion)}
       />
       <ApplicationInformation
         id={applicationId === undefined ? undefined : String(applicationId)}

@@ -256,6 +256,9 @@ func savedCodeStateDescriptor(node *yaml.Node) (string, string, bool, error) {
 		kind = "int"
 	case "float", "bool", "list", "dict":
 		kind = rawKind
+	case "json":
+		// Issue 3549: the worker compiler admits json as an alias of dict.
+		kind = "dict"
 	default:
 		return "", "", false, ErrContentRejected
 	}

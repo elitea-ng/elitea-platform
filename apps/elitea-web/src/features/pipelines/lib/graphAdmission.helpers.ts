@@ -54,6 +54,8 @@ const STATE_TYPE_ALIASES: ReadonlyMap<string, string> = new Map([
   ['bool', 'bool'],
   ['list', 'list'],
   ['dict', 'dict'],
+  // Issue 3549: `json` is an alias of `dict` (the type the State panel labels "Json").
+  ['json', 'dict'],
 ]);
 
 /** `compiler.rs:1391-1394` — the two built-in keys whose declared type is pinned. */
@@ -236,7 +238,7 @@ const stateTypeRule: GraphAdmissionRule = {
           undefined,
           `state.${key}`,
           readStateTypeName(graph.document.state?.[key]) ?? '',
-          `state.${key}: its type must be one of str, int, float, bool, list or dict.`,
+          `state.${key}: its type must be one of str, int, float, bool, list or dict (shown as Json).`,
         ),
       ),
 };
