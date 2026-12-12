@@ -569,3 +569,47 @@ service:
 Point `ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT` at `http://<collector>:4318` (protocol `http`) or `<collector>:4317` (protocol `grpc`). The collector may be on a private address; this endpoint is set by the operator, not by tenants, so it is not subject to the webhook egress allowlist.
 
 OTLP delivery is at least once too: Elitea does not advance until the collector acknowledges the request, so a collector restart repeats a batch. Deduplicate on `elitea.audit.event_id`.
+
+## Syslog
+
+A `syslog` sink sends each event as one RFC 5424 message over TLS (RFC 5425), framed by octet counting: the length of the message in bytes (octets of its UTF-8 encoding, not characters), a space, the message. Its `format` says what the message part is: `cef`, a CEF:0 line, or `json`, the `elitea.audit.v1` envelope event as one line of JSON after a UTF-8 byte order mark. How to set it up, and what it guarantees, is in [Syslog sink](/admin/audit-trail#syslog-sink).
+
+```text
+<PRI>1 TIMESTAMP HOSTNAME APP-NAME - MSGID [elitea@32473 event_id="…" event_type="…" source="…" outcome="…" delivery_seq="…" signal_type="…" severity="…" chain_partition="…" chain_sequence="…"] MSG
+```
+
+- **PRI** is the facility (`facility`, 13 `log audit` by default) times 8 plus the severity: a signal's `critical` is 2, `high` 3, `medium` 4, `low` 5 and `info` 6. An event of another source is 6, or 5 when its outcome is `deny` or `failure`.
+- **TIMESTAMP** is the event's `time`, in UTC with microseconds. **HOSTNAME** and **APP-NAME** are `elitea` unless `hostname` and `app_name` set them. **PROCID** is `-`. **MSGID** is the event's `source`.
+- **Structured data** is one element. Its parameters are those above, in that order, and a parameter with no value is left out. Every value is escaped as RFC 5424 says: `"`, `\` and `]` take a backslash, and a control character becomes a space.
+- **The SD-ID** is `elitea@32473` on every installation. RFC 5424 wants a name and a private enterprise number, and 32473 is the number that RFC 5612 reserves for documentation. It stands in until the Elitea product's own number is registered ([issue 3613](https://github.com/elitea-ng/elitea-platform/issues/3613)), and the change then comes with an upgrade note. Leave `structured_data_id` unset. Set it only when your receiver requires its own enterprise namespace, to an SD-ID of the form `name@<number>` (one without `@` is reserved for IANA and refused). Recipes and parsers key on the parameter names of the default element.
+- **A message holds no line break and no control character.** The JSON encoder escapes them inside strings, and the CEF writer below replaces or removes them. A message over 64 KiB is refused on its own and dead-lettered after the usual passes.
+
+### CEF mapping
+
+The header is `CEF:0|Elitea|Elitea AI|elitea.audit.v1|<event_type>|<name>|<severity>|`. The name is the signal type of a signal, and the `action` of any other event. The severity is 10 for `critical`, 8 `high`, 5 `medium`, 3 `low` and 1 `info`; an event of another source is 1, or 4 when its outcome is `deny` or `failure`. In a header field, `\` and `|` take a backslash, and a line break or another control character becomes a space.
+
+The extensions follow, in this order. A key with no value is left out, with its label. In a value, `\` and `=` take a backslash, a line feed is written `\n` and a carriage return `\r`, and any other control character is removed. A value an outsider chose (a route, an account identifier, a host name) therefore cannot end a field or start one, and cannot start a second record.
+
+| Key | Envelope field |
+|---|---|
+| `rt` | `time`, in milliseconds since the epoch |
+| `externalId` | `event_id`, the key to deduplicate on |
+| `cat` | `signal.category` of a signal, the `source` otherwise |
+| `act` | `action` |
+| `outcome` | `outcome` |
+| `suid` | `actor.id` |
+| `suser` | `actor.email`, when the event carries one |
+| `cs1Label`, `cs1` | `actorType`: `actor.type` |
+| `reason` | `signal.disposition` |
+| `request` | `signal.api`, the route template or operation |
+| `src` | the client address of an `access.*` signal, when it is a single address (`address_truncation` `full`) |
+| `cs4Label`, `cs4` | `clientNetwork`: the client address as its /24 or /48 prefix (the default truncation) |
+| `cs2Label`, `cs2` | `target`: `target.type`, `target.id` and `target.name`, joined by `:` |
+| `cn1Label`, `cn1` | `projectId`: `tenant.project_id` |
+| `cn2Label`, `cn2` | `deliverySeq`: `delivery_seq` |
+| `cs3Label`, `cs3` | `chainPartition`: `chain.partition` |
+| `cn3Label`, `cn3` | `chainSequence`: `chain.sequence` |
+| `cs5Label`, `cs5` | `chainStatus`: `chain.status`, on a partition after a break |
+| `cs6Label`, `cs6` | `traceId`: `correlation.trace_id` |
+
+The CEF line holds what a SIEM correlates on, not the whole envelope: `details`, `signal.labels`, the chain hashes and the provenance are not in it. A receiver that needs them takes the `json` format, or the webhook.

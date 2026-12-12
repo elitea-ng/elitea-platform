@@ -211,7 +211,8 @@ func TestSinkReadModelCarriesTheIdentityModeAndNoSecret(t *testing.T) {
 		if view.IdentityMode != mode {
 			t.Fatalf("the read model's identity mode %q, want %q", view.IdentityMode, mode)
 		}
-		want := map[string]bool{SecretHMACKeys: true, SecretPseudonymKey: false, SecretStaticHeaders: false, SecretHECToken: false}
+		want := map[string]bool{SecretHMACKeys: true, SecretPseudonymKey: false, SecretStaticHeaders: false, SecretHECToken: false,
+			SecretOAuthClientSecret: false, SecretOAuthClientKey: false}
 		if len(view.Secrets) != len(want) {
 			t.Fatalf("secrets %+v, want every name the type takes", view.Secrets)
 		}
@@ -400,7 +401,7 @@ func TestSealedWebhookCredentialsFollowTheAuthMode(t *testing.T) {
 		AuthModeStaticHeaderHMAC: {"intake-api-key-0001", testSigningSecret},
 	} {
 		var got []string
-		for _, c := range sinkCredentials(SinkTypeWebhook, mode, secrets) {
+		for _, c := range sinkCredentials(SinkDefinition{Type: SinkTypeWebhook, AuthMode: mode}, secrets) {
 			got = append(got, string(c))
 		}
 		if !slices.Equal(got, want) {

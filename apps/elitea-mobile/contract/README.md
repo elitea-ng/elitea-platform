@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.112
+
+| Area | What |
+|---|---|
+| Syslog and OAuth2 export sinks (ADR-0058 E4.5 issue 2392, E4.14 issue 2401) | Admin only: the sink `type` gains `syslog`, `framing` gains `octet_counting`, `auth_mode` gains `oauth2_client_credentials` and `tls`, and the write-only secrets object gains `oauth_client_secret`, `oauth_client_key` and `client_key` (also `clear_secrets` values). Not `client` operations: the generated client changes only in its contract header. |
+
 ## Client contract 1.111
 
 | Area | What |

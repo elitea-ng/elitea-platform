@@ -1,0 +1,457 @@
+---
+title: "Google SecOps"
+description: "Send audit evidence and security signals to a Google Security Operations webhook feed with ndjson framing and two headers, in the elitea format with a custom parser or in OCSF, with a YARA-L rule per main signal type."
+---
+
+A Google Security Operations (SecOps) webhook feed takes one log per line and authenticates each call with two headers: a Google Cloud API key and the feed's secret key. A webhook sink of `ndjson` framing with the `static_header` mode sends exactly that. Pick the format your SecOps instance reads:
+
+- **`ocsf`** (recommended when your instance has the OCSF parser): pure OCSF 1.1.0 JSON. Signals are Detection Finding, Authentication, Network Activity or API Activity, as the [OCSF classes](/reference/audit-event-schema#ocsf-classes) table says; the older sources are API Activity.
+- **`elitea`**: the `elitea.audit.v1` envelope, one event per line, read by a custom parser that you write (see [The elitea format](#the-elitea-format)).
+
+The settings blocks on this page are tested: CI loads each one as a sink entry and sends test events with it to a mock feed that takes only newline-separated objects and the two headers. The `ocsf` test also validates each event against the OCSF 1.1.0 schema. A block that stops working with the release fails the build.
+
+## Before you start
+
+- **The feed.** In **SIEM Settings › Feeds**, add a feed with the source type **Webhook** and the log type your format needs. Generate the feed's secret key and copy its endpoint URL.
+- **An API key.** In the Google Cloud project of the instance, create an API key restricted to the Chronicle API.
+- **The headers file.** Put both values in a headers file of the Secret that `main.auditExport.secretName` names, for example `secops-headers.json`. The values go in the Secret, never in the values file or in the URL: the sink refuses a URL with a query string, because a key there would be stored in clear.
+
+```json
+{"X-goog-api-key": "<API key>", "X-Webhook-Access-Key": "<feed secret key>"}
+```
+
+- **The size limit.** A webhook feed takes at most 4 MB per call. `maxBatchBytes` below keeps each call at 2 MiB; the sink splits a larger batch.
+- **An administrator sink.** The feed host is a Google host on `googleapis.com`, which serves every customer, so an entry of `main.auditExport.allowedTargets[]` for it must pin the fingerprint of one of the two values (`elitea-main audit-export fingerprint`). See [Allowed sink targets](/admin/audit-trail#allowed-sink-targets).
+- **Security signals** reach the export only when `main.securitySignals.exportEnabled` is `true` and the sink's own signal switch (`signalsEnabled`) is on.
+
+Take the endpoint host and path from the feed's details; the host below is the form of a regional endpoint.
+
+## The ocsf format
+
+```yaml recipe-config title="values.yaml (Google SecOps, ocsf)"
+main:
+  auditExport:
+    secretName: audit-export
+    sinks:
+      - name: secops_ocsf
+        type: webhook
+        url: https://europe-malachiteingestion-pa.googleapis.com/v2/unstructuredlogentries:batchCreate
+        format: ocsf
+        framing: ndjson
+        maxBatchBytes: 2097152
+        authMode: static_header
+        headersFile: secops-headers.json
+        signalsEnabled: true
+```
+
+Each line is one OCSF event; `metadata.version` is `1.1.0` and `metadata.product.name` is `Elitea`. The signal type is in `finding_info.types` on a Detection Finding, and in `unmapped.signal.type` on every class.
+
+## The elitea format
+
+```yaml recipe-config title="values.yaml (Google SecOps, elitea)"
+main:
+  auditExport:
+    secretName: audit-export
+    sinks:
+      - name: secops_elitea
+        type: webhook
+        url: https://europe-malachiteingestion-pa.googleapis.com/v2/unstructuredlogentries:batchCreate
+        framing: ndjson
+        maxBatchBytes: 2097152
+        authMode: static_header
+        headersFile: secops-headers.json
+        signalsEnabled: true
+```
+
+Each line is one `elitea.audit.v1` event, as the [audit event schema](/reference/audit-event-schema) describes it. Write a custom parser for the feed's log type that, at least:
+
+- sets `metadata.product_name` to `Elitea` and `metadata.product_log_id` to `event_id` (the key to deduplicate on);
+- sets `metadata.event_timestamp` from `time`;
+- sets `security_result.rule_name` from `signal.type` and `security_result.severity` from `signal.severity` (`high` and `critical` map to `HIGH` and `CRITICAL`);
+- sets `principal.user.userid` from `actor.id`.
+
+## YARA-L rules
+
+One rule per main signal type: every type whose default severity is `high` or `critical`, and every floor type, which no sink filter removes. The full list of types is in [Security signal types](/reference/security-signal-types).
+
+The rules read the UDM fields of the custom parser above. For the `ocsf` format, replace `$e.security_result.rule_name` with the UDM field your OCSF parser maps `finding_info.types` to (check its field mapping in your instance), and keep `$e.metadata.product_name = "Elitea"`.
+
+```text
+rule elitea_access_admin_local_signin {
+  meta:
+    description = "Administrator signed in with Form while an identity provider is enabled"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "access.admin_local_signin"
+  condition:
+    $e
+}
+
+rule elitea_access_admin_membership_granted {
+  meta:
+    description = "Project membership written through a central permission by an actor who is not a member"
+    severity = "Critical"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "access.admin_membership_granted"
+  condition:
+    $e
+}
+
+rule elitea_access_admin_role_changed {
+  meta:
+    description = "Administrative role or its permission set changed"
+    severity = "Critical"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "access.admin_role_changed"
+  condition:
+    $e
+}
+
+rule elitea_access_break_glass_activated {
+  meta:
+    description = "Break-glass elevation started"
+    severity = "Critical"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "access.break_glass_activated"
+  condition:
+    $e
+}
+
+rule elitea_access_break_glass_refused {
+  meta:
+    description = "Break-glass sign-in refused or elevation request denied"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "access.break_glass_refused"
+  condition:
+    $e
+}
+
+rule elitea_access_break_glass_review_overdue {
+  meta:
+    description = "Review of an ended break-glass elevation is overdue"
+    severity = "Critical"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "access.break_glass_review_overdue"
+  condition:
+    $e
+}
+
+rule elitea_access_escalation_refused {
+  meta:
+    description = "Role policy refused a role or permission change"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "access.escalation_refused"
+  condition:
+    $e
+}
+
+rule elitea_content_exfil_url {
+  meta:
+    description = "Output URL carrying data to a host outside the allowlist"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "content.exfil_url"
+  condition:
+    $e
+}
+
+rule elitea_content_guardrail_unavailable {
+  meta:
+    description = "Guardrail detector failed"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "content.guardrail_unavailable"
+  condition:
+    $e
+}
+
+rule elitea_content_prompt_injection {
+  meta:
+    description = "Prompt injection in untrusted content"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "content.prompt_injection"
+  condition:
+    $e
+}
+
+rule elitea_content_secret {
+  meta:
+    description = "Credential pattern on input or output"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "content.secret"
+  condition:
+    $e
+}
+
+rule elitea_derived_admin_membership_spread {
+  meta:
+    description = "One actor wrote central memberships into many projects"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "derived.admin_membership_spread"
+  condition:
+    $e
+}
+
+rule elitea_derived_authn_burst {
+  meta:
+    description = "Repeated failed sign-ins for one account, or a client throttled minute after minute"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "derived.authn_burst"
+  condition:
+    $e
+}
+
+rule elitea_derived_authn_spray {
+  meta:
+    description = "Failed sign-ins for unusually many distinct accounts"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "derived.authn_spray"
+  condition:
+    $e
+}
+
+rule elitea_derived_authz_probe {
+  meta:
+    description = "One principal probing other projects, routes or roles"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "derived.authz_probe"
+  condition:
+    $e
+}
+
+rule elitea_derived_egress_probe {
+  meta:
+    description = "One run refused on many distinct outbound hosts"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "derived.egress_probe"
+  condition:
+    $e
+}
+
+rule elitea_derived_guardrail_fail_open {
+  meta:
+    description = "One guardrail detector failing open minute after minute"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "derived.guardrail_fail_open"
+  condition:
+    $e
+}
+
+rule elitea_derived_injection_author {
+  meta:
+    description = "One author's content injected into other people's runs"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "derived.injection_author"
+  condition:
+    $e
+}
+
+rule elitea_derived_injection_source {
+  meta:
+    description = "One source or one content injected into several runs"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "derived.injection_source"
+  condition:
+    $e
+}
+
+rule elitea_derived_repeated_prompt_attack {
+  meta:
+    description = "One user's prompt attacks in several runs"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "derived.repeated_prompt_attack"
+  condition:
+    $e
+}
+
+rule elitea_derived_secret_exposure {
+  meta:
+    description = "A credential in the output of several runs of one agent"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "derived.secret_exposure"
+  condition:
+    $e
+}
+
+rule elitea_egress_token_invalid {
+  meta:
+    description = "Egress request carried a missing, expired or invalid run token"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "egress.token_invalid"
+  condition:
+    $e
+}
+
+rule elitea_platform_chain_broken {
+  meta:
+    description = "Scheduled chain verification failed"
+    severity = "Critical"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "platform.chain_broken"
+  condition:
+    $e
+}
+
+rule elitea_platform_control_disabled {
+  meta:
+    description = "Detection-weakening change"
+    severity = "Critical"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "platform.control_disabled"
+  condition:
+    $e
+}
+
+rule elitea_platform_export_degraded {
+  meta:
+    description = "Export sink dead-lettered or evidence expired before export"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "platform.export_degraded"
+  condition:
+    $e
+}
+
+rule elitea_platform_inspection_disabled {
+  meta:
+    description = "No guardrail detector is configured"
+    severity = "Medium"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "platform.inspection_disabled"
+  condition:
+    $e
+}
+
+rule elitea_platform_kill_switch_selftest_failed {
+  meta:
+    description = "Kill switch self-test failed"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "platform.kill_switch_selftest_failed"
+  condition:
+    $e
+}
+
+rule elitea_platform_llm_route_changed {
+  meta:
+    description = "Endpoint, credential or keyless identity of a global provider changed"
+    severity = "Critical"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "platform.llm_route_changed"
+  condition:
+    $e
+}
+
+rule elitea_platform_signal_dropped {
+  meta:
+    description = "Signals were dropped"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "platform.signal_dropped"
+  condition:
+    $e
+}
+
+rule elitea_platform_sink_changed {
+  meta:
+    description = "Export sink created or widened"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "platform.sink_changed"
+  condition:
+    $e
+}
+
+rule elitea_resource_breaker_tripped {
+  meta:
+    description = "Breaker tripped"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "resource.breaker_tripped"
+  condition:
+    $e
+}
+
+rule elitea_resource_suspended {
+  meta:
+    description = "Suspension started or ended"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "resource.suspended"
+  condition:
+    $e
+}
+
+rule elitea_sandbox_violation {
+  meta:
+    description = "Sandbox peer identity refusal or policy kill"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "sandbox.violation"
+  condition:
+    $e
+}
+
+rule elitea_tool_definition_changed {
+  meta:
+    description = "Tool definition no longer matches its pin, or an undeclared tool was called"
+    severity = "High"
+  events:
+    $e.metadata.product_name = "Elitea"
+    $e.security_result.rule_name = "tool.definition_changed"
+  condition:
+    $e
+}
+```
+
+### Find a gap
+
+Every event carries a `delivery_seq` that is monotonic per sink, and once an hour the sink sends signed `chain.checkpoint` events with the highest `delivery_seq` it sent. Export the raw logs and run the verifier script of [Signed chain checkpoints](/reference/audit-event-schema#signed-chain-checkpoints) over them (it reads NDJSON) to find a withheld range or a lost tail.

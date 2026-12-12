@@ -135,6 +135,10 @@ func targetChanged(b, a SinkState) bool {
 	if b.Type != a.Type || b.Target != a.Target {
 		return true
 	}
+	// An OAuth2 sink's token endpoint receives its client credential.
+	if optionString(b.Options, OptionOAuth2TokenURL) != optionString(a.Options, OptionOAuth2TokenURL) {
+		return true
+	}
 	return !slices.Equal(optionStrings(b.Options, OptionEgressAllowlist), optionStrings(a.Options, OptionEgressAllowlist))
 }
 
