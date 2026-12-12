@@ -37,7 +37,9 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 
 import { server } from '../../../../test/setup';
 
-import type { ChatMessage } from '../../lib/convertMessagesToChatHistory';
+import type { MessageGroupWire } from '@/entities/message';
+
+import { convertMessagesToChatHistory, type ChatMessage } from '../../lib/convertMessagesToChatHistory';
 import { UserMessage } from './UserMessage';
 
 const BASE = '/api/v2';
@@ -426,3 +428,40 @@ describe('UserMessage edit-and-resubmit (elitea_issues #5140, #5221, #5138, #513
     expect(updatedItems[0]?.uuid).toBeUndefined();
   });
 });
+
+/*
+ * Issue 3472. Main stores the platform's continuation prompt, the brief block
+ * included, as the question of the turn it starts by itself: that is the
+ * model's input. The transcript shows only the mark, never that text as the
+ * person's words, and offers nothing to copy, edit, delete or fork there.
+ */
+describe('UserMessage on a turn the platform started', () => {
+  const prompt = 'Continue from where you stopped.\n\n<run_brief>\nThis brief was written by a model from the person\'s request.\nGoal: remember the code word\n</run_brief>';
+
+  it('shows only "Continued automatically (n)", from the stored rows as the converter reads them', () => {
+    const at = '2026-12-10T10:00:00Z';
+    const [question] = convertMessagesToChatHistory([
+      { id: 10, uuid: 'q-3472', role: 'user', content: prompt, created_at: at, meta: { continued_automatically: true, unattended: { continuation_index: 1 } } },
+    ] as unknown as MessageGroupWire[]);
+    const actions = { onCopy: vi.fn(), onDelete: vi.fn(), onFork: vi.fn(), onSubmit: vi.fn() };
+    render(
+      <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
+        <UserMessage message={{ ...(question as ChatMessage), name: 'Alice Owner' }} messageId="q-3472" {...actions} />
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByTestId('chat-message-continued-automatically')).toHaveTextContent('Continued automatically (1)');
+    expect(screen.getByTestId('user-message')).not.toHaveTextContent('run_brief');
+    expect(screen.getByTestId('user-message')).not.toHaveTextContent('Continue from where you stopped.');
+    expect(screen.queryByTestId('chat-message-author')).toBeNull();
+    expect(screen.queryByTestId('chat-message-body')).toBeNull();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('keeps the person\'s own question as it was', () => {
+    renderMessage({ name: 'Alice Owner', content: 'Remember my code word.' });
+    expect(screen.getByTestId('chat-message-body')).toHaveTextContent('Remember my code word.');
+    expect(screen.queryByTestId('chat-message-continued-automatically')).toBeNull();
+  });
+});
+

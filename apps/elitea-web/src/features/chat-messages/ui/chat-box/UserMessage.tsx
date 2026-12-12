@@ -23,7 +23,7 @@ import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import type { ChatMessage } from '../../lib/convertMessagesToChatHistory';
-import { ContinuedAutomaticallyLabel } from './UnattendedMarkers';
+import { PlatformContinuationRow } from './UnattendedMarkers';
 
 /**
  * The row shell: a column whose children hug the reader's side (right) or
@@ -262,6 +262,9 @@ export function UserMessage({
     onSubmit?.(messageId, updatedItems);
   }, [messageId, onSubmit, questionItem, value]);
 
+  // A turn Main started by itself: the mark only, never its prompt as the person's words (issue 3472).
+  if (message.continuedAutomatically === true) return <PlatformContinuationRow index={message.continuationIndex} />;
+
   return (
     <Box
       data-testid="user-message"
@@ -343,7 +346,6 @@ export function UserMessage({
               ? t('features.chatMessages.typing', 'Typing...')
               : resolvedContent}
           </Typography>
-          {message.continuedAutomatically === true && <ContinuedAutomaticallyLabel index={message.continuationIndex} />}
           {message.interjected === true && (
             <Typography
               variant="labelSmall"

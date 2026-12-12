@@ -4,6 +4,7 @@
  * turn that Main started by itself, and the step-limit stop on an answer.
  */
 import Alert from '@mui/material/Alert';
+import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
@@ -18,6 +19,19 @@ export function ContinuedAutomaticallyLabel({ index }: { readonly index?: number
         ? t('features.chatMessages.continuedAutomatically', 'Continued automatically')
         : t('workspace.chain.continued', 'Continued automatically ({{n}})', { n: String(index) })}
     </Typography>
+  );
+}
+
+/**
+ * The question of a turn Main started by itself (issue 3472): only the mark, on the reader's side. Its stored text is
+ * the platform's continuation prompt with a model-written brief, the model's input, not the person's words, so it is
+ * not shown, and the turn offers no copy, edit, delete or fork. The brief shows as the card on the chain's answer.
+ */
+export function PlatformContinuationRow({ index }: { readonly index?: number | undefined }) {
+  return (
+    <Box data-testid="user-message" data-platform-turn="true" sx={{ display: 'flex', justifyContent: 'flex-end', width: '100%' }}>
+      <ContinuedAutomaticallyLabel index={index} />
+    </Box>
   );
 }
 
