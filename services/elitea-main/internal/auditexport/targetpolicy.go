@@ -125,10 +125,13 @@ var (
 
 // TargetSink is what Check reads of a sink.
 type TargetSink struct {
-	Origin  string
-	Type    string
-	Target  string
-	Options map[string]any
+	Origin string
+	Type   string
+	Target string
+	// AuthMode names the auth mode, for the token endpoint of
+	// oauth2_client_credentials.
+	AuthMode string
+	Options  map[string]any
 	// Credentials are the sink's credential values (an API key, a token):
 	// read from the sink's sealed or mounted secrets by the caller, compared
 	// by keyed fingerprint, never stored or logged.
@@ -151,6 +154,24 @@ func (p TargetPolicy) Check(s TargetSink) error {
 	if err != nil {
 		return err
 	}
+	if err := p.checkHost(host, s); err != nil {
+		return err
+	}
+	// The token endpoint of an OAuth2 sink (E4.14) is a destination too:
+	// the client credential goes there. It must be admitted as the target
+	// is.
+	token, err := tokenHost(s.Type, s.AuthMode, s.Options)
+	if err != nil || token == "" {
+		return err
+	}
+	if err := p.checkHost(token, s); err != nil {
+		return fmt.Errorf("the token endpoint (options.%s): %w", OptionOAuth2TokenURL, err)
+	}
+	return nil
+}
+
+// checkHost refuses host when no entry admits it for s.
+func (p TargetPolicy) checkHost(host string, s TargetSink) error {
 	var credentialRefused bool
 	for _, t := range p.Targets {
 		if !t.matchesHost(host) {
@@ -386,7 +407,8 @@ func (t TargetCheckedSink) Send(ctx context.Context, events []Event) error {
 	return t.Sink.Send(ctx, events)
 }
 
-// GuardedDialer is the dialer of a stream sink (syslog over TLS, E4.5):
+// GuardedDialer is the dialer of a stream sink (syslog over TLS, E4.5,
+// syslog.go):
 // every connection through the egress guard of the audit export surface,
 // which refuses private, link-local, multicast and metadata addresses
 // unless the allowlist names them, and re-resolves on every dial.

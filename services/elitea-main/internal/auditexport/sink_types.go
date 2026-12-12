@@ -9,9 +9,12 @@ package auditexport
 //
 //   - E4.1c (#2661) added the framings json_array and ndjson and the
 //     webhook's maxBatchBytes;
-//   - E4.4 (#2391) added the static_header modes, E4.14 (#2401) adds
-//     OAuth2;
-//   - E4.5 (#2392) adds the syslog type;
+//   - E4.4 (#2391) added the static_header modes, E4.14 (#2401) added
+//     oauth2_client_credentials (oauth2.go), whose secrets depend on its
+//     client authentication: so the secrets a sink reads are a function of
+//     its whole definition (secretReads), not of its auth mode alone;
+//   - E4.5 (#2392) added the syslog type (syslog.go), with the formats
+//     cef and json and the framing octet_counting;
 //   - E4.6 (#2393) and E4.7 (#2394) add the ocsf and splunk_hec formats;
 //     splunk_hec brings the auth mode hec_token, the sealed secret
 //     hec_token, the file option hecTokenFile and its own options (ack,
@@ -33,6 +36,9 @@ import (
 const (
 	SinkTypeOTLP    = "otlp"
 	SinkTypeWebhook = "webhook"
+	// SinkTypeSyslog is RFC 5424 over TLS (RFC 5425) with octet counting
+	// (E4.5, syslog.go).
+	SinkTypeSyslog = "syslog"
 )
 
 // The formats, framings and authentication modes of this release.
@@ -59,7 +65,7 @@ const (
 
 // sinkFormats is every body format a sink may name. A format a type does
 // not accept is refused by that type's spec.
-var sinkFormats = []string{FormatElitea, FormatOCSF, FormatSplunkHEC}
+var sinkFormats = []string{FormatElitea, FormatOCSF, FormatSplunkHEC, FormatCEF, FormatJSON}
 
 // sinkTypeSpec is what one sink type accepts.
 type sinkTypeSpec struct {
@@ -74,18 +80,21 @@ type sinkTypeSpec struct {
 	options []string
 	// secretFiles are the option keys that name a mounted secret file.
 	secretFiles []string
-	// authSecretFiles, when set, are the secret files each auth mode reads:
-	// an operator sink must name every one, and may name no other.
-	authSecretFiles map[string][]string
+	// fileReads answers the secret files a definition reads: an operator
+	// sink must name every required one, and may name no file outside
+	// required and optional. Nil reads every file of secretFiles, none
+	// required.
+	fileReads func(def SinkDefinition) secretReads
 	// sealedSecrets are the secret names an administrator sink of this
 	// type stores sealed in its record (E4.3a, sinkstore.go). An
 	// administrator sink never names a mounted file. Every type also takes
 	// SecretPseudonymKey.
 	sealedSecrets []string
-	// authSealedSecrets, when set, are the sealed secrets each auth mode
-	// reads: an administrator sink must hold every one, and is given no
-	// other.
-	authSealedSecrets map[string][]string
+	// sealedReads answers the sealed secrets a definition reads: an
+	// administrator sink must hold every required one, and is given none
+	// outside required and optional (the pseudonym key is read by every
+	// sink). Nil reads every one of sealedSecrets, none required.
+	sealedReads func(def SinkDefinition) secretReads
 	// maxBatchBytes reports whether the type reads max_batch_bytes (the
 	// webhook, E4.1c). A type that does not refuses a value, never silently
 	// ignoring it.
@@ -109,19 +118,75 @@ var sinkTypes = map[string]sinkTypeSpec{
 		checkOptions:  checkOTLPOptions,
 	},
 	SinkTypeWebhook: {
-		formats:           []string{FormatElitea, FormatOCSF, FormatSplunkHEC},
-		framings:          []string{FramingEnvelope, FramingJSONArray, FramingNDJSON},
-		authModes:         webhookAuthModes,
-		targetKey:         "url",
-		options:           append([]string{OptionEgressAllowlist}, hecOptionKeys...),
-		secretFiles:       []string{OptionKeysFile, OptionHeadersFile, OptionHECTokenFile},
-		authSecretFiles:   webhookAuthSecretFiles,
-		sealedSecrets:     []string{SecretHMACKeys, SecretStaticHeaders, SecretHECToken},
-		authSealedSecrets: webhookAuthSealedSecrets,
-		maxBatchBytes:     true,
-		checkTarget:       checkWebhookTarget,
-		checkOptions:      checkWebhookOptions,
+		formats:       []string{FormatElitea, FormatOCSF, FormatSplunkHEC},
+		framings:      []string{FramingEnvelope, FramingJSONArray, FramingNDJSON},
+		authModes:     webhookAuthModes,
+		targetKey:     "url",
+		options:       append(append([]string{OptionEgressAllowlist}, hecOptionKeys...), oauth2OptionKeys...),
+		secretFiles:   []string{OptionKeysFile, OptionHeadersFile, OptionHECTokenFile, OptionOAuth2SecretFile, OptionOAuth2KeyFile},
+		fileReads:     webhookFileReads,
+		sealedSecrets: []string{SecretHMACKeys, SecretStaticHeaders, SecretHECToken, SecretOAuthClientSecret, SecretOAuthClientKey},
+		sealedReads:   webhookSealedReads,
+		maxBatchBytes: true,
+		checkTarget:   checkWebhookTarget,
+		checkOptions:  checkWebhookOptions,
 	},
+	SinkTypeSyslog: {
+		formats:       []string{FormatCEF, FormatJSON},
+		framings:      []string{FramingOctetCounting},
+		authModes:     []string{AuthModeTLS},
+		targetKey:     "url",
+		options:       syslogOptionKeys,
+		secretFiles:   []string{OptionClientKeyFile},
+		sealedSecrets: []string{SecretClientKey},
+		checkTarget:   checkSyslogTarget,
+		checkOptions:  checkSyslogOptions,
+	},
+}
+
+// secretReads are the secrets (file option keys, or sealed names) one
+// definition reads.
+type secretReads struct {
+	required, optional []string
+}
+
+func (r secretReads) all() []string { return append(slices.Clone(r.required), r.optional...) }
+
+// fileReadsOf answers the secret files def reads.
+func fileReadsOf(def SinkDefinition) secretReads {
+	spec := sinkTypes[def.Type]
+	if spec.fileReads == nil {
+		return secretReads{optional: slices.Clone(spec.secretFiles)}
+	}
+	return spec.fileReads(def)
+}
+
+// sealedReadsOf answers the sealed secrets def reads, the pseudonym key
+// aside.
+func sealedReadsOf(def SinkDefinition) secretReads {
+	spec := sinkTypes[def.Type]
+	if spec.sealedReads == nil {
+		return secretReads{optional: slices.Clone(spec.sealedSecrets)}
+	}
+	return spec.sealedReads(def)
+}
+
+// webhookFileReads: the files of the auth mode, all required; for OAuth2
+// the file of its client authentication.
+func webhookFileReads(def SinkDefinition) secretReads {
+	if def.AuthMode == AuthModeOAuth2 {
+		return secretReads{required: oauth2SecretFiles[optionString(def.Options, OptionOAuth2ClientAuth)]}
+	}
+	return secretReads{required: slices.Clone(webhookAuthSecretFiles[def.AuthMode])}
+}
+
+// webhookSealedReads: the sealed secrets of the auth mode, all required;
+// for OAuth2 the secret of its client authentication.
+func webhookSealedReads(def SinkDefinition) secretReads {
+	if def.AuthMode == AuthModeOAuth2 {
+		return secretReads{required: oauth2SealedSecrets[optionString(def.Options, OptionOAuth2ClientAuth)]}
+	}
+	return secretReads{required: slices.Clone(webhookAuthSealedSecrets[def.AuthMode])}
 }
 
 // SinkTypes lists the sink types of this release, sorted.
@@ -225,15 +290,20 @@ func checkDefinitionFor(origin string, def *SinkDefinition) error {
 			return definitionError("%s must be a file name in the mounted Secret (letters, digits, '.', '_' and '-', no directory)", key)
 		}
 	}
-	if files, ok := spec.authSecretFiles[def.AuthMode]; ok {
-		for _, key := range spec.secretFiles {
-			if _, present := def.Options[key]; present && !slices.Contains(files, key) {
-				return definitionError("%s is not read by authMode %s of type %s", key, def.AuthMode, def.Type)
-			}
-		}
-	}
 	if err := spec.checkOptions(def.Options); err != nil {
 		return err
+	}
+	if err := checkAuthOptions(origin, def); err != nil {
+		return err
+	}
+	if err := checkSyslogOrigin(origin, def); err != nil {
+		return err
+	}
+	files := fileReadsOf(*def).all()
+	for _, key := range spec.secretFiles {
+		if _, present := def.Options[key]; present && !slices.Contains(files, key) {
+			return definitionError("%s is not read by authMode %s of type %s", key, def.AuthMode, def.Type)
+		}
 	}
 	if def.Target == "" {
 		return definitionError("%s is required", spec.targetKey)
@@ -265,17 +335,22 @@ func checkOwnEgress(def *SinkDefinition) error {
 	if err != nil {
 		return err
 	}
+	token, err := tokenHost(def.Type, def.AuthMode, def.Options)
+	if err != nil {
+		return err
+	}
 	for _, name := range names {
-		if !strings.EqualFold(strings.TrimSpace(name), host) {
-			return definitionError("options.%s may name only the target's own host for a sink that is not an operator sink", OptionEgressAllowlist)
+		name = strings.TrimSpace(name)
+		if !strings.EqualFold(name, host) && (token == "" || !strings.EqualFold(name, token)) {
+			return definitionError("options.%s may name only the target's own host (and an OAuth2 sink's token endpoint host) for a sink that is not an operator sink", OptionEgressAllowlist)
 		}
 	}
 	return nil
 }
 
-// The sealed secret names of an administrator sink (E4.3a). A later story
-// adds its own: oauth_client_secret (E4.14), client_key (E4.5); E4.7 added
-// hec_token (hec.go).
+// The sealed secret names of an administrator sink (E4.3a). E4.7 added
+// hec_token (hec.go), E4.14 oauth_client_secret and oauth_client_key
+// (oauth2.go), E4.5 client_key (syslog.go).
 const (
 	// SecretHMACKeys is the webhook's signing key document, in the form
 	// of the operator's key file ({"keys":[{"id","secret","created"}]}).
@@ -313,28 +388,26 @@ func SealedSecretNames(typ string) []string {
 	return out
 }
 
-// requiredSealedSecretNames lists the secret names a sink of typ with
-// authMode must hold.
-func requiredSealedSecretNames(typ, authMode string) []string {
-	return slices.Clone(sinkTypes[typ].authSealedSecrets[authMode])
+// requiredSealedSecretNames lists the secret names a sink of def must
+// hold.
+func requiredSealedSecretNames(def SinkDefinition) []string {
+	return sealedReadsOf(def).required
 }
 
-// sealedSecretUnread reports whether a sink of typ with authMode does not
-// read the sealed secret name: a type that keys its secrets by auth mode
-// reads only the mode's (the pseudonym key is read by every mode).
-func sealedSecretUnread(typ, authMode, name string) bool {
-	modes := sinkTypes[typ].authSealedSecrets
-	if modes == nil || name == SecretPseudonymKey {
+// sealedSecretUnread reports whether a sink of def does not read the
+// sealed secret name (the pseudonym key is read by every sink).
+func sealedSecretUnread(def SinkDefinition, name string) bool {
+	if name == SecretPseudonymKey {
 		return false
 	}
-	return !slices.Contains(modes[authMode], name)
+	return !slices.Contains(sealedReadsOf(def).all(), name)
 }
 
 // requireSecretFiles checks that an operator sink names every secret file
-// its auth mode reads. An administrator sink holds its secrets sealed in
+// its definition reads. An administrator sink holds its secrets sealed in
 // the database (E4.3a), not in files, so the check is the sinks file's.
 func requireSecretFiles(def SinkDefinition) error {
-	for _, key := range sinkTypes[def.Type].authSecretFiles[def.AuthMode] {
+	for _, key := range fileReadsOf(def).required {
 		if _, present := def.Options[key]; !present {
 			return definitionError("%s is required for type %s with authMode %s", key, def.Type, def.AuthMode)
 		}

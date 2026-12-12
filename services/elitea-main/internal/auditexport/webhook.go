@@ -529,20 +529,51 @@ func (w *WebhookSink) backoff(attempt int) time.Duration {
 // has no field for it. It equals HeaderDelivery.
 const HeaderBatchID = "X-Elitea-Batch-Id"
 
+// post sends one request. With an OAuth2 authenticator a 401 to a token
+// the cache believed valid drops it and tries once more with a new token;
+// a second 401 is a refused credential (ErrCredentialRefused).
 func (w *WebhookSink) post(ctx context.Context, batchID string, body []byte) error {
+	sent, err := w.postOnce(ctx, batchID, body)
+	oauth := w.oauth2()
+	var status *ReceiverStatusError
+	if oauth == nil || !errors.As(err, &status) || status.Status != http.StatusUnauthorized {
+		return err
+	}
+	oauth.invalidate(sent)
+	_, err = w.postOnce(ctx, batchID, body)
+	if errors.As(err, &status) && status.Status == http.StatusUnauthorized {
+		return fmt.Errorf("the intake refused a fresh OAuth2 token: %w: %w", ErrCredentialRefused, err)
+	}
+	return err
+}
+
+// oauth2 is the sink's OAuth2 authenticator, nil without one.
+func (w *WebhookSink) oauth2() *OAuth2Authenticator {
+	for _, a := range w.cfg.Authenticators {
+		if o, ok := a.(*OAuth2Authenticator); ok {
+			return o
+		}
+	}
+	return nil
+}
+
+// postOnce sends the request and answers the Authorization value it
+// carried (for the OAuth2 refresh, never logged).
+func (w *WebhookSink) postOnce(ctx context.Context, batchID string, body []byte) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.cfg.URL, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("build webhook request: %w", err)
+		return "", fmt.Errorf("build webhook request: %w", err)
 	}
 	req.Header.Set("Content-Type", w.body.ContentType())
 	req.Header.Set("User-Agent", w.cfg.UserAgent)
 	before := req.Header.Clone()
 	for _, a := range w.cfg.Authenticators {
 		if err := a.Apply(ctx, req); err != nil {
-			return scrubHeaderValues(err, setValues(before, req.Header))
+			return "", scrubHeaderValues(err, setValues(before, req.Header))
 		}
 	}
 	credentials := setValues(before, req.Header)
+	sent := req.Header.Get("Authorization")
 	hs := hecSendOf(ctx)
 	if hs != nil {
 		req.Header.Set(HeaderSplunkChannel, hs.channel)
@@ -559,7 +590,7 @@ func (w *WebhookSink) post(ctx context.Context, batchID string, body []byte) err
 		// egress refusal is an operator error and must block and alert, not
 		// dead-letter the evidence. The text is scrubbed of every value an
 		// authenticator set.
-		return scrubHeaderValues(fmt.Errorf("post webhook: %w", err), credentials)
+		return sent, scrubHeaderValues(fmt.Errorf("post webhook: %w", err), credentials)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
@@ -569,35 +600,35 @@ func (w *WebhookSink) post(ctx context.Context, batchID string, body []byte) err
 		if hs != nil {
 			id, ok := hecAckID(answer)
 			if !ok {
-				return errHECAckDisabled
+				return sent, errHECAckDisabled
 			}
 			hs.ackIDs = append(hs.ackIDs, id)
 		}
-		return nil
+		return sent, nil
 	case w.hec != nil && resp.StatusCode == http.StatusBadRequest && !hecContentRefusal(answer):
 		// An incorrect index, a channel or acknowledgement problem: the
 		// configuration, not the content. The events wait.
 		if hecCode(answer) == 14 {
-			return errHECAckDisabled
+			return sent, errHECAckDisabled
 		}
-		return fmt.Errorf("HEC code %d: %w", hecCode(answer), &ReceiverStatusError{Status: resp.StatusCode})
+		return sent, fmt.Errorf("HEC code %d: %w", hecCode(answer), &ReceiverStatusError{Status: resp.StatusCode})
 	case resp.StatusCode == http.StatusBadRequest,
 		resp.StatusCode == http.StatusRequestEntityTooLarge,
 		resp.StatusCode == http.StatusUnprocessableEntity:
 		// 413 is a content refusal too: the receiver refuses the size, and
 		// the split ends at one event.
-		return &PermanentError{Err: &ReceiverStatusError{Status: resp.StatusCode}}
+		return sent, &PermanentError{Err: &ReceiverStatusError{Status: resp.StatusCode}}
 	case resp.StatusCode == http.StatusTooManyRequests, resp.StatusCode == http.StatusServiceUnavailable:
 		err := &ReceiverStatusError{Status: resp.StatusCode}
 		if wait, ok := retryAfter(resp.Header.Get("Retry-After"), w.cfg.Now()); ok {
-			return &retryAfterError{err: err, wait: wait}
+			return sent, &retryAfterError{err: err, wait: wait}
 		}
-		return err
+		return sent, err
 	default:
 		// 5xx, 408, 401/403/404 (a wrong key or URL), 3xx (redirects are
 		// not followed): the same bytes may succeed once the receiver or the
 		// configuration is fixed, so they wait.
-		return &ReceiverStatusError{Status: resp.StatusCode}
+		return sent, &ReceiverStatusError{Status: resp.StatusCode}
 	}
 }
 

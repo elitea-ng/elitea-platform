@@ -293,7 +293,7 @@ func (f *SinkFactory) buildEntry(ctx context.Context, record StoredSink, now tim
 	sink := raw.sink
 	if TargetChecked(record.Origin) {
 		sink = TargetCheckedSink{Sink: sink, Policy: f.targets, Target: TargetSink{
-			Origin: record.Origin, Type: record.Type, Target: record.Target, Options: record.Options,
+			Origin: record.Origin, Type: record.Type, Target: record.Target, AuthMode: record.AuthMode, Options: record.Options,
 			Credentials: raw.credentials,
 		}}
 	}
@@ -391,6 +391,8 @@ func (f *SinkFactory) buildRaw(ctx context.Context, record StoredSink) (builtSin
 		return f.buildOTLP(ctx, def)
 	case SinkTypeWebhook:
 		return f.buildWebhook(def)
+	case SinkTypeSyslog:
+		return f.buildSyslog(def)
 	default:
 		return builtSink{}, fmt.Errorf("sink type %q has no builder", def.Type)
 	}
@@ -449,7 +451,7 @@ func (f *SinkFactory) buildWebhook(def SinkDefinition) (builtSink, error) {
 		creds       WebhookCredentials
 		credentials [][]byte
 	)
-	for _, key := range webhookAuthSecretFiles[def.AuthMode] {
+	for _, key := range fileReadsOf(def).required {
 		path := secretPath(f.SecretsDir, def, key)
 		if path == "" {
 			return builtSink{}, fmt.Errorf("sink %q: %s is required for authMode %s", def.Name, key, def.AuthMode)
@@ -488,13 +490,20 @@ func (f *SinkFactory) buildWebhook(def SinkDefinition) (builtSink, error) {
 			credentials = append(credentials, []byte(current.Reveal()))
 		}
 	}
-	authenticators, err := WebhookAuthenticators(def.AuthMode, creds)
-	if err != nil {
-		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
-	}
 	client, err := guardedClient(optionStrings(def.Options, OptionEgressAllowlist))
 	if err != nil {
 		return builtSink{}, fmt.Errorf("sink %q: options.%s: %w", def.Name, OptionEgressAllowlist, err)
+	}
+	if def.AuthMode == AuthModeOAuth2 {
+		oauth, err := f.operatorOAuth2Config(def, client)
+		if err != nil {
+			return builtSink{}, err
+		}
+		creds.OAuth2 = oauth
+	}
+	authenticators, err := WebhookAuthenticators(def.AuthMode, creds)
+	if err != nil {
+		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
 	}
 	cfg, err := webhookConfigOf(def, creds, authenticators, client)
 	if err != nil {
@@ -505,6 +514,30 @@ func (f *SinkFactory) buildWebhook(def SinkDefinition) (builtSink, error) {
 		return builtSink{}, err
 	}
 	return builtSink{sink: named(sink, def.Name), credentials: credentials}, nil
+}
+
+// operatorOAuth2Config is the OAuth2 configuration of an operator sink:
+// its client secret or key from the mounted Secret (read again at most
+// every 30 seconds), or its federated token file (read at every token
+// request).
+func (f *SinkFactory) operatorOAuth2Config(def SinkDefinition, client *http.Client) (*OAuth2Config, error) {
+	opts, err := oauth2Options(def.Options)
+	if err != nil {
+		return nil, fmt.Errorf("sink %q: %w", def.Name, err)
+	}
+	cfg := &OAuth2Config{Options: opts, Client: client}
+	switch opts.ClientAuth {
+	case OAuth2ClientSecret:
+		label := fmt.Sprintf("sink %q %s", def.Name, OptionOAuth2SecretFile)
+		cfg.Credentials.Secret, err = FileOAuthClientSecret(secretPath(f.SecretsDir, def, OptionOAuth2SecretFile), label, nil)
+	case OAuth2ClientAssertionCert:
+		label := fmt.Sprintf("sink %q %s", def.Name, OptionOAuth2KeyFile)
+		cfg.Credentials.Key, err = FileClientKey(secretPath(f.SecretsDir, def, OptionOAuth2KeyFile), label, nil)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return cfg, nil
 }
 
 // webhookConfigOf is the WebhookConfig of a checked record definition.

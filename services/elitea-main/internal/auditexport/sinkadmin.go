@@ -193,7 +193,7 @@ func (t *SinkTester) Test(ctx context.Context, sinkID string, actor SinkActor) (
 	sink := built.sink
 	if TargetChecked(record.Origin) {
 		sink = TargetCheckedSink{Sink: sink, Policy: t.Factory.targets, Target: TargetSink{
-			Origin: record.Origin, Type: record.Type, Target: record.Target, Options: record.Options, Credentials: built.credentials,
+			Origin: record.Origin, Type: record.Type, Target: record.Target, AuthMode: record.AuthMode, Options: record.Options, Credentials: built.credentials,
 		}}
 	}
 	sink = oneTry(sink)
