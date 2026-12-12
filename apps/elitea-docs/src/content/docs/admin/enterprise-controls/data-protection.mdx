@@ -37,6 +37,7 @@ The export envelope (the [audit event schema](/reference/audit-event-schema)) ma
 | `signal.provenance.author` | The surrogate of the person who uploaded the content, wrote the skill or sent the message. | A pseudonym on a pseudonymous sink. After erasure the surrogate resolves to nobody. |
 | `signal.dedup_key` | A keyed hash that groups repeats of one finding. It covers the person's surrogate. | Keyed with the deployment key, so it cannot be recomputed from a user id. Re-keyed for each pseudonymous sink. |
 | `signal.folded` | Up to 20 event, run and conversation ids of the signals a summary replaced. | Not replaced in any mode: they are join keys. |
+| `signal.evidence.excerpt` | At most 256 characters of the stored step content around a finding: text a person or a tool wrote, which can name people. | Sent only at the [excerpt level](#excerpt-level), which needs the platform ceiling, the sink and the project's switch. Masked for credentials, e-mail addresses, phone, card and IBAN numbers; never on a `content.secret` or `content.pii` signal. Built at export and kept nowhere in Elitea: not in the ledger, the chain or the dead letters. At the receiver it is personal data under your SIEM's retention. |
 | `details.execution_id` | The run of a `security_audit` decision. | Not replaced in any mode. The `security_audit` retention class. |
 | `details.invocation_id` | The invocation of a `security_audit` decision inside a run. | Not replaced in any mode. The `security_audit` retention class. |
 | `details.elevation.user_id` | The person elevated, or who signed in, on an `admin.elevation` event. | Dropped on a pseudonymous sink. |
@@ -106,7 +107,11 @@ The `excerpt` content level needs two decisions: the platform administrator allo
 
 ## Excerpt level
 
-The `excerpt` content level lets a signal carry a short excerpt (at most 256 characters) of the stored step content where the finding was made. It is not available yet: the per-project switch is in this release, but the export that builds the excerpt comes in a later release. Until then, a sink refuses the `excerpt` level and a signal carries at most a reference token.
+The `excerpt` content level lets a signal carry a short excerpt (at most 256 characters) of the stored step content where the finding was made, in `signal.evidence.excerpt`, next to the reference token. A signal gets one only when all three allow it: the platform ceiling `content_level_ceiling` is `excerpt`, the sink's `contentLevel` is `excerpt`, and the signal's project has its excerpt switch on (see [Two parties, or one person twice](#two-parties-or-one-person-twice)). A signal of the platform partition never gets one.
+
+- **Built at export, kept nowhere.** The export reads the stored step side the signal points to, checks it against its recorded digest, builds the excerpt, and sends it in that batch only. The excerpt is never written to the signal ledger, its chain, the coalescing windows, the export dead letters, a log line or a metric. A batch that is sent again builds it again.
+- **Around the finding, not the start.** The excerpt is centred on the byte range the control reported, with text on both sides, never just the first 256 characters of the part.
+- **No guessing.** When there is no excerpt, the signal says why with a `content_unavailable:` label (see the [schema reference](/reference/audit-event-schema)), and never carries an excerpt of some other part of the content.
 
 ### The risk this control addresses
 
@@ -125,7 +130,7 @@ Every excerpt is masked before it leaves Elitea. The masker replaces each value 
 | An IBAN of a registered country, with its registered length and check digits | `[iban]` |
 
 - **Same findings as the gateway.** The personal data rules are those of the gateway's `personal_data` detector, and both read one set of test cases. A value the gateway does not report is not masked, and every value it reports is. The rules trade recall for precision: a run of digits, a date or an image name such as `icon@2x.png` stays as it is.
-- **Masked before it is cut.** The masker reads the whole stored part when it is at most 64 KiB, or else the excerpt window with a 1 KiB margin on each side, and cuts the excerpt only after masking. A value that starts inside the window and ends outside it is masked as a whole and never leaves its first half in the clear.
+- **Masked before it is cut.** The masker reads the whole stored part and cuts the excerpt only after masking. A value that starts inside the window and ends outside it is masked as a whole and never leaves its first half in the clear. A part over 64 KiB gets no excerpt (`content_unavailable:truncated`), so a long value such as a private key block is always seen from its start.
 - **Look-alike characters.** A value written in full-width forms (`４１１１ …`, `jane＠corp.io`) or with ideographic spaces, or split by zero-width, soft-hyphen or other invisible characters, is masked whole, look-alike characters included. Where the value read through look-alike characters and the value as written overlap, the mask covers both, so the masker can mask a little more than the gateway reports, never less: in `+44 20 7946`, a zero-width space, then `0958`, the whole number is masked. Other look-alikes, such as Cyrillic letters that look like Latin ones, are read as written.
 - **Nothing is left behind.** The masker repeats its pass until a pass finds nothing. Masked text masked again does not change, and no rule finds anything in it.
 - **It fails closed.** Text that is not valid UTF-8, text longer than 64 KiB, or text that still holds a finding after the last pass becomes a single `[secret]` token, never a partly masked text.
@@ -135,4 +140,4 @@ Every excerpt is masked before it leaves Elitea. The masker replaces each value 
 ### Limits
 
 - Masking covers the platform secret rules and the four kinds of personal data above. It does not find names, postal addresses or national identity numbers. Add a regex or a Presidio detector to the guardrail if your content holds them, and keep the content level at `metadata` or `reference` for those projects.
-- In a stored part over 64 KiB, a value longer than the margin whose start lies outside the margin (the body of a long private key block, for example) is not recognized from inside the window. Keep the content level at `metadata` or `reference` for projects whose tool results carry such material.
+- A stored part over 64 KiB gets no excerpt. Its signal still carries the reference token.

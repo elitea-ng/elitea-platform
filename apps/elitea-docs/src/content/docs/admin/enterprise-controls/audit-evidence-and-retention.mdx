@@ -708,7 +708,7 @@ Route templates, blocked hosts of browser policy reports and egress hosts use th
 
 ### What a signal never carries, and how it is proven
 
-A signal carries identifiers, enumerations, keyed digests, counts and bounded labels. It never carries a prompt, a model answer, a tool result, a retrieved document or a secret. Content a control inspected appears only as a keyed digest and a content-free locator. The rule is also tested, so that a producer that later adds a free-text field fails continuous integration instead of leaking content into a SIEM.
+A signal carries identifiers, enumerations, keyed digests, counts and bounded labels. It never carries a prompt, a model answer, a tool result, a retrieved document or a secret. Content a control inspected appears only as a keyed digest and a content-free locator. The one exception is the opt-in, masked [excerpt](/admin/enterprise-controls/data-protection#excerpt-level), which is built at export for a sink at the `excerpt` level and never stored; the journey test below runs its sinks at the default level. The rule is also tested, so that a producer that later adds a free-text field fails continuous integration instead of leaking content into a SIEM.
 
 The proof is a journey test in the Go test job, which runs against PostgreSQL and the secured NATS server on every change under `services/elitea-main`, and on every change to a registered producer outside it (the gateway's signal publisher and guardrail verdict producer today; worker and egress producers are added as they land). It:
 
@@ -995,11 +995,11 @@ A content level sets how much of the step content a security signal on a sink ca
 | --- | --- |
 | `metadata` | Identifiers, enumerations, keyed digests, counts and labels. No pointer to content. This is the default. |
 | `reference` | Also a reference token in `signal.evidence.ref`: an opaque pointer to the stored step content where the finding was made. |
-| `excerpt` | Also a short, masked excerpt of that content. Not available yet: a later release builds the excerpt. |
+| `excerpt` | Also a masked excerpt of at most 256 characters of that content, around the finding, in `signal.evidence.excerpt`. See [Excerpt level](/admin/enterprise-controls/data-protection#excerpt-level). |
 
 The level of a signal on a sink is the lowest of the platform ceiling (`content_level_ceiling`) and the sink's `contentLevel`. An `excerpt` also needs the project's own excerpt switch (see [Two parties, or one person twice](/admin/enterprise-controls/data-protection#two-parties-or-one-person-twice)). A signal of the platform partition never gets an excerpt.
 
-**The reference token.** The token is signed with the deployment's signing key (the key of the checkpoints and the epoch links), so nobody can make or change one. It names the signal's ledger row, the run, the step and the side (inputs or outputs). It expires after 7 days. The token does not hold the content, and it does not give access to the content: only a later resolve route, with its own permission check, can open the content it points to. Each sink gets its own copy of the token. A `reference` sink drops any reference a producer set and sends only a token that the export made.
+**The reference token.** The token is signed with the deployment's signing key (the key of the checkpoints and the epoch links), so nobody can make or change one. It names the signal's ledger row, the run, the step and the side (inputs or outputs). It expires after 7 days. The token does not hold the content, and it does not give access to the content: only the [resolve routes](/admin/enterprise-controls/reconstruct-a-run#follow-an-evidence-reference-from-your-siem), with their own permission checks and an audit of every read, open the content it points to. Each sink gets its own copy of the token. A `reference` sink drops any reference a producer set and sends only a token that the export made.
 
 **When there is no token.** A signal gets a label instead of a token:
 
@@ -1007,6 +1007,16 @@ The level of a signal on a sink is the lowest of the platform ceiling (`content_
 - `content_unavailable:expired`: the step content was deleted by its retention.
 - `content_unavailable:no_key`: the deployment has no signing key, or signing failed. The signal is sent without a token.
 - `content_unavailable:status_unavailable`: the step status could not be read for this batch.
+
+On an `excerpt` sink, a signal that gets a token but no excerpt carries one of these labels instead, and never an excerpt of some other part of the content:
+
+- `content_unavailable:reference_only`: the step stored a reference to an attachment, not its content.
+- `content_unavailable:truncated`: the part was cut when it was stored and the finding lies past what was kept, or the part is over 64 KiB.
+- `content_unavailable:range_outside`: the finding's byte range does not fall inside the stored part.
+- `content_unavailable:not_text`: the stored part is not valid UTF-8.
+- `content_unavailable:unreadable`: the stored part could not be read, or did not match its recorded digest. Elitea logs a warning that holds no content.
+
+A `content.secret` or `content.pii` signal never carries an excerpt and gets no label for it. If the read of the projects' excerpt switches fails, nothing is sent for that batch, as a transient failure.
 
 A signal never loses a label it was recorded with. A signal that already has 16 labels is sent without the `content_unavailable:` label.
 
