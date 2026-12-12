@@ -1115,14 +1115,46 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 			}
 		}
 		if v.CopyToolsFromVersionID > 0 {
-			return r.copyVersionTools(ctx, tx, s, v.CopyToolsFromVersionID, created.ID)
+			if err := r.copyVersionTools(ctx, tx, s, v.CopyToolsFromVersionID, created.ID); err != nil {
+				return err
+			}
+			return checkCreatedVersionComposition(ctx, tx, s, applicationID, created.ID)
 		}
 		return nil
 	})
+	if refusal := applicationcomposition.Refusal(err); refusal != nil {
+		return applications.Version{}, refusal
+	}
 	if err != nil {
 		return applications.Version{}, fmt.Errorf("applications: create version with skills: %w", err)
 	}
 	return created, nil
+}
+
+// checkCreatedVersionComposition walks a version that copied its source's
+// attachments (copy_tools_from_version_id) as a root of its own kind, inside
+// the create transaction (#3542). The copy carries the source's agents and
+// pipelines, and the new version may be of another kind: a pipeline runs only
+// the attachments its Agent nodes name, while an agent runs every attachment,
+// so a chain the pipeline holds without running it can pass the tier limit
+// under an agent copy. Nothing attaches
+// a version that did not exist before this transaction, so there are no
+// ancestors to walk. A refusal rolls the whole create back.
+func checkCreatedVersionComposition(ctx context.Context, tx pgx.Tx, schema, applicationID, versionID string) error {
+	appID, appErr := strconv.ParseInt(applicationID, 10, 64)
+	verID, verErr := strconv.ParseInt(versionID, 10, 64)
+	if appErr != nil || verErr != nil {
+		return apierr.NotFound("version not found")
+	}
+	root := applicationcomposition.Identity{ApplicationID: appID, VersionID: verID}
+	err := applicationcomposition.Check(ctx, NewCompositionSource(tx, schema), root, nil)
+	if refusal := applicationcomposition.Refusal(err); refusal != nil {
+		return refusal
+	}
+	if err != nil {
+		return fmt.Errorf("applications: create version composition: %w", err)
+	}
+	return nil
 }
 
 // copyVersionTools copies the toolkit and tool bindings of one version onto
