@@ -133,21 +133,35 @@ function resolveVersionTooltip(): string | undefined {
 }
 
 const TASK_KEY = 'task';
+/** Issue 3550: an Agent node ignores `chat_history` (the worker drops it), so the panel never offers it. */
 const CHAT_HISTORY_KEY = 'chat_history';
 
 export function partitionAgentMappingKeys(
   inputMappings: Readonly<Record<string, unknown>> | undefined,
   requiredInputs: readonly string[],
 ): { readonly basicKeys: readonly string[]; readonly advancedKeys: readonly string[] } {
-  const allKeys = Object.keys(inputMappings ?? {});
-  const basicKeys = Array.from(new Set([TASK_KEY, ...requiredInputs]));
+  const allKeys = Object.keys(inputMappings ?? {}).filter((key) => key !== CHAT_HISTORY_KEY);
+  const basicKeys = Array.from(new Set([TASK_KEY, ...requiredInputs.filter((key) => key !== CHAT_HISTORY_KEY)]));
   const basicSet = new Set(basicKeys);
-  const advancedCandidates = [
-    ...(basicSet.has(CHAT_HISTORY_KEY) ? [] : [CHAT_HISTORY_KEY]),
-    ...allKeys.filter((key) => !basicSet.has(key)),
-  ];
-  const advancedKeys = Array.from(new Set(advancedCandidates));
+  const advancedKeys = Array.from(new Set(allKeys.filter((key) => !basicSet.has(key))));
   return { basicKeys, advancedKeys };
+}
+
+/** Issue 3550: legacy YAML may still carry `chat_history`; the panel says it is ignored instead of offering it. */
+function IgnoredChatHistoryNote({ values }: { readonly values: Readonly<Record<string, unknown>> }): ReactNode {
+  if (!Object.hasOwn(values, CHAT_HISTORY_KEY)) return null;
+  return (
+    <Typography
+      variant="bodySmall"
+      color="role.textMuted"
+      data-testid="pipeline-agent-node-chat-history-ignored"
+    >
+      {t(
+        'pipelines.flowEditor.agentNode.chatHistoryIgnored',
+        'chat_history is ignored on an Agent node. Put all the context the agent needs in Task.',
+      )}
+    </Typography>
+  );
 }
 
 function findAttachedAgentTool(
@@ -339,6 +353,7 @@ export const AgentNode = memo(function AgentNode(props: AgentNodeProps): ReactNo
         {!isOrphan && (
           <InputMappingFields keys={advancedKeys} {...mappingFieldsProps} />
         )}
+        <IgnoredChatHistoryNote values={inputMappingValues} />
         <CommonInterruptSettings
           id={id}
           type={FlowEditorConstants.PipelineNodeTypes.Agent}
