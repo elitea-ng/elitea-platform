@@ -1,0 +1,124 @@
+---
+title: "Splunk"
+description: "Send audit evidence and security signals to Splunk Enterprise or Splunk Cloud Platform through the HTTP Event Collector, with the guarantee of each and one saved search per main signal type."
+---
+
+This recipe sends the export to the Splunk HTTP Event Collector (HEC) with a webhook sink of format `splunk_hec`. The two Splunk products need different settings, because only Splunk Enterprise offers the indexer acknowledgement to a sender like Elitea. Pick the section of your product. The format itself is described in [Splunk HTTP Event Collector](/admin/audit-trail#splunk-http-event-collector).
+
+The settings blocks on this page are tested: CI loads each one as a sink entry, sends test events to a HEC mock with them and finds the events there. A block that stops working with the release fails the build.
+
+## Before you start
+
+- **An index.** Create an event index for the export, for example `elitea`, with the retention your audit policy needs. The saved searches below read `index=elitea`.
+- **A HEC token.** In **Settings › Data inputs › HTTP Event Collector**, create a token whose allowed indexes include `elitea` and make `elitea` its default index. Leave the source type unset: the sink sends `sourcetype` `elitea:audit:v1` with each event.
+- **The token goes in a Secret, never in the values.** Put the token alone in a file of the Secret that `main.auditExport.secretName` names, for example `splunk-hec.token`. elitea-main reads the file again at most every 30 seconds, so a rotated token takes effect without a restart. For an administrator sink, store it as the sealed secret `hec_token` instead.
+- **Security signals** reach the export only when `main.securitySignals.exportEnabled` is `true` and the sink's own signal switch (`signalsEnabled`) is on.
+
+## Splunk Enterprise
+
+Use `ack: required`. Turn on **Enable indexer acknowledgement** on the HEC token: without it, HEC refuses the acknowledgement requests and the events wait.
+
+```yaml recipe-config title="values.yaml (Splunk Enterprise)"
+main:
+  auditExport:
+    secretName: audit-export
+    sinks:
+      - name: splunk_enterprise
+        type: webhook
+        format: splunk_hec
+        url: https://splunk.example.com:8088/services/collector/event
+        hecTokenFile: splunk-hec.token
+        signalsEnabled: true
+        options:
+          ack: required
+          index: elitea
+```
+
+**What this guarantees.** The position of the sink moves only when the indexer acknowledged the batch on its acknowledgement channel. An acknowledgement says that the batch was replicated at the replication factor of the indexer cluster; it does not say that the batch is searchable yet. Delivery is at least once to the indexer tier. A batch whose acknowledgement is not seen within `ack_timeout` (5 minutes by default) is sent again on a new channel, so Splunk can hold an event twice: deduplicate on `event_id` (see [Find a gap and duplicates](#find-a-gap-and-duplicates)).
+
+## Splunk Cloud Platform
+
+Use `ack: off`. Splunk Cloud Platform does not offer the indexer acknowledgement to a sender like this one. The HEC host of a Splunk Cloud Platform stack has the form `http-inputs-<stack>.splunkcloud.com`; take it from your stack's HEC settings.
+
+```yaml recipe-config title="values.yaml (Splunk Cloud Platform)"
+main:
+  auditExport:
+    secretName: audit-export
+    sinks:
+      - name: splunk_cloud
+        type: webhook
+        format: splunk_hec
+        url: https://http-inputs-acme.splunkcloud.com/services/collector/event
+        hecTokenFile: splunk-hec.token
+        signalsEnabled: true
+        options:
+          ack: "off"
+          index: elitea
+```
+
+Quote `"off"`: unquoted, YAML 1.1 readers such as Helm's read it as the boolean `false`, and the chart refuses the entry.
+
+**What this guarantees.** The position moves when HEC answered 200. Delivery is at least once to the HEC endpoint. A loss inside Splunk after the 200 is not visible to Elitea. Every event carries a `delivery_seq` that is monotonic per sink, and once an hour the sink sends signed `chain.checkpoint` events with the highest `delivery_seq` it sent: the [gap search](#find-a-gap-and-duplicates) below, or the verifier script of [Signed chain checkpoints](/reference/audit-event-schema#signed-chain-checkpoints), finds a loss from them.
+
+**An administrator sink on Splunk Cloud Platform.** `splunkcloud.com` serves every Splunk Cloud customer, so an entry of `main.auditExport.allowedTargets[]` for your stack's HEC host must pin the fingerprint of the token (`elitea-main audit-export fingerprint`), and a wildcard on `splunkcloud.com` is refused. See [Allowed sink targets](/admin/audit-trail#allowed-sink-targets).
+
+## Saved searches
+
+Each search reads the `elitea` index. HEC events of source type `elitea:audit:v1` are JSON, and Splunk extracts their fields at search time, so `signal.type` and `signal.severity` are fields of the event. Save each one as an alert, for example every 5 minutes over the last 5 minutes, triggered when the number of results is above 0. Add `| dedup event_id` when the sink resends, so one event alerts once.
+
+There is one search for each main signal type: every type whose default severity is `high` or `critical`, and every floor type, which no sink filter removes. The full list of types is in [Security signal types](/reference/security-signal-types).
+
+| Signal type | Default severity | Search |
+|---|---|---|
+| `access.admin_local_signin` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="access.admin_local_signin"` |
+| `access.admin_membership_granted` | high, critical | `index=elitea sourcetype="elitea:audit:v1" signal.type="access.admin_membership_granted"` |
+| `access.admin_role_changed` | high, critical | `index=elitea sourcetype="elitea:audit:v1" signal.type="access.admin_role_changed"` |
+| `access.break_glass_activated` | critical (floor) | `index=elitea sourcetype="elitea:audit:v1" signal.type="access.break_glass_activated"` |
+| `access.break_glass_refused` | high (floor) | `index=elitea sourcetype="elitea:audit:v1" signal.type="access.break_glass_refused"` |
+| `access.break_glass_review_overdue` | high, critical (floor) | `index=elitea sourcetype="elitea:audit:v1" signal.type="access.break_glass_review_overdue"` |
+| `access.escalation_refused` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="access.escalation_refused"` |
+| `content.exfil_url` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="content.exfil_url"` |
+| `content.guardrail_unavailable` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="content.guardrail_unavailable"` |
+| `content.prompt_injection` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="content.prompt_injection"` |
+| `content.secret` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="content.secret"` |
+| `derived.admin_membership_spread` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="derived.admin_membership_spread"` |
+| `derived.authn_burst` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="derived.authn_burst"` |
+| `derived.authn_spray` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="derived.authn_spray"` |
+| `derived.authz_probe` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="derived.authz_probe"` |
+| `derived.egress_probe` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="derived.egress_probe"` |
+| `derived.guardrail_fail_open` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="derived.guardrail_fail_open"` |
+| `derived.injection_author` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="derived.injection_author"` |
+| `derived.injection_source` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="derived.injection_source"` |
+| `derived.repeated_prompt_attack` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="derived.repeated_prompt_attack"` |
+| `derived.secret_exposure` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="derived.secret_exposure"` |
+| `egress.token_invalid` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="egress.token_invalid"` |
+| `platform.chain_broken` | critical (floor) | `index=elitea sourcetype="elitea:audit:v1" signal.type="platform.chain_broken"` |
+| `platform.control_disabled` | high, critical (floor) | `index=elitea sourcetype="elitea:audit:v1" signal.type="platform.control_disabled"` |
+| `platform.export_degraded` | high (floor) | `index=elitea sourcetype="elitea:audit:v1" signal.type="platform.export_degraded"` |
+| `platform.inspection_disabled` | medium (floor) | `index=elitea sourcetype="elitea:audit:v1" signal.type="platform.inspection_disabled"` |
+| `platform.kill_switch_selftest_failed` | high (floor) | `index=elitea sourcetype="elitea:audit:v1" signal.type="platform.kill_switch_selftest_failed"` |
+| `platform.llm_route_changed` | high, critical (floor) | `index=elitea sourcetype="elitea:audit:v1" signal.type="platform.llm_route_changed"` |
+| `platform.signal_dropped` | high (floor) | `index=elitea sourcetype="elitea:audit:v1" signal.type="platform.signal_dropped"` |
+| `platform.sink_changed` | high (floor) | `index=elitea sourcetype="elitea:audit:v1" signal.type="platform.sink_changed"` |
+| `resource.breaker_tripped` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="resource.breaker_tripped"` |
+| `resource.suspended` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="resource.suspended"` |
+| `sandbox.violation` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="sandbox.violation"` |
+| `tool.definition_changed` | high | `index=elitea sourcetype="elitea:audit:v1" signal.type="tool.definition_changed"` |
+
+### Find a gap and duplicates
+
+The `chain.checkpoint` events vouch for what the sink sent. This search lists, for each source, a jump in `delivery_seq` (a withheld or lost range) and a checkpoint whose `delivery_seq_high` is above the highest `delivery_seq` the index holds (a lost tail). Run it once an hour, after the checkpoints arrive.
+
+```text
+index=elitea sourcetype="elitea:audit:v1"
+| dedup event_id
+| sort 0 delivery_seq
+| streamstats current=f last(delivery_seq) as previous_seq
+| eval gap=if(isnotnull(previous_seq) AND delivery_seq > previous_seq + 1, previous_seq + 1 . "-" . (delivery_seq - 1), null())
+| eventstats max(delivery_seq) as held_high
+| eval lost_tail=if(event_type="chain.checkpoint" AND 'details.delivery_seq_high' > held_high, 'details.delivery_seq_high', null())
+| where isnotnull(gap) OR isnotnull(lost_tail)
+| table _time event_type source gap lost_tail details.partition
+```
+
+`delivery_seq` counts per sink, not per source, so run one search per sink when more than one sink sends to the index. A dead-lettered event shows as a gap too: compare with the dead letter list of the sink. The checkpoint signature is verified outside Splunk, with the verifier script.

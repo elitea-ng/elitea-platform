@@ -211,6 +211,11 @@ type auditSinkSecrets struct {
 	OTLPHeaders   *string `json:"otlp_headers"`
 	PseudonymKey  *string `json:"pseudonym_key"`
 	HECToken      *string `json:"hec_token"`
+	// OAuth2 client credentials (E4.14) and the syslog client certificate
+	// (E4.5).
+	OAuthClientSecret *string `json:"oauth_client_secret"`
+	OAuthClientKey    *string `json:"oauth_client_key"`
+	ClientKey         *string `json:"client_key"`
 }
 
 func (b *auditSinkSecrets) sealed() map[string]auditexport.SinkSecret {
@@ -221,7 +226,8 @@ func (b *auditSinkSecrets) sealed() map[string]auditexport.SinkSecret {
 	for name, v := range map[string]*string{
 		auditexport.SecretHMACKeys: b.HMACKeys, auditexport.SecretStaticHeaders: b.StaticHeaders,
 		auditexport.SecretOTLPHeaders: b.OTLPHeaders, auditexport.SecretPseudonymKey: b.PseudonymKey,
-		auditexport.SecretHECToken: b.HECToken,
+		auditexport.SecretHECToken: b.HECToken, auditexport.SecretOAuthClientSecret: b.OAuthClientSecret,
+		auditexport.SecretOAuthClientKey: b.OAuthClientKey, auditexport.SecretClientKey: b.ClientKey,
 	} {
 		if v != nil {
 			out[name] = auditexport.NewSinkSecret([]byte(*v))
