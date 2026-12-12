@@ -3,8 +3,11 @@
 **What changes.**
 
 - A receiver answer 401 or 403, a gRPC `Unauthenticated` or
-  `PermissionDenied`, and a refused token request now pause the export
-  sink. Before, they were transient failures with no state. The events wait
+  `PermissionDenied`, a syslog receiver that refuses the client
+  certificate, and a refused token request now pause the export sink. A
+  token endpoint that is down does not. Under TLS 1.3, a syslog sink whose
+  receiver asks for a client certificate waits up to 250 ms on each new
+  connection for the receiver's answer before it writes. Before, they were transient failures with no state. The events wait
   and are never dead-lettered, as before.
 - The first refusal after a success raises one `platform.export_degraded`
   signal with the label `reason:credential_refused`. The first success ends
