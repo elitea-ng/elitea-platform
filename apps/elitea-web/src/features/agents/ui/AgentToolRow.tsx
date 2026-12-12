@@ -1,14 +1,16 @@
 import type { ReactNode } from 'react';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { CredentialWarningBanner } from '@/entities/credential';
 import type { DelegationGrant } from '@/shared/api/generated/model';
 
 import { useBlockedToolkitTypes } from '../api/useBlockedToolkitTypes';
+import { useToolkitTypeSchemas } from '../api/useToolkitTypeSchemas';
 import { useDisassociateToolkit } from '../lib/hooks/useDisassociateToolkit.hooks';
 import type { ToolRemovalUpdate } from '../lib/hooks/useDisassociateToolkit.hooks';
 import { useSaveSelectedTools } from '../lib/hooks/useSaveSelectedTools.hooks';
 import { useToolkitCredentialIssue } from '../lib/hooks/useToolkitCredentialIssue';
+import { toolkitAvailableTools } from '../lib/toolkitTypeToolNames';
 import type { AgentToolAssociation } from '../lib/types';
 
 import { DelegationGrantStatus } from './DelegationGrantStatus';
@@ -118,6 +120,12 @@ export interface AgentToolRowProps {
   readonly delegation?: AgentToolRowDelegation | undefined;
 }
 
+/** A toolkit whose type lists its tools in the catalogue; a sub-agent and an MCP connection do not. */
+function hasStaticToolList(tool: AgentToolAssociation): boolean {
+  if (tool.type === 'application' || tool.meta?.mcp === true) return false;
+  return tool.type !== 'mcp' && !tool.type?.startsWith('mcp_');
+}
+
 export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, entity, toolsState, delegation }: AgentToolRowProps): ReactNode {
   const { onDisassociateTool, isLoading } = useDisassociateToolkit({
     applicationId: entity.applicationId,
@@ -150,6 +158,17 @@ export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, ent
   // banner could not appear on any screen — see the hook's own header.
   const blockedToolkitTypes = useBlockedToolkitTypes();
 
+  // Issue 3468: the toolkit's own tools that its type still offers, from the
+  // type catalogue the Tools panel already reads (one cached read, no
+  // discovery run). The server leaves out every tool the guardrails block, so
+  // a chosen tool missing from it gets the "not available anymore" notice and
+  // an unavailable chip. A sub-agent or MCP row has no static tool list.
+  const { toolkitTypeSchemas } = useToolkitTypeSchemas(entity.projectId);
+  const availableTools = useMemo(
+    () => (hasStaticToolList(tool) ? toolkitAvailableTools(toolkitTypeSchemas, tool.type, tool.settings?.available_tools) : undefined),
+    [toolkitTypeSchemas, tool],
+  );
+
   // #937: the credential this toolkit names, checked against the project that
   // would hold it. `null` whenever there is no reference, no verdict, or the
   // credential resolves — the banner is a claim, not a default.
@@ -176,7 +195,7 @@ export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, ent
       }}
       icon={{ url: tool.icon_meta?.url }}
       disassociate={{ onDisassociateTool: handleDisassociate, isDisassociating: isLoading }}
-      toolSelection={{ onSelectedToolsChange }}
+      toolSelection={{ onSelectedToolsChange, availableTools }}
       {...(credentialIssue === null
         ? {}
         : {

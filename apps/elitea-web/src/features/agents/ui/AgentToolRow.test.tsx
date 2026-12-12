@@ -1,4 +1,5 @@
 import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -144,5 +145,99 @@ describe('the guardrails blocklist', () => {
       expect(screen.getByText(/Team repo/i)).toBeInTheDocument();
     });
     expect(screen.queryByText(/blocked by your organization/i)).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * Issue 3468: a tool the guardrails block. The server leaves it out of the
+ * type catalogue's `args_schemas`, but the toolkit's own stored list (and the
+ * attachment's `selected_tools`) still name it. The card compared against the
+ * stored list, so the notice could never show.
+ */
+const TYPES_URL = '/api/v2/elitea_core/toolkits/prompt_lib/:projectId';
+
+const GITLAB_TOOL: AgentToolAssociation = {
+  id: 'tool-3',
+  tool_id: 79,
+  type: 'gitlab',
+  name: 'QA5 gitlab',
+  settings: {
+    available_tools: ['delete_file', 'list_branches_in_repo'],
+    selected_tools: ['delete_file', 'list_branches_in_repo'],
+  },
+};
+
+/** Serves the gitlab type with `tools` as its catalogue, and reports when the catalogue has been served. */
+function serveGitlabTypeWith(tools: readonly string[]): { served: boolean } {
+  const state = { served: false };
+  const argsSchemas = Object.fromEntries(tools.map((name) => [name, { type: 'object' }]));
+  server.use(
+    http.get(SETTINGS_URL, () => HttpResponse.json(PLATFORM_SETTINGS)),
+    http.get(TYPES_URL, () => {
+      state.served = true;
+      return HttpResponse.json({ gitlab: { properties: { selected_tools: { args_schemas: argsSchemas } } } });
+    }),
+  );
+  return state;
+}
+
+/** Opens the card's tools once the catalogue has been served, so an absence asserted after it means something. */
+async function openCard(state: { served: boolean }): Promise<void> {
+  const user = userEvent.setup();
+  await waitFor(() => expect(state.served).toBe(true));
+  await user.click(screen.getByTestId('base-card-body-toggle'));
+  expect(await screen.findByText('List branches in repo')).toBeInTheDocument();
+}
+
+describe('issue 3468: a tool the guardrails block', () => {
+  beforeEach(() => {
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+  });
+
+  afterEach(() => {
+    resetGeneratedClient();
+  });
+
+  it('shows "Some tools are not available anymore." and marks the blocked chip unavailable', async () => {
+    const state = serveGitlabTypeWith(['list_branches_in_repo']);
+
+    renderToolOfType(GITLAB_TOOL);
+    expect(await screen.findByText('Some tools are not available anymore.')).toBeInTheDocument();
+
+    await openCard(state);
+    // The unavailable chip carries the warning icon, never a checkmark (EnhancedCardToolActions).
+    expect(screen.getByText('Delete file')).toBeInTheDocument();
+    expect(screen.getAllByTestId('ErrorOutlineOutlinedIcon')).toHaveLength(1);
+  });
+
+  it("flags the chosen tools when the guardrails block every tool of the type", async () => {
+    serveGitlabTypeWith([]);
+
+    renderToolOfType(GITLAB_TOOL);
+    expect(await screen.findByText('Some tools are not available anymore.')).toBeInTheDocument();
+  });
+
+  it('does not flag a chosen tool the toolkit does not list itself (a tool discovered per instance)', async () => {
+    const state = serveGitlabTypeWith(['list_branches_in_repo']);
+    const discovered: AgentToolAssociation = {
+      ...GITLAB_TOOL,
+      settings: { available_tools: ['list_branches_in_repo'], selected_tools: ['list_branches_in_repo', 'custom_discovered'] },
+    };
+
+    renderToolOfType(discovered);
+    await openCard(state);
+    expect(screen.queryByTestId('ErrorOutlineOutlinedIcon')).not.toBeInTheDocument();
+    expect(screen.queryByText('Some tools are not available anymore.')).not.toBeInTheDocument();
+  });
+
+  it('shows no notice and no unavailable chip when every chosen tool is still offered', async () => {
+    const state = serveGitlabTypeWith(['delete_file', 'list_branches_in_repo']);
+
+    renderToolOfType(GITLAB_TOOL);
+    // The open card renders from the served catalogue, so the absences below are checked after it applied.
+    await openCard(state);
+    expect(screen.getByText('Delete file')).toBeInTheDocument();
+    expect(screen.queryByTestId('ErrorOutlineOutlinedIcon')).not.toBeInTheDocument();
+    expect(screen.queryByText('Some tools are not available anymore.')).not.toBeInTheDocument();
   });
 });
