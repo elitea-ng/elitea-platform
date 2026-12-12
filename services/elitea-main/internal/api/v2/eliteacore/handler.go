@@ -3740,12 +3740,20 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			settingsImportUUID, _ := settings["import_uuid"].(string)
 			if settingsImportUUID != "" {
 				if resolvedAppID, found := agentImportUUIDToAppID[settingsImportUUID]; found {
-					settings["application_id"] = resolvedAppID
-					// Resolve version uuid too
+					// #3464: the settings are written as the id pair ALONE,
+					// the shape insertApplicationToolReference writes and the
+					// run's freeze admits (agentexecution,
+					// freezeCurrentStoredApplicationReference: exactly the
+					// two keys). Kept beside the import keys, the attached
+					// pipeline listed under Tools and refused to run. A
+					// version key that names no imported version takes the
+					// child's first imported version.
+					versionID := importedByUUID[settingsImportUUID].versionID
 					settingsVersionUUID, _ := settings["import_version_uuid"].(string)
 					if vID, vfound := agentVersionImportUUIDToVerID[settingsVersionUUID]; vfound {
-						settings["application_version_id"] = vID
+						versionID = vID
 					}
+					settings = map[string]any{"application_id": resolvedAppID, "application_version_id": versionID}
 				} else {
 					errorToolkits = append(errorToolkits, map[string]any{
 						"index": tk.entityIdx,
@@ -4837,18 +4845,6 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 		versions = kept
 	}
 
-	// AFTER the fork branch, so the skills the document carries are the skills
-	// the versions the document carries are attached to. It also rewrites each
-	// version reference to name its skill by `import_uuid` — see the skill
-	// section of export_import.go.
-	skills, err := h.exportedSkills(ctx, s, versions)
-	if err != nil {
-		slog.ErrorContext(ctx, "export: "+exportReadFailed,
-			"schema", s, "application_id", entityID, "read", "skills", "error", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": exportReadFailed})
-		return
-	}
-
 	appExport := map[string]any{
 		"id":          entityID,
 		"name":        name,
@@ -4856,6 +4852,38 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 		"type":        appType,
 		"import_uuid": appUUID,
 		"versions":    versions,
+	}
+	applications := []map[string]any{appExport}
+
+	// #3464: the agents and pipelines the exported versions use as tools
+	// travel in the same document, each once, with every application toolkit
+	// naming its entry by import key (export_nested.go). Not on a fork: the
+	// client forks each nested agent from its own fork document.
+	if !isFork {
+		rootID, _ := strconv.Atoi(entityID)
+		applications, toolkits, err = h.exportedApplicationClosure(ctx, projectID, s, rootID, appExport, toolkits, len(followed) > 0)
+		if errors.Is(err, errExportClosureTooLarge) {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error()})
+			return
+		}
+		if err != nil {
+			slog.ErrorContext(ctx, "export: "+exportReadFailed,
+				"schema", s, "application_id", entityID, "read", "nested applications", "error", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": exportReadFailed})
+			return
+		}
+	}
+
+	// AFTER the fork branch and the nested walk, so the skills the document
+	// carries are the skills the versions the document carries are attached
+	// to. It also rewrites each version reference to name its skill by
+	// `import_uuid` — see the skill section of export_import.go.
+	skills, err := h.exportedSkills(ctx, s, allExportedVersions(applications))
+	if err != nil {
+		slog.ErrorContext(ctx, "export: "+exportReadFailed,
+			"schema", s, "application_id", entityID, "read", "skills", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": exportReadFailed})
+		return
 	}
 	// The agent's evaluation datasets with their cases (issue 3137). Not on
 	// a fork: a fork copies a published agent, whose datasets belong to the
@@ -4889,7 +4917,7 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 
 	result := map[string]any{
 		"ok":           true,
-		"applications": []map[string]any{appExport},
+		"applications": applications,
 		"toolkits":     toolkits,
 	}
 	// Omitted when the agent has no skills, the way the legacy omits it
@@ -4901,9 +4929,9 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// `format=md` renders the SAME document as markdown — one file per version,
-	// zipped when there is more than one. See export_markdown.go, including the
-	// two frontmatter keys this service has no producer for
-	// (nested_agents/nested_pipelines, pipeline_settings).
+	// zipped when there is more than one, nested agents and pipelines included.
+	// See export_markdown.go, including the frontmatter key this service has
+	// no producer for (pipeline_settings).
 	//
 	// Checked before `as_file`, which the markdown branch does not honour: it
 	// always sends a Content-Disposition, because a markdown export is a FILE

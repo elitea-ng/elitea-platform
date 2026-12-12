@@ -31,20 +31,20 @@ package eliteacore
 //
 // ## What it deliberately does NOT carry, and why
 //
-// Two of the legacy frontmatter keys have no producer on this side, so they
-// are OMITTED rather than emitted empty — a key whose value is a guess is
-// worse than an absent key, because the importer cannot tell them apart:
+// One of the legacy frontmatter keys has no producer on this side, so it is
+// OMITTED rather than emitted empty — a key whose value is a guess is worse
+// than an absent key, because the importer cannot tell them apart:
 //
-//   - `nested_agents` / `nested_pipelines`. `_extract_nested_agents_pipelines`
-//     resolves application-type tools against every OTHER application in the
-//     same export. This route exports ONE application (`WHERE id = $1`), so
-//     there is no set to resolve against.
 //   - `pipeline_settings` (the visual graph). `exportedVersions` does not
 //     select it, so a pipeline's markdown carries its nodes but not their
 //     on-screen positions.
 //
-// `skills` was a third. It is now written: `exportedSkills` builds the array
+// `skills` was a second. It is now written: `exportedSkills` builds the array
 // `_extract_skills_for_md` reads, and `skillBlocks` below renders it (#611).
+// `nested_agents` / `nested_pipelines` were a third. They are now written
+// (#3464): the export carries the applications a version uses as tools
+// (export_nested.go), each becomes its own file of the ZIP, and
+// export_nested_markdown.go names them.
 //
 // ## The elitea.agent/v1 keys (issue 3137)
 //
@@ -248,15 +248,15 @@ func sanitizePgvector(settings map[string]any) map[string]any {
 
 /* ── toolkits ────────────────────────────────────────────────────────────── */
 
-// toolkitBlocks is `_extract_toolkits_for_md` (:646) and, when
-// `includeApplications` is set, `_extract_toolkits_for_md_pipeline` (:706).
+// toolkitBlocks is `_extract_toolkits_for_md` (:646) and
+// `_extract_toolkits_for_md_pipeline` (:706), which now agree.
 //
 // The version's `tools` carry only an `import_uuid` reference; the full
 // toolkit lives in the document's separate `toolkits` array, so this resolves
 // one against the other. A tool whose uuid resolves to nothing yields a block
 // with an empty name rather than being dropped — the same as the legacy, whose
 // `toolkit_map.get(import_uuid, {})` defaults to an empty dict.
-func toolkitBlocks(tools []any, toolkits []any, includeApplications bool) []any {
+func toolkitBlocks(tools []any, toolkits []any) []any {
 	byUUID := map[string]map[string]any{}
 	for _, entry := range toolkits {
 		toolkit, isMap := entry.(map[string]any)
@@ -281,18 +281,11 @@ func toolkitBlocks(tools []any, toolkits []any, includeApplications bool) []any 
 		full := byUUID[uuid]
 		toolType, _ := full["type"].(string)
 
-		// An application-type tool is a nested agent. For an AGENT export the
-		// legacy skips it (it would be exported as its own file); for a
-		// PIPELINE it keeps a reference so the import can re-link it.
+		// An application-type tool is a nested agent or pipeline. It is
+		// exported as its own file and named by `nested_agents` /
+		// `nested_pipelines` (nestedBlocks), the way the legacy now does for
+		// agents and pipelines alike (_extract_toolkits_for_md_pipeline, :733).
 		if toolType == "application" {
-			if !includeApplications {
-				continue
-			}
-			block := newOrderedMap()
-			block.set("toolkit", full["name"])
-			block.set("type", toolType)
-			block.set("import_uuid", uuid)
-			blocks = append(blocks, block)
 			continue
 		}
 
@@ -439,7 +432,7 @@ func markdownFilename(appName, versionName, rawAgentType string) string {
 // applicationToMarkdown is `_application_to_md` (:932), in the key order of
 // the elitea.agent/v1 format. avatarDir is the folder the version's avatar
 // files are written under; the files come back beside the markdown.
-func applicationToMarkdown(app map[string]any, toolkits, skills []any, version map[string]any, avatarDir string) (string, []exportedFile, error) {
+func applicationToMarkdown(app map[string]any, toolkits, skills []any, nested nestedIndex, version map[string]any, avatarDir string) (string, []exportedFile, error) {
 	versionName, _ := version["name"].(string)
 	rawAgentType, _ := version["agent_type"].(string)
 	agentType := markdownAgentType(rawAgentType)
@@ -464,18 +457,23 @@ func applicationToMarkdown(app map[string]any, toolkits, skills []any, version m
 	front.set("tags", versionTagNames(version))
 	front.set("welcome_message", version["welcome_message"])
 	front.set("conversation_starters", version["conversation_starters"])
-	// ADR-0050 decision 1a: the soul document, as one nested mapping. The
-	// import reads it back as the version entry's `soul`.
-	front.set("soul", version["soul"])
-	setRichMetaKeys(front, version)
-	avatar, avatarFiles := exportedAvatar(version, avatarDir)
-	front.set("avatar", avatar)
 
 	// toAnySlice, not a `.([]any)` assertion: `exportedVersions` stores this as
 	// `[]map[string]any` (export_import.go:238), which no `[]any` assertion
 	// satisfies. Asserting instead of normalising silently dropped the whole
 	// `toolkits:` block from every exported file.
 	tools := toAnySlice(version["tools"])
+
+	// #3464: the attached agents and pipelines, each its own file of the ZIP.
+	nestedAgents, nestedPipelines := nested.blocks(tools, toolkits)
+	front.set("nested_agents", nestedAgents)
+	front.set("nested_pipelines", nestedPipelines)
+	// ADR-0050 decision 1a: the soul document, as one nested mapping. The
+	// import reads it back as the version entry's `soul`.
+	front.set("soul", version["soul"])
+	setRichMetaKeys(front, version)
+	avatar, avatarFiles := exportedAvatar(version, avatarDir)
+	front.set("avatar", avatar)
 
 	body := ""
 	if rawAgentType == "pipeline" {
@@ -493,11 +491,11 @@ func applicationToMarkdown(app map[string]any, toolkits, skills []any, version m
 				front.set("nodes", filterInternalKeys(parsed["nodes"]))
 			}
 		}
-		front.set("toolkits", toolkitBlocks(tools, toolkits, true))
+		front.set("toolkits", toolkitBlocks(tools, toolkits))
 		front.set("pipeline_settings", version["pipeline_settings"])
 	} else {
 		body, _ = version["instructions"].(string)
-		front.set("toolkits", toolkitBlocks(tools, toolkits, false))
+		front.set("toolkits", toolkitBlocks(tools, toolkits))
 	}
 
 	front.set("variables", version["variables"])
@@ -527,6 +525,7 @@ func markdownFilesFor(result map[string]any) ([]exportedFile, []exportedFile, er
 	applications, _ := result["applications"].([]map[string]any)
 	toolkits := toAnySlice(result["toolkits"])
 	skills := toAnySlice(result["skills"])
+	nested := newNestedIndex(applications)
 
 	files := make([]exportedFile, 0, len(applications))
 	var media []exportedFile
@@ -541,7 +540,7 @@ func markdownFilesFor(result map[string]any) ([]exportedFile, []exportedFile, er
 			versionName, _ := version["name"].(string)
 			rawAgentType, _ := version["agent_type"].(string)
 			filename := markdownFilename(appName, versionName, rawAgentType)
-			content, avatarFiles, err := applicationToMarkdown(app, toolkits, skills, version, avatarDirFor(filename))
+			content, avatarFiles, err := applicationToMarkdown(app, toolkits, skills, nested, version, avatarDirFor(filename))
 			if err != nil {
 				return nil, nil, err
 			}
@@ -681,7 +680,10 @@ func writeMarkdownExport(w http.ResponseWriter, entityID string, result map[stri
 		return
 	}
 	name := fmt.Sprintf("elitea_export_%s.zip", path.Base(entityID))
-	if len(files) == 1 {
+	// One file, or an agent with the agents and pipelines it nests (#3464):
+	// named after the exported agent's own file, the legacy
+	// `_generate_export_filename` rule (`<slug>.agent.zip`).
+	if applications, _ := result["applications"].([]map[string]any); len(files) == 1 || len(applications) > 1 {
 		name = strings.TrimSuffix(files[0].name, ".md") + ".zip"
 	}
 	w.Header().Set("Content-Type", "application/zip")

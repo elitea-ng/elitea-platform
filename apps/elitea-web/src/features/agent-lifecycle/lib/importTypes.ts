@@ -1,6 +1,17 @@
 import type { EntityExportDocument } from '../api/lifecycleApi';
 import type { ImportTeam } from './teamManifest';
 
+/** One `nested_agents` / `nested_pipelines` block (#3464): an agent or pipeline the version uses as a tool, by name. */
+export interface NestedRef {
+  /** The name of the agent whose file names it, for the summary. */
+  readonly owner: string;
+  /** The `import_version_uuid` of the version that uses it. */
+  readonly versionKey: string;
+  readonly name: string;
+  /** The version it uses; absent means `base`. */
+  readonly version?: string | undefined;
+}
+
 /** One parsed `.agent.md`: its agent entry, its toolkit and skill entries, and what it could not carry. */
 export interface ParsedMarkdown {
   readonly entry: Record<string, unknown>;
@@ -10,6 +21,8 @@ export interface ParsedMarkdown {
   readonly skipped: string[];
   /** The file's `avatar:` slot -> path map, read against the zip (issue 3137). */
   readonly avatarPaths?: Readonly<Record<string, string>> | undefined;
+  /** The attached agents and pipelines, resolved against the other files of the zip (#3464). */
+  readonly nested?: readonly NestedRef[] | undefined;
 }
 
 /**

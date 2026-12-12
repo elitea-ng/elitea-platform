@@ -73,4 +73,13 @@ describe('team export (issue 3010)', () => {
     expect(Array.from((await zip.files['avatars/dev-coordinator/still.webp']?.async('uint8array')) ?? [])).toEqual([1, 2, 3]);
     expect(zip.files['avatars/still.webp']).toBeUndefined();
   });
+
+  it('keeps the member file itself when its zip also carries a nested pipeline whose name sorts first (#3464)', async () => {
+    const member = new JSZip();
+    member.file('dev-coordinator.agent.md', '---\nname: Dev Coordinator\nnested_pipelines:\n  - name: Alpha pipe\n---\nCoordinate.\n');
+    member.file('alpha-pipe.pipeline.md', '---\nname: Alpha pipe\nagent_type: pipeline\n---\n');
+    const memberBytes = await member.generateAsync({ type: 'uint8array' });
+    const zip = await JSZip.loadAsync(await (await buildTeamZip(team, ['one', memberBytes, 'three'])).arrayBuffer());
+    expect(await zip.files['members/dev-coordinator.agent.md']?.async('string')).toContain('name: Dev Coordinator');
+  });
 });

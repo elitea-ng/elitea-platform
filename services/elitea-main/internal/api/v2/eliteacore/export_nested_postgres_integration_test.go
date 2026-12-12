@@ -1,0 +1,200 @@
+package eliteacore_test
+
+// #3464 on a real PostgreSQL: an agent with an attached pipeline exports with
+// the pipeline, and the import of that export creates both and attaches the
+// copy of the pipeline to the copy of the agent, in the shape the run reads.
+//
+// The pool, the migration corpus and the helpers come from
+// import_tool_link_postgres_integration_test.go and
+// export_import_roundtrip_postgres_integration_test.go.
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
+)
+
+type nestedSeed struct {
+	agentID, agentVersionID       int
+	pipelineID, pipelineVersionID int
+}
+
+func nestedQueryInt(t *testing.T, pool *pgxpool.Pool, statement string, args ...any) int {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var id int
+	if err := pool.QueryRow(ctx, statement, args...).Scan(&id); err != nil {
+		t.Fatalf("run %q: %v", statement, err)
+	}
+	return id
+}
+
+func nestedSeedApplication(t *testing.T, pool *pgxpool.Pool, name, agentType, instructions string) (int, int) {
+	t.Helper()
+	appID := nestedQueryInt(t, pool, `
+INSERT INTO p_1.applications (name, description, owner_id) VALUES ($1, 'seeded', 1) RETURNING id`, name)
+	versionID := nestedQueryInt(t, pool, `
+INSERT INTO p_1.application_versions
+	(application_id, name, status, agent_type, instructions, welcome_message,
+	 llm_settings, conversation_starters, author_id, meta, pipeline_settings)
+VALUES ($1, 'base', 'draft', $2, $3, '', '{"model_name": "gpt-4o"}'::jsonb, '[]'::jsonb, $4, '{}'::jsonb, '{}'::jsonb)
+RETURNING id`, appID, agentType, instructions, importLinkPrincipal)
+	return appID, versionID
+}
+
+// nestedAttach writes the agent-as-tool pair the editor's "+ Pipeline" writes
+// (application_relation.go, insertApplicationToolReference).
+func nestedAttach(t *testing.T, pool *pgxpool.Pool, parentVersionID, childID, childVersionID int, name string) {
+	t.Helper()
+	toolID := nestedQueryInt(t, pool, `
+INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
+VALUES ($1, 'application', '', jsonb_build_object('application_id', $2::int, 'application_version_id', $3::int),
+	'{}'::jsonb, 1, $4, now() AT TIME ZONE 'UTC') RETURNING id`, name, childID, childVersionID, importLinkPrincipal)
+	roundTripExec(t, pool, `
+INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_type, tool_id, entity_id, created_at)
+SELECT id, 'agent', $2, application_id, now() AT TIME ZONE 'UTC' FROM p_1.application_versions WHERE id = $1`,
+		parentVersionID, toolID)
+}
+
+func seedAgentWithPipeline(t *testing.T, pool *pgxpool.Pool) nestedSeed {
+	t.Helper()
+	var seed nestedSeed
+	seed.agentID, seed.agentVersionID = nestedSeedApplication(t, pool, "QA porter", "openai",
+		"You move parcels between depots and report each move with its reference.")
+	seed.pipelineID, seed.pipelineVersionID = nestedSeedApplication(t, pool, "QA porter pipe", "pipeline",
+		"entry_point: start\nnodes:\n  - id: start\n    type: state_modifier\n    transition: END\n")
+	nestedAttach(t, pool, seed.agentVersionID, seed.pipelineID, seed.pipelineVersionID, "QA porter pipe")
+	return seed
+}
+
+func applicationNames(t *testing.T, document map[string]any) []string {
+	t.Helper()
+	applications, _ := document["applications"].([]any)
+	names := make([]string, 0, len(applications))
+	for _, raw := range applications {
+		app, _ := raw.(map[string]any)
+		name, _ := app["name"].(string)
+		names = append(names, name)
+	}
+	return names
+}
+
+// The JSON export carries the attached pipeline, and its re-import attaches
+// the copy of the pipeline to the copy of the agent.
+func TestExportCarriesTheAttachedPipelineAndItsImportAttachesIt(t *testing.T) {
+	pool := newImportLinkPool(t)
+	handler := eliteacore.NewHandler(pool)
+	seed := seedAgentWithPipeline(t, pool)
+
+	document := exportRoundTrip(t, handler, seed.agentID, http.StatusOK)
+	if names := applicationNames(t, document); len(names) != 2 || names[0] != "QA porter" || names[1] != "QA porter pipe" {
+		t.Fatalf("exported applications = %v, want the agent then its pipeline", names)
+	}
+	toolkits, _ := document["toolkits"].([]any)
+	if len(toolkits) != 1 {
+		t.Fatalf("exported toolkits = %v, want the one application tool", toolkits)
+	}
+	toolkit, _ := toolkits[0].(map[string]any)
+	settings, _ := toolkit["settings"].(map[string]any)
+	if _, leaked := settings["application_id"]; leaked || settings["import_uuid"] == nil || settings["import_version_uuid"] == nil {
+		t.Fatalf("application tool settings = %v, want the import keys in place of the project ids", settings)
+	}
+
+	// Rename the originals so the copies are told apart by name.
+	roundTripExec(t, pool, `UPDATE p_1.applications SET name = name || ' (original)'`)
+	recorder := importLinkDo(t, importLinkRouter(handler), roundTripImportBody(t, document))
+	if recorder.Code != http.StatusCreated {
+		t.Fatalf("import status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var childName, settingsText string
+	if err := pool.QueryRow(ctx, `
+SELECT child.name, tool.settings::text
+FROM p_1.applications AS parent
+JOIN p_1.application_versions AS version ON version.application_id = parent.id
+JOIN p_1.entity_tool_mapping AS mapping ON mapping.entity_version_id = version.id AND mapping.entity_type = 'agent'
+JOIN p_1.elitea_tools AS tool ON tool.id = mapping.tool_id AND tool.type = 'application'
+JOIN p_1.applications AS child ON child.id = (tool.settings->>'application_id')::int
+JOIN p_1.application_versions AS child_version
+	ON child_version.id = (tool.settings->>'application_version_id')::int AND child_version.application_id = child.id
+WHERE parent.name = 'QA porter'`).Scan(&childName, &settingsText); err != nil {
+		t.Fatalf("the imported agent has no attached pipeline: %v", err)
+	}
+	if childName != "QA porter pipe" {
+		t.Errorf("the imported agent is attached to %q, want the imported pipeline", childName)
+	}
+	// The run admits an application tool whose settings are the id pair and
+	// nothing else (agentexecution, freezeCurrentStoredApplicationReference).
+	var stored map[string]any
+	if err := json.Unmarshal([]byte(settingsText), &stored); err != nil || len(stored) != 2 {
+		t.Errorf("imported application tool settings = %s, want exactly application_id and application_version_id", settingsText)
+	}
+}
+
+// A cycle (A uses B, B uses A) exports each application once and stops.
+func TestExportOfACycleCarriesEachApplicationOnce(t *testing.T) {
+	pool := newImportLinkPool(t)
+	handler := eliteacore.NewHandler(pool)
+	seed := seedAgentWithPipeline(t, pool)
+	nestedAttach(t, pool, seed.pipelineVersionID, seed.agentID, seed.agentVersionID, "QA porter")
+
+	document := exportRoundTrip(t, handler, seed.agentID, http.StatusOK)
+	if names := applicationNames(t, document); len(names) != 2 {
+		t.Fatalf("exported applications = %v, want each of the two once", names)
+	}
+	if toolkits, _ := document["toolkits"].([]any); len(toolkits) != 2 {
+		t.Errorf("exported toolkits = %v, want both application tools", toolkits)
+	}
+}
+
+// The Export button's request (`format=md` with the open version) answers a
+// ZIP of the agent's file, naming the pipeline, and the pipeline's file.
+func TestMarkdownExportOfAnAgentWithAPipelineIsAZipOfBoth(t *testing.T) {
+	pool := newImportLinkPool(t)
+	handler := eliteacore.NewHandler(pool)
+	seed := seedAgentWithPipeline(t, pool)
+
+	recorder := exportWithQuery(t, handler, seed.agentID, fmt.Sprintf("?format=md&follow_version_ids=%d", seed.agentVersionID))
+	if recorder.Code != http.StatusOK || recorder.Header().Get("Content-Type") != "application/zip" {
+		t.Fatalf("status %d, Content-Type %q, body %s: want a zip", recorder.Code, recorder.Header().Get("Content-Type"), recorder.Body.String())
+	}
+	archive, err := zip.NewReader(bytes.NewReader(recorder.Body.Bytes()), int64(recorder.Body.Len()))
+	if err != nil {
+		t.Fatalf("not a zip: %v", err)
+	}
+	names := make([]string, 0, len(archive.File))
+	var agentFile string
+	for _, entry := range archive.File {
+		names = append(names, entry.Name)
+		if entry.Name == "qa-porter.agent.md" {
+			reader, err := entry.Open()
+			if err != nil {
+				t.Fatalf("open: %v", err)
+			}
+			var buffer bytes.Buffer
+			if _, err := buffer.ReadFrom(reader); err != nil {
+				t.Fatalf("read: %v", err)
+			}
+			agentFile = buffer.String()
+		}
+	}
+	if len(names) != 2 || names[1] != "qa-porter-pipe.pipeline.md" {
+		t.Fatalf("zip entries = %v, want the agent file and the pipeline file", names)
+	}
+	if !strings.Contains(agentFile, "nested_pipelines:\n  - name: QA porter pipe") {
+		t.Errorf("the agent file does not name its pipeline:\n%s", agentFile)
+	}
+}

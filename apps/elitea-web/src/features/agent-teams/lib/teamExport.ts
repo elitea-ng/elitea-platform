@@ -80,7 +80,10 @@ function renameInFrontMatter(text: string, renames: ReadonlyMap<string, string>)
 async function addMemberZip(zip: JSZip, path: string, bytes: Uint8Array): Promise<void> {
   const member = await JSZip.loadAsync(bytes);
   const files = Object.keys(member.files).filter((name) => !(member.files[name]?.dir ?? true) && !name.startsWith('__MACOSX/'));
-  const markdown = files.filter((name) => /\.md$/i.test(name)).sort()[0];
+  // The member's own file is the zip's FIRST markdown: the server writes the
+  // exported agent before the agents and pipelines it nests (#3464), which a
+  // sort by name would put first whenever their names sort lower.
+  const markdown = files.find((name) => /\.md$/i.test(name));
   const slug = (path.split('/').pop() ?? path).replace(/\.agent\.md$/, '');
   const renames = new Map<string, string>();
   for (const name of files) {

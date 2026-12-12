@@ -8738,5 +8738,6 @@
   "features.agentSkills.returnedFailed": "The new skill was created but could not be attached. Add it from + Skill.",
   "features.agentSkills.returnedFull": "The new skill was created but not attached: this agent already has the most skills it can take.",
   "features.agents.instructionsInput.copied": "The instructions have been copied to the clipboard.",
-  "features.agents.instructionsInput.copyFailed": "The instructions could not be copied."
+  "features.agents.instructionsInput.copyFailed": "The instructions could not be copied.",
+  "features.agentLifecycle.import.nestedMissing": "{{owner}}: {{name}} (an attached agent or pipeline this file does not carry)"
 }
