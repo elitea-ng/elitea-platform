@@ -792,12 +792,12 @@ pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let brand = crate::brand::get();
     let menu = build_menu(app, &ActivityState::default().entries(&|_| None))?;
     let mut tray = TrayIconBuilder::with_id(TRAY_ID);
-    // The brand's template image (tauri.brand.json `app.trayIcon`, compiled in).
+    // The brand's template image (tauri.brand.json `app.trayIcon`, compiled
+    // in), drawn as a template on macOS (the icon as-is elsewhere).
     if let Some(icon) = brand.tray_icon() {
-        tray = tray.icon(icon.clone());
+        tray = tray.icon_templated(icon.clone());
     }
-    tray.icon_as_template(true)
-        .tooltip(brand.product())
+    tray.tooltip(brand.product())
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| {
