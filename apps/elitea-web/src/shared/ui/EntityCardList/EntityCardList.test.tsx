@@ -9,7 +9,7 @@ import { renderWithTheme } from '../lib/testTheme';
 import { EntityCard } from './EntityCard';
 import { EntityCardList } from './EntityCardList';
 import { EntityEmptyState } from './EntityEmptyState';
-import type { EmptyStateArt } from './EntityEmptyState';
+import type { EmptyStateArt } from '../empty-state';
 import { EntityListPagination } from './EntityListPagination';
 import type { EntityListItem } from './model';
 

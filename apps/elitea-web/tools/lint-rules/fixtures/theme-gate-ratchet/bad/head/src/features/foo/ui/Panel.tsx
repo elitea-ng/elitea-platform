@@ -3,8 +3,11 @@ import MuiAvatar from '@mui/material/Avatar';
 import AvatarGroup from '@mui/material/AvatarGroup';
 import CardActionArea from '@mui/material/CardActionArea';
 
+import art from '@/assets/empty-states/applications-light.webp';
+
 export const Panel = () => (
   <Dialog open>
+    <img src={art} alt="" />
     <Typography component="h1">t</Typography>
     <Box sx={{ p: '1rem', gap: 0.75 }} />
     <Typography color="text.secondary">x</Typography>
