@@ -38,6 +38,8 @@ internal/api/v2/eliteacore/handler.go | const usersCountQuery | sql:super_admin 
 internal/api/v2/eliteacore/handler.go | const usersPageQuery | sql:super_admin | 2 | kept | Holders of the standing super_admin are listed as members of every project (roles ARRAY['super_admin']); same scope as projectaccess.Membership.
 internal/db/queries/auth_provisioning.sql | query HasAuthAdministrationAdminRole | sql:admin | 1 | kept | admin or super_admin gets the extra project roles at public-project enrollment; narrow roles do not.
 internal/db/queries/auth_provisioning.sql | query HasAuthAdministrationAdminRole | sql:super_admin | 1 | kept | As above: the two names, by decision.
+internal/securitysignal/posture/posture.go | const dedicatedRecipientSQL | sql:admin | 1 | kept | The posture entry no_dedicated_security_recipient (ADR-0058 decision 9, E5.18) is about the two platform administrator roles by name: it warns while no other role gives security.signals.view. It decides no access.
+internal/securitysignal/posture/posture.go | const dedicatedRecipientSQL | sql:super_admin | 1 | kept | As above: the posture entry names the two platform administrator roles, by decision.
 internal/db/sqlcgen/auth_provisioning.sql.go | const hasAuthAdministrationAdminRole | sql:admin | 1 | kept | Generated from auth_provisioning.sql HasAuthAdministrationAdminRole.
 internal/db/sqlcgen/auth_provisioning.sql.go | const hasAuthAdministrationAdminRole | sql:super_admin | 1 | kept | Generated from auth_provisioning.sql HasAuthAdministrationAdminRole.
 

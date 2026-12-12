@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/posture"
 )
@@ -45,17 +46,32 @@ func securitySignalPostureSources(s *securitySignals, pool *pgxpool.Pool, lookup
 	return src
 }
 
+// securitySignalPostureReader is the reader of the posture route (ADR-0058
+// E5.18, issue 2678). The sources of the start-up log, and the export sink
+// entries and the recipient entry, which only the route reads. Each read
+// takes the installed signals as they are now.
+func securitySignalPostureReader(pool *pgxpool.Pool, lookup func(string) (string, bool), export auditexport.PostureConfig, logger *slog.Logger) *posture.Reader {
+	return &posture.Reader{Logger: logger, Sources: func() posture.Sources {
+		src := securitySignalPostureSources(installedSecuritySignals.Load(), pool, lookup)
+		if src.DB != nil {
+			src.Export = &export
+			src.Recipients = true
+		}
+		src.Modalities = posture.UninspectedModalities
+		return src
+	}}
+}
+
 // logSecuritySignalPosture logs each posture entry once at start-up, at
-// warn: a posture that weakens detection is never silent. A failed read is
-// logged and stops nothing.
+// warn: a posture that weakens detection is never silent. A source that
+// cannot be read is logged and stops nothing.
 func logSecuritySignalPosture(ctx context.Context, src posture.Sources, logger *slog.Logger) {
-	entries, err := posture.Read(ctx, src)
-	if err != nil {
-		logger.Warn("security signal posture: not read; the posture is unknown", "err", err)
-		return
+	res := posture.Read(ctx, src)
+	for source, err := range res.Unavailable {
+		logger.Warn("security signal posture: a source cannot be read; its entries are left out", "source", source, "err", err)
 	}
-	for _, e := range entries {
-		logger.Warn("security signal posture: "+e.Message, "source", e.Source, "posture", e.Reason)
+	for _, e := range res.Entries {
+		logger.Warn("security signal posture: "+e.Message, "source", e.Source, "posture", e.Reason, "severity", string(e.Severity))
 	}
 }
 

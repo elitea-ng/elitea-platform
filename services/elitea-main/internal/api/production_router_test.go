@@ -36,6 +36,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/posture"
 )
 
 // reviewedRoutesRouter exercises mountReviewedProductionRoutes in isolation,
@@ -1934,6 +1935,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/admin/security_signal_rules",
 		"GET /api/v2/admin/security_signals",
 		"GET /api/v2/admin/security_signals/aggregates",
+		"GET /api/v2/admin/security_signals/posture",
 		"GET /api/v2/admin/security_signals/references/{reference}",
 		"GET /api/v2/admin/security_signals/{signal_id}",
 		"GET /api/v2/admin/system_info/prompt_lib",
@@ -3027,6 +3029,40 @@ func TestSecuritySignalReadRoutesAnswerTheirGates(t *testing.T) {
 	for _, path := range []string{central, centralDetail, project, projectDetail} {
 		if got := serve(nobody, path); got != http.StatusForbidden {
 			t.Fatalf("no grant, %s: %d, want 403", path, got)
+		}
+	}
+}
+
+// The security signal posture route's gate (ADR-0058 E5.18, issue 2678)
+// through the production router: security.signals.view passes (and, with no
+// reader composed, answers 503); security.signals.project.view alone, and
+// no grant, are refused 403. The static segment is not read as a signal id.
+func TestSecuritySignalPostureRouteAnswersItsGate(t *testing.T) {
+	routerFor := func(reader v2security.PostureReader, granted ...string) chi.Router {
+		return NewRouter(RouterConfig{
+			AuthValidator:         testTokenValidator{user: authenticatedTestUser()},
+			PrincipalValidator:    testPrincipalValidator{},
+			PermissionResolver:    platformGateResolver{granted: granted},
+			SecuritySignalStore:   emptySignalStore{},
+			SecuritySignalPosture: reader,
+		})
+	}
+	serve := func(router http.Handler) (int, string) {
+		req := testAuthHeader(httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v2/admin/security_signals/posture", nil))
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	reader := &posture.Reader{Sources: func() posture.Sources { return posture.Sources{StoreDisabled: true} }}
+	if got, body := serve(routerFor(reader, adminaccess.SecuritySignalsView)); got != http.StatusOK || !strings.Contains(body, `"store_disabled"`) {
+		t.Fatalf("security.signals.view: %d %s, want 200 with the entries", got, body)
+	}
+	if got, _ := serve(routerFor(nil, adminaccess.SecuritySignalsView)); got != http.StatusServiceUnavailable {
+		t.Fatalf("security.signals.view, no reader: %d, want 503", got)
+	}
+	for _, router := range []chi.Router{routerFor(reader, v2security.PermissionProjectView), routerFor(reader)} {
+		if got, _ := serve(router); got != http.StatusForbidden {
+			t.Fatalf("without security.signals.view: %d, want 403", got)
 		}
 	}
 }

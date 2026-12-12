@@ -14722,6 +14722,69 @@ components:
           - 2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e
           - 7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b
 
+    SecuritySignalPosture:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items: { $ref: '#/components/schemas/SecuritySignalPostureEntry' }
+      example:
+        entries:
+          - id: no_prompt_attack_detector_medium
+            source: inspection
+            reason: no_prompt_attack_detector_medium
+            severity: warn
+            message_key: admin.security_signals.posture.no_prompt_attack_detector_medium
+            message: 'no prompt-attack detector of medium confidence or above: the prompt-attack rules and alerts are inactive'
+            labels: []
+          - id: sink_paused:corp_siem
+            source: export
+            reason: sink_paused
+            severity: fail
+            message_key: admin.security_signals.posture.sink_paused
+            message: 'export sink corp_siem is paused: the receiver refuses the credential; its events wait until the credential is rotated'
+            labels: ['sink:corp_siem', 'reason:credential_refused', 'since:2026-12-12T02:14:05Z']
+          - id: no_dedicated_security_recipient
+            source: recipients
+            reason: no_dedicated_security_recipient
+            severity: warn
+            message_key: admin.security_signals.posture.no_dedicated_security_recipient
+            message: 'only the super_admin and admin roles hold security.signals.view: no one has security review as a separate duty; assign the Security auditor role (or a custom role with security.signals.view) to a person'
+            labels: []
+    SecuritySignalPostureEntry:
+      type: object
+      required: [id, source, reason, severity, message_key, message, labels]
+      properties:
+        id:
+          type: string
+          description: Stable id of the entry; the reason, then the key or sink it is about (sink_paused:corp_siem).
+        source:
+          type: string
+          enum: [store, inspection, modalities, rules, keys, reconcile_window, export, recipients]
+        reason:
+          type: string
+          description: >
+            store_disabled, inspection_disabled, no_prompt_attack_detector_medium,
+            uninspected_modalities, client_keyed_rules_off (no trusted proxy
+            CIDRs), key_missing, key_invalid, reconcile_window_shortened,
+            reconcile_window_exceeds_retention, sink_signals_off, sink_paused,
+            sink_failing, no_checkpoint_receiver or no_dedicated_security_recipient.
+        severity: { type: string, enum: [fail, warn, info] }
+        message_key: { type: string, description: 'The text key: admin.security_signals.posture.<reason>.' }
+        message: { type: string, description: The English sentence; a fallback for the text key. }
+        labels:
+          type: array
+          description: 'The details as name:value: sink, switch, reason, error_class, since, key, rule, modality, window.'
+          items: { type: string }
+      example:
+        id: sink_signals_off:corp_siem
+        source: export
+        reason: sink_signals_off
+        severity: info
+        message_key: admin.security_signals.posture.sink_signals_off
+        message: export sink corp_siem receives no security signals (upgrade_default)
+        labels: ['sink:corp_siem', 'switch:upgrade_default']
     SecuritySignalAggregates:
       type: object
       description: >
@@ -34990,6 +35053,33 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '503':
           description: The ledger cannot be read (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/security_signals/posture:
+    get:
+      operationId: getSecuritySignalPosture
+      summary: Read the security signal posture
+      description: >
+        The posture card's entries (ADR-0058 decision 9, story E5.18): each
+        condition under which the platform detects, records or alerts less
+        than it should, with a severity (fail, warn or info, the words of
+        the access posture). A source that cannot be read gives no entry,
+        and the route still answers 200; Main logs it. An empty list means
+        that no source reports a weakness. Gated on `security.signals.view`
+        in the administration mode.
+      tags: [admin]
+      responses:
+        '200':
+          description: The entries
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalPosture' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The posture reader is not composed
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

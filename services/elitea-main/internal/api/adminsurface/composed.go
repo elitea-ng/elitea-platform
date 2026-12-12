@@ -43,6 +43,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/posture"
 	signalresponse "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/response"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/rules"
 )
@@ -166,6 +167,12 @@ func ComposedRouter() (Composed, error) {
 		// The rules API (ADR-0058 E5.13a) over the platform rule set and the
 		// refused pool, as cmd/elitea-main composes it.
 		SecuritySignalRules: surfaceSignalRules(pool),
+		// The posture route (ADR-0058 E5.18) over the refused pool, as
+		// cmd/elitea-main composes it: a source that cannot be read gives
+		// no entry.
+		SecuritySignalPosture: &posture.Reader{Sources: func() posture.Sources {
+			return posture.Sources{DB: pool, Export: &auditexport.PostureConfig{Off: true}, Recipients: true}
+		}},
 		// The response engine behind the manual throttle and the responses'
 		// list and early end (ADR-0058 E5.14a, E5.14b), over the refused
 		// pool and never started, as cmd/elitea-main composes it.

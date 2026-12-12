@@ -103,6 +103,7 @@ GET /api/v2/admin/security_signal_responses
 GET /api/v2/admin/security_signal_rules
 GET /api/v2/admin/security_signals
 GET /api/v2/admin/security_signals/aggregates
+GET /api/v2/admin/security_signals/posture
 GET /api/v2/admin/security_signals/references/{reference}
 GET /api/v2/admin/security_signals/{signal_id}
 GET /api/v2/admin/system_info/{mode}

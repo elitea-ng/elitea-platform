@@ -269,6 +269,7 @@ import type {
   SecuritySignalAggregates,
   SecuritySignalDetail,
   SecuritySignalList,
+  SecuritySignalPosture,
   SecuritySignalReferenceResolution,
   SecuritySignalResponse,
   SecuritySignalResponseList,
@@ -17944,6 +17945,203 @@ export function useGetSecuritySignalAggregates<
     params,
     options,
   );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getSecuritySignalPostureResponse200 = {
+  data: SecuritySignalPosture;
+  status: 200;
+};
+
+export type getSecuritySignalPostureResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getSecuritySignalPostureResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getSecuritySignalPostureResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getSecuritySignalPostureResponseSuccess =
+  getSecuritySignalPostureResponse200 & {
+    headers: Headers;
+  };
+export type getSecuritySignalPostureResponseError = (
+  | getSecuritySignalPostureResponse401
+  | getSecuritySignalPostureResponse403
+  | getSecuritySignalPostureResponse503
+) & {
+  headers: Headers;
+};
+
+export type getSecuritySignalPostureResponse =
+  | getSecuritySignalPostureResponseSuccess
+  | getSecuritySignalPostureResponseError;
+
+export const getGetSecuritySignalPostureUrl = () => {
+  return `/admin/security_signals/posture`;
+};
+
+/**
+ * The posture card's entries (ADR-0058 decision 9, story E5.18): each condition under which the platform detects, records or alerts less than it should, with a severity (fail, warn or info, the words of the access posture). A source that cannot be read gives no entry, and the route still answers 200; Main logs it. An empty list means that no source reports a weakness. Gated on `security.signals.view` in the administration mode.
+ * @summary Read the security signal posture
+ */
+export const getSecuritySignalPosture = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getSecuritySignalPostureResponse> => {
+  return eliteaFetch<getSecuritySignalPostureResponse>(
+    getGetSecuritySignalPostureUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetSecuritySignalPostureQueryKey = () => {
+  return [`/admin/security_signals/posture`] as const;
+};
+
+export const getGetSecuritySignalPostureQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSecuritySignalPosture>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof getSecuritySignalPosture>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetSecuritySignalPostureQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getSecuritySignalPosture>>
+  > = ({ signal }) => getSecuritySignalPosture({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getSecuritySignalPosture>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetSecuritySignalPostureQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSecuritySignalPosture>>
+>;
+export type GetSecuritySignalPostureQueryError =
+  N401Response | N403Response | ErrorResponse;
+
+export function useGetSecuritySignalPosture<
+  TData = Awaited<ReturnType<typeof getSecuritySignalPosture>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getSecuritySignalPosture>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSecuritySignalPosture>>,
+          TError,
+          Awaited<ReturnType<typeof getSecuritySignalPosture>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetSecuritySignalPosture<
+  TData = Awaited<ReturnType<typeof getSecuritySignalPosture>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getSecuritySignalPosture>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSecuritySignalPosture>>,
+          TError,
+          Awaited<ReturnType<typeof getSecuritySignalPosture>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetSecuritySignalPosture<
+  TData = Awaited<ReturnType<typeof getSecuritySignalPosture>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getSecuritySignalPosture>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read the security signal posture
+ */
+
+export function useGetSecuritySignalPosture<
+  TData = Awaited<ReturnType<typeof getSecuritySignalPosture>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getSecuritySignalPosture>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetSecuritySignalPostureQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

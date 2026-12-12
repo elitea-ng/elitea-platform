@@ -29,10 +29,7 @@ func TestSecuritySignalPostureSourcesWireTheEvaluatorAndKeys(t *testing.T) {
 	if src.DB != nil || src.ReconcileWindow != 72*time.Hour {
 		t.Fatalf("sources %+v", src)
 	}
-	entries, err := posture.Read(context.Background(), src)
-	if err != nil {
-		t.Fatal(err)
-	}
+	entries := posture.Read(context.Background(), src).Entries
 	var reasons []string
 	for _, e := range entries {
 		reasons = append(reasons, e.Reason)
@@ -49,7 +46,7 @@ func TestSecuritySignalPostureSourcesNeverHoldATypedNil(t *testing.T) {
 	if src.Rules != nil || src.Keys != nil || src.DB != nil {
 		t.Fatalf("sources %+v hold a typed nil", src)
 	}
-	if _, err := posture.Read(context.Background(), src); err != nil {
-		t.Fatal(err)
+	if res := posture.Read(context.Background(), src); len(res.Unavailable) != 0 {
+		t.Fatal(res.Unavailable)
 	}
 }

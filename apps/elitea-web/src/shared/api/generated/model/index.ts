@@ -1223,6 +1223,8 @@ export * from "./securitySignalEnvelope.zod";
 export * from "./securitySignalEvidence.zod";
 export * from "./securitySignalList.zod";
 export * from "./securitySignalLocator.zod";
+export * from "./securitySignalPosture.zod";
+export * from "./securitySignalPostureEntry.zod";
 export * from "./securitySignalProvenance.zod";
 export * from "./securitySignalReferenceResolution.zod";
 export * from "./securitySignalResponse.zod";

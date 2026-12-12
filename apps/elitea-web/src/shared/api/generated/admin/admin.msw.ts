@@ -149,6 +149,7 @@ import type {
   SecuritySignalAggregates,
   SecuritySignalDetail,
   SecuritySignalList,
+  SecuritySignalPosture,
   SecuritySignalReferenceResolution,
   SecuritySignalResponse,
   SecuritySignalResponseList,
@@ -2986,6 +2987,48 @@ export const getGetSecuritySignalAggregatesResponseMock =
       { source: "server", count: 2 },
     ],
     open_high_severity: 4,
+  });
+
+export const getGetSecuritySignalPostureResponseMock =
+  (): SecuritySignalPosture => ({
+    entries: [
+      {
+        id: "no_prompt_attack_detector_medium",
+        source: "inspection",
+        reason: "no_prompt_attack_detector_medium",
+        severity: "warn",
+        message_key:
+          "admin.security_signals.posture.no_prompt_attack_detector_medium",
+        message:
+          "no prompt-attack detector of medium confidence or above: the prompt-attack rules and alerts are inactive",
+        labels: [],
+      },
+      {
+        id: "sink_paused:corp_siem",
+        source: "export",
+        reason: "sink_paused",
+        severity: "fail",
+        message_key: "admin.security_signals.posture.sink_paused",
+        message:
+          "export sink corp_siem is paused: the receiver refuses the credential; its events wait until the credential is rotated",
+        labels: [
+          "sink:corp_siem",
+          "reason:credential_refused",
+          "since:2026-12-12T02:14:05Z",
+        ],
+      },
+      {
+        id: "no_dedicated_security_recipient",
+        source: "recipients",
+        reason: "no_dedicated_security_recipient",
+        severity: "warn",
+        message_key:
+          "admin.security_signals.posture.no_dedicated_security_recipient",
+        message:
+          "only the super_admin and admin roles hold security.signals.view: no one has security review as a separate duty; assign the Security auditor role (or a custom role with security.signals.view) to a person",
+        labels: [],
+      },
+    ],
   });
 
 export const getResolveSecuritySignalReferenceResponseMock =
@@ -8411,6 +8454,32 @@ export const getGetSecuritySignalAggregatesMockHandler = (
   );
 };
 
+export const getGetSecuritySignalPostureMockHandler = (
+  overrideResponse?:
+    | SecuritySignalPosture
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<SecuritySignalPosture> | SecuritySignalPosture),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/security_signals/posture",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetSecuritySignalPostureResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getResolveSecuritySignalReferenceMockHandler = (
   overrideResponse?:
     | SecuritySignalReferenceResolution
@@ -11180,6 +11249,7 @@ export const getAdminMock = () => [
   getListSecuritySignalResponsesMockHandler(),
   getEndSecuritySignalResponseMockHandler(),
   getGetSecuritySignalAggregatesMockHandler(),
+  getGetSecuritySignalPostureMockHandler(),
   getResolveSecuritySignalReferenceMockHandler(),
   getListAuditChainStateMockHandler(),
   getReanchorAuditChainMockHandler(),
