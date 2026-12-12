@@ -463,7 +463,7 @@ func (s *SinkService) checkSecrets(def SinkDefinition, set map[string]SinkSecret
 		if !slices.Contains(allowed, name) {
 			return nil, sinkError(SinkErrSecretUnknown, fmt.Sprintf("a sink of type %s takes the secrets %s, not %s", typ, strings.Join(allowed, ", "), safeName(name)), nil)
 		}
-		if sealedSecretUnread(typ, def.AuthMode, name) {
+		if sealedSecretUnread(def, name) {
 			return nil, sinkError(SinkErrSecretUnknown, fmt.Sprintf("the secret %s is not read by authMode %s of type %s", name, def.AuthMode, typ), nil)
 		}
 		value := set[name].Reveal()
@@ -479,7 +479,7 @@ func (s *SinkService) checkSecrets(def SinkDefinition, set map[string]SinkSecret
 		if !slices.Contains(allowed, name) {
 			return nil, sinkError(SinkErrSecretUnknown, fmt.Sprintf("a sink of type %s takes the secrets %s, not %s", typ, strings.Join(allowed, ", "), safeName(name)), nil)
 		}
-		if slices.Contains(requiredSealedSecretNames(typ, def.AuthMode), name) {
+		if slices.Contains(requiredSealedSecretNames(def), name) {
 			return nil, sinkError(SinkErrSecretRequired, fmt.Sprintf("the secret %s is required for type %s with authMode %s; replace it instead", name, typ, def.AuthMode), nil)
 		}
 		if _, ok := set[name]; ok {
@@ -495,7 +495,7 @@ func (s *SinkService) checkSecrets(def SinkDefinition, set map[string]SinkSecret
 // checkRequiredSecrets refuses a write that leaves def without a secret its
 // auth mode reads.
 func checkRequiredSecrets(def SinkDefinition, secrets map[string][]byte) error {
-	for _, name := range requiredSealedSecretNames(def.Type, def.AuthMode) {
+	for _, name := range requiredSealedSecretNames(def) {
 		if len(secrets[name]) == 0 {
 			return sinkError(SinkErrSecretRequired, fmt.Sprintf("the secret %s is required for type %s with authMode %s", name, def.Type, def.AuthMode), nil)
 		}
@@ -530,8 +530,8 @@ func (s *SinkService) checkTarget(def SinkDefinition, secrets map[string][]byte)
 	if s.Targets != nil {
 		policy = s.Targets()
 	}
-	err := policy.Check(TargetSink{Origin: SinkOriginAdministrator, Type: def.Type, Target: def.Target, Options: def.Options,
-		Credentials: sinkCredentials(def.Type, def.AuthMode, secrets)})
+	err := policy.Check(TargetSink{Origin: SinkOriginAdministrator, Type: def.Type, Target: def.Target, AuthMode: def.AuthMode, Options: def.Options,
+		Credentials: sinkCredentials(def, secrets)})
 	switch {
 	case err == nil:
 		return nil

@@ -52,7 +52,9 @@ export const AuditExportSinkUpdate = zod
   .object({
     target: zod.string().max(auditExportSinkUpdateTargetMax).optional(),
     format: zod.string().optional(),
-    framing: zod.enum(["envelope", "json_array", "ndjson"]).optional(),
+    framing: zod
+      .enum(["envelope", "json_array", "ndjson", "octet_counting"])
+      .optional(),
     auth_mode: zod
       .enum([
         "hmac",
@@ -60,6 +62,8 @@ export const AuditExportSinkUpdate = zod
         "static_header_hmac",
         "headers",
         "hec_token",
+        "oauth2_client_credentials",
+        "tls",
       ])
       .optional(),
     options: zod.record(zod.string(), zod.unknown()).optional(),
@@ -77,6 +81,9 @@ export const AuditExportSinkUpdate = zod
           "otlp_headers",
           "pseudonym_key",
           "hec_token",
+          "oauth_client_secret",
+          "oauth_client_key",
+          "client_key",
         ]),
       )
       .optional(),

@@ -93,6 +93,11 @@ type sinksFileEntry struct {
 	KeysFile       string         `json:"keysFile,omitempty"`
 	HeadersFile    string         `json:"headersFile,omitempty"`
 	HECTokenFile   string         `json:"hecTokenFile,omitempty"`
+	// ClientSecretFile and ClientKeyFile are the OAuth2 client secret and
+	// the PEM key and certificate (E4.14); ClientKeyFile is also the
+	// syslog client certificate (E4.5).
+	ClientSecretFile string `json:"clientSecretFile,omitempty"`
+	ClientKeyFile    string `json:"clientKeyFile,omitempty"`
 	// Filter and ContentLevel (E4.1b): unstated, an existing record keeps
 	// its own.
 	Filter       *sinksFileFilter `json:"filter,omitempty"`
@@ -221,7 +226,8 @@ func (e sinksFileEntry) definition() (SinkDefinition, error) {
 	for k, v := range e.Options {
 		options[k] = v
 	}
-	for key, file := range map[string]string{OptionKeysFile: e.KeysFile, OptionHeadersFile: e.HeadersFile, OptionHECTokenFile: e.HECTokenFile} {
+	for key, file := range map[string]string{OptionKeysFile: e.KeysFile, OptionHeadersFile: e.HeadersFile, OptionHECTokenFile: e.HECTokenFile,
+		OptionOAuth2SecretFile: e.ClientSecretFile, OptionOAuth2KeyFile: e.ClientKeyFile} {
 		if file == "" {
 			continue
 		}
@@ -301,6 +307,20 @@ func (o OperatorSinks) checkSecretFiles() error {
 		}
 		if path := secretPath(o.SecretsDir, def, OptionHECTokenFile); path != "" {
 			if _, err := FileHECTokenSource(path, fmt.Sprintf("%s sink %q %s", EnvSinksFile, def.Name, OptionHECTokenFile), nil); err != nil {
+				return err
+			}
+		}
+		if path := secretPath(o.SecretsDir, def, OptionOAuth2SecretFile); path != "" {
+			if _, err := FileOAuthClientSecret(path, fmt.Sprintf("%s sink %q %s", EnvSinksFile, def.Name, OptionOAuth2SecretFile), nil); err != nil {
+				return err
+			}
+		}
+		if path := secretPath(o.SecretsDir, def, OptionOAuth2KeyFile); path != "" {
+			load := FileClientKey
+			if def.Type == SinkTypeSyslog {
+				load = FileTLSClientKey
+			}
+			if _, err := load(path, fmt.Sprintf("%s sink %q %s", EnvSinksFile, def.Name, OptionOAuth2KeyFile), nil); err != nil {
 				return err
 			}
 		}

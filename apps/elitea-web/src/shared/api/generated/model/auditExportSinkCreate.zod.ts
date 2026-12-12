@@ -54,10 +54,12 @@ export const auditExportSinkCreateReasonMax = 500;
 
 export const AuditExportSinkCreate = zod.object({
   name: zod.string().regex(auditExportSinkCreateNameRegExp),
-  type: zod.enum(["otlp", "webhook"]),
+  type: zod.enum(["otlp", "syslog", "webhook"]),
   target: zod.string().max(auditExportSinkCreateTargetMax),
   format: zod.string().optional(),
-  framing: zod.enum(["envelope", "json_array", "ndjson"]).optional(),
+  framing: zod
+    .enum(["envelope", "json_array", "ndjson", "octet_counting"])
+    .optional(),
   max_batch_bytes: zod
     .int()
     .min(auditExportSinkCreateMaxBatchBytesMin)
@@ -70,6 +72,8 @@ export const AuditExportSinkCreate = zod.object({
       "static_header_hmac",
       "headers",
       "hec_token",
+      "oauth2_client_credentials",
+      "tls",
     ])
     .optional(),
   options: zod.record(zod.string(), zod.unknown()).optional(),

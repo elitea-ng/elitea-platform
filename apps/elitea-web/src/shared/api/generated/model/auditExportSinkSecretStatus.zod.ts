@@ -47,7 +47,7 @@ export const AuditExportSinkSecretStatus = zod
     name: zod
       .string()
       .describe(
-        "The secret name: hmac_keys, static_headers, otlp_headers or pseudonym_key.",
+        "The secret name: hmac_keys, static_headers, otlp_headers, pseudonym_key, hec_token, oauth_client_secret, oauth_client_key or client_key.",
       ),
     set: zod.boolean(),
     updated_at: zod.iso.datetime({ offset: true }).nullable(),
