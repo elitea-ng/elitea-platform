@@ -1,0 +1,122 @@
+package repos
+
+import (
+	"encoding/json"
+	"errors"
+	"strings"
+	"testing"
+
+	agentexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/agentexecution"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+// #3535: a toolkit (or MCP) participant of a chat made every agent and
+// pipeline turn of that chat refuse with toolkit_participant. The legacy
+// runtime ran those turns and gave the agent the chat's toolkits as extra
+// tools. These cases start an agent turn in the seeded conversation that holds
+// a toolkit participant (conversation 2: user 20, model 23, toolkit 24 on
+// toolkit row 51, agent 30 on version 41).
+
+const toolkitTurnConversation = "10000000-0000-4000-8000-000000000032"
+
+func toolkitTurnRequest() agentexecutionapp.CurrentApplicationStartRequest {
+	return agentexecutionapp.CurrentApplicationStartRequest{
+		ProjectID:           1,
+		ActorUserID:         11,
+		ConversationUUID:    toolkitTurnConversation,
+		TargetParticipantID: 30,
+		QuestionID:          "50000000-0000-4000-8000-000000000351",
+		UserInput:           "In one sentence, what does a lighthouse do?",
+	}
+}
+
+func toolkitTurnResolver(t *testing.T, pool *pgxpool.Pool) *CurrentAgentStartRepository {
+	t.Helper()
+	repository, err := NewCurrentAgentStartRepository(pool, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return repository
+}
+
+// versionToolIDs lists the toolkit ids of a resolved version's tools, in order.
+func versionToolIDs(t *testing.T, details json.RawMessage) []int64 {
+	t.Helper()
+	var version struct {
+		Tools []struct {
+			ID   int64  `json:"id"`
+			Type string `json:"type"`
+		} `json:"tools"`
+	}
+	if err := json.Unmarshal(details, &version); err != nil {
+		t.Fatalf("the resolved version details are not a version document: %v", err)
+	}
+	ids := make([]int64, 0, len(version.Tools))
+	for _, tool := range version.Tools {
+		ids = append(ids, tool.ID)
+	}
+	return ids
+}
+
+func TestPostgresCurrentApplicationTurnRunsWithAToolkitParticipant(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	seedCurrentAgentContinuationSchema(t, pool)
+
+	target, err := toolkitTurnResolver(t, pool).ResolveCurrentApplication(t.Context(), toolkitTurnRequest())
+	if err != nil {
+		t.Fatalf("an agent turn in a chat with a toolkit participant was refused: %v", err)
+	}
+	if ids := versionToolIDs(t, target.VersionDetails); len(ids) != 1 || ids[0] != 51 {
+		t.Fatalf("the turn's tools = %v, want the chat's toolkit 51", ids)
+	}
+	// The captured source carries it too, so a continuation restores the same
+	// toolkits the turn ran with.
+	if ids := versionToolIDs(t, target.SourceVersionDetails); len(ids) != 1 || ids[0] != 51 {
+		t.Fatalf("the captured source tools = %v, want the chat's toolkit 51", ids)
+	}
+}
+
+func TestPostgresCurrentApplicationTurnDoesNotRepeatAToolkitTheAgentAttaches(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	seedCurrentAgentContinuationSchema(t, pool)
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO p_1.entity_tool_mapping (id, tool_id, entity_id, entity_version_id, entity_type, selected_tools)
+VALUES (91, 51, 31, 41, 'agent', '["list_products"]'::jsonb);`); err != nil {
+		t.Fatal(err)
+	}
+
+	target, err := toolkitTurnResolver(t, pool).ResolveCurrentApplication(t.Context(), toolkitTurnRequest())
+	if err != nil {
+		t.Fatalf("resolve: %v", err)
+	}
+	if ids := versionToolIDs(t, target.VersionDetails); len(ids) != 1 || ids[0] != 51 {
+		t.Fatalf("the turn's tools = %v, want toolkit 51 once (the agent's own entry)", ids)
+	}
+}
+
+func TestPostgresCurrentApplicationTurnRefusesAMissingToolkitParticipant(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate string
+	}{
+		{name: "toolkit deleted", mutate: `DELETE FROM p_1.elitea_tools WHERE id = 51`},
+		{name: "toolkit of another project", mutate: `UPDATE p_1.chat_participants SET entity_meta = '{"id":51,"project_id":7}'::jsonb WHERE id = 24`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := newMigratedPostgresIntegrationPool(t)
+			seedCurrentAgentContinuationSchema(t, pool)
+			if _, err := pool.Exec(t.Context(), tc.mutate); err != nil {
+				t.Fatal(err)
+			}
+			_, err := toolkitTurnResolver(t, pool).ResolveCurrentApplication(t.Context(), toolkitTurnRequest())
+			if !errors.Is(err, agentexecutionapp.ErrUnsupportedCurrentAgentStart) {
+				t.Fatalf("err = %v, want a refusal, not a silent drop", err)
+			}
+			reasons := agentexecutionapp.UnsupportedReasons(err)
+			if len(reasons) != 1 || !strings.Contains(reasons[0], "a toolkit participant in this conversation is missing") {
+				t.Fatalf("reasons = %q, want toolkit_invalid", reasons)
+			}
+		})
+	}
+}

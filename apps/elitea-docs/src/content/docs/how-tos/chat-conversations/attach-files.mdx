@@ -22,8 +22,12 @@ Type a message describing what you want done with the file, then send.
 ## Limits
 
 <Note>
-The exact file-type allowlist and the maximum file size or count per message are configured per deployment rather than fixed in the client — this page does not state specific numbers because they could not be verified against a single value in source. If a file is rejected, the composer's error message names the limit that applies on your deployment.
+The exact file-type allowlist and the maximum file size or count per message are configured per deployment rather than fixed in the client — this page does not state specific numbers because they could not be verified against a single value in source. If a file is refused, the composer shows a message. A file of a type your deployment does not accept, or a file over the size limit, is named with the reason. When a message would go over the number of files, the number of images or the total size, the message names that limit. This happens whether you pick the file from **Attach files**, drag it in, or paste it, and on an agent's test chat too. The file is not attached.
 </Note>
+
+## Several files in one message
+
+You can attach documents and images together, in any order. The model gets the text of every document right after that document's name, and sees every image. A follow-up question in the same conversation can still refer to a document attached earlier.
 
 ## Spreadsheets with unusual internal file names
 

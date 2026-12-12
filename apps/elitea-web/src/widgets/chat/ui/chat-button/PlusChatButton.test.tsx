@@ -26,13 +26,14 @@ import type { ReactElement, RefObject } from 'react';
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { remToPx } from '@/shared/ui/lib/testTheme';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { ATTACHMENT_LIMITS } from '@/shared/lib/attachments';
 import { server } from '@/test/setup';
 
 import { PlusChatButton } from './PlusChatButton';
@@ -49,6 +50,7 @@ async function renderPlusButton(props: {
   readonly attachmentButtonRef: RefObject<AttachmentButtonHandle | null>;
   readonly onAttachFiles: (files: readonly File[]) => void;
   readonly onPickSkill?: () => void;
+  readonly onError?: (message: string) => void;
 }): Promise<{ readonly container: HTMLElement }> {
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
@@ -59,7 +61,7 @@ async function renderPlusButton(props: {
     return (
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
         <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-          <PlusChatButton attachmentButtonRef={props.attachmentButtonRef} onAttachFiles={props.onAttachFiles} {...(props.onPickSkill ? { onPickSkill: props.onPickSkill } : {})} />
+          <PlusChatButton attachmentButtonRef={props.attachmentButtonRef} onAttachFiles={props.onAttachFiles} onError={props.onError} {...(props.onPickSkill ? { onPickSkill: props.onPickSkill } : {})} />
         </ThemeProvider>
       </QueryClientProvider>
     );
@@ -245,5 +247,49 @@ describe('PlusChatButton — Skills row (#2017)', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     await waitFor(() => expect(screen.queryByTestId('plus-menu-agents')).toBeNull());
+  });
+});
+
+/** Issue 3561: a refused file must say why, from the menu row and from drop/paste alike. */
+describe('PlusChatButton — refused attachments', () => {
+  function oversizedImage(): File {
+    const file = new File(['x'], 'qa5-big.png', { type: 'image/png' });
+    Object.defineProperty(file, 'size', { value: ATTACHMENT_LIMITS.MAX_IMAGE_FILE_SIZE + 1 });
+    return file;
+  }
+
+  it('reports a dropped file that is too large, naming the file and the limit', async () => {
+    const ref = createRef<AttachmentButtonHandle | null>();
+    const onAttachFiles = vi.fn<(files: readonly File[]) => void>();
+    const onError = vi.fn<(message: string) => void>();
+    await renderPlusButton({ attachmentButtonRef: ref, onAttachFiles, onError });
+
+    act(() => {
+      ref.current?.onDrop({ dataTransfer: { files: [oversizedImage()] }, preventDefault: () => {} });
+    });
+
+    expect(onAttachFiles).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]?.[0]).toContain('qa5-big.png');
+    expect(onError.mock.calls[0]?.[0]).toContain('5.0MB');
+  });
+
+  it('reports a file picked from the Attach Files row', async () => {
+    const onAttachFiles = vi.fn<(files: readonly File[]) => void>();
+    const onError = vi.fn<(message: string) => void>();
+    await renderPlusButton({ attachmentButtonRef: createRef<AttachmentButtonHandle | null>(), onAttachFiles, onError });
+    act(() => {
+      screen.getByTestId('plus-menu-button').click();
+    });
+    await waitFor(() => expect(screen.getByTestId('plus-menu-attachments')).toBeInTheDocument());
+
+    const input = document.querySelector<HTMLInputElement>('input[type="file"]');
+    if (input === null) throw new Error('Expected the Attach Files row to own a file input');
+    Object.defineProperty(input, 'files', { configurable: true, value: [oversizedImage()] });
+    fireEvent.change(input);
+
+    expect(onAttachFiles).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]?.[0]).toContain('qa5-big.png');
   });
 });

@@ -7,6 +7,9 @@
  * A new chat is `/chat?create=1`, also on `/chat` itself
  * (`processes/chat/ui/useCreateChatReset.ts`). Without the right to create a
  * chat or a folder, its button is left out.
+ *
+ * Issue 3559: the caption sticks to the top of the rail's scroll region, over
+ * the list, on an opaque copy of the rail's surface, so its actions stay in reach.
  */
 import { useState } from 'react';
 
@@ -19,9 +22,11 @@ import CreateNewFolderOutlinedIcon from '@mui/icons-material/CreateNewFolderOutl
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import MoreHorizIcon from '@mui/icons-material/MoreHoriz';
 import SearchIcon from '@mui/icons-material/Search';
+import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
 import Menu from '@mui/material/Menu';
 import Tooltip from '@mui/material/Tooltip';
+import type { Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
 import { MenuRow, MenuRowIcon, MenuRowText, pressToOpen } from '@/shared/ui/native-menu';
@@ -82,9 +87,15 @@ export interface ChatsCaptionProps {
   readonly onNewChat?: (() => void) | undefined;
   /** The web's "⋯" with the Local work filter. */
   readonly localWorkMenu?: boolean;
+  /**
+   * The rail surface the sticky caption paints under itself: the web rail's `sideBar`, the desktop sidebar's `secondary`.
+   * Required, so a new host picks its own. Always opaque, also over the desktop's vibrancy tint: the rows that
+   * scroll under the caption must not show through it, and an opaque strip only raises the text contrast.
+   */
+  readonly surface: 'sideBar' | 'secondary';
 }
 
-export function ChatsCaption({ open, onToggle, onExpand, onNewFolder, onNewChat, localWorkMenu = false }: ChatsCaptionProps): React.JSX.Element {
+export function ChatsCaption({ open, onToggle, onExpand, onNewFolder, onNewChat, localWorkMenu = false, surface }: ChatsCaptionProps): React.JSX.Element {
   const filter = useChatRailFilter();
   const searchLabel = t('widgets.chatRail.search', 'Search chats');
   const disclosure = open ? t('desktop.chats.hide', 'Hide chats') : t('desktop.chats.show', 'Show chats');
@@ -118,8 +129,13 @@ export function ChatsCaption({ open, onToggle, onExpand, onNewFolder, onNewChat,
     </>
   );
   return (
-    <SectionCaption testId="shell-chats-caption" action={actions} {...(onNewChat !== undefined ? { onOpen: onNewChat } : {})}>
-      {t('widgets.sidebar.nav.chat', 'Chats')}
-    </SectionCaption>
+    <Box
+      data-testid="shell-chats-caption-bar"
+      sx={(theme: Theme) => ({ position: 'sticky', top: 0, zIndex: 1, background: surface === 'secondary' ? theme.vars.palette.background.secondary : theme.vars.palette.background.sideBar })}
+    >
+      <SectionCaption testId="shell-chats-caption" action={actions} {...(onNewChat !== undefined ? { onOpen: onNewChat } : {})}>
+        {t('widgets.sidebar.nav.chat', 'Chats')}
+      </SectionCaption>
+    </Box>
   );
 }

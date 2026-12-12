@@ -69,7 +69,7 @@ export interface AttachmentButtonProps {
   disableAttachments?: boolean;
   attachments?: readonly File[];
   limits?: Record<string, number>;
-  onError?: (message: string) => void;
+  onError?: ((message: string) => void) | undefined;
   showLabel?: boolean;
   /**
    * Render NOTHING — no button, no row, no file input — and expose only the

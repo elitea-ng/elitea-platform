@@ -1808,7 +1808,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// ledger does not hold, not only those above its head (runner.go), so a
 	// lower number that merges later is still applied. No permission: the
 	// route uses models.project_settings.edit.
-	require.EqualValues(t, 383, Head(shared))
+	//
+	// 384: shared/0384_execution_suspended_cancel_reason.sql, the
+	// cancel_reason execution_suspended of a run a new suspension cancels
+	// (issue 2681, ADR-0058 E6.9), which the cancellation projection turns
+	// into EXECUTION_SUSPENDED with the suspended blocked notice. No table,
+	// no permission.
+	require.EqualValues(t, 384, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

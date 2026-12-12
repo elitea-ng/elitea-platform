@@ -763,7 +763,7 @@ RETURNING mapping.conversation_id, mapping.participant_id, mapping.entity_settin
 	cancelled := int64(0)
 	if statement, args, ok := suspensionCancelSQL(safety.Target{
 		Scope: safety.ScopeAgent, ProjectID: agent.ProjectID, ApplicationID: agent.ApplicationID,
-	}); ok {
+	}, cancelUntyped); ok {
 		tag, err := tx.Exec(ctx, statement, args...)
 		if err != nil {
 			return nil, fmt.Errorf("agent workforce: cancel the runs in flight: %w", err)

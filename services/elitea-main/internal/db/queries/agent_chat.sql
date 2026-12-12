@@ -18,6 +18,19 @@ SELECT conversation.id AS conversation_id,
        -- connection's DateStyle, so every replica hashes the same binding.
        to_char(target_mapping.created_at, 'YYYY-MM-DD"T"HH24:MI:SS.US') AS participant_joined_at,
        COALESCE(conversation.meta -> 'internal_tools', '[]'::jsonb)::text AS internal_tools_json,
+       -- #3535: the conversation's toolkit/MCP participants as tool entries
+       -- (participant_tools below); the start path adds them to the agent's
+       -- own tools. '[]' with none.
+       COALESCE(participant_tools.tools, '[]'::jsonb)::text AS participant_tools_json,
+       -- #3580: the model a person picked for this agent in this conversation
+       -- (entity_settings.llm_settings), '{}' with none. The start path
+       -- applies it only to a PUBLISHED version of a catalogue agent, the one
+       -- case the participant-settings route lets a person store it.
+       (CASE
+           WHEN jsonb_typeof(target_mapping.entity_settings -> 'llm_settings') = 'object'
+           THEN target_mapping.entity_settings -> 'llm_settings'
+           ELSE '{}'::jsonb
+       END)::text AS participant_llm_settings_json,
        -- BEGIN shared application_version_details_json projection
        -- ADR-0050 decision 1a: `soul` joins the object only when the version
        -- has one, so a version without a soul projects (and digests) the
@@ -772,6 +785,46 @@ LEFT JOIN LATERAL (
     ) AS history_group
     WHERE jsonb_array_length(history_group.content) > 0
 ) AS current_history ON TRUE
+-- #3535: the conversation's toolkit (and MCP) participants, in the SAME tool
+-- shape ResolveCurrentAdhocTurn gives a model chat. The start path appends
+-- them to the agent's own tools (deduplicated by toolkit id), and the freeze
+-- then resolves, guardrail-filters and connector-gates them exactly like the
+-- agent's own toolkits. Every toolkit participant must be a toolkit row of
+-- the conversation's project: the invalid-toolkit clause below refuses the
+-- turn otherwise (toolkit_invalid), so none is dropped silently.
+LEFT JOIN LATERAL (
+    SELECT jsonb_agg(
+               jsonb_build_object(
+                   'id', participant_tool.id,
+                   'type', participant_tool.type,
+                   'name', participant_tool.name,
+                   'description', participant_tool.description,
+                   'author_id', participant_tool.author_id,
+                   'project_id', sqlc.arg(project_id)::integer,
+                   'settings', participant_tool.settings,
+                   'meta', participant_tool.meta,
+                   'created_at', participant_tool.created_at,
+                   'toolkit_name', participant_tool.name,
+                   'author', NULL,
+                   'agent_type', NULL,
+                   'online', NULL,
+                   'icon_meta', NULL,
+                   'variables', '[]'::jsonb,
+                   'is_pinned', FALSE,
+                   'indexes_count', NULL
+               )
+               ORDER BY participant_toolkit_mapping.id
+           ) AS tools
+    FROM chat_participant_mapping AS participant_toolkit_mapping
+    JOIN chat_participants AS participant_toolkit
+      ON participant_toolkit.id = participant_toolkit_mapping.participant_id
+     AND participant_toolkit.entity_name = 'toolkit'
+    JOIN elitea_tools AS participant_tool
+      ON participant_tool.id::text = participant_toolkit.entity_meta ->> 'id'
+    WHERE participant_toolkit_mapping.conversation_id = conversation.id
+      AND participant_toolkit.entity_meta ->> 'project_id' = (sqlc.arg(project_id)::integer)::text
+      AND participant_tool.type <> 'application'
+) AS participant_tools ON TRUE
 WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
   -- THE TENANCY BOUNDARY, AND THE ONE HOLE IN IT.
   --
@@ -878,13 +931,27 @@ WHERE conversation.uuid = sqlc.arg(conversation_uuid)::uuid
   -- the turn's instructions field — the same field memory recall rides
   -- (internal/application/agentexecution/projectcontext.go) — so the gate has
   -- nothing left to protect and is a refusal with no cause.
+  --
+  -- #3535: a toolkit participant used to refuse every agent and pipeline turn
+  -- here (toolkit_participant). The turn now carries those toolkits
+  -- (participant_tools above), so only a participant that names no usable
+  -- toolkit of this project refuses, as it does for a model chat
+  -- (ResolveCurrentAdhocTurn): never a silent drop.
   AND NOT EXISTS (
       SELECT 1
-      FROM chat_participant_mapping AS toolkit_mapping
-      JOIN chat_participants AS toolkit_participant
-        ON toolkit_participant.id = toolkit_mapping.participant_id
-       AND toolkit_participant.entity_name = 'toolkit'
-      WHERE toolkit_mapping.conversation_id = conversation.id
+      FROM chat_participant_mapping AS invalid_toolkit_mapping
+      JOIN chat_participants AS invalid_toolkit_participant
+        ON invalid_toolkit_participant.id = invalid_toolkit_mapping.participant_id
+       AND invalid_toolkit_participant.entity_name = 'toolkit'
+      LEFT JOIN elitea_tools AS invalid_toolkit
+        ON invalid_toolkit.id::text = invalid_toolkit_participant.entity_meta ->> 'id'
+      WHERE invalid_toolkit_mapping.conversation_id = conversation.id
+        AND (
+            invalid_toolkit_participant.entity_meta ->> 'project_id'
+                IS DISTINCT FROM (sqlc.arg(project_id)::integer)::text
+            OR invalid_toolkit.id IS NULL
+            OR invalid_toolkit.type = 'application'
+        )
   )
   AND NOT EXISTS (
       SELECT 1
@@ -3236,13 +3303,25 @@ WITH resolved AS MATERIALIZED (
       -- the turn's instructions field — the same field memory recall rides
       -- (internal/application/agentexecution/projectcontext.go) — so the gate has
       -- nothing left to protect and is a refusal with no cause.
+      --
+      -- #3535: the same invalid-toolkit rule as ResolveCurrentApplicationTurn
+      -- (a toolkit participant no longer refuses the turn; one that names no
+      -- usable toolkit of this project does).
       AND NOT EXISTS (
           SELECT 1
-          FROM chat_participant_mapping AS toolkit_mapping
-          JOIN chat_participants AS toolkit_participant
-            ON toolkit_participant.id = toolkit_mapping.participant_id
-           AND toolkit_participant.entity_name = 'toolkit'
-          WHERE toolkit_mapping.conversation_id = conversation.id
+          FROM chat_participant_mapping AS invalid_toolkit_mapping
+          JOIN chat_participants AS invalid_toolkit_participant
+            ON invalid_toolkit_participant.id = invalid_toolkit_mapping.participant_id
+           AND invalid_toolkit_participant.entity_name = 'toolkit'
+          LEFT JOIN elitea_tools AS invalid_toolkit
+            ON invalid_toolkit.id::text = invalid_toolkit_participant.entity_meta ->> 'id'
+          WHERE invalid_toolkit_mapping.conversation_id = conversation.id
+            AND (
+                invalid_toolkit_participant.entity_meta ->> 'project_id'
+                    IS DISTINCT FROM (sqlc.arg(project_id)::integer)::text
+                OR invalid_toolkit.id IS NULL
+                OR invalid_toolkit.type = 'application'
+            )
       )
       AND NOT EXISTS (
           SELECT 1

@@ -52,9 +52,10 @@ function buildSlots(
   clearChat: { disabled: boolean; onClear: () => void } = { disabled: false, onClear: vi.fn() },
   /** A17: a turn is open, so every attachment path is refused (ELITEA-2867). */
   attachmentsDisabled = false,
+  onAttachmentError: ((message: string) => void) | undefined = undefined,
 ) {
   return buildChatBoxInputSlots({
-    attachments: { attachments: [], onAttachFiles: vi.fn(), disabled: attachmentsDisabled },
+    attachments: { attachments: [], onAttachFiles: vi.fn(), disabled: attachmentsDisabled, onError: onAttachmentError },
     internalTools: { disabled: false, tools, onToolChange },
     model: { llmSettings: undefined, onSetLLMSettings: undefined, selectedModel: undefined, onSelectModel: undefined, models: [] },
     clearChat,
@@ -290,5 +291,26 @@ describe('attachments while a turn is open', () => {
     // field; without it the bridge stays open while a run streams.
     expect(buildChatBoxAttachmentProps({ state, upload }).disabled).toBe(false);
     expect(buildChatBoxAttachmentProps({ state, upload }, true).disabled).toBe(true);
+  });
+});
+
+/*
+ * Issue 3561: `AttachmentButton` hands the message for a refused file to its
+ * `onError`. No surface passed one, so a wrong type or an oversized image
+ * vanished without a word. Both left-hand controls must carry it.
+ */
+describe('refused attachments reach the composer', () => {
+  it('hands the error callback to the chat surface "+" menu', () => {
+    const onError = vi.fn();
+    const slots = buildSlots(false, undefined, undefined, undefined, false, onError);
+    expect(typeOf(slots.attachmentButton)).toBe(PlusChatButton);
+    expect((slots.attachmentButton as ReactElement<{ onError?: unknown }>).props.onError).toBe(onError);
+  });
+
+  it('hands the error callback to the agents-page paperclip', () => {
+    const onError = vi.fn();
+    const slots = buildSlots(true, undefined, undefined, undefined, false, onError);
+    expect(typeOf(slots.attachmentButton)).toBe(AttachmentButton);
+    expect((slots.attachmentButton as ReactElement<{ onError?: unknown }>).props.onError).toBe(onError);
   });
 });
