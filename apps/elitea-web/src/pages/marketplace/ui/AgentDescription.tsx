@@ -76,6 +76,8 @@ const descriptionSx = (clamped: boolean, bounded: boolean): SxProps<Theme> => ({
   color: 'text.metrics',
   width: '100%',
   wordBreak: 'break-word',
+  // Issue 3582: line breaks hold in both states, so the clamp measures the text it shows.
+  whiteSpace: 'pre-wrap',
   ...(clamped
     ? {
         height: '2.5rem',
@@ -84,6 +86,6 @@ const descriptionSx = (clamped: boolean, bounded: boolean): SxProps<Theme> => ({
         WebkitBoxOrient: 'vertical',
         overflow: 'hidden',
       }
-    : { whiteSpace: 'pre-wrap' }),
+    : {}),
   ...(bounded ? { maxHeight: EXPANDED_DESCRIPTION_MAX_HEIGHT, overflowY: 'auto' } : {}),
 });
