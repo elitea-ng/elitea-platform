@@ -3660,7 +3660,7 @@ fn merge_application_presentations(
 /// A saved pipeline's own frozen toolkits, by alias, and what it ran without.
 struct SavedPipelineToolsets {
     toolsets: BTreeMap<String, FrozenToolset>,
-    left_out_toolkits: BTreeSet<String>,
+    left_out: Vec<LeftOutToolkit>,
     delegated_authorization: DelegatedAuthorizationCatalog,
 }
 
@@ -3673,9 +3673,10 @@ async fn bind_saved_pipeline_runtimes(
 ) -> Result<BoundSavedPipeline, NativeAgentAssemblyError> {
     let SavedPipelineToolsets {
         toolsets,
-        left_out_toolkits,
+        left_out,
         delegated_authorization,
     } = materialize_saved_pipeline_toolsets(profile, snapshot, runtime).await?;
+    let left_out_toolkits = left_out_aliases(&left_out);
     let direct_tool_resolver = build_direct_tool_resolver(
         profile,
         &toolsets,
@@ -3722,6 +3723,9 @@ async fn bind_saved_pipeline_runtimes(
     if let Some(authority) = &runtime.node_recovery {
         runtimes = runtimes.with_direct_tool_recovery(Arc::clone(authority));
     }
+    // #3598: named on the root's notice only once the saved pipeline is bound,
+    // so a pipeline refused above never names a toolkit that did not run.
+    runtime.materialization.record_left_out_toolkits(&left_out);
     Ok(BoundSavedPipeline {
         runtimes,
         pause_height: profile.definition().has_hitl_nodes().then_some(0),
@@ -3766,9 +3770,6 @@ async fn materialize_saved_pipeline_toolsets(
         },
     )
     .await?;
-    // #3598: the saved pipeline runs without a toolkit it cannot use; the
-    // root names it on its notice.
-    runtime.materialization.record_left_out_toolkits(&left_out);
     materialized.append(&mut mcp);
     let mut toolsets = toolsets_by_alias(materialized)?;
     // `None`, for the reason `bind_nested_pipeline_runtimes` states: a nested
@@ -3783,7 +3784,7 @@ async fn materialize_saved_pipeline_toolsets(
     }
     Ok(SavedPipelineToolsets {
         toolsets: freeze_toolsets_by_alias(toolsets).await?,
-        left_out_toolkits: left_out_aliases(&left_out),
+        left_out,
         delegated_authorization,
     })
 }
@@ -3969,12 +3970,13 @@ async fn freeze_toolsets_by_alias(
     Ok(by_alias)
 }
 
-/// The aliases of the whole toolkits a materialization left out (#3598).
+/// The aliases of the whole toolkits a materialization left out (#3598), as
+/// the nodes select them (the stored name, not the notice's bounded label).
 fn left_out_aliases(left_out: &[LeftOutToolkit]) -> BTreeSet<String> {
     left_out
         .iter()
         .filter(|toolkit| toolkit.tool_name().is_none())
-        .map(|toolkit| toolkit.toolkit_name().to_owned())
+        .map(|toolkit| toolkit.selected_as().to_owned())
         .collect()
 }
 

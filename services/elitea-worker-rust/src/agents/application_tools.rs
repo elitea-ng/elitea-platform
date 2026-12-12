@@ -3559,6 +3559,8 @@ async fn materialize_pipeline_children(
         // child, a stale tool snapshot, a deleted frozen version, a pause kind
         // this parent cannot resume). The child is skipped and NAMED instead,
         // the same honest degrade a skipped internal tool takes.
+        // #3598: what the child's own build left out is named only if it is built.
+        let left_out_mark = dependencies.materialization.left_out_mark();
         let built = materialize_saved_pipeline_tool(
             platform,
             runtime_context,
@@ -3582,6 +3584,11 @@ async fn materialize_pipeline_children(
             dependencies.pipeline_capabilities(),
         )
         .await;
+        if !matches!(built, Ok(Ok(_))) {
+            dependencies
+                .materialization
+                .forget_left_out_since(left_out_mark);
+        }
         let (definition, runtimes, child_tools, delegation, definition_sha256) = match built {
             Ok(Ok(built)) => built,
             // ADR-0044 decision 3: offered, and its call answers the refusal.
@@ -3901,11 +3908,16 @@ impl ApplicationAssemblyState<'_> {
                 }
                 tracing::Span::current().record("stage", "resolve_version");
                 let parent_path = std::mem::replace(&mut self.materialization, next_path);
+                // #3598: what this child left out is named only if it is built.
+                let left_out_mark = parent_path.left_out_mark();
                 let result = self.build_uncached(reference, tier).await;
                 self.materialization = parent_path;
                 self.resolving.remove(&identity);
-                if let Ok(application) = &result {
-                    self.applications.insert(cache_key, application.clone());
+                match &result {
+                    Ok(application) => {
+                        self.applications.insert(cache_key, application.clone());
+                    }
+                    Err(_) => self.materialization.forget_left_out_since(left_out_mark),
                 }
                 result
             }

@@ -178,6 +178,9 @@ impl std::error::Error for ToolsetMaterializationError {}
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LeftOutToolkit {
     toolkit_name: String,
+    /// The stored name, unbounded, so a caller can match the toolkit it left
+    /// out by the name its nodes select (#3598). Never rendered.
+    selected_as: String,
     toolkit_type: String,
     /// Set when only this one tool of an otherwise built toolkit was left
     /// out (`unsupported_tool_selection`): the toolkit's other selected tools
@@ -268,6 +271,7 @@ impl LeftOutToolkit {
         };
         Self {
             toolkit_name: bounded_label(reference.toolkit_name()),
+            selected_as: reference.toolkit_name().to_owned(),
             toolkit_type: bounded_label(reference.tool_type()),
             tool_name,
             cause,
@@ -284,6 +288,7 @@ impl LeftOutToolkit {
     ) -> Self {
         Self {
             toolkit_name: bounded_label(name),
+            selected_as: name.to_owned(),
             toolkit_type: bounded_label(kind),
             tool_name: None,
             cause,
@@ -297,6 +302,7 @@ impl LeftOutToolkit {
     pub fn not_governable(toolkit: &str, kind: &str) -> Self {
         Self {
             toolkit_name: bounded_label(toolkit),
+            selected_as: toolkit.to_owned(),
             toolkit_type: bounded_label(kind),
             tool_name: None,
             cause: LeftOutReason::ToolkitNotGovernable,
@@ -309,6 +315,7 @@ impl LeftOutToolkit {
     pub fn unserved_tool(toolkit: &str, kind: &str, tool: &str, reason: &'static str) -> Self {
         Self {
             toolkit_name: bounded_label(toolkit),
+            selected_as: toolkit.to_owned(),
             toolkit_type: bounded_label(kind),
             tool_name: Some(bounded_label(tool)),
             cause: LeftOutReason::ToolNotServed,
@@ -336,6 +343,13 @@ impl LeftOutToolkit {
     #[must_use]
     pub fn toolkit_name(&self) -> &str {
         &self.toolkit_name
+    }
+
+    /// The stored name the toolkit is selected by, unbounded: for matching
+    /// only, never for a notice ([`Self::toolkit_name`] is the bounded label).
+    #[must_use]
+    pub fn selected_as(&self) -> &str {
+        &self.selected_as
     }
 
     #[must_use]
@@ -568,9 +582,49 @@ pub async fn materialize_configured_toolsets_with_authorities_governed(
     index_tools: IndexToolSupport<'_>,
     governed: Option<&Arc<GovernedOperationClient>>,
 ) -> Result<(Vec<Arc<dyn Toolset>>, DelegatedAuthorizationCatalog), ToolsetMaterializationError> {
+    let materialized = materialize_with_refusals(
+        RefusalPolicy::Strict,
+        snapshot,
+        policy,
+        delegated_tokens,
+        artifacts,
+        index_tools,
+        governed,
+    )
+    .await?;
+    Ok((materialized.toolsets, materialized.delegated_authorization))
+}
+
+/// What a materialization does with a toolkit refused for one of its settings.
+#[derive(Clone, Copy)]
+enum RefusalPolicy {
+    /// The ordinary turn: every skip is reported for the notice.
+    Report,
+    /// A nested agent or a pipeline (#3598): a setting the family cannot use
+    /// (missing credential, unparsable settings) is left out and reported;
+    /// every other refused setting refuses the build.
+    LeaveOutUnusable,
+    /// No notice at all (a direct tool run): any refused setting refuses the
+    /// build.
+    Strict,
+}
+
+/// The one egress-scoped pass every configured-toolset entry point runs,
+/// with `refusals` deciding what a skip does. An unported family and an
+/// unserved tool are quiet skips unless the policy reports them.
+async fn materialize_with_refusals(
+    refusals: RefusalPolicy,
+    snapshot: &AdmittedToolSnapshot<'_>,
+    policy: &Arc<ToolAdmissionPolicy>,
+    delegated_tokens: &serde_json::Map<String, serde_json::Value>,
+    artifacts: Option<&ArtifactToolAuthority>,
+    index_tools: IndexToolSupport<'_>,
+    governed: Option<&Arc<GovernedOperationClient>>,
+) -> Result<ConfiguredToolsets, ToolsetMaterializationError> {
     let mut refusal = None;
+    let mut left_out = Vec::new();
     // Every client a family builds here is bound to the run's egress policy.
-    let materialized = crate::egress::scope(
+    let mut materialized = crate::egress::scope(
         Arc::clone(policy.egress()),
         materialize_all(
             snapshot,
@@ -579,12 +633,22 @@ pub async fn materialize_configured_toolsets_with_authorities_governed(
             artifacts,
             index_tools,
             governed,
-            &mut |_, skip| {
-                // An unported family stays a quiet skip here: these callers have
-                // no run notice, and refusing the profile would stop the agent.
-                if let ToolkitSkip::Setting(setting) = skip {
+            &mut |reference, skip| match (refusals, skip) {
+                (RefusalPolicy::Report, _) => {
+                    left_out.push(LeftOutToolkit::new(reference, skip));
+                }
+                (RefusalPolicy::LeaveOutUnusable, ToolkitSkip::Setting(setting))
+                    if setting.is_invalid_configuration() =>
+                {
+                    left_out.push(LeftOutToolkit::new(reference, skip));
+                }
+                (
+                    RefusalPolicy::LeaveOutUnusable | RefusalPolicy::Strict,
+                    ToolkitSkip::Setting(setting),
+                ) => {
                     refusal.get_or_insert(ToolsetMaterializationError::refused(setting));
                 }
+                (RefusalPolicy::LeaveOutUnusable | RefusalPolicy::Strict, _) => {}
             },
         ),
     )
@@ -592,7 +656,8 @@ pub async fn materialize_configured_toolsets_with_authorities_governed(
     if let Some(error) = refusal {
         return Err(error);
     }
-    Ok((materialized.toolsets, materialized.delegated_authorization))
+    materialized.left_out = left_out;
+    Ok(materialized)
 }
 
 /// [`materialize_configured_toolsets_with_authorities_governed`] for a
@@ -615,37 +680,16 @@ pub async fn materialize_configured_toolsets_leaving_out_unusable(
     index_tools: IndexToolSupport<'_>,
     governed: Option<&Arc<GovernedOperationClient>>,
 ) -> Result<ConfiguredToolsets, ToolsetMaterializationError> {
-    let mut refusal = None;
-    let mut left_out = Vec::new();
-    // Every client a family builds here is bound to the run's egress policy.
-    let mut materialized = crate::egress::scope(
-        Arc::clone(policy.egress()),
-        materialize_all(
-            snapshot,
-            policy,
-            delegated_tokens,
-            artifacts,
-            index_tools,
-            governed,
-            &mut |reference, skip| {
-                // An unported family and an unserved tool stay quiet skips,
-                // as on the strict path.
-                if let ToolkitSkip::Setting(setting) = skip {
-                    if setting.is_invalid_configuration() {
-                        left_out.push(LeftOutToolkit::new(reference, skip));
-                    } else {
-                        refusal.get_or_insert(ToolsetMaterializationError::refused(setting));
-                    }
-                }
-            },
-        ),
+    materialize_with_refusals(
+        RefusalPolicy::LeaveOutUnusable,
+        snapshot,
+        policy,
+        delegated_tokens,
+        artifacts,
+        index_tools,
+        governed,
     )
-    .await?;
-    if let Some(error) = refusal {
-        return Err(error);
-    }
-    materialized.left_out = left_out;
-    Ok(materialized)
+    .await
 }
 
 /// The ordinary agent path: build every configured toolkit, and REPORT the
@@ -681,23 +725,16 @@ pub async fn materialize_configured_toolsets_reporting_refusals_governed(
     index_tools: IndexToolSupport<'_>,
     governed: Option<&Arc<GovernedOperationClient>>,
 ) -> Result<ConfiguredToolsets, ToolsetMaterializationError> {
-    let mut refused = Vec::new();
-    // Every client a family builds here is bound to the run's egress policy.
-    let mut materialized = crate::egress::scope(
-        Arc::clone(policy.egress()),
-        materialize_all(
-            snapshot,
-            policy,
-            delegated_tokens,
-            artifacts,
-            index_tools,
-            governed,
-            &mut |reference, skip| refused.push(LeftOutToolkit::new(reference, skip)),
-        ),
+    materialize_with_refusals(
+        RefusalPolicy::Report,
+        snapshot,
+        policy,
+        delegated_tokens,
+        artifacts,
+        index_tools,
+        governed,
     )
-    .await?;
-    materialized.left_out = refused;
-    Ok(materialized)
+    .await
 }
 
 async fn materialize_all(

@@ -2167,8 +2167,8 @@ fn call_summary(
                 "The toolkit family is not supported.",
             ),
             // #3598: a toolkit whose stored settings or credential cannot be
-            // used answers with why, as the toolkit's own refusal, instead of
-            // the run's generic failure. Main relays the sentence verbatim.
+            // used answers with why, as the tool's own error, instead of the
+            // run's generic failure. Main relays the sentence verbatim.
             DirectToolkitRuntimeErrorCode::InvalidConfiguration => {
                 return error
                     .configuration_reason()
@@ -2197,8 +2197,12 @@ fn call_summary(
     })
 }
 
-/// #3598: the toolkit's own refusal when its stored settings or credential
-/// cannot be used, so the person reads the reason, as a sentence.
+/// #3598: the answer when the toolkit's stored settings or credential cannot
+/// be used, so the person reads the reason, as a sentence. It is a
+/// `TOOL_ERROR`, the same answer a present-but-wrong credential gives when
+/// the provider refuses it: "this tool does not work with your saved
+/// settings, and here is why". `UNSUPPORTED_TOOLKIT` would read as a
+/// limitation of the deployment, which it is not.
 fn configuration_refused_summary(reason: &str) -> ToolkitCallToolSummaryV1 {
     let mut characters = reason.chars();
     let sentence = characters.next().map_or_else(String::new, |first| {
@@ -2210,7 +2214,7 @@ fn configuration_refused_summary(reason: &str) -> ToolkitCallToolSummaryV1 {
         sentence
     });
     ToolkitCallToolSummaryV1 {
-        status: ToolkitCallToolStatusV1::UnsupportedToolkit as i32,
+        status: ToolkitCallToolStatusV1::ToolError as i32,
         result_json: String::new(),
         truncated: false,
         error_message: sentence,
@@ -2790,7 +2794,8 @@ mod shared_result_tests {
     }
 
     /// #3598: a direct run of a toolkit without a usable credential answers
-    /// with that reason as the toolkit's refusal, not the generic failure.
+    /// with that reason as the tool's own error (not a deployment limitation,
+    /// not the generic failure), and the restored settlement accepts it.
     #[test]
     fn a_toolkit_without_a_usable_credential_answers_with_the_reason() {
         use crate::toolkits::{
@@ -2799,11 +2804,8 @@ mod shared_result_tests {
         let summary = call_summary(Err(test_configuration_error(
             "the toolkit has no usable credential: select a credential in the toolkit, or complete the one it uses, then save it again",
         )))
-        .expect("the toolkit's own refusal");
-        assert_eq!(
-            summary.status,
-            ToolkitCallToolStatusV1::UnsupportedToolkit as i32
-        );
+        .expect("the tool's own error");
+        assert_eq!(summary.status, ToolkitCallToolStatusV1::ToolError as i32);
         assert_eq!(
             summary.error_message,
             "The toolkit has no usable credential: select a credential in the toolkit, or complete the one it uses, then save it again."

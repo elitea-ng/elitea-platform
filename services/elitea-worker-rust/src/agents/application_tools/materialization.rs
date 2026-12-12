@@ -398,6 +398,22 @@ impl ApplicationMaterializationPath {
         }
     }
 
+    /// How many left-out toolkits are recorded now, for [`Self::forget_left_out_since`].
+    pub(in crate::agents) fn left_out_mark(&self) -> usize {
+        self.left_out_toolkits
+            .lock()
+            .map(|recorded| recorded.len())
+            .unwrap_or_default()
+    }
+
+    /// Drop what a child recorded after `mark` when the child itself was not
+    /// built: the root never names a toolkit of an agent that does not run.
+    pub(in crate::agents) fn forget_left_out_since(&self, mark: usize) {
+        if let Ok(mut recorded) = self.left_out_toolkits.lock() {
+            recorded.truncate(mark);
+        }
+    }
+
     /// Every toolkit left out anywhere in this assembly, in the order found.
     pub(in crate::agents) fn left_out_toolkits(&self) -> Vec<LeftOutToolkit> {
         self.left_out_toolkits

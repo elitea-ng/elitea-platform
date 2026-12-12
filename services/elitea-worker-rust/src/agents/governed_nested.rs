@@ -23,8 +23,8 @@
 //!   toolkit saved with no credential) is left out and returned in
 //!   `left_out`, which the caller records for its root's notice (#3598);
 //! - an MCP connection the run cannot govern (no saved toolkit id, its own
-//!   credential headers, a refused listing) refuses the build. These paths
-//!   have no run notice to name a left-out connection in.
+//!   credential headers, a refused listing) refuses the build: left-out
+//!   MCP connections are not carried to the root's notice.
 //!
 //! A legacy run is unchanged: it builds with its claim-time settings.
 
