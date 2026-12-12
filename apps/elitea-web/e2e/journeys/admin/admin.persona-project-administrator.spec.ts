@@ -75,11 +75,27 @@ test('the project administrator adds a member and changes a guarded setting of a
   /* ── the member ────────────────────────────────────────────────────── */
   await page.getByTestId('admin-home-item-projects').click();
   await expect(page).toHaveURL(/\/admin\/app\/projects/);
+  // The search is applied by the server, and while the filtered page loads the
+  // grid is replaced by its empty state: a row seen before the answer is a row
+  // about to be detached, and a click on it is swallowed. Settle on the answer.
+  const searchTerm = project.name;
+  const searched = page.waitForResponse(
+    (r) =>
+      r.url().includes('/admin/projects/') &&
+      new URL(r.url()).searchParams.get('search') === searchTerm &&
+      r.request().method() === 'GET' &&
+      r.ok(),
+    { timeout: 30_000 },
+  );
   await page.getByTestId('admin-projects-search').fill(project.name);
+  await searched;
   const row = page.getByRole('row').filter({ hasText: project.name });
   await expect(row).toHaveCount(1, { timeout: 30_000 });
 
-  await row.getByRole('button', { name: 'Manage project member' }).click();
+  const manageMember = row.getByRole('button', { name: 'Manage project member' });
+  // Disabled while the capability document is still unknown or view only.
+  await expect(manageMember).toBeEnabled({ timeout: 30_000 });
+  await manageMember.click();
   const memberDialog = page.getByRole('dialog', { name: 'Manage project member' });
   await expect(memberDialog).toBeVisible();
   await memberDialog.getByLabel('User email').fill(NEW_MEMBER);
