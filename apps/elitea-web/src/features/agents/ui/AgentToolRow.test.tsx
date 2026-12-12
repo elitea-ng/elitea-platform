@@ -167,12 +167,26 @@ const GITLAB_TOOL: AgentToolAssociation = {
   },
 };
 
-function serveGitlabTypeWith(tools: readonly string[]): void {
+/** Serves the gitlab type with `tools` as its catalogue, and reports when the catalogue has been served. */
+function serveGitlabTypeWith(tools: readonly string[]): { served: boolean } {
+  const state = { served: false };
   const argsSchemas = Object.fromEntries(tools.map((name) => [name, { type: 'object' }]));
   server.use(
     http.get(SETTINGS_URL, () => HttpResponse.json(PLATFORM_SETTINGS)),
-    http.get(TYPES_URL, () => HttpResponse.json({ gitlab: { properties: { selected_tools: { args_schemas: argsSchemas } } } })),
+    http.get(TYPES_URL, () => {
+      state.served = true;
+      return HttpResponse.json({ gitlab: { properties: { selected_tools: { args_schemas: argsSchemas } } } });
+    }),
   );
+  return state;
+}
+
+/** Opens the card's tools once the catalogue has been served, so an absence asserted after it means something. */
+async function openCard(state: { served: boolean }): Promise<void> {
+  const user = userEvent.setup();
+  await waitFor(() => expect(state.served).toBe(true));
+  await user.click(screen.getByTestId('base-card-body-toggle'));
+  expect(await screen.findByText('List branches in repo')).toBeInTheDocument();
 }
 
 describe('issue 3468: a tool the guardrails block', () => {
@@ -185,28 +199,45 @@ describe('issue 3468: a tool the guardrails block', () => {
   });
 
   it('shows "Some tools are not available anymore." and marks the blocked chip unavailable', async () => {
-    const user = userEvent.setup();
-    serveGitlabTypeWith(['list_branches_in_repo']);
+    const state = serveGitlabTypeWith(['list_branches_in_repo']);
 
     renderToolOfType(GITLAB_TOOL);
     expect(await screen.findByText('Some tools are not available anymore.')).toBeInTheDocument();
 
-    await user.click(screen.getByTestId('base-card-body-toggle'));
-    expect(await screen.findByText('List branches in repo')).toBeInTheDocument();
+    await openCard(state);
     // The unavailable chip carries the warning icon, never a checkmark (EnhancedCardToolActions).
     expect(screen.getByText('Delete file')).toBeInTheDocument();
-    expect(screen.getByTestId('ErrorOutlineOutlinedIcon')).toBeInTheDocument();
+    expect(screen.getAllByTestId('ErrorOutlineOutlinedIcon')).toHaveLength(1);
   });
 
-  it('shows no notice when every chosen tool is still offered', async () => {
-    serveGitlabTypeWith(['delete_file', 'list_branches_in_repo']);
+  it("flags the chosen tools when the guardrails block every tool of the type", async () => {
+    serveGitlabTypeWith([]);
 
     renderToolOfType(GITLAB_TOOL);
-    await waitFor(() => {
-      expect(screen.getByText(/QA5 gitlab/i)).toBeInTheDocument();
-    });
-    // Let the catalogue read settle before asserting the absence.
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await screen.findByText('Some tools are not available anymore.')).toBeInTheDocument();
+  });
+
+  it('does not flag a chosen tool the toolkit does not list itself (a tool discovered per instance)', async () => {
+    const state = serveGitlabTypeWith(['list_branches_in_repo']);
+    const discovered: AgentToolAssociation = {
+      ...GITLAB_TOOL,
+      settings: { available_tools: ['list_branches_in_repo'], selected_tools: ['list_branches_in_repo', 'custom_discovered'] },
+    };
+
+    renderToolOfType(discovered);
+    await openCard(state);
+    expect(screen.queryByTestId('ErrorOutlineOutlinedIcon')).not.toBeInTheDocument();
+    expect(screen.queryByText('Some tools are not available anymore.')).not.toBeInTheDocument();
+  });
+
+  it('shows no notice and no unavailable chip when every chosen tool is still offered', async () => {
+    const state = serveGitlabTypeWith(['delete_file', 'list_branches_in_repo']);
+
+    renderToolOfType(GITLAB_TOOL);
+    // The open card renders from the served catalogue, so the absences below are checked after it applied.
+    await openCard(state);
+    expect(screen.getByText('Delete file')).toBeInTheDocument();
+    expect(screen.queryByTestId('ErrorOutlineOutlinedIcon')).not.toBeInTheDocument();
     expect(screen.queryByText('Some tools are not available anymore.')).not.toBeInTheDocument();
   });
 });

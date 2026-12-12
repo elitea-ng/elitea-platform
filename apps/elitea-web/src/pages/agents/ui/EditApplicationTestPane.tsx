@@ -89,7 +89,7 @@ export function EditApplicationTestPane({
 
   const llm = useAgentChatModelBinding(projectId, llmSettings, onLlmSettingsChange, false);
   // The SAVED version's switch (issue 3506): the test chat runs that version, not the unsaved form.
-  const attachmentsEnabled = isAttachmentsEnabled(activeVersion?.meta?.internal_tools);
+  const attachmentsEnabled = activeVersion === undefined ? undefined : isAttachmentsEnabled(activeVersion.meta?.internal_tools);
 
   return (
     <AgentTestChat

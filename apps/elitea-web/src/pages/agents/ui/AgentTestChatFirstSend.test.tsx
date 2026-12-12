@@ -134,8 +134,31 @@ describe('issue 3568: Enter while the test conversation is being created', () =>
     expect(routes.admitted[0]).toMatchObject({ conversation_uuid: UUID, participant_id: 901, payload: { user_input: 'Hello' } });
     await waitFor(() => expect(input).toHaveValue(''));
     expect(routes.creates).toHaveLength(1);
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The one admitted turn opened its stream: the run settled into one send, and nothing else is pending.
+    await waitFor(() => expect(streams.getOpen()).toHaveLength(1));
     expect(routes.admitted).toHaveLength(1);
+  });
+
+  it('releases the hold when the text is edited during setup, and sends nothing on its own', async () => {
+    const user = userEvent.setup();
+    const create = held();
+    const routes = installRoutes(create.pending);
+    renderAgentsRoute(<AgentTestChat identity={IDENTITY} user={USER} isDirty={false} attachmentsEnabled />, '/agents/latest/42', { projectId: '9' });
+    const input = await screen.findByTestId('chat-message-input');
+
+    await user.click(input);
+    await waitFor(() => expect(routes.creates).toHaveLength(1));
+    await user.paste('Hello');
+    await user.keyboard('{Enter}');
+    // The user changes their mind before the chat is ready.
+    await user.keyboard(' again');
+    create.release();
+
+    // Setup finished: Send opens with the edited text still in the box, unsent.
+    await waitFor(() => expect(screen.getByTestId('chat-send-button')).toBeEnabled());
+    expect(input).toHaveValue('Hello again');
+    expect(routes.admitted).toHaveLength(0);
+    expect(streams.getOpen()).toHaveLength(0);
   });
 
   it('keeps the text and shows the notice when the create fails, and sends nothing', async () => {

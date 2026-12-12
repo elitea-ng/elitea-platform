@@ -42,7 +42,7 @@ export interface AgentTestChatProps {
   readonly conversationStarters?: readonly string[] | undefined;
   /** The composer's model picker, bound to the form's model so there is one setting, not two (#2151). */
   readonly llm?: ChatBoxProps['llm'];
-  /** The SAVED version's Attachments switch is on (issue 3506). The chat runs that version, so its switch decides. */
+  /** The SAVED version's Attachments switch is on (issue 3506); `undefined` while that version is still loading. The chat runs that version, so its switch decides. */
   readonly attachmentsEnabled?: boolean | undefined;
 }
 
@@ -69,8 +69,9 @@ const NO_STARTERS: readonly string[] = [];
  * editor_test conversation. It also closes attachments when the saved version has them off (issue 3506), and holds
  * an Enter pressed while the conversation is being created, so the first message is sent rather than lost (issue 3568).
  */
-function editorTestExtensions(attachmentsEnabled: boolean): NonNullable<ChatBoxProps['extensions']> {
-  return { editorTest: { attachmentsDisabled: !attachmentsEnabled, holdSendWhileStarting: true } };
+function editorTestExtensions(attachmentsEnabled: boolean | undefined): NonNullable<ChatBoxProps['extensions']> {
+  // `undefined` (the saved version is still loading): no gate yet, so files already staged are not wiped by a refetch.
+  return { editorTest: { attachmentsDisabled: attachmentsEnabled === undefined ? undefined : !attachmentsEnabled, holdSendWhileStarting: true } };
 }
 /** The pane's header and the model picker with its menu: touching them is not talking to the agent. */
 const NOT_A_CHAT_INTERACTION =
@@ -82,7 +83,7 @@ export function AgentTestChat({
   isDirty,
   conversationStarters = NO_STARTERS,
   llm,
-  attachmentsEnabled = false,
+  attachmentsEnabled,
 }: AgentTestChatProps): ReactNode {
   const test = useAgentTestConversation(identity);
   const chatBoxRef = useRef<ChatBoxHandle | null>(null);

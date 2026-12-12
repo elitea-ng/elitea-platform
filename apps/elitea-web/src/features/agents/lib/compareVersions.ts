@@ -60,8 +60,16 @@ type ToolRef = NonNullable<ApplicationVersionDetail['tools']>[number];
 function resolveToolEntityType(tool: Record<string, unknown>): string {
   const type = typeof tool['type'] === 'string' ? tool['type'] : '';
   if (type === 'application') return tool['agent_type'] === 'pipeline' ? 'pipeline' : 'agent';
-  if (type === 'skill') return 'skill';
-  return type === 'mcp' || type.startsWith('mcp_') ? 'mcp' : 'toolkit';
+  // `skill` is never an owner value, so on `entity_type` it does name the kind.
+  if (type === 'skill' || tool['entity_type'] === 'skill') return 'skill';
+  return isMcpTool(tool, type) ? 'mcp' : 'toolkit';
+}
+
+/** The same MCP test the Tools panel's card applies (`useToolOptions`): the type, or the row's `meta.mcp` flag. */
+function isMcpTool(tool: Record<string, unknown>, type: string): boolean {
+  if (type === 'mcp' || type.startsWith('mcp_')) return true;
+  const meta = tool['meta'];
+  return meta !== null && typeof meta === 'object' && (meta as Record<string, unknown>)['mcp'] === true;
 }
 
 /** An id arrives as a string on some rows and a number on others; anything else is not an id. */

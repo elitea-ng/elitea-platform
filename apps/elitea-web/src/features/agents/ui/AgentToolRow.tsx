@@ -10,7 +10,7 @@ import { useDisassociateToolkit } from '../lib/hooks/useDisassociateToolkit.hook
 import type { ToolRemovalUpdate } from '../lib/hooks/useDisassociateToolkit.hooks';
 import { useSaveSelectedTools } from '../lib/hooks/useSaveSelectedTools.hooks';
 import { useToolkitCredentialIssue } from '../lib/hooks/useToolkitCredentialIssue';
-import { toolkitTypeToolNames } from '../lib/toolkitTypeToolNames';
+import { toolkitAvailableTools } from '../lib/toolkitTypeToolNames';
 import type { AgentToolAssociation } from '../lib/types';
 
 import { DelegationGrantStatus } from './DelegationGrantStatus';
@@ -158,14 +158,14 @@ export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, ent
   // banner could not appear on any screen — see the hook's own header.
   const blockedToolkitTypes = useBlockedToolkitTypes();
 
-  // Issue 3468: the tools this toolkit's type still offers, from the type
-  // catalogue the Tools panel already reads (one cached read, no discovery
-  // run). The server leaves out every tool the guardrails block, so a chosen
-  // tool missing from it gets the "not available anymore" notice and an
-  // unavailable chip. A sub-agent or MCP row has no static tool list to compare.
+  // Issue 3468: the toolkit's own tools that its type still offers, from the
+  // type catalogue the Tools panel already reads (one cached read, no
+  // discovery run). The server leaves out every tool the guardrails block, so
+  // a chosen tool missing from it gets the "not available anymore" notice and
+  // an unavailable chip. A sub-agent or MCP row has no static tool list.
   const { toolkitTypeSchemas } = useToolkitTypeSchemas(entity.projectId);
   const availableTools = useMemo(
-    () => (hasStaticToolList(tool) ? toolkitTypeToolNames(toolkitTypeSchemas, tool.type) : undefined),
+    () => (hasStaticToolList(tool) ? toolkitAvailableTools(toolkitTypeSchemas, tool.type, tool.settings?.available_tools) : undefined),
     [toolkitTypeSchemas, tool],
   );
 

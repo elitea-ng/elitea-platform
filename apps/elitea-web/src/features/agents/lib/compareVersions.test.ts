@@ -69,9 +69,24 @@ describe('issue 3467: a toolkit on a version read', () => {
     expect(rows[0]?.right?.name).toBe('qa5-hitl-del');
   });
 
-  it('marks an MCP connection as mcp', () => {
-    const detail = { tools: [{ id: 1, tool_id: 5, name: 'remote', type: 'mcp_github', entity_type: 'agent' }] } as unknown as ApplicationVersionDetail;
-    expect(extractAgentCompareData(detail).tools[0]?.entityType).toBe('mcp');
+  it('marks an MCP connection as mcp, by its type or by meta.mcp', () => {
+    const detail = {
+      tools: [
+        { id: 1, tool_id: 5, name: 'remote', type: 'mcp_github', entity_type: 'agent' },
+        { id: 2, tool_id: 6, name: 'flagged', type: 'custom_server', entity_type: 'agent', meta: { mcp: true } },
+      ],
+    } as unknown as ApplicationVersionDetail;
+    expect(extractAgentCompareData(detail).tools.map((tool) => tool.entityType)).toEqual(['mcp', 'mcp']);
+  });
+
+  it('keeps a skill row a skill whichever field names it', () => {
+    const detail = {
+      tools: [
+        { id: 's1', name: 'by type', type: 'skill', entity_type: 'agent' },
+        { id: 's2', name: 'by entity_type', type: 'toolkit', entity_type: 'skill' },
+      ],
+    } as unknown as ApplicationVersionDetail;
+    expect(extractAgentCompareData(detail).tools.map((tool) => tool.entityType)).toEqual(['skill', 'skill']);
   });
 });
 
