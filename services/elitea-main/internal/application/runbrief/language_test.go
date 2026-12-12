@@ -36,6 +36,12 @@ func TestLanguageMismatchKeepsMatchingShortAndMixedBriefs(t *testing.T) {
 		"english about fr": {"Translate the word cat into French.", "Translate the word cat into French."},
 		"quoted spanish":   {"Translate 'hola' into English.", "Give the English word for 'hola'."},
 		"japanese both":    {"こんにちはと言って", "挨拶する"},
+		// Review of #3606: short tokens of technical English never name
+		// another language, and a repeated word counts once.
+		"variables": {"plot x vs y, then set the y axis", "Plot x against y and set the y axis."},
+		"al and y":  {"Compare series y with series y2 and label al the points", "Compare the two series and label the points."},
+		"tokens": {"Run uno, dos and con; check est, pas, den and mot in the logs.",
+			"Run the commands and check the logs for the listed tokens."},
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.False(t, LanguageMismatch(tc.request, Brief{Goal: tc.goal}))

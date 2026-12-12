@@ -178,6 +178,11 @@ type CurrentApplicationTarget struct {
 	// workspace tools, so an unattended grant may name workspace/git_push
 	// and workspace/open_pull_request (ADR-0045).
 	CloudWorkspace bool
+	// DelegatedChild: the conversation is a desktop agent's cloud child
+	// conversation (localturn.ChildConversationSource). Its agent is called
+	// by that agent, so every freeze of the turn (start, continuation,
+	// regenerate) leaves Project Context out (#3572).
+	DelegatedChild bool
 }
 
 type CurrentApplicationResolver interface {
@@ -475,7 +480,7 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 			ActorUserID:    int32(request.ActorUserID),
 			VersionDetails: target.VersionDetails,
 			InternalTools:  target.InternalTools,
-			Delegated:      request.DelegatedChild,
+			Delegated:      request.DelegatedChild || target.DelegatedChild,
 		},
 		request.ConversationUUID,
 		target.ApplicationID,

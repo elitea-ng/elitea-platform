@@ -26,14 +26,20 @@ import (
 // must hold for the text to count as written in it.
 const scriptDominance = 0.8
 
-// minLanguageHits is the least number of listed words that names a
-// language; the named language must also have at least twice the hits of
-// the next one.
+// minLanguageHits is the least number of distinct listed words that names
+// a language; the named language must also have at least twice the distinct
+// words of the next one. A word counts once however often it repeats, so a
+// variable name used twice ("y", "y") is never a language.
 const minLanguageHits = 2
 
 // languageWords are common and task words that belong to one language only,
 // among the four the guard names. Words two of them share ("de", "en", "la",
-// "a", "es", "que", "se", "le", "les", "on", "an", "was", "will", "code") are left out.
+// "a", "es", "que", "se", "le", "les", "on", "an", "was", "will", "code") are
+// left out, and so are short words that also occur in English requests and
+// technical text: a variable, a command, a licence or an abbreviation ("y",
+// "al", "el", "lo", "su", "del", "con", "uno", "dos", "des", "du", "est",
+// "et", "pas", "ce", "au", "aux", "mot", "sur", "das", "mit", "ein", "zu",
+// "den", "dem", "ist", "von", "auf").
 var languageWords = map[string][]string{
 	"en": {
 		"the", "and", "of", "to", "is", "are", "with", "for", "that", "this", "it", "you", "your", "my",
@@ -43,20 +49,20 @@ var languageWords = map[string][]string{
 		"two", "eight", "give", "make",
 	},
 	"es": {
-		"el", "los", "las", "del", "una", "uno", "por", "para", "con", "y", "sobre", "como", "pero",
-		"más", "este", "esta", "al", "lo", "su", "sus", "ocho", "dos", "decir", "hola", "adiós",
+		"los", "las", "una", "por", "para", "sobre", "como", "pero",
+		"más", "este", "esta", "sus", "ocho", "decir", "hola", "adiós",
 		"escribir", "traducir", "palabra", "poema", "línea", "líneas", "recordar", "recordando",
 		"código", "terminar", "saludar", "usuario", "respuesta", "despedirse", "exacta", "indicado",
 	},
 	"fr": {
-		"des", "du", "une", "est", "et", "pour", "avec", "dans", "sur", "pas", "ce",
-		"cette", "qui", "au", "aux", "sont", "être", "bonjour", "écrire", "traduire", "mot",
+		"une", "pour", "avec", "dans",
+		"cette", "qui", "sont", "être", "bonjour", "écrire", "traduire",
 		"français", "poème", "ligne", "lignes", "rappeler", "saluer", "utilisateur", "réponse",
 		"revoir", "huit", "deux",
 	},
 	"de": {
-		"der", "das", "und", "ist", "mit", "für", "nicht", "ein", "eine", "zu", "von", "auf", "dem",
-		"den", "sich", "auch", "über", "sagen", "hallo", "schreiben", "übersetzen", "wort", "gedicht",
+		"der", "und", "für", "nicht", "eine",
+		"sich", "auch", "über", "sagen", "hallo", "schreiben", "übersetzen", "wort", "gedicht",
 		"zeile", "zeilen", "erinnern", "begrüßen", "benutzer", "antwort", "acht", "zwei",
 	},
 }
@@ -152,10 +158,12 @@ func scriptOf(r rune) string {
 // "" when no language has minLanguageHits and twice the next one's hits.
 func latinLanguage(text string) string {
 	hits := map[string]int{}
+	seen := map[string]bool{}
 	for _, word := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
 		return !unicode.IsLetter(r)
 	}) {
-		if language, ok := wordLanguage[word]; ok {
+		if language, ok := wordLanguage[word]; ok && !seen[word] {
+			seen[word] = true
 			hits[language]++
 		}
 	}

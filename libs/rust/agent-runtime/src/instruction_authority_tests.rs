@@ -286,6 +286,36 @@ fn stage1_hides_disable_model_invocation_and_renders_package_hints() {
     assert!(!rendered.contains("Should fail closed to untrusted"));
 }
 
+/// Review of #3606: a resumed turn's delegated plans (a sub-agent's, a
+/// nested agent's) never offer `read_project_context`; the turn's own does.
+#[tokio::test]
+async fn delegated_plans_of_a_resumed_turn_offer_no_project_context_tool() {
+    let mut parent = plan("Parent instructions.");
+    parent.resume = true;
+    let tool_names = |plan: &InstructionPlan| {
+        let toolsets = plan.toolsets();
+        async move {
+            let ctx: Arc<dyn adk_core::ReadonlyContext> =
+                Arc::new(adk_tool::SimpleToolContext::new("resumed"));
+            let mut names = Vec::new();
+            for toolset in toolsets {
+                for tool in toolset.tools(ctx.clone()).await.unwrap() {
+                    names.push(tool.name().to_owned());
+                }
+            }
+            names
+        }
+    };
+    assert_eq!(
+        tool_names(&parent).await,
+        ["load_skill", "read_project_context"]
+    );
+    let sub_agent = parent.without_project_context();
+    assert_eq!(tool_names(&sub_agent).await, ["load_skill"]);
+    let nested = InstructionPlan::nested(&serde_json::Map::new(), &parent).unwrap();
+    assert_eq!(tool_names(&nested).await, ["load_skill"]);
+}
+
 #[tokio::test]
 async fn orchestrator_skills_mode_admits_empty_catalog_for_lazy_activation() {
     let default_plan = InstructionPlan::fixture("run-1", false, &[], &[]).unwrap();

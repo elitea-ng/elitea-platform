@@ -320,8 +320,11 @@ func (s *Service) awaitBrief(ctx context.Context, chain ChainBrief) (ChainBrief,
 // generate asks the model for a brief. A brief plainly written in another
 // language than the request is asked for once more; a second such brief is
 // ErrBriefLanguage, which freezes the brief failed, so no brief is shown and
-// none is put in a continuation (#3473).
+// none is put in a continuation (#3473). Both calls share one CallTimeout, so
+// a retry never holds the claim past what ClaimLapse and awaitBrief allow.
 func (s *Service) generate(ctx context.Context, chain ChainBrief, request string) (Brief, error) {
+	ctx, cancel := context.WithTimeout(ctx, CallTimeout)
+	defer cancel()
 	user := briefUserPrompt(request)
 	for attempt := 0; ; attempt++ {
 		answer, err := s.call(ctx, chain, AttributionBriefPrefix+chain.RootExecutionID,

@@ -265,6 +265,21 @@ FROM chat_conversations AS c WHERE c.uuid = $1`,
 	return localWork, state, err
 }
 
+// LocalChildConversation answers whether the conversation (in the project
+// schema the transaction runs in) is a desktop agent's cloud child
+// conversation. A conversation that does not exist is not one.
+func (e pgxExecutor) LocalChildConversation(ctx context.Context, conversationUUID pgtype.UUID) (bool, error) {
+	var child bool
+	err := e.queryer.QueryRow(ctx,
+		`SELECT c.source = `+childSourceLiteral+` FROM chat_conversations AS c WHERE c.uuid = $1`,
+		conversationUUID,
+	).Scan(&child)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return child, err
+}
+
 // HandingOffFence answers whether the conversation (in the project schema
 // the transaction runs in) is a desktop Local work thread whose send
 // handoffID is HANDING_OFF at epoch and not expired: the turn that send

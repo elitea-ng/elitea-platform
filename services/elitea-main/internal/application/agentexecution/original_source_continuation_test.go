@@ -91,6 +91,40 @@ func TestOriginalSourceContinueRunsActualFreezerWithOriginalRegistryAndFreshSett
 	}
 }
 
+// #3572: a desktop agent's cloud child conversation keeps Project Context out
+// of its continuation's freeze, not only its start's.
+func TestADelegatedChildsContinuationIsFrozenWithoutProjectContext(t *testing.T) {
+	for _, child := range []bool{true, false} {
+		resolver, request := sourceContinueFixture()
+		target, handles := continuationSourceTools(t)
+		target.DelegatedChild = child
+		resolver.target = target
+		owner := &originalSourceOwnerFixture{applicationTools: handles}
+		settings := &currentAgentSettingsResolverStub{result: map[string]any{"url": "https://current.example.invalid/events", "selected_tools": []any{"read"}}}
+		names := &currentAgentNameResolverStub{result: "documentation"}
+		contexts := &currentProjectContextStub{source: CurrentAgentProjectContext{ID: 9, Enabled: true, Content: "Project rules"}}
+		actual, err := NewCurrentApplicationToolSnapshotService(settings, names, currentAgentModelCatalogForTest(false), &currentAgentGuardrailStub{}, contexts, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		freezer := &continuationActualFreezer{delegate: actual}
+		service, admissions := sourceService(t, resolver, owner, freezer)
+		if _, err := service.StartCurrentApplication(t.Context(), validCurrentApplicationStartRequest()); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := service.ContinueCurrentAgent(t.Context(), request); err != nil {
+			t.Fatal(err)
+		}
+		if len(freezer.calls) != 2 || freezer.calls[0].Delegated != child || freezer.calls[1].Delegated != child {
+			t.Fatalf("child=%v: freezes %+v", child, freezer.calls)
+		}
+		_, application := submittedSource(t, admissions.requests[1].Input)
+		if got := bytes.Contains(application["version_details"], []byte("Project rules")); got == child {
+			t.Fatalf("child=%v: continuation carries Project Context = %v", child, got)
+		}
+	}
+}
+
 func TestOriginalSourceContinuationRefusesDriftedOriginalHandlesBeforeFreezer(t *testing.T) {
 	for _, name := range []string{"missing", "extra", "changed revision", "changed handle", "invalid registry", "duplicate"} {
 		t.Run(name, func(t *testing.T) {

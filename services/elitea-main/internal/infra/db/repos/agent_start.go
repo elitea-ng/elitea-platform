@@ -176,6 +176,29 @@ func refuseLocalWorkThread(
 	}
 }
 
+// localChildConversationQuerier answers whether a conversation is a desktop
+// agent's cloud child conversation (pgxExecutor).
+type localChildConversationQuerier interface {
+	LocalChildConversation(ctx context.Context, conversationUUID pgtype.UUID) (bool, error)
+}
+
+// isLocalChildConversation reports whether the turn runs in a cloud child
+// conversation of a desktop agent (localturn.ChildConversationSource). Its
+// agent is called by that agent, not by the person, so every freeze of it
+// (start, continuation, regenerate, static resume) leaves Project Context
+// out (#3572). An executor without the query answers false.
+func isLocalChildConversation(ctx context.Context, tx sqlExecutor, conversationUUID pgtype.UUID) (bool, error) {
+	querier, ok := tx.(localChildConversationQuerier)
+	if !ok {
+		return false, nil
+	}
+	child, err := querier.LocalChildConversation(ctx, conversationUUID)
+	if err != nil {
+		return false, fmt.Errorf("read conversation source: %w", err)
+	}
+	return child, nil
+}
+
 // handingOffFenceQuerier answers whether the conversation is a Local work
 // thread whose send `handoffID` is HANDING_OFF at `epoch` (pgxExecutor).
 type handingOffFenceQuerier interface {
@@ -372,10 +395,12 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 	var (
 		target         agentexecutionapp.CurrentApplicationTarget
 		cloudWorkspace bool
+		delegatedChild bool
 	)
 	resolve := func() error {
 		target = agentexecutionapp.CurrentApplicationTarget{}
 		cloudWorkspace = false
+		delegatedChild = false
 		// The catalogue version is read in its OWN short transaction after this
 		// one closes, never nested inside it: two pool connections held at once
 		// per turn start is a deadlock waiting for a busy pool, and the second
@@ -392,6 +417,9 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 					return err
 				}
 				cloudWorkspace = handedOff
+				if delegatedChild, err = isLocalChildConversation(ctx, tx, conversationUUID); err != nil {
+					return err
+				}
 				queries, ok := tx.(currentApplicationStartQuerier)
 				if !ok {
 					return errors.New("current agent start query is unavailable")
@@ -625,6 +653,7 @@ func (repository *CurrentAgentStartRepository) ResolveCurrentApplication(
 		return agentexecutionapp.CurrentApplicationTarget{}, err
 	}
 	target.CloudWorkspace = cloudWorkspace
+	target.DelegatedChild = delegatedChild
 	return target, nil
 }
 
