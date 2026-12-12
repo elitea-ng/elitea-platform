@@ -14016,7 +14016,9 @@ components:
     AuditExportSink:
       type: object
       required: [id, name, type, origin, enabled, target, format, framing, max_batch_bytes, auth_mode, identity_mode, filter,
-        content_level, signals_enabled, secrets, secrets_set, delivery, version, created_at, updated_at]
+        content_level, signals_enabled, secrets, secrets_set, delivery, version, created_at, updated_at,
+        health, paused_reason, paused_since, last_error_class, last_error_at, last_success_at, dead_letters,
+        dead_letters_redriving]
       description: >
         One export sink record (ADR-0058 section 6). It never holds a secret
         value, a header value or a ciphertext: `secrets` and `secrets_set`
@@ -14043,6 +14045,8 @@ components:
             The non-secret options (protocol, egressAllowlist; for format
             splunk_hec ack, ack_timeout, source, sourcetype, index and host,
             where ack, required or off, has no default and must be stated).
+            Every type also takes max_backoff: the cap of the wait between
+            offers of a failing sink, a duration from 5s to 1h (default 5m).
           additionalProperties: true
           x-elitea-passthrough: "NOTE(W2): the record's options jsonb, scanned as stored at internal/auditexport/sinkstore.go:283; its keys are the sink type registry's (internal/auditexport/sink_types.go:190)."
         identity_mode: { type: string, enum: [identified, pseudonymous] }
@@ -14066,6 +14070,26 @@ components:
         updated_by: { type: integer, format: int64, nullable: true }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        health:
+          type: string
+          enum: [ok, paused]
+          description: >
+            paused while the receiver refuses the credential (HTTP 401 or 403,
+            a gRPC Unauthenticated or PermissionDenied, or a refused token
+            request). A paused sink keeps its events and retries at the
+            back-off cap; the first delivery that succeeds sets it back to ok
+            (ADR-0058 E4.16).
+        paused_reason: { type: string, enum: [credential_refused], nullable: true, description: 'Why the sink is paused; null when it is not.' }
+        paused_since: { type: string, format: date-time, nullable: true, description: 'When the current pause started; null when the sink is not paused.' }
+        last_error_class:
+          type: string
+          enum: [credential_refused, transient, permanent]
+          nullable: true
+          description: The class of the last recorded failure; null when none was recorded.
+        last_error_at: { type: string, format: date-time, nullable: true, description: 'When the last failure was recorded: at most once a minute while the class stays the same.' }
+        last_success_at: { type: string, format: date-time, nullable: true, description: 'When the last delivery was recorded: at most once a minute, and when a pause ends.' }
+        dead_letters: { type: integer, format: int64, description: How many dead letters the sink holds. }
+        dead_letters_redriving: { type: integer, format: int64, description: How many of them wait for a requested re-drive. }
       example:
         id: 0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10
         name: corp_siem
@@ -14094,6 +14118,14 @@ components:
         updated_by: 1
         created_at: '2026-12-11T09:00:00Z'
         updated_at: '2026-12-11T09:00:00Z'
+        health: paused
+        paused_reason: credential_refused
+        paused_since: '2026-12-12T02:14:05Z'
+        last_error_class: credential_refused
+        last_error_at: '2026-12-12T08:59:30Z'
+        last_success_at: '2026-12-12T02:13:58Z'
+        dead_letters: 2
+        dead_letters_redriving: 0
     AuditExportSinkList:
       type: object
       required: [sinks, total]
@@ -14129,6 +14161,14 @@ components:
             updated_by: 1
             created_at: '2026-12-11T09:00:00Z'
             updated_at: '2026-12-11T09:00:00Z'
+            health: ok
+            paused_reason: null
+            paused_since: null
+            last_error_class: null
+            last_error_at: null
+            last_success_at: '2026-12-12T09:00:00Z'
+            dead_letters: 0
+            dead_letters_redriving: 0
         total: 1
     AuditExportSinkSecrets:
       type: object
@@ -14230,6 +14270,31 @@ components:
         sink_id: 0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10
         from: '2026-12-10T00:00:00Z'
         positions: 3
+    AuditExportSinkRedrive:
+      type: object
+      additionalProperties: false
+      description: >
+        The range of the re-drive, on the time each dead letter was written.
+        No body, or no from and no to: every dead letter of the sink.
+      properties:
+        from: { type: string, format: date-time, description: The inclusive start; open when absent. }
+        to: { type: string, format: date-time, description: The exclusive end; open when absent. }
+      example:
+        from: '2026-12-12T00:00:00Z'
+        to: '2026-12-12T12:00:00Z'
+    AuditExportSinkRedriveResult:
+      type: object
+      required: [sink_id, from, to, marked]
+      properties:
+        sink_id: { type: string, format: uuid }
+        from: { type: string, format: date-time, nullable: true }
+        to: { type: string, format: date-time, nullable: true }
+        marked: { type: integer, format: int64, description: How many dead letters the relay sends again at its next pass. }
+      example:
+        sink_id: 0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10
+        from: '2026-12-12T00:00:00Z'
+        to: '2026-12-12T12:00:00Z'
+        marked: 2
     AuditExportSinkTestResult:
       type: object
       required: [sink_id, event_id, outcome, status, message, delivery_seq, tested_at]
@@ -14286,7 +14351,8 @@ components:
             sink_test_rate_limited, sink_test_unavailable,
             backfill_reason_required, backfill_reason_too_long,
             backfill_start_too_old, backfill_start_in_future,
-            backfill_sink_not_found, backfill_sink_not_started.
+            backfill_sink_not_found, backfill_sink_not_started,
+            redrive_sink_not_found, redrive_range_invalid, redrive_no_actor.
       example:
         error: export sink target is not on main.auditExport.allowedTargets
         code: sink_target_not_allowed
@@ -35302,6 +35368,53 @@ paths:
               schema: { $ref: '#/components/schemas/AuditExportSinkError' }
         '409':
           description: The sink has not started yet (backfill_sink_not_started)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+  /admin/audit_export/sinks/{sink_id}/dead_letters/redrive:
+    parameters:
+      - name: sink_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: redriveAuditExportSinkDeadLetters
+      summary: Send the dead letters of an export sink again
+      description: >
+        Marks the dead letters of the sink (all, or those written in
+        [from, to)) for a re-drive (ADR-0058 E4.16). At its next pass the
+        relay of each stream sends the marked rows once through the sink's
+        normal pipeline: the same format, identity transform and
+        authentication, the same event_id and a new delivery_seq. A delivered
+        row is deleted; a row the receiver refuses again stays, with one more
+        attempt. The request writes an admin audit row and a security audit
+        event. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+      tags: [admin]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuditExportSinkRedrive' }
+      responses:
+        '200':
+          description: What was marked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkRedriveResult' }
+        '400':
+          description: from is not before to (redrive_range_invalid), or the body does not parse (invalid_request)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No sink with this id (redrive_sink_not_found)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuditExportSinkError' }

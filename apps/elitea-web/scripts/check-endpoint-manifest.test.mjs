@@ -1067,7 +1067,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 661 -> 669 (issue 2662, ADR-0058 E4.3b, 2026-12-11): the eight administrator sink
 // routes (list, create, read, change, delete, test, backfill, settings). The form is
 // E4.17 (issue 2666), so MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 669;
+// 669 -> 670 (issue 2572, ADR-0058 E4.16, 2026-12-12): redriveAuditExportSinkDeadLetters,
+// the re-drive of a sink's dead letters. The form is E4.17 (issue 2666), so
+// MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 670;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

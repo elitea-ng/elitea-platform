@@ -69,6 +69,7 @@ import type {
   AuditExportSink,
   AuditExportSinkBackfillResult,
   AuditExportSinkList,
+  AuditExportSinkRedriveResult,
   AuditExportSinkSettings,
   AuditExportSinkTestResult,
   AuditHeatmap,
@@ -3107,6 +3108,14 @@ export const getListAuditExportSinksResponseMock = (): AuditExportSinkList => ({
       updated_by: 1,
       created_at: "2026-12-11T09:00:00Z",
       updated_at: "2026-12-11T09:00:00Z",
+      health: "ok",
+      paused_reason: null,
+      paused_since: null,
+      last_error_class: null,
+      last_error_at: null,
+      last_success_at: "2026-12-12T09:00:00Z",
+      dead_letters: 0,
+      dead_letters_redriving: 0,
     },
   ],
   total: 1,
@@ -3147,6 +3156,14 @@ export const getCreateAuditExportSinkResponseMock = (): AuditExportSink => ({
   updated_by: 1,
   created_at: "2026-12-11T09:00:00Z",
   updated_at: "2026-12-11T09:00:00Z",
+  health: "paused",
+  paused_reason: "credential_refused",
+  paused_since: "2026-12-12T02:14:05Z",
+  last_error_class: "credential_refused",
+  last_error_at: "2026-12-12T08:59:30Z",
+  last_success_at: "2026-12-12T02:13:58Z",
+  dead_letters: 2,
+  dead_letters_redriving: 0,
 });
 
 export const getGetAuditExportSinkResponseMock = (): AuditExportSink => ({
@@ -3184,6 +3201,14 @@ export const getGetAuditExportSinkResponseMock = (): AuditExportSink => ({
   updated_by: 1,
   created_at: "2026-12-11T09:00:00Z",
   updated_at: "2026-12-11T09:00:00Z",
+  health: "paused",
+  paused_reason: "credential_refused",
+  paused_since: "2026-12-12T02:14:05Z",
+  last_error_class: "credential_refused",
+  last_error_at: "2026-12-12T08:59:30Z",
+  last_success_at: "2026-12-12T02:13:58Z",
+  dead_letters: 2,
+  dead_letters_redriving: 0,
 });
 
 export const getUpdateAuditExportSinkResponseMock = (): AuditExportSink => ({
@@ -3221,6 +3246,14 @@ export const getUpdateAuditExportSinkResponseMock = (): AuditExportSink => ({
   updated_by: 1,
   created_at: "2026-12-11T09:00:00Z",
   updated_at: "2026-12-11T09:00:00Z",
+  health: "paused",
+  paused_reason: "credential_refused",
+  paused_since: "2026-12-12T02:14:05Z",
+  last_error_class: "credential_refused",
+  last_error_at: "2026-12-12T08:59:30Z",
+  last_success_at: "2026-12-12T02:13:58Z",
+  dead_letters: 2,
+  dead_letters_redriving: 0,
 });
 
 export const getTestAuditExportSinkResponseMock =
@@ -3239,6 +3272,14 @@ export const getBackfillAuditExportSinkResponseMock =
     sink_id: "0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10",
     from: "2026-12-10T00:00:00Z",
     positions: 3,
+  });
+
+export const getRedriveAuditExportSinkDeadLettersResponseMock =
+  (): AuditExportSinkRedriveResult => ({
+    sink_id: "0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10",
+    from: "2026-12-12T00:00:00Z",
+    to: "2026-12-12T12:00:00Z",
+    marked: 2,
   });
 
 export const getGetAuditExportSinkSettingsResponseMock =
@@ -8629,6 +8670,33 @@ export const getBackfillAuditExportSinkMockHandler = (
   );
 };
 
+export const getRedriveAuditExportSinkDeadLettersMockHandler = (
+  overrideResponse?:
+    | AuditExportSinkRedriveResult
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) =>
+        Promise<AuditExportSinkRedriveResult> | AuditExportSinkRedriveResult),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/audit_export/sinks/:sinkId/dead_letters/redrive",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getRedriveAuditExportSinkDeadLettersResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getGetAuditExportSinkSettingsMockHandler = (
   overrideResponse?:
     | AuditExportSinkSettings
@@ -11122,6 +11190,7 @@ export const getAdminMock = () => [
   getDeleteAuditExportSinkMockHandler(),
   getTestAuditExportSinkMockHandler(),
   getBackfillAuditExportSinkMockHandler(),
+  getRedriveAuditExportSinkDeadLettersMockHandler(),
   getGetAuditExportSinkSettingsMockHandler(),
   getListSecuritySignalRulesMockHandler(),
   getUpdateSecuritySignalRuleMockHandler(),

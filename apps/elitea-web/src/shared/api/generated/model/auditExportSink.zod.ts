@@ -70,7 +70,7 @@ export const AuditExportSink = zod
       .record(zod.string(), zod.unknown())
       .optional()
       .describe(
-        "The non-secret options (protocol, egressAllowlist; for format splunk_hec ack, ack_timeout, source, sourcetype, index and host, where ack, required or off, has no default and must be stated).\n",
+        "The non-secret options (protocol, egressAllowlist; for format splunk_hec ack, ack_timeout, source, sourcetype, index and host, where ack, required or off, has no default and must be stated). Every type also takes max_backoff: the cap of the wait between offers of a failing sink, a duration from 5s to 1h (default 5m).\n",
       ),
     identity_mode: zod.enum(["identified", "pseudonymous"]),
     pseudonym_key_id: zod
@@ -95,6 +95,43 @@ export const AuditExportSink = zod
     updated_by: zod.int().nullish(),
     created_at: zod.iso.datetime({ offset: true }),
     updated_at: zod.iso.datetime({ offset: true }),
+    health: zod
+      .enum(["ok", "paused"])
+      .describe(
+        "paused while the receiver refuses the credential (HTTP 401 or 403, a gRPC Unauthenticated or PermissionDenied, or a refused token request). A paused sink keeps its events and retries at the back-off cap; the first delivery that succeeds sets it back to ok (ADR-0058 E4.16).\n",
+      ),
+    paused_reason: zod
+      .enum(["credential_refused"])
+      .nullable()
+      .describe("Why the sink is paused; null when it is not."),
+    paused_since: zod.iso
+      .datetime({ offset: true })
+      .nullable()
+      .describe(
+        "When the current pause started; null when the sink is not paused.",
+      ),
+    last_error_class: zod
+      .enum(["credential_refused", "transient", "permanent"])
+      .nullable()
+      .describe(
+        "The class of the last recorded failure; null when none was recorded.",
+      ),
+    last_error_at: zod.iso
+      .datetime({ offset: true })
+      .nullable()
+      .describe(
+        "When the last failure was recorded: at most once a minute while the class stays the same.",
+      ),
+    last_success_at: zod.iso
+      .datetime({ offset: true })
+      .nullable()
+      .describe(
+        "When the last delivery was recorded: at most once a minute, and when a pause ends.",
+      ),
+    dead_letters: zod.int().describe("How many dead letters the sink holds."),
+    dead_letters_redriving: zod
+      .int()
+      .describe("How many of them wait for a requested re-drive."),
   })
   .describe(
     "One export sink record (ADR-0058 section 6). It never holds a secret value, a header value or a ciphertext: `secrets` and `secrets_set` name the secrets that are set.\n",

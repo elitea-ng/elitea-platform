@@ -88,6 +88,8 @@ import type {
   AuditExportSinkDelete,
   AuditExportSinkError,
   AuditExportSinkList,
+  AuditExportSinkRedrive,
+  AuditExportSinkRedriveResult,
   AuditExportSinkSettings,
   AuditExportSinkTestResult,
   AuditExportSinkUpdate,
@@ -20320,6 +20322,279 @@ export function useBackfillAuditExportSink<
   const queryOptions = getBackfillAuditExportSinkQueryOptions(
     sinkId,
     auditExportSinkBackfill,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type redriveAuditExportSinkDeadLettersResponse200 = {
+  data: AuditExportSinkRedriveResult;
+  status: 200;
+};
+
+export type redriveAuditExportSinkDeadLettersResponse400 = {
+  data: AuditExportSinkError;
+  status: 400;
+};
+
+export type redriveAuditExportSinkDeadLettersResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type redriveAuditExportSinkDeadLettersResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type redriveAuditExportSinkDeadLettersResponse404 = {
+  data: AuditExportSinkError;
+  status: 404;
+};
+
+export type redriveAuditExportSinkDeadLettersResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type redriveAuditExportSinkDeadLettersResponseSuccess =
+  redriveAuditExportSinkDeadLettersResponse200 & {
+    headers: Headers;
+  };
+export type redriveAuditExportSinkDeadLettersResponseError = (
+  | redriveAuditExportSinkDeadLettersResponse400
+  | redriveAuditExportSinkDeadLettersResponse401
+  | redriveAuditExportSinkDeadLettersResponse403
+  | redriveAuditExportSinkDeadLettersResponse404
+  | redriveAuditExportSinkDeadLettersResponse503
+) & {
+  headers: Headers;
+};
+
+export type redriveAuditExportSinkDeadLettersResponse =
+  | redriveAuditExportSinkDeadLettersResponseSuccess
+  | redriveAuditExportSinkDeadLettersResponseError;
+
+export const getRedriveAuditExportSinkDeadLettersUrl = (sinkId: string) => {
+  return `/admin/audit_export/sinks/${sinkId}/dead_letters/redrive`;
+};
+
+/**
+ * Marks the dead letters of the sink (all, or those written in [from, to)) for a re-drive (ADR-0058 E4.16). At its next pass the relay of each stream sends the marked rows once through the sink's normal pipeline: the same format, identity transform and authentication, the same event_id and a new delivery_seq. A delivered row is deleted; a row the receiver refuses again stays, with one more attempt. The request writes an admin audit row and a security audit event. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+ * @summary Send the dead letters of an export sink again
+ */
+export const redriveAuditExportSinkDeadLetters = async (
+  sinkId: string,
+  auditExportSinkRedrive?: AuditExportSinkRedrive,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<redriveAuditExportSinkDeadLettersResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<redriveAuditExportSinkDeadLettersResponse>(
+    getRedriveAuditExportSinkDeadLettersUrl(sinkId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(auditExportSinkRedrive),
+    },
+  );
+};
+
+export const getRedriveAuditExportSinkDeadLettersQueryKey = (
+  sinkId: string,
+  auditExportSinkRedrive?: AuditExportSinkRedrive,
+) => {
+  return [
+    "POST",
+    `/admin/audit_export/sinks/${sinkId}/dead_letters/redrive`,
+    auditExportSinkRedrive,
+  ] as const;
+};
+
+export const getRedriveAuditExportSinkDeadLettersQueryOptions = <
+  TData = Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  sinkId: string,
+  auditExportSinkRedrive?: AuditExportSinkRedrive,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getRedriveAuditExportSinkDeadLettersQueryKey(
+      sinkId,
+      auditExportSinkRedrive,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>
+  > = ({ signal }) =>
+    redriveAuditExportSinkDeadLetters(sinkId, auditExportSinkRedrive, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: sinkId !== null && sinkId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type RedriveAuditExportSinkDeadLettersQueryResult = NonNullable<
+  Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>
+>;
+export type RedriveAuditExportSinkDeadLettersQueryError =
+  AuditExportSinkError | N401Response | N403Response;
+
+export function useRedriveAuditExportSinkDeadLetters<
+  TData = Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  sinkId: string,
+  auditExportSinkRedrive: undefined | AuditExportSinkRedrive,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>,
+          TError,
+          Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useRedriveAuditExportSinkDeadLetters<
+  TData = Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  sinkId: string,
+  auditExportSinkRedrive?: AuditExportSinkRedrive,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>,
+          TError,
+          Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useRedriveAuditExportSinkDeadLetters<
+  TData = Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  sinkId: string,
+  auditExportSinkRedrive?: AuditExportSinkRedrive,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Send the dead letters of an export sink again
+ */
+
+export function useRedriveAuditExportSinkDeadLetters<
+  TData = Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  sinkId: string,
+  auditExportSinkRedrive?: AuditExportSinkRedrive,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof redriveAuditExportSinkDeadLetters>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getRedriveAuditExportSinkDeadLettersQueryOptions(
+    sinkId,
+    auditExportSinkRedrive,
     options,
   );
 

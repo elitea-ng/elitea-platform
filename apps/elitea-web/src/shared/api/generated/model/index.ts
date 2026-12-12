@@ -260,6 +260,8 @@ export * from "./auditExportSinkDelete.zod";
 export * from "./auditExportSinkError.zod";
 export * from "./auditExportSinkFilter.zod";
 export * from "./auditExportSinkList.zod";
+export * from "./auditExportSinkRedrive.zod";
+export * from "./auditExportSinkRedriveResult.zod";
 export * from "./auditExportSinkSecretStatus.zod";
 export * from "./auditExportSinkSecrets.zod";
 export * from "./auditExportSinkSettings.zod";
