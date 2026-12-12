@@ -7,6 +7,8 @@
  */
 import { useState, type ReactNode } from 'react';
 
+import Box from '@mui/material/Box';
+
 import { PERMISSIONS } from '@/shared/lib/permissions';
 import { ChatsCaption, ChatsSection, useChatsSectionOpen, useStartChat } from '@/widgets/chat-rail';
 
@@ -28,9 +30,10 @@ export function SidebarChats({ permissions, projectId, pathname, canCreateChat }
         setCreatingFolder(true);
       }
     : undefined;
+  // One block for the caption and its list: the sticky caption (issue 3559) lets go once the list has scrolled past.
   return (
-    <>
-      <ChatsCaption open={open} onToggle={toggle} onExpand={expand} onNewFolder={onNewFolder} onNewChat={canCreateChat ? newChat : undefined} localWorkMenu />
+    <Box>
+      <ChatsCaption open={open} onToggle={toggle} onExpand={expand} onNewFolder={onNewFolder} onNewChat={canCreateChat ? newChat : undefined} localWorkMenu surface="sideBar" />
       {open && (
         <ChatsSection
           projectId={projectId}
@@ -42,6 +45,6 @@ export function SidebarChats({ permissions, projectId, pathname, canCreateChat }
           canDeleteFolder={permissions.has(PERMISSIONS.chat.folders.delete)}
         />
       )}
-    </>
+    </Box>
   );
 }

@@ -79,6 +79,8 @@ export interface PlusChatButtonProps {
   disableAttachments?: boolean;
   attachments?: readonly File[];
   limits?: Record<string, number>;
+  /** Issue 3561: called with the message for a refused file, from the menu rows and from drop/paste. */
+  onError?: ((message: string) => void) | undefined;
   onInternalToolsConfigChange?: (config: { key: string; value: boolean }) => void;
   internal_tools?: string[];
   onCreateAgent?: () => void;
@@ -125,6 +127,7 @@ export const PlusChatButton = memo(
     disableAttachments = false,
     attachments = [],
     limits = {},
+    onError,
     onInternalToolsConfigChange,
     internal_tools,
     onCreateAgent,
@@ -279,6 +282,7 @@ export const PlusChatButton = memo(
           disableAttachments={disableAttachments}
           attachments={attachments}
           limits={limits}
+          onError={onError}
         />
 
         <PlusTrigger native={native} anchorRef={anchorRef} onClick={toggleMenu} />
@@ -313,6 +317,7 @@ export const PlusChatButton = memo(
                         attachments={attachments}
                         onAttachFiles={onAttachFiles}
                         limits={limits}
+                        onError={onError}
                       />
                     </Box>
                   }
@@ -334,6 +339,7 @@ export const PlusChatButton = memo(
                       attachments={attachments}
                       onAttachFiles={onAttachFiles}
                       limits={limits}
+                      onError={onError}
                     />
                   ) : (
                     <PlusChatSubmenu

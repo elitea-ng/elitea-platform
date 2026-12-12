@@ -55,6 +55,13 @@ interface ChatBoxInputSlotsAttachments {
    * would leave drag-and-drop and Ctrl+V attaching to a turn already in flight.
    */
   readonly disabled: boolean;
+  /**
+   * Issue 3561: the message for a refused file (wrong type, too large, over a
+   * count) from every way in: the "+" menu, the paperclip, drop and paste.
+   * Absent, `AttachmentButton` drops the message and the file vanishes
+   * without a word.
+   */
+  readonly onError?: ((message: string) => void) | undefined;
 }
 
 interface ChatBoxInputSlotsInternalTools {
@@ -66,6 +73,8 @@ interface ChatBoxInputSlotsInternalTools {
 interface ChatBoxInputSlotsModel {
   readonly llmSettings: LLMSettingsValues | undefined;
   readonly onSetLLMSettings: ((settings: Readonly<Record<string, unknown>>) => void) | undefined;
+  /** "Reset to defaults" in the model settings dialog: a public agent's choice is cleared (#3580). */
+  readonly onResetLLMSettings?: (() => void) | undefined;
   readonly selectedModel: ComponentProps<typeof LLMModelSelector>['selectedModel'];
   readonly onSelectModel: ComponentProps<typeof LLMModelSelector>['onSelectModel'];
   readonly models: readonly LLMModelListItem[];
@@ -269,6 +278,7 @@ export function buildChatBoxInputSlots({
     disableAttachments: attachments.disabled,
     ...optField('attachments', attachments.attachments),
     ...optField('onAttachFiles', attachments.onAttachFiles),
+    ...optField('onError', attachments.onError),
   };
   const internalToolsConfigProps = {
     disabled: internalTools.disabled,
@@ -278,6 +288,7 @@ export function buildChatBoxInputSlots({
   const modelSelectorProps = {
     ...optField('llmSettings', model.llmSettings),
     ...optField('onSetLLMSettings', model.onSetLLMSettings ? (settings: LLMSettingsValues) => model.onSetLLMSettings?.(settings as Readonly<Record<string, unknown>>) : undefined),
+    ...optField('onResetToDefaults', model.onResetLLMSettings),
     ...optField('selectedModel', model.selectedModel),
     ...optField('onSelectModel', model.onSelectModel),
     models: [...model.models],

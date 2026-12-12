@@ -126,7 +126,11 @@ SELECT CASE
         JOIN chat_participant_mapping AS m ON m.conversation_id = c.id
         JOIN chat_participants AS p
           ON p.id = m.participant_id AND p.entity_name = 'toolkit'
-    ) THEN 'toolkit_participant'
+        LEFT JOIN elitea_tools AS t ON t.id::text = p.entity_meta ->> 'id'
+        WHERE p.entity_meta ->> 'project_id' IS DISTINCT FROM ($4::integer)::text
+           OR t.id IS NULL
+           OR t.type = 'application'
+    ) THEN 'toolkit_invalid'
     WHEN EXISTS (
         SELECT 1
         FROM conversation AS c

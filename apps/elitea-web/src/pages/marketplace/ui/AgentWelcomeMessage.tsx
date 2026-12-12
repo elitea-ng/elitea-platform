@@ -72,7 +72,7 @@ const styles = {
     width: '100%',
     flex: '0 1 auto',
     alignItems: 'center',
-    maxHeight: '12.5rem',
+    // No height cap: the 8-line clamp bounds the text, and a cap clipped the clamped lines or Show more (issue 3582).
   },
   containerExpanded: {
     display: 'flex',
@@ -91,6 +91,8 @@ const styles = {
     display: '-webkit-box',
     WebkitBoxOrient: 'vertical',
     wordBreak: 'break-word',
+    // Issue 3582: keep the line breaks while clamped too, so the clamp counts them and "Show more" appears.
+    whiteSpace: 'pre-wrap',
     WebkitLineClamp: 8,
   },
   textExpanded: {

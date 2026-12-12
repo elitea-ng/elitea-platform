@@ -25,6 +25,7 @@ export interface AttachmentsPanelProps {
   readonly attachments: readonly File[];
   readonly onAttachFiles: (files: readonly File[]) => void;
   readonly limits: Record<string, number>;
+  readonly onError?: ((message: string) => void) | undefined;
 }
 
 export function AttachmentsPanel({
@@ -32,6 +33,7 @@ export function AttachmentsPanel({
   attachments,
   onAttachFiles,
   limits,
+  onError,
 }: AttachmentsPanelProps): ReactNode {
   return (
     <Box sx={{ padding: '0.5rem' }}>
@@ -41,6 +43,7 @@ export function AttachmentsPanel({
           attachments={attachments}
           onAttachFiles={onAttachFiles}
           limits={limits}
+          onError={onError}
         />
         <Typography variant="bodyMedium">{t('widgets.chat.plusChatButton.attachFilesLabel', 'Attach files')}</Typography>
       </Box>
