@@ -85,6 +85,34 @@ describe('useDoubleEscape', () => {
     expect(onDouble).toHaveBeenCalledOnce();
   });
 
+  it('is not turned off by a popup left in the page while it is closed (issue 3555)', () => {
+    const onDouble = vi.fn();
+    renderHook(() => useDoubleEscape(true, onDouble));
+    const closedMenu = document.createElement('ul');
+    closedMenu.setAttribute('role', 'menu');
+    closedMenu.style.display = 'none';
+    const hiddenList = document.createElement('div');
+    hiddenList.setAttribute('role', 'listbox');
+    const hiddenRoot = document.createElement('div');
+    hiddenRoot.setAttribute('aria-hidden', 'true');
+    hiddenRoot.append(hiddenList);
+    const parkedDialog = document.createElement('div');
+    parkedDialog.setAttribute('role', 'dialog');
+    parkedDialog.setAttribute('aria-modal', 'true');
+    parkedDialog.hidden = true;
+    document.body.append(closedMenu, hiddenRoot, parkedDialog);
+
+    escape();
+    escape();
+    expect(onDouble).toHaveBeenCalledOnce();
+
+    // The same menu once shown owns Escape again.
+    closedMenu.style.display = '';
+    escape();
+    escape();
+    expect(onDouble).toHaveBeenCalledOnce();
+  });
+
   it('ignores other keys between and a held key', () => {
     const onDouble = vi.fn();
     renderHook(() => useDoubleEscape(true, onDouble));

@@ -361,6 +361,8 @@ export function useChatSkillMention({ chatInput, activeParticipant, fallbackAppV
         const item = filteredItems[highlightedIndex];
         if (item) onSelectSkill(item);
       } else if (key === 'Escape') {
+        // The press closed the picker: it is not the first of an Esc Esc stop (issue 3555).
+        event.preventDefault();
         resetSkill();
       }
     },

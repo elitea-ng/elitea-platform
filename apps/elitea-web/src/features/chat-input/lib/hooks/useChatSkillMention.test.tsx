@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
 import { act, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Participant } from '@/entities/participant';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
@@ -187,8 +187,11 @@ describe('useChatSkillMention', () => {
     const { result } = renderHookWithProviders(() => useChatSkillMention({ chatInput, activeParticipant: AGENT_PARTICIPANT }));
     act(() => result.current.onSkillInputChange('~a'));
     await waitFor(() => expect(result.current.filteredItems).toHaveLength(1));
-    act(() => result.current.onSkillKeyDown({ key: 'Escape', preventDefault: () => {} }));
+    const preventDefault = vi.fn();
+    act(() => result.current.onSkillKeyDown({ key: 'Escape', preventDefault }));
     expect(result.current.skillPhase).toBe('idle');
+    // The press closed the list, so it is never the first of an Esc Esc stop (issue 3555).
+    expect(preventDefault).toHaveBeenCalledOnce();
   });
 
   it('computes skillHighlightRanges and committedMentions from the input text', async () => {

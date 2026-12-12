@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import type { KeyboardEvent } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { useNewInputKeyDownHandler, useNewStartConversationInputKeyDownHandler } from './useInputKeyDownHandler.hooks';
 
@@ -76,6 +76,28 @@ describe('useNewInputKeyDownHandler', () => {
     act(() => result.current.onKeyDown(keyEvent('@', { value: '@', selectionStart: 1, selectionEnd: 1 })));
     act(() => result.current.onKeyDown(keyEvent(' ', { value: '@ ', selectionStart: 2, selectionEnd: 2 })));
     expect(result.current.isProcessingAtSymbol).toBe(false);
+  });
+
+  it('consumes the Escape that closes the "#" or "@" picker, and only that one (issue 3555)', () => {
+    const { result } = renderHook(() => useNewInputKeyDownHandler());
+    const escape = (): KeyboardEvent<HTMLDivElement> =>
+      ({ key: 'Escape', target: { value: '', selectionStart: 0, selectionEnd: 0 }, preventDefault: vi.fn() }) as unknown as KeyboardEvent<HTMLDivElement>;
+
+    act(() => result.current.onKeyDown(keyEvent('#', { value: '#', selectionStart: 1, selectionEnd: 1 })));
+    const closesHash = escape();
+    act(() => result.current.onKeyDown(closesHash));
+    expect(result.current.isProcessingSymbols).toBe(false);
+    expect(closesHash.preventDefault).toHaveBeenCalledOnce();
+
+    act(() => result.current.onKeyDown(keyEvent('@', { value: '@', selectionStart: 1, selectionEnd: 1 })));
+    const closesAt = escape();
+    act(() => result.current.onKeyDown(closesAt));
+    expect(result.current.isProcessingAtSymbol).toBe(false);
+    expect(closesAt.preventDefault).toHaveBeenCalledOnce();
+
+    const idle = escape();
+    act(() => result.current.onKeyDown(idle));
+    expect(idle.preventDefault).not.toHaveBeenCalled();
   });
 
   it('does nothing when disableHashtagDetection is set', () => {
