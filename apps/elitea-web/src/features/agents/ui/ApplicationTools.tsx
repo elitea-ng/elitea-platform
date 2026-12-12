@@ -96,9 +96,13 @@ export interface ApplicationToolsProps {
    */
   readonly onToolsChanged?: (() => void) | undefined;
   readonly disabled?: boolean | undefined;
-  readonly title?: string | undefined;
   readonly hidePythonSandbox?: boolean | undefined;
   readonly isPipeline?: boolean | undefined;
+  /**
+   * Replaces the attach menu and the tool cards (issue 3541). A pipeline's nodes pick its tools,
+   * so its editor lists them itself; the MODULES grid stays here.
+   */
+  readonly toolList?: ReactNode | undefined;
   readonly sx?: SxProps<Theme> | undefined;
 }
 
@@ -116,9 +120,9 @@ export function ApplicationTools({
   renderToolCard,
   onToolsChanged,
   disabled,
-  title = 'Tools',
   hidePythonSandbox = false,
   isPipeline = false,
+  toolList,
   sx,
 }: ApplicationToolsProps): ReactNode {
   const sortedToolsRef = useRef<readonly AvailableInternalTool[] | null>(null);
@@ -189,23 +193,27 @@ export function ApplicationTools({
       slotSx={{ accordion: accordionSx, ...(sx !== undefined ? { root: sx } : {}) }}
       items={[
         {
-          title,
+          title: t('features.agents.applicationTools.title', 'Tools'),
           content: (
             <Box sx={containerSx}>
-              {!disabled && (
-                <Box sx={toolMenuWrapperSx}>
-                  <ToolMenu
-                    applicationId={applicationId}
-                    versionId={versionId}
-                    currentTools={tools}
-                    onToolsChanged={onToolsChanged}
-                  />
-                </Box>
-              )}
+              {toolList ?? (
+                <>
+                  {!disabled && (
+                    <Box sx={toolMenuWrapperSx}>
+                      <ToolMenu
+                        applicationId={applicationId}
+                        versionId={versionId}
+                        currentTools={tools}
+                        onToolsChanged={onToolsChanged}
+                      />
+                    </Box>
+                  )}
 
-              {markedDuplicateTools.map(({ tool, originalIndex, isDuplicate }) => (
-                <Box key={originalIndex}>{renderToolCard(tool, originalIndex, isDuplicate)}</Box>
-              ))}
+                  {markedDuplicateTools.map(({ tool, originalIndex, isDuplicate }) => (
+                    <Box key={originalIndex}>{renderToolCard(tool, originalIndex, isDuplicate)}</Box>
+                  ))}
+                </>
+              )}
 
               {shouldShowInternalTools && (
                 <Box sx={internalToolsContainerSx}>

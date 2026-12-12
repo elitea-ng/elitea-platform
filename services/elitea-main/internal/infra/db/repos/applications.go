@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 	"sync"
@@ -509,7 +510,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 			COALESCE(av.meta, '{}'::jsonb)::text,
 			COALESCE(av.agent_type, '`+defaultAgentType+`'),
 			COALESCE(dv.soul->>'role', ''), COALESCE(dv.avatar_pack::text, ''),
-			`+SwarmModeSQL("dv.meta")+`,
+			`+SwarmModeSQL("dv.meta")+`, COALESCE(dv.id, 0),
 			COALESCE(av.author_id, 0), COALESCE(u.email, ''), COALESCE(u.name, ''),
 			`+statusExpr+`,
 			`+tagsExpr+`,
@@ -551,7 +552,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 			&app.ID, &app.Name, &app.Description, &app.Icon,
 			&app.OwnerID, &app.CreatedAt, &app.UpdatedAt,
 			&metaStr, &versionMetaStr, &app.AgentType,
-			&personaRole, &avatarPackStr, &app.HasSwarm,
+			&personaRole, &avatarPackStr, &app.HasSwarm, &app.DefaultVersionID,
 			&authorID, &authorEmail, &authorName,
 			&app.Status, &app.Tags,
 			&onProbation, &probationUntil,
@@ -622,6 +623,10 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	rows.Close()
 	if err := tx.Commit(ctx); err != nil {
 		return empty, fmt.Errorf("applications: list snapshot commit: %w", err)
+	}
+
+	if req.IncludeNestingTiers {
+		r.fillNestingTiers(ctx, s, items)
 	}
 
 	totalPages := total / pageSize
@@ -1115,14 +1120,46 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 			}
 		}
 		if v.CopyToolsFromVersionID > 0 {
-			return r.copyVersionTools(ctx, tx, s, v.CopyToolsFromVersionID, created.ID)
+			if err := r.copyVersionTools(ctx, tx, s, v.CopyToolsFromVersionID, created.ID); err != nil {
+				return err
+			}
+			return checkCreatedVersionComposition(ctx, tx, s, applicationID, created.ID)
 		}
 		return nil
 	})
+	if refusal := applicationcomposition.Refusal(err); refusal != nil {
+		return applications.Version{}, refusal
+	}
 	if err != nil {
 		return applications.Version{}, fmt.Errorf("applications: create version with skills: %w", err)
 	}
 	return created, nil
+}
+
+// checkCreatedVersionComposition walks a version that copied its source's
+// attachments (copy_tools_from_version_id) as a root of its own kind, inside
+// the create transaction (#3542). The copy carries the source's agents and
+// pipelines, and the new version may be of another kind: a pipeline runs only
+// the attachments its Agent nodes name, while an agent runs every attachment,
+// so a chain the pipeline holds without running it can pass the tier limit
+// under an agent copy. Nothing attaches
+// a version that did not exist before this transaction, so there are no
+// ancestors to walk. A refusal rolls the whole create back.
+func checkCreatedVersionComposition(ctx context.Context, tx pgx.Tx, schema, applicationID, versionID string) error {
+	appID, appErr := strconv.ParseInt(applicationID, 10, 64)
+	verID, verErr := strconv.ParseInt(versionID, 10, 64)
+	if appErr != nil || verErr != nil {
+		return apierr.NotFound("version not found")
+	}
+	root := applicationcomposition.Identity{ApplicationID: appID, VersionID: verID}
+	err := applicationcomposition.Check(ctx, NewCompositionSource(tx, schema), root, nil)
+	if refusal := applicationcomposition.Refusal(err); refusal != nil {
+		return refusal
+	}
+	if err != nil {
+		return fmt.Errorf("applications: create version composition: %w", err)
+	}
+	return nil
 }
 
 // copyVersionTools copies the toolkit and tool bindings of one version onto
@@ -1892,6 +1929,53 @@ func soulParameter(soul json.RawMessage) any {
 	return string(soul)
 }
 
+// nestingTiersBudget bounds the composition walk of one list page: the tiers
+// only decorate the rows, and the attach re-checks, so a slow walk must not
+// hold the list up.
+const nestingTiersBudget = 2 * time.Second
+
+// fillNestingTiers adds, to every row, the agent tiers its default version
+// (the card version, the one an attach picks) uses as a tool and the limit
+// (issue 3542), from the composition check an attach runs
+// (applicationcomposition.SubtreeTiers), so a picker's disabled row and the
+// attach refusal agree. A row with no version, or whose tiers the walk cannot
+// state, gets neither field. The fields are advisory: when the walk fails or
+// runs past nestingTiersBudget, the page is served without them and the attach
+// check stays the gate. The walk reads through the pool, after the list's
+// snapshot transaction, so a version edited in between can be judged on its
+// newer tools; the attach check reads them again either way.
+func (r *ApplicationsRepo) fillNestingTiers(ctx context.Context, schema string, items []applications.Application) {
+	var ids []applicationcomposition.Identity
+	var indexes []int
+	for i := range items {
+		appID, err := strconv.ParseInt(items[i].ID, 10, 64)
+		if err != nil || items[i].DefaultVersionID <= 0 {
+			continue
+		}
+		ids = append(ids, applicationcomposition.Identity{ApplicationID: appID, VersionID: items[i].DefaultVersionID})
+		indexes = append(indexes, i)
+	}
+	if len(ids) == 0 {
+		return
+	}
+	walkCtx, cancel := context.WithTimeout(ctx, nestingTiersBudget)
+	defer cancel()
+	tiers, err := applicationcomposition.SubtreeTiers(walkCtx, NewCompositionSource(r.pool, schema), ids)
+	if err != nil {
+		slog.WarnContext(ctx, "applications: list nesting tiers unavailable; serving the page without them", "error", err)
+		return
+	}
+	limit := applicationcomposition.MaxAgentTiers
+	for k, i := range indexes {
+		if tiers[k] < 0 {
+			continue
+		}
+		subtree := tiers[k]
+		items[i].AgentSubtreeTiers = &subtree
+		items[i].MaxAgentNestingTiers = &limit
+	}
+}
+
 // cardVersionJoin selects the version the Agents card describes (#3133): the
 // one a chat from the card runs, which is the agent's default version
 // (`meta.default_version_id`), else `base`, else the first. It is the rule
@@ -1901,7 +1985,7 @@ func soulParameter(soul json.RawMessage) any {
 // (issue 3425) reads it too: the default version is the one the + Agent menu
 // attaches, so the row says whether that attach would be refused.
 func cardVersionJoin(schema string) string {
-	return fmt.Sprintf(` LEFT JOIN LATERAL (SELECT cv.soul, cv.avatar_pack, cv.meta FROM %s.application_versions cv
+	return fmt.Sprintf(` LEFT JOIN LATERAL (SELECT cv.id, cv.soul, cv.avatar_pack, cv.meta FROM %s.application_versions cv
  WHERE cv.application_id=a.id
  ORDER BY (cv.id::text = COALESCE(a.meta->>'`+defaultVersionMetaKey+`', '')) DESC, (cv.name = 'base') DESC, cv.id ASC
  LIMIT 1) dv ON TRUE`, schema)

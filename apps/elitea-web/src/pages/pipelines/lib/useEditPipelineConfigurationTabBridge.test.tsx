@@ -23,12 +23,14 @@ const VERSION = {
   meta: { icon_meta: { id: 9 }, internal_tools: ['attachments'] },
 } as unknown as ApplicationVersionDetail;
 
-function useBridgeUnderTest(version: ApplicationVersionDetail | undefined) {
+const ATTACHED: readonly unknown[] = [{ type: 'toolkit', name: 'github' }];
+
+function useBridgeUnderTest(version: ApplicationVersionDetail | undefined, attached: readonly unknown[] = ATTACHED) {
   const form = useForm<ApplicationCreationInput>({
     values: { name: 'My Pipeline', description: 'A helpful pipeline', version_details: { conversation_starters: ['Hi there'] } },
   });
   const versionFields = useEditPipelineVersionFields(version);
-  return { bridge: useEditPipelineConfigurationTabBridge(version, form.setValue, versionFields), form, versionFields };
+  return { bridge: useEditPipelineConfigurationTabBridge(version, form.setValue, versionFields, attached), form, versionFields };
 }
 
 describe('useEditPipelineConfigurationTabBridge', () => {
@@ -151,5 +153,19 @@ describe('useEditPipelineConfigurationTabBridge', () => {
     });
 
     expect(result.current.bridge.versionDetails?.tools).toEqual([{ type: 'toolkit', name: 'github' }]);
+  });
+
+  it('shows the node-picked attachments, and drops a status overlay computed from older ones (issue 3541)', () => {
+    const picked: readonly unknown[] = [...ATTACHED, { type: 'toolkit', name: 'jira' }];
+    const { result, rerender } = renderHook(({ attached }) => useBridgeUnderTest(VERSION, attached), {
+      initialProps: { attached: ATTACHED },
+    });
+
+    act(() => {
+      result.current.bridge.setFieldValue('version_details.tools', [{ type: 'toolkit', name: 'github', online: true }]);
+    });
+    rerender({ attached: picked });
+
+    expect(result.current.bridge.versionDetails?.tools).toEqual(picked);
   });
 });

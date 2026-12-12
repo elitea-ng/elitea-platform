@@ -38,6 +38,9 @@ const PUBLIC_SURFACE = [
    * string being stored at click time.
    */
   'useLivePipelineGraphAdmission',
+  // Issues 3541, 3545: the page's half of the node attachment plane.
+  'usePipelineAttachmentsPlane',
+  'PipelineAttachmentsList',
 ] as const;
 
 describe('features/pipelines public surface', () => {

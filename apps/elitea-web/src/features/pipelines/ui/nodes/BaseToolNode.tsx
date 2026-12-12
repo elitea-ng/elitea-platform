@@ -19,6 +19,7 @@ import { useGetToolkitNameFromSchema } from '../../lib/flow-editor/hooks/useGetT
 import { useToolkitTypeSchemas } from '../../lib/flow-editor/hooks/useToolkitTypeSchemas';
 import { useSelectedProjectId } from '../../lib/flow-editor/hooks/useSelectedProjectId';
 import type { PickerToolEntry, ToolkitListRow } from '../../lib/tool-picker/toolPicker.types';
+import { useToolkitNodePick } from '../../lib/tool-picker/useNodeAttachments';
 import { NodeConfigSection, NodeFieldHeading } from '../node-config-drawer/NodeConfigSection';
 import type { InputMappingFieldsProps } from '../settings/InputMappings/InputMappingFields';
 import type { PipelineToolEntry } from '../select/pipelineToolEntry.types';
@@ -300,6 +301,7 @@ export const BaseToolNode = memo(function BaseToolNode(props: BaseToolNodeProps)
   const onClearToolkit = useCallback(() => onSelectToolkit(null), [onSelectToolkit]);
 
   const pickerMeta = resolvePickerToolkitMeta(nodeType);
+  const toolkitPick = useToolkitNodePick(onSelectPickerToolkit, pickerMeta.isMcpNode);
   const pickerContext = useMemo(
     () => ({
       attachedTools: (versionTools ?? []).filter(customFilterTypes) as readonly PickerToolEntry[],
@@ -347,10 +349,10 @@ export const BaseToolNode = memo(function BaseToolNode(props: BaseToolNodeProps)
           mcp={pickerMeta.isMcpNode}
           tooltip={pickerMeta.tooltip}
           value={resolvedPickerValue}
-          onSelect={onSelectPickerToolkit}
+          onSelect={toolkitPick.onSelect}
           onClear={onClearToolkit}
           disabled={isDisabled}
-          attachedOnly
+          attachedOnly={toolkitPick.attachedOnly}
           pickerContext={pickerContext}
           data-testid={pickerMeta.testId}
         />

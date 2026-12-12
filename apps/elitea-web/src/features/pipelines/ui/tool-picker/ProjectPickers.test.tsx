@@ -74,6 +74,39 @@ describe('Project pickers and AgentVersionSelect', () => {
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ name: 'HelperAgent' }));
   });
 
+  it('ProjectAgentPicker asks for nesting tiers and disables a row a pipeline cannot nest (issue 3542)', async () => {
+    const user = userEvent.setup();
+    const asked: (string | null)[] = [];
+    server.use(
+      http.get(`${BASE}/elitea_core/applications/prompt_lib/${PROJECT_ID}`, ({ request }) => {
+        const url = new URL(request.url);
+        asked.push(url.searchParams.get('include_nesting_tiers'));
+        if (url.searchParams.get('agents_type') === 'pipeline') return HttpResponse.json({ total: 0, rows: [] });
+        return HttpResponse.json({
+          total: 2,
+          rows: [
+            { id: 30, name: 'SixTiers', agent_type: 'classic', agent_subtree_tiers: 6, max_agent_nesting_tiers: 6 },
+            { id: 31, name: 'FiveTiers', agent_type: 'classic', agent_subtree_tiers: 5, max_agent_nesting_tiers: 6 },
+          ],
+        });
+      }),
+    );
+
+    const { findByTestId, findByText, getAllByTestId } = renderWithRouterAndProject(
+      <ProjectAgentPicker onSelect={vi.fn()} pickerContext={{ projectId: PROJECT_ID }} data-testid="agent-picker" />,
+      PROJECT_ID,
+    );
+
+    await user.click(await findByTestId('agent-picker'));
+    expect(await findByText('FiveTiers')).toBeInTheDocument();
+    expect(asked.length).toBeGreaterThan(0);
+    expect(asked.every((value) => value === 'true')).toBe(true);
+    const options = getAllByTestId('agent-picker-option');
+    // The pipeline root is tier 1: 1 + 6 > 6 is refused by Main, 1 + 5 fits.
+    expect(options.find((el) => el.textContent?.includes('SixTiers'))).toHaveAttribute('aria-disabled', 'true');
+    expect(options.find((el) => el.textContent?.includes('FiveTiers'))).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
   it('ProjectToolkitPicker loads project toolkits and selects an item', async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();

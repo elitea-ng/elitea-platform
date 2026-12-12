@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
@@ -1182,4 +1183,77 @@ func mustAtoi(t *testing.T, value string) int {
 		t.Fatalf("not an integer id %q: %v", value, err)
 	}
 	return parsed
+}
+
+// attachAgentForTest attaches child (an application and its first version) to
+// the parent version as an agent tool, in the shape the relation route writes.
+func attachAgentForTest(t *testing.T, pool *pgxpool.Pool, parentVersionID string, child applications.Application) {
+	t.Helper()
+	ctx := testContext(t)
+	var toolID int
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO p_1.elitea_tools (name, type, description, settings, meta, owner_id, author_id, created_at)
+		VALUES ($1, 'application', '', jsonb_build_object('application_id', $2::integer, 'application_version_id', $3::integer),
+		        '{}'::jsonb, 1, 1, now() AT TIME ZONE 'UTC')
+		RETURNING id`, child.Name, mustAtoi(t, child.ID), mustAtoi(t, child.Versions[0].ID)).Scan(&toolID); err != nil {
+		t.Fatalf("seed agent tool %s: %v", child.Name, err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_type, tool_id, created_at)
+		VALUES ($1::integer, 'agent', $2, now() AT TIME ZONE 'UTC')`, parentVersionID, toolID); err != nil {
+		t.Fatalf("seed agent mapping %s: %v", child.Name, err)
+	}
+}
+
+const singleLLMPipeline = "state:\n  messages: list\nentry_point: a\nnodes:\n  - id: a\n    type: llm\n    transition: END\n"
+
+// Issue 3542: saving a new version through the API with
+// copy_tools_from_version_id copied the source's agents with no composition
+// check. A pipeline runs only the attachments its Agent nodes name, so it may
+// hold a chain of MaxAgentTiers agents no node runs; an AGENT version that
+// copies the same attachments runs them under its own tier and passes the
+// limit. The create is refused and rolled back, and a pipeline copy of the
+// same source is still accepted.
+func TestApplicationsRepoPostgres_CreateVersionRefusesCopiedToolsPastTheNestingLimit(t *testing.T) {
+	repo, pool := newApplicationsTestRepo(t)
+	ctx := testContext(t)
+	seedUser(t, pool, 1, "one@elitea.ai")
+
+	chain := make([]applications.Application, applicationcomposition.MaxAgentTiers)
+	for i := range chain {
+		chain[i] = createTestApplication(t, repo, fmt.Sprintf("Tier %d", i+1), 1, &applications.Version{Name: "base", Instructions: "work"})
+	}
+	for i := len(chain) - 2; i >= 0; i-- {
+		attachAgentForTest(t, pool, chain[i].Versions[0].ID, chain[i+1])
+	}
+	pipeline := createTestApplication(t, repo, "Flow", 1, &applications.Version{
+		Name: "base", AgentType: "pipeline", Instructions: singleLLMPipeline,
+	})
+	attachAgentForTest(t, pool, pipeline.Versions[0].ID, chain[0])
+	source := int32(mustAtoi(t, pipeline.Versions[0].ID))
+
+	_, err := repo.CreateVersion(ctx, testProjectID, pipeline.ID, applications.Version{
+		Name: "as-agent", AgentType: "openai", Instructions: "orchestrate", AuthorID: 1, CopyToolsFromVersionID: source,
+	})
+	var apiErr *apierr.APIError
+	if !errors.As(err, &apiErr) || apiErr.Status != 400 || apiErr.Code != applicationcomposition.Code {
+		t.Fatalf("agent copy past the limit: err = %v, want a %s refusal", err, applicationcomposition.Code)
+	}
+	if !strings.Contains(apiErr.Message, `"Tier 6"`) {
+		t.Errorf("refusal %q does not name the deepest agent", apiErr.Message)
+	}
+	var count int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM p_1.application_versions WHERE application_id = $1::integer AND name = 'as-agent'`,
+		pipeline.ID).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Errorf("a refused create left %d version row(s)", count)
+	}
+
+	if _, err := repo.CreateVersion(ctx, testProjectID, pipeline.ID, applications.Version{
+		Name: "as-pipeline", AgentType: "pipeline", Instructions: singleLLMPipeline, AuthorID: 1, CopyToolsFromVersionID: source,
+	}); err != nil {
+		t.Fatalf("a pipeline copy within the limit was refused: %v", err)
+	}
 }

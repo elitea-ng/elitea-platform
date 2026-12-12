@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.111
+
+| Area | What |
+|---|---|
+| Agent nesting in the list (issue 3542) | `listApplications` gains the optional `include_nesting_tiers` query parameter; with it, each row carries the read-only `agent_subtree_tiers` and `max_agent_nesting_tiers`. Without it the rows are unchanged. The mobile app does not send it. |
+
 ## Client contract 1.110
 
 | Area | What |

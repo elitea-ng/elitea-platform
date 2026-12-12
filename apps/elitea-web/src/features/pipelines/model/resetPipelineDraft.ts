@@ -19,10 +19,13 @@
  * `resetPipelineEditor()` clears the node/edge copies the save path's
  * `calculateNodesAndEdges` would otherwise read as its geometry hint.
  */
+import { usePipelineAttachmentsStore } from './pipelineAttachmentsStore';
 import { usePipelineEditorStore } from './pipelineEditorStore';
 import { usePipelineYamlStore } from './pipelineYamlStore';
 
 export function resetPipelineDraft(): void {
+  // The attachments the nodes picked since the last save go with the canvas edits (issues 3541, 3545).
+  usePipelineAttachmentsStore.getState().reset();
   usePipelineYamlStore.getState().resetPipelineYaml();
   usePipelineEditorStore.getState().resetPipelineEditor();
 }
