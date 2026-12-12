@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { getSkill } from '@/shared/api/generated/skills/skills';
 import { unwrapBody } from '@/shared/api/unwrap';
@@ -47,8 +47,10 @@ async function baseVersionId(projectId: string, skillId: number): Promise<number
 export function useReturnedSkill({ projectId, versionId, skills, skillId, readOnly, onHandled }: ReturnedSkillInput): ReturnedSkillProblem | undefined {
   const handled = useRef<Set<number>>(new Set());
   const [problem, setProblem] = useState<ReturnedSkillProblem>();
-  const { attached, isLoading, isError, isFull, attach } = skills;
-  const { mutateAsync } = attach;
+  const { attached, isLoading, isError, isFull } = skills;
+  // One dependency for the attach state: the list, its read state and the cap move together.
+  const listState = useMemo(() => ({ attached, isError, isFull }), [attached, isError, isFull]);
+  const { mutateAsync } = skills.attach;
   const onHandledRef = useRef(onHandled);
   onHandledRef.current = onHandled;
 
@@ -66,16 +68,16 @@ export function useReturnedSkill({ projectId, versionId, skills, skillId, readOn
       setProblem(next);
       onHandledRef.current?.();
     };
-    if (isError) return finish('failed');
-    if (attached.some((skill) => skill.id === skillId)) return finish(undefined);
-    if (isFull) return finish('full');
+    if (listState.isError) return finish('failed');
+    if (listState.attached.some((skill) => skill.id === skillId)) return finish(undefined);
+    if (listState.isFull) return finish('full');
     void baseVersionId(projectId, skillId)
       .then((skillVersionId) => mutateAsync({ skillId, skillVersionId }))
       .then(
         () => finish(undefined),
         () => finish('failed'),
       );
-  }, [readOnly, skillId, projectId, versionId, isLoading, isError, isFull, attached, mutateAsync]);
+  }, [readOnly, skillId, projectId, versionId, isLoading, listState, mutateAsync]);
 
   return problem;
 }

@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 
+import type { RouterHistory } from '@tanstack/react-router';
+
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -166,7 +168,7 @@ describe('CreateSkill', () => {
       await user.type(screen.getByTestId('skill-instructions-input'), 'Be careful');
       await user.click(screen.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(router.state.location.pathname).toBe('/agents/all/5'));
-      expect(router.history.location.pathname).toBe('/app/agents/all/5');
+      expect((router.history as RouterHistory).location.pathname).toBe('/app/agents/all/5');
     });
 
     it('ignores a return address outside the app and lands on the new skill', async () => {
