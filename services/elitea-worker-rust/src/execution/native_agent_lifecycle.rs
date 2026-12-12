@@ -2175,6 +2175,14 @@ pub(crate) fn assembly_failure(error: &NativeAgentAssemblyError) -> RuntimeFailu
         );
         return RuntimeFailureKind::RecoveryFrontierUnsupported;
     }
+    // #3598: a Toolkit node whose toolkit was left out for its settings or
+    // credential is refused before the run with the registered tool text.
+    if error
+        .cause()
+        .is_some_and(|cause| cause.code() == crate::agents::pipeline::UNUSABLE_DIRECT_TOOLKIT_CODE)
+    {
+        return RuntimeFailureKind::PipelineToolUnavailable;
+    }
     match error.code() {
         NativeAgentAssemblyErrorCode::UnsupportedCapability
             if error.cause().is_some_and(|cause| {
@@ -2278,6 +2286,22 @@ mod taxonomy_tests {
                 Some(RuntimeFailureKind::CapReached(RunCap::MaxToolCalls))
             );
         }
+    }
+
+    /// #3598: a Toolkit node whose toolkit has no usable credential ends the
+    /// run before it starts with the registered "selected tool cannot run"
+    /// text, not the generic runtime failure its coarse code would give.
+    #[test]
+    fn an_unusable_direct_toolkit_is_the_pipeline_tool_unavailable_failure() {
+        let error = crate::agents::pipeline::unusable_direct_toolkit();
+        assert_eq!(
+            error.code(),
+            NativeAgentAssemblyErrorCode::InvalidConfiguration
+        );
+        assert_eq!(
+            assembly_failure(&error),
+            RuntimeFailureKind::PipelineToolUnavailable
+        );
     }
 
     #[test]

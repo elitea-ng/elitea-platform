@@ -1005,7 +1005,7 @@ impl OrdinaryNativeAgentAssembler {
             mut toolsets,
             sensitive: sensitive_tools,
             delegated_authorization,
-            left_out: left_out_toolkits,
+            left_out: mut left_out_toolkits,
         } = materialize_direct_toolsets(
             tool_snapshot,
             &mcp_connector,
@@ -1258,7 +1258,11 @@ impl OrdinaryNativeAgentAssembler {
                 governed: governed.clone(),
             })
         });
-        let (materialized, skipped_pipelines) = materialize_application_toolset(
+        let super::application_tools::RootApplicationToolset {
+            materialized,
+            skipped: skipped_pipelines,
+            left_out_toolkits: nested_left_out_toolkits,
+        } = materialize_application_toolset(
             tool_snapshot,
             self.platform.as_ref(),
             runtime_context.as_ref(),
@@ -1296,6 +1300,13 @@ impl OrdinaryNativeAgentAssembler {
         // application toolset at all, and that is exactly the case the notice
         // exists for.
         skipped_applications.extend(skipped_pipelines);
+        // #3598: a sub-agent's or saved pipeline's left-out toolkit is named
+        // on this turn's notice, like one of the root's own.
+        for toolkit in nested_left_out_toolkits {
+            if !left_out_toolkits.contains(&toolkit) {
+                left_out_toolkits.push(toolkit);
+            }
+        }
         if let Some(materialized) = materialized {
             validate_nested_application_hitl_scope(application_only, &materialized.presentations)?;
             toolsets.push(materialized.toolset);
