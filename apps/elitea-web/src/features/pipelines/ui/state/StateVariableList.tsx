@@ -71,7 +71,8 @@ function toStateEntries(states: Readonly<Record<string, StateVariableConfig>> | 
     )
     .map(([entryName, config]) => ({
       name: entryName,
-      type: config.type ?? 'str',
+      // Issue 3549: `json` is the runtime's alias of `dict`, shown (and edited) as Json.
+      type: config.type === FlowEditorConstants.LegacyJsonType ? FlowEditorConstants.StateVariableTypes.Json : (config.type ?? 'str'),
       value: config.value,
     }));
 }

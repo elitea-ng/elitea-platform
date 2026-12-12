@@ -343,3 +343,18 @@ nodes:
 		}
 	}
 }
+
+// Issue 3549: a `json` state declaration is a dict, as the worker compiler reads it.
+func TestSavedCodeInputPolicyReadsJSONStateAsDict(t *testing.T) {
+	instructions := "entry_point: run\nstate:\n record: json\nnodes:\n - id: run\n   type: code\n   code: '7'\n"
+	policy, err := OriginalSavedCodeInputPolicy(instructions, CodeDebugSHA256([]byte(instructions)), "run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := policy.ValidateInput([]byte(`{"record":{"a":1}}`)); err != nil {
+		t.Fatal("a dict value for a json variable refused", err)
+	}
+	if err := policy.ValidateInput([]byte(`{"record":[]}`)); err == nil {
+		t.Fatal("a list value for a json variable accepted")
+	}
+}
