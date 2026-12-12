@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "Reindicizza",
   "features.toolkits.indexActions.reindexConfirmContent": "Vuoi davvero reindicizzare l’indice {{indexName}}? Verranno sostituiti tutti i dati attuali dell’indice e, una volta avviata, l’operazione non può essere annullata.",
   "features.toolkits.indexActions.reindexConfirmTitle": "Conferma della reindicizzazione",
-  "features.toolkits.indexActions.reindexDisabled": "Vai alla scheda “Configurazione” per reindicizzare",
   "features.toolkits.indexActions.removeNotSelected": "Lo strumento “Rimuovi indice” non è selezionato",
   "features.toolkits.indexActions.save": "Salva",
   "features.toolkits.indexActions.saveAndReindex": "Salva e reindicizza",

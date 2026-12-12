@@ -80,7 +80,7 @@ function clearIndexNameParam(): void {
 
 type IndexesContainerDetailsProps = Omit<
   IndexDetailsProps,
-  'index' | 'view' | 'traceNewIndex' | 'refetchIndexesList' | 'handleDeleteIndex' | 'isIndexDeleting' | 'selectedIndexTools' | 'toolkitId' | 'values'
+  'index' | 'view' | 'traceNewIndex' | 'refetchIndexesList' | 'handleDeleteIndex' | 'isIndexDeleting' | 'selectedIndexTools' | 'toolkitId' | 'values' | 'buildBlockedReason'
 >;
 
 export interface IndexesContainerProps extends IndexesContainerDetailsProps {
@@ -88,12 +88,14 @@ export interface IndexesContainerProps extends IndexesContainerDetailsProps {
   readonly selectedIndexTools: readonly string[];
   readonly editToolDetail?: IndexDetailsProps['editToolDetail'];
   readonly values: Record<string, unknown>;
+  /** Issue 3474: why the SAVED toolkit cannot build an index; `null` (or absent, in tests that mount this alone) when it can. */
+  readonly buildBlockedReason?: string | null | undefined;
   /** Reports a failure the user must see. Supplied by `IndexesTab`, which owns the Snackbar; absent in tests that mount this container alone. */
   readonly onError?: ((message: string) => void) | undefined;
 }
 
 export function IndexesContainer(props: IndexesContainerProps): ReactNode {
-  const { toolkitId, selectedIndexTools, values, onError, ...detailsProps } = props;
+  const { toolkitId, selectedIndexTools, values, onError, buildBlockedReason = null, ...detailsProps } = props;
 
   const skipAutoSelection = useRef(false);
   const hasSelectedFromUrlRef = useRef(false);
@@ -302,6 +304,7 @@ export function IndexesContainer(props: IndexesContainerProps): ReactNode {
         // Passed as the raw rejection: the rail owns the wording, this
         // container owns only the query.
         error={listError}
+        buildBlockedReason={buildBlockedReason}
       />
       {selectedIndex && (
         <IndexDetails
@@ -316,6 +319,7 @@ export function IndexesContainer(props: IndexesContainerProps): ReactNode {
           selectedIndexTools={selectedIndexTools}
           toolkitId={toolkitId}
           values={values}
+          buildBlockedReason={buildBlockedReason}
           // Destructured out of `detailsProps` above (this container reports
           // its own delete failures through it), so it has to be handed on
           // explicitly — otherwise the configuration save's own failure

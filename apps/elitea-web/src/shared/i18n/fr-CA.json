@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "Réindexer",
   "features.toolkits.indexActions.reindexConfirmContent": "Voulez-vous vraiment réindexer l’index {{indexName}}? Cela remplacera toutes les données d’index actuelles et ne pourra pas être annulé une fois lancé.",
   "features.toolkits.indexActions.reindexConfirmTitle": "Confirmation de la réindexation",
-  "features.toolkits.indexActions.reindexDisabled": "Allez à l’onglet « Configuration » pour réindexer",
   "features.toolkits.indexActions.removeNotSelected": "L’outil « Remove index » n’est pas sélectionné",
   "features.toolkits.indexActions.save": "Enregistrer",
   "features.toolkits.indexActions.saveAndReindex": "Enregistrer et réindexer",

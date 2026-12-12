@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "دوبارہ انڈیکس کریں",
   "features.toolkits.indexActions.reindexConfirmContent": "کیا آپ واقعی {{indexName}} انڈیکس دوبارہ انڈیکس کرنا چاہتے ہیں؟ یہ موجودہ انڈیکس کا تمام ڈیٹا تبدیل کر دے گا اور شروع ہونے کے بعد واپس نہیں ہو سکتا۔",
   "features.toolkits.indexActions.reindexConfirmTitle": "دوبارہ انڈیکس کرنے کی تصدیق",
-  "features.toolkits.indexActions.reindexDisabled": "دوبارہ انڈیکس کرنے کے لیے \"کنفیگریشن\" ٹیب پر جائیں",
   "features.toolkits.indexActions.removeNotSelected": "\"انڈیکس ہٹائیں\" ٹول منتخب نہیں ہے",
   "features.toolkits.indexActions.save": "محفوظ کریں",
   "features.toolkits.indexActions.saveAndReindex": "محفوظ کریں اور دوبارہ انڈیکس کریں",

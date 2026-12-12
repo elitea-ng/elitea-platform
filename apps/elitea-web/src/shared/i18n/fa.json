@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "نمایه‌سازی دوباره",
   "features.toolkits.indexActions.reindexConfirmContent": "آیا مطمئنید که می‌خواهید نمایه {{indexName}} دوباره نمایه‌سازی شود؟ این کار همه داده‌های فعلی نمایه را جایگزین می‌کند و پس از شروع قابل بازگشت نیست.",
   "features.toolkits.indexActions.reindexConfirmTitle": "تأیید نمایه‌سازی دوباره",
-  "features.toolkits.indexActions.reindexDisabled": "برای نمایه‌سازی دوباره به برگه «پیکربندی» بروید",
   "features.toolkits.indexActions.removeNotSelected": "ابزار «حذف نمایه» انتخاب نشده است",
   "features.toolkits.indexActions.save": "ذخیره",
   "features.toolkits.indexActions.saveAndReindex": "ذخیره و نمایه‌سازی دوباره",

@@ -1,0 +1,15 @@
+# The SAML identity provider mock of the web E2E stack (the `saml-idp`
+# service of deploy/docker-compose.e2e-standalone.yml, profile `saml`).
+# Context: conformance/nativeclient (the module root), so go.mod and go.sum
+# come with it. Built only by the lane that runs it; no release ships it.
+FROM golang:1.27-trixie AS builder
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN GOWORK=off go mod download
+COPY samlidp/ ./samlidp/
+RUN CGO_ENABLED=0 GOFLAGS=-trimpath GOWORK=off go build -ldflags="-s -w" -o /out/saml-idp ./samlidp/cmd/saml-idp
+
+FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=builder /out/saml-idp /opt/saml-idp/saml-idp
+EXPOSE 9410
+ENTRYPOINT ["/opt/saml-idp/saml-idp"]

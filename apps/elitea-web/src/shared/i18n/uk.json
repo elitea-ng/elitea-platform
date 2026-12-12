@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "Переіндексувати",
   "features.toolkits.indexActions.reindexConfirmContent": "Ви впевнені, що хочете переіндексувати індекс {{indexName}}? Це замінить усі поточні дані індексу, і після запуску скасувати це неможливо.",
   "features.toolkits.indexActions.reindexConfirmTitle": "Підтвердження переіндексації",
-  "features.toolkits.indexActions.reindexDisabled": "Перейдіть на вкладку «Конфігурація», щоб переіндексувати",
   "features.toolkits.indexActions.removeNotSelected": "Інструмент «Видалити індекс» не вибрано",
   "features.toolkits.indexActions.save": "Зберегти",
   "features.toolkits.indexActions.saveAndReindex": "Зберегти й переіндексувати",

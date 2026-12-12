@@ -3,6 +3,8 @@ import { useCallback, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 
+import { t } from '@/shared/i18n';
+
 import { useUpdateIndexScheduleMutation } from '../../api/indexesApi';
 import { toDisplayString } from '../../lib/helpers/displayString.local';
 import { convertToolkitSchema } from '../../lib/helpers/toolkitSchemaConversion.local';
@@ -84,6 +86,8 @@ export interface IndexActionsProps {
   readonly renderCredentialsSelect?: ((props: CredentialsSelectSlotProps) => ReactNode) | undefined;
   /** The Save / Save & Reindex pair (ELITEA-2880…2887). Absent when the caller has no configuration form to save — then only "Reindex" is offered, which is the pre-split behaviour. */
   readonly configSave?: IndexConfigSaveActions | undefined;
+  /** Issue 3474: `indexBuildBlockedReason` of the toolkit — disables Index, Reindex and turning a schedule on; `null` when the toolkit can build. */
+  readonly buildBlockedReason: string | null;
 }
 
 /**
@@ -127,18 +131,23 @@ interface SchedulingTooltipMessageParams {
   readonly userPermissions: readonly string[] | undefined;
   readonly currentProjectName: string | undefined;
   readonly scheduleEnabled: boolean | undefined;
-  readonly isReindexDisabled: boolean;
+  readonly isHistoryItemSelected: boolean;
+  readonly buildBlockedReason: string | null;
   readonly indexState: unknown;
   readonly scheduleCredentials: unknown;
   readonly credentialsData: CredentialsFieldDescriptor | null;
 }
 
 function computeSchedulingTooltipMessage(params: SchedulingTooltipMessageParams): string | null {
-  const { userPermissions, currentProjectName, scheduleEnabled, isReindexDisabled, indexState, scheduleCredentials, credentialsData } = params;
+  const { userPermissions, currentProjectName, scheduleEnabled, isHistoryItemSelected, buildBlockedReason, indexState, scheduleCredentials, credentialsData } = params;
   const noPermissions = Array.isArray(userPermissions) && !userPermissions.includes(PERMISSIONS.index.schedule);
   if (noPermissions) return `Insufficient permissions to perform this action on ${currentProjectName ?? ''} project`;
+  // An enabled schedule can always be turned off; the blocks below only stop turning one on.
   if (scheduleEnabled) return null;
-  if (isReindexDisabled) return 'Go to "Configuration" tab to configure scheduling';
+  // Issue 3505: scheduling does not depend on the Run / Configuration view; only a selected
+  // History entry (a past run, read-only) blocks it, and the tooltip says so.
+  if (isHistoryItemSelected) return t('features.toolkits.indexActions.scheduleHistoryOpen', 'Close the History entry to change the schedule');
+  if (buildBlockedReason) return buildBlockedReason;
   if (!RUNNABLE_INDEX_STATUSES.includes(String(indexState)) && indexState !== IndexStatuses.progress) {
     return 'Index state is not valid';
   }
@@ -160,7 +169,7 @@ interface IndexActionsDerivedFlags {
   readonly isEditMode: boolean;
   readonly isActionsDisabled: boolean;
   readonly isRemovingDisabled: boolean;
-  readonly isReindexDisabled: boolean;
+  readonly reindexDisabledReason: string | null;
 }
 
 function deriveIndexActionsFlags(params: {
@@ -171,8 +180,9 @@ function deriveIndexActionsFlags(params: {
   readonly selectedIndexTools: readonly string[];
   readonly isRunningTool: boolean | undefined;
   readonly isIndexDeleting: boolean | undefined;
+  readonly buildBlockedReason: string | null;
 }): IndexActionsDerivedFlags {
-  const { index, view, activeView, selectedHistoryItem, selectedIndexTools, isRunningTool, isIndexDeleting } = params;
+  const { index, view, activeView, selectedHistoryItem, selectedIndexTools, isRunningTool, isIndexDeleting, buildBlockedReason } = params;
   const metadata = index?.metadata;
   return {
     indexName: toDisplayString(metadata?.['collection']),
@@ -181,8 +191,15 @@ function deriveIndexActionsFlags(params: {
     isEditMode: view === IndexViewsEnum.edit,
     isActionsDisabled: Boolean(isRunningTool) || Boolean(isIndexDeleting),
     isRemovingDisabled: !selectedIndexTools.includes(IndexesToolsEnum.removeIndex),
-    isReindexDisabled: Boolean(selectedHistoryItem) || activeView === EditViewTabsEnum.run,
+    reindexDisabledReason: resolveReindexDisabledReason(Boolean(selectedHistoryItem) || activeView === EditViewTabsEnum.run, buildBlockedReason),
   };
+}
+
+/** Reindex runs the saved configuration, so it is offered on the index's Configuration view only — and never when the toolkit cannot build (issue 3474). */
+function resolveReindexDisabledReason(outsideConfiguration: boolean, buildBlockedReason: string | null): string | null {
+  if (buildBlockedReason) return buildBlockedReason;
+  if (outsideConfiguration) return t('features.toolkits.indexActions.reindexOnConfiguration', 'Switch this index to Configuration (above) to reindex');
+  return null;
 }
 
 export function IndexActions(props: IndexActionsProps): ReactNode {
@@ -209,14 +226,15 @@ export function IndexActions(props: IndexActionsProps): ReactNode {
     isPrivateProject,
     renderCredentialsSelect,
     configSave,
+    buildBlockedReason,
   } = props;
 
   const projectId = useSelectedProjectId();
   const toolkitScheduler = useIndexesStore((state) => state.toolkitScheduler);
   const selectedHistoryItem = useIndexesStore((state) => state.selectedHistoryItem);
 
-  const { indexName, indexCouldBeStopped, progressInvalidIndex, isEditMode, isActionsDisabled, isRemovingDisabled, isReindexDisabled } =
-    deriveIndexActionsFlags({ index, view, activeView, selectedHistoryItem, selectedIndexTools, isRunningTool, isIndexDeleting });
+  const { indexName, indexCouldBeStopped, progressInvalidIndex, isEditMode, isActionsDisabled, isRemovingDisabled, reindexDisabledReason } =
+    deriveIndexActionsFlags({ index, view, activeView, selectedHistoryItem, selectedIndexTools, isRunningTool, isIndexDeleting, buildBlockedReason });
 
   const updateIndexScheduleMutation = useUpdateIndexScheduleMutation();
 
@@ -244,12 +262,13 @@ export function IndexActions(props: IndexActionsProps): ReactNode {
         userPermissions,
         currentProjectName,
         scheduleEnabled: scheduleData.enabled,
-        isReindexDisabled,
+        isHistoryItemSelected: Boolean(selectedHistoryItem),
+        buildBlockedReason,
         indexState: index?.metadata['state'],
         scheduleCredentials: scheduleData.credentials,
         credentialsData,
       }),
-    [userPermissions, scheduleData.enabled, scheduleData.credentials, isReindexDisabled, index, credentialsData, currentProjectName],
+    [userPermissions, scheduleData.enabled, scheduleData.credentials, selectedHistoryItem, buildBlockedReason, index, credentialsData, currentProjectName],
   );
 
   const scheduleConfigMessage = schedulingTooltipMessage === 'Set credentials to enable scheduling' ? null : schedulingTooltipMessage;
@@ -308,7 +327,7 @@ export function IndexActions(props: IndexActionsProps): ReactNode {
             scheduleConfigMessage={scheduleConfigMessage}
             onToggleSchedule={() => void handleChangeIndexSchedule({ ...scheduleData, enabled: !scheduleData.enabled })}
             onOpenScheduleModal={() => setScheduleModal(true)}
-            isReindexDisabled={isReindexDisabled}
+            reindexDisabledReason={reindexDisabledReason}
             isActionsDisabled={isActionsDisabled}
             isRemovingDisabled={isRemovingDisabled}
             onIndexData={indexData}
@@ -321,6 +340,7 @@ export function IndexActions(props: IndexActionsProps): ReactNode {
             isRunningTool={Boolean(isRunningTool)}
             isValidForm={Boolean(isValidForm)}
             onIndexData={indexData}
+            buildBlockedReason={buildBlockedReason}
           />
         )}
       </Box>

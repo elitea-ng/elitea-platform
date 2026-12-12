@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "再インデックス",
   "features.toolkits.indexActions.reindexConfirmContent": "インデックス {{indexName}} を再インデックスしてもよろしいですか? 現在のインデックスデータはすべて置き換えられ、開始後は元に戻せません。",
   "features.toolkits.indexActions.reindexConfirmTitle": "再インデックスの確認",
-  "features.toolkits.indexActions.reindexDisabled": "再インデックスするには「構成」タブに移動してください",
   "features.toolkits.indexActions.removeNotSelected": "「インデックスを削除」ツールが選択されていません",
   "features.toolkits.indexActions.save": "保存",
   "features.toolkits.indexActions.saveAndReindex": "保存して再インデックス",

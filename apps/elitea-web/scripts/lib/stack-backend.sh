@@ -161,6 +161,23 @@ stack_start_service() {
   $COMPOSE_BIN $COMPOSE_F start "$@"
 }
 
+# stack_recreate_wait <service…>: recreate services with the CURRENT
+# environment (a compose `${VAR}` or a native table's env.VAR read now) and
+# wait until each is healthy. Compose: `up --no-deps --force-recreate --wait`,
+# and a profiled service (saml-idp) is named, which starts it. Native: a
+# `restart --wait` of each, whose table is read again with this environment.
+stack_recreate_wait() {
+  if [ "$E2E_STACK" = native ]; then
+    local service
+    for service in "$@"; do
+      native_stack restart "$service" --wait || return 1
+    done
+    return
+  fi
+  # shellcheck disable=SC2086
+  $COMPOSE_BIN $COMPOSE_F up -d --no-deps --force-recreate --wait "$@"
+}
+
 # stack_ps [--all]: the services and their state, for a log.
 stack_ps() {
   if [ "$E2E_STACK" = native ]; then

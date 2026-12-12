@@ -864,7 +864,6 @@
   "features.toolkits.indexActions.reindex": "Opnieuw indexeren",
   "features.toolkits.indexActions.reindexConfirmContent": "Weet je zeker dat je de index {{indexName}} opnieuw wilt indexeren? Hiermee worden alle huidige indexgegevens vervangen en dit kan na het starten niet ongedaan worden gemaakt.",
   "features.toolkits.indexActions.reindexConfirmTitle": "Bevestiging van opnieuw indexeren",
-  "features.toolkits.indexActions.reindexDisabled": "Ga naar het tabblad “Configuratie” om opnieuw te indexeren",
   "features.toolkits.indexActions.removeNotSelected": "De tool “Index verwijderen” is niet geselecteerd",
   "features.toolkits.indexActions.save": "Opslaan",
   "features.toolkits.indexActions.saveAndReindex": "Opslaan en opnieuw indexeren",

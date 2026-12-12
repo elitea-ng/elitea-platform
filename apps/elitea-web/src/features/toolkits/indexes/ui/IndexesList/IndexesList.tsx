@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
 import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
@@ -33,6 +34,8 @@ export interface IndexesListProps {
   readonly loading?: boolean;
   /** The list query's rejection, when it failed. `undefined` means the read succeeded — an empty list then really is empty. */
   readonly error?: unknown;
+  /** Issue 3474: why the toolkit cannot build an index (Index data turned off). Disables "Add index" with this tooltip. */
+  readonly buildBlockedReason?: string | null | undefined;
 }
 
 const SKELETON_ROW_COUNT = 4;
@@ -73,7 +76,7 @@ function IndexesListError({ error }: { readonly error: unknown }): ReactNode {
 }
 
 export function IndexesList(props: IndexesListProps): ReactNode {
-  const { handleAddIndex, indexesList, onIndexClick, currentIndex, loading = false, error } = props;
+  const { handleAddIndex, indexesList, onIndexClick, currentIndex, loading = false, error, buildBlockedReason } = props;
 
   // A failed read outranks an empty list; on screen the two are otherwise
   // indistinguishable, which is the whole defect.
@@ -93,12 +96,17 @@ export function IndexesList(props: IndexesListProps): ReactNode {
     >
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
         <Typography variant="subtitle">INDEXES</Typography>
-        <IconButton
-          aria-label={t('features.toolkits.indexesList.addIndex', 'Add index')}
-          onClick={handleAddIndex}
-        >
-          <PlusIcon />
-        </IconButton>
+        <Tooltip title={buildBlockedReason ?? ''}>
+          <Box component="span">
+            <IconButton
+              aria-label={t('features.toolkits.indexesList.addIndex', 'Add index')}
+              onClick={handleAddIndex}
+              disabled={Boolean(buildBlockedReason)}
+            >
+              <PlusIcon />
+            </IconButton>
+          </Box>
+        </Tooltip>
       </Box>
       {hasError ? (
         <IndexesListError error={error} />
