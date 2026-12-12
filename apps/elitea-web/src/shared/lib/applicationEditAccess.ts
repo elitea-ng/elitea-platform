@@ -42,6 +42,8 @@ export interface EditorPageAccess {
   readonly settled: boolean;
   /** Keep the form disabled: the list has not answered yet, so a Viewer cannot dirty a form that will turn read-only. */
   readonly isPending: boolean;
+  /** `isReadOnly || isPending`: what the form and the version bar's writes are disabled on. */
+  readonly writesOff: boolean;
 }
 
 /**
@@ -65,10 +67,7 @@ export interface EditorPageAccess {
 export function useEditorPageAccess(projectId: string | undefined, isPublicView: boolean): EditorPageAccess {
   const update = useApplicationPermissionState(projectId, PERMISSIONS.applications.update);
   const deniedByAnswer = update.settled && !update.failed && !update.allowed;
-  return {
-    isPublicView,
-    isReadOnly: isPublicView || deniedByAnswer,
-    settled: isPublicView || update.settled,
-    isPending: !isPublicView && projectId !== undefined && !update.settled,
-  };
+  const isReadOnly = isPublicView || deniedByAnswer;
+  const isPending = !isPublicView && projectId !== undefined && !update.settled;
+  return { isPublicView, isReadOnly, settled: isPublicView || update.settled, isPending, writesOff: isReadOnly || isPending };
 }

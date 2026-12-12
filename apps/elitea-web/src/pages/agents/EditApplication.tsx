@@ -191,8 +191,8 @@ export function EditApplication(): ReactNode {
   // Viewer), who keeps the version selector, the test chat and the menu.
   const access = useEditApplicationAccess(projectId);
   const isReadOnlyView = access.isReadOnly;
-  // Save As Version waits for the permission list too, like the form below.
-  const versionWritesOff = isReadOnlyView || access.isPending;
+  // Save As Version and the form wait for the permission list too.
+  const versionWritesOff = access.writesOff;
 
   /*
    * #134 — the version bar. `versionSummaries` above used to be this page's
