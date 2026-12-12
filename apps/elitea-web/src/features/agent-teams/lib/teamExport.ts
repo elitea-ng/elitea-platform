@@ -66,11 +66,22 @@ function teamManifestYaml(team: AgentTeam, paths: readonly string[]): string {
 
 const FRONT_MATTER_END = /\r?\n---[ \t]*(?:\r?\n|$)/;
 
+/** Where the front matter of `text` ends, or `undefined` for a text without one. */
+function frontMatterEnd(text: string): number | undefined {
+  const end = FRONT_MATTER_END.exec(text.slice(3));
+  return !text.startsWith('---') || end === null ? undefined : 3 + end.index;
+}
+
+/** The front matter of `text`, else an empty string. */
+function frontMatterOf(text: string): string {
+  const split = frontMatterEnd(text);
+  return split === undefined ? '' : text.slice(0, split);
+}
+
 /** `text` with each old path of `renames` replaced in its front matter only (the body is the agent's instructions). */
 function renameInFrontMatter(text: string, renames: ReadonlyMap<string, string>): string {
-  const end = FRONT_MATTER_END.exec(text.slice(3));
-  if (!text.startsWith('---') || end === null) return text;
-  const split = 3 + end.index;
+  const split = frontMatterEnd(text);
+  if (split === undefined) return text;
   let front = text.slice(0, split);
   for (const [from, to] of renames) front = front.split(from).join(to);
   return front + text.slice(split);
@@ -80,16 +91,22 @@ function renameInFrontMatter(text: string, renames: ReadonlyMap<string, string>)
 async function addMemberZip(zip: JSZip, path: string, bytes: Uint8Array): Promise<void> {
   const member = await JSZip.loadAsync(bytes);
   const files = Object.keys(member.files).filter((name) => !(member.files[name]?.dir ?? true) && !name.startsWith('__MACOSX/'));
-  const markdown = files.filter((name) => /\.md$/i.test(name)).sort()[0];
+  // The member's own file is the zip's FIRST markdown: the server writes the
+  // exported agent before the agents and pipelines it nests (#3464), which a
+  // sort by name would put first whenever their names sort lower.
+  const markdown = files.find((name) => /\.md$/i.test(name));
   const slug = (path.split('/').pop() ?? path).replace(/\.agent\.md$/, '');
+  const text = markdown === undefined ? '' : ((await member.files[markdown]?.async('string')) ?? '');
+  // Only the avatar files the member's own file names: the nested agents'
+  // avatars share the zip and would land on the member's slots (#3464).
+  const front = frontMatterOf(text);
   const renames = new Map<string, string>();
   for (const name of files) {
-    if (name === markdown || !name.startsWith('avatars/')) continue;
+    if (name === markdown || !name.startsWith('avatars/') || !front.includes(name)) continue;
     const target = `avatars/${slug}/${name.split('/').pop() ?? name}`;
     renames.set(name, target);
     zip.file(target, (await member.files[name]?.async('uint8array')) ?? new Uint8Array());
   }
-  const text = markdown === undefined ? '' : ((await member.files[markdown]?.async('string')) ?? '');
   zip.file(path, renameInFrontMatter(text, renames));
 }
 

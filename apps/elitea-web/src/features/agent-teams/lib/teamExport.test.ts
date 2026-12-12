@@ -73,4 +73,24 @@ describe('team export (issue 3010)', () => {
     expect(Array.from((await zip.files['avatars/dev-coordinator/still.webp']?.async('uint8array')) ?? [])).toEqual([1, 2, 3]);
     expect(zip.files['avatars/still.webp']).toBeUndefined();
   });
+
+  it('keeps the member file itself when its zip also carries a nested pipeline whose name sorts first (#3464)', async () => {
+    const member = new JSZip();
+    member.file('dev-coordinator.agent.md', '---\nname: Dev Coordinator\nnested_pipelines:\n  - name: Alpha pipe\n---\nCoordinate.\n');
+    member.file('alpha-pipe.pipeline.md', '---\nname: Alpha pipe\nagent_type: pipeline\n---\n');
+    const memberBytes = await member.generateAsync({ type: 'uint8array' });
+    const zip = await JSZip.loadAsync(await (await buildTeamZip(team, ['one', memberBytes, 'three'])).arrayBuffer());
+    expect(await zip.files['members/dev-coordinator.agent.md']?.async('string')).toContain('name: Dev Coordinator');
+  });
+
+  it('keeps the member avatar, not the one of a nested pipeline with the same slot (#3464)', async () => {
+    const member = new JSZip();
+    member.file('dev-coordinator.agent.md', '---\nname: Dev Coordinator\navatar:\n  still: avatars/dev-coordinator/still.webp\n---\n');
+    member.file('porter-pipe.pipeline.md', '---\nname: Porter pipe\navatar:\n  still: avatars/porter-pipe/still.webp\n---\n');
+    member.file('avatars/dev-coordinator/still.webp', new Uint8Array([1]));
+    member.file('avatars/porter-pipe/still.webp', new Uint8Array([2]));
+    const memberBytes = await member.generateAsync({ type: 'uint8array' });
+    const zip = await JSZip.loadAsync(await (await buildTeamZip(team, ['one', memberBytes, 'three'])).arrayBuffer());
+    expect(Array.from((await zip.files['avatars/dev-coordinator/still.webp']?.async('uint8array')) ?? [])).toEqual([1]);
+  });
 });

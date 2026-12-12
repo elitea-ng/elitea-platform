@@ -100,7 +100,8 @@ export function summarizeImportDocument(
   return {
     names: agents.map((agent) => agent.name),
     agents,
-    toolkitCount: document.toolkits?.length ?? 0,
+    // A `type: application` entry links an agent of the file as a tool (#3464): the agent is counted, not a toolkit.
+    toolkitCount: records(document.toolkits).filter((toolkit) => toolkit['type'] !== 'application').length,
     skillCount: document.skills?.length ?? 0,
     datasetCount: entries.reduce((sum, entry) => sum + records(record(entry['evaluation'])['datasets']).length, 0),
     memorySeedCount: followUps.memorySeeds,
