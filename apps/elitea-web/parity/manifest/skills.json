@@ -170,7 +170,7 @@
         "testId": "search-params > skills > newSkillId"
       },
       "unit": "R1",
-      "status": "todo",
+      "status": "implemented",
       "coverage": {
         "file": "src/app/router.tsx",
         "min": 90
@@ -200,7 +200,7 @@
         "testId": "search-params > skills > newSkillId"
       },
       "unit": "R1",
-      "status": "todo",
+      "status": "implemented",
       "coverage": {
         "file": "src/app/router.tsx",
         "min": 90
@@ -232,7 +232,7 @@
         "testId": "search-params > skills > return_url"
       },
       "unit": "R1",
-      "status": "todo",
+      "status": "implemented",
       "coverage": {
         "file": "src/app/router.tsx",
         "min": 90
@@ -264,7 +264,7 @@
         "testId": "search-params > skills > return_url"
       },
       "unit": "R1",
-      "status": "todo",
+      "status": "implemented",
       "coverage": {
         "file": "src/app/router.tsx",
         "min": 90
@@ -295,7 +295,7 @@
         "testId": "search-params > skills > source_application_id"
       },
       "unit": "R1",
-      "status": "todo",
+      "status": "implemented",
       "coverage": {
         "file": "src/app/router.tsx",
         "min": 90
@@ -326,7 +326,7 @@
         "testId": "search-params > skills > source_application_id"
       },
       "unit": "R1",
-      "status": "todo",
+      "status": "implemented",
       "coverage": {
         "file": "src/app/router.tsx",
         "min": 90

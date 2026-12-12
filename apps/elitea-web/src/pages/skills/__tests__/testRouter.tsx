@@ -40,11 +40,18 @@ function buildTestRouter(initialPath: string, content: ReactElement, projectId: 
     path: '/skills/create',
     component: () => content,
   });
+  // Where New Skill returns when an agent's Skills picker opened it (issue 3480).
+  const agentRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/agents/$tab/$agentId',
+    component: () => null,
+  });
   return createRouter({
     routeTree: rootRoute.addChildren([
       tabRoute,
       detailRoute.addChildren([versionRoute]),
       createRoute_,
+      agentRoute,
     ]),
     history: createMemoryHistory({ initialEntries: [initialPath] }),
     context: { auth: { getSelectedProjectId: () => projectId } },

@@ -138,7 +138,7 @@ export function EditApplicationConfigurationPanel(props: EditApplicationConfigur
   } = props;
   const locked = props.definitionLocked === true;
   const definitionDisabled = isEditorDisabled || locked;
-  const skillNav = useSkillNav();
+  const skillNav = useSkillNav(applicationId);
   const tags = versionFields.fields.tags;
   const setTags = versionFields.setTags;
   const handleMcpAccessChange = useCallback(
@@ -236,6 +236,8 @@ export function EditApplicationConfigurationPanel(props: EditApplicationConfigur
         disabled={isReadOnly || locked}
         onCreateNew={skillNav.createNew}
         onOpenSkill={skillNav.openInNewTab}
+        returnedSkillId={skillNav.returnedSkillId}
+        onReturnedSkillHandled={skillNav.clearReturnedSkill}
       />
       {/*
        * Legacy issue 6656 — the agent's inbound webhook. It replaces the

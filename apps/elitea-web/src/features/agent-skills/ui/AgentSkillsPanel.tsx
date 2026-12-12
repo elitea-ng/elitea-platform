@@ -11,6 +11,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 
 import { useAgentSkills, useSkillPicker } from '../model/useAgentSkills';
+import { useReturnedSkill } from '../model/useReturnedSkill';
 import { AttachedSkillRow } from './AttachedSkillRow';
 import { SkillPickerMenu } from './SkillPickerMenu';
 
@@ -49,6 +50,13 @@ export interface AgentSkillsPanelProps {
   readonly onCreateNew?: (() => void) | undefined;
   /** Opens a skill in a new tab: the caller owns URL building (router basepath). Absent, no icon. */
   readonly onOpenSkill?: ((skillId: number) => void) | undefined;
+  /**
+   * The skill New Skill created from "Create new" and came back with
+   * (`?newSkillId=`, issue 3480). The panel attaches it once the version is
+   * loaded, then calls `onReturnedSkillHandled` so the page can drop the param.
+   */
+  readonly returnedSkillId?: number | undefined;
+  readonly onReturnedSkillHandled?: (() => void) | undefined;
   readonly sx?: SxProps<Theme>;
 }
 
@@ -57,7 +65,16 @@ function canAttachSkill(disabled: boolean, versionId: number | undefined, isFull
   return !disabled && versionId !== undefined && !isFull;
 }
 
-export function AgentSkillsPanel({ projectId, appVersionId, disabled = false, onCreateNew, onOpenSkill, sx }: AgentSkillsPanelProps): ReactNode {
+export function AgentSkillsPanel({
+  projectId,
+  appVersionId,
+  disabled = false,
+  onCreateNew,
+  onOpenSkill,
+  returnedSkillId,
+  onReturnedSkillHandled,
+  sx,
+}: AgentSkillsPanelProps): ReactNode {
   const [anchorEl, setAnchorEl] = useState<HTMLElement | null>(null);
   const [query, setQuery] = useState('');
   // An unparseable id is treated as no id at all: the section then says the
@@ -66,6 +83,7 @@ export function AgentSkillsPanel({ projectId, appVersionId, disabled = false, on
   const versionId = numericVersionId !== undefined && Number.isFinite(numericVersionId) ? numericVersionId : undefined;
   const skills = useAgentSkills(projectId, versionId);
   const picker = useSkillPicker(projectId, query, anchorEl !== null);
+  useReturnedSkill({ projectId, versionId, skills, skillId: returnedSkillId, readOnly: disabled, onHandled: onReturnedSkillHandled });
 
   const canAttach = canAttachSkill(disabled, versionId, skills.isFull);
 

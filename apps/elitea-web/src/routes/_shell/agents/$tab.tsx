@@ -28,6 +28,8 @@ export const Route = createFileRoute('/_shell/agents/$tab')({
     'isFromCreation',
     'mcp',
     'newToolkitId',
+    // Issue 3480: New Skill's Save comes back here with the skill to attach.
+    'newSkillId',
     'return_url',
     'sort_by',
     'sort_order',
