@@ -7,11 +7,19 @@ package auditexport
 import (
 	"bufio"
 	"context"
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"io"
+	"math/big"
 	"net"
 	"net/http/httptest"
 	"os"
@@ -387,9 +395,22 @@ type tlsSyslogReceiver struct {
 	mu    sync.Mutex
 	msgs  []string
 	conns []net.Conn
+	peers []*x509.Certificate
 }
 
 func newTLSSyslogReceiver(t *testing.T) *tlsSyslogReceiver {
+	t.Helper()
+	return startTLSSyslogReceiver(t, false)
+}
+
+// newTLSSyslogReceiverRequiringClientCert asks every client for a
+// certificate and records the one each connection presented.
+func newTLSSyslogReceiverRequiringClientCert(t *testing.T) *tlsSyslogReceiver {
+	t.Helper()
+	return startTLSSyslogReceiver(t, true)
+}
+
+func startTLSSyslogReceiver(t *testing.T, clientCert bool) *tlsSyslogReceiver {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(nil)
 	srv.StartTLS()
@@ -397,7 +418,11 @@ func newTLSSyslogReceiver(t *testing.T) *tlsSyslogReceiver {
 	roots := x509.NewCertPool()
 	roots.AddCert(srv.Certificate())
 	srv.Close()
-	ln, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}})
+	cfg := &tls.Config{Certificates: []tls.Certificate{cert}}
+	if clientCert {
+		cfg.ClientAuth = tls.RequireAnyClientCert
+	}
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +441,18 @@ func (r *tlsSyslogReceiver) accept() {
 		r.mu.Lock()
 		r.conns = append(r.conns, conn)
 		r.mu.Unlock()
-		go r.read(conn)
+		go func() {
+			if tc, ok := conn.(*tls.Conn); ok {
+				if tc.Handshake() == nil {
+					if peers := tc.ConnectionState().PeerCertificates; len(peers) > 0 {
+						r.mu.Lock()
+						r.peers = append(r.peers, peers[0])
+						r.mu.Unlock()
+					}
+				}
+			}
+			r.read(conn)
+		}()
 	}
 }
 
@@ -442,6 +478,13 @@ func (r *tlsSyslogReceiver) read(conn net.Conn) {
 }
 
 // kill closes every connection from the receiver's side.
+// peerCerts are the client certificates the connections presented.
+func (r *tlsSyslogReceiver) peerCerts() []*x509.Certificate {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]*x509.Certificate(nil), r.peers...)
+}
+
 func (r *tlsSyslogReceiver) kill() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -560,13 +603,63 @@ func TestSyslogReplayRingIsBounded(t *testing.T) {
 	for i := 0; i < maxReplayEvents+10; i++ {
 		s.remember([]byte("x"))
 	}
-	if len(s.ring) != maxReplayEvents {
-		t.Fatalf("ring %d, want %d", len(s.ring), maxReplayEvents)
+	if s.ringLen() != maxReplayEvents {
+		t.Fatalf("ring %d, want %d", s.ringLen(), maxReplayEvents)
+	}
+	// The dropped prefix is compacted away, never kept growing.
+	if len(s.ring) > 2*maxReplayEvents {
+		t.Fatalf("the ring's backing slice holds %d entries for %d live", len(s.ring), s.ringLen())
 	}
 	now = now.Add(s.cfg.Options.ReplayWindow + time.Second)
 	s.remember([]byte("y"))
-	if len(s.ring) != 1 {
-		t.Fatalf("ring %d after the window, want 1", len(s.ring))
+	if s.ringLen() != 1 || s.ringBytes != 1 {
+		t.Fatalf("ring %d (%d bytes) after the window, want 1", s.ringLen(), s.ringBytes)
+	}
+	for _, e := range s.ring[:s.head] {
+		if e.frame != nil {
+			t.Fatal("a dropped frame is still referenced")
+		}
+	}
+}
+
+// The ring is bounded by size too: large frames are dropped oldest first
+// once maxReplayBytes is reached, whatever the window and the count say.
+func TestSyslogReplayRingIsBoundedBySize(t *testing.T) {
+	now := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	s := testSyslogSink(t, FormatCEF, nil)
+	s.cfg.Now = func() time.Time { return now }
+	frame := make([]byte, maxSyslogMessage)
+	for i := 0; i < 2*maxReplayBytes/maxSyslogMessage; i++ {
+		s.remember(frame)
+	}
+	if s.ringBytes > maxReplayBytes || s.ringBytes != s.ringLen()*maxSyslogMessage {
+		t.Fatalf("ring holds %d bytes in %d frames, cap %d", s.ringBytes, s.ringLen(), maxReplayBytes)
+	}
+	if s.ringLen() != maxReplayBytes/maxSyslogMessage {
+		t.Fatalf("ring %d frames, want %d", s.ringLen(), maxReplayBytes/maxSyslogMessage)
+	}
+}
+
+// The json MSG decodes to the same event as the webhook body: DEL and C1
+// controls, which json.Marshal leaves raw, are written as escapes, not
+// dropped, and the MSG holds no control character.
+func TestSyslogJSONKeepsC1ControlsAsEscapes(t *testing.T) {
+	s := testSyslogSink(t, FormatJSON, nil)
+	e := testEvents(1, 1)[0]
+	e.Action = "next\u0085line\u007fdel\u009bcsi"
+	body, err := s.body(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.ContainsFunc(body, isControl) {
+		t.Fatalf("the MSG holds a control character: %q", body)
+	}
+	var back Event
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(body, utf8BOM)), &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.Action != e.Action {
+		t.Fatalf("action %q, want %q", back.Action, e.Action)
 	}
 }
 
@@ -621,8 +714,16 @@ func TestSyslogAdministratorSinkSecretsAndOptions(t *testing.T) {
 	if err := parseSealedSecret(SecretClientKey, keyPEM); err != nil {
 		t.Fatal(err)
 	}
-	if sealedClientCert(keyPEM) == nil || sealedClientCert(nil) != nil {
-		t.Fatal("the sealed client certificate")
+	if cert, err := sealedClientCert(keyPEM); err != nil || cert == nil {
+		t.Fatalf("the sealed client certificate: %v", err)
+	}
+	if cert, err := sealedClientCert(nil); err != nil || cert != nil {
+		t.Fatal("no sealed client certificate is no certificate")
+	}
+	// A stored value that no longer parses fails the build, never a sink
+	// that connects without its certificate.
+	if _, err := sealedClientCert([]byte("not a key document")); err == nil || !strings.Contains(err.Error(), SecretClientKey) {
+		t.Fatalf("a bad sealed client_key = %v", err)
 	}
 	// An operator sink reads clientKeyFile.
 	dir := t.TempDir()
@@ -637,8 +738,97 @@ func TestSyslogAdministratorSinkSecretsAndOptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s := built.sink.(recordNamedSink).Sink.(*SyslogSink); len(s.tlsCfg.Certificates) != 1 {
+	if s := built.sink.(recordNamedSink).Sink.(*SyslogSink); s.tlsCfg.GetClientCertificate == nil {
 		t.Fatal("the client certificate is not presented")
+	}
+}
+
+// The syslog client certificate takes any key crypto/tls signs with (P-384
+// and Ed25519 here); the OAuth2 assertion key stays RSA or P-256.
+func TestSyslogClientKeyTakesTLSKeyTypes(t *testing.T) {
+	p384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, ed, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, priv := range map[string]crypto.Signer{"P-384": p384, "Ed25519": ed} {
+		doc := keyDocument(t, priv)
+		if err := parseSealedSecret(SecretClientKey, doc); err != nil {
+			t.Fatalf("%s syslog client_key: %v", name, err)
+		}
+		if err := parseSealedSecret(SecretOAuthClientKey, doc); err == nil {
+			t.Fatalf("%s was taken as an OAuth2 assertion key", name)
+		}
+	}
+}
+
+// keyDocument is a PEM private key and a self-signed certificate of it.
+func keyDocument(t *testing.T, priv crypto.Signer) []byte {
+	t.Helper()
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(7), Subject: pkix.Name{CommonName: "syslog-client"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, priv.Public(), priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalPKCS8PrivateKey(priv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
+}
+
+// A rotated clientKeyFile is presented on the next connection: the file is
+// read on the handshake (at most every 30 seconds), not once at build.
+func TestSyslogClientCertificateFileIsReadAgainOnReconnect(t *testing.T) {
+	r := newTLSSyslogReceiverRequiringClientCert(t)
+	dir := t.TempDir()
+	file := filepath.Join(dir, "syslog-client.pem")
+	first, firstCert := testKeyPEM(t, true)
+	if err := os.WriteFile(file, first, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	source, err := FileTLSClientKey(file, "clientKeyFile", clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts, err := syslogOptions(map[string]any{OptionServerName: "example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dialer, err := guardedDialer([]string{"127.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewSyslogSink(SyslogConfig{Target: "syslog+tls://" + r.ln.Addr().String(), Format: FormatCEF, Options: opts,
+		Dial: dialer.DialContext, RootCAs: r.roots, ClientCert: source, Now: clock})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close(context.Background()) })
+	if err := s.Send(context.Background(), testEvents(1, 1)); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the first peer certificate", func() bool { return len(r.peerCerts()) == 1 })
+	second, secondCert := testKeyPEM(t, false)
+	if err := os.WriteFile(file, second, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(31 * time.Second)
+	r.kill()
+	_ = s.dropConn()
+	if err := s.Send(context.Background(), testEvents(1, 2)); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the second peer certificate", func() bool { return len(r.peerCerts()) == 2 })
+	got := r.peerCerts()
+	if !got[0].Equal(firstCert) || !got[1].Equal(secondCert) {
+		t.Fatal("the reconnect did not present the rotated client certificate")
 	}
 }
 

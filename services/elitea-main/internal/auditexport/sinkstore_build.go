@@ -103,8 +103,12 @@ func parseSealedSecret(name string, plaintext []byte) error {
 		if _, err := parseOAuthClientSecret(plaintext); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
-	case SecretOAuthClientKey, SecretClientKey:
+	case SecretOAuthClientKey:
 		if _, err := parseClientKey(plaintext); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	case SecretClientKey:
+		if _, err := parseTLSClientKey(plaintext); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
 	case SecretPseudonymKey:
@@ -199,7 +203,10 @@ func (f *SinkFactory) buildSealed(ctx context.Context, record StoredSink) (built
 	case SinkTypeWebhook:
 		built, err = f.newSealedWebhook(def, secrets)
 	case SinkTypeSyslog:
-		built, err = f.newSyslogSink(def, sealedClientCert(secrets[SecretClientKey]))
+		var cert func(context.Context) (ClientKey, error)
+		if cert, err = sealedClientCert(secrets[SecretClientKey]); err == nil {
+			built, err = f.newSyslogSink(def, cert)
+		}
 	default:
 		err = fmt.Errorf("sink type %q has no builder", def.Type)
 	}

@@ -14,7 +14,7 @@
 - Delivery is best effort with a replay window: the events of the last
   `replay_window` (at least `user_timeout`, 60 seconds by default) are
   written again on every reconnect, so duplicates are expected. The window
-  is in memory only.
+  is in memory only, at most 50,000 events and 64 MiB per sink.
 - The structured data element is `elitea@32473`: 32473 is the
   documentation enterprise number until the product's own is registered
   (issue 3613). `options.structured_data_id` overrides it; leave it unset

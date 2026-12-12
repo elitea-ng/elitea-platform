@@ -449,6 +449,11 @@ func (w *WebhookSink) sendBatch(ctx context.Context, p part) error {
 		if errors.As(lastErr, &permanent) || ctx.Err() != nil {
 			return lastErr
 		}
+		if errors.Is(lastErr, ErrCredentialRefused) {
+			// Another try sends the same refused credential (and asks the
+			// identity provider again): the events wait for the next pass.
+			return lastErr
+		}
 		if errors.Is(lastErr, errHECAckDisabled) {
 			// A 2xx without an ackId indexed the events: another try
 			// would index them again. The configuration must change.

@@ -5238,7 +5238,8 @@ main:
     #                   with the PEM private key (RSA of 2048 bits or more,
     #                   or P-256) and its certificate; the assertion is
     #                   signed with it. syslog: the client certificate
-    #                   presented to the receiver, the same PEM shape.
+    #                   presented to the receiver, the same PEM shape (any
+    #                   of RSA, ECDSA P-256/P-384/P-521 or Ed25519).
     #                   elitea-main reads each file again at most every 30
     #                   seconds.
     #   hecTokenFile    webhook, format splunk_hec (Splunk HTTP Event

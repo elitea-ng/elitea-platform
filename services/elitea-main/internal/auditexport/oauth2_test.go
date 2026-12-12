@@ -261,6 +261,7 @@ func TestOAuth2NeverLeaksTheSecretTheAssertionOrTheToken(t *testing.T) {
 			}
 			texts = append(texts, err.Error(), fmt.Sprintf("%+v", err), fmt.Sprintf("%#v", err))
 			h.endpoint.SetStatus(0)
+			h.clock.Add(refusedTokenHold + time.Second) // past the remembered refusal
 			// 2. A refused intake (every token revoked, twice).
 			if err := h.sink.Send(ctx, testEvents(1, 2)); err != nil {
 				t.Fatal(err)
@@ -382,21 +383,53 @@ func TestOAuth2ConcurrentBatchesShareOneRefresh(t *testing.T) {
 	}
 }
 
-// A failed token request returns ErrCredentialRefused: an answer that is
-// not 200, an answer without a bearer token, an unreachable endpoint and a
-// redirect (which is never followed).
+// A token request the identity provider refuses (400, 401, 403) returns
+// ErrCredentialRefused, is not retried within the Send and is answered from
+// memory for refusedTokenHold, so a wrong secret does not reach the
+// identity provider on every batch. An endpoint that is unreachable,
+// overloaded (429, 5xx), redirects (never followed) or answers without a
+// bearer token is a plain transient error, not a refused credential.
 func TestOAuth2AFailedTokenRequestIsARefusedCredential(t *testing.T) {
 	h := newOAuthHarness(t, OAuth2Options{ClientAuth: OAuth2ClientSecret}, secretCreds("a-wrong-client-secret"))
 	h.endpoint.RequireSecret(testOAuthSecret)
 	if _, _, err := h.auth.fetch(context.Background()); !errors.Is(err, ErrCredentialRefused) {
 		t.Fatalf("a wrong secret = %v", err)
 	}
+	for _, code := range []int{http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden} {
+		h.endpoint.SetStatus(code)
+		if _, _, err := h.auth.fetch(context.Background()); !errors.Is(err, ErrCredentialRefused) {
+			t.Fatalf("a %d = %v", code, err)
+		}
+	}
+	h.endpoint.SetStatus(0)
+
+	// A refused credential through the sink: one token request per
+	// refusedTokenHold, however many batches; MaxAttempts does not retry it.
+	before := h.endpoint.Requests()
+	for i := 0; i < 5; i++ {
+		if err := h.sink.Send(context.Background(), testEvents(1, 10+i)); !errors.Is(err, ErrCredentialRefused) {
+			t.Fatalf("batch %d = %v", i, err)
+		}
+	}
+	if got := h.endpoint.Requests() - before; got != 1 {
+		t.Fatalf("5 batches with a refused credential made %d token requests, want 1", got)
+	}
+	h.clock.Add(refusedTokenHold + time.Second)
+	if err := h.sink.Send(context.Background(), testEvents(1, 20)); !errors.Is(err, ErrCredentialRefused) {
+		t.Fatal(err)
+	}
+	if got := h.endpoint.Requests() - before; got != 2 {
+		t.Fatalf("after the hold the token requests = %d, want 2", got)
+	}
+
 	for name, handler := range map[string]http.HandlerFunc{
 		"no token": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"token_type":"Bearer"}`)) },
 		"not json": func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`<html>`)) },
 		"redirect": func(w http.ResponseWriter, r *http.Request) {
 			http.Redirect(w, r, "https://elsewhere.example/token", http.StatusFound)
 		},
+		"503": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) },
+		"429": func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTooManyRequests) },
 	} {
 		srv := newTLSServer(t, handler)
 		auth, err := NewOAuth2Authenticator(OAuth2Config{Options: OAuth2Options{TokenURL: srv.URL + "/token", ClientID: testOAuthClientID,
@@ -404,8 +437,8 @@ func TestOAuth2AFailedTokenRequestIsARefusedCredential(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := auth.fetch(context.Background()); !errors.Is(err, ErrCredentialRefused) {
-			t.Fatalf("%s = %v", name, err)
+		if _, _, err := auth.fetch(context.Background()); err == nil || errors.Is(err, ErrCredentialRefused) {
+			t.Fatalf("%s = %v, want a transient error that is not a refused credential", name, err)
 		}
 	}
 	auth, err := NewOAuth2Authenticator(OAuth2Config{Options: OAuth2Options{TokenURL: "https://127.0.0.1:1/token", ClientID: testOAuthClientID,
@@ -413,7 +446,7 @@ func TestOAuth2AFailedTokenRequestIsARefusedCredential(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := auth.fetch(context.Background()); !errors.Is(err, ErrCredentialRefused) {
+	if _, _, err := auth.fetch(context.Background()); err == nil || errors.Is(err, ErrCredentialRefused) {
 		t.Fatalf("an unreachable endpoint = %v", err)
 	}
 }
@@ -432,7 +465,8 @@ func TestOAuth2TokenEndpointDialsThroughTheEgressGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, _, err = auth.fetch(context.Background())
-	if !errors.Is(err, ErrCredentialRefused) || !errors.Is(err, egress.ErrDestinationRefused) {
+	// The guard's refusal, a transient error: the credential is not at fault.
+	if errors.Is(err, ErrCredentialRefused) || !errors.Is(err, egress.ErrDestinationRefused) {
 		t.Fatalf("a loopback token endpoint through the guard = %v, want the guard's refusal", err)
 	}
 	if endpoint.Requests() != 0 {
@@ -523,6 +557,7 @@ func TestOAuth2TokenExpiry(t *testing.T) {
 	at := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
 	for raw, want := range map[string]time.Time{
 		`3600`: at.Add(59 * time.Minute), `"3600"`: at.Add(59 * time.Minute), ``: at, `0`: at, `"x"`: at,
+		`3599.9`: at.Add(58*time.Minute + 59*time.Second), `"3600.0"`: at.Add(59 * time.Minute), `0.5`: at, `NaN`: at,
 	} {
 		if got := tokenExpiry(at, []byte(raw)); !got.Equal(want) {
 			t.Errorf("expires_in %s: %s, want %s", raw, got, want)

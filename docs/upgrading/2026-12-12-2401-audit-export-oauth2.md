@@ -17,7 +17,10 @@
   follows no redirect. For an administrator sink the token host must pass
   `main.auditExport.allowedTargets[]`, at save and before every request.
 - A 401 from the intake refreshes the token and retries once; a second
-  401, or a failed token request, is a refused credential: the events stay
+  401, or a token request the identity provider refuses (400, 401, 403), is
+  a refused credential: not retried within the pass, the refused token
+  request not repeated for 30 seconds. An unreachable or overloaded token
+  endpoint is an ordinary transient failure. Either way the events stay
   pending and nothing is dead-lettered.
 - The client contract is 1.112 (shared with the syslog change):
   `auth_mode` takes `oauth2_client_credentials` and the write-only

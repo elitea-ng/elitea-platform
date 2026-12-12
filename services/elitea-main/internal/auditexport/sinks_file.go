@@ -316,7 +316,11 @@ func (o OperatorSinks) checkSecretFiles() error {
 			}
 		}
 		if path := secretPath(o.SecretsDir, def, OptionOAuth2KeyFile); path != "" {
-			if _, err := FileClientKey(path, fmt.Sprintf("%s sink %q %s", EnvSinksFile, def.Name, OptionOAuth2KeyFile), nil); err != nil {
+			load := FileClientKey
+			if def.Type == SinkTypeSyslog {
+				load = FileTLSClientKey
+			}
+			if _, err := load(path, fmt.Sprintf("%s sink %q %s", EnvSinksFile, def.Name, OptionOAuth2KeyFile), nil); err != nil {
 				return err
 			}
 		}

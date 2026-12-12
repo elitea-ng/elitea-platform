@@ -25,7 +25,8 @@ package auditexport
 // length), so the kernel gives up on a peer that stopped acknowledging
 // within it. Bytes written in that time may never have reached the
 // receiver, so the sink keeps the events written in the last replay window
-// (at least the user timeout) in a bounded ring, and on every reconnect it
+// (at least the user timeout) in a ring bounded by count and by bytes
+// (maxReplayEvents, maxReplayBytes), and on every reconnect it
 // writes them again before anything new. Duplicates are expected: the
 // receiver deduplicates on event_id. The ring is in memory: after a restart
 // of Main the guarantee is the cursor only.
@@ -93,6 +94,7 @@ const (
 	DefaultSyslogFacil  = 13 // log audit (RFC 5424 table 1)
 	maxSyslogMessage    = 64 << 10
 	maxReplayEvents     = 50_000
+	maxReplayBytes      = 64 << 20
 	defaultSyslogPort   = "6514"
 	syslogDialTimeout   = 10 * time.Second
 	syslogSendBatchSize = 500
@@ -244,7 +246,6 @@ func checkSyslogTarget(target string, options map[string]any) error {
 			return definitionError("url of type syslog has an invalid port")
 		}
 	}
-	_ = options
 	return nil
 }
 
@@ -283,8 +284,10 @@ type SyslogConfig struct {
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	// RootCAs verifies the server; nil the system roots.
 	RootCAs *x509.CertPool
-	// ClientCert is the optional client certificate.
-	ClientCert *tls.Certificate
+	// ClientCert is the optional client certificate, asked for on every
+	// handshake: a mounted file is read again at most every 30 seconds, so
+	// a rotated certificate is used on the next connection.
+	ClientCert func(context.Context) (ClientKey, error)
 	Logger     *slog.Logger
 	Now        func() time.Time
 }
@@ -299,8 +302,11 @@ type SyslogSink struct {
 	mu   sync.Mutex
 	conn net.Conn
 	// ring is the replay window: the framed messages of the events written
-	// in the last ReplayWindow, oldest first.
-	ring []ringEntry
+	// in the last ReplayWindow, oldest first, from ring[head]. ringBytes is
+	// the size of the live frames.
+	ring      []ringEntry
+	head      int
+	ringBytes int
 	// replayed counts the messages the reconnects wrote again (tests).
 	replayed int
 }
@@ -312,7 +318,7 @@ type ringEntry struct {
 
 // NewSyslogSink validates the configuration.
 func NewSyslogSink(cfg SyslogConfig) (*SyslogSink, error) {
-	if err := checkSyslogTarget(cfg.Target, nil); err != nil {
+	if err := checkSyslogTarget(cfg.Target, nil); err != nil { // the options are checked by syslogOptions
 		return nil, err
 	}
 	if cfg.Format != FormatCEF && cfg.Format != FormatJSON {
@@ -342,8 +348,14 @@ func NewSyslogSink(cfg SyslogConfig) (*SyslogSink, error) {
 		serverName = cfg.Options.ServerName
 	}
 	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12, ServerName: serverName, RootCAs: cfg.RootCAs}
-	if cfg.ClientCert != nil {
-		tlsCfg.Certificates = []tls.Certificate{*cfg.ClientCert}
+	if source := cfg.ClientCert; source != nil {
+		tlsCfg.GetClientCertificate = func(info *tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			k, err := source(info.Context())
+			if err != nil {
+				return nil, err
+			}
+			return k.tlsCertificate(), nil
+		}
 	}
 	return &SyslogSink{cfg: cfg, host: host, addr: addr, tlsCfg: tlsCfg}, nil
 }
@@ -433,7 +445,7 @@ func (s *SyslogSink) writeFrame(ctx context.Context, frame []byte) error {
 	_ = s.conn.SetWriteDeadline(deadline)
 	if _, err := s.conn.Write(frame); err != nil {
 		_ = s.dropConn()
-		return fmt.Errorf("syslog sink: write to %s: %w", s.addr, scrubNetError(err))
+		return fmt.Errorf("syslog sink: write to %s: %w", s.addr, err)
 	}
 	return nil
 }
@@ -460,7 +472,7 @@ func (s *SyslogSink) connect(ctx context.Context) error {
 	}
 	s.conn = conn
 	s.expire()
-	for _, entry := range s.ring {
+	for _, entry := range s.ring[s.head:] {
 		if err := s.writeFrame(ctx, entry.frame); err != nil {
 			return fmt.Errorf("syslog sink: replay after reconnect: %w", err)
 		}
@@ -470,24 +482,46 @@ func (s *SyslogSink) connect(ctx context.Context) error {
 }
 
 // remember adds a written frame to the replay window and drops what fell
-// out of it. The ring is bounded by time and by count.
+// out of it. The ring is bounded by time, by count (maxReplayEvents) and by
+// size (maxReplayBytes): the oldest frames go first.
 func (s *SyslogSink) remember(frame []byte) {
 	s.ring = append(s.ring, ringEntry{at: s.cfg.Now(), frame: frame})
+	s.ringBytes += len(frame)
 	s.expire()
-	if over := len(s.ring) - maxReplayEvents; over > 0 {
-		s.ring = append(s.ring[:0], s.ring[over:]...)
+	for s.ringLen() > maxReplayEvents || s.ringBytes > maxReplayBytes {
+		s.dropOldest()
 	}
+	s.compact()
 }
+
+// ringLen is the number of live frames.
+func (s *SyslogSink) ringLen() int { return len(s.ring) - s.head }
 
 func (s *SyslogSink) expire() {
 	cut := s.cfg.Now().Add(-s.cfg.Options.ReplayWindow)
-	i := 0
-	for i < len(s.ring) && s.ring[i].at.Before(cut) {
-		i++
+	for s.ringLen() > 0 && s.ring[s.head].at.Before(cut) {
+		s.dropOldest()
 	}
-	if i > 0 {
-		s.ring = append(s.ring[:0], s.ring[i:]...)
+}
+
+// dropOldest drops the oldest live frame and its reference.
+func (s *SyslogSink) dropOldest() {
+	s.ringBytes -= len(s.ring[s.head].frame)
+	s.ring[s.head] = ringEntry{}
+	s.head++
+}
+
+// compact moves the live frames to the front once the dropped prefix is
+// at least as long as they are, so each frame is copied O(1) times on
+// average.
+func (s *SyslogSink) compact() {
+	if s.head == 0 || s.head < s.ringLen() {
+		return
 	}
+	n := copy(s.ring, s.ring[s.head:])
+	clear(s.ring[n:])
+	s.ring = s.ring[:n]
+	s.head = 0
 }
 
 // octetFrame frames a message for octet counting (RFC 6587 section 3.4.1,
@@ -499,10 +533,6 @@ func octetFrame(msg []byte) []byte {
 	out = append(out, ' ')
 	return append(out, msg...)
 }
-
-// scrubNetError keeps the error chain and drops nothing: a socket error
-// names addresses, never event content.
-func scrubNetError(err error) error { return err }
 
 // loadCAFile reads a PEM CA bundle.
 func loadCAFile(path string) (*x509.CertPool, error) {
@@ -523,39 +553,35 @@ func (k ClientKey) tlsCertificate() *tls.Certificate {
 }
 
 // sealedClientCert parses an administrator sink's optional client_key
-// (absent: no client certificate). A value that does not parse was
-// refused at save.
-func sealedClientCert(raw []byte) *tls.Certificate {
+// (absent: no client certificate, nil). A stored value that does not parse
+// fails the build: the sink never connects without the certificate it was
+// given.
+func sealedClientCert(raw []byte) (func(context.Context) (ClientKey, error), error) {
 	if len(raw) == 0 {
-		return nil
+		return nil, nil
 	}
-	k, err := parseClientKey(raw)
+	k, err := parseTLSClientKey(raw)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("%s: %w", SecretClientKey, err)
 	}
-	return k.tlsCertificate()
+	return func(context.Context) (ClientKey, error) { return k, nil }, nil
 }
 
 // buildSyslog builds an operator syslog sink, its client certificate from
 // the mounted clientKeyFile.
 func (f *SinkFactory) buildSyslog(def SinkDefinition) (builtSink, error) {
-	var cert *tls.Certificate
+	var cert func(context.Context) (ClientKey, error)
 	if path := secretPath(f.SecretsDir, def, OptionClientKeyFile); path != "" {
-		raw, err := readSecretFile(path, fmt.Sprintf("sink %q %s", def.Name, OptionClientKeyFile), maxOAuth2KeyBytes)
-		if err != nil {
+		var err error
+		if cert, err = FileTLSClientKey(path, fmt.Sprintf("sink %q %s", def.Name, OptionClientKeyFile), nil); err != nil {
 			return builtSink{}, err
 		}
-		k, err := parseClientKey(raw)
-		if err != nil {
-			return builtSink{}, fmt.Errorf("sink %q: %s: %w", def.Name, OptionClientKeyFile, err)
-		}
-		cert = k.tlsCertificate()
 	}
 	return f.newSyslogSink(def, cert)
 }
 
 // newSyslogSink builds a syslog sink over the audit export egress guard.
-func (f *SinkFactory) newSyslogSink(def SinkDefinition, cert *tls.Certificate) (builtSink, error) {
+func (f *SinkFactory) newSyslogSink(def SinkDefinition, cert func(context.Context) (ClientKey, error)) (builtSink, error) {
 	opts, err := syslogOptions(def.Options)
 	if err != nil {
 		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)

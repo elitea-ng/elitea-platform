@@ -23,8 +23,12 @@ package auditexport
 //
 // The token is cached per sink until its expiry less a minute. Concurrent
 // batches share one refresh. An intake that answers 401 with a token the
-// cache believed valid gets one refresh and one retry; a second 401, and
-// every failed token request, is ErrCredentialRefused (the pause is E4.16).
+// cache believed valid gets one refresh and one retry; a second 401, and a
+// token request the identity provider refuses (400, 401, 403), is
+// ErrCredentialRefused (the pause is E4.16), not retried within the Send,
+// and remembered for refusedTokenHold so the next batches do not ask the
+// identity provider again. An endpoint that cannot be reached or is
+// overloaded is a plain transient error.
 // The token endpoint is dialled through the sink's guarded client, never
 // following a redirect, and for an administrator sink its host must pass
 // the target allowlist as the target does, at save and before every send
@@ -37,6 +41,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
@@ -50,6 +55,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
@@ -253,10 +259,19 @@ func (ClientKey) GoString() string { return redacted }
 
 // parseClientKey reads one PEM document holding a private key (PKCS #8,
 // PKCS #1 RSA or SEC 1 EC) and its certificate, then any intermediate
-// certificates. The key is RSA of at least 2048 bits or ECDSA P-256, and
-// the first certificate's public key is the key's. Errors never hold key
-// material.
-func parseClientKey(raw []byte) (ClientKey, error) {
+// certificates, for a client assertion: the key is RSA of at least 2048
+// bits or ECDSA P-256 (RS256, ES256), and the first certificate's public
+// key is the key's. Errors never hold key material.
+func parseClientKey(raw []byte) (ClientKey, error) { return parseKeyDocument(raw, assertionKey) }
+
+// parseTLSClientKey parses the PEM key and certificate a TLS client
+// presents (the syslog client certificate): any key crypto/tls signs with
+// (RSA of 2048 bits or more, ECDSA P-256, P-384 or P-521, Ed25519).
+func parseTLSClientKey(raw []byte) (ClientKey, error) { return parseKeyDocument(raw, tlsKey) }
+
+// parseKeyDocument parses a PEM private key and its certificate; check
+// admits the key for its use.
+func parseKeyDocument(raw []byte, check func(any) (crypto.Signer, error)) (ClientKey, error) {
 	if len(raw) == 0 || len(raw) > maxOAuth2KeyBytes {
 		return ClientKey{}, fmt.Errorf("%w: the key document must be 1 to %d bytes of PEM", ErrInvalidOAuth2Credential, maxOAuth2KeyBytes)
 	}
@@ -282,7 +297,7 @@ func parseClientKey(raw []byte) (ClientKey, error) {
 			if out.signer != nil {
 				return ClientKey{}, fmt.Errorf("%w: the document holds more than one private key", ErrInvalidOAuth2Credential)
 			}
-			signer, err := parsePrivateKey(block)
+			signer, err := parsePrivateKey(block, check)
 			if err != nil {
 				return ClientKey{}, err
 			}
@@ -304,7 +319,7 @@ func parseClientKey(raw []byte) (ClientKey, error) {
 	return out, nil
 }
 
-func parsePrivateKey(block *pem.Block) (crypto.Signer, error) {
+func parsePrivateKey(block *pem.Block, check func(any) (crypto.Signer, error)) (crypto.Signer, error) {
 	var (
 		key any
 		err error
@@ -320,6 +335,12 @@ func parsePrivateKey(block *pem.Block) (crypto.Signer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: the private key does not parse", ErrInvalidOAuth2Credential)
 	}
+	return check(key)
+}
+
+// assertionKey admits a key that signs an RS256 or ES256 client assertion:
+// RSA of 2048 bits or more, or ECDSA P-256.
+func assertionKey(key any) (crypto.Signer, error) {
 	switch k := key.(type) {
 	case *rsa.PrivateKey:
 		if k.N.BitLen() < 2048 {
@@ -333,6 +354,28 @@ func parsePrivateKey(block *pem.Block) (crypto.Signer, error) {
 		return k, nil
 	default:
 		return nil, fmt.Errorf("%w: the key must be RSA or ECDSA P-256", ErrInvalidOAuth2Credential)
+	}
+}
+
+// tlsKey admits a key a TLS 1.2 or 1.3 client signs with: RSA of 2048
+// bits or more, ECDSA on P-256, P-384 or P-521, or Ed25519.
+func tlsKey(key any) (crypto.Signer, error) {
+	switch k := key.(type) {
+	case *rsa.PrivateKey:
+		if k.N.BitLen() < 2048 {
+			return nil, fmt.Errorf("%w: an RSA key must have at least 2048 bits", ErrInvalidOAuth2Credential)
+		}
+		return k, nil
+	case *ecdsa.PrivateKey:
+		switch k.Curve {
+		case elliptic.P256(), elliptic.P384(), elliptic.P521():
+			return k, nil
+		}
+		return nil, fmt.Errorf("%w: an EC key must be on P-256, P-384 or P-521", ErrInvalidOAuth2Credential)
+	case ed25519.PrivateKey:
+		return k, nil
+	default:
+		return nil, fmt.Errorf("%w: the key must be RSA, ECDSA or Ed25519", ErrInvalidOAuth2Credential)
 	}
 }
 
@@ -410,7 +453,16 @@ type OAuth2Authenticator struct {
 	mu     sync.Mutex
 	token  SecretValue
 	expiry time.Time
+	// refused, until refusedUntil, is the last refused token request: a
+	// wrong credential is not sent to the identity provider again within
+	// refusedTokenHold (an account lockout or a rate limit there).
+	refused      error
+	refusedUntil time.Time
 }
+
+// refusedTokenHold is how long a refused token request is answered from
+// memory.
+const refusedTokenHold = 30 * time.Second
 
 // NewOAuth2Authenticator checks the configuration.
 func NewOAuth2Authenticator(cfg OAuth2Config) (*OAuth2Authenticator, error) {
@@ -491,14 +543,23 @@ func (a *OAuth2Authenticator) current(ctx context.Context) (SecretValue, error) 
 			a.mu.Unlock()
 			return token, nil
 		}
-		a.mu.Unlock()
-		token, expiry, err := a.fetch(context.WithoutCancel(ctx))
-		if err != nil {
+		if a.refused != nil && a.cfg.Now().Before(a.refusedUntil) {
+			err := a.refused
+			a.mu.Unlock()
 			return SecretValue{}, err
 		}
-		a.mu.Lock()
-		a.token, a.expiry = token, expiry
 		a.mu.Unlock()
+		token, expiry, err := a.fetch(context.WithoutCancel(ctx))
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if err != nil {
+			if errors.Is(err, ErrCredentialRefused) {
+				a.refused, a.refusedUntil = err, a.cfg.Now().Add(refusedTokenHold)
+			}
+			return SecretValue{}, err
+		}
+		a.token, a.expiry = token, expiry
+		a.refused = nil
 		return token, nil
 	})
 	select {
@@ -518,13 +579,31 @@ func (a *OAuth2Authenticator) current(ctx context.Context) (SecretValue, error) 
 // refresh.
 const tokenFetchTimeout = 30 * time.Second
 
-// oauth2Refused wraps a token failure in ErrCredentialRefused; what names
-// the step, never a value.
+// oauth2Refused wraps a token failure the credential causes in
+// ErrCredentialRefused: the identity provider refused the client (400, 401
+// or 403), or the sink's own secret, key or token file cannot be used.
+// what names the step, never a value.
 func oauth2Refused(what string, err error) error {
 	if err == nil {
 		return fmt.Errorf("oauth2 token request: %s: %w", what, ErrCredentialRefused)
 	}
 	return fmt.Errorf("oauth2 token request: %s: %w: %w", what, ErrCredentialRefused, err)
+}
+
+// oauth2Unavailable is a token failure the credential does not cause: the
+// endpoint cannot be reached, is overloaded (429, 5xx) or answers what is
+// not a token. A plain transient error; the next pass asks again.
+func oauth2Unavailable(what string, err error) error {
+	if err == nil {
+		return fmt.Errorf("oauth2 token request: %s", what)
+	}
+	return fmt.Errorf("oauth2 token request: %s: %w", what, err)
+}
+
+// tokenStatusRefuses reports whether a token endpoint status refuses the
+// client (RFC 6749 section 5.2: invalid_client is 400 or 401).
+func tokenStatusRefuses(code int) bool {
+	return code == http.StatusBadRequest || code == http.StatusUnauthorized || code == http.StatusForbidden
 }
 
 // fetch runs one client credentials request and answers the token and
@@ -538,7 +617,7 @@ func (a *OAuth2Authenticator) fetch(ctx context.Context) (SecretValue, time.Time
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, a.cfg.Options.TokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return SecretValue{}, time.Time{}, oauth2Refused("build the request", nil)
+		return SecretValue{}, time.Time{}, oauth2Unavailable("build the request", nil)
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
@@ -546,13 +625,17 @@ func (a *OAuth2Authenticator) fetch(ctx context.Context) (SecretValue, time.Time
 	sent := a.cfg.Now()
 	resp, err := a.cfg.Client.Do(req)
 	if err != nil {
-		return SecretValue{}, time.Time{}, scrubHeaderValues(oauth2Refused("the token endpoint could not be reached", err), secrets)
+		return SecretValue{}, time.Time{}, scrubHeaderValues(oauth2Unavailable("the token endpoint could not be reached", err), secrets)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxOAuth2TokenBytes+4096))
 	if resp.StatusCode != http.StatusOK {
 		// The body may echo what was sent: only the status is kept.
-		return SecretValue{}, time.Time{}, oauth2Refused("the token endpoint answered "+strconv.Itoa(resp.StatusCode), nil)
+		what := "the token endpoint answered " + strconv.Itoa(resp.StatusCode)
+		if tokenStatusRefuses(resp.StatusCode) {
+			return SecretValue{}, time.Time{}, oauth2Refused(what, nil)
+		}
+		return SecretValue{}, time.Time{}, oauth2Unavailable(what, nil)
 	}
 	var answer struct {
 		AccessToken string          `json:"access_token"`
@@ -560,10 +643,10 @@ func (a *OAuth2Authenticator) fetch(ctx context.Context) (SecretValue, time.Time
 		ExpiresIn   json.RawMessage `json:"expires_in"`
 	}
 	if err := json.Unmarshal(body, &answer); err != nil {
-		return SecretValue{}, time.Time{}, oauth2Refused("the token answer is not JSON", nil)
+		return SecretValue{}, time.Time{}, oauth2Unavailable("the token answer is not JSON", nil)
 	}
 	if !strings.EqualFold(answer.TokenType, "Bearer") || !validToken(answer.AccessToken) {
-		return SecretValue{}, time.Time{}, oauth2Refused("the token answer holds no bearer token", nil)
+		return SecretValue{}, time.Time{}, oauth2Unavailable("the token answer holds no bearer token", nil)
 	}
 	return NewSecretValue(answer.AccessToken), tokenExpiry(sent, answer.ExpiresIn), nil
 }
@@ -573,12 +656,14 @@ func (a *OAuth2Authenticator) fetch(ctx context.Context) (SecretValue, time.Time
 // request was sent, less the safety margin. A token without one, or one
 // that ends within the margin, is used for this request only.
 func tokenExpiry(sent time.Time, raw json.RawMessage) time.Time {
+	// A number, a string of one, or a fraction ("3599.5"): whole seconds
+	// count, the fraction is dropped.
 	text := strings.Trim(string(raw), `"`)
-	secs, err := strconv.ParseInt(text, 10, 64)
-	if err != nil || secs <= 0 || secs > 86400*366 {
+	secs, err := strconv.ParseFloat(text, 64)
+	if err != nil || math.IsNaN(secs) || secs < 1 || secs > 86400*366 {
 		return sent
 	}
-	return sent.Add(time.Duration(secs)*time.Second - oauth2TokenSafetyMargin)
+	return sent.Add(time.Duration(int64(secs))*time.Second - oauth2TokenSafetyMargin)
 }
 
 // validToken reports whether a token can travel in a header: 1 to 16 KiB
@@ -674,12 +759,22 @@ func FileOAuthClientSecret(path, label string, now func() time.Time) (func(conte
 // FileClientKey reads a key and certificate file now, and again at most
 // every keyReloadInterval; a later failure keeps the last good pair.
 func FileClientKey(path, label string, now func() time.Time) (func(context.Context) (ClientKey, error), error) {
+	return fileKeyDocument(path, label, now, parseClientKey)
+}
+
+// FileTLSClientKey is FileClientKey for a TLS client certificate (any key
+// type crypto/tls signs with, parseTLSClientKey).
+func FileTLSClientKey(path, label string, now func() time.Time) (func(context.Context) (ClientKey, error), error) {
+	return fileKeyDocument(path, label, now, parseTLSClientKey)
+}
+
+func fileKeyDocument(path, label string, now func() time.Time, parse func([]byte) (ClientKey, error)) (func(context.Context) (ClientKey, error), error) {
 	load := func() (ClientKey, error) {
 		raw, err := readSecretFile(path, label, maxOAuth2KeyBytes)
 		if err != nil {
 			return ClientKey{}, err
 		}
-		k, err := parseClientKey(raw)
+		k, err := parse(raw)
 		if err != nil {
 			return ClientKey{}, fmt.Errorf("%w: %s: %w", ErrInvalidConfig, label, err)
 		}

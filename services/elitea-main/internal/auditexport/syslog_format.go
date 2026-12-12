@@ -13,7 +13,8 @@ package auditexport
 //   - a CEF extension value escapes '\' and '=', writes a line break as \n
 //     or \r, and drops other control characters;
 //   - the MSG part holds no control character: the JSON encoder escapes
-//     them inside strings, and the CEF writer above removes them.
+//     C0 inside strings and escapeJSONControls writes DEL and C1 as \u
+//     escapes, and the CEF writer above removes them.
 //
 // The keys, the header names and the structure are the writer's own
 // constants. The mapping is documented in the audit event schema reference
@@ -26,7 +27,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 )
 
 // utf8BOM marks a MSG as UTF-8 (RFC 5424 section 6.4).
@@ -127,10 +127,12 @@ func (s *SyslogSink) body(e Event) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("encode the event: %w", err)
 	}
-	// The encoder escapes every control character inside a string and
-	// writes no line break, so the JSON is one line. The BOM marks the MSG
-	// as UTF-8 (RFC 5424 section 6.4).
-	return utf8BOM + stripControl(string(raw)), nil
+	// The encoder escapes C0 controls, U+2028 and U+2029 inside a string
+	// and writes no line break, so the JSON is one line. It leaves DEL and
+	// the C1 controls raw; they are written as \u escapes here, so the MSG
+	// holds no control character and decodes to the same event as the
+	// webhook body. The BOM marks the MSG as UTF-8 (RFC 5424 section 6.4).
+	return utf8BOM + escapeJSONControls(raw), nil
 }
 
 // syslogTimestamp is the event time as an RFC 5424 TIMESTAMP (RFC 3339
@@ -231,18 +233,25 @@ func isControl(r rune) bool {
 	return r < 0x20 || (r >= 0x7f && r <= 0x9f) || r == ' ' || r == ' '
 }
 
-// stripControl drops every control character from the MSG part.
-func stripControl(v string) string {
-	if !strings.ContainsFunc(v, isControl) && utf8.ValidString(v) {
-		return v
+// escapeJSONControls writes every control character json.Marshal left
+// raw (DEL, C1) as a \uXXXX escape. Such a rune occurs only inside a JSON
+// string (the encoder writes none outside one), where the escape is the
+// same value. Invalid UTF-8 cannot occur: the encoder replaced it.
+func escapeJSONControls(raw []byte) string {
+	text := string(raw)
+	if !strings.ContainsFunc(text, isControl) {
+		return text
 	}
-	v = strings.ToValidUTF8(v, "�")
-	return strings.Map(func(r rune) rune {
+	var b strings.Builder
+	b.Grow(len(text) + 16)
+	for _, r := range text {
 		if isControl(r) {
-			return -1
+			fmt.Fprintf(&b, `\u%04x`, r)
+			continue
 		}
-		return r
-	}, v)
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // cefHeaderEscape escapes a CEF header field: '\' and '|' take a
