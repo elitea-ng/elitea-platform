@@ -11,7 +11,7 @@ import { normalizeInternalToolNames } from '@/shared/api/runtimeCapabilities';
 
 /**
  * The version-level fields the pipeline editor's configuration form renders
- * that `applicationCreationSchema` does not validate — held outside the RHF
+ * that `pipelineEditSchema` does not validate — held outside the RHF
  * form for the same reason `pages/agents/lib/useEditApplicationVersionFields
  * .ts` holds the agent editor's: widening the form's generic would need an
  * unsound resolver cast for fields nothing ever validates.
@@ -41,6 +41,8 @@ export interface EditPipelineVersionFields {
   readonly llmSettings: AgentLlmSettings | undefined;
   /** The version's topical tags. `UpdateVersion` writes them as `application_version_tag_association` rows (#345). */
   readonly tags: readonly Tag[];
+  /** `meta.notes` — the Editor notes box (issue 3547). Author-only text, never sent to the model; stored in `meta` like the agent editor's (#898). */
+  readonly notes: string;
 }
 
 export interface EditPipelineVersionFieldsState {
@@ -80,6 +82,7 @@ function fromVersion(version: ApplicationVersionDetail | undefined): EditPipelin
     internalTools: normalizeInternalToolNames(metaRecord['internal_tools']),
     llmSettings: toAgentLlmSettings(version?.llm_settings),
     tags: toTags(version),
+    notes: typeof metaRecord['notes'] === 'string' ? metaRecord['notes'] : '',
   };
 }
 
@@ -112,7 +115,7 @@ function areListsEqual(a: EditPipelineVersionFields, b: EditPipelineVersionField
 }
 
 function areEqual(a: EditPipelineVersionFields, b: EditPipelineVersionFields): boolean {
-  if (a.welcomeMessage !== b.welcomeMessage) return false;
+  if (a.welcomeMessage !== b.welcomeMessage || a.notes !== b.notes) return false;
   if (a.stepLimit !== b.stepLimit) return false;
   // Key by key, never by identity: the settings dialog hands back a fresh
   // object each time, so identity would report "dirty" from the first render.
@@ -191,6 +194,11 @@ export function useEditPipelineVersionFields(
       case 'version_details.welcome_message': {
         const next = typeof value === 'string' ? value : '';
         setFields((previous) => (previous.welcomeMessage === next ? previous : { ...previous, welcomeMessage: next }));
+        return true;
+      }
+      case 'version_details.notes': {
+        const next = typeof value === 'string' ? value : '';
+        setFields((previous) => (previous.notes === next ? previous : { ...previous, notes: next }));
         return true;
       }
       case 'version_details.variables':

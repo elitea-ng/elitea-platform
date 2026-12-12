@@ -62,6 +62,9 @@ export const StateManagedProps = [STATE_INPUT_ATTACHMENTS] as const;
 /** A state-variable type value seen only in pre-migration YAML — treated as an alias of `Number`. */
 export const LegacyIntType = 'int';
 
+/** Issue 3549: a hand-written `type: json` — the runtime reads it as `dict`, so the State panel shows it as Json. */
+export const LegacyJsonType = 'json';
+
 export const PipelineStatus = {
   InProgress: 'In progress',
   Completed: 'Completed',

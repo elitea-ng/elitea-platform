@@ -61,6 +61,10 @@ pub(super) const APPLICATION_INPUT_ORIGIN_STATE_KEY: &str = "__elitea_applicatio
 /// activation digest. A child's node journals are scoped to it.
 pub(crate) const APPLICATION_VISIT_STATE_KEY: &str = "__elitea_application_visit_v1";
 
+/// The one Agent node mapping key that is accepted and ignored (issue 3550):
+/// the legacy runtime's deprecated `chat_history` slot.
+const IGNORED_AGENT_MAPPING_KEY: &str = "chat_history";
+
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawApplicationNodeDefinition {
@@ -183,6 +187,11 @@ impl ApplicationNodeDefinition {
                     "the Agent task mapping is missing",
                 ))?;
         let task = parse_task_mapping(&task_mapping)?;
+        // Issue 3550: legacy YAML (and the v1 editor) maps `chat_history` on an
+        // Agent node. The legacy runtime accepted and ignored it ("put all
+        // application context in task"), so it is dropped here before the
+        // reserved-name check rather than refused; the child never sees it.
+        raw.input_mapping.remove(IGNORED_AGENT_MAPPING_KEY);
         let mut variables = BTreeMap::new();
         for (key, mapping) in raw.input_mapping {
             if !valid_output_key(&key)

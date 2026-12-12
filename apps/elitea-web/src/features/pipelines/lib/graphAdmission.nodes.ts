@@ -101,6 +101,9 @@ function requiredFieldIssues(node: AdmissionNode): readonly GraphAdmissionIssue[
   return [];
 }
 
+/** `application.rs` `IGNORED_AGENT_MAPPING_KEY` — the one Agent mapping the worker accepts and ignores. */
+const IGNORED_AGENT_MAPPING_KEY = 'chat_history';
+
 /** `application.rs:53` (`tool` required), `:124` (`valid_application_alias`), `from_raw` (required task and bounded child mappings). */
 function agentRequiredFields(node: AdmissionNode): readonly GraphAdmissionIssue[] {
   const issues: GraphAdmissionIssue[] = [];
@@ -122,7 +125,8 @@ function agentRequiredFields(node: AdmissionNode): readonly GraphAdmissionIssue[
       ),
     );
   }
-  for (const key of mappingKeys.filter((key) => key !== 'task')) {
+  // Issue 3550: `application.rs::from_raw` drops a legacy `chat_history` mapping (accepted and ignored).
+  for (const key of mappingKeys.filter((key) => key !== 'task' && key !== IGNORED_AGENT_MAPPING_KEY)) {
     if (!isValidOutputKey(key) || RuntimeContractConstants.isReservedStateKey(key) || key === 'input' || key === 'messages') {
       issues.push(admissionIssue('node.required-field', 'application.rs::from_raw', node.id, `input_mapping.${key}`, key,
         `input_mapping: "${key}" is not an allowed child variable name.`));
