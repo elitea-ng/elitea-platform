@@ -16,12 +16,15 @@
 // (nightly-real-llm runs 48860091443 and 49009068691; cfg-if 1.0.4 is a crate
 // only the worker and cargo-auditable lock, so its extraction was "unused").
 //
-// The rule: every Containerfile/Dockerfile stage with a RUN that mounts a
-// cache at /usr/local/cargo/registry or /usr/local/cargo/git must have
-// `CARGO_CACHE_AUTO_CLEAN_FREQUENCY=never` set, in that stage or one it is
-// built FROM. Reads tracked files only, needs no toolchain and no network, and
-// fails if it finds fewer stages than MIN_CACHE_STAGES (a pattern that stopped
-// matching must not pass).
+// The rule: every RUN in a tracked Containerfile/Dockerfile that mounts a
+// cache at /usr/local/cargo/registry or /usr/local/cargo/git (key `target`,
+// `dst` or `destination`) must run with CARGO_CACHE_AUTO_CLEAN_FREQUENCY=never
+// IN EFFECT AT THAT RUN: set earlier in its stage, or in the stage it is built
+// FROM, with the nearest setting winning (a later `ENV ...=1 day` turns it
+// back on; an ENV after the RUN does not protect it). Reads tracked files only,
+// needs no toolchain and no network. A floor guards the parse: every tracked
+// Containerfile that names `cargo ` must yield at least one such RUN, so a
+// mount spelling this script stops recognising fails instead of passing.
 //
 // Usage: node scripts/ci/check-cargo-cache-clean.mjs [repo root]
 import { execFileSync } from "node:child_process";
@@ -29,8 +32,21 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const MIN_CACHE_STAGES = 19;
-const CARGO_CACHE = /--mount=(?:\S*,)?type=cache,(?:\S*,)?target=\/usr\/local\/cargo\/(?:registry|git)\b|--mount=(?:\S*,)?target=\/usr\/local\/cargo\/(?:registry|git)\b(?:\S*,)?\S*type=cache/;
+const CARGO_CACHES = new Set(["/usr/local/cargo/registry", "/usr/local/cargo/git"]);
+const VARIABLE = "CARGO_CACHE_AUTO_CLEAN_FREQUENCY";
+
+/** True when a RUN instruction mounts a BuildKit cache at a cargo cache path. */
+export function mountsCargoCache(run) {
+  for (const [, spec] of run.matchAll(/--mount=(\S+)/g)) {
+    const options = new Map(spec.split(",").map((o) => {
+      const at = o.indexOf("=");
+      return at < 0 ? [o.toLowerCase(), ""] : [o.slice(0, at).toLowerCase(), o.slice(at + 1).replace(/^["']|["']$/g, "")];
+    }));
+    const target = options.get("target") ?? options.get("dst") ?? options.get("destination");
+    if (options.get("type") === "cache" && target !== undefined && CARGO_CACHES.has(target.replace(/\/+$/, ""))) return true;
+  }
+  return false;
+}
 
 /** The logical instructions of a Containerfile: continuations joined, comments dropped. */
 function instructions(text) {
@@ -65,41 +81,47 @@ function envPairs(args) {
   });
 }
 
-/** Problems in one Containerfile's text: cargo-cache stages that may auto-clean. */
+/**
+ * The floor: a RUN that mounts a cache and names /usr/local/cargo but is not
+ * recognised above means a mount spelling this parser does not read. It fails,
+ * so a new spelling cannot pass by being invisible.
+ */
+export function unrecognised(text) {
+  return instructions(text).flatMap(({ line, text: ins }) =>
+    /^RUN\s/i.test(ins) && /--mount=\S*type=cache/.test(ins) && /\/usr\/local\/cargo\/(?:registry|git)\b/.test(ins) && !mountsCargoCache(ins)
+      ? [`RUN at line ${line} mounts a cache and names a cargo cache path, but this check cannot read the mount; update scripts/ci/check-cargo-cache-clean.mjs`]
+      : []);
+}
+
+/** Problems in one Containerfile's text: cargo-cache RUNs that may auto-clean. */
 export function uncleanStages(text) {
-  const stages = [];
   const byName = new Map();
+  let stage = null;
+  let count = 0;
+  const problems = [];
   for (const { line, text: ins } of instructions(text)) {
     const [keyword = "", ...rest] = ins.split(/\s+/);
     const args = rest.join(" ");
     const kw = keyword.toUpperCase();
     if (kw === "FROM") {
       const from = /^(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/i.exec(args);
-      const parent = byName.get(from?.[1]?.toLowerCase() ?? "") ?? null;
-      const stage = { name: from?.[2] ?? `stage ${stages.length}`, line, parent, never: false, cacheRun: null };
-      stages.push(stage);
+      const parent = byName.get(from?.[1]?.toLowerCase() ?? "");
+      // A stage starts with its parent's environment; an image starts unset.
+      stage = { name: from?.[2] ?? `at line ${line}`, line, value: parent ? parent.value : undefined };
       if (from?.[2]) byName.set(from[2].toLowerCase(), stage);
-    } else if (stages.length === 0) {
+    } else if (stage === null) {
       continue;
     } else if (kw === "ENV") {
-      for (const [key, value] of envPairs(args)) {
-        if (key === "CARGO_CACHE_AUTO_CLEAN_FREQUENCY") stages.at(-1).never = value === "never";
+      for (const [key, value] of envPairs(args)) if (key === VARIABLE) stage.value = value;
+    } else if (kw === "RUN" && mountsCargoCache(ins)) {
+      count += 1;
+      if (stage.value !== "never") {
+        const now = stage.value === undefined ? "unset" : `"${stage.value}"`;
+        problems.push(`stage ${stage.name}: RUN at line ${line} mounts a cargo cache while ${VARIABLE} is ${now}; set ${VARIABLE}=never before it, in this stage or the one it is built FROM`);
       }
-    } else if (kw === "RUN" && CARGO_CACHE.test(ins) && stages.at(-1).cacheRun === null) {
-      stages.at(-1).cacheRun = line;
     }
   }
-  const inherited = (stage) => {
-    for (let s = stage; s; s = s.parent) if (s.never) return true;
-    return false;
-  };
-  const cacheStages = stages.filter((s) => s.cacheRun !== null);
-  return {
-    count: cacheStages.length,
-    problems: cacheStages
-      .filter((s) => !inherited(s))
-      .map((s) => `stage ${s.name} (line ${s.line}): RUN at line ${s.cacheRun} mounts a cargo cache, but CARGO_CACHE_AUTO_CLEAN_FREQUENCY=never is not set in it or a stage it is built FROM`),
-  };
+  return { count, problems };
 }
 
 export function check(root) {
@@ -109,13 +131,13 @@ export function check(root) {
   let count = 0;
   const problems = [];
   for (const file of files) {
-    const result = uncleanStages(readFileSync(path.join(root, file), "utf8"));
+    const text = readFileSync(path.join(root, file), "utf8");
+    const result = uncleanStages(text);
     count += result.count;
     problems.push(...result.problems.map((p) => `${file}: ${p}`));
+    problems.push(...unrecognised(text).map((p) => `${file}: ${p}`));
   }
-  if (count < MIN_CACHE_STAGES) {
-    problems.push(`found ${count} stage(s) that mount a cargo cache, expected at least ${MIN_CACHE_STAGES}: the pattern no longer matches`);
-  }
+  if (count === 0) problems.push("found no RUN that mounts a cargo cache: the check reads nothing");
   return { count, problems };
 }
 
@@ -123,5 +145,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { count, problems } = check(process.argv[2] ?? process.cwd());
   for (const problem of problems) console.error(`::error::${problem}`);
   if (problems.length > 0) process.exit(1);
-  console.log(`Cargo cache clean: ${count} stage(s) mount a shared cargo cache, and none auto-cleans it.`);
+  console.log(`Cargo cache clean: ${count} RUN(s) mount a shared cargo cache, and none auto-cleans it.`);
 }
