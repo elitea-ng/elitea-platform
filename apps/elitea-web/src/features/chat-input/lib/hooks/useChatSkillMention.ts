@@ -44,6 +44,7 @@ import type { SkillsList } from '@/shared/api/generated/model';
 import { MentionPhase, SKILL_TRIGGER } from '../constants/mention.constants';
 import type { MentionPhaseValue } from '../constants/mention.constants';
 import { parseMentionRanges } from '../utils/instructionsMention.utils';
+import { handleSkillListKey } from './skillMentionKeys';
 import { useProjectSkillList } from './useProjectSkillList';
 import { untrustedSkillIds } from './useSkillPickerTrust';
 import type { ProjectSkillEntry, ProjectSkillList } from './useProjectSkillList';
@@ -348,21 +349,8 @@ export function useChatSkillMention({ chatInput, activeParticipant, fallbackAppV
 
   const onSkillKeyDown = useCallback(
     (event: { readonly key: string; preventDefault: () => void }) => {
-      if (phase !== MentionPhase.Items || filteredItems.length === 0) return;
-      const { key } = event;
-      if (key === 'ArrowDown') {
-        event.preventDefault();
-        setHighlightedIndex((prev) => (prev + 1) % filteredItems.length);
-      } else if (key === 'ArrowUp') {
-        event.preventDefault();
-        setHighlightedIndex((prev) => (prev <= 0 ? filteredItems.length - 1 : prev - 1));
-      } else if (key === 'Enter') {
-        event.preventDefault();
-        const item = filteredItems[highlightedIndex];
-        if (item) onSelectSkill(item);
-      } else if (key === 'Escape') {
-        resetSkill();
-      }
+      if (phase !== MentionPhase.Items) return;
+      handleSkillListKey(event, { items: filteredItems, highlightedIndex, setHighlightedIndex, onSelect: onSelectSkill, onClose: resetSkill });
     },
     [phase, filteredItems, highlightedIndex, onSelectSkill, resetSkill],
   );

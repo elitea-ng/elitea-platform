@@ -123,6 +123,8 @@ export function useNewInputKeyDownHandler(
         }
         setAtQuery((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
       } else if (event.key === 'Escape') {
+        // The press closed the picker: it is not the first of an Esc Esc stop (`useDoubleEscape`, issue 3555).
+        event.preventDefault();
         resetAt();
       }
     },
@@ -149,6 +151,7 @@ export function useNewInputKeyDownHandler(
         }
         setQuery((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
       } else if (event.key === 'Escape') {
+        event.preventDefault();
         reset();
       }
     },

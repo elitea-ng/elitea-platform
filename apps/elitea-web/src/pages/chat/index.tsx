@@ -125,7 +125,9 @@ function participantRows(activeConversation: { readonly participants?: readonly 
 
 /** The open conversation's message count: a new message reads the conversation again. */
 function messageCountOf(activeConversation: unknown): number | undefined {
-  return (activeConversation as { readonly chat_history?: readonly unknown[] } | undefined)?.chat_history?.length;
+  // The page builds the conversation with `message_groups` (issue 3471): `chat_history` is never set here.
+  const conversation = activeConversation as { readonly chat_history?: readonly unknown[]; readonly message_groups?: readonly unknown[] } | undefined;
+  return (conversation?.chat_history ?? conversation?.message_groups)?.length;
 }
 
 function conversationIdOf(activeConversation: unknown): string | undefined {
@@ -177,7 +179,6 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
   const fork = useChatFork(projectId, conversationId); // "Fork from here" (client contract 1.11)
   // Client contract 1.12: the open conversation is read while the person can see it.
   useMarkConversationReadOnView({ projectId, conversationId, revision: messageCountOf(activeConversation) });
-  useAutoConversationName(projectId, activeConversation);
   const llm = useChatModelSettings({ activeConversation, projectId, userId: user?.id });
   const { getLocalActiveParticipant, setLocalActiveParticipant, setLocalModelSelected, clearLocalActiveParticipant } = useLocalActiveParticipant();
   const { mutate: deleteParticipant } = useDeleteParticipantMutation();
@@ -200,6 +201,8 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
   const addParticipants = useAddParticipants({ projectId, conversationId });
   // The run's cloud browser (#1598); a Local work thread running on the desktop has the desktop's own pane.
   const cloudBrowser = useCloudBrowserSession(localWork === undefined || handoff.executor !== 'local');
+  // The live transcript names a new chat once its first answer settles (issue 3471); the mirror feeds the Browser tab too.
+  const onHistory = useAutoConversationName(projectId, activeConversation, cloudBrowser.onHistory);
 
   /**
    * A conversation is written by the FIRST SEND, not by a button
@@ -317,7 +320,7 @@ const ChatPage = memo(({ editorCallbacks, entitySubmenus }: ChatPageProps) => {
           }}
           {...(projectId !== undefined ? { projectId } : {})}
           {...(user ? { user } : {})}
-          setChatHistory={cloudBrowser.onHistory}
+          setChatHistory={onHistory}
           llm={{ settings: llm.settings, onSetSettings: llm.onSetSettings }}
           participant={{ active: activeParticipant, onChange: handleChangeParticipant }}
           extensions={{

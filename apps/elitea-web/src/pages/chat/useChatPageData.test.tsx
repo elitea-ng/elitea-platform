@@ -20,6 +20,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
+import { nameToReplace } from './useAutoConversationName';
 import { useChatPageData } from './useChatPageData';
 
 const BASE = '/api/v2';
@@ -180,5 +181,27 @@ describe('useChatPageData', () => {
     });
     expect(result.current.activeConversation).toStrictEqual({ isNew: true });
     expect(result.current.isLoadingConversation).toBe(false);
+  });
+
+  it('hands the automatic namer a conversation it can read (issue 3471)', async () => {
+    const question = 'Write an eight-line poem about a lighthouse. Name the lighthouse LYNX12101335.';
+    server.use(
+      authorHandler(),
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
+        HttpResponse.json({ id: CONVERSATION, name: question.slice(0, 50), participants: [] }),
+      ),
+      messagesHandler({
+        items: [
+          { id: '41', uid: '00000000-0000-4000-8000-000000000041', role: 'user', content: question, created_at: '2026-12-10T10:00:00Z' },
+          { id: '42', uid: '00000000-0000-4000-8000-000000000042', role: 'assistant', content: 'The lamp of LYNX12101335 turns.', created_at: '2026-12-10T10:00:05Z' },
+        ],
+      }),
+    );
+
+    const { result } = renderHook(() => useChatPageData({ conversationId: CONVERSATION }), { wrapper });
+
+    await waitFor(() => expect(result.current.activeConversation?.message_groups).toHaveLength(2));
+    // The exact object the page passes to `useAutoConversationName`: it has `message_groups`, never `chat_history`.
+    expect(nameToReplace(result.current.activeConversation)).toBe(question.slice(0, 50));
   });
 });
