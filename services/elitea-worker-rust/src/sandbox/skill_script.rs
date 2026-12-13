@@ -655,6 +655,7 @@ pub fn inspect_single_output_bytes(
     })
 }
 
+#[cfg(feature = "sandbox-supervisor")]
 pub(crate) fn allowed_output_mime_and_kind(rel_path: &str) -> Option<(&'static str, &'static str)> {
     let ext = rel_path
         .rsplit_once('.')

@@ -187,7 +187,7 @@ pub(crate) fn valid_digest(value: &str) -> bool {
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
-#[cfg(test)]
+#[cfg(all(test, feature = "sandbox-supervisor"))]
 pub(crate) fn safe_name(value: &str) -> bool {
     safe_name_for_runtime(PYODIDE_RUNTIME, value)
 }
