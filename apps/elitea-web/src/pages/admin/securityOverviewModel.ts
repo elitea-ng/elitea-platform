@@ -81,10 +81,11 @@ export function chartModel(aggregates: SecuritySignalAggregates): ChartModel {
     byBucket.set(start, counts);
     totals[key] = (totals[key] ?? 0) + point.count;
   }
-  const rows = bucketStarts(Date.parse(aggregates.since), Date.parse(aggregates.until), width).map((start) => ({
-    bucketStart: start,
-    counts: byBucket.get(start) ?? {},
-  }));
+  // The grid of the range, plus every bucket a point names: a bucket width
+  // this build does not know, or a start off the grid, is still drawn, so
+  // the bars never hold less than the legend counts.
+  const starts = new Set([...bucketStarts(Date.parse(aggregates.since), Date.parse(aggregates.until), width), ...byBucket.keys()]);
+  const rows = [...starts].sort((a, b) => a - b).map((start) => ({ bucketStart: start, counts: byBucket.get(start) ?? {} }));
   const categories = [...CHART_CATEGORIES, OTHER_CATEGORY].filter((key) => (totals[key] ?? 0) > 0);
   return { rows, categories, totals, otherMembers: [...other].sort() };
 }
@@ -93,7 +94,7 @@ export function chartModel(aggregates: SecuritySignalAggregates): ChartModel {
 export function severityTotals(aggregates: SecuritySignalAggregates): Readonly<Record<string, number>> {
   const totals: Record<string, number> = Object.fromEntries(SIGNAL_SEVERITIES.map((severity) => [severity, 0]));
   for (const point of aggregates.series) {
-    if (point.severity in totals) totals[point.severity] = (totals[point.severity] ?? 0) + point.count;
+    if (Object.hasOwn(totals, point.severity)) totals[point.severity] = (totals[point.severity] ?? 0) + point.count;
   }
   return totals;
 }

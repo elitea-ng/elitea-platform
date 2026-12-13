@@ -102,7 +102,7 @@ function Bars({ model }: { readonly model: ChartModel }): ReactNode {
             labelStyle={{ color: theme.vars.palette.role.text }}
             itemStyle={{ color: theme.vars.palette.role.text }}
           />
-          {model.categories.map((category, index) => (
+          {model.categories.map((category) => (
             <Bar
               key={category}
               dataKey={category}
@@ -112,7 +112,6 @@ function Bars({ model }: { readonly model: ChartModel }): ReactNode {
               stroke={theme.vars.palette.role.surface}
               strokeWidth={2}
               isAnimationActive={false}
-              {...(index === model.categories.length - 1 ? { radius: [4, 4, 0, 0] as [number, number, number, number] } : {})}
             />
           ))}
         </BarChart>

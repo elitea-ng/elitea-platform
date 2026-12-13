@@ -42,4 +42,27 @@ describe('the Security signals overview model', () => {
     expect(severityTotals(example)).toEqual({ critical: 0, high: 4, medium: 2, low: 0, info: 0 });
     expect(signalTotal(example)).toBe(6);
   });
+
+  it('draws every point the legend counts, on a bucket width or start off the grid', () => {
+    const model = chartModel({
+      ...example,
+      bucket: '5m',
+      series: [{ bucket_start: '2026-12-07T09:05:00Z', category: 'prompt', severity: 'high', count: 12 }],
+    });
+    const drawn = model.rows.reduce((sum, row) => sum + (row.counts['prompt'] ?? 0), 0);
+    expect(drawn).toBe(model.totals['prompt']);
+    const starts = model.rows.map((row) => row.bucketStart);
+    expect(starts).toEqual(starts.toSorted((a, b) => a - b));
+  });
+
+  it('leaves out a severity this build does not know, even a name of Object.prototype', () => {
+    const totals = severityTotals({
+      ...example,
+      series: [
+        { bucket_start: '2026-12-07T09:00:00Z', category: 'access', severity: 'toString', count: 3 },
+        { bucket_start: '2026-12-07T09:00:00Z', category: 'access', severity: 'high', count: 1 },
+      ],
+    });
+    expect(totals).toEqual({ critical: 0, high: 1, medium: 0, low: 0, info: 0 });
+  });
 });
