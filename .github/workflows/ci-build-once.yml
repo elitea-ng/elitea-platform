@@ -259,9 +259,9 @@ jobs:
             mount-writer: "false"
     steps: &build-once-steps
       - uses: actions/checkout@v7
-      - uses: docker/login-action@v4
+      # Retried: one DNS timeout on ghcr.io must not fail the job (#3626).
+      - uses: ./.github/actions/ghcr-login
         with:
-          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build ${{ matrix.image }} once and push it by digest
@@ -313,6 +313,10 @@ jobs:
           case "${user%%:*}" in
             "" | root | 0) echo "::error::elitea-web runs as root (config user '${user}')"; exit 1 ;;
           esac
+      # ghcr-login has no post-job logout: drop the credential before the job ends.
+      - name: Log out of ghcr.io (the ghcr-login action has no post-job logout)
+        if: always()
+        run: docker logout ghcr.io || true
 
   # The same job over the rest of the stack (YAML anchors: one definition of
   # the gate, the permissions and the steps). Kept a SEPARATE job, not one
@@ -444,3 +448,7 @@ jobs:
             echo "::error::writable directories on PATH in rust-runtime: ${dirs}"
             exit 1
           fi
+      # ghcr-login has no post-job logout: drop the credential before the job ends.
+      - name: Log out of ghcr.io (the ghcr-login action has no post-job logout)
+        if: always()
+        run: docker logout ghcr.io || true
