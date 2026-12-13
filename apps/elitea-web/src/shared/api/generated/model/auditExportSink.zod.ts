@@ -49,7 +49,11 @@ export const AuditExportSink = zod
     id: zod.uuid(),
     name: zod.string(),
     type: zod.enum(["otlp", "syslog", "webhook"]),
-    origin: zod.enum(["operator", "administrator"]),
+    origin: zod
+      .enum(["operator", "administrator", "project"])
+      .describe(
+        "project: a project's own sink (E4.13a), named p<project id>_<name>.",
+      ),
     enabled: zod.boolean(),
     target: zod
       .string()
@@ -90,7 +94,12 @@ export const AuditExportSink = zod
       .array(zod.string())
       .describe("The names of the secrets that are set."),
     delivery: zod
-      .enum(["active", "disabled", "administrator_sinks_disabled"])
+      .enum([
+        "active",
+        "disabled",
+        "administrator_sinks_disabled",
+        "project_sinks_disabled",
+      ])
       .describe("Whether the export delivers to the sink."),
     version: zod.int(),
     created_by: zod.int().nullish(),

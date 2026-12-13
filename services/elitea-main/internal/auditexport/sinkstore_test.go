@@ -136,10 +136,12 @@ func TestAdministratorSinksDisabledRefusesCreateAndUpdate(t *testing.T) {
 	if _, err := AdministratorSinksFromEnv(env(map[string]string{EnvAdministratorSinksEnabled: "maybe"})); !errors.Is(err, ErrInvalidConfig) {
 		t.Fatalf("a bad value: %v", err)
 	}
-	if got := ServedOrigins(false); len(got) != 1 || got[0] != SinkOriginOperator {
+	// A project sink is not behind the operator switch: the platform
+	// setting project_sinks_enabled decides it (sink_set.go).
+	if got := ServedOrigins(false); len(got) != 2 || got[0] != SinkOriginOperator || got[1] != SinkOriginProject {
 		t.Fatalf("served origins with the switch off: %v", got)
 	}
-	if got := ServedOrigins(true); len(got) != 2 || got[1] != SinkOriginAdministrator {
+	if got := ServedOrigins(true); len(got) != 3 || got[1] != SinkOriginAdministrator || got[2] != SinkOriginProject {
 		t.Fatalf("served origins with the switch on: %v", got)
 	}
 }

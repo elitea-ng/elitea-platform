@@ -228,6 +228,8 @@ func ComposedRouter() (Composed, error) {
 		// refused pool and no vault key, as cmd/elitea-main composes them
 		// over the real one.
 		AuditExportSinks: surfaceAuditExportSinks(pool),
+		// The project export sinks (E4.13a) over the same services.
+		ProjectAuditExportSinks: surfaceProjectAuditExportSinks(pool),
 		// The gateway status reader: production reads elitea-llm-gateway over
 		// gRPC; this one answers that the gateway is unreachable, which the
 		// status route reports as a result. Set, the budget defaults answer
@@ -753,4 +755,15 @@ func surfaceAuditExportSinks(pool *pgxpool.Pool) admin.AuditExportSinks {
 		Redrives:  &auditexport.RedriveService{DB: pool, AdminAudit: RequestAudit()},
 		Tester:    &auditexport.SinkTester{DB: pool, AdminAudit: RequestAudit(), Factory: &auditexport.SinkFactory{}},
 	}
+}
+
+// surfaceProjectAuditExportSinks is the project sink service over the
+// surface's sink services (E4.13a). A nil service answers 503 past the
+// gate.
+func surfaceProjectAuditExportSinks(pool *pgxpool.Pool) *auditexport.ProjectSinkService {
+	services, ok := surfaceAuditExportSinks(pool).(admin.AuditExportSinkServices)
+	if !ok {
+		return nil
+	}
+	return &auditexport.ProjectSinkService{Sinks: services.Sinks, Tester: services.Tester}
 }

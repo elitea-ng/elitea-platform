@@ -416,8 +416,23 @@ SELECT sink_id::text, name, updated_at FROM elitea_runtime.audit_export_sink_sec
 	}
 	enabled := s.enabled()
 	out := make([]AdminSink, len(records))
+	projectSinks := false
 	for i, r := range records {
 		out[i] = sinkView(r.AdminSink, stored, enabled)
+		projectSinks = projectSinks || r.Origin == SinkOriginProject
+	}
+	if projectSinks {
+		// A project sink is delivered only while the platform setting is on
+		// (E4.13a): the administrator's list says so, as the project's does.
+		settings, err := ReadProjectSinkSettings(ctx, s.DB)
+		if err != nil {
+			return nil, err
+		}
+		for i := range out {
+			if out[i].Origin == SinkOriginProject && out[i].Delivery == SinkDeliveryActive && !settings.Enabled {
+				out[i].Delivery = SinkDeliveryProjectSinksDisabled
+			}
+		}
 	}
 	return out, nil
 }

@@ -55,6 +55,9 @@ import type {
 
 import type {
   AgentRunCaps,
+  AuditExportSinkDelete,
+  AuditExportSinkError,
+  AuditExportSinkTestResult,
   BatchEntitySettingsRequest,
   ClientUpgradeRequiredResponse,
   EntitySettingsUpdateResponse,
@@ -73,6 +76,11 @@ import type {
   OkResponse,
   ParticipantSettingsRequest,
   PredictLLMUnavailableResponse,
+  ProjectAuditExportSettings,
+  ProjectAuditExportSink,
+  ProjectAuditExportSinkCreate,
+  ProjectAuditExportSinkList,
+  ProjectAuditExportSinkUpdate,
   ProjectCloudExecutorSwitch,
   ProjectCloudExecutorSwitchUpdate,
   ProjectContextDraft,
@@ -3825,6 +3833,1788 @@ export function useGenerateProjectContextDraft<
   const queryOptions = getGenerateProjectContextDraftQueryOptions(
     projectId,
     generateProjectContextDraftRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listProjectAuditExportSinksResponse200 = {
+  data: ProjectAuditExportSinkList;
+  status: 200;
+};
+
+export type listProjectAuditExportSinksResponse400 = {
+  data: AuditExportSinkError;
+  status: 400;
+};
+
+export type listProjectAuditExportSinksResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listProjectAuditExportSinksResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listProjectAuditExportSinksResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type listProjectAuditExportSinksResponseSuccess =
+  listProjectAuditExportSinksResponse200 & {
+    headers: Headers;
+  };
+export type listProjectAuditExportSinksResponseError = (
+  | listProjectAuditExportSinksResponse400
+  | listProjectAuditExportSinksResponse401
+  | listProjectAuditExportSinksResponse403
+  | listProjectAuditExportSinksResponse503
+) & {
+  headers: Headers;
+};
+
+export type listProjectAuditExportSinksResponse =
+  | listProjectAuditExportSinksResponseSuccess
+  | listProjectAuditExportSinksResponseError;
+
+export const getListProjectAuditExportSinksUrl = (projectId: string) => {
+  return `/projects/${projectId}/audit_export/sinks`;
+};
+
+/**
+ * The project's own export sinks (ADR-0058 section 6, story E4.13a), by their bare name, with the names of their set secrets. No secret value is returned. Allowed while the platform setting security_signals.project_sinks_enabled is off: delivery then reads project_sinks_disabled. Requires `models.project_settings.edit` in the project (the project admin). NOTE(W2): internal/api/v2/projectauditexport/handler.go:269.
+ * @summary List a project's export sinks
+ */
+export const listProjectAuditExportSinks = async (
+  projectId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listProjectAuditExportSinksResponse> => {
+  return eliteaFetch<listProjectAuditExportSinksResponse>(
+    getListProjectAuditExportSinksUrl(projectId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListProjectAuditExportSinksQueryKey = (projectId: string) => {
+  return [`/projects/${projectId}/audit_export/sinks`] as const;
+};
+
+export const getListProjectAuditExportSinksQueryOptions = <
+  TData = Awaited<ReturnType<typeof listProjectAuditExportSinks>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectAuditExportSinks>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListProjectAuditExportSinksQueryKey(projectId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listProjectAuditExportSinks>>
+  > = ({ signal }) =>
+    listProjectAuditExportSinks(projectId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listProjectAuditExportSinks>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListProjectAuditExportSinksQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listProjectAuditExportSinks>>
+>;
+export type ListProjectAuditExportSinksQueryError =
+  AuditExportSinkError | N401Response | N403Response;
+
+export function useListProjectAuditExportSinks<
+  TData = Awaited<ReturnType<typeof listProjectAuditExportSinks>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectAuditExportSinks>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProjectAuditExportSinks>>,
+          TError,
+          Awaited<ReturnType<typeof listProjectAuditExportSinks>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListProjectAuditExportSinks<
+  TData = Awaited<ReturnType<typeof listProjectAuditExportSinks>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectAuditExportSinks>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProjectAuditExportSinks>>,
+          TError,
+          Awaited<ReturnType<typeof listProjectAuditExportSinks>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListProjectAuditExportSinks<
+  TData = Awaited<ReturnType<typeof listProjectAuditExportSinks>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectAuditExportSinks>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List a project's export sinks
+ */
+
+export function useListProjectAuditExportSinks<
+  TData = Awaited<ReturnType<typeof listProjectAuditExportSinks>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listProjectAuditExportSinks>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListProjectAuditExportSinksQueryOptions(
+    projectId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type createProjectAuditExportSinkResponse201 = {
+  data: ProjectAuditExportSink;
+  status: 201;
+};
+
+export type createProjectAuditExportSinkResponse400 = {
+  data: AuditExportSinkError;
+  status: 400;
+};
+
+export type createProjectAuditExportSinkResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type createProjectAuditExportSinkResponse403 = {
+  data: AuditExportSinkError;
+  status: 403;
+};
+
+export type createProjectAuditExportSinkResponse409 = {
+  data: AuditExportSinkError;
+  status: 409;
+};
+
+export type createProjectAuditExportSinkResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type createProjectAuditExportSinkResponseSuccess =
+  createProjectAuditExportSinkResponse201 & {
+    headers: Headers;
+  };
+export type createProjectAuditExportSinkResponseError = (
+  | createProjectAuditExportSinkResponse400
+  | createProjectAuditExportSinkResponse401
+  | createProjectAuditExportSinkResponse403
+  | createProjectAuditExportSinkResponse409
+  | createProjectAuditExportSinkResponse503
+) & {
+  headers: Headers;
+};
+
+export type createProjectAuditExportSinkResponse =
+  | createProjectAuditExportSinkResponseSuccess
+  | createProjectAuditExportSinkResponseError;
+
+export const getCreateProjectAuditExportSinkUrl = (projectId: string) => {
+  return `/projects/${projectId}/audit_export/sinks`;
+};
+
+/**
+ * Creates a webhook sink of the project (format elitea or ocsf) that receives only the project's events: the export forces its filter to the project on every delivery, whatever is stored. Refused with project_sinks_disabled while the platform setting is off. The identity mode defaults to pseudonymous; a mode or a content level above the platform ceilings (project_sink_identity_ceiling, project_sink_content_ceiling) is refused with the ceiling in the message. The target must be admitted by main.auditExport.allowedTargets[]. The create raises platform.sink_changed and writes a config.changed security audit event. Requires `models.project_settings.edit` in the project.
+ * @summary Create a project export sink
+ */
+export const createProjectAuditExportSink = async (
+  projectId: string,
+  projectAuditExportSinkCreate: ProjectAuditExportSinkCreate,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<createProjectAuditExportSinkResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<createProjectAuditExportSinkResponse>(
+    getCreateProjectAuditExportSinkUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(projectAuditExportSinkCreate),
+    },
+  );
+};
+
+export const getCreateProjectAuditExportSinkQueryKey = (
+  projectId: string,
+  projectAuditExportSinkCreate?: ProjectAuditExportSinkCreate,
+) => {
+  return [
+    "POST",
+    `/projects/${projectId}/audit_export/sinks`,
+    projectAuditExportSinkCreate,
+  ] as const;
+};
+
+export const getCreateProjectAuditExportSinkQueryOptions = <
+  TData = Awaited<ReturnType<typeof createProjectAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  projectId: string,
+  projectAuditExportSinkCreate: ProjectAuditExportSinkCreate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getCreateProjectAuditExportSinkQueryKey(
+      projectId,
+      projectAuditExportSinkCreate,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof createProjectAuditExportSink>>
+  > = ({ signal }) =>
+    createProjectAuditExportSink(projectId, projectAuditExportSinkCreate, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof createProjectAuditExportSink>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CreateProjectAuditExportSinkQueryResult = NonNullable<
+  Awaited<ReturnType<typeof createProjectAuditExportSink>>
+>;
+export type CreateProjectAuditExportSinkQueryError =
+  AuditExportSinkError | N401Response;
+
+export function useCreateProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof createProjectAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  projectId: string,
+  projectAuditExportSinkCreate: ProjectAuditExportSinkCreate,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createProjectAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof createProjectAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof createProjectAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  projectId: string,
+  projectAuditExportSinkCreate: ProjectAuditExportSinkCreate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createProjectAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof createProjectAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof createProjectAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  projectId: string,
+  projectAuditExportSinkCreate: ProjectAuditExportSinkCreate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Create a project export sink
+ */
+
+export function useCreateProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof createProjectAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  projectId: string,
+  projectAuditExportSinkCreate: ProjectAuditExportSinkCreate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCreateProjectAuditExportSinkQueryOptions(
+    projectId,
+    projectAuditExportSinkCreate,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getProjectAuditExportSinkResponse200 = {
+  data: ProjectAuditExportSink;
+  status: 200;
+};
+
+export type getProjectAuditExportSinkResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getProjectAuditExportSinkResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getProjectAuditExportSinkResponse404 = {
+  data: AuditExportSinkError;
+  status: 404;
+};
+
+export type getProjectAuditExportSinkResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type getProjectAuditExportSinkResponseSuccess =
+  getProjectAuditExportSinkResponse200 & {
+    headers: Headers;
+  };
+export type getProjectAuditExportSinkResponseError = (
+  | getProjectAuditExportSinkResponse401
+  | getProjectAuditExportSinkResponse403
+  | getProjectAuditExportSinkResponse404
+  | getProjectAuditExportSinkResponse503
+) & {
+  headers: Headers;
+};
+
+export type getProjectAuditExportSinkResponse =
+  | getProjectAuditExportSinkResponseSuccess
+  | getProjectAuditExportSinkResponseError;
+
+export const getGetProjectAuditExportSinkUrl = (
+  projectId: string,
+  sinkId: string,
+) => {
+  return `/projects/${projectId}/audit_export/sinks/${sinkId}`;
+};
+
+/**
+ * One sink of the project. A sink of another project, or one that is not a project's, is not found. Requires `models.project_settings.edit` in the project.
+ * @summary Read one of a project's export sinks
+ */
+export const getProjectAuditExportSink = async (
+  projectId: string,
+  sinkId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getProjectAuditExportSinkResponse> => {
+  return eliteaFetch<getProjectAuditExportSinkResponse>(
+    getGetProjectAuditExportSinkUrl(projectId, sinkId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetProjectAuditExportSinkQueryKey = (
+  projectId: string,
+  sinkId: string,
+) => {
+  return [`/projects/${projectId}/audit_export/sinks/${sinkId}`] as const;
+};
+
+export const getGetProjectAuditExportSinkQueryOptions = <
+  TData = Awaited<ReturnType<typeof getProjectAuditExportSink>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  projectId: string,
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetProjectAuditExportSinkQueryKey(projectId, sinkId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getProjectAuditExportSink>>
+  > = ({ signal }) =>
+    getProjectAuditExportSink(projectId, sinkId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      sinkId !== null &&
+      sinkId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getProjectAuditExportSink>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetProjectAuditExportSinkQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getProjectAuditExportSink>>
+>;
+export type GetProjectAuditExportSinkQueryError =
+  N401Response | N403Response | AuditExportSinkError;
+
+export function useGetProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof getProjectAuditExportSink>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  projectId: string,
+  sinkId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof getProjectAuditExportSink>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  projectId: string,
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof getProjectAuditExportSink>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  projectId: string,
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read one of a project's export sinks
+ */
+
+export function useGetProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof getProjectAuditExportSink>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  projectId: string,
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetProjectAuditExportSinkQueryOptions(
+    projectId,
+    sinkId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type updateProjectAuditExportSinkResponse200 = {
+  data: ProjectAuditExportSink;
+  status: 200;
+};
+
+export type updateProjectAuditExportSinkResponse400 = {
+  data: AuditExportSinkError;
+  status: 400;
+};
+
+export type updateProjectAuditExportSinkResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type updateProjectAuditExportSinkResponse403 = {
+  data: AuditExportSinkError;
+  status: 403;
+};
+
+export type updateProjectAuditExportSinkResponse404 = {
+  data: AuditExportSinkError;
+  status: 404;
+};
+
+export type updateProjectAuditExportSinkResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type updateProjectAuditExportSinkResponseSuccess =
+  updateProjectAuditExportSinkResponse200 & {
+    headers: Headers;
+  };
+export type updateProjectAuditExportSinkResponseError = (
+  | updateProjectAuditExportSinkResponse400
+  | updateProjectAuditExportSinkResponse401
+  | updateProjectAuditExportSinkResponse403
+  | updateProjectAuditExportSinkResponse404
+  | updateProjectAuditExportSinkResponse503
+) & {
+  headers: Headers;
+};
+
+export type updateProjectAuditExportSinkResponse =
+  | updateProjectAuditExportSinkResponseSuccess
+  | updateProjectAuditExportSinkResponseError;
+
+export const getUpdateProjectAuditExportSinkUrl = (
+  projectId: string,
+  sinkId: string,
+) => {
+  return `/projects/${projectId}/audit_export/sinks/${sinkId}`;
+};
+
+/**
+ * Changes a sink of the project. An absent field is left as it is. Refused with project_sinks_disabled while the platform setting is off. Raising the identity mode or the content level above a platform ceiling is refused; a value the change leaves alone is clamped to the ceiling at send. Every change writes a config.changed security audit event; a widening change raises platform.sink_changed and a narrowing one platform.control_disabled. Requires `models.project_settings.edit` in the project.
+ * @summary Change a project export sink
+ */
+export const updateProjectAuditExportSink = async (
+  projectId: string,
+  sinkId: string,
+  projectAuditExportSinkUpdate: ProjectAuditExportSinkUpdate,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<updateProjectAuditExportSinkResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<updateProjectAuditExportSinkResponse>(
+    getUpdateProjectAuditExportSinkUrl(projectId, sinkId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(projectAuditExportSinkUpdate),
+    },
+  );
+};
+
+export const getUpdateProjectAuditExportSinkQueryKey = (
+  projectId: string,
+  sinkId: string,
+  projectAuditExportSinkUpdate?: ProjectAuditExportSinkUpdate,
+) => {
+  return [
+    "PUT",
+    `/projects/${projectId}/audit_export/sinks/${sinkId}`,
+    projectAuditExportSinkUpdate,
+  ] as const;
+};
+
+export const getUpdateProjectAuditExportSinkQueryOptions = <
+  TData = Awaited<ReturnType<typeof updateProjectAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  projectId: string,
+  sinkId: string,
+  projectAuditExportSinkUpdate: ProjectAuditExportSinkUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getUpdateProjectAuditExportSinkQueryKey(
+      projectId,
+      sinkId,
+      projectAuditExportSinkUpdate,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof updateProjectAuditExportSink>>
+  > = ({ signal }) =>
+    updateProjectAuditExportSink(
+      projectId,
+      sinkId,
+      projectAuditExportSinkUpdate,
+      { signal, ...requestOptions },
+    );
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      sinkId !== null &&
+      sinkId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof updateProjectAuditExportSink>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type UpdateProjectAuditExportSinkQueryResult = NonNullable<
+  Awaited<ReturnType<typeof updateProjectAuditExportSink>>
+>;
+export type UpdateProjectAuditExportSinkQueryError =
+  AuditExportSinkError | N401Response;
+
+export function useUpdateProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof updateProjectAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  projectId: string,
+  sinkId: string,
+  projectAuditExportSinkUpdate: ProjectAuditExportSinkUpdate,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateProjectAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof updateProjectAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof updateProjectAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  projectId: string,
+  sinkId: string,
+  projectAuditExportSinkUpdate: ProjectAuditExportSinkUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateProjectAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof updateProjectAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof updateProjectAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  projectId: string,
+  sinkId: string,
+  projectAuditExportSinkUpdate: ProjectAuditExportSinkUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Change a project export sink
+ */
+
+export function useUpdateProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof updateProjectAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response,
+>(
+  projectId: string,
+  sinkId: string,
+  projectAuditExportSinkUpdate: ProjectAuditExportSinkUpdate,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getUpdateProjectAuditExportSinkQueryOptions(
+    projectId,
+    sinkId,
+    projectAuditExportSinkUpdate,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type deleteProjectAuditExportSinkResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type deleteProjectAuditExportSinkResponse400 = {
+  data: AuditExportSinkError;
+  status: 400;
+};
+
+export type deleteProjectAuditExportSinkResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type deleteProjectAuditExportSinkResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type deleteProjectAuditExportSinkResponse404 = {
+  data: AuditExportSinkError;
+  status: 404;
+};
+
+export type deleteProjectAuditExportSinkResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type deleteProjectAuditExportSinkResponseSuccess =
+  deleteProjectAuditExportSinkResponse204 & {
+    headers: Headers;
+  };
+export type deleteProjectAuditExportSinkResponseError = (
+  | deleteProjectAuditExportSinkResponse400
+  | deleteProjectAuditExportSinkResponse401
+  | deleteProjectAuditExportSinkResponse403
+  | deleteProjectAuditExportSinkResponse404
+  | deleteProjectAuditExportSinkResponse503
+) & {
+  headers: Headers;
+};
+
+export type deleteProjectAuditExportSinkResponse =
+  | deleteProjectAuditExportSinkResponseSuccess
+  | deleteProjectAuditExportSinkResponseError;
+
+export const getDeleteProjectAuditExportSinkUrl = (
+  projectId: string,
+  sinkId: string,
+) => {
+  return `/projects/${projectId}/audit_export/sinks/${sinkId}`;
+};
+
+/**
+ * Deletes a sink of the project with its positions, checkpoints and secrets. Allowed while the platform setting is off. The delete raises platform.control_disabled. Requires `models.project_settings.edit` in the project.
+ * @summary Delete a project export sink
+ */
+export const deleteProjectAuditExportSink = async (
+  projectId: string,
+  sinkId: string,
+  auditExportSinkDelete?: AuditExportSinkDelete,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<deleteProjectAuditExportSinkResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<deleteProjectAuditExportSinkResponse>(
+    getDeleteProjectAuditExportSinkUrl(projectId, sinkId),
+    {
+      ...options,
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(auditExportSinkDelete),
+    },
+  );
+};
+
+export const getDeleteProjectAuditExportSinkQueryKey = (
+  projectId: string,
+  sinkId: string,
+  auditExportSinkDelete?: AuditExportSinkDelete,
+) => {
+  return [
+    "DELETE",
+    `/projects/${projectId}/audit_export/sinks/${sinkId}`,
+    auditExportSinkDelete,
+  ] as const;
+};
+
+export const getDeleteProjectAuditExportSinkQueryOptions = <
+  TData = Awaited<ReturnType<typeof deleteProjectAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  projectId: string,
+  sinkId: string,
+  auditExportSinkDelete?: AuditExportSinkDelete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getDeleteProjectAuditExportSinkQueryKey(
+      projectId,
+      sinkId,
+      auditExportSinkDelete,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof deleteProjectAuditExportSink>>
+  > = ({ signal }) =>
+    deleteProjectAuditExportSink(projectId, sinkId, auditExportSinkDelete, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      sinkId !== null &&
+      sinkId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof deleteProjectAuditExportSink>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type DeleteProjectAuditExportSinkQueryResult = NonNullable<
+  Awaited<ReturnType<typeof deleteProjectAuditExportSink>>
+>;
+export type DeleteProjectAuditExportSinkQueryError =
+  AuditExportSinkError | N401Response | N403Response;
+
+export function useDeleteProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof deleteProjectAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  projectId: string,
+  sinkId: string,
+  auditExportSinkDelete: undefined | AuditExportSinkDelete,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteProjectAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof deleteProjectAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof deleteProjectAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  projectId: string,
+  sinkId: string,
+  auditExportSinkDelete?: AuditExportSinkDelete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteProjectAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof deleteProjectAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof deleteProjectAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  projectId: string,
+  sinkId: string,
+  auditExportSinkDelete?: AuditExportSinkDelete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Delete a project export sink
+ */
+
+export function useDeleteProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof deleteProjectAuditExportSink>>,
+  TError = AuditExportSinkError | N401Response | N403Response,
+>(
+  projectId: string,
+  sinkId: string,
+  auditExportSinkDelete?: AuditExportSinkDelete,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getDeleteProjectAuditExportSinkQueryOptions(
+    projectId,
+    sinkId,
+    auditExportSinkDelete,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type testProjectAuditExportSinkResponse200 = {
+  data: AuditExportSinkTestResult;
+  status: 200;
+};
+
+export type testProjectAuditExportSinkResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type testProjectAuditExportSinkResponse403 = {
+  data: AuditExportSinkError;
+  status: 403;
+};
+
+export type testProjectAuditExportSinkResponse404 = {
+  data: AuditExportSinkError;
+  status: 404;
+};
+
+export type testProjectAuditExportSinkResponse409 = {
+  data: AuditExportSinkError;
+  status: 409;
+};
+
+export type testProjectAuditExportSinkResponse429 = {
+  data: AuditExportSinkError;
+  status: 429;
+};
+
+export type testProjectAuditExportSinkResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type testProjectAuditExportSinkResponseSuccess =
+  testProjectAuditExportSinkResponse200 & {
+    headers: Headers;
+  };
+export type testProjectAuditExportSinkResponseError = (
+  | testProjectAuditExportSinkResponse401
+  | testProjectAuditExportSinkResponse403
+  | testProjectAuditExportSinkResponse404
+  | testProjectAuditExportSinkResponse409
+  | testProjectAuditExportSinkResponse429
+  | testProjectAuditExportSinkResponse503
+) & {
+  headers: Headers;
+};
+
+export type testProjectAuditExportSinkResponse =
+  | testProjectAuditExportSinkResponseSuccess
+  | testProjectAuditExportSinkResponseError;
+
+export const getTestProjectAuditExportSinkUrl = (
+  projectId: string,
+  sinkId: string,
+) => {
+  return `/projects/${projectId}/audit_export/sinks/${sinkId}/test`;
+};
+
+/**
+ * Send test event, as for an administrator sink: one platform.sink_test event naming the project as its tenant, through the sink itself with one try. Refused with project_sinks_disabled while the platform setting is off. The test is audited. Requires `models.project_settings.edit` in the project.
+ * @summary Send a test event to a project export sink
+ */
+export const testProjectAuditExportSink = async (
+  projectId: string,
+  sinkId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<testProjectAuditExportSinkResponse> => {
+  return eliteaFetch<testProjectAuditExportSinkResponse>(
+    getTestProjectAuditExportSinkUrl(projectId, sinkId),
+    {
+      ...options,
+      method: "POST",
+    },
+  );
+};
+
+export const getTestProjectAuditExportSinkQueryKey = (
+  projectId: string,
+  sinkId: string,
+) => {
+  return [
+    "POST",
+    `/projects/${projectId}/audit_export/sinks/${sinkId}/test`,
+  ] as const;
+};
+
+export const getTestProjectAuditExportSinkQueryOptions = <
+  TData = Awaited<ReturnType<typeof testProjectAuditExportSink>>,
+  TError = N401Response | AuditExportSinkError,
+>(
+  projectId: string,
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof testProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getTestProjectAuditExportSinkQueryKey(projectId, sinkId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof testProjectAuditExportSink>>
+  > = ({ signal }) =>
+    testProjectAuditExportSink(projectId, sinkId, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      sinkId !== null &&
+      sinkId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof testProjectAuditExportSink>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type TestProjectAuditExportSinkQueryResult = NonNullable<
+  Awaited<ReturnType<typeof testProjectAuditExportSink>>
+>;
+export type TestProjectAuditExportSinkQueryError =
+  N401Response | AuditExportSinkError;
+
+export function useTestProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof testProjectAuditExportSink>>,
+  TError = N401Response | AuditExportSinkError,
+>(
+  projectId: string,
+  sinkId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof testProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof testProjectAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof testProjectAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useTestProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof testProjectAuditExportSink>>,
+  TError = N401Response | AuditExportSinkError,
+>(
+  projectId: string,
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof testProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof testProjectAuditExportSink>>,
+          TError,
+          Awaited<ReturnType<typeof testProjectAuditExportSink>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useTestProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof testProjectAuditExportSink>>,
+  TError = N401Response | AuditExportSinkError,
+>(
+  projectId: string,
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof testProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Send a test event to a project export sink
+ */
+
+export function useTestProjectAuditExportSink<
+  TData = Awaited<ReturnType<typeof testProjectAuditExportSink>>,
+  TError = N401Response | AuditExportSinkError,
+>(
+  projectId: string,
+  sinkId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof testProjectAuditExportSink>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getTestProjectAuditExportSinkQueryOptions(
+    projectId,
+    sinkId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getProjectAuditExportSettingsResponse200 = {
+  data: ProjectAuditExportSettings;
+  status: 200;
+};
+
+export type getProjectAuditExportSettingsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getProjectAuditExportSettingsResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getProjectAuditExportSettingsResponse503 = {
+  data: AuditExportSinkError;
+  status: 503;
+};
+
+export type getProjectAuditExportSettingsResponseSuccess =
+  getProjectAuditExportSettingsResponse200 & {
+    headers: Headers;
+  };
+export type getProjectAuditExportSettingsResponseError = (
+  | getProjectAuditExportSettingsResponse401
+  | getProjectAuditExportSettingsResponse403
+  | getProjectAuditExportSettingsResponse503
+) & {
+  headers: Headers;
+};
+
+export type getProjectAuditExportSettingsResponse =
+  | getProjectAuditExportSettingsResponseSuccess
+  | getProjectAuditExportSettingsResponseError;
+
+export const getGetProjectAuditExportSettingsUrl = (projectId: string) => {
+  return `/projects/${projectId}/audit_export/settings`;
+};
+
+/**
+ * Whether the platform allows project export sinks (security_signals.project_sinks_enabled) and the two ceilings a project sink is held to. Requires `models.project_settings.edit` in the project.
+ * @summary Read the platform settings of project export sinks
+ */
+export const getProjectAuditExportSettings = async (
+  projectId: string,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getProjectAuditExportSettingsResponse> => {
+  return eliteaFetch<getProjectAuditExportSettingsResponse>(
+    getGetProjectAuditExportSettingsUrl(projectId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetProjectAuditExportSettingsQueryKey = (projectId: string) => {
+  return [`/projects/${projectId}/audit_export/settings`] as const;
+};
+
+export const getGetProjectAuditExportSettingsQueryOptions = <
+  TData = Awaited<ReturnType<typeof getProjectAuditExportSettings>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectAuditExportSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getGetProjectAuditExportSettingsQueryKey(projectId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getProjectAuditExportSettings>>
+  > = ({ signal }) =>
+    getProjectAuditExportSettings(projectId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: projectId !== null && projectId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getProjectAuditExportSettings>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetProjectAuditExportSettingsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getProjectAuditExportSettings>>
+>;
+export type GetProjectAuditExportSettingsQueryError =
+  N401Response | N403Response | AuditExportSinkError;
+
+export function useGetProjectAuditExportSettings<
+  TData = Awaited<ReturnType<typeof getProjectAuditExportSettings>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  projectId: string,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectAuditExportSettings>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectAuditExportSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectAuditExportSettings>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetProjectAuditExportSettings<
+  TData = Awaited<ReturnType<typeof getProjectAuditExportSettings>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectAuditExportSettings>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getProjectAuditExportSettings>>,
+          TError,
+          Awaited<ReturnType<typeof getProjectAuditExportSettings>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetProjectAuditExportSettings<
+  TData = Awaited<ReturnType<typeof getProjectAuditExportSettings>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectAuditExportSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read the platform settings of project export sinks
+ */
+
+export function useGetProjectAuditExportSettings<
+  TData = Awaited<ReturnType<typeof getProjectAuditExportSettings>>,
+  TError = N401Response | N403Response | AuditExportSinkError,
+>(
+  projectId: string,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getProjectAuditExportSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetProjectAuditExportSettingsQueryOptions(
+    projectId,
     options,
   );
 

@@ -178,7 +178,7 @@ func assertRefused(t *testing.T, env map[string]string, name string) {
 
 func TestEveryVariableHasAChartKey(t *testing.T) {
 	names := ConfigEnvNames()
-	if len(names) != 19 {
+	if len(names) != 22 {
 		t.Fatalf("%d variables; a new one needs a chart key, a schema entry and a render test line", len(names))
 	}
 	for _, n := range names {
