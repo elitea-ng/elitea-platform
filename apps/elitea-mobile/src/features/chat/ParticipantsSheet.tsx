@@ -17,6 +17,7 @@ import {
   pinConversationSkill,
   skillPinErrorText,
   unpinConversationSkill,
+  useConversationModelSkills,
   useConversationSkills,
   useProjectSkills,
 } from '@/api/queries/conversationSkills';
@@ -162,6 +163,8 @@ function SheetBody({
   // ADR-0050 amendment 1, A1.3: the skills pinned to the conversation, in their own section below the
   // participants. null = this workspace has none (before client contract 1.57), so the section is left out.
   const pins = useConversationSkills(projectId, conversationId, !offline);
+  // The same query as the pins, observed in the same render: one read answers both.
+  const modelSkills = useConversationModelSkills(projectId, conversationId, !offline);
   const skillOptions = useProjectSkills(projectId, mode === 'skills' && !offline);
   const pinList = pins.data ?? null;
   const pinnedSkillIds = new Set((pinList ?? []).flatMap((pin) => (pin.skill_id === undefined ? [] : [pin.skill_id])));
@@ -347,7 +350,7 @@ function SheetBody({
               title={`Skills (${pinList.length})`}
               footer="Applied to every reply here, whichever agent or model answers."
             >
-              <ModelSkillsRow projectId={projectId} conversationId={conversationId} disabled={offline || busy} onError={setError} />
+              <ModelSkillsRow projectId={projectId} conversationId={conversationId} value={modelSkills.data ?? null} disabled={offline || busy} onError={setError} />
               {pinList.map((pin) => {
                 const name = pin.name === '' ? 'A skill that is no longer available' : pin.name;
                 const untrusted = pin.trust.state === 'untrusted';
