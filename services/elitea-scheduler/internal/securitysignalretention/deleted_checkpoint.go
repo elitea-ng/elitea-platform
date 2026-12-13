@@ -26,7 +26,11 @@ package securitysignalretention
 // sinks (E4.13a, #2400) receive its final checkpoint like any sink, and
 // elitea-main deletes them once it is out, or once the partition is gone
 // after the grace (auditexport.DeleteGoneProjectSinks); another project's
-// sink never has a position in the partition.
+// sink never has a position in the partition. While the platform setting
+// project_sinks_enabled is off no relay serves a project sink, so
+// elitea-main deletes a deleted project's sinks at once (their positions
+// cascade): the partition is not held for them and not counted
+// unconfirmed, and this package need not read the setting.
 
 import (
 	"context"

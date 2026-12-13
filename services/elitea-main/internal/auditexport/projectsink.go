@@ -124,11 +124,19 @@ func (p *ProjectSinkService) allowed(ctx context.Context) (ProjectSinkSettings, 
 		return ProjectSinkSettings{}, err
 	}
 	if !settings.Enabled {
-		return ProjectSinkSettings{}, sinkError(SinkErrProjectSinksDisabled,
-			"project export sinks are not allowed on this deployment (Security Signals: Allow Project Export Sinks)", nil)
+		return ProjectSinkSettings{}, errProjectSinksDisabled("")
 	}
 	return settings, nil
 }
+
+// errProjectSinksDisabled is the refusal of a write while the platform
+// setting is off. Update says what is still allowed.
+func errProjectSinksDisabled(narrowing string) error {
+	return sinkError(SinkErrProjectSinksDisabled,
+		"project export sinks are not allowed on this deployment (Security Signals: Allow Project Export Sinks)"+narrowing, nil)
+}
+
+const narrowingAllowed = "; while they are off a sink can be disabled, narrowed, cleared of secrets or deleted"
 
 // ProjectSinkSettingsView is what a project administrator may know of the
 // platform settings: whether sinks are allowed and the two ceilings.
@@ -301,11 +309,37 @@ func (p *ProjectSinkService) Create(ctx context.Context, projectID int64, in Pro
 // ProjectSinkPatch is a change of a project sink.
 type ProjectSinkPatch = SinkPatch
 
-// Update changes a sink of the project.
+// narrowingOnly reports whether a patch can only narrow what the sink
+// receives: a disable, a filter or content level change (checked against
+// the record in the transaction), the pseudonymous mode, secrets cleared.
+// It changes nothing of where or how the sink sends and never enables it.
+func narrowingOnly(patch ProjectSinkPatch) bool {
+	if patch.Target != nil || patch.Format != nil || patch.Framing != nil || patch.AuthMode != nil ||
+		patch.Options != nil || len(patch.Secrets) > 0 {
+		return false
+	}
+	if patch.Enabled != nil && *patch.Enabled {
+		return false
+	}
+	return patch.IdentityMode == nil || *patch.IdentityMode == IdentityPseudonymous
+}
+
+// Update changes a sink of the project. While the platform setting is off
+// only a narrowing patch is allowed (narrowingOnly, and no wider filter or
+// content level than the record's), so a project administrator can still
+// disable a sink, tighten it or clear its secrets before the setting is
+// turned on again; anything else is refused with project_sinks_disabled.
 func (p *ProjectSinkService) Update(ctx context.Context, projectID int64, sinkID string, patch ProjectSinkPatch, actor SinkActor) (AdminSink, error) {
-	settings, err := p.allowed(ctx)
+	if err := p.complete(); err != nil {
+		return AdminSink{}, err
+	}
+	settings, err := p.settings(ctx)
 	if err != nil {
 		return AdminSink{}, err
+	}
+	off := !settings.Enabled
+	if off && !narrowingOnly(patch) {
+		return AdminSink{}, errProjectSinksDisabled(narrowingAllowed)
 	}
 	if err := checkNarrowing(patch.Type, patch.Format, patch.SignalsEnabled); err != nil {
 		return AdminSink{}, err
@@ -320,6 +354,9 @@ func (p *ProjectSinkService) Update(ctx context.Context, projectID int64, sinkID
 		raisedMode := mode != before.IdentityMode && mode == IdentityIdentified
 		raisedLevel := filter.ContentLevel != before.Filter.ContentLevel &&
 			contentLevelRank[filter.ContentLevel] > contentLevelRank[before.Filter.ContentLevel]
+		if off && (raisedLevel || filterWidened(before.Filter, filter)) {
+			return errProjectSinksDisabled(narrowingAllowed)
+		}
 		checkMode, checkLevel := "", ""
 		if raisedMode {
 			checkMode = mode
@@ -388,18 +425,21 @@ func ProjectIdentityCeiling(ctx context.Context, tx pgx.Tx, _ int64) (string, er
 	return settings.IdentityCeiling, nil
 }
 
-// deleteGoneProjectSinksSQL deletes the sinks of deleted projects (E4.13a,
-// after E0.16b): a project sink whose project has a deletion journal row
+// goneProjectSinksSQL locks the sinks of deleted projects (E4.13a, after
+// E0.16b): a project sink whose project has a deletion journal row
 // (centry.project_deletions) and no project row, once none of its signal
 // positions with something delivered is still due its final "deleted"
-// checkpoint. The positions, checkpoints and secrets cascade (0305, 0337,
-// 0380), so nothing a deleted project's sink held keeps a retention wait.
-// A database without the project deletion test (0309) deletes nothing.
-const deleteGoneProjectSinksSQL = `
-DELETE FROM elitea_runtime.audit_export_sinks AS k
+// checkpoint. While project sinks are off ($1 false) no relay serves the
+// sink, so no final checkpoint can come: it goes at once, and the
+// scheduler has no sink of the partition to wait for. The positions,
+// checkpoints and secrets cascade (0305, 0337, 0380), so nothing a deleted
+// project's sink held keeps a retention wait.
+const goneProjectSinksSQL = `
+SELECT k.id::text
+  FROM elitea_runtime.audit_export_sinks AS k
  WHERE k.origin = 'project'
    AND elitea_runtime.security_signal_project_deleted(k.project_id::text)
-   AND NOT EXISTS (
+   AND (NOT $1::boolean OR NOT EXISTS (
         SELECT 1 FROM elitea_runtime.audit_export_cursors c
          WHERE c.sink_id = k.id AND c.stream = 'security_signal'
            AND c.partition_key = k.project_id::text AND c.delivery_seq > 0
@@ -410,8 +450,13 @@ DELETE FROM elitea_runtime.audit_export_sinks AS k
            AND EXISTS (SELECT 1 FROM elitea_runtime.security_signal_heads h WHERE h.partition = c.partition_key)
            AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_checkpoints p
                             WHERE p.stream = c.stream AND p.sink_id = c.sink_id
-                              AND p.partition_key = c.partition_key AND p.chain_status = 'deleted'))
-RETURNING k.name`
+                              AND p.partition_key = c.partition_key AND p.chain_status = 'deleted')))
+ ORDER BY k.name
+   FOR UPDATE OF k SKIP LOCKED`
+
+// projectDeletionPrincipal is the actor of the audit event of a deleted
+// project's sink removed by the export.
+const projectDeletionPrincipal = "system:project_deletion"
 
 // projectDeletionPresentSQL tells a database with the project test (0309)
 // and the checkpoint table (0337) from one without.
@@ -419,12 +464,16 @@ const projectDeletionPresentSQL = `SELECT to_regprocedure('elitea_runtime.securi
 	AND to_regclass('elitea_runtime.audit_export_checkpoints') IS NOT NULL`
 
 // DeleteGoneProjectSinks deletes the sinks of deleted projects whose final
-// checkpoint is out (deleteGoneProjectSinksSQL) and answers their stored
-// names. A sink that is disabled, or whose signal position never delivered
-// anything, has no final checkpoint to wait for and goes at once; a sink
-// that never gets one (a missing signing key, project sinks switched off)
-// is held until the project's signal partition is gone, whose head the
-// scheduler deletes after the export grace.
+// checkpoint is out (goneProjectSinksSQL) and answers their stored names.
+// A sink that is disabled, whose signal position never delivered anything,
+// or that no relay serves (project sinks switched off) has no final
+// checkpoint to wait for and goes at once; a sink that never gets one for
+// another reason (a missing signing key) is held until the project's
+// signal partition is gone, whose head the scheduler deletes after the
+// export grace. Each removal writes its config.changed event (marked
+// sink_disabled, the system actor) and deletes the sink's dead letters in
+// the same transaction: a project created again with the id and a sink of
+// the same name never re-drives the previous tenant's events.
 func DeleteGoneProjectSinks(ctx context.Context, db DB) ([]string, error) {
 	var present bool
 	if err := db.QueryRow(ctx, projectDeletionPresentSQL).Scan(&present); err != nil {
@@ -433,11 +482,49 @@ func DeleteGoneProjectSinks(ctx context.Context, db DB) ([]string, error) {
 	if !present {
 		return nil, nil
 	}
-	rows, err := db.Query(ctx, deleteGoneProjectSinksSQL)
+	// Read outside the transaction: a database without the settings table
+	// answers the defaults, never an aborted transaction.
+	settings, err := ReadProjectSinkSettings(ctx, db)
 	if err != nil {
 		return nil, fmt.Errorf("delete the sinks of deleted projects: %w", err)
 	}
-	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	conn, err := db.Acquire(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("delete the sinks of deleted projects: %w", err)
+	}
+	defer conn.Release()
+	var names []string
+	err = pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
+		names = nil
+		rows, err := tx.Query(ctx, goneProjectSinksSQL, settings.Enabled)
+		if err != nil {
+			return err
+		}
+		ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			return err
+		}
+		for _, id := range ids {
+			gone, err := scanSinkRow(tx.QueryRow(ctx, `SELECT `+adminSinkColumns+`
+  FROM elitea_runtime.audit_export_sinks WHERE id::text = $1`, id))
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM elitea_runtime.audit_export_dead_letters WHERE sink = $1`, gone.Name); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `DELETE FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid`, gone.ID); err != nil {
+				return err
+			}
+			before := gone.state()
+			if _, err := appendSinkWrite(ctx, tx, nil, sinkWrite{action: ActionSinkDeleted, before: &before,
+				always: true, system: projectDeletionPrincipal}); err != nil {
+				return err
+			}
+			names = append(names, gone.Name)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, fmt.Errorf("delete the sinks of deleted projects: %w", err)
 	}

@@ -555,12 +555,14 @@ Every event, checkpoint and link it receives names its project as the tenant. It
 
 **What a change raises.** A project sink's writes follow [What a sink change raises](#what-a-sink-change-raises): a create or a widening change raises `platform.sink_changed`, and a delete or a narrowing change raises `platform.control_disabled`, with one `config.changed` event per write. The signals are in the platform partition and carry the label `project:<id>`, so the platform's security contact sees each one.
 
-**While project sinks are off.** With `project_sinks_enabled` `false`, a create, a change and a test are refused with `project_sinks_disabled` (403). A read and a delete still work, and a read shows `delivery` `project_sinks_disabled`. The export delivers nothing to any project sink, and its positions stay where they were:
+**While project sinks are off.** With `project_sinks_enabled` `false`, a create, a test and a change that widens a sink are refused with `project_sinks_disabled` (403). A read, a delete and a narrowing change still work: a project administrator can disable a sink, tighten its filter, lower its content level, set it to `pseudonymous` or clear its secrets, so it stays that way when the setting is turned on again. Changing where or how a sink sends, or enabling it, waits for the setting. A read shows `delivery` `project_sinks_disabled`. The export delivers nothing to any project sink, and its positions stay where they were:
 
 - **Admin audit, run steps and security signals** resume from the sink's own positions when you turn the setting on again. Nothing written in between is lost.
 - **Security audit events written while the setting is off are not delivered to project sinks.** The security audit stream is sent from its outbox to the sinks that are served at the time, and each row is settled when they have it. A project sink is not served while the setting is off, so it misses those events. Its next security audit checkpoint shows the jump in the chain sequence. The platform's own sinks receive them as usual. Catching up from the durable store is tracked in [#3628](https://github.com/elitea-ng/elitea-platform/issues/3628).
 
-**A deleted project.** When a project is deleted, its sinks are deleted once their final `deleted` checkpoint is out, or at once when there is nothing to wait for. Their positions, checkpoints and secrets go with them.
+**A deleted project.** When a project is deleted, its sinks are deleted once their final `deleted` checkpoint is out, or at once when there is nothing to wait for, including while project sinks are off (no final checkpoint can be sent then). Their positions, checkpoints, secrets and dead letters go with them, and each removal writes a `config.changed` event by `system:project_deletion`, which raises `platform.control_disabled` with `change:sink_disabled`.
+
+**Posture.** The security signal posture reads a project sink only while project sinks are on. A project sink receives only its own project's checkpoints, so it never counts as the platform's checkpoint receiver: with no operator or administrator sink, the posture still shows `no_checkpoint_receiver`.
 
 #### The API of project sinks
 

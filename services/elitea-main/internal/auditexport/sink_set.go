@@ -141,12 +141,12 @@ func (p PostgresSinkSource) EnabledSinks(ctx context.Context) ([]StoredSink, err
 	if slices.Contains(origins, SinkOriginProject) {
 		settings, err := ReadProjectSinkSettings(ctx, p.DB)
 		if err != nil {
-			// Unknown: project sinks wait for the next pass; the other
-			// records are still served.
-			projects = false
-		} else {
-			projects = settings.Enabled
+			// Unknown: the pass fails as a failed read of the records does,
+			// so the set keeps the instances it built (no project sink is
+			// closed and rebuilt for one failed read) and the relay logs it.
+			return nil, err
 		}
+		projects = settings.Enabled
 	}
 	rows, err := p.DB.Query(ctx, enabledSinksSQL, origins, projects)
 	if err != nil {

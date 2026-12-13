@@ -379,7 +379,10 @@ func (r *AuditEventsRelay) checkpointSink(ctx context.Context, sink Sink, source
 		if project := scope.Project(); project != 0 {
 			h = projectSinkHead(h, r.spec.partitioned, project)
 		}
-		unchanged := lastHigh != nil && *lastHigh == high && lastStatus == stateStatus &&
+		// The status compared is the one the checkpoint carries: a project
+		// sink's delivery checkpoint of a global chain has none
+		// (projectSinkHead), so the chain's state never makes it due.
+		unchanged := lastHigh != nil && *lastHigh == high && lastStatus == h.status &&
 			((lastLength == nil) == (h.length == nil)) && (lastLength == nil || *lastLength == *h.length)
 		// A checkpoint younger than half the interval (a restart, or a
 		// replica that took the lead) is not repeated.

@@ -32,6 +32,17 @@
   `project_sink_content_ceiling_raised`. A project sink's own change signals
   carry the label `project:<id>`.
 
+- While the setting is off, a project sink can still be read, deleted or
+  narrowed (disabled, a tighter filter, a lower content level,
+  `pseudonymous`, secrets cleared); any other change is refused with
+  `project_sinks_disabled`.
+- A deleted project's sinks are deleted with their dead letters and a
+  `config.changed` event by `system:project_deletion`; while the setting is
+  off they go at once, so the scheduler never holds the project's signal
+  partition for them.
+- The security signal posture reads a project sink only while the setting
+  is on, and a project sink alone never clears `no_checkpoint_receiver`.
+
 **Who is affected.** Nobody needs to act: project sinks stay off until you
 turn `project_sinks_enabled` on.
 
