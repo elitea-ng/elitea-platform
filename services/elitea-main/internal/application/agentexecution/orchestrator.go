@@ -176,9 +176,14 @@ func BuildCapabilityIndex(raw []CapabilityEntry) (CapabilityIndex, error) {
 	}, nil
 }
 
+// catalogueAllowed is the conversation's "Let the model use project skills"
+// (ADR-0050 amendment 3, decision 6): off, the index names no skill, so the
+// Orchestrator gets pins and picks only. A skill the project has not trusted
+// is never in the index (decision 5).
 func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 	ctx context.Context,
 	request CurrentAdhocStartRequest,
+	catalogueAllowed bool,
 ) (*runtimev1.OrchestratorConfigV1, error) {
 	maxDepth := uint32(applicationcomposition.MaxAgentTiers)
 	if maxDepth == 0 {
@@ -186,18 +191,18 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 	}
 	if service.orchestratorCaps == nil {
 		return &runtimev1.OrchestratorConfigV1{
-			Enabled:            true,
+			Enabled:             true,
 			CapabilityIndexJson: []byte("[]"),
-			SearchOnlyMode:     false,
-			TotalCapabilities:  0,
-			MaxDelegationDepth: maxDepth,
+			SearchOnlyMode:      false,
+			TotalCapabilities:   0,
+			MaxDelegationDepth:  maxDepth,
 		}, nil
 	}
 	entries, err := service.orchestratorCaps.ListActorVisibleCapabilities(ctx, request.ProjectID, request.ActorUserID)
 	if err != nil {
 		return nil, err
 	}
-	index, err := BuildCapabilityIndex(entries)
+	index, err := BuildCapabilityIndex(catalogueCapabilities(entries, catalogueAllowed))
 	if err != nil {
 		return nil, err
 	}
@@ -208,6 +213,20 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 		TotalCapabilities:   index.TotalCount,
 		MaxDelegationDepth:  index.MaxDelegationMax,
 	}, nil
+}
+
+// catalogueCapabilities applies the skill catalogue's rules to the
+// Orchestrator's capability index: no skill when the conversation turned the
+// catalogue off, and never an untrusted one.
+func catalogueCapabilities(entries []CapabilityEntry, catalogueAllowed bool) []CapabilityEntry {
+	out := make([]CapabilityEntry, 0, len(entries))
+	for _, entry := range entries {
+		if entry.Kind == "skill" && (!catalogueAllowed || entry.Trust == "untrusted") {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out
 }
 
 // SearchCapabilitiesRequest filters project capabilities for Stage 1 overflow.
@@ -316,9 +335,18 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	if err != nil {
 		return SearchCapabilitiesOutcome{}, err
 	}
-	for i := range out.Items {
-		out.Items[i] = normalizeCapabilityEntry(out.Items[i])
+	items := out.Items[:0]
+	for _, item := range out.Items {
+		// A project skill reaches the Orchestrator through its skill catalogue
+		// (list_skills, load_skill) only, where the conversation's setting and
+		// the trust rule apply (ADR-0050 amendment 3, decisions 5 and 6). The
+		// search cannot read the conversation, so it names no skill.
+		if item.Kind == "skill" {
+			continue
+		}
+		items = append(items, normalizeCapabilityEntry(item))
 	}
+	out.Items = items
 	if len(out.Items) > limit {
 		out.Items = out.Items[:limit]
 	}
@@ -330,7 +358,10 @@ func (s *OrchestratorCapabilityService) DescribeCapability(
 	ctx context.Context,
 	req DescribeCapabilityRequest,
 ) (DescribeCapabilityOutcome, error) {
-	if s == nil || s.backend == nil || req.ProjectID <= 0 || req.ActorUserID <= 0 || req.ID <= 0 || !validCapabilityKind(req.Kind) {
+	// A skill is described by list_skills, under the catalogue's rules (see
+	// SearchCapabilities).
+	if s == nil || s.backend == nil || req.ProjectID <= 0 || req.ActorUserID <= 0 || req.ID <= 0 ||
+		!validCapabilityKind(req.Kind) || req.Kind == "skill" {
 		return DescribeCapabilityOutcome{}, ErrCapabilityNotFound
 	}
 	out, err := s.backend.DescribeCapability(ctx, req)

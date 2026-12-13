@@ -76,3 +76,21 @@ func TestDecodeCurrentAgentInvokedSkillsRejectsUnsafeContract(t *testing.T) {
 		})
 	}
 }
+
+// ADR-0050 amendment 3, decision 7: a skill the model loaded from the
+// catalogue is recorded as such, with the skill version it read.
+func TestDecodeCurrentAgentInvokedSkillsKeepsTheModelLoadMark(t *testing.T) {
+	got, err := decodeCurrentAgentInvokedSkills(json.RawMessage(`[
+		{"skill_id":7,"name":"DeployCheck","icon_meta":null,"loaded_by_model":true,"skill_version_id":107,"instructions":"x"},
+		{"skill_id":8,"name":"Picked","icon_meta":null,"skill_version_id":108}
+	]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := json.Marshal(got)
+	want := `[{"skill_id":7,"name":"DeployCheck","icon_meta":null,"loaded_by_model":true,"skill_version_id":107},` +
+		`{"skill_id":8,"name":"Picked","icon_meta":null}]`
+	if string(encoded) != want {
+		t.Fatalf("persisted %s, want %s", encoded, want)
+	}
+}

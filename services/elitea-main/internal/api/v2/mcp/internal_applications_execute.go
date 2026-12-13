@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"io"
 	"net/http"
 	"net/url"
@@ -45,12 +46,19 @@ type postgresInternalApplicationExecutor struct {
 	pool         *pgxpool.Pool
 }
 
-func newPostgresInternalApplicationExecutor(pool *pgxpool.Pool) internalApplicationExecutor {
+// newPostgresInternalApplicationExecutor builds the executor. recorder, when
+// given, records the agent version saves' "Use project skills" changes, as the
+// REST routes do (ADR-0050 amendment 3, decision 8).
+func newPostgresInternalApplicationExecutor(pool *pgxpool.Pool, recorder ...audit.Recorder) internalApplicationExecutor {
 	if pool == nil {
 		return nil
 	}
+	applications := applicationsapi.NewHandler(repos.NewApplicationsRepo(pool), pool)
+	if len(recorder) > 0 && recorder[0] != nil {
+		applications.WithAuditRecorder(recorder[0])
+	}
 	return &postgresInternalApplicationExecutor{
-		applications: applicationsapi.NewHandler(repos.NewApplicationsRepo(pool), pool),
+		applications: applications,
 		eliteacore:   eliteacoreapi.NewHandler(pool),
 		pool:         pool,
 	}

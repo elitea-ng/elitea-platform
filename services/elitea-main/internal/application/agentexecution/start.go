@@ -515,7 +515,9 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 	}
 	// Project skills the composer picked: read here, by id, under the caller's
 	// visibility. A pick the caller cannot read refuses the turn.
-	request.projectSkills, err = service.resolveProjectSkills(ctx, request)
+	var catalogueAllowed bool
+	request.projectSkills, catalogueAllowed, err = service.resolveTurnSkills(
+		ctx, request.ProjectID, request.ActorUserID, request.ConversationUUID, request.ProjectSkillIDs)
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
@@ -565,6 +567,14 @@ func (service *CurrentApplicationStartService) startCurrentApplication(
 		target.ApplicationID, target.ApplicationVersionID, input,
 	); err != nil {
 		return CurrentApplicationStartOutcome{}, err
+	}
+	// ADR-0050 amendment 3, decision 3: an agent turn gets the skill
+	// catalogue only when both the conversation and the frozen agent version
+	// allow it.
+	if catalogueAllowed && versionUsesProjectSkills(target.VersionDetails) {
+		if err := service.addSkillCatalogue(ctx, request.ProjectID, request.ActorUserID, input); err != nil {
+			return CurrentApplicationStartOutcome{}, err
+		}
 	}
 	input.ContextSettings = contextSettings
 	// Issue 1869: an agent of a conversation with several agents has its own

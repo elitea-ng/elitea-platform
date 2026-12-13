@@ -22,6 +22,20 @@ type repoStub struct {
 	listCalls   int
 	lastProject string
 	lastConv    string
+	modelSkills *bool
+	setTo       []bool
+}
+
+func (stub *repoStub) ModelSkills(context.Context, string, string) (bool, error) {
+	if stub.modelSkills == nil {
+		return true, nil
+	}
+	return *stub.modelSkills, nil
+}
+
+func (stub *repoStub) SetModelSkills(_ context.Context, _, _ string, on bool) (int64, error) {
+	stub.setTo = append(stub.setTo, on)
+	return 42, stub.err
 }
 
 func (stub *repoStub) List(_ context.Context, projectID, conversationID string) ([]Pin, error) {
@@ -56,6 +70,7 @@ func router(repo Repository, read, write Authorize) http.Handler {
 	r.Get("/conversation_skills/prompt_lib/{projectID}/{conversationID}", h.List)
 	r.Post("/conversation_skills/prompt_lib/{projectID}/{conversationID}", h.Pin)
 	r.Delete("/conversation_skill/prompt_lib/{projectID}/{conversationID}/{pinID}", h.Unpin)
+	r.Put(SettingsPath, h.UpdateSettings)
 	return r
 }
 

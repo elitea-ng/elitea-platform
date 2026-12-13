@@ -329,6 +329,61 @@ func (r *ConversationSkillsRepo) Unpin(ctx context.Context, projectID, conversat
 	return nil
 }
 
+// ModelSkills reads the conversation's "Let the model use project skills"
+// (tenant 0260, ADR-0050 amendment 3): no row is on.
+func (r *ConversationSkillsRepo) ModelSkills(ctx context.Context, projectID, conversationID string) (bool, error) {
+	schema, err := tenantSchema(projectID)
+	if err != nil {
+		return false, err
+	}
+	conversation, err := (&ConversationsRepo{pool: r.pool}).resolveConversationID(ctx, projectID, conversationID)
+	if err != nil {
+		return false, err
+	}
+	return readModelSkills(ctx, r.pool, schema, `c.id = $1`, conversation)
+}
+
+// SetModelSkills stores the setting for the conversation.
+func (r *ConversationSkillsRepo) SetModelSkills(ctx context.Context, projectID, conversationID string, on bool) (int64, error) {
+	actor, err := r.actor(ctx)
+	if err != nil {
+		return 0, err
+	}
+	schema, err := tenantSchema(projectID)
+	if err != nil {
+		return 0, err
+	}
+	conversation, err := (&ConversationsRepo{pool: r.pool}).resolveConversationID(ctx, projectID, conversationID)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := r.pool.Exec(ctx, fmt.Sprintf(`
+INSERT INTO %s.conversation_skill_settings (conversation_id, model_skills, updated_by) VALUES ($1, $2, $3)
+ON CONFLICT (conversation_id) DO UPDATE
+SET model_skills = EXCLUDED.model_skills, updated_by = EXCLUDED.updated_by, updated_at = now() AT TIME ZONE 'UTC'`, schema),
+		conversation, on, actor); err != nil {
+		return 0, fmt.Errorf("conversation skills: set the skill setting: %w", err)
+	}
+	return conversation, nil
+}
+
+// readModelSkills reads the setting of the one conversation the predicate
+// names (on the alias c, chat_conversations); no row is on.
+func readModelSkills(ctx context.Context, pool *pgxpool.Pool, schema, predicate string, arg any) (bool, error) {
+	var on bool
+	err := pool.QueryRow(ctx, fmt.Sprintf(`
+SELECT s.model_skills FROM %[1]s.conversation_skill_settings s
+JOIN %[1]s.chat_conversations c ON c.id = s.conversation_id
+WHERE %[2]s`, schema, predicate), arg).Scan(&on)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		return true, nil
+	case err != nil:
+		return false, fmt.Errorf("conversation skills: read the skill setting: %w", err)
+	}
+	return on, nil
+}
+
 // ResolveConversationSkills reads the pins of a conversation for a turn: the
 // pinned project skill ids (read later under the caller's visibility, like a
 // message's picks) and the pinned listing versions' text. A pinned listing
@@ -371,6 +426,11 @@ WHERE c.uuid = $1::uuid ORDER BY cs.id`, schema), conversationUUID)
 	if err := rows.Err(); err != nil {
 		return result, fmt.Errorf("conversation skills: read pins: %w", err)
 	}
+	modelSkills, err := readModelSkills(ctx, r.pool, schema, `c.uuid = $1::uuid`, conversationUUID)
+	if err != nil {
+		return result, err
+	}
+	result.CatalogueOff = !modelSkills
 	for _, ref := range listings {
 		var definition []byte
 		err := r.pool.QueryRow(ctx, `

@@ -235,7 +235,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	}
 	// Project skills the message picked: read here, by id, under the
 	// caller's visibility; a pick the caller cannot read refuses the turn.
-	picks, err := service.resolveTurnSkills(ctx, request.ProjectID, request.ActorUserID, request.ConversationUUID, request.ProjectSkillIDs)
+	picks, catalogueAllowed, err := service.resolveTurnSkills(ctx, request.ProjectID, request.ActorUserID, request.ConversationUUID, request.ProjectSkillIDs)
 	if err != nil {
 		return CurrentApplicationStartOutcome{}, err
 	}
@@ -306,31 +306,23 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 		return CurrentApplicationStartOutcome{}, fmt.Errorf("build current ad-hoc execution input: %w", err)
 	}
 	if request.OrchestratorEnabled {
-		orchConfig, orchErr := service.buildOrchestratorConfig(ctx, request)
+		orchConfig, orchErr := service.buildOrchestratorConfig(ctx, request, catalogueAllowed)
 		if orchErr != nil {
 			return CurrentApplicationStartOutcome{}, fmt.Errorf("build orchestrator config: %w", orchErr)
 		}
 		input.OrchestratorConfig = orchConfig
-		var decodedInvoked []map[string]any
-		_ = json.Unmarshal(skills.invoked, &decodedInvoked)
-		orchAttached, orchSkillsErr := service.resolveOrchestratorProjectSkills(
-			ctx, request.ProjectID, request.ActorUserID, decodedInvoked,
-		)
-		if orchSkillsErr != nil {
-			return CurrentApplicationStartOutcome{}, fmt.Errorf("resolve orchestrator project skills: %w", orchSkillsErr)
-		}
-		if len(orchAttached) > 0 {
-			encodedAttached, encErr := json.Marshal(orchAttached)
-			if encErr != nil {
-				return CurrentApplicationStartOutcome{}, ErrUnsupportedCurrentAgentStart
-			}
-			skills.attached = encodedAttached
-			skills.items = buildSkillExecutionItems(orchAttached, decodedInvoked, nil)
-		}
 	}
 	input.AttachedSkills = skills.attached
 	input.InvokedSkills, input.AppliedSkills = skills.invoked, skills.applied
 	input.SkillItems = skills.items
+	// ADR-0050 amendment 3: a model chat and the unpinned Orchestrator get the
+	// skill catalogue under the conversation's setting only (decisions 3 and
+	// 6); a model chat has no version setting.
+	if catalogueAllowed {
+		if err = service.addSkillCatalogue(ctx, request.ProjectID, request.ActorUserID, input); err != nil {
+			return CurrentApplicationStartOutcome{}, err
+		}
+	}
 	input.ContextSettings = contextSettings
 	// #1831: this turn writes its question under QuestionID.
 	questionMessageID := request.QuestionID
