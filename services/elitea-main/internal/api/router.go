@@ -296,6 +296,10 @@ type RouterConfig struct {
 	// E9.1b). Nil accepts and forgets them; the collector forwarder and the
 	// recent window are E9.1c.
 	ClientTelemetrySink v2telemetry.Sink
+	// ClientHealth reads the aggregates of the client telemetry recent
+	// window for GET /api/v2/admin/security_signals/client_health (ADR-0058
+	// E9.12, issue 2704). Nil answers 503.
+	ClientHealth v2telemetry.HealthStore
 	// CSPSignals is the request-path signal buffer that the public CSP
 	// report route offers each report's device.csp_violation signal to,
 	// on its pre-authentication budget (ADR-0058 E9.9a). Nil reads and
@@ -3993,6 +3997,17 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// same gate; a source that cannot be read gives no entry.
 					r.With(view).Get(v2security.AdminPosturePath,
 						v2security.NewPostureHandler(cfg.SecuritySignalPosture).AdminPosture)
+					// The Client health card's aggregates (ADR-0058 E9.12, issue
+					// 2704), on the same gate: counts over the client telemetry
+					// recent window and each kind's policy, with no user id,
+					// email or message text.
+					r.With(view).Get(v2telemetry.HealthPath, v2telemetry.NewHealth(v2telemetry.HealthConfig{
+						Store: cfg.ClientHealth,
+						Policy: func(ctx context.Context) (platformconfig.ClientTelemetryPolicy, error) {
+							policy, err := nativePolicy.Policy(ctx)
+							return policy.Telemetry, err
+						},
+					}).Serve)
 					// The rules API (ADR-0058 E5.13a, issue 2415): the list
 					// behind security.signals.view, the update and the reset
 					// behind security.signals.manage (`deny` under an

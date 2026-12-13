@@ -181,6 +181,10 @@ func ComposedRouter() (Composed, error) {
 		// and makes no administration decision; production's sink forwards
 		// to the collector and writes the recent window, this one discards.
 		ClientTelemetrySink: v2telemetry.NopSink{},
+		// The Client health read (ADR-0058 E9.12) over the refused pool, as
+		// cmd/elitea-main composes it: a read that cannot reach the window
+		// answers 503 past the gate.
+		ClientHealth: dbrepos.NewClientTelemetryHealth(pool),
 		// No database holds a maintenance window here: a variant with
 		// Maintenance set opens one for its own requests.
 		MaintenanceState: MaintenanceState,

@@ -15077,6 +15077,136 @@ components:
             message_key: admin.security_signals.posture.no_dedicated_security_recipient
             message: 'only the super_admin and admin roles hold security.signals.view: no one has security review as a separate duty; assign the Security auditor role (or a custom role with security.signals.view) to a person'
             labels: []
+    ClientHealth:
+      type: object
+      description: >
+        Aggregates over the recent window of client error reports (ADR-0058
+        section 12, story E9.12). No field names a person or carries the
+        text of a report; reporting_users is a count of distinct people.
+      required: [generated_at, oldest_at, newest_at, reports, reporting_users, level, kinds, versions, hours, top_errors]
+      properties:
+        generated_at: { type: string, format: date-time, description: When the answer was computed; the series ends with the hour that holds it. }
+        oldest_at: { type: string, format: date-time, nullable: true, description: The oldest report in the window; null when the window is empty. }
+        newest_at: { type: string, format: date-time, nullable: true, description: The newest report in the window; null when the window is empty. }
+        reports: { type: integer, format: int64, description: The reports in the window. }
+        reporting_users: { type: integer, format: int64, description: The distinct people who sent them. }
+        level:
+          type: string
+          description: The level of every kind whose policy turns reporting on (errors or errors_and_performance), or unknown while the section cannot be read.
+        kinds:
+          type: array
+          description: Every client kind once, in the order web, desktop, mobile, also one with no report.
+          items: { $ref: '#/components/schemas/ClientHealthKind' }
+        versions:
+          type: array
+          description: The reports per kind, platform and app version, most reports first.
+          items:
+            type: object
+            required: [kind, platform, app_version, reports]
+            properties:
+              kind: { type: string }
+              platform: { type: string }
+              app_version: { type: string }
+              reports: { type: integer, format: int64 }
+        hours:
+          type: array
+          description: The 24 hours before now, oldest first, one entry per hour (aligned on UTC hours) with the reports of each kind; an hour with no report counts 0.
+          items:
+            type: object
+            required: [start, web, desktop, mobile]
+            properties:
+              start: { type: string, format: date-time }
+              web: { type: integer, format: int64 }
+              desktop: { type: integer, format: int64 }
+              mobile: { type: integer, format: int64 }
+        top_errors:
+          type: array
+          description: At most 10 error classes per kind and route template, by report count, the newest first among equal counts.
+          items:
+            type: object
+            required: [kind, error_class, route_template, reports, latest_at, latest_support_reference]
+            properties:
+              kind: { type: string }
+              error_class: { type: string }
+              route_template: { type: string, nullable: true, description: The route template the reports named; null when they named none. }
+              reports: { type: integer, format: int64 }
+              latest_at: { type: string, format: date-time }
+              latest_support_reference:
+                type: string
+                nullable: true
+                description: The support reference of the newest report of the entry, 32 hexadecimal characters; null when that report carried none.
+      example:
+        generated_at: '2026-12-13T10:25:00Z'
+        oldest_at: '2026-12-12T08:10:00Z'
+        newest_at: '2026-12-13T10:15:00Z'
+        reports: 6
+        reporting_users: 3
+        level: errors
+        kinds:
+          - { kind: web, policy: default_on, reports: 5, reporting_users: 2 }
+          - { kind: desktop, policy: default_off, reports: 0, reporting_users: 0 }
+          - { kind: mobile, policy: forbidden, reports: 1, reporting_users: 1 }
+        versions:
+          - { kind: web, platform: web, app_version: 1.42.0, reports: 5 }
+          - { kind: mobile, platform: ios, app_version: 1.8.1, reports: 1 }
+        hours:
+          - { start: '2026-12-12T11:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T12:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T13:00:00Z', web: 1, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T14:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T15:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T16:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T17:00:00Z', web: 0, desktop: 0, mobile: 1 }
+          - { start: '2026-12-12T18:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T19:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T20:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T21:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T22:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T23:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T00:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T01:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T02:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T03:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T04:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T05:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T06:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T07:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T08:00:00Z', web: 1, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T09:00:00Z', web: 2, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T10:00:00Z', web: 1, desktop: 0, mobile: 0 }
+        top_errors:
+          - kind: web
+            error_class: TypeError
+            route_template: /agents/:id
+            reports: 3
+            latest_at: '2026-12-13T10:15:00Z'
+            latest_support_reference: 4f1c9a2e7b3d4c5e8f9a0b1c2d3e4f5a
+          - kind: web
+            error_class: ChunkLoadError
+            route_template: null
+            reports: 2
+            latest_at: '2026-12-13T09:40:00Z'
+            latest_support_reference: null
+          - kind: mobile
+            error_class: NetworkError
+            route_template: /chat
+            reports: 1
+            latest_at: '2026-12-12T17:20:00Z'
+            latest_support_reference: 0a1b2c3d4e5f60718293a4b5c6d7e8f9
+    ClientHealthKind:
+      type: object
+      required: [kind, policy, reports, reporting_users]
+      properties:
+        kind: { type: string, description: 'web, desktop or mobile.' }
+        policy:
+          type: string
+          description: >
+            The kind's client_telemetry policy: forbidden, default_off,
+            default_on or required; unknown while the section cannot be read.
+            With no report, it tells a forbidden kind, a kind that is off by
+            default, and a quiet kind apart.
+        reports: { type: integer, format: int64 }
+        reporting_users: { type: integer, format: int64, description: The distinct people of this kind who reported. }
     SecuritySignalPostureEntry:
       type: object
       required: [id, source, reason, severity, message_key, message, labels]
@@ -35466,6 +35596,37 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '503':
           description: The posture reader is not composed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/security_signals/client_health:
+    get:
+      operationId: getClientHealth
+      summary: Read the client error report aggregates
+      description: >
+        The Client health card's aggregates (ADR-0058 section 12, story
+        E9.12) over the recent window of accepted client error reports (at
+        most 5 000 reports and 7 days): reports per client kind with its
+        telemetry policy, per platform and app version, per hour over the 24
+        hours before now, the 10 most frequent error classes with their
+        route template and the support reference of their newest report,
+        the number of people who reported, and the time of the oldest and
+        newest report. Aggregates only: no user id, email or message text.
+        A kind's policy is `unknown` while the client_telemetry section
+        cannot be read. Gated on `security.signals.view` in the
+        administration mode.
+      tags: [admin]
+      responses:
+        '200':
+          description: The aggregates
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientHealth' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The window cannot be read (no database)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
