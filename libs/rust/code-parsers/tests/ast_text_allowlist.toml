@@ -208,6 +208,33 @@ test = "contraction_drops_noise_and_respects_bounds_at_limit_and_limit_plus_one"
 
 [[allow]]
 file = "contract.rs"
+fn = "index_dot_suffixes"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Checks collection membership or delimiter presence on constructed symbol data in `contract.rs::index_dot_suffixes`."
+test = "contracts_noise_and_emits_class_creates_via_method_with_line_range"
+
+[[allow]]
+file = "contract.rs"
+fn = "index_dot_suffixes"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Checks that a parser-constructed qualified symbol name ends with the symbol's own bare name in `contract.rs::index_dot_suffixes` via `rsplit` (excludes explicit-interface/conversion-operator names containing dots)."
+test = "dot_suffix_lookup_skips_explicit_interface_impl_in_both_orders"
+
+[[allow]]
+file = "contract.rs"
+fn = "index_dot_suffixes"
+pattern = "split_once"
+max_hits = 1
+class = "A-ident"
+reason = "Splits parser-constructed qualified symbol/module segments in `contract.rs::index_dot_suffixes` via `split_once`."
+test = "contracts_noise_and_emits_class_creates_via_method_with_line_range"
+
+[[allow]]
+file = "contract.rs"
 fn = "lookup_source_index"
 pattern = "rsplit"
 max_hits = 1
@@ -258,15 +285,6 @@ pattern = "contains"
 max_hits = 1
 class = "A-ident"
 reason = "Checks collection membership or delimiter presence on constructed symbol data in `contract.rs::pick_target_in_file`."
-test = "contracts_noise_and_emits_class_creates_via_method_with_line_range"
-
-[[allow]]
-file = "contract.rs"
-fn = "pick_target_in_file"
-pattern = "ends_with"
-max_hits = 1
-class = "A-ident"
-reason = "Checks constructed prefix/suffix or keyword marker in `contract.rs::pick_target_in_file` via `ends_with` (`q.ends_with(&dot_suffix)`)."
 test = "contracts_noise_and_emits_class_creates_via_method_with_line_range"
 
 [[allow]]
@@ -4883,6 +4901,24 @@ test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
 
 [[allow]]
 file = "python/mod.rs"
+fn = "build_py_symbol_index"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/mod.rs::build_py_symbol_index`."
+test = "the_output_does_not_depend_on_scheduling"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "build_py_symbol_index"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Splits parser-constructed qualified symbol/module segments in `python/mod.rs::build_py_symbol_index` via `rsplit`."
+test = "the_output_does_not_depend_on_scheduling"
+
+[[allow]]
+file = "python/mod.rs"
 fn = "collect_raw_import_bindings"
 pattern = "split"
 max_hits = 1
@@ -4921,19 +4957,10 @@ test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
 file = "python/mod.rs"
 fn = "enhance_nested_or_local_python_call"
 pattern = "contains"
-max_hits = 2
+max_hits = 4
 class = "A-ident"
 reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/mod.rs::enhance_nested_or_local_python_call`."
 test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
-
-[[allow]]
-file = "python/mod.rs"
-fn = "find_enclosing_py_class"
-pattern = "rsplit"
-max_hits = 1
-class = "A-ident"
-reason = "Splits parser-constructed qualified symbol/module segments in `python/mod.rs::find_enclosing_py_class` via `rsplit`."
-test = "the_output_does_not_depend_on_scheduling"
 
 [[allow]]
 file = "python/mod.rs"
