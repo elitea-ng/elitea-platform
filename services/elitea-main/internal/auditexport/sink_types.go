@@ -128,7 +128,7 @@ var sinkTypes = map[string]sinkTypeSpec{
 		framings:      []string{FramingEnvelope, FramingJSONArray, FramingNDJSON},
 		authModes:     webhookAuthModes,
 		targetKey:     "url",
-		options:       append(append([]string{OptionEgressAllowlist}, hecOptionKeys...), oauth2OptionKeys...),
+		options:       append(append([]string{OptionEgressAllowlist, OptionDataCollectionRuleID, OptionEntraTenantID}, hecOptionKeys...), oauth2OptionKeys...),
 		secretFiles:   []string{OptionKeysFile, OptionHeadersFile, OptionHECTokenFile, OptionOAuth2SecretFile, OptionOAuth2KeyFile},
 		fileReads:     webhookFileReads,
 		sealedSecrets: []string{SecretHMACKeys, SecretStaticHeaders, SecretHECToken, SecretOAuthClientSecret, SecretOAuthClientKey},
@@ -321,6 +321,9 @@ func checkDefinitionFor(origin string, def *SinkDefinition) error {
 		return definitionError("%s is longer than %d characters", spec.targetKey, maxTargetLength)
 	}
 	if err := spec.checkTarget(def.Target, def.Options); err != nil {
+		return err
+	}
+	if err := checkLogsIngestion(def); err != nil {
 		return err
 	}
 	if err := checkFormatDefinition(def); err != nil {

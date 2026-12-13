@@ -71,9 +71,16 @@ func recipeBlocks(t *testing.T, page string) []recipeBlock {
 		body := text[bodyStart : bodyStart+end]
 		switch {
 		case lang == "json":
+			// A headers file is a JSON object of strings. Another JSON
+			// block (a table schema, a rule definition) must still be
+			// JSON, and is not a headers file.
+			if !json.Valid([]byte(body)) {
+				t.Fatalf("%s: a json block does not parse", page)
+			}
 			headers = nil
-			if err := json.Unmarshal([]byte(body), &headers); err != nil {
-				t.Fatalf("%s: a headers block is not a JSON object of strings: %v", page, err)
+			var h map[string]string
+			if json.Unmarshal([]byte(body), &h) == nil {
+				headers = h
 			}
 		case lang == "yaml" && strings.HasPrefix(strings.TrimSpace(meta), "recipe-config"):
 			out = append(out, parseRecipeBlock(t, page, meta, body, headers))
