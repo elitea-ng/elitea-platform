@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -292,4 +293,70 @@ func TestProjectOverrideCannotLowerAFloorType(t *testing.T) {
 			t.Errorf("%s: err = %v, want a refusal", entry, err)
 		}
 	}
+}
+
+// Project export sinks (ADR-0058 E4.13a, issue 2400): turning the platform
+// setting project_sinks_enabled off stops delivery to every project sink,
+// so it is never silent. Each save writes one config.changed event; the
+// save that turns the setting off is marked control_disabled
+// (project_sinks_disabled) and raises platform.control_disabled. Turning it
+// on, or raising a ceiling, is marked sink_widened and raises
+// platform.sink_changed; lowering a ceiling is a config.changed event only.
+// (Repeated sink_changed signals of one actor fold in the coalescing
+// window, so the marks of each event are what this test reads.)
+func TestProjectSinksSettingOffRaisesControlDisabled(t *testing.T) {
+	const sectionAction = "config.security_signals.changed"
+	pool := securitysignal.LedgerPoolForTest(t)
+	securitysignal.InstallAuditSignalsForTest(t, nil)
+	n := 0
+	step := func(name string, values map[string]any, wantMarks []string, wantDisabled []string) {
+		t.Helper()
+		saveSection(t, pool, values)
+		n = expectStep(t, pool, name, sectionAction, n, wantDisabled)
+		if got := lastSectionMarks(t, pool, sectionAction); !slices.Equal(got, wantMarks) {
+			t.Fatalf("%s: the config.changed event is marked %q, want %q", name, got, wantMarks)
+		}
+	}
+	step("on", map[string]any{signalconfig.KeySecuritySignalsProjectSinksEnabled: true},
+		[]string{"sink_widened:" + securitysignal.SinkChangeProjectSinksEnabled}, nil)
+	if got := securitysignal.SinkChangedChangesForTest(t, pool); !slices.Equal(got, []string{securitysignal.SinkChangeProjectSinksEnabled}) {
+		t.Fatalf("on: sink_changed changes %q", got)
+	}
+	step("off", map[string]any{signalconfig.KeySecuritySignalsProjectSinksEnabled: false},
+		[]string{"control_disabled:" + securitysignal.ChangeProjectSinksDisabled},
+		[]string{securitysignal.ChangeProjectSinksDisabled})
+	// The same value again narrows nothing: no second signal.
+	step("off again", map[string]any{signalconfig.KeySecuritySignalsProjectSinksEnabled: false},
+		nil, []string{securitysignal.ChangeProjectSinksDisabled})
+	step("ceilings raised", map[string]any{
+		signalconfig.KeySecuritySignalsProjectSinkIdentityCeiling: "identified",
+		signalconfig.KeySecuritySignalsProjectSinkContentCeiling:  "reference",
+	}, []string{"sink_widened:" + securitysignal.SinkChangeProjectIdentityCeilingRaised,
+		"sink_widened:" + securitysignal.SinkChangeProjectContentCeilingRaised},
+		[]string{securitysignal.ChangeProjectSinksDisabled})
+	step("ceilings lowered", map[string]any{
+		signalconfig.KeySecuritySignalsProjectSinkIdentityCeiling: "pseudonymous",
+		signalconfig.KeySecuritySignalsProjectSinkContentCeiling:  "metadata",
+	}, nil, []string{securitysignal.ChangeProjectSinksDisabled})
+}
+
+// lastSectionMarks answers the sink_widened and control_disabled reasons of
+// the newest config.changed event under the action prefix.
+func lastSectionMarks(t *testing.T, pool *pgxpool.Pool, prefix string) []string {
+	t.Helper()
+	var reasons []string
+	if err := pool.QueryRow(t.Context(), `
+SELECT coalesce(array(SELECT jsonb_array_elements_text(event->'data'->'reasons')), '{}')
+  FROM elitea_runtime.security_audit_outbox
+ WHERE event_type = 'ai.elitea.security.v1.config.changed' AND event->'data'->>'action' LIKE $1 || '%'
+ ORDER BY seq DESC LIMIT 1`, prefix).Scan(&reasons); err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, r := range reasons {
+		if strings.HasPrefix(r, "sink_widened:") || strings.HasPrefix(r, "control_disabled:") {
+			out = append(out, r)
+		}
+	}
+	return out
 }

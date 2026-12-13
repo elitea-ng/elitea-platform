@@ -214,7 +214,7 @@ func (s *IdentityService) complete() error {
 const (
 	ActionSinkIdentityModeChanged = "audit_export.sink.identity_mode.changed"
 	ActionSinkPseudonymKeyRotated = "audit_export.sink.pseudonym_key.rotated"
-	sinkResourceType              = "audit_export_sink"
+	sinkResourceType              = securitysignal.ResourceTypeExportSink
 )
 
 // SinkChangeIdentityIdentified is the platform.sink_changed change kind of

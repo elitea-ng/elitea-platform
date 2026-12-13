@@ -766,11 +766,6 @@ func (s *SinkService) create(ctx context.Context, owner sinkOwner, in SinkInput,
 	return s.Get(ctx, created.ID)
 }
 
-// lockAdminSink reads an administrator record for a write.
-func lockAdminSink(ctx context.Context, tx pgx.Tx, sinkID string) (sinkRow, error) {
-	return lockOwnedSink(ctx, tx, sinkID, administratorOwner)
-}
-
 // lockOwnedSink reads owner's record for a write. A project sink of
 // another project, or any record that is not a project's, reads as not
 // found to a project owner: its existence is not told.

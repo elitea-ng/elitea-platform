@@ -175,6 +175,21 @@ func ControlDisabledChangesForTest(t *testing.T, pool *pgxpool.Pool) []string {
 	return out
 }
 
+// SinkChangedChangesForTest answers the change label of every stored
+// platform.sink_changed signal, in ledger order.
+func SinkChangedChangesForTest(t *testing.T, pool *pgxpool.Pool) []string {
+	t.Helper()
+	var out []string
+	for _, s := range signalsOf(t, pool, TypeSinkChanged) {
+		for _, l := range s.Labels {
+			if change, ok := strings.CutPrefix(l, LabelChange); ok {
+				out = append(out, change)
+			}
+		}
+	}
+	return out
+}
+
 // SignalTypesForTest answers the type of every stored signal, in ledger
 // order.
 func SignalTypesForTest(t *testing.T, pool *pgxpool.Pool) []string {

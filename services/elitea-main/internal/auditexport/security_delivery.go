@@ -254,6 +254,7 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 	if err != nil {
 		return err
 	}
+	withProjectTenant(linkEvents, scope.Project())
 	for i, l := range links {
 		batch = append(batch, linkEvents[i])
 		partOf = append(partOf, l.partition)

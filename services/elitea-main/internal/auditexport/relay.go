@@ -951,6 +951,7 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 		if links, linkEvent, err = readLinks(ctx, r.db, r.spec.stream, linkPartition(r.spec.stream, r.spec.partitioned, partition), lastLink, project); err != nil {
 			return 0, false, err
 		}
+		withProjectTenant(linkEvent, scope.Project())
 	}
 	if len(read) == 0 && len(links) == 0 {
 		return 0, false, nil

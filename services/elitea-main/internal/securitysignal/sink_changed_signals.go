@@ -40,6 +40,12 @@ const (
 	SinkChangeProjectContentCeilingRaised  = "project_sink_content_ceiling_raised"
 )
 
+// ResourceTypeExportSink is the resource type of an export sink's
+// config.changed events (auditexport). A project sink's (E4.13a) carries its
+// project as the tenant: its signals, in the platform partition, name the
+// project with LabelProject.
+const ResourceTypeExportSink = "audit_export_sink"
+
 // LabelProject names the project of a platform signal by its numeric id.
 const LabelProject = "project:"
 
@@ -56,7 +62,7 @@ func DeriveSinkChangedSignals(e securityaudit.SecurityEvent) []Input {
 		if e.ResourceType != "" && e.ResourceID != "" {
 			labels = append(labels, LabelResource+e.ResourceType+":"+e.ResourceID)
 		}
-		if change == SinkChangeExcerptEnabled && e.TenantProjectID > 0 {
+		if (change == SinkChangeExcerptEnabled || e.ResourceType == ResourceTypeExportSink) && e.TenantProjectID > 0 {
 			labels = append(labels, LabelProject+strconv.FormatInt(e.TenantProjectID, 10))
 		}
 		out = append(out, Input{

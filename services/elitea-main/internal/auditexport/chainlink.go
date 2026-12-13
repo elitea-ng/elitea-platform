@@ -301,3 +301,19 @@ func linkPartition(stream string, partitioned bool, position string) *string {
 	}
 	return nil
 }
+
+// withProjectTenant names project as the tenant of a project sink's link
+// events (E4.13a). A link carries no tenant of its own; the links a project
+// sink reads are its own project's chains' (pendingLinksSQL,
+// pendingSinkLinksSQL), and it says so as its checkpoints do. project 0
+// (not a project sink) changes nothing; a negative scope (an unusable
+// record) is never served links, as it is never served events.
+func withProjectTenant(events []Event, project int64) {
+	if project <= 0 {
+		return
+	}
+	for i := range events {
+		p := project
+		events[i].Tenant.ProjectID = &p
+	}
+}
