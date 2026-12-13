@@ -221,6 +221,12 @@ func TestPostureEntriesFromTheDatabase(t *testing.T) {
 			exec(t, `UPDATE elitea_runtime.audit_export_sinks SET last_error_class = 'transient', last_error_at = now(),
 			last_success_at = now() - interval '1 hour' WHERE name = 'siem'`)
 		}, nil, "sink_failing:siem", "error_class:transient", []string{"no_checkpoint_receiver"}},
+		// One failed delivery a minute after a success is a failing sink,
+		// not a lost checkpoint receiver.
+		{"a sink that just failed", func(t *testing.T) {
+			exec(t, `UPDATE elitea_runtime.audit_export_sinks SET last_error_class = 'transient', last_error_at = now(),
+			last_success_at = now() - interval '1 minute' WHERE name = 'siem'`)
+		}, nil, "sink_failing:siem", "error_class:transient", nil},
 		{"no external checkpoint receiver", func(t *testing.T) {
 			exec(t, `UPDATE elitea_runtime.audit_export_sinks SET enabled = false WHERE name = 'siem'`)
 		}, nil, "no_checkpoint_receiver", "cause:no_sink", nil},

@@ -212,7 +212,9 @@ func VerifyChainAcknowledging(ctx context.Context, db ChainDB, from, limit int64
 			return report, err
 		}
 		what := "the row before from"
-		if d.Verdict == chainlink.Acknowledged {
+		// Only a range that holds from is skipped: one that ends at from-1
+		// skips nothing and is not this walk's to report.
+		if d.Verdict == chainlink.Acknowledged && d.Link.Acknowledged.Sequence+1 > from {
 			report.Acknowledged = append(report.Acknowledged, d.Acknowledgement())
 			report.From, what = d.Link.Acknowledged.Sequence+1, "the acknowledged row of a re-anchor"
 		}

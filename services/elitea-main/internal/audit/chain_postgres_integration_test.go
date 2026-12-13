@@ -831,7 +831,8 @@ func TestTheVerifierResumesFromAReanchor(t *testing.T) {
 }
 
 // A missing range is acknowledged at the next stored row, the position the
-// export's chain check recorded it at.
+// export's chain check recorded it at, by a link of a break the export
+// recorded as a missing range only.
 func TestAReanchoredMissingRangeVerifies(t *testing.T) {
 	pool := newChainPool(t, 4)
 	now := time.Now().UTC()
@@ -852,8 +853,18 @@ func TestAReanchoredMissingRangeVerifies(t *testing.T) {
 	if r := verifyWith(t, pool, 0, keys); r.Break == nil || r.Break.PartitionSeq != 3 {
 		t.Fatalf("the gap: %+v", r.Break)
 	}
+	// A link at the next stored row that the export did not record as a
+	// missing range (a row there that did not verify) does not cover the gap.
 	keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamAdminAudit, Partition: "0",
 		Break: chainlink.Position{Sequence: 5}, Ack: chainlink.Position{Sequence: 5}})
+	if r := verifyWith(t, pool, 0, keys); r.Break == nil || r.Break.PartitionSeq != 3 || len(r.Acknowledged) != 0 {
+		t.Fatalf("a link of another break at the next row: %+v %+v", r, r.Break)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM elitea_runtime.audit_chain_links`); err != nil {
+		t.Fatal(err)
+	}
+	keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamAdminAudit, Partition: "0",
+		Break: chainlink.Position{Sequence: 5}, Ack: chainlink.Position{Sequence: 5}, Gap: true})
 	if r := verifyWith(t, pool, 0, keys); r.Break != nil || len(r.Acknowledged) != 1 || r.Checked != 3 {
 		t.Fatalf("after the re-anchor of the gap: %+v %+v", r, r.Break)
 	}

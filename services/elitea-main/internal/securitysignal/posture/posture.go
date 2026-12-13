@@ -211,7 +211,9 @@ func Read(ctx context.Context, s Sources) Result {
 	}
 	if s.DB != nil && s.Export != nil {
 		export := *s.Export
-		export.NoSigningKey = !signingKeyPresent(s.Keys)
+		// No key source says nothing about the key: only a key posture
+		// that reports it missing raises signing_key_missing.
+		export.NoSigningKey = s.Keys != nil && !signingKeyPresent(s.Keys)
 		if sinks, err := auditexport.ReadPosture(ctx, s.DB, export); err != nil {
 			res.Unavailable[SourceExport] = err
 		} else {
@@ -320,11 +322,8 @@ func noCheckpointReceiverMessage(cause string) string {
 }
 
 // signingKeyPresent reports the checkpoint signing key present in the key
-// posture. No key source is no key: without it no checkpoint is signed.
+// posture src (not nil).
 func signingKeyPresent(src interface{ KeyPosture() []keys.Entry }) bool {
-	if src == nil {
-		return false
-	}
 	for _, k := range src.KeyPosture() {
 		if k.Kind == keys.KindSigning {
 			return k.State == keys.StatePresent

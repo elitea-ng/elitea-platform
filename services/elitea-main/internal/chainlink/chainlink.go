@@ -29,8 +29,12 @@
 // and the stored row at which it saw it (Break.Observed): the same row for a
 // row that does not verify, the next stored row after a missing range. The
 // export's chain check (auditexport/chaincheck.go), which the re-anchor
-// acknowledges, records a missing range at the next stored row, so either
-// position matches.
+// acknowledges, records a missing range at the next stored row. So a link
+// names a break at At, or at Observed only when the break it acknowledged
+// was recorded as a missing range (Link.Gap: the chain state row of the
+// link has the reason row_missing) and the walk saw a missing range ending
+// there. A link of a row that did not verify never covers a gap that ends
+// before it.
 //
 // A link whose signature does not verify, that names a key no longer held,
 // or that cannot be checked because no public key is held, never
@@ -179,6 +183,10 @@ type Link struct {
 	KeyID        string
 	Signature    []byte
 	CreatedAt    time.Time
+	// Gap is the break the link acknowledged recorded as a missing range
+	// (the export's chain state row of the link has the reason
+	// row_missing). It is not signed: it only narrows what the link names.
+	Gap bool
 }
 
 // Fields are the link's signed fields.
@@ -264,7 +272,7 @@ func (d Decision) Acknowledgement() Acknowledgement {
 func Decide(links []Link, keys []PublicKey, keysErr error, b Break) Decision {
 	var named []Link
 	for _, l := range links {
-		if l.Break == b.At || (b.Observed != (Position{}) && l.Break == b.Observed) {
+		if l.Break == b.At || (l.Gap && b.At.Before(b.Observed) && l.Break == b.Observed) {
 			named = append(named, l)
 		}
 	}
@@ -297,32 +305,43 @@ type Querier interface {
 }
 
 // linksSQL reads one partition's links ($1 stream, $2 partition): the one
-// statement every verifier reads them with.
+// statement every verifier reads them with. %s is the gap column: whether
+// the chain state row the link acknowledged records a missing range
+// (shared 0320, 0352), or false where that table is not installed.
 const linksSQL = `
-SELECT id, since_epoch, break_sequence, acknowledged_at_epoch, acknowledged_at_sequence,
-       reason, key_id, signature, created_at
-  FROM elitea_runtime.audit_chain_links
- WHERE stream = $1 AND partition_key = $2
- ORDER BY since_epoch, break_sequence, id`
+SELECT l.id, l.since_epoch, l.break_sequence, l.acknowledged_at_epoch, l.acknowledged_at_sequence,
+       l.reason, l.key_id, l.signature, l.created_at, %s
+  FROM elitea_runtime.audit_chain_links l
+ WHERE l.stream = $1 AND l.partition_key = $2
+ ORDER BY l.since_epoch, l.break_sequence, l.id`
+
+const linkGapSQL = `EXISTS (SELECT 1 FROM elitea_runtime.audit_export_chain_state s
+                WHERE s.link_id = l.id AND s.stream = l.stream AND s.partition_key = l.partition_key
+                  AND s.status = 'broken' AND s.reason = 'row_missing')`
 
 // Read reads the links of one stream partition. A database without the
 // link table (before shared 0352) has none.
 func Read(ctx context.Context, db Querier, stream, partition string) ([]Link, error) {
-	var installed bool
-	if err := db.QueryRow(ctx, `SELECT to_regclass('elitea_runtime.audit_chain_links') IS NOT NULL`).Scan(&installed); err != nil {
+	var installed, state bool
+	if err := db.QueryRow(ctx, `SELECT to_regclass('elitea_runtime.audit_chain_links') IS NOT NULL,
+       to_regclass('elitea_runtime.audit_export_chain_state') IS NOT NULL`).Scan(&installed, &state); err != nil {
 		return nil, fmt.Errorf("check the chain links: %w", err)
 	}
 	if !installed {
 		return nil, nil
 	}
-	rows, err := db.Query(ctx, linksSQL, stream, partition)
+	gap := "false"
+	if state {
+		gap = linkGapSQL
+	}
+	rows, err := db.Query(ctx, fmt.Sprintf(linksSQL, gap), stream, partition)
 	if err != nil {
 		return nil, fmt.Errorf("read the chain links: %w", err)
 	}
 	links, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Link, error) {
 		l := Link{Stream: stream, Partition: partition}
 		err := row.Scan(&l.ID, &l.Break.Epoch, &l.Break.Sequence, &l.Acknowledged.Epoch, &l.Acknowledged.Sequence,
-			&l.Reason, &l.KeyID, &l.Signature, &l.CreatedAt)
+			&l.Reason, &l.KeyID, &l.Signature, &l.CreatedAt, &l.Gap)
 		return l, err
 	})
 	if err != nil {

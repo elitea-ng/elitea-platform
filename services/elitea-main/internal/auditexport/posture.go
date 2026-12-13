@@ -13,8 +13,9 @@ package auditexport
 //     outside the database receives the signed chain.checkpoint events
 //     (E4.8, E4.15), so a database writer could rewrite a chain and its
 //     heads unseen. Checkpoints are never filtered (Filter.Admits), so any
-//     enabled, served, healthy sink receives them while the signing key is
-//     present; the entry holds when there is none, or the key is missing.
+//     enabled, served sink that is not paused and has not failed for
+//     CheckpointFailingFor receives them while the signing key is present;
+//     the entry holds when there is none, or the key is missing.
 
 import (
 	"context"
@@ -78,8 +79,21 @@ const (
 type CheckpointSink struct {
 	Name string
 	// Paused and Failing are the sink's health: paused for a refused
-	// credential, or its last recorded failure newer than its last success.
+	// credential, or failing for at least CheckpointFailingFor (its last
+	// recorded failure that long after its last success, or with no success
+	// yet). A single failed delivery that the next one clears is not a lost
+	// receiver: its sink_failing entry says so on its own.
 	Paused, Failing bool
+}
+
+// CheckpointFailingFor is how long a failing sink must have failed, after
+// its last success, before it stops counting as a checkpoint receiver.
+const CheckpointFailingFor = 15 * time.Minute
+
+// failingReceiver reports a failing sink that no longer counts as a
+// checkpoint receiver.
+func failingReceiver(errorAt time.Time, lastSuccessAt *time.Time) bool {
+	return lastSuccessAt == nil || errorAt.Sub(*lastSuccessAt) >= CheckpointFailingFor
 }
 
 // CheckpointReceiverPosture is the no_checkpoint_receiver entry: held (ok
@@ -165,7 +179,7 @@ func ReadPosture(ctx context.Context, db RowsQuerier, cfg PostureConfig) ([]Post
 			receiver.Paused = true
 		case r.errorClass != nil && r.errorAt != nil && (r.lastSuccessAt == nil || r.errorAt.After(*r.lastSuccessAt)):
 			health = append(health, PostureSink{Reason: PostureSinkFailing, Sink: r.name, Detail: *r.errorClass, Since: r.errorAt})
-			receiver.Failing = true
+			receiver.Failing = failingReceiver(*r.errorAt, r.lastSuccessAt)
 		}
 		receivers = append(receivers, receiver)
 	}

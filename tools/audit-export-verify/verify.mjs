@@ -27,7 +27,14 @@
 // broken_since=<that sequence> on the partition's events and checkpoints.
 // The chain check resumes after the link's acknowledged_at_sequence, as the
 // platform's verifiers do. A break with no valid link stays: a link break is
-// a finding, a broken_since status a note that it is not acknowledged.
+// a finding, a broken_since status a note that it is not acknowledged. On
+// security_signal, whose sequence restarts every epoch, a link names a break
+// by epoch and sequence: only a checkpoint's chain_status carries the epoch,
+// so a ledger break seen on an event (no epoch) is never acknowledged. A
+// link acknowledges a missing range at the next received row (where the
+// platform records one) only when the receiver also holds the
+// platform.chain_broken signal of that position with reason:row_missing:
+// a link of a row that did not link never covers a gap that ends before it.
 //
 // It exits 0 when nothing is found, 1 on any finding, 2 on a usage error or
 // a file it cannot read (a cut line, a bad key file).
@@ -265,10 +272,11 @@ export function check(events, keys, { from, chainLinks = false } = {}) {
     const m = /^broken_since=(\d+)$/.exec(status ?? '');
     if (!m) continue;
     const k = `${e.source}|${e.event_type === 'chain.checkpoint' ? e.details?.partition ?? '' : e.chain?.partition ?? ''}`;
-    statuses.set(`${k}|${m[1]}`, { k, seq: Number(m[1]) });
+    const epoch = e.event_type === 'chain.checkpoint' ? epochOf(e.details?.epoch) : null;
+    statuses.set(`${k}|${epoch}|${m[1]}`, { k, epoch, seq: Number(m[1]) });
   }
-  for (const { k, seq } of statuses.values()) {
-    const link = links.get(k)?.find((l) => l.breakSeq === seq);
+  for (const { k, epoch, seq } of statuses.values()) {
+    const link = links.get(k)?.find((l) => l.breakSeq === seq && sameEpoch(l, epoch));
     if (link) acknowledge(k, link, 'chain status broken_since');
     else notes.push(`${k}: chain broken since sequence ${seq}, not acknowledged by a valid chain.link`);
   }
@@ -288,8 +296,9 @@ export function check(events, keys, { from, chainLinks = false } = {}) {
       if (!chains.has(k)) chains.set(k, new Map());
       chains.get(k).set(e.chain.sequence, e.chain);
     }
+    const gaps = gapBreaks(events);
     for (const [k, rows] of chains) {
-      checkChain(k, rows, links.get(k) ?? [], findings, acknowledge);
+      checkChain(k, rows, links.get(k) ?? [], gaps, findings, acknowledge);
     }
   }
   return { findings, notes, acknowledged };
@@ -318,22 +327,54 @@ function validLinks(events, keys, findings, notes) {
     notes.push(`${where}: break at ${d.break_sequence} re-anchored at ${d.acknowledged_at_sequence} by ${d.acknowledged_by ?? 'unknown'}`);
     const k = `${e.source}|${d.partition ?? ''}`;
     if (!out.has(k)) out.set(k, []);
-    out.get(k).push({ source: e.source, partition: d.partition, breakSeq: d.break_sequence, ackSeq: d.acknowledged_at_sequence });
+    out.get(k).push({ source: e.source, partition: d.partition, epoch: epochOf(d.epoch), breakSeq: d.break_sequence, ackSeq: d.acknowledged_at_sequence });
   }
   return out;
+}
+
+// STREAM_OF is the chain state stream of an envelope source.
+const STREAM_OF = { admin_audit: 'admin_audit', run_step: 'run_steps', security_audit: 'security_audit', security_signal: 'security_signal' };
+
+// gapBreaks are the missing-range breaks the platform recorded, from the
+// received platform.chain_broken signals with reason:row_missing, as
+// "<source>|<partition>|<sequence>".
+function gapBreaks(events) {
+  const out = new Set();
+  for (const e of events) {
+    if (e.signal?.type !== 'platform.chain_broken') continue;
+    const labels = new Map((e.signal.labels ?? []).map((l) => [l.slice(0, l.indexOf(':')), l.slice(l.indexOf(':') + 1)]));
+    if (labels.get('reason') !== 'row_missing' || labels.has('epoch')) continue;
+    const source = Object.keys(STREAM_OF).find((s) => STREAM_OF[s] === labels.get('stream'));
+    if (source) out.add(`${source}|${labels.get('partition')}|${labels.get('sequence')}`);
+  }
+  return out;
+}
+
+// epochOf is a signal ledger epoch, or null where there is none.
+function epochOf(v) {
+  return Number.isInteger(v) ? v : null;
+}
+
+// sameEpoch: link names a break seen in epoch (null: not known). A link
+// without an epoch (every stream but security_signal) matches any; a ledger
+// link matches only its own, known epoch.
+function sameEpoch(link, epoch) {
+  return link.epoch === null || link.epoch === epoch;
 }
 
 // checkChain checks one partition's received chain rows in sequence order.
 // A break is the first position outside the chain: the missing sequence of
 // a gap, or the row that does not link. A valid link whose break_sequence
-// names it (or, after a gap, the next received row, where the platform
-// records a missing range) acknowledges it once, and the check resumes at
-// the acknowledged row, which must have been received.
-function checkChain(k, rows, links, findings, acknowledge) {
+// names it (or, after a gap, the next received row, when the platform
+// recorded a missing range there: gaps) acknowledges it once, and the check
+// resumes at the acknowledged row, which must have been received. The rows carry no
+// epoch, so a ledger link (with one) acknowledges nothing here.
+function checkChain(k, rows, links, gaps, findings, acknowledge) {
   const order = [...rows.keys()].sort((a, b) => a - b);
   const used = new Set();
   const resume = (at, observed) => {
-    const link = links.find((l) => !used.has(l) && (l.breakSeq === at || l.breakSeq === observed));
+    const names = (l) => l.breakSeq === at || (at < observed && l.breakSeq === observed && gaps.has(`${k}|${observed}`));
+    const link = links.find((l) => !used.has(l) && sameEpoch(l, null) && names(l));
     if (!link) return -1;
     used.add(link);
     acknowledge(k, link, 'chain link break');

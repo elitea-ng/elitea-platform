@@ -243,13 +243,48 @@ describe('acknowledged breaks (E4.15b, issue 2665)', () => {
     assert.deepEqual(findings.map((f) => f.kind), ['link_break']);
     assert.match(findings[0].message, /sequence 6/);
   });
-  it('acknowledges a missing range at the next received row', () => {
+  // The platform.chain_broken signal of a missing range at sequence 5.
+  const gapSignal = (seq) => ({
+    source: 'security_signal', event_type: 'security_signal.platform.chain_broken', delivery_seq: 1,
+    signal: { type: 'platform.chain_broken', labels: ['reason:row_missing', 'stream:admin_audit', 'partition:0', `sequence:${seq}`] },
+  });
+  it('acknowledges a missing range at the next received row the platform recorded it at', () => {
+    const events = chainOf(6).filter((e) => e.chain.sequence !== 3 && e.chain.sequence !== 4);
+    events.forEach((e, i) => (e.delivery_seq = i + 1));
+    events.push(link({ delivery_seq: 5, break_sequence: 5, acknowledged_at_sequence: 5 }), gapSignal(5));
+    const { findings, acknowledged } = check(events, keys, { chainLinks: true });
+    assert.deepEqual(findings, []);
+    assert.equal(acknowledged.length, 1);
+  });
+  it('does not cover a missing range with the link of a later row that did not link', () => {
     const events = chainOf(6).filter((e) => e.chain.sequence !== 3 && e.chain.sequence !== 4);
     events.forEach((e, i) => (e.delivery_seq = i + 1));
     events.push(link({ delivery_seq: 5, break_sequence: 5, acknowledged_at_sequence: 5 }));
     const { findings, acknowledged } = check(events, keys, { chainLinks: true });
-    assert.deepEqual(findings, []);
-    assert.equal(acknowledged.length, 1);
+    assert.deepEqual(findings.map((f) => f.kind), ['link_break']);
+    assert.match(findings[0].message, /3\.\.4 not received/);
+    assert.deepEqual(acknowledged, []);
+  });
+  it('matches a ledger link on its epoch, not on the sequence alone', () => {
+    const ledgerLink = (epoch, seq) => {
+      const e = {
+        schema: 'elitea.audit.v1', event_id: `ledger-link-${epoch}-${seq}`, time: '2026-12-07T11:15:00.123456Z',
+        source: 'security_signal', event_type: 'chain.link', delivery_seq: 10,
+        details: { partition: '3', epoch, break_sequence: seq, acknowledged_epoch: epoch, acknowledged_at_sequence: seq,
+          acknowledged_by: '42', reason: 'Reviewed.', key_id: golden.public_keys.keys[0].id, signature: '' },
+      };
+      e.details.signature = sign(null, linkBytes(e), priv).toString('base64');
+      return e;
+    };
+    const statusAt = (epoch) => ({
+      source: 'security_signal', event_type: 'chain.checkpoint', delivery_seq: 11,
+      details: { partition: '3', epoch, chain_status: 'broken_since=5', key_id: 'x', signature: '' },
+    });
+    const other = check([ledgerLink(3, 5), statusAt(1)], keys);
+    assert.deepEqual(other.acknowledged, []);
+    assert.ok(other.notes.some((n) => n.includes('not acknowledged')), JSON.stringify(other.notes));
+    const same = check([ledgerLink(3, 5), statusAt(3)], keys);
+    assert.equal(same.acknowledged.length, 1);
   });
   it('reports a broken_since status with a valid link as acknowledged, without one as not', () => {
     const marked = chainOf(4, undefined, { from: 2, to: 3 });

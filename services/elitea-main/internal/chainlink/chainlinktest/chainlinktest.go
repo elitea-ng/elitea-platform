@@ -47,10 +47,14 @@ type Exec interface {
 }
 
 // Link is one link to plant. Forge corrupts its signature after signing.
+// Gap also records the acknowledged break in the export's chain state as a
+// missing range (reason row_missing), as the export's chain check records
+// one at the next stored row.
 type Link struct {
 	Stream, Partition string
 	Break, Ack        chainlink.Position
 	Forge             bool
+	Gap               bool
 }
 
 // Plant inserts a link signed with k (Forge: with a corrupted signature)
@@ -73,6 +77,17 @@ VALUES ($1, $2, $3, $4, $5, $6, gen_random_uuid(), $7, $8, $9, $10)
 RETURNING id`, l.Stream, l.Partition, l.Break.Epoch, l.Break.Sequence, l.Ack.Epoch, l.Ack.Sequence,
 		row.Reason, row.KeyID, sig, at).Scan(&id); err != nil {
 		t.Fatalf("plant a chain link: %v", err)
+	}
+	if l.Gap {
+		var unused int
+		if err := db.QueryRow(context.Background(), `
+INSERT INTO elitea_runtime.audit_export_chain_state
+       (stream, partition_key, status, since_epoch, broken_since_sequence, signal_event_id, reason,
+        acknowledged_at_epoch, acknowledged_at_sequence, link_id)
+VALUES ($1, $2, 'broken', $3, $4, gen_random_uuid()::text, 'row_missing', $5, $6, $7)
+RETURNING 1`, l.Stream, l.Partition, l.Break.Epoch, l.Break.Sequence, l.Ack.Epoch, l.Ack.Sequence, id).Scan(&unused); err != nil {
+			t.Fatalf("record the gap of a chain link: %v", err)
+		}
 	}
 	return id
 }

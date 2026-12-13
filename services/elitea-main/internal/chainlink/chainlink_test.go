@@ -116,6 +116,9 @@ func TestDecide(t *testing.T) {
 	forged := l
 	forged.Signature = append([]byte(nil), l.Signature...)
 	forged.Signature[0] ^= 0xff
+	gap := l
+	gap.Gap = true
+	afterGap := Break{At: Position{Epoch: l.Break.Epoch, Sequence: l.Break.Sequence - 3}, Observed: l.Break}
 	for _, tc := range []struct {
 		name    string
 		links   []Link
@@ -126,8 +129,9 @@ func TestDecide(t *testing.T) {
 		reason  string
 	}{
 		{"a valid link that names the break", []Link{l}, pubs, nil, at, Acknowledged, ""},
-		{"a valid link named by the next stored row", []Link{l}, pubs, nil,
-			Break{At: Position{Epoch: l.Break.Epoch, Sequence: l.Break.Sequence - 3}, Observed: l.Break}, Acknowledged, ""},
+		{"a valid gap link named by the next stored row", []Link{gap}, pubs, nil, afterGap, Acknowledged, ""},
+		{"a link of a row that did not verify, after a gap that ends before it", []Link{l}, pubs, nil, afterGap, NotAcknowledged, ""},
+		{"a gap link and a break seen at its own row", []Link{gap}, pubs, nil, Break{At: l.Break, Observed: l.Break}, Acknowledged, ""},
 		{"no link", nil, pubs, nil, at, NotAcknowledged, ""},
 		{"a link of another position", []Link{l}, pubs, nil, Break{At: Position{Epoch: l.Break.Epoch, Sequence: l.Break.Sequence + 1}},
 			NotAcknowledged, ""},

@@ -1,6 +1,9 @@
 package auditexport
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // ADR-0058 E4.15b (issue 2665): the no_checkpoint_receiver entry holds with
 // no sink that receives checkpoints, and not with one. Checkpoints are never
@@ -45,5 +48,21 @@ func TestReadPostureOfAnExportThatIsOff(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].Reason != PostureNoCheckpointReceive || got[0].Detail != CheckpointReceiverNoSink {
 		t.Fatalf("posture %+v", got)
+	}
+}
+
+// A failing sink stops counting as a receiver only once it has failed for
+// CheckpointFailingFor after its last success: one failed delivery does not
+// raise no_checkpoint_receiver.
+func TestAFailingSinkStopsReceivingAfterTheWindow(t *testing.T) {
+	success := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	if failingReceiver(success.Add(time.Minute), &success) {
+		t.Fatal("one failure a minute after a success counts as a lost receiver")
+	}
+	if !failingReceiver(success.Add(CheckpointFailingFor), &success) {
+		t.Fatal("a sink failing for the whole window still counts as a receiver")
+	}
+	if !failingReceiver(success, nil) {
+		t.Fatal("a sink that never delivered counts as a receiver")
 	}
 }
