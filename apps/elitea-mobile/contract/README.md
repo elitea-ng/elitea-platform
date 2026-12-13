@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.115
+
+| Area | What |
+|---|---|
+| Evidence references (ADR-0058 E7.1b issue 2682) | Admin and project evidence routes only: `resolveProjectEvidenceReference` and `resolveCentralEvidenceReference`, with `AccessReasonCode`, `EvidenceReferenceResolveRequest` and `EvidenceReferenceContent`. Not `client` operations: the generated client changes only in its contract header. Mobile has no evidence screen. |
+
 ## Client contract 1.114
 
 | Area | What |

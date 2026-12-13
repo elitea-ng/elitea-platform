@@ -341,7 +341,7 @@ func (p *pipeline) send(ctx context.Context, events []Event) (offered bool, _ er
 		if p.cfg.DeadLetters == nil || attempts < p.cfg.MaxPermanentAttempts {
 			return true, withSettled(settled, err)
 		}
-		if storeErr := p.cfg.DeadLetters.RecordDeadLetters(ctx, p.Name(), refused, permanent.Error(), attempts); storeErr != nil {
+		if storeErr := p.cfg.DeadLetters.RecordDeadLetters(ctx, p.Name(), stripExcerpts(refused), permanent.Error(), attempts); storeErr != nil {
 			// Recording failed: keep the event pending rather than lose the
 			// only copy of the decision.
 			return true, withSettled(settled, errors.Join(err, fmt.Errorf("record dead letters: %w", storeErr)))
@@ -404,7 +404,7 @@ func (p *pipeline) reDeadLetter(ctx context.Context, events []Event) error {
 		if !dead || known {
 			continue
 		}
-		if err := p.cfg.DeadLetters.RecordDeadLetters(ctx, p.Name(), []Event{e}, info.reason, info.attempts); err != nil {
+		if err := p.cfg.DeadLetters.RecordDeadLetters(ctx, p.Name(), stripExcerpts([]Event{e}), info.reason, info.attempts); err != nil {
 			return fmt.Errorf("re-record dead letter %s: %w", e.Ref(), err)
 		}
 		p.remember([]Event{e})

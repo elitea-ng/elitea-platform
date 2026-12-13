@@ -53,6 +53,20 @@ test("a failed or cancelled job fails the gate", () => {
   }
 });
 
+test("a cancelled path filter still fails the gate (#3476): a superseded run cancels itself first", () => {
+  // A superseded run ends cancelled (grey) in ci-gate-superseded.mjs before this
+  // verdict runs. Here a cancelled filter is never leniency: a filter cancelled on
+  // its own (a timeout, the only run cancelled by hand) reached no verdict, and
+  // passing it would be green by absence.
+  for (const stage of ["fast", "final"]) {
+    for (const changes of [{ result: "cancelled" }, { result: "failure" }, undefined]) {
+      const out = evaluate({ stage, needs: needs({ changes }), run, draft: false, tiers });
+      assert.equal(out.ok, false, JSON.stringify({ stage, changes }));
+      assert.match(out.problems.join("\n"), /changes: .* the path filter did not produce a verdict/);
+    }
+  }
+});
+
 test("ci-desktop: a never-acquired job whose second attempt passed is accepted only by the verdict output `pass`", () => {
   const t = { jobs: { ...tiers.jobs, "ci-desktop": { tier: "heavy", paths: ["d/**"] } } };
   const r = { ...run, "ci-desktop": true };

@@ -23,8 +23,9 @@ package auditexport
 //  4. replaces the user id of admin_audit and run_step actors (and of an
 //     admin_audit target of type user, whose name is dropped);
 //  5. for signals, re-keys signal.dedup_key and every digest in
-//     signal.evidence and signal.provenance by Rekey(key, ledger value), and
-//     drops the client address;
+//     signal.evidence and signal.provenance by Rekey(key, ledger value),
+//     drops the client address, and drops signal.evidence.excerpt (free text
+//     that no pseudonym can stand for) with content_unavailable:pseudonymous;
 //  6. for a chain.link (a re-anchor, E4.15a), names the acknowledger by the
 //     pseudonym of their surrogate.
 //
@@ -397,6 +398,13 @@ func (p pseudonymizer) signal(e *Event) {
 	if s.Evidence != nil {
 		ev := *s.Evidence
 		ev.Digest = p.rekey(ev.Digest)
+		if ev.Excerpt != "" {
+			// An excerpt can name people (x-personal) and no pseudonym can
+			// stand for free text: a pseudonymous sink gets none, and the
+			// label says why.
+			ev.Excerpt = ""
+			addContentLabel(&s, securitysignal.ContentUnavailablePseudonymous)
+		}
 		s.Evidence = &ev
 	}
 	e.Signal = &s
