@@ -210,7 +210,9 @@ func Read(ctx context.Context, s Sources) Result {
 		}
 	}
 	if s.DB != nil && s.Export != nil {
-		if sinks, err := auditexport.ReadPosture(ctx, s.DB, *s.Export); err != nil {
+		export := *s.Export
+		export.NoSigningKey = !signingKeyPresent(s.Keys)
+		if sinks, err := auditexport.ReadPosture(ctx, s.DB, export); err != nil {
 			res.Unavailable[SourceExport] = err
 		} else {
 			add(exportEntries(sinks)...)
@@ -291,7 +293,10 @@ func exportEntries(sinks []auditexport.PostureSink) []Entry {
 			e.Message = fmt.Sprintf("export sink %s is failing (%s): its events wait", s.Sink, s.Detail)
 		case auditexport.PostureNoCheckpointReceive:
 			e.Severity = SeverityWarn
-			e.Message = "no enabled export sink receives the signed chain checkpoints: tamper evidence against a database writer needs an external receiver"
+			if s.Detail != "" {
+				e.Labels = append(e.Labels, "cause:"+s.Detail)
+			}
+			e.Message = noCheckpointReceiverMessage(s.Detail)
 		}
 		if s.Since != nil {
 			e.Labels = append(e.Labels, "since:"+s.Since.UTC().Format(time.RFC3339))
@@ -299,6 +304,33 @@ func exportEntries(sinks []auditexport.PostureSink) []Entry {
 		out = append(out, e)
 	}
 	return out
+}
+
+// noCheckpointReceiverMessage is the no_checkpoint_receiver sentence for
+// its cause.
+func noCheckpointReceiverMessage(cause string) string {
+	const tail = ": tamper evidence against a database writer needs an external receiver of the signed chain checkpoints"
+	switch cause {
+	case auditexport.CheckpointReceiverNoSigningKey:
+		return "no export sink receives signed chain checkpoints because the checkpoint signing key is missing" + tail
+	case auditexport.CheckpointReceiverSinksUnhealthy:
+		return "every enabled export sink is paused or failing, so none receives the signed chain checkpoints now" + tail
+	}
+	return "no enabled export sink receives the signed chain checkpoints" + tail
+}
+
+// signingKeyPresent reports the checkpoint signing key present in the key
+// posture. No key source is no key: without it no checkpoint is signed.
+func signingKeyPresent(src interface{ KeyPosture() []keys.Entry }) bool {
+	if src == nil {
+		return false
+	}
+	for _, k := range src.KeyPosture() {
+		if k.Kind == keys.KindSigning {
+			return k.State == keys.StatePresent
+		}
+	}
+	return false
 }
 
 // dedicatedRecipientSQL reports whether a role other than super_admin and
