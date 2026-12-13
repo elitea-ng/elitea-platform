@@ -219,9 +219,12 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       SECURITY_SIGNALS_CONSOLE.path,
       t('pages.admin.console.item.security-signals', 'Security signals'),
       SensorsOutlinedIcon,
-      // The index child (the Overview) is matched as `<path>/`; the other tabs'
-      // ids start with the parent's, which is matched with them.
-      { available: SECURITY_SIGNALS_CONSOLE.available, alsoOn: [`${SECURITY_SIGNALS_CONSOLE.path}/`] },
+      // The index child (the Overview) is matched as `<path>/`; each other tab
+      // (Export, E5.10) is listed by its own route id.
+      {
+        available: SECURITY_SIGNALS_CONSOLE.available,
+        alsoOn: [`${SECURITY_SIGNALS_CONSOLE.path}/`, `${SECURITY_SIGNALS_CONSOLE.path}/export`],
+      },
     ),
     item('audit-trail', 'security', '/audit', t('pages.admin.nav.audit', 'Audit Trail'), HistoryOutlinedIcon),
     item(
