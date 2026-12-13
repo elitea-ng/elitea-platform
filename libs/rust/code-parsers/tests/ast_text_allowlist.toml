@@ -218,6 +218,15 @@ test = "contracts_noise_and_emits_class_creates_via_method_with_line_range"
 [[allow]]
 file = "contract.rs"
 fn = "index_dot_suffixes"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Checks that a parser-constructed qualified symbol name ends with the symbol's own bare name in `contract.rs::index_dot_suffixes` via `rsplit` (excludes explicit-interface/conversion-operator names containing dots)."
+test = "dot_suffix_lookup_skips_explicit_interface_impl_in_both_orders"
+
+[[allow]]
+file = "contract.rs"
+fn = "index_dot_suffixes"
 pattern = "split_once"
 max_hits = 1
 class = "A-ident"

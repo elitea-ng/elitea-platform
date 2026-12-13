@@ -2469,6 +2469,13 @@ def outer(flag, cond):
         assert_eq!(recv_ty("keeps_invariant").as_deref(), Some("Store"));
     }
 
+    /// Verifies linear scaling and contraction on two inline synthetic shapes:
+    /// 1. `flat_bare.py` (120,003 lines): 20,000 top-level `def f_{i}(a)` functions,
+    ///    each containing a bare `Store()` call, a nested `def g()` closure reading `s`,
+    ///    and a trailing `s = a` rebind.
+    /// 2. `long_try.py` (20,010 lines): 1 outer function with `for -> if -> try`
+    ///    holding 15,001 statements (20,001 lines) in `try:`, 5,000 nested `def h{j}()`
+    ///    closures, and 5,001 bare `Store()` calls.
     #[test]
     fn bare_calls_20k_and_nested_try_shapes_scale_linearly() {
         use std::fmt::Write as _;

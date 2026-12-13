@@ -338,11 +338,12 @@ impl NameBucket {
 fn index_dot_suffixes<'a>(
     file: &'a str,
     qual: &'a str,
+    bare: &str,
     idx: usize,
     tier: SymbolTier,
     map: &mut HashMap<(&'a str, &'a str), NameBucket>,
 ) {
-    if !qual.contains('.') {
+    if !qual.contains('.') || qual.rsplit('.').next() != Some(bare) {
         return;
     }
     map.entry((file, qual)).or_default().push(idx, tier);
@@ -1186,7 +1187,7 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
             .entry((file, bare))
             .or_default()
             .push(idx, entry.tier);
-        index_dot_suffixes(file, qual, idx, entry.tier, &mut by_file_dot_suffix);
+        index_dot_suffixes(file, qual, bare, idx, entry.tier, &mut by_file_dot_suffix);
         if entry.tier != SymbolTier::Noise {
             by_file_non_noise
                 .entry(file)
@@ -1745,5 +1746,96 @@ mod tests {
         assert_eq!(rollup.via.len(), MAX_VIA_HOPS_PER_EDGE);
         assert_eq!(rollup.via_truncated, 6);
         assert_eq!(contracted.stats.via_hops_truncated, 6);
+    }
+
+    fn explicit_iface_case(
+        explicit_line: u32,
+        plain_line: Option<u32>,
+        target: &str,
+    ) -> Vec<String> {
+        let mut res = ParseResult::new("Handler.cs", "csharp");
+        let mut caller = sym(
+            "Run",
+            SymbolType::Method,
+            Scope::Function,
+            "Handler.cs",
+            30,
+            35,
+        );
+        caller.parent_symbol = Some("Ordering.Caller".to_owned());
+        caller.full_name = Some("Ordering.Caller.Run".to_owned());
+        res.symbols.push(caller);
+
+        let mut explicit = sym(
+            "IIntegrationEventHandler.Handle",
+            SymbolType::Method,
+            Scope::Function,
+            "Handler.cs",
+            explicit_line,
+            explicit_line + 2,
+        );
+        explicit.parent_symbol = Some("Ordering.OrderHandler".to_owned());
+        explicit.full_name =
+            Some("Ordering.OrderHandler.IIntegrationEventHandler.Handle".to_owned());
+        res.symbols.push(explicit);
+
+        if let Some(pl) = plain_line {
+            let mut plain = sym(
+                "Handle",
+                SymbolType::Method,
+                Scope::Function,
+                "Handler.cs",
+                pl,
+                pl + 2,
+            );
+            plain.parent_symbol = Some("Ordering.IIntegrationEventHandler".to_owned());
+            plain.full_name = Some("Ordering.IIntegrationEventHandler.Handle".to_owned());
+            res.symbols.push(plain);
+        }
+
+        let mut rel = Relationship::new(
+            "Ordering.Caller.Run",
+            target,
+            RelationshipType::Calls,
+            "Handler.cs",
+        );
+        rel.target_file = Some("Handler.cs".to_owned());
+        rel.source_range = Some(Range::new(32, 0, 32, 10));
+        res.relationships.push(rel);
+
+        let results = BTreeMap::from([("Handler.cs".to_owned(), res)]);
+        let contracted = contract_repository(&results);
+        let mut targets: Vec<String> = contracted
+            .edges
+            .into_iter()
+            .filter(|e| !e.is_container_rollup && e.relationship_type == RelationshipType::Calls)
+            .map(|e| e.target.qualified_name)
+            .collect();
+        targets.sort();
+        targets
+    }
+
+    #[test]
+    fn dot_suffix_lookup_skips_explicit_interface_impl_in_both_orders() {
+        assert_eq!(
+            explicit_iface_case(5, Some(12), "IIntegrationEventHandler.Handle"),
+            vec!["Ordering.IIntegrationEventHandler.Handle".to_owned()],
+        );
+        assert_eq!(
+            explicit_iface_case(20, Some(12), "IIntegrationEventHandler.Handle"),
+            vec!["Ordering.IIntegrationEventHandler.Handle".to_owned()],
+        );
+        assert_eq!(
+            explicit_iface_case(5, None, "IIntegrationEventHandler.Handle"),
+            Vec::<String>::new(),
+        );
+        assert_eq!(
+            explicit_iface_case(
+                5,
+                None,
+                "Ordering.OrderHandler.IIntegrationEventHandler.Handle",
+            ),
+            vec!["Ordering.OrderHandler.IIntegrationEventHandler.Handle".to_owned()],
+        );
     }
 }
