@@ -170,7 +170,10 @@ jobs:
           CHANNEL: ${{ steps.channel.outputs.channel }}
           NEXT: ${{ steps.next.outputs.new_release_version }}
           LAST: ${{ steps.next.outputs.last_release_version }}
-          NOTES: ${{ steps.next.outputs.new_release_notes }}
+          # No NOTES from the dry run: its notes reach a step only as an
+          # environment variable, and Linux refuses to start a process with one
+          # over 128 KiB, so a long list would fail before any cut. The notes
+          # are built below from local git instead.
           RUN: ${{ github.run_number }}
         run: |
           set -euo pipefail
@@ -183,14 +186,11 @@ jobs:
             # four 7.11.0 nightlies). Compute the version from local git
             # only, with the same commit rules; nothing releasable still
             # previews the next patch.
-            # The script also writes notes listing the releasable commits, so a
-            # minor computed here is not published as "No releasable commits".
-            local_next="$(node scripts/ci/next-prerelease-version.mjs --notes "$RUNNER_TEMP/local-notes.md")"
+            local_next="$(node scripts/ci/next-prerelease-version.mjs)"
             printf '%s\n' "$local_next"
             base="$(sed -n 's/^version=//p' <<< "$local_next")"
             LAST="$(sed -n 's/^last=//p' <<< "$local_next")"
             [ -n "$base" ] || { echo "::error::scripts/ci/next-prerelease-version.mjs printed no version"; exit 1; }
-            NOTES="$(cat "$RUNNER_TEMP/local-notes.md")"
             echo "Version source: local git (scripts/ci/next-prerelease-version.mjs, $(sed -n 's/^type=//p' <<< "$local_next") release); the semantic-release dry run gave none." | tee -a "$GITHUB_STEP_SUMMARY"
           else
             echo "Version source: semantic-release dry run." | tee -a "$GITHUB_STEP_SUMMARY"
@@ -201,16 +201,23 @@ jobs:
           esac
           tag="v${version}"
 
+          # The changes since the last stable tag, in the sections of
+          # .releaserc.json, read from local git (a minor computed above is not
+          # published as "No releasable commits").
+          repo="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}"
+          node scripts/ci/next-prerelease-version.mjs --section-notes "$RUNNER_TEMP/changes.md" \
+            --version "$version" --repo "$repo" > /dev/null
           {
             echo "${CHANNEL} pre-release of \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA}."
             echo
-            if [ -n "$NOTES" ]; then printf '%s\n' "$NOTES"; else echo "No releasable commits since v${LAST:-0.0.0}."; fi
+            if [ -s "$RUNNER_TEMP/changes.md" ]; then cat "$RUNNER_TEMP/changes.md"; else echo "No releasable commits since v${LAST:-0.0.0}."; fi
           } > "$RUNNER_TEMP/notes.md"
-          # GitHub refuses a body over 125,000 characters; 317 commits since
+          # GitHub refuses a body over 125,000 characters; the 317 commits since
           # v7.10.0 went past it on 2026-12-13 (run 49130473382). Cut at a
           # whole line, with a link to the full list.
-          node scripts/ci/cap-release-notes.mjs "$RUNNER_TEMP/notes.md" \
-            --compare "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/v${LAST:-0.0.0}...${GITHUB_SHA}"
+          compare=""
+          [ -n "${LAST:-}" ] && compare="${repo}/compare/v${LAST}...${GITHUB_SHA}"
+          node scripts/ci/cap-release-notes.mjs "$RUNNER_TEMP/notes.md" --compare "$compare"
 
           # --target creates the tag on GitHub at this commit; the later jobs
           # check it out by name.

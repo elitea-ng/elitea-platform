@@ -60,23 +60,56 @@ test("the CLI rewrites the file in place and reports whether it cut", () => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test("the stable release template in .releaserc.json uses the same budget", () => {
+// Renders CAP_TEMPLATE as lodash `template` does for "<% stmts %><%= expr %>".
+function render(tpl, context, env) {
+  const m = /^<%([\s\S]*)%><%=([\s\S]*)%>$/.exec(tpl);
+  assert.ok(m, "the template is one evaluate block and one interpolate block");
+  const fn = new Function("nextRelease", "lastRelease", "process", `${m[1]}; return (${m[2]});`);
+  return fn(context.nextRelease, context.lastRelease, { env });
+}
+
+test(".releaserc.json releaseBodyTemplate is CAP_TEMPLATE", () => {
   const rc = JSON.parse(fs.readFileSync(path.join(ROOT, ".releaserc.json"), "utf8"));
   const gh = rc.plugins.find((p) => Array.isArray(p) && p[0] === "@semantic-release/github");
-  const tpl = gh[1].releaseBodyTemplate;
-  assert.match(tpl, new RegExp(`const budget = ${c.BUDGET};`));
-  // Rendered the way lodash.template renders it (an interpolate tag over a
-  // scope with nextRelease and lastRelease), on a body over the limit.
-  const render = (nextRelease, lastRelease) => {
-    const js = tpl.replace(/^<%([\s\S]*?)%><%=([\s\S]*)%>$/, (_, stmts, expr) => `${stmts}; return (${expr});`);
-    return new Function("nextRelease", "lastRelease", js)(nextRelease, lastRelease);
-  };
-  const big = notes(5000);
-  const out = render({ notes: big, gitTag: "v7.11.0" }, { gitTag: "v7.10.0" });
-  assert.ok(out.length <= c.BUDGET, `${out.length}`);
-  assert.match(out, /compare\/v7\.10\.0\.\.\.v7\.11\.0_\n$/);
-  const small = notes(10);
-  assert.equal(render({ notes: small, gitTag: "v7.11.0" }, { gitTag: "v7.10.0" }), small);
+  assert.equal(gh[1].releaseBodyTemplate, c.CAP_TEMPLATE);
+});
+
+test("the stable template cuts exactly as cap() does", () => {
+  const env = { GITHUB_SERVER_URL: "https://github.com", GITHUB_REPOSITORY: "o/r" };
+  const cases = [
+    [notes(10), { gitTag: "v7.10.0" }],
+    [notes(5000), { gitTag: "v7.10.0" }],
+    [notes(5000), {}],
+    [`${notes(3000)}\n\n### Bug Fixes\n\n${notes(3000)}`, { gitTag: "v7.10.0" }],
+    ["x".repeat(150000), { gitTag: "v7.10.0" }],
+  ];
+  for (const [body, lastRelease] of cases) {
+    const compare = lastRelease.gitTag ? `https://github.com/o/r/compare/${lastRelease.gitTag}...v7.11.0` : "";
+    const want = c.cap(body, { compare }).body;
+    assert.equal(render(c.CAP_TEMPLATE, { nextRelease: { notes: body, gitTag: "v7.11.0" }, lastRelease }, env), want);
+  }
+});
+
+test("a first release, or no Actions environment, gets no compare link", () => {
+  const out = render(c.CAP_TEMPLATE, { nextRelease: { notes: notes(5000), gitTag: "v1.0.0" }, lastRelease: {} }, {});
+  assert.ok(out.length <= c.BUDGET);
+  assert.doesNotMatch(out, /compare\//);
+});
+
+test("a cut never ends on a section heading", () => {
+  const body = `${notes(2700)}\n\n### Bug Fixes\n\n${notes(3000)}`;
+  for (const budget of [c.BUDGET, 50000, 20000]) {
+    const out = c.cap(body, { budget }).body;
+    const head = out.split("\n\n_…and")[0];
+    assert.doesNotMatch(head.split("\n").at(-1), /^#|^\s*$/);
+  }
+});
+
+test("one line longer than the budget, or a link longer than it, still fits", () => {
+  for (const [body, compare, budget] of [["y".repeat(200000), "https://x/compare/a...b", c.BUDGET], [notes(200), `https://x/${"p".repeat(500)}`, 300], [notes(200), "https://x", 40]]) {
+    const out = c.cap(body, { budget, compare }).body;
+    assert.ok(out.length <= budget, `${out.length} > ${budget}`);
+  }
 });
 
 function execNode(args) {

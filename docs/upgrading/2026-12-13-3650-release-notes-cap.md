@@ -8,8 +8,14 @@
   100,000 characters (`scripts/ci/cap-release-notes.mjs`). A longer list is
   cut at a whole line and ends with a line that counts what was left out and
   links the compare view from the last release to this commit.
-- A stable release gets the same budget through `releaseBodyTemplate` in
-  `.releaserc.json`; the link there compares the two release tags.
+- A stable release gets the same cut through `releaseBodyTemplate` in
+  `.releaserc.json`; the link there compares the two release tags, and a
+  first release has none.
+- A nightly or dev pre-release now lists its changes from local git, in the
+  release sections of `.releaserc.json` (Features, Bug Fixes, …), instead of
+  the semantic-release dry run's notes. Those reached the step as an
+  environment variable, and a long enough list would have stopped the step
+  from starting at all.
 - The 25,000 characters left are for the sections the desktop and blueprint
   jobs append to the same release.
 
