@@ -7,7 +7,7 @@ Elitea records security signals (a blocked prompt injection, a refused cross-pro
 
 ## In the admin console
 
-In the admin console, **Security › Security signals** is one navigation item whose pages are tabs: **Overview** today; **Signals**, **Rules** and **Export** arrive in later releases. The item shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`). Anyone else does not see it, and the console answers its address with the access-denied page. The Export tab, when it ships, also opens the item for its own readers. The page is at `/admin/app/security/signals`.
+In the admin console, **Security › Security signals** is one navigation item whose pages are tabs: **Overview** and **Export** today; **Signals** and **Rules** arrive in later releases. The item shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`). Anyone else does not see it, and the console answers its address with the access-denied page. The Export tab is shown inside the item; reading its sinks needs `security.export.manage` as well. The page is at `/admin/app/security/signals`.
 
 ### Overview
 
@@ -43,6 +43,29 @@ The **Posture** card lists what is wrong with the setup itself: each entry of [t
 An entry this release does not know yet is shown by its `reason`, as worth knowing. A card with no failure and no warning means that no source reports a weakness; **Modalities that are not inspected** is always there, because it is a stated limit. If the posture cannot be read, the card says so and offers **Retry**; it never shows an empty card.
 
 **Access entries.** For someone who also holds `access.roles.view` (or `admin.auth.users` or `modes.users`), the card adds an **Access** section: the checks of the [access posture](/admin/users-and-roles#access-posture) that need attention, with their facts and what to do. Someone without that permission, such as a custom role with only `security.signals.view`, sees the card without the Access section. The console does not ask for it at all, so viewing the card never causes a refused request (which would itself be an `access.authz_denied` signal about the viewer). A server that has no access posture route shows the card without the section and no error.
+
+### Export
+
+The **Export** tab (`/admin/app/security/signals/export`) shows whether your SIEM is getting its events. It lists every operator sink (from the deployment's environment or sinks file) and every administrator sink, read from `GET /api/v2/admin/audit_export/sinks`. A project's own sinks are not listed here; they belong to the project (see [Project export sinks](/admin/audit-trail#project-export-sinks)). The tab is read-only: you create and change administrator sinks through the sink routes, and no secret is ever shown, only the identity mode as the route returns it.
+
+Reading the sinks needs `security.export.manage`, which `super_admin` and `admin` hold and the Security auditor does not. Someone who opens the tab without it sees a sentence saying that the permission is missing, never an empty list. Under a break-glass elevation the sink routes refuse every call, so the tab shows the same sentence.
+
+Each sink shows its name, its origin (**Operator** or **Administrator**), its type and a status:
+
+| Status | Meaning | What to do |
+| --- | --- | --- |
+| **Delivering** | The export delivers to the sink and its last delivery is newer than its last failure. | Nothing. |
+| **Failing** | The last recorded failure is newer than the last delivery. Transient failures are retried; permanent ones become dead letters. | Check the receiver and the **Last error**. |
+| **Paused** | The receiver refuses the credential (HTTP 401 or 403, a gRPC `Unauthenticated` or `PermissionDenied`, or a refused token request). The sink keeps its events and retries at the back-off cap; the first delivery that succeeds clears it. | Rotate the credential, then re-drive the dead letters. |
+| **Not delivering** | The sink is disabled, or administrator sinks are switched off by the operator (`main.auditExport.administratorSinks.enabled`). The line under the name says which. | Enable the sink or the switch, if you want it delivered. |
+
+Each sink also shows its **Target**, its **Identity mode** (`identified` or `pseudonymous`), **Last delivered** (written at most once a minute), its **Dead letters** (and how many wait for a requested re-drive) and its **Last error** with its class and time. Lag and backlog per sink are not reported by the read route yet (#3634).
+
+**Signals off.** A sink that receives no security signals shows a banner: it receives none until its signals switch is turned on, because a receiver opts in to signals. Audit events are not affected. The tab reads this from the `sink_signals_off` entries of [the security posture](#the-security-posture), which apply the whole-feature gate, the environment variable, the sink's own setting and the install default. If the posture cannot be read, the banner falls back to the sink's own setting being off.
+
+**Send test event** sends one `platform.sink_test` event through the sink itself, with one try, and shows the receiver's answer: **Delivered**, **Refused** or **Failed**, the HTTP status (or that nothing answered) and the platform's sentence. A refused test is never retried or dead-lettered. One test per sink runs every 10 seconds on each replica; a second one sooner is refused with that sentence.
+
+**Re-drive dead letters** is offered for a paused sink and for any sink with dead letters. It marks every dead letter of the sink, and the relay of each stream sends them again at its next pass: the same `event_id` with a new `delivery_seq`. The tab then says how many were marked and how many wait because their stream is not exported. A disabled sink cannot be re-driven.
 
 ## Reading signals
 
