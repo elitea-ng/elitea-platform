@@ -24,8 +24,8 @@
 //! one name starting at one position (`x.f().f()`) are read as the first, the
 //! inner one.
 
-use super::ResolvedImport;
 use super::ast::{self, BinOp, Const, Expr, ExprKind, Node, Stmt, StmtKind, TypeParam};
+use super::{FilePick, ResolvedImport, pick_unique_file_with};
 use crate::model::{ParseResult, RelationshipType, SymbolType};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
@@ -179,12 +179,68 @@ pub(super) struct PyAstType {
     pub(super) name: String,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct ImportTypeTarget {
     pub(super) qualified: String,
     pub(super) terminal_name: String,
     pub(super) module_file: Option<usize>,
     pub(super) symbol_origin_file: Option<usize>,
+    pub(super) is_ambiguous: bool,
+    pub(super) ambiguous_files: Vec<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum ScopeTypeBinding {
+    Import(ImportTypeTarget),
+    PlainPkgHead(String),
+    LocalClass {
+        file_idx: usize,
+        name: String,
+    },
+    Ambiguous {
+        short: Option<String>,
+        has_class_candidate: bool,
+    },
+}
+
+pub(super) struct TypeScopeFrame {
+    is_class: bool,
+    bindings: HashMap<String, ScopeTypeBinding>,
+}
+
+impl TypeScopeFrame {
+    pub(super) fn module_for(
+        stmts: &[Stmt],
+        file_idx: usize,
+        tables: &ModuleTypeInputs<'_>,
+    ) -> Self {
+        Self {
+            is_class: false,
+            bindings: build_scope_type_bindings_if_needed(stmts, file_idx, tables),
+        }
+    }
+
+    pub(super) fn class_for(
+        stmts: &[Stmt],
+        file_idx: usize,
+        tables: &ModuleTypeInputs<'_>,
+    ) -> Self {
+        Self {
+            is_class: true,
+            bindings: build_scope_type_bindings_if_needed(stmts, file_idx, tables),
+        }
+    }
+
+    pub(super) fn function_for(
+        stmts: &[Stmt],
+        file_idx: usize,
+        tables: &ModuleTypeInputs<'_>,
+    ) -> Self {
+        Self {
+            is_class: false,
+            bindings: build_scope_type_bindings_if_needed(stmts, file_idx, tables),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -193,6 +249,7 @@ pub(super) struct PyType {
     pub(super) short: String,
     pub(super) is_unqualified_local: bool,
     pub(super) origin_file: Option<usize>,
+    pub(super) is_ambiguous: bool,
 }
 
 impl PyType {
@@ -202,6 +259,17 @@ impl PyType {
             short: name.to_owned(),
             is_unqualified_local: true,
             origin_file: Some(file_idx),
+            is_ambiguous: false,
+        }
+    }
+
+    pub(super) fn ambiguous(short: &str) -> Self {
+        Self {
+            qualified: String::new(),
+            short: short.to_owned(),
+            is_unqualified_local: false,
+            origin_file: None,
+            is_ambiguous: true,
         }
     }
 
@@ -217,10 +285,14 @@ impl PyType {
             short: name.to_owned(),
             is_unqualified_local: false,
             origin_file: Some(file_idx),
+            is_ambiguous: false,
         }
     }
 
     pub(super) fn adapt_for_caller(&self, caller_file_idx: usize, file_modules: &[String]) -> Self {
+        if self.is_ambiguous {
+            return self.clone();
+        }
         if self.is_unqualified_local
             && let Some(def_idx) = self.origin_file
             && def_idx != caller_file_idx
@@ -231,6 +303,7 @@ impl PyType {
                 short: self.short.clone(),
                 is_unqualified_local: false,
                 origin_file: Some(def_idx),
+                is_ambiguous: false,
             };
         }
         self.clone()
@@ -241,7 +314,7 @@ pub(super) struct ModuleTypeInputs<'a> {
     pub(super) files: &'a [String],
     pub(super) file_modules: &'a [String],
     pub(super) file_classes: &'a [HashSet<String>],
-    pub(super) file_import_targets: &'a [HashMap<String, ImportTypeTarget>],
+    pub(super) file_scope_imports: &'a [HashMap<(u32, u32, String), ScopeTypeBinding>],
     pub(super) abs_mod_to_files: &'a HashMap<String, Vec<usize>>,
 }
 
@@ -347,15 +420,356 @@ pub(super) fn py_single_type_expr(expr: &Expr, type_params: &HashSet<String>) ->
     }
 }
 
-pub(super) fn resolve_ast_type_in_file(
+fn scope_has_import_or_class(stmts: &[Stmt]) -> bool {
+    let mut stack: Vec<&Stmt> = stmts.iter().collect();
+    while let Some(stmt) = stack.pop() {
+        match &stmt.kind {
+            StmtKind::ClassDef(_) | StmtKind::Import(_) | StmtKind::ImportFrom { .. } => {
+                return true;
+            }
+            // Do not descend into child FunctionDef scopes.
+            StmtKind::If { body, orelse, .. }
+            | StmtKind::For { body, orelse, .. }
+            | StmtKind::While { body, orelse, .. } => {
+                stack.extend(body.iter());
+                stack.extend(orelse.iter());
+            }
+            StmtKind::With { body, .. } => stack.extend(body.iter()),
+            StmtKind::Match { cases, .. } => {
+                for c in cases {
+                    stack.extend(c.body.iter());
+                }
+            }
+            StmtKind::Try {
+                body,
+                handlers,
+                orelse,
+                finalbody,
+            } => {
+                stack.extend(body.iter());
+                for h in handlers {
+                    stack.extend(h.body.iter());
+                }
+                stack.extend(orelse.iter());
+                stack.extend(finalbody.iter());
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn binding_short(b: &ScopeTypeBinding) -> Option<&str> {
+    match b {
+        ScopeTypeBinding::Import(imp) => {
+            (!imp.terminal_name.is_empty()).then_some(imp.terminal_name.as_str())
+        }
+        ScopeTypeBinding::PlainPkgHead(head) => Some(head.as_str()),
+        ScopeTypeBinding::LocalClass { name, .. } => Some(name.as_str()),
+        ScopeTypeBinding::Ambiguous { short, .. } => short.as_deref(),
+    }
+}
+
+fn binding_has_class_candidate(b: &ScopeTypeBinding, file_classes: &[HashSet<String>]) -> bool {
+    match b {
+        ScopeTypeBinding::LocalClass { .. } => true,
+        ScopeTypeBinding::Import(imp) => imp
+            .symbol_origin_file
+            .is_some_and(|f| file_classes[f].contains(imp.terminal_name.as_str())),
+        ScopeTypeBinding::PlainPkgHead(_) => false,
+        ScopeTypeBinding::Ambiguous {
+            has_class_candidate,
+            ..
+        } => *has_class_candidate,
+    }
+}
+
+fn merge_two_type_bindings(
+    a: ScopeTypeBinding,
+    b: &ScopeTypeBinding,
+    file_classes: &[HashSet<String>],
+) -> ScopeTypeBinding {
+    if &a == b {
+        return a;
+    }
+    let short = match (binding_short(&a), binding_short(b)) {
+        (Some(sa), Some(sb)) if sa == sb => Some(sa.to_owned()),
+        _ => None,
+    };
+    let has_class_candidate = binding_has_class_candidate(&a, file_classes)
+        || binding_has_class_candidate(b, file_classes);
+    ScopeTypeBinding::Ambiguous {
+        short,
+        has_class_candidate,
+    }
+}
+
+fn merge_branch_type_bindings(
+    branches: &[HashMap<String, ScopeTypeBinding>],
+    file_classes: &[HashSet<String>],
+) -> HashMap<String, ScopeTypeBinding> {
+    let mut keys: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    for map in branches {
+        for k in map.keys() {
+            if seen.insert(k.clone()) {
+                keys.push(k.clone());
+            }
+        }
+    }
+    let mut merged = HashMap::with_capacity(keys.len());
+    for k in keys {
+        let mut acc: Option<ScopeTypeBinding> = None;
+        for map in branches {
+            if let Some(b) = map.get(&k) {
+                acc = Some(match acc {
+                    None => b.clone(),
+                    Some(prev) => merge_two_type_bindings(prev, b, file_classes),
+                });
+            }
+        }
+        if let Some(val) = acc {
+            merged.insert(k, val);
+        }
+    }
+    merged
+}
+
+fn insert_stmt_import_bindings(
+    stmt: &Stmt,
+    aliases: &[ast::Alias],
+    is_from: bool,
+    scope_imports: &HashMap<(u32, u32, String), ScopeTypeBinding>,
+    out: &mut HashMap<String, ScopeTypeBinding>,
+) {
+    for alias in aliases {
+        if is_from && alias.name == "*" {
+            continue;
+        }
+        let local = alias.asname.clone().unwrap_or_else(|| {
+            if is_from {
+                alias.name.clone()
+            } else {
+                alias
+                    .name
+                    .split('.')
+                    .next()
+                    .unwrap_or(&alias.name)
+                    .to_owned()
+            }
+        });
+        if let Some(binding) = scope_imports.get(&(stmt.loc.line, stmt.loc.col, local.clone())) {
+            out.insert(local, binding.clone());
+        }
+    }
+}
+
+fn collect_stmts_type_bindings(
+    stmts: &[Stmt],
+    file_idx: usize,
+    tables: &ModuleTypeInputs<'_>,
+    map: &mut HashMap<String, ScopeTypeBinding>,
+) {
+    let scope_imports = &tables.file_scope_imports[file_idx];
+    for stmt in stmts {
+        match &stmt.kind {
+            StmtKind::ClassDef(cls) => {
+                if !cls.name.is_empty() {
+                    map.insert(
+                        cls.name.clone(),
+                        ScopeTypeBinding::LocalClass {
+                            file_idx,
+                            name: cls.name.clone(),
+                        },
+                    );
+                }
+            }
+            // Do not descend into child FunctionDef scopes.
+            StmtKind::Import(aliases) => {
+                insert_stmt_import_bindings(stmt, aliases, false, scope_imports, map);
+            }
+            StmtKind::ImportFrom { names, .. } => {
+                insert_stmt_import_bindings(stmt, names, true, scope_imports, map);
+            }
+            StmtKind::With { body, .. } => {
+                collect_stmts_type_bindings(body, file_idx, tables, map);
+            }
+            StmtKind::If { body, orelse, .. }
+            | StmtKind::For { body, orelse, .. }
+            | StmtKind::While { body, orelse, .. } => {
+                let pre = map.clone();
+                let mut after_body = pre.clone();
+                collect_stmts_type_bindings(body, file_idx, tables, &mut after_body);
+                let mut after_orelse = pre;
+                collect_stmts_type_bindings(orelse, file_idx, tables, &mut after_orelse);
+                *map = merge_branch_type_bindings(&[after_body, after_orelse], tables.file_classes);
+            }
+            StmtKind::Match { cases, .. } => {
+                let pre = map.clone();
+                let mut branches = Vec::with_capacity(cases.len() + 1);
+                let mut has_irrefutable = false;
+                for case in cases {
+                    if case.guard.is_none() && is_irrefutable_pattern(&case.pattern) {
+                        has_irrefutable = true;
+                    }
+                    let mut branch = pre.clone();
+                    collect_stmts_type_bindings(&case.body, file_idx, tables, &mut branch);
+                    branches.push(branch);
+                }
+                if !has_irrefutable {
+                    branches.push(pre);
+                }
+                *map = merge_branch_type_bindings(&branches, tables.file_classes);
+            }
+            StmtKind::Try {
+                body,
+                handlers,
+                orelse,
+                finalbody,
+            } => {
+                let pre = map.clone();
+                let mut after_body = pre.clone();
+                collect_stmts_type_bindings(body, file_idx, tables, &mut after_body);
+                collect_stmts_type_bindings(orelse, file_idx, tables, &mut after_body);
+                let mut branches = Vec::with_capacity(handlers.len() + 1);
+                branches.push(after_body);
+                for h in handlers {
+                    let mut branch = pre.clone();
+                    collect_stmts_type_bindings(&h.body, file_idx, tables, &mut branch);
+                    branches.push(branch);
+                }
+                *map = merge_branch_type_bindings(&branches, tables.file_classes);
+                collect_stmts_type_bindings(finalbody, file_idx, tables, map);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn build_scope_type_bindings_if_needed(
+    stmts: &[Stmt],
+    file_idx: usize,
+    tables: &ModuleTypeInputs<'_>,
+) -> HashMap<String, ScopeTypeBinding> {
+    if !scope_has_import_or_class(stmts) {
+        return HashMap::new();
+    }
+    let mut map = HashMap::new();
+    collect_stmts_type_bindings(stmts, file_idx, tables, &mut map);
+    map
+}
+
+fn lookup_type_binding<'a>(
+    scopes: &'a [TypeScopeFrame],
+    name: &str,
+) -> Option<&'a ScopeTypeBinding> {
+    let in_class_body = scopes.last().is_some_and(|s| s.is_class);
+    let last_idx = scopes.len().saturating_sub(1);
+    for (idx, frame) in scopes.iter().enumerate().rev() {
+        if frame.is_class && (!in_class_body || idx != last_idx) {
+            continue;
+        }
+        if let Some(binding) = frame.bindings.get(name) {
+            return Some(binding);
+        }
+    }
+    None
+}
+
+fn resolve_abs_mod_file<'a>(
+    mod_path: &str,
+    file_idx: usize,
+    src_is_test: bool,
+    tables: &'a ModuleTypeInputs<'a>,
+) -> (FilePick, Option<&'a [usize]>) {
+    let Some(cands) = tables.abs_mod_to_files.get(mod_path) else {
+        return (FilePick::None, None);
+    };
+    let pick = pick_unique_file_with(
+        &tables.files[file_idx],
+        cands,
+        tables.files,
+        src_is_test,
+        Some(mod_path),
+    );
+    (pick, Some(cands.as_slice()))
+}
+
+enum ModuleAttrPick<'a> {
+    None,
+    Unique(usize),
+    Ambiguous(&'a [usize]),
+}
+
+fn resolve_prefixed_binding(
     ast_ty: &PyAstType,
     file_idx: usize,
     src_is_test: bool,
+    binding: &ScopeTypeBinding,
     tables: &ModuleTypeInputs<'_>,
 ) -> PyType {
-    let imports = &tables.file_import_targets[file_idx];
-    if let Some(head) = ast_ty.prefix.first() {
-        if let Some(imp) = imports.get(head.as_str()) {
+    match binding {
+        ScopeTypeBinding::Ambiguous { .. } => PyType::ambiguous(&ast_ty.name),
+        ScopeTypeBinding::LocalClass {
+            file_idx: def_idx,
+            name,
+        } => {
+            let mut prefix_name = name.clone();
+            for seg in ast_ty.prefix.iter().skip(1) {
+                prefix_name.push('.');
+                prefix_name.push_str(seg);
+            }
+            PyType {
+                qualified: format!("{prefix_name}.{}", ast_ty.name),
+                short: ast_ty.name.clone(),
+                is_unqualified_local: true,
+                origin_file: Some(*def_idx),
+                is_ambiguous: false,
+            }
+            .adapt_for_caller(file_idx, tables.file_modules)
+        }
+        ScopeTypeBinding::PlainPkgHead(head_name) => {
+            let mut mod_path = head_name.clone();
+            for seg in ast_ty.prefix.iter().skip(1) {
+                mod_path.push('.');
+                mod_path.push_str(seg);
+            }
+            let (pick, _) = resolve_abs_mod_file(&mod_path, file_idx, src_is_test, tables);
+            match pick {
+                FilePick::Unique(fidx) => {
+                    PyType::in_module(&ast_ty.name, fidx, tables.file_modules)
+                }
+                FilePick::Ambiguous => PyType::ambiguous(&ast_ty.name),
+                FilePick::None => PyType {
+                    qualified: format!("{mod_path}.{}", ast_ty.name),
+                    short: ast_ty.name.clone(),
+                    is_unqualified_local: false,
+                    origin_file: None,
+                    is_ambiguous: false,
+                },
+            }
+        }
+        ScopeTypeBinding::Import(imp) => {
+            if imp.is_ambiguous {
+                return PyType::ambiguous(&ast_ty.name);
+            }
+            if ast_ty.prefix.len() == 1 {
+                if let Some(fidx) = imp.module_file {
+                    return PyType::in_module(&ast_ty.name, fidx, tables.file_modules);
+                }
+                let qualified = if imp.qualified.is_empty() {
+                    ast_ty.name.clone()
+                } else {
+                    format!("{}.{}", imp.qualified, ast_ty.name)
+                };
+                return PyType {
+                    qualified,
+                    short: ast_ty.name.clone(),
+                    is_unqualified_local: false,
+                    origin_file: imp.symbol_origin_file,
+                    is_ambiguous: false,
+                };
+            }
             let mut mod_path = imp.qualified.clone();
             for seg in ast_ty.prefix.iter().skip(1) {
                 if !mod_path.is_empty() {
@@ -363,26 +777,38 @@ pub(super) fn resolve_ast_type_in_file(
                 }
                 mod_path.push_str(seg);
             }
-            let qualified = if mod_path.is_empty() {
-                ast_ty.name.clone()
-            } else {
-                format!("{mod_path}.{}", ast_ty.name)
-            };
-            let origin_file = if ast_ty.prefix.len() == 1 {
-                imp.module_file.or(imp.symbol_origin_file)
-            } else {
-                tables.abs_mod_to_files.get(&mod_path).and_then(|list| {
-                    list.iter().copied().find(|&f| {
-                        src_is_test || !crate::linkers::tests::is_test_path(&tables.files[f])
-                    })
-                })
-            };
-            return PyType {
-                qualified,
-                short: ast_ty.name.clone(),
-                is_unqualified_local: false,
-                origin_file,
-            };
+            let (pick, _) = resolve_abs_mod_file(&mod_path, file_idx, src_is_test, tables);
+            match pick {
+                FilePick::Unique(fidx) => {
+                    PyType::in_module(&ast_ty.name, fidx, tables.file_modules)
+                }
+                FilePick::Ambiguous => PyType::ambiguous(&ast_ty.name),
+                FilePick::None => PyType {
+                    qualified: if mod_path.is_empty() {
+                        ast_ty.name.clone()
+                    } else {
+                        format!("{mod_path}.{}", ast_ty.name)
+                    },
+                    short: ast_ty.name.clone(),
+                    is_unqualified_local: false,
+                    origin_file: None,
+                    is_ambiguous: false,
+                },
+            }
+        }
+    }
+}
+
+pub(super) fn resolve_ast_type_in_scopes(
+    ast_ty: &PyAstType,
+    file_idx: usize,
+    src_is_test: bool,
+    scopes: &[TypeScopeFrame],
+    tables: &ModuleTypeInputs<'_>,
+) -> PyType {
+    if let Some(head) = ast_ty.prefix.first() {
+        if let Some(binding) = lookup_type_binding(scopes, head.as_str()) {
+            return resolve_prefixed_binding(ast_ty, file_idx, src_is_test, binding, tables);
         }
         let mut qualified = ast_ty.prefix.join(".");
         qualified.push('.');
@@ -392,78 +818,159 @@ pub(super) fn resolve_ast_type_in_file(
             short: ast_ty.name.clone(),
             is_unqualified_local: false,
             origin_file: None,
+            is_ambiguous: false,
         };
     }
-    if let Some(imp) = imports.get(ast_ty.name.as_str()) {
-        return PyType {
-            qualified: imp.qualified.clone(),
-            short: imp.terminal_name.clone(),
-            is_unqualified_local: false,
-            origin_file: imp.symbol_origin_file,
+    if let Some(binding) = lookup_type_binding(scopes, ast_ty.name.as_str()) {
+        return match binding {
+            ScopeTypeBinding::Import(imp) => {
+                if imp.is_ambiguous {
+                    PyType::ambiguous(&imp.terminal_name)
+                } else {
+                    PyType {
+                        qualified: imp.qualified.clone(),
+                        short: imp.terminal_name.clone(),
+                        is_unqualified_local: false,
+                        origin_file: imp.symbol_origin_file,
+                        is_ambiguous: false,
+                    }
+                }
+            }
+            ScopeTypeBinding::LocalClass {
+                file_idx: def_idx,
+                name,
+            } => PyType::local(name, *def_idx).adapt_for_caller(file_idx, tables.file_modules),
+            ScopeTypeBinding::PlainPkgHead(_) => PyType::local(&ast_ty.name, file_idx),
+            ScopeTypeBinding::Ambiguous { short, .. } => {
+                PyType::ambiguous(short.as_deref().unwrap_or(""))
+            }
         };
     }
     PyType::local(&ast_ty.name, file_idx)
 }
 
-fn resolve_module_attr_file(
+fn resolve_module_attr_file<'a>(
     value: &Expr,
     file_idx: usize,
     src_is_test: bool,
-    tables: &ModuleTypeInputs<'_>,
-) -> Option<usize> {
+    scopes: &'a [TypeScopeFrame],
+    tables: &'a ModuleTypeInputs<'a>,
+) -> ModuleAttrPick<'a> {
     let mut prefix = Vec::new();
-    let tail = collect_attr_segments(value, &mut prefix)?;
+    let Some(tail) = collect_attr_segments(value, &mut prefix) else {
+        return ModuleAttrPick::None;
+    };
     prefix.push(tail);
-    let head = prefix.first()?;
-    let imp = tables.file_import_targets[file_idx].get(head.as_str())?;
-    if prefix.len() == 1 {
-        return imp
-            .module_file
-            .filter(|&f| src_is_test || !crate::linkers::tests::is_test_path(&tables.files[f]));
-    }
-    let mut mod_path = imp.qualified.clone();
-    for seg in prefix.iter().skip(1) {
-        if !mod_path.is_empty() {
-            mod_path.push('.');
+    let Some(head) = prefix.first() else {
+        return ModuleAttrPick::None;
+    };
+    let Some(binding) = lookup_type_binding(scopes, head.as_str()) else {
+        return ModuleAttrPick::None;
+    };
+    let mod_path = match binding {
+        ScopeTypeBinding::Import(imp) => {
+            if prefix.len() == 1 {
+                if imp.is_ambiguous {
+                    return ModuleAttrPick::Ambiguous(&imp.ambiguous_files);
+                }
+                return imp
+                    .module_file
+                    .filter(|&f| {
+                        src_is_test || !crate::linkers::tests::is_test_path(&tables.files[f])
+                    })
+                    .map_or(ModuleAttrPick::None, ModuleAttrPick::Unique);
+            }
+            if imp.is_ambiguous {
+                return ModuleAttrPick::Ambiguous(&imp.ambiguous_files);
+            }
+            let mut full = imp.qualified.clone();
+            for seg in prefix.iter().skip(1) {
+                if !full.is_empty() {
+                    full.push('.');
+                }
+                full.push_str(seg);
+            }
+            full
         }
-        mod_path.push_str(seg);
+        ScopeTypeBinding::PlainPkgHead(head_name) => {
+            let mut full = head_name.clone();
+            for seg in prefix.iter().skip(1) {
+                full.push('.');
+                full.push_str(seg);
+            }
+            full
+        }
+        ScopeTypeBinding::LocalClass { .. } | ScopeTypeBinding::Ambiguous { .. } => {
+            return ModuleAttrPick::None;
+        }
+    };
+    let (pick, cands) = resolve_abs_mod_file(&mod_path, file_idx, src_is_test, tables);
+    match pick {
+        FilePick::Unique(fidx) => ModuleAttrPick::Unique(fidx),
+        FilePick::Ambiguous => ModuleAttrPick::Ambiguous(cands.unwrap_or(&[])),
+        FilePick::None => ModuleAttrPick::None,
     }
-    tables
-        .abs_mod_to_files
-        .get(&mod_path)?
-        .iter()
-        .copied()
-        .find(|&f| src_is_test || !crate::linkers::tests::is_test_path(&tables.files[f]))
 }
 
 fn resolve_ctor_type(
     func: &Expr,
     file_idx: usize,
     src_is_test: bool,
+    scopes: &[TypeScopeFrame],
     tables: &ModuleTypeInputs<'_>,
 ) -> Option<PyType> {
     match &func.kind {
         ExprKind::Name { id, .. } => {
-            if let Some(imp) = tables.file_import_targets[file_idx].get(id.as_str()) {
-                let orig_fidx = imp.symbol_origin_file?;
-                return tables.file_classes[orig_fidx]
-                    .contains(imp.terminal_name.as_str())
-                    .then(|| PyType {
-                        qualified: imp.qualified.clone(),
-                        short: imp.terminal_name.clone(),
-                        is_unqualified_local: false,
-                        origin_file: Some(orig_fidx),
-                    });
+            if let Some(binding) = lookup_type_binding(scopes, id.as_str()) {
+                return match binding {
+                    ScopeTypeBinding::Import(imp) => {
+                        if imp.is_ambiguous {
+                            return None;
+                        }
+                        let orig_fidx = imp.symbol_origin_file?;
+                        tables.file_classes[orig_fidx]
+                            .contains(imp.terminal_name.as_str())
+                            .then(|| PyType {
+                                qualified: imp.qualified.clone(),
+                                short: imp.terminal_name.clone(),
+                                is_unqualified_local: false,
+                                origin_file: Some(orig_fidx),
+                                is_ambiguous: false,
+                            })
+                    }
+                    ScopeTypeBinding::LocalClass {
+                        file_idx: def_idx,
+                        name,
+                    } => Some(
+                        PyType::local(name, *def_idx)
+                            .adapt_for_caller(file_idx, tables.file_modules),
+                    ),
+                    ScopeTypeBinding::PlainPkgHead(_) => None,
+                    ScopeTypeBinding::Ambiguous {
+                        short,
+                        has_class_candidate,
+                    } => has_class_candidate
+                        .then(|| PyType::ambiguous(short.as_deref().unwrap_or(""))),
+                };
             }
             tables.file_classes[file_idx]
                 .contains(id.as_str())
                 .then(|| PyType::local(id, file_idx))
         }
         ExprKind::Attribute { value, attr, .. } => {
-            let target_fidx = resolve_module_attr_file(value, file_idx, src_is_test, tables)?;
-            tables.file_classes[target_fidx]
-                .contains(attr.as_str())
-                .then(|| PyType::in_module(attr, target_fidx, tables.file_modules))
+            match resolve_module_attr_file(value, file_idx, src_is_test, scopes, tables) {
+                ModuleAttrPick::Unique(target_fidx) => tables.file_classes[target_fidx]
+                    .contains(attr.as_str())
+                    .then(|| PyType::in_module(attr, target_fidx, tables.file_modules)),
+                ModuleAttrPick::Ambiguous(cands) => cands
+                    .iter()
+                    .any(|&f| {
+                        (src_is_test || !crate::linkers::tests::is_test_path(&tables.files[f]))
+                            && tables.file_classes[f].contains(attr.as_str())
+                    })
+                    .then(|| PyType::ambiguous(attr)),
+                ModuleAttrPick::None => None,
+            }
         }
         _ => None,
     }
@@ -1007,6 +1514,7 @@ struct EnhancedFactsWalker<'a, 's> {
     ctx: &'a EnhancedFactsContext<'a>,
     type_params: Vec<HashSet<String>>,
     class_stack: Vec<String>,
+    type_scopes: Vec<TypeScopeFrame>,
     scopes: Vec<PyScope>,
     /// Variables reassigned later in the same block or in an enclosing loop;
     /// nested functions/lambdas/comprehensions must not capture stale types for them.
@@ -1115,25 +1623,26 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
     }
 
     fn resolve_func_return(&self, name: &str) -> Option<PyType> {
-        if let Some(binding) = self.ctx.resolved_imports.get(name) {
-            for &fidx in &binding.origin_files {
-                if !self.ctx.src_is_test
-                    && crate::linkers::tests::is_test_path(&self.ctx.tables.files[fidx])
-                {
-                    continue;
+        if let Some(binding) = lookup_type_binding(&self.type_scopes, name) {
+            return match binding {
+                ScopeTypeBinding::Import(imp) => {
+                    if imp.is_ambiguous {
+                        return None;
+                    }
+                    let orig_fidx = imp.symbol_origin_file?;
+                    self.ctx
+                        .all_file_func_returns
+                        .get(orig_fidx)
+                        .and_then(|m| m.get(&imp.terminal_name))
+                        .and_then(Option::as_ref)
+                        .map(|ty| {
+                            ty.adapt_for_caller(self.ctx.file_index, self.ctx.tables.file_modules)
+                        })
                 }
-                if let Some(Some(ty)) = self
-                    .ctx
-                    .all_file_func_returns
-                    .get(fidx)
-                    .and_then(|m| m.get(&binding.orig_name))
-                {
-                    return Some(
-                        ty.adapt_for_caller(self.ctx.file_index, self.ctx.tables.file_modules),
-                    );
-                }
-            }
-            return None;
+                ScopeTypeBinding::PlainPkgHead(_)
+                | ScopeTypeBinding::LocalClass { .. }
+                | ScopeTypeBinding::Ambiguous { .. } => None,
+            };
         }
         if let Some(opt_ret) = self
             .ctx
@@ -1145,9 +1654,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 .as_ref()
                 .map(|ty| ty.adapt_for_caller(self.ctx.file_index, self.ctx.tables.file_modules));
         }
-        if self.ctx.tables.file_import_targets[self.ctx.file_index].contains_key(name) {
-            return None;
-        }
+        let _ = &self.ctx.resolved_imports;
         self.ctx
             .unique_func_returns
             .get(name)
@@ -1174,6 +1681,86 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
         }
     }
 
+    fn infer_attr_call_return_type(&self, value: &Expr, attr: &str) -> Option<PyType> {
+        if let Some(recv_ty) = self.infer_expr_type(value) {
+            return self.resolve_class_member_type(
+                &recv_ty,
+                attr,
+                self.ctx.all_file_class_method_returns,
+            );
+        }
+        match resolve_module_attr_file(
+            value,
+            self.ctx.file_index,
+            self.ctx.src_is_test,
+            &self.type_scopes,
+            self.ctx.tables,
+        ) {
+            ModuleAttrPick::Unique(target_fidx) => {
+                if self.ctx.tables.file_classes[target_fidx].contains(attr) {
+                    return Some(PyType::in_module(
+                        attr,
+                        target_fidx,
+                        self.ctx.tables.file_modules,
+                    ));
+                }
+                return self
+                    .ctx
+                    .all_file_func_returns
+                    .get(target_fidx)
+                    .and_then(|m| m.get(attr))
+                    .and_then(Option::as_ref)
+                    .map(|ty| {
+                        ty.adapt_for_caller(self.ctx.file_index, self.ctx.tables.file_modules)
+                    });
+            }
+            ModuleAttrPick::Ambiguous(cands) => {
+                if cands.iter().any(|&f| {
+                    (self.ctx.src_is_test
+                        || !crate::linkers::tests::is_test_path(&self.ctx.tables.files[f]))
+                        && self.ctx.tables.file_classes[f].contains(attr)
+                }) {
+                    return Some(PyType::ambiguous(attr));
+                }
+                return None;
+            }
+            ModuleAttrPick::None => {}
+        }
+        if let ExprKind::Name { id: cls_name, .. } = &value.kind
+            && !self.is_local_binding(cls_name)
+            && matches!(
+                lookup_type_binding(&self.type_scopes, cls_name.as_str()),
+                None | Some(ScopeTypeBinding::LocalClass { .. })
+            )
+            && self.ctx.tables.file_classes[self.ctx.file_index].contains(cls_name.as_str())
+            && let Some(ty) = self.resolve_class_member_type(
+                &PyType::local(cls_name, self.ctx.file_index),
+                attr,
+                self.ctx.all_file_class_method_returns,
+            )
+        {
+            return Some(ty);
+        }
+        if let ExprKind::Call { func: inner, .. } = &value.kind
+            && matches!(&inner.kind, ExprKind::Name { id, .. } if id == "super")
+            && let Some(cls) = self.class_stack.last()
+            && let Some(bases) = self
+                .ctx
+                .all_file_class_bases
+                .get(self.ctx.file_index)
+                .and_then(|m| m.get(cls))
+        {
+            for b in bases {
+                if let Some(ty) =
+                    self.resolve_class_member_type(b, attr, self.ctx.all_file_class_method_returns)
+                {
+                    return Some(ty);
+                }
+            }
+        }
+        None
+    }
+
     fn infer_call_return_type(&self, func: &Expr) -> Option<PyType> {
         match &func.kind {
             ExprKind::Name { id, .. } => {
@@ -1184,6 +1771,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     func,
                     self.ctx.file_index,
                     self.ctx.src_is_test,
+                    &self.type_scopes,
                     self.ctx.tables,
                 ) {
                     return Some(ctor_ty);
@@ -1191,69 +1779,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 self.resolve_func_return(id)
             }
             ExprKind::Attribute { value, attr, .. } => {
-                if let Some(recv_ty) = self.infer_expr_type(value) {
-                    return self.resolve_class_member_type(
-                        &recv_ty,
-                        attr,
-                        self.ctx.all_file_class_method_returns,
-                    );
-                }
-                if let Some(target_fidx) = resolve_module_attr_file(
-                    value,
-                    self.ctx.file_index,
-                    self.ctx.src_is_test,
-                    self.ctx.tables,
-                ) {
-                    if self.ctx.tables.file_classes[target_fidx].contains(attr.as_str()) {
-                        return Some(PyType::in_module(
-                            attr,
-                            target_fidx,
-                            self.ctx.tables.file_modules,
-                        ));
-                    }
-                    return self
-                        .ctx
-                        .all_file_func_returns
-                        .get(target_fidx)
-                        .and_then(|m| m.get(attr.as_str()))
-                        .and_then(Option::as_ref)
-                        .map(|ty| {
-                            ty.adapt_for_caller(self.ctx.file_index, self.ctx.tables.file_modules)
-                        });
-                }
-                if let ExprKind::Name { id: cls_name, .. } = &value.kind
-                    && !self.is_local_binding(cls_name)
-                    && !self.ctx.tables.file_import_targets[self.ctx.file_index]
-                        .contains_key(cls_name.as_str())
-                    && self.ctx.tables.file_classes[self.ctx.file_index].contains(cls_name.as_str())
-                    && let Some(ty) = self.resolve_class_member_type(
-                        &PyType::local(cls_name, self.ctx.file_index),
-                        attr,
-                        self.ctx.all_file_class_method_returns,
-                    )
-                {
-                    return Some(ty);
-                }
-                if let ExprKind::Call { func: inner, .. } = &value.kind
-                    && matches!(&inner.kind, ExprKind::Name { id, .. } if id == "super")
-                    && let Some(cls) = self.class_stack.last()
-                    && let Some(bases) = self
-                        .ctx
-                        .all_file_class_bases
-                        .get(self.ctx.file_index)
-                        .and_then(|m| m.get(cls))
-                {
-                    for b in bases {
-                        if let Some(ty) = self.resolve_class_member_type(
-                            b,
-                            attr,
-                            self.ctx.all_file_class_method_returns,
-                        ) {
-                            return Some(ty);
-                        }
-                    }
-                }
-                None
+                self.infer_attr_call_return_type(value, attr.as_str())
             }
             _ => None,
         }
@@ -1364,6 +1890,11 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     self.visit_expr(&kw.value);
                 }
                 self.class_stack.push(def.name.clone());
+                self.type_scopes.push(TypeScopeFrame::class_for(
+                    &def.body,
+                    self.ctx.file_index,
+                    self.ctx.tables,
+                ));
                 self.scopes.push(PyScope {
                     is_function: false,
                     non_local_decls: HashSet::new(),
@@ -1373,6 +1904,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 });
                 self.visit_stmts(&def.body);
                 self.scopes.pop();
+                self.type_scopes.pop();
                 self.class_stack.pop();
                 if pushed_tp {
                     self.type_params.pop();
@@ -1421,10 +1953,11 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     if let Some(ann) = &arg.annotation
                         && let Some(ast_ty) = py_single_type_expr(ann, &active_tp)
                     {
-                        let ty = resolve_ast_type_in_file(
+                        let ty = resolve_ast_type_in_scopes(
                             &ast_ty,
                             self.ctx.file_index,
                             self.ctx.src_is_test,
+                            &self.type_scopes,
                             self.ctx.tables,
                         );
                         fn_scope.var_types.insert(arg.name.clone(), ty);
@@ -1438,9 +1971,15 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 }
                 let _ = scan_fn_scope_decls(&def.body, &mut fn_scope);
                 collect_nested_nonlocal_decls(&def.body, false, &mut fn_scope.masked_vars);
+                self.type_scopes.push(TypeScopeFrame::function_for(
+                    &def.body,
+                    self.ctx.file_index,
+                    self.ctx.tables,
+                ));
                 self.scopes.push(fn_scope);
                 self.visit_stmts(&def.body);
                 self.scopes.pop();
+                self.type_scopes.pop();
                 if pushed_tp {
                     self.type_params.pop();
                 }
@@ -1497,10 +2036,11 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     self.visit_expr(val);
                 }
                 let ann_ty = py_single_type_expr(annotation, &active_tp).map(|ast_ty| {
-                    resolve_ast_type_in_file(
+                    resolve_ast_type_in_scopes(
                         &ast_ty,
                         self.ctx.file_index,
                         self.ctx.src_is_test,
+                        &self.type_scopes,
                         self.ctx.tables,
                     )
                 });
@@ -1942,6 +2482,7 @@ pub(super) fn collect_file_return_and_field_facts(
     out: &mut CollectedReturnFieldOutputs<'_>,
 ) {
     let src_is_test = crate::linkers::tests::is_test_path(&tables.files[file_idx]);
+    let mut type_scopes = vec![TypeScopeFrame::module_for(module, file_idx, tables)];
     for stmt in module {
         match &stmt.kind {
             StmtKind::FunctionDef(def) => {
@@ -1953,7 +2494,13 @@ pub(super) fn collect_file_return_and_field_facts(
                     .collect();
                 let ret = def.returns.as_ref().and_then(|r| {
                     py_single_type_expr(r, &tp).map(|ast_ty| {
-                        resolve_ast_type_in_file(&ast_ty, file_idx, src_is_test, tables)
+                        resolve_ast_type_in_scopes(
+                            &ast_ty,
+                            file_idx,
+                            src_is_test,
+                            &type_scopes,
+                            tables,
+                        )
                     })
                 });
                 let unique_ret = ret
@@ -1969,6 +2516,7 @@ pub(super) fn collect_file_return_and_field_facts(
                     .map(|p| p.name.clone())
                     .filter(|n| !n.is_empty())
                     .collect();
+                type_scopes.push(TypeScopeFrame::class_for(&cls.body, file_idx, tables));
                 for inner in &cls.body {
                     match &inner.kind {
                         StmtKind::AnnAssign {
@@ -1977,10 +2525,11 @@ pub(super) fn collect_file_return_and_field_facts(
                             if let ExprKind::Name { id, .. } = &target.kind
                                 && let Some(ast_ty) = py_single_type_expr(annotation, &cls_tp)
                             {
-                                let ty = resolve_ast_type_in_file(
+                                let ty = resolve_ast_type_in_scopes(
                                     &ast_ty,
                                     file_idx,
                                     src_is_test,
+                                    &type_scopes,
                                     tables,
                                 );
                                 merge_opt_type(
@@ -1999,7 +2548,13 @@ pub(super) fn collect_file_return_and_field_facts(
                             }
                             let ret = m.returns.as_ref().and_then(|r| {
                                 py_single_type_expr(r, &cls_tp).map(|ast_ty| {
-                                    resolve_ast_type_in_file(&ast_ty, file_idx, src_is_test, tables)
+                                    resolve_ast_type_in_scopes(
+                                        &ast_ty,
+                                        file_idx,
+                                        src_is_test,
+                                        &type_scopes,
+                                        tables,
+                                    )
                                 })
                             });
                             merge_opt_type(
@@ -2018,15 +2573,18 @@ pub(super) fn collect_file_return_and_field_facts(
                                 if let Some(ann) = &arg.annotation
                                     && let Some(ast_ty) = py_single_type_expr(ann, &cls_tp)
                                 {
-                                    let ty = resolve_ast_type_in_file(
+                                    let ty = resolve_ast_type_in_scopes(
                                         &ast_ty,
                                         file_idx,
                                         src_is_test,
+                                        &type_scopes,
                                         tables,
                                     );
                                     param_types.insert(arg.name.clone(), ty);
                                 }
                             }
+                            type_scopes
+                                .push(TypeScopeFrame::function_for(&m.body, file_idx, tables));
                             let mut stack: Vec<&Stmt> = m.body.iter().collect();
                             while let Some(s) = stack.pop() {
                                 match &s.kind {
@@ -2039,10 +2597,11 @@ pub(super) fn collect_file_return_and_field_facts(
                                             && let Some(ast_ty) =
                                                 py_single_type_expr(annotation, &cls_tp)
                                         {
-                                            let ty = resolve_ast_type_in_file(
+                                            let ty = resolve_ast_type_in_scopes(
                                                 &ast_ty,
                                                 file_idx,
                                                 src_is_test,
+                                                &type_scopes,
                                                 tables,
                                             );
                                             merge_opt_type(
@@ -2061,6 +2620,7 @@ pub(super) fn collect_file_return_and_field_facts(
                                                 func,
                                                 file_idx,
                                                 src_is_test,
+                                                &type_scopes,
                                                 tables,
                                             ),
                                             _ => None,
@@ -2103,11 +2663,13 @@ pub(super) fn collect_file_return_and_field_facts(
                                     _ => {}
                                 }
                             }
+                            type_scopes.pop();
                             cls_tp = prev_tp;
                         }
                         _ => {}
                     }
                 }
+                type_scopes.pop();
             }
             _ => {}
         }
@@ -2136,6 +2698,11 @@ pub(super) fn add_enhanced_with_stats(
         ctx,
         type_params: Vec::new(),
         class_stack: Vec::new(),
+        type_scopes: vec![TypeScopeFrame::module_for(
+            module,
+            ctx.file_index,
+            ctx.tables,
+        )],
         scopes: vec![PyScope {
             is_function: false,
             non_local_decls: HashSet::new(),
@@ -2195,14 +2762,26 @@ pub(super) fn add_enhanced_with_stats(
                 .insert((*field).to_owned(), Value::String(value.clone()));
         }
         if let Some(recv_type) = &recorded.receiver_type {
-            relationship.annotations.insert(
-                "receiver_type".to_owned(),
-                Value::String(recv_type.qualified.clone()),
-            );
-            relationship.annotations.insert(
-                "receiver_type_short".to_owned(),
-                Value::String(recv_type.short.clone()),
-            );
+            if recv_type.is_ambiguous {
+                relationship
+                    .annotations
+                    .insert("receiver_type_ambiguous".to_owned(), Value::Bool(true));
+                if !recv_type.short.is_empty() {
+                    relationship.annotations.insert(
+                        "receiver_type_short".to_owned(),
+                        Value::String(recv_type.short.clone()),
+                    );
+                }
+            } else {
+                relationship.annotations.insert(
+                    "receiver_type".to_owned(),
+                    Value::String(recv_type.qualified.clone()),
+                );
+                relationship.annotations.insert(
+                    "receiver_type_short".to_owned(),
+                    Value::String(recv_type.short.clone()),
+                );
+            }
         }
         if recorded.is_local {
             relationship
@@ -2558,6 +3137,45 @@ def outer(flag):
         );
     }
 
+    fn measure_add_enhanced_steps(path: &str, src: &str) -> usize {
+        use super::super::lower;
+        use std::collections::{HashMap, HashSet};
+
+        let module =
+            lower::parse_module(src).unwrap_or_else(|e| panic!("lower {path}: {}", e.message));
+        let mut res = ParseResult::new(path, "python");
+        let files = vec![path.to_owned()];
+        let file_modules = vec![super::super::canonical_py_module(path)];
+        let file_classes = vec![HashSet::new()];
+        let file_scope_imports = vec![HashMap::new()];
+        let abs_mod_to_files = HashMap::new();
+        let tables = super::ModuleTypeInputs {
+            files: &files,
+            file_modules: &file_modules,
+            file_classes: &file_classes,
+            file_scope_imports: &file_scope_imports,
+            abs_mod_to_files: &abs_mod_to_files,
+        };
+        let empty_imports = HashMap::new();
+        let empty_func_rets: Vec<HashMap<String, Option<super::PyType>>> = vec![HashMap::new()];
+        let empty_opt_map: HashMap<String, Option<super::PyType>> = HashMap::new();
+        let empty_pair_rets: Vec<HashMap<(String, String), Option<super::PyType>>> =
+            vec![HashMap::new()];
+        let empty_bases: Vec<HashMap<String, Vec<super::PyType>>> = vec![HashMap::new()];
+        let ctx = super::EnhancedFactsContext {
+            file_index: 0,
+            src_is_test: false,
+            tables: &tables,
+            resolved_imports: &empty_imports,
+            all_file_func_returns: &empty_func_rets,
+            unique_func_returns: &empty_opt_map,
+            all_file_class_method_returns: &empty_pair_rets,
+            all_file_class_field_types: &empty_pair_rets,
+            all_file_class_bases: &empty_bases,
+        };
+        super::add_enhanced_with_stats(&module, &mut res, &ctx)
+    }
+
     #[test]
     fn tail_assigned_mask_scales_linearly() {
         use std::fmt::Write as _;
@@ -2675,44 +3293,5 @@ def outer(flag):
             200_002,
             "contract_repository must preserve Base + 200,001 constants"
         );
-    }
-
-    fn measure_add_enhanced_steps(path: &str, src: &str) -> usize {
-        use super::super::lower;
-        use std::collections::{HashMap, HashSet};
-
-        let module =
-            lower::parse_module(src).unwrap_or_else(|e| panic!("lower {path}: {}", e.message));
-        let mut res = ParseResult::new(path, "python");
-        let files = vec![path.to_owned()];
-        let file_modules = vec![super::super::canonical_py_module(path)];
-        let file_classes = vec![HashSet::new()];
-        let file_import_targets = vec![HashMap::new()];
-        let abs_mod_to_files = HashMap::new();
-        let tables = super::ModuleTypeInputs {
-            files: &files,
-            file_modules: &file_modules,
-            file_classes: &file_classes,
-            file_import_targets: &file_import_targets,
-            abs_mod_to_files: &abs_mod_to_files,
-        };
-        let empty_imports = HashMap::new();
-        let empty_func_rets: Vec<HashMap<String, Option<super::PyType>>> = vec![HashMap::new()];
-        let empty_opt_map: HashMap<String, Option<super::PyType>> = HashMap::new();
-        let empty_pair_rets: Vec<HashMap<(String, String), Option<super::PyType>>> =
-            vec![HashMap::new()];
-        let empty_bases: Vec<HashMap<String, Vec<super::PyType>>> = vec![HashMap::new()];
-        let ctx = super::EnhancedFactsContext {
-            file_index: 0,
-            src_is_test: false,
-            tables: &tables,
-            resolved_imports: &empty_imports,
-            all_file_func_returns: &empty_func_rets,
-            unique_func_returns: &empty_opt_map,
-            all_file_class_method_returns: &empty_pair_rets,
-            all_file_class_field_types: &empty_pair_rets,
-            all_file_class_bases: &empty_bases,
-        };
-        super::add_enhanced_with_stats(&module, &mut res, &ctx)
     }
 }

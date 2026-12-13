@@ -369,91 +369,195 @@ fn push_mod_file(map: &mut HashMap<String, Vec<usize>>, key: &str, idx: usize) {
     }
 }
 
-fn build_import_type_target(
-    src_path: &str,
-    files: &[String],
-    file_modules: &[String],
-    local: &str,
-    raw: &RawImportBinding,
-    resolved: &ResolvedImport,
-    registries: &Registries,
-) -> facts::ImportTypeTarget {
-    let src_is_test = crate::linkers::tests::is_test_path(src_path);
-    let allowed = |fidx: usize| src_is_test || !crate::linkers::tests::is_test_path(&files[fidx]);
-    if !raw.is_from {
-        if !raw.has_asname && raw.orig_name != local {
-            return facts::ImportTypeTarget {
-                qualified: local.to_owned(),
-                terminal_name: local.to_owned(),
-                module_file: None,
-                symbol_origin_file: None,
-            };
-        }
-        let mod_file = resolved.module_files.iter().copied().find(|&f| allowed(f));
-        let qualified = mod_file
-            .and_then(|f| file_modules.get(f))
-            .filter(|m| !m.is_empty())
-            .cloned()
-            .unwrap_or_else(|| raw.orig_name.clone());
-        let terminal_name = raw
-            .orig_name
-            .rsplit('.')
-            .next()
-            .unwrap_or(&raw.orig_name)
-            .to_owned();
-        return facts::ImportTypeTarget {
-            qualified,
-            terminal_name,
-            module_file: mod_file,
-            symbol_origin_file: None,
-        };
-    }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FilePick {
+    None,
+    Unique(usize),
+    Ambiguous,
+}
 
-    if let Some(mod_file) = resolved.module_files.iter().copied().find(|&f| allowed(f)) {
-        let mod_str = file_modules.get(mod_file).map_or("", String::as_str);
-        let orig = if resolved.orig_name.is_empty() {
-            raw.orig_name.as_str()
-        } else {
-            resolved.orig_name.as_str()
-        };
-        let qualified = if mod_str.is_empty() {
-            orig.to_owned()
-        } else {
-            mod_str.to_owned()
-        };
-        return facts::ImportTypeTarget {
-            qualified,
-            terminal_name: orig.to_owned(),
-            module_file: Some(mod_file),
-            symbol_origin_file: None,
-        };
-    }
+fn path_parent_dir(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
 
-    let orig = if resolved.orig_name.is_empty() {
-        raw.orig_name.as_str()
+fn is_dir_ancestor(ancestor: &str, path_dir: &str) -> bool {
+    ancestor.is_empty()
+        || path_dir == ancestor
+        || path_dir
+            .strip_prefix(ancestor)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+fn dir_depth(dir: &str) -> usize {
+    if dir.is_empty() {
+        0
     } else {
-        resolved.orig_name.as_str()
+        dir.split('/').count()
+    }
+}
+
+fn candidate_pkg_root<'a>(cand_path: &'a str, lookup_mod: Option<&str>) -> &'a str {
+    let no_ext = strip_py_ext(cand_path);
+    let cand_mod = no_ext
+        .strip_suffix("/__init__")
+        .unwrap_or(if no_ext == "__init__" { "" } else { no_ext });
+    if let Some(mod_name) = lookup_mod.filter(|m| !m.is_empty()) {
+        let mod_slash = mod_name.replace('.', "/");
+        if cand_mod == mod_slash {
+            return "";
+        }
+        if let Some(prefix) = cand_mod.strip_suffix(&mod_slash)
+            && let Some(root) = prefix.strip_suffix('/')
+        {
+            return root;
+        }
+    }
+    path_parent_dir(cand_path)
+}
+
+fn root_proximity_score(caller_dir: &str, pkg_root: &str) -> (u8, usize) {
+    if is_dir_ancestor(pkg_root, caller_dir) {
+        return (3, dir_depth(pkg_root) + 1);
+    }
+    let src_proj = if pkg_root == "src" {
+        Some("")
+    } else {
+        pkg_root.strip_suffix("/src")
     };
-    if let Some(orig_file) = resolved
-        .origin_files
+    if let Some(proj_root) = src_proj
+        && is_dir_ancestor(proj_root, caller_dir)
+    {
+        return (2, dir_depth(proj_root) + 1);
+    }
+    (0, 0)
+}
+
+pub(super) fn pick_unique_file_with(
+    caller_path: &str,
+    candidates: &[usize],
+    files: &[String],
+    src_is_test: bool,
+    lookup_mod: Option<&str>,
+) -> FilePick {
+    let mut allowed: Vec<usize> = candidates
         .iter()
         .copied()
-        .find(|&f| allowed(f) && registries.file_defs[f].contains(orig))
-    {
-        let mod_str = file_modules.get(orig_file).map_or("", String::as_str);
-        let qualified = if mod_str.is_empty() {
-            orig.to_owned()
-        } else {
-            format!("{mod_str}.{orig}")
-        };
-        return facts::ImportTypeTarget {
-            qualified,
-            terminal_name: orig.to_owned(),
-            module_file: None,
-            symbol_origin_file: Some(orig_file),
-        };
+        .filter(|&f| src_is_test || !crate::linkers::tests::is_test_path(&files[f]))
+        .collect();
+    allowed.sort_unstable();
+    allowed.dedup();
+    match allowed.as_slice() {
+        [] => FilePick::None,
+        [only] => FilePick::Unique(*only),
+        many => {
+            let caller_dir = path_parent_dir(caller_path);
+            let mut best_score = (0u8, 0usize);
+            let mut best: Option<usize> = None;
+            let mut tied = false;
+            for &fidx in many {
+                let pkg_root = candidate_pkg_root(&files[fidx], lookup_mod);
+                let score = root_proximity_score(caller_dir, pkg_root);
+                if score > best_score {
+                    best_score = score;
+                    best = Some(fidx);
+                    tied = false;
+                } else if score == best_score {
+                    tied = true;
+                }
+            }
+            if tied || best_score == (0, 0) {
+                FilePick::Ambiguous
+            } else {
+                best.map_or(FilePick::Ambiguous, FilePick::Unique)
+            }
+        }
     }
+}
 
+struct ImportResolveEnv<'a> {
+    files: &'a [String],
+    file_modules: &'a [String],
+    registries: &'a Registries,
+    raw_all_by_file: &'a [HashMap<String, Vec<RawImportBinding>>],
+}
+
+fn allowed_candidates(
+    candidates: &[usize],
+    files: &[String],
+    src_is_test: bool,
+    extra: impl Fn(usize) -> bool,
+) -> Vec<usize> {
+    let mut out: Vec<usize> = candidates
+        .iter()
+        .copied()
+        .filter(|&f| (src_is_test || !crate::linkers::tests::is_test_path(&files[f])) && extra(f))
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+fn resolve_plain_import_binding(
+    env: &ImportResolveEnv<'_>,
+    src_path: &str,
+    src_is_test: bool,
+    local: &str,
+    raw: &RawImportBinding,
+) -> facts::ScopeTypeBinding {
+    if !raw.has_asname && raw.orig_name != local {
+        return facts::ScopeTypeBinding::PlainPkgHead(local.to_owned());
+    }
+    let (submod_files, _) = resolve_raw_targets(src_path, raw, env.registries);
+    let terminal_name = raw
+        .orig_name
+        .rsplit('.')
+        .next()
+        .unwrap_or(&raw.orig_name)
+        .to_owned();
+    match pick_unique_file_with(
+        src_path,
+        &submod_files,
+        env.files,
+        src_is_test,
+        Some(&raw.orig_name),
+    ) {
+        FilePick::Unique(fidx) => facts::ScopeTypeBinding::Import(facts::ImportTypeTarget {
+            qualified: env
+                .file_modules
+                .get(fidx)
+                .filter(|m| !m.is_empty())
+                .cloned()
+                .unwrap_or_else(|| raw.orig_name.clone()),
+            terminal_name,
+            module_file: Some(fidx),
+            symbol_origin_file: None,
+            is_ambiguous: false,
+            ambiguous_files: Vec::new(),
+        }),
+        FilePick::Ambiguous => facts::ScopeTypeBinding::Import(facts::ImportTypeTarget {
+            qualified: String::new(),
+            terminal_name,
+            module_file: None,
+            symbol_origin_file: None,
+            is_ambiguous: true,
+            ambiguous_files: allowed_candidates(&submod_files, env.files, src_is_test, |_| true),
+        }),
+        FilePick::None => facts::ScopeTypeBinding::Import(facts::ImportTypeTarget {
+            qualified: raw.orig_name.clone(),
+            terminal_name,
+            module_file: None,
+            symbol_origin_file: None,
+            is_ambiguous: false,
+            ambiguous_files: Vec::new(),
+        }),
+    }
+}
+
+fn fallback_from_binding(
+    src_path: &str,
+    raw: &RawImportBinding,
+    orig: &str,
+) -> facts::ScopeTypeBinding {
     let base_mod = if raw.level == 0 {
         raw.base_mod.clone().unwrap_or_default()
     } else {
@@ -466,17 +570,293 @@ fn build_import_type_target(
     } else {
         format!("{base_mod}.{orig}")
     };
-    facts::ImportTypeTarget {
+    facts::ScopeTypeBinding::Import(facts::ImportTypeTarget {
         qualified,
         terminal_name: orig.to_owned(),
         module_file: None,
         symbol_origin_file: None,
+        is_ambiguous: false,
+        ambiguous_files: Vec::new(),
+    })
+}
+
+fn from_lookup_mods(raw: &RawImportBinding) -> (Option<String>, Option<String>) {
+    if raw.level > 0 {
+        return (None, None);
     }
+    let base = raw.base_mod.as_deref().unwrap_or("");
+    let sub = if base.is_empty() {
+        raw.orig_name.clone()
+    } else {
+        format!("{base}.{}", raw.orig_name)
+    };
+    let orig = (!base.is_empty()).then(|| base.to_owned());
+    (Some(sub), orig)
+}
+
+enum FromHopOutcome {
+    Done(facts::ScopeTypeBinding),
+    Next {
+        file_idx: usize,
+        raw: RawImportBinding,
+    },
+}
+
+fn resolve_from_reexport_init(
+    env: &ImportResolveEnv<'_>,
+    src_path: &str,
+    src_is_test: bool,
+    origin_files: &[usize],
+    orig: &str,
+    orig_mod: Option<&str>,
+) -> Option<FromHopOutcome> {
+    let init_cands = allowed_candidates(origin_files, env.files, src_is_test, |f| {
+        (env.files[f] == "__init__.py" || env.files[f].ends_with("/__init__.py"))
+            && env.raw_all_by_file[f].contains_key(orig)
+    });
+    match pick_unique_file_with(src_path, &init_cands, env.files, src_is_test, orig_mod) {
+        FilePick::Unique(init_idx) => {
+            let list = &env.raw_all_by_file[init_idx][orig];
+            if list.len() == 1 {
+                Some(FromHopOutcome::Next {
+                    file_idx: init_idx,
+                    raw: list[0].clone(),
+                })
+            } else {
+                Some(FromHopOutcome::Done(facts::ScopeTypeBinding::Ambiguous {
+                    short: Some(orig.to_owned()),
+                    has_class_candidate: false,
+                }))
+            }
+        }
+        FilePick::Ambiguous => Some(FromHopOutcome::Done(facts::ScopeTypeBinding::Ambiguous {
+            short: Some(orig.to_owned()),
+            has_class_candidate: false,
+        })),
+        FilePick::None => None,
+    }
+}
+
+fn resolve_from_hop(
+    env: &ImportResolveEnv<'_>,
+    src_path: &str,
+    src_is_test: bool,
+    cur_file: usize,
+    cur_raw: &RawImportBinding,
+    can_follow: bool,
+) -> FromHopOutcome {
+    let (sub_mod, orig_mod) = from_lookup_mods(cur_raw);
+    let (submod_files, origin_files) =
+        resolve_raw_targets(&env.files[cur_file], cur_raw, env.registries);
+    let orig = cur_raw.orig_name.clone();
+    match pick_unique_file_with(
+        src_path,
+        &submod_files,
+        env.files,
+        src_is_test,
+        sub_mod.as_deref(),
+    ) {
+        FilePick::Unique(fidx) => {
+            let mod_str = env.file_modules.get(fidx).map_or("", String::as_str);
+            let qualified = if mod_str.is_empty() {
+                orig.clone()
+            } else {
+                mod_str.to_owned()
+            };
+            return FromHopOutcome::Done(facts::ScopeTypeBinding::Import(
+                facts::ImportTypeTarget {
+                    qualified,
+                    terminal_name: orig,
+                    module_file: Some(fidx),
+                    symbol_origin_file: None,
+                    is_ambiguous: false,
+                    ambiguous_files: Vec::new(),
+                },
+            ));
+        }
+        FilePick::Ambiguous => {
+            return FromHopOutcome::Done(facts::ScopeTypeBinding::Import(
+                facts::ImportTypeTarget {
+                    qualified: String::new(),
+                    terminal_name: orig,
+                    module_file: None,
+                    symbol_origin_file: None,
+                    is_ambiguous: true,
+                    ambiguous_files: allowed_candidates(
+                        &submod_files,
+                        env.files,
+                        src_is_test,
+                        |_| true,
+                    ),
+                },
+            ));
+        }
+        FilePick::None => {}
+    }
+    let defining = allowed_candidates(&origin_files, env.files, src_is_test, |f| {
+        env.registries.file_defs[f].contains(&orig)
+    });
+    match pick_unique_file_with(
+        src_path,
+        &defining,
+        env.files,
+        src_is_test,
+        orig_mod.as_deref(),
+    ) {
+        FilePick::Unique(orig_file) => {
+            let mod_str = env.file_modules.get(orig_file).map_or("", String::as_str);
+            let qualified = if mod_str.is_empty() {
+                orig.clone()
+            } else {
+                format!("{mod_str}.{orig}")
+            };
+            return FromHopOutcome::Done(facts::ScopeTypeBinding::Import(
+                facts::ImportTypeTarget {
+                    qualified,
+                    terminal_name: orig,
+                    module_file: None,
+                    symbol_origin_file: Some(orig_file),
+                    is_ambiguous: false,
+                    ambiguous_files: Vec::new(),
+                },
+            ));
+        }
+        FilePick::Ambiguous => {
+            let has_class_candidate = defining
+                .iter()
+                .any(|&f| env.registries.file_classes[f].contains(&orig));
+            return FromHopOutcome::Done(facts::ScopeTypeBinding::Ambiguous {
+                short: Some(orig),
+                has_class_candidate,
+            });
+        }
+        FilePick::None => {}
+    }
+    if can_follow
+        && let Some(outcome) = resolve_from_reexport_init(
+            env,
+            src_path,
+            src_is_test,
+            &origin_files,
+            &orig,
+            orig_mod.as_deref(),
+        )
+    {
+        return outcome;
+    }
+    FromHopOutcome::Done(fallback_from_binding(src_path, cur_raw, &orig))
+}
+
+fn resolve_stmt_import_binding(
+    env: &ImportResolveEnv<'_>,
+    caller_idx: usize,
+    local: &str,
+    raw: &RawImportBinding,
+) -> facts::ScopeTypeBinding {
+    let src_path = &env.files[caller_idx];
+    let src_is_test = crate::linkers::tests::is_test_path(src_path);
+    if !raw.is_from {
+        return resolve_plain_import_binding(env, src_path, src_is_test, local, raw);
+    }
+    let mut cur_file = caller_idx;
+    let mut cur_raw = raw.clone();
+    let mut visited = HashSet::new();
+    for hop in 0..=MAX_REEXPORT_HOPS {
+        if !visited.insert((cur_file, cur_raw.orig_name.clone(), cur_raw.line)) {
+            break;
+        }
+        match resolve_from_hop(
+            env,
+            src_path,
+            src_is_test,
+            cur_file,
+            &cur_raw,
+            hop < MAX_REEXPORT_HOPS,
+        ) {
+            FromHopOutcome::Done(binding) => return binding,
+            FromHopOutcome::Next { file_idx, raw } => {
+                cur_file = file_idx;
+                cur_raw = raw;
+            }
+        }
+    }
+    fallback_from_binding(src_path, raw, &raw.orig_name)
+}
+
+struct PerStmtImports {
+    all_by_name: HashMap<String, Vec<RawImportBinding>>,
+    by_loc: Vec<(u32, u32, String, RawImportBinding)>,
+}
+
+fn collect_per_stmt_imports(module: &[ast::Stmt]) -> PerStmtImports {
+    let mut out = PerStmtImports {
+        all_by_name: HashMap::new(),
+        by_loc: Vec::new(),
+    };
+    ast::walk_module(module, &mut |node| {
+        let ast::Node::Stmt(stmt) = node else {
+            return;
+        };
+        match &stmt.kind {
+            ast::StmtKind::Import(names) => {
+                for alias in names {
+                    let local = alias.asname.clone().unwrap_or_else(|| {
+                        alias
+                            .name
+                            .split('.')
+                            .next()
+                            .unwrap_or(&alias.name)
+                            .to_owned()
+                    });
+                    let raw = RawImportBinding {
+                        orig_name: alias.name.clone(),
+                        level: 0,
+                        base_mod: None,
+                        is_from: false,
+                        has_asname: alias.asname.is_some(),
+                        line: stmt.loc.line,
+                    };
+                    out.all_by_name
+                        .entry(local.clone())
+                        .or_default()
+                        .push(raw.clone());
+                    out.by_loc.push((stmt.loc.line, stmt.loc.col, local, raw));
+                }
+            }
+            ast::StmtKind::ImportFrom {
+                module: mod_name,
+                level,
+                names,
+            } => {
+                for alias in names {
+                    if alias.name == "*" {
+                        continue;
+                    }
+                    let local = alias.asname.clone().unwrap_or_else(|| alias.name.clone());
+                    let raw = RawImportBinding {
+                        orig_name: alias.name.clone(),
+                        level: *level,
+                        base_mod: mod_name.clone(),
+                        is_from: true,
+                        has_asname: alias.asname.is_some(),
+                        line: stmt.loc.line,
+                    };
+                    out.all_by_name
+                        .entry(local.clone())
+                        .or_default()
+                        .push(raw.clone());
+                    out.by_loc.push((stmt.loc.line, stmt.loc.col, local, raw));
+                }
+            }
+            _ => {}
+        }
+    });
+    out
 }
 
 struct FileImportTables {
     resolved: Vec<HashMap<String, ResolvedImport>>,
-    type_targets: Vec<HashMap<String, facts::ImportTypeTarget>>,
+    scope_imports: Vec<HashMap<(u32, u32, String), facts::ScopeTypeBinding>>,
 }
 
 fn collect_file_imports_and_type_targets(
@@ -489,7 +869,7 @@ fn collect_file_imports_and_type_targets(
     if !enabled {
         return FileImportTables {
             resolved: vec![HashMap::new(); files.len()],
-            type_targets: vec![HashMap::new(); files.len()],
+            scope_imports: vec![HashMap::new(); files.len()],
         };
     }
     let raw_by_file: Vec<HashMap<String, RawImportBinding>> = parsed
@@ -499,6 +879,22 @@ fn collect_file_imports_and_type_targets(
                 .as_deref()
                 .map_or_else(HashMap::new, collect_raw_import_bindings)
         })
+        .collect();
+    let per_stmt_by_file: Vec<PerStmtImports> = parsed
+        .iter()
+        .map(|file| {
+            file.module.as_deref().map_or_else(
+                || PerStmtImports {
+                    all_by_name: HashMap::new(),
+                    by_loc: Vec::new(),
+                },
+                collect_per_stmt_imports,
+            )
+        })
+        .collect();
+    let raw_all_by_file: Vec<HashMap<String, Vec<RawImportBinding>>> = per_stmt_by_file
+        .iter()
+        .map(|p| p.all_by_name.clone())
         .collect();
     let resolved_by_file: Vec<HashMap<String, ResolvedImport>> = raw_by_file
         .iter()
@@ -514,44 +910,29 @@ fn collect_file_imports_and_type_targets(
                 .collect()
         })
         .collect();
-    let targets_by_file: Vec<HashMap<String, facts::ImportTypeTarget>> = raw_by_file
+    let env = ImportResolveEnv {
+        files,
+        file_modules,
+        registries,
+        raw_all_by_file: &raw_all_by_file,
+    };
+    let scope_imports: Vec<HashMap<(u32, u32, String), facts::ScopeTypeBinding>> = per_stmt_by_file
         .iter()
         .enumerate()
-        .map(|(index, bindings)| {
-            let mut top_class_lines: HashMap<&str, u32> = HashMap::new();
-            if let Some(module) = parsed[index].module.as_deref() {
-                for stmt in module {
-                    if let ast::StmtKind::ClassDef(cls) = &stmt.kind {
-                        top_class_lines.insert(cls.name.as_str(), stmt.loc.line);
-                    }
-                }
-            }
-            bindings
+        .map(|(index, per_stmt)| {
+            per_stmt
+                .by_loc
                 .iter()
-                .filter(|(local, raw)| {
-                    top_class_lines
-                        .get(local.as_str())
-                        .is_none_or(|&cls_line| cls_line <= raw.line)
-                })
-                .map(|(local, raw)| {
-                    let resolved = &resolved_by_file[index][local];
-                    let target = build_import_type_target(
-                        &files[index],
-                        files,
-                        file_modules,
-                        local,
-                        raw,
-                        resolved,
-                        registries,
-                    );
-                    (local.clone(), target)
+                .map(|(line, col, local, raw)| {
+                    let target = resolve_stmt_import_binding(&env, index, local, raw);
+                    ((*line, *col, local.clone()), target)
                 })
                 .collect()
         })
         .collect();
     FileImportTables {
         resolved: resolved_by_file,
-        type_targets: targets_by_file,
+        scope_imports,
     }
 }
 
@@ -617,13 +998,13 @@ pub(crate) fn link(
         options.enhanced_graph,
     );
     let resolved_imports_by_file = import_tables.resolved;
-    let file_import_targets = import_tables.type_targets;
+    let file_scope_imports = import_tables.scope_imports;
     let global_classes: HashSet<String> = registries.classes.keys().cloned().collect();
     let type_inputs = facts::ModuleTypeInputs {
         files,
         file_modules: &file_modules,
         file_classes: &registries.file_classes,
-        file_import_targets: &file_import_targets,
+        file_scope_imports: &file_scope_imports,
         abs_mod_to_files: &registries.abs_mod_to_files,
     };
     let mut all_file_func_returns: Vec<HashMap<String, Option<facts::PyType>>> =
@@ -652,6 +1033,11 @@ pub(crate) fn link(
                 );
                 let src_is_test = crate::linkers::tests::is_test_path(&files[index]);
                 let empty_tp = HashSet::new();
+                let mod_scopes = [facts::TypeScopeFrame::module_for(
+                    module,
+                    index,
+                    &type_inputs,
+                )];
                 for stmt in module {
                     if let ast::StmtKind::ClassDef(cls) = &stmt.kind {
                         let bases: Vec<facts::PyType> = cls
@@ -659,10 +1045,11 @@ pub(crate) fn link(
                             .iter()
                             .filter_map(|b| {
                                 facts::py_single_type_expr(b, &empty_tp).map(|ast_ty| {
-                                    facts::resolve_ast_type_in_file(
+                                    facts::resolve_ast_type_in_scopes(
                                         &ast_ty,
                                         index,
                                         src_is_test,
+                                        &mod_scopes,
                                         &type_inputs,
                                     )
                                 })
