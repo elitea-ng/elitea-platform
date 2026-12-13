@@ -1840,3 +1840,88 @@ fn python_src_layout_plain_and_aliased_imports_spell_consistently() {
         );
     }
 }
+
+#[test]
+fn python_multi_hop_reexport_fallback_uses_hop_file_not_caller_decoy() {
+    let files: &[(&str, &str)] = &[
+        ("pkg/__init__.py", ""),
+        (
+            "pkg/impl.py",
+            "class Thing:\n    def act(self):\n        return 0\n\nclass Leaf:\n    def go(self):\n        return 0\n",
+        ),
+        (
+            "pkg/leaf.py",
+            "class Leaf:\n    def go(self):\n        return 0\n",
+        ),
+        (
+            "pkg/sub/__init__.py",
+            "from .impl import Thing\nfrom .mid import Leaf\n",
+        ),
+        ("pkg/sub/impl.py", "from .deep import Thing\n"),
+        (
+            "pkg/sub/deep.py",
+            "class Thing:\n    def act(self):\n        return 1\n",
+        ),
+        ("pkg/sub/mid/__init__.py", "from .leaf import Leaf\n"),
+        (
+            "pkg/sub/mid/leaf.py",
+            "class Leaf:\n    def go(self):\n        return 2\n",
+        ),
+        ("pkg/sub/top/__init__.py", "from .a import Deep3\n"),
+        ("pkg/sub/top/a/__init__.py", "from .b import Deep3\n"),
+        ("pkg/sub/top/a/b/__init__.py", "from .leaf import Deep3\n"),
+        (
+            "pkg/leaf_decoy.py",
+            "class Deep3:\n    def ping(self):\n        return 0\n",
+        ),
+        (
+            "pkg/c.py",
+            "from .sub import Thing, Leaf\nfrom .sub.top import Deep3\n\ndef f(t: Thing, l: Leaf, d: Deep3):\n    t.act()\n    l.go()\n    d.ping()\n\ndef g():\n    Thing().act()\n",
+        ),
+        (
+            "pkg/c_abs.py",
+            "from pkg.sub import Thing\n\ndef f(t: Thing):\n    t.act()\n",
+        ),
+    ];
+    let res = parse_repo("python", files, ParseOptions::ekg_v2());
+    assert_eq!(
+        py_call_anns(&res, "pkg/c.py", "f", "t.act"),
+        (Some("pkg.sub.impl.Thing"), Some("Thing"), None, None),
+        "r14-hop relative import must not resolve to caller-relative decoy pkg.impl.Thing"
+    );
+    assert_eq!(
+        py_call_anns(&res, "pkg/c_abs.py", "f", "t.act"),
+        (Some("pkg.sub.impl.Thing"), Some("Thing"), None, None),
+        "r14-hop absolute import must not resolve to caller-relative decoy pkg.impl.Thing"
+    );
+    let g_act = res["pkg/c.py"]
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "g"
+                && r.target_symbol != "Thing"
+        })
+        .unwrap_or_else(|| panic!("missing pkg/c.py:g call: {:?}", res["pkg/c.py"].relationships));
+    assert_eq!(
+        (
+            g_act.annotations.get("receiver_type").and_then(|v| v.as_str()),
+            g_act
+                .annotations
+                .get("receiver_type_short")
+                .and_then(|v| v.as_str()),
+        ),
+        (None, None),
+        "unresolved multi-hop ctor must not guess decoy Thing()"
+    );
+    assert_eq!(
+        py_call_anns(&res, "pkg/c.py", "f", "l.go"),
+        (Some("pkg.sub.mid.leaf.Leaf"), Some("Leaf"), None, None),
+        "2-hop __init__.py re-export must resolve through pkg.sub.mid.leaf.Leaf"
+    );
+    assert_eq!(
+        py_call_anns(&res, "pkg/c.py", "f", "d.ping"),
+        (Some("pkg.sub.top.a.b.Deep3"), Some("Deep3"), None, None),
+        "3-hop exceeded fallback must base on last hop file pkg/sub/top/a/__init__.py, not pkg/c.py"
+    );
+}

@@ -744,7 +744,7 @@ fn resolve_from_hop(
     {
         return outcome;
     }
-    FromHopOutcome::Done(fallback_from_binding(src_path, cur_raw, &orig))
+    FromHopOutcome::Done(fallback_from_binding(&env.files[cur_file], cur_raw, &orig))
 }
 
 fn resolve_stmt_import_binding(
@@ -780,7 +780,7 @@ fn resolve_stmt_import_binding(
             }
         }
     }
-    fallback_from_binding(src_path, raw, &raw.orig_name)
+    fallback_from_binding(&env.files[cur_file], &cur_raw, &cur_raw.orig_name)
 }
 
 struct PerStmtImports {
