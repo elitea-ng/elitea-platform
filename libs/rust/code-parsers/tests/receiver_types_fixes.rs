@@ -409,8 +409,13 @@ def run_locals[T](cb, x: T) -> T:
             .unwrap_or_else(|| panic!("missing save call on line {line}: {:?}", app.relationships));
         assert_eq!(
             call.annotations.get("receiver_type"),
+            Some(&json!("pkg.models.Repo")),
+            "line {line} expected receiver_type=pkg.models.Repo: {call:?}"
+        );
+        assert_eq!(
+            call.annotations.get("receiver_type_short"),
             Some(&json!("Repo")),
-            "line {line} expected receiver_type=Repo: {call:?}"
+            "line {line} expected receiver_type_short=Repo: {call:?}"
         );
         assert_ne!(
             call.target_symbol, "Repo.save",
@@ -1453,4 +1458,153 @@ def outer_nonlocal_plain():
     assert_eq!(recv("h.py", "reads_module_global", "x.m"), None);
     assert_eq!(recv("h.py", "reads_stable_global", "z.m"), Some("A"));
     assert_eq!(recv("h.py", "outer_nonlocal_plain", "y.m"), None);
+}
+
+fn py_receiver_pair<'a>(
+    res: &'a BTreeMap<String, ParseResult>,
+    src_fn: &str,
+    target_sym: &str,
+) -> (Option<&'a str>, Option<&'a str>) {
+    let rel = res["shop/runtime.py"]
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == src_fn
+                && r.target_symbol == target_sym
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "missing {src_fn} -> {target_sym}: {:?}",
+                res["shop/runtime.py"].relationships
+            )
+        });
+    (
+        rel.annotations
+            .get("receiver_type")
+            .and_then(|v| v.as_str()),
+        rel.annotations
+            .get("receiver_type_short")
+            .and_then(|v| v.as_str()),
+    )
+}
+
+const PY_QUALIFIED_FIXTURE: &[(&str, &str)] = &[
+    (
+        "shop/models.py",
+        "class Service:\n    def find(self):\n        return 1\n",
+    ),
+    (
+        "shop/factory.py",
+        "from . import models\n\nclass Service:\n    def find(self):\n        return 2\n\nclass Maker:\n    def create(self) -> Service:\n        return Service()\n\ndef build() -> Service:\n    return Service()\n\ndef build_model() -> models.Service:\n    return models.Service()\n",
+    ),
+    (
+        "shop/alt.py",
+        "class Service:\n    def find(self):\n        return 3\n",
+    ),
+    (
+        "shop/runtime.py",
+        "from shop import models\nfrom . import factory\nfrom .factory import build, build_model\nfrom .alt import Service as AltS\nimport shop.alt\nimport shop.models as sm\nfrom m import Service as S\n\nclass Service:\n    def find(self):\n        return 4\n\ndef by_mod_attr(svc: models.Service, mk: factory.Maker):\n    svc.find()\n    made = mk.create()\n    made.find()\n\ndef by_local():\n    loc: Service = Service()\n    loc.find()\n    direct = Service()\n    direct.find()\n\ndef by_imported_returns():\n    a = build()\n    a.find()\n    b = factory.build()\n    b.find()\n    c = build_model()\n    c.find()\n    d = models.Service()\n    d.find()\n\ndef by_aliases(ext: S, loc_s: AltS, dotted: shop.alt.Service, aliased: sm.Service, ext_dot: ext_pkg.models.Service):\n    ext.find()\n    loc_s.find()\n    dotted.find()\n    aliased.find()\n    ext_dot.find()\n    constructed = AltS()\n    constructed.find()\n    unindexed = S()\n    unindexed.find()\n",
+    ),
+];
+
+#[test]
+fn python_qualified_receiver_types_across_modules_and_aliases() {
+    let res = parse_repo("python", PY_QUALIFIED_FIXTURE, ParseOptions::ekg_v2());
+    for (src_fn, tgt, exp_qual, exp_short) in [
+        (
+            "by_mod_attr",
+            "svc.find",
+            Some("shop.models.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_mod_attr",
+            "mk.create",
+            Some("shop.factory.Maker"),
+            Some("Maker"),
+        ),
+        (
+            "by_mod_attr",
+            "made.find",
+            Some("shop.factory.Service"),
+            Some("Service"),
+        ),
+        ("by_local", "loc.find", Some("Service"), Some("Service")),
+        ("by_local", "direct.find", Some("Service"), Some("Service")),
+        (
+            "by_imported_returns",
+            "a.find",
+            Some("shop.factory.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_imported_returns",
+            "b.find",
+            Some("shop.factory.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_imported_returns",
+            "c.find",
+            Some("shop.models.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_imported_returns",
+            "d.find",
+            Some("shop.models.Service"),
+            Some("Service"),
+        ),
+        ("by_aliases", "ext.find", Some("m.Service"), Some("Service")),
+        (
+            "by_aliases",
+            "loc_s.find",
+            Some("shop.alt.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_aliases",
+            "dotted.find",
+            Some("shop.alt.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_aliases",
+            "aliased.find",
+            Some("shop.models.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_aliases",
+            "ext_dot.find",
+            Some("ext_pkg.models.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_aliases",
+            "constructed.find",
+            Some("shop.alt.Service"),
+            Some("Service"),
+        ),
+        ("by_aliases", "unindexed.find", None, None),
+    ] {
+        assert_eq!(
+            py_receiver_pair(&res, src_fn, tgt),
+            (exp_qual, exp_short),
+            "mismatch for {src_fn} -> {tgt}"
+        );
+    }
+
+    let default_res = parse_repo("python", PY_QUALIFIED_FIXTURE, ParseOptions::default());
+    assert!(
+        default_res["shop/runtime.py"]
+            .relationships
+            .iter()
+            .all(|r| {
+                !r.annotations.contains_key("receiver_type")
+                    && !r.annotations.contains_key("receiver_type_short")
+            }),
+        "ParseOptions::default() must emit neither receiver_type nor receiver_type_short"
+    );
 }

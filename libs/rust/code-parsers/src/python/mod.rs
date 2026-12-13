@@ -283,6 +283,7 @@ struct Registries {
     rel_path_to_files: HashMap<String, Vec<usize>>,
     py_inits: HashSet<String>,
     file_defs: Vec<HashSet<String>>,
+    file_classes: Vec<HashSet<String>>,
     file_class_methods: Vec<HashMap<(String, String), String>>,
 }
 
@@ -294,6 +295,8 @@ struct RawImportBinding {
     level: u32,
     base_mod: Option<String>,
     is_from: bool,
+    has_asname: bool,
+    line: u32,
 }
 
 #[derive(Clone, Default)]
@@ -318,6 +321,10 @@ fn normalized_py_mod_path(path: &str) -> String {
     } else {
         no_ext.to_owned()
     }
+}
+
+pub(super) fn canonical_py_module(path: &str) -> String {
+    normalized_py_mod_path(path).replace('/', ".")
 }
 
 fn index_python_module_paths(files: &[String], registries: &mut Registries) {
@@ -362,14 +369,128 @@ fn push_mod_file(map: &mut HashMap<String, Vec<usize>>, key: &str, idx: usize) {
     }
 }
 
-fn collect_file_resolved_imports(
+fn build_import_type_target(
+    src_path: &str,
     files: &[String],
+    file_modules: &[String],
+    local: &str,
+    raw: &RawImportBinding,
+    resolved: &ResolvedImport,
+    registries: &Registries,
+) -> facts::ImportTypeTarget {
+    let src_is_test = crate::linkers::tests::is_test_path(src_path);
+    let allowed = |fidx: usize| src_is_test || !crate::linkers::tests::is_test_path(&files[fidx]);
+    if !raw.is_from {
+        if !raw.has_asname && raw.orig_name != local {
+            return facts::ImportTypeTarget {
+                qualified: local.to_owned(),
+                terminal_name: local.to_owned(),
+                module_file: None,
+                symbol_origin_file: None,
+            };
+        }
+        let mod_file = resolved.module_files.iter().copied().find(|&f| allowed(f));
+        let qualified = mod_file
+            .and_then(|f| file_modules.get(f))
+            .filter(|m| !m.is_empty())
+            .cloned()
+            .unwrap_or_else(|| raw.orig_name.clone());
+        let terminal_name = raw
+            .orig_name
+            .rsplit('.')
+            .next()
+            .unwrap_or(&raw.orig_name)
+            .to_owned();
+        return facts::ImportTypeTarget {
+            qualified,
+            terminal_name,
+            module_file: mod_file,
+            symbol_origin_file: None,
+        };
+    }
+
+    if let Some(mod_file) = resolved.module_files.iter().copied().find(|&f| allowed(f)) {
+        let mod_str = file_modules.get(mod_file).map_or("", String::as_str);
+        let orig = if resolved.orig_name.is_empty() {
+            raw.orig_name.as_str()
+        } else {
+            resolved.orig_name.as_str()
+        };
+        let qualified = if mod_str.is_empty() {
+            orig.to_owned()
+        } else {
+            mod_str.to_owned()
+        };
+        return facts::ImportTypeTarget {
+            qualified,
+            terminal_name: orig.to_owned(),
+            module_file: Some(mod_file),
+            symbol_origin_file: None,
+        };
+    }
+
+    let orig = if resolved.orig_name.is_empty() {
+        raw.orig_name.as_str()
+    } else {
+        resolved.orig_name.as_str()
+    };
+    if let Some(orig_file) = resolved
+        .origin_files
+        .iter()
+        .copied()
+        .find(|&f| allowed(f) && registries.file_defs[f].contains(orig))
+    {
+        let mod_str = file_modules.get(orig_file).map_or("", String::as_str);
+        let qualified = if mod_str.is_empty() {
+            orig.to_owned()
+        } else {
+            format!("{mod_str}.{orig}")
+        };
+        return facts::ImportTypeTarget {
+            qualified,
+            terminal_name: orig.to_owned(),
+            module_file: None,
+            symbol_origin_file: Some(orig_file),
+        };
+    }
+
+    let base_mod = if raw.level == 0 {
+        raw.base_mod.clone().unwrap_or_default()
+    } else {
+        relative_base_parts(src_path, raw.level, raw.base_mod.as_deref())
+            .map(|parts| parts.join("."))
+            .unwrap_or_default()
+    };
+    let qualified = if base_mod.is_empty() {
+        orig.to_owned()
+    } else {
+        format!("{base_mod}.{orig}")
+    };
+    facts::ImportTypeTarget {
+        qualified,
+        terminal_name: orig.to_owned(),
+        module_file: None,
+        symbol_origin_file: None,
+    }
+}
+
+struct FileImportTables {
+    resolved: Vec<HashMap<String, ResolvedImport>>,
+    type_targets: Vec<HashMap<String, facts::ImportTypeTarget>>,
+}
+
+fn collect_file_imports_and_type_targets(
+    files: &[String],
+    file_modules: &[String],
     parsed: &[Parsed],
     registries: &Registries,
     enabled: bool,
-) -> Vec<HashMap<String, ResolvedImport>> {
+) -> FileImportTables {
     if !enabled {
-        return vec![HashMap::new(); files.len()];
+        return FileImportTables {
+            resolved: vec![HashMap::new(); files.len()],
+            type_targets: vec![HashMap::new(); files.len()],
+        };
     }
     let raw_by_file: Vec<HashMap<String, RawImportBinding>> = parsed
         .iter()
@@ -379,7 +500,7 @@ fn collect_file_resolved_imports(
                 .map_or_else(HashMap::new, collect_raw_import_bindings)
         })
         .collect();
-    raw_by_file
+    let resolved_by_file: Vec<HashMap<String, ResolvedImport>> = raw_by_file
         .iter()
         .enumerate()
         .map(|(index, bindings)| {
@@ -392,7 +513,46 @@ fn collect_file_resolved_imports(
                 })
                 .collect()
         })
-        .collect()
+        .collect();
+    let targets_by_file: Vec<HashMap<String, facts::ImportTypeTarget>> = raw_by_file
+        .iter()
+        .enumerate()
+        .map(|(index, bindings)| {
+            let mut top_class_lines: HashMap<&str, u32> = HashMap::new();
+            if let Some(module) = parsed[index].module.as_deref() {
+                for stmt in module {
+                    if let ast::StmtKind::ClassDef(cls) = &stmt.kind {
+                        top_class_lines.insert(cls.name.as_str(), stmt.loc.line);
+                    }
+                }
+            }
+            bindings
+                .iter()
+                .filter(|(local, raw)| {
+                    top_class_lines
+                        .get(local.as_str())
+                        .is_none_or(|&cls_line| cls_line <= raw.line)
+                })
+                .map(|(local, raw)| {
+                    let resolved = &resolved_by_file[index][local];
+                    let target = build_import_type_target(
+                        &files[index],
+                        files,
+                        file_modules,
+                        local,
+                        raw,
+                        resolved,
+                        registries,
+                    );
+                    (local.clone(), target)
+                })
+                .collect()
+        })
+        .collect();
+    FileImportTables {
+        resolved: resolved_by_file,
+        type_targets: targets_by_file,
+    }
 }
 
 /// Passes 2 and 3 over per-file results in `files`' order.
@@ -406,6 +566,7 @@ pub(crate) fn link(
 ) -> BTreeMap<String, ParseResult> {
     let mut registries = Registries {
         file_defs: vec![HashSet::new(); files.len()],
+        file_classes: vec![HashSet::new(); files.len()],
         file_class_methods: vec![HashMap::new(); files.len()],
         ..Registries::default()
     };
@@ -425,6 +586,7 @@ pub(crate) fn link(
                         registries.prod_classes.insert(symbol.name.clone(), index);
                     }
                     registries.file_defs[index].insert(symbol.name.clone());
+                    registries.file_classes[index].insert(symbol.name.clone());
                 }
                 SymbolType::Function => {
                     registries.functions.insert(symbol.name.clone(), index);
@@ -446,40 +608,68 @@ pub(crate) fn link(
             }
         }
     }
-    let resolved_imports_by_file =
-        collect_file_resolved_imports(files, &parsed, &registries, options.enhanced_graph);
+    let file_modules: Vec<String> = files.iter().map(|p| canonical_py_module(p)).collect();
+    let import_tables = collect_file_imports_and_type_targets(
+        files,
+        &file_modules,
+        &parsed,
+        &registries,
+        options.enhanced_graph,
+    );
+    let resolved_imports_by_file = import_tables.resolved;
+    let file_import_targets = import_tables.type_targets;
     let global_classes: HashSet<String> = registries.classes.keys().cloned().collect();
-    let mut all_file_func_returns: Vec<HashMap<String, Option<String>>> =
+    let type_inputs = facts::ModuleTypeInputs {
+        files,
+        file_modules: &file_modules,
+        file_classes: &registries.file_classes,
+        file_import_targets: &file_import_targets,
+        abs_mod_to_files: &registries.abs_mod_to_files,
+    };
+    let mut all_file_func_returns: Vec<HashMap<String, Option<facts::PyType>>> =
         vec![HashMap::new(); files.len()];
-    let mut unique_func_returns: HashMap<String, Option<String>> = HashMap::new();
-    let mut class_method_returns: HashMap<(String, String), Option<String>> = HashMap::new();
-    let mut class_field_types: HashMap<(String, String), Option<String>> = HashMap::new();
-    let mut per_file_same_bases: Vec<HashMap<String, Vec<String>>> =
+    let mut unique_func_returns: HashMap<String, Option<facts::PyType>> = HashMap::new();
+    let mut all_file_class_method_returns: Vec<HashMap<(String, String), Option<facts::PyType>>> =
+        vec![HashMap::new(); files.len()];
+    let mut all_file_class_field_types: Vec<HashMap<(String, String), Option<facts::PyType>>> =
+        vec![HashMap::new(); files.len()];
+    let mut all_file_class_bases: Vec<HashMap<String, Vec<facts::PyType>>> =
         vec![HashMap::new(); files.len()];
     if options.enhanced_graph {
         for (index, file) in parsed.iter().enumerate() {
             if let Some(module) = file.module.as_deref() {
+                let mut collected = facts::CollectedReturnFieldOutputs {
+                    file_func_returns: &mut all_file_func_returns[index],
+                    unique_func_returns: &mut unique_func_returns,
+                    file_class_method_returns: &mut all_file_class_method_returns[index],
+                    file_class_field_types: &mut all_file_class_field_types[index],
+                };
                 facts::collect_file_return_and_field_facts(
                     module,
-                    &global_classes,
-                    &mut all_file_func_returns[index],
-                    &mut unique_func_returns,
-                    &mut class_method_returns,
-                    &mut class_field_types,
+                    index,
+                    &type_inputs,
+                    &mut collected,
                 );
+                let src_is_test = crate::linkers::tests::is_test_path(&files[index]);
+                let empty_tp = HashSet::new();
                 for stmt in module {
                     if let ast::StmtKind::ClassDef(cls) = &stmt.kind {
-                        let bases: Vec<String> = cls
+                        let bases: Vec<facts::PyType> = cls
                             .bases
                             .iter()
-                            .filter_map(|b| match &b.kind {
-                                ast::ExprKind::Name { id, .. } => Some(id.clone()),
-                                ast::ExprKind::Attribute { attr, .. } => Some(attr.clone()),
-                                _ => None,
+                            .filter_map(|b| {
+                                facts::py_single_type_expr(b, &empty_tp).map(|ast_ty| {
+                                    facts::resolve_ast_type_in_file(
+                                        &ast_ty,
+                                        index,
+                                        src_is_test,
+                                        &type_inputs,
+                                    )
+                                })
                             })
                             .collect();
                         if !bases.is_empty() {
-                            per_file_same_bases[index].insert(cls.name.clone(), bases);
+                            all_file_class_bases[index].insert(cls.name.clone(), bases);
                         }
                     }
                 }
@@ -497,13 +687,14 @@ pub(crate) fn link(
         if options.enhanced_graph {
             let ctx = facts::EnhancedFactsContext {
                 file_index: index,
-                global_classes: &global_classes,
+                src_is_test: crate::linkers::tests::is_test_path(&files[index]),
+                tables: &type_inputs,
                 resolved_imports: &resolved_imports_by_file[index],
                 all_file_func_returns: &all_file_func_returns,
                 unique_func_returns: &unique_func_returns,
-                class_method_returns: &class_method_returns,
-                class_field_types: &class_field_types,
-                same_file_bases: &per_file_same_bases[index],
+                all_file_class_method_returns: &all_file_class_method_returns,
+                all_file_class_field_types: &all_file_class_field_types,
+                all_file_class_bases: &all_file_class_bases,
             };
             facts::add_enhanced(&module, &mut file.result, &ctx);
         } else if options.call_receivers {
@@ -588,6 +779,8 @@ fn collect_raw_import_bindings(module: &[ast::Stmt]) -> HashMap<String, RawImpor
                             level: 0,
                             base_mod: None,
                             is_from: false,
+                            has_asname: alias.asname.is_some(),
+                            line: stmt.loc.line,
                         },
                     );
                 }
@@ -609,6 +802,8 @@ fn collect_raw_import_bindings(module: &[ast::Stmt]) -> HashMap<String, RawImpor
                             level: *level,
                             base_mod: mod_name.clone(),
                             is_from: true,
+                            has_asname: alias.asname.is_some(),
+                            line: stmt.loc.line,
                         },
                     );
                 }
@@ -617,6 +812,24 @@ fn collect_raw_import_bindings(module: &[ast::Stmt]) -> HashMap<String, RawImpor
         }
     });
     out
+}
+
+fn relative_base_parts<'a>(
+    src_path: &'a str,
+    level: u32,
+    base_mod: Option<&'a str>,
+) -> Option<Vec<&'a str>> {
+    let src_dir = src_path.rsplit_once('/').map_or("", |(d, _)| d);
+    let dir_parts: Vec<&str> = src_dir.split('/').filter(|p| !p.is_empty()).collect();
+    let up = usize::try_from(level).unwrap_or(1).saturating_sub(1);
+    if up > dir_parts.len() {
+        return None;
+    }
+    let mut base_parts = dir_parts[..dir_parts.len() - up].to_vec();
+    if let Some(bm) = base_mod.filter(|s| !s.is_empty()) {
+        base_parts.extend(bm.split('.').filter(|s| !s.is_empty()));
+    }
+    Some(base_parts)
 }
 
 fn resolve_raw_targets(
@@ -651,16 +864,11 @@ fn resolve_raw_targets(
     }
 
     if raw.level > 0 {
-        let src_dir = src_path.rsplit_once('/').map_or("", |(d, _)| d);
-        let dir_parts: Vec<&str> = src_dir.split('/').filter(|p| !p.is_empty()).collect();
-        let up = usize::try_from(raw.level).unwrap_or(1).saturating_sub(1);
-        if up > dir_parts.len() {
+        let Some(mut base_parts) =
+            relative_base_parts(src_path, raw.level, raw.base_mod.as_deref())
+        else {
             return (Vec::new(), Vec::new());
-        }
-        let mut base_parts = dir_parts[..dir_parts.len() - up].to_vec();
-        if let Some(bm) = raw.base_mod.as_deref().filter(|s| !s.is_empty()) {
-            base_parts.extend(bm.split('.').filter(|s| !s.is_empty()));
-        }
+        };
         let origin_key = base_parts.join("/");
         let origin_files = registries
             .rel_path_to_files

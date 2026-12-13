@@ -4595,21 +4595,12 @@ test = "locals_carry_what_they_were_assigned_from"
 
 [[allow]]
 file = "python/facts.rs"
-fn = "collect_file_return_and_field_facts"
+fn = "infer_call_return_type"
 pattern = "contains"
-max_hits = 1
+max_hits = 2
 class = "A-ident"
-reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/facts.rs::collect_file_return_and_field_facts`."
-test = "calls_carry_their_receiver"
-
-[[allow]]
-file = "python/facts.rs"
-fn = "infer_expr_type"
-pattern = "contains"
-max_hits = 3
-class = "A-ident"
-reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/facts.rs::infer_expr_type`."
-test = "off_by_default_adds_nothing"
+reason = "Checks per-file class set membership in `python/facts.rs::infer_call_return_type` via `contains`."
+test = "python_qualified_receiver_types_across_modules_and_aliases"
 
 [[allow]]
 file = "python/facts.rs"
@@ -4655,6 +4646,15 @@ max_hits = 3
 class = "A-ident"
 reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/facts.rs::py_single_type_expr`."
 test = "off_by_default_adds_nothing"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "resolve_ctor_type"
+pattern = "contains"
+max_hits = 3
+class = "A-ident"
+reason = "Checks per-file class set membership in `python/facts.rs::resolve_ctor_type` via `contains`."
+test = "python_qualified_receiver_types_across_modules_and_aliases"
 
 [[allow]]
 file = "python/facts.rs"
@@ -4892,6 +4892,33 @@ test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
 
 [[allow]]
 file = "python/mod.rs"
+fn = "build_import_type_target"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Checks per-file symbol definitions in `python/mod.rs::build_import_type_target` via `contains`."
+test = "python_qualified_receiver_types_across_modules_and_aliases"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "build_import_type_target"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Extracts the imported terminal identifier in `python/mod.rs::build_import_type_target` via `rsplit`."
+test = "python_qualified_receiver_types_across_modules_and_aliases"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "canonical_py_module"
+pattern = "replace"
+max_hits = 1
+class = "A-path"
+reason = "Converts normalized Python module path slashes to dots in `python/mod.rs::canonical_py_module` via `replace`."
+test = "python_qualified_receiver_types_across_modules_and_aliases"
+
+[[allow]]
+file = "python/mod.rs"
 fn = "enhance"
 pattern = "contains"
 max_hits = 10
@@ -5036,6 +5063,33 @@ test = "the_output_does_not_depend_on_scheduling"
 
 [[allow]]
 file = "python/mod.rs"
+fn = "relative_base_parts"
+pattern = "range_slice"
+max_hits = 1
+class = "A-path"
+reason = "Ascends package directory segments for Python relative imports in `python/mod.rs::relative_base_parts` via slice indexing."
+test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "relative_base_parts"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-path"
+reason = "Extracts the containing directory of a Python file in `python/mod.rs::relative_base_parts` via `rsplit_once`."
+test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "relative_base_parts"
+pattern = "split"
+max_hits = 2
+class = "A-path"
+reason = "Splits relative directory and dotted module path components in `python/mod.rs::relative_base_parts` via `split`."
+test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
+
+[[allow]]
+file = "python/mod.rs"
 fn = "resolve_import_binding"
 pattern = "contains"
 max_hits = 1
@@ -5064,28 +5118,10 @@ test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
 [[allow]]
 file = "python/mod.rs"
 fn = "resolve_raw_targets"
-pattern = "range_slice"
+pattern = "rsplit_once"
 max_hits = 1
 class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `python/mod.rs::resolve_raw_targets` via `range_slice`."
-test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
-
-[[allow]]
-file = "python/mod.rs"
-fn = "resolve_raw_targets"
-pattern = "rsplit_once"
-max_hits = 2
-class = "A-path"
 reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `python/mod.rs::resolve_raw_targets` via `rsplit_once`."
-test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
-
-[[allow]]
-file = "python/mod.rs"
-fn = "resolve_raw_targets"
-pattern = "split"
-max_hits = 2
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `python/mod.rs::resolve_raw_targets` via `split`."
 test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
 
 [[allow]]
