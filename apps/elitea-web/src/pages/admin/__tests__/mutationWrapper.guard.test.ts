@@ -38,6 +38,10 @@ const READ_MUTATIONS: ReadonlySet<string> = new Set([
   'useRevealAdminSecret',
   // GET of the branding package, the browser's save-as.
   'useDownloadBrandingPackage',
+  // POST that reads one referenced step side of a security signal
+  // (ADR-0058 E5.4b): gated on runs.evidence.read, which the read-level
+  // Security auditor holds; it changes nothing but the audit of the read.
+  'useResolveEvidence',
 ]);
 
 const SOURCE_RE = /\.(ts|tsx)$/;

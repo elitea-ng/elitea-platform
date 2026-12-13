@@ -957,6 +957,62 @@ for (const scheme of ['dark', 'light'] as const) {
 }
 
 /*
+ * The signal drawer's run evidence and triage (ADR-0058 E5.4b, issue 2669;
+ * E5.5b, issue 2670), in both schemes: a signal whose locator names a step
+ * and whose detail carries an evidence reference (minted for a caller who
+ * reads evidence), opened by the administrator, who is no member of its
+ * project, so the link asks for a reason first; and the triage form and the
+ * three actions under it. Served from the `v2.yaml` detail example with the
+ * step reference set, so the drawer is the same on every run.
+ */
+const EVIDENCE_SIGNAL = {
+  ...SECURITY_SIGNAL_DETAIL_EXAMPLE,
+  derived: false,
+  contributing_signal_ids: [],
+  correlation: { ...SECURITY_SIGNAL_DETAIL_EXAMPLE.correlation, execution_id: 'exec-1' },
+  target: { type: 'application', id: '31' },
+  signal: {
+    ...SECURITY_SIGNAL_DETAIL_EXAMPLE.signal,
+    locator: { step_ref: '0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c:inputs' },
+    evidence: { ref: 'cmVmZXJlbmNl.c2lnbmF0dXJl' },
+  },
+};
+
+for (const scheme of ['dark', 'light'] as const) {
+  const suffix = scheme === 'light' ? '-light' : '';
+  test(`@visual admin-security-signal-triage${suffix}`, async ({ page }) => {
+    // @covers /admin/app/security/signals/$signalId
+    await page.route(
+      (url) => url.pathname.endsWith('/api/v2/admin/security_signals'),
+      (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
+    );
+    await page.route(
+      (url) => /\/api\/v2\/admin\/security_signals\/[0-9a-f-]{36}$/.test(url.pathname),
+      (route) => route.fulfill({ json: EVIDENCE_SIGNAL }),
+    );
+    // Not a member of the signal's project: the central read, behind a reason.
+    await page.route(
+      (url) => url.pathname.includes('/api/v2/auth/permissions/prompt_lib/'),
+      (route) => route.fulfill({ json: [] }),
+    );
+    await page.goto(BASE_URL + '/admin/app/security/signals/list', { waitUntil: 'domcontentloaded' });
+    await adminShellSettled(page);
+    if (scheme === 'light') await useLightScheme(page);
+    await page.getByTestId(`security-signal-row-${SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id}`).click({ timeout: 20_000 });
+    await expect(page.getByTestId('security-signal-evidence-open')).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId('security-signal-triage-panel').scrollIntoViewIfNeeded();
+    await noProgressBar(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot(`admin-security-signal-triage${suffix}.png`, {
+      fullPage: false,
+      mask: adminVolatileRegions(page),
+      stylePath: ADMIN_SCREENSHOT_STYLE,
+      ...SNAPSHOT_TOLERANCE,
+    });
+  });
+}
+
+/*
  * Security signals › Export (ADR-0058 E5.10, issue 2412), in both schemes:
  * an operator sink delivering and an administrator sink paused for a refused
  * credential with its dead letters and re-drive, served from the `v2.yaml`

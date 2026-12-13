@@ -14,12 +14,16 @@
  * list and detail from the `v2.yaml` examples
  * (`e2e/fixtures/securitySignalListExample.ts`) over the real console.
  *
+ * E5.4b (issue 2669) and E5.5b (issue 2670): the evidence link and the
+ * triage, at the end of this file.
+ *
  * The Rules tab (E5.13c, issue 2675) adds its journey to this file.
  */
 import { test, expect } from '@playwright/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { SECURITY_SIGNAL_DETAIL_EXAMPLE, SECURITY_SIGNAL_LIST_EXAMPLE } from '../../fixtures/securitySignalListExample';
+import { SECURITY_SIGNAL_AGGREGATES_EXAMPLE } from '../../fixtures/securitySignalsExample';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
@@ -120,4 +124,151 @@ test('a signal opens in the detail drawer', async ({ page }) => {
     waitUntil: 'domcontentloaded',
   });
   await expect(page.getByTestId('security-signal-contributing')).toBeVisible({ timeout: 20_000 });
+});
+
+/*
+ * E5.4b (issue 2669): the evidence link. The administrator reads evidence in
+ * the signal's project, so one click on the link lists the run's steps and
+ * opens the referenced step through the project routes. The stack's ledger
+ * holds no signal (no signal key), so the detail, the caller's own project
+ * permissions and the run's steps are served from the `v2.yaml` shapes.
+ */
+const STEP = '0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c';
+const EVIDENCE_SIGNAL = {
+  ...SECURITY_SIGNAL_DETAIL_EXAMPLE,
+  derived: false,
+  contributing_signal_ids: [],
+  correlation: { ...SECURITY_SIGNAL_DETAIL_EXAMPLE.correlation, execution_id: 'exec-1' },
+  signal: {
+    ...SECURITY_SIGNAL_DETAIL_EXAMPLE.signal,
+    locator: { step_ref: `${STEP}:inputs` },
+    evidence: { ref: 'cmVmZXJlbmNl.c2lnbmF0dXJl' },
+  },
+};
+
+test('the evidence link reaches the run step list in one click', async ({ page }) => {
+  const project = EVIDENCE_SIGNAL.project_id;
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${EVIDENCE_SIGNAL.signal_id}`),
+    (route) => route.fulfill({ json: EVIDENCE_SIGNAL }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/auth/permissions/prompt_lib/${project}`),
+    (route) => route.fulfill({ json: [{ name: 'runs.evidence.read', enabled: true }] }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/elitea_core/run_steps/prompt_lib/${project}/exec-1`),
+    (route) =>
+      route.fulfill({
+        json: {
+          run: {},
+          next_after_seq: null,
+          steps: [
+            {
+              seq: 1, step_id: STEP, kind: 'tool_call', name: 'search',
+              inputs: { status: 'stored', digest: '9f86d081884c7d659a2f', size: 21, original_size: 21, truncated: false, filtered: false, media_type: 'application/json' },
+              outputs: { status: 'empty', digest: null, size: 0, original_size: 0, truncated: false, filtered: false, media_type: 'application/json' },
+            },
+          ],
+        },
+      }),
+  );
+  const resolved = page.waitForRequest(
+    (r) => r.url().endsWith(`/api/v2/elitea_core/evidence_references/prompt_lib/${project}/resolve`) && r.method() === 'POST',
+  );
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/elitea_core/evidence_references/prompt_lib/${project}/resolve`),
+    (route) =>
+      route.fulfill({
+        json: {
+          signal_event_id: EVIDENCE_SIGNAL.signal_id, run_id: 'exec-1', step_id: STEP, side: 'inputs', status: 'stored',
+          digest: '9f86d081884c7d659a2f', media_type: 'application/json', truncated: false, filtered: false,
+          encoding: 'utf-8', content: '{"tool_result":"..."}', expired_at: null, policy: null,
+        },
+      }),
+  );
+  await page.goto(`${BASE_URL}/admin/app/security/signals/${EVIDENCE_SIGNAL.signal_id}`, { waitUntil: 'domcontentloaded' });
+  const drawer = page.getByTestId('security-signal-drawer');
+  await expect(drawer.getByTestId('security-signal-steps')).toBeVisible({ timeout: 20_000 });
+  await expect(drawer.getByTestId('security-signal-step-1')).toHaveAttribute('data-referenced', 'true');
+  await drawer.getByTestId('security-signal-evidence-open').click();
+  const request = await resolved;
+  // The reference goes in the body, never in the address.
+  expect(new URL(request.url()).search).toBe('');
+  expect(request.postDataJSON()).toEqual({ reference: EVIDENCE_SIGNAL.signal.evidence.ref });
+  await expect(drawer.getByTestId('security-signal-evidence-content')).toHaveAttribute('data-step-id', STEP);
+});
+
+/*
+ * E5.5b (issue 2670): marking a signal a false positive. The administrator
+ * confirms with a reason; the action route is called, the overview's open
+ * count drops by the signal and the list shows its state. The ledger is
+ * served (see above) and answers as the server does after the review.
+ */
+test('marking a signal a false positive removes it from the overview count and shows the state in the list', async ({ page }) => {
+  const first = SECURITY_SIGNAL_LIST_EXAMPLE.signals[0];
+  let marked = false;
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signals'),
+    (route) =>
+      route.fulfill({
+        json: {
+          ...SECURITY_SIGNAL_LIST_EXAMPLE,
+          signals: SECURITY_SIGNAL_LIST_EXAMPLE.signals.map((s) => (s.signal_id === first.signal_id && marked ? { ...s, triage_state: 'false_positive' } : s)),
+        },
+      }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${first.signal_id}`),
+    (route) =>
+      route.fulfill({
+        json: { ...SECURITY_SIGNAL_DETAIL_EXAMPLE, ...first, contributing_signal_ids: [], triage_state: marked ? 'false_positive' : first.triage_state },
+      }),
+  );
+  // The overview's counts as the server answers them: the signal is one of
+  // the open high-severity signals until its review, and leaves them after.
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signals/aggregates'),
+    (route) =>
+      route.fulfill({
+        json: { ...SECURITY_SIGNAL_AGGREGATES_EXAMPLE, open_high_severity: SECURITY_SIGNAL_AGGREGATES_EXAMPLE.open_high_severity - (marked ? 1 : 0) },
+      }),
+  );
+  const acted = page.waitForRequest(
+    (r) => r.url().endsWith(`/api/v2/admin/security_signals/${first.signal_id}/actions/false_positive`) && r.method() === 'POST',
+  );
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${first.signal_id}/actions/false_positive`),
+    (route) => {
+      marked = true;
+      return route.fulfill({
+        json: {
+          signal_id: first.signal_id, state: 'false_positive', reason_code: 'test_traffic', note: null,
+          action: 'false_positive', suspension_id: null, response_id: null, created_at: new Date().toISOString(),
+        },
+      });
+    },
+  );
+
+  const before = SECURITY_SIGNAL_AGGREGATES_EXAMPLE.open_high_severity;
+  await page.goto(`${BASE_URL}/admin/app/security/signals`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('security-count-open-high')).toHaveAttribute('data-count', String(before), { timeout: 20_000 });
+  await page.getByTestId('admin-security-signals-tab-signals').click();
+  await page.getByTestId(`security-signal-row-${first.signal_id}`).click({ timeout: 20_000 });
+  const drawer = page.getByTestId('security-signal-drawer');
+  await drawer.getByTestId('security-signal-action-false_positive').click();
+  const dialog = page.getByTestId('security-signal-action-dialog');
+  await dialog.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'Test traffic' }).click();
+  await dialog.getByRole('button', { name: 'Mark as false positive' }).click();
+  expect((await acted).postDataJSON()).toEqual({ reason_code: 'test_traffic' });
+
+  await expect(drawer.getByTestId('security-signal-triage-state')).toHaveAttribute('data-state', 'false_positive', { timeout: 20_000 });
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId(`security-signal-row-${first.signal_id}`).getByTestId('security-signal-triage-chip')).toHaveAttribute(
+    'data-state',
+    'false_positive',
+  );
+  await page.getByTestId('admin-security-signals-tab-overview').click();
+  await expect(page.getByTestId('security-count-open-high')).toHaveAttribute('data-count', String(before - 1), { timeout: 20_000 });
 });

@@ -66,8 +66,9 @@ const KEY_RE = /['"`]((?:GET|POST|PUT|PATCH|DELETE) \/api\/[^'"`]*)['"`]/g;
 const OWNER = 'adminDangerousAction.ts';
 /**
  * Files whose `reason_code` is the reason of a break-glass request or denial
- * (ADR-0059 decision 5, R3.10a): a field of the elevation the person types,
- * not the reason of a dangerous action, which no file of these builds.
+ * (ADR-0059 decision 5, R3.10a), or of a security signal's triage and
+ * evidence read (ADR-0058): a field of the request the person chooses, not
+ * the reason of a dangerous action, which no file of these builds.
  */
 const ELEVATION_REASON_FILES = new Set([
   'BreakGlassRequestCard.tsx',
@@ -76,6 +77,10 @@ const ELEVATION_REASON_FILES = new Set([
   // The elevation list and the review read the reason code of an elevation (R3.11).
   'BreakGlassElevations.tsx',
   'BreakGlassReviewSummary.tsx',
+  // A security signal's review and response reason, and an evidence read's
+  // access reason (ADR-0058 E5.5b, E5.4b): fields of those request bodies,
+  // chosen in their own reason dialog; none of these routes is marked.
+  'securitySignalTriageApi.ts',
 ]);
 
 const SOURCE_RE = /\.(ts|tsx)$/;
