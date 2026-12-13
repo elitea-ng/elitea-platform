@@ -487,4 +487,7 @@ func TestOrchestratorIndexOffersSkillsOnlyForTheMandateHolder(t *testing.T) {
 	if !strings.Contains(other, "Researcher") {
 		t.Fatalf("agents must stay in the index: %s", other)
 	}
+	if !orchestratorSkillsAllowed(context.Background(), req.ActorUserID) {
+		t.Fatal("an interactive turn must keep its skills")
+	}
 }

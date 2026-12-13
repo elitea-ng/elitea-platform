@@ -1374,15 +1374,18 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	input.CopySkillsFromVersionID = optionalSkillSourceVersionID(body["copy_skills_from_version_id"])
 	input.CopyToolsFromVersionID = optionalSkillSourceVersionID(body["copy_tools_from_version_id"])
+	previousProjectSkills := h.latestProjectSkills(r.Context(), projectID, applicationID)
 	ver, err := h.repo.CreateVersion(r.Context(), projectID, applicationID, *input)
 	if err != nil {
 		apierr.Write(w, err)
 		return
 	}
-	// A new version that turns "Use project skills" on is a change from the
-	// default, off (ADR-0050 amendment 3, decision 8).
-	if on, _ := statedProjectSkills(body); on {
-		h.recordProjectSkillsChange(r.Context(), ownerID, projectID, ver.ID, true)
+	// A new version whose "Use project skills" differs from the version it
+	// was made from (the application's latest before it; off for none) is a
+	// change (ADR-0050 amendment 3, decision 8). A copy that keeps the value
+	// is not.
+	if on, stated := statedProjectSkills(body); stated && on != previousProjectSkills {
+		h.recordProjectSkillsChange(r.Context(), ownerID, projectID, ver.ID, on)
 	}
 
 	// #307, the other create entry point ("save as a new version"). Same fold,
@@ -1435,7 +1438,7 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 	// agent_type also decides whether meta may hold an output contract.
 	var storedAgentType string
 	// "Use project skills" as stored, so a save that changes it is audited.
-	var storedProjectSkills bool
+	var storedProjectSkills, storedProjectSkillsKnown bool
 	if h.pool != nil {
 		s, _ := tenantSchema(projectID)
 		var status string
@@ -1443,6 +1446,7 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 			`SELECT status, agent_type, COALESCE(meta -> $3 = 'true'::jsonb, false)
 			   FROM %s.application_versions WHERE application_id = $1 AND id = $2`, s),
 			applicationID, versionID, projectskills.MetaKey).Scan(&status, &storedAgentType, &storedProjectSkills)
+		storedProjectSkillsKnown = err == nil
 		if err == nil && (status == "published" || status == "embedded") {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error": "Published version can not be updated. Unpublish first.",
@@ -1640,7 +1644,11 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, err)
 		return
 	}
-	if on, stated := statedProjectSkills(body); stated && on != storedProjectSkills {
+	// The stored value is read before the write, outside its transaction: two
+	// saves at once can each audit their own value, and the last write wins.
+	// Without the read (no pool, or it failed) the save is audited when it
+	// states the setting at all, so a change is never left out.
+	if on, stated := statedProjectSkills(body); stated && (!storedProjectSkillsKnown || on != storedProjectSkills) {
 		h.recordProjectSkillsChange(r.Context(), ownerID, projectID, versionID, on)
 	}
 	// #307, second half — the meta fold above is NOT enough on its own, and a

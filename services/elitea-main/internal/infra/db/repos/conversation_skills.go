@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"time"
 
@@ -426,9 +427,13 @@ WHERE c.uuid = $1::uuid ORDER BY cs.id`, schema), conversationUUID)
 	if err := rows.Err(); err != nil {
 		return result, fmt.Errorf("conversation skills: read pins: %w", err)
 	}
+	// A setting that cannot be read (a transient error, a tenant the 0260
+	// migration has not reached yet) gives the turn its pins and picks only:
+	// the catalogue is left out, the turn is not refused.
 	modelSkills, err := readModelSkills(ctx, r.pool, schema, `c.uuid = $1::uuid`, conversationUUID)
 	if err != nil {
-		return result, err
+		slog.WarnContext(ctx, "conversation skills: the model-skills setting could not be read; the turn gets no catalogue", "error", err)
+		modelSkills = false
 	}
 	result.CatalogueOff = !modelSkills
 	for _, ref := range listings {

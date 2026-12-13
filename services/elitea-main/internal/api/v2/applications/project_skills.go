@@ -2,6 +2,7 @@ package applications
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -38,6 +39,22 @@ func statedProjectSkills(body map[string]any) (on, stated bool) {
 		return false, false
 	}
 	return projectskills.Enabled(meta), true
+}
+
+// latestProjectSkills reads "Use project skills" of the application's newest
+// version: what a new version made from it carries unless it changes it. Off
+// when there is none or it cannot be read.
+func (h *Handler) latestProjectSkills(ctx context.Context, projectID, applicationID string) bool {
+	schema, ok := tenantSchema(projectID)
+	if h.pool == nil || !ok {
+		return false
+	}
+	var on bool
+	err := h.pool.QueryRow(ctx, fmt.Sprintf(
+		`SELECT COALESCE(meta -> $2 = 'true'::jsonb, false) FROM %s.application_versions
+		  WHERE application_id = $1 ORDER BY id DESC LIMIT 1`, schema),
+		applicationID, projectskills.MetaKey).Scan(&on)
+	return err == nil && on
 }
 
 // recordProjectSkillsChange writes the audit event of a change of the

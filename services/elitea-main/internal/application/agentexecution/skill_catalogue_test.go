@@ -7,6 +7,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -230,5 +231,101 @@ func TestTheOrchestratorIndexObeysTheCatalogueRules(t *testing.T) {
 	off := catalogueCapabilities(entries, false)
 	if len(off) != 1 || off[0].Name != "Helper" {
 		t.Fatalf("off = %+v", off)
+	}
+}
+
+type searchBackendStub struct {
+	seen    SearchCapabilitiesRequest
+	entries []CapabilityEntry
+}
+
+func (s *searchBackendStub) SearchCapabilities(_ context.Context, req SearchCapabilitiesRequest) (SearchCapabilitiesOutcome, error) {
+	s.seen = req
+	items, total := FilterAndRankCapabilities(s.entries, req)
+	return SearchCapabilitiesOutcome{Items: items, TotalMatching: total}, nil
+}
+
+func (s *searchBackendStub) DescribeCapability(context.Context, DescribeCapabilityRequest) (DescribeCapabilityOutcome, error) {
+	return DescribeCapabilityOutcome{}, ErrCapabilityNotFound
+}
+
+func (s *searchBackendStub) AdmitDelegatedLaunch(context.Context, AdmitDelegatedLaunchRequest) (AdmitDelegatedLaunchOutcome, error) {
+	return AdmitDelegatedLaunchOutcome{}, ErrCapabilityNotFound
+}
+
+// ADR-0050 amendment 3: the Orchestrator's search ranks no skill, so its
+// limit and its total count only what it returns.
+func TestSearchCapabilitiesRanksNoSkill(t *testing.T) {
+	backend := &searchBackendStub{entries: []CapabilityEntry{
+		{ID: 1, VersionID: 1, Kind: "skill", Name: "Deploy skill", Trust: "trusted"},
+		{ID: 2, VersionID: 1, Kind: "agent", Name: "Deploy agent", Trust: "not_required"},
+	}}
+	service, err := NewOrchestratorCapabilityService(backend)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := service.SearchCapabilities(context.Background(), SearchCapabilitiesRequest{ProjectID: 7, ActorUserID: 11, Query: "deploy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Items) != 1 || out.Items[0].Kind != "agent" || out.TotalMatching != 1 {
+		t.Fatalf("items=%+v total=%d", out.Items, out.TotalMatching)
+	}
+	only, err := service.SearchCapabilities(context.Background(), SearchCapabilitiesRequest{ProjectID: 7, ActorUserID: 11, Kinds: []string{"skill"}})
+	if err != nil || len(only.Items) != 0 || only.TotalMatching != 0 {
+		t.Fatalf("a skills-only search must answer nothing: %+v %v", only, err)
+	}
+	if got := searchableCapabilityKinds([]string{"bogus"}); len(got) != 3 {
+		t.Fatalf("an invalid-only filter reads as every kind but skill, got %v", got)
+	}
+}
+
+type windowListerStub struct {
+	limit int
+	rows  []CurrentProjectSkill
+}
+
+func (s *windowListerStub) ResolveCurrentProjectSkills(context.Context, int64, []int64) ([]CurrentProjectSkill, error) {
+	return nil, nil
+}
+
+func (s *windowListerStub) ListActorVisibleProjectSkills(_ context.Context, _, _ int64, limit int) ([]CurrentProjectSkill, error) {
+	s.limit = limit
+	return s.rows, nil
+}
+
+// The catalogue reads a wider window than it holds, and a skill too large for
+// the budget left is skipped, not the end of the list.
+func TestCatalogueSkipsTooLargeSkillAndReadsAWiderWindow(t *testing.T) {
+	big := strings.Repeat("x", 400)
+	lister := &windowListerStub{rows: []CurrentProjectSkill{
+		{SkillID: 1, BaseVersionID: 11, Name: "Huge", Instructions: big},
+		{SkillID: 2, BaseVersionID: 12, Name: "Small", Instructions: "short"},
+	}}
+	service := &CurrentApplicationStartService{projectSkills: lister}
+	got, err := service.resolveSkillCatalogue(context.Background(), 7, 11, nil, catalogueBudget{skills: 10, bytes: 100})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if lister.limit <= currentCatalogueMaxSkills {
+		t.Fatalf("read window %d must exceed the catalogue's %d", lister.limit, currentCatalogueMaxSkills)
+	}
+	if len(got) != 1 || got[0]["name"] != "Small" {
+		t.Fatalf("want only Small, got %+v", got)
+	}
+}
+
+func TestDecodeSkillSnapshotsTakesEmptyAndKeepsDigits(t *testing.T) {
+	none, err := decodeSkillSnapshots(nil)
+	if err != nil || none != nil {
+		t.Fatalf("empty bytes are no snapshots: %v %v", none, err)
+	}
+	got, err := decodeSkillSnapshots([]byte(`[{"skill_id":9007199254740993}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, _ := json.Marshal(got)
+	if !strings.Contains(string(encoded), "9007199254740993") {
+		t.Fatalf("an id lost its digits: %s", encoded)
 	}
 }

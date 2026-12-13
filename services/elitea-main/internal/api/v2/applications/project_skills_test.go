@@ -141,9 +141,11 @@ func TestUseProjectSkillsMustBeABoolean(t *testing.T) {
 	}
 }
 
-// Decision 8: a save that changes the setting writes an audit event naming
-// the person, the version and the new value; a save that leaves it alone
-// writes none. (Without a pool the stored value reads as off.)
+// Decision 8: a save that states the setting writes an audit event naming
+// the person, the version and the new value; a save that does not state it
+// writes none. Without a pool the stored value is not known, so every stated
+// value is audited (never a change left out); the compare against the stored
+// value is TestUpdateVersionAuditsOnlyAChangeOfTheStoredSetting.
 func TestAVersionSaveThatChangesUseProjectSkillsIsAudited(t *testing.T) {
 	sink := &auditSink{}
 	repo := &recordingRepo{}
@@ -160,9 +162,12 @@ func TestAVersionSaveThatChangesUseProjectSkillsIsAudited(t *testing.T) {
 		!strings.Contains(event.Action, "Turned on \"Use project skills\"") {
 		t.Fatalf("event = %+v", event)
 	}
-	send(r, http.MethodPut, "/version/prompt_lib/1/2/3", map[string]any{"meta": map[string]any{projectskills.MetaKey: false}})
 	send(r, http.MethodPut, "/version/prompt_lib/1/2/3", map[string]any{"instructions": "y"})
 	if len(sink.events) != 1 {
-		t.Fatalf("an unchanged setting was audited: %+v", sink.events)
+		t.Fatalf("a save that does not state the setting was audited: %+v", sink.events)
+	}
+	send(r, http.MethodPut, "/version/prompt_lib/1/2/3", map[string]any{"meta": map[string]any{projectskills.MetaKey: false}})
+	if len(sink.events) != 2 || !strings.Contains(sink.events[1].Action, "Turned off") {
+		t.Fatalf("events = %+v", sink.events)
 	}
 }

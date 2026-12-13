@@ -1,6 +1,7 @@
 package agentexecution
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -369,7 +370,10 @@ const (
 	// turn's skill catalogue can load (ADR-0050 amendment 3, decision 2). The
 	// skill items of one input hold at most 64 entries in all, so the
 	// catalogue also yields to the turn's own skills (catalogueBudget).
-	currentCatalogueMaxSkills     = 64
+	currentCatalogueMaxSkills = 64
+	// currentCatalogueReadWindow is how many visible skills one turn reads to
+	// fill the catalogue's 64.
+	currentCatalogueReadWindow    = 4 * currentCatalogueMaxSkills
 	currentCatalogueMaxSkillBytes = 512 * 1024
 	// currentInstructionCatalogueBytes is the worker's bound on the text of
 	// every frozen source of one turn (instruction_authority MAX_TOTAL_BYTES).
@@ -438,7 +442,10 @@ func (service *CurrentApplicationStartService) resolveSkillCatalogue(
 	if !ok || !hasPerson || projectID <= 0 || budget.skills <= 0 {
 		return nil, nil
 	}
-	visible, err := lister.ListActorVisibleProjectSkills(ctx, projectID, person, currentCatalogueMaxSkills)
+	// A wider window than the catalogue holds: the skills left out below
+	// (untrusted, held by the turn, a repeated name, too large) must not use
+	// up its slots.
+	visible, err := lister.ListActorVisibleProjectSkills(ctx, projectID, person, currentCatalogueReadWindow)
 	if err != nil {
 		return nil, err
 	}
@@ -475,7 +482,8 @@ func (service *CurrentApplicationStartService) resolveSkillCatalogue(
 			continue
 		}
 		if totalBytes+len(skill.Instructions) > budget.bytes {
-			break
+			// Too large for what is left; a smaller one after it may fit.
+			continue
 		}
 		totalBytes += len(skill.Instructions)
 		seenIDs[id] = struct{}{}
@@ -497,12 +505,13 @@ func (service *CurrentApplicationStartService) addSkillCatalogue(
 	actorUserID int64,
 	input *runtimev1.AgentExecutionInputV1,
 ) error {
-	var attached, invoked []map[string]any
-	if err := json.Unmarshal(input.GetAttachedSkills(), &attached); err != nil {
-		return ErrUnsupportedCurrentAgentStart
+	attached, err := decodeSkillSnapshots(input.GetAttachedSkills())
+	if err != nil {
+		return err
 	}
-	if err := json.Unmarshal(input.GetInvokedSkills(), &invoked); err != nil {
-		return ErrUnsupportedCurrentAgentStart
+	invoked, err := decodeSkillSnapshots(input.GetInvokedSkills())
+	if err != nil {
+		return err
 	}
 	held := append(append(make([]map[string]any, 0, len(attached)+len(invoked)), attached...), invoked...)
 	budget := newCatalogueBudget(held, len(input.GetProjectContext().GetContent()))
@@ -521,6 +530,22 @@ func (service *CurrentApplicationStartService) addSkillCatalogue(
 	input.AttachedSkills = encoded
 	input.SkillItems = append(input.SkillItems, buildSkillExecutionItems(catalogue, nil, nil)...)
 	return nil
+}
+
+// decodeSkillSnapshots reads an input's frozen skill snapshots: empty bytes
+// are none, and numbers keep their digits (json.Number), so re-encoding the
+// list with the catalogue appended changes no id.
+func decodeSkillSnapshots(raw []byte) ([]map[string]any, error) {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil, nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var snapshots []map[string]any
+	if err := decoder.Decode(&snapshots); err != nil {
+		return nil, ErrUnsupportedCurrentAgentStart
+	}
+	return snapshots, nil
 }
 
 // versionUsesProjectSkills reads the frozen agent version's "Use project

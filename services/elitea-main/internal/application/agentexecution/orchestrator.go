@@ -202,12 +202,7 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 	if err != nil {
 		return nil, err
 	}
-	// Decision 4: the index read folder access as the actor. On a mandated
-	// run whose holder is someone else, the skills it found are not the
-	// holder's, so none is offered.
-	person, ok := cataloguePerson(ctx, request.ActorUserID)
-	skillsAllowed := catalogueAllowed && ok && person == request.ActorUserID
-	index, err := BuildCapabilityIndex(catalogueCapabilities(entries, skillsAllowed))
+	index, err := BuildCapabilityIndex(catalogueCapabilities(entries, catalogueAllowed && orchestratorSkillsAllowed(ctx, request.ActorUserID)))
 	if err != nil {
 		return nil, err
 	}
@@ -223,6 +218,17 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 // catalogueCapabilities applies the skill catalogue's rules to the
 // Orchestrator's capability index: no skill when the conversation turned the
 // catalogue off, and never an untrusted one.
+// orchestratorSkillsAllowed decides, once for the index and for the turn's
+// skill catalogue, whether an Orchestrator turn may offer project skills
+// (ADR-0050 amendment 3, decision 4). The index reads folder access as the
+// actor, so on a mandated run whose holder is someone else neither offers
+// any: the index and list_skills never disagree about whose skills a turn
+// sees. Known gap: such a run gets no skills rather than the holder's.
+func orchestratorSkillsAllowed(ctx context.Context, actorUserID int64) bool {
+	person, ok := cataloguePerson(ctx, actorUserID)
+	return ok && person == actorUserID
+}
+
 func catalogueCapabilities(entries []CapabilityEntry, catalogueAllowed bool) []CapabilityEntry {
 	out := make([]CapabilityEntry, 0, len(entries))
 	for _, entry := range entries {
@@ -336,17 +342,23 @@ func (s *OrchestratorCapabilityService) SearchCapabilities(
 	}
 	req.Limit = limit
 	req.Query = strings.TrimSpace(req.Query)
+	// A project skill reaches the Orchestrator through its skill catalogue
+	// only (list_skills, load_skill), where the conversation's setting and the
+	// trust rule apply (ADR-0050 amendment 3, decisions 5 and 6). The search
+	// cannot read the conversation, so it ranks no skill: a request for skills
+	// alone answers nothing, and the others rank without them, so the limit
+	// and the total count only what is returned.
+	req.Kinds = searchableCapabilityKinds(req.Kinds)
+	if len(req.Kinds) == 0 {
+		return SearchCapabilitiesOutcome{}, nil
+	}
 	out, err := s.backend.SearchCapabilities(ctx, req)
 	if err != nil {
 		return SearchCapabilitiesOutcome{}, err
 	}
 	items := out.Items[:0]
 	for _, item := range out.Items {
-		// A project skill reaches the Orchestrator through its skill catalogue
-		// (list_skills, load_skill) only, where the conversation's setting and
-		// the trust rule apply (ADR-0050 amendment 3, decisions 5 and 6). The
-		// search cannot read the conversation, so it names no skill.
-		if item.Kind == "skill" {
+		if item.Kind == "skill" { // a backend that ignored Kinds
 			continue
 		}
 		items = append(items, normalizeCapabilityEntry(item))
@@ -524,6 +536,27 @@ func capabilityMatchScore(entry CapabilityEntry, q string) int {
 		return 20
 	}
 	return 0
+}
+
+// searchableCapabilityKinds is the search's kind filter without skills: the
+// valid kinds asked for, skill left out; every kind but skill when no valid
+// kind is asked (the ranking's own reading of such a filter); none when only
+// skills are asked.
+func searchableCapabilityKinds(asked []string) []string {
+	kinds := make([]string, 0, len(asked))
+	askedSkill := false
+	for _, kind := range asked {
+		switch {
+		case kind == "skill":
+			askedSkill = true
+		case validCapabilityKind(kind):
+			kinds = append(kinds, kind)
+		}
+	}
+	if len(kinds) == 0 && !askedSkill {
+		return []string{"agent", "pipeline", "toolkit"}
+	}
+	return kinds
 }
 
 func validCapabilityKind(kind string) bool {

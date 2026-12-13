@@ -318,7 +318,7 @@ func (service *CurrentApplicationStartService) startCurrentAdhoc(
 	// ADR-0050 amendment 3: a model chat and the unpinned Orchestrator get the
 	// skill catalogue under the conversation's setting only (decisions 3 and
 	// 6); a model chat has no version setting.
-	if catalogueAllowed {
+	if catalogueAllowed && (!request.OrchestratorEnabled || orchestratorSkillsAllowed(ctx, request.ActorUserID)) {
 		if err = service.addSkillCatalogue(ctx, request.ProjectID, request.ActorUserID, input); err != nil {
 			return CurrentApplicationStartOutcome{}, err
 		}

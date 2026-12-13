@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -126,10 +127,14 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if pins == nil {
 		pins = []Pin{}
 	}
+	// The pins were read; a setting that cannot be read does not fail the
+	// list. It answers off, which is what a turn applies then
+	// (ResolveConversationSkills leaves the catalogue out), so the switch
+	// shows what the server does.
 	modelSkills, err := h.repo.ModelSkills(r.Context(), projectID, conversationID)
 	if err != nil {
-		apierr.Write(w, err)
-		return
+		slog.WarnContext(r.Context(), "conversation skills: the model-skills setting could not be read", "error", err)
+		modelSkills = false
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"rows": pins, "total": len(pins), "max": MaxPins, "model_skills": modelSkills})
 }

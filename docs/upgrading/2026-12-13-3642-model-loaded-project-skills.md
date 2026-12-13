@@ -27,7 +27,16 @@
   `model_skills`. Client contract 1.121.
 - `list_skills` answers at most 50 entries and 16 KiB, each description cut to
   512 characters. A load past five skills or 64 KiB of skill text in a turn is
-  refused to the model with the limit, and the turn goes on.
+  refused to the model with the limit, and the turn goes on. A turn's
+  catalogue holds at most 64 skills; a skill too large for its text budget is
+  skipped and the next one taken.
+- The Orchestrator's `search_capabilities` no longer returns skills: skills
+  reach the model through `list_skills` only, so a search total counts what it
+  can return. On a mandated run whose holder is not the caller the
+  Orchestrator gets no project skills.
+- When the conversation setting cannot be read, the turn runs without the
+  catalogue and `listConversationSkills` answers `model_skills: false`; the
+  turn is not refused.
 - A skill the model loaded is recorded in `metadata.invoked_skills` with
   `loaded_by_model: true` and the `skill_version_id` it read.
 - Both settings are audited: the version setting on the version saves, the

@@ -3,6 +3,7 @@ package conversationskills
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -23,10 +24,14 @@ type repoStub struct {
 	lastProject string
 	lastConv    string
 	modelSkills *bool
+	settingErr  error
 	setTo       []bool
 }
 
 func (stub *repoStub) ModelSkills(context.Context, string, string) (bool, error) {
+	if stub.settingErr != nil {
+		return false, stub.settingErr
+	}
 	if stub.modelSkills == nil {
 		return true, nil
 	}
@@ -177,5 +182,15 @@ func TestUnpinTakesAPositiveId(t *testing.T) {
 		if response := do(handler, http.MethodDelete, "/conversation_skill/prompt_lib/5/abc/"+bad, ""); response.Code != http.StatusBadRequest {
 			t.Errorf("pin id %q: status = %d, want 400", bad, response.Code)
 		}
+	}
+}
+
+// A setting that cannot be read does not fail the list: it answers off, what a
+// turn then applies (ADR-0050 amendment 3).
+func TestListAnswersOffWhenTheSettingCannotBeRead(t *testing.T) {
+	repo := &repoStub{pins: []Pin{{ID: 1, Kind: KindProject, Name: "Triage"}}, settingErr: errors.New("relation does not exist")}
+	response := do(router(repo, allow, allow), http.MethodGet, "/conversation_skills/prompt_lib/5/abc", "")
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"model_skills":false`) || !strings.Contains(response.Body.String(), "Triage") {
+		t.Fatalf("status = %d body=%s", response.Code, response.Body.String())
 	}
 }
