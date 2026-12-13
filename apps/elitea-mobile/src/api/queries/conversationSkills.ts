@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
@@ -55,13 +55,22 @@ function failureOf(status: number): SkillPinError {
 const RowId = z.number().int().positive();
 const SkillId = z.number().int().positive().max(2147483647);
 
-/** The pins of a conversation, oldest first; null when the workspace has no conversation skills (before 1.57). */
-export async function fetchConversationSkills(
+/**
+ * A conversation's skills: its pins, oldest first, and "Let the model use project skills"
+ * (client contract 1.121, ADR-0050 amendment 3; on when the server does not say).
+ */
+export interface ConversationSkillsRead {
+  pins: ConversationSkillPin[];
+  modelSkills: boolean;
+}
+
+/** The conversation's skills; null when the workspace has no conversation skills (before 1.57). */
+export async function fetchConversationSkillsRead(
   projectId: number,
   conversationId: string,
   client: ApiClient = sessionApiClient(),
   signal?: AbortSignal,
-): Promise<ConversationSkillPin[] | null> {
+): Promise<ConversationSkillsRead | null> {
   const { data, response } = await client.GET('/elitea_core/conversation_skills/prompt_lib/{project_id}/{conversation_id}', {
     params: { path: { project_id: String(projectId), conversation_id: conversationId } },
     signal,
@@ -70,15 +79,72 @@ export async function fetchConversationSkills(
     if (response.status === 404 || response.status === 403 || response.status === 426 || response.status === 501) return null;
     throw failureOf(response.status);
   }
-  return (Array.isArray(data?.rows) ? data.rows : []).filter((row) => RowId.safeParse(row?.id).success);
+  return {
+    pins: (Array.isArray(data?.rows) ? data.rows : []).filter((row) => RowId.safeParse(row?.id).success),
+    modelSkills: data?.model_skills !== false,
+  };
 }
 
-export function useConversationSkills(projectId: number | null, conversationId: string | null, enabled: boolean) {
+/** The pins of a conversation, oldest first; null when the workspace has no conversation skills (before 1.57). */
+export async function fetchConversationSkills(
+  projectId: number,
+  conversationId: string,
+  client: ApiClient = sessionApiClient(),
+  signal?: AbortSignal,
+): Promise<ConversationSkillPin[] | null> {
+  return (await fetchConversationSkillsRead(projectId, conversationId, client, signal))?.pins ?? null;
+}
+
+const conversationSkillsKey = (projectId: number | null, conversationId: string | null) =>
+  [...queryKeys.projectRoot(projectId ?? 0), 'conversation-skills', conversationId ?? ''] as const;
+
+function useConversationSkillsRead<T>(
+  projectId: number | null,
+  conversationId: string | null,
+  enabled: boolean,
+  select: (read: ConversationSkillsRead | null) => T,
+) {
   return useQuery({
-    queryKey: [...queryKeys.projectRoot(projectId ?? 0), 'conversation-skills', conversationId ?? ''],
+    queryKey: conversationSkillsKey(projectId, conversationId),
     enabled: enabled && projectId !== null && conversationId !== null,
     retry: false,
-    queryFn: ({ signal }) => fetchConversationSkills(projectId as number, conversationId as string, sessionApiClient(), signal),
+    queryFn: ({ signal }) => fetchConversationSkillsRead(projectId as number, conversationId as string, sessionApiClient(), signal),
+    select,
+  });
+}
+
+const selectPins = (read: ConversationSkillsRead | null) => read?.pins ?? null;
+const selectModelSkills = (read: ConversationSkillsRead | null) => (read === null ? null : read.modelSkills);
+
+export function useConversationSkills(projectId: number | null, conversationId: string | null, enabled: boolean) {
+  return useConversationSkillsRead(projectId, conversationId, enabled, selectPins);
+}
+
+/** "Let the model use project skills"; null when the workspace has no conversation skills. */
+export function useConversationModelSkills(projectId: number | null, conversationId: string | null, enabled: boolean) {
+  return useConversationSkillsRead(projectId, conversationId, enabled, selectModelSkills);
+}
+
+/** Sets "Let the model use project skills" (client contract 1.121); the server audits the change. */
+export async function updateConversationModelSkills(
+  projectId: number,
+  conversationId: string,
+  on: boolean,
+  client: ApiClient = sessionApiClient(),
+): Promise<boolean> {
+  const { data, response } = await client.PUT('/elitea_core/conversation_skill_settings/prompt_lib/{project_id}/{conversation_id}', {
+    params: { path: { project_id: String(projectId), conversation_id: conversationId } },
+    body: { model_skills: on },
+  });
+  if (!response.ok || !data) throw failureOf(response.status);
+  return data.model_skills;
+}
+
+export function useSetConversationModelSkills(projectId: number | null, conversationId: string | null) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) => updateConversationModelSkills(projectId as number, conversationId as string, on),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: conversationSkillsKey(projectId, conversationId) }),
   });
 }
 

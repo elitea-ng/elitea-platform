@@ -21,6 +21,7 @@ import {
   useProjectSkills,
 } from '@/api/queries/conversationSkills';
 import { useDesign } from '@/design/DesignProvider';
+import { ModelSkillsRow } from '@/features/chat/ModelSkillsRow';
 import { TURN_TAKING_COPY } from '@/features/chat/turnTakingCopy';
 import { floorOf } from '@elitea/client-core/conversation';
 import { agentExecutorOf } from '@/features/localWork/model';
@@ -346,6 +347,7 @@ function SheetBody({
               title={`Skills (${pinList.length})`}
               footer="Applied to every reply here, whichever agent or model answers."
             >
+              <ModelSkillsRow projectId={projectId} conversationId={conversationId} disabled={offline || busy} onError={setError} />
               {pinList.map((pin) => {
                 const name = pin.name === '' ? 'A skill that is no longer available' : pin.name;
                 const untrusted = pin.trust.state === 'untrusted';
