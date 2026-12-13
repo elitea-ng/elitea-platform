@@ -86,10 +86,10 @@ runs:
         # The caller's job may already use the npm cache slot (code-sandbox
         # restores the web app's), and a second use fails the job.
         npm-cache: "false"
-    - uses: docker/login-action@v4
+    # Retried: one DNS timeout on ghcr.io must not fail the job (#3626).
+    - uses: ./.github/actions/ghcr-login
       if: inputs.registry == 'true'
       with:
-        registry: ghcr.io
         username: ${{ github.actor }}
         password: ${{ github.token }}
 

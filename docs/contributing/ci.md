@@ -105,6 +105,15 @@ The trade-off: in the never-acquired case the first job still shows red in the c
 GitHub's, and `ci-gate` is the verdict. If the second attempt is not acquired either, `ci-gate` fails and says
 so. Push again later. Re-running the jobs does not help, because the capacity is GitHub's.
 
+### Logging in to ghcr.io
+
+The pull request jobs that push or pull CI images (`ci-build-once`, `ci-web-e2e`, the `code-runner-images`
+action) log in through `.github/actions/ghcr-login`, not `docker/login-action`. `docker/login-action` tries once.
+A hosted runner's resolver sometimes times out on its first lookup of `ghcr.io`, and that one timeout failed a
+whole build-once job (#3626). The local action retries up to five times with a growing pause, passes the token on
+stdin, and fails at once when ghcr.io refuses the credential. A new job that logs in to ghcr.io on a pull request
+should use it too. The release workflows (`publish.yml`, the nightly scans) still use `docker/login-action`.
+
 ### Make `ci-gate` required (repository owner)
 
 1. Open **Settings > Rules > Rulesets** and edit the ruleset that targets `main` (or create one).

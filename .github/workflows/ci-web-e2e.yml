@@ -772,10 +772,10 @@ jobs:
       - name: Install the content-address script's one dependency
         if: ${{ env.CAN_PUSH == 'true' }}
         uses: ./.github/actions/ci-scripts-deps
-      - uses: docker/login-action@v4
+      # Retried: one DNS timeout on ghcr.io must not fail the job (#3626).
+      - uses: ./.github/actions/ghcr-login
         if: ${{ env.CAN_PUSH == 'true' }}
         with:
-          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       # The `supervisor` stage of the worker Containerfile: the same binary the

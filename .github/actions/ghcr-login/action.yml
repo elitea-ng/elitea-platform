@@ -1,0 +1,53 @@
+name: Log in to ghcr.io (bounded retry)
+description: >-
+  docker login to ghcr.io with the job's token, retried on a transient failure.
+  docker/login-action tries once, and a hosted runner's resolver sometimes
+  times out on the first lookup of ghcr.io ("dial tcp: lookup ghcr.io on
+  127.0.0.53:53: ... i/o timeout"), which failed a whole build-once job for
+  nothing (#3626, job 150969676592). The token goes in on stdin, never in argv
+  or the log. A refused credential (unauthorized/denied) is not retried: it
+  will not change, so the step fails at once. Runs only on a GitHub-hosted
+  runner with docker (the jobs that build and push images); those are
+  ephemeral VMs, so unlike docker/login-action it does not log out at the end
+  of the job (no third-party post-run action for that).
+
+inputs:
+  username:
+    description: The account the token belongs to (github.actor).
+    required: true
+  password:
+    description: The token (secrets.GITHUB_TOKEN / github.token).
+    required: true
+  attempts:
+    description: How many tries before the step fails.
+    required: false
+    default: "5"
+
+runs:
+  using: composite
+  steps:
+    - name: docker login ghcr.io
+      shell: bash
+      env:
+        GHCR_USER: ${{ inputs.username }}
+        GHCR_TOKEN: ${{ inputs.password }}
+        ATTEMPTS: ${{ inputs.attempts }}
+      run: |
+        set -uo pipefail
+        out="$(mktemp)"
+        for attempt in $(seq 1 "$ATTEMPTS"); do
+          if printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin >"$out" 2>&1; then
+            cat "$out"; rm -f "$out"
+            exit 0
+          fi
+          if grep -qiE 'unauthorized|denied|incorrect username or password' "$out"; then
+            cat "$out"; rm -f "$out"
+            echo "::error::ghcr.io refused the credential; not retrying"
+            exit 1
+          fi
+          echo "::warning::ghcr.io login failed (attempt ${attempt}/${ATTEMPTS}): $(tail -n1 "$out")"
+          [ "$attempt" -lt "$ATTEMPTS" ] && sleep $(( attempt * 5 ))
+        done
+        rm -f "$out"
+        echo "::error::ghcr.io login failed after ${ATTEMPTS} attempts"
+        exit 1

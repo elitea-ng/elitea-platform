@@ -259,9 +259,9 @@ jobs:
             mount-writer: "false"
     steps: &build-once-steps
       - uses: actions/checkout@v7
-      - uses: docker/login-action@v4
+      # Retried: one DNS timeout on ghcr.io must not fail the job (#3626).
+      - uses: ./.github/actions/ghcr-login
         with:
-          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build ${{ matrix.image }} once and push it by digest
