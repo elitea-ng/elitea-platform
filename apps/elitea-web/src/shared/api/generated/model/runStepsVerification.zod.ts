@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { ChainAcknowledgedBreak } from "./chainAcknowledgedBreak.zod";
 import { RunStepsBreak } from "./runStepsBreak.zod";
 
 export const RunStepsVerification = zod.object({
@@ -51,6 +52,12 @@ export const RunStepsVerification = zod.object({
   head_hash: zod.string(),
   anchored_seq: zod.int(),
   break: zod.union([RunStepsBreak, zod.null()]),
+  acknowledged_breaks: zod
+    .array(ChainAcknowledgedBreak)
+    .optional()
+    .describe(
+      "The breaks of the run's chain acknowledged by a re-anchor (ADR-0058 E4.15b), in walk order: `ok` is true when the rest of the chain holds, and the steps from each break to its acknowledged position are not counted in `verified`. Absent when there is none, and from a server before client contract 1.119.",
+    ),
 });
 
 export type RunStepsVerification = zod.input<typeof RunStepsVerification>;

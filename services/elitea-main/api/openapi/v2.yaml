@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.118"
+  x-elitea-client-contract: "1.119"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -10358,7 +10358,11 @@ components:
       description: >
         The result of one walk of the centry.audit_events hash chain. `ok` is
         true when every checked row links to the previous one and its hash
-        matches its content, and no row is missing up to the chain head.
+        matches its content, and no row is missing up to the chain head. A
+        break an operator re-anchored with a valid signed chain link is not a
+        failure: it is listed in `acknowledged_breaks` and the walk goes on
+        after the acknowledged position, so `ok` can be true while a range of
+        rows was skipped.
       required: [ok, partition, from, checked, head_seq, pruned_through, truncated, next_from, unchained, break]
       properties:
         ok: { type: boolean }
@@ -10407,6 +10411,39 @@ components:
             - $ref: '#/components/schemas/AuditChainBreak'
           nullable: true
           description: The first place the chain does not verify; null when it holds.
+        acknowledged_breaks:
+          type: array
+          items: { $ref: '#/components/schemas/ChainAcknowledgedBreak' }
+          description: >-
+            The breaks this walk found acknowledged by a re-anchor (ADR-0058
+            E4.15b), in walk order. The rows from each break to its
+            acknowledged position are not verified and not counted in
+            `checked`. Absent when there is none, and from a server before
+            client contract 1.119.
+
+    ChainAcknowledgedBreak:
+      type: object
+      description: >-
+        One chain break a re-anchor acknowledged: the signed chain link that
+        names it verified with the checkpoint public keys, so the verifier
+        took the row at the acknowledged position as its anchor.
+      required: [break_sequence, acknowledged_at_sequence, link_id, key_id]
+      properties:
+        break_sequence:
+          type: integer
+          format: int64
+          description: The chain position the link names as the break.
+        acknowledged_at_sequence:
+          type: integer
+          format: int64
+          description: The acknowledged position; the walk continues after it.
+        link_id:
+          type: integer
+          format: int64
+          description: The id of the chain link (the re-anchor's link in the chain state).
+        key_id:
+          type: string
+          description: The checkpoint key id that signed the link.
 
     AuditChainBreak:
       type: object
@@ -13116,6 +13153,15 @@ components:
         break:
           allOf: [{ $ref: '#/components/schemas/RunStepsBreak' }]
           nullable: true
+        acknowledged_breaks:
+          type: array
+          items: { $ref: '#/components/schemas/ChainAcknowledgedBreak' }
+          description: >-
+            The breaks of the run's chain acknowledged by a re-anchor
+            (ADR-0058 E4.15b), in walk order: `ok` is true when the rest of
+            the chain holds, and the steps from each break to its
+            acknowledged position are not counted in `verified`. Absent when
+            there is none, and from a server before client contract 1.119.
 
     RunStepContent:
       type: object
@@ -52963,6 +53009,9 @@ paths:
                 broken:
                   summary: A stored row was changed after it was written
                   value: { ok: false, partition: '0', from: 1, checked: 811, head_seq: 6510, pruned_through: 0, truncated: false, next_from: null, unchained: 0, erased: 0, break: { partition_seq: 812, row_id: 90412, reason: 'hash does not match the event content' } }
+                reanchored:
+                  summary: The chain holds after an operator re-anchored a break; rows 2812 to 2815 were not verified
+                  value: { ok: true, partition: '0', from: 1201, checked: 5306, head_seq: 6510, pruned_through: 1200, truncated: false, next_from: null, unchained: 42, erased: 0, break: null, acknowledged_breaks: [{ break_sequence: 2812, acknowledged_at_sequence: 2815, link_id: 3, key_id: 'checkpoint-2026-11' }] }
         '400':
           description: A from below 1 or a limit outside 1 to 1000000
           content:

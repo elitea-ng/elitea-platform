@@ -77,6 +77,43 @@ func TestVerifyChainNamesTheFirstBreak(t *testing.T) {
 	}
 }
 
+// ADR-0058 E4.15b: after an acknowledged break the verifier resumes at the
+// acknowledged step's stored hash; the steps it passed over are not counted
+// as verified, and a later break still breaks.
+func TestVerifierResumesAfterAnAcknowledgedBreak(t *testing.T) {
+	records := chained(t, sample(KindModelCall), sample(KindToolCall), sample(KindToolCall), sample(KindOutput), sample(KindOutput))
+	tampered := append([]Record(nil), records...)
+	tampered[1].Name = "other" // seq 2
+	var v Verifier
+	if b := v.Next(tampered[0]); b != nil {
+		t.Fatal(b)
+	}
+	if b := v.Next(tampered[1]); b == nil || b.Seq != 2 {
+		t.Fatalf("seq 2: %+v", b)
+	}
+	v.Resume(3, tampered[2].Hash)
+	for _, r := range tampered[3:] {
+		if b := v.Next(r); b != nil {
+			t.Fatalf("after the resume: %+v", b)
+		}
+	}
+	if b := v.Finish(5, tampered[4].Hash); b != nil {
+		t.Fatalf("finish: %+v", b)
+	}
+	if v.Count() != 5 || v.Verified() != 3 {
+		t.Fatalf("count %d verified %d, want 5 and 3", v.Count(), v.Verified())
+	}
+	// A break after the resume is still a break.
+	again := append([]Record(nil), records...)
+	again[3].Name = "other"
+	var w Verifier
+	_ = w.Next(again[0])
+	w.Resume(3, again[2].Hash)
+	if b := w.Next(again[3]); b == nil || b.Seq != 4 {
+		t.Fatalf("a break after the resume: %+v", b)
+	}
+}
+
 func TestFilterFields(t *testing.T) {
 	kept := FilterFields(&ContentInput{Bytes: []byte(`{"id":1,"secret":"x","status":"ok"}`), MediaType: MediaJSON}, []string{"id", "status", "absent"})
 	if string(kept.Bytes) != `{"id":1,"status":"ok"}` || !kept.Filtered || kept.OriginalSize != 35 {

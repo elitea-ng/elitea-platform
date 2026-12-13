@@ -9,11 +9,14 @@ package auditexport
 //     gate ELITEA_SECURITY_SIGNALS_EXPORT_ENABLED is false;
 //   - paused or failing: a sink paused for a refused credential (E4.16), or
 //     whose last recorded failure is newer than its last success;
-//   - no_checkpoint_receiver: no enabled sink is served, so no one outside
-//     the database receives the signed chain.checkpoint events (E4.8, E4.15).
-//     Every served operator or administrator sink receives every
-//     checkpoint (a filter never drops one), so "one of them is served" is
-//     the condition. A project sink (E4.13a) receives only its own
+//   - no_checkpoint_receiver (CheckpointReceiverPosture, E4.15b): no one
+//     outside the database receives the signed chain.checkpoint events
+//     (E4.8, E4.15), so a database writer could rewrite a chain and its
+//     heads unseen. Checkpoints are never filtered (Filter.Admits), so any
+//     enabled, served operator or administrator sink that is not paused and
+//     has not failed for CheckpointFailingFor receives them while the
+//     signing key is present; the entry holds when there is none, or the
+//     key is missing. A project sink (E4.13a) receives only its own
 //     project's checkpoints, so it never answers it.
 //
 // A project sink is read only while the platform setting
@@ -63,6 +66,62 @@ type PostureConfig struct {
 	// AdministratorSinks is the operator switch of the administrator sinks:
 	// false leaves their records undelivered.
 	AdministratorSinks bool
+	// NoSigningKey is the checkpoint signing key missing or invalid: no
+	// checkpoint is signed, so no sink receives one. The posture sets it
+	// from the key posture at each read.
+	NoSigningKey bool
+}
+
+// The causes of a no_checkpoint_receiver entry (PostureSink.Detail).
+const (
+	CheckpointReceiverNoSink         = "no_sink"
+	CheckpointReceiverSinksUnhealthy = "sinks_unhealthy"
+	CheckpointReceiverNoSigningKey   = "signing_key_missing"
+)
+
+// CheckpointSink is what CheckpointReceiverPosture reads of one enabled,
+// served sink record.
+type CheckpointSink struct {
+	Name string
+	// Paused and Failing are the sink's health: paused for a refused
+	// credential, or failing for at least CheckpointFailingFor (its last
+	// recorded failure that long after its last success, or with no success
+	// yet). A single failed delivery that the next one clears is not a lost
+	// receiver: its sink_failing entry says so on its own.
+	Paused, Failing bool
+}
+
+// CheckpointFailingFor is how long a failing sink must have failed, after
+// its last success, before it stops counting as a checkpoint receiver.
+const CheckpointFailingFor = 15 * time.Minute
+
+// failingReceiver reports a failing sink that no longer counts as a
+// checkpoint receiver.
+func failingReceiver(errorAt time.Time, lastSuccessAt *time.Time) bool {
+	return lastSuccessAt == nil || errorAt.Sub(*lastSuccessAt) >= CheckpointFailingFor
+}
+
+// CheckpointReceiverPosture is the no_checkpoint_receiver entry: held (ok
+// true) when no sink of sinks, the enabled and served ones, is healthy, or
+// when the signing key is missing so no checkpoint is signed. Detail names
+// the cause.
+func CheckpointReceiverPosture(sinks []CheckpointSink, signingKey bool) (PostureSink, bool) {
+	entry := PostureSink{Reason: PostureNoCheckpointReceive}
+	if len(sinks) == 0 {
+		entry.Detail = CheckpointReceiverNoSink
+		return entry, true
+	}
+	if !signingKey {
+		entry.Detail = CheckpointReceiverNoSigningKey
+		return entry, true
+	}
+	for _, s := range sinks {
+		if !s.Paused && !s.Failing {
+			return PostureSink{}, false
+		}
+	}
+	entry.Detail = CheckpointReceiverSinksUnhealthy
+	return entry, true
 }
 
 // PostureConfig is the posture configuration of the running export.
@@ -88,7 +147,8 @@ SELECT name, origin, signals_enabled, seeded_fresh, health, paused_reason, pause
 // signals off, then paused or failing, then no_checkpoint_receiver last.
 func ReadPosture(ctx context.Context, db RowsQuerier, cfg PostureConfig) ([]PostureSink, error) {
 	if cfg.Off {
-		return []PostureSink{{Reason: PostureNoCheckpointReceive}}, nil
+		entry, _ := CheckpointReceiverPosture(nil, !cfg.NoSigningKey)
+		return []PostureSink{entry}, nil
 	}
 	settings, err := ReadProjectSinkSettings(ctx, db)
 	if err != nil {
@@ -114,9 +174,9 @@ func ReadPosture(ctx context.Context, db RowsQuerier, cfg PostureConfig) ([]Post
 		return nil, fmt.Errorf("read the export sinks: %w", err)
 	}
 	var signalsOff, health []PostureSink
-	receiver := false
+	receivers := make([]CheckpointSink, 0, len(records))
 	for _, r := range records {
-		receiver = receiver || r.origin != SinkOriginProject
+		receiver := CheckpointSink{Name: r.name}
 		if reason, off := signalsOffReason(cfg, r.origin, r.name, r.column, r.seededFresh); off {
 			signalsOff = append(signalsOff, PostureSink{Reason: PostureSinkSignalsOff, Sink: r.name, Detail: reason})
 		}
@@ -127,13 +187,20 @@ func ReadPosture(ctx context.Context, db RowsQuerier, cfg PostureConfig) ([]Post
 				detail = *r.pausedReason
 			}
 			health = append(health, PostureSink{Reason: PostureSinkPaused, Sink: r.name, Detail: detail, Since: r.pausedSince})
+			receiver.Paused = true
 		case r.errorClass != nil && r.errorAt != nil && (r.lastSuccessAt == nil || r.errorAt.After(*r.lastSuccessAt)):
 			health = append(health, PostureSink{Reason: PostureSinkFailing, Sink: r.name, Detail: *r.errorClass, Since: r.errorAt})
+			receiver.Failing = failingReceiver(*r.errorAt, r.lastSuccessAt)
+		}
+		// A project sink receives only its own project's checkpoints: it
+		// is never the receiver of the platform's chains.
+		if r.origin != SinkOriginProject {
+			receivers = append(receivers, receiver)
 		}
 	}
 	out := slices.Concat(signalsOff, health)
-	if !receiver {
-		out = append(out, PostureSink{Reason: PostureNoCheckpointReceive})
+	if entry, held := CheckpointReceiverPosture(receivers, !cfg.NoSigningKey); held {
+		out = append(out, entry)
 	}
 	return out, nil
 }

@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.119
+
+| Area | What |
+|---|---|
+| Chain re-anchor in the verify routes (ADR-0058 E4.15b issue 2665) | Admin and run evidence only: `verifyAuditChain` (`AuditChainVerification`) and `verifyRunSteps` (`RunStepsVerification`) add the optional `acknowledged_breaks` (`ChainAcknowledgedBreak`: `break_sequence`, `acknowledged_at_sequence`, `link_id`, `key_id`), absent when there is none. Not `client` operations: the generated client changes only in its contract header. |
+
 ## Client contract 1.118
 
 | Area | What |

@@ -15,16 +15,19 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
 type fakeStore struct {
-	head     repos.RunHead
-	records  []runevidence.Record
-	auditErr error
-	audited  []string
-	verdicts []repos.GuardrailVerdict
-	notices  []repos.GuardrailNoticeVerdict
+	// acknowledged is what VerifyRun lists as re-anchored.
+	acknowledged []chainlink.Acknowledgement
+	head         repos.RunHead
+	records      []runevidence.Record
+	auditErr     error
+	audited      []string
+	verdicts     []repos.GuardrailVerdict
+	notices      []repos.GuardrailNoticeVerdict
 	// references maps an event id to its reference; referenceErr fails the
 	// lookup; referenceAsked records the ids asked.
 	references     map[string]string
@@ -86,10 +89,10 @@ func (f *fakeStore) VerifyRun(ctx context.Context, projectID int64, runID string
 	var v runevidence.Verifier
 	for _, r := range f.records {
 		if b := v.Next(r); b != nil {
-			return repos.RunVerification{Head: head, Verified: v.Count(), Break: b}, nil
+			return repos.RunVerification{Head: head, Verified: v.Count(), Break: b, Acknowledged: f.acknowledged}, nil
 		}
 	}
-	return repos.RunVerification{Head: head, Verified: v.Count(), Break: v.Finish(head.LastSeq, head.LastHash)}, nil
+	return repos.RunVerification{Head: head, Verified: v.Count(), Break: v.Finish(head.LastSeq, head.LastHash), Acknowledged: f.acknowledged}, nil
 }
 
 func (f *fakeStore) Step(_ context.Context, _ int64, _ string, stepID string) (runevidence.Record, error) {
@@ -186,6 +189,22 @@ func TestVerifyNamesTheFirstBrokenSeq(t *testing.T) {
 	}
 	if recorder := serve(t, VerifyPath, "/run_steps/prompt_lib/4/run-1/verify", handler.Verify); recorder.Code != http.StatusNotFound {
 		t.Fatalf("another project's run: %d", recorder.Code)
+	}
+}
+
+// ADR-0058 E4.15b (client contract 1.119): the route lists the breaks a
+// re-anchor acknowledged, and leaves the field out when there is none.
+func TestVerifyListsAcknowledgedBreaks(t *testing.T) {
+	store := chain(t, []byte(`{"q":1}`))
+	handler := NewHandler(store, nil)
+	if body := serve(t, VerifyPath, "/run_steps/prompt_lib/3/run-1/verify", handler.Verify).Body.String(); strings.Contains(body, "acknowledged_breaks") {
+		t.Fatalf("no acknowledged break, but the field is present: %s", body)
+	}
+	store.acknowledged = []chainlink.Acknowledgement{{LinkID: 7, Break: chainlink.Position{Sequence: 1}, Acknowledged: chainlink.Position{Sequence: 1}, KeyID: "k1"}}
+	got := decode[Verification](t, serve(t, VerifyPath, "/run_steps/prompt_lib/3/run-1/verify", handler.Verify))
+	want := chainlink.AcknowledgedBreak{BreakSequence: 1, AcknowledgedAtSequence: 1, LinkID: 7, KeyID: "k1"}
+	if !got.OK || len(got.AcknowledgedBreaks) != 1 || got.AcknowledgedBreaks[0] != want {
+		t.Fatalf("acknowledged breaks %+v", got)
 	}
 }
 

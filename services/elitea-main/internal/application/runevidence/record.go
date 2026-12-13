@@ -261,6 +261,8 @@ func VerifyChain(records []Record, headSeq int64, headHash []byte) *Break {
 type Verifier struct {
 	count int64
 	prev  []byte
+	// skipped counts the steps a Resume passed over.
+	skipped int64
 }
 
 // Next checks the next record in seq order and returns the break it shows,
@@ -288,8 +290,22 @@ func (v *Verifier) Next(r Record) *Break {
 	return nil
 }
 
-// Count is how many records verified.
+// Count is the seq of the last step accepted: how many records verified,
+// plus the steps a Resume passed over.
 func (v *Verifier) Count() int64 { return v.count }
+
+// Resume continues the chain after an acknowledged break (ADR-0058
+// E4.15b): the step at seq, whose stored hash is hash, becomes the anchor,
+// as a prune anchor would be, and the next record must be seq+1. The steps
+// from the break to seq are not verified and not counted.
+func (v *Verifier) Resume(seq int64, hash []byte) {
+	v.skipped += seq - v.count
+	v.count, v.prev = seq, hash
+}
+
+// Verified is how many records verified: Count less the steps a Resume
+// passed over.
+func (v *Verifier) Verified() int64 { return v.count - v.skipped }
 
 // Finish checks the head row against the last verified record.
 func (v *Verifier) Finish(headSeq int64, headHash []byte) *Break {
