@@ -152,7 +152,12 @@ jobs:
   fast-gate:
     name: fast-gate
     needs: [changes, no-binaries, dependency-scanning, helm-lint, ci-docs, ci-go, ci-web, ci-contract, ci-gateway, ci-mock-llm, ci-mobile, ci-deepwiki-conformance, image-matrix, ci-rust-lint]
-    if: always()
+    # `!cancelled()`, not `always()`: it still runs when a job it needs failed
+    # or was cancelled on its own (a timeout), and the gate then fails it. Only
+    # a run that was cancelled as a whole (a newer push or `ready_for_review`
+    # superseded it in the concurrency group) skips it, grey: that run reached
+    # no verdict, and a red gate there read as a failure (#3476).
+    if: ${{ !cancelled() }}
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
@@ -365,7 +370,8 @@ jobs:
     # cannot be merged, and `ready_for_review` starts this workflow again on
     # the same head, where the gate waits for the heavy tier and decides.
     # `!= true`, not `== false`: an event without a pull request still runs it.
-    if: always() && github.event.pull_request.draft != true
+    # `!cancelled()`, not `always()`: a superseded run is skipped, not red (see fast-gate).
+    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:

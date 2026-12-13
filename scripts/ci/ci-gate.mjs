@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The verdicts of ci.yml: `fast-gate` (stage `fast`) and `ci-gate` (`final`).
 //
-// Both run with `if: always()` and read what their `needs` did, so a job that
+// Both run with `if: ${{ !cancelled() }}` (a superseded run skips them, grey) and read what their `needs` did, so a job that
 // the path filter skipped counts as a success and a job that FAILED or was
 // CANCELLED never does. What a skip means depends on why it happened, which is
 // why the gate also reads the `changes` output:

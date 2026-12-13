@@ -28,7 +28,7 @@ that a later push cancelled.
 
 ## `ci-gate`
 
-`ci-gate` is the one verdict. It runs even when other jobs fail or skip (`if: always()`):
+`ci-gate` is the one verdict. It runs even when other jobs fail or skip (`if: ${{ !cancelled() }}`, not `always()`):
 
 - A job that the path filter skipped counts as a success.
 - A job that failed or was cancelled fails the gate.
@@ -107,7 +107,11 @@ so. Push again later. Re-running the jobs does not help, because the capacity is
 `scripts/ci/check-tiering.mjs` (run in `no-binaries.yml`) fails the pull request when:
 
 - a heavy job has no `github.event.pull_request.draft == false` in its `if`;
-- `ci-gate` does not list every other job of `ci.yml` in `needs`, or does not run with `if: always()`;
+- `ci-gate` does not list every other job of `ci.yml` in `needs`;
+- `ci-gate` or `fast-gate` does not run with `!cancelled()`, or uses `always()`. A run that a newer push or
+  `ready_for_review` superseded is cancelled as a whole; an `always()` gate still ran there and reported the
+  cancelled `changes` job as a failure, a red check for no failure. `!cancelled()` skips that run's gates
+  (grey) and still runs them when a job failed or was cancelled on its own;
 - a job of `ci.yml` has no entry in `scripts/ci/tier-paths.json`;
 - a workflow starts on `pull_request` and is not a job of `ci.yml` (a new workflow would run untiered);
 - a called workflow builds its concurrency group from `github.workflow`. In a called workflow that name is
