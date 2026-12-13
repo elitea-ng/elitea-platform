@@ -218,9 +218,10 @@ async fn postgres_skill_outputs_stage_fence_read_and_tamper_detection() {
     assert_eq!(files[0].0.path, "reports/out.csv");
     assert_eq!(files[0].1, b"col\n42\n");
 
-    // DB content tamper fails closed on SHA-256 verification.
+    // DB content tamper (same byte length to satisfy octet_length = size_bytes)
+    // fails closed on SHA-256 verification.
     sqlx::query("UPDATE elitea_runtime.sandbox_skill_outputs SET content = $1")
-        .bind(b"tampered".as_slice())
+        .bind(b"col\n99\n".as_slice())
         .execute(&db.pool)
         .await
         .unwrap();
