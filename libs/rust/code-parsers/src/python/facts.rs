@@ -199,6 +199,8 @@ pub(super) enum ScopeTypeBinding {
         file_idx: usize,
         name: String,
     },
+    LocalFunc,
+    Rebound,
     Ambiguous {
         short: Option<String>,
         has_class_candidate: bool,
@@ -216,9 +218,21 @@ impl TypeScopeFrame {
         file_idx: usize,
         tables: &ModuleTypeInputs<'_>,
     ) -> Self {
+        let mut bindings = build_scope_type_bindings_if_needed(stmts, file_idx, tables, false);
+        if !bindings.is_empty() {
+            let mut declared = HashSet::new();
+            collect_scope_declared_names(stmts, &mut declared);
+            let mut global_rebound = HashSet::new();
+            collect_global_rebound_names(stmts, &mut global_rebound);
+            mark_rebound_names(
+                global_rebound.into_iter().collect(),
+                &declared,
+                &mut bindings,
+            );
+        }
         Self {
             is_class: false,
-            bindings: build_scope_type_bindings_if_needed(stmts, file_idx, tables),
+            bindings,
         }
     }
 
@@ -229,7 +243,7 @@ impl TypeScopeFrame {
     ) -> Self {
         Self {
             is_class: true,
-            bindings: build_scope_type_bindings_if_needed(stmts, file_idx, tables),
+            bindings: build_scope_type_bindings_if_needed(stmts, file_idx, tables, false),
         }
     }
 
@@ -240,7 +254,7 @@ impl TypeScopeFrame {
     ) -> Self {
         Self {
             is_class: false,
-            bindings: build_scope_type_bindings_if_needed(stmts, file_idx, tables),
+            bindings: build_scope_type_bindings_if_needed(stmts, file_idx, tables, true),
         }
     }
 }
@@ -535,6 +549,7 @@ fn binding_short(b: &ScopeTypeBinding) -> Option<&str> {
         }
         ScopeTypeBinding::PlainPkgHead(head) => Some(head.as_str()),
         ScopeTypeBinding::LocalClass { name, .. } => Some(name.as_str()),
+        ScopeTypeBinding::LocalFunc | ScopeTypeBinding::Rebound => None,
         ScopeTypeBinding::Ambiguous { short, .. } => short.as_deref(),
     }
 }
@@ -545,7 +560,9 @@ fn binding_has_class_candidate(b: &ScopeTypeBinding, file_classes: &[HashSet<Str
         ScopeTypeBinding::Import(imp) => imp
             .symbol_origin_file
             .is_some_and(|f| file_classes[f].contains(imp.terminal_name.as_str())),
-        ScopeTypeBinding::PlainPkgHead(_) => false,
+        ScopeTypeBinding::PlainPkgHead(_)
+        | ScopeTypeBinding::LocalFunc
+        | ScopeTypeBinding::Rebound => false,
         ScopeTypeBinding::Ambiguous {
             has_class_candidate,
             ..
@@ -560,6 +577,11 @@ fn merge_two_type_bindings(
 ) -> ScopeTypeBinding {
     if &a == b {
         return a;
+    }
+    if matches!(a, ScopeTypeBinding::Rebound | ScopeTypeBinding::LocalFunc)
+        || matches!(b, ScopeTypeBinding::Rebound | ScopeTypeBinding::LocalFunc)
+    {
+        return ScopeTypeBinding::Rebound;
     }
     let short = match (binding_short(&a), binding_short(b)) {
         (Some(sa), Some(sb)) if sa == sb => Some(sa.to_owned()),
@@ -604,6 +626,317 @@ fn merge_branch_type_bindings(
     merged
 }
 
+fn import_bound_head(alias: &ast::Alias, is_from: bool) -> &str {
+    alias.asname.as_deref().unwrap_or_else(|| {
+        if is_from {
+            alias.name.as_str()
+        } else {
+            alias.name.split('.').next().unwrap_or(&alias.name)
+        }
+    })
+}
+
+fn collect_scope_declared_names(stmts: &[Stmt], out: &mut HashSet<String>) {
+    let mut stack: Vec<&Stmt> = stmts.iter().collect();
+    while let Some(stmt) = stack.pop() {
+        match &stmt.kind {
+            StmtKind::ClassDef(cls) => {
+                if !cls.name.is_empty() {
+                    out.insert(cls.name.clone());
+                }
+            }
+            StmtKind::FunctionDef(def) => {
+                if !def.name.is_empty() {
+                    out.insert(def.name.clone());
+                }
+            }
+            StmtKind::Import(aliases) => {
+                for a in aliases {
+                    let local = import_bound_head(a, false);
+                    if !local.is_empty() {
+                        out.insert(local.to_owned());
+                    }
+                }
+            }
+            StmtKind::ImportFrom { names, .. } => {
+                for a in names {
+                    if a.name == "*" {
+                        continue;
+                    }
+                    let local = import_bound_head(a, true);
+                    if !local.is_empty() {
+                        out.insert(local.to_owned());
+                    }
+                }
+            }
+            StmtKind::With { body, .. } => stack.extend(body.iter()),
+            StmtKind::If { body, orelse, .. }
+            | StmtKind::For { body, orelse, .. }
+            | StmtKind::While { body, orelse, .. } => {
+                stack.extend(body.iter());
+                stack.extend(orelse.iter());
+            }
+            StmtKind::Match { cases, .. } => {
+                for c in cases {
+                    stack.extend(c.body.iter());
+                }
+            }
+            StmtKind::Try {
+                body,
+                handlers,
+                orelse,
+                finalbody,
+            } => {
+                stack.extend(body.iter());
+                for h in handlers {
+                    stack.extend(h.body.iter());
+                }
+                stack.extend(orelse.iter());
+                stack.extend(finalbody.iter());
+            }
+            _ => {}
+        }
+    }
+}
+
+#[allow(clippy::too_many_lines)]
+fn collect_single_scope_global_rebinds(stmts: &[Stmt], out: &mut HashSet<String>) {
+    let mut globals = HashSet::new();
+    let mut bound = HashSet::new();
+    let mut stack: Vec<&Stmt> = stmts.iter().collect();
+    while let Some(stmt) = stack.pop() {
+        match &stmt.kind {
+            StmtKind::FunctionDef(def) => {
+                if !def.name.is_empty() {
+                    bound.insert(def.name.clone());
+                }
+                for dec in &def.decorators {
+                    collect_walrus_targets_into(dec, &mut bound);
+                }
+                for d in &def.args.defaults {
+                    collect_walrus_targets_into(d, &mut bound);
+                }
+                for d in def.args.kw_defaults.iter().flatten() {
+                    collect_walrus_targets_into(d, &mut bound);
+                }
+                collect_single_scope_global_rebinds(&def.body, out);
+            }
+            StmtKind::ClassDef(cls) => {
+                if !cls.name.is_empty() {
+                    bound.insert(cls.name.clone());
+                }
+                for dec in &cls.decorators {
+                    collect_walrus_targets_into(dec, &mut bound);
+                }
+                for b in &cls.bases {
+                    collect_walrus_targets_into(b, &mut bound);
+                }
+                for kw in &cls.keywords {
+                    collect_walrus_targets_into(&kw.value, &mut bound);
+                }
+                collect_single_scope_global_rebinds(&cls.body, out);
+            }
+            StmtKind::Global(names) => {
+                for name in names {
+                    if !name.is_empty() {
+                        globals.insert(name.clone());
+                    }
+                }
+            }
+            StmtKind::Assign { targets, value } => {
+                for t in targets {
+                    collect_target_names_into(t, &mut bound);
+                }
+                collect_walrus_targets_into(value, &mut bound);
+            }
+            StmtKind::AnnAssign {
+                target,
+                annotation,
+                value,
+            } => {
+                collect_walrus_targets_into(annotation, &mut bound);
+                if let Some(val) = value {
+                    collect_walrus_targets_into(val, &mut bound);
+                    collect_target_names_into(target, &mut bound);
+                }
+            }
+            StmtKind::AugAssign { target, value, .. } => {
+                collect_walrus_targets_into(value, &mut bound);
+                collect_target_names_into(target, &mut bound);
+            }
+            StmtKind::TypeAlias { name, value, .. } => {
+                collect_walrus_targets_into(value, &mut bound);
+                collect_target_names_into(name, &mut bound);
+            }
+            StmtKind::Delete(targets) => {
+                for t in targets {
+                    collect_target_names_into(t, &mut bound);
+                }
+            }
+            StmtKind::Import(aliases) => {
+                for a in aliases {
+                    let local = import_bound_head(a, false);
+                    if !local.is_empty() {
+                        bound.insert(local.to_owned());
+                    }
+                }
+            }
+            StmtKind::ImportFrom { names, .. } => {
+                for a in names {
+                    if a.name == "*" {
+                        continue;
+                    }
+                    let local = import_bound_head(a, true);
+                    if !local.is_empty() {
+                        bound.insert(local.to_owned());
+                    }
+                }
+            }
+            StmtKind::For {
+                target,
+                iter,
+                body,
+                orelse,
+            } => {
+                collect_target_names_into(target, &mut bound);
+                collect_walrus_targets_into(iter, &mut bound);
+                stack.extend(body.iter());
+                stack.extend(orelse.iter());
+            }
+            StmtKind::While { test, body, orelse } | StmtKind::If { test, body, orelse } => {
+                collect_walrus_targets_into(test, &mut bound);
+                stack.extend(body.iter());
+                stack.extend(orelse.iter());
+            }
+            StmtKind::With { items, body } => {
+                for item in items {
+                    collect_walrus_targets_into(&item.context_expr, &mut bound);
+                    if let Some(vars) = &item.optional_vars {
+                        collect_target_names_into(vars, &mut bound);
+                    }
+                }
+                stack.extend(body.iter());
+            }
+            StmtKind::Match { subject, cases } => {
+                collect_walrus_targets_into(subject, &mut bound);
+                for c in cases {
+                    collect_pattern_names_into(&c.pattern, &mut bound);
+                    if let Some(g) = &c.guard {
+                        collect_walrus_targets_into(g, &mut bound);
+                    }
+                    stack.extend(c.body.iter());
+                }
+            }
+            StmtKind::Try {
+                body,
+                handlers,
+                orelse,
+                finalbody,
+            } => {
+                stack.extend(body.iter());
+                for h in handlers {
+                    if let Some(t) = &h.type_ {
+                        collect_walrus_targets_into(t, &mut bound);
+                    }
+                    if let Some(name) = &h.name
+                        && !name.is_empty()
+                    {
+                        bound.insert(name.clone());
+                    }
+                    stack.extend(h.body.iter());
+                }
+                stack.extend(orelse.iter());
+                stack.extend(finalbody.iter());
+            }
+            StmtKind::Return(Some(e)) | StmtKind::Assert { test: e, .. } | StmtKind::Expr(e) => {
+                collect_walrus_targets_into(e, &mut bound);
+            }
+            StmtKind::Raise { exc, cause } => {
+                if let Some(e) = exc {
+                    collect_walrus_targets_into(e, &mut bound);
+                }
+                if let Some(c) = cause {
+                    collect_walrus_targets_into(c, &mut bound);
+                }
+            }
+            _ => {}
+        }
+    }
+    for g in globals {
+        if bound.contains(g.as_str()) {
+            out.insert(g);
+        }
+    }
+}
+
+fn collect_global_rebound_names(module: &[Stmt], out: &mut HashSet<String>) {
+    let mut stack: Vec<&Stmt> = module.iter().collect();
+    while let Some(stmt) = stack.pop() {
+        match &stmt.kind {
+            StmtKind::FunctionDef(def) => collect_single_scope_global_rebinds(&def.body, out),
+            StmtKind::ClassDef(cls) => collect_single_scope_global_rebinds(&cls.body, out),
+            StmtKind::For { body, orelse, .. }
+            | StmtKind::While { body, orelse, .. }
+            | StmtKind::If { body, orelse, .. } => {
+                stack.extend(body.iter());
+                stack.extend(orelse.iter());
+            }
+            StmtKind::With { body, .. } => stack.extend(body.iter()),
+            StmtKind::Match { cases, .. } => {
+                for c in cases {
+                    stack.extend(c.body.iter());
+                }
+            }
+            StmtKind::Try {
+                body,
+                handlers,
+                orelse,
+                finalbody,
+            } => {
+                stack.extend(body.iter());
+                for h in handlers {
+                    stack.extend(h.body.iter());
+                }
+                stack.extend(orelse.iter());
+                stack.extend(finalbody.iter());
+            }
+            _ => {}
+        }
+    }
+}
+
+fn mark_rebound_names(
+    names: Vec<String>,
+    declared: &HashSet<String>,
+    map: &mut HashMap<String, ScopeTypeBinding>,
+) {
+    for name in names {
+        if declared.contains(name.as_str()) {
+            map.insert(name, ScopeTypeBinding::Rebound);
+        }
+    }
+}
+
+fn mark_target_expr_rebound(
+    target: &Expr,
+    declared: &HashSet<String>,
+    map: &mut HashMap<String, ScopeTypeBinding>,
+) {
+    let mut names = Vec::new();
+    collect_target_names(target, &mut names);
+    mark_rebound_names(names, declared, map);
+}
+
+fn mark_walrus_expr_rebound(
+    expr: &Expr,
+    declared: &HashSet<String>,
+    map: &mut HashMap<String, ScopeTypeBinding>,
+) {
+    let mut names = Vec::new();
+    collect_walrus_targets(expr, &mut names);
+    mark_rebound_names(names, declared, map);
+}
+
 fn insert_stmt_import_bindings(
     stmt: &Stmt,
     aliases: &[ast::Alias],
@@ -615,34 +948,37 @@ fn insert_stmt_import_bindings(
         if is_from && alias.name == "*" {
             continue;
         }
-        let local = alias.asname.clone().unwrap_or_else(|| {
-            if is_from {
-                alias.name.clone()
-            } else {
-                alias
-                    .name
-                    .split('.')
-                    .next()
-                    .unwrap_or(&alias.name)
-                    .to_owned()
-            }
-        });
+        let local = import_bound_head(alias, is_from).to_owned();
         if let Some(binding) = scope_imports.get(&(stmt.loc.line, stmt.loc.col, local.clone())) {
             out.insert(local, binding.clone());
+        } else if out.contains_key(local.as_str()) {
+            out.insert(local, ScopeTypeBinding::Rebound);
         }
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn collect_stmts_type_bindings(
     stmts: &[Stmt],
     file_idx: usize,
     tables: &ModuleTypeInputs<'_>,
+    declared: &HashSet<String>,
+    is_fn_scope: bool,
     map: &mut HashMap<String, ScopeTypeBinding>,
 ) {
     let scope_imports = &tables.file_scope_imports[file_idx];
     for stmt in stmts {
         match &stmt.kind {
             StmtKind::ClassDef(cls) => {
+                for dec in &cls.decorators {
+                    mark_walrus_expr_rebound(dec, declared, map);
+                }
+                for b in &cls.bases {
+                    mark_walrus_expr_rebound(b, declared, map);
+                }
+                for kw in &cls.keywords {
+                    mark_walrus_expr_rebound(&kw.value, declared, map);
+                }
                 if !cls.name.is_empty() {
                     map.insert(
                         cls.name.clone(),
@@ -653,40 +989,171 @@ fn collect_stmts_type_bindings(
                     );
                 }
             }
-            // Do not descend into child FunctionDef scopes.
+            StmtKind::FunctionDef(def) => {
+                for dec in &def.decorators {
+                    mark_walrus_expr_rebound(dec, declared, map);
+                }
+                for d in &def.args.defaults {
+                    mark_walrus_expr_rebound(d, declared, map);
+                }
+                for d in def.args.kw_defaults.iter().flatten() {
+                    mark_walrus_expr_rebound(d, declared, map);
+                }
+                if !def.name.is_empty() {
+                    if is_fn_scope {
+                        mark_rebound_names(vec![def.name.clone()], declared, map);
+                    } else {
+                        map.insert(def.name.clone(), ScopeTypeBinding::LocalFunc);
+                    }
+                }
+            }
             StmtKind::Import(aliases) => {
                 insert_stmt_import_bindings(stmt, aliases, false, scope_imports, map);
             }
             StmtKind::ImportFrom { names, .. } => {
                 insert_stmt_import_bindings(stmt, names, true, scope_imports, map);
             }
-            StmtKind::With { body, .. } => {
-                collect_stmts_type_bindings(body, file_idx, tables, map);
+            StmtKind::Assign { targets, value } => {
+                mark_walrus_expr_rebound(value, declared, map);
+                let is_none = is_py_none_expr(value);
+                for t in targets {
+                    let mut names = Vec::new();
+                    collect_target_names(t, &mut names);
+                    if is_none {
+                        for n in names {
+                            if map.contains_key(n.as_str()) {
+                                map.insert(n, ScopeTypeBinding::Rebound);
+                            }
+                        }
+                    } else {
+                        mark_rebound_names(names, declared, map);
+                    }
+                }
             }
-            StmtKind::If { body, orelse, .. }
-            | StmtKind::For { body, orelse, .. }
-            | StmtKind::While { body, orelse, .. } => {
+            StmtKind::AnnAssign {
+                target,
+                annotation,
+                value,
+            } => {
+                mark_walrus_expr_rebound(annotation, declared, map);
+                if let Some(val) = value {
+                    mark_walrus_expr_rebound(val, declared, map);
+                    let mut names = Vec::new();
+                    collect_target_names(target, &mut names);
+                    if is_py_none_expr(val) {
+                        for n in names {
+                            if map.contains_key(n.as_str()) {
+                                map.insert(n, ScopeTypeBinding::Rebound);
+                            }
+                        }
+                    } else {
+                        mark_rebound_names(names, declared, map);
+                    }
+                }
+            }
+            StmtKind::AugAssign { target, value, .. } => {
+                mark_walrus_expr_rebound(value, declared, map);
+                mark_target_expr_rebound(target, declared, map);
+            }
+            StmtKind::TypeAlias { name, value, .. } => {
+                mark_walrus_expr_rebound(value, declared, map);
+                mark_target_expr_rebound(name, declared, map);
+            }
+            StmtKind::Delete(targets) => {
+                for t in targets {
+                    mark_target_expr_rebound(t, declared, map);
+                }
+            }
+            StmtKind::With { items, body } => {
+                for item in items {
+                    mark_walrus_expr_rebound(&item.context_expr, declared, map);
+                    if let Some(vars) = &item.optional_vars {
+                        mark_target_expr_rebound(vars, declared, map);
+                    }
+                }
+                collect_stmts_type_bindings(body, file_idx, tables, declared, is_fn_scope, map);
+            }
+            StmtKind::For {
+                target,
+                iter,
+                body,
+                orelse,
+            } => {
+                mark_walrus_expr_rebound(iter, declared, map);
                 let pre = map.clone();
                 let mut after_body = pre.clone();
-                collect_stmts_type_bindings(body, file_idx, tables, &mut after_body);
+                mark_target_expr_rebound(target, declared, &mut after_body);
+                collect_stmts_type_bindings(
+                    body,
+                    file_idx,
+                    tables,
+                    declared,
+                    is_fn_scope,
+                    &mut after_body,
+                );
                 let mut after_orelse = pre;
-                collect_stmts_type_bindings(orelse, file_idx, tables, &mut after_orelse);
+                collect_stmts_type_bindings(
+                    orelse,
+                    file_idx,
+                    tables,
+                    declared,
+                    is_fn_scope,
+                    &mut after_orelse,
+                );
                 *map = merge_branch_type_bindings(&[after_body, after_orelse], tables.file_classes);
             }
-            StmtKind::Match { cases, .. } => {
+            StmtKind::If { test, body, orelse } | StmtKind::While { test, body, orelse } => {
+                mark_walrus_expr_rebound(test, declared, map);
                 let pre = map.clone();
+                let mut after_body = pre.clone();
+                collect_stmts_type_bindings(
+                    body,
+                    file_idx,
+                    tables,
+                    declared,
+                    is_fn_scope,
+                    &mut after_body,
+                );
+                let mut after_orelse = pre;
+                collect_stmts_type_bindings(
+                    orelse,
+                    file_idx,
+                    tables,
+                    declared,
+                    is_fn_scope,
+                    &mut after_orelse,
+                );
+                *map = merge_branch_type_bindings(&[after_body, after_orelse], tables.file_classes);
+            }
+            StmtKind::Match { subject, cases } => {
+                mark_walrus_expr_rebound(subject, declared, map);
+                let mut running_pre = map.clone();
                 let mut branches = Vec::with_capacity(cases.len() + 1);
                 let mut has_irrefutable = false;
                 for case in cases {
+                    let mut pat_names = Vec::new();
+                    collect_pattern_names(&case.pattern, &mut pat_names);
+                    mark_rebound_names(pat_names, declared, &mut running_pre);
+                    let mut branch = running_pre.clone();
                     if case.guard.is_none() && is_irrefutable_pattern(&case.pattern) {
                         has_irrefutable = true;
                     }
-                    let mut branch = pre.clone();
-                    collect_stmts_type_bindings(&case.body, file_idx, tables, &mut branch);
+                    if let Some(guard) = &case.guard {
+                        mark_walrus_expr_rebound(guard, declared, &mut running_pre);
+                        mark_walrus_expr_rebound(guard, declared, &mut branch);
+                    }
+                    collect_stmts_type_bindings(
+                        &case.body,
+                        file_idx,
+                        tables,
+                        declared,
+                        is_fn_scope,
+                        &mut branch,
+                    );
                     branches.push(branch);
                 }
                 if !has_irrefutable {
-                    branches.push(pre);
+                    branches.push(running_pre);
                 }
                 *map = merge_branch_type_bindings(&branches, tables.file_classes);
             }
@@ -698,17 +1165,64 @@ fn collect_stmts_type_bindings(
             } => {
                 let pre = map.clone();
                 let mut after_body = pre.clone();
-                collect_stmts_type_bindings(body, file_idx, tables, &mut after_body);
-                collect_stmts_type_bindings(orelse, file_idx, tables, &mut after_body);
+                collect_stmts_type_bindings(
+                    body,
+                    file_idx,
+                    tables,
+                    declared,
+                    is_fn_scope,
+                    &mut after_body,
+                );
+                collect_stmts_type_bindings(
+                    orelse,
+                    file_idx,
+                    tables,
+                    declared,
+                    is_fn_scope,
+                    &mut after_body,
+                );
                 let mut branches = Vec::with_capacity(handlers.len() + 1);
                 branches.push(after_body);
                 for h in handlers {
                     let mut branch = pre.clone();
-                    collect_stmts_type_bindings(&h.body, file_idx, tables, &mut branch);
+                    if let Some(t) = &h.type_ {
+                        mark_walrus_expr_rebound(t, declared, &mut branch);
+                    }
+                    if let Some(name) = &h.name
+                        && !name.is_empty()
+                    {
+                        mark_rebound_names(vec![name.clone()], declared, &mut branch);
+                    }
+                    collect_stmts_type_bindings(
+                        &h.body,
+                        file_idx,
+                        tables,
+                        declared,
+                        is_fn_scope,
+                        &mut branch,
+                    );
                     branches.push(branch);
                 }
                 *map = merge_branch_type_bindings(&branches, tables.file_classes);
-                collect_stmts_type_bindings(finalbody, file_idx, tables, map);
+                collect_stmts_type_bindings(
+                    finalbody,
+                    file_idx,
+                    tables,
+                    declared,
+                    is_fn_scope,
+                    map,
+                );
+            }
+            StmtKind::Return(Some(e)) | StmtKind::Assert { test: e, .. } | StmtKind::Expr(e) => {
+                mark_walrus_expr_rebound(e, declared, map);
+            }
+            StmtKind::Raise { exc, cause } => {
+                if let Some(e) = exc {
+                    mark_walrus_expr_rebound(e, declared, map);
+                }
+                if let Some(c) = cause {
+                    mark_walrus_expr_rebound(c, declared, map);
+                }
             }
             _ => {}
         }
@@ -719,12 +1233,15 @@ fn build_scope_type_bindings_if_needed(
     stmts: &[Stmt],
     file_idx: usize,
     tables: &ModuleTypeInputs<'_>,
+    is_fn_scope: bool,
 ) -> HashMap<String, ScopeTypeBinding> {
     if !scope_has_import_or_class(stmts) {
         return HashMap::new();
     }
+    let mut declared = HashSet::new();
+    collect_scope_declared_names(stmts, &mut declared);
     let mut map = HashMap::new();
-    collect_stmts_type_bindings(stmts, file_idx, tables, &mut map);
+    collect_stmts_type_bindings(stmts, file_idx, tables, &declared, is_fn_scope, &mut map);
     map
 }
 
@@ -810,6 +1327,19 @@ fn resolve_prefixed_binding(
 ) -> PyType {
     match binding {
         ScopeTypeBinding::Ambiguous { .. } => PyType::ambiguous(&ast_ty.name),
+        ScopeTypeBinding::LocalFunc | ScopeTypeBinding::Rebound => {
+            let mut qualified = ast_ty.prefix.join(".");
+            qualified.push('.');
+            qualified.push_str(&ast_ty.name);
+            PyType {
+                qualified,
+                short: ast_ty.name.clone(),
+                is_unqualified_local: false,
+                origin_file: None,
+                is_ambiguous: false,
+                source: ReceiverTypeSource::Guessed,
+            }
+        }
         ScopeTypeBinding::LocalClass {
             file_idx: def_idx,
             name,
@@ -920,7 +1450,9 @@ pub(super) fn resolve_ast_type_in_scopes(
                 name,
             } => PyType::local(name, *def_idx, ReceiverTypeSource::Annotation)
                 .adapt_for_caller(file_idx, tables.file_modules),
-            ScopeTypeBinding::PlainPkgHead(_) => {
+            ScopeTypeBinding::PlainPkgHead(_)
+            | ScopeTypeBinding::LocalFunc
+            | ScopeTypeBinding::Rebound => {
                 PyType::local(&ast_ty.name, file_idx, ReceiverTypeSource::Guessed)
             }
             ScopeTypeBinding::Ambiguous { short, .. } => {
@@ -982,7 +1514,10 @@ fn resolve_module_attr_file<'a>(
             }
             full
         }
-        ScopeTypeBinding::LocalClass { .. } | ScopeTypeBinding::Ambiguous { .. } => {
+        ScopeTypeBinding::LocalClass { .. }
+        | ScopeTypeBinding::LocalFunc
+        | ScopeTypeBinding::Rebound
+        | ScopeTypeBinding::Ambiguous { .. } => {
             return ModuleAttrPick::None;
         }
     };
@@ -1028,7 +1563,9 @@ fn resolve_ctor_type(
                         PyType::local(name, *def_idx, ReceiverTypeSource::Constructor)
                             .adapt_for_caller(file_idx, tables.file_modules),
                     ),
-                    ScopeTypeBinding::PlainPkgHead(_) => None,
+                    ScopeTypeBinding::PlainPkgHead(_)
+                    | ScopeTypeBinding::LocalFunc
+                    | ScopeTypeBinding::Rebound => None,
                     ScopeTypeBinding::Ambiguous {
                         short,
                         has_class_candidate,
@@ -1080,7 +1617,11 @@ pub(super) struct EnhancedFactsContext<'a> {
 
 struct PyScope {
     is_function: bool,
+    is_class: bool,
+    is_comprehension: bool,
     non_local_decls: HashSet<String>,
+    explicit_globals: HashSet<String>,
+    nested_fn_defs: HashSet<String>,
     local_bindings: HashSet<String>,
     var_types: HashMap<String, PyType>,
     masked_vars: HashSet<String>,
@@ -1092,38 +1633,125 @@ struct RecordedCall {
     is_local: bool,
 }
 
-fn collect_target_names(expr: &Expr, out: &mut Vec<String>) {
+trait NameSink {
+    fn push_name(&mut self, name: &str);
+}
+
+impl NameSink for Vec<String> {
+    fn push_name(&mut self, name: &str) {
+        self.push(name.to_owned());
+    }
+}
+
+impl NameSink for HashSet<String> {
+    fn push_name(&mut self, name: &str) {
+        self.insert(name.to_owned());
+    }
+}
+
+fn collect_target_names_sink(expr: &Expr, out: &mut impl NameSink) {
     match &expr.kind {
         ExprKind::Name { id, .. } => {
             if !id.is_empty() {
-                out.push(id.clone());
+                out.push_name(id);
             }
         }
         ExprKind::Tuple { elts, .. } | ExprKind::List { elts, .. } => {
             for elt in elts {
-                collect_target_names(elt, out);
+                collect_target_names_sink(elt, out);
             }
         }
-        ExprKind::Starred { value, .. } => collect_target_names(value, out),
+        ExprKind::Starred { value, .. } => collect_target_names_sink(value, out),
         _ => {}
     }
 }
 
-fn collect_walrus_targets(expr: &Expr, out: &mut Vec<String>) {
+fn collect_target_names(expr: &Expr, out: &mut Vec<String>) {
+    collect_target_names_sink(expr, out);
+}
+
+fn collect_target_names_into(expr: &Expr, out: &mut HashSet<String>) {
+    collect_target_names_sink(expr, out);
+}
+
+fn collect_walrus_targets_sink(expr: &Expr, out: &mut impl NameSink) {
     if let ExprKind::NamedExpr { target, .. } = &expr.kind {
-        collect_target_names(target, out);
+        collect_target_names_sink(target, out);
     }
     ast::for_each_child(Node::Expr(expr), &mut |child| match child {
-        Node::Expr(e) => collect_walrus_targets(e, out),
-        Node::Keyword(k) => collect_walrus_targets(&k.value, out),
+        Node::Expr(e) => collect_walrus_targets_sink(e, out),
+        Node::Keyword(k) => collect_walrus_targets_sink(&k.value, out),
         Node::Comprehension(c) => {
-            collect_walrus_targets(&c.iter, out);
+            collect_walrus_targets_sink(&c.iter, out);
             for cond in &c.ifs {
-                collect_walrus_targets(cond, out);
+                collect_walrus_targets_sink(cond, out);
             }
         }
         _ => {}
     });
+}
+
+fn collect_walrus_targets(expr: &Expr, out: &mut Vec<String>) {
+    collect_walrus_targets_sink(expr, out);
+}
+
+fn collect_walrus_targets_into(expr: &Expr, out: &mut HashSet<String>) {
+    collect_walrus_targets_sink(expr, out);
+}
+
+fn collect_pattern_names_sink(pat: &ast::Pattern, out: &mut impl NameSink) {
+    match pat {
+        ast::Pattern::As { pattern, name } => {
+            if let Some(n) = name
+                && !n.is_empty()
+            {
+                out.push_name(n);
+            }
+            if let Some(inner) = pattern {
+                collect_pattern_names_sink(inner, out);
+            }
+        }
+        ast::Pattern::Star(opt) => {
+            if let Some(n) = opt
+                && !n.is_empty()
+            {
+                out.push_name(n);
+            }
+        }
+        ast::Pattern::Sequence(items) | ast::Pattern::Or(items) => {
+            for item in items {
+                collect_pattern_names_sink(item, out);
+            }
+        }
+        ast::Pattern::Mapping { patterns, rest, .. } => {
+            for p in patterns {
+                collect_pattern_names_sink(p, out);
+            }
+            if let Some(n) = rest
+                && !n.is_empty()
+            {
+                out.push_name(n);
+            }
+        }
+        ast::Pattern::Class {
+            patterns,
+            kwd_patterns,
+            ..
+        } => {
+            for p in patterns.iter().chain(kwd_patterns) {
+                collect_pattern_names_sink(p, out);
+            }
+        }
+        ast::Pattern::Value(_) | ast::Pattern::Singleton => {}
+    }
+}
+
+fn collect_pattern_names(pat: &ast::Pattern, out: &mut Vec<String>) {
+    collect_pattern_names_sink(pat, out);
+}
+
+fn collect_pattern_names_into(pat: &ast::Pattern, out: &mut HashSet<String>) {
+    collect_pattern_names_sink(pat, out);
 }
 
 #[allow(clippy::too_many_lines)]
@@ -1138,6 +1766,7 @@ fn scan_fn_scope_decls(body: &[Stmt], scope: &mut PyScope) -> usize {
                 // Nested defs produce Symbols; never descend or mark as non-symbol locals.
                 if !def.name.is_empty() {
                     scope_defs.insert(def.name.clone());
+                    scope.nested_fn_defs.insert(def.name.clone());
                 }
             }
             StmtKind::ClassDef(def) => {
@@ -1145,7 +1774,13 @@ fn scan_fn_scope_decls(body: &[Stmt], scope: &mut PyScope) -> usize {
                     scope_defs.insert(def.name.clone());
                 }
             }
-            StmtKind::Global(names) | StmtKind::Nonlocal(names) => {
+            StmtKind::Global(names) => {
+                for name in names {
+                    scope.explicit_globals.insert(name.clone());
+                    scope.non_local_decls.insert(name.clone());
+                }
+            }
+            StmtKind::Nonlocal(names) => {
                 for name in names {
                     scope.non_local_decls.insert(name.clone());
                 }
@@ -1245,6 +1880,14 @@ fn scan_fn_scope_decls(body: &[Stmt], scope: &mut PyScope) -> usize {
                 collect_walrus_targets(subject, &mut walrus);
                 record_names(&walrus, scope);
                 for case in cases {
+                    let mut pnames = Vec::new();
+                    collect_pattern_names(&case.pattern, &mut pnames);
+                    record_names(&pnames, scope);
+                    if let Some(g) = &case.guard {
+                        let mut gnames = Vec::new();
+                        collect_walrus_targets(g, &mut gnames);
+                        record_names(&gnames, scope);
+                    }
                     stack.extend(case.body.iter());
                 }
             }
@@ -1372,7 +2015,11 @@ fn collect_assigned_names_in_stmts(stmts: &[Stmt], out: &mut HashSet<String>) ->
                 }
                 let mut tmp = PyScope {
                     is_function: true,
+                    is_class: false,
+                    is_comprehension: false,
                     non_local_decls: HashSet::new(),
+                    explicit_globals: HashSet::new(),
+                    nested_fn_defs: HashSet::new(),
                     local_bindings: HashSet::new(),
                     var_types: HashMap::new(),
                     masked_vars: HashSet::new(),
@@ -1453,15 +2100,14 @@ fn collect_assigned_names_in_stmts(stmts: &[Stmt], out: &mut HashSet<String>) ->
             StmtKind::Match { subject, cases } => {
                 let mut names = Vec::new();
                 collect_walrus_targets(subject, &mut names);
-                out.extend(names);
                 for c in cases {
+                    collect_pattern_names(&c.pattern, &mut names);
                     if let Some(g) = &c.guard {
-                        let mut gnames = Vec::new();
-                        collect_walrus_targets(g, &mut gnames);
-                        out.extend(gnames);
+                        collect_walrus_targets(g, &mut names);
                     }
                     stack.extend(c.body.iter());
                 }
+                out.extend(names);
             }
             StmtKind::Try {
                 body,
@@ -1579,8 +2225,11 @@ fn stmt_list_terminates(stmts: &[Stmt]) -> bool {
 
 fn is_irrefutable_pattern(pat: &ast::Pattern) -> bool {
     match pat {
-        ast::Pattern::As(None) => true,
-        ast::Pattern::As(Some(inner)) => is_irrefutable_pattern(inner),
+        ast::Pattern::As { pattern: None, .. } => true,
+        ast::Pattern::As {
+            pattern: Some(inner),
+            ..
+        } => is_irrefutable_pattern(inner),
         ast::Pattern::Or(alts) => alts.iter().any(is_irrefutable_pattern),
         _ => false,
     }
@@ -1624,7 +2273,83 @@ struct EnhancedFactsWalker<'a, 's> {
     local_refs: HashSet<(u32, u32, String)>,
 }
 
+fn root_expr_name(expr: &Expr) -> Option<&str> {
+    let mut cur = expr;
+    while let ExprKind::Attribute { value, .. } = &cur.kind {
+        cur = value;
+    }
+    match &cur.kind {
+        ExprKind::Name { id, .. } if !id.is_empty() => Some(id.as_str()),
+        _ => None,
+    }
+}
+
+fn is_staticmethod_decorator(dec: &Expr) -> bool {
+    match &dec.kind {
+        ExprKind::Name { id, .. } => id == "staticmethod",
+        ExprKind::Attribute { attr, .. } => attr == "staticmethod",
+        _ => false,
+    }
+}
+
+fn has_staticmethod_decorator(decorators: &[Expr]) -> bool {
+    decorators.iter().any(is_staticmethod_decorator)
+}
+
+fn first_positional_param(args: &ast::Arguments) -> Option<&ast::Arg> {
+    args.posonlyargs.first().or_else(|| args.args.first())
+}
+
 impl<'s> EnhancedFactsWalker<'_, 's> {
+    fn clear_var_type(&mut self, name: &str) {
+        if !name.is_empty()
+            && let Some(scope) = self.scopes.last_mut()
+        {
+            scope.var_types.remove(name);
+        }
+    }
+
+    fn clear_walrus_var_type(&mut self, name: &str) {
+        if name.is_empty() {
+            return;
+        }
+        self.clear_var_type(name);
+        if self.scopes.last().is_some_and(|s| s.is_comprehension) {
+            for scope in self.scopes.iter_mut().rev() {
+                if !scope.is_comprehension {
+                    scope.var_types.remove(name);
+                    break;
+                }
+            }
+        }
+    }
+
+    fn clear_target_expr_var_types(&mut self, target: &Expr) {
+        let mut names = Vec::new();
+        collect_target_names(target, &mut names);
+        for name in names {
+            self.clear_var_type(name.as_str());
+        }
+    }
+
+    fn is_shadowed_by_nested_def(&self, name: &str) -> bool {
+        for scope in self.scopes.iter().rev() {
+            if scope.explicit_globals.contains(name) {
+                return false;
+            }
+            if scope.is_function && scope.nested_fn_defs.contains(name) {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn is_shadowed_in_fn_scope(&self, name: &str) -> bool {
+        self.is_local_binding(name)
+            || self.is_type_param(name)
+            || self.is_shadowed_by_nested_def(name)
+    }
+
     fn active_type_params(&self) -> HashSet<String> {
         let mut out = HashSet::new();
         for frame in &self.type_params {
@@ -1723,25 +2448,28 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
 
     fn resolve_func_return(&self, name: &str) -> Option<PyType> {
         if let Some(binding) = lookup_type_binding(&self.type_scopes, name) {
-            return match binding {
+            match binding {
                 ScopeTypeBinding::Import(imp) => {
                     if imp.is_ambiguous {
                         return None;
                     }
                     let orig_fidx = imp.symbol_origin_file?;
-                    self.ctx
+                    return self
+                        .ctx
                         .all_file_func_returns
                         .get(orig_fidx)
                         .and_then(|m| m.get(&imp.terminal_name))
                         .and_then(Option::as_ref)
                         .map(|ty| {
                             ty.adapt_for_caller(self.ctx.file_index, self.ctx.tables.file_modules)
-                        })
+                        });
                 }
+                ScopeTypeBinding::LocalFunc => {}
                 ScopeTypeBinding::PlainPkgHead(_)
                 | ScopeTypeBinding::LocalClass { .. }
-                | ScopeTypeBinding::Ambiguous { .. } => None,
-            };
+                | ScopeTypeBinding::Rebound
+                | ScopeTypeBinding::Ambiguous { .. } => return None,
+            }
         }
         if let Some(opt_ret) = self
             .ctx
@@ -1763,15 +2491,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
 
     fn infer_expr_type(&self, expr: &Expr) -> Option<PyType> {
         match &expr.kind {
-            ExprKind::Name { id, .. } => {
-                if matches!(id.as_str(), "self" | "cls") {
-                    self.class_stack
-                        .last()
-                        .map(|c| PyType::local(c, self.ctx.file_index, ReceiverTypeSource::SelfCls))
-                } else {
-                    self.lookup_var_type(id)
-                }
-            }
+            ExprKind::Name { id, .. } => self.lookup_var_type(id),
             ExprKind::Attribute { value, attr, .. } => {
                 let recv_ty = self.infer_expr_type(value)?;
                 let member_ty = self.resolve_class_member_type(
@@ -1792,7 +2512,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
 
     fn infer_class_or_super_attr_return(&self, value: &Expr, attr: &str) -> Option<PyType> {
         if let ExprKind::Name { id: cls_name, .. } = &value.kind
-            && !self.is_local_binding(cls_name)
+            && !self.is_shadowed_in_fn_scope(cls_name)
             && self.ctx.tables.file_classes[self.ctx.file_index].contains(cls_name.as_str())
         {
             let binding = lookup_type_binding(&self.type_scopes, cls_name.as_str());
@@ -1816,6 +2536,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
         }
         if let ExprKind::Call { func: inner, .. } = &value.kind
             && matches!(&inner.kind, ExprKind::Name { id, .. } if id == "super")
+            && !self.is_shadowed_in_fn_scope("super")
             && let Some(cls) = self.class_stack.last()
             && let Some(bases) = self
                 .ctx
@@ -1851,49 +2572,53 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 Some(ret_ty)
             };
         }
-        match resolve_module_attr_file(
-            value,
-            self.ctx.file_index,
-            self.ctx.src_is_test,
-            &self.type_scopes,
-            self.ctx.tables,
-        ) {
-            ModuleAttrPick::Unique(target_fidx) => {
-                if self.ctx.tables.file_classes[target_fidx].contains(attr) {
-                    return Some(PyType::in_module(
-                        attr,
-                        target_fidx,
-                        self.ctx.tables.file_modules,
-                        ReceiverTypeSource::Module,
-                    ));
+        if !root_expr_name(value).is_some_and(|head| self.is_shadowed_in_fn_scope(head)) {
+            match resolve_module_attr_file(
+                value,
+                self.ctx.file_index,
+                self.ctx.src_is_test,
+                &self.type_scopes,
+                self.ctx.tables,
+            ) {
+                ModuleAttrPick::Unique(target_fidx) => {
+                    if self.ctx.tables.file_classes[target_fidx].contains(attr) {
+                        return Some(PyType::in_module(
+                            attr,
+                            target_fidx,
+                            self.ctx.tables.file_modules,
+                            ReceiverTypeSource::Module,
+                        ));
+                    }
+                    return self
+                        .ctx
+                        .all_file_func_returns
+                        .get(target_fidx)
+                        .and_then(|m| m.get(attr))
+                        .and_then(Option::as_ref)
+                        .map(|ty| {
+                            let adapted = ty.adapt_for_caller(
+                                self.ctx.file_index,
+                                self.ctx.tables.file_modules,
+                            );
+                            if adapted.source == ReceiverTypeSource::Guessed {
+                                adapted
+                            } else {
+                                adapted.with_source(ReceiverTypeSource::Module)
+                            }
+                        });
                 }
-                return self
-                    .ctx
-                    .all_file_func_returns
-                    .get(target_fidx)
-                    .and_then(|m| m.get(attr))
-                    .and_then(Option::as_ref)
-                    .map(|ty| {
-                        let adapted =
-                            ty.adapt_for_caller(self.ctx.file_index, self.ctx.tables.file_modules);
-                        if adapted.source == ReceiverTypeSource::Guessed {
-                            adapted
-                        } else {
-                            adapted.with_source(ReceiverTypeSource::Module)
-                        }
-                    });
-            }
-            ModuleAttrPick::Ambiguous(cands) => {
-                if cands.iter().any(|&f| {
-                    (self.ctx.src_is_test
-                        || !crate::linkers::tests::is_test_path(&self.ctx.tables.files[f]))
-                        && self.ctx.tables.file_classes[f].contains(attr)
-                }) {
-                    return Some(PyType::ambiguous(attr));
+                ModuleAttrPick::Ambiguous(cands) => {
+                    if cands.iter().any(|&f| {
+                        (self.ctx.src_is_test
+                            || !crate::linkers::tests::is_test_path(&self.ctx.tables.files[f]))
+                            && self.ctx.tables.file_classes[f].contains(attr)
+                    }) {
+                        return Some(PyType::ambiguous(attr));
+                    }
+                    return None;
                 }
-                return None;
+                ModuleAttrPick::None => {}
             }
-            ModuleAttrPick::None => {}
         }
         self.infer_class_or_super_attr_return(value, attr)
     }
@@ -1901,7 +2626,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
     fn infer_call_return_type(&self, func: &Expr) -> Option<PyType> {
         match &func.kind {
             ExprKind::Name { id, .. } => {
-                if self.is_local_binding(id) || self.is_type_param(id) {
+                if self.is_shadowed_in_fn_scope(id) {
                     return None;
                 }
                 if let Some(ctor_ty) = resolve_ctor_type(
@@ -2034,7 +2759,11 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 ));
                 self.scopes.push(PyScope {
                     is_function: false,
+                    is_class: true,
+                    is_comprehension: false,
                     non_local_decls: HashSet::new(),
+                    explicit_globals: HashSet::new(),
+                    nested_fn_defs: HashSet::new(),
                     local_bindings: HashSet::new(),
                     var_types: HashMap::new(),
                     masked_vars: HashSet::new(),
@@ -2046,6 +2775,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 if pushed_tp {
                     self.type_params.pop();
                 }
+                self.clear_var_type(&def.name);
             }
             StmtKind::FunctionDef(def) => {
                 for dec in &def.decorators {
@@ -2066,7 +2796,11 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 let active_tp = self.active_type_params();
                 let mut fn_scope = PyScope {
                     is_function: true,
+                    is_class: false,
+                    is_comprehension: false,
                     non_local_decls: HashSet::new(),
+                    explicit_globals: HashSet::new(),
+                    nested_fn_defs: HashSet::new(),
                     local_bindings: HashSet::new(),
                     var_types: HashMap::new(),
                     masked_vars: HashSet::new(),
@@ -2090,15 +2824,38 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     if let Some(ann) = &arg.annotation
                         && let Some(ast_ty) = py_single_type_expr(ann, &active_tp)
                     {
-                        let ty = resolve_ast_type_in_scopes(
+                        let mut ty = resolve_ast_type_in_scopes(
                             &ast_ty,
                             self.ctx.file_index,
                             self.ctx.src_is_test,
                             &self.type_scopes,
                             self.ctx.tables,
                         );
+                        let head = ast_ty.prefix.first().unwrap_or(&ast_ty.name);
+                        if self.is_shadowed_in_fn_scope(head) {
+                            ty = ty.with_source(ReceiverTypeSource::Guessed);
+                        }
                         fn_scope.var_types.insert(arg.name.clone(), ty);
                     }
+                }
+                if let Some(cls_name) = self
+                    .scopes
+                    .last()
+                    .filter(|s| s.is_class)
+                    .and_then(|_| self.class_stack.last())
+                    .cloned()
+                    && !has_staticmethod_decorator(&def.decorators)
+                    && let Some(first_arg) = first_positional_param(&def.args)
+                    && matches!(first_arg.name.as_str(), "self" | "cls")
+                    && fn_scope
+                        .var_types
+                        .get(&first_arg.name)
+                        .is_none_or(|t| t.source == ReceiverTypeSource::Guessed)
+                {
+                    fn_scope.var_types.insert(
+                        first_arg.name.clone(),
+                        PyType::local(&cls_name, self.ctx.file_index, ReceiverTypeSource::SelfCls),
+                    );
                 }
                 if let Some(ret) = &def.returns {
                     let mut extra = HashSet::new();
@@ -2108,6 +2865,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 }
                 let _ = scan_fn_scope_decls(&def.body, &mut fn_scope);
                 collect_nested_nonlocal_decls(&def.body, false, &mut fn_scope.masked_vars);
+                self.clear_var_type(&def.name);
                 self.type_scopes.push(TypeScopeFrame::function_for(
                     &def.body,
                     self.ctx.file_index,
@@ -2122,7 +2880,9 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 }
             }
             StmtKind::TypeAlias {
-                type_params, value, ..
+                name,
+                type_params,
+                value,
             } => {
                 let pushed_tp = self.push_type_params(type_params);
                 for tp in type_params {
@@ -2137,6 +2897,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 if pushed_tp {
                     self.type_params.pop();
                 }
+                self.clear_target_expr_var_types(name);
             }
             StmtKind::Assign { targets, value } => {
                 record_assignment(stmt, &mut self.assigned);
@@ -2154,6 +2915,8 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                         } else {
                             scope.var_types.remove(id.as_str());
                         }
+                    } else {
+                        self.clear_target_expr_var_types(target);
                     }
                 }
             }
@@ -2173,13 +2936,18 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     self.visit_expr(val);
                 }
                 let ann_ty = py_single_type_expr(annotation, &active_tp).map(|ast_ty| {
-                    resolve_ast_type_in_scopes(
+                    let mut ty = resolve_ast_type_in_scopes(
                         &ast_ty,
                         self.ctx.file_index,
                         self.ctx.src_is_test,
                         &self.type_scopes,
                         self.ctx.tables,
-                    )
+                    );
+                    let head = ast_ty.prefix.first().unwrap_or(&ast_ty.name);
+                    if self.is_shadowed_in_fn_scope(head) {
+                        ty = ty.with_source(ReceiverTypeSource::Guessed);
+                    }
+                    ty
                 });
                 let val_ty = value.as_ref().and_then(|v| self.infer_expr_type(v));
                 if let ExprKind::Name { id, .. } = &target.kind
@@ -2190,6 +2958,8 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     } else {
                         scope.var_types.remove(id.as_str());
                     }
+                } else {
+                    self.clear_target_expr_var_types(target);
                 }
             }
             StmtKind::AugAssign { target, value, .. } => {
@@ -2200,6 +2970,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
             StmtKind::Delete(targets) => {
                 for t in targets {
                     self.visit_expr(t);
+                    self.clear_target_expr_var_types(t);
                 }
             }
             StmtKind::For {
@@ -2308,22 +3079,33 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     self.visit_expr(&item.context_expr);
                     if let Some(vars) = &item.optional_vars {
                         self.visit_expr(vars);
+                        self.clear_target_expr_var_types(vars);
                     }
                 }
                 self.visit_stmts(body);
             }
             StmtKind::Match { subject, cases } => {
                 self.visit_expr(subject);
-                let pre = self.snapshot_var_types();
+                let mut running_pre = self.snapshot_var_types();
                 let mut surviving = Vec::new();
                 let mut has_irrefutable = false;
                 for case in cases {
-                    self.restore_var_types(pre.clone());
+                    let mut pat_names = Vec::new();
+                    collect_pattern_names(&case.pattern, &mut pat_names);
+                    for name in pat_names {
+                        running_pre.remove(name.as_str());
+                    }
+                    self.restore_var_types(running_pre.clone());
                     if case.guard.is_none() && is_irrefutable_pattern(&case.pattern) {
                         has_irrefutable = true;
                     }
                     if let Some(guard) = &case.guard {
                         self.visit_expr(guard);
+                        let mut g_walrus = Vec::new();
+                        collect_walrus_targets(guard, &mut g_walrus);
+                        for name in g_walrus {
+                            running_pre.remove(name.as_str());
+                        }
                     }
                     self.visit_stmts(&case.body);
                     if !stmt_list_terminates(&case.body) {
@@ -2331,10 +3113,10 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     }
                 }
                 if !has_irrefutable {
-                    surviving.push(pre.clone());
+                    surviving.push(running_pre.clone());
                 }
                 if surviving.is_empty() {
-                    self.restore_var_types(pre);
+                    self.restore_var_types(running_pre);
                 } else {
                     self.restore_var_types(merge_branch_var_types(&surviving));
                 }
@@ -2447,9 +3229,25 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     self.visit_expr(m);
                 }
             }
+            StmtKind::Import(aliases) => {
+                for a in aliases {
+                    let bound = import_bound_head(a, false);
+                    self.clear_var_type(bound);
+                }
+            }
+            StmtKind::ImportFrom { names, .. } => {
+                for a in names {
+                    if a.name == "*" {
+                        if let Some(scope) = self.scopes.last_mut() {
+                            scope.var_types.clear();
+                        }
+                    } else {
+                        let bound = import_bound_head(a, true);
+                        self.clear_var_type(bound);
+                    }
+                }
+            }
             StmtKind::Return(None)
-            | StmtKind::Import(_)
-            | StmtKind::ImportFrom { .. }
             | StmtKind::Global(_)
             | StmtKind::Nonlocal(_)
             | StmtKind::Pass
@@ -2508,6 +3306,15 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                         });
                 }
             }
+            ExprKind::NamedExpr { target, value } => {
+                self.visit_expr(value);
+                self.visit_expr(target);
+                let mut names = Vec::new();
+                collect_target_names(target, &mut names);
+                for name in names {
+                    self.clear_walrus_var_type(name.as_str());
+                }
+            }
             ExprKind::Lambda { args, body } => {
                 for d in &args.defaults {
                     self.visit_expr(d);
@@ -2517,7 +3324,11 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 }
                 let mut lam_scope = PyScope {
                     is_function: true,
+                    is_class: false,
+                    is_comprehension: false,
                     non_local_decls: HashSet::new(),
+                    explicit_globals: HashSet::new(),
+                    nested_fn_defs: HashSet::new(),
                     local_bindings: HashSet::new(),
                     var_types: HashMap::new(),
                     masked_vars: HashSet::new(),
@@ -2541,7 +3352,11 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
             | ExprKind::GeneratorExp { elt, generators } => {
                 let mut comp_scope = PyScope {
                     is_function: true,
+                    is_class: false,
+                    is_comprehension: true,
                     non_local_decls: HashSet::new(),
+                    explicit_globals: HashSet::new(),
+                    nested_fn_defs: HashSet::new(),
                     local_bindings: HashSet::new(),
                     var_types: HashMap::new(),
                     masked_vars: HashSet::new(),
@@ -2569,7 +3384,11 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
             } => {
                 let mut comp_scope = PyScope {
                     is_function: true,
+                    is_class: false,
+                    is_comprehension: true,
                     non_local_decls: HashSet::new(),
+                    explicit_globals: HashSet::new(),
+                    nested_fn_defs: HashSet::new(),
                     local_bindings: HashSet::new(),
                     var_types: HashMap::new(),
                     masked_vars: HashSet::new(),
@@ -2754,87 +3573,93 @@ pub(super) fn collect_file_return_and_field_facts(
                                     param_types.insert(arg.name.clone(), ty);
                                 }
                             }
-                            type_scopes
-                                .push(TypeScopeFrame::function_for(&m.body, file_idx, tables));
-                            let mut stack: Vec<&Stmt> = m.body.iter().collect();
-                            while let Some(s) = stack.pop() {
-                                match &s.kind {
-                                    StmtKind::AnnAssign {
-                                        target, annotation, ..
-                                    } => {
-                                        if let ExprKind::Attribute { value, attr, .. } =
-                                            &target.kind
-                                            && matches!(&value.kind, ExprKind::Name { id, .. } if id == "self")
-                                            && let Some(ast_ty) =
-                                                py_single_type_expr(annotation, &cls_tp)
-                                        {
-                                            let ty = resolve_ast_type_in_scopes(
-                                                &ast_ty,
-                                                file_idx,
-                                                src_is_test,
-                                                &type_scopes,
-                                                tables,
-                                            );
-                                            merge_opt_type(
-                                                out.file_class_field_types,
-                                                (cls.name.clone(), attr.clone()),
-                                                Some(ty),
-                                            );
-                                        }
-                                    }
-                                    StmtKind::Assign { targets, value } => {
-                                        let inferred = match &value.kind {
-                                            ExprKind::Name { id, .. } => {
-                                                param_types.get(id).cloned()
+                            let tracks_self_fields = !has_staticmethod_decorator(&m.decorators)
+                                && first_positional_param(&m.args)
+                                    .is_some_and(|a| a.name == "self");
+                            if tracks_self_fields {
+                                type_scopes
+                                    .push(TypeScopeFrame::function_for(&m.body, file_idx, tables));
+                                let mut stack: Vec<&Stmt> = m.body.iter().collect();
+                                while let Some(s) = stack.pop() {
+                                    match &s.kind {
+                                        StmtKind::AnnAssign {
+                                            target, annotation, ..
+                                        } => {
+                                            if let ExprKind::Attribute { value, attr, .. } =
+                                                &target.kind
+                                                && matches!(&value.kind, ExprKind::Name { id, .. } if id == "self")
+                                                && let Some(ast_ty) =
+                                                    py_single_type_expr(annotation, &cls_tp)
+                                            {
+                                                let ty = resolve_ast_type_in_scopes(
+                                                    &ast_ty,
+                                                    file_idx,
+                                                    src_is_test,
+                                                    &type_scopes,
+                                                    tables,
+                                                );
+                                                merge_opt_type(
+                                                    out.file_class_field_types,
+                                                    (cls.name.clone(), attr.clone()),
+                                                    Some(ty),
+                                                );
                                             }
-                                            ExprKind::Call { func, .. } => resolve_ctor_type(
-                                                func,
-                                                file_idx,
-                                                src_is_test,
-                                                &type_scopes,
-                                                tables,
-                                            ),
-                                            _ => None,
-                                        };
-                                        if let Some(ty) = inferred {
-                                            for t in targets {
-                                                if let ExprKind::Attribute { value, attr, .. } =
-                                                    &t.kind
-                                                    && matches!(&value.kind, ExprKind::Name { id, .. } if id == "self")
-                                                {
-                                                    merge_opt_type(
-                                                        out.file_class_field_types,
-                                                        (cls.name.clone(), attr.clone()),
-                                                        Some(ty.clone()),
-                                                    );
+                                        }
+                                        StmtKind::Assign { targets, value } => {
+                                            let inferred = match &value.kind {
+                                                ExprKind::Name { id, .. } => {
+                                                    param_types.get(id).cloned()
+                                                }
+                                                ExprKind::Call { func, .. } => resolve_ctor_type(
+                                                    func,
+                                                    file_idx,
+                                                    src_is_test,
+                                                    &type_scopes,
+                                                    tables,
+                                                ),
+                                                _ => None,
+                                            };
+                                            if let Some(ty) = inferred {
+                                                for t in targets {
+                                                    if let ExprKind::Attribute {
+                                                        value, attr, ..
+                                                    } = &t.kind
+                                                        && matches!(&value.kind, ExprKind::Name { id, .. } if id == "self")
+                                                    {
+                                                        merge_opt_type(
+                                                            out.file_class_field_types,
+                                                            (cls.name.clone(), attr.clone()),
+                                                            Some(ty.clone()),
+                                                        );
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
-                                    StmtKind::If { body, orelse, .. }
-                                    | StmtKind::For { body, orelse, .. }
-                                    | StmtKind::While { body, orelse, .. } => {
-                                        stack.extend(body.iter());
-                                        stack.extend(orelse.iter());
-                                    }
-                                    StmtKind::With { body, .. } => stack.extend(body.iter()),
-                                    StmtKind::Try {
-                                        body,
-                                        handlers,
-                                        orelse,
-                                        finalbody,
-                                    } => {
-                                        stack.extend(body.iter());
-                                        for h in handlers {
-                                            stack.extend(h.body.iter());
+                                        StmtKind::If { body, orelse, .. }
+                                        | StmtKind::For { body, orelse, .. }
+                                        | StmtKind::While { body, orelse, .. } => {
+                                            stack.extend(body.iter());
+                                            stack.extend(orelse.iter());
                                         }
-                                        stack.extend(orelse.iter());
-                                        stack.extend(finalbody.iter());
+                                        StmtKind::With { body, .. } => stack.extend(body.iter()),
+                                        StmtKind::Try {
+                                            body,
+                                            handlers,
+                                            orelse,
+                                            finalbody,
+                                        } => {
+                                            stack.extend(body.iter());
+                                            for h in handlers {
+                                                stack.extend(h.body.iter());
+                                            }
+                                            stack.extend(orelse.iter());
+                                            stack.extend(finalbody.iter());
+                                        }
+                                        _ => {}
                                     }
-                                    _ => {}
                                 }
+                                type_scopes.pop();
                             }
-                            type_scopes.pop();
                             cls_tp = prev_tp;
                         }
                         _ => {}
@@ -2843,6 +3668,12 @@ pub(super) fn collect_file_return_and_field_facts(
                 type_scopes.pop();
             }
             _ => {}
+        }
+    }
+    for (name, binding) in &type_scopes[0].bindings {
+        if matches!(binding, ScopeTypeBinding::Rebound) {
+            out.file_func_returns.remove(name.as_str());
+            out.unique_func_returns.remove(name.as_str());
         }
     }
 }
@@ -2876,7 +3707,11 @@ pub(super) fn add_enhanced_with_stats(
         )],
         scopes: vec![PyScope {
             is_function: false,
+            is_class: false,
+            is_comprehension: false,
             non_local_decls: HashSet::new(),
+            explicit_globals: HashSet::new(),
+            nested_fn_defs: HashSet::new(),
             local_bindings: HashSet::new(),
             var_types: HashMap::new(),
             masked_vars: global_masked,

@@ -2153,3 +2153,274 @@ fn python_receiver_type_source_marks_required_unbound_shapes_guessed() {
         }
     }
 }
+
+fn assert_untrusted_or_absent_in_file(
+    res: &BTreeMap<String, ParseResult>,
+    file: &str,
+    target_sym: &str,
+) {
+    let dotted_suffix = format!(".{target_sym}");
+    let matching: Vec<_> = res[file]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && (r.target_symbol == target_sym || r.target_symbol.ends_with(&dotted_suffix))
+        })
+        .collect();
+    assert!(
+        !matching.is_empty(),
+        "expected Calls to {target_sym} in {file}: {:?}",
+        res[file].relationships
+    );
+    for rel in matching {
+        let src = rel
+            .annotations
+            .get("receiver_type_source")
+            .and_then(serde_json::Value::as_str);
+        assert!(
+            matches!(src, None | Some("guessed")),
+            "expected no receiver_type or guessed source on {file} -> {target_sym}, got {rel:?}"
+        );
+    }
+}
+
+fn assert_all_lockstep(res: &BTreeMap<String, ParseResult>) {
+    for (file, parsed) in res {
+        for rel in &parsed.relationships {
+            let has_rt = rel.annotations.contains_key("receiver_type");
+            let has_src = rel.annotations.contains_key("receiver_type_source");
+            assert_eq!(
+                has_rt, has_src,
+                "receiver_type and receiver_type_source out of lockstep in {file}: {rel:?}"
+            );
+        }
+    }
+}
+
+fn parse_with_rebind_libs(extra: &[(&str, &str)]) -> BTreeMap<String, ParseResult> {
+    let mut files: Vec<(&str, &str)> = vec![
+        ("shop/__init__.py", ""),
+        (
+            "shop/models.py",
+            "class Service:\n    def find(self):\n        return 1\n    def step(self):\n        return 1\n\nclass Other:\n    def find(self):\n        return 2\n",
+        ),
+        ("lib/__init__.py", ""),
+        (
+            "lib/other.py",
+            "class Item:\n    def find(self):\n        return 1\n\ndef build_item() -> Item:\n    return Item()\n",
+        ),
+    ];
+    files.extend_from_slice(extra);
+    let res = parse_repo("python", &files, ParseOptions::ekg_v2());
+    assert_all_lockstep(&res);
+    res
+}
+
+#[test]
+fn python_receiver_type_source_rejects_f1_local_rebinding() {
+    let res = parse_with_rebind_libs(&[(
+        "f1_rebinds.py",
+        "\
+from shop.models import Service
+
+def ctx():
+    return object()
+
+def pair():
+    return (object(), object())
+
+def pick():
+    return object()
+
+def f1_with(seq):
+    x = Service()
+    with ctx() as x:
+        x.find()
+    x.find()
+
+def f3_tuple_unpack():
+    x = Service()
+    x, y = pair()
+    x.find()
+
+def f4_f5_walrus():
+    x = Service()
+    if (x := pick()):
+        x.find()
+    x.find()
+
+def f6_import_rebind():
+    x = Service()
+    import x
+    x.find()
+
+def f7_starred_unpack(seq):
+    x = Service()
+    *x, = seq
+    x.find()
+
+def f8_nested_def_and_del():
+    x = Service()
+    def x():
+        return 1
+    x.find()
+    y = Service()
+    del y
+    y.find()
+
+def f8_type_alias():
+    w = Service()
+    type w = int
+    w.find()
+
+def f8_nested_class():
+    z = Service()
+    class z:
+        pass
+    def use_z():
+        z.find()
+
+def f9_f10_match_capture(v):
+    x = Service()
+    match v:
+        case [x]:
+            x.find()
+    x.find()
+",
+    )]);
+    assert_untrusted_or_absent_in_file(&res, "f1_rebinds.py", "x.find");
+    assert_untrusted_or_absent_in_file(&res, "f1_rebinds.py", "y.find");
+    assert_untrusted_or_absent_in_file(&res, "f1_rebinds.py", "z.find");
+    assert_untrusted_or_absent_in_file(&res, "f1_rebinds.py", "w.find");
+}
+
+#[test]
+fn python_receiver_type_source_rejects_f2_module_rebinding() {
+    let res = parse_with_rebind_libs(&[
+        (
+            "f2_assign.py",
+            "from shop.models import Service\ndef make_mock():\n    return object()\nService = make_mock()\ndef call_rebound():\n    x = Service()\n    x.find()\ndef ann_rebound(s: Service):\n    s.find()\n",
+        ),
+        (
+            "f2_func.py",
+            "from lib.other import Item\ndef other_build():\n    return object()\ndef build() -> Item:\n    return Item()\nbuild = other_build\ndef use_rebound():\n    y = build()\n    y.find()\n",
+        ),
+        (
+            "f2_for.py",
+            "from shop.models import Service\nfor Service in []:\n    pass\ndef f():\n    x = Service()\n    x.find()\n",
+        ),
+        (
+            "f2_with.py",
+            "from shop.models import Service\ndef ctx():\n    return object()\nwith ctx() as Service:\n    pass\ndef f():\n    x = Service()\n    x.find()\n",
+        ),
+        (
+            "f2_except.py",
+            "from shop.models import Service\ntry:\n    pass\nexcept Exception as Service:\n    pass\ndef f():\n    x = Service()\n    x.find()\n",
+        ),
+        (
+            "f2_walrus.py",
+            "from shop.models import Service\ndef pick():\n    return object()\nif (Service := pick()):\n    pass\ndef f():\n    x = Service()\n    x.find()\n",
+        ),
+        (
+            "f2_global.py",
+            "from shop.models import Service\ndef replacement():\n    return object()\ndef setup():\n    global Service\n    Service = replacement()\ndef f():\n    x = Service()\n    x.find()\n",
+        ),
+        (
+            "f2_optional_ok.py",
+            "try:\n    from shop.models import Other\nexcept ImportError:\n    Other = None\ndef f():\n    y = Other()\n    y.find()\n",
+        ),
+    ]);
+    assert_untrusted_or_absent_in_file(&res, "f2_assign.py", "x.find");
+    assert_eq!(
+        py_call_source(&res, "f2_assign.py", "ann_rebound", "s.find"),
+        (Some("Service"), Some("guessed"))
+    );
+    assert_untrusted_or_absent_in_file(&res, "f2_func.py", "y.find");
+    assert_untrusted_or_absent_in_file(&res, "f2_for.py", "x.find");
+    assert_untrusted_or_absent_in_file(&res, "f2_with.py", "x.find");
+    assert_untrusted_or_absent_in_file(&res, "f2_except.py", "x.find");
+    assert_untrusted_or_absent_in_file(&res, "f2_walrus.py", "x.find");
+    assert_untrusted_or_absent_in_file(&res, "f2_global.py", "x.find");
+    assert_eq!(
+        py_call_source(&res, "f2_optional_ok.py", "f", "y.find"),
+        (Some("shop.models.Other"), Some("constructor"))
+    );
+}
+
+#[test]
+fn python_receiver_type_source_rejects_f3_f4_nested_and_self_cls() {
+    let res = parse_with_rebind_libs(&[
+        (
+            "f3_nested_def.py",
+            "\
+from lib.other import Item, build_item
+
+def build_local() -> Item:
+    return Item()
+
+def g():
+    def build_local():
+        return object()
+    b = build_local()
+    b.find()
+
+def f():
+    def build_item():
+        return object()
+    z = build_item()
+    z.find()
+",
+        ),
+        (
+            "f4_self_cls.py",
+            "\
+from shop.models import Service
+
+class Worker:
+    def create(self) -> Service:
+        return Service()
+
+    def step(self):
+        return 1
+
+    def m20_non_first_cls(self, cls):
+        k = cls
+        k.step()
+
+    def n21_reassigned_self(self, other):
+        self = other
+        me = self
+        me.step()
+
+    @staticmethod
+    def st22_staticmethod_self(self):
+        me = self
+        me.step()
+
+    def register23_non_first_cls_call(self, cls):
+        obj = cls.create()
+        obj.find()
+
+    def loop24_for_cls_call(self, plugins):
+        for cls in plugins:
+            inst = cls.create()
+            inst.find()
+
+    def ok_self_in_comp(self, items):
+        svc = self
+        return [svc.step() for _ in items]
+",
+        ),
+    ]);
+    assert_untrusted_or_absent_in_file(&res, "f3_nested_def.py", "b.find");
+    assert_untrusted_or_absent_in_file(&res, "f3_nested_def.py", "z.find");
+    assert_untrusted_or_absent_in_file(&res, "f4_self_cls.py", "k.step");
+    assert_untrusted_or_absent_in_file(&res, "f4_self_cls.py", "me.step");
+    assert_untrusted_or_absent_in_file(&res, "f4_self_cls.py", "obj.find");
+    assert_untrusted_or_absent_in_file(&res, "f4_self_cls.py", "inst.find");
+    assert_eq!(
+        py_call_source(&res, "f4_self_cls.py", "ok_self_in_comp", "svc.step"),
+        (Some("Worker"), Some("self"))
+    );
+}
