@@ -956,11 +956,8 @@ fn enhance(
     } else {
         HashMap::new()
     };
-    let symbol_snapshot = if enhanced_graph {
-        result.symbols.clone()
-    } else {
-        Vec::new()
-    };
+    let symbol_snapshot: &[crate::model::Symbol] =
+        if enhanced_graph { &result.symbols } else { &[] };
 
     for relationship in &mut result.relationships {
         let target = relationship.target_symbol.clone();
@@ -1031,7 +1028,7 @@ fn enhance(
                     // 1. Handle `self.m()` / `cls.m()` / `super().m()`.
                     if matches!(recv.as_str(), "self" | "cls" | "super") && !target.contains('.') {
                         if let Some(cls) =
-                            find_enclosing_py_class(relationship, &symbol_snapshot, &own_mod)
+                            find_enclosing_py_class(relationship, symbol_snapshot, &own_mod)
                         {
                             let mut qualified = None;
                             if recv != "super"
@@ -1187,7 +1184,7 @@ fn enhance(
                         && enhance_nested_or_local_python_call(
                             relationship,
                             &target,
-                            &symbol_snapshot,
+                            symbol_snapshot,
                             &local_syms,
                             resolved_imports,
                         )

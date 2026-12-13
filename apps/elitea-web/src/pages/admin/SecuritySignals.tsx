@@ -1,0 +1,57 @@
+/**
+ * Admin › Security › Security signals (ADR-0058 decision 9): ONE console
+ * item whose pages are tabs. The parent route `/security/signals` renders
+ * this frame, the page title and the tab strip, and its child routes render
+ * under it (`./securityRoutes.tsx`). E5.3 (issue 2405) ships the Overview
+ * as the index; Signals (E5.4a, issue 2406), Rules (E5.13c, issue 2675) and
+ * Export (E5.10, issue 2412) each add a child route and one row of
+ * `SECURITY_SIGNAL_TABS`.
+ */
+import type { ReactNode } from 'react';
+
+import { Link, Outlet, useRouterState } from '@tanstack/react-router';
+
+import Tab from '@mui/material/Tab';
+import Tabs from '@mui/material/Tabs';
+
+import { t } from '@/shared/i18n';
+import { PageFrame, PageHeader } from '@/shared/ui/page-frame';
+
+import { SECURITY_SIGNAL_TABS } from './securitySignalTabs';
+
+const tabSx = { textTransform: 'none', minHeight: '2.5rem' } as const;
+
+export function AdminSecuritySignals(): ReactNode {
+  const leaf = useRouterState({ select: (state) => state.matches.at(-1)?.routeId });
+  const current = SECURITY_SIGNAL_TABS.find((tab) => tab.routeId === leaf) ?? SECURITY_SIGNAL_TABS[0];
+  return (
+    <PageFrame>
+      <PageHeader
+        title={t('pages.admin.console.item.security-signals', 'Security signals')}
+        subtitle={t(
+          'pages.admin.securitySignals.subtitle',
+          'The signals of every project and of the platform, and what is wrong with the setup that records them.',
+        )}
+      />
+      <Tabs
+        value={current?.routeId ?? false}
+        aria-label={t('pages.admin.console.item.security-signals', 'Security signals')}
+        data-testid="admin-security-signals-tabs"
+        sx={{ minHeight: '2.5rem', flexShrink: 0 }}
+      >
+        {SECURITY_SIGNAL_TABS.map((tab) => (
+          <Tab
+            key={tab.routeId}
+            component={Link}
+            to={tab.to}
+            value={tab.routeId}
+            label={tab.label()}
+            data-testid={`admin-security-signals-tab-${tab.key}`}
+            sx={tabSx}
+          />
+        ))}
+      </Tabs>
+      <Outlet />
+    </PageFrame>
+  );
+}

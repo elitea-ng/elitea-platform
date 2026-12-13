@@ -155,6 +155,13 @@
       "level_b": ""
     },
     {
+      "id": "security-signals",
+      "area": "security",
+      "label_key": "pages.admin.console.item.security-signals",
+      "level_a": "read",
+      "level_b": ""
+    },
+    {
       "id": "audit-trail",
       "area": "security",
       "label_key": "pages.admin.console.item.audit-trail",

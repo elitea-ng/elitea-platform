@@ -104,6 +104,7 @@ const ITEMS = [
     path: '/admin/app/permission-trimming',
   },
   { area: 'agents_governance', id: 'kill-switch', heading: 'Kill switch', path: '/admin/app/kill-switch' },
+  { area: 'security', id: 'security-signals', heading: 'Security signals', path: '/admin/app/security/signals' },
   { area: 'security', id: 'audit-trail', heading: 'Audit Trail', path: '/admin/app/audit' },
   { area: 'security', id: 'access-history', heading: 'Access history', path: '/admin/app/security/access-history' },
   { area: 'security', id: 'break-glass', heading: 'Break-glass', path: '/admin/app/security/break-glass' },

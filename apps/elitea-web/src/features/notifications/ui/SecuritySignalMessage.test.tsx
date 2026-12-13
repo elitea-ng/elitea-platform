@@ -52,7 +52,9 @@ describe('the bell row of a security_signal notification', () => {
       return;
     }
     const link = screen.getByRole('link', { name: 'Open the signal' });
-    expect(link).toHaveAttribute('href', `/admin/app/security/signals/${SIGNAL}`);
+    // The Overview until E5.4a (issue 2406) routes one signal's page.
+    const href = SECURITY_SIGNALS_CONSOLE.detail ? `/admin/app/security/signals/${SIGNAL}` : '/admin/app/security/signals';
+    expect(link).toHaveAttribute('href', href);
     fireEvent.click(link);
     expect(close).toHaveBeenCalledTimes(1);
   });

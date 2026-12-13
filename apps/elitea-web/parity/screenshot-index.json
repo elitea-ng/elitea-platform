@@ -719,6 +719,46 @@
     },
     {
       "file": null,
+      "route": "/admin/app/security/signals",
+      "targetComponent": "src/pages/admin/SecuritySignals.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Security signals (ADR-0058 E5.3): the parent route of the item, whose index tab is the Overview: the counts, signals over time by category, the top projects, agents and sources, and the posture card. Served from the v2.yaml examples of the aggregates and posture routes, at a fixed clock.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signals-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals",
+      "targetComponent": "src/pages/admin/SecuritySignals.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The light half: Security signals (ADR-0058 E5.3): the parent route of the item, whose index tab is the Overview: the counts, signals over time by category, the top projects, agents and sources, and the posture card. Served from the v2.yaml examples of the aggregates and posture routes, at a fixed clock.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signals-light-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/",
+      "targetComponent": "src/pages/admin/SecurityOverview.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Security signals (ADR-0058 E5.3): the parent route of the item, whose index tab is the Overview: the counts, signals over time by category, the top projects, agents and sources, and the posture card. Served from the v2.yaml examples of the aggregates and posture routes, at a fixed clock.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signals-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/",
+      "targetComponent": "src/pages/admin/SecurityOverview.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The light half: Security signals (ADR-0058 E5.3): the parent route of the item, whose index tab is the Overview: the counts, signals over time by category, the top projects, agents and sources, and the posture card. Served from the v2.yaml examples of the aggregates and posture routes, at a fixed clock.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signals-light-visual-linux.png"
+    },
+    {
+      "file": null,
       "route": "/admin/app/identity-providers",
       "targetComponent": "src/pages/admin/IdentityProviders.tsx",
       "theme": "dark",

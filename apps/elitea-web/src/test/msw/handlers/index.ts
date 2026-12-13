@@ -1,6 +1,10 @@
 import type { RequestHandler } from 'msw';
 
-import { getAdminMock } from '../../../shared/api/generated/admin/admin.msw';
+import {
+  getAdminMock,
+  getGetSecuritySignalAggregatesMockHandler,
+  getGetSecuritySignalPostureMockHandler,
+} from '../../../shared/api/generated/admin/admin.msw';
 import { getAnalyticsMock } from '../../../shared/api/generated/analytics/analytics.msw';
 import { getApplicationsMock } from '../../../shared/api/generated/applications/applications.msw';
 import { getArtifactsMock } from '../../../shared/api/generated/artifacts/artifacts.msw';
@@ -90,6 +94,12 @@ export const handlers: RequestHandler[] = [
   // Ahead of the generated applications handlers: the generated one for
   // exportApplication answers an empty octet-stream (see download.ts).
   exportDocumentDefault(),
+  // Ahead of the generated admin handlers: orval registers
+  // `*/admin/security_signals/:signalId` before these two static routes, so
+  // it would answer them with a signal. The real router prefers the static
+  // segment (ADR-0058 E5.3).
+  getGetSecuritySignalAggregatesMockHandler(),
+  getGetSecuritySignalPostureMockHandler(),
   ...getAdminMock(),
   ...getAnalyticsMock(),
   ...getApplicationsMock(),
