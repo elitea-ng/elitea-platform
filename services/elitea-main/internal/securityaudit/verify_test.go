@@ -38,7 +38,7 @@ func TestRunVerifyRefusesInvalidUsage(t *testing.T) {
 				return nil, nil
 			}
 			var stdout, stderr bytes.Buffer
-			if code := runVerify(context.Background(), tc.args, tc.lookup, &stdout, &stderr, connect); code != VerifyExitInvalidUsage {
+			if code := runVerify(context.Background(), tc.args, tc.lookup, &stdout, &stderr, connect, nil); code != VerifyExitInvalidUsage {
 				t.Fatalf("exit %d, want %d; stderr %s", code, VerifyExitInvalidUsage, stderr.String())
 			}
 		})
@@ -51,7 +51,7 @@ func TestRunVerifyDoesNotEchoTheDSN(t *testing.T) {
 	}
 	var stdout, stderr bytes.Buffer
 	code := runVerify(context.Background(), []string{"--tenant", "1"},
-		envLookup(map[string]string{"DATABASE_URL": "postgres://u:hunter2@h/db"}), &stdout, &stderr, connect)
+		envLookup(map[string]string{"DATABASE_URL": "postgres://u:hunter2@h/db"}), &stdout, &stderr, connect, nil)
 	if code != VerifyExitFailure {
 		t.Fatalf("exit %d", code)
 	}

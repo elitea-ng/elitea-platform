@@ -15,6 +15,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/sinkmarker"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -26,6 +27,9 @@ import (
 type RunSteps struct {
 	pool     *pgxpool.Pool
 	appender securityaudit.Appender
+	// chainLinkKeys verify a re-anchor of a run's chain (VerifyRun); nil
+	// holds none.
+	chainLinkKeys chainlink.KeySource
 	// afterVerifyHead runs between VerifyRun's head read and its step reads
 	// (tests append steps there).
 	afterVerifyHead func()
@@ -47,6 +51,16 @@ func NewRunSteps(pool *pgxpool.Pool, appender securityaudit.Appender) (*RunSteps
 		return nil, errors.New("run steps: a pool and an appender are required")
 	}
 	return &RunSteps{pool: pool, appender: appender}, nil
+}
+
+// WithChainLinkKeys gives VerifyRun the checkpoint public keys (ADR-0058
+// E4.15b): a break whose re-anchor link verifies with them is acknowledged
+// and the walk resumes after it. Nil holds none. It returns s.
+func (s *RunSteps) WithChainLinkKeys(keys chainlink.KeySource) *RunSteps {
+	if s != nil {
+		s.chainLinkKeys = keys
+	}
+	return s
 }
 
 // ComposeRunSteps builds the store with elitea-main's security audit
@@ -614,6 +628,11 @@ type RunVerification struct {
 	Head     RunHead
 	Verified int64
 	Break    *runevidence.Break
+	// Acknowledged lists the breaks a signed re-anchor acknowledged
+	// (ADR-0058 E4.15b), in seq order: the walk resumed after each one's
+	// acknowledged step, and the steps from the break to it are not
+	// verified.
+	Acknowledged []chainlink.Acknowledgement
 }
 
 // verifyPage is how many steps VerifyRun reads per query.
@@ -637,40 +656,100 @@ func (s *RunSteps) VerifyRun(ctx context.Context, projectID int64, runID string)
 		if s.afterVerifyHead != nil {
 			s.afterVerifyHead()
 		}
-		var (
-			verifier runevidence.Verifier
-			after    int64
-		)
+		w := runWalk{tx: tx, projectID: projectID, runID: runID,
+			links: &chainlink.Resolver{Stream: chainlink.StreamRunSteps, Partition: "run:" + runID, Keys: s.chainLinkKeys}}
 		for {
-			rows, err := tx.Query(ctx, `SELECT `+stepColumns+`
-  FROM elitea_runtime.run_steps WHERE run_id = $1 AND project_id = $2 AND seq > $3 ORDER BY seq LIMIT $4`,
-				runID, projectID, after, verifyPage)
+			brk, observed, err := w.walk(ctx)
 			if err != nil {
-				return fmt.Errorf("run steps: read steps: %w", err)
+				return err
 			}
-			records, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (runevidence.Record, error) { return scanStep(row) })
-			if err != nil {
-				return fmt.Errorf("run steps: read steps: %w", err)
+			if brk == nil {
+				brk = w.verifier.Finish(head.LastSeq, head.LastHash)
 			}
-			for _, record := range records {
-				if out.Break = verifier.Next(record); out.Break != nil {
-					out.Verified = verifier.Count()
-					return nil
-				}
-				after = record.Seq
+			out.Verified = w.verifier.Verified()
+			if brk == nil {
+				return nil
 			}
-			if len(records) < verifyPage {
-				break
+			resumed, err := w.resume(ctx, brk, observed, &out)
+			if err != nil || !resumed {
+				out.Break = brk
+				return err
 			}
 		}
-		out.Verified = verifier.Count()
-		out.Break = verifier.Finish(head.LastSeq, head.LastHash)
-		return nil
 	})
 	if err != nil {
 		return RunVerification{}, err
 	}
 	return out, nil
+}
+
+// runWalk is one VerifyRun walk over its snapshot.
+type runWalk struct {
+	tx        pgx.Tx
+	projectID int64
+	runID     string
+	links     *chainlink.Resolver
+	verifier  runevidence.Verifier
+}
+
+// walk checks the steps after the verifier's position and returns the
+// first break and the stored step it was seen at (0: none).
+func (w *runWalk) walk(ctx context.Context) (*runevidence.Break, int64, error) {
+	after := w.verifier.Count()
+	for {
+		rows, err := w.tx.Query(ctx, `SELECT `+stepColumns+`
+  FROM elitea_runtime.run_steps WHERE run_id = $1 AND project_id = $2 AND seq > $3 ORDER BY seq LIMIT $4`,
+			w.runID, w.projectID, after, verifyPage)
+		if err != nil {
+			return nil, 0, fmt.Errorf("run steps: read steps: %w", err)
+		}
+		records, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (runevidence.Record, error) { return scanStep(row) })
+		if err != nil {
+			return nil, 0, fmt.Errorf("run steps: read steps: %w", err)
+		}
+		for _, record := range records {
+			if brk := w.verifier.Next(record); brk != nil {
+				return brk, record.Seq, nil
+			}
+			after = record.Seq
+		}
+		if len(records) < verifyPage {
+			return nil, 0, nil
+		}
+	}
+}
+
+// resume asks whether brk is acknowledged and, when it is, moves the
+// verifier past the acknowledged step. A refused link adds its reason to
+// brk.
+func (w *runWalk) resume(ctx context.Context, brk *runevidence.Break, observed int64, out *RunVerification) (bool, error) {
+	d, err := w.links.Decide(ctx, w.tx, chainlink.Break{
+		At: chainlink.Position{Sequence: brk.Seq}, Observed: chainlink.Position{Sequence: observed},
+	})
+	if err != nil {
+		return false, fmt.Errorf("run steps: %w", err)
+	}
+	switch d.Verdict {
+	case chainlink.Refused:
+		brk.Reason += "; " + d.Reason
+		return false, nil
+	case chainlink.NotAcknowledged:
+		return false, nil
+	}
+	at := d.Link.Acknowledged.Sequence
+	var hash []byte
+	err = w.tx.QueryRow(ctx, `SELECT hash FROM elitea_runtime.run_steps WHERE run_id = $1 AND project_id = $2 AND seq = $3`,
+		w.runID, w.projectID, at).Scan(&hash)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && len(hash) != len(runevidence.ZeroHash)) {
+		*brk = runevidence.Break{Seq: at, Reason: "step missing: the acknowledged step of a re-anchor is not stored"}
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("run steps: read the acknowledged step: %w", err)
+	}
+	out.Acknowledged = append(out.Acknowledged, d.Acknowledgement())
+	w.verifier.Resume(at, hash)
+	return true, nil
 }
 
 // StepsPage reads up to limit of a run's steps after afterSeq, in seq order.

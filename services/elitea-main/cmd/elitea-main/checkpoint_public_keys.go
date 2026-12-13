@@ -17,6 +17,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 )
 
@@ -56,4 +57,16 @@ func runCheckpointPublicKeys(lookup func(string) (string, bool), stdout, stderr 
 		return 1
 	}
 	return 0
+}
+
+// verifyChainLinkKeys are the checkpoint public keys the security audit
+// verifier checks a chain re-anchor with (ADR-0058 E4.15b): the mounted
+// signing key's, read like the server reads it. Without a valid key it is
+// nil, and a re-anchored break is still reported as a break.
+func verifyChainLinkKeys(lookup func(string) (string, bool)) chainlink.KeySource {
+	set := keys.Load(keys.Config{Lookup: lookup, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), QuietMissing: true})
+	if _, err := set.EpochLinkPublicKeys(); err != nil {
+		return nil
+	}
+	return set
 }

@@ -16,6 +16,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink/chainlinktest"
 )
 
 type auditChainBody struct {
@@ -32,6 +34,7 @@ type auditChainBody struct {
 		RowID        *int64 `json:"row_id"`
 		Reason       string `json:"reason"`
 	} `json:"break"`
+	AcknowledgedBreaks []chainlink.AcknowledgedBreak `json:"acknowledged_breaks"`
 }
 
 func TestAuditChainVerifyAnswersHoldingAndBroken(t *testing.T) {
@@ -80,6 +83,49 @@ ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`); err !
 	if broken.OK || broken.Break == nil || broken.Break.PartitionSeq != 2 || broken.Break.RowID == nil ||
 		*broken.Break.RowID != rowID || broken.Checked != 1 {
 		t.Fatalf("tampered row 2: %+v (break %+v)", broken, broken.Break)
+	}
+}
+
+// ADR-0058 E4.15b (issue 2665, client contract 1.119): a break an operator
+// re-anchored with a valid signed link is answered ok, with the link in
+// acknowledged_breaks; without one the field is absent.
+func TestAuditChainVerifyListsAnAcknowledgedBreak(t *testing.T) {
+	pool := newAuditPool(t)
+	ctx := context.Background()
+	applySharedMigrations(t, pool, "0206_audit_events_chain.sql", "0352_audit_chain_links.sql")
+	seedAuditEvents(t, pool, []seedSpan{
+		{offset: 0, eventType: "api", action: "POST /a", statusCode: 200, durationMS: 1},
+		{offset: time.Second, eventType: "api", action: "POST /b", statusCode: 403, durationMS: 2, isError: true},
+		{offset: 2 * time.Second, eventType: "api", action: "POST /c", statusCode: 200, durationMS: 3},
+		{offset: 3 * time.Second, eventType: "api", action: "POST /d", statusCode: 200, durationMS: 4},
+	})
+	keys := chainlinktest.NewKeys(t)
+	router := auditChainRouter(eliteacore.NewHandler(pool, eliteacore.WithChainLinkKeys(keys)))
+
+	raw := auditGet(t, router, auditChainPath)
+	if strings.Contains(raw.Body.String(), "acknowledged_breaks") {
+		t.Fatalf("an intact chain names acknowledged_breaks: %s", raw.Body)
+	}
+	if _, err := pool.Exec(ctx, `
+ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only;
+UPDATE centry.audit_events SET status_code = 200, is_error = false
+ WHERE id = (SELECT audit_id FROM elitea_runtime.audit_events_chain WHERE partition_seq = 2);
+ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`); err != nil {
+		t.Fatal(err)
+	}
+	if broken := decodeOK[auditChainBody](t, auditGet(t, router, auditChainPath), "verify broken"); broken.OK || len(broken.AcknowledgedBreaks) != 0 {
+		t.Fatalf("before the re-anchor: %+v", broken)
+	}
+	link := keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamAdminAudit, Partition: "0",
+		Break: chainlink.Position{Sequence: 2}, Ack: chainlink.Position{Sequence: 2}})
+	got := decodeOK[auditChainBody](t, auditGet(t, router, auditChainPath), "verify re-anchored")
+	want := []chainlink.AcknowledgedBreak{{BreakSequence: 2, AcknowledgedAtSequence: 2, LinkID: link, KeyID: keys.ID}}
+	if !got.OK || got.Break != nil || got.Checked != 3 || len(got.AcknowledgedBreaks) != 1 || got.AcknowledgedBreaks[0] != want[0] {
+		t.Fatalf("after the re-anchor: %+v", got)
+	}
+	// A page that starts after the acknowledged row skipped nothing.
+	if after := decodeOK[auditChainBody](t, auditGet(t, router, auditChainPath+"?from=3"), "verify from 3"); !after.OK || len(after.AcknowledgedBreaks) != 0 {
+		t.Fatalf("from after the range: %+v", after)
 	}
 }
 

@@ -409,8 +409,13 @@ def run_locals[T](cb, x: T) -> T:
             .unwrap_or_else(|| panic!("missing save call on line {line}: {:?}", app.relationships));
         assert_eq!(
             call.annotations.get("receiver_type"),
+            Some(&json!("pkg.models.Repo")),
+            "line {line} expected receiver_type=pkg.models.Repo: {call:?}"
+        );
+        assert_eq!(
+            call.annotations.get("receiver_type_short"),
             Some(&json!("Repo")),
-            "line {line} expected receiver_type=Repo: {call:?}"
+            "line {line} expected receiver_type_short=Repo: {call:?}"
         );
         assert_ne!(
             call.target_symbol, "Repo.save",
@@ -1453,4 +1458,478 @@ def outer_nonlocal_plain():
     assert_eq!(recv("h.py", "reads_module_global", "x.m"), None);
     assert_eq!(recv("h.py", "reads_stable_global", "z.m"), Some("A"));
     assert_eq!(recv("h.py", "outer_nonlocal_plain", "y.m"), None);
+}
+
+fn py_receiver_pair<'a>(
+    res: &'a BTreeMap<String, ParseResult>,
+    src_fn: &str,
+    target_sym: &str,
+) -> (Option<&'a str>, Option<&'a str>) {
+    let rel = res["shop/runtime.py"]
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == src_fn
+                && r.target_symbol == target_sym
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "missing {src_fn} -> {target_sym}: {:?}",
+                res["shop/runtime.py"].relationships
+            )
+        });
+    (
+        rel.annotations
+            .get("receiver_type")
+            .and_then(|v| v.as_str()),
+        rel.annotations
+            .get("receiver_type_short")
+            .and_then(|v| v.as_str()),
+    )
+}
+
+const PY_QUALIFIED_FIXTURE: &[(&str, &str)] = &[
+    (
+        "shop/models.py",
+        "class Service:\n    def find(self):\n        return 1\n",
+    ),
+    (
+        "shop/factory.py",
+        "from . import models\n\nclass Service:\n    def find(self):\n        return 2\n\nclass Maker:\n    def create(self) -> Service:\n        return Service()\n\ndef build() -> Service:\n    return Service()\n\ndef build_model() -> models.Service:\n    return models.Service()\n",
+    ),
+    (
+        "shop/alt.py",
+        "class Service:\n    def find(self):\n        return 3\n",
+    ),
+    (
+        "shop/runtime.py",
+        "from shop import models\nfrom . import factory\nfrom .factory import build, build_model\nfrom .alt import Service as AltS\nimport shop.alt\nimport shop.models as sm\nfrom m import Service as S\n\nclass Service:\n    def find(self):\n        return 4\n\ndef by_mod_attr(svc: models.Service, mk: factory.Maker):\n    svc.find()\n    made = mk.create()\n    made.find()\n\ndef by_local():\n    loc: Service = Service()\n    loc.find()\n    direct = Service()\n    direct.find()\n\ndef by_imported_returns():\n    a = build()\n    a.find()\n    b = factory.build()\n    b.find()\n    c = build_model()\n    c.find()\n    d = models.Service()\n    d.find()\n\ndef by_aliases(ext: S, loc_s: AltS, dotted: shop.alt.Service, aliased: sm.Service, ext_dot: ext_pkg.models.Service):\n    ext.find()\n    loc_s.find()\n    dotted.find()\n    aliased.find()\n    ext_dot.find()\n    constructed = AltS()\n    constructed.find()\n    unindexed = S()\n    unindexed.find()\n",
+    ),
+];
+
+#[test]
+fn python_qualified_receiver_types_across_modules_and_aliases() {
+    let res = parse_repo("python", PY_QUALIFIED_FIXTURE, ParseOptions::ekg_v2());
+    for (src_fn, tgt, exp_qual, exp_short) in [
+        (
+            "by_mod_attr",
+            "svc.find",
+            Some("shop.models.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_mod_attr",
+            "mk.create",
+            Some("shop.factory.Maker"),
+            Some("Maker"),
+        ),
+        (
+            "by_mod_attr",
+            "made.find",
+            Some("shop.factory.Service"),
+            Some("Service"),
+        ),
+        ("by_local", "loc.find", Some("Service"), Some("Service")),
+        ("by_local", "direct.find", Some("Service"), Some("Service")),
+        (
+            "by_imported_returns",
+            "a.find",
+            Some("shop.factory.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_imported_returns",
+            "b.find",
+            Some("shop.factory.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_imported_returns",
+            "c.find",
+            Some("shop.models.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_imported_returns",
+            "d.find",
+            Some("shop.models.Service"),
+            Some("Service"),
+        ),
+        ("by_aliases", "ext.find", Some("m.Service"), Some("Service")),
+        (
+            "by_aliases",
+            "loc_s.find",
+            Some("shop.alt.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_aliases",
+            "dotted.find",
+            Some("shop.alt.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_aliases",
+            "aliased.find",
+            Some("shop.models.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_aliases",
+            "ext_dot.find",
+            Some("ext_pkg.models.Service"),
+            Some("Service"),
+        ),
+        (
+            "by_aliases",
+            "constructed.find",
+            Some("shop.alt.Service"),
+            Some("Service"),
+        ),
+        ("by_aliases", "unindexed.find", None, None),
+    ] {
+        assert_eq!(
+            py_receiver_pair(&res, src_fn, tgt),
+            (exp_qual, exp_short),
+            "mismatch for {src_fn} -> {tgt}"
+        );
+    }
+
+    let default_res = parse_repo("python", PY_QUALIFIED_FIXTURE, ParseOptions::default());
+    assert!(
+        default_res["shop/runtime.py"]
+            .relationships
+            .iter()
+            .all(|r| {
+                !r.annotations.contains_key("receiver_type")
+                    && !r.annotations.contains_key("receiver_type_short")
+            }),
+        "ParseOptions::default() must emit neither receiver_type nor receiver_type_short"
+    );
+}
+
+fn py_call_anns<'a>(
+    res: &'a BTreeMap<String, ParseResult>,
+    file: &str,
+    src_fn: &str,
+    target_sym: &str,
+) -> (Option<&'a str>, Option<&'a str>, Option<bool>, Option<bool>) {
+    let rel = res[file]
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == src_fn
+                && r.target_symbol == target_sym
+        })
+        .unwrap_or_else(|| panic!("missing {file}:{src_fn} -> {target_sym}"));
+    (
+        rel.annotations
+            .get("receiver_type")
+            .and_then(|v| v.as_str()),
+        rel.annotations
+            .get("receiver_type_short")
+            .and_then(|v| v.as_str()),
+        rel.annotations
+            .get("receiver_type_ambiguous")
+            .and_then(serde_json::Value::as_bool),
+        rel.annotations
+            .get("ambiguous_reexport")
+            .and_then(serde_json::Value::as_bool),
+    )
+}
+
+#[test]
+fn python_duplicate_module_key_prefers_caller_root_and_flags_ties() {
+    let files: &[(&str, &str)] = &[
+        (
+            "copy1/p/f1.py",
+            "class C1:\n    def run(self):\n        return 1\n",
+        ),
+        (
+            "copy2/p/f1.py",
+            "class C1:\n    def run(self):\n        return 2\n\ndef make_c1():\n    return C1()\n",
+        ),
+        (
+            "copy2/p/f2.py",
+            "from p.f1 import C1\n\ndef go(c: C1):\n    c.run()\n",
+        ),
+        (
+            "copy1/tests/test_helper.py",
+            "class Helper:\n    def check(self):\n        return 1\n",
+        ),
+        (
+            "copy2/tests/test_helper.py",
+            "class Helper:\n    def check(self):\n        return 2\n",
+        ),
+        (
+            "copy1/tests/test_use.py",
+            "from test_helper import Helper\n\ndef test_h(h: Helper):\n    h.check()\n",
+        ),
+        (
+            "outside/runner.py",
+            "from p.f1 import C1\nimport p.f1 as pf\n\ndef by_ann(c: C1):\n    c.run()\n\ndef by_ctor():\n    made = C1()\n    made.run()\n\ndef by_fn():\n    fn = pf.make_c1()\n    fn.run()\n",
+        ),
+    ];
+    let res = parse_repo("python", files, ParseOptions::ekg_v2());
+    assert_eq!(
+        py_call_anns(&res, "copy2/p/f2.py", "go", "c.run"),
+        (Some("copy2.p.f1.C1"), Some("C1"), None, None)
+    );
+    assert_eq!(
+        py_call_anns(&res, "copy1/tests/test_use.py", "test_h", "h.check"),
+        (
+            Some("copy1.tests.test_helper.Helper"),
+            Some("Helper"),
+            None,
+            None
+        )
+    );
+    assert_eq!(
+        py_call_anns(&res, "outside/runner.py", "by_ann", "c.run"),
+        (None, Some("C1"), Some(true), None)
+    );
+    assert_eq!(
+        py_call_anns(&res, "outside/runner.py", "by_ctor", "made.run"),
+        (None, Some("C1"), Some(true), None)
+    );
+    assert_eq!(
+        py_call_anns(&res, "outside/runner.py", "by_fn", "fn.run"),
+        (None, None, None, None)
+    );
+}
+
+#[test]
+fn python_function_local_import_does_not_leak_file_wide() {
+    let files: &[(&str, &str)] = &[
+        (
+            "pkg_a/dup.py",
+            "class Dup:\n    def run(self):\n        return 1\n\nclass OnlyLocal:\n    def ping(self):\n        return 1\n",
+        ),
+        (
+            "pkg_b/dup.py",
+            "class Dup:\n    def run(self):\n        return 2\n",
+        ),
+        (
+            "app.py",
+            "from pkg_a.dup import Dup\n\ndef uses_module(x: Dup):\n    x.run()\n\ndef uses_local():\n    from pkg_b.dup import Dup\n    from pkg_a.dup import OnlyLocal\n    y = Dup()\n    y.run()\n    z = OnlyLocal()\n    z.ping()\n\ndef after_local(a: Dup, b: OnlyLocal):\n    a.run()\n    b.ping()\n",
+        ),
+    ];
+    let res = parse_repo("python", files, ParseOptions::ekg_v2());
+    assert_eq!(
+        py_call_anns(&res, "app.py", "uses_module", "x.run"),
+        (Some("pkg_a.dup.Dup"), Some("Dup"), None, None)
+    );
+    assert_eq!(
+        py_call_anns(&res, "app.py", "uses_local", "y.run"),
+        (Some("pkg_b.dup.Dup"), Some("Dup"), None, None)
+    );
+    assert_eq!(
+        py_call_anns(&res, "app.py", "uses_local", "z.ping"),
+        (Some("pkg_a.dup.OnlyLocal"), Some("OnlyLocal"), None, None)
+    );
+    assert_eq!(
+        py_call_anns(&res, "app.py", "after_local", "a.run"),
+        (Some("pkg_a.dup.Dup"), Some("Dup"), None, None)
+    );
+    assert_eq!(
+        py_call_anns(&res, "app.py", "after_local", "b.ping"),
+        (Some("OnlyLocal"), Some("OnlyLocal"), None, None)
+    );
+}
+
+#[test]
+fn python_conflicting_branch_imports_and_class_rebind_order() {
+    let files: &[(&str, &str)] = &[
+        (
+            "pkg/a.py",
+            "class Repo:\n    def save(self):\n        return 1\n\nclass Same:\n    def go(self):\n        return 1\n",
+        ),
+        (
+            "pkg/b.py",
+            "class Repo:\n    def save(self):\n        return 2\n",
+        ),
+        (
+            "pkg/models.py",
+            "class Gate:\n    def run(self):\n        return 1\n",
+        ),
+        (
+            "pkg/other.py",
+            "class Client:\n    def act(self):\n        return 1\n",
+        ),
+        (
+            "pkg/branches.py",
+            "TYPE_CHECKING = False\nif TYPE_CHECKING:\n    from .models import Gate\ntry:\n    from .a import Repo\nexcept ImportError:\n    from .b import Repo\nif TYPE_CHECKING:\n    from .a import Same\nelse:\n    from .a import Same\n\ndef by_ann(r: Repo, g: Gate, s: Same):\n    r.save()\n    g.run()\n    s.go()\n\ndef by_ctor():\n    r = Repo()\n    r.save()\n",
+        ),
+        (
+            "pkg/c07_cls.py",
+            "from .other import Client\n\nclass Client:\n    def act(self):\n        return 2\n\ndef f(c: Client):\n    c.act()\n",
+        ),
+        (
+            "pkg/c07b_rebind.py",
+            "class Client:\n    def act(self):\n        return 2\n\nfrom .other import Client\n\ndef f(c: Client):\n    c.act()\n",
+        ),
+    ];
+    let res = parse_repo("python", files, ParseOptions::ekg_v2());
+    assert_eq!(
+        py_call_anns(&res, "pkg/branches.py", "by_ann", "r.save"),
+        (None, Some("Repo"), Some(true), None)
+    );
+    assert_eq!(
+        py_call_anns(&res, "pkg/branches.py", "by_ctor", "r.save"),
+        (None, Some("Repo"), Some(true), None)
+    );
+    assert_eq!(
+        py_call_anns(&res, "pkg/branches.py", "by_ann", "g.run"),
+        (Some("pkg.models.Gate"), Some("Gate"), None, None)
+    );
+    assert_eq!(
+        py_call_anns(&res, "pkg/branches.py", "by_ann", "s.go"),
+        (Some("pkg.a.Same"), Some("Same"), None, None)
+    );
+    assert_eq!(
+        py_call_anns(&res, "pkg/c07_cls.py", "f", "c.act"),
+        (Some("Client"), Some("Client"), None, None)
+    );
+    assert_eq!(
+        py_call_anns(&res, "pkg/c07b_rebind.py", "f", "c.act"),
+        (Some("pkg.other.Client"), Some("Client"), None, None)
+    );
+}
+
+#[test]
+fn python_src_layout_plain_and_aliased_imports_spell_consistently() {
+    let files: &[(&str, &str)] = &[
+        (
+            "src/a/b/c.py",
+            "class Deep:\n    def ping(self):\n        return 1\n",
+        ),
+        ("src/a/b/other.py", "class Other:\n    pass\n"),
+        ("src/shop/__init__.py", ""),
+        (
+            "src/shop/models.py",
+            "class Service:\n    def find(self):\n        return 1\n",
+        ),
+        (
+            "src/shop/x.py",
+            "from .models import Service\n\ndef use_rel(s: Service):\n    s.find()\n",
+        ),
+        (
+            "runner.py",
+            "import a.b.c\nimport a.b.other\nimport a.b.c as abc\nimport shop.models\nimport shop.models as sm\n\ndef use_all(d1: a.b.c.Deep, d2: abc.Deep, s1: shop.models.Service, s2: sm.Service):\n    d1.ping()\n    d2.ping()\n    s1.find()\n    s2.find()\n    c1 = a.b.c.Deep()\n    c1.ping()\n    c2 = abc.Deep()\n    c2.ping()\n    k1 = shop.models.Service()\n    k1.find()\n    k2 = sm.Service()\n    k2.find()\n",
+        ),
+    ];
+    let res = parse_repo("python", files, ParseOptions::ekg_v2());
+    assert_eq!(
+        py_call_anns(&res, "src/shop/x.py", "use_rel", "s.find"),
+        (Some("src.shop.models.Service"), Some("Service"), None, None)
+    );
+    for tgt in ["d1.ping", "d2.ping", "c1.ping", "c2.ping"] {
+        assert_eq!(
+            py_call_anns(&res, "runner.py", "use_all", tgt),
+            (Some("src.a.b.c.Deep"), Some("Deep"), None, None),
+            "mismatch on {tgt}"
+        );
+    }
+    for tgt in ["s1.find", "s2.find", "k1.find", "k2.find"] {
+        assert_eq!(
+            py_call_anns(&res, "runner.py", "use_all", tgt),
+            (Some("src.shop.models.Service"), Some("Service"), None, None),
+            "mismatch on {tgt}"
+        );
+    }
+}
+
+#[test]
+fn python_multi_hop_reexport_fallback_uses_hop_file_not_caller_decoy() {
+    let files: &[(&str, &str)] = &[
+        ("pkg/__init__.py", ""),
+        (
+            "pkg/impl.py",
+            "class Thing:\n    def act(self):\n        return 0\n\nclass Leaf:\n    def go(self):\n        return 0\n",
+        ),
+        (
+            "pkg/leaf.py",
+            "class Leaf:\n    def go(self):\n        return 0\n",
+        ),
+        (
+            "pkg/sub/__init__.py",
+            "from .impl import Thing\nfrom .mid import Leaf\n",
+        ),
+        ("pkg/sub/impl.py", "from .deep import Thing\n"),
+        (
+            "pkg/sub/deep.py",
+            "class Thing:\n    def act(self):\n        return 1\n",
+        ),
+        ("pkg/sub/mid/__init__.py", "from .leaf import Leaf\n"),
+        (
+            "pkg/sub/mid/leaf.py",
+            "class Leaf:\n    def go(self):\n        return 2\n",
+        ),
+        ("pkg/sub/top/__init__.py", "from .a import Deep3\n"),
+        ("pkg/sub/top/a/__init__.py", "from .b import Deep3\n"),
+        ("pkg/sub/top/a/b/__init__.py", "from .leaf import Deep3\n"),
+        (
+            "pkg/leaf_decoy.py",
+            "class Deep3:\n    def ping(self):\n        return 0\n",
+        ),
+        (
+            "pkg/c.py",
+            "from .sub import Thing, Leaf\nfrom .sub.top import Deep3\n\ndef f(t: Thing, l: Leaf, d: Deep3):\n    t.act()\n    l.go()\n    d.ping()\n\ndef g():\n    Thing().act()\n",
+        ),
+        (
+            "pkg/c_abs.py",
+            "from pkg.sub import Thing\n\ndef f(t: Thing):\n    t.act()\n",
+        ),
+    ];
+    let res = parse_repo("python", files, ParseOptions::ekg_v2());
+    assert_eq!(
+        py_call_anns(&res, "pkg/c.py", "f", "t.act"),
+        (Some("pkg.sub.impl.Thing"), Some("Thing"), None, None),
+        "r14-hop relative import must not resolve to caller-relative decoy pkg.impl.Thing"
+    );
+    assert_eq!(
+        py_call_anns(&res, "pkg/c_abs.py", "f", "t.act"),
+        (Some("pkg.sub.impl.Thing"), Some("Thing"), None, None),
+        "r14-hop absolute import must not resolve to caller-relative decoy pkg.impl.Thing"
+    );
+    let g_act = res["pkg/c.py"]
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "g"
+                && r.target_symbol != "Thing"
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "missing pkg/c.py:g call: {:?}",
+                res["pkg/c.py"].relationships
+            )
+        });
+    assert_eq!(
+        (
+            g_act
+                .annotations
+                .get("receiver_type")
+                .and_then(|v| v.as_str()),
+            g_act
+                .annotations
+                .get("receiver_type_short")
+                .and_then(|v| v.as_str()),
+        ),
+        (None, None),
+        "unresolved multi-hop ctor must not guess decoy Thing()"
+    );
+    assert_eq!(
+        py_call_anns(&res, "pkg/c.py", "f", "l.go"),
+        (Some("pkg.sub.mid.leaf.Leaf"), Some("Leaf"), None, None),
+        "2-hop __init__.py re-export must resolve through pkg.sub.mid.leaf.Leaf"
+    );
+    assert_eq!(
+        py_call_anns(&res, "pkg/c.py", "f", "d.ping"),
+        (Some("pkg.sub.top.a.b.Deep3"), Some("Deep3"), None, None),
+        "3-hop exceeded fallback must base on last hop file pkg/sub/top/a/__init__.py, not pkg/c.py"
+    );
 }

@@ -9,7 +9,7 @@
 import { useCallback, useRef, useState } from 'react';
 
 import { verifyAuditChain } from '@/shared/api/generated/admin/admin';
-import type { AuditChainVerification } from '@/shared/api/generated/model';
+import type { AuditChainVerification, ChainAcknowledgedBreak } from '@/shared/api/generated/model';
 
 /** Rows per click: the server default, well under its 1,000,000 cap. */
 export const AUDIT_CHAIN_VERIFY_LIMIT = 100_000;
@@ -30,23 +30,31 @@ export type AuditChainOutcome =
        * before client contract 1.91, which does not send the field.
        */
       readonly erased: number;
+      /**
+       * The re-anchored breaks the walks skipped (ADR-0058 E4.15b, client
+       * contract 1.119): the rows from each break to its acknowledged
+       * position are not checked. Empty from an older server.
+       */
+      readonly acknowledged: readonly ChainAcknowledgedBreak[];
     }
   | { readonly kind: 'failed' };
 
-/** The rows the earlier walks of a continued check verified and found erased. */
+/** What the earlier walks of a continued check verified, found erased and skipped. */
 interface Carried {
   readonly checked: number;
   readonly erased: number;
+  readonly acknowledged: readonly ChainAcknowledgedBreak[];
 }
 
-const NOTHING_CARRIED: Carried = { checked: 0, erased: 0 };
+const NOTHING_CARRIED: Carried = { checked: 0, erased: 0, acknowledged: [] };
 
 function chainOutcome(report: AuditChainVerification, carried: Carried): AuditChainOutcome {
   const checked = carried.checked + report.checked;
   const erased = carried.erased + (report.erased ?? 0);
-  if (!report.ok || report.break !== null) return { kind: 'broken', report, checked, erased };
-  if (report.truncated) return { kind: 'partial', report, checked, erased };
-  return { kind: 'verified', report, checked, erased };
+  const acknowledged = [...carried.acknowledged, ...(report.acknowledged_breaks ?? [])];
+  if (!report.ok || report.break !== null) return { kind: 'broken', report, checked, erased, acknowledged };
+  if (report.truncated) return { kind: 'partial', report, checked, erased, acknowledged };
+  return { kind: 'verified', report, checked, erased, acknowledged };
 }
 
 export interface AuditChainVerifyState {

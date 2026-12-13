@@ -127,16 +127,15 @@ fn check_results(lang: &str, results: &BTreeMap<String, ParseResult>, errors: &m
             }
         }
         for rel in &res.relationships {
-            if let Some(recv_ty) = rel
-                .annotations
-                .get("receiver_type")
-                .and_then(|v| v.as_str())
-                && let Some(reason) = has_forbidden_text_chars(recv_ty, false, lang)
-            {
-                errors.push(format!(
-                    "[{lang}] {file}: receiver_type contains {reason} on {:?} -> {:?}",
-                    rel.source_symbol, rel.annotations
-                ));
+            for key in ["receiver_type", "receiver_type_short"] {
+                if let Some(recv_ty) = rel.annotations.get(key).and_then(|v| v.as_str())
+                    && let Some(reason) = has_forbidden_text_chars(recv_ty, false, lang)
+                {
+                    errors.push(format!(
+                        "[{lang}] {file}: {key} contains {reason} on {:?} -> {:?}",
+                        rel.source_symbol, rel.annotations
+                    ));
+                }
             }
             // Exemption: temporary exemption for `origin/main` C++ anonymous-struct typedef
             // `AliasOf` while C++ rework is split onto `feat/code-parsers-cpp-ast-macro`.

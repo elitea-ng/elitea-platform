@@ -42,6 +42,7 @@
  */
 import * as zod from "zod";
 import { AuditChainBreak } from "./auditChainBreak.zod";
+import { ChainAcknowledgedBreak } from "./chainAcknowledgedBreak.zod";
 
 export const AuditChainVerification = zod
   .object({
@@ -82,9 +83,15 @@ export const AuditChainVerification = zod
       .describe(
         "The first place the chain does not verify; null when it holds.",
       ),
+    acknowledged_breaks: zod
+      .array(ChainAcknowledgedBreak)
+      .optional()
+      .describe(
+        "The breaks this walk found acknowledged by a re-anchor (ADR-0058 E4.15b), in walk order. The rows from each break to its acknowledged position are not verified and not counted in `checked`. Absent when there is none, and from a server before client contract 1.119.",
+      ),
   })
   .describe(
-    "The result of one walk of the centry.audit_events hash chain. `ok` is true when every checked row links to the previous one and its hash matches its content, and no row is missing up to the chain head.\n",
+    "The result of one walk of the centry.audit_events hash chain. `ok` is true when every checked row links to the previous one and its hash matches its content, and no row is missing up to the chain head. A break an operator re-anchored with a valid signed chain link is not a failure: it is listed in `acknowledged_breaks` and the walk goes on after the acknowledged position, so `ok` can be true while a range of rows was skipped.\n",
   );
 
 export type AuditChainVerification = zod.input<typeof AuditChainVerification>;
