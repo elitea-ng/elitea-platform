@@ -1,0 +1,12 @@
+{
+  "$comment": "The categorical slots of the Security signals chart (ADR-0058 E5.3, securityOverviewModel.ts), in their fixed order. Validated as a set on both theme surfaces (role.surface #F4F6FB and #12172B) with the dataviz validator: adjacent CVD dE >= 10.1, normal-vision dE >= 21.1; four slots sit under 3:1 on the light surface, so the legend states every count (the relief rule).",
+  "slots": [
+    "#338CED",
+    "#E76624",
+    "#00A888",
+    "#D28E05",
+    "#E24D8B",
+    "#0AAC23",
+    "#9887EF"
+  ]
+}

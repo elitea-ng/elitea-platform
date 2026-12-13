@@ -169,7 +169,10 @@ describe('Admin › Home', () => {
     serveDocument(golden('security_auditor'));
     mountAdmin('/');
     await screen.findByTestId('admin-home', undefined, { timeout: 10_000 });
-    expect(renderedCards()).toEqual({ people_access: ['access'], security: ['audit-trail', 'access-history', 'break-glass'] });
+    expect(renderedCards()).toEqual({
+      people_access: ['access'],
+      security: ['security-signals', 'audit-trail', 'access-history', 'break-glass'],
+    });
     expect(screen.queryByTestId('admin-home-item-data-retention')).not.toBeInTheDocument();
     expect(screen.queryByTestId('admin-home-item-credential-inventory')).not.toBeInTheDocument();
   }, testTimeout(30_000));
@@ -178,7 +181,8 @@ describe('Admin › Home', () => {
     const document = golden('security_auditor');
     serveDocument({ ...document, areas: document.areas.filter((area) => area.id === 'security') });
     const router = mountAdmin('/');
-    await waitFor(() => expect(router.state.location.pathname).toBe('/audit'), { timeout: 10_000 });
+    // Security signals is the area's first item since ADR-0058 E5.3.
+    await waitFor(() => expect(router.state.location.pathname).toBe('/security/signals'), { timeout: 10_000 });
     expect(screen.queryByTestId('admin-home')).not.toBeInTheDocument();
   }, testTimeout(30_000));
 
