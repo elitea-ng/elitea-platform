@@ -5,8 +5,8 @@ import { SECURITY_SIGNALS_CONSOLE } from '@/shared/config/securitySignalsConsole
 import { securitySignalTarget, securitySignalText } from './securitySignal';
 
 const SIGNAL = '0b6f3c1e-2a4d-4e8f-9c10-7d5a3b2e1f00';
-const routed = { ...SECURITY_SIGNALS_CONSOLE, available: true };
-const unrouted = { ...SECURITY_SIGNALS_CONSOLE, available: false };
+const routed = { ...SECURITY_SIGNALS_CONSOLE, available: true, detail: true };
+const unrouted = { ...SECURITY_SIGNALS_CONSOLE, available: false, detail: false };
 const central = { kind: 'signal', signalId: SIGNAL, linkScope: 'central', link: `/security/signals/${SIGNAL}?scope=central` };
 
 describe('the target of a security_signal row', () => {
@@ -15,8 +15,17 @@ describe('the target of a security_signal row', () => {
     expect(securitySignalTarget({ kind: 'more_signals', linkScope: 'central', link: '/security/signals?scope=central' }, unrouted)).toEqual({ kind: 'none' });
   });
 
-  it('follows the switch the console nav item reads', () => {
-    expect(securitySignalTarget(central)).toEqual(SECURITY_SIGNALS_CONSOLE.available ? { kind: 'console', href: `/admin/app/security/signals/${SIGNAL}` } : { kind: 'none' });
+  // E5.3 (issue 2405) routes the Overview and not one signal's page, so this
+  // build's bell opens the Overview. E5.4a (issue 2406) routes the detail,
+  // sets `detail` and changes this expectation to `/security/signals/<id>`.
+  it('opens the Overview in this build, never a signal page that is not routed', () => {
+    expect(SECURITY_SIGNALS_CONSOLE).toMatchObject({ available: true, detail: false });
+    expect(securitySignalTarget(central)).toEqual({ kind: 'console', href: '/admin/app/security/signals' });
+  });
+
+  it('opens the Overview for a signal while the detail is not routed', () => {
+    const overviewOnly = { ...SECURITY_SIGNALS_CONSOLE, available: true, detail: false };
+    expect(securitySignalTarget(central, overviewOnly)).toEqual({ kind: 'console', href: '/admin/app/security/signals' });
   });
 
   it('opens the signal, or the list for the notice, once the page is routed', () => {

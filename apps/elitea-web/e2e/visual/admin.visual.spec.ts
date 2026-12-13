@@ -86,6 +86,7 @@ import { test } from './lib/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
 import { ELEVATION_REVIEW_EXAMPLE } from '../fixtures/elevationReviewExample';
+import { SECURITY_SIGNAL_AGGREGATES_EXAMPLE, SECURITY_SIGNAL_POSTURE_EXAMPLE } from '../fixtures/securitySignalsExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, settle, volatileRegions } from './lib/settle';
 
@@ -847,6 +848,49 @@ test('@visual admin-break-glass-review', async ({ page }) => {
   await noProgressBar(page);
   await shootAdmin(page, 'admin-break-glass-review');
 });
+
+/*
+ * Security signals › Overview (ADR-0058 E5.3, issue 2405), in both schemes:
+ * the counts, the chart, the top lists and the posture card, served from the
+ * `v2.yaml` examples of the aggregates and posture routes, so the numbers and
+ * the bucket axis (the example's own range) are the same on every run; the
+ * stack's ledger follows the journeys that ran before. The access entries are
+ * the stack's own access posture (the persona holds access_read), which the
+ * journeys change, so that section is masked.
+ */
+async function serveSecuritySignalExamples(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signals/aggregates'),
+    (route) => route.fulfill({ json: SECURITY_SIGNAL_AGGREGATES_EXAMPLE }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signals/posture'),
+    (route) => route.fulfill({ json: SECURITY_SIGNAL_POSTURE_EXAMPLE }),
+  );
+}
+
+for (const scheme of ['dark', 'light'] as const) {
+  test(`@visual admin-security-signals${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
+    // @covers /admin/app/security/signals
+    // @covers /admin/app/security/signals/
+    await serveSecuritySignalExamples(page);
+    await page.goto(BASE_URL + '/admin/app/security/signals', { waitUntil: 'domcontentloaded' });
+    await adminShellSettled(page);
+    if (scheme === 'light') await useLightScheme(page);
+    // Both render only after their read answered (the loading state is a bar).
+    await expect(page.getByTestId('security-count-open-high')).toHaveAttribute('data-count', '4', { timeout: 20_000 });
+    await expect(page.getByTestId('security-posture-entries')).toBeVisible({ timeout: 20_000 });
+    await noProgressBar(page);
+    await settle(page);
+    const name = `admin-security-signals${scheme === 'light' ? '-light' : ''}`;
+    await expect(page).toHaveScreenshot(`${name}.png`, {
+      fullPage: false,
+      mask: [...adminVolatileRegions(page), page.getByTestId('security-posture-access')],
+      stylePath: ADMIN_SCREENSHOT_STYLE,
+      ...SNAPSHOT_TOLERANCE,
+    });
+  });
+}
 
 /*
  * Home of the emergency persona (ADR-0059 R3.3b, issue 2612): `emergency_access`

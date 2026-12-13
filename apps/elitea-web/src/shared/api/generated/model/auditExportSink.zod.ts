@@ -76,7 +76,7 @@ export const AuditExportSink = zod
       .record(zod.string(), zod.unknown())
       .optional()
       .describe(
-        "The non-secret options (protocol, egressAllowlist; for format splunk_hec ack, ack_timeout, source, sourcetype, index and host, where ack, required or off, has no default and must be stated; for auth_mode oauth2_client_credentials tokenUrl, clientId, scope and clientAuth, client_secret or client_assertion_certificate; for type syslog user_timeout, replay_window, structured_data_id, hostname, app_name, facility and server_name). Every type also takes max_backoff: the cap of the wait between offers of a failing sink, a duration from 5s to 1h (default 5m).\n",
+        "The non-secret options (protocol, egressAllowlist; for format splunk_hec ack, ack_timeout, source, sourcetype, index and host, where ack, required or off, has no default and must be stated; for auth_mode oauth2_client_credentials tokenUrl, clientId, scope and clientAuth, client_secret or client_assertion_certificate; for a webhook target under ingest.monitor.azure.com (the Azure Monitor Logs Ingestion API) dataCollectionRuleId and entraTenantId, both required, the rule id equal to the url's /dataCollectionRules/<id>/ segment and the tenant to that of an Entra tokenUrl, and refused on any other target (the sink adds api-version to each call itself); for type syslog user_timeout, replay_window, structured_data_id, hostname, app_name, facility and server_name). Every type also takes max_backoff: the cap of the wait between offers of a failing sink, a duration from 5s to 1h (default 5m).\n",
       ),
     identity_mode: zod.enum(["identified", "pseudonymous"]),
     pseudonym_key_id: zod

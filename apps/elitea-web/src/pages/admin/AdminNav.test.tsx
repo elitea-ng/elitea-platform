@@ -529,7 +529,7 @@ const EVERYTHING = {
     'permission-trimming',
     'kill-switch',
   ],
-  security: ['audit-trail', 'access-history', 'break-glass', 'data-retention'],
+  security: ['security-signals', 'audit-trail', 'access-history', 'break-glass', 'data-retention'],
   platform: [
     'configuration',
     'features',
@@ -556,8 +556,12 @@ const EXPECTED_AREAS: Record<string, Partial<Record<string, readonly string[]>>>
   },
   // access.roles.view opens Access, at read (R3.6, R3.9a), and the access
   // history (R3.17). access.breakglass.review opens Break-glass (R3.10a,
-  // issue 2541). Data retention has no read half (R3.12).
-  security_auditor: { people_access: ['access'], security: ['audit-trail', 'access-history', 'break-glass'] },
+  // issue 2541). Data retention has no read half (R3.12). security.signals.view
+  // opens Security signals (ADR-0058 E5.3).
+  security_auditor: {
+    people_access: ['access'],
+    security: ['security-signals', 'audit-trail', 'access-history', 'break-glass'],
+  },
 };
 
 function renderedAreas(): Record<string, string[]> {
@@ -590,13 +594,11 @@ describe('the six labelled areas', () => {
     expect(unroutedItems([{ ...first!, id: 'litellm', path: '/litellm' }])).toEqual(['litellm']);
   });
 
-  // An item whose page has not shipped keeps a reserved path and no route. The
-  // story that declares the route marks the item available, and the test below
-  // then wants the server's table to list it.
-  it('reserve a path with no route for the pages that have not shipped, and only for those', () => {
-    const pending = adminConsoleNavItems().filter((entry) => !entry.available);
-    expect(pending.map((entry) => [entry.id, entry.path])).toEqual([['security-signals', '/security/signals']]);
-    expect(unroutedItems(pending)).toEqual(['security-signals']);
+  // An item whose page has not shipped keeps a reserved path and no route; the
+  // story that declares the route marks it available. Security signals shipped
+  // with E5.3 (issue 2405), so none is left.
+  it('reserve no path: every item of this build has its page', () => {
+    expect(adminConsoleNavItems().filter((entry) => !entry.available)).toEqual([]);
   });
 
   it('offers every page the router serves', () => {
@@ -711,6 +713,7 @@ describe('the six labelled areas', () => {
 /* ── the Security area (ADR-0059 R3.12, issue 2543) ────────────────────── */
 
 const SECURITY_ITEMS = ['security-signals', 'audit-trail', 'access-history', 'break-glass', 'data-retention'];
+const SECURITY_LABELS = ['Security signals', 'Audit Trail', 'Access history', 'Break-glass', 'Data retention'];
 
 /** The document with its Security area holding exactly `itemIds`, in that order, at read. */
 function withSecurityItems(document: ConsoleDocument, itemIds: readonly string[]): ConsoleDocument {
@@ -732,7 +735,9 @@ describe('the Security area', () => {
   it('shows the security auditor its area with no Data retention and no Credential inventory item', async () => {
     serveDocument(goldenDocument('security_auditor'));
     await mountAdmin('/audit');
-    await vi.waitFor(() => expect(securityLabels()).toEqual(['Audit Trail', 'Access history', 'Break-glass']));
+    await vi.waitFor(() =>
+      expect(securityLabels()).toEqual(['Security signals', 'Audit Trail', 'Access history', 'Break-glass']),
+    );
     expect(screen.queryByTestId('admin-nav-item-data-retention')).toBeNull();
     expect(screen.queryByTestId('admin-nav-item-credential-inventory')).toBeNull();
   }, testTimeout(30_000));
@@ -741,8 +746,9 @@ describe('the Security area', () => {
     const document = goldenDocument('security_auditor');
     serveDocument({ ...document, areas: document.areas.filter((area) => area.id === 'security') });
     await mountAdmin('/');
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/audit'));
-    expect(screen.getByTestId('admin-nav-item-audit-trail')).toHaveAttribute('aria-current', 'page');
+    // Security signals is the area's first item since ADR-0058 E5.3.
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/admin/app/security/signals'));
+    expect(screen.getByTestId('admin-nav-item-security-signals')).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByTestId('admin-home')).toBeNull();
   }, testTimeout(30_000));
 
@@ -765,8 +771,8 @@ describe('the Security area', () => {
     await vi.waitFor(() => expect(securityLabels()).toEqual(['Audit Trail', 'Access history', 'Data retention']));
     cleanup();
 
-    // What the server sends today: four items.
-    serveDocument(goldenDocument('super_admin'));
+    // An older server that does not list Security signals yet: four items.
+    serveDocument(withSecurityItems(goldenDocument('super_admin'), SECURITY_ITEMS.slice(1)));
     await mountAdmin('/audit');
     await vi.waitFor(() =>
       expect(securityLabels()).toEqual(['Audit Trail', 'Access history', 'Break-glass', 'Data retention']),
@@ -774,14 +780,25 @@ describe('the Security area', () => {
     expect(screen.queryByTestId('admin-nav-item-security-signals')).toBeNull();
   }, testTimeout(30_000));
 
-  // A tab left open through an upgrade: a newer server lists a page this build
-  // does not have. A link would open nothing, so there is none.
-  it('shows no link for a listed item this build has no page for', async () => {
-    serveDocument(withSecurityItems(goldenDocument('super_admin'), SECURITY_ITEMS));
-    await mountAdmin('/audit');
-    await vi.waitFor(() =>
-      expect(securityLabels()).toEqual(['Audit Trail', 'Access history', 'Break-glass', 'Data retention']),
+  // ADR-0058 E5.3 (issue 2405): the item shows for a holder of
+  // security.signals.view (the server's document lists it), and a child
+  // route of its parent highlights it.
+  it('shows Security signals with security.signals.view, active on its tabs', async () => {
+    serveDocument(goldenDocument('super_admin'));
+    await mountAdmin('/security/signals');
+    await vi.waitFor(() => expect(securityLabels()).toEqual(SECURITY_LABELS));
+    expect(navItem('security-signals')).toHaveAttribute('aria-current', 'page');
+    expect(navItem('security-signals')).toHaveAttribute('href', '/admin/app/security/signals');
+    expect(Object.keys(createAdminRouter().routesById)).toEqual(
+      expect.arrayContaining(['/security/signals', '/security/signals/']),
     );
+  }, testTimeout(30_000));
+
+  it('hides Security signals without security.signals.view and refuses its typed URL', async () => {
+    serveDocument(goldenDocument('llm_manager'));
+    await mountAdmin('/security/signals');
+    expect(await screen.findByTestId('admin-item-denied')).toHaveAttribute('data-item-id', 'security-signals');
+    expect(screen.queryByTestId('admin-nav-item-security-signals')).toBeNull();
   }, testTimeout(30_000));
 
   // The second capability fixture: the document lists every item, in a build
@@ -803,12 +820,6 @@ describe('the Security area', () => {
       </QueryClientProvider>,
     );
     await screen.findByTestId('admin-nav-area-security');
-    expect(securityLabels()).toEqual([
-      'Security signals',
-      'Audit Trail',
-      'Access history',
-      'Break-glass',
-      'Data retention',
-    ]);
+    expect(securityLabels()).toEqual(SECURITY_LABELS);
   }, testTimeout(30_000));
 });

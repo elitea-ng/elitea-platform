@@ -68,7 +68,7 @@ func TestConsoleItemsThatShipLater(t *testing.T) {
 			unavailable = append(unavailable, item.ID)
 		}
 	}
-	want := []string{"project-settings", "security-signals"}
+	want := []string{"project-settings"}
 	if !slices.Equal(unavailable, want) {
 		t.Errorf("unavailable items: got %q, want %q", unavailable, want)
 	}
@@ -114,5 +114,26 @@ func TestConsoleAccessIsEmptyWithNoAdministrationPermission(t *testing.T) {
 	t.Parallel()
 	if areas := adminaccess.ConsoleAccess(adminaccess.SetOf("models.chat.conversation.details")); len(areas) != 0 {
 		t.Errorf("got %d areas for a caller with no administration permission, want 0", len(areas))
+	}
+}
+
+// TestSecuritySignalsOpensOnTheCentralViewOnly (ADR-0058 E5.3, issue 2405):
+// the Overview, the item's one tab, reads only routes gated on
+// security.signals.view, so no other name opens the item: a holder of the
+// project view or of the export alone would get a page of refusals, each an
+// access.authz_denied signal about the viewer.
+func TestSecuritySignalsOpensOnTheCentralViewOnly(t *testing.T) {
+	t.Parallel()
+	item, ok := adminaccess.LookupConsoleItem("security-signals")
+	if !ok || !item.Available {
+		t.Fatalf("security-signals: found %v, available %v", ok, item.Available)
+	}
+	if level, open := item.Level(adminaccess.SetOf(adminaccess.SecuritySignalsView)); !open || level != adminaccess.ConsoleRead {
+		t.Errorf("security.signals.view: got %q %v, want read true", level, open)
+	}
+	for _, name := range []string{adminaccess.SecuritySignalsProjectView, adminaccess.EntitlementsExport} {
+		if _, open := item.Level(adminaccess.SetOf(name)); open {
+			t.Errorf("%s alone opens security-signals; its reads would all be refused", name)
+		}
 	}
 }

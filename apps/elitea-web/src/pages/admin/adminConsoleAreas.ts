@@ -208,19 +208,20 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       ContentCutOutlinedIcon,
     ),
     item('kill-switch', 'agents_governance', '/kill-switch', t('pages.admin.nav.killSwitch', 'Kill switch'), StopCircleOutlinedIcon),
-    // Security, the auditor's home (R3.12, issue 2543). Security signals has a
-    // reserved path and no page yet: the story that ships it declares its route
-    // and marks it available, as the server does (`AdminNav.test.tsx` holds the
-    // two together). The Overview, Signals,
-    // Rules and Export pages of ADR-0058 become tabs of the one signals item,
-    // under `/security/signals/`.
+    // Security, the auditor's home (R3.12, issue 2543). The Overview, Signals,
+    // Rules and Export pages of ADR-0058 are tabs of the one signals item: its
+    // path is the parent route `/security/signals` (`./securityRoutes.tsx`), so
+    // every tab's child route highlights it. The Overview shipped with E5.3
+    // (issue 2405).
     item(
       'security-signals',
       'security',
       SECURITY_SIGNALS_CONSOLE.path,
       t('pages.admin.console.item.security-signals', 'Security signals'),
       SensorsOutlinedIcon,
-      { available: SECURITY_SIGNALS_CONSOLE.available },
+      // The index child (the Overview) is matched as `<path>/`; the other tabs'
+      // ids start with the parent's, which is matched with them.
+      { available: SECURITY_SIGNALS_CONSOLE.available, alsoOn: [`${SECURITY_SIGNALS_CONSOLE.path}/`] },
     ),
     item('audit-trail', 'security', '/audit', t('pages.admin.nav.audit', 'Audit Trail'), HistoryOutlinedIcon),
     item(

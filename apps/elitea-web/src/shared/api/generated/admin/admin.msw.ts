@@ -521,9 +521,19 @@ export const getGetAdminConsoleDocumentResponseMock =
         label_key: "pages.admin.console.area.security",
         items: [
           {
+            id: "security-signals",
+            label_key: "pages.admin.console.item.security-signals",
+            level: "read",
+          },
+          {
             id: "audit-trail",
             label_key: "pages.admin.console.item.audit-trail",
             level: "read",
+          },
+          {
+            id: "access-history",
+            label_key: "pages.admin.console.item.access-history",
+            level: "write",
           },
           {
             id: "break-glass",

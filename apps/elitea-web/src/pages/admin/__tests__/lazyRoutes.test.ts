@@ -29,6 +29,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROUTER_FILE = 'src/pages/admin/router.tsx';
+/** The files that declare admin routes: the table, and the Security signals tabs it mounts (ADR-0058 E5.3). */
+const ROUTE_FILES = [ROUTER_FILE, 'src/pages/admin/securityRoutes.tsx'];
 
 /**
  * Every sibling module of `router.tsx`, as vite resolves them at build time.
@@ -55,7 +57,7 @@ interface LazyBinding {
 }
 
 function lazyBindings(): LazyBinding[] {
-  const source = readFileSync(join(process.cwd(), ROUTER_FILE), 'utf8');
+  const source = ROUTE_FILES.map((file) => readFileSync(join(process.cwd(), file), 'utf8')).join('\n');
   const call = /lazyRouteComponent\(\s*\(\)\s*=>\s*import\(\s*'([^']+)'\s*\)\s*,\s*'([^']+)'\s*,?\s*\)/g;
   const out: LazyBinding[] = [];
   for (const match of source.matchAll(call)) {
@@ -74,6 +76,11 @@ describe('admin lazy route components', () => {
     // Ten pages are lazy; the index route shares `AdminUsers` with `/users`.
     // Ten is a floor, not the count, so an eleventh page does not churn this.
     expect(bindings.length).toBeGreaterThanOrEqual(10);
+  });
+
+  it('checks the Security signals tabs as well as the route table (ADR-0058 E5.3)', () => {
+    expect(bindings).toContainEqual({ specifier: './SecuritySignals', exportName: 'AdminSecuritySignals' });
+    expect(bindings).toContainEqual({ specifier: './SecurityOverview', exportName: 'AdminSecurityOverview' });
   });
 
   it.each(bindings.map((binding) => [binding.specifier, binding.exportName] as const))(
