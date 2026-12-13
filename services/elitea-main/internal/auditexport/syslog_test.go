@@ -125,17 +125,28 @@ func TestSyslogStructuredDataID(t *testing.T) {
 	if !validSDID(DefaultStructuredDataID) {
 		t.Fatal("the default SD-ID is not valid")
 	}
-	// The registered publisher number (issue 3613), never the RFC 5612
-	// documentation number it replaced.
-	if DefaultStructuredDataID != "elitea@44984" {
-		t.Fatalf("default SD-ID %q, want elitea@44984", DefaultStructuredDataID)
-	}
-	// Unset, the default applies; set, the operator's SD-ID is kept as it is.
-	if got, err := syslogOptions(map[string]any{}); err != nil || got.StructuredDataID != DefaultStructuredDataID {
-		t.Fatalf("unset structured_data_id: %q, %v", got.StructuredDataID, err)
-	}
-	if got, err := syslogOptions(map[string]any{OptionStructuredDataID: "elitea@32473"}); err != nil || got.StructuredDataID != "elitea@32473" {
-		t.Fatalf("an operator-set structured_data_id is replaced: %q, %v", got.StructuredDataID, err)
+}
+
+// The message a sink sends carries the registered publisher number (issue
+// 3613) when structured_data_id is unset, and the operator's SD-ID, as it is,
+// when it is set: the RFC 5612 documentation number is never the default.
+func TestSyslogMessageCarriesTheStructuredDataID(t *testing.T) {
+	for _, tc := range []struct {
+		options map[string]any
+		want    string
+	}{
+		{nil, "[elitea@44984 event_id="},
+		{map[string]any{OptionStructuredDataID: "elitea@32473"}, "[elitea@32473 event_id="},
+		{map[string]any{OptionStructuredDataID: "acme@99999"}, "[acme@99999 event_id="},
+	} {
+		s := testSyslogSink(t, FormatJSON, tc.options)
+		msg, err := s.message(testEvents(1, 1)[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(msg), tc.want) {
+			t.Errorf("options %v: the message does not carry %q: %s", tc.options, tc.want, msg)
+		}
 	}
 }
 
