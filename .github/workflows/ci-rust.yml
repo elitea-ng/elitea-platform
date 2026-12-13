@@ -486,6 +486,10 @@ jobs:
   #     host-not-allowed and sni-mismatch refusals.
   # ELITEA_REQUIRE_WORKSPACE_DOCKER_TESTS=1 turns a missing variable into a
   # failure: a skipped proof must not read as a passing one.
+      # ghcr-login has no post-job logout: drop the credential before the job ends.
+      - name: Log out of ghcr.io (the ghcr-login action has no post-job logout)
+        if: always()
+        run: docker logout ghcr.io || true
   workspace-run-docker:
     name: Workspace runs on Docker (bridge and egress proof)
     runs-on: ubuntu-latest
