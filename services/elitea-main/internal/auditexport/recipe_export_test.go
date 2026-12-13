@@ -3,10 +3,12 @@ package auditexport
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // RecipeSink is the sink one SIEM recipe's settings build (ADR-0058 E4.10,
@@ -127,4 +129,101 @@ func retarget(target, base string) (string, error) {
 	}
 	t.Scheme, t.Host = b.Scheme, b.Host
 	return t.String(), nil
+}
+
+// RecipeOAuth points an oauth2_client_credentials recipe sink's token
+// request at a mock token endpoint (ADR-0058 E4.11).
+type RecipeOAuth struct {
+	// TokenURL replaces options.tokenUrl (the mock's URL, so a client
+	// assertion's aud is the mock's).
+	TokenURL string
+	// TokenClient dials the token endpoint (one that trusts the mock's
+	// certificate).
+	TokenClient *http.Client
+	// Sleep, when set, replaces the webhook's wait (a Retry-After or the
+	// back-off), so a test observes the wait without sleeping.
+	Sleep func(ctx context.Context, d time.Duration) error
+}
+
+// RecipeOAuthSinkForTest is RecipeSinkForTest for an OAuth2 recipe: the
+// entry is checked and built the way boot does, then only the hosts
+// change (the intake to mockBase, the token endpoint to o.TokenURL). What
+// the definition made of the target, the api-version of a Logs Ingestion
+// target included, is kept.
+func RecipeOAuthSinkForTest(t *testing.T, entry []byte, secrets map[string]string, mockBase string, o RecipeOAuth) RecipeSink {
+	t.Helper()
+	out := RecipeSinkForTest(t, entry, secrets, mockBase)
+	hook, ok := out.Sink.(*WebhookSink)
+	if named, isNamed := out.Sink.(recordNamedSink); isNamed {
+		hook, ok = named.Sink.(*WebhookSink)
+	}
+	if !ok || hook.oauth2() == nil {
+		t.Fatalf("the recipe built %T without an OAuth2 authenticator", out.Sink)
+	}
+	auth := hook.oauth2()
+	auth.cfg.Options.TokenURL = o.TokenURL
+	client := *o.TokenClient
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	auth.cfg.Client = &client
+	if o.Sleep != nil {
+		hook.cfg.Sleep = o.Sleep
+	}
+	return out
+}
+
+// RecipeSyslogNG is a recipe syslog sink sending to the syslog-ng
+// container of the audit-export-syslog CI job (syslog_integration_test.go).
+type RecipeSyslogNG struct {
+	Sink    Sink
+	Options SyslogOptions
+	r       syslogNG
+}
+
+// RecipeSyslogSinkForTest checks the syslog entry the way boot does and
+// builds its sink with the entry's format and options against the
+// container: only the address, the CA and the name the certificate holds
+// change. It skips (or, with ELITEA_REQUIRE_SYSLOG_TEST=1, fails) without
+// the container.
+func RecipeSyslogSinkForTest(t *testing.T, entry []byte) RecipeSyslogNG {
+	t.Helper()
+	r := requireSyslogNG(t)
+	parsed, err := parseSinksFile(mustSinksDoc(t, entry))
+	if err != nil {
+		t.Fatalf("the recipe entry is refused at start: %v", err)
+	}
+	def := parsed.Sinks[0]
+	if def.Type != SinkTypeSyslog {
+		t.Fatalf("the recipe entry is type %s, not syslog", def.Type)
+	}
+	opts, err := syslogOptions(def.Options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.CAFile, opts.ServerName = "", "syslog-ng.test"
+	dialer, err := guardedDialer([]string{"127.0.0.1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := NewSyslogSink(SyslogConfig{Target: "syslog+tls://" + r.addr, Format: def.Format, Options: opts, Dial: dialer.DialContext, RootCAs: r.roots})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close(context.Background()) })
+	return RecipeSyslogNG{Sink: s, Options: opts, r: r}
+}
+
+// WaitFor answers the parsed records of the events, by event id, once
+// syslog-ng holds every one.
+func (r RecipeSyslogNG) WaitFor(t *testing.T, ids []string) map[string][]map[string]string {
+	t.Helper()
+	return r.r.waitFor(t, ids, r.Options.StructuredDataID)
+}
+
+func mustSinksDoc(t *testing.T, entry []byte) []byte {
+	t.Helper()
+	doc, err := json.Marshal(map[string]any{"secretsDir": "/etc/elitea/audit-export", "sinks": []json.RawMessage{entry}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
 }

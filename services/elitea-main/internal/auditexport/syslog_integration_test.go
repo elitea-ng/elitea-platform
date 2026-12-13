@@ -63,11 +63,16 @@ func (r syslogNG) records(t *testing.T) []map[string]string {
 	}
 	defer func() { _ = f.Close() }()
 	var out []map[string]string
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 1<<20), 1<<22)
-	for sc.Scan() {
+	br := bufio.NewReaderSize(f, 1<<20)
+	for {
+		line, err := br.ReadBytes('\n')
+		if err != nil {
+			// A last line without its line feed is still being written:
+			// the caller polls again (waitFor), so it is read then.
+			break
+		}
 		var nested map[string]any
-		if err := json.Unmarshal(sc.Bytes(), &nested); err != nil {
+		if err := json.Unmarshal(line, &nested); err != nil {
 			t.Fatalf("syslog-ng wrote a line that is not JSON: %v", err)
 		}
 		flat := map[string]string{}
