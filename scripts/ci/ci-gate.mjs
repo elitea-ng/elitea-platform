@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The verdicts of ci.yml: `fast-gate` (stage `fast`) and `ci-gate` (`final`).
 //
-// Both run with `if: ${{ !cancelled() }}` (a superseded run skips them, grey) and read what their `needs` did, so a job that
+// Both run with `if: always()` and read what their `needs` did, so a job that
 // the path filter skipped counts as a success and a job that FAILED or was
 // CANCELLED never does. What a skip means depends on why it happened, which is
 // why the gate also reads the `changes` output:
@@ -12,6 +12,11 @@
 //                       failed or the pull request is a draft, is MISSING: the
 //                       gate names it and fails, so a check list that went green
 //                       by absence cannot reach a required check.
+//
+// A run that a newer one superseded (the ci-<pr> concurrency group cancelled it)
+// never reaches this script: ci-gate-superseded.mjs, the step before it, cancels
+// that run (grey) when a newer run of the PR exists (#3476). A cancelled filter
+// that gets here has no newer run behind it, so it fails, red.
 //
 // On a draft the ci-gate job does not run at all (ci.yml skips it, grey not red;
 // check-tiering.mjs holds that), and fast-gate is the draft's signal. `final`

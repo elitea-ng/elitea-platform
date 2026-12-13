@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { check, checkDesktopPackage, checkGovernedConformance, GOVERNED_MUST_REACH, checkGoDuplicates, checkLoadGateMigrations, LOADGATE_MIGRATIONS, checkWebUnitSuite, GO_RUNS, load, main, DESKTOP_PACKAGE_PATHS, WEB_COVERAGE_RUNS, DRAFT_CONDITION, FAST_GATE_CONDITION, GATE_DRAFT_SKIP, MINIMUM_CALL_JOBS } from "./check-tiering.mjs";
+import { check, checkGateSupersededStep, SUPERSEDED_SCRIPT, checkDesktopPackage, checkGovernedConformance, GOVERNED_MUST_REACH, checkGoDuplicates, checkLoadGateMigrations, LOADGATE_MIGRATIONS, checkWebUnitSuite, GO_RUNS, load, main, DESKTOP_PACKAGE_PATHS, WEB_COVERAGE_RUNS, DRAFT_CONDITION, FAST_GATE_CONDITION, GATE_DRAFT_SKIP, MINIMUM_CALL_JOBS } from "./check-tiering.mjs";
 
 const call = (id, extra = {}) => ({ needs: ["changes"], if: `fromJSON(needs.changes.outputs.run)['${id}']`, uses: `./.github/workflows/${id}.yml`, ...extra });
 const heavyCall = (id) =>
@@ -22,12 +22,12 @@ function model() {
     jobs[id] = call(id);
     tierJobs[id] = { tier: "fast", paths: null };
   }
-  jobs["fast-gate"] = { if: "${{ !cancelled() }}", needs: ["changes", ...fast] };
+  jobs["fast-gate"] = { if: "always()", needs: ["changes", ...fast] };
   for (const id of heavy) {
     jobs[id] = heavyCall(id);
     tierJobs[id] = { tier: "heavy", paths: ["x/**"] };
   }
-  jobs["ci-gate"] = { if: `\${{ !cancelled() && ${GATE_DRAFT_SKIP} }}`, needs: Object.keys(jobs) };
+  jobs["ci-gate"] = { if: `always() && ${GATE_DRAFT_SKIP}`, needs: Object.keys(jobs) };
   for (const id of [...fast, ...heavy]) {
     workflows[`${id}.yml`] = { parsed: { on: { workflow_call: null, workflow_dispatch: null } }, text: `concurrency:\n  group: ${id}-\${{ github.ref }}\n` };
   }
@@ -60,34 +60,36 @@ test("ci-gate must list every job", () => {
   has(check(m), "ci-gate: needs does not list heavy-3");
 });
 
-test("ci-gate and fast-gate run unless the run was cancelled", () => {
+test("ci-gate and fast-gate run with always()", () => {
   const m = model();
-  m.ci.jobs["ci-gate"].if = `success() && ${GATE_DRAFT_SKIP}`;
+  m.ci.jobs["ci-gate"].if = "success()";
   m.ci.jobs["fast-gate"].if = undefined;
   const errors = check(m);
-  has(errors, "ci-gate must run with `!cancelled()`");
-  has(errors, "fast-gate must run with `!cancelled()`");
+  has(errors, "ci-gate must run with");
+  has(errors, "fast-gate must run with");
 });
 
-test("an always() gate is refused: a superseded run would paint it red", () => {
+test("each gate cancels a superseded run before its verdict, with actions: write (#3476)", () => {
+  const good = { permissions: { actions: "write" }, steps: [{ uses: "actions/checkout@v7" }, { run: `node ${SUPERSEDED_SCRIPT}` }, { run: "node scripts/ci/ci-gate.mjs final" }] };
+  assert.deepEqual(checkGateSupersededStep("ci-gate", good), []);
+  const missing = { ...good, steps: [good.steps[0], good.steps[2]] };
+  assert.match(checkGateSupersededStep("ci-gate", missing).join("\n"), /must run scripts\/ci\/ci-gate-superseded\.mjs/);
+  const late = { ...good, steps: [good.steps[0], good.steps[2], good.steps[1]] };
+  assert.match(checkGateSupersededStep("ci-gate", late).join("\n"), /before ci-gate\.mjs/);
+  assert.match(checkGateSupersededStep("fast-gate", { ...good, permissions: { contents: "read" } }).join("\n"), /actions: write/);
+  // Through check(): a real gate (with steps) that drops the step is refused.
   const m = model();
-  m.ci.jobs["fast-gate"].if = "always()";
-  m.ci.jobs["ci-gate"].if = `always() && !cancelled() && ${GATE_DRAFT_SKIP}`;
-  const errors = check(m);
-  has(errors, "fast-gate must not use `always()`");
-  has(errors, "ci-gate must not use `always()`");
-});
-
-test("the model's gates pass", () => {
-  assert.deepEqual(check(model()).filter((e) => /gate must/.test(e)), []);
+  m.ci.jobs["ci-gate"].steps = missing.steps;
+  m.ci.jobs["ci-gate"].permissions = good.permissions;
+  assert.match(check(m).join("\n"), /ci-gate must run scripts\/ci\/ci-gate-superseded\.mjs/);
 });
 
 test("ci-gate is skipped on a draft, not failed", () => {
   const m = model();
-  m.ci.jobs["ci-gate"].if = "${{ !cancelled() }}";
+  m.ci.jobs["ci-gate"].if = "always()";
   has(check(m), "ci-gate must be skipped on a draft");
   // == false would also skip an event that has no pull request; != true runs it.
-  m.ci.jobs["ci-gate"].if = "${{ !cancelled() && github.event.pull_request.draft == false }}";
+  m.ci.jobs["ci-gate"].if = "always() && github.event.pull_request.draft == false";
   has(check(m), "ci-gate must be skipped on a draft");
 });
 

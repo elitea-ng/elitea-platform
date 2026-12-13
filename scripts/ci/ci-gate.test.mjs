@@ -53,10 +53,11 @@ test("a failed or cancelled job fails the gate", () => {
   }
 });
 
-test("a cancelled path filter still fails the gate (#3476): a superseded run skips the gate in ci.yml instead", () => {
-  // The fix for a red gate on a superseded run is the gate's `!cancelled()`
-  // (check-tiering.mjs holds it), not leniency here: a filter cancelled on its
-  // own (a timeout) reached no verdict, and passing it would be green by absence.
+test("a cancelled path filter still fails the gate (#3476): a superseded run cancels itself first", () => {
+  // A superseded run ends cancelled (grey) in ci-gate-superseded.mjs before this
+  // verdict runs. Here a cancelled filter is never leniency: a filter cancelled on
+  // its own (a timeout, the only run cancelled by hand) reached no verdict, and
+  // passing it would be green by absence.
   for (const stage of ["fast", "final"]) {
     for (const changes of [{ result: "cancelled" }, { result: "failure" }, undefined]) {
       const out = evaluate({ stage, needs: needs({ changes }), run, draft: false, tiers });

@@ -152,13 +152,14 @@ jobs:
   fast-gate:
     name: fast-gate
     needs: [changes, no-binaries, dependency-scanning, helm-lint, ci-docs, ci-go, ci-web, ci-contract, ci-gateway, ci-mock-llm, ci-mobile, ci-deepwiki-conformance, image-matrix, ci-rust-lint]
-    # `!cancelled()`, not `always()`: it still runs when a job it needs failed
-    # or was cancelled on its own (a timeout), and the gate then fails it. Only
-    # a run that was cancelled as a whole (a newer push or `ready_for_review`
-    # superseded it in the concurrency group) skips it, grey: that run reached
-    # no verdict, and a red gate there read as a failure (#3476).
-    if: ${{ !cancelled() }}
+    if: always()
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
+    # actions: write only to force-cancel THIS run when a newer one supersedes
+    # it (scripts/ci/ci-gate-superseded.mjs). A fork's token stays read-only;
+    # the cancel then fails and the gate stays red, never green.
+    permissions:
+      contents: read
+      actions: write
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -173,6 +174,19 @@ jobs:
       - uses: ./.github/actions/eng-runner-env
         with:
           node: "true"
+      # A superseded run (a newer push or ready_for_review cancelled it in the
+      # ci-<pr> group) cancels itself here, grey, instead of the step below
+      # reporting the cancelled path filter as a red failure (#3476). Any other
+      # cancelled filter (a timeout, the only run cancelled by hand) still
+      # fails red below: cancelled never satisfies a required check.
+      - name: A newer run supersedes this one
+        if: needs.changes.result == 'cancelled'
+        run: node scripts/ci/ci-gate-superseded.mjs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.head_ref }}
+          GITHUB_TOKEN: ${{ github.token }}
       - name: The fast tier passed
         run: node scripts/ci/ci-gate.mjs fast
         env:
@@ -370,9 +384,14 @@ jobs:
     # cannot be merged, and `ready_for_review` starts this workflow again on
     # the same head, where the gate waits for the heavy tier and decides.
     # `!= true`, not `== false`: an event without a pull request still runs it.
-    # `!cancelled()`, not `always()`: a superseded run is skipped, not red (see fast-gate).
-    if: ${{ !cancelled() && github.event.pull_request.draft != true }}
+    if: always() && github.event.pull_request.draft != true
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
+    # actions: write only to force-cancel THIS run when a newer one supersedes
+    # it (scripts/ci/ci-gate-superseded.mjs). A fork's token stays read-only;
+    # the cancel then fails and the gate stays red, never green.
+    permissions:
+      contents: read
+      actions: write
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
@@ -387,6 +406,19 @@ jobs:
       - uses: ./.github/actions/eng-runner-env
         with:
           node: "true"
+      # A superseded run (a newer push or ready_for_review cancelled it in the
+      # ci-<pr> group) cancels itself here, grey, instead of the step below
+      # reporting the cancelled path filter as a red failure (#3476). Any other
+      # cancelled filter (a timeout, the only run cancelled by hand) still
+      # fails red below: cancelled never satisfies a required check.
+      - name: A newer run supersedes this one
+        if: needs.changes.result == 'cancelled'
+        run: node scripts/ci/ci-gate-superseded.mjs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.head_ref }}
+          GITHUB_TOKEN: ${{ github.token }}
       - name: Every job that should have run passed (and the pull request is ready)
         run: node scripts/ci/ci-gate.mjs final
         env:

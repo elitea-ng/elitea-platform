@@ -10,8 +10,9 @@
 //   * a heavy job (one that needs `fast-gate`) has no `github.event.pull_request.draft == false`
 //     in its `if:` — it would run for a draft, which is what the tiers exist to prevent;
 //   * a fast job needs `fast-gate`, or `fast-gate` does not list every fast job;
-//   * `ci-gate` or `fast-gate` does not run with `!cancelled()` (or uses `always()`,
-//     which runs a superseded run's gate and paints it red), `ci-gate` is not
+//   * `ci-gate` or `fast-gate` does not run with `if: always()`, or does not run
+//     ci-gate-superseded.mjs before its verdict (a superseded run is then red, #3476),
+//     `ci-gate` is not
 //     skipped on a draft (GATE_DRAFT_SKIP), or `ci-gate`
 //     does not list every other job of the workflow (a job missing from `needs`
 //     cannot fail the verdict);
@@ -66,16 +67,19 @@ export const DRAFT_CONDITION = "github.event.pull_request.draft == false";
 /** ci-gate's half of the draft rule: skipped on a draft, so a draft shows fast-gate's verdict and a grey gate. */
 export const GATE_DRAFT_SKIP = "github.event.pull_request.draft != true";
 
-// A gate runs whatever the jobs it needs did, so it can fail them, but not on a
-// run that was cancelled as a whole: a newer push or `ready_for_review` supersedes
-// the run in its concurrency group, the `changes` job is cancelled, and an
-// `always()` gate then reports "no verdict" as a failure. `!cancelled()` runs on
-// failures and on a single cancelled job, and skips (grey) only that superseded run.
-export function gateRunsUnlessCancelled(name, cond) {
-  const text = String(cond ?? "");
+// A superseded run (the ci-<pr> concurrency group cancelled it for a newer one)
+// must end grey, not red (#3476): each gate runs ci-gate-superseded.mjs, which
+// force-cancels its own run only when a newer run of the PR exists, BEFORE the
+// ci-gate.mjs verdict step, and holds `actions: write` for that call.
+export const SUPERSEDED_SCRIPT = "scripts/ci/ci-gate-superseded.mjs";
+export function checkGateSupersededStep(name, job) {
   const errors = [];
-  if (!/!\s*cancelled\(\)/.test(text)) errors.push(`${name} must run with \`!cancelled()\` in its if`);
-  if (/\balways\(\)/.test(text)) errors.push(`${name} must not use \`always()\`: it runs on a superseded run and is red there`);
+  const steps = Array.isArray(job?.steps) ? job.steps : [];
+  const at = steps.findIndex((st) => String(st?.run ?? "").includes(SUPERSEDED_SCRIPT));
+  const verdict = steps.findIndex((st) => /scripts\/ci\/ci-gate\.mjs\b/.test(String(st?.run ?? "")));
+  if (at < 0) errors.push(`${name} must run ${SUPERSEDED_SCRIPT} (a superseded run would be red)`);
+  else if (verdict >= 0 && at > verdict) errors.push(`${name} must run ${SUPERSEDED_SCRIPT} before ci-gate.mjs`);
+  if (job?.permissions?.actions !== "write") errors.push(`${name} needs \`permissions: actions: write\` to cancel a superseded run`);
   return errors;
 }
 // One web unit suite per run: ci-web's plain shards stand down exactly where ci-web-coverage
@@ -214,13 +218,15 @@ export function check({ ci, tiers, workflows }) {
   if (!final) errors.push("ci.yml has no `ci-gate` job");
   if (!jobs.changes) errors.push("ci.yml has no `changes` job");
   if (gate) {
-    errors.push(...gateRunsUnlessCancelled("fast-gate", gate.if));
+    if (!/\balways\(\)/.test(String(gate.if ?? ""))) errors.push("fast-gate must run with `if: always()`");
+    if (gate.steps) errors.push(...checkGateSupersededStep("fast-gate", gate));
     const needs = asList(gate.needs);
     for (const id of ["changes", ...fast]) if (!needs.includes(id)) errors.push(`fast-gate: needs does not list ${id}`);
     for (const id of needs) if (heavy.includes(id)) errors.push(`fast-gate: needs the heavy job ${id}, which needs fast-gate`);
   }
   if (final) {
-    errors.push(...gateRunsUnlessCancelled("ci-gate", final.if));
+    if (!/\balways\(\)/.test(String(final.if ?? ""))) errors.push("ci-gate must run with `if: always()`");
+    if (final.steps) errors.push(...checkGateSupersededStep("ci-gate", final));
     // Skipped on a draft (grey, not red); `!= true` keeps an event without a pull request running it.
     if (!String(final.if ?? "").includes(GATE_DRAFT_SKIP)) errors.push(`ci-gate must be skipped on a draft: its if needs \`${GATE_DRAFT_SKIP}\``);
     const needs = asList(final.needs);
