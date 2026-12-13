@@ -240,7 +240,7 @@ An accepted backfill writes one `config.changed` security audit event (action `a
 
 ### What a sink change raises
 
-A sink is a path out of the deployment, so a change to one is loud. A change that widens what leaves raises `platform.sink_changed` (high, a floor type) with a `change:` label: `sink_created`, `sink_enabled`, `target_changed`, `filter_widened`, `content_level_raised`, `sink_signals_on`, `backfill_requested` or `excerpt_enabled` (a project administrator turned on the project's excerpt switch; the signal is in the platform partition and has the label `project:<id>`). A change that narrows it raises `platform.control_disabled` with `change:sink_disabled`, `change:sink_filter_narrowed` or `change:sink_signals_off`. The source `config.changed` event names the kinds, the sink's origin and, for a content level change, both levels. It never holds the target or a filter value.
+A sink is a path out of the deployment, so a change to one is loud. A change that widens what leaves raises `platform.sink_changed` (high, a floor type) with a `change:` label: `sink_created`, `sink_enabled`, `target_changed`, `filter_widened`, `content_level_raised`, `sink_signals_on`, `backfill_requested` or `excerpt_enabled` (a project administrator turned on the project's excerpt switch; the signal is in the platform partition and has the label `project:<id>`). A change that narrows it raises `platform.control_disabled` with `change:sink_disabled`, `change:sink_filter_narrowed` or `change:sink_signals_off`. A [project sink](#project-export-sinks)'s signals also carry `project:<id>`. The source `config.changed` event names the kinds, the sink's origin and, for a content level change, both levels. It never holds the target or a filter value.
 
 An operator sink changes through Helm, so it is caught at start: the boot digest keys each entry of the sinks file, with the secret files it names, and a changed entry raises `platform.sink_changed` with the label `key:ELITEA_AUDIT_EXPORT_SINKS_FILE#sink:<name>`. The label names the sink, never its target or secret. A change of the target allowlist file raises `platform.sink_changed` the same way.
 
@@ -503,7 +503,7 @@ Every route is in the administration mode and needs the central permission `secu
 
 | Route | What it does |
 |---|---|
-| `GET /api/v2/admin/audit_export/sinks` | Lists every sink record (operator and administrator), by name. |
+| `GET /api/v2/admin/audit_export/sinks` | Lists every sink record (operator, administrator and [project](#project-export-sinks)), by name. |
 | `POST /api/v2/admin/audit_export/sinks` | Creates an administrator sink. |
 | `GET /api/v2/admin/audit_export/sinks/{sink_id}` | Reads one sink record. |
 | `PUT /api/v2/admin/audit_export/sinks/{sink_id}` | Changes an administrator sink. An absent field stays as it is, also a field of `filter`. `clear_secrets` removes secrets. |
@@ -528,7 +528,79 @@ Every route is in the administration mode and needs the central permission `secu
 - Each elitea-main replica lets you test one sink once every 10 seconds. A second test in that time answers 429 `sink_test_rate_limited`. With more than one replica, a sink can get one test for each replica in that time.
 - Each test writes one `config.changed` security audit event (action `audit_export.sink.tested`, with the outcome and the status code) and one admin audit row.
 
+### Project export sinks
+
+A project export sink is a webhook that a project administrator adds in their own project. It receives only that project's events. It is a path out of the deployment that the platform administrator does not run, so it is off until the platform allows it, and it is held to two platform ceilings.
+
+**The platform settings.** Three keys of the **Security Signals** section (chart `main.securitySignals.projectSinks`, see [Security signals](/deployment/configuration)):
+
+| Key | Default | What it does |
+|---|---|---|
+| `project_sinks_enabled` | `false` | Lets project administrators add project sinks, and lets the export deliver to them. |
+| `project_sink_identity_ceiling` | `pseudonymous` | The most identified mode a project sink may have. |
+| `project_sink_content_ceiling` | `metadata` | The highest content level a project sink may have. It is also capped by `content_level_ceiling`. |
+
+Turning `project_sinks_enabled` on, or raising a ceiling, raises `platform.sink_changed`. Turning `project_sinks_enabled` off raises `platform.control_disabled` with `change:project_sinks_disabled`. Lowering a ceiling writes a `config.changed` event only; a project sink above the new ceiling is clamped to it on every send, and a change that raises it again is refused.
+
+**What a project sink receives.** The export sends a project sink only the events of its own project, on every stream: the admin audit rows of the project, the run steps of its runs, its security signals and its security audit events. This scope is applied by the export on every batch, whatever the sink's stored filter says, so a project sink never receives:
+
+- another project's events;
+- events of the platform partition (`platform.*` signals and events with no project);
+- a checkpoint or a chain link of another project's chain;
+- the checkpoint of the global admin audit chain. Instead, it gets a delivery checkpoint with its own `delivery_seq_high` and no head hash or length.
+
+Every event, checkpoint and link it receives names its project as the tenant. Its own filter (sources, minimum severity, categories, types) narrows this further. A project sink has no `projects` list.
+
+**What a project sink is.** A webhook, in the `elitea` or `ocsf` format, with any webhook framing and authentication. Its target must pass [Allowed sink targets](#allowed-sink-targets), as for an administrator sink. It receives its project's signals without a signal switch of its own. Its identity mode is `pseudonymous` by default; `identified` is refused unless `project_sink_identity_ceiling` is `identified`, and then follows the same rules as an administrator sink (`security.signals.reidentify` and a reason under a pseudonymous deployment default). A `contentLevel` above `project_sink_content_ceiling` is refused, and the message names the ceiling.
+
+**Names.** A project names its sinks freely (`^[a-z0-9_]{1,40}$`), and two projects may use the same name. The administrator's list shows a project sink with origin `project` and the stored name `p<project id>_<name>`; the project's own routes show and take the bare name only. An administrator sink cannot take a name of that form.
+
+**What a change raises.** A project sink's writes follow [What a sink change raises](#what-a-sink-change-raises): a create or a widening change raises `platform.sink_changed`, and a delete or a narrowing change raises `platform.control_disabled`, with one `config.changed` event per write. The signals are in the platform partition and carry the label `project:<id>`, so the platform's security contact sees each one.
+
+**While project sinks are off.** With `project_sinks_enabled` `false`, a create, a test and a change that widens a sink are refused with `project_sinks_disabled` (403). A read, a delete and a narrowing change still work: a project administrator can disable a sink, tighten its filter, lower its content level, set it to `pseudonymous` or clear its secrets, so it stays that way when the setting is turned on again. Changing where or how a sink sends, or enabling it, waits for the setting. A read shows `delivery` `project_sinks_disabled`. The export delivers nothing to any project sink, and its positions stay where they were:
+
+- **Admin audit, run steps and security signals** resume from the sink's own positions when you turn the setting on again. Nothing written in between is lost.
+- **Security audit events written while the setting is off are not delivered to project sinks.** The security audit stream is sent from its outbox to the sinks that are served at the time, and each row is settled when they have it. A project sink is not served while the setting is off, so it misses those events. Its next security audit checkpoint shows the jump in the chain sequence. The platform's own sinks receive them as usual. Catching up from the durable store is tracked in [#3628](https://github.com/elitea-ng/elitea-platform/issues/3628).
+
+**A deleted project.** When a project is deleted, its sinks are deleted once their final `deleted` checkpoint is out, or at once when there is nothing to wait for, including while project sinks are off (no final checkpoint can be sent then). Their positions, checkpoints, secrets and dead letters go with them, and each removal writes a `config.changed` event by `system:project_deletion`, which raises `platform.control_disabled` with `change:sink_disabled`.
+
+**Posture.** The security signal posture reads a project sink only while project sinks are on. A project sink receives only its own project's checkpoints, so it never counts as the platform's checkpoint receiver: with no operator or administrator sink, the posture still shows `no_checkpoint_receiver`.
+
+#### The API of project sinks
+
+Every route needs `models.project_settings.edit` in the path project (the project administrator). Without the database the routes answer 503 `sink_store_unavailable`.
+
+| Route | What it does |
+|---|---|
+| `GET /api/v2/projects/{project_id}/audit_export/sinks` | Lists the project's sinks, by bare name. |
+| `POST /api/v2/projects/{project_id}/audit_export/sinks` | Creates a project sink. |
+| `GET /api/v2/projects/{project_id}/audit_export/sinks/{sink_id}` | Reads one of the project's sinks. Another project's sink is not found. |
+| `PUT /api/v2/projects/{project_id}/audit_export/sinks/{sink_id}` | Changes a project sink. An absent field stays as it is. |
+| `DELETE /api/v2/projects/{project_id}/audit_export/sinks/{sink_id}` | Deletes a project sink. |
+| `POST /api/v2/projects/{project_id}/audit_export/sinks/{sink_id}/test` | Sends a test event that names the project as its tenant, as [Send test event](#the-api-of-administrator-sinks) does. |
+| `GET /api/v2/projects/{project_id}/audit_export/settings` | Shows whether project sinks are allowed and the two ceilings. |
+
+The body is the administrator sink's, narrowed: no `type` other than `webhook`, no `signals_enabled`, no `projects` in the filter, and only the webhook secrets. A refusal answers `{"error", "code"}`; the codes beside the administrator sink's are `project_sinks_disabled` (403), `sink_above_identity_ceiling` (403), `sink_above_content_ceiling` (403), `project_sink_unsupported` (400) and `invalid_project_id` (400).
+
 ### What the export guarantees
+
+What each sink type guarantees, and what CI proves for it on every change to the export:
+
+| Sink | The position moves when | Guarantee | Proved in CI |
+|---|---|---|---|
+| `otlp` | The collector accepted the request. | At least once. | Kill and restore, refused credential. |
+| `webhook`, format `elitea` (framings `envelope`, `json_array`, `ndjson`), `ocsf`; auth modes `hmac`, `static_header`, `static_header_hmac`, `oauth2_client_credentials` | The receiver answered 2xx. | At least once. | Kill and restore, malformed event, refused credential. |
+| `webhook`, format `splunk_hec`, `ack: required` | The indexer acknowledged the batch (see [Splunk HTTP Event Collector](#splunk-http-event-collector)). | At least once to the indexer tier, with duplicates after a resend. | Kill and restore, malformed event, refused credential. |
+| `webhook`, format `splunk_hec`, `ack: off` | HEC answered 200. | At least once to the HEC endpoint. | Kill and restore, malformed event, refused credential. |
+| `syslog`, format `cef` or `json` | The bytes were written to the TLS connection. | Best effort with a replay window (see [Syslog sink](#syslog-sink)): duplicates after a reconnect. | Kill and restore (also against a real syslog-ng), refused client certificate. |
+
+What the three proofs mean, for each row, with events of all four sources (the audit trail, step records, the security audit stream and the security signals):
+
+- **Kill and restore.** The receiver stops in the middle of the stream while the sources keep producing, and is then restored. The set of events it holds equals the set produced, by `event_id`, with duplicates allowed. The `delivery_seq` values have no gap. The outage dead-letters nothing and does not pause the sink.
+- **Malformed event.** The receiver refuses one event with HTTP 400. That event alone is dead-lettered after five passes, and the events around it, in the same batch, are delivered. Its `delivery_seq` is the one value that the receiver never sees. A syslog receiver has no way to refuse one event, so this proof does not apply to syslog.
+- **Refused credential.** The receiver refuses the credential: a 401 from the receiver, or, for syslog, a refused client certificate. Nothing is dead-lettered and nothing is lost: the sink pauses (see [A refused credential pauses the sink](#a-refused-credential-pauses-the-sink)), and once the credential is rotated every waiting event arrives and the sink is `ok` again.
+
+A sink type, format, framing or authentication mode added to the product without a row in this proof fails CI.
 
 - **At least once.** A row is marked exported, or a receiver's position in the audit trail advances, only after that receiver accepted it. If your receiver is down, nothing is lost: events wait and are sent in order when it returns. Deduplicate on `event_id`.
 - **No row is skipped.** The audit trail is read in commit order: a row is exported only once every transaction that could still add an earlier row has finished. A long-running database write transaction therefore delays export (the lag alert shows it) rather than letting a late row slip past.

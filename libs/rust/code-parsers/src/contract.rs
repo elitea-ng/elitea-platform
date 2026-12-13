@@ -240,6 +240,123 @@ fn line_span(range: Range) -> u32 {
     range.end.line.saturating_sub(range.start.line)
 }
 
+#[derive(Default)]
+struct NameBucket {
+    indices: Vec<usize>,
+    non_noise_sample: Vec<usize>,
+    tree: Option<FileIntervalTree>,
+}
+
+impl NameBucket {
+    fn push(&mut self, idx: usize, tier: SymbolTier) {
+        self.indices.push(idx);
+        if tier != SymbolTier::Noise && self.non_noise_sample.len() <= MAX_TARGET_MATCHES {
+            self.non_noise_sample.push(idx);
+        }
+    }
+
+    fn finalize(&mut self, entries: &[RawEntry]) {
+        if self.indices.len() > 16 {
+            self.tree = Some(FileIntervalTree::build(
+                self.indices.iter().map(|&i| (entries[i].symbol.range, i)),
+            ));
+        }
+    }
+
+    fn pick_enclosing_or_first(
+        &self,
+        self_idx: usize,
+        target_range: Range,
+        entries: &[RawEntry],
+    ) -> Option<usize> {
+        if let Some(tree) = &self.tree {
+            let best =
+                tree.best_enclosing(target_range, Some(self_idx), |r, idx| (line_span(r), idx));
+            return best.or_else(|| self.indices.iter().copied().find(|&i| i != self_idx));
+        }
+        pick_enclosing_or_first(&self.indices, self_idx, target_range, entries)
+    }
+
+    fn pick_containing_line(
+        &self,
+        entries: &[RawEntry],
+        line: u32,
+        prefer_non_noise: bool,
+    ) -> Option<usize> {
+        if let Some(tree) = &self.tree {
+            return tree.best_enclosing(Range::new(line, 0, line, 0), None, |r, idx| {
+                (
+                    u8::from(prefer_non_noise && entries[idx].tier == SymbolTier::Noise),
+                    line_span(r),
+                    idx,
+                )
+            });
+        }
+        pick_containing_line(&self.indices, entries, line, prefer_non_noise)
+    }
+
+    fn pick_arch_fallback(&self, entries: &[RawEntry]) -> Option<usize> {
+        pick_arch_fallback(&self.indices, entries)
+    }
+
+    fn select_best(
+        &self,
+        rel_type: RelationshipType,
+        reject_noise: bool,
+        entries: &[RawEntry],
+    ) -> Option<usize> {
+        let mut filtered: Vec<usize> = if reject_noise {
+            self.non_noise_sample.clone()
+        } else {
+            self.indices
+                .iter()
+                .copied()
+                .take(MAX_TARGET_MATCHES + 1)
+                .collect()
+        };
+        if filtered.is_empty() || filtered.len() > MAX_TARGET_MATCHES {
+            return None;
+        }
+        if rel_type == RelationshipType::Creates
+            && let Some(pos) = filtered
+                .iter()
+                .position(|&i| is_container_type(entries[i].symbol.symbol_type))
+        {
+            return Some(filtered[pos]);
+        }
+        filtered.sort_by_key(|&i| {
+            let s = &entries[i].symbol;
+            (
+                u8::from(s.symbol_type == SymbolType::Constructor),
+                s.range.start.line,
+            )
+        });
+        filtered.first().copied()
+    }
+}
+
+fn index_dot_suffixes<'a>(
+    file: &'a str,
+    qual: &'a str,
+    bare: &str,
+    idx: usize,
+    tier: SymbolTier,
+    map: &mut HashMap<(&'a str, &'a str), NameBucket>,
+) {
+    if !qual.contains('.') || qual.rsplit('.').next() != Some(bare) {
+        return;
+    }
+    map.entry((file, qual)).or_default().push(idx, tier);
+    let mut rest = qual;
+    while let Some((_, tail)) = rest.split_once('.') {
+        if !tail.contains('.') {
+            break;
+        }
+        map.entry((file, tail)).or_default().push(idx, tier);
+        rest = tail;
+    }
+}
+
 fn pick_enclosing_or_first(
     candidates: &[usize],
     self_idx: usize,
@@ -267,20 +384,20 @@ fn pick_enclosing_or_first(
 fn resolve_via_parent<'a>(
     self_idx: usize,
     entry: &RawEntry,
-    by_file_qual: &HashMap<(&'a str, &'a str), Vec<usize>>,
+    by_file_qual: &HashMap<(&'a str, &'a str), NameBucket>,
     entries: &'a [RawEntry],
 ) -> Option<usize> {
     let file = entry.key.file_path.as_str();
     let parent = entry.symbol.parent_symbol.as_deref().map_or("", str::trim);
     if !parent.is_empty()
         && let Some(cands) = by_file_qual.get(&(file, parent))
-        && let Some(idx) = pick_enclosing_or_first(cands, self_idx, entry.symbol.range, entries)
+        && let Some(idx) = cands.pick_enclosing_or_first(self_idx, entry.symbol.range, entries)
     {
         return Some(idx);
     }
     if let Some((_, tail)) = parent.rsplit_once('.')
         && let Some(cands) = by_file_qual.get(&(file, tail))
-        && let Some(idx) = pick_enclosing_or_first(cands, self_idx, entry.symbol.range, entries)
+        && let Some(idx) = cands.pick_enclosing_or_first(self_idx, entry.symbol.range, entries)
     {
         return Some(idx);
     }
@@ -396,7 +513,7 @@ fn enclosing_spans(start_line: u32, end_line: u32) -> (u32, u32) {
 fn resolve_enclosing_arch(
     start_idx: usize,
     entries: &[RawEntry],
-    by_file_qual: &HashMap<(&str, &str), Vec<usize>>,
+    by_file_qual: &HashMap<(&str, &str), NameBucket>,
     non_noise_trees: &HashMap<&str, FileIntervalTree>,
 ) -> Option<usize> {
     let mut cur = start_idx;
@@ -425,7 +542,7 @@ fn resolve_enclosing_arch(
 fn find_owning_container(
     member_idx: usize,
     entries: &[RawEntry],
-    by_file_qual: &HashMap<(&str, &str), Vec<usize>>,
+    by_file_qual: &HashMap<(&str, &str), NameBucket>,
     container_trees: &HashMap<&str, FileIntervalTree>,
 ) -> Option<usize> {
     let mut cur = member_idx;
@@ -481,8 +598,9 @@ fn is_callable_kind(kind: SymbolType) -> bool {
 
 struct SymbolIndices<'a> {
     entries: &'a [RawEntry],
-    by_file_qual: &'a HashMap<(&'a str, &'a str), Vec<usize>>,
-    by_file_bare: &'a HashMap<(&'a str, &'a str), Vec<usize>>,
+    by_file_qual: &'a HashMap<(&'a str, &'a str), NameBucket>,
+    by_file_bare: &'a HashMap<(&'a str, &'a str), NameBucket>,
+    by_file_dot_suffix: &'a HashMap<(&'a str, &'a str), NameBucket>,
     callable_trees: &'a HashMap<String, FileIntervalTree>,
     global_qual: &'a HashMap<&'a str, Vec<usize>>,
     allowed_files: &'a HashMap<&'a str, HashSet<&'a str>>,
@@ -533,19 +651,13 @@ fn lookup_source_index(
     let mod_qual = format!("{stem}.{name}");
     let bare_tail = name.rsplit('.').next().unwrap_or(name);
 
-    let qual_list = idx_map.by_file_qual.get(&(file, name)).map(Vec::as_slice);
-    let mod_list = idx_map
-        .by_file_qual
-        .get(&(file, mod_qual.as_str()))
-        .map(Vec::as_slice);
-    let bare_list = idx_map
-        .by_file_bare
-        .get(&(file, bare_tail))
-        .map(Vec::as_slice);
+    let qual_list = idx_map.by_file_qual.get(&(file, name));
+    let mod_list = idx_map.by_file_qual.get(&(file, mod_qual.as_str()));
+    let bare_list = idx_map.by_file_bare.get(&(file, bare_tail));
 
     if let Some(line) = call_line {
         for list in [qual_list, mod_list, bare_list].into_iter().flatten() {
-            if let Some(hit) = pick_containing_line(list, idx_map.entries, line, false) {
+            if let Some(hit) = list.pick_containing_line(idx_map.entries, line, false) {
                 return Some(hit);
             }
         }
@@ -565,7 +677,7 @@ fn lookup_source_index(
     }
 
     for list in [qual_list, mod_list, bare_list].into_iter().flatten() {
-        if let Some(hit) = pick_arch_fallback(list, idx_map.entries) {
+        if let Some(hit) = list.pick_arch_fallback(idx_map.entries) {
             return Some(hit);
         }
     }
@@ -579,65 +691,29 @@ fn pick_target_in_file(
     reject_noise: bool,
     idx_map: &SymbolIndices<'_>,
 ) -> Option<usize> {
-    let filter_ok = |idx: usize| -> bool {
-        if reject_noise && idx_map.entries[idx].tier == SymbolTier::Noise {
-            return false;
-        }
-        true
-    };
-    let select_best = |indices: &[usize]| -> Option<usize> {
-        let mut filtered: Vec<usize> = indices.iter().copied().filter(|&i| filter_ok(i)).collect();
-        if filtered.is_empty() || filtered.len() > MAX_TARGET_MATCHES {
-            return None;
-        }
-        if rel_type == RelationshipType::Creates
-            && let Some(pos) = filtered
-                .iter()
-                .position(|&i| is_container_type(idx_map.entries[i].symbol.symbol_type))
-        {
-            return Some(filtered[pos]);
-        }
-        filtered.sort_by_key(|&i| {
-            let s = &idx_map.entries[i].symbol;
-            (
-                u8::from(s.symbol_type == SymbolType::Constructor),
-                s.range.start.line,
-            )
-        });
-        filtered.first().copied()
-    };
-
-    if let Some(list) = idx_map.by_file_qual.get(&(file, name))
-        && let Some(hit) = select_best(list)
+    if let Some(bucket) = idx_map.by_file_qual.get(&(file, name))
+        && let Some(hit) = bucket.select_best(rel_type, reject_noise, idx_map.entries)
     {
         return Some(hit);
     }
     let stem = own_module_name(file);
     let mod_qual = format!("{stem}.{name}");
-    if let Some(list) = idx_map.by_file_qual.get(&(file, mod_qual.as_str()))
-        && let Some(hit) = select_best(list)
+    if let Some(bucket) = idx_map.by_file_qual.get(&(file, mod_qual.as_str()))
+        && let Some(hit) = bucket.select_best(rel_type, reject_noise, idx_map.entries)
     {
         return Some(hit);
     }
-    if let Some(tail) = name.rsplit('.').next()
-        && let Some(list) = idx_map.by_file_bare.get(&(file, tail))
-    {
-        if name.contains('.') {
-            let dot_suffix = format!(".{name}");
-            let scoped: Vec<usize> = list
-                .iter()
-                .copied()
-                .filter(|&i| {
-                    let q = idx_map.entries[i].key.qualified_name.as_str();
-                    q == name || q.ends_with(&dot_suffix)
-                })
-                .collect();
-            if let Some(hit) = select_best(&scoped) {
-                return Some(hit);
-            }
-        } else if let Some(hit) = select_best(list) {
+    if name.contains('.') {
+        if let Some(bucket) = idx_map.by_file_dot_suffix.get(&(file, name))
+            && let Some(hit) = bucket.select_best(rel_type, reject_noise, idx_map.entries)
+        {
             return Some(hit);
         }
+    } else if let Some(tail) = name.rsplit('.').next()
+        && let Some(bucket) = idx_map.by_file_bare.get(&(file, tail))
+        && let Some(hit) = bucket.select_best(rel_type, reject_noise, idx_map.entries)
+    {
+        return Some(hit);
     }
     None
 }
@@ -755,6 +831,7 @@ fn lookup_target_index(
             .iter()
             .copied()
             .filter(|&i| is_contract_or_sql(idx_map.entries[i].symbol.symbol_type))
+            .take(2)
             .collect();
         if contract_hits.len() == 1 {
             return contract_hits.first().copied();
@@ -1091,8 +1168,9 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
         }
     }
 
-    let mut by_file_qual: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
-    let mut by_file_bare: HashMap<(&str, &str), Vec<usize>> = HashMap::new();
+    let mut by_file_qual: HashMap<(&str, &str), NameBucket> = HashMap::new();
+    let mut by_file_bare: HashMap<(&str, &str), NameBucket> = HashMap::new();
+    let mut by_file_dot_suffix: HashMap<(&str, &str), NameBucket> = HashMap::new();
     let mut by_file_non_noise: HashMap<&str, Vec<(Range, usize)>> = HashMap::new();
     let mut by_file_containers: HashMap<&str, Vec<(Range, usize)>> = HashMap::new();
     let mut global_qual: HashMap<&str, Vec<usize>> = HashMap::new();
@@ -1101,8 +1179,15 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
         let file = entry.key.file_path.as_str();
         let qual = entry.key.qualified_name.as_str();
         let bare = entry.symbol.name.as_str();
-        by_file_qual.entry((file, qual)).or_default().push(idx);
-        by_file_bare.entry((file, bare)).or_default().push(idx);
+        by_file_qual
+            .entry((file, qual))
+            .or_default()
+            .push(idx, entry.tier);
+        by_file_bare
+            .entry((file, bare))
+            .or_default()
+            .push(idx, entry.tier);
+        index_dot_suffixes(file, qual, bare, idx, entry.tier, &mut by_file_dot_suffix);
         if entry.tier != SymbolTier::Noise {
             by_file_non_noise
                 .entry(file)
@@ -1116,6 +1201,12 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
                 .push((entry.symbol.range, idx));
         }
         global_qual.entry(qual).or_default().push(idx);
+    }
+    for bucket in by_file_qual.values_mut() {
+        bucket.finalize(&raw_entries);
+    }
+    for bucket in by_file_bare.values_mut() {
+        bucket.finalize(&raw_entries);
     }
     let non_noise_trees: HashMap<&str, FileIntervalTree> = by_file_non_noise
         .into_iter()
@@ -1185,6 +1276,7 @@ pub fn contract_repository(results: &BTreeMap<String, ParseResult>) -> Contracte
         entries: &raw_entries,
         by_file_qual: &by_file_qual,
         by_file_bare: &by_file_bare,
+        by_file_dot_suffix: &by_file_dot_suffix,
         callable_trees: &callable_trees,
         global_qual: &global_qual,
         allowed_files: &allowed_files,
@@ -1654,5 +1746,96 @@ mod tests {
         assert_eq!(rollup.via.len(), MAX_VIA_HOPS_PER_EDGE);
         assert_eq!(rollup.via_truncated, 6);
         assert_eq!(contracted.stats.via_hops_truncated, 6);
+    }
+
+    fn explicit_iface_case(
+        explicit_line: u32,
+        plain_line: Option<u32>,
+        target: &str,
+    ) -> Vec<String> {
+        let mut res = ParseResult::new("Handler.cs", "csharp");
+        let mut caller = sym(
+            "Run",
+            SymbolType::Method,
+            Scope::Function,
+            "Handler.cs",
+            30,
+            35,
+        );
+        caller.parent_symbol = Some("Ordering.Caller".to_owned());
+        caller.full_name = Some("Ordering.Caller.Run".to_owned());
+        res.symbols.push(caller);
+
+        let mut explicit = sym(
+            "IIntegrationEventHandler.Handle",
+            SymbolType::Method,
+            Scope::Function,
+            "Handler.cs",
+            explicit_line,
+            explicit_line + 2,
+        );
+        explicit.parent_symbol = Some("Ordering.OrderHandler".to_owned());
+        explicit.full_name =
+            Some("Ordering.OrderHandler.IIntegrationEventHandler.Handle".to_owned());
+        res.symbols.push(explicit);
+
+        if let Some(pl) = plain_line {
+            let mut plain = sym(
+                "Handle",
+                SymbolType::Method,
+                Scope::Function,
+                "Handler.cs",
+                pl,
+                pl + 2,
+            );
+            plain.parent_symbol = Some("Ordering.IIntegrationEventHandler".to_owned());
+            plain.full_name = Some("Ordering.IIntegrationEventHandler.Handle".to_owned());
+            res.symbols.push(plain);
+        }
+
+        let mut rel = Relationship::new(
+            "Ordering.Caller.Run",
+            target,
+            RelationshipType::Calls,
+            "Handler.cs",
+        );
+        rel.target_file = Some("Handler.cs".to_owned());
+        rel.source_range = Some(Range::new(32, 0, 32, 10));
+        res.relationships.push(rel);
+
+        let results = BTreeMap::from([("Handler.cs".to_owned(), res)]);
+        let contracted = contract_repository(&results);
+        let mut targets: Vec<String> = contracted
+            .edges
+            .into_iter()
+            .filter(|e| !e.is_container_rollup && e.relationship_type == RelationshipType::Calls)
+            .map(|e| e.target.qualified_name)
+            .collect();
+        targets.sort();
+        targets
+    }
+
+    #[test]
+    fn dot_suffix_lookup_skips_explicit_interface_impl_in_both_orders() {
+        assert_eq!(
+            explicit_iface_case(5, Some(12), "IIntegrationEventHandler.Handle"),
+            vec!["Ordering.IIntegrationEventHandler.Handle".to_owned()],
+        );
+        assert_eq!(
+            explicit_iface_case(20, Some(12), "IIntegrationEventHandler.Handle"),
+            vec!["Ordering.IIntegrationEventHandler.Handle".to_owned()],
+        );
+        assert_eq!(
+            explicit_iface_case(5, None, "IIntegrationEventHandler.Handle"),
+            Vec::<String>::new(),
+        );
+        assert_eq!(
+            explicit_iface_case(
+                5,
+                None,
+                "Ordering.OrderHandler.IIntegrationEventHandler.Handle",
+            ),
+            vec!["Ordering.OrderHandler.IIntegrationEventHandler.Handle".to_owned()],
+        );
     }
 }

@@ -187,21 +187,29 @@ const maxLinksPerBatch = 100
 
 // pendingLinksSQL reads the links of a stream above a sink's last one ($1
 // stream, $2 chain partition or NULL for every partition, $3 last link id,
-// $4 limit).
+// $4 limit, $5 the project a project sink is scoped to or 0). A project
+// sink on run_steps reads only the links of its project's runs
+// (run_step_heads.project_id, E4.13a).
 const pendingLinksSQL = `
 SELECT id, partition_key, since_epoch, break_sequence, acknowledged_at_epoch, acknowledged_at_sequence,
        acknowledged_by_surrogate::text, reason, key_id, signature, created_at
   FROM elitea_runtime.audit_chain_links
  WHERE stream = $1 AND ($2::text IS NULL OR partition_key = $2::text) AND id > $3
+   AND ($5::bigint = 0 OR (stream = 'run_steps' AND EXISTS (
+        SELECT 1 FROM elitea_runtime.run_step_heads h
+         WHERE 'run:' || h.run_id = audit_chain_links.partition_key AND h.project_id = $5::bigint)))
  ORDER BY id
  LIMIT $4`
 
 // readLinks reads the links a position has not settled, and resolves each
 // acknowledger for an identified sink (an erased person is "unknown").
 // partition nil reads every partition of the stream (run_steps, whose one
-// position covers every run chain).
-func readLinks(ctx context.Context, db DB, stream string, partition *string, after int64) ([]chainLink, []Event, error) {
-	rows, err := db.Query(ctx, pendingLinksSQL, stream, partition, after, maxLinksPerBatch)
+// position covers every run chain). project is the project a project sink
+// is scoped to (0: none): it then reads only the links of its project's
+// runs, and on the other streams of one position none (the global
+// admin_audit chain is checked by the platform, ADR-0058 section 6).
+func readLinks(ctx context.Context, db DB, stream string, partition *string, after, project int64) ([]chainLink, []Event, error) {
+	rows, err := db.Query(ctx, pendingLinksSQL, stream, partition, after, maxLinksPerBatch, project)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read chain links: %w", err)
 	}
@@ -218,7 +226,8 @@ SELECT l.id, l.partition_key, l.since_epoch, l.break_sequence, l.acknowledged_at
   FROM elitea_runtime.audit_chain_links l
   JOIN elitea_runtime.audit_export_cursors c
     ON c.stream = l.stream AND c.partition_key = l.partition_key AND c.sink_id = $2::uuid
- WHERE l.stream = $1 AND l.id > c.last_link_id
+  JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
+ WHERE l.stream = $1 AND l.id > c.last_link_id AND ` + ownPartitionSQL + `
  ORDER BY l.id
  LIMIT $3`
 
@@ -275,4 +284,20 @@ func linkPartition(stream string, partitioned bool, position string) *string {
 		return &p
 	}
 	return nil
+}
+
+// withProjectTenant names project as the tenant of a project sink's link
+// events (E4.13a). A link carries no tenant of its own; the links a project
+// sink reads are its own project's chains' (pendingLinksSQL,
+// pendingSinkLinksSQL), and it says so as its checkpoints do. project 0
+// (not a project sink) changes nothing; a negative scope (an unusable
+// record) is never served links, as it is never served events.
+func withProjectTenant(events []Event, project int64) {
+	if project <= 0 {
+		return
+	}
+	for i := range events {
+		p := project
+		events[i].Tenant.ProjectID = &p
+	}
 }

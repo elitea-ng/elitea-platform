@@ -253,6 +253,11 @@ func NewBearerIntake(t *testing.T, endpoint *TokenEndpoint) *BearerIntake {
 	return b
 }
 
+// Restart brings the intake back on a fresh loopback listener, still
+// checking the bearer token; the received set is kept. The URL changes.
+// (The promoted WebhookReceiver.Restart would serve without the check.)
+func (b *BearerIntake) Restart(t *testing.T) { b.s.Restart(t, http.HandlerFunc(b.serve)) }
+
 // Revoke makes token invalid at the intake (it answers 401), as an
 // identity provider that rotated its signing key would.
 func (b *BearerIntake) Revoke(token string) { b.mu.Lock(); b.revoked[token] = true; b.mu.Unlock() }

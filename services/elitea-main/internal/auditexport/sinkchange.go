@@ -236,6 +236,9 @@ type sinkWrite struct {
 	always bool
 	// codes are more reason codes: the changed field names.
 	codes []string
+	// system is the principal of a write no user makes ("system:..."),
+	// in place of actor.
+	system string
 }
 
 // appendSinkWrite writes w's config.changed event, marked with every change
@@ -265,6 +268,9 @@ func appendSinkWrite(ctx context.Context, tx pgx.Tx, appender auditAppender, w s
 		reasons = append(reasons, sinkChangeReasonStated)
 	}
 	event := sinkChangeEvent(w.action, *state, w.actor, reasons)
+	if w.system != "" {
+		event.PrincipalRef = w.system
+	}
 	for _, c := range changes {
 		if c.Widening() {
 			securityaudit.MarkSinkWidened(&event, c.Kind)

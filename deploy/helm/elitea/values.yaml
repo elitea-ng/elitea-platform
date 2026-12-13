@@ -5509,6 +5509,23 @@ main:
     # pseudonyms. A deployment under a works council agreement sets
     # pseudonymous. The sink form always shows the mode.
     defaultIdentityMode: identified
+    # Project export sinks (ADR-0058 section 6, E4.13a #2400): a webhook a
+    # project administrator adds, which receives only that project's events.
+    # Each key is the boot default of a key of the Admin Security Signals
+    # section; a saved key wins over it.
+    projectSinks:
+      # Whether a project administrator may add sinks
+      # (ELITEA_SECURITY_SIGNALS_PROJECT_SINKS_ENABLED). Off: no project sink
+      # is created or changed and nothing is sent to the existing ones.
+      enabled: false
+      # The most identified mode a project sink may have
+      # (ELITEA_SECURITY_SIGNALS_PROJECT_SINK_IDENTITY_CEILING):
+      # pseudonymous or identified.
+      identityCeiling: pseudonymous
+      # The most content a project sink may carry
+      # (ELITEA_SECURITY_SIGNALS_PROJECT_SINK_CONTENT_CEILING): metadata,
+      # reference or excerpt, and never above contentLevelCeiling.
+      contentCeiling: metadata
     # Addresses (ADR-0058 decision 7, E7.4 #2432). Truncation is data
     # minimisation, not anonymisation: a /48 may be one organisation.
     addressTruncation:

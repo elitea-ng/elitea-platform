@@ -46,7 +46,7 @@ SELECT c.sink_id::text, k.delivery_seq_next, c.partition_key, c.delivery_seq,
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
  WHERE c.stream = 'security_signal' AND k.name = $1 AND k.enabled
-   AND c.partition_key <> '' AND c.delivery_seq > 0
+   AND c.partition_key <> '' AND c.delivery_seq > 0 AND ` + ownPartitionSQL + `
    AND elitea_runtime.security_signal_project_deleted(c.partition_key)
    AND NOT EXISTS (SELECT 1 FROM elitea_runtime.security_signals s
                     WHERE s.partition = c.partition_key AND s.signal_type <> 'chain.epoch_link'

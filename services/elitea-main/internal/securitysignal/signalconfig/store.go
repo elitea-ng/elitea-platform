@@ -104,6 +104,13 @@ func RecordSecuritySignalsConfigChangeTx(ctx context.Context, tx pgx.Tx, prior p
 		// every sink receives, so the event raises platform.sink_changed.
 		securityaudit.MarkSinkWidened(&event, securitysignal.SinkChangeAddressFull)
 	}
+	// ADR-0058 E4.13a (#2400): allowing project sinks, or raising one of
+	// their ceilings, widens what can leave the deployment through a
+	// receiver the platform administrator does not control. Turning them
+	// off or lowering a ceiling narrows and raises platform.control_disabled.
+	widened, narrowed := ProjectSinkSettingChanges(prior, saved)
+	securityaudit.MarkSinkWidened(&event, widened...)
+	securityaudit.MarkControlDisabled(&event, narrowed...)
 	if _, err := appender.AppendRecord(ctx, tx, event); err != nil {
 		return fmt.Errorf("security signals config: append the audit event: %w", err)
 	}
@@ -131,6 +138,41 @@ func WidensAddressExport(prior platformconfig.Values, saved map[string]any) bool
 	return SecuritySignalSettingsFromValues(after).AddressTruncation == AddressFull &&
 		SecuritySignalSettingsFromValues(prior).AddressTruncation != AddressFull
 }
+
+// ProjectSinkSettingChanges answers the change kinds of a save of the
+// project sink keys, in a fixed order, measured on the values in effect
+// before and after (the stored key, else the boot default): widened are
+// platform.sink_changed kinds (project_sinks_enabled,
+// project_sink_identity_ceiling_raised, project_sink_content_ceiling_raised),
+// narrowed the platform.control_disabled kinds (project_sinks_disabled).
+// A lowered ceiling clamps every project sink at send and refuses a save
+// above it; it narrows only what a project receives and is a config.changed
+// event only.
+func ProjectSinkSettingChanges(prior platformconfig.Values, saved map[string]any) (widened, narrowed []string) {
+	after := platformconfig.Values{}
+	for k, v := range prior {
+		after[k] = v
+	}
+	for k, v := range saved {
+		after[k] = v
+	}
+	b, a := SecuritySignalSettingsFromValues(prior), SecuritySignalSettingsFromValues(after)
+	if a.ProjectSinksEnabled && !b.ProjectSinksEnabled {
+		widened = append(widened, securitysignal.SinkChangeProjectSinksEnabled)
+	}
+	if a.ProjectSinkIdentityCeiling == IdentityModeIdentified && b.ProjectSinkIdentityCeiling != IdentityModeIdentified {
+		widened = append(widened, securitysignal.SinkChangeProjectIdentityCeilingRaised)
+	}
+	if contentRank(a.ProjectSinkContentCeiling) > contentRank(b.ProjectSinkContentCeiling) {
+		widened = append(widened, securitysignal.SinkChangeProjectContentCeilingRaised)
+	}
+	if b.ProjectSinksEnabled && !a.ProjectSinksEnabled {
+		narrowed = append(narrowed, securitysignal.ChangeProjectSinksDisabled)
+	}
+	return widened, narrowed
+}
+
+func contentRank(level string) int { return slices.Index(ContentLevels(), level) }
 
 // SectionWeakening answers the detection-weakening change kinds of a save
 // of the section, in a fixed order: category_disabled when a category in

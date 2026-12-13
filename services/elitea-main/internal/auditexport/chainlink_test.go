@@ -185,3 +185,66 @@ type refusingBeginner struct{}
 func (refusingBeginner) Begin(context.Context) (pgx.Tx, error) {
 	return nil, errors.New("the re-anchor opened a transaction before refusing")
 }
+
+// E4.13a (issue 2400): a link to a sink that is not a project's (an
+// operator or administrator sink, scope 0) is byte for byte the link it was
+// before project sinks: withProjectTenant leaves it untouched, so its tenant
+// stays {"project_id":null}. A project sink's link names the project as its
+// tenant, and still verifies: the signature covers the link's details, not
+// the envelope's tenant.
+func TestALinkToANonProjectSinkIsUnchanged(t *testing.T) {
+	_, private, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer := fixedSigner{id: "k1", private: private}
+	at := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)
+	l := chainLink{id: 11, stream: StreamRunSteps, partition: "run:r1", breakAt: 2, ackAt: 3, reason: "seen", createdAt: at}
+	sig, err := signNamingKey(signer, func(keyID string) []byte {
+		d := l.details()
+		d.KeyID = keyID
+		return LinkMessage(SourceRunStep, linkTime(at), d)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l.keyID, l.signature = sig.KeyID, sig.Bytes
+	before, err := json.Marshal(l.event(unknownID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, scope := range []SinkScope{{Origin: SinkOriginOperator}, {Origin: SinkOriginAdministrator},
+		{Origin: SinkOriginAdministrator, ProjectID: 9}} {
+		events := []Event{l.event(unknownID)}
+		withProjectTenant(events, scope.Project())
+		after, err := json.Marshal(events[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(after) != string(before) {
+			t.Fatalf("a %s sink's link changed:\n got %s\nwant %s", scope.Origin, after, before)
+		}
+	}
+	if !strings.Contains(string(before), `"tenant":{"project_id":null}`) {
+		t.Fatalf("the link's tenant is not null: %s", before)
+	}
+
+	project := []Event{l.event(unknownID)}
+	withProjectTenant(project, SinkScope{Origin: SinkOriginProject, ProjectID: 9}.Project())
+	got, _ := json.Marshal(project[0])
+	if !strings.Contains(string(got), `"tenant":{"project_id":9}`) ||
+		strings.Replace(string(got), `"tenant":{"project_id":9}`, `"tenant":{"project_id":null}`, 1) != string(before) {
+		t.Fatalf("a project sink's link differs in more than its tenant:\n got %s\nwant %s", got, before)
+	}
+	public, _ := signer.PublicKeys()
+	if err := VerifyLink(public, project[0], project[0].Details.(ChainLinkDetails)); err != nil {
+		t.Fatalf("a project sink's link does not verify: %v", err)
+	}
+	// An unusable project record (no project id) is never served a link;
+	// the stamp leaves it as it is too.
+	unusable := []Event{l.event(unknownID)}
+	withProjectTenant(unusable, SinkScope{Origin: SinkOriginProject}.Project())
+	if b, _ := json.Marshal(unusable[0]); string(b) != string(before) {
+		t.Fatalf("an unusable project record's link changed: %s", b)
+	}
+}
