@@ -35,6 +35,8 @@ export const ADMIN_ACTION = {
   secretsCreate: 'secrets_create',
   secretsEdit: 'secrets_edit',
   secretsDelete: 'secrets_delete',
+  /** The Export tab of Security signals: the sink read, test and re-drive (no item carries it). */
+  securityExportManage: 'security_export_manage',
 } as const satisfies Record<string, AdminConsoleAction>;
 
 export const ADMIN_ITEM = {

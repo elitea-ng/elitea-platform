@@ -6,6 +6,9 @@
  */
 import { t } from '@/shared/i18n';
 
+import type { AdminConsole } from './api/adminConsoleApi';
+import { exportTabVisible } from './securityExportModel';
+
 export interface SecuritySignalTab {
   /** The test id suffix: `admin-security-signals-tab-<key>`. */
   readonly key: string;
@@ -16,6 +19,8 @@ export interface SecuritySignalTab {
   readonly label: () => string;
   /** Other child routes that show this tab as the current one. */
   readonly alsoOn?: readonly string[];
+  /** Whether the strip shows the tab; shown when absent. Presentation only: the routes keep their gates. */
+  readonly visible?: (adminConsole: AdminConsole) => boolean;
 }
 
 export const SECURITY_SIGNAL_TABS: readonly SecuritySignalTab[] = [
@@ -32,5 +37,12 @@ export const SECURITY_SIGNAL_TABS: readonly SecuritySignalTab[] = [
     label: () => t('pages.admin.securitySignals.tab.signals', 'Signals'),
     // One signal's address redirects into the tab; while it does, the tab is current.
     alsoOn: ['/security/signals/$signalId'],
+  },
+  {
+    key: 'export',
+    routeId: '/security/signals/export',
+    to: '/security/signals/export',
+    label: () => t('pages.admin.securitySignals.tab.export', 'Export'),
+    visible: exportTabVisible,
   },
 ];

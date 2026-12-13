@@ -624,6 +624,7 @@ export const getGetAdminConsoleDocumentResponseMock =
       "secrets_delete",
       "secrets_edit",
       "secrets_reveal",
+      "security_export_manage",
       "toolkit_type_manage",
       "users_manage",
     ],

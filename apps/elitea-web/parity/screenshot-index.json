@@ -799,6 +799,26 @@
     },
     {
       "file": null,
+      "route": "/admin/app/security/signals/export",
+      "targetComponent": "src/pages/admin/SecurityExport.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Security signals › Export (ADR-0058 E5.10): an operator sink delivering and an administrator sink paused for a refused credential, with its dead letters, re-drive and Send test event. Served from the v2.yaml sink examples (e2e/fixtures/securityExportExample.ts).",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-export-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/export",
+      "targetComponent": "src/pages/admin/SecurityExport.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The light half: Security signals › Export (ADR-0058 E5.10): an operator sink delivering and an administrator sink paused for a refused credential, with its dead letters, re-drive and Send test event. Served from the v2.yaml sink examples (e2e/fixtures/securityExportExample.ts).",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-export-light-visual-linux.png"
+    },
+    {
+      "file": null,
       "route": "/admin/app/identity-providers",
       "targetComponent": "src/pages/admin/IdentityProviders.tsx",
       "theme": "dark",
