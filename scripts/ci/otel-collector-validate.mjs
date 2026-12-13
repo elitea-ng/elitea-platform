@@ -12,11 +12,15 @@
 //   all      an OTLP/gRPC and an OTLP/HTTP exporter (a header from a Secret,
 //            TLS options, an extra setting) across traces, metrics and logs
 //
-// and on the compose stacks' copy, deploy/otel-collector-config.yaml. It also
+// with mTLS off, the "all" set once more with otelCollector.mtls.enabled=true
+// (the chart default, #3649: the gRPC receiver's tls block beside the
+// exporters, with throwaway certificates mounted where the chart mounts
+// cert-manager's), and on the compose stacks' copy,
+// deploy/otel-collector-config.yaml. It also
 // holds the compose copy's pipeline names to the chart's: both must name
 // traces, metrics and logs.
 //
-// Needs docker and helm (the chart's dependencies built:
+// Needs docker, openssl and helm (the chart's dependencies built:
 // deploy/helm/elitea/build-deps.sh). Runs with the runner's node; only the
 // standard library.
 
@@ -26,7 +30,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { extractImage } from "./otel-collector-mtls.mjs";
+import { TLS_DIR, certificatePlan, extractImage } from "./otel-collector-mtls.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
 // docker on the runner; OTEL_VALIDATE_CONTAINER_CLI=podman on a workstation.
@@ -60,19 +64,27 @@ export const VALUE_SETS = {
   ],
 };
 
-/** The chart render of one value set: the render tests' base values plus the set. */
-export function helmArgs(chartDir, testsDir, set, template) {
+/** The value sets validated a second time with the default mTLS on. */
+export const MTLS_SETS = ["all"];
+
+/**
+ * The chart render of one value set: the render tests' base values plus the
+ * set. `mtls` renders the default otelCollector.mtls.enabled=true (with the
+ * cert-manager API it needs) instead of plaintext.
+ */
+export function helmArgs(chartDir, testsDir, set, template, { mtls = false } = {}) {
   return [
     "template", "elitea", chartDir, "-n", "elitea",
     "-f", path.join(testsDir, "fixtures", "features-off.yaml"),
     "--set-string", "llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://render-only.example.invalid/llm/v1",
     "--set-string", "llmGateway.egressPosture=public-unrestricted",
     "--set", "networkPolicies.main.noExternalIngress=true",
-    // The exporter pipelines, not the receiver's TLS: plaintext, so
-    // `otelcol validate` needs no certificate files. The default
-    // otelCollector.mtls.enabled=true config is validated with real
-    // certificates by otel-collector-mtls.mjs (#3649).
-    "--set", "otelCollector.mtls.enabled=false",
+    // Plaintext for the plain sets; the "-mtls" pass renders the default
+    // otelCollector.mtls.enabled=true (#3649), validated with certificate
+    // files mounted (validateArgs). otel-collector-mtls.mjs proves the
+    // receiver enforces it.
+    ...(mtls ? ["--set", "otelCollector.mtls.enabled=true", "--api-versions", "cert-manager.io/v1"]
+      : ["--set", "otelCollector.mtls.enabled=false"]),
     ...VALUE_SETS[set],
     "--show-only", `templates/otelCollector/${template}.yaml`,
   ];
@@ -138,10 +150,14 @@ export function renderProblems(set, config) {
   if (exporters.includes("debug") || /^\s*- debug\s*$/m.test(config)) problems.push(`${set}: the debug exporter is in the rendered config`);
   if (!pipelines.includes("traces")) problems.push(`${set}: no traces pipeline`);
   if (set === "none" && !exporters.includes("nop")) problems.push("none: the traces pipeline has no nop exporter");
-  if (set === "all" && JSON.stringify(pipelines) !== JSON.stringify(PIPELINES)) {
-    problems.push(`all: pipelines are ${JSON.stringify(pipelines)}, want ${JSON.stringify(PIPELINES)}`);
+  const base = set.replace(/-mtls$/, "");
+  if (set.endsWith("-mtls") && !/client_ca_file: \/etc\/otel-collector-tls\/ca\.crt/.test(config)) {
+    problems.push(`${set}: the gRPC receiver has no client_ca_file`);
   }
-  if (set === "all" && !config.includes(`\${env:${HEADER_ENV}}`)) problems.push(`all: the header is not the env reference \${env:${HEADER_ENV}}`);
+  if (base === "all" && JSON.stringify(pipelines) !== JSON.stringify(PIPELINES)) {
+    problems.push(`${set}: pipelines are ${JSON.stringify(pipelines)}, want ${JSON.stringify(PIPELINES)}`);
+  }
+  if (base === "all" && !config.includes(`\${env:${HEADER_ENV}}`)) problems.push(`${set}: the header is not the env reference \${env:${HEADER_ENV}}`);
   return problems;
 }
 
@@ -154,10 +170,11 @@ export function composeProblems(composeConfig) {
   return [];
 }
 
-/** The container run of `validate` on one config file. */
-export function validateArgs(image, configFile) {
+/** The container run of `validate` on one config file; `certsDir` is mounted where the chart mounts the collector's Secret. */
+export function validateArgs(image, configFile, certsDir) {
   return ["run", "--rm", "-e", `${HEADER_ENV}=Bearer validate-only`,
     "-v", `${configFile}:/etc/otel-collector-config.yaml:ro`,
+    ...(certsDir ? ["-v", `${certsDir}:${TLS_DIR}:ro`] : []),
     image, "validate", "--config=/etc/otel-collector-config.yaml"];
 }
 
@@ -185,13 +202,26 @@ function main() {
       configs[set] = configBlock(must("helm", helmArgs(chartDir, testsDir, set, "configmap")));
       problems.push(...renderProblems(set, configs[set]));
     }
+    for (const set of MTLS_SETS) {
+      const name = `${set}-mtls`;
+      configs[name] = configBlock(must("helm", helmArgs(chartDir, testsDir, set, "configmap", { mtls: true })));
+      problems.push(...renderProblems(name, configs[name]));
+    }
+    // Throwaway certificates in cert-manager's Secret layout, for the -mtls configs.
+    const certs = path.join(work, "certs");
+    fs.mkdirSync(certs);
+    for (const step of certificatePlan(certs)) {
+      if (Array.isArray(step)) must(step[0], step[1]);
+      else { fs.writeFileSync(step.ext[0], step.ext[1]); must(step.cmd[0], step.cmd[1]); }
+    }
+    for (const f of fs.readdirSync(certs)) fs.chmodSync(path.join(certs, f), 0o644);
     const compose = fs.readFileSync(path.join(ROOT, "deploy", "otel-collector-config.yaml"), "utf8");
     problems.push(...composeProblems(compose));
     configs.compose = compose;
     for (const [name, config] of Object.entries(configs)) {
       const file = path.join(work, `${name}.yaml`);
       fs.writeFileSync(file, config, { mode: 0o644 });
-      const r = run(CLI, validateArgs(image, file), { timeout: 120_000 });
+      const r = run(CLI, validateArgs(image, file, name.endsWith("-mtls") ? certs : undefined), { timeout: 120_000 });
       if (r.status === 0) {
         console.log(`otel-collector-validate: ${name}: valid`);
       } else {
