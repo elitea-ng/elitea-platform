@@ -9005,5 +9005,7 @@
   "pages.admin.securitySignals.respond.state": "Set the state",
   "pages.admin.securitySignals.respond.suspend": "Suspend agent",
   "pages.admin.securitySignals.respond.suspendBody": "The kill switch suspends the agent the signal names, and the suspension names this signal. It is resumed on the Kill switch page.",
-  "pages.admin.securitySignals.respond.suspendTitle": "Suspend the agent?"
+  "pages.admin.securitySignals.respond.suspendTitle": "Suspend the agent?",
+  "pages.admin.securitySignals.evidence.moreSteps": "The run has more steps than shown here.",
+  "pages.admin.securitySignals.evidence.moreStepsReferenced": "The run has more steps than shown here; the referenced step is among them."
 }

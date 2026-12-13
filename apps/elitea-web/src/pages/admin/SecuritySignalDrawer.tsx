@@ -142,11 +142,11 @@ function DetailBody({ detail, central, onOpen }: DetailBodyProps): ReactNode {
         <Fields fields={envelopeFields(detail.signal)} />
       </Section>
       <Section title={t('pages.admin.securitySignals.drawer.evidence', 'Run evidence')} testId="security-signal-evidence-section">
-        <SecuritySignalEvidence detail={detail} />
+        <SecuritySignalEvidence detail={detail} projectView={!central} />
       </Section>
       <Section title={t('pages.admin.securitySignals.drawer.triage', 'Triage')} testId="security-signal-triage">
         {central ? (
-          <SecuritySignalTriage detail={detail} />
+          <SecuritySignalTriage key={detail.signal_id} detail={detail} />
         ) : (
           <Typography variant="bodySmall" data-testid="security-signal-triage-state" data-state={detail.triage_state}>
             {triageLabel(detail.triage_state)}

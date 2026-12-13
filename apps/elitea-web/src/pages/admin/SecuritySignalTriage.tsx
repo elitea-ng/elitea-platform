@@ -64,12 +64,19 @@ const USERS_PATH = `${SECURITY_SIGNALS_CONSOLE.base}/users`;
 
 interface FormProps {
   readonly signalId: string;
+  /** The signal's current state; the form starts at it when a review can set it. */
+  readonly current: string;
   readonly gate: ActionGate;
 }
 
-function ReviewForm({ signalId, gate }: FormProps): ReactNode {
+/** The state the form starts at: the signal's own when a review may set it. */
+function initialState(current: string): ReviewState {
+  return (REVIEW_STATES as readonly string[]).includes(current) ? (current as ReviewState) : 'acknowledged';
+}
+
+function ReviewForm({ signalId, current, gate }: FormProps): ReactNode {
   const review = adminWritableWhen(ITEM, !gate.disabled).guard(useReviewSignal(signalId));
-  const [state, setState] = useState<ReviewState>('acknowledged');
+  const [state, setState] = useState<ReviewState>(() => initialState(current));
   const [reason, setReason] = useState<ReviewReason | ''>('');
   const [note, setNote] = useState('');
   const over = exceedsLimit(note, NOTE_MAX);
@@ -79,7 +86,9 @@ function ReviewForm({ signalId, gate }: FormProps): ReactNode {
       onSubmit={(event) => {
         event.preventDefault();
         if (blocked) return;
-        review.mutate({ state, reasonCode: reason, note });
+        // A saved review clears the reason and the note: they are never
+        // sent twice, nor carried to another state.
+        review.mutate({ state, reasonCode: reason, note }, { onSuccess: () => { setReason(''); setNote(''); } });
       }}
     >
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
@@ -224,7 +233,7 @@ export function SecuritySignalTriage({ detail }: { readonly detail: SecuritySign
       <Typography variant="bodySmall" data-testid="security-signal-triage-state" data-state={detail.triage_state}>
         {triageLabel(detail.triage_state)}
       </Typography>
-      <ReviewForm signalId={detail.signal_id} gate={reviewGate(holds)} />
+      <ReviewForm signalId={detail.signal_id} current={detail.triage_state} gate={reviewGate(holds)} />
       <Actions detail={detail} />
     </Box>
   );

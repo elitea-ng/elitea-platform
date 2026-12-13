@@ -34,6 +34,7 @@ import type { Theme } from '@mui/material/styles';
 import { usePermissionList } from '@/shared/api/generated/auth/auth';
 import type { Permission } from '@/shared/api/generated/model';
 import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
+import { unwrapBody } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 
 import type { SecuritySignalDetail } from './api/securitySignalListApi';
@@ -52,11 +53,18 @@ import { signalTime } from './securitySignalLabels';
 
 const EVIDENCE_READ = 'runs.evidence.read';
 
-/** Whether the caller reads evidence in `projectId` as a member (the self-read; a non-member gets []). */
-function useMemberReadsEvidence(projectId: number): boolean {
-  const query = usePermissionList(String(projectId), { query: { enabled: projectId > 0 } });
-  const list = query.data?.data as Permission[] | undefined;
-  return (list ?? []).some((entry) => entry.enabled && entry.name === EVIDENCE_READ);
+/**
+ * Whether the caller reads evidence in `projectId` as a member (the
+ * self-read; a non-member gets []); undefined while that is not known
+ * (pending or failed). An unknown answer is never taken as "not a member":
+ * the link waits, so a member is never sent down the central route.
+ */
+function useMemberReadsEvidence(projectId: number, skip: boolean): boolean | undefined {
+  const query = usePermissionList(String(projectId), { query: { enabled: !skip && projectId > 0 } });
+  if (skip) return true;
+  if (query.data === undefined) return undefined;
+  const list = unwrapBody(query.data);
+  return (Array.isArray(list) ? (list as Permission[]) : []).some((entry) => entry.enabled && entry.name === EVIDENCE_READ);
 }
 
 const CONTENT_SX = {
@@ -105,10 +113,12 @@ function noLinkReason(detail: SecuritySignalDetail): string {
 interface ReadProps {
   readonly detail: SecuritySignalDetail;
   readonly reference: string;
-  readonly member: boolean;
+  /** undefined while membership is not known: the link is off. */
+  readonly member: boolean | undefined;
 }
 
-function useEvidenceRead({ detail, reference, member }: ReadProps) {
+function useEvidenceRead({ detail, reference, member: known }: ReadProps) {
+  const member = known === true;
   const resolve = useResolveEvidence(member ? detail.project_id : undefined);
   const mayCentral = useSignalActions()(SIGNAL_ACTION.evidenceRead);
   const [asking, setAsking] = useState(false);
@@ -123,9 +133,10 @@ function useEvidenceRead({ detail, reference, member }: ReadProps) {
 }
 
 function EvidenceRead(props: ReadProps): ReactNode {
-  const { detail, member } = props;
+  const { detail } = props;
+  const member = props.member === true;
   const { resolve, mayCentral, asking, setAsking, steps, read, error } = useEvidenceRead(props);
-  const disabled = resolve.isPending || (!member && !mayCentral);
+  const disabled = props.member === undefined || resolve.isPending || (!member && !mayCentral);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
       {member ? <SecuritySignalStepList steps={steps} referencedStep={detail.signal.locator?.step_ref} /> : null}
@@ -159,8 +170,14 @@ function EvidenceRead(props: ReadProps): ReactNode {
   );
 }
 
-export function SecuritySignalEvidence({ detail }: { readonly detail: SecuritySignalDetail }): ReactNode {
-  const member = useMemberReadsEvidence(detail.project_id);
+export interface SecuritySignalEvidenceProps {
+  readonly detail: SecuritySignalDetail;
+  /** The project view: the caller reads through the project routes only. */
+  readonly projectView?: boolean | undefined;
+}
+
+export function SecuritySignalEvidence({ detail, projectView }: SecuritySignalEvidenceProps): ReactNode {
+  const member = useMemberReadsEvidence(detail.project_id, projectView === true);
   const reference = detail.signal.evidence?.ref;
   return (
     <Box data-testid="security-signal-evidence">

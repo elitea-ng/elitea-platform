@@ -36,6 +36,12 @@ import (
 // the surface of the detail (shared 0205, 0327).
 const PermissionEvidenceRead = adminaccess.RunsEvidenceRead
 
+// HoldsInProject answers whether the request's caller holds a permission
+// in the named project, the default-mode check of a project route. It is
+// a distinct type from HoldsCentral so the two checks cannot be swapped at
+// the composition root.
+type HoldsInProject func(r *http.Request, projectID string) (bool, error)
+
 // EvidenceReferences composes the detail's reference.
 type EvidenceReferences struct {
 	// Signer mints the references; nil is a missing key (no ref).
@@ -47,7 +53,7 @@ type EvidenceReferences struct {
 	CentralRead HoldsCentral
 	// ProjectRead answers whether the caller holds runs.evidence.read in
 	// the project.
-	ProjectRead HoldsCentral
+	ProjectRead HoldsInProject
 	// Now is the clock of the expiry; nil is time.Now.
 	Now func() time.Time
 }
@@ -102,8 +108,12 @@ func (h *Handler) evidenceReference(r *http.Request, out *SignalDetail, rowID in
 // mayFollow answers whether the caller holds runs.evidence.read on the
 // surface of the detail. A failed check is no: the detail goes without.
 func (h *Handler) mayFollow(r *http.Request, projectID *int64) bool {
-	check, project := h.refs.CentralRead, ""
-	if projectID != nil {
+	var check func(*http.Request, string) (bool, error)
+	project := ""
+	switch {
+	case projectID == nil && h.refs.CentralRead != nil:
+		check = h.refs.CentralRead
+	case projectID != nil && h.refs.ProjectRead != nil:
 		check, project = h.refs.ProjectRead, strconv.FormatInt(*projectID, 10)
 	}
 	if check == nil {

@@ -2355,7 +2355,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// the gate of that surface's resolve route.
 	centralEvidenceRead := v2security.HoldsCentral(apimw.HoldsPermissionIn(permissionResolver,
 		platformauth.PermissionModeAdministration, v2security.PermissionEvidenceRead))
-	projectEvidenceRead := v2security.HoldsCentral(apimw.HoldsPermissionIn(coreResolver,
+	projectEvidenceRead := v2security.HoldsInProject(apimw.HoldsPermissionIn(coreResolver,
 		platformauth.PermissionModeDefault, v2security.PermissionEvidenceRead))
 	// requireAnalyticsEnabled gates the `/analytics*` HTTP surface on the same
 	// `analytics_enabled` platform_config flag the admin Features page's
@@ -7348,7 +7348,7 @@ func newSecurityContentHandler(pool *pgxpool.Pool) *v2securitycontent.Handler {
 // project. The signal key set that verifies the references also signs
 // them (keys.Set), so the signer is EvidenceReferenceKeys; without one, or
 // without the ledger's database, no detail carries a reference.
-func securitySignalHandler(cfg RouterConfig, centralRead, projectRead v2security.HoldsCentral) *v2security.Handler {
+func securitySignalHandler(cfg RouterConfig, centralRead v2security.HoldsCentral, projectRead v2security.HoldsInProject) *v2security.Handler {
 	var handler *v2security.Handler
 	if cfg.SecuritySignalStore != nil {
 		handler = v2security.NewHandler(cfg.SecuritySignalStore)

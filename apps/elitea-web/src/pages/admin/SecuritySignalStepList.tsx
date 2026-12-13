@@ -14,7 +14,7 @@ import type { UseQueryResult } from '@tanstack/react-query';
 
 import { t } from '@/shared/i18n';
 
-import type { RunStep } from './api/securitySignalTriageApi';
+import type { RunStep, RunStepPage } from './api/securitySignalTriageApi';
 import { stepKindLabel } from './securitySignalTriageCopy';
 
 type Side = RunStep['inputs'];
@@ -25,7 +25,7 @@ function sideText(side: Side): string {
 }
 
 export interface SecuritySignalStepListProps {
-  readonly steps: UseQueryResult<readonly RunStep[], Error>;
+  readonly steps: UseQueryResult<RunStepPage, Error>;
   /** The locator's step reference, "<step id>:<side>". */
   readonly referencedStep: string | undefined;
 }
@@ -40,18 +40,29 @@ export function SecuritySignalStepList({ steps, referencedStep }: SecuritySignal
     );
   }
   const referenced = referencedStep?.split(':')[0];
+  const { steps: rows, more } = steps.data;
+  const shown = rows.some((step) => step.step_id === referenced);
   return (
-    <Box component="ol" sx={{ m: 0, pl: 2, display: 'flex', flexDirection: 'column', gap: 0.5 }} data-testid="security-signal-steps">
-      {steps.data.map((step) => (
-        <Box component="li" key={step.step_id} data-testid={`security-signal-step-${step.seq}`} data-referenced={step.step_id === referenced}>
-          <Typography variant="bodySmall" component="span" sx={{ fontWeight: step.step_id === referenced ? 600 : undefined }}>
-            {`#${step.seq} ${stepKindLabel(step.kind)} · ${step.name}`}
-          </Typography>
-          <Typography variant="bodySmall" component="span" sx={{ display: 'block', color: 'role.textMuted', overflowWrap: 'anywhere' }}>
-            {t('pages.admin.securitySignals.evidence.sides', 'In: {{inputs}}. Out: {{outputs}}.', { inputs: sideText(step.inputs), outputs: sideText(step.outputs) })}
-          </Typography>
-        </Box>
-      ))}
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+      <Box component="ol" sx={{ m: 0, pl: 2, display: 'flex', flexDirection: 'column', gap: 0.5 }} data-testid="security-signal-steps">
+        {rows.map((step) => (
+          <Box component="li" key={step.step_id} data-testid={`security-signal-step-${step.seq}`} data-referenced={step.step_id === referenced}>
+            <Typography variant="bodySmall" component="span" sx={{ fontWeight: step.step_id === referenced ? 600 : undefined }}>
+              {`#${step.seq} ${stepKindLabel(step.kind)} · ${step.name}`}
+            </Typography>
+            <Typography variant="bodySmall" component="span" sx={{ display: 'block', color: 'role.textMuted', overflowWrap: 'anywhere' }}>
+              {t('pages.admin.securitySignals.evidence.sides', 'In: {{inputs}}. Out: {{outputs}}.', { inputs: sideText(step.inputs), outputs: sideText(step.outputs) })}
+            </Typography>
+          </Box>
+        ))}
+      </Box>
+      {more ? (
+        <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} data-testid="security-signal-steps-more">
+          {shown
+            ? t('pages.admin.securitySignals.evidence.moreSteps', 'The run has more steps than shown here.')
+            : t('pages.admin.securitySignals.evidence.moreStepsReferenced', 'The run has more steps than shown here; the referenced step is among them.')}
+        </Typography>
+      ) : null}
     </Box>
   );
 }

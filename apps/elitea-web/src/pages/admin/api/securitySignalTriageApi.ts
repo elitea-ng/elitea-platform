@@ -128,18 +128,24 @@ export function useResolveEvidence(
   });
 }
 
+/** The first page of a run's steps, and whether the run has more. */
+export interface RunStepPage {
+  readonly steps: readonly RunStep[];
+  readonly more: boolean;
+}
+
 /** The run's step list (seq, kind, digests, sizes; never content), first page. */
-export function useRunSteps(projectId: number | undefined, runId: string | undefined): UseQueryResult<readonly RunStep[], Error> {
+export function useRunSteps(projectId: number | undefined, runId: string | undefined): UseQueryResult<RunStepPage, Error> {
   const enabled = projectId !== undefined && runId !== undefined;
   return useQuery({
     queryKey: ['/elitea_core/run_steps/prompt_lib', projectId, runId, 'evidence-panel'],
     enabled,
-    queryFn: async ({ signal }): Promise<readonly RunStep[]> => {
+    queryFn: async ({ signal }): Promise<RunStepPage> => {
       const body = unwrapBody(await listRunSteps(String(projectId), String(runId), undefined, { signal })) as
-        | { steps?: unknown }
+        | { steps?: unknown; next_after_seq?: unknown }
         | undefined;
       if (!Array.isArray(body?.steps)) throw new Error('run steps: the answer holds no steps list');
-      return body.steps as RunStep[];
+      return { steps: body.steps as RunStep[], more: typeof body.next_after_seq === 'number' };
     },
   });
 }

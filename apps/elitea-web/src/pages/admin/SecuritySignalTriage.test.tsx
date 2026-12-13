@@ -126,6 +126,20 @@ describe('the triage form', () => {
     });
   });
 
+  it('starts at the signal state and clears the reason and note after a save', async () => {
+    const calls = serveTriage();
+    render({ ...SIGNAL, triage_state: 'resolved' });
+    expect(await screen.findByTestId('security-signal-review-state')).toHaveValue('resolved');
+    choose('security-signal-review-reason', 'test_traffic');
+    fireEvent.change(screen.getByTestId('security-signal-review-note'), { target: { value: 'replayed fixture' } });
+    await waitFor(() => expect(screen.getByTestId('security-signal-review-save')).toBeEnabled());
+    fireEvent.click(screen.getByTestId('security-signal-review-save'));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await waitFor(() => expect(screen.getByTestId('security-signal-review-note')).toHaveValue(''));
+    expect(screen.getByTestId('security-signal-review-reason')).toHaveValue('');
+    expect(screen.getByTestId('security-signal-review-save')).toBeDisabled();
+  });
+
   it('is disabled with a reason without the review action', async () => {
     setActions([]);
     render();
@@ -146,6 +160,18 @@ describe('the actions', () => {
     await confirmAction(action, reason);
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toEqual({ url: `/admin/security_signals/${SIGNAL.signal_id}/actions/${action}`, body: { reason_code: reason } });
+  });
+
+  it('asks for the reason again on the next action', async () => {
+    const calls = serveTriage();
+    render();
+    await confirmAction('false_positive', 'test_traffic');
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByTestId('security-signal-action-dialog')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('security-signal-action-open_user'));
+    const dialog = await screen.findByTestId('security-signal-action-dialog');
+    expect(screen.getByTestId('security-signal-action-dialog-reason')).toHaveValue('');
+    expect(within(dialog).getByRole('button', { name: screen.getByTestId('security-signal-action-open_user').textContent ?? '' })).toBeDisabled();
   });
 
   it('suspend_agent is disabled without safety.suspend', async () => {

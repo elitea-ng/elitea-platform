@@ -37,6 +37,13 @@ export interface SecuritySignalReasonDialogProps {
 export function SecuritySignalReasonDialog(props: SecuritySignalReasonDialogProps): ReactNode {
   const { open, title, body, codes, label, confirmText, alarm, busy, error, onClose, onConfirm, testId } = props;
   const [code, setCode] = useState('');
+  // Each opening starts with no reason: a reason chosen for one action or
+  // read is never carried to the next, however the dialog was closed.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) setCode('');
+  }
   const close = (): void => {
     setCode('');
     onClose();

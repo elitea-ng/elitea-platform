@@ -85,7 +85,7 @@ func TestTheDetailReferenceResolvesOnlyForAnEvidenceReaderWithAReason(t *testing
 	viewer := seedViewOnlyPerson(t, w)
 	resolver := legacyrbac.NewPostgresResolver(w.pool)
 	read := security.HoldsCentral(middleware.HoldsPermissionIn(resolver, auth.PermissionModeAdministration, security.PermissionEvidenceRead))
-	project := security.HoldsCentral(middleware.HoldsPermissionIn(resolver, auth.PermissionModeDefault, security.PermissionEvidenceRead))
+	project := security.HoldsInProject(middleware.HoldsPermissionIn(resolver, auth.PermissionModeDefault, security.PermissionEvidenceRead))
 	details := security.NewHandler(security.NewPostgresStore(w.pool)).WithEvidenceReferences(security.EvidenceReferences{
 		Signer: w.keys, Steps: securitysignal.PostgresStepStatus{DB: w.pool}, CentralRead: read, ProjectRead: project,
 	})
@@ -111,9 +111,10 @@ func TestTheDetailReferenceResolvesOnlyForAnEvidenceReaderWithAReason(t *testing
 	if answer.Content.Content == nil || *answer.Content.Content != w.stepABody || answer.StepID != w.stepA.String() {
 		t.Fatalf("answer %+v", answer)
 	}
-	// The view-only caller cannot use the auditor's reference either: the
-	// central route's gate is runs.evidence.read (the router's), and its
-	// signal view check here.
+	// That one read is the auditor's. A view-only caller never reaches the
+	// resolve handler with the auditor's reference: the central route is
+	// mounted behind runs.evidence.read, and TestEvidenceReferenceRoutesAnswerTheirGates
+	// (internal/api) holds that security.signals.view alone answers 403 there.
 	if n := w.count(t, countAccessRows); n != 1 {
 		t.Fatalf("%d access rows, want 1", n)
 	}

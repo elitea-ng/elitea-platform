@@ -59,8 +59,33 @@ function servePermissions(names: readonly string[]): void {
   server.use(http.get('*/auth/permissions/prompt_lib/7', () => HttpResponse.json(names.map((name) => ({ name, enabled: true })))));
 }
 
-function render(detail: SecuritySignalDetail = SIGNAL) {
-  return renderAdminRoute(<SecuritySignalEvidence detail={detail} />);
+function render(detail: SecuritySignalDetail = SIGNAL, projectView = false) {
+  return renderAdminRoute(<SecuritySignalEvidence detail={detail} projectView={projectView} />);
+}
+
+function serveSteps(nextAfterSeq: number | null, stepId: string = STEP): void {
+  server.use(
+    http.get('*/elitea_core/run_steps/prompt_lib/7/exec-1', () =>
+      HttpResponse.json({
+        run: {},
+        next_after_seq: nextAfterSeq,
+        steps: [
+          {
+            seq: 1, step_id: stepId, kind: 'tool_call', name: 'search',
+            inputs: { status: 'stored', digest: 'abcdef0123456789', size: 42, original_size: 42, truncated: false, filtered: false, media_type: 'application/json' },
+            outputs: { status: 'empty', digest: null, size: 0, original_size: 0, truncated: false, filtered: false, media_type: 'application/json' },
+          },
+        ],
+      }),
+    ),
+  );
+}
+
+/** Clicks the link once the membership is known and it is on. */
+async function openLink(): Promise<void> {
+  const open = await screen.findByTestId('security-signal-evidence-open');
+  await waitFor(() => expect(open).toBeEnabled());
+  fireEvent.click(open);
 }
 
 beforeEach(() => {
@@ -77,7 +102,7 @@ describe('the evidence link', () => {
   it('takes an auditor with no membership to the referenced step after a reason', async () => {
     const reads = serveResolve();
     render();
-    fireEvent.click(await screen.findByTestId('security-signal-evidence-open'));
+    await openLink();
     const dialog = await screen.findByTestId('security-signal-evidence-dialog');
     const confirm = within(dialog).getByRole('button', { name: 'Read the step' });
     // The dialog refuses an empty reason: nothing is sent.
@@ -137,7 +162,7 @@ describe('the evidence link', () => {
       expired_at: '2026-12-01T00:00:00Z', policy: 'step_content',
     });
     render();
-    fireEvent.click(await screen.findByTestId('security-signal-evidence-open'));
+    await openLink();
     fireEvent.change(await screen.findByTestId('security-signal-evidence-dialog-reason'), { target: { value: 'routine_review' } });
     const dialog = screen.getByTestId('security-signal-evidence-dialog');
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Read the step' })).toBeEnabled());
@@ -159,5 +184,52 @@ describe('the evidence link', () => {
     setActions([]);
     render();
     await waitFor(() => expect(screen.getByTestId('security-signal-evidence-open')).toBeDisabled());
+  });
+
+  it('keeps the link off while the membership is not known', async () => {
+    let answer: (() => void) | undefined;
+    server.use(
+      http.get('*/auth/permissions/prompt_lib/7', () => new Promise<Response>((resolve) => {
+        answer = () => resolve(HttpResponse.json([{ name: 'runs.evidence.read', enabled: true }]));
+      })),
+    );
+    serveSteps(null);
+    render();
+    const open = await screen.findByTestId('security-signal-evidence-open');
+    expect(open).toBeDisabled();
+    await waitFor(() => expect(answer).toBeDefined());
+    answer?.();
+    await waitFor(() => expect(screen.getByTestId('security-signal-evidence-open')).toBeEnabled());
+    expect(await screen.findByTestId('security-signal-step-1')).toBeInTheDocument();
+  });
+
+  it('uses the project route with no dialog in the project view', async () => {
+    let selfReads = 0;
+    server.use(http.get('*/auth/permissions/prompt_lib/7', () => { selfReads += 1; return HttpResponse.json([]); }));
+    setActions([]);
+    serveSteps(null);
+    const reads = serveResolve();
+    render(SIGNAL, true);
+    const open = await screen.findByTestId('security-signal-evidence-open');
+    await waitFor(() => expect(open).toBeEnabled());
+    fireEvent.click(open);
+    await waitFor(() => expect(reads).toHaveLength(1));
+    expect(reads[0]?.url).toBe('/elitea_core/evidence_references/prompt_lib/7/resolve');
+    expect(screen.queryByTestId('security-signal-evidence-dialog')).not.toBeInTheDocument();
+    expect(selfReads).toBe(0);
+  });
+
+  it('says when the run has more steps than the first page', async () => {
+    servePermissions(['runs.evidence.read']);
+    serveSteps(1);
+    render();
+    expect(await screen.findByTestId('security-signal-steps-more')).toHaveTextContent('more steps than shown here.');
+  });
+
+  it('says the referenced step is past the first page when it is not shown', async () => {
+    servePermissions(['runs.evidence.read']);
+    serveSteps(1, '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d');
+    render();
+    expect(await screen.findByTestId('security-signal-steps-more')).toHaveTextContent('the referenced step is among them');
   });
 });
