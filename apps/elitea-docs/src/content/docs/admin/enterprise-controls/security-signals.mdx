@@ -44,6 +44,10 @@ An entry this release does not know yet is shown by its `reason`, as worth knowi
 
 **Access entries.** For someone who also holds `access.roles.view` (or `admin.auth.users` or `modes.users`), the card adds an **Access** section: the checks of the [access posture](/admin/users-and-roles#access-posture) that need attention, with their facts and what to do. Someone without that permission, such as a custom role with only `security.signals.view`, sees the card without the Access section. The console does not ask for it at all, so viewing the card never causes a refused request (which would itself be an `access.authz_denied` signal about the viewer). A server that has no access posture route shows the card without the section and no error.
 
+### Client health
+
+The **Client health** card shows the error reports of the web, desktop and mobile apps over the recent window: the reports of each kind with its policy, the last 24 hours as a sparkline, the top errors and the versions. A kind with no report says whether reporting is forbidden, off by default or simply quiet. It shows counts only, never a person or a message. See [The Client health card](/admin/enterprise-controls/client-telemetry#the-client-health-card).
+
 ### Export
 
 The **Export** tab (`/admin/app/security/signals/export`) shows whether your SIEM is getting its events. It lists every operator sink (from the deployment's environment or sinks file) and every administrator sink, read from `GET /api/v2/admin/audit_export/sinks`. A project's own sinks are not listed here; they belong to the project (see [Project export sinks](/admin/audit-trail#project-export-sinks)). The tab is read-only: you create and change administrator sinks through the sink routes, and no secret is ever shown, only the identity mode as the route returns it.
