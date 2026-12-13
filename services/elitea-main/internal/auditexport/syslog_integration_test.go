@@ -19,7 +19,9 @@ import (
 	"context"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
@@ -66,10 +68,14 @@ func (r syslogNG) records(t *testing.T) []map[string]string {
 	br := bufio.NewReaderSize(f, 1<<20)
 	for {
 		line, err := br.ReadBytes('\n')
-		if err != nil {
-			// A last line without its line feed is still being written:
-			// the caller polls again (waitFor), so it is read then.
+		if errors.Is(err, io.EOF) {
+			// The end, or a last line without its line feed that is still
+			// being written: the caller polls again (waitFor), so it is
+			// read then.
 			break
+		}
+		if err != nil {
+			t.Fatalf("read the syslog-ng records: %v", err)
 		}
 		var nested map[string]any
 		if err := json.Unmarshal(line, &nested); err != nil {

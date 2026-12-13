@@ -43,7 +43,9 @@ func sentinelMapping(t *testing.T) map[string]string {
 		t.Fatal("the page has no CommonSecurityLog mapping")
 	}
 	section := text[start:]
-	section = section[:strings.Index(section[4:], "\n#")+4]
+	if end := strings.Index(section[4:], "\n#"); end >= 0 {
+		section = section[:end+4]
+	}
 	out := map[string]string{}
 	for _, line := range strings.Split(section, "\n") {
 		m := mappingRowRe.FindStringSubmatch(line)

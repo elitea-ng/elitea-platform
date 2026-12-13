@@ -84,11 +84,22 @@ func TestLogsIngestionDefinitionPinsTheURLAndTheTenant(t *testing.T) {
 			t.Errorf("%s: the refusal names a value: %v", name, err)
 		}
 	}
-	// The tenant of a token endpoint that is not Entra's is not compared
-	// (a federation proxy): the rule id still is.
+	// Azure Monitor accepts only Entra ID tokens: another token endpoint,
+	// whose tenant cannot be compared, and another auth mode are refused,
+	// so the tenant pin always binds the token request.
 	proxy := logsIngestionDef(func(d *SinkDefinition) { d.Options[OptionOAuth2TokenURL] = "https://idp.example.com/token" })
-	if err := checkDefinition(&proxy); err != nil {
+	if err := checkDefinition(&proxy); err == nil || !strings.Contains(err.Error(), "must be an Entra ID token endpoint") {
 		t.Fatalf("a non-Entra token endpoint: %v", err)
+	}
+	headers := logsIngestionDef(func(d *SinkDefinition) {
+		d.AuthMode = AuthModeStaticHeader
+		for _, k := range []string{OptionOAuth2TokenURL, OptionOAuth2ClientID, OptionOAuth2Scope, OptionOAuth2ClientAuth, OptionOAuth2SecretFile} {
+			delete(d.Options, k)
+		}
+		d.Options[OptionHeadersFile] = "headers.json"
+	})
+	if err := checkDefinition(&headers); err == nil || !strings.Contains(err.Error(), "takes authMode oauth2_client_credentials") {
+		t.Fatalf("a static_header Logs Ingestion sink: %v", err)
 	}
 	// The tenant compares case-insensitively (an Entra tenant id is a GUID).
 	upper := logsIngestionDef(func(d *SinkDefinition) { d.Options[OptionEntraTenantID] = strings.ToUpper(testTenant) })

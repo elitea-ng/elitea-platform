@@ -13,14 +13,20 @@ package auditexport
 //
 //   - the definition check requires options.dataCollectionRuleId and
 //     options.entraTenantId (the ids an allowlist entry pins, E4.2), and
-//     refuses them when they are not the rule id of the URL's path or,
-//     with OAuth2, the tenant of an Entra token endpoint's path: the pin
-//     is then a fact about where the batch and the credential go, not a
-//     label beside them. On any other target the two options are refused,
-//     never silently ignored;
+//     authMode oauth2_client_credentials with an Entra ID token endpoint
+//     (login.microsoftonline.com/<tenant>/...), the only tokens Azure
+//     Monitor accepts. It refuses a rule id that is not the URL's and a
+//     tenant that is not the token endpoint's: the pin is then a fact
+//     about where the batch and the credential go, not a label beside
+//     them. On any other target the two options are refused, never
+//     silently ignored;
 //   - the API requires the query api-version. A target never carries a
 //     query (a token there would be stored in clear), so the sink adds
 //     api-version=LogsIngestionAPIVersion to the request URL itself.
+//
+// Only the public Azure cloud is recognised: an endpoint of a sovereign
+// cloud (ingest.monitor.azure.us, ingest.monitor.azure.cn) is not a Logs
+// Ingestion target here, so the recipe page states that limit.
 
 import (
 	"net/url"
@@ -105,10 +111,15 @@ func checkLogsIngestion(def *SinkDefinition) error {
 	if path != rule {
 		return definitionError("options.%s is not the data collection rule id of the url", OptionDataCollectionRuleID)
 	}
-	if def.AuthMode == AuthModeOAuth2 {
-		if got, entra := entraTokenTenant(optionString(def.Options, OptionOAuth2TokenURL)); entra && !strings.EqualFold(got, tenant) {
-			return definitionError("options.%s is not the tenant of options.%s", OptionEntraTenantID, OptionOAuth2TokenURL)
-		}
+	if def.AuthMode != AuthModeOAuth2 {
+		return definitionError("a Logs Ingestion API target takes authMode %s: Azure Monitor accepts only Entra ID tokens", AuthModeOAuth2)
+	}
+	got, entra := entraTokenTenant(optionString(def.Options, OptionOAuth2TokenURL))
+	if !entra {
+		return definitionError("options.%s of a Logs Ingestion API target must be an Entra ID token endpoint (https://%s/<tenant>/oauth2/v2.0/token)", OptionOAuth2TokenURL, entraLoginHost)
+	}
+	if !strings.EqualFold(got, tenant) {
+		return definitionError("options.%s is not the tenant of options.%s", OptionEntraTenantID, OptionOAuth2TokenURL)
 	}
 	return nil
 }

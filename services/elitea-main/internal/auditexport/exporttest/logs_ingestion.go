@@ -139,6 +139,10 @@ func (l *LogsIngestionReceiver) ServeHTTP(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if len(body) > LogsIngestionMaxBody {
+		// Read the rest before answering: a server that answers while the
+		// client is still writing closes the connection, and the client
+		// may see a reset instead of the 413.
+		_, _ = io.Copy(io.Discard, r.Body)
 		l.answer(w, http.StatusRequestEntityTooLarge)
 		return
 	}

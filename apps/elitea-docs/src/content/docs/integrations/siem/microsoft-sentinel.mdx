@@ -120,7 +120,7 @@ Note the rule's **immutable id** (`dcr-` and 32 hex digits, on the rule's JSON v
 
 Register an application in Microsoft Entra ID and grant it the role **Monitoring Metrics Publisher** on the data collection rule. The sink asks for a token with the scope `https://monitor.azure.com//.default` (the double slash is part of the scope). The application proves it is the client in one of three ways (see [OAuth2 client credentials](/admin/audit-trail#oauth2-client-credentials)). Prefer the first two to a secret:
 
-- **A federated workload token** (`clientAuth: client_assertion_file`): add a federated credential for the Kubernetes service account of elitea-main and project its token into the pod at the path `clientAssertionFile` names. No long-term secret exists. The chart sets the service account annotations (`main.serviceAccount.annotations`), but projecting the token is your cluster's identity setup.
+- **A federated workload token** (`clientAuth: client_assertion_file`): add a federated credential for the Kubernetes service account of elitea-main and project its token into the pod at the path `clientAssertionFile` names. No long-term secret exists. The chart sets the service account annotations (`main.serviceAccount.annotations`), but projecting the token is your cluster's identity setup: the chart cannot yet set the pod label Azure Workload Identity needs ([issue 3623](https://github.com/elitea-ng/elitea-platform/issues/3623)), which is why the block below uses a certificate.
 - **A certificate** (`clientAuth: client_assertion_certificate`, the block below): upload the certificate to the application and put the PEM private key and certificate in a file of the Secret. Only signatures leave the cluster.
 - **A client secret** (`clientAuth: client_secret`): a long-term value that Entra and your Secret both hold. Rotate it.
 
@@ -150,7 +150,8 @@ main:
 ```
 
 - **Do not add `?api-version=` to the URL.** The sink adds `api-version=2023-01-01` to every call itself, and a URL with a query string is refused, because a token there would be stored in clear.
-- **`dataCollectionRuleId` and `entraTenantId` are required** for a target under `ingest.monitor.azure.com`. The rule id must be the one in the URL, and the tenant the one in an Entra `tokenUrl` (`login.microsoftonline.com/*tenant*/…`). Elsewhere the two options are refused.
+- **`dataCollectionRuleId` and `entraTenantId` are required** for a target under `ingest.monitor.azure.com`. The rule id must be the one in the URL. The sink must use `oauth2_client_credentials` with an Entra ID `tokenUrl` (`login.microsoftonline.com/*tenant*/…`), because Azure Monitor accepts only Entra ID tokens, and the tenant must be the one in that URL. Elsewhere the two options are refused.
+- **The public Azure cloud only.** Endpoints of a sovereign cloud (`ingest.monitor.azure.us`, `ingest.monitor.azure.cn`) are not recognised as Logs Ingestion targets: the sink would send no `api-version`, and every call would be refused. Use the syslog CEF path there.
 - **`format: elitea` with `json_array`**: each item of the array is one envelope event, the shape of the stream declaration. The batch id travels in the `X-Elitea-Batch-Id` header, which Azure Monitor ignores.
 
 **An administrator sink.** `ingest.monitor.azure.com` is a multi-tenant vendor domain, so an administrator sink needs an entry of `main.auditExport.allowedTargets[]` with the endpoint's host and both ids, and the token endpoint's host too. A sink whose rule id or tenant differs from the entry is refused when it is saved and before every send. See [Allowed sink targets](/admin/audit-trail#allowed-sink-targets).
@@ -434,14 +435,16 @@ CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea 
 
 ## Find a gap
 
-Every event carries a `delivery_seq` that is monotonic per sink (the column `delivery_seq`, or `DeviceCustomNumber2` over CEF), and once an hour the sink sends signed `chain.checkpoint` events with the highest `delivery_seq` it sent. For each `event_id` keep the latest delivery, then look for the values below the highest that no event holds:
+Every event carries a `delivery_seq` that is monotonic per sink (the column `delivery_seq`, or `DeviceCustomNumber2` over CEF), and once an hour the sink sends signed `chain.checkpoint` events with the highest `delivery_seq` it sent. The sequence is per sink, and the table holds no sink name: give each sink (and each deployment) its own data collection rule and table, or the sequences of two sinks mix and the query below reports false gaps.
+
+For each `event_id` keep the latest delivery, then look for the values below the highest that no event holds. `make_set` keeps at most 1,000,000 values: over a longer range, run the query on a window of `delivery_seq` at a time.
 
 ```kql
 EliteaAudit_CL
 | where isnotnull(delivery_seq)
 | summarize arg_max(TimeGenerated, delivery_seq) by event_id
-| summarize seen = make_set(delivery_seq, 1000000), top = max(delivery_seq)
-| mv-expand expected = range(1, top, 1) to typeof(long)
+| summarize seen = make_set(delivery_seq, 1000000), max_seq = max(delivery_seq)
+| mv-expand expected = range(1, max_seq, 1) to typeof(long)
 | where not(set_has_element(seen, expected))
 | project missing_delivery_seq = expected
 ```

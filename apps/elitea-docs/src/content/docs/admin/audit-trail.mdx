@@ -310,14 +310,14 @@ main:
 
 #### Azure Monitor Logs Ingestion API targets
 
-A webhook target under `ingest.monitor.azure.com` is a data collection endpoint of the Azure Monitor Logs Ingestion API, the recommended path to [Microsoft Sentinel](/integrations/siem/microsoft-sentinel). Its URL is `https://<endpoint host>/dataCollectionRules/<rule immutable id>/streams/<stream>`, and it takes two options that no other target takes:
+A webhook target under `ingest.monitor.azure.com` is a data collection endpoint of the Azure Monitor Logs Ingestion API, the recommended path to [Microsoft Sentinel](/integrations/siem/microsoft-sentinel). Its URL is `https://<endpoint host>/dataCollectionRules/<rule immutable id>/streams/<stream>`. Such a sink uses `authMode: oauth2_client_credentials` with an Entra ID `tokenUrl`, because Azure Monitor accepts only Entra ID tokens, and it takes two options that no other target takes:
 
 | Option | What |
 |---|---|
 | `dataCollectionRuleId` | The data collection rule's immutable id. Required, and it must be the id in the URL's path. |
-| `entraTenantId` | The Entra tenant id. Required. With `oauth2_client_credentials` and an Entra `tokenUrl` (`login.microsoftonline.com/*tenant*/…`), it must be the tenant in that URL. |
+| `entraTenantId` | The Entra tenant id. Required, and it must be the tenant in the Entra `tokenUrl` (`login.microsoftonline.com/*tenant*/…`). |
 
-A sink whose ids do not match its URL or its token endpoint is refused when it is saved and at the start, so the ids an allowlist entry pins (see [Allowed sink targets](#allowed-sink-targets)) are where the batch and the token request really go. On any other target the two options are refused. The API requires `api-version`: the sink adds `api-version=2023-01-01` to every call itself. Leave it out of the URL, because a URL with a query string is refused.
+A sink whose ids do not match its URL or its token endpoint is refused when it is saved and at the start, so the ids an allowlist entry pins (see [Allowed sink targets](#allowed-sink-targets)) are where the batch and the token request really go. On any other target the two options are refused. Only the public Azure cloud is recognised: a sovereign cloud's endpoint (`ingest.monitor.azure.us`, `ingest.monitor.azure.cn`) is not treated as a Logs Ingestion target. The API requires `api-version`: the sink adds `api-version=2023-01-01` to every call itself. Leave it out of the URL, because a URL with a query string is refused.
 
 ### Webhook body format
 

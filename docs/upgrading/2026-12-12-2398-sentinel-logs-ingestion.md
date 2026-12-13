@@ -6,10 +6,10 @@
   `entraTenantId`, for a target under `ingest.monitor.azure.com` (the
   Azure Monitor Logs Ingestion API). Both are required for such a target.
   The rule id must be the one in the URL's
-  `/dataCollectionRules/<id>/streams/<stream>` path, and with
-  `oauth2_client_credentials` and an Entra token endpoint
-  (`login.microsoftonline.com/<tenant>/…`) the tenant must be the one in
-  `tokenUrl`. A definition that breaks one of these rules is refused at
+  `/dataCollectionRules/<id>/streams/<stream>` path. Such a sink must use
+  `oauth2_client_credentials` with an Entra ID token endpoint
+  (`login.microsoftonline.com/<tenant>/…`), and the tenant must be the one
+  in `tokenUrl`. Only the public Azure cloud is recognised. A definition that breaks one of these rules is refused at
   start (an operator sink) or at save (an administrator sink, reason
   `invalid_sink_definition`).
 - On any other target the two options are refused. Before, both were
