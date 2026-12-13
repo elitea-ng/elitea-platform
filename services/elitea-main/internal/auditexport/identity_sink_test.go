@@ -9,12 +9,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 )
 
@@ -458,5 +460,40 @@ func TestUserOfPrincipal(t *testing.T) {
 		if id != tc.id || ok != tc.user {
 			t.Errorf("UserOfPrincipal(%q) = %d, %v; want %d, %v", tc.ref, id, ok, tc.id, tc.user)
 		}
+	}
+}
+
+// An excerpt is free text that can name people: a pseudonymous sink gets
+// none, with the label that says why, and keeps the reference; an
+// identified sink gets it; the caller's batch is not changed.
+func TestPseudonymousSinkGetsNoExcerpt(t *testing.T) {
+	const text = "Hi, this is Maria Lopez about my order"
+	modes := fixedModes{"pseudo": {Mode: IdentityPseudonymous}, "named": {Mode: IdentityIdentified}}
+	h := newIdentityHarness(t, modes, fixedPseudonymKeys{"pseudo": sinkKey("ka", "a")}, "pseudo", "named")
+	events := fourSources()
+	sig := *events[3].Signal
+	sig.Evidence = &SignalEvidence{Digest: plantedEvidence, Ref: "token", Excerpt: text}
+	events[3].Signal = &sig
+	if err := h.fanout.Send(context.Background(), events); err != nil {
+		t.Fatal(err)
+	}
+	got, raw := receivedEvents(t, h.receivers["pseudo"])
+	if bytes.Contains(raw, []byte("Maria")) {
+		t.Fatalf("the pseudonymous sink received the excerpt: %s", raw)
+	}
+	s := got[events[3].EventID]
+	if dig(s, "signal", "evidence", "ref") != "token" {
+		t.Fatal("the pseudonymous sink lost the reference")
+	}
+	labels, _ := dig(s, "signal", "labels").([]any)
+	if !slices.Contains(labels, any(securitysignal.LabelContentUnavailable+securitysignal.ContentUnavailablePseudonymous)) {
+		t.Fatalf("labels %v", labels)
+	}
+	named, _ := receivedEvents(t, h.receivers["named"])
+	if dig(named[events[3].EventID], "signal", "evidence", "excerpt") != text {
+		t.Fatal("the identified sink lost the excerpt")
+	}
+	if events[3].Signal.Evidence.Excerpt != text || slices.Contains(events[3].Signal.Labels, securitysignal.LabelContentUnavailable+securitysignal.ContentUnavailablePseudonymous) {
+		t.Fatal("pseudonymizing changed the caller's batch")
 	}
 }

@@ -137,6 +137,10 @@ func TestSignalBoundsEnforced(t *testing.T) {
 		"unknown provenance kind": func(v map[string]any) {
 			v["signal"].(map[string]any)["provenance"] = map[string]any{"kind": "the_future"}
 		},
+		// The excerpt content level (E7.2c): at most 256 characters.
+		"257-character excerpt": func(v map[string]any) {
+			v["signal"].(map[string]any)["evidence"] = map[string]any{"ref": "r", "excerpt": strings.Repeat("ж", 257)}
+		},
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -384,6 +388,7 @@ var personalSchemaPaths = map[string]string{
 	"details.retrieval.query":     "free text a person or an agent asked",
 	"correlation.conversation_id": "the conversation id",
 	"details.acknowledged_by":     "who re-anchored a chain: a user id or a pseudonym",
+	"signal.evidence.excerpt":     "masked step content around a finding (the excerpt level)",
 }
 
 // personalNamePattern matches property names that identify a person
@@ -515,5 +520,21 @@ func TestTheMarkedSchemaStillValidatesTheGoldenEvents(t *testing.T) {
 	}
 	if marked < len(personalSchemaPaths) {
 		t.Errorf("%d properties are marked personal, fewer than the %d listed paths", marked, len(personalSchemaPaths))
+	}
+}
+
+// The schema accepts signal.evidence.excerpt up to 256 characters
+// (characters, not bytes: 256 two-byte characters pass) (ADR-0058 E7.2c).
+func TestSignalExcerptAccepted(t *testing.T) {
+	schema := compileSchema(t)
+	for name, excerpt := range map[string]string{
+		"ascii":     strings.Repeat("a", 256),
+		"multibyte": strings.Repeat("ж", 256),
+	} {
+		v := loadSignalFixture(t, "security_signal_full.golden.json")
+		v["signal"].(map[string]any)["evidence"] = map[string]any{"ref": "r", "excerpt": excerpt}
+		if err := validate(t, schema, v); err != nil {
+			t.Errorf("%s: the schema refused a 256-character excerpt: %v", name, err)
+		}
 	}
 }

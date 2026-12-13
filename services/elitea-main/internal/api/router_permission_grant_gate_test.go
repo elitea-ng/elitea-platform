@@ -51,6 +51,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -843,4 +844,30 @@ func grantsByMode(t *testing.T, root string) map[string]map[string]bool {
 		}
 	}
 	return granted
+}
+
+// TestCentralEvidenceReadGateIsGranted pins the central evidence reference
+// read (ADR-0058 E7.1b, issue 2682): router.go gates it on
+// runs.evidence.read in the administration mode, and a migration grants
+// that pair (the Security auditor and the administration roles, shared
+// 0327). Before E7.1b the permission was checked only in the default mode,
+// so the auditor's grant reached nothing; this case fails if the gate moves
+// to another mode or drops out of what the collector reads.
+func TestCentralEvidenceReadGateIsGranted(t *testing.T) {
+	t.Parallel()
+	root := repoRootFrom(t)
+	const permission = "runs.evidence.read"
+	found := false
+	for _, g := range collectGates(t, root) {
+		if g.mode == "administration" && slices.Contains(g.permissions, permission) &&
+			strings.HasSuffix(g.position.Filename, filepath.Join("internal", "api", "router.go")) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no administration-mode gate on %s in internal/api/router.go: the central evidence reference read is not gated in the mode its grant lives in", permission)
+	}
+	if !grantsByMode(t, root)["administration"][permission] {
+		t.Fatalf("no migration grants %s in the administration mode: the central evidence reference read answers 403 to every caller", permission)
+	}
 }
