@@ -10,8 +10,10 @@
 //!   - Under `enhanced_graph`, known single-class Python receiver types emit
 //!     `receiver_type` (qualified type as written/resolved, e.g.
 //!     `shop.models.Service`, or unqualified local `Service` when defined in
-//!     the same file) and `receiver_type_short` (short class name, e.g.
-//!     `Service`).
+//!     the same file), `receiver_type_short` (short class name, e.g.
+//!     `Service`), and `receiver_type_source` (`self`, `annotation`,
+//!     `constructor`, `module`, `return_annotation`, or `guessed`) indicating
+//!     what established the type.
 //!   - The engine records only the called name, so `x.get()` and `get()` are
 //!     the same relationship; the receiver is what tells them apart.
 //! - Every variable or constant symbol assigned from a call gets
@@ -243,6 +245,50 @@ impl TypeScopeFrame {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ReceiverTypeSource {
+    SelfCls,
+    Annotation,
+    Constructor,
+    Module,
+    ReturnAnnotation,
+    Guessed,
+}
+
+impl ReceiverTypeSource {
+    pub(super) const fn as_str(self) -> &'static str {
+        match self {
+            Self::SelfCls => "self",
+            Self::Annotation => "annotation",
+            Self::Constructor => "constructor",
+            Self::Module => "module",
+            Self::ReturnAnnotation => "return_annotation",
+            Self::Guessed => "guessed",
+        }
+    }
+
+    const fn rank(self) -> u8 {
+        match self {
+            Self::Guessed => 0,
+            Self::ReturnAnnotation => 1,
+            Self::Module => 2,
+            Self::Constructor => 3,
+            Self::Annotation => 4,
+            Self::SelfCls => 5,
+        }
+    }
+
+    pub(super) fn merge(self, other: Self) -> Self {
+        if self == Self::Guessed || other == Self::Guessed {
+            Self::Guessed
+        } else if self.rank() >= other.rank() {
+            self
+        } else {
+            other
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct PyType {
     pub(super) qualified: String,
@@ -250,16 +296,18 @@ pub(super) struct PyType {
     pub(super) is_unqualified_local: bool,
     pub(super) origin_file: Option<usize>,
     pub(super) is_ambiguous: bool,
+    pub(super) source: ReceiverTypeSource,
 }
 
 impl PyType {
-    pub(super) fn local(name: &str, file_idx: usize) -> Self {
+    pub(super) fn local(name: &str, file_idx: usize, source: ReceiverTypeSource) -> Self {
         Self {
             qualified: name.to_owned(),
             short: name.to_owned(),
             is_unqualified_local: true,
             origin_file: Some(file_idx),
             is_ambiguous: false,
+            source,
         }
     }
 
@@ -270,10 +318,16 @@ impl PyType {
             is_unqualified_local: false,
             origin_file: None,
             is_ambiguous: true,
+            source: ReceiverTypeSource::Guessed,
         }
     }
 
-    pub(super) fn in_module(name: &str, file_idx: usize, file_modules: &[String]) -> Self {
+    pub(super) fn in_module(
+        name: &str,
+        file_idx: usize,
+        file_modules: &[String],
+        source: ReceiverTypeSource,
+    ) -> Self {
         let mod_name = file_modules.get(file_idx).map_or("", String::as_str);
         let qualified = if mod_name.is_empty() {
             name.to_owned()
@@ -286,7 +340,21 @@ impl PyType {
             is_unqualified_local: false,
             origin_file: Some(file_idx),
             is_ambiguous: false,
+            source,
         }
+    }
+
+    pub(super) fn same_type(&self, other: &Self) -> bool {
+        self.qualified == other.qualified
+            && self.short == other.short
+            && self.is_unqualified_local == other.is_unqualified_local
+            && self.origin_file == other.origin_file
+            && self.is_ambiguous == other.is_ambiguous
+    }
+
+    pub(super) fn with_source(mut self, source: ReceiverTypeSource) -> Self {
+        self.source = source;
+        self
     }
 
     pub(super) fn adapt_for_caller(&self, caller_file_idx: usize, file_modules: &[String]) -> Self {
@@ -304,6 +372,7 @@ impl PyType {
                 is_unqualified_local: false,
                 origin_file: Some(def_idx),
                 is_ambiguous: false,
+                source: self.source,
             };
         }
         self.clone()
@@ -701,6 +770,37 @@ enum ModuleAttrPick<'a> {
     Ambiguous(&'a [usize]),
 }
 
+fn resolve_ann_module_type(
+    mod_path: &str,
+    short: &str,
+    file_idx: usize,
+    src_is_test: bool,
+    tables: &ModuleTypeInputs<'_>,
+) -> PyType {
+    let (pick, _) = resolve_abs_mod_file(mod_path, file_idx, src_is_test, tables);
+    match pick {
+        FilePick::Unique(fidx) => PyType::in_module(
+            short,
+            fidx,
+            tables.file_modules,
+            ReceiverTypeSource::Annotation,
+        ),
+        FilePick::Ambiguous => PyType::ambiguous(short),
+        FilePick::None => PyType {
+            qualified: if mod_path.is_empty() {
+                short.to_owned()
+            } else {
+                format!("{mod_path}.{short}")
+            },
+            short: short.to_owned(),
+            is_unqualified_local: false,
+            origin_file: None,
+            is_ambiguous: false,
+            source: ReceiverTypeSource::Annotation,
+        },
+    }
+}
+
 fn resolve_prefixed_binding(
     ast_ty: &PyAstType,
     file_idx: usize,
@@ -725,6 +825,7 @@ fn resolve_prefixed_binding(
                 is_unqualified_local: true,
                 origin_file: Some(*def_idx),
                 is_ambiguous: false,
+                source: ReceiverTypeSource::Annotation,
             }
             .adapt_for_caller(file_idx, tables.file_modules)
         }
@@ -734,20 +835,7 @@ fn resolve_prefixed_binding(
                 mod_path.push('.');
                 mod_path.push_str(seg);
             }
-            let (pick, _) = resolve_abs_mod_file(&mod_path, file_idx, src_is_test, tables);
-            match pick {
-                FilePick::Unique(fidx) => {
-                    PyType::in_module(&ast_ty.name, fidx, tables.file_modules)
-                }
-                FilePick::Ambiguous => PyType::ambiguous(&ast_ty.name),
-                FilePick::None => PyType {
-                    qualified: format!("{mod_path}.{}", ast_ty.name),
-                    short: ast_ty.name.clone(),
-                    is_unqualified_local: false,
-                    origin_file: None,
-                    is_ambiguous: false,
-                },
-            }
+            resolve_ann_module_type(&mod_path, &ast_ty.name, file_idx, src_is_test, tables)
         }
         ScopeTypeBinding::Import(imp) => {
             if imp.is_ambiguous {
@@ -755,7 +843,12 @@ fn resolve_prefixed_binding(
             }
             if ast_ty.prefix.len() == 1 {
                 if let Some(fidx) = imp.module_file {
-                    return PyType::in_module(&ast_ty.name, fidx, tables.file_modules);
+                    return PyType::in_module(
+                        &ast_ty.name,
+                        fidx,
+                        tables.file_modules,
+                        ReceiverTypeSource::Annotation,
+                    );
                 }
                 let qualified = if imp.qualified.is_empty() {
                     ast_ty.name.clone()
@@ -768,6 +861,7 @@ fn resolve_prefixed_binding(
                     is_unqualified_local: false,
                     origin_file: imp.symbol_origin_file,
                     is_ambiguous: false,
+                    source: ReceiverTypeSource::Annotation,
                 };
             }
             let mut mod_path = imp.qualified.clone();
@@ -777,24 +871,7 @@ fn resolve_prefixed_binding(
                 }
                 mod_path.push_str(seg);
             }
-            let (pick, _) = resolve_abs_mod_file(&mod_path, file_idx, src_is_test, tables);
-            match pick {
-                FilePick::Unique(fidx) => {
-                    PyType::in_module(&ast_ty.name, fidx, tables.file_modules)
-                }
-                FilePick::Ambiguous => PyType::ambiguous(&ast_ty.name),
-                FilePick::None => PyType {
-                    qualified: if mod_path.is_empty() {
-                        ast_ty.name.clone()
-                    } else {
-                        format!("{mod_path}.{}", ast_ty.name)
-                    },
-                    short: ast_ty.name.clone(),
-                    is_unqualified_local: false,
-                    origin_file: None,
-                    is_ambiguous: false,
-                },
-            }
+            resolve_ann_module_type(&mod_path, &ast_ty.name, file_idx, src_is_test, tables)
         }
     }
 }
@@ -819,6 +896,7 @@ pub(super) fn resolve_ast_type_in_scopes(
             is_unqualified_local: false,
             origin_file: None,
             is_ambiguous: false,
+            source: ReceiverTypeSource::Guessed,
         };
     }
     if let Some(binding) = lookup_type_binding(scopes, ast_ty.name.as_str()) {
@@ -833,20 +911,24 @@ pub(super) fn resolve_ast_type_in_scopes(
                         is_unqualified_local: false,
                         origin_file: imp.symbol_origin_file,
                         is_ambiguous: false,
+                        source: ReceiverTypeSource::Annotation,
                     }
                 }
             }
             ScopeTypeBinding::LocalClass {
                 file_idx: def_idx,
                 name,
-            } => PyType::local(name, *def_idx).adapt_for_caller(file_idx, tables.file_modules),
-            ScopeTypeBinding::PlainPkgHead(_) => PyType::local(&ast_ty.name, file_idx),
+            } => PyType::local(name, *def_idx, ReceiverTypeSource::Annotation)
+                .adapt_for_caller(file_idx, tables.file_modules),
+            ScopeTypeBinding::PlainPkgHead(_) => {
+                PyType::local(&ast_ty.name, file_idx, ReceiverTypeSource::Guessed)
+            }
             ScopeTypeBinding::Ambiguous { short, .. } => {
                 PyType::ambiguous(short.as_deref().unwrap_or(""))
             }
         };
     }
-    PyType::local(&ast_ty.name, file_idx)
+    PyType::local(&ast_ty.name, file_idx, ReceiverTypeSource::Guessed)
 }
 
 fn resolve_module_attr_file<'a>(
@@ -936,13 +1018,14 @@ fn resolve_ctor_type(
                                 is_unqualified_local: false,
                                 origin_file: Some(orig_fidx),
                                 is_ambiguous: false,
+                                source: ReceiverTypeSource::Constructor,
                             })
                     }
                     ScopeTypeBinding::LocalClass {
                         file_idx: def_idx,
                         name,
                     } => Some(
-                        PyType::local(name, *def_idx)
+                        PyType::local(name, *def_idx, ReceiverTypeSource::Constructor)
                             .adapt_for_caller(file_idx, tables.file_modules),
                     ),
                     ScopeTypeBinding::PlainPkgHead(_) => None,
@@ -955,13 +1038,20 @@ fn resolve_ctor_type(
             }
             tables.file_classes[file_idx]
                 .contains(id.as_str())
-                .then(|| PyType::local(id, file_idx))
+                .then(|| PyType::local(id, file_idx, ReceiverTypeSource::Guessed))
         }
         ExprKind::Attribute { value, attr, .. } => {
             match resolve_module_attr_file(value, file_idx, src_is_test, scopes, tables) {
                 ModuleAttrPick::Unique(target_fidx) => tables.file_classes[target_fidx]
                     .contains(attr.as_str())
-                    .then(|| PyType::in_module(attr, target_fidx, tables.file_modules)),
+                    .then(|| {
+                        PyType::in_module(
+                            attr,
+                            target_fidx,
+                            tables.file_modules,
+                            ReceiverTypeSource::Module,
+                        )
+                    }),
                 ModuleAttrPick::Ambiguous(cands) => cands
                     .iter()
                     .any(|&f| {
@@ -1505,8 +1595,17 @@ fn merge_branch_var_types(branches: &[HashMap<String, PyType>]) -> HashMap<Strin
     }
     first
         .iter()
-        .filter(|(k, v)| branches[1..].iter().all(|b| b.get(*k) == Some(*v)))
-        .map(|(k, v)| (k.clone(), v.clone()))
+        .filter_map(|(k, v)| {
+            let mut merged_src = v.source;
+            for b in &branches[1..] {
+                let other = b.get(k)?;
+                if !v.same_type(other) {
+                    return None;
+                }
+                merged_src = merged_src.merge(other.source);
+            }
+            Some((k.clone(), v.clone().with_source(merged_src)))
+        })
         .collect()
 }
 
@@ -1659,6 +1758,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
             .unique_func_returns
             .get(name)
             .and_then(Clone::clone)
+            .map(|ty| ty.with_source(ReceiverTypeSource::Guessed))
     }
 
     fn infer_expr_type(&self, expr: &Expr) -> Option<PyType> {
@@ -1667,79 +1767,52 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 if matches!(id.as_str(), "self" | "cls") {
                     self.class_stack
                         .last()
-                        .map(|c| PyType::local(c, self.ctx.file_index))
+                        .map(|c| PyType::local(c, self.ctx.file_index, ReceiverTypeSource::SelfCls))
                 } else {
                     self.lookup_var_type(id)
                 }
             }
             ExprKind::Attribute { value, attr, .. } => {
                 let recv_ty = self.infer_expr_type(value)?;
-                self.resolve_class_member_type(&recv_ty, attr, self.ctx.all_file_class_field_types)
+                let member_ty = self.resolve_class_member_type(
+                    &recv_ty,
+                    attr,
+                    self.ctx.all_file_class_field_types,
+                )?;
+                if recv_ty.source == ReceiverTypeSource::Guessed {
+                    Some(member_ty.with_source(ReceiverTypeSource::Guessed))
+                } else {
+                    Some(member_ty)
+                }
             }
             ExprKind::Call { func, .. } => self.infer_call_return_type(func),
             _ => None,
         }
     }
 
-    fn infer_attr_call_return_type(&self, value: &Expr, attr: &str) -> Option<PyType> {
-        if let Some(recv_ty) = self.infer_expr_type(value) {
-            return self.resolve_class_member_type(
-                &recv_ty,
-                attr,
-                self.ctx.all_file_class_method_returns,
-            );
-        }
-        match resolve_module_attr_file(
-            value,
-            self.ctx.file_index,
-            self.ctx.src_is_test,
-            &self.type_scopes,
-            self.ctx.tables,
-        ) {
-            ModuleAttrPick::Unique(target_fidx) => {
-                if self.ctx.tables.file_classes[target_fidx].contains(attr) {
-                    return Some(PyType::in_module(
-                        attr,
-                        target_fidx,
-                        self.ctx.tables.file_modules,
-                    ));
-                }
-                return self
-                    .ctx
-                    .all_file_func_returns
-                    .get(target_fidx)
-                    .and_then(|m| m.get(attr))
-                    .and_then(Option::as_ref)
-                    .map(|ty| {
-                        ty.adapt_for_caller(self.ctx.file_index, self.ctx.tables.file_modules)
-                    });
-            }
-            ModuleAttrPick::Ambiguous(cands) => {
-                if cands.iter().any(|&f| {
-                    (self.ctx.src_is_test
-                        || !crate::linkers::tests::is_test_path(&self.ctx.tables.files[f]))
-                        && self.ctx.tables.file_classes[f].contains(attr)
-                }) {
-                    return Some(PyType::ambiguous(attr));
-                }
-                return None;
-            }
-            ModuleAttrPick::None => {}
-        }
+    fn infer_class_or_super_attr_return(&self, value: &Expr, attr: &str) -> Option<PyType> {
         if let ExprKind::Name { id: cls_name, .. } = &value.kind
             && !self.is_local_binding(cls_name)
-            && matches!(
-                lookup_type_binding(&self.type_scopes, cls_name.as_str()),
-                None | Some(ScopeTypeBinding::LocalClass { .. })
-            )
             && self.ctx.tables.file_classes[self.ctx.file_index].contains(cls_name.as_str())
-            && let Some(ty) = self.resolve_class_member_type(
-                &PyType::local(cls_name, self.ctx.file_index),
-                attr,
-                self.ctx.all_file_class_method_returns,
-            )
         {
-            return Some(ty);
+            let binding = lookup_type_binding(&self.type_scopes, cls_name.as_str());
+            if matches!(binding, None | Some(ScopeTypeBinding::LocalClass { .. }))
+                && let Some(ty) = self.resolve_class_member_type(
+                    &PyType::local(
+                        cls_name,
+                        self.ctx.file_index,
+                        ReceiverTypeSource::Annotation,
+                    ),
+                    attr,
+                    self.ctx.all_file_class_method_returns,
+                )
+            {
+                return if binding.is_none() {
+                    Some(ty.with_source(ReceiverTypeSource::Guessed))
+                } else {
+                    Some(ty)
+                };
+            }
         }
         if let ExprKind::Call { func: inner, .. } = &value.kind
             && matches!(&inner.kind, ExprKind::Name { id, .. } if id == "super")
@@ -1754,11 +1827,75 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 if let Some(ty) =
                     self.resolve_class_member_type(b, attr, self.ctx.all_file_class_method_returns)
                 {
-                    return Some(ty);
+                    return if b.source == ReceiverTypeSource::Guessed {
+                        Some(ty.with_source(ReceiverTypeSource::Guessed))
+                    } else {
+                        Some(ty)
+                    };
                 }
             }
         }
         None
+    }
+
+    fn infer_attr_call_return_type(&self, value: &Expr, attr: &str) -> Option<PyType> {
+        if let Some(recv_ty) = self.infer_expr_type(value) {
+            let ret_ty = self.resolve_class_member_type(
+                &recv_ty,
+                attr,
+                self.ctx.all_file_class_method_returns,
+            )?;
+            return if recv_ty.source == ReceiverTypeSource::Guessed {
+                Some(ret_ty.with_source(ReceiverTypeSource::Guessed))
+            } else {
+                Some(ret_ty)
+            };
+        }
+        match resolve_module_attr_file(
+            value,
+            self.ctx.file_index,
+            self.ctx.src_is_test,
+            &self.type_scopes,
+            self.ctx.tables,
+        ) {
+            ModuleAttrPick::Unique(target_fidx) => {
+                if self.ctx.tables.file_classes[target_fidx].contains(attr) {
+                    return Some(PyType::in_module(
+                        attr,
+                        target_fidx,
+                        self.ctx.tables.file_modules,
+                        ReceiverTypeSource::Module,
+                    ));
+                }
+                return self
+                    .ctx
+                    .all_file_func_returns
+                    .get(target_fidx)
+                    .and_then(|m| m.get(attr))
+                    .and_then(Option::as_ref)
+                    .map(|ty| {
+                        let adapted =
+                            ty.adapt_for_caller(self.ctx.file_index, self.ctx.tables.file_modules);
+                        if adapted.source == ReceiverTypeSource::Guessed {
+                            adapted
+                        } else {
+                            adapted.with_source(ReceiverTypeSource::Module)
+                        }
+                    });
+            }
+            ModuleAttrPick::Ambiguous(cands) => {
+                if cands.iter().any(|&f| {
+                    (self.ctx.src_is_test
+                        || !crate::linkers::tests::is_test_path(&self.ctx.tables.files[f]))
+                        && self.ctx.tables.file_classes[f].contains(attr)
+                }) {
+                    return Some(PyType::ambiguous(attr));
+                }
+                return None;
+            }
+            ModuleAttrPick::None => {}
+        }
+        self.infer_class_or_super_attr_return(value, attr)
     }
 
     fn infer_call_return_type(&self, func: &Expr) -> Option<PyType> {
@@ -2475,12 +2612,32 @@ pub(super) fn merge_opt_type<K: std::hash::Hash + Eq>(
         Entry::Vacant(v) => {
             v.insert(next);
         }
-        Entry::Occupied(mut o) => {
-            if o.get().as_ref() != next.as_ref() {
-                *o.get_mut() = None;
+        Entry::Occupied(mut o) => match (o.get_mut(), next) {
+            (Some(cur), Some(candidate)) if cur.same_type(&candidate) => {
+                cur.source = cur.source.merge(candidate.source);
             }
-        }
+            (cur, candidate) if cur.as_ref() != candidate.as_ref() => {
+                *cur = None;
+            }
+            _ => {}
+        },
     }
+}
+
+fn finalize_return_source(ty: PyType, tables: &ModuleTypeInputs<'_>) -> PyType {
+    if ty.is_ambiguous {
+        return ty;
+    }
+    let names_class = ty.source != ReceiverTypeSource::Guessed
+        && ty
+            .origin_file
+            .is_none_or(|f| tables.file_classes[f].contains(ty.short.as_str()));
+    let source = if names_class {
+        ReceiverTypeSource::ReturnAnnotation
+    } else {
+        ReceiverTypeSource::Guessed
+    };
+    ty.with_source(source)
 }
 
 /// Extract module-level function returns, class method returns, and class field
@@ -2505,18 +2662,20 @@ pub(super) fn collect_file_return_and_field_facts(
                     .collect();
                 let ret = def.returns.as_ref().and_then(|r| {
                     py_single_type_expr(r, &tp).map(|ast_ty| {
-                        resolve_ast_type_in_scopes(
+                        let resolved = resolve_ast_type_in_scopes(
                             &ast_ty,
                             file_idx,
                             src_is_test,
                             &type_scopes,
                             tables,
-                        )
+                        );
+                        finalize_return_source(resolved, tables)
                     })
                 });
-                let unique_ret = ret
-                    .as_ref()
-                    .map(|t| t.adapt_for_caller(usize::MAX, tables.file_modules));
+                let unique_ret = ret.as_ref().map(|t| {
+                    t.adapt_for_caller(usize::MAX, tables.file_modules)
+                        .with_source(ReceiverTypeSource::Guessed)
+                });
                 merge_opt_type(out.file_func_returns, def.name.clone(), ret);
                 merge_opt_type(out.unique_func_returns, def.name.clone(), unique_ret);
             }
@@ -2559,13 +2718,14 @@ pub(super) fn collect_file_return_and_field_facts(
                             }
                             let ret = m.returns.as_ref().and_then(|r| {
                                 py_single_type_expr(r, &cls_tp).map(|ast_ty| {
-                                    resolve_ast_type_in_scopes(
+                                    let resolved = resolve_ast_type_in_scopes(
                                         &ast_ty,
                                         file_idx,
                                         src_is_test,
                                         &type_scopes,
                                         tables,
-                                    )
+                                    );
+                                    finalize_return_source(resolved, tables)
                                 })
                             });
                             merge_opt_type(
@@ -2791,6 +2951,10 @@ pub(super) fn add_enhanced_with_stats(
                 relationship.annotations.insert(
                     "receiver_type_short".to_owned(),
                     Value::String(recv_type.short.clone()),
+                );
+                relationship.annotations.insert(
+                    "receiver_type_source".to_owned(),
+                    Value::String(recv_type.source.as_str().to_owned()),
                 );
             }
         }

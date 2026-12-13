@@ -1933,3 +1933,223 @@ fn python_multi_hop_reexport_fallback_uses_hop_file_not_caller_decoy() {
         "3-hop exceeded fallback must base on last hop file pkg/sub/top/a/__init__.py, not pkg/c.py"
     );
 }
+
+fn py_call_source<'a>(
+    res: &'a BTreeMap<String, ParseResult>,
+    file: &str,
+    src_fn: &str,
+    target_sym: &str,
+) -> (Option<&'a str>, Option<&'a str>) {
+    let rel = res[file]
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == src_fn
+                && r.target_symbol == target_sym
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "missing {file}:{src_fn} -> {target_sym}: {:?}",
+                res[file].relationships
+            )
+        });
+    (
+        rel.annotations
+            .get("receiver_type")
+            .and_then(serde_json::Value::as_str),
+        rel.annotations
+            .get("receiver_type_source")
+            .and_then(serde_json::Value::as_str),
+    )
+}
+
+const SIX_SOURCES_FILES: &[(&str, &str)] = &[
+    (
+        "shop/models.py",
+        "class Service:\n    def find(self):\n        return 1\n\nclass Order:\n    svc: Service\n",
+    ),
+    (
+        "shop/factory.py",
+        "from .models import Service\n\nclass Maker:\n    def create(self) -> Service:\n        return Service()\n\ndef build() -> Service:\n    return Service()\n",
+    ),
+    (
+        "app.py",
+        "from shop import factory, models\nfrom shop.factory import Maker, build\nfrom shop.models import Order, Service\n\nclass Worker:\n    def __init__(self):\n        self.built = Service()\n\n    def step(self):\n        me = self\n        me.work()\n        self.built.find()\n\n    @classmethod\n    def boot(cls):\n        klass = cls\n        klass.step()\n\n    def work(self):\n        return 1\n\ndef local_fn() -> Worker:\n    return Worker()\n\ndef bad_ret() -> GhostType:\n    return GhostType()\n\ndef run_cases(s: Service, w: Worker, o: Order, m: models.Service, e: ValueError):\n    s.find()\n    w.work()\n    o.svc.find()\n    m.find()\n    c = Service()\n    c.find()\n    lw = Worker()\n    lw.work()\n    ms = models.Service()\n    ms.find()\n    fb = factory.build()\n    fb.find()\n    a = build()\n    a.find()\n    lf = local_fn()\n    lf.work()\n    mk = Maker()\n    made = mk.create()\n    made.find()\n    e.with_traceback(None)\n    bad = bad_ret()\n    bad.find()\n",
+    ),
+];
+
+const SIX_SOURCES_CASES: &[(&str, &str, Option<&str>, Option<&str>)] = &[
+    ("step", "me.work", Some("Worker"), Some("self")),
+    ("boot", "klass.step", Some("Worker"), Some("self")),
+    (
+        "run_cases",
+        "s.find",
+        Some("shop.models.Service"),
+        Some("annotation"),
+    ),
+    ("run_cases", "w.work", Some("Worker"), Some("annotation")),
+    (
+        "run_cases",
+        "o.svc.find",
+        Some("shop.models.Service"),
+        Some("annotation"),
+    ),
+    (
+        "run_cases",
+        "m.find",
+        Some("shop.models.Service"),
+        Some("annotation"),
+    ),
+    (
+        "step",
+        "self.built.find",
+        Some("shop.models.Service"),
+        Some("constructor"),
+    ),
+    (
+        "run_cases",
+        "c.find",
+        Some("shop.models.Service"),
+        Some("constructor"),
+    ),
+    ("run_cases", "lw.work", Some("Worker"), Some("constructor")),
+    (
+        "run_cases",
+        "mk.create",
+        Some("shop.factory.Maker"),
+        Some("constructor"),
+    ),
+    (
+        "run_cases",
+        "ms.find",
+        Some("shop.models.Service"),
+        Some("module"),
+    ),
+    (
+        "run_cases",
+        "fb.find",
+        Some("shop.models.Service"),
+        Some("module"),
+    ),
+    (
+        "run_cases",
+        "a.find",
+        Some("shop.models.Service"),
+        Some("return_annotation"),
+    ),
+    (
+        "run_cases",
+        "lf.work",
+        Some("Worker"),
+        Some("return_annotation"),
+    ),
+    (
+        "run_cases",
+        "made.find",
+        Some("shop.models.Service"),
+        Some("return_annotation"),
+    ),
+    (
+        "run_cases",
+        "e.with_traceback",
+        Some("ValueError"),
+        Some("guessed"),
+    ),
+    ("run_cases", "bad.find", Some("GhostType"), Some("guessed")),
+];
+
+#[test]
+fn python_receiver_type_source_covers_all_six_classifications() {
+    let res = parse_repo("python", SIX_SOURCES_FILES, ParseOptions::ekg_v2());
+    for &(src_fn, tgt, exp_ty, exp_src) in SIX_SOURCES_CASES {
+        assert_eq!(
+            py_call_source(&res, "app.py", src_fn, tgt),
+            (exp_ty, exp_src),
+            "mismatch for {src_fn} -> {tgt}"
+        );
+    }
+    for rel in res.values().flat_map(|p| p.relationships.iter()) {
+        assert_eq!(
+            rel.annotations.contains_key("receiver_type"),
+            rel.annotations.contains_key("receiver_type_source"),
+            "receiver_type and receiver_type_source must move in lockstep on {rel:?}"
+        );
+    }
+    let default_res = parse_repo("python", SIX_SOURCES_FILES, ParseOptions::default());
+    assert!(
+        default_res
+            .values()
+            .flat_map(|p| p.relationships.iter())
+            .all(|r| !r.annotations.contains_key("receiver_type_source")),
+        "ParseOptions::default() must not emit receiver_type_source"
+    );
+}
+
+#[test]
+fn python_receiver_type_source_marks_required_unbound_shapes_guessed() {
+    let files: &[(&str, &str)] = &[
+        (
+            "other_defs.py",
+            "class Item:\n    def find(self):\n        return 1\n    def read(self):\n        return 1\n    def draw(self):\n        return 1\n\ndef open(p) -> Item:\n    return Item()\n\ndef make() -> Item:\n    return Item()\n\ndef build() -> Item:\n    return Item()\n",
+        ),
+        (
+            "models.py",
+            "class Model:\n    def save(self):\n        return 1\n",
+        ),
+        (
+            "caller.py",
+            "import functools\nfrom models import *\n\ndef check_vars(m: Model):\n    r = open('x')\n    r.read()\n    m.save()\n    x = make()\n    x.find()\n    y = build()\n    y.find()\n\ndef check_chained():\n    open('x').read()\n    Model().save()\n    make().find()\n    build().find()\n\ndef check_partial():\n    g = functools.partial(build)\n    g().draw()\n",
+        ),
+    ];
+    let res = parse_repo("python", files, ParseOptions::ekg_v2());
+    for (src_fn, tgt, exp_ty) in [
+        ("check_vars", "r.read", Some("other_defs.Item")),
+        ("check_vars", "m.save", Some("Model")),
+        ("check_vars", "x.find", Some("other_defs.Item")),
+        ("check_vars", "y.find", Some("other_defs.Item")),
+        ("check_chained", "<expr>.read", Some("other_defs.Item")),
+    ] {
+        assert_eq!(
+            py_call_source(&res, "caller.py", src_fn, tgt),
+            (exp_ty, Some("guessed")),
+            "expected guessed provenance on {src_fn} -> {tgt}"
+        );
+    }
+    for (line, tgt) in [(16, "<expr>.find"), (17, "<expr>.find")] {
+        let rel = res["caller.py"]
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "check_chained"
+                    && r.target_symbol == tgt
+                    && r.source_range.is_some_and(|rng| rng.start.line == line)
+            })
+            .unwrap_or_else(|| panic!("missing check_chained line {line} -> {tgt}"));
+        assert_eq!(
+            (
+                rel.annotations
+                    .get("receiver_type")
+                    .and_then(serde_json::Value::as_str),
+                rel.annotations
+                    .get("receiver_type_source")
+                    .and_then(serde_json::Value::as_str),
+            ),
+            (Some("other_defs.Item"), Some("guessed")),
+            "expected guessed provenance on check_chained line {line}"
+        );
+    }
+    for rel in &res["caller.py"].relationships {
+        if let Some(src) = rel
+            .annotations
+            .get("receiver_type_source")
+            .and_then(serde_json::Value::as_str)
+        {
+            assert_eq!(
+                src, "guessed",
+                "star/builtin/partial/unbound caller must never emit non-guessed source: {rel:?}"
+            );
+        }
+    }
+}
