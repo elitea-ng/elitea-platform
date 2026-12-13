@@ -759,6 +759,26 @@
     },
     {
       "file": null,
+      "route": "/admin/app/security/signals/",
+      "targetComponent": "src/pages/admin/ClientHealthCard.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Security signals › Overview › Client health (ADR-0058 E9.12): the Client health card scrolled into view, below the posture card: the reports of each client kind with its policy and the reason a kind has none, the 24-hour sparkline, the top errors and the versions. Served from the v2.yaml example of the client health route.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-client-health-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/",
+      "targetComponent": "src/pages/admin/ClientHealthCard.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The light half: Security signals › Overview › Client health (ADR-0058 E9.12): the Client health card scrolled into view, below the posture card: the reports of each client kind with its policy and the reason a kind has none, the 24-hour sparkline, the top errors and the versions. Served from the v2.yaml example of the client health route.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-client-health-light-visual-linux.png"
+    },
+    {
+      "file": null,
       "route": "/admin/app/security/signals/list",
       "targetComponent": "src/pages/admin/SecuritySignalsTab.tsx",
       "theme": "dark",
