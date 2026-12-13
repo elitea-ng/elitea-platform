@@ -2576,11 +2576,11 @@ type AgentExecutionResultV1 struct {
 	//
 	// INLINE, and deliberately so. The two candidate carriers were measured:
 	//
-	//   - This frame. `max_output_frame_bytes` is 64 KiB
+	//   * This frame. `max_output_frame_bytes` is 64 KiB
 	//     (runtimecomposition/composition.go's maxOutputFrameBytes, and the
 	//     worker's own _V1_OUTPUT_FRAME_BYTES); a terminal
 	//     AgentExecutionResultV1 frame measures ~1 KiB today, so ~62 KiB is free.
-	//   - `result_artifact`, which is not an object-store blob but the terminal
+	//   * `result_artifact`, which is not an object-store blob but the terminal
 	//     NodeEventV1 itself — elitea-main re-reads its bytes from
 	//     `agent_execution_node_events` and checks them against the digest here
 	//     (repos/agent_execution_results.go, loadCurrentAgentTerminal). That event
