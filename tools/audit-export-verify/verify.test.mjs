@@ -193,3 +193,103 @@ describe('chain links (E4.15a, issue 2571)', () => {
     assert.deepEqual(check([sig(1), forged, sig(3)], keys).findings.map((f) => f.kind), ['bad_link']);
   });
 });
+
+describe('acknowledged breaks (E4.15b, issue 2665)', () => {
+  // A chain.link of admin_audit partition 0 signed with the test key.
+  function link(fields) {
+    const e = {
+      schema: 'elitea.audit.v1',
+      event_id: `link-${fields.break_sequence}`,
+      time: '2026-12-07T11:15:00.123456Z',
+      source: 'admin_audit',
+      event_type: 'chain.link',
+      delivery_seq: fields.delivery_seq,
+      details: {
+        partition: '0',
+        break_sequence: fields.break_sequence,
+        acknowledged_at_sequence: fields.acknowledged_at_sequence,
+        acknowledged_by: '42',
+        reason: 'Reviewed the restored audit table.',
+        key_id: golden.public_keys.keys[0].id,
+        signature: '',
+      },
+    };
+    e.details.signature = sign(null, linkBytes(e), priv).toString('base64');
+    return e;
+  }
+  const chainOf = (n, brokenAt, status) => {
+    const out = [];
+    for (let i = 1; i <= n; i++) {
+      const e = audit(i, i);
+      if (i === brokenAt) e.chain.prev_hash = 'other';
+      if (status && i >= status.from && i <= status.to) e.chain.status = `broken_since=${status.from}`;
+      out.push(e);
+    }
+    return out;
+  };
+
+  it('reports a link break with a valid chain.link as acknowledged and resumes after it', () => {
+    const events = [...chainOf(6, 3), link({ delivery_seq: 7, break_sequence: 3, acknowledged_at_sequence: 4 })];
+    const { findings, notes, acknowledged } = check(events, keys, { chainLinks: true });
+    assert.deepEqual(findings, []);
+    assert.deepEqual(acknowledged.map((a) => [a.break_sequence, a.acknowledged_at_sequence]), [[3, 4]]);
+    assert.ok(notes.some((n) => n.includes('break at chain sequence 3 acknowledged')), JSON.stringify(notes));
+  });
+  it('still finds a second break after the acknowledged position', () => {
+    const events = chainOf(8, 3);
+    events[5].chain.prev_hash = 'other'; // chain sequence 6
+    events.push(link({ delivery_seq: 9, break_sequence: 3, acknowledged_at_sequence: 4 }));
+    const { findings } = check(events, keys, { chainLinks: true });
+    assert.deepEqual(findings.map((f) => f.kind), ['link_break']);
+    assert.match(findings[0].message, /sequence 6/);
+  });
+  it('acknowledges a missing range at the next received row', () => {
+    const events = chainOf(6).filter((e) => e.chain.sequence !== 3 && e.chain.sequence !== 4);
+    events.forEach((e, i) => (e.delivery_seq = i + 1));
+    events.push(link({ delivery_seq: 5, break_sequence: 5, acknowledged_at_sequence: 5 }));
+    const { findings, acknowledged } = check(events, keys, { chainLinks: true });
+    assert.deepEqual(findings, []);
+    assert.equal(acknowledged.length, 1);
+  });
+  it('reports a broken_since status with a valid link as acknowledged, without one as not', () => {
+    const marked = chainOf(4, undefined, { from: 2, to: 3 });
+    const withLink = check([...marked, link({ delivery_seq: 5, break_sequence: 2, acknowledged_at_sequence: 3 })], keys);
+    assert.deepEqual(withLink.findings, []);
+    assert.equal(withLink.acknowledged.length, 1);
+    const without = check(marked, keys);
+    assert.deepEqual(without.acknowledged, []);
+    assert.ok(without.notes.some((n) => n.includes('not acknowledged')), JSON.stringify(without.notes));
+  });
+  it('fails a forged link, which acknowledges nothing', () => {
+    const forged = link({ delivery_seq: 7, break_sequence: 3, acknowledged_at_sequence: 4 });
+    forged.details.acknowledged_at_sequence = 5;
+    const { findings, acknowledged } = check([...chainOf(6, 3), forged], keys, { chainLinks: true });
+    assert.deepEqual(findings.map((f) => f.kind).sort(), ['bad_link', 'link_break']);
+    assert.deepEqual(acknowledged, []);
+  });
+  it('does not acknowledge with a link that names another sequence', () => {
+    const { findings, acknowledged } = check(
+      [...chainOf(6, 3), link({ delivery_seq: 7, break_sequence: 4, acknowledged_at_sequence: 5 })],
+      keys,
+      { chainLinks: true },
+    );
+    assert.deepEqual(findings.map((f) => f.kind), ['link_break']);
+    assert.deepEqual(acknowledged, []);
+  });
+  it('exits 0 on an acknowledged break and 1 on a forged link', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'verify-ack-'));
+    const keyFile = join(dir, 'keys.json');
+    writeFileSync(keyFile, JSON.stringify(golden.public_keys));
+    const script = fileURLToPath(new URL('./verify.mjs', import.meta.url));
+    const ok = join(dir, 'ok.ndjson');
+    const events = [...chainOf(6, 3), link({ delivery_seq: 7, break_sequence: 3, acknowledged_at_sequence: 4 })];
+    writeFileSync(ok, events.map((e) => JSON.stringify(e)).join('\n') + '\n');
+    const run = spawnSync(process.execPath, [script, '--keys', keyFile, '--chain-links', ok]);
+    assert.equal(run.status, 0, run.stdout.toString());
+    assert.match(run.stdout.toString(), /acknowledged/);
+    events[6].details.reason = 'changed';
+    const bad = join(dir, 'bad.ndjson');
+    writeFileSync(bad, events.map((e) => JSON.stringify(e)).join('\n') + '\n');
+    assert.equal(spawnSync(process.execPath, [script, '--keys', keyFile, '--chain-links', bad]).status, 1);
+  });
+});

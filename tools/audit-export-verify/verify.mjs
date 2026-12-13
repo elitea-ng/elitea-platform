@@ -14,11 +14,20 @@
 //   bad checkpoint   a chain.checkpoint whose signature does not verify, or
 //                    whose key_id is not in the public key file;
 //   bad link         a chain.link (a re-anchor after a chain break, E4.15a)
-//                    whose signature does not verify;
+//                    whose signature does not verify; it acknowledges
+//                    nothing;
 //   repeated seq     one delivery_seq on two different events;
 //   link break       (--chain-links, for an unfiltered sink of a platform
 //                    deployment) a chained event whose prev_hash is not the
 //                    hash of the event before it in its partition.
+//
+// A chain break that a chain.link with a valid signature acknowledges (its
+// break_sequence names the break) is reported as acknowledged, not as a
+// finding (E4.15b): a link break at that position, and a chain status
+// broken_since=<that sequence> on the partition's events and checkpoints.
+// The chain check resumes after the link's acknowledged_at_sequence, as the
+// platform's verifiers do. A break with no valid link stays: a link break is
+// a finding, a broken_since status a note that it is not acknowledged.
 //
 // It exits 0 when nothing is found, 1 on any finding, 2 on a usage error or
 // a file it cannot read (a cut line, a bad key file).
@@ -170,7 +179,8 @@ function partitionOf(e) {
 
 // check runs every check over the received events. from is the first
 // delivery_seq the receiver is expected to hold (default: the lowest it
-// holds). It returns { findings, notes }.
+// holds). It returns { findings, notes, acknowledged }: acknowledged lists
+// the chain breaks a valid chain.link acknowledged.
 export function check(events, keys, { from, chainLinks = false } = {}) {
   const findings = [];
   const notes = [];
@@ -238,17 +248,29 @@ export function check(events, keys, { from, chainLinks = false } = {}) {
     }
   }
   // Re-anchors: a signed acknowledgement of a break. The events after the
-  // acknowledged position carry no chain status.
-  for (const e of events) {
-    if (e.event_type !== 'chain.link') continue;
-    const d = e.details ?? {};
-    const where = `${e.source}/${d.partition ?? ''} chain.link at delivery_seq ${e.delivery_seq ?? '-'}`;
-    const bad = verifyLink(keys, e);
-    if (bad) {
-      findings.push({ kind: 'bad_link', message: `${where}: ${bad}` });
-      continue;
+  // acknowledged position carry no chain status. Only a link whose
+  // signature verifies acknowledges anything.
+  const links = validLinks(events, keys, findings, notes);
+  const acknowledged = [];
+  const acknowledge = (k, link, how) => {
+    if (!acknowledged.some((a) => a.link === link)) {
+      acknowledged.push({ source: link.source, partition: link.partition, break_sequence: link.breakSeq, acknowledged_at_sequence: link.ackSeq, link });
     }
-    notes.push(`${where}: break at ${d.break_sequence} re-anchored at ${d.acknowledged_at_sequence} by ${d.acknowledged_by ?? 'unknown'}`);
+    notes.push(`${k}: break at chain sequence ${link.breakSeq} acknowledged (${how}); verified again from ${link.ackSeq + 1}`);
+  };
+  // Chain statuses: broken_since=<sequence> on an event or a checkpoint.
+  const statuses = new Map();
+  for (const e of events) {
+    const status = e.event_type === 'chain.checkpoint' ? e.details?.chain_status : e.chain?.status;
+    const m = /^broken_since=(\d+)$/.exec(status ?? '');
+    if (!m) continue;
+    const k = `${e.source}|${e.event_type === 'chain.checkpoint' ? e.details?.partition ?? '' : e.chain?.partition ?? ''}`;
+    statuses.set(`${k}|${m[1]}`, { k, seq: Number(m[1]) });
+  }
+  for (const { k, seq } of statuses.values()) {
+    const link = links.get(k)?.find((l) => l.breakSeq === seq);
+    if (link) acknowledge(k, link, 'chain status broken_since');
+    else notes.push(`${k}: chain broken since sequence ${seq}, not acknowledged by a valid chain.link`);
   }
   for (const source of unavailable) {
     notes.push(`sequence unavailable for stream ${source}: its events carry no delivery_seq (a producer from before delivery_seq on this stream); gaps are checked by the chain`);
@@ -267,19 +289,82 @@ export function check(events, keys, { from, chainLinks = false } = {}) {
       chains.get(k).set(e.chain.sequence, e.chain);
     }
     for (const [k, rows] of chains) {
-      const order = [...rows.keys()].sort((a, b) => a - b);
-      for (let i = 1; i < order.length; i++) {
-        const prev = rows.get(order[i - 1]);
-        const cur = rows.get(order[i]);
-        if (order[i] !== order[i - 1] + 1) {
-          findings.push({ kind: 'link_break', message: `${k}: chain sequence ${order[i - 1] + 1}..${order[i] - 1} not received` });
-        } else if (cur.prev_hash !== prev.hash) {
-          findings.push({ kind: 'link_break', message: `${k}: chain sequence ${order[i]} does not link to ${order[i - 1]}` });
-        }
-      }
+      checkChain(k, rows, links.get(k) ?? [], findings, acknowledge);
     }
   }
-  return { findings, notes };
+  return { findings, notes, acknowledged };
+}
+
+// validLinks verifies every chain.link: a forged one is a bad_link finding
+// and acknowledges nothing. It returns the valid ones by
+// "<source>|<partition>".
+function validLinks(events, keys, findings, notes) {
+  const out = new Map();
+  for (const e of events) {
+    if (e.event_type !== 'chain.link') continue;
+    const d = e.details ?? {};
+    const where = `${e.source}/${d.partition ?? ''} chain.link at delivery_seq ${e.delivery_seq ?? '-'}`;
+    const bad = verifyLink(keys, e);
+    if (bad) {
+      findings.push({ kind: 'bad_link', message: `${where}: ${bad}` });
+      continue;
+    }
+    const before = (d.acknowledged_epoch ?? 0) < (d.epoch ?? 0) ||
+      ((d.acknowledged_epoch ?? 0) === (d.epoch ?? 0) && d.acknowledged_at_sequence < d.break_sequence);
+    if (!Number.isInteger(d.break_sequence) || !Number.isInteger(d.acknowledged_at_sequence) || before) {
+      findings.push({ kind: 'bad_link', message: `${where}: the acknowledged position is not at or after the break` });
+      continue;
+    }
+    notes.push(`${where}: break at ${d.break_sequence} re-anchored at ${d.acknowledged_at_sequence} by ${d.acknowledged_by ?? 'unknown'}`);
+    const k = `${e.source}|${d.partition ?? ''}`;
+    if (!out.has(k)) out.set(k, []);
+    out.get(k).push({ source: e.source, partition: d.partition, breakSeq: d.break_sequence, ackSeq: d.acknowledged_at_sequence });
+  }
+  return out;
+}
+
+// checkChain checks one partition's received chain rows in sequence order.
+// A break is the first position outside the chain: the missing sequence of
+// a gap, or the row that does not link. A valid link whose break_sequence
+// names it (or, after a gap, the next received row, where the platform
+// records a missing range) acknowledges it once, and the check resumes at
+// the acknowledged row, which must have been received.
+function checkChain(k, rows, links, findings, acknowledge) {
+  const order = [...rows.keys()].sort((a, b) => a - b);
+  const used = new Set();
+  const resume = (at, observed) => {
+    const link = links.find((l) => !used.has(l) && (l.breakSeq === at || l.breakSeq === observed));
+    if (!link) return -1;
+    used.add(link);
+    acknowledge(k, link, 'chain link break');
+    const idx = order.indexOf(link.ackSeq);
+    if (idx < 0) {
+      findings.push({ kind: 'link_break', message: `${k}: the row acknowledged at chain sequence ${link.ackSeq} was not received` });
+      return order.length;
+    }
+    return idx;
+  };
+  for (let i = 1; i < order.length; i++) {
+    const prev = rows.get(order[i - 1]);
+    const cur = rows.get(order[i]);
+    let message;
+    let at = order[i];
+    if (order[i] !== order[i - 1] + 1) {
+      at = order[i - 1] + 1;
+      message = `${k}: chain sequence ${at}..${order[i] - 1} not received`;
+    } else if (cur.prev_hash !== prev.hash) {
+      message = `${k}: chain sequence ${order[i]} does not link to ${order[i - 1]}`;
+    } else {
+      continue;
+    }
+    const idx = resume(at, order[i]);
+    if (idx < 0) {
+      findings.push({ kind: 'link_break', message });
+      continue;
+    }
+    // The loop compares the acknowledged row with the one after it next.
+    i = idx;
+  }
 }
 
 function usage(message) {
