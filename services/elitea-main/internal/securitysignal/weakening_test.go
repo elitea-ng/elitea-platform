@@ -26,6 +26,10 @@ var adrDecision8Kinds = []string{
 	// Added to the class by ADR-0058 E3.13 (issue 2658): the clients' image
 	// host list widened.
 	"markdown_images_widened",
+	// ADR-0058 section 6, E4.13a (issue 2400): the platform setting that
+	// allows project export sinks turned off, which stops delivery to every
+	// project sink (sink_disabled names one sink).
+	"project_sinks_disabled",
 }
 
 func TestWeakeningCatalogIsTheDecision8Table(t *testing.T) {

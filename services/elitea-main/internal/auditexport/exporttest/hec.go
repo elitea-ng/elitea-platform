@@ -66,7 +66,10 @@ type HECReceiver struct {
 	eventRequests, ackRequests, authFailures int
 	// trueReads counts the statuses answered true (and deleted).
 	trueReads int
-	now       func() time.Time
+	// refused are event ids whose request is answered 400 code 6 (invalid
+	// data format): a content refusal.
+	refused map[string]bool
+	now     func() time.Time
 }
 
 // SetClock replaces the clock the acknowledgement delay is measured on.
@@ -131,6 +134,25 @@ func (h *HECReceiver) ReleaseAcks() {
 	defer h.mu.Unlock()
 	h.withhold = false
 }
+
+// RefuseEvent answers 400 code 6 (invalid data format, a content refusal)
+// to any event request holding the event id; nothing of it is recorded.
+func (h *HECReceiver) RefuseEvent(eventID string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.refused == nil {
+		h.refused = map[string]bool{}
+	}
+	h.refused[eventID] = true
+}
+
+// Stop closes the listener; the received events and the acknowledgement
+// state are kept.
+func (h *HECReceiver) Stop(t *testing.T) error { return h.s.Stop(t) }
+
+// Restart brings the mock back on a fresh loopback listener with its state
+// kept. The URL changes.
+func (h *HECReceiver) Restart(t *testing.T) { h.s.Restart(t, http.HandlerFunc(h.ServeHTTP)) }
 
 // SetStatus scripts the next answers of the event endpoint.
 func (h *HECReceiver) SetStatus(codes ...int) { h.s.SetStatus(codes...) }
@@ -225,6 +247,10 @@ func (h *HECReceiver) serveEvent(w http.ResponseWriter, r *http.Request, body []
 		return
 	}
 	for i := range events {
+		if h.refused[events[i].EventID] {
+			hecAnswer(w, http.StatusBadRequest, map[string]any{"text": "Invalid data format", "code": 6})
+			return
+		}
 		events[i].Channel = channel
 	}
 	h.events = append(h.events, events...)

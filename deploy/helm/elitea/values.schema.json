@@ -316,6 +316,30 @@
                 "pseudonymous"
               ]
             },
+            "projectSinks": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean"
+                },
+                "identityCeiling": {
+                  "type": "string",
+                  "enum": [
+                    "identified",
+                    "pseudonymous"
+                  ]
+                },
+                "contentCeiling": {
+                  "type": "string",
+                  "enum": [
+                    "metadata",
+                    "reference",
+                    "excerpt"
+                  ]
+                }
+              }
+            },
             "addressTruncation": {
               "type": "object",
               "additionalProperties": false,

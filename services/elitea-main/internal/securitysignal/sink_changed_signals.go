@@ -31,6 +31,21 @@ const SinkChangeAddressFull = "address_full"
 // label is how the security contact sees which project it was.
 const SinkChangeExcerptEnabled = "excerpt_enabled"
 
+// The change kinds of a save of the project sink keys of the
+// security_signals section (ADR-0058 section 6 and decision 7, E4.13a):
+// project sinks allowed, or one of their ceilings raised.
+const (
+	SinkChangeProjectSinksEnabled          = "project_sinks_enabled"
+	SinkChangeProjectIdentityCeilingRaised = "project_sink_identity_ceiling_raised"
+	SinkChangeProjectContentCeilingRaised  = "project_sink_content_ceiling_raised"
+)
+
+// ResourceTypeExportSink is the resource type of an export sink's
+// config.changed events (auditexport). A project sink's (E4.13a) carries its
+// project as the tenant: its signals, in the platform partition, name the
+// project with LabelProject.
+const ResourceTypeExportSink = "audit_export_sink"
+
 // LabelProject names the project of a platform signal by its numeric id.
 const LabelProject = "project:"
 
@@ -47,7 +62,7 @@ func DeriveSinkChangedSignals(e securityaudit.SecurityEvent) []Input {
 		if e.ResourceType != "" && e.ResourceID != "" {
 			labels = append(labels, LabelResource+e.ResourceType+":"+e.ResourceID)
 		}
-		if change == SinkChangeExcerptEnabled && e.TenantProjectID > 0 {
+		if (change == SinkChangeExcerptEnabled || e.ResourceType == ResourceTypeExportSink) && e.TenantProjectID > 0 {
 			labels = append(labels, LabelProject+strconv.FormatInt(e.TenantProjectID, 10))
 		}
 		out = append(out, Input{

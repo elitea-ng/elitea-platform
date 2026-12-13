@@ -22,8 +22,13 @@ const DefaultModeCacheTTL = 5 * time.Second
 // sinkIdentitySQL reads a sink's identity mode ($1 name). Names are unique
 // across origins, so a record of any origin is the sink's record: a
 // pseudonymous administrator or project sink is never read as "no record".
+//
+// A project sink (E4.13a) is capped at send by the platform's project sink
+// identity ceiling: a record set to identified is sent pseudonymous while
+// the ceiling is pseudonymous (the platform administrator lowered it
+// since). A ceiling that cannot be read is an error, never identified.
 const sinkIdentitySQL = `
-SELECT identity_mode, COALESCE(pseudonym_key_id, '')
+SELECT identity_mode, COALESCE(pseudonym_key_id, ''), origin
   FROM elitea_runtime.audit_export_sinks
  WHERE name = $1`
 
@@ -68,8 +73,11 @@ func (m *PostgresModeSource) SinkIdentity(ctx context.Context, sink string) (Sin
 		return c.identity, nil
 	}
 	m.mu.Unlock()
-	var identity SinkIdentity
-	err := m.DB.QueryRow(ctx, sinkIdentitySQL, sink).Scan(&identity.Mode, &identity.KeyID)
+	var (
+		identity SinkIdentity
+		origin   string
+	)
+	err := m.DB.QueryRow(ctx, sinkIdentitySQL, sink).Scan(&identity.Mode, &identity.KeyID, &origin)
 	switch {
 	case errors.Is(err, pgx.ErrNoRows):
 		identity = SinkIdentity{Mode: IdentityIdentified}
@@ -77,6 +85,14 @@ func (m *PostgresModeSource) SinkIdentity(ctx context.Context, sink string) (Sin
 		return SinkIdentity{}, fmt.Errorf("read the identity mode of sink %s: %w", sink, err)
 	case identity.Mode != IdentityIdentified && identity.Mode != IdentityPseudonymous:
 		return SinkIdentity{}, fmt.Errorf("sink %s: %w", sink, ErrUnreadableIdentityMode)
+	case origin == SinkOriginProject && identity.Mode == IdentityIdentified:
+		ceiling, err := projectSinkIdentityCeiling(ctx, m.DB)
+		if err != nil {
+			return SinkIdentity{}, fmt.Errorf("sink %s: %w", sink, err)
+		}
+		if ceiling != IdentityIdentified {
+			identity.Mode = IdentityPseudonymous
+		}
 	}
 	m.mu.Lock()
 	if m.cache == nil {

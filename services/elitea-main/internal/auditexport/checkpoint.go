@@ -238,7 +238,7 @@ const DefaultCheckpointInterval = time.Hour
 const checkpointPartitionSQL = `
 SELECT c.sink_id::text, k.delivery_seq_next, c.partition_key, c.delivery_seq,
        c.last_chain_sequence, c.last_chain_hash,
-       s.status, s.broken_since_sequence,
+       s.status, s.broken_since_sequence, ` + sinkScopeColumns + `,
        p.delivery_seq_high, p.length, coalesce(p.chain_status, ''), p.checkpoint_at
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
@@ -262,7 +262,7 @@ SELECT c.sink_id::text, k.delivery_seq_next, c.partition_key, c.delivery_seq,
          LIMIT 1) s ON true
   LEFT JOIN elitea_runtime.audit_export_checkpoints p
          ON p.stream = c.stream AND p.sink_id = c.sink_id AND p.partition_key = c.partition_key
- WHERE c.stream = $1 AND k.name = $2 AND c.delivery_seq > 0
+ WHERE c.stream = $1 AND k.name = $2 AND c.delivery_seq > 0 AND ` + ownPartitionSQL + `
  ORDER BY c.partition_key`
 
 // recordCheckpointSQL upserts what one checkpoint vouched for ($1 stream,
@@ -346,9 +346,10 @@ func (r *AuditEventsRelay) checkpointSink(ctx context.Context, sink Sink, source
 			chainHash                         []byte
 			lastAt                            *time.Time
 			status                            *string
+			scope                             SinkScope
 		)
 		if err := rows.Scan(&sinkID, &counter, &position, &high, &chainSeq, &chainHash, &status, &stateSince,
-			&lastHigh, &lastLength, &lastStatus, &lastAt); err != nil {
+			&scope.Origin, &scope.ProjectID, &lastHigh, &lastLength, &lastStatus, &lastAt); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -375,7 +376,13 @@ func (r *AuditEventsRelay) checkpointSink(ctx context.Context, sink Sink, source
 		if chainSeq != nil && len(chainHash) > 0 {
 			h.length, h.headHash = chainSeq, chainHash
 		}
-		unchanged := lastHigh != nil && *lastHigh == high && lastStatus == stateStatus &&
+		if project := scope.Project(); project != 0 {
+			h = projectSinkHead(h, r.spec.partitioned, project)
+		}
+		// The status compared is the one the checkpoint carries: a project
+		// sink's delivery checkpoint of a global chain has none
+		// (projectSinkHead), so the chain's state never makes it due.
+		unchanged := lastHigh != nil && *lastHigh == high && lastStatus == h.status &&
 			((lastLength == nil) == (h.length == nil)) && (lastLength == nil || *lastLength == *h.length)
 		// A checkpoint younger than half the interval (a restart, or a
 		// replica that took the lead) is not repeated.
@@ -495,6 +502,25 @@ func (r *AuditEventsRelay) recordCheckpoints(ctx context.Context, sinkID string,
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// projectSinkHead is what a project sink's checkpoint of h says (E4.13a,
+// ADR-0058 section 6). On a partitioned stream the position is the
+// project's own partition, and the checkpoint is its chain checkpoint. A
+// stream of one position (admin_audit, the one global chain "0"; run_steps,
+// every run's chain) describes every project: the project sink gets a
+// delivery checkpoint with only its delivery_seq high-water mark, no head
+// hash, no length and no chain status of the global chain. Either way the
+// checkpoint names the sink's project as its tenant.
+func projectSinkHead(h checkpointHead, partitioned bool, project int64) checkpointHead {
+	if !partitioned {
+		h.length, h.headHash, h.status = nil, nil, ""
+	}
+	if project > 0 {
+		p := project
+		h.projectID = &p
+	}
+	return h
 }
 
 // checkpointPartition is the chain partition a position's checkpoint names:

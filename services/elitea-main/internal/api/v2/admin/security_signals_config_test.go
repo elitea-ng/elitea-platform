@@ -79,6 +79,11 @@ func TestSecuritySignalsSectionDeclaresEveryKeyWithItsDefault(t *testing.T) {
 		signalconfig.KeySecuritySignalsAddressTruncation:     "truncated",
 		signalconfig.KeySecuritySignalsDisclosureText:        platformconfig.DefaultSecurityDisclosureText,
 		signalconfig.KeySecuritySignalsNoticeShowControlName: false,
+		// E4.13a (issue 2400): project sinks off, under a pseudonymous and a
+		// metadata ceiling.
+		signalconfig.KeySecuritySignalsProjectSinksEnabled:        false,
+		signalconfig.KeySecuritySignalsProjectSinkIdentityCeiling: "pseudonymous",
+		signalconfig.KeySecuritySignalsProjectSinkContentCeiling:  "metadata",
 	}
 	var keys []string
 	for _, field := range section.Fields {

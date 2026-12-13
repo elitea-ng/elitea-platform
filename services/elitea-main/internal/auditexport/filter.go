@@ -54,6 +54,13 @@ type Filter struct {
 	// OptIn applies the OptInSignalTypes rule: a persisted filter has it
 	// (FilterOf); the zero Filter, the in-memory form of no filter, does not.
 	OptIn bool
+	// Project scopes the filter to one tenant project (a project sink,
+	// E4.13a): an event of any other tenant, and an event without one, is
+	// refused before anything else is read, a checkpoint, a chain link and
+	// a floor type included. 0 is no scope (a platform sink). The relay
+	// sets it from the sink record's project_id (ScopedFilter), whatever
+	// the stored filter says.
+	Project int64
 }
 
 // OptInSignalTypes are signal types a persisted filter admits only when
@@ -68,6 +75,12 @@ const DefaultMinSeverity = securitysignal.SeverityLow
 // signal, a chain checkpoint and a chain link are always admitted: the
 // rule reads the event type first and the filter second.
 func (f Filter) Admits(e Event) bool {
+	if f.Project != 0 && (e.Tenant.ProjectID == nil || *e.Tenant.ProjectID != f.Project) {
+		// A project sink receives its own project's events only: the
+		// platform partition (tenant 0), another project and an event
+		// without a tenant never pass, whatever kind of event it is.
+		return false
+	}
 	if e.EventType == EventTypeCheckpoint || e.EventType == EventTypeChainLink {
 		return true
 	}
@@ -107,6 +120,52 @@ func FilterOf(s StoredFilter) Filter {
 	}
 	for _, src := range s.Sources {
 		f.Sources = append(f.Sources, Source(src))
+	}
+	return f
+}
+
+// SinkScope is who owns a sink record: its origin and, for a project
+// sink, its project (shared 0305: origin project if and only if project_id
+// is set). The relay reads it with the filter on every batch.
+type SinkScope struct {
+	Origin    string
+	ProjectID int64
+}
+
+// ownPartitionSQL is true for a position (alias c) a sink record (alias k)
+// may hold on a partitioned stream: any for a platform sink; for a project
+// sink only the start row (the empty key) and its own project's partition.
+// It is in every statement that makes, lists, checkpoints or reads the
+// links of positions, so a position written by hand for another partition
+// is never served (E4.13a).
+const ownPartitionSQL = `(k.origin <> 'project' OR c.partition_key = '' OR c.partition_key = k.project_id::text)`
+
+// sinkScopeColumns read a sink record's scope (alias k), in the order of
+// SinkScope.
+const sinkScopeColumns = `k.origin, coalesce(k.project_id, 0)`
+
+// Project is the project a sink is scoped to, 0 for a platform sink. A
+// record of origin project without a usable project id is scoped to -1,
+// which no event carries: it receives nothing.
+func (s SinkScope) Project() int64 {
+	if s.Origin != SinkOriginProject {
+		return 0
+	}
+	if s.ProjectID <= 0 {
+		return -1
+	}
+	return s.ProjectID
+}
+
+// ScopedFilter is the filter the relay applies to a stored record: its
+// stored filter, with a project sink forced to its own project. The
+// stored projects list of a project sink is ignored: the scope is the
+// sink's project, whatever a row written by hand says.
+func ScopedFilter(stored StoredFilter, scope SinkScope) Filter {
+	f := FilterOf(stored)
+	if p := scope.Project(); p != 0 {
+		f.Project = p
+		f.Projects = nil
 	}
 	return f
 }

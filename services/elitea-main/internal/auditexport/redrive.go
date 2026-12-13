@@ -257,7 +257,7 @@ UPDATE elitea_runtime.audit_export_dead_letters
 // redriveSinkStateSQL reads the sink's counter, filter and content level ($1
 // sink name).
 const redriveSinkStateSQL = `
-SELECT k.id::text, k.delivery_seq_next, ` + sinkFilterColumns + `
+SELECT k.id::text, k.delivery_seq_next, ` + sinkFilterColumns + `, ` + sinkScopeColumns + `
   FROM elitea_runtime.audit_export_sinks k
  WHERE k.name = $1`
 
@@ -498,12 +498,18 @@ func restoreSurrogates(ctx context.Context, db RowQuerier, letters []redriveLett
 // admittedLetters keeps the letters the sink's filter admits now and clears
 // the mark of the others: a filter narrowed since the dead letter is obeyed.
 func (r *AuditEventsRelay) admittedLetters(ctx context.Context, sink Sink, letters []redriveLetter) ([]redriveLetter, error) {
-	var stored StoredFilter
-	if err := r.db.QueryRow(ctx, `SELECT `+sinkFilterColumns+` FROM elitea_runtime.audit_export_sinks k WHERE k.name = $1`, sink.Name()).Scan(
-		&stored.Sources, &stored.MinSeverity, &stored.Categories, &stored.Projects, &stored.Types, &stored.ContentLevel); err != nil {
+	var (
+		stored StoredFilter
+		scope  SinkScope
+	)
+	if err := r.db.QueryRow(ctx, `SELECT `+sinkFilterColumns+`, `+sinkScopeColumns+` FROM elitea_runtime.audit_export_sinks k WHERE k.name = $1`, sink.Name()).Scan(
+		&stored.Sources, &stored.MinSeverity, &stored.Categories, &stored.Projects, &stored.Types, &stored.ContentLevel,
+		&scope.Origin, &scope.ProjectID); err != nil {
 		return nil, fmt.Errorf("read the sink filter: %w", err)
 	}
-	filter := FilterOf(stored)
+	// A project sink's dead letters are re-driven to it only when they are
+	// its project's (E4.13a).
+	filter := ScopedFilter(stored, scope)
 	kept := letters[:0]
 	var dropped []int64
 	for _, l := range letters {
@@ -531,9 +537,11 @@ func (r *AuditEventsRelay) redriveBatch(ctx context.Context, sink Sink, letters 
 		sinkID string
 		seq    int64
 		stored StoredFilter
+		scope  SinkScope
 	)
 	if err := r.db.QueryRow(ctx, redriveSinkStateSQL, sink.Name()).Scan(&sinkID, &seq,
-		&stored.Sources, &stored.MinSeverity, &stored.Categories, &stored.Projects, &stored.Types, &stored.ContentLevel); err != nil {
+		&stored.Sources, &stored.MinSeverity, &stored.Categories, &stored.Projects, &stored.Types, &stored.ContentLevel,
+		&scope.Origin, &scope.ProjectID); err != nil {
 		return 0, false, fmt.Errorf("read the sink counter: %w", err)
 	}
 	batch := make([]Event, len(letters))
@@ -544,7 +552,7 @@ func (r *AuditEventsRelay) redriveBatch(ctx context.Context, sink Sink, letters 
 	}
 	if r.gate != nil {
 		// The signal stream: the sink's content level as it is now.
-		if err := r.applyContentLevel(ctx, stored.ContentLevel, batch); err != nil {
+		if err := r.applyContentLevel(ctx, stored.ContentLevel, scope, batch); err != nil {
 			return 0, false, err
 		}
 	}

@@ -86,6 +86,7 @@ import (
 	v2openapidocs "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/openapidocs"
 	v2pipelinetriggers "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/pipelinetriggers"
 	v2predict "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/predict"
+	v2projectauditexport "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectauditexport"
 	v2projectcloudexecutor "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectcloudexecutor"
 	v2projectinfo "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projectinfo"
 	v2projects "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
@@ -1005,6 +1006,10 @@ type RouterConfig struct {
 	// (ADR-0058 E4.3b, issue 2662). The routes are always mounted; nil
 	// answers 503 sink_store_unavailable on each.
 	AuditExportSinks admin.AuditExportSinks
+	// ProjectAuditExportSinks serves a project's own export sinks (ADR-0058
+	// E4.13a, issue 2400). The routes are always mounted; nil answers 503
+	// sink_store_unavailable on each.
+	ProjectAuditExportSinks v2projectauditexport.Sinks
 	// SecuritySignalStore is the store behind the security signal read API
 	// (ADR-0058 E5.2a, issue 2404). nil reads the ledger through Pool (the
 	// production composition); tests set a fake. With neither, the routes
@@ -2968,6 +2973,24 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				probeGate := apimw.RequireResolvedPermissions(
 					permissionResolver, platformauth.PermissionModeDefault, credentialgrant.PermissionProbe)
 				r.With(probeGate).Post("/projects/{projectID}/credential_references/{id}:probe", cfg.CredentialProbe.Probe)
+			}
+			// A project's own export sinks (ADR-0058 E4.13a, issue 2400):
+			// behind models.project_settings.edit resolved in the path
+			// project, the project admin's. The service refuses every write
+			// and test while security_signals.project_sinks_enabled is off and
+			// scopes every read to the project. Mounted unconditionally: a
+			// handler without the service answers 503 sink_store_unavailable.
+			// Registered before the /projects mount, as above.
+			{
+				sinks := v2projectauditexport.NewHandler(cfg.ProjectAuditExportSinks)
+				edit := projectPermission(v2configs.ProjectSettingsEditPermission)
+				r.With(edit).Get(v2projectauditexport.SinksPath, sinks.List)
+				r.With(edit).Post(v2projectauditexport.SinksPath, sinks.Create)
+				r.With(edit).Get(v2projectauditexport.SinkPath, sinks.Get)
+				r.With(edit).Put(v2projectauditexport.SinkPath, sinks.Update)
+				r.With(edit).Delete(v2projectauditexport.SinkPath, sinks.Delete)
+				r.With(edit).Post(v2projectauditexport.SinkTestPath, sinks.Test)
+				r.With(edit).Get(v2projectauditexport.SettingsPath, sinks.Settings)
 			}
 			r.Mount("/projects", v2projects.NewHandler(cfg.Pool, projectOptions...).Routes())
 

@@ -108,7 +108,8 @@ type SinkTester struct {
 }
 
 const testSinkSQL = `
-SELECT id::text, name, type, origin, coalesce(target, ''), format, framing, max_batch_bytes, auth_mode, options, version, delivery_seq_next
+SELECT id::text, name, type, origin, coalesce(target, ''), format, framing, max_batch_bytes, auth_mode, options, version, delivery_seq_next,
+       coalesce(project_id, 0)
   FROM elitea_runtime.audit_export_sinks
  WHERE id::text = $1 AND type <> 'internal'`
 
@@ -141,7 +142,13 @@ func (t *SinkTester) reserve(sinkID string) bool {
 
 // SinkTestEvent is the platform.sink_test envelope with eventID and seq.
 func SinkTestEvent(eventID string, seq int64, at time.Time) Event {
-	project := int64(0)
+	return projectSinkTestEvent(eventID, seq, at, 0)
+}
+
+// projectSinkTestEvent is the test event of a sink of project (0: a
+// platform sink, the platform partition): a project sink's test names its
+// own project, so it never carries the platform tenant.
+func projectSinkTestEvent(eventID string, seq int64, at time.Time, project int64) Event {
 	return Event{
 		Schema: SchemaVersion, EventID: eventID, Time: at.UTC().Format(time.RFC3339Nano),
 		Source: SourceSecuritySignal, EventType: string(SourceSecuritySignal) + "." + SinkTestType,
@@ -161,18 +168,30 @@ func SinkTestEvent(eventID string, seq int64, at time.Time) Event {
 // *SinkError; an answer of the receiver, a 4xx or 5xx included, is a
 // result.
 func (t *SinkTester) Test(ctx context.Context, sinkID string, actor SinkActor) (SinkTestResult, error) {
+	if t != nil && t.Enabled != nil && !t.Enabled() {
+		return SinkTestResult{}, sinkError(SinkErrAdministratorSinksDisabled, "administrator export sinks are disabled by the operator (main.auditExport.administratorSinks.enabled)", nil)
+	}
+	return t.test(ctx, sinkID, actor, 0)
+}
+
+// test sends the test event. project is the project of a project sink's
+// test (ProjectSinkService.Test): only that project's record is tested,
+// and the administrator switch does not apply to it.
+func (t *SinkTester) test(ctx context.Context, sinkID string, actor SinkActor, project int64) (SinkTestResult, error) {
 	if t == nil || t.DB == nil || t.Factory == nil || t.AdminAudit == nil {
 		return SinkTestResult{}, errors.New("auditexport: the sink tester needs a database, a sink factory and an admin audit recorder")
 	}
 	if actor.UserID <= 0 {
 		return SinkTestResult{}, sinkError(SinkErrNoActor, "a sink test needs the acting user", ErrNoActor)
 	}
-	if t.Enabled != nil && !t.Enabled() {
-		return SinkTestResult{}, sinkError(SinkErrAdministratorSinksDisabled, "administrator export sinks are disabled by the operator (main.auditExport.administratorSinks.enabled)", nil)
-	}
 	record, _, err := t.readRecord(ctx, sinkID)
 	if err != nil {
 		return SinkTestResult{}, err
+	}
+	if (project > 0) != (record.Origin == SinkOriginProject) || (project > 0 && record.ProjectID != project) {
+		// A project's test reaches its own sinks only; the admin test
+		// never sends a project sink a platform-partition event.
+		return SinkTestResult{}, sinkError(SinkErrNotFound, "export sink not found", ErrSinkNotFound)
 	}
 	if record.environment() {
 		return SinkTestResult{}, sinkError(SinkErrTestUnavailable, "an environment sink is tested by its operator, not from the console", nil)
@@ -207,7 +226,7 @@ func (t *SinkTester) Test(ctx context.Context, sinkID string, actor SinkActor) (
 		return SinkTestResult{}, err
 	}
 	at := t.now()
-	event := SinkTestEvent(uuid.NewString(), counter+1, at)
+	event := projectSinkTestEvent(uuid.NewString(), counter+1, at, project)
 	timeout := t.Timeout
 	if timeout <= 0 {
 		timeout = DefaultExportTimeout
@@ -247,7 +266,7 @@ func (t *SinkTester) readRecord(ctx context.Context, sinkID string) (StoredSink,
 		counter int64
 	)
 	err := t.DB.QueryRow(ctx, testSinkSQL, sinkID).Scan(&s.ID, &s.Name, &s.Type, &s.Origin, &s.Target, &s.Format, &s.Framing,
-		&s.MaxBatchBytes, &s.AuthMode, &options, &s.Version, &counter)
+		&s.MaxBatchBytes, &s.AuthMode, &options, &s.Version, &counter, &s.ProjectID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return StoredSink{}, 0, sinkError(SinkErrNotFound, "export sink not found", ErrSinkNotFound)
 	}
@@ -290,7 +309,7 @@ func (t *SinkTester) record(ctx context.Context, sink StoredSink, counter int64,
 		if result.Status > 0 {
 			codes = append(codes, "status:"+strconv.Itoa(result.Status))
 		}
-		state := SinkState{ID: sink.ID, Name: sink.Name, Origin: sink.Origin, Type: sink.Type, Target: sink.Target, Options: sink.Options}
+		state := SinkState{ID: sink.ID, Name: sink.Name, Origin: sink.Origin, Project: sink.ProjectID, Type: sink.Type, Target: sink.Target, Options: sink.Options}
 		if _, err := appender.AppendRecord(ctx, tx, sinkChangeEvent(ActionSinkTested, state, actor, codes)); err != nil {
 			return fmt.Errorf("append the sink test audit event: %w", err)
 		}

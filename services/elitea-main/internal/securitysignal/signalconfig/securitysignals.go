@@ -44,6 +44,13 @@ const (
 	KeySecuritySignalsAddressTruncation     = "address_truncation"
 	KeySecuritySignalsDisclosureText        = platformconfig.KeySecuritySignalsDisclosureText
 	KeySecuritySignalsNoticeShowControlName = platformconfig.KeySecuritySignalsNoticeShowControlName
+	// The project sink keys (ADR-0058 section 6 and decision 7, E4.13a):
+	// whether a project administrator may add export sinks of the project,
+	// and the ceilings of the identity mode and the content level of every
+	// project sink.
+	KeySecuritySignalsProjectSinksEnabled        = "project_sinks_enabled"
+	KeySecuritySignalsProjectSinkIdentityCeiling = "project_sink_identity_ceiling"
+	KeySecuritySignalsProjectSinkContentCeiling  = "project_sink_content_ceiling"
 )
 
 // SecuritySignalKeys are the section's keys, in form order.
@@ -53,6 +60,8 @@ func SecuritySignalKeys() []string {
 		KeySecuritySignalsCoalescingWindow, KeySecuritySignalsContentLevelCeiling,
 		KeySecuritySignalsDefaultIdentityMode, KeySecuritySignalsAddressTruncation,
 		KeySecuritySignalsDisclosureText, KeySecuritySignalsNoticeShowControlName,
+		KeySecuritySignalsProjectSinksEnabled, KeySecuritySignalsProjectSinkIdentityCeiling,
+		KeySecuritySignalsProjectSinkContentCeiling,
 	}
 }
 
@@ -121,6 +130,16 @@ type SecuritySignalSettings struct {
 	// NoticeShowControlName lets a chat blocked notice name the control's
 	// administrator-chosen name (E6.1b #2679).
 	NoticeShowControlName bool
+	// ProjectSinksEnabled lets a project administrator add export sinks of
+	// the project; off, the project routes refuse every write and the
+	// export delivers to no project sink (E4.13a).
+	ProjectSinksEnabled bool
+	// ProjectSinkIdentityCeiling is the most identified mode a project sink
+	// may have: pseudonymous unless raised to identified.
+	ProjectSinkIdentityCeiling string
+	// ProjectSinkContentCeiling is the highest content level a project sink
+	// may have: metadata unless raised.
+	ProjectSinkContentCeiling string
 }
 
 // bootDefaults holds the chart's boot defaults (SetBootDefaults), or nil
@@ -160,7 +179,19 @@ func DefaultSecuritySignalSettings() SecuritySignalSettings {
 		AddressTruncation:     cfg.AddressTruncation,
 		DisclosureText:        platformconfig.DefaultSecurityDisclosureText,
 		NoticeShowControlName: cfg.NoticeShowControlName,
+		// A boot configuration built before E4.13a has no ceilings:
+		// pseudonymous and metadata, never wider.
+		ProjectSinksEnabled:        cfg.ProjectSinksEnabled,
+		ProjectSinkIdentityCeiling: enumOrDefault(cfg.ProjectSinkIdentityCeiling, IdentityModes(), IdentityModePseudonymous),
+		ProjectSinkContentCeiling:  enumOrDefault(cfg.ProjectSinkContentCeiling, ContentLevels(), ContentLevelMetadata),
 	}
+}
+
+func enumOrDefault(v string, allowed []string, fallback string) string {
+	if slices.Contains(allowed, v) {
+		return v
+	}
+	return fallback
 }
 
 // SecuritySignalSettingsFromValues reads the stored section. A value the
@@ -195,6 +226,9 @@ func SecuritySignalSettingsFromValues(v platformconfig.Values) SecuritySignalSet
 	s.AddressTruncation = enumOr(v, KeySecuritySignalsAddressTruncation, AddressTruncations(), s.AddressTruncation)
 	s.DisclosureText = platformconfig.SecurityDisclosureTextFromValues(v)
 	s.NoticeShowControlName = v.Bool(KeySecuritySignalsNoticeShowControlName, s.NoticeShowControlName)
+	s.ProjectSinksEnabled = v.Bool(KeySecuritySignalsProjectSinksEnabled, s.ProjectSinksEnabled)
+	s.ProjectSinkIdentityCeiling = enumOr(v, KeySecuritySignalsProjectSinkIdentityCeiling, IdentityModes(), s.ProjectSinkIdentityCeiling)
+	s.ProjectSinkContentCeiling = enumOr(v, KeySecuritySignalsProjectSinkContentCeiling, ContentLevels(), s.ProjectSinkContentCeiling)
 	return s
 }
 
@@ -236,6 +270,14 @@ func ValidateSecuritySignalsValues(reg *securitysignal.Registry, values map[stri
 			reason = platformconfig.ValidateSecurityDisclosureText(raw)
 		case KeySecuritySignalsNoticeShowControlName:
 			reason = platformconfig.ValidateSecurityNoticeShowControlName(raw)
+		case KeySecuritySignalsProjectSinksEnabled:
+			if _, ok := raw.(bool); !ok {
+				reason = "must be true or false"
+			}
+		case KeySecuritySignalsProjectSinkIdentityCeiling:
+			reason = validateEnum(raw, IdentityModes())
+		case KeySecuritySignalsProjectSinkContentCeiling:
+			reason = validateEnum(raw, ContentLevels())
 		}
 		if reason != "" {
 			return fmt.Sprintf("%q %s", key, reason)
