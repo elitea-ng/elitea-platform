@@ -1902,10 +1902,18 @@ fn python_multi_hop_reexport_fallback_uses_hop_file_not_caller_decoy() {
                 && r.source_symbol == "g"
                 && r.target_symbol != "Thing"
         })
-        .unwrap_or_else(|| panic!("missing pkg/c.py:g call: {:?}", res["pkg/c.py"].relationships));
+        .unwrap_or_else(|| {
+            panic!(
+                "missing pkg/c.py:g call: {:?}",
+                res["pkg/c.py"].relationships
+            )
+        });
     assert_eq!(
         (
-            g_act.annotations.get("receiver_type").and_then(|v| v.as_str()),
+            g_act
+                .annotations
+                .get("receiver_type")
+                .and_then(|v| v.as_str()),
             g_act
                 .annotations
                 .get("receiver_type_short")
