@@ -18566,6 +18566,14 @@
             "type": "string",
             "format": "uuid"
           }
+        },
+        "query:target_call_id": {
+          "schema": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128,
+            "pattern": "^[A-Za-z0-9_.:+=-]+$"
+          }
         }
       },
       "responses": {
@@ -18634,6 +18642,10 @@
                       },
                       "state": {
                         "type": "string"
+                      },
+                      "target_call_id": {
+                        "type": "string",
+                        "nullable": true
                       },
                       "updated_at": {
                         "type": "string",
@@ -24283,6 +24295,13 @@
                 "type": "string",
                 "min_length": 1,
                 "max_length": 16384
+              },
+              "target_call_id": {
+                "type": "string",
+                "nullable": true,
+                "min_length": 1,
+                "max_length": 128,
+                "pattern": "^[A-Za-z0-9_.:+=-]+$"
               }
             }
           }
@@ -24346,6 +24365,10 @@
                 },
                 "state": {
                   "type": "string"
+                },
+                "target_call_id": {
+                  "type": "string",
+                  "nullable": true
                 },
                 "updated_at": {
                   "type": "string",
@@ -36771,6 +36794,13 @@
                 "type": "string",
                 "min_length": 1,
                 "max_length": 16384
+              },
+              "target_call_id": {
+                "type": "string",
+                "nullable": true,
+                "min_length": 1,
+                "max_length": 128,
+                "pattern": "^[A-Za-z0-9_.:+=-]+$"
               }
             }
           }
@@ -36834,6 +36864,10 @@
                 },
                 "state": {
                   "type": "string"
+                },
+                "target_call_id": {
+                  "type": "string",
+                  "nullable": true
                 },
                 "updated_at": {
                   "type": "string",
@@ -37164,6 +37198,10 @@
                       },
                       "state": {
                         "type": "string"
+                      },
+                      "target_call_id": {
+                        "type": "string",
+                        "nullable": true
                       },
                       "updated_at": {
                         "type": "string",

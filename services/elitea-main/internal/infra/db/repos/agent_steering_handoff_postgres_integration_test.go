@@ -620,8 +620,8 @@ func TestPostgresChildSteeringIsExcludedFromHandoffAndCarryOver(t *testing.T) {
 			return err
 		}
 		_, err := tx.Exec(t.Context(), `
-INSERT INTO chat_message_subagent_lanes (message_group_id, agent_id, lane)
-VALUES ($1, 'a_child_hoff', '{"agent_id":"a_child_hoff","status":"running"}'::jsonb)`, groupID)
+INSERT INTO chat_message_subagent_lanes (message_group_id, agent_id, ordinal, lane)
+VALUES ($1, 'a_child_hoff', 1, '{"agent_id":"a_child_hoff","ordinal":1,"status":"running","items":[]}'::jsonb)`, groupID)
 		return err
 	})
 	if err != nil {

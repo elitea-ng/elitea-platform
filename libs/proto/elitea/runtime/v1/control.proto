@@ -389,8 +389,8 @@ message ClaimSteeringMessagesRequestV1 {
   // Optional child subagent target call/agent id, at most 128 bytes. Empty
   // claims root-targeted rows (`target_call_id IS NULL`); non-empty claims
   // only rows addressed to that child.
-  string target_call_id = 5;
-  reserved 6 to 15;
+  string target_call_id = 16;
+  reserved 5 to 15;
 }
 
 message SteeringMessageV1 {
@@ -399,8 +399,8 @@ message SteeringMessageV1 {
   string content = 2;
   int64 queued_at_unix_millis = 3;
   // Child subagent target call/agent id, or empty for root.
-  string target_call_id = 4;
-  reserved 5 to 15;
+  string target_call_id = 16;
+  reserved 4 to 15;
 }
 
 message ClaimSteeringMessagesResponseV1 {

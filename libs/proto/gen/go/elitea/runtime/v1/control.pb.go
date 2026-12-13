@@ -1963,7 +1963,7 @@ type ClaimSteeringMessagesRequestV1 struct {
 	// Optional child subagent target call/agent id, at most 128 bytes. Empty
 	// claims root-targeted rows (`target_call_id IS NULL`); non-empty claims
 	// only rows addressed to that child.
-	TargetCallId  string `protobuf:"bytes,5,opt,name=target_call_id,json=targetCallId,proto3" json:"target_call_id,omitempty"`
+	TargetCallId  string `protobuf:"bytes,16,opt,name=target_call_id,json=targetCallId,proto3" json:"target_call_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2040,7 +2040,7 @@ type SteeringMessageV1 struct {
 	Content            string `protobuf:"bytes,2,opt,name=content,proto3" json:"content,omitempty"`
 	QueuedAtUnixMillis int64  `protobuf:"varint,3,opt,name=queued_at_unix_millis,json=queuedAtUnixMillis,proto3" json:"queued_at_unix_millis,omitempty"`
 	// Child subagent target call/agent id, or empty for root.
-	TargetCallId  string `protobuf:"bytes,4,opt,name=target_call_id,json=targetCallId,proto3" json:"target_call_id,omitempty"`
+	TargetCallId  string `protobuf:"bytes,16,opt,name=target_call_id,json=targetCallId,proto3" json:"target_call_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -3012,13 +3012,13 @@ const file_elitea_runtime_v1_control_proto_rawDesc = "" +
 	"\x05fence\x18\x02 \x01(\v2#.elitea.runtime.v1.ExecutionFenceV1R\x05fence\x12:\n" +
 	"\x19acknowledged_steering_ids\x18\x03 \x03(\tR\x17acknowledgedSteeringIds\x12)\n" +
 	"\x10acknowledge_only\x18\x04 \x01(\bR\x0facknowledgeOnly\x12$\n" +
-	"\x0etarget_call_id\x18\x05 \x01(\tR\ftargetCallIdJ\x04\b\x06\x10\x10\"\xad\x01\n" +
+	"\x0etarget_call_id\x18\x10 \x01(\tR\ftargetCallIdJ\x04\b\x05\x10\x10\"\xad\x01\n" +
 	"\x11SteeringMessageV1\x12\x1f\n" +
 	"\vsteering_id\x18\x01 \x01(\tR\n" +
 	"steeringId\x12\x18\n" +
 	"\acontent\x18\x02 \x01(\tR\acontent\x121\n" +
 	"\x15queued_at_unix_millis\x18\x03 \x01(\x03R\x12queuedAtUnixMillis\x12$\n" +
-	"\x0etarget_call_id\x18\x04 \x01(\tR\ftargetCallIdJ\x04\b\x05\x10\x10\"\xaa\x01\n" +
+	"\x0etarget_call_id\x18\x10 \x01(\tR\ftargetCallIdJ\x04\b\x04\x10\x10\"\xaa\x01\n" +
 	"\x1fClaimSteeringMessagesResponseV1\x12@\n" +
 	"\bmessages\x18\x01 \x03(\v2$.elitea.runtime.v1.SteeringMessageV1R\bmessages\x12?\n" +
 	"\trejection\x18\x02 \x01(\v2!.elitea.runtime.v1.RuntimeErrorV1R\trejectionJ\x04\b\x03\x10\x10\"\xde\x02\n" +
