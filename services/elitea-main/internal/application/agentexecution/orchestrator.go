@@ -202,7 +202,12 @@ func (service *CurrentApplicationStartService) buildOrchestratorConfig(
 	if err != nil {
 		return nil, err
 	}
-	index, err := BuildCapabilityIndex(catalogueCapabilities(entries, catalogueAllowed))
+	// Decision 4: the index read folder access as the actor. On a mandated
+	// run whose holder is someone else, the skills it found are not the
+	// holder's, so none is offered.
+	person, ok := cataloguePerson(ctx, request.ActorUserID)
+	skillsAllowed := catalogueAllowed && ok && person == request.ActorUserID
+	index, err := BuildCapabilityIndex(catalogueCapabilities(entries, skillsAllowed))
 	if err != nil {
 		return nil, err
 	}

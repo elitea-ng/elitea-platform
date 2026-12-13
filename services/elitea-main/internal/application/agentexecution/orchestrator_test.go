@@ -12,6 +12,7 @@ import (
 	executionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/execution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/guardrails"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/turntaking"
 )
 
@@ -433,5 +434,57 @@ func TestStartCurrentAdhocOrchestratorAttachesVisibleProjectSkillsWithoutDisable
 	}
 	if len(admissions.requests[0].Input.GetSkillItems()) != 1 {
 		t.Fatalf("expected 1 SkillExecutionItemV1, got %d", len(admissions.requests[0].Input.GetSkillItems()))
+	}
+}
+
+// ADR-0050 amendment 3, decision 4: the Orchestrator index read folder access
+// as the actor, so a mandated run whose holder is someone else gets no skill
+// from it; agents stay. A run the actor holds keeps its skills.
+func TestOrchestratorIndexOffersSkillsOnlyForTheMandateHolder(t *testing.T) {
+	resolver := &currentApplicationResolverStub{target: CurrentApplicationTarget{
+		ApplicationID: 31, ApplicationVersionID: 41,
+		Variables:      json.RawMessage(`[]`),
+		VersionDetails: json.RawMessage(`{"id":41,"application_id":31,"agent_type":"agent","instructions":"lead","llm_settings":{"model_name":"lead-model"},"meta":{},"tools":[]}`),
+		ChatHistory:    json.RawMessage(`[]`),
+	}}
+	dummy := &dummyAdhocResolverStub{currentApplicationResolverStub: resolver}
+	admittedAt := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	admissions := &currentApplicationAdmissionStub{outcome: executionapp.AdmissionOutcome{
+		ExecutionID: "exec-orch-2", CommandID: "cmd-orch-2", Created: true,
+		AdmittedAt: admittedAt, Deadline: admittedAt.Add(time.Minute),
+	}}
+	service, err := NewCurrentApplicationStartService(
+		resolver, dummy, resolver, resolver,
+		&currentAgentGuardrailStub{}, &currentApplicationVersionFreezerStub{}, admissions,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.WithOrchestratorCapabilities(stage1CapabilitiesStub{entries: []CapabilityEntry{
+		{ID: 12, VersionID: 1, Kind: "agent", Name: "Researcher", Trust: "not_required"},
+		{ID: 7, VersionID: 107, Kind: "skill", Name: "DeployCheck", Trust: "trusted"},
+	}})
+	req := leadAdhocRequest()
+	req.OrchestratorEnabled = true
+
+	indexOf := func(ctx context.Context) string {
+		t.Helper()
+		admissions.requests = nil
+		if _, err := service.StartCurrentAdhoc(ctx, req); err != nil {
+			t.Fatalf("start: %v", err)
+		}
+		return string(admissions.requests[0].Input.GetOrchestratorConfig().GetCapabilityIndexJson())
+	}
+
+	own := indexOf(securitycontext.WithRunAuthority(context.Background(), securitycontext.RunAuthority{MandateID: "m-own", SubjectUserID: req.ActorUserID}))
+	if !strings.Contains(own, "DeployCheck") || !strings.Contains(own, "Researcher") {
+		t.Fatalf("the holder's own run lost its catalogue: %s", own)
+	}
+	other := indexOf(securitycontext.WithRunAuthority(context.Background(), securitycontext.RunAuthority{MandateID: "m-other", SubjectUserID: req.ActorUserID + 1}))
+	if strings.Contains(other, "DeployCheck") {
+		t.Fatalf("a skill read as the actor reached another holder's run: %s", other)
+	}
+	if !strings.Contains(other, "Researcher") {
+		t.Fatalf("agents must stay in the index: %s", other)
 	}
 }
