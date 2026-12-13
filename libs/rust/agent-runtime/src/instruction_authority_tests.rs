@@ -349,7 +349,7 @@ fn catalogue_skill(index: u32, content: &str) -> serde_json::Value {
 }
 
 /// ADR-0050 amendment 3, decision 2: the catalogue is not in the
-/// instructions; the model finds it with list_skills.
+/// instructions; the model finds it with `list_skills`.
 #[test]
 fn catalogue_skills_are_not_rendered_until_loaded() {
     let mut plan = plan("Review steps.");
