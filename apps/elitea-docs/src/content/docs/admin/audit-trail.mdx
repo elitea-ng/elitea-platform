@@ -517,6 +517,24 @@ Every route is in the administration mode and needs the central permission `secu
 
 ### What the export guarantees
 
+What each sink type guarantees, and what CI proves for it on every change to the export:
+
+| Sink | The position moves when | Guarantee | Proved in CI |
+|---|---|---|---|
+| `otlp` | The collector accepted the request. | At least once. | Kill and restore, refused credential. |
+| `webhook`, format `elitea` (framings `envelope`, `json_array`, `ndjson`), `ocsf`; auth modes `hmac`, `static_header`, `static_header_hmac`, `oauth2_client_credentials` | The receiver answered 2xx. | At least once. | Kill and restore, malformed event, refused credential. |
+| `webhook`, format `splunk_hec`, `ack: required` | The indexer acknowledged the batch (see [Splunk HTTP Event Collector](#splunk-http-event-collector)). | At least once to the indexer tier, with duplicates after a resend. | Kill and restore, malformed event, refused credential. |
+| `webhook`, format `splunk_hec`, `ack: off` | HEC answered 200. | At least once to the HEC endpoint. | Kill and restore, malformed event, refused credential. |
+| `syslog`, format `cef` or `json` | The bytes were written to the TLS connection. | Best effort with a replay window (see [Syslog sink](#syslog-sink)): duplicates after a reconnect. | Kill and restore (also against a real syslog-ng), refused client certificate. |
+
+What the three proofs mean, for each row, with events of all four sources (the audit trail, step records, the security audit stream and the security signals):
+
+- **Kill and restore.** The receiver stops in the middle of the stream while the sources keep producing, and is then restored. The set of events it holds equals the set produced, by `event_id`, with duplicates allowed. The `delivery_seq` values have no gap. The outage dead-letters nothing and does not pause the sink.
+- **Malformed event.** The receiver refuses one event with HTTP 400. That event alone is dead-lettered after five passes, and the events around it, in the same batch, are delivered. Its `delivery_seq` is the one value that the receiver never sees. A syslog receiver has no way to refuse one event, so this proof does not apply to syslog.
+- **Refused credential.** The receiver refuses the credential: a 401 from the receiver, or, for syslog, a refused client certificate. Nothing is dead-lettered and nothing is lost: the sink pauses (see [A refused credential pauses the sink](#a-refused-credential-pauses-the-sink)), and once the credential is rotated every waiting event arrives and the sink is `ok` again.
+
+A sink type, format, framing or authentication mode added to the product without a row in this proof fails CI.
+
 - **At least once.** A row is marked exported, or a receiver's position in the audit trail advances, only after that receiver accepted it. If your receiver is down, nothing is lost: events wait and are sent in order when it returns. Deduplicate on `event_id`.
 - **No row is skipped.** The audit trail is read in commit order: a row is exported only once every transaction that could still add an earlier row has finished. A long-running database write transaction therefore delays export (the lag alert shows it) rather than letting a late row slip past.
 - **Each receiver has its own position.** With both transports on, a receiver that is down does not make the healthy one receive the same events again; when it returns it resumes from where it stopped.
