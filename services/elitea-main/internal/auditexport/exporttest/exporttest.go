@@ -317,8 +317,12 @@ type WebhookReceiver struct {
 }
 
 // RefuseBodyContaining answers code to any batch holding an event whose raw
-// JSON contains needle: the refusal of an event in a format that carries its
-// id elsewhere (ocsf: metadata.uid). Refusals keys by event_id.
+// JSON bytes contain needle, for a format that carries its id outside a
+// top-level event_id (ocsf: metadata.uid). Refusals, by contrast, matches
+// the parsed event_id exactly. The match is on bytes, so a needle should be
+// a whole JSON member with its closing quote (`"uid":"<id>"`): without it
+// an id that is a prefix of another (admin_audit:1, admin_audit:10) would
+// refuse both.
 func (w *WebhookReceiver) RefuseBodyContaining(needle string, code int) {
 	w.s.mu.Lock()
 	defer w.s.mu.Unlock()

@@ -29,6 +29,20 @@ def encoded(events):
     return (json.dumps(event) for event in events)
 
 
+JOB_HEADER = re.compile(r"^  [A-Za-z0-9_-]+:\s*$")
+
+
+def job_block(workflow, name):
+    """The lines of one job of a workflow: from its header to the next job header."""
+    lines = workflow.splitlines(keepends=True)
+    header = f"  {name}:\n"
+    if header not in lines:
+        raise ValueError(f"no job {name}")
+    start = lines.index(header) + 1
+    end = next((i for i in range(start, len(lines)) if JOB_HEADER.match(lines[i])), len(lines))
+    return "".join(lines[start:end])
+
+
 class EditorLifecycleGateTests(unittest.TestCase):
     def test_requires_existing_nine_and_four_empty_stop_results(self):
         result = GATE.check_events(encoded(passed_events()))
@@ -104,7 +118,6 @@ class EditorLifecycleGateTests(unittest.TestCase):
         for name in ("TestEditorLifecyclePostgres", "TestEditorLifecyclePostgresTraceReceiptIdentity", "TestEditorLifecyclePostgresTracePagination"):
             self.assertIn(f"{GATE.PACKAGE}\t{name}\tThe editor-lifecycle job", ledger)
 
-
     def test_job_block_ends_at_the_next_job_header(self):
         workflow = (
             "jobs:\n"
@@ -113,7 +126,7 @@ class EditorLifecycleGateTests(unittest.TestCase):
             "      OWN: one\n"
             "    steps:\n"
             "      - run: echo\n"
-            "  audit-export-syslog:\n"
+            "  audit_export_syslog:\n"
             "    env:\n"
             "      ELITEA_TEST_DATABASE_URL: leaked\n"
             "  integration:\n"
@@ -122,25 +135,12 @@ class EditorLifecycleGateTests(unittest.TestCase):
         job = job_block(workflow, "editor-lifecycle")
         self.assertIn("OWN: one", job)
         self.assertNotIn("ELITEA_TEST_DATABASE_URL", job)
-        self.assertNotIn("audit-export-syslog", job)
+        # An id with an underscore ends the block too.
+        self.assertNotIn("audit_export_syslog", job)
         # The last job of a workflow runs to its end.
         self.assertIn("steps: []", job_block(workflow, "integration"))
         with self.assertRaises(ValueError):
             job_block(workflow, "absent")
-
-
-def job_block(workflow, name):
-    """The lines of one job of a workflow: from its header to the next job header."""
-    lines = workflow.splitlines(keepends=True)
-    header = f"  {name}:\n"
-    if header not in lines:
-        raise ValueError(f"no job {name}")
-    start = lines.index(header) + 1
-    end = next((i for i in range(start, len(lines)) if JOB_HEADER.match(lines[i])), len(lines))
-    return "".join(lines[start:end])
-
-
-JOB_HEADER = re.compile(r"^  [a-z0-9-]+:$")
 
 
 class EditorLifecycleRunnerTests(unittest.TestCase):

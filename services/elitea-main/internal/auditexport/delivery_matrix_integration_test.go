@@ -231,8 +231,11 @@ func (h *matrixHarness) produced(t *testing.T) []string {
 // between them, until done holds; it fails after maxMatrixPasses.
 func (h *matrixHarness) passUntil(t *testing.T, what string, done func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(externalSettle)
+	start := time.Now()
+	deadline := start.Add(externalSettle)
+	passes := 0
 	for i := 0; i < maxMatrixPasses || (h.target.external && time.Now().Before(deadline)); i++ {
+		passes++
 		h.pass()
 		if done() {
 			return
@@ -244,8 +247,9 @@ func (h *matrixHarness) passUntil(t *testing.T, what string, done func() bool) {
 			time.Sleep(100 * time.Millisecond)
 		}
 	}
+	received := h.target.received()
 	got := map[string]bool{}
-	for _, d := range h.target.received() {
+	for _, d := range received {
 		got[d.eventID] = true
 	}
 	var missing []string
@@ -254,8 +258,8 @@ func (h *matrixHarness) passUntil(t *testing.T, what string, done func() bool) {
 			missing = append(missing, id)
 		}
 	}
-	t.Fatalf("%s: not reached after %d passes; the receiver has %d events, %d produced are missing (%v)",
-		what, maxMatrixPasses, len(got), len(missing), missing)
+	t.Fatalf("%s: not reached after %d passes in %s; the receiver has %d distinct events (%d with duplicates), %d produced are missing (%v)",
+		what, passes, time.Since(start).Round(time.Millisecond), len(got), len(received), len(missing), missing)
 }
 
 // maxMatrixPasses bounds a wait: a pass is synchronous, and the back-off
@@ -396,6 +400,11 @@ func TestSyslogNGDeliveryMatrix(t *testing.T) {
 			t.Fatal("ELITEA_TEST_SYSLOG_CONTAINER is not set")
 		}
 		t.Skip("no syslog-ng container to stop and start")
+	}
+	if os.Getenv("ELITEA_REQUIRE_SYSLOG_TEST") == "1" && os.Getenv(databaseURLEnv) == "" {
+		// The rows drive the real relays: without a database they would
+		// skip, and the job's required flag must not read that as a pass.
+		t.Fatalf("ELITEA_REQUIRE_SYSLOG_TEST is set and %s is not: the syslog-ng delivery matrix needs PostgreSQL", databaseURLEnv)
 	}
 	for _, format := range []string{FormatCEF, FormatJSON} {
 		t.Run(format, func(t *testing.T) {
@@ -600,6 +609,21 @@ func TestDeliveryMatrixCoversTheSinkRegistry(t *testing.T) {
 	}
 }
 
+// The HEC ack modes the matrix covers are exactly the ones the validator
+// accepts: required and off. A third mode added to hecOptions is accepted
+// by it and fails here until the matrix and hecAckCandidates name it.
+func TestDeliveryMatrixHECAckModesAreTheValidators(t *testing.T) {
+	if got := hecAckModes(); !slices.Equal(got, []string{AckRequired, AckOff}) {
+		t.Fatalf("the HEC validator accepts ack modes %v; the matrix covers required and off: add a row for each new one", got)
+	}
+	// Every constant of options.ack is a candidate.
+	for _, v := range []string{AckRequired, AckOff} {
+		if !slices.Contains(hecAckCandidates, v) {
+			t.Fatalf("ack mode %s is not a candidate", v)
+		}
+	}
+}
+
 // The check names what a registry holds and the matrix does not: a new
 // type, a new format, a new framing or auth mode of a type.
 func TestDeliveryMatrixGapsNameWhatHasNoRow(t *testing.T) {
@@ -657,8 +681,27 @@ func matrixGaps(rows []matrixRow, registry map[string]sinkTypeSpec, formats []st
 	for _, format := range formats {
 		need("format:" + format)
 	}
-	for _, ack := range []string{AckRequired, AckOff} {
+	for _, ack := range hecAckModes() {
 		need("ack:" + ack)
 	}
 	return missing
 }
+
+// hecAckModes are the ack values the HEC option validator (hecOptions)
+// accepts, out of every value a later mode could plausibly take: the
+// constants, and the candidates below. A new mode that the validator
+// accepts is therefore a mode the matrix must cover (TestDeliveryMatrixHECAckModesAreTheValidators
+// fails when one is accepted and is not listed here).
+func hecAckModes() []string {
+	var out []string
+	for _, v := range hecAckCandidates {
+		if _, err := hecOptions(map[string]any{OptionAck: v}); err == nil {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// hecAckCandidates are the values hecAckModes tries.
+var hecAckCandidates = []string{AckRequired, AckOff, "on", "optional", "poll", "polling", "auto", "best_effort",
+	"indexer", "none", "true", "false", "enabled", "disabled", "async", "sync"}
