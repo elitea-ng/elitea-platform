@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.118
+
+| Area | What |
+|---|---|
+| Project export sinks (ADR-0058 E4.13a issue 2400) | Project settings only: `listProjectAuditExportSinks`, `createProjectAuditExportSink`, `getProjectAuditExportSink`, `updateProjectAuditExportSink`, `deleteProjectAuditExportSink`, `testProjectAuditExportSink` and `getProjectAuditExportSettings`, with the `ProjectAuditExportSink*` and `ProjectAuditExportSettings` schemas; the admin sink `origin` adds `project` and the delivery state adds `project_sinks_disabled`. Not `client` operations: the generated client changes only in its contract header. Mobile has no export sink screen. |
+
 ## Client contract 1.117
 
 | Area | What |

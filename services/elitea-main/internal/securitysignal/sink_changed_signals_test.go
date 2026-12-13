@@ -39,3 +39,34 @@ func TestSinkChangedSignalsNameTheExcerptProject(t *testing.T) {
 		}
 	}
 }
+
+// A project export sink's change (E4.13a) names its project on both the
+// widening and the narrowing signal, both in the platform partition.
+func TestProjectSinkChangeSignalsNameTheProject(t *testing.T) {
+	e := securityaudit.SecurityEvent{
+		ID: "11111111-2222-4333-8444-666666666666", Type: securityaudit.TypeConfigChanged,
+		TenantProjectID: 9, PrincipalRef: "user:41",
+		ResourceType: ResourceTypeExportSink, ResourceID: "0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c11",
+	}
+	securityaudit.MarkSinkWidened(&e, "sink_created")
+	securityaudit.MarkControlDisabled(&e, ChangeSinkDisabled)
+	widened := DeriveSinkChangedSignals(e)
+	narrowed := DeriveControlDisabledSignals(e)
+	if len(widened) != 1 || len(narrowed) != 1 {
+		t.Fatalf("%d sink_changed, %d control_disabled", len(widened), len(narrowed))
+	}
+	for _, in := range []Input{widened[0], narrowed[0]} {
+		if !slices.Contains(in.Labels, LabelProject+"9") {
+			t.Errorf("%s labels %v lack the project", in.Type, in.Labels)
+		}
+	}
+	// An administrator sink's (no tenant) names none.
+	e.TenantProjectID = 0
+	for _, in := range append(DeriveSinkChangedSignals(e), DeriveControlDisabledSignals(e)...) {
+		for _, l := range in.Labels {
+			if strings.HasPrefix(l, LabelProject) {
+				t.Fatalf("an administrator sink's %s names a project: %v", in.Type, l)
+			}
+		}
+	}
+}

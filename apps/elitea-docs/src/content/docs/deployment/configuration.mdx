@@ -742,6 +742,9 @@ To rotate, give your receiver the new key first, then list it beside the old one
 | `contentLevelCeiling` | `ELITEA_SECURITY_SIGNALS_CONTENT_LEVEL_CEILING` | `metadata` | `metadata`, `reference`, `excerpt` | `content_level_ceiling` |
 | `defaultIdentityMode` | `ELITEA_SECURITY_SIGNALS_DEFAULT_IDENTITY_MODE` | `identified` | `identified`, `pseudonymous` | `default_identity_mode` |
 | `addressTruncation.export` | `ELITEA_SECURITY_SIGNALS_ADDRESS_TRUNCATION` | `truncated` | `truncated`, `full` | `address_truncation` |
+| `projectSinks.enabled` | `ELITEA_SECURITY_SIGNALS_PROJECT_SINKS_ENABLED` | `false` | `true`, `false`; allows [project export sinks](/admin/audit-trail#project-export-sinks) | `project_sinks_enabled` |
+| `projectSinks.identityCeiling` | `ELITEA_SECURITY_SIGNALS_PROJECT_SINK_IDENTITY_CEILING` | `pseudonymous` | `identified`, `pseudonymous` | `project_sink_identity_ceiling` |
+| `projectSinks.contentCeiling` | `ELITEA_SECURITY_SIGNALS_PROJECT_SINK_CONTENT_CEILING` | `metadata` | `metadata`, `reference`, `excerpt` | `project_sink_content_ceiling` |
 | `addressTruncation.ledgerDelayHours` | `ELITEA_SECURITY_SIGNALS_ADDRESS_LEDGER_DELAY` (rendered `<n>h`; `0` renders empty) | `0` (automatic) | `0`, or 24 to 720 | none |
 | `addressTruncation.sweepIntervalSeconds` | `ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_INTERVAL` (rendered `<n>s`) | `300` | 60 to 86400 | none |
 | `addressTruncation.sweepBatch` | `ELITEA_SECURITY_SIGNALS_ADDRESS_SWEEP_BATCH` | `500` | 1 to 10000 | none |

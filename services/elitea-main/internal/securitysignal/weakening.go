@@ -88,6 +88,10 @@ const (
 	// address carrying data out of an answer (section 3), and the story adds
 	// its weakening to this class.
 	ChangeMarkdownImagesWidened = "markdown_images_widened"
+	// ChangeProjectSinksDisabled: the platform setting that allows project
+	// export sinks was switched off (ADR-0058 section 6, E4.13a): every
+	// project sink stops receiving until it is switched on again.
+	ChangeProjectSinksDisabled = "project_sinks_disabled"
 )
 
 // WeakeningKind is one entry of the catalog.
@@ -136,6 +140,9 @@ var weakeningCatalog = []WeakeningKind{
 	// Not a row of the decision 8 table: story E3.13 adds it (see the
 	// constant).
 	{Kind: ChangeMarkdownImagesWidened, Owner: "E3.13 (#2658)"},
+	// Raised by a save of the security_signals section
+	// (signalconfig.ProjectSinkSettingChanges).
+	{Kind: ChangeProjectSinksDisabled, Owner: "E4.13a (#2400)"},
 }
 
 var weakeningMu sync.RWMutex

@@ -316,26 +316,29 @@ func securityAuditExporter(service *auditexport.Service) securityaudit.Exporter 
 // receiver.
 func auditExportSinkServices(lookup func(string) (string, bool), pool *pgxpool.Pool, recorder audit.Recorder,
 	pseudonymKeys auditexport.PseudonymKeySource, served func() []string, logger *slog.Logger,
-) (admin.AuditExportSinks, error) {
+) (admin.AuditExportSinks, *auditexport.ProjectSinkService, error) {
 	if pool == nil || recorder == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	digestKeys, _ := pseudonymKeys.(securitysignal.KeySource)
 	cfg, err := auditexport.ConfigFromEnvWith(lookup, auditexport.ConfigOptions{HasDigestKey: hasDigestKey(digestKeys)})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	sealer, err := auditExportSinkSealer(lookup)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	identity, err := auditexport.NewIdentityService(auditexport.IdentityService{
 		DB: pool, AdminAudit: recorder,
 		Permissions: standingPermissions{pool: pool},
 		Keys:        auditexport.SealedPseudonymKeyStore{Sealer: sealer, Operator: auditexport.FilePseudonymKeyStore{Keys: pseudonymKeys}},
+		// A project sink is never more identified than the platform's
+		// project sink identity ceiling (E4.13a).
+		ProjectCeiling: auditexport.ProjectIdentityCeiling,
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	targets := func() auditexport.TargetPolicy { return cfg.TargetPolicy(digestKeys) }
 	enabled := func() bool { return cfg.AdministratorSinks }
@@ -345,21 +348,26 @@ func auditExportSinkServices(lookup func(string) (string, bool), pool *pgxpool.P
 		OperatorNames: cfg.OperatorSinks.Names,
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	maxAge := func() (time.Duration, error) { return cfg.BackfillMaxAge, nil }
+	tester := &auditexport.SinkTester{DB: pool, AdminAudit: recorder, Enabled: enabled, Factory: &auditexport.SinkFactory{
+		Targets: targets, SecretsDir: cfg.OperatorSinks.SecretsDir, Logger: logger,
+		Secrets: auditexport.SealedSinkSecrets{DB: pool, Sealer: sealer},
+	}}
+	// The project sinks (E4.13a) share the sink service, so a project
+	// sink's write takes the same audit, change table, target allowlist and
+	// identity path as an administrator sink's.
+	projectSinks := &auditexport.ProjectSinkService{Sinks: sinks, Tester: tester}
 	return admin.AuditExportSinkServices{
 		Sinks:     sinks,
 		Backfills: &auditexport.BackfillService{DB: pool, AdminAudit: recorder, MaxAge: maxAge},
 		// A re-drive marks only the dead letters of the streams this
 		// export relays (E4.16): nothing else would send them.
 		Redrives: &auditexport.RedriveService{DB: pool, AdminAudit: recorder, Streams: served},
-		Tester: &auditexport.SinkTester{DB: pool, AdminAudit: recorder, Enabled: enabled, Factory: &auditexport.SinkFactory{
-			Targets: targets, SecretsDir: cfg.OperatorSinks.SecretsDir, Logger: logger,
-			Secrets: auditexport.SealedSinkSecrets{DB: pool, Sealer: sealer},
-		}},
-		MaxAge: maxAge,
-	}, nil
+		Tester:   tester,
+		MaxAge:   maxAge,
+	}, projectSinks, nil
 }
 
 // standingPermissions answers security.signals.reidentify for the identity

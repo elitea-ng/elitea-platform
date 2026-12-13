@@ -180,6 +180,29 @@ func securitySignalsSection() map[string]any {
 				"section": section,
 				"default": defaults.NoticeShowControlName,
 			},
+			{
+				"key":   signalconfig.KeySecuritySignalsProjectSinksEnabled,
+				"type":  "boolean",
+				"title": "Allow Project Export Sinks",
+				"description": "Lets a project administrator add webhook export sinks that receive only that " +
+					"project's events. Off by default. While it is off no project sink can be created or changed, " +
+					"and the export sends nothing to the project sinks that exist; their events wait and are sent " +
+					"when it is turned on again. Turning it on raises platform.sink_changed; turning it off raises " +
+					"platform.control_disabled.",
+				"section": section,
+				"default": defaults.ProjectSinksEnabled,
+			},
+			enumField(signalconfig.KeySecuritySignalsProjectSinkIdentityCeiling, "Project Sink Identity Ceiling",
+				"The most identified mode a project sink may have. Pseudonymous by default: a project sink then never "+
+					"names people. Raising it to identified raises platform.sink_changed; a project sink set to "+
+					"identified still needs the re-identify permission and a stated reason under a pseudonymous "+
+					"default identity mode.",
+				signalconfig.IdentityModes(), defaults.ProjectSinkIdentityCeiling),
+			enumField(signalconfig.KeySecuritySignalsProjectSinkContentCeiling, "Project Sink Content Ceiling",
+				"The most content a project sink may carry: metadata, a reference, or an excerpt. A project sink above "+
+					"this ceiling, or above the content level ceiling, exports at the lower ceiling. Raising it raises "+
+					"platform.sink_changed.",
+				signalconfig.ContentLevels(), defaults.ProjectSinkContentCeiling),
 		},
 	}
 }

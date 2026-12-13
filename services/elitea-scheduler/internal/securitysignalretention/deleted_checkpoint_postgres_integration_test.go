@@ -148,3 +148,28 @@ func TestASinkThatDeliveredNothingDoesNotHold(t *testing.T) {
 		t.Fatalf("stats %+v %v", stats, err)
 	}
 }
+
+// A deleted project's own project sink (E4.13a, issue 2400) receives the
+// final checkpoint like an operator sink, so it holds the partition until
+// that checkpoint is recorded.
+func TestAProjectSinkHoldsForItsFinalCheckpoint(t *testing.T) {
+	pool := newProjectDB(t)
+	withCheckpointTable(t, pool)
+	ctx := context.Background()
+	createProject(t, pool, 15)
+	insertEpoch(t, pool, "15", 1, 2, time.Now().Add(-time.Hour))
+	setHead(t, pool, "15", 1, 2, nil)
+	signalSink(t, pool, "p15_siem", true, "15", 1, 2)
+	delivered(t, pool, "p15_siem", "15", 2)
+	exec(t, pool, `UPDATE elitea_runtime.audit_export_sinks SET origin = 'project', project_id = 15 WHERE name = 'p15_siem'`)
+	recordDeletion(t, pool, 15)
+	stats, err := sweeperAt(t, pool, time.Now().Add(time.Hour)).SweepProjects(ctx)
+	if err != nil || stats.CheckpointHeld != 1 {
+		t.Fatalf("without its final checkpoint the project sink did not hold: %+v %v", stats, err)
+	}
+	recordFinalCheckpoint(t, pool, "p15_siem", "15")
+	stats, err = sweeperAt(t, pool, time.Now().Add(time.Hour)).SweepProjects(ctx)
+	if err != nil || stats.CheckpointHeld != 0 || stats.Partitions != 1 {
+		t.Fatalf("with its final checkpoint: %+v %v", stats, err)
+	}
+}

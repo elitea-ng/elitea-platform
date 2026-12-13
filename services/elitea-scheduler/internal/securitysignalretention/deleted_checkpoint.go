@@ -22,9 +22,15 @@ package securitysignalretention
 // confirmed the end of that chain. A database without the checkpoint table
 // keeps the old behaviour.
 //
-// Only operator sinks hold, matching the sender (elitea-main sends final
-// checkpoints to operator sinks only); project sinks (E4.1b, #2400) do not
-// deliver signals yet.
+// Operator sinks and project sinks hold. A deleted project's own project
+// sinks (E4.13a, #2400) receive its final checkpoint like any sink, and
+// elitea-main deletes them once it is out, or once the partition is gone
+// after the grace (auditexport.DeleteGoneProjectSinks); another project's
+// sink never has a position in the partition. While the platform setting
+// project_sinks_enabled is off no relay serves a project sink, so
+// elitea-main deletes a deleted project's sinks at once (their positions
+// cascade): the partition is not held for them and not counted
+// unconfirmed, and this package need not read the setting.
 
 import (
 	"context"
@@ -39,19 +45,19 @@ import (
 // (shared 0337) from one without.
 const deletedCheckpointPresentSQL = `SELECT to_regclass('elitea_runtime.audit_export_checkpoints') IS NOT NULL`
 
-// unconfirmedSinksSQL counts the enabled operator sinks with something
-// delivered in partition $1 and no "deleted" checkpoint of it.
+// unconfirmedSinksSQL counts the enabled operator and project sinks with
+// something delivered in partition $1 and no "deleted" checkpoint of it.
 const unconfirmedSinksSQL = `
 SELECT count(*)
   FROM elitea_runtime.audit_export_cursors AS c
-  JOIN elitea_runtime.audit_export_sinks AS k ON k.id = c.sink_id AND k.enabled AND k.origin = 'operator'
+  JOIN elitea_runtime.audit_export_sinks AS k ON k.id = c.sink_id AND k.enabled AND k.origin IN ('operator', 'project')
  WHERE c.stream = 'security_signal' AND c.partition_key = $1 AND c.delivery_seq > 0
    AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_checkpoints AS p
                     WHERE p.stream = c.stream AND p.sink_id = c.sink_id
                       AND p.partition_key = c.partition_key AND p.chain_status = 'deleted')`
 
 // deletedCheckpointWait reports whether the partition is held for a final
-// checkpoint (held: an enabled operator sink lacks one and the grace after
+// checkpoint (held: an enabled operator or project sink lacks one and the grace after
 // deletedAt has not ended) and whether it goes unconfirmed (past the grace,
 // a sink still lacks one). The caller counts an unconfirmed partition when
 // its deletion completes.
@@ -85,7 +91,7 @@ var MetricFamilies = map[string]string{
 }
 
 // unconfirmedPartitions counts the partitions whose deletion completed past
-// the grace without a final checkpoint at every enabled operator sink. A
+// the grace without a final checkpoint at every enabled operator or project sink. A
 // partition's deletion completes once (its chain head goes), so no
 // per-partition memory is kept; a restart resets the counter to 0, which a
 // Prometheus increase() reads as a reset, not as new deletions.

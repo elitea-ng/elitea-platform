@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.117"
+  x-elitea-client-contract: "1.118"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -14083,7 +14083,7 @@ components:
         id: { type: string, format: uuid }
         name: { type: string }
         type: { type: string, enum: [otlp, syslog, webhook] }
-        origin: { type: string, enum: [operator, administrator] }
+        origin: { type: string, enum: [operator, administrator, project], description: "project: a project's own sink (E4.13a), named p<project id>_<name>." }
         enabled: { type: boolean }
         target:
           type: string
@@ -14129,7 +14129,7 @@ components:
           items: { type: string }
         delivery:
           type: string
-          enum: [active, disabled, administrator_sinks_disabled]
+          enum: [active, disabled, administrator_sinks_disabled, project_sinks_disabled]
           description: Whether the export delivers to the sink.
         version: { type: integer, format: int64 }
         created_by: { type: integer, format: int64, nullable: true }
@@ -14449,10 +14449,192 @@ components:
             backfill_start_too_old, backfill_start_in_future,
             backfill_sink_not_found, backfill_sink_not_started,
             redrive_sink_not_found, redrive_range_invalid, redrive_no_actor,
-            redrive_sink_disabled.
+            redrive_sink_disabled; on the project routes also
+            project_sinks_disabled, sink_above_identity_ceiling,
+            sink_above_content_ceiling, project_sink_unsupported and
+            invalid_project_id.
       example:
         error: export sink target is not on main.auditExport.allowedTargets
         code: sink_target_not_allowed
+    ProjectAuditExportSinkFilter:
+      type: object
+      additionalProperties: false
+      description: A project sink's filter. It has no projects list; the scope is the project, forced at every delivery. An empty list admits every value.
+      properties:
+        sources:
+          type: array
+          items: { type: string }
+        min_severity: { type: string, enum: [info, low, medium, high, critical] }
+        categories:
+          type: array
+          items: { type: string }
+        types:
+          type: array
+          items: { type: string }
+    ProjectAuditExportSink:
+      type: object
+      required: [id, name, type, enabled, target, format, framing, max_batch_bytes, auth_mode, options, identity_mode, filter,
+        content_level, secrets, secrets_set, delivery, health, paused_reason, paused_since, last_error_class,
+        last_error_at, last_success_at, dead_letters, version, created_by, updated_by, created_at, updated_at]
+      description: >
+        One export sink of the project (ADR-0058 section 6, E4.13a), by its
+        bare name. It never holds a secret value: `secrets` and `secrets_set`
+        name the secrets that are set.
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, description: 'The bare name the project gave the sink.' }
+        type: { type: string, enum: [webhook] }
+        enabled: { type: boolean }
+        target: { type: string, description: The receiver URL. }
+        format: { type: string, enum: [elitea, ocsf] }
+        framing: { type: string, enum: [envelope, json_array, ndjson] }
+        max_batch_bytes: { type: integer, nullable: true }
+        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, oauth2_client_credentials] }
+        options:
+          type: object
+          description: The non-secret options of a webhook sink.
+          additionalProperties: true
+          x-elitea-passthrough: "NOTE(W2): the record's options jsonb, scanned as stored at internal/auditexport/sinkstore.go:333; its keys are the sink type registry's (internal/auditexport/sink_types.go:110)."
+        identity_mode: { type: string, enum: [identified, pseudonymous] }
+        filter: { $ref: '#/components/schemas/ProjectAuditExportSinkFilter' }
+        content_level: { type: string, enum: [metadata, reference, excerpt] }
+        secrets:
+          type: array
+          items: { $ref: '#/components/schemas/AuditExportSinkSecretStatus' }
+        secrets_set:
+          type: array
+          items: { type: string }
+        delivery:
+          type: string
+          enum: [active, disabled, project_sinks_disabled]
+          description: Whether the export delivers to the sink; project_sinks_disabled while the platform setting is off.
+        health: { type: string, enum: [ok, paused] }
+        paused_reason: { type: string, enum: [credential_refused], nullable: true }
+        paused_since: { type: string, format: date-time, nullable: true }
+        last_error_class: { type: string, enum: [credential_refused, transient, permanent], nullable: true }
+        last_error_at: { type: string, format: date-time, nullable: true }
+        last_success_at: { type: string, format: date-time, nullable: true }
+        dead_letters: { type: integer, format: int64 }
+        version: { type: integer, format: int64 }
+        created_by: { type: integer, format: int64, nullable: true }
+        updated_by: { type: integer, format: int64, nullable: true }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+      example:
+        id: 0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c11
+        name: team_siem
+        type: webhook
+        enabled: true
+        target: https://siem.team.example/in
+        format: elitea
+        framing: envelope
+        max_batch_bytes: null
+        auth_mode: hmac
+        options: {}
+        identity_mode: pseudonymous
+        filter: { sources: [], min_severity: low, categories: [], types: [] }
+        content_level: metadata
+        secrets:
+          - { name: hmac_keys, set: true, updated_at: '2026-12-13T09:00:00Z' }
+          - { name: pseudonym_key, set: true, updated_at: '2026-12-13T09:00:00Z' }
+        secrets_set: [hmac_keys, pseudonym_key]
+        delivery: active
+        health: ok
+        paused_reason: null
+        paused_since: null
+        last_error_class: null
+        last_error_at: null
+        last_success_at: '2026-12-13T09:10:00Z'
+        dead_letters: 0
+        version: 1
+        created_by: 41
+        updated_by: 41
+        created_at: '2026-12-13T09:00:00Z'
+        updated_at: '2026-12-13T09:00:00Z'
+    ProjectAuditExportSinkList:
+      type: object
+      required: [sinks, total]
+      properties:
+        sinks:
+          type: array
+          items: { $ref: '#/components/schemas/ProjectAuditExportSink' }
+        total: { type: integer }
+      example:
+        sinks: []
+        total: 0
+    ProjectAuditExportSinkSecrets:
+      type: object
+      additionalProperties: false
+      description: The write-only secrets of a webhook sink, by name. Sealed and never returned.
+      properties:
+        hmac_keys: { type: string, writeOnly: true }
+        static_headers: { type: string, writeOnly: true }
+        pseudonym_key: { type: string, writeOnly: true, description: Generated when absent. }
+        oauth_client_secret: { type: string, writeOnly: true }
+        oauth_client_key: { type: string, writeOnly: true }
+    ProjectAuditExportSinkCreate:
+      type: object
+      additionalProperties: false
+      required: [name, target]
+      properties:
+        name: { type: string, pattern: '^[a-z0-9_]{1,40}$' }
+        type: { type: string, enum: [webhook] }
+        target: { type: string, maxLength: 2048 }
+        format: { type: string, enum: [elitea, ocsf] }
+        framing: { type: string, enum: [envelope, json_array, ndjson] }
+        max_batch_bytes: { type: integer, minimum: 16384, maximum: 4194304 }
+        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, oauth2_client_credentials] }
+        options:
+          type: object
+          additionalProperties: true
+          x-elitea-passthrough: "NOTE(W2): the non-secret webhook options, checked key by key by the sink type registry at internal/auditexport/sink_types.go:110."
+        enabled: { type: boolean }
+        filter: { $ref: '#/components/schemas/ProjectAuditExportSinkFilter' }
+        content_level: { type: string, enum: [metadata, reference, excerpt] }
+        identity_mode: { type: string, enum: [identified, pseudonymous], description: 'pseudonymous when absent; identified only under an identified project sink identity ceiling.' }
+        secrets: { $ref: '#/components/schemas/ProjectAuditExportSinkSecrets' }
+        reason: { type: string, maxLength: 500 }
+      example:
+        name: team_siem
+        target: https://siem.team.example/in
+        auth_mode: hmac
+        secrets:
+          hmac_keys: '{"keys":[{"id":"k1","secret":"<write-only>","created":"2026-12-13T00:00:00Z"}]}'
+    ProjectAuditExportSinkUpdate:
+      type: object
+      additionalProperties: false
+      description: A change of a project sink. An absent field is left as it is. The name and the type do not change.
+      properties:
+        target: { type: string, maxLength: 2048 }
+        format: { type: string, enum: [elitea, ocsf] }
+        framing: { type: string, enum: [envelope, json_array, ndjson] }
+        auth_mode: { type: string, enum: [hmac, static_header, static_header_hmac, oauth2_client_credentials] }
+        options:
+          type: object
+          additionalProperties: true
+          x-elitea-passthrough: "NOTE(W2): the non-secret webhook options, checked key by key by the sink type registry at internal/auditexport/sink_types.go:110."
+        enabled: { type: boolean }
+        filter: { $ref: '#/components/schemas/ProjectAuditExportSinkFilter' }
+        content_level: { type: string, enum: [metadata, reference, excerpt] }
+        identity_mode: { type: string, enum: [identified, pseudonymous] }
+        secrets: { $ref: '#/components/schemas/ProjectAuditExportSinkSecrets' }
+        clear_secrets:
+          type: array
+          items: { type: string, enum: [hmac_keys, static_headers, pseudonym_key, oauth_client_secret, oauth_client_key] }
+        reason: { type: string, maxLength: 500 }
+      example:
+        enabled: false
+    ProjectAuditExportSettings:
+      type: object
+      required: [project_sinks_enabled, identity_ceiling, content_ceiling]
+      properties:
+        project_sinks_enabled: { type: boolean, description: 'The platform setting security_signals.project_sinks_enabled.' }
+        identity_ceiling: { type: string, enum: [identified, pseudonymous], description: 'security_signals.project_sink_identity_ceiling.' }
+        content_ceiling: { type: string, enum: [metadata, reference, excerpt], description: 'security_signals.project_sink_content_ceiling.' }
+      example:
+        project_sinks_enabled: true
+        identity_ceiling: pseudonymous
+        content_ceiling: metadata
     SecuritySignalList:
       type: object
       required: [signals, next_cursor]
@@ -56157,6 +56339,273 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /projects/{project_id}/audit_export/sinks:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: listProjectAuditExportSinks
+      summary: List a project's export sinks
+      description: >
+        The project's own export sinks (ADR-0058 section 6, story E4.13a), by
+        their bare name, with the names of their set secrets. No secret value
+        is returned. Allowed while the platform setting
+        security_signals.project_sinks_enabled is off: delivery then reads
+        project_sinks_disabled. Requires `models.project_settings.edit` in the
+        project (the project admin). NOTE(W2): internal/api/v2/projectauditexport/handler.go:269.
+      tags: [settings]
+      responses:
+        '200':
+          description: The project's sinks
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectAuditExportSinkList' }
+        '400':
+          description: The project id is not valid (invalid_project_id)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+    post:
+      operationId: createProjectAuditExportSink
+      summary: Create a project export sink
+      description: >
+        Creates a webhook sink of the project (format elitea or ocsf) that
+        receives only the project's events: the export forces its filter to
+        the project on every delivery, whatever is stored. Refused with
+        project_sinks_disabled while the platform setting is off. The identity
+        mode defaults to pseudonymous; a mode or a content level above the
+        platform ceilings (project_sink_identity_ceiling,
+        project_sink_content_ceiling) is refused with the ceiling in the
+        message. The target must be admitted by main.auditExport.allowedTargets[].
+        The create raises platform.sink_changed and writes a config.changed
+        security audit event. Requires `models.project_settings.edit` in the
+        project.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectAuditExportSinkCreate' }
+      responses:
+        '201':
+          description: The created sink
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectAuditExportSink' }
+        '400':
+          description: A body or definition that is not valid (invalid_request, invalid_sink_definition, sink_name_invalid, project_sink_unsupported, sink_secret_*, invalid_identity_mode, reidentify_reason_required, sink_reason_too_long)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: Without models.project_settings.edit; or project_sinks_disabled, sink_above_identity_ceiling, sink_above_content_ceiling, sink_target_not_allowed, reidentify_forbidden
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '409':
+          description: The project has a sink of this name (sink_name_taken)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+  /projects/{project_id}/audit_export/sinks/{sink_id}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: sink_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getProjectAuditExportSink
+      summary: Read one of a project's export sinks
+      description: >
+        One sink of the project. A sink of another project, or one that is
+        not a project's, is not found. Requires `models.project_settings.edit`
+        in the project.
+      tags: [settings]
+      responses:
+        '200':
+          description: The sink
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectAuditExportSink' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No sink with this id in the project (sink_not_found)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+    put:
+      operationId: updateProjectAuditExportSink
+      summary: Change a project export sink
+      description: >
+        Changes a sink of the project. An absent field is left as it is.
+        Refused with project_sinks_disabled while the platform setting is off.
+        Raising the identity mode or the content level above a platform
+        ceiling is refused; a value the change leaves alone is clamped to the
+        ceiling at send. Every change writes a config.changed security audit
+        event; a widening change raises platform.sink_changed and a narrowing
+        one platform.control_disabled. Requires `models.project_settings.edit`
+        in the project.
+      tags: [settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectAuditExportSinkUpdate' }
+      responses:
+        '200':
+          description: The changed sink
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectAuditExportSink' }
+        '400':
+          description: A body or definition that is not valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: Without models.project_settings.edit; or project_sinks_disabled, sink_above_identity_ceiling, sink_above_content_ceiling, sink_target_not_allowed, reidentify_forbidden
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '404':
+          description: No sink with this id in the project (sink_not_found)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+    delete:
+      operationId: deleteProjectAuditExportSink
+      summary: Delete a project export sink
+      description: >
+        Deletes a sink of the project with its positions, checkpoints and
+        secrets. Allowed while the platform setting is off. The delete raises
+        platform.control_disabled. Requires `models.project_settings.edit` in
+        the project.
+      tags: [settings]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuditExportSinkDelete' }
+      responses:
+        '204':
+          description: Deleted
+        '400':
+          description: A body that is not valid
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No sink with this id in the project (sink_not_found)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+  /projects/{project_id}/audit_export/sinks/{sink_id}/test:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+      - name: sink_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: testProjectAuditExportSink
+      summary: Send a test event to a project export sink
+      description: >
+        Send test event, as for an administrator sink: one platform.sink_test
+        event naming the project as its tenant, through the sink itself with
+        one try. Refused with project_sinks_disabled while the platform
+        setting is off. The test is audited. Requires
+        `models.project_settings.edit` in the project.
+      tags: [settings]
+      responses:
+        '200':
+          description: The receiver's answer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkTestResult' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: Without models.project_settings.edit; or project_sinks_disabled
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '404':
+          description: No sink with this id in the project (sink_not_found)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '409':
+          description: The sink cannot be tested (sink_test_unavailable)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '429':
+          description: A test of this sink ran on this replica less than 10 seconds ago (sink_test_rate_limited)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+  /projects/{project_id}/audit_export/settings:
+    parameters:
+      - $ref: '#/components/parameters/ProjectId'
+    get:
+      operationId: getProjectAuditExportSettings
+      summary: Read the platform settings of project export sinks
+      description: >
+        Whether the platform allows project export sinks
+        (security_signals.project_sinks_enabled) and the two ceilings a
+        project sink is held to. Requires `models.project_settings.edit` in
+        the project.
+      tags: [settings]
+      responses:
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectAuditExportSettings' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
 
   /credential_consent/{provider}:start:
     parameters:

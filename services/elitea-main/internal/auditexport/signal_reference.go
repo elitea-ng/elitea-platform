@@ -266,8 +266,9 @@ func exportContentCeiling(ctx context.Context, db RowQuerier) (string, error) {
 
 // applyContentLevel reads the platform ceiling and applies the sink's
 // level to the batch. A sink at metadata reads nothing but still loses any
-// ref an event carries.
-func (r *AuditEventsRelay) applyContentLevel(ctx context.Context, sinkLevel string, events []Event) error {
+// ref an event carries. A project sink is also capped by the project sink
+// content ceiling (E4.13a): the lower of the two ceilings applies.
+func (r *AuditEventsRelay) applyContentLevel(ctx context.Context, sinkLevel string, scope SinkScope, events []Event) error {
 	referencer := SignalReferencer{}
 	if r.cfg.Referencer != nil {
 		referencer = *r.cfg.Referencer
@@ -285,6 +286,13 @@ func (r *AuditEventsRelay) applyContentLevel(ctx context.Context, sinkLevel stri
 			return err
 		}
 		ceiling = read
+		if scope.Project() != 0 {
+			project, err := projectSinkContentCeiling(ctx, r.db)
+			if err != nil {
+				return err
+			}
+			ceiling = lowerContentLevel(ceiling, project)
+		}
 	}
 	if err := referencer.Apply(ctx, ceiling, sinkLevel, events); err != nil {
 		return err

@@ -124,6 +124,9 @@ SELECT $1::text, k.id, hd.partition_key,
   LEFT JOIN elitea_runtime.audit_export_cursors AS mark
          ON mark.stream = $1::text AND mark.sink_id = k.id AND mark.partition_key = ''
  WHERE k.name = ANY($2::text[])
+   -- A project sink holds positions on its own project's partition only
+   -- (E4.13a): never the platform partition "0" or another project's.
+   AND (k.origin <> 'project' OR hd.partition_key = '' OR hd.partition_key = k.project_id::text)
 ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
 
 // dropGonePartitionsSQL deletes the positions of partitions whose head is

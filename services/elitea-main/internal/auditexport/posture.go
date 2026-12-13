@@ -11,8 +11,13 @@ package auditexport
 //     whose last recorded failure is newer than its last success;
 //   - no_checkpoint_receiver: no enabled sink is served, so no one outside
 //     the database receives the signed chain.checkpoint events (E4.8, E4.15).
-//     Every served sink receives every checkpoint (a filter never drops
-//     one), so "a served sink exists" is the condition.
+//     Every served operator or administrator sink receives every
+//     checkpoint (a filter never drops one), so "one of them is served" is
+//     the condition. A project sink (E4.13a) receives only its own
+//     project's checkpoints, so it never answers it.
+//
+// A project sink is read only while the platform setting
+// project_sinks_enabled is on, as the export serves it (enabledSinksSQL).
 
 import (
 	"context"
@@ -69,12 +74,14 @@ func (s *Service) PostureConfig() PostureConfig {
 }
 
 // postureSinksSQL reads the enabled sink records an export can deliver to
-// ($1 served origins): never the internal dead-letter label.
+// ($1 served origins, $2 whether project sinks are allowed), with the gate
+// of enabledSinksSQL: never the internal dead-letter label.
 const postureSinksSQL = `
 SELECT name, origin, signals_enabled, seeded_fresh, health, paused_reason, paused_since,
        last_error_class, last_error_at, last_success_at
   FROM elitea_runtime.audit_export_sinks
  WHERE enabled AND type <> 'internal' AND origin = ANY($1::text[])
+   AND (origin <> 'project' OR ($2::boolean AND project_id > 0 AND name LIKE 'p' || project_id::text || '\_%'))
  ORDER BY name`
 
 // ReadPosture answers the export posture entries in sink name order:
@@ -83,7 +90,11 @@ func ReadPosture(ctx context.Context, db RowsQuerier, cfg PostureConfig) ([]Post
 	if cfg.Off {
 		return []PostureSink{{Reason: PostureNoCheckpointReceive}}, nil
 	}
-	rows, err := db.Query(ctx, postureSinksSQL, ServedOrigins(cfg.AdministratorSinks))
+	settings, err := ReadProjectSinkSettings(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := db.Query(ctx, postureSinksSQL, ServedOrigins(cfg.AdministratorSinks), settings.Enabled)
 	if err != nil {
 		return nil, fmt.Errorf("read the export sinks: %w", err)
 	}
@@ -103,7 +114,9 @@ func ReadPosture(ctx context.Context, db RowsQuerier, cfg PostureConfig) ([]Post
 		return nil, fmt.Errorf("read the export sinks: %w", err)
 	}
 	var signalsOff, health []PostureSink
+	receiver := false
 	for _, r := range records {
+		receiver = receiver || r.origin != SinkOriginProject
 		if reason, off := signalsOffReason(cfg, r.origin, r.name, r.column, r.seededFresh); off {
 			signalsOff = append(signalsOff, PostureSink{Reason: PostureSinkSignalsOff, Sink: r.name, Detail: reason})
 		}
@@ -119,7 +132,7 @@ func ReadPosture(ctx context.Context, db RowsQuerier, cfg PostureConfig) ([]Post
 		}
 	}
 	out := slices.Concat(signalsOff, health)
-	if len(records) == 0 {
+	if !receiver {
 		out = append(out, PostureSink{Reason: PostureNoCheckpointReceive})
 	}
 	return out, nil
