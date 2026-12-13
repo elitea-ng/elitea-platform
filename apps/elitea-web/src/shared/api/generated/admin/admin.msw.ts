@@ -3053,8 +3053,8 @@ export const getGetClientHealthResponseMock = (): ClientHealth => ({
   level: "errors",
   kinds: [
     { kind: "web", policy: "default_on", reports: 5, reporting_users: 2 },
-    { kind: "desktop", policy: "default_off", reports: 0, reporting_users: 0 },
-    { kind: "mobile", policy: "forbidden", reports: 1, reporting_users: 1 },
+    { kind: "desktop", policy: "forbidden", reports: 0, reporting_users: 0 },
+    { kind: "mobile", policy: "default_off", reports: 1, reporting_users: 1 },
   ],
   versions: [
     { kind: "web", platform: "web", app_version: "1.42.0", reports: 5 },

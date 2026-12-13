@@ -87,7 +87,11 @@ import { test } from './lib/test';
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
 import { ELEVATION_REVIEW_EXAMPLE } from '../fixtures/elevationReviewExample';
 import { SECURITY_EXPORT_SINKS_EXAMPLE } from '../fixtures/securityExportExample';
-import { SECURITY_SIGNAL_AGGREGATES_EXAMPLE, SECURITY_SIGNAL_POSTURE_EXAMPLE } from '../fixtures/securitySignalsExample';
+import {
+  CLIENT_HEALTH_EXAMPLE,
+  SECURITY_SIGNAL_AGGREGATES_EXAMPLE,
+  SECURITY_SIGNAL_POSTURE_EXAMPLE,
+} from '../fixtures/securitySignalsExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, settle, volatileRegions } from './lib/settle';
 
@@ -852,8 +856,9 @@ test('@visual admin-break-glass-review', async ({ page }) => {
 
 /*
  * Security signals › Overview (ADR-0058 E5.3, issue 2405), in both schemes:
- * the counts, the chart, the top lists and the posture card, served from the
- * `v2.yaml` examples of the aggregates and posture routes, so the numbers and
+ * the counts, the chart, the top lists, the posture card and the Client
+ * health card (E9.12), served from the `v2.yaml` examples of the aggregates,
+ * posture and client health routes, so the numbers and
  * the bucket axis (the example's own range) are the same on every run; the
  * stack's ledger follows the journeys that ran before. The access entries are
  * the stack's own access posture (the persona holds access_read), which the
@@ -867,6 +872,12 @@ async function serveSecuritySignalExamples(page: Page): Promise<void> {
   await page.route(
     (url) => url.pathname.endsWith('/api/v2/admin/security_signals/posture'),
     (route) => route.fulfill({ json: SECURITY_SIGNAL_POSTURE_EXAMPLE }),
+  );
+  // The Client health card (ADR-0058 E9.12): the stack's window follows the
+  // reports of the journeys that ran before.
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signals/client_health'),
+    (route) => route.fulfill({ json: CLIENT_HEALTH_EXAMPLE }),
   );
 }
 
