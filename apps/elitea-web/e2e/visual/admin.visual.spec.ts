@@ -86,6 +86,7 @@ import { test } from './lib/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
 import { ELEVATION_REVIEW_EXAMPLE } from '../fixtures/elevationReviewExample';
+import { SECURITY_EXPORT_SINKS_EXAMPLE } from '../fixtures/securityExportExample';
 import { SECURITY_SIGNAL_AGGREGATES_EXAMPLE, SECURITY_SIGNAL_POSTURE_EXAMPLE } from '../fixtures/securitySignalsExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, settle, volatileRegions } from './lib/settle';
@@ -886,6 +887,40 @@ for (const scheme of ['dark', 'light'] as const) {
     await expect(page).toHaveScreenshot(`${name}.png`, {
       fullPage: false,
       mask: [...adminVolatileRegions(page), page.getByTestId('security-posture-access')],
+      stylePath: ADMIN_SCREENSHOT_STYLE,
+      ...SNAPSHOT_TOLERANCE,
+    });
+  });
+}
+
+/*
+ * Security signals › Export (ADR-0058 E5.10, issue 2412), in both schemes:
+ * an operator sink delivering and an administrator sink paused for a refused
+ * credential with its dead letters and re-drive, served from the `v2.yaml`
+ * sink examples (`../fixtures/securityExportExample`); the posture example
+ * names no sink with signals off. The times are the examples' own.
+ */
+for (const scheme of ['dark', 'light'] as const) {
+  test(`@visual admin-security-export${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
+    // @covers /admin/app/security/signals/export
+    await serveSecuritySignalExamples(page);
+    await page.route(
+      (url) => url.pathname.endsWith('/api/v2/admin/audit_export/sinks'),
+      (route) => route.fulfill({ json: SECURITY_EXPORT_SINKS_EXAMPLE }),
+    );
+    await page.goto(BASE_URL + '/admin/app/security/signals/export', { waitUntil: 'domcontentloaded' });
+    await adminShellSettled(page);
+    if (scheme === 'light') await useLightScheme(page);
+    await expect(page.getByTestId('security-export-sink-corp_siem')).toHaveAttribute('data-status', 'paused', {
+      timeout: 20_000,
+    });
+    await expect(page.getByTestId('security-export-sink-webhook')).toBeVisible();
+    await noProgressBar(page);
+    await settle(page);
+    const name = `admin-security-export${scheme === 'light' ? '-light' : ''}`;
+    await expect(page).toHaveScreenshot(`${name}.png`, {
+      fullPage: false,
+      mask: adminVolatileRegions(page),
       stylePath: ADMIN_SCREENSHOT_STYLE,
       ...SNAPSHOT_TOLERANCE,
     });

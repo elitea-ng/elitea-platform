@@ -17,13 +17,16 @@ import Tabs from '@mui/material/Tabs';
 import { t } from '@/shared/i18n';
 import { PageFrame, PageHeader } from '@/shared/ui/page-frame';
 
+import { useAdminConsole } from './api/adminConsoleApi';
 import { SECURITY_SIGNAL_TABS } from './securitySignalTabs';
 
 const tabSx = { textTransform: 'none', minHeight: '2.5rem' } as const;
 
 export function AdminSecuritySignals(): ReactNode {
   const leaf = useRouterState({ select: (state) => state.matches.at(-1)?.routeId });
-  const current = SECURITY_SIGNAL_TABS.find((tab) => tab.routeId === leaf) ?? SECURITY_SIGNAL_TABS[0];
+  const adminConsole = useAdminConsole();
+  const tabs = SECURITY_SIGNAL_TABS.filter((tab) => tab.visible?.(adminConsole) ?? true);
+  const current = tabs.find((tab) => tab.routeId === leaf) ?? tabs[0];
   return (
     <PageFrame>
       <PageHeader
@@ -39,7 +42,7 @@ export function AdminSecuritySignals(): ReactNode {
         data-testid="admin-security-signals-tabs"
         sx={{ minHeight: '2.5rem', flexShrink: 0 }}
       >
-        {SECURITY_SIGNAL_TABS.map((tab) => (
+        {tabs.map((tab) => (
           <Tab
             key={tab.routeId}
             component={Link}

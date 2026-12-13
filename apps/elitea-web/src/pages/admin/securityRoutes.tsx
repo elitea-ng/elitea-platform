@@ -21,6 +21,7 @@ import { SECURITY_SIGNALS_CONSOLE } from '@/shared/config/securitySignalsConsole
 
 const AdminSecuritySignals = lazyRouteComponent(() => import('./SecuritySignals'), 'AdminSecuritySignals');
 const AdminSecurityOverview = lazyRouteComponent(() => import('./SecurityOverview'), 'AdminSecurityOverview');
+const AdminSecurityExport = lazyRouteComponent(() => import('./SecurityExport'), 'AdminSecurityExport');
 
 /** The parent route with its tab children, under `rootRoute`. */
 export function securitySignalsRoute(rootRoute: AnyRoute): AnyRoute {
@@ -30,5 +31,6 @@ export function securitySignalsRoute(rootRoute: AnyRoute): AnyRoute {
     component: AdminSecuritySignals,
   });
   const overview = createRoute({ getParentRoute: () => parent, path: '/', component: AdminSecurityOverview });
-  return parent.addChildren([overview]);
+  const exportTab = createRoute({ getParentRoute: () => parent, path: '/export', component: AdminSecurityExport });
+  return parent.addChildren([overview, exportTab]);
 }
