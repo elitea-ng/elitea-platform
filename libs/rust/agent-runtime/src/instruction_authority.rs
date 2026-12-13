@@ -582,7 +582,7 @@ impl Snapshot {
         let mut public = json!({"skill_id":self.skill_id,"name":self.name,"icon_meta":self.icon_meta,"id":self.id,"revision":self.revision});
         // ADR-0050 amendment 3, decision 7: the run records a skill the model
         // loaded from the catalogue as such, with the version it read.
-        if self.from_catalogue()
+        if self.is_from_catalogue()
             && let Some(object) = public.as_object_mut()
         {
             object.insert("loaded_by_model".to_owned(), Value::Bool(true));
@@ -592,7 +592,7 @@ impl Snapshot {
         }
         public
     }
-    fn from_catalogue(&self) -> bool {
+    fn is_from_catalogue(&self) -> bool {
         self.origin.as_deref() == Some(ORIGIN_CATALOGUE)
     }
     fn resolved(&self) -> ResolvedSkillSnapshot {
@@ -609,7 +609,7 @@ impl Snapshot {
             manifest_sha256: self.manifest_sha256.clone(),
             files_manifest: self.files_manifest.clone(),
             description: self.description.clone(),
-            from_catalogue: self.from_catalogue(),
+            from_catalogue: self.is_from_catalogue(),
         }
     }
     fn has_scripts(&self) -> bool {
@@ -686,7 +686,7 @@ impl InstructionState {
     /// of skill text in all, across pins, picks and loaded skills. A skill
     /// already active, and a skill the turn holds otherwise, load as before.
     fn turn_skill_limit_refusal(&self, source: &Snapshot) -> Option<Value> {
-        if !source.from_catalogue() || self.active.contains(&source.id) {
+        if !source.is_from_catalogue() || self.active.contains(&source.id) {
             return None;
         }
         let active = self
@@ -737,7 +737,7 @@ impl InstructionState {
                 );
             } else if source.kind == "skill" && source.disable_model_invocation {
                 // Agent Skills Spec: disable-model-invocation omits from Stage 1 index.
-            } else if source.from_catalogue() {
+            } else if source.is_from_catalogue() {
                 // ADR-0050 amendment 3, decision 2: the catalogue costs no
                 // instruction text; the model finds it with list_skills.
             } else if source.untrusted {
@@ -950,7 +950,7 @@ impl Tool for InstructionTool {
         if let Some(obj) = result.as_object_mut() {
             // ADR-0050 amendment 3, decision 7: the run shows a catalogue
             // skill as used by the model, with the version it read.
-            if source.from_catalogue() {
+            if source.is_from_catalogue() {
                 obj.insert("loaded_by_model".to_owned(), Value::Bool(true));
                 if let Some(version) = source.skill_version_id {
                     obj.insert("skill_version_id".to_owned(), Value::from(version));
