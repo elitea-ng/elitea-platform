@@ -1393,15 +1393,28 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 let mut handler_entry = pre.clone();
                 handler_entry.retain(|k, _| !body_assigned.contains(k));
 
-                let mut per_stmt_states = vec![pre.clone()];
-                for s in body {
-                    self.visit_stmt(s);
-                    if !stmt_terminates(s) {
-                        per_stmt_states.push(self.snapshot_var_types());
+                let mut post_body_mask = HashSet::new();
+                self.assigned_scan_steps +=
+                    collect_assigned_names_in_stmts(orelse, &mut post_body_mask);
+                for h in handlers {
+                    if let Some(hname) = &h.name
+                        && !hname.is_empty()
+                    {
+                        post_body_mask.insert(hname.clone());
                     }
+                    self.assigned_scan_steps +=
+                        collect_assigned_names_in_stmts(&h.body, &mut post_body_mask);
                 }
-                let merged_stmt_states = merge_branch_var_types(&per_stmt_states);
-                handler_entry.retain(|k, v| merged_stmt_states.get(k) == Some(v));
+                let mut finally_assigned = HashSet::new();
+                if !finalbody.is_empty() {
+                    self.assigned_scan_steps +=
+                        collect_assigned_names_in_stmts(finalbody, &mut finally_assigned);
+                }
+
+                self.push_closure_mask(&finally_assigned);
+                self.push_closure_mask(&post_body_mask);
+                self.visit_stmts(body);
+                self.pop_closure_mask(&post_body_mask);
 
                 let mut normal_term = stmt_list_terminates(body);
                 if !normal_term && !orelse.is_empty() {
@@ -1431,6 +1444,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                         surviving.push(h_end);
                     }
                 }
+                self.pop_closure_mask(&finally_assigned);
                 if finalbody.is_empty() {
                     if surviving.is_empty() {
                         self.restore_var_types(pre);
@@ -1442,9 +1456,6 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     finally_pool.extend(surviving.iter().cloned());
                     finally_pool.extend(all_handler_states);
                     let finally_entry = merge_branch_var_types(&finally_pool);
-                    let mut finally_assigned = HashSet::new();
-                    self.assigned_scan_steps +=
-                        collect_assigned_names_in_stmts(finalbody, &mut finally_assigned);
                     self.restore_var_types(finally_entry);
                     self.visit_stmts(finalbody);
                     let after_finally = self.snapshot_var_types();
@@ -2398,5 +2409,132 @@ def outer(flag):
             200_002,
             "contract_repository must preserve Base + 200,001 constants"
         );
+    }
+
+    #[test]
+    fn try_body_tail_and_finally_closure_masking() {
+        let src = "\
+class Store:
+    def get(self): pass
+
+def outer(flag, cond):
+    try:
+        s = Store()
+        def in_try_body():
+            return s.get()
+        s = flag()
+        fin = Store()
+        def masked_by_finally():
+            return fin.get()
+        exc = Store()
+        def masked_by_except():
+            return exc.get()
+        inv = Store()
+        def keeps_invariant():
+            return inv.get()
+        if cond:
+            raise ValueError()
+    except ValueError:
+        exc = flag()
+        ex_fin = Store()
+        def in_except_before_finally():
+            return ex_fin.get()
+    finally:
+        fin = flag()
+        ex_fin = flag()
+";
+        let parser = parser_for("python").unwrap_or_else(|| unreachable!("python"));
+        let files = BTreeMap::from([("try_mask.py".to_owned(), src.as_bytes())]);
+        let paths = vec!["try_mask.py".to_owned()];
+        let res = parser.parse_with(&paths, Sources::Memory(&files), ParseOptions::ekg_v2());
+        let file = &res["try_mask.py"];
+        let recv_ty = |fn_name: &str| {
+            file.relationships
+                .iter()
+                .find(|r| {
+                    r.relationship_type == RelationshipType::Calls
+                        && r.source_symbol.rsplit('.').next() == Some(fn_name)
+                        && r.target_symbol.rsplit('.').next() == Some("get")
+                })
+                .unwrap_or_else(|| panic!("missing .get in {fn_name}: {:?}", file.relationships))
+                .annotations
+                .get("receiver_type")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        };
+        assert_eq!(recv_ty("in_try_body"), None);
+        assert_eq!(recv_ty("masked_by_finally"), None);
+        assert_eq!(recv_ty("masked_by_except"), None);
+        assert_eq!(recv_ty("in_except_before_finally"), None);
+        assert_eq!(recv_ty("keeps_invariant").as_deref(), Some("Store"));
+    }
+
+    #[test]
+    fn bare_calls_20k_and_nested_try_shapes_scale_linearly() {
+        use std::fmt::Write as _;
+
+        let parser = parser_for("python").unwrap_or_else(|| unreachable!("python"));
+        let mut flat_src = String::with_capacity(20_000 * 64);
+        flat_src.push_str("class Store:\n    def get(self): return self\n\n");
+        for i in 0..20_000 {
+            let _ = writeln!(
+                flat_src,
+                "def f_{i}(a):\n    s = Store()\n    def g():\n        return s.get()\n    s = a\n    return g"
+            );
+        }
+        let flat_files = BTreeMap::from([("flat_bare.py".to_owned(), flat_src.as_bytes())]);
+        let flat_paths = vec!["flat_bare.py".to_owned()];
+        let flat_res = parser.parse_with(
+            &flat_paths,
+            Sources::Memory(&flat_files),
+            ParseOptions::ekg_v2(),
+        );
+        let flat_f = &flat_res["flat_bare.py"];
+        assert!(flat_f.errors.is_empty(), "flat errors: {:?}", flat_f.errors);
+        assert_eq!(
+            flat_f
+                .relationships
+                .iter()
+                .filter(|r| r.relationship_type == RelationshipType::Creates
+                    && r.target_symbol == "Store")
+                .count(),
+            20_000
+        );
+
+        let mut long_src = String::with_capacity(5_000 * 72);
+        long_src.push_str(
+            "class Store:\n    def get(self): return self\n\ndef outer(a):\n    for k in range(2):\n        if a:\n            try:\n                v0 = Store()\n",
+        );
+        for j in 1..=5_000 {
+            let prev = j - 1;
+            let _ = writeln!(
+                long_src,
+                "                v{j} = Store()\n                def h{j}():\n                    return v{prev}.get()\n                v{prev} = a"
+            );
+        }
+        long_src.push_str("            except Exception:\n                pass\n");
+        let long_files = BTreeMap::from([("long_try.py".to_owned(), long_src.as_bytes())]);
+        let long_paths = vec!["long_try.py".to_owned()];
+        let long_res = parser.parse_with(
+            &long_paths,
+            Sources::Memory(&long_files),
+            ParseOptions::ekg_v2(),
+        );
+        let long_f = &long_res["long_try.py"];
+        assert!(long_f.errors.is_empty(), "long errors: {:?}", long_f.errors);
+        let h1_get = long_f
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "h1"
+                    && r.target_symbol.rsplit('.').next() == Some("get")
+            })
+            .expect("missing v0.get inside h1");
+        assert_eq!(h1_get.annotations.get("receiver_type"), None);
+        let flat_contract = crate::contract::contract_repository(&flat_res);
+        assert!(flat_contract.nodes.len() >= 20_000);
+        let long_contract = crate::contract::contract_repository(&long_res);
+        assert!(long_contract.nodes.len() >= 5_000);
     }
 }

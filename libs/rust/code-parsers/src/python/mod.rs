@@ -788,44 +788,172 @@ fn imports_map(relationships: &[Relationship]) -> HashMap<String, String> {
     imports
 }
 
-fn find_enclosing_py_class<'a>(
-    rel: &Relationship,
-    symbols: &'a [crate::model::Symbol],
-    own_mod: &str,
-) -> Option<&'a str> {
-    if let Some(line) = rel.source_range.map(|r| r.start.line) {
-        let mut best: Option<(u32, &'a str)> = None;
-        for sym in symbols {
-            if sym.symbol_type == SymbolType::Class
-                && sym.range.start.line <= line
-                && line <= sym.range.end.line
-            {
-                let span = sym.range.end.line.saturating_sub(sym.range.start.line);
-                if best.is_none_or(|(b, _)| span < b) {
-                    best = Some((span, sym.name.as_str()));
-                }
-            }
+struct PyLineSpanTree {
+    items: Vec<(u32, u32, usize)>,
+    max_end: Vec<u32>,
+}
+
+impl PyLineSpanTree {
+    fn build(raw: impl IntoIterator<Item = (u32, u32, usize)>) -> Self {
+        let mut items: Vec<(u32, u32, usize)> =
+            raw.into_iter().filter(|&(s, e, _)| s <= e).collect();
+        items.sort_by_key(|&(s, _, idx)| (s, idx));
+        let len = items.len();
+        let mut tree = Self {
+            items,
+            max_end: vec![0; len.saturating_mul(4)],
+        };
+        if len > 0 {
+            tree.build_node(0, 0, len);
         }
-        if let Some((_, cls)) = best {
-            return Some(cls);
+        tree
+    }
+
+    fn build_node(&mut self, node: usize, lo: usize, hi: usize) -> u32 {
+        if hi - lo == 1 {
+            let end = self.items[lo].1;
+            self.max_end[node] = end;
+            return end;
+        }
+        let mid = lo + (hi - lo) / 2;
+        let left_max = self.build_node(node * 2 + 1, lo, mid);
+        let right_max = self.build_node(node * 2 + 2, mid, hi);
+        let max_end = left_max.max(right_max);
+        self.max_end[node] = max_end;
+        max_end
+    }
+
+    fn visit_containing(
+        &self,
+        node: usize,
+        lo: usize,
+        hi: usize,
+        limit: usize,
+        line: u32,
+        visit: &mut impl FnMut(u32, usize),
+    ) {
+        if lo >= hi || lo >= limit || self.max_end[node] < line {
+            return;
+        }
+        if hi - lo == 1 {
+            let (start, end, idx) = self.items[lo];
+            visit(end.saturating_sub(start), idx);
+            return;
+        }
+        let mid = lo + (hi - lo) / 2;
+        self.visit_containing(node * 2 + 1, lo, mid, limit, line, visit);
+        if mid < limit {
+            self.visit_containing(node * 2 + 2, mid, hi, limit, line, visit);
         }
     }
-    symbols.iter().find_map(|s| {
-        if s.name == rel.source_symbol && s.symbol_type != SymbolType::Class {
-            s.parent_symbol
-                .as_deref()
-                .and_then(|p| p.rsplit('.').next())
-                .filter(|&p| p != own_mod)
-        } else {
-            None
+
+    fn for_each_containing(&self, line: u32, mut visit: impl FnMut(u32, usize)) {
+        if self.items.is_empty() {
+            return;
         }
-    })
+        let limit = self.items.partition_point(|&(start, _, _)| start <= line);
+        if limit == 0 {
+            return;
+        }
+        self.visit_containing(0, 0, self.items.len(), limit, line, &mut visit);
+    }
+}
+
+struct PySymbolIndex<'a> {
+    symbols: &'a [crate::model::Symbol],
+    class_spans: PyLineSpanTree,
+    first_non_class_parent_by_name: HashMap<&'a str, &'a str>,
+    callable_spans: PyLineSpanTree,
+    nested_by_parent_and_name: HashMap<(&'a str, &'a str), usize>,
+    params_by_parent_and_name: HashSet<(&'a str, &'a str)>,
+    nested_names_elsewhere: HashSet<&'a str>,
+}
+
+fn build_py_symbol_index<'a>(
+    symbols: &'a [crate::model::Symbol],
+    own_mod: &str,
+) -> PySymbolIndex<'a> {
+    let mut class_items = Vec::new();
+    let mut callable_items = Vec::new();
+    let mut first_non_class_parent_by_name: HashMap<&'a str, &'a str> = HashMap::new();
+    let mut nested_by_parent_and_name: HashMap<(&'a str, &'a str), usize> = HashMap::new();
+    let mut params_by_parent_and_name: HashSet<(&'a str, &'a str)> = HashSet::new();
+    let mut nested_names_elsewhere: HashSet<&'a str> = HashSet::new();
+
+    for (idx, sym) in symbols.iter().enumerate() {
+        let start = sym.range.start.line;
+        let end = sym.range.end.line;
+        if sym.symbol_type == SymbolType::Class {
+            class_items.push((start, end, idx));
+        } else if let Some(tail) = sym
+            .parent_symbol
+            .as_deref()
+            .and_then(|p| p.rsplit('.').next())
+            .filter(|&p| p != own_mod)
+        {
+            first_non_class_parent_by_name
+                .entry(sym.name.as_str())
+                .or_insert(tail);
+        }
+        if matches!(
+            sym.symbol_type,
+            SymbolType::Function | SymbolType::Method | SymbolType::Constructor
+        ) && start > 0
+        {
+            callable_items.push((start, end, idx));
+        }
+        if matches!(
+            sym.symbol_type,
+            SymbolType::Function | SymbolType::Method | SymbolType::Class
+        ) && let Some(parent) = sym.parent_symbol.as_deref()
+        {
+            nested_by_parent_and_name
+                .entry((parent, sym.name.as_str()))
+                .or_insert(idx);
+            if parent.contains('.') {
+                nested_names_elsewhere.insert(sym.name.as_str());
+            }
+        }
+        if sym.symbol_type == SymbolType::Parameter
+            && let Some(parent) = sym.parent_symbol.as_deref()
+        {
+            params_by_parent_and_name.insert((parent, sym.name.as_str()));
+        }
+    }
+
+    PySymbolIndex {
+        symbols,
+        class_spans: PyLineSpanTree::build(class_items),
+        first_non_class_parent_by_name,
+        callable_spans: PyLineSpanTree::build(callable_items),
+        nested_by_parent_and_name,
+        params_by_parent_and_name,
+        nested_names_elsewhere,
+    }
+}
+
+fn find_enclosing_py_class<'a>(rel: &Relationship, index: &PySymbolIndex<'a>) -> Option<&'a str> {
+    if let Some(line) = rel.source_range.map(|r| r.start.line) {
+        let mut best: Option<(u32, usize)> = None;
+        index.class_spans.for_each_containing(line, |span, idx| {
+            if best.is_none_or(|(b_span, b_idx)| (span, idx) < (b_span, b_idx)) {
+                best = Some((span, idx));
+            }
+        });
+        if let Some((_, idx)) = best {
+            return Some(index.symbols[idx].name.as_str());
+        }
+    }
+    index
+        .first_non_class_parent_by_name
+        .get(rel.source_symbol.as_str())
+        .copied()
 }
 
 fn enhance_nested_or_local_python_call(
     relationship: &mut Relationship,
     target: &str,
-    symbols: &[crate::model::Symbol],
+    index: &PySymbolIndex<'_>,
     local_syms: &HashSet<String>,
     resolved_imports: &HashMap<String, ResolvedImport>,
 ) -> bool {
@@ -838,32 +966,35 @@ fn enhance_nested_or_local_python_call(
     let Some(call_line) = relationship.source_range.map(|r| r.start.line) else {
         return false;
     };
-    let mut enclosing: Vec<(u32, &crate::model::Symbol)> = symbols
-        .iter()
-        .filter(|s| {
-            matches!(
-                s.symbol_type,
-                SymbolType::Function | SymbolType::Method | SymbolType::Constructor
-            ) && s.range.start.line > 0
-                && s.range.start.line <= call_line
-                && call_line <= s.range.end.line
-        })
-        .map(|s| (s.range.end.line.saturating_sub(s.range.start.line), s))
-        .collect();
-    enclosing.sort_by_key(|(span, _)| *span);
+    let mut enclosing: Vec<(u32, usize)> = Vec::new();
+    index
+        .callable_spans
+        .for_each_containing(call_line, |span, idx| {
+            enclosing.push((span, idx));
+        });
+    enclosing.sort_unstable();
 
-    for &(_, enc) in &enclosing {
+    for &(_, enc_idx) in &enclosing {
+        let enc = &index.symbols[enc_idx];
         let enc_full = enc.full_name.as_deref().unwrap_or("");
-        if let Some(nested) = symbols.iter().find(|s| {
-            matches!(
-                s.symbol_type,
-                SymbolType::Function | SymbolType::Method | SymbolType::Class
-            ) && s.name == target
-                && s.parent_symbol
-                    .as_deref()
-                    .is_some_and(|p| p == enc_full || p == enc.name)
-        }) {
-            if let Some(fq) = nested.full_name.as_deref().filter(|f| !f.is_empty()) {
+        let hit_full = index
+            .nested_by_parent_and_name
+            .get(&(enc_full, target))
+            .copied();
+        let hit_name = index
+            .nested_by_parent_and_name
+            .get(&(enc.name.as_str(), target))
+            .copied();
+        let nested_idx = match (hit_full, hit_name) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        if let Some(idx) = nested_idx {
+            if let Some(fq) = index.symbols[idx]
+                .full_name
+                .as_deref()
+                .filter(|f| !f.is_empty())
+            {
                 fq.clone_into(&mut relationship.target_symbol);
             }
             return true;
@@ -873,23 +1004,17 @@ fn enhance_nested_or_local_python_call(
     if local_syms.contains(target) || resolved_imports.contains_key(target) {
         return false;
     }
-    let shadowed_by_param = enclosing.iter().any(|&(_, enc)| {
+    let shadowed_by_param = enclosing.iter().any(|&(_, enc_idx)| {
+        let enc = &index.symbols[enc_idx];
         let enc_full = enc.full_name.as_deref().unwrap_or("");
-        symbols.iter().any(|s| {
-            s.symbol_type == SymbolType::Parameter
-                && s.name == target
-                && s.parent_symbol
-                    .as_deref()
-                    .is_some_and(|p| p == enc_full || p == enc.name)
-        })
+        index
+            .params_by_parent_and_name
+            .contains(&(enc_full, target))
+            || index
+                .params_by_parent_and_name
+                .contains(&(enc.name.as_str(), target))
     });
-    let nested_elsewhere = symbols.iter().any(|s| {
-        matches!(
-            s.symbol_type,
-            SymbolType::Function | SymbolType::Method | SymbolType::Class
-        ) && s.name == target
-            && s.parent_symbol.as_deref().is_some_and(|p| p.contains('.'))
-    });
+    let nested_elsewhere = index.nested_names_elsewhere.contains(target);
     if shadowed_by_param || nested_elsewhere {
         relationship.target_symbol = format!("<local>.{target}");
         return true;
@@ -956,8 +1081,7 @@ fn enhance(
     } else {
         HashMap::new()
     };
-    let symbol_snapshot: &[crate::model::Symbol] =
-        if enhanced_graph { &result.symbols } else { &[] };
+    let sym_index = enhanced_graph.then(|| build_py_symbol_index(&result.symbols, &own_mod));
 
     for relationship in &mut result.relationships {
         let target = relationship.target_symbol.clone();
@@ -1027,8 +1151,8 @@ fn enhance(
 
                     // 1. Handle `self.m()` / `cls.m()` / `super().m()`.
                     if matches!(recv.as_str(), "self" | "cls" | "super") && !target.contains('.') {
-                        if let Some(cls) =
-                            find_enclosing_py_class(relationship, symbol_snapshot, &own_mod)
+                        if let Some(idx) = sym_index.as_ref()
+                            && let Some(cls) = find_enclosing_py_class(relationship, idx)
                         {
                             let mut qualified = None;
                             if recv != "super"
@@ -1181,10 +1305,11 @@ fn enhance(
 
                     // 4. Same-file nested function qualification and sibling-nested/param isolation.
                     if !target.contains('.')
+                        && let Some(idx) = sym_index.as_ref()
                         && enhance_nested_or_local_python_call(
                             relationship,
                             &target,
-                            symbol_snapshot,
+                            idx,
                             &local_syms,
                             resolved_imports,
                         )
