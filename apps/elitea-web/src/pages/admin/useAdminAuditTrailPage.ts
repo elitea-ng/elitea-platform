@@ -27,6 +27,7 @@ import {
   type AuditTraceRow,
   type AuditViewMode,
 } from './api/adminAuditApi';
+import { currentLinkFilters } from './auditLinkFilters';
 import { DEFAULT_PRESET, presetRange } from './auditFormat';
 import { spanPagingOf, useAuditCursorPaging, withCursor } from './auditPaging';
 
@@ -56,7 +57,11 @@ export interface AuditCellFilter {
 }
 
 function defaultFilters(): AuditDraftFilters {
+  const link = currentLinkFilters();
   const range = presetRange(DEFAULT_PRESET, new Date());
+  if (link.dateFrom !== null && link.dateTo !== null) {
+    return { ...linkedBase(), dateFrom: link.dateFrom, dateTo: link.dateTo, projectId: link.projectId };
+  }
   return {
     eventType: '',
     onlyErrors: false,
@@ -65,9 +70,13 @@ function defaultFilters(): AuditDraftFilters {
     // keep this total rather than to be relied on.
     dateFrom: range?.from ?? new Date(),
     dateTo: range?.to ?? new Date(),
-    projectId: '',
+    projectId: link.projectId,
     userId: '',
   };
+}
+
+function linkedBase(): Omit<AuditDraftFilters, 'dateFrom' | 'dateTo' | 'projectId'> {
+  return { eventType: '', onlyErrors: false, userId: '' };
 }
 
 export interface AdminAuditTrailPageState {
@@ -183,8 +192,11 @@ export function useAdminAuditTrailPage(): AdminAuditTrailPageState {
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [draftFilters, setDraftFilters] = useState<AuditDraftFilters>(defaultFilters);
   const [appliedFilters, setAppliedFilters] = useState<AuditDraftFilters>(defaultFilters);
-  const [activePreset, setActivePreset] = useState<string | null>(DEFAULT_PRESET);
-  const [traceFilter, setTraceFilter] = useState<string | null>(null);
+  // A linked window is a hand-picked range, not the preset's.
+  const [activePreset, setActivePreset] = useState<string | null>(() =>
+    currentLinkFilters().dateFrom === null ? DEFAULT_PRESET : null,
+  );
+  const [traceFilter, setTraceFilter] = useState<string | null>(() => currentLinkFilters().traceId);
   const [cellFilter, setCellFilter] = useState<AuditCellFilter | null>(null);
   /**
    * Bumped by the Refresh button. It is part of the query key, so it forces a

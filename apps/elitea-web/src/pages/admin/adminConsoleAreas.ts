@@ -219,9 +219,17 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
       SECURITY_SIGNALS_CONSOLE.path,
       t('pages.admin.console.item.security-signals', 'Security signals'),
       SensorsOutlinedIcon,
-      // The index child (the Overview) is matched as `<path>/`; the other tabs'
-      // ids start with the parent's, which is matched with them.
-      { available: SECURITY_SIGNALS_CONSOLE.available, alsoOn: [`${SECURITY_SIGNALS_CONSOLE.path}/`] },
+      // The index child (the Overview) is matched as `<path>/`; every tab's
+      // match carries the parent's id too. Each child route is listed so the
+      // nav test can tell that no routed page lacks an item.
+      {
+        available: SECURITY_SIGNALS_CONSOLE.available,
+        alsoOn: [
+          `${SECURITY_SIGNALS_CONSOLE.path}/`,
+          `${SECURITY_SIGNALS_CONSOLE.path}/list`,
+          `${SECURITY_SIGNALS_CONSOLE.path}/$signalId`,
+        ],
+      },
     ),
     item('audit-trail', 'security', '/audit', t('pages.admin.nav.audit', 'Audit Trail'), HistoryOutlinedIcon),
     item(

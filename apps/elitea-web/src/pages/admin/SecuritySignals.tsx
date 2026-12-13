@@ -23,7 +23,7 @@ const tabSx = { textTransform: 'none', minHeight: '2.5rem' } as const;
 
 export function AdminSecuritySignals(): ReactNode {
   const leaf = useRouterState({ select: (state) => state.matches.at(-1)?.routeId });
-  const current = SECURITY_SIGNAL_TABS.find((tab) => tab.routeId === leaf) ?? SECURITY_SIGNAL_TABS[0];
+  const current = SECURITY_SIGNAL_TABS.find((tab) => tab.routeId === leaf || (leaf !== undefined && tab.alsoOn?.includes(leaf) === true)) ?? SECURITY_SIGNAL_TABS[0];
   return (
     <PageFrame>
       <PageHeader
