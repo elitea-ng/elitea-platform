@@ -365,6 +365,11 @@ func actionRows() []Action {
 		// actions. throttle_user is one of the actions above; it also needs
 		// a governance write permission, checked in the handler.
 		post(admin("/security_signal_responses/{response_id}:end"), SecuritySignalsReview).elevation(flag),
+		// The central evidence reference read (ADR-0058 E7.1b, issue 2682):
+		// a POST that changes nothing but reads stored step content, bound
+		// to a signal the caller may view, with a reason code; the handler
+		// audits every read and raises access.evidence_read.
+		post(admin("/evidence_references/administration/resolve"), RunsEvidenceRead),
 		post(admin("/connector_inventory/requests"), ConnectorApprove),
 		post(admin("/connector_requests/{requestID}/approve"), ConnectorApprove),
 		post(admin("/connector_requests/{requestID}/reject"), ConnectorApprove),

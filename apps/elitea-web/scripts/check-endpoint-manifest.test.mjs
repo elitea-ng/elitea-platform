@@ -1073,7 +1073,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 670 -> 671 (issue 2678, ADR-0058 E5.18, 2026-12-12): getSecuritySignalPosture, the
 // posture card's entries. The card is E5.3 (issue 2405), so MANIFEST_ENTRY_COUNT is
 // unchanged.
-const GENERATED_OPERATION_COUNT = 671;
+// 671 -> 673 (issue 2682, ADR-0058 E7.1b, 2026-12-12): resolveProjectEvidenceReference and
+// resolveCentralEvidenceReference, following an evidence reference. No page calls them yet
+// (the evidence panel is E5.4b, issue 2669), so MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 673;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

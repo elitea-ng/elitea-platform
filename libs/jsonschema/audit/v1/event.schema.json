@@ -506,6 +506,12 @@
               "type": "string",
               "maxLength": 1100,
               "description": "A capability: signed, expiring and bound to this signal."
+            },
+            "excerpt": {
+              "type": "string",
+              "maxLength": 256,
+              "x-personal": true,
+              "description": "At most 256 characters of stored step content around the span the locator names, masked for secrets and personal data. Built at export time on a sink at the excerpt level; never stored in the ledger or the chain."
             }
           }
         },

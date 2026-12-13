@@ -59,6 +59,34 @@ In your SIEM or archive, find the `ai.elitea.security.v1.run.steps.anchored` eve
 </Step>
 </Steps>
 
+## Follow an evidence reference from your SIEM
+
+A security signal exported at the `reference` or `excerpt` [content level](/admin/enterprise-controls/audit-evidence-and-retention#content-levels) carries `signal.evidence.ref`: a signed reference to one side (inputs or outputs) of one step. Follow it to read that content. A reference expires 7 days after it was sent.
+
+**In the project.** A member with `runs.evidence.read` in the signal's project:
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"reference": "'"$REF"'"}' \
+  "$ELITEA/api/v2/elitea_core/evidence_references/prompt_lib/31/resolve"
+```
+
+**Centrally, as a Security auditor.** A Security auditor is not a member of the project. The central route needs `runs.evidence.read` in the administration mode and the right to view the signal (`security.signals.view`, or `security.signals.project.view` in its project), and a reason code:
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"reference": "'"$REF"'", "reason_code": "incident_investigation"}' \
+  "$ELITEA/api/v2/admin/evidence_references/administration/resolve"
+```
+
+The reason code is one of `incident_investigation`, `user_report`, `legal_request`, `routine_review` and `other`. Free text is not accepted: the reason is kept in the security audit chain, which cannot be erased, so it must never hold personal data. Put the details in your case system.
+
+**What you get.** Only the side of the step that the signal points to, in the same form as **Read a step's inputs or outputs** above, with the `signal_event_id` it was resolved through. The route takes no run id and no step id: the reference names them, and the signal it names must still be in the ledger and point to that very step. So a reference opens one step side of a run that has a signal, and never the rest of the run. To read more of the run, use the project routes above, which need membership.
+
+**What is audited.** Each read is written to the [audit trail](/admin/audit-trail) before the content is returned, and a read that cannot be recorded is refused. A central read also writes a `ai.elitea.security.v1.evidence.read` security audit event with you, the signal, the step and the reason code, and raises an `access.evidence_read` signal, so a pattern of reads shows in the security console.
+
+**When it is refused.** A changed, expired or unknown reference, a signal that is gone or that you may not view, and a reference to another project's signal on a project route all answer the same 404, which does not say why. A missing or unknown reason code on the central route answers 400. Content removed by retention answers `expired`, as above.
+
 ## Gaps
 
 A run is complete when its steps end with an `output` or an `error` step and it is anchored. Two things can leave it shorter:
