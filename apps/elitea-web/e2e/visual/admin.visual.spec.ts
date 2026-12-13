@@ -86,8 +86,13 @@ import { test } from './lib/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
 import { ELEVATION_REVIEW_EXAMPLE } from '../fixtures/elevationReviewExample';
+import { SECURITY_SIGNAL_DETAIL_EXAMPLE, SECURITY_SIGNAL_LIST_EXAMPLE } from '../fixtures/securitySignalListExample';
 import { SECURITY_EXPORT_SINKS_EXAMPLE } from '../fixtures/securityExportExample';
-import { SECURITY_SIGNAL_AGGREGATES_EXAMPLE, SECURITY_SIGNAL_POSTURE_EXAMPLE } from '../fixtures/securitySignalsExample';
+import {
+  CLIENT_HEALTH_EXAMPLE,
+  SECURITY_SIGNAL_AGGREGATES_EXAMPLE,
+  SECURITY_SIGNAL_POSTURE_EXAMPLE,
+} from '../fixtures/securitySignalsExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, settle, volatileRegions } from './lib/settle';
 
@@ -852,8 +857,9 @@ test('@visual admin-break-glass-review', async ({ page }) => {
 
 /*
  * Security signals › Overview (ADR-0058 E5.3, issue 2405), in both schemes:
- * the counts, the chart, the top lists and the posture card, served from the
- * `v2.yaml` examples of the aggregates and posture routes, so the numbers and
+ * the counts, the chart, the top lists, the posture card and the Client
+ * health card (E9.12), served from the `v2.yaml` examples of the aggregates,
+ * posture and client health routes, so the numbers and
  * the bucket axis (the example's own range) are the same on every run; the
  * stack's ledger follows the journeys that ran before. The access entries are
  * the stack's own access posture (the persona holds access_read), which the
@@ -867,6 +873,12 @@ async function serveSecuritySignalExamples(page: Page): Promise<void> {
   await page.route(
     (url) => url.pathname.endsWith('/api/v2/admin/security_signals/posture'),
     (route) => route.fulfill({ json: SECURITY_SIGNAL_POSTURE_EXAMPLE }),
+  );
+  // The Client health card (ADR-0058 E9.12): the stack's window follows the
+  // reports of the journeys that ran before.
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signals/client_health'),
+    (route) => route.fulfill({ json: CLIENT_HEALTH_EXAMPLE }),
   );
 }
 
@@ -887,6 +899,100 @@ for (const scheme of ['dark', 'light'] as const) {
     await expect(page).toHaveScreenshot(`${name}.png`, {
       fullPage: false,
       mask: [...adminVolatileRegions(page), page.getByTestId('security-posture-access')],
+      stylePath: ADMIN_SCREENSHOT_STYLE,
+      ...SNAPSHOT_TOLERANCE,
+    });
+  });
+}
+
+/*
+ * Security signals › Overview › Client health (ADR-0058 E9.12, issue 2704),
+ * in both schemes: the card sits below the posture card, out of the
+ * viewport of the Overview shot, so it has a shot of its own, scrolled into
+ * view. Served from the `v2.yaml` example of the client health route
+ * (`../fixtures/securitySignalsExample`): the counts per kind with each
+ * empty-state reason, the 24-hour sparkline, the top errors and the
+ * versions. The window's oldest and newest times are the example's own.
+ */
+for (const scheme of ['dark', 'light'] as const) {
+  test(`@visual admin-security-client-health${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
+    // @covers /admin/app/security/signals/
+    await serveSecuritySignalExamples(page);
+    await page.goto(BASE_URL + '/admin/app/security/signals', { waitUntil: 'domcontentloaded' });
+    await adminShellSettled(page);
+    if (scheme === 'light') await useLightScheme(page);
+    const card = page.getByTestId('client-health-card');
+    await expect(card.getByTestId('client-health-kind-web')).toHaveAttribute('data-count', '5', { timeout: 20_000 });
+    await expect(card.getByTestId('client-health-sparkline')).toBeVisible();
+    await card.scrollIntoViewIfNeeded();
+    await noProgressBar(page);
+    await settle(page);
+    const name = `admin-security-client-health${scheme === 'light' ? '-light' : ''}`;
+    await expect(page).toHaveScreenshot(`${name}.png`, {
+      fullPage: false,
+      mask: [...adminVolatileRegions(page), page.getByTestId('security-posture-access')],
+      stylePath: ADMIN_SCREENSHOT_STYLE,
+      ...SNAPSHOT_TOLERANCE,
+    });
+  });
+}
+
+/*
+ * Security signals › Signals (ADR-0058 E5.4a, issue 2406), in both schemes:
+ * the list, and the drawer of the derived signal (its contributing signals),
+ * served from the `v2.yaml` examples of the list and detail routes, so the
+ * rows are the same on every run; the stack's ledger follows the journeys.
+ * The drawer is opened from a row of the list.
+ */
+async function serveSecuritySignalList(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signals'),
+    (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
+  );
+  await page.route(
+    (url) => /\/api\/v2\/admin\/security_signals\/[0-9a-f-]{36}$/.test(url.pathname),
+    (route) => route.fulfill({ json: SECURITY_SIGNAL_DETAIL_EXAMPLE }),
+  );
+}
+
+for (const scheme of ['dark', 'light'] as const) {
+  const suffix = scheme === 'light' ? '-light' : '';
+  test(`@visual admin-security-signals-list${suffix}`, async ({ page }) => {
+    // @covers /admin/app/security/signals/list
+    await serveSecuritySignalList(page);
+    await page.goto(BASE_URL + '/admin/app/security/signals/list', { waitUntil: 'domcontentloaded' });
+    await adminShellSettled(page);
+    if (scheme === 'light') await useLightScheme(page);
+    await expect(page.getByTestId('security-signals-table')).toBeVisible({ timeout: 20_000 });
+    await noProgressBar(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot(`admin-security-signals-list${suffix}.png`, {
+      fullPage: false,
+      mask: adminVolatileRegions(page),
+      stylePath: ADMIN_SCREENSHOT_STYLE,
+      ...SNAPSHOT_TOLERANCE,
+    });
+  });
+
+  test(`@visual admin-security-signal-drawer${suffix}`, async ({ page }) => {
+    // @covers /admin/app/security/signals/$signalId
+    // The shell is settled on the list first: the modal drawer hides the
+    // rest of the page from the accessibility tree, so with it already open
+    // the navigation the shell check reads is not there. Then the drawer
+    // opens as a user opens it, from a row (the `?signal=` address the
+    // notification route redirects to); the detail route answers the
+    // derived example for any signal id.
+    await serveSecuritySignalList(page);
+    await page.goto(BASE_URL + '/admin/app/security/signals/list', { waitUntil: 'domcontentloaded' });
+    await adminShellSettled(page);
+    if (scheme === 'light') await useLightScheme(page);
+    await page.getByTestId(`security-signal-row-${SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id}`).click({ timeout: 20_000 });
+    await expect(page.getByTestId('security-signal-contributing')).toBeVisible({ timeout: 20_000 });
+    await noProgressBar(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot(`admin-security-signal-drawer${suffix}.png`, {
+      fullPage: false,
+      mask: adminVolatileRegions(page),
       stylePath: ADMIN_SCREENSHOT_STYLE,
       ...SNAPSHOT_TOLERANCE,
     });

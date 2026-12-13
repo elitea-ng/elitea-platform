@@ -81,6 +81,7 @@ import type {
   BrandingPackageReport,
   BrandingSettings,
   BulkInviteSummary,
+  ClientHealth,
   ConnectorApprovalOutcome,
   ConnectorInventory,
   ConnectorInventoryOutcome,
@@ -3042,6 +3043,76 @@ export const getGetSecuritySignalPostureResponseMock =
       },
     ],
   });
+
+export const getGetClientHealthResponseMock = (): ClientHealth => ({
+  generated_at: "2026-12-13T10:25:00Z",
+  oldest_at: "2026-12-12T08:10:00Z",
+  newest_at: "2026-12-13T10:15:00Z",
+  reports: 6,
+  reporting_users: 3,
+  level: "errors",
+  kinds: [
+    { kind: "web", policy: "default_on", reports: 5, reporting_users: 2 },
+    { kind: "desktop", policy: "forbidden", reports: 0, reporting_users: 0 },
+    { kind: "mobile", policy: "default_off", reports: 1, reporting_users: 1 },
+  ],
+  versions: [
+    { kind: "web", platform: "web", app_version: "1.42.0", reports: 5 },
+    { kind: "mobile", platform: "ios", app_version: "1.8.1", reports: 1 },
+  ],
+  hours: [
+    { start: "2026-12-12T11:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-12T12:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-12T13:00:00Z", web: 1, desktop: 0, mobile: 0 },
+    { start: "2026-12-12T14:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-12T15:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-12T16:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-12T17:00:00Z", web: 0, desktop: 0, mobile: 1 },
+    { start: "2026-12-12T18:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-12T19:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-12T20:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-12T21:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-12T22:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-12T23:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-13T00:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-13T01:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-13T02:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-13T03:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-13T04:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-13T05:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-13T06:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-13T07:00:00Z", web: 0, desktop: 0, mobile: 0 },
+    { start: "2026-12-13T08:00:00Z", web: 1, desktop: 0, mobile: 0 },
+    { start: "2026-12-13T09:00:00Z", web: 2, desktop: 0, mobile: 0 },
+    { start: "2026-12-13T10:00:00Z", web: 1, desktop: 0, mobile: 0 },
+  ],
+  top_errors: [
+    {
+      kind: "web",
+      error_class: "TypeError",
+      route_template: "/agents/:id",
+      reports: 3,
+      latest_at: "2026-12-13T10:15:00Z",
+      latest_support_reference: "4f1c9a2e7b3d4c5e8f9a0b1c2d3e4f5a",
+    },
+    {
+      kind: "web",
+      error_class: "ChunkLoadError",
+      route_template: null,
+      reports: 2,
+      latest_at: "2026-12-13T09:40:00Z",
+      latest_support_reference: null,
+    },
+    {
+      kind: "mobile",
+      error_class: "NetworkError",
+      route_template: "/chat",
+      reports: 1,
+      latest_at: "2026-12-12T17:20:00Z",
+      latest_support_reference: "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    },
+  ],
+});
 
 export const getResolveSecuritySignalReferenceResponseMock =
   (): SecuritySignalReferenceResolution => ({
@@ -8510,6 +8581,32 @@ export const getGetSecuritySignalPostureMockHandler = (
   );
 };
 
+export const getGetClientHealthMockHandler = (
+  overrideResponse?:
+    | ClientHealth
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<ClientHealth> | ClientHealth),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/security_signals/client_health",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetClientHealthResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getResolveSecuritySignalReferenceMockHandler = (
   overrideResponse?:
     | SecuritySignalReferenceResolution
@@ -11306,6 +11403,7 @@ export const getAdminMock = () => [
   getEndSecuritySignalResponseMockHandler(),
   getGetSecuritySignalAggregatesMockHandler(),
   getGetSecuritySignalPostureMockHandler(),
+  getGetClientHealthMockHandler(),
   getResolveSecuritySignalReferenceMockHandler(),
   getResolveCentralEvidenceReferenceMockHandler(),
   getListAuditChainStateMockHandler(),

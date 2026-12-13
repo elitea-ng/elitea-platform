@@ -1,5 +1,5 @@
 /**
- * The 200 examples of `getSecuritySignalAggregates` and
+ * The 200 examples of `getSecuritySignalAggregates`, `getClientHealth` and
  * `getSecuritySignalPosture` in `services/elitea-main/api/openapi/v2.yaml`
  * (ADR-0058 E5.3), as the visual spec serves them: the pinned container
  * mounts only this app, not the contract.
@@ -57,6 +57,67 @@ export const SECURITY_SIGNAL_POSTURE_EXAMPLE = {
       message:
         'only the super_admin and admin roles hold security.signals.view: no one has security review as a separate duty; assign the Security auditor role (or a custom role with security.signals.view) to a person',
       labels: [],
+    },
+  ],
+};
+
+/**
+ * The 200 example of `getClientHealth` (ADR-0058 E9.12, issue 2704): the
+ * Client health card of the same overview. The 24 hours are built from the
+ * hours that hold a report; every other hour counts 0, as the route answers.
+ */
+const CLIENT_HEALTH_REPORTING_HOURS: Readonly<Record<string, { web: number; desktop: number; mobile: number }>> = {
+  '2026-12-12T13:00:00Z': { web: 1, desktop: 0, mobile: 0 },
+  '2026-12-12T17:00:00Z': { web: 0, desktop: 0, mobile: 1 },
+  '2026-12-13T08:00:00Z': { web: 1, desktop: 0, mobile: 0 },
+  '2026-12-13T09:00:00Z': { web: 2, desktop: 0, mobile: 0 },
+  '2026-12-13T10:00:00Z': { web: 1, desktop: 0, mobile: 0 },
+};
+
+export const CLIENT_HEALTH_EXAMPLE = {
+  generated_at: '2026-12-13T10:25:00Z',
+  oldest_at: '2026-12-12T08:10:00Z',
+  newest_at: '2026-12-13T10:15:00Z',
+  reports: 6,
+  reporting_users: 3,
+  level: 'errors',
+  kinds: [
+    { kind: 'web', policy: 'default_on', reports: 5, reporting_users: 2 },
+    { kind: 'desktop', policy: 'forbidden', reports: 0, reporting_users: 0 },
+    { kind: 'mobile', policy: 'default_off', reports: 1, reporting_users: 1 },
+  ],
+  versions: [
+    { kind: 'web', platform: 'web', app_version: '1.42.0', reports: 5 },
+    { kind: 'mobile', platform: 'ios', app_version: '1.8.1', reports: 1 },
+  ],
+  hours: Array.from({ length: 24 }, (_, i) => {
+    const start = new Date(Date.parse('2026-12-12T11:00:00Z') + i * 3_600_000).toISOString().replace('.000Z', 'Z');
+    return { start, ...(CLIENT_HEALTH_REPORTING_HOURS[start] ?? { web: 0, desktop: 0, mobile: 0 }) };
+  }),
+  top_errors: [
+    {
+      kind: 'web',
+      error_class: 'TypeError',
+      route_template: '/agents/:id',
+      reports: 3,
+      latest_at: '2026-12-13T10:15:00Z',
+      latest_support_reference: '4f1c9a2e7b3d4c5e8f9a0b1c2d3e4f5a',
+    },
+    {
+      kind: 'web',
+      error_class: 'ChunkLoadError',
+      route_template: null,
+      reports: 2,
+      latest_at: '2026-12-13T09:40:00Z',
+      latest_support_reference: null,
+    },
+    {
+      kind: 'mobile',
+      error_class: 'NetworkError',
+      route_template: '/chat',
+      reports: 1,
+      latest_at: '2026-12-12T17:20:00Z',
+      latest_support_reference: '0a1b2c3d4e5f60718293a4b5c6d7e8f9',
     },
   ],
 };

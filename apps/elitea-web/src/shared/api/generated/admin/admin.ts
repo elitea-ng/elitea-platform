@@ -105,6 +105,7 @@ import type {
   BulkInviteRequest,
   BulkInviteSummary,
   CancelBackgroundJobParams,
+  ClientHealth,
   ClientUpgradeRequiredResponse,
   CompareAccessRoleDefinitionsParams,
   CompleteCredentialConsentParams,
@@ -18144,6 +18145,193 @@ export function useGetSecuritySignalPosture<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getGetSecuritySignalPostureQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getClientHealthResponse200 = {
+  data: ClientHealth;
+  status: 200;
+};
+
+export type getClientHealthResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getClientHealthResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getClientHealthResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getClientHealthResponseSuccess = getClientHealthResponse200 & {
+  headers: Headers;
+};
+export type getClientHealthResponseError = (
+  | getClientHealthResponse401
+  | getClientHealthResponse403
+  | getClientHealthResponse503
+) & {
+  headers: Headers;
+};
+
+export type getClientHealthResponse =
+  getClientHealthResponseSuccess | getClientHealthResponseError;
+
+export const getGetClientHealthUrl = () => {
+  return `/admin/security_signals/client_health`;
+};
+
+/**
+ * The Client health card's aggregates (ADR-0058 section 12, story E9.12) over the recent window of accepted client error reports (at most 5 000 reports and 7 days): reports per client kind with its telemetry policy, per platform and app version, per hour over the 24 hours before now, the 10 most frequent error classes with their route template and the support reference of their newest report, the number of people who reported, and the time of the oldest and newest report. Aggregates only: no user id, email or message text. A kind's policy is `unknown` while the client_telemetry section cannot be read. Gated on `security.signals.view` in the administration mode.
+ * @summary Read the client error report aggregates
+ */
+export const getClientHealth = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getClientHealthResponse> => {
+  return eliteaFetch<getClientHealthResponse>(getGetClientHealthUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getGetClientHealthQueryKey = () => {
+  return [`/admin/security_signals/client_health`] as const;
+};
+
+export const getGetClientHealthQueryOptions = <
+  TData = Awaited<ReturnType<typeof getClientHealth>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<Awaited<ReturnType<typeof getClientHealth>>, TError, TData>
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getGetClientHealthQueryKey();
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getClientHealth>>> = ({
+    signal,
+  }) => getClientHealth({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof getClientHealth>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetClientHealthQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getClientHealth>>
+>;
+export type GetClientHealthQueryError =
+  N401Response | N403Response | ErrorResponse;
+
+export function useGetClientHealth<
+  TData = Awaited<ReturnType<typeof getClientHealth>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getClientHealth>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getClientHealth>>,
+          TError,
+          Awaited<ReturnType<typeof getClientHealth>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetClientHealth<
+  TData = Awaited<ReturnType<typeof getClientHealth>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getClientHealth>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getClientHealth>>,
+          TError,
+          Awaited<ReturnType<typeof getClientHealth>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetClientHealth<
+  TData = Awaited<ReturnType<typeof getClientHealth>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getClientHealth>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read the client error report aggregates
+ */
+
+export function useGetClientHealth<
+  TData = Awaited<ReturnType<typeof getClientHealth>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getClientHealth>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetClientHealthQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

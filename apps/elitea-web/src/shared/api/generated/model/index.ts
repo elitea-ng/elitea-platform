@@ -355,6 +355,8 @@ export * from "./clientFrameRequiresConfirmation.zod";
 export * from "./clientFrameToolCall.zod";
 export * from "./clientFrameToolMetadata.zod";
 export * from "./clientFrameTurnFailure.zod";
+export * from "./clientHealth.zod";
+export * from "./clientHealthKind.zod";
 export * from "./clientPublicPolicy.zod";
 export * from "./clientPublicTelemetry.zod";
 export * from "./clientTelemetry.zod";

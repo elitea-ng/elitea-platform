@@ -1079,7 +1079,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 673 -> 680 (issue 2400, ADR-0058 E4.13a, 2026-12-13): the seven project export sink
 // operations (list, create, get, update, delete, test, settings). The project settings
 // page that calls them is a later story, so MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 680;
+// 680 -> 681 (issue 2704, ADR-0058 E9.12, 2026-12-13): getClientHealth, the Client health
+// card's aggregates. The card sits on the Security signals overview, whose reads have no
+// manifest entry (E5.3, issue 2405), so MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 681;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
