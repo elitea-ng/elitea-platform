@@ -99,3 +99,12 @@ func clientTelemetryForwarder(ctx context.Context) *v2telemetry.Forwarder {
 	slog.InfoContext(ctx, "client telemetry: accepted reports are forwarded to the collector", "endpoint", cfg.Endpoint, "tls", cfg.TLS != nil)
 	return forwarder
 }
+
+// clientHealthReader is the Client health read of the recent window
+// (ADR-0058 E9.12), or nil without a database (the route answers 503).
+func clientHealthReader(pool *pgxpool.Pool) v2telemetry.HealthStore {
+	if pool == nil {
+		return nil
+	}
+	return repos.NewClientTelemetryHealth(pool)
+}
