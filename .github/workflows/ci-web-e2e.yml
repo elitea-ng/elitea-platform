@@ -857,6 +857,10 @@ jobs:
   # Runs when a change touches what it exercises (`reaches-sandbox`: the
   # worker, the agent runtime, the runner and supervisor images, the sandbox
   # compose files, the journeys), on main's nightly and on dispatch.
+      # ghcr-login has no post-job logout: drop the credential before the job ends.
+      - name: Log out of ghcr.io (the ghcr-login action has no post-job logout)
+        if: always()
+        run: docker logout ghcr.io || true
   code-sandbox:
     name: Agent run_code on the real code sandbox
     needs: [build-once, sandbox-supervisor-image]
@@ -950,6 +954,10 @@ jobs:
           path: apps/elitea-web/playwright-report/
           if-no-files-found: ignore
           retention-days: 14
+      # ghcr-login has no post-job logout: drop the credential before the job ends.
+      - name: Log out of ghcr.io (the ghcr-login action has no post-job logout)
+        if: always()
+        run: docker logout ghcr.io || true
 
   chat-stream-real:
     name: Chat journeys against a real model

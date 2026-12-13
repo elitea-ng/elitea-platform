@@ -111,8 +111,10 @@ The pull request jobs that push or pull CI images (`ci-build-once`, `ci-web-e2e`
 action) log in through `.github/actions/ghcr-login`, not `docker/login-action`. `docker/login-action` tries once.
 A hosted runner's resolver sometimes times out on its first lookup of `ghcr.io`, and that one timeout failed a
 whole build-once job (#3626). The local action retries up to five times with a growing pause, passes the token on
-stdin, and fails at once when ghcr.io refuses the credential. A new job that logs in to ghcr.io on a pull request
-should use it too. The release workflows (`publish.yml`, the nightly scans) still use `docker/login-action`.
+stdin, and fails after a second refusal of the credential (one `denied` is retried: ghcr.io and its token service
+sometimes answer it for a moment). It has no post-job logout, so every job that uses it, directly or through
+`code-runner-images`, ends with a `docker logout ghcr.io` step under `if: always()`. A new job that logs in to
+ghcr.io on a pull request should do the same. The release workflows (`publish.yml`, the nightly scans) still use `docker/login-action`.
 
 ### Make `ci-gate` required (repository owner)
 
