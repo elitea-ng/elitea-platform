@@ -898,8 +898,7 @@ for (const scheme of ['dark', 'light'] as const) {
  * the list, and the drawer of the derived signal (its contributing signals),
  * served from the `v2.yaml` examples of the list and detail routes, so the
  * rows are the same on every run; the stack's ledger follows the journeys.
- * The drawer is opened by its notification address, which redirects into
- * the Signals tab.
+ * The drawer is opened from a row of the list.
  */
 async function serveSecuritySignalList(page: Page): Promise<void> {
   await page.route(
@@ -933,12 +932,17 @@ for (const scheme of ['dark', 'light'] as const) {
 
   test(`@visual admin-security-signal-drawer${suffix}`, async ({ page }) => {
     // @covers /admin/app/security/signals/$signalId
+    // The shell is settled on the list first: the modal drawer hides the
+    // rest of the page from the accessibility tree, so with it already open
+    // the navigation the shell check reads is not there. Then the drawer
+    // opens as a user opens it, from a row (the `?signal=` address the
+    // notification route redirects to); the detail route answers the
+    // derived example for any signal id.
     await serveSecuritySignalList(page);
-    await page.goto(`${BASE_URL}/admin/app/security/signals/${SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id}`, {
-      waitUntil: 'domcontentloaded',
-    });
+    await page.goto(BASE_URL + '/admin/app/security/signals/list', { waitUntil: 'domcontentloaded' });
     await adminShellSettled(page);
     if (scheme === 'light') await useLightScheme(page);
+    await page.getByTestId(`security-signal-row-${SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id}`).click({ timeout: 20_000 });
     await expect(page.getByTestId('security-signal-contributing')).toBeVisible({ timeout: 20_000 });
     await noProgressBar(page);
     await settle(page);
