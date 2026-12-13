@@ -1,12 +1,11 @@
 package auditexport
 
 // Project export sinks (ADR-0058 section 6 and decision 7, story E4.13a,
-// issue 2400) against a real PostgreSQL. The relay scopes every project
-// sink to its own project, whatever its record says: no event of another
-// project, none of the platform partition, no checkpoint or chain link of
-// another partition and no checkpoint of the global admin_audit chain (it
-// gets a delivery checkpoint of the stream instead). Requires
-// ELITEA_TEST_DATABASE_URL.
+// issue 2400) against a real PostgreSQL: the service (the setting, the
+// ceilings, the narrowing, the names and the audit of each write), the
+// setting's stop and resume, and a deleted project's sinks. The harness
+// and the scoping assertion are shared with the property test of the relay
+// (projectsink_property_test.go). Requires ELITEA_TEST_DATABASE_URL.
 
 import (
 	"context"
@@ -253,7 +252,11 @@ func assertScoped(t *testing.T, name string, project int64, events []Event) {
 	own := strconv.FormatInt(project, 10)
 	for _, e := range events {
 		if e.Tenant.ProjectID == nil || *e.Tenant.ProjectID != project {
-			t.Fatalf("%s (project %d) received %s %s of tenant %v", name, project, e.EventType, e.EventID, e.Tenant.ProjectID)
+			tenant := "none"
+			if e.Tenant.ProjectID != nil {
+				tenant = strconv.FormatInt(*e.Tenant.ProjectID, 10)
+			}
+			t.Fatalf("%s (project %d) received %s %s of tenant %s", name, project, e.EventType, e.EventID, tenant)
 		}
 		if e.Chain != nil && e.Source == SourceSecuritySignal && e.Chain.Partition != own {
 			t.Fatalf("%s received a signal of partition %s", name, e.Chain.Partition)
@@ -282,110 +285,6 @@ func assertScoped(t *testing.T, name string, project int64, events []Event) {
 			}
 			if e.Source == SourceAdminAudit {
 				t.Fatalf("%s received a link of the global admin_audit chain", name)
-			}
-		}
-	}
-}
-
-// The property over the scoping: for projects A and B and every filter
-// (none, a source list naming every source, a severity, categories,
-// types, a projects list naming the other project and the platform) and
-// each of the three framings, a project sink receives its project's
-// events of every stream, never another project's or the platform's, and
-// its checkpoints and links are its own. A record written by SQL with an
-// empty filter and a projects list naming the other project is scoped all
-// the same: the scope is the relay's, not the record's.
-func TestProjectSinkReceivesOnlyItsProject(t *testing.T) {
-	signaltest.Install(t)
-	h := newProjectSinkHarness(t)
-	ctx := context.Background()
-	h.setPlatform(t, "project_sinks_enabled", true)
-
-	type sinkCase struct {
-		name    string
-		project int64
-		rcv     *exporttest.WebhookReceiver
-	}
-	filters := map[string]*StoredFilter{
-		"none":       nil,
-		"sources":    {Sources: []string{"admin_audit", "run_step", "security_signal", "security_audit"}},
-		"severity":   {MinSeverity: "info"},
-		"categories": {Categories: []string{"content"}},
-		"types":      {Types: []string{"content.prompt_injection"}},
-	}
-	var cases []sinkCase
-	for _, p := range []int64{projectA, projectB} {
-		for fname, f := range filters {
-			for _, framing := range []string{FramingEnvelope, FramingJSONArray, FramingNDJSON} {
-				name := fmt.Sprintf("f%s_%s", fname[:3], framing[:3])
-				rcv := exporttest.NewWebhookReceiver(t, registryKey)
-				in := projectWebhook(name, rcv.URL())
-				in.Framing, in.Filter = framing, f
-				if _, err := h.projects.Create(ctx, p, in, h.actor()); err != nil {
-					t.Fatalf("create %s in %d: %v", name, p, err)
-				}
-				cases = append(cases, sinkCase{name: name, project: p, rcv: rcv})
-			}
-		}
-	}
-	// A record written by SQL: an empty filter, a projects list of the
-	// other project and the platform, the signal switch on.
-	raw := exporttest.NewWebhookReceiver(t, registryKey)
-	rawIn := projectWebhook("by_sql", raw.URL())
-	created, err := h.projects.Create(ctx, projectA, rawIn, h.actor())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.pool.Exec(ctx, `
-UPDATE elitea_runtime.audit_export_sinks
-   SET filter_sources = '{}', filter_categories = '{}', filter_types = '{}', min_severity = 'info',
-       filter_projects = ARRAY[$2::bigint, 0], signals_enabled = true
- WHERE id = $1::uuid`, created.ID, projectB); err != nil {
-		t.Fatal(err)
-	}
-	cases = append(cases, sinkCase{name: "by_sql", project: projectA, rcv: raw})
-
-	svc, relays := h.exportService(t)
-	security := h.securityRelay(t, svc)
-	exportPass(t, svc, relays, security, false)
-	ids := seedEverything(t, h.pool, "prop")
-	for range 3 {
-		exportPass(t, svc, relays, security, false)
-	}
-	exportPass(t, svc, relays, security, true)
-
-	for _, c := range cases {
-		events := received(t, c.rcv)
-		if testing.Verbose() {
-			counts := map[string]int{}
-			for _, e := range events {
-				counts[string(e.Source)+"/"+e.EventType]++
-			}
-			t.Logf("%s (%d): %v", c.name, c.project, counts)
-		}
-		assertScoped(t, c.name, c.project, events)
-		// The sink receives what its project wrote of every stream its
-		// filter admits; the sink without a filter receives all of it.
-		if c.name == "fnon_env" || c.name == "by_sql" {
-			for _, id := range ids[c.project] {
-				if c.rcv.Delivered(id) == 0 {
-					t.Errorf("%s (project %d) did not receive its own event %s", c.name, c.project, id)
-				}
-			}
-		}
-		var sources []Source
-		checkpointed := map[Source]bool{}
-		for _, e := range events {
-			if e.EventType == EventTypeCheckpoint {
-				checkpointed[e.Source] = true
-			} else if !slices.Contains(sources, e.Source) {
-				sources = append(sources, e.Source)
-			}
-		}
-		// Every chain of the sink's streams gave it a checkpoint.
-		for _, s := range []Source{SourceAdminAudit, SourceRunStep, SourceSecuritySignal, SourceSecurityAudit} {
-			if !checkpointed[s] {
-				t.Errorf("%s: no %s checkpoint", c.name, s)
 			}
 		}
 	}
