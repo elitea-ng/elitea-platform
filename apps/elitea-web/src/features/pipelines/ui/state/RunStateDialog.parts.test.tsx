@@ -31,6 +31,27 @@ describe('RunStateDialog.parts', () => {
     expect(onFullScreen).toHaveBeenCalledWith('counter', 1);
   });
 
+  it('StateItemView says the conversation messages are not recorded, instead of two empty boxes (#3543)', () => {
+    renderWithTheme(
+      <StateItemView
+        name="messages"
+        valueBefore={undefined}
+        valueAfter={undefined}
+        onFullScreen={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('run-state-unrecorded')).toHaveTextContent('not recorded in the run state');
+    expect(screen.queryByText('Before')).toBeNull();
+  });
+
+  it('StateItemView shows a messages value a step did record', () => {
+    renderWithTheme(<StateItemView name="messages" valueBefore={undefined} valueAfter={['hello']} onFullScreen={vi.fn()} />);
+
+    expect(screen.queryByTestId('run-state-unrecorded')).toBeNull();
+    expect(screen.getByText('After')).toBeInTheDocument();
+  });
+
   it('StateValueModal shows the label and stringified value, and closes', () => {
     const onClose = vi.fn();
     renderWithTheme(

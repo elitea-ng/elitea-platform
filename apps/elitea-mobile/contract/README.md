@@ -179,6 +179,25 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.115
+
+| Area | What |
+|---|---|
+| Evidence references (ADR-0058 E7.1b issue 2682) | Admin and project evidence routes only: `resolveProjectEvidenceReference` and `resolveCentralEvidenceReference`, with `AccessReasonCode`, `EvidenceReferenceResolveRequest` and `EvidenceReferenceContent`. Not `client` operations: the generated client changes only in its contract header. Mobile has no evidence screen. |
+
+## Client contract 1.114
+
+| Area | What |
+|---|---|
+| Last run outcome of a schedule and a trigger (issue 3552) | `last_run_status`, `last_run_error_code` and `last_run_conversation_uuid` on the pipeline schedule and inbound trigger reads. Not `client` operations: the generated client changes only in its contract header. Mobile has no schedule screen. |
+
+## Client contract 1.113
+
+| Area | What |
+|---|---|
+| Export sink health and re-drive (ADR-0058 E4.16 issue 2572) | Admin only: `redriveAuditExportSinkDeadLetters`, and the health fields and dead-letter counts on the sink read; the re-drive answer counts the dead letters it cannot send (`unserved`). Not `client` operations: the generated client changes only in its contract header. |
+| Security signal posture (ADR-0058 E5.18 issue 2678) | Admin only: `getSecuritySignalPosture`. Not a `client` operation: the generated client changes only in its contract header. Mobile has no posture screen. |
+
 ## Client contract 1.112
 
 | Area | What |

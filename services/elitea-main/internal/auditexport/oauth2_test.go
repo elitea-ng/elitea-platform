@@ -644,3 +644,34 @@ func noRedirect(c *http.Client) *http.Client {
 type tlsTestServer = httptest.Server
 
 func httptestNewTLS(h http.Handler) *httptest.Server { return httptest.NewTLSServer(h) }
+
+// The pipeline over an OAuth2 sink (E4.16): an identity provider that is
+// down (5xx) is an outage, so the sink is not paused; one that refuses the
+// client (401) refuses the credential, so the sink pauses.
+func TestAnIdentityProviderOutageDoesNotPauseTheSinkAndARefusalDoes(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		want   FailureClass
+	}{
+		{http.StatusServiceUnavailable, FailureTransient},
+		{http.StatusInternalServerError, FailureTransient},
+		{http.StatusUnauthorized, FailureCredentialRefused},
+	} {
+		h := newOAuthHarness(t, OAuth2Options{ClientAuth: OAuth2ClientSecret}, secretCreds(testOAuthSecret))
+		h.endpoint.RequireSecret(testOAuthSecret)
+		h.endpoint.SetStatus(c.status)
+		health := &observedHealth{}
+		raw := h.sink.(*pipeline).inner
+		sink := Wrap(raw, PipelineConfig{Health: health, DeadLetters: h.letters, Now: h.clock.Now})
+		err := sink.Send(context.Background(), testEvents(1, 1))
+		if got := ClassifyFailure(err); got != c.want {
+			t.Fatalf("identity provider %d: class %s (%v), want %s", c.status, got, err, c.want)
+		}
+		if len(health.classes) != 1 || health.classes[0] != c.want {
+			t.Fatalf("identity provider %d: observed %v, want %s", c.status, health.classes, c.want)
+		}
+		if h.intake.Requests() != 0 {
+			t.Fatalf("identity provider %d: the intake got %d requests without a token", c.status, h.intake.Requests())
+		}
+	}
+}

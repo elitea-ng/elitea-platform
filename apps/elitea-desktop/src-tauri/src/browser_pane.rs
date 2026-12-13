@@ -1096,7 +1096,7 @@ fn build_pane(
         id
     });
     builder = match (mode, id) {
-        (StoreMode::Identified, Some(id)) => builder.data_store_identifier(id),
+        (StoreMode::Identified, Some(id)) => builder.profile_identifier(id),
         (StoreMode::Folder, Some(id)) => {
             let folder = store_folder(&panes.stores_root, id);
             std::fs::create_dir_all(&folder)
@@ -1156,7 +1156,7 @@ async fn remove_pending(app: &AppHandle, panes: &BrowserPanes) {
             {
                 let pending = panes.lock().registry.pending();
                 for id in pending {
-                    match app.remove_data_store(id).await {
+                    match app.remove_profile(id).await {
                         Ok(()) => panes.mark_removed(id),
                         Err(error) => {
                             log::warn!(target: "browser", "a browser store was not deleted yet: {error}");
@@ -1239,7 +1239,7 @@ pub fn clean_up_at_launch(app: AppHandle) {
         #[cfg(target_vendor = "apple")]
         if !panes.registry_trusted {
             log::warn!(target: "browser", "the browser store list was unreadable: no store is swept at this launch");
-        } else if let Ok(ids) = app.fetch_data_store_identifiers().await {
+        } else if let Ok(ids) = app.fetch_profile_identifiers().await {
             let mut inner = panes.lock();
             let mut changed = false;
             for id in ids {

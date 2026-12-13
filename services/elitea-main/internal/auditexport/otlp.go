@@ -3,6 +3,7 @@ package auditexport
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -37,6 +38,10 @@ func (*OTLPSink) Name() string { return "otlp" }
 
 // Send exports the events as one OTLP request. Every failure is transient: an
 // OTLP receiver that answers 400 is a configuration problem, not a bad event.
+// A refused credential (HTTP 401 or 403, gRPC Unauthenticated or
+// PermissionDenied) is a transient failure that pauses the sink (E4.16):
+// an HTTP status is reported as a *ReceiverStatusError, a gRPC status as
+// the exporter's own status error (ClassifyFailure reads both).
 func (s *OTLPSink) Send(ctx context.Context, events []Event) error {
 	entries := make([]observability.LogEntry, 0, len(events))
 	for _, e := range events {
@@ -85,7 +90,16 @@ func (s *OTLPSink) Send(ctx context.Context, events []Event) error {
 			EventName: EventName, Time: at, Severity: severity, Body: string(body), Attributes: attrs,
 		})
 	}
-	return s.exporter.Export(ctx, entries)
+	if err := s.exporter.Export(ctx, entries); err != nil {
+		var status *observability.LogsStatusError
+		if errors.As(err, &status) {
+			// The text of the exporter's error names the URL and the body
+			// of the answer; the status is enough for the operator.
+			return &ReceiverStatusError{Status: status.StatusCode}
+		}
+		return err
+	}
+	return nil
 }
 
 // signalSeverities maps a signal severity to its OTLP severity (ADR-0058

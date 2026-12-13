@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.112"
+  x-elitea-client-contract: "1.115"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -14072,7 +14072,9 @@ components:
     AuditExportSink:
       type: object
       required: [id, name, type, origin, enabled, target, format, framing, max_batch_bytes, auth_mode, identity_mode, filter,
-        content_level, signals_enabled, secrets, secrets_set, delivery, version, created_at, updated_at]
+        content_level, signals_enabled, secrets, secrets_set, delivery, version, created_at, updated_at,
+        health, paused_reason, paused_since, last_error_class, last_error_at, last_success_at, dead_letters,
+        dead_letters_redriving]
       description: >
         One export sink record (ADR-0058 section 6). It never holds a secret
         value, a header value or a ciphertext: `secrets` and `secrets_set`
@@ -14103,7 +14105,9 @@ components:
             auth_mode oauth2_client_credentials tokenUrl, clientId, scope and
             clientAuth, client_secret or client_assertion_certificate; for
             type syslog user_timeout, replay_window, structured_data_id,
-            hostname, app_name, facility and server_name).
+            hostname, app_name, facility and server_name). Every type also
+            takes max_backoff: the cap of the wait between offers of a failing
+            sink, a duration from 5s to 1h (default 5m).
           additionalProperties: true
           x-elitea-passthrough: "NOTE(W2): the record's options jsonb, scanned as stored at internal/auditexport/sinkstore.go:316; its keys are the sink type registry's (internal/auditexport/sink_types.go:110)."
         identity_mode: { type: string, enum: [identified, pseudonymous] }
@@ -14127,6 +14131,26 @@ components:
         updated_by: { type: integer, format: int64, nullable: true }
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
+        health:
+          type: string
+          enum: [ok, paused]
+          description: >
+            paused while the receiver refuses the credential (HTTP 401 or 403,
+            a gRPC Unauthenticated or PermissionDenied, or a refused token
+            request). A paused sink keeps its events and retries at the
+            back-off cap; the first delivery that succeeds sets it back to ok
+            (ADR-0058 E4.16).
+        paused_reason: { type: string, enum: [credential_refused], nullable: true, description: 'Why the sink is paused; null when it is not.' }
+        paused_since: { type: string, format: date-time, nullable: true, description: 'When the current pause started; null when the sink is not paused.' }
+        last_error_class:
+          type: string
+          enum: [credential_refused, transient, permanent]
+          nullable: true
+          description: The class of the last recorded failure; null when none was recorded.
+        last_error_at: { type: string, format: date-time, nullable: true, description: 'When the last failure was recorded: at most once a minute while the class stays the same.' }
+        last_success_at: { type: string, format: date-time, nullable: true, description: 'When the last delivery was recorded: at most once a minute, and when a pause ends.' }
+        dead_letters: { type: integer, format: int64, description: How many dead letters the sink holds. }
+        dead_letters_redriving: { type: integer, format: int64, description: How many of them wait for a requested re-drive. }
       example:
         id: 0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10
         name: corp_siem
@@ -14155,6 +14179,14 @@ components:
         updated_by: 1
         created_at: '2026-12-11T09:00:00Z'
         updated_at: '2026-12-11T09:00:00Z'
+        health: paused
+        paused_reason: credential_refused
+        paused_since: '2026-12-12T02:14:05Z'
+        last_error_class: credential_refused
+        last_error_at: '2026-12-12T08:59:30Z'
+        last_success_at: '2026-12-12T02:13:58Z'
+        dead_letters: 2
+        dead_letters_redriving: 0
     AuditExportSinkList:
       type: object
       required: [sinks, total]
@@ -14190,6 +14222,14 @@ components:
             updated_by: 1
             created_at: '2026-12-11T09:00:00Z'
             updated_at: '2026-12-11T09:00:00Z'
+            health: ok
+            paused_reason: null
+            paused_since: null
+            last_error_class: null
+            last_error_at: null
+            last_success_at: '2026-12-12T09:00:00Z'
+            dead_letters: 0
+            dead_letters_redriving: 0
         total: 1
     AuditExportSinkSecrets:
       type: object
@@ -14313,6 +14353,39 @@ components:
         sink_id: 0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10
         from: '2026-12-10T00:00:00Z'
         positions: 3
+    AuditExportSinkRedrive:
+      type: object
+      additionalProperties: false
+      description: >
+        The range of the re-drive, on the time each dead letter was written.
+        No body, or no from and no to: every dead letter of the sink.
+      properties:
+        from: { type: string, format: date-time, description: The inclusive start; open when absent. }
+        to: { type: string, format: date-time, description: The exclusive end; open when absent. }
+      example:
+        from: '2026-12-12T00:00:00Z'
+        to: '2026-12-12T12:00:00Z'
+    AuditExportSinkRedriveResult:
+      type: object
+      required: [sink_id, from, to, marked, unserved]
+      properties:
+        sink_id: { type: string, format: uuid }
+        from: { type: string, format: date-time, nullable: true }
+        to: { type: string, format: date-time, nullable: true }
+        marked: { type: integer, format: int64, description: How many dead letters the relay sends again at its next pass. }
+        unserved:
+          type: integer
+          format: int64
+          description: >
+            How many dead letters of the range are not marked, because this
+            export relays none of their streams. They stay. Turn the stream's
+            export on and request the re-drive again.
+      example:
+        sink_id: 0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10
+        from: '2026-12-12T00:00:00Z'
+        to: '2026-12-12T12:00:00Z'
+        marked: 2
+        unserved: 0
     AuditExportSinkTestResult:
       type: object
       required: [sink_id, event_id, outcome, status, message, delivery_seq, tested_at]
@@ -14369,7 +14442,9 @@ components:
             sink_test_rate_limited, sink_test_unavailable,
             backfill_reason_required, backfill_reason_too_long,
             backfill_start_too_old, backfill_start_in_future,
-            backfill_sink_not_found, backfill_sink_not_started.
+            backfill_sink_not_found, backfill_sink_not_started,
+            redrive_sink_not_found, redrive_range_invalid, redrive_no_actor,
+            redrive_sink_disabled.
       example:
         error: export sink target is not on main.auditExport.allowedTargets
         code: sink_target_not_allowed
@@ -14739,6 +14814,69 @@ components:
           - 2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e
           - 7e8f9a0b-1c2d-4e3f-8a4b-5c6d7e8f9a0b
 
+    SecuritySignalPosture:
+      type: object
+      required: [entries]
+      properties:
+        entries:
+          type: array
+          items: { $ref: '#/components/schemas/SecuritySignalPostureEntry' }
+      example:
+        entries:
+          - id: no_prompt_attack_detector_medium
+            source: inspection
+            reason: no_prompt_attack_detector_medium
+            severity: warn
+            message_key: admin.security_signals.posture.no_prompt_attack_detector_medium
+            message: 'no prompt-attack detector of medium confidence or above: the prompt-attack rules and alerts are inactive'
+            labels: []
+          - id: sink_paused:corp_siem
+            source: export
+            reason: sink_paused
+            severity: fail
+            message_key: admin.security_signals.posture.sink_paused
+            message: 'export sink corp_siem is paused: the receiver refuses the credential; its events wait until the credential is rotated'
+            labels: ['sink:corp_siem', 'reason:credential_refused', 'since:2026-12-12T02:14:05Z']
+          - id: no_dedicated_security_recipient
+            source: recipients
+            reason: no_dedicated_security_recipient
+            severity: warn
+            message_key: admin.security_signals.posture.no_dedicated_security_recipient
+            message: 'only the super_admin and admin roles hold security.signals.view: no one has security review as a separate duty; assign the Security auditor role (or a custom role with security.signals.view) to a person'
+            labels: []
+    SecuritySignalPostureEntry:
+      type: object
+      required: [id, source, reason, severity, message_key, message, labels]
+      properties:
+        id:
+          type: string
+          description: Stable id of the entry; the reason, then the key or sink it is about (sink_paused:corp_siem).
+        source:
+          type: string
+          enum: [store, inspection, modalities, rules, keys, reconcile_window, export, recipients]
+        reason:
+          type: string
+          description: >
+            store_disabled, inspection_disabled, no_prompt_attack_detector_medium,
+            uninspected_modalities, client_keyed_rules_off (no trusted proxy
+            CIDRs), key_missing, key_invalid, reconcile_window_shortened,
+            reconcile_window_exceeds_retention, sink_signals_off, sink_paused,
+            sink_failing, no_checkpoint_receiver or no_dedicated_security_recipient.
+        severity: { type: string, enum: [fail, warn, info] }
+        message_key: { type: string, description: 'The text key: admin.security_signals.posture.<reason>.' }
+        message: { type: string, description: The English sentence; a fallback for the text key. }
+        labels:
+          type: array
+          description: 'The details as name:value: sink, switch, reason, error_class, since, key, rule, modality, window.'
+          items: { type: string }
+      example:
+        id: sink_signals_off:corp_siem
+        source: export
+        reason: sink_signals_off
+        severity: info
+        message_key: admin.security_signals.posture.sink_signals_off
+        message: export sink corp_siem receives no security signals (upgrade_default)
+        labels: ['sink:corp_siem', 'switch:upgrade_default']
     SecuritySignalAggregates:
       type: object
       description: >
@@ -29192,6 +29330,36 @@ components:
           description: >
             Client contract 1.34. The execution the last admitted call
             started. Its outcome comes as the `run_finished` notification.
+        last_run_status:
+          type: string
+          readOnly: true
+          description: >
+            Client contract 1.114 (issue 3552). The outcome of the run
+            `last_execution_id` names, resolved when this is read from the
+            run's answer: `running`; `awaiting_approval` (parked at a step
+            that needs a person, such as a review node or a sensitive tool
+            under `notify_and_wait`; it waits, it has not ended);
+            `succeeded`; `failed`; or `stopped` (a person stopped it).
+            `last_result` records only the fire, so a
+            run that stopped at an approval step was `dispatched` like one
+            that finished. Absent before the run wrote its answer, and from
+            a server before this contract; a client then shows the fire
+            result alone.
+        last_run_error_code:
+          type: string
+          readOnly: true
+          description: >
+            Client contract 1.114. With `last_run_status: failed`, the
+            typed reason the run ended with, when it has one (for example
+            `approval_required_unattended`: a step needed an approval and no
+            person was there to give it).
+        last_run_conversation_uuid:
+          type: string
+          format: uuid
+          readOnly: true
+          description: >
+            Client contract 1.114. The conversation the run wrote its
+            answer in, so the reader can open the run.
         events:
           type: array
           items: { type: string }
@@ -29384,6 +29552,36 @@ components:
             `workspace_thread` schedule the overlap check reads it: while
             that run, or the chain it started, still goes, an occurrence
             records `skipped_overlap`.
+        last_run_status:
+          type: string
+          readOnly: true
+          description: >
+            Client contract 1.114 (issue 3552). The outcome of the run
+            `last_execution_id` names, resolved when this is read from the
+            run's answer: `running`; `awaiting_approval` (parked at a step
+            that needs a person, such as a review node or a sensitive tool
+            under `notify_and_wait`; it waits, it has not ended);
+            `succeeded`; `failed`; or `stopped` (a person stopped it).
+            `last_result` records only the fire, so a
+            run that stopped at an approval step was `dispatched` like one
+            that finished. Absent before the run wrote its answer, and from
+            a server before this contract; a client then shows the fire
+            result alone.
+        last_run_error_code:
+          type: string
+          readOnly: true
+          description: >
+            Client contract 1.114. With `last_run_status: failed`, the
+            typed reason the run ended with, when it has one (for example
+            `approval_required_unattended`: a step needed an approval and no
+            person was there to give it).
+        last_run_conversation_uuid:
+          type: string
+          format: uuid
+          readOnly: true
+          description: >
+            Client contract 1.114. The conversation the run wrote its
+            answer in, so the reader can open the run.
         target_kind:
           type: string
           description: >
@@ -35011,6 +35209,34 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /admin/security_signals/posture:
+    get:
+      operationId: getSecuritySignalPosture
+      summary: Read the security signal posture
+      description: >
+        The posture card's entries (ADR-0058 decision 9, story E5.18): each
+        condition under which the platform detects, records or alerts less
+        than it should, with a severity (fail, warn or info, the words of
+        the access posture). A source that cannot be read gives no entry,
+        and the route still answers 200; Main logs it. A list with no fail
+        and no warn entry means that no source reports a weakness. The info
+        entries are stated limits, and uninspected_modalities is always
+        present. Gated on `security.signals.view` in the administration mode.
+      tags: [admin]
+      responses:
+        '200':
+          description: The entries
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalPosture' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The posture reader is not composed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /admin/security_signals/references/{reference}:
     parameters:
       - $ref: '#/components/parameters/SecuritySignalReference'
@@ -35482,6 +35708,58 @@ paths:
               schema: { $ref: '#/components/schemas/AuditExportSinkError' }
         '409':
           description: The sink has not started yet (backfill_sink_not_started)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '503':
+          description: The sink store is not available (sink_store_unavailable), or the database could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+  /admin/audit_export/sinks/{sink_id}/dead_letters/redrive:
+    parameters:
+      - name: sink_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: redriveAuditExportSinkDeadLetters
+      summary: Send the dead letters of an export sink again
+      description: >
+        Marks the dead letters of the sink (all, or those written in
+        [from, to)) for a re-drive (ADR-0058 E4.16). At its next pass the
+        relay of each stream sends the marked rows once through the sink's
+        normal pipeline: the same format, identity transform and
+        authentication, the same event_id and a new delivery_seq. A delivered
+        row is deleted; a row the receiver refuses again stays, with one more
+        attempt. The request writes an admin audit row and a security audit
+        event. Gated on `security.export.manage` in the administration mode; refused under a break-glass elevation.
+      tags: [admin]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AuditExportSinkRedrive' }
+      responses:
+        '200':
+          description: What was marked
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkRedriveResult' }
+        '400':
+          description: from is not before to (redrive_range_invalid), or the body does not parse (invalid_request)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No sink with this id (redrive_sink_not_found)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuditExportSinkError' }
+        '409':
+          description: The sink is disabled, so no relay sends its dead letters (redrive_sink_disabled)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AuditExportSinkError' }

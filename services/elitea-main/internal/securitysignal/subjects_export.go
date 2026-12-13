@@ -71,3 +71,26 @@ func SurrogateForExport(ctx context.Context, tx pgx.Tx, userID int64) (string, e
 	}
 	return SurrogateFor(ctx, tx, userID)
 }
+
+// ExistingSurrogate returns the surrogate of a user that already has a
+// mapping row, and never creates one: a re-drive of a stored export
+// envelope (E4.16) finds the surrogate the first send used, and an erased
+// person stays erased. ErrSubjectNotFound: no mapping row, or the row is
+// kept only for a legal hold.
+func ExistingSurrogate(ctx context.Context, db queryRower, userID int64) (string, error) {
+	if userID <= 0 {
+		return "", ErrSubjectNotFound
+	}
+	var (
+		surrogate string
+		pending   bool
+	)
+	err := db.QueryRow(ctx, selectSubjectByUserSQL, userID).Scan(&surrogate, &pending)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows), err == nil && pending:
+		return "", ErrSubjectNotFound
+	case err != nil:
+		return "", fmt.Errorf("%w: read: %w", ErrSubjectFailed, err)
+	}
+	return surrogate, nil
+}

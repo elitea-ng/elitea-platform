@@ -87,6 +87,7 @@ func auditExportAtBoot(
 	breakGlassMetrics *adminaccess.BreakGlassMetrics,
 	signalMetrics *securitysignal.SignalMetrics,
 	lossSignal auditexport.LossSignaller,
+	pauseSignal auditexport.PauseSignaller,
 	pseudonymKeys auditexport.PseudonymKeySource,
 	chain auditexport.ChainCheck,
 	logger *slog.Logger,
@@ -177,7 +178,10 @@ func auditExportAtBoot(
 		SinkSecrets: auditexport.SealedSinkSecrets{DB: pool, Sealer: sealer}, ReferenceSigner: referenceSigner,
 		// The excerpt level (E7.2c) reads stored step parts through the
 		// object store, which is built after the export starts.
-		StepContent: exportStepContent}
+		StepContent: exportStepContent,
+		// A refused credential pauses a sink and raises
+		// platform.export_degraded once per episode (ADR-0058 E4.16).
+		PauseSignal: pauseSignal}
 	if len(extra) > 0 {
 		deps.ExtraMetrics = extra
 	}
@@ -311,7 +315,7 @@ func securityAuditExporter(service *auditexport.Service) securityaudit.Exporter 
 // secrets, egress guard, allowlist); its event goes only to the external
 // receiver.
 func auditExportSinkServices(lookup func(string) (string, bool), pool *pgxpool.Pool, recorder audit.Recorder,
-	pseudonymKeys auditexport.PseudonymKeySource, logger *slog.Logger,
+	pseudonymKeys auditexport.PseudonymKeySource, served func() []string, logger *slog.Logger,
 ) (admin.AuditExportSinks, error) {
 	if pool == nil || recorder == nil {
 		return nil, nil
@@ -347,6 +351,9 @@ func auditExportSinkServices(lookup func(string) (string, bool), pool *pgxpool.P
 	return admin.AuditExportSinkServices{
 		Sinks:     sinks,
 		Backfills: &auditexport.BackfillService{DB: pool, AdminAudit: recorder, MaxAge: maxAge},
+		// A re-drive marks only the dead letters of the streams this
+		// export relays (E4.16): nothing else would send them.
+		Redrives: &auditexport.RedriveService{DB: pool, AdminAudit: recorder, Streams: served},
 		Tester: &auditexport.SinkTester{DB: pool, AdminAudit: recorder, Enabled: enabled, Factory: &auditexport.SinkFactory{
 			Targets: targets, SecretsDir: cfg.OperatorSinks.SecretsDir, Logger: logger,
 			Secrets: auditexport.SealedSinkSecrets{DB: pool, Sealer: sealer},

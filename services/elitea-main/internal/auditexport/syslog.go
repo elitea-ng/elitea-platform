@@ -42,6 +42,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -445,7 +446,9 @@ func (s *SyslogSink) writeFrame(ctx context.Context, frame []byte) error {
 	_ = s.conn.SetWriteDeadline(deadline)
 	if _, err := s.conn.Write(frame); err != nil {
 		_ = s.dropConn()
-		return fmt.Errorf("syslog sink: write to %s: %w", s.addr, err)
+		// In TLS 1.3 the server checks the client certificate after the
+		// client's handshake is done, so its alert can come on a write.
+		return refusedClientCertificate(fmt.Errorf("syslog sink: write to %s: %w", s.addr, err))
 	}
 	return nil
 }
@@ -465,10 +468,15 @@ func (s *SyslogSink) connect(ctx context.Context) error {
 	if err := setUserTimeout(raw, s.cfg.Options.UserTimeout); err != nil {
 		s.cfg.Logger.Warn("auditexport: the syslog socket's TCP user timeout could not be set; the write deadline bounds it", "sink_target", s.host, "err", err)
 	}
-	conn := tls.Client(raw, s.tlsCfg)
+	cfg, asked := s.connTLS()
+	conn := tls.Client(raw, cfg)
 	if err := conn.HandshakeContext(dialCtx); err != nil {
 		_ = raw.Close()
-		return fmt.Errorf("syslog sink: TLS handshake with %s: %w", s.addr, err)
+		return refusedClientCertificate(fmt.Errorf("syslog sink: TLS handshake with %s: %w", s.addr, err))
+	}
+	if err := awaitClientCertificateVerdict(conn, *asked); err != nil {
+		_ = raw.Close()
+		return refusedClientCertificate(fmt.Errorf("syslog sink: TLS handshake with %s: %w", s.addr, err))
 	}
 	s.conn = conn
 	s.expire()
@@ -602,4 +610,78 @@ func (f *SinkFactory) newSyslogSink(def SinkDefinition, cert func(context.Contex
 		return builtSink{}, fmt.Errorf("sink %q: %w", def.Name, err)
 	}
 	return builtSink{sink: named(sink, def.Name), close: sink.Close}, nil
+}
+
+// The TLS alerts (RFC 8446 section 6.2) with which a syslog receiver refuses
+// the certificate this sink presents. A receiver that sends one refuses the
+// credential, as a 401 does on the webhook: the sink pauses (E4.16) and
+// rotating the client certificate resumes it.
+var clientCertificateAlerts = map[uint8]bool{
+	42:  true, // bad_certificate
+	44:  true, // certificate_revoked
+	45:  true, // certificate_expired
+	48:  true, // unknown_ca
+	49:  true, // access_denied
+	116: true, // certificate_required
+}
+
+// refusedClientCertificate wraps err in ErrCredentialRefused when the
+// receiver sent one of clientCertificateAlerts. Only an alert the receiver
+// sent counts: crypto/tls reports it as a *net.OpError "remote error" around
+// the alert code. When this sink refuses the receiver's certificate, that
+// is not the receiver refusing our credential, and the failure stays
+// transient. So does any other handshake or network failure.
+func refusedClientCertificate(err error) error {
+	var op *net.OpError
+	if !errors.As(err, &op) || op.Op != "remote error" || op.Err == nil {
+		return err
+	}
+	code := reflect.ValueOf(op.Err)
+	if code.Kind() != reflect.Uint8 || !clientCertificateAlerts[uint8(code.Uint())] {
+		return err
+	}
+	return fmt.Errorf("%w: %w", ErrCredentialRefused, err)
+}
+
+// clientCertificateVerdictWait bounds the read after a TLS 1.3 handshake in
+// which the receiver asked for a client certificate. In TLS 1.3 the client's
+// handshake ends before the receiver has checked the certificate, so a
+// refusal comes as an alert after it. Without this read, the events written
+// next would count as delivered although the receiver refused them.
+const clientCertificateVerdictWait = 250 * time.Millisecond
+
+// connTLS is the configuration of one connection. asked is set when the
+// receiver asks for a client certificate.
+func (s *SyslogSink) connTLS() (*tls.Config, *bool) {
+	asked := new(bool)
+	cfg := s.tlsCfg.Clone()
+	present := s.tlsCfg.GetClientCertificate
+	cfg.GetClientCertificate = func(info *tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		*asked = true
+		if present == nil {
+			return &tls.Certificate{}, nil
+		}
+		return present(info)
+	}
+	return cfg, asked
+}
+
+// awaitClientCertificateVerdict reads once, for a short time, after a TLS
+// 1.3 handshake in which the receiver asked for a client certificate. A
+// syslog receiver sends no data: a timeout means that it accepted the
+// certificate, and an alert that it refused it. TLS 1.2 checks the
+// certificate inside the handshake, so it needs no read.
+func awaitClientCertificateVerdict(conn *tls.Conn, asked bool) error {
+	if !asked || conn.ConnectionState().Version < tls.VersionTLS13 {
+		return nil
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(clientCertificateVerdictWait))
+	defer func() { _ = conn.SetReadDeadline(time.Time{}) }()
+	var one [1]byte
+	_, err := conn.Read(one[:])
+	var timeout net.Error
+	if err == nil || errors.As(err, &timeout) && timeout.Timeout() {
+		return nil
+	}
+	return err
 }

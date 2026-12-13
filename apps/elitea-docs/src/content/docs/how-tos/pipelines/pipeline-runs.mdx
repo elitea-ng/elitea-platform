@@ -13,7 +13,7 @@ Run the pipeline (from its Configuration tab, or by using it in a conversation).
 As execution proceeds, nodes on the canvas update to show whether they're pending, running, done, or failed.
 </Step>
 <Step title="Open the run timeline">
-Click the run-state indicator to open a dialog with a stepper across every step the run has taken so far. Select a step to see the pipeline's state before and after it ran.
+Click the run-state indicator to open a dialog with a stepper across every step the run has taken so far, including Printer, Router, Decision and State modifier nodes. Select a step to see the pipeline's state before and after it ran.
 </Step>
 <Step title="Stop or delete a run">
 From the same dialog, you can stop a run in progress.
@@ -34,9 +34,17 @@ The clock icon next to the run-state indicator opens **History**: every past con
 History has no "restore into the live test pane" action yet for pipelines — selecting a run opens its trace, but does not reload that conversation into the chat panel above (tracked in [#868](https://github.com/elitea-ng/elitea-platform/issues/868), the same partial-restore gap agents' Configuration tab already discloses).
 </Note>
 
+## While a run waits for you
+
+When a run reaches a Human in the loop node, it pauses. The chat shows the node's card with its actions, and above the message box it says **Pipeline paused — waiting for your input...** (in a narrow panel: **Waiting for your input...**). While a pipeline or an agent answers, the same place says **Pipeline is running...** or **Agent is running...**.
+
+During the pause, click **Runs** above the message box to open the run details. They list the steps so far, with the node the run waits at marked **In progress**. **Stop run** ends the paused run without an answer: the card and the status go away, and the reply is kept as stopped.
+
 ## Reading a step's state
 
 Each step in the timeline shows the pipeline's state as it was immediately before and immediately after that node ran. This is the most direct way to see what a Decision or Router node actually branched on, or what an LLM node's raw output was before a later node reshaped it — useful for working out why a pipeline took the path it did, or why it stopped where it did.
+
+A step's **Before** is the state the previous step left. An LLM or Agent step records no state of its own, so a State modifier right after one shows as Before the values the State modifier did not change. The conversation messages (`messages`, `chat_history`) are not recorded in the run state, so the timeline says so instead of showing them.
 
 A step that fails is marked with its own error status in the timeline, alongside the state at that point — checking the state there is usually the fastest way to tell whether the problem was bad input, a missing credential, or a node reading a state key that was never set.
 

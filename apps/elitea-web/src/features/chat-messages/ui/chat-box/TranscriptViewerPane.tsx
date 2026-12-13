@@ -298,7 +298,7 @@ export function TranscriptViewerPane(): ReactNode {
                       }}
                     />
                     {activeRun.steps
-                      .filter((step) => step.kind === 'child_call')
+                      .filter((step) => step.kind === 'child_call' || step.kind === 'waiting')
                       .map((step) => (
                         <TranscriptStepRow
                           key={step.id}

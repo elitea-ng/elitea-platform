@@ -21,6 +21,7 @@ import { buildChatBoxAttachmentProps, buildChatBoxInputSlots } from './ChatBoxIn
 import { buildChatBoxPopupsProps, ChatBoxPopups } from './ChatBoxPopups';
 import { startSkillMention } from './ChatBoxSkillPick';
 import { ChatBoxSteeringNotice, ChatBoxSteeringOffer } from './ChatBoxQueuedMessages';
+import { ChatBoxStatusPill, chatStatusOf } from './ChatBoxStatusPill';
 import { useChatBoxAttachmentFeedback } from './ChatBoxAttachmentFeedback';
 import type { ChatBoxVoiceFeedback } from './ChatBoxVoiceFeedback';
 import { ChatBoxVoicePlayer } from './ChatBoxVoicePlayer';
@@ -58,6 +59,9 @@ interface ChatBoxComposerProps {
     readonly isAgentsPage: boolean | undefined;
     readonly editorTest: unknown;
     readonly messageCount: number;
+    /** The reader: the run status shows on their own turns only (#3544). */
+    readonly userId?: string | undefined;
+    readonly isPipelineTarget?: boolean | undefined;
   };
   readonly participant: Pick<ReturnType<typeof useChatBoxParticipant>, 'participantForEditor' | 'agentEditorParticipantDetails' | 'normalisedParticipants'> & {
     readonly target: ResolvedTarget;
@@ -95,6 +99,12 @@ interface ChatBoxComposerProps {
 /** Whether the host asked to hold an Enter pressed while its test conversation is being set up (issue 3568). */
 function holdsSendWhileStarting(editorTest: unknown): boolean {
   return (editorTest as { readonly holdSendWhileStarting?: unknown } | undefined)?.holdSendWhileStarting === true;
+}
+
+/** The kind of the turn's target for the run status: none for a chat with a model only. */
+function statusEntity(isPipelineTarget: boolean | undefined, target: unknown): 'agent' | 'pipeline' | undefined {
+  if (isPipelineTarget) return 'pipeline';
+  return isApplicationParticipant(target) ? 'agent' : undefined;
 }
 
 export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
@@ -157,6 +167,7 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
         onSelect={participant.onChangeParticipant}
         onAddress={mentions.handleAddressAgent}
       />
+      <ChatBoxStatusPill status={chatStatusOf(data.messageList.messages, { userId: conversation.userId, entity: statusEntity(conversation.isPipelineTarget, participant.target.participant) })} />
       <NewChatInput
         ref={chatInputRef}
         conversationId={conversationId !== undefined ? String(conversationId) : undefined}

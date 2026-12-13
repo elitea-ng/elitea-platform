@@ -15,12 +15,12 @@
     "typecheck": "astro check"
   },
   "dependencies": {
-    "@astrojs/markdown-remark": "7.3.6",
-    "@astrojs/starlight": "0.42.10",
-    "acorn": "8.19.0",
-    "astro": "7.4.8",
-    "lucide": "1.70.0",
-    "mermaid": "12.3.0",
+    "@astrojs/markdown-remark": "7.4.0",
+    "@astrojs/starlight": "0.43.3",
+    "acorn": "8.19.2",
+    "astro": "7.5.1",
+    "lucide": "1.90.0",
+    "mermaid": "12.4.1",
     "starlight-sidebar-topics": "0.9.0",
     "unist-util-visit": "5.2.0",
     "yaml": "2.9.1"
@@ -30,5 +30,8 @@
     "@types/hast": "3.0.5",
     "@types/mdast": "4.0.4",
     "typescript": "6.0.3"
+  },
+  "overrides": {
+    "css-what": "8.1.0"
   }
 }

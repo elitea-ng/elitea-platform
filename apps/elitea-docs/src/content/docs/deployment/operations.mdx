@@ -192,7 +192,7 @@ natsBootstrap:
 The window is the shorter of 7 days and this value. The chart gives the same value to the stream and to elitea-main (`ELITEA_SECURITY_SIGNAL_STREAM_MAX_AGE`). The bootstrap Job prints the window on every install and upgrade (`GATEWAY_SECURITY_SIGNALS: effective max_age ... is 72h`). Keep the value equal to your `gateway_request_log` retention (the guardrail verdicts follow it). The gateway and elitea-main always start, whatever the window is. What a shorter window does:
 
 - **Reconcile covers the window.** The reconcile routine rebuilds signals from rows inside the window only: with 3 days, a row 2.5 days old is rebuilt and a row 3.5 days old is not.
-- **A posture entry.** elitea-main holds the security posture entry `reconcile window shortened to 3 days by the retention setting` (reason `reconcile_window_shortened`) and logs it when the routine starts. The admin console's posture card, still to come, will show it.
+- **A posture entry.** elitea-main holds the security posture entry `reconcile window shortened to 3 days by the retention setting` (reason `reconcile_window_shortened`) and logs it when the routine starts. The posture route `GET /api/v2/admin/security_signals/posture` shows it, and so will the admin console's posture card.
 - **One signal.** The routine raises `platform.control_disabled` (`high`) with the change kind `reconcile_window_shortened` and the label `window:72h`, once per window value: every replica and every restart finds it stored already. A later change to another value raises one more; going back to a value raised before does not.
 - **The retention write guard.** elitea-main refuses a save that sets the `gateway_request_log` maximum shorter than the window (HTTP 400), after the token and elevation rules. The message names the stream `GATEWAY_SECURITY_SIGNALS` and says to lower `natsBootstrap.securitySignals.retentionDays` first (it sets the stream's `max_age`) and then retry. Order a shorter retention like this: set the chart value, upgrade, then save the policy.
 - **A policy that was already shorter.** A policy stored before the upgrade, shorter than the window (the chart value left empty), is kept, and can be saved again with the same or a longer maximum, never a shorter one. elitea-main logs a warning at start-up with the posture entry `reconcile_window_exceeds_retention`, and signals whose rows were already deleted cannot be rebuilt. Set the chart value to the policy's days, or lengthen the policy.
@@ -297,6 +297,21 @@ Two settings decide whether a SIEM sink receives security signals. The first is 
 Leave `main.auditExport.signals.enabled` unset unless you mean to override every sink. Unset is not `false`: the chart renders no variable, and the sink record decides. The column and the install fact are read at every export pass, so a changed column needs no restart.
 
 A sink whose switch is off has no position on the signal stream. Elitea drops any position it had, so the sink neither holds signal retention back nor counts as losing the signals it never got. A sink switched on later starts at the newest signal, like a new sink. elitea-main logs a warning (`auditexport: security signals are off for this sink`) when it first sees a sink off after a start, and again each time a sink turns from on to off. The warning carries the sink name, the reason (`upgrade_default`, `variable`, `sink_setting`, or `no_install_fact` for a sink record that the upgrade did not seed) and the setting that turns signals on. The variable takes exactly `true` or `false`; any other value stops elitea-main from starting. See also [Signals on the export](/reference/audit-event-schema#signals-on-the-export).
+
+## Rotate an export receiver credential
+
+When a SIEM receiver rotates its token or key, the export sink that sends to it must get the new value. A receiver that refuses the old value pauses the sink, and no event is lost (see [A refused credential pauses the sink](/admin/audit-trail#a-refused-credential-pauses-the-sink)).
+
+1. Get the new credential from the receiver. If the receiver accepts the old and the new value for a time, rotate in that time, and the sink does not pause.
+2. Put the new value on the sink:
+   - an administrator sink: `PUT /api/v2/admin/audit_export/sinks/{sink_id}` with the new secret in `secrets`, or the sink form;
+   - an operator sink: update the file of the Secret that the sink names. elitea-main reads it again within 30 seconds.
+3. Wait for the next offer. A paused sink is offered at its back-off cap (5 minutes by default, the option `max_backoff`). Then read the sink: `health` is `ok` and `last_success_at` is recent.
+4. Check the receiver: the `delivery_seq` values of the sink have no gap.
+
+If the sink stays paused, the receiver still refuses the value. Look at the error in the elitea-main log for the sink, and at the `platform.export_degraded` signal with the label `reason:credential_refused`. One signal is raised for each pause, not for each refusal.
+
+Dead letters are a different case: the receiver refused the content of an event, not the credential. When the receiver accepts it again, send them again with the re-drive route (see [Re-drive dead letters](/admin/audit-trail#re-drive-dead-letters)).
 
 ## Security-signal ledger retention
 

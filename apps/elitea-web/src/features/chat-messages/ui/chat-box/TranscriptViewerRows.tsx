@@ -47,6 +47,7 @@ const accordionHeaderBtnSx = (theme: Theme) => ({
 });
 
 function rowRightMeta(step: ExecutionRunStep): string {
+  if (step.kind === 'waiting') return t('features.chatMessages.stepMetaInProgress', 'In progress');
   if (step.durationLabel) return step.durationLabel;
   if (step.isError || step.status === 'error') return t('features.chatMessages.stepMetaError', 'Failed');
   if (step.status === 'processing' || step.status === 'running') {
@@ -85,7 +86,7 @@ export function TranscriptStepRow({
     );
   }
 
-  if (step.kind !== 'child_call' && step.kind !== 'message_out') {
+  if (step.kind === 'tool') {
     if (
       isOrchestratorPlumbingAction({
         name: step.name,
@@ -110,7 +111,7 @@ export function TranscriptStepRow({
     ...(step.toolInputs !== undefined ? { toolInputs: step.toolInputs } : {}),
     ...(step.toolOutputs !== undefined ? { toolOutputs: step.toolOutputs } : {}),
   };
-  const presentation = step.kind === 'child_call' || step.kind === 'message_out'
+  const presentation = step.kind === 'child_call' || step.kind === 'message_out' || step.kind === 'waiting'
     ? null
     : resolveSemanticStepPresentation(stepInput);
   const categoryLabel = presentation ? t(presentation.labelKey, presentation.labelDefault) : '';

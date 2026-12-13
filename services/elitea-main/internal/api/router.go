@@ -1014,6 +1014,9 @@ type RouterConfig struct {
 	// security signal routes (ADR-0058 E5.6b, issue 2671), for the
 	// operator's run-now. nil answers 503 there.
 	SecuritySignalNotifier v2security.NotificationRunner
+	// SecuritySignalPosture reads the security signal posture (ADR-0058
+	// E5.18, issue 2678). Nil answers 503.
+	SecuritySignalPosture v2security.PostureReader
 	// SecuritySignalRules is the service of the security signal rules API
 	// (ADR-0058 E5.13a): the evaluator's rules and their overrides. Nil
 	// answers 503.
@@ -3954,6 +3957,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// a signal: no run or step id is taken from the request.
 					r.With(central(adminaccess.RunsEvidenceRead)).
 						Post(v2runevidence.CentralReferencePath, evidenceReferences.ResolveCentral)
+					// The posture card's entries (E5.18, issue 2678), on the
+					// same gate; a source that cannot be read gives no entry.
+					r.With(view).Get(v2security.AdminPosturePath,
+						v2security.NewPostureHandler(cfg.SecuritySignalPosture).AdminPosture)
 					// The rules API (ADR-0058 E5.13a, issue 2415): the list
 					// behind security.signals.view, the update and the reset
 					// behind security.signals.manage (`deny` under an
@@ -4008,6 +4015,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					r.With(exportManage).Delete(admin.AuditExportSinkPath, adminHandler.AuditExportSinkDelete)
 					r.With(exportManage).Post(admin.AuditExportSinkTestPath, adminHandler.AuditExportSinkTest)
 					r.With(exportManage).Post(admin.AuditExportSinkBackfillPath, adminHandler.AuditExportSinkBackfill)
+					// The re-drive of a sink's dead letters (E4.16, issue 2572).
+					r.With(exportManage).Post(admin.AuditExportSinkRedrivePath, adminHandler.AuditExportSinkRedrive)
 					r.With(exportManage).Get(admin.AuditExportSettingsPath, adminHandler.AuditExportSinkSettings)
 				}
 
