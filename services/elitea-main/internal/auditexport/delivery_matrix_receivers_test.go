@@ -120,10 +120,10 @@ type stoppable interface {
 	URL() string
 }
 
-// forwarded puts a receiver behind a forwarder and returns its stable URL
+// forwardedTo puts a receiver behind a forwarder and returns its stable URL
 // and the kill and restore switches. down is read by the backend so a
 // stopped receiver is not dialled at its old address.
-func forwarded(t *testing.T, r stoppable) (stableURL string, stop, restart func()) {
+func forwardedTo(t *testing.T, r stoppable) (stableURL string, stop, restart func()) {
 	t.Helper()
 	var down atomic.Bool
 	f := newForwarder(t, func() string {
@@ -201,7 +201,7 @@ func matrixWebhook(t *testing.T, cfg WebhookConfig) Sink {
 func otlpTarget(t *testing.T) *matrixTarget {
 	t.Helper()
 	r := exporttest.NewOTLPReceiver(t)
-	target, stop, restart := forwarded(t, r)
+	target, stop, restart := forwardedTo(t, r)
 	exporter, err := observability.NewLogsExporter(context.Background(), observability.LogsConfig{
 		ServiceName: "elitea-main-test", Endpoint: target, Protocol: observability.LogsProtocolHTTP,
 	})
@@ -242,7 +242,7 @@ func otlpTarget(t *testing.T) *matrixTarget {
 func hmacWebhookTarget(t *testing.T, format, framing string) *matrixTarget {
 	t.Helper()
 	r := exporttest.NewWebhookReceiver(t, exporttest.SigningKey{ID: matrixKey.ID, Secret: matrixKey.Secret, Created: matrixKey.Created})
-	target, stop, restart := forwarded(t, r)
+	target, stop, restart := forwardedTo(t, r)
 	key := &rotatingSigningKey{}
 	key.v.Store(&matrixKey)
 	sink := matrixWebhook(t, WebhookConfig{URL: target, Keys: key.source(), Format: format, Framing: framing})
@@ -281,7 +281,7 @@ func staticHeaderTarget(t *testing.T, hmac bool) *matrixTarget {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, stop, restart := forwarded(t, r)
+	target, stop, restart := forwardedTo(t, r)
 	sink := matrixWebhook(t, WebhookConfig{URL: target, Keys: creds.Keys, Authenticators: auth})
 	return &matrixTarget{sink: sink, stop: stop, restart: restart,
 		refuse: func(on bool) {
@@ -303,7 +303,7 @@ func hecTarget(t *testing.T, ack string) *matrixTarget {
 	if ack == AckOff {
 		mock.AckDisabled()
 	}
-	target, stop, restart := forwarded(t, mock)
+	target, stop, restart := forwardedTo(t, mock)
 	var token atomic.Value
 	token.Store(hecTestToken)
 	auth, err := WebhookAuthenticators(AuthModeHECToken, WebhookCredentials{HECToken: func(context.Context) (SecretValue, error) {
@@ -340,7 +340,7 @@ func oauth2Target(t *testing.T) *matrixTarget {
 	endpoint := exporttest.NewTokenEndpoint(t, testOAuthClientID)
 	endpoint.RequireSecret(testOAuthSecret)
 	intake := exporttest.NewBearerIntake(t, endpoint)
-	target, stop, restart := forwarded(t, intake)
+	target, stop, restart := forwardedTo(t, intake)
 	auth, err := NewOAuth2Authenticator(OAuth2Config{
 		Options:     OAuth2Options{TokenURL: endpoint.URL(), ClientID: testOAuthClientID, ClientAuth: OAuth2ClientSecret},
 		Credentials: secretCreds(testOAuthSecret), Client: endpoint.Client(),
