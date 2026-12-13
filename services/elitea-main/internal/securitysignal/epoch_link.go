@@ -47,6 +47,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/retention"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
@@ -115,10 +116,10 @@ type LinkSigner interface {
 }
 
 // LinkPublicKey is one public key of the signing key.
-type LinkPublicKey struct {
-	ID  string
-	Key ed25519.PublicKey
-}
+//
+// It is chainlink.PublicKey, so a LinkKeySource is also the key source of
+// the chain re-anchor verifiers (chainlink.KeySource).
+type LinkPublicKey = chainlink.PublicKey
 
 // LinkKeySource gives the public keys that verify epoch links: every key
 // the signing key file holds (both during a rotation). keys.Set implements

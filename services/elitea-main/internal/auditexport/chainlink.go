@@ -33,7 +33,6 @@ package auditexport
 import (
 	"context"
 	"encoding/base64"
-	"encoding/binary"
 	"errors"
 	"fmt"
 	"strconv"
@@ -42,13 +41,14 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/keys"
 )
 
 // LinkDomain starts every link's signed bytes, so a link signature can never
 // be read as a checkpoint or an epoch link made with the same key.
-const LinkDomain = "elitea.audit.v1/chain.link"
+const LinkDomain = chainlink.Domain
 
 // EventTypeChainLink is the event type (and action) of an exported link.
 const EventTypeChainLink = "chain.link"
@@ -79,30 +79,14 @@ type ChainLinkDetails struct {
 var linkNamespace = uuid.NewSHA1(uuid.NameSpaceURL, []byte("urn:elitea:audit:chain.link"))
 
 // LinkMessage is the byte string a link's signature covers. d.Signature and
-// d.AcknowledgedBy are not covered.
+// d.AcknowledgedBy are not covered. It is chainlink.Message, which the
+// stored-chain verifiers check the link row with.
 func LinkMessage(source Source, at string, d ChainLinkDetails) []byte {
-	fields := []string{
-		LinkDomain,
-		string(source),
-		d.Partition,
-		optionalInt(d.Epoch),
-		strconv.FormatInt(d.BreakSequence, 10),
-		optionalInt(d.AcknowledgedEpoch),
-		strconv.FormatInt(d.AcknowledgedAtSequence, 10),
-		d.Reason,
-		at,
-		d.KeyID,
-	}
-	size := 0
-	for _, f := range fields {
-		size += 4 + len(f)
-	}
-	out := make([]byte, 0, size)
-	for _, f := range fields {
-		out = binary.BigEndian.AppendUint32(out, uint32(len(f)))
-		out = append(out, f...)
-	}
-	return out
+	return chainlink.Message(chainlink.Fields{
+		Source: string(source), Partition: d.Partition, Epoch: d.Epoch, BreakSequence: d.BreakSequence,
+		AcknowledgedEpoch: d.AcknowledgedEpoch, AcknowledgedAtSequence: d.AcknowledgedAtSequence,
+		Reason: d.Reason, Time: at, KeyID: d.KeyID,
+	})
 }
 
 // VerifyLink checks a chain.link event's signature against the published
@@ -157,7 +141,7 @@ type chainLink struct {
 
 // linkTime is the envelope time of a link: its stored created_at, which the
 // signature covers.
-func linkTime(at time.Time) string { return at.UTC().Format(time.RFC3339Nano) }
+func linkTime(at time.Time) string { return chainlink.TimeOf(at) }
 
 // details is the link's signed details, without the acknowledger.
 func (l chainLink) details() ChainLinkDetails {
