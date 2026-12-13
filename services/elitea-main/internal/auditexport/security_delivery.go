@@ -59,16 +59,19 @@ SELECT 'security_audit', k.id, p.partition_key, 0, 0
   FROM elitea_runtime.audit_export_sinks k
  CROSS JOIN unnest($2::text[]) AS p(partition_key)
  WHERE k.name = ANY($1::text[])
+   -- A project sink holds positions on its own project's partition only
+   -- (E4.13a): never the platform partition "0" or another project's.
+   AND (k.origin <> 'project' OR p.partition_key = '' OR p.partition_key = k.project_id::text)
 ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
 
 // securityPositionsSQL reads a sink's security_audit positions, its counter
 // and its filter (E4.1b) ($1 sink name).
 const securityPositionsSQL = `
 SELECT c.sink_id::text, c.partition_key, c.last_id, k.delivery_seq_next,
-       ` + sinkFilterColumns + `
+       ` + sinkFilterColumns + `, ` + sinkScopeColumns + `
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
- WHERE c.stream = 'security_audit' AND k.name = $1
+ WHERE c.stream = 'security_audit' AND k.name = $1 AND ` + ownPartitionSQL + `
  ORDER BY c.partition_key`
 
 // advanceSecurityCursorSQL records one partition's settled part ($1 sink id,
@@ -214,6 +217,7 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 		sinkID  string
 		counter int64
 		stored  StoredFilter
+		scope   SinkScope
 		pos     = map[string]securityPosition{}
 	)
 	for rows.Next() {
@@ -222,7 +226,8 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 			v securityPosition
 		)
 		if err := rows.Scan(&sinkID, &p, &v.lastID, &counter,
-			&stored.Sources, &stored.MinSeverity, &stored.Categories, &stored.Projects, &stored.Types, &stored.ContentLevel); err != nil {
+			&stored.Sources, &stored.MinSeverity, &stored.Categories, &stored.Projects, &stored.Types, &stored.ContentLevel,
+			&scope.Origin, &scope.ProjectID); err != nil {
 			rows.Close()
 			return fmt.Errorf("read positions: %w", err)
 		}
@@ -257,7 +262,8 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 	linkCount = len(batch)
 	// The sink's filter (E4.1b) applies before the stamp: a dropped event
 	// takes no delivery_seq; its position is settled with the batch.
-	filter := FilterOf(stored)
+	// A project sink is forced to its project here, on every send (E4.13a).
+	filter := ScopedFilter(stored, scope)
 	var dropped []Event
 	for _, e := range events {
 		p := e.Chain.Partition

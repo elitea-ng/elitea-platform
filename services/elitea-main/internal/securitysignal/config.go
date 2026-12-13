@@ -85,6 +85,16 @@ const (
 	// "<n>s").
 	WindowSweepIntervalEnv = "ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_INTERVAL"
 	WindowSweepGraceEnv    = "ELITEA_SECURITY_SIGNALS_WINDOW_SWEEP_GRACE"
+	// ProjectSinksEnabledEnv is the boot default of the section key
+	// project_sinks_enabled (projectSinks.enabled): "true" lets a project
+	// administrator add export sinks of the project (E4.13a).
+	ProjectSinksEnabledEnv = "ELITEA_SECURITY_SIGNALS_PROJECT_SINKS_ENABLED"
+	// ProjectSinkIdentityCeilingEnv is the boot default of the section key
+	// project_sink_identity_ceiling (projectSinks.identityCeiling).
+	ProjectSinkIdentityCeilingEnv = "ELITEA_SECURITY_SIGNALS_PROJECT_SINK_IDENTITY_CEILING"
+	// ProjectSinkContentCeilingEnv is the boot default of the section key
+	// project_sink_content_ceiling (projectSinks.contentCeiling).
+	ProjectSinkContentCeilingEnv = "ELITEA_SECURITY_SIGNALS_PROJECT_SINK_CONTENT_CEILING"
 )
 
 // The enumerations of the content level ceiling, the default identity mode
@@ -200,6 +210,12 @@ type Config struct {
 	// NoticeShowControlName is the boot default of the section key
 	// notice_show_control_name.
 	NoticeShowControlName bool
+	// ProjectSinksEnabled, ProjectSinkIdentityCeiling and
+	// ProjectSinkContentCeiling are the boot defaults of the project sink
+	// keys (E4.13a): off, pseudonymous and metadata by default.
+	ProjectSinksEnabled        bool
+	ProjectSinkIdentityCeiling string
+	ProjectSinkContentCeiling  string
 	// AddressLedgerDelay, AddressSweepInterval and AddressSweepBatch
 	// configure the address sweeper.
 	AddressLedgerDelay   time.Duration
@@ -220,21 +236,25 @@ type Config struct {
 // DefaultConfig is the boot configuration with nothing set.
 func DefaultConfig() Config {
 	return Config{
-		Enabled:              true,
-		EnabledCategories:    KnownCategories(Builtin()),
-		CoalescingWindow:     DefaultWindow,
-		ContentLevelCeiling:  ContentLevelMetadata,
-		DefaultIdentityMode:  IdentityModeIdentified,
-		AddressTruncation:    AddressTruncated,
-		AddressLedgerDelay:   DefaultAddressLedgerDelay,
-		AddressSweepInterval: DefaultAddressSweepInterval,
-		AddressSweepBatch:    DefaultAddressSweepBatch,
-		AuthenticatedBudget:  DefaultAuthenticatedBudget,
-		PreAuthBudget:        DefaultPreAuthBudget,
-		PreAuthAggregation:   PreAuthAggregation{Size: DefaultPreAuthTableSize, PrefixKeys: DefaultPreAuthPrefixKeys},
-		RowCaps:              RowCaps{PerKey: DefaultRowCapPerKey, PerPrefix: DefaultRowCapPerPrefix, Keys: DefaultRowCapKeys},
-		WindowSweepInterval:  DefaultSweepInterval,
-		WindowSweepGrace:     DefaultSweepGrace,
+		Enabled:             true,
+		EnabledCategories:   KnownCategories(Builtin()),
+		CoalescingWindow:    DefaultWindow,
+		ContentLevelCeiling: ContentLevelMetadata,
+		DefaultIdentityMode: IdentityModeIdentified,
+		AddressTruncation:   AddressTruncated,
+		// A project sink is pseudonymous and metadata-only unless the
+		// platform administrator raises its ceilings (decision 7).
+		ProjectSinkIdentityCeiling: IdentityModePseudonymous,
+		ProjectSinkContentCeiling:  ContentLevelMetadata,
+		AddressLedgerDelay:         DefaultAddressLedgerDelay,
+		AddressSweepInterval:       DefaultAddressSweepInterval,
+		AddressSweepBatch:          DefaultAddressSweepBatch,
+		AuthenticatedBudget:        DefaultAuthenticatedBudget,
+		PreAuthBudget:              DefaultPreAuthBudget,
+		PreAuthAggregation:         PreAuthAggregation{Size: DefaultPreAuthTableSize, PrefixKeys: DefaultPreAuthPrefixKeys},
+		RowCaps:                    RowCaps{PerKey: DefaultRowCapPerKey, PerPrefix: DefaultRowCapPerPrefix, Keys: DefaultRowCapKeys},
+		WindowSweepInterval:        DefaultSweepInterval,
+		WindowSweepGrace:           DefaultSweepGrace,
 	}
 }
 
@@ -257,25 +277,28 @@ var ErrInvalidConfig = errors.New("security signal configuration is invalid")
 
 // chartKeys names the chart key of each variable, for the error text.
 var chartKeys = map[string]string{
-	EnabledEnv:               "main.securitySignals.enabled",
-	EnabledCategoriesEnv:     "main.securitySignals.enabledCategories",
-	NoticeShowControlNameEnv: "main.securitySignals.noticeShowControlName",
-	CoalescingWindowEnv:      "main.securitySignals.coalescingWindowSeconds",
-	ContentLevelCeilingEnv:   "main.securitySignals.contentLevelCeiling",
-	DefaultIdentityModeEnv:   "main.securitySignals.defaultIdentityMode",
-	AddressTruncationEnv:     "main.securitySignals.addressTruncation.export",
-	AddressLedgerDelayEnv:    "main.securitySignals.addressTruncation.ledgerDelayHours",
-	AddressSweepIntervalEnv:  "main.securitySignals.addressTruncation.sweepIntervalSeconds",
-	AddressSweepBatchEnv:     "main.securitySignals.addressTruncation.sweepBatch",
-	AuthenticatedBudgetEnv:   "main.securitySignals.buffer.authenticatedBudget",
-	PreAuthBudgetEnv:         "main.securitySignals.buffer.preAuthBudget",
-	PreAuthTableSizeEnv:      "main.securitySignals.preAuthAggregation.tableSize",
-	PreAuthPrefixKeysEnv:     "main.securitySignals.preAuthAggregation.prefixKeys",
-	RowCapPerKeyEnv:          "main.securitySignals.rowCaps.perKey",
-	RowCapPerPrefixEnv:       "main.securitySignals.rowCaps.perPrefix",
-	RowCapKeysEnv:            "main.securitySignals.rowCaps.trackedKeys",
-	WindowSweepIntervalEnv:   "main.securitySignals.windowSweeper.intervalSeconds",
-	WindowSweepGraceEnv:      "main.securitySignals.windowSweeper.graceSeconds",
+	EnabledEnv:                    "main.securitySignals.enabled",
+	EnabledCategoriesEnv:          "main.securitySignals.enabledCategories",
+	NoticeShowControlNameEnv:      "main.securitySignals.noticeShowControlName",
+	CoalescingWindowEnv:           "main.securitySignals.coalescingWindowSeconds",
+	ContentLevelCeilingEnv:        "main.securitySignals.contentLevelCeiling",
+	DefaultIdentityModeEnv:        "main.securitySignals.defaultIdentityMode",
+	AddressTruncationEnv:          "main.securitySignals.addressTruncation.export",
+	AddressLedgerDelayEnv:         "main.securitySignals.addressTruncation.ledgerDelayHours",
+	AddressSweepIntervalEnv:       "main.securitySignals.addressTruncation.sweepIntervalSeconds",
+	AddressSweepBatchEnv:          "main.securitySignals.addressTruncation.sweepBatch",
+	AuthenticatedBudgetEnv:        "main.securitySignals.buffer.authenticatedBudget",
+	PreAuthBudgetEnv:              "main.securitySignals.buffer.preAuthBudget",
+	PreAuthTableSizeEnv:           "main.securitySignals.preAuthAggregation.tableSize",
+	PreAuthPrefixKeysEnv:          "main.securitySignals.preAuthAggregation.prefixKeys",
+	RowCapPerKeyEnv:               "main.securitySignals.rowCaps.perKey",
+	RowCapPerPrefixEnv:            "main.securitySignals.rowCaps.perPrefix",
+	RowCapKeysEnv:                 "main.securitySignals.rowCaps.trackedKeys",
+	WindowSweepIntervalEnv:        "main.securitySignals.windowSweeper.intervalSeconds",
+	WindowSweepGraceEnv:           "main.securitySignals.windowSweeper.graceSeconds",
+	ProjectSinksEnabledEnv:        "main.securitySignals.projectSinks.enabled",
+	ProjectSinkIdentityCeilingEnv: "main.securitySignals.projectSinks.identityCeiling",
+	ProjectSinkContentCeilingEnv:  "main.securitySignals.projectSinks.contentCeiling",
 }
 
 // ConfigEnvNames are the variables ConfigFromEnv reads, sorted.
@@ -309,6 +332,9 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 	cfg.ContentLevelCeiling = r.enum(ContentLevelCeilingEnv, cfg.ContentLevelCeiling, ContentLevels())
 	cfg.DefaultIdentityMode = r.enum(DefaultIdentityModeEnv, cfg.DefaultIdentityMode, IdentityModes())
 	cfg.AddressTruncation = r.enum(AddressTruncationEnv, cfg.AddressTruncation, AddressForms())
+	cfg.ProjectSinksEnabled = r.boolean(ProjectSinksEnabledEnv, cfg.ProjectSinksEnabled)
+	cfg.ProjectSinkIdentityCeiling = r.enum(ProjectSinkIdentityCeilingEnv, cfg.ProjectSinkIdentityCeiling, IdentityModes())
+	cfg.ProjectSinkContentCeiling = r.enum(ProjectSinkContentCeilingEnv, cfg.ProjectSinkContentCeiling, ContentLevels())
 	cfg.AddressLedgerDelay = r.duration(AddressLedgerDelayEnv, cfg.AddressLedgerDelay, MinAddressLedgerDelay, MaxAddressLedgerDelay)
 	cfg.AddressSweepInterval = r.duration(AddressSweepIntervalEnv, cfg.AddressSweepInterval, MinAddressSweepInterval, MaxAddressSweepInterval)
 	cfg.AddressSweepBatch = r.integer(AddressSweepBatchEnv, cfg.AddressSweepBatch, MinAddressSweepBatch, MaxAddressSweepBatch)

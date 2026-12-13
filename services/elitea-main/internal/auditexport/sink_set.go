@@ -68,6 +68,8 @@ type StoredSink struct {
 	AuthMode      string
 	Options       map[string]any
 	Version       int64
+	// ProjectID is a project sink's project (0 for any other origin).
+	ProjectID int64
 }
 
 // Definition is the record's definition, for the registry checks.
@@ -91,25 +93,31 @@ type SinkSource interface {
 
 // ServedSinkOrigins are the origins whose records a source with no stated
 // origins delivers to. Build states them: administrator sinks (E4.3a) are
-// served unless the operator switch is off (ServedOrigins); project sinks
-// join with E4.13a (#2400).
+// served unless the operator switch is off, and project sinks (E4.13a)
+// while the platform setting project_sinks_enabled is on (ServedOrigins).
 var ServedSinkOrigins = []string{SinkOriginOperator}
 
-// ServedOrigins are the origins an export serves: operator, and
-// administrator when administrator sinks are enabled.
+// ServedOrigins are the origins an export serves: operator, administrator
+// when administrator sinks are enabled, and project, whose records are
+// served only while the platform setting allows them (enabledSinksSQL reads
+// it on every pass).
 func ServedOrigins(administratorSinks bool) []string {
 	if administratorSinks {
-		return []string{SinkOriginOperator, SinkOriginAdministrator}
+		return []string{SinkOriginOperator, SinkOriginAdministrator, SinkOriginProject}
 	}
-	return []string{SinkOriginOperator}
+	return []string{SinkOriginOperator, SinkOriginProject}
 }
 
 // enabledSinksSQL lists the enabled records of the served origins ($1).
-// "internal" is the dead-letter label "decode", never a path out.
+// "internal" is the dead-letter label "decode", never a path out. A
+// project sink ($2 whether project sinks are allowed) is listed only while
+// the platform setting is on, and only with a project id of its form.
 const enabledSinksSQL = `
-SELECT id::text, name, type, origin, coalesce(target, ''), format, framing, max_batch_bytes, auth_mode, options, version
+SELECT id::text, name, type, origin, coalesce(target, ''), format, framing, max_batch_bytes, auth_mode, options, version,
+       coalesce(project_id, 0)
   FROM elitea_runtime.audit_export_sinks
  WHERE enabled AND type <> 'internal' AND origin = ANY($1::text[])
+   AND (origin <> 'project' OR ($2::boolean AND project_id > 0 AND name LIKE 'p' || project_id::text || '\_%'))
  ORDER BY name`
 
 // PostgresSinkSource reads the records with one query.
@@ -129,7 +137,18 @@ func (p PostgresSinkSource) EnabledSinks(ctx context.Context) ([]StoredSink, err
 	if origins == nil {
 		origins = ServedSinkOrigins
 	}
-	rows, err := p.DB.Query(ctx, enabledSinksSQL, origins)
+	projects := false
+	if slices.Contains(origins, SinkOriginProject) {
+		settings, err := ReadProjectSinkSettings(ctx, p.DB)
+		if err != nil {
+			// Unknown: project sinks wait for the next pass; the other
+			// records are still served.
+			projects = false
+		} else {
+			projects = settings.Enabled
+		}
+	}
+	rows, err := p.DB.Query(ctx, enabledSinksSQL, origins, projects)
 	if err != nil {
 		return nil, fmt.Errorf("read the export sink records: %w", err)
 	}
@@ -139,7 +158,7 @@ func (p PostgresSinkSource) EnabledSinks(ctx context.Context) ([]StoredSink, err
 			options []byte
 		)
 		if err := row.Scan(&s.ID, &s.Name, &s.Type, &s.Origin, &s.Target, &s.Format, &s.Framing,
-			&s.MaxBatchBytes, &s.AuthMode, &options, &s.Version); err != nil {
+			&s.MaxBatchBytes, &s.AuthMode, &options, &s.Version, &s.ProjectID); err != nil {
 			return s, err
 		}
 		s.Options = map[string]any{}

@@ -542,12 +542,12 @@ func secretNameRe(name string) bool {
 }
 
 // checkTarget runs the operator allowlist check of E4.2.
-func (s *SinkService) checkTarget(def SinkDefinition, secrets map[string][]byte) error {
+func (s *SinkService) checkTarget(origin string, def SinkDefinition, secrets map[string][]byte) error {
 	policy := TargetPolicy{}
 	if s.Targets != nil {
 		policy = s.Targets()
 	}
-	err := policy.Check(TargetSink{Origin: SinkOriginAdministrator, Type: def.Type, Target: def.Target, AuthMode: def.AuthMode, Options: def.Options,
+	err := policy.Check(TargetSink{Origin: origin, Type: def.Type, Target: def.Target, AuthMode: def.AuthMode, Options: def.Options,
 		Credentials: sinkCredentials(def, secrets)})
 	switch {
 	case err == nil:
@@ -586,19 +586,32 @@ func identityRefusal(err error) error {
 
 const insertAdminSinkSQL = `
 INSERT INTO elitea_runtime.audit_export_sinks
-    (name, type, origin, enabled, seeded_fresh, target, format, framing, max_batch_bytes, auth_mode, options,
+    (name, type, enabled, seeded_fresh, target, format, framing, max_batch_bytes, auth_mode, options,
      identity_mode, signals_enabled, filter_sources, min_severity, filter_categories, filter_projects, filter_types,
-     content_level, created_by, updated_by)
-VALUES ($1, $2, 'administrator', $3, NULL, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18)
+     content_level, created_by, updated_by, origin, project_id)
+VALUES ($1, $2, $3, NULL, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, $15, $16, $17, $18, $18, $19, nullif($20::bigint, 0))
 RETURNING ` + adminSinkColumns
+
+// sinkOwner is who a record belongs to: the administrator (project 0) or
+// one project (origin project, E4.13a).
+type sinkOwner struct {
+	origin  string
+	project int64
+}
+
+var administratorOwner = sinkOwner{origin: SinkOriginAdministrator}
+
+// matches reports whether a stored record belongs to o.
+func (o sinkOwner) matches(r sinkRow) bool {
+	return r.Origin == o.origin && r.project == o.project
+}
 
 // Create creates an administrator sink and answers it as stored.
 func (s *SinkService) Create(ctx context.Context, in SinkInput, actor SinkActor) (AdminSink, error) {
 	if err := s.complete(); err != nil {
 		return AdminSink{}, err
 	}
-	reason, err := checkActor(actor, in.Reason)
-	if err != nil {
+	if _, err := checkActor(actor, in.Reason); err != nil {
 		return AdminSink{}, err
 	}
 	if !s.enabled() {
@@ -607,6 +620,12 @@ func (s *SinkService) Create(ctx context.Context, in SinkInput, actor SinkActor)
 	if !sinkNameRe.MatchString(in.Name) {
 		return AdminSink{}, sinkError(SinkErrNameInvalid, "the sink name must be 1 to 64 lower-case letters, digits or '_'", nil)
 	}
+	if IsProjectSinkName(in.Name) {
+		// The stored names of project sinks (p<project>_<name>, E4.13a):
+		// an administrator sink never takes one, so a name in a listing
+		// never passes for a project's sink.
+		return AdminSink{}, sinkError(SinkErrNameInvalid, "the sink name must not start with p, digits and '_': that form names project sinks", nil)
+	}
 	var operator []string
 	if s.OperatorNames != nil {
 		operator = s.OperatorNames()
@@ -614,9 +633,20 @@ func (s *SinkService) Create(ctx context.Context, in SinkInput, actor SinkActor)
 	if isReservedSinkName(in.Name, operator) {
 		return AdminSink{}, sinkError(SinkErrNameTaken, fmt.Sprintf("the sink name %s is taken by an operator sink", in.Name), nil)
 	}
+	return s.create(ctx, administratorOwner, in, actor, "")
+}
+
+// create writes a new record of owner, after the checks every origin
+// shares. projectCeiling is the identity ceiling of a project sink ("" for
+// an administrator sink).
+func (s *SinkService) create(ctx context.Context, owner sinkOwner, in SinkInput, actor SinkActor, projectCeiling string) (AdminSink, error) {
+	reason, err := checkActor(actor, in.Reason)
+	if err != nil {
+		return AdminSink{}, err
+	}
 	def := SinkDefinition{Name: in.Name, Type: in.Type, Target: in.Target, Format: in.Format, Framing: in.Framing,
 		AuthMode: in.AuthMode, MaxBatchBytes: in.MaxBatchBytes, Options: maps.Clone(in.Options)}
-	if err := checkDefinitionFor(SinkOriginAdministrator, &def); err != nil {
+	if err := checkDefinitionFor(owner.origin, &def); err != nil {
 		return AdminSink{}, definitionRefusal(err)
 	}
 	filter := DefaultStoredFilter()
@@ -637,14 +667,14 @@ func (s *SinkService) Create(ctx context.Context, in SinkInput, actor SinkActor)
 	if err := checkRequiredSecrets(def, secrets); err != nil {
 		return AdminSink{}, err
 	}
-	if err := s.checkTarget(def, secrets); err != nil {
+	if err := s.checkTarget(owner.origin, def, secrets); err != nil {
 		return AdminSink{}, err
 	}
 	deploymentDefault, err := DeploymentDefaultIdentityMode(ctx, s.DB)
 	if err != nil {
 		return AdminSink{}, err
 	}
-	newMode, err := DefaultIdentityMode(SinkOriginAdministrator, def.Name, deploymentDefault, "")
+	newMode, err := DefaultIdentityMode(owner.origin, def.Name, deploymentDefault, projectCeiling)
 	if err != nil {
 		return AdminSink{}, err
 	}
@@ -652,7 +682,10 @@ func (s *SinkService) Create(ctx context.Context, in SinkInput, actor SinkActor)
 	if in.IdentityMode != "" {
 		mode = in.IdentityMode
 	}
-	if mode == IdentityPseudonymous && s.Sealer == nil {
+	// A project sink always holds a sealed pseudonym key: a lowered identity
+	// ceiling makes it pseudonymous at send (E4.13a), whatever its mode.
+	needsKey := mode == IdentityPseudonymous || owner.origin == SinkOriginProject
+	if needsKey && s.Sealer == nil {
 		return AdminSink{}, sinkError(SinkErrSecretKeyUnavailable, "a pseudonymous sink needs a sealed pseudonym key: "+ErrSinkSecretKeyUnavailable.Error(), ErrSinkSecretKeyUnavailable)
 	}
 	options, err := json.Marshal(def.Options)
@@ -671,7 +704,8 @@ func (s *SinkService) Create(ctx context.Context, in SinkInput, actor SinkActor)
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
 		created, err = scanSinkRow(tx.QueryRow(ctx, insertAdminSinkSQL, def.Name, def.Type, enabled, def.Target, def.Format,
 			def.Framing, def.MaxBatchBytes, def.AuthMode, string(options), newMode, in.SignalsEnabled,
-			filter.Sources, filter.MinSeverity, filter.Categories, filter.Projects, filter.Types, filter.ContentLevel, actor.UserID))
+			filter.Sources, filter.MinSeverity, filter.Categories, filter.Projects, filter.Types, filter.ContentLevel, actor.UserID,
+			owner.origin, owner.project))
 		if isUniqueViolation(err) {
 			return sinkError(SinkErrNameTaken, fmt.Sprintf("the sink name %s is taken", def.Name), nil)
 		}
@@ -682,7 +716,7 @@ func (s *SinkService) Create(ctx context.Context, in SinkInput, actor SinkActor)
 		if err != nil {
 			return err
 		}
-		if mode == IdentityPseudonymous {
+		if needsKey {
 			generated, err := s.ensurePseudonymKey(ctx, tx, created.ID, secrets, actor)
 			if err != nil {
 				return err
@@ -719,6 +753,13 @@ func (s *SinkService) Create(ctx context.Context, in SinkInput, actor SinkActor)
 
 // lockAdminSink reads an administrator record for a write.
 func lockAdminSink(ctx context.Context, tx pgx.Tx, sinkID string) (sinkRow, error) {
+	return lockOwnedSink(ctx, tx, sinkID, administratorOwner)
+}
+
+// lockOwnedSink reads owner's record for a write. A project sink of
+// another project, or any record that is not a project's, reads as not
+// found to a project owner: its existence is not told.
+func lockOwnedSink(ctx context.Context, tx pgx.Tx, sinkID string, owner sinkOwner) (sinkRow, error) {
 	row, err := scanSinkRow(tx.QueryRow(ctx, `SELECT `+adminSinkColumns+`
   FROM elitea_runtime.audit_export_sinks WHERE id::text = $1 AND type <> 'internal' FOR UPDATE`, sinkID))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -727,8 +768,11 @@ func lockAdminSink(ctx context.Context, tx pgx.Tx, sinkID string) (sinkRow, erro
 	if err != nil {
 		return sinkRow{}, fmt.Errorf("read the export sink: %w", err)
 	}
-	if row.Origin != SinkOriginAdministrator {
-		return sinkRow{}, sinkError(SinkErrNotAdministrator, "only an administrator sink is changed here; an operator sink is changed in the chart values", nil)
+	if owner.origin == SinkOriginProject && !owner.matches(row) {
+		return sinkRow{}, sinkError(SinkErrNotFound, "export sink not found", ErrSinkNotFound)
+	}
+	if !owner.matches(row) {
+		return sinkRow{}, sinkError(SinkErrNotAdministrator, "only an administrator sink is changed here; an operator sink is changed in the chart values, a project sink by its project", nil)
 	}
 	return row, nil
 }
@@ -749,12 +793,24 @@ func (s *SinkService) Update(ctx context.Context, sinkID string, patch SinkPatch
 	if err := s.complete(); err != nil {
 		return AdminSink{}, err
 	}
-	reason, err := checkActor(actor, patch.Reason)
-	if err != nil {
+	if _, err := checkActor(actor, patch.Reason); err != nil {
 		return AdminSink{}, err
 	}
 	if !s.enabled() {
 		return AdminSink{}, sinkError(SinkErrAdministratorSinksDisabled, "administrator export sinks are disabled by the operator (main.auditExport.administratorSinks.enabled)", nil)
+	}
+	return s.update(ctx, administratorOwner, sinkID, patch, actor, nil)
+}
+
+// sinkWriteCheck refuses a change of a locked record before anything is
+// written (a project sink's ceilings, E4.13a); nil checks nothing.
+type sinkWriteCheck func(ctx context.Context, tx pgx.Tx, before sinkRow, def SinkDefinition, filter StoredFilter, mode string) error
+
+// update changes owner's record, after the checks every origin shares.
+func (s *SinkService) update(ctx context.Context, owner sinkOwner, sinkID string, patch SinkPatch, actor SinkActor, check sinkWriteCheck) (AdminSink, error) {
+	reason, err := checkActor(actor, patch.Reason)
+	if err != nil {
+		return AdminSink{}, err
 	}
 	if patch.IdentityMode != nil && !slices.Contains(IdentityModes(), *patch.IdentityMode) {
 		return AdminSink{}, sinkError(SinkErrInvalidIdentityMode, ErrInvalidIdentityMode.Error(), ErrInvalidIdentityMode)
@@ -774,7 +830,7 @@ func (s *SinkService) Update(ctx context.Context, sinkID string, patch SinkPatch
 		wrote         bool
 	)
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		before, err = lockAdminSink(ctx, tx, sinkID)
+		before, err = lockOwnedSink(ctx, tx, sinkID, owner)
 		if err != nil {
 			return err
 		}
@@ -782,11 +838,20 @@ func (s *SinkService) Update(ctx context.Context, sinkID string, patch SinkPatch
 			return sinkError(SinkErrTypeImmutable, "the type of a sink does not change; create a new sink", nil)
 		}
 		def, filter, enabled, signals := applyPatch(before, patch)
-		if err := checkDefinitionFor(SinkOriginAdministrator, &def); err != nil {
+		if err := checkDefinitionFor(owner.origin, &def); err != nil {
 			return definitionRefusal(err)
 		}
 		if err := CheckFilter(&filter); err != nil {
 			return definitionRefusal(err)
+		}
+		if check != nil {
+			mode := before.IdentityMode
+			if patch.IdentityMode != nil {
+				mode = *patch.IdentityMode
+			}
+			if err := check(ctx, tx, before, def, filter, mode); err != nil {
+				return err
+			}
 		}
 		set, err := s.checkSecrets(def, patch.Secrets, patch.ClearSecrets)
 		if err != nil {
@@ -816,7 +881,7 @@ func (s *SinkService) Update(ctx context.Context, sinkID string, patch SinkPatch
 		// tighter filter) of a sink whose target left the list still works:
 		// the export refuses its sends anyway.
 		if enabled && (deliveryChanged(before, def) || len(set) > 0 || len(patch.ClearSecrets) > 0 || !before.Enabled) {
-			if err := s.checkTarget(def, merged); err != nil {
+			if err := s.checkTarget(owner.origin, def, merged); err != nil {
 				return err
 			}
 		}
@@ -829,7 +894,7 @@ func (s *SinkService) Update(ctx context.Context, sinkID string, patch SinkPatch
 		if patch.IdentityMode != nil {
 			mode = *patch.IdentityMode
 		}
-		if mode == IdentityPseudonymous {
+		if mode == IdentityPseudonymous || owner.origin == SinkOriginProject {
 			if s.Sealer == nil && len(merged[SecretPseudonymKey]) == 0 {
 				return sinkError(SinkErrSecretKeyUnavailable, "a pseudonymous sink needs a sealed pseudonym key: "+ErrSinkSecretKeyUnavailable.Error(), ErrSinkSecretKeyUnavailable)
 			}
@@ -1112,6 +1177,12 @@ func (s *SinkService) Delete(ctx context.Context, sinkID string, actor SinkActor
 	if err := s.complete(); err != nil {
 		return err
 	}
+	return s.delete(ctx, administratorOwner, sinkID, actor, reason)
+}
+
+// delete deletes owner's record (row first; its positions, checkpoints
+// and secrets cascade).
+func (s *SinkService) delete(ctx context.Context, owner sinkOwner, sinkID string, actor SinkActor, reason string) error {
 	reason, err := checkActor(actor, reason)
 	if err != nil {
 		return err
@@ -1122,7 +1193,7 @@ func (s *SinkService) Delete(ctx context.Context, sinkID string, actor SinkActor
 	}
 	var gone sinkRow
 	err = pgx.BeginFunc(ctx, s.DB, func(tx pgx.Tx) error {
-		gone, err = lockAdminSink(ctx, tx, sinkID)
+		gone, err = lockOwnedSink(ctx, tx, sinkID, owner)
 		if err != nil {
 			return err
 		}

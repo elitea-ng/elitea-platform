@@ -46,32 +46,36 @@ func TestConfigFromAnEmptyEnvironmentIsTheDefaults(t *testing.T) {
 	if !d.Enabled || d.DefaultIdentityMode != IdentityModeIdentified || d.AddressTruncation != AddressTruncated ||
 		d.AuthenticatedBudget != 4096 || d.PreAuthBudget != 1024 || d.PreAuthAggregation.Size != 1024 ||
 		d.PreAuthAggregation.PrefixKeys != 16 || d.RowCaps.PerKey != 10 || d.RowCaps.PerPrefix != 100 ||
-		d.RowCaps.Keys != 16384 || d.AddressLedgerDelay != 0 || d.CoalescingWindow != time.Minute {
+		d.RowCaps.Keys != 16384 || d.AddressLedgerDelay != 0 || d.CoalescingWindow != time.Minute ||
+		d.ProjectSinksEnabled || d.ProjectSinkIdentityCeiling != IdentityModePseudonymous || d.ProjectSinkContentCeiling != ContentLevelMetadata {
 		t.Fatalf("defaults moved: %+v", d)
 	}
 }
 
 func TestConfigReadsEveryVariable(t *testing.T) {
 	got, err := ConfigFromEnv(envOf(map[string]string{
-		EnabledEnv:               "false",
-		EnabledCategoriesEnv:     "content, platform,access",
-		NoticeShowControlNameEnv: "true",
-		CoalescingWindowEnv:      "120",
-		ContentLevelCeilingEnv:   "reference",
-		DefaultIdentityModeEnv:   "pseudonymous",
-		AddressTruncationEnv:     "full",
-		AddressLedgerDelayEnv:    "48h",
-		AddressSweepIntervalEnv:  "10m",
-		AddressSweepBatchEnv:     "250",
-		AuthenticatedBudgetEnv:   "8192",
-		PreAuthBudgetEnv:         "2048",
-		PreAuthTableSizeEnv:      "4096",
-		PreAuthPrefixKeysEnv:     "32",
-		RowCapPerKeyEnv:          "20",
-		RowCapPerPrefixEnv:       "200",
-		RowCapKeysEnv:            "32768",
-		WindowSweepIntervalEnv:   "2s",
-		WindowSweepGraceEnv:      "0s",
+		EnabledEnv:                    "false",
+		EnabledCategoriesEnv:          "content, platform,access",
+		NoticeShowControlNameEnv:      "true",
+		CoalescingWindowEnv:           "120",
+		ContentLevelCeilingEnv:        "reference",
+		DefaultIdentityModeEnv:        "pseudonymous",
+		AddressTruncationEnv:          "full",
+		AddressLedgerDelayEnv:         "48h",
+		AddressSweepIntervalEnv:       "10m",
+		AddressSweepBatchEnv:          "250",
+		AuthenticatedBudgetEnv:        "8192",
+		PreAuthBudgetEnv:              "2048",
+		PreAuthTableSizeEnv:           "4096",
+		PreAuthPrefixKeysEnv:          "32",
+		RowCapPerKeyEnv:               "20",
+		RowCapPerPrefixEnv:            "200",
+		RowCapKeysEnv:                 "32768",
+		WindowSweepIntervalEnv:        "2s",
+		WindowSweepGraceEnv:           "0s",
+		ProjectSinksEnabledEnv:        "true",
+		ProjectSinkIdentityCeilingEnv: "identified",
+		ProjectSinkContentCeilingEnv:  "reference",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -84,6 +88,7 @@ func TestConfigReadsEveryVariable(t *testing.T) {
 		PreAuthAggregation:  PreAuthAggregation{Size: 4096, PrefixKeys: 32},
 		RowCaps:             RowCaps{PerKey: 20, PerPrefix: 200, Keys: 32768},
 		WindowSweepInterval: 2 * time.Second, WindowSweepGrace: 0,
+		ProjectSinksEnabled: true, ProjectSinkIdentityCeiling: "identified", ProjectSinkContentCeiling: "reference",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
@@ -140,15 +145,18 @@ func TestConfigBoundsAreEnforcedAtBothEnds(t *testing.T) {
 
 func TestConfigRefusesAnUnknownEnumOrSwitchOrCategory(t *testing.T) {
 	for name, value := range map[string]string{
-		DefaultIdentityModeEnv:   "anonymous",
-		ContentLevelCeilingEnv:   "full",
-		AddressTruncationEnv:     "none",
-		EnabledEnv:               "yes",
-		NoticeShowControlNameEnv: "1",
-		EnabledCategoriesEnv:     "access,content", // without platform
-		CoalescingWindowEnv:      "-60",            // a negative window
-		AddressLedgerDelayEnv:    "-24h",           // a negative delay
-		WindowSweepGraceEnv:      "-1s",            // a negative grace
+		DefaultIdentityModeEnv:        "anonymous",
+		ContentLevelCeilingEnv:        "full",
+		AddressTruncationEnv:          "none",
+		EnabledEnv:                    "yes",
+		NoticeShowControlNameEnv:      "1",
+		EnabledCategoriesEnv:          "access,content", // without platform
+		CoalescingWindowEnv:           "-60",            // a negative window
+		AddressLedgerDelayEnv:         "-24h",           // a negative delay
+		WindowSweepGraceEnv:           "-1s",            // a negative grace
+		ProjectSinksEnabledEnv:        "on",
+		ProjectSinkIdentityCeilingEnv: "anonymous",
+		ProjectSinkContentCeilingEnv:  "full",
 	} {
 		assertRefused(t, map[string]string{name: value}, name)
 	}

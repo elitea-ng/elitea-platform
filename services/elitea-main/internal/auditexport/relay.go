@@ -365,6 +365,16 @@ func (r *AuditEventsRelay) Run(ctx context.Context) {
 				r.cfg.Logger.Warn("auditexport: final checkpoint of a deleted project's partition failed; retried next pass", "err", err)
 			}
 		}
+		// E4.13a: a deleted project's sinks go once their final checkpoint
+		// is out. Every relay runs it (the signal relay may be off); the
+		// statement is idempotent.
+		if ok, err := r.holdLock(ctx); err == nil && ok {
+			if names, err := DeleteGoneProjectSinks(ctx, r.db); err != nil && ctx.Err() == nil {
+				r.cfg.Logger.Warn("auditexport: deleting the sinks of deleted projects failed; retried next pass", "err", err)
+			} else if len(names) > 0 {
+				r.cfg.Logger.Info("auditexport: deleted the export sinks of deleted projects", "count", len(names))
+			}
+		}
 		if now := time.Now(); r.checkpointDue(now) {
 			r.lastCheckpoint = now
 			if _, err := r.Checkpoint(ctx); err != nil && ctx.Err() == nil {
@@ -517,6 +527,9 @@ SELECT $1::text, k.id, st.partition_key,
   LEFT JOIN elitea_runtime.audit_export_cursors AS mark
          ON mark.stream = $1::text AND mark.sink_id = k.id AND mark.partition_key = ''
  WHERE k.name = ANY($2::text[])
+   -- A project sink holds positions on its own project's partition only
+   -- (E4.13a): never the platform partition "0" or another project's.
+   AND (k.origin <> 'project' OR st.partition_key = '' OR st.partition_key = k.project_id::text)
 ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
 }
 
@@ -557,7 +570,7 @@ const sinkPartitionsSQL = `
 SELECT c.partition_key
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
- WHERE c.stream = $1 AND k.name = $2
+ WHERE c.stream = $1 AND k.name = $2 AND ` + ownPartitionSQL + `
  ORDER BY c.partition_key`
 
 // readPositionSQL reads one partition's position, its last chain values and
@@ -572,11 +585,11 @@ SELECT c.partition_key
 // of the sink holds was sent.
 const readPositionSQL = `
 SELECT c.sink_id::text, c.last_txid, c.last_id, k.delivery_seq_next, c.last_chain_sequence, c.last_chain_hash, c.last_link_id,
-       ` + sinkFilterColumns + `,
+       ` + sinkFilterColumns + `, ` + sinkScopeColumns + `,
        c.ack_state, ` + ackHeldElsewhereSQL + `
   FROM elitea_runtime.audit_export_cursors c
   JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
- WHERE c.stream = $1 AND k.name = $2 AND c.partition_key = $3`
+ WHERE c.stream = $1 AND k.name = $2 AND c.partition_key = $3 AND ` + ownPartitionSQL
 
 const auditColumns = `e.id, e.timestamp, e.user_id, e.user_email, e.project_id, e.event_type, e.action,
        e.http_method, e.http_route, e.status_code, e.duration_ms, e.is_error,
@@ -911,11 +924,13 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 		chainHash []byte
 		lastLink  int64
 		stored    StoredFilter
+		scope     SinkScope
 		ackState  []byte
 		ackHeld   *time.Time
 	)
 	if err := r.db.QueryRow(ctx, readPositionSQL, r.spec.stream, sink.Name(), partition).Scan(&sinkID, &from.txid, &from.id, &seq, &chainSeq, &chainHash, &lastLink,
-		&stored.Sources, &stored.MinSeverity, &stored.Categories, &stored.Projects, &stored.Types, &stored.ContentLevel, &ackState, &ackHeld); err != nil {
+		&stored.Sources, &stored.MinSeverity, &stored.Categories, &stored.Projects, &stored.Types, &stored.ContentLevel,
+		&scope.Origin, &scope.ProjectID, &ackState, &ackHeld); err != nil {
 		return 0, false, fmt.Errorf("read position: %w", err)
 	}
 	read, readAt, err := r.readAfter(ctx, from, partition)
@@ -927,7 +942,13 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 		linkEvent []Event
 	)
 	if r.chain != nil {
-		if links, linkEvent, err = readLinks(ctx, r.db, r.spec.stream, linkPartition(r.spec.stream, r.spec.partitioned, partition), lastLink); err != nil {
+		// A project sink's position on a partitioned stream is its own
+		// partition (ownPartitionSQL), whose links are its own.
+		var project int64
+		if !r.spec.partitioned {
+			project = scope.Project()
+		}
+		if links, linkEvent, err = readLinks(ctx, r.db, r.spec.stream, linkPartition(r.spec.stream, r.spec.partitioned, partition), lastLink, project); err != nil {
 			return 0, false, err
 		}
 	}
@@ -940,7 +961,9 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 		}
 	}
 	full := len(read) == r.cfg.BatchSize
-	events, upTo := admitted(FilterOf(stored), read)
+	// A project sink's filter is forced to its project here, on every
+	// batch, whatever its stored filter says (E4.13a).
+	events, upTo := admitted(ScopedFilter(stored, scope), read)
 	if len(events) == 0 && len(links) == 0 {
 		// Nothing for this sink: move past the batch, stamping nothing.
 		if err := r.record(ctx, sinkID, partition, from, readAt[len(readAt)-1], seq, seq, r.lastChain(read), lastLink); err != nil {
@@ -951,7 +974,7 @@ func (r *AuditEventsRelay) sendPartitionBatch(ctx context.Context, sink Sink, pa
 	if r.gate != nil {
 		// The signal stream: the sink's content level (E7.1a) applies to
 		// the admitted events, after the filter and before the stamp.
-		if err := r.applyContentLevel(ctx, stored.ContentLevel, events); err != nil {
+		if err := r.applyContentLevel(ctx, stored.ContentLevel, scope, events); err != nil {
 			return 0, false, err
 		}
 	}

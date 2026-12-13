@@ -31,6 +31,15 @@ const SinkChangeAddressFull = "address_full"
 // label is how the security contact sees which project it was.
 const SinkChangeExcerptEnabled = "excerpt_enabled"
 
+// The change kinds of a save of the project sink keys of the
+// security_signals section (ADR-0058 section 6 and decision 7, E4.13a):
+// project sinks allowed, or one of their ceilings raised.
+const (
+	SinkChangeProjectSinksEnabled          = "project_sinks_enabled"
+	SinkChangeProjectIdentityCeilingRaised = "project_sink_identity_ceiling_raised"
+	SinkChangeProjectContentCeilingRaised  = "project_sink_content_ceiling_raised"
+)
+
 // LabelProject names the project of a platform signal by its numeric id.
 const LabelProject = "project:"
 
