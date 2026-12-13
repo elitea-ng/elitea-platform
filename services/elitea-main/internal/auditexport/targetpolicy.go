@@ -177,7 +177,7 @@ func (p TargetPolicy) checkHost(host string, s TargetSink) error {
 		if !t.matchesHost(host) {
 			continue
 		}
-		if strings.HasSuffix(host, "."+logsIngestionSuffix) || host == logsIngestionSuffix {
+		if isLogsIngestionHost(host) {
 			if optionString(s.Options, OptionDataCollectionRuleID) != t.DataCollectionRuleID ||
 				optionString(s.Options, OptionEntraTenantID) != t.EntraTenantID {
 				continue
@@ -336,7 +336,7 @@ func ParseAllowedTargets(raw []byte, hasKey bool) ([]AllowedTarget, error) {
 			}
 		}
 		bare := strings.TrimPrefix(t.Host, "*.")
-		logsIngestion := bare == logsIngestionSuffix || strings.HasSuffix(bare, "."+logsIngestionSuffix)
+		logsIngestion := isLogsIngestionHost(bare)
 		if logsIngestion && (t.DataCollectionRuleID == "" || t.EntraTenantID == "") {
 			return fail("%s: a Logs Ingestion host needs dataCollectionRuleId and entraTenantId, which pin the tenant", at)
 		}

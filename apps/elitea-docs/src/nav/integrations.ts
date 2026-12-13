@@ -76,6 +76,7 @@ export const integrationsTab: NavTab = {
         { kind: 'page', slug: 'integrations/siem/elastic', title: 'Elastic' },
         { kind: 'page', slug: 'integrations/siem/datadog', title: 'Datadog' },
         { kind: 'page', slug: 'integrations/siem/google-secops', title: 'Google SecOps' },
+        { kind: 'page', slug: 'integrations/siem/microsoft-sentinel', title: 'Microsoft Sentinel' },
       ],
     },
     {

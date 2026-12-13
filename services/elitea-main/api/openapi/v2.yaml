@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.115"
+  x-elitea-client-contract: "1.116"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -14104,7 +14104,12 @@ components:
             where ack, required or off, has no default and must be stated; for
             auth_mode oauth2_client_credentials tokenUrl, clientId, scope and
             clientAuth, client_secret or client_assertion_certificate; for
-            type syslog user_timeout, replay_window, structured_data_id,
+            a webhook target under ingest.monitor.azure.com (the Azure
+            Monitor Logs Ingestion API) dataCollectionRuleId and
+            entraTenantId, both required, the rule id equal to the url's
+            /dataCollectionRules/<id>/ segment and the tenant to that of an
+            Entra tokenUrl, and refused on any other target (the sink adds
+            api-version to each call itself); for type syslog user_timeout, replay_window, structured_data_id,
             hostname, app_name, facility and server_name). Every type also
             takes max_backoff: the cap of the wait between offers of a failing
             sink, a duration from 5s to 1h (default 5m).

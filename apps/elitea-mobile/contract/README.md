@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.116
+
+| Area | What |
+|---|---|
+| Logs Ingestion API sink options (ADR-0058 E4.11 issue 2398) | Admin only: the description of the export sink `options` names `dataCollectionRuleId` and `entraTenantId` for a webhook target under `ingest.monitor.azure.com`. No schema change. Not `client` operations: the generated client changes only in its contract header. |
+
 ## Client contract 1.115
 
 | Area | What |

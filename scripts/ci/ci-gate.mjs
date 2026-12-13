@@ -13,6 +13,11 @@
 //                       gate names it and fails, so a check list that went green
 //                       by absence cannot reach a required check.
 //
+// A run that a newer one superseded (the ci-<pr> concurrency group cancelled it)
+// never reaches this script: ci-gate-superseded.mjs, the step before it, cancels
+// that run (grey) when a newer run of the PR exists (#3476). A cancelled filter
+// that gets here has no newer run behind it, so it fails, red.
+//
 // On a draft the ci-gate job does not run at all (ci.yml skips it, grey not red;
 // check-tiering.mjs holds that), and fast-gate is the draft's signal. `final`
 // still fails if it is ever evaluated for a draft: the heavy tier has not run,
