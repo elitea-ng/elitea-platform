@@ -8827,7 +8827,7 @@
   "pages.admin.securityExport.paused": "Paused since {{since}}: {{cause}}. Its events wait and are retried; rotate the credential, then re-drive the dead letters.",
   "pages.admin.securityExport.redrive.action": "Re-drive dead letters",
   "pages.admin.securityExport.redrive.error": "The re-drive could not be requested.",
-  "pages.admin.securityExport.redrive.result": "{{marked}} dead letters are sent again at the next pass; {{unserved}} wait for their stream to be exported.",
+  "pages.admin.securityExport.redrive.result": "Marked to send again at the next pass: {{marked}}. Waiting for their stream to be exported: {{unserved}}.",
   "pages.admin.securityExport.refused": "Reading the export sinks needs the security.export.manage permission, which your roles do not include.",
   "pages.admin.securityExport.signalsOff": "This sink receives no security signals until its signals switch is turned on: a receiver opts in to signals. Audit events are not affected.",
   "pages.admin.securityExport.status.failing": "Failing",

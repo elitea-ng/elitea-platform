@@ -87,7 +87,7 @@ function RedriveAction({ sink, access }: ActionProps): ReactNode {
         <Alert severity="success" data-testid="security-export-redrive-result">
           {t(
             'pages.admin.securityExport.redrive.result',
-            '{{marked}} dead letters are sent again at the next pass; {{unserved}} wait for their stream to be exported.',
+            'Marked to send again at the next pass: {{marked}}. Waiting for their stream to be exported: {{unserved}}.',
             { marked: redrive.data.marked, unserved: redrive.data.unserved },
           )}
         </Alert>

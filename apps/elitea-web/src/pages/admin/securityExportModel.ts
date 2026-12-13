@@ -42,9 +42,14 @@ export function exportSinkStatus(sink: AuditExportSink): ExportSinkStatus {
   return 'ok';
 }
 
-/** Whether the re-drive is offered: the sink holds dead letters, or it is paused. */
+/**
+ * Whether the re-drive is offered: the sink holds dead letters, or it is
+ * paused, and the export delivers to it. No relay sends the dead letters of
+ * a sink that is not delivering (the route refuses a disabled one with
+ * `redrive_sink_disabled`).
+ */
 export function offersRedrive(sink: AuditExportSink): boolean {
-  return sink.dead_letters > 0 || sink.health === 'paused';
+  return sink.delivery === 'active' && (sink.dead_letters > 0 || sink.health === 'paused');
 }
 
 /** The value of the `name:` label of a posture entry; `undefined` when it has none. */
@@ -73,13 +78,14 @@ export function sinkSignalsOff(
 
 /**
  * Who sees the Export tab. Today: whoever opens Security signals (the item
- * needs `security.signals.view`); the sink route itself needs
+ * needs `security.signals.view`); while the document is unknown (pending or
+ * failed) the tab shows, because a failed read must not read as no access; the sink route itself needs
  * `security.export.manage`, and a 403 from it renders the needs-permission
  * state. When the console names an export action this becomes
  * `adminConsole.holdsAction(<action>) === true`.
  */
 export function exportTabVisible(adminConsole: AdminConsole): boolean {
-  return adminConsole.itemLevel('security-signals') != null;
+  return adminConsole.itemLevel('security-signals') !== null;
 }
 
 /**

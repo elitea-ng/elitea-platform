@@ -36,8 +36,10 @@ export function useExportSinks(): UseQueryResult<readonly AuditExportSink[], Err
   return useQuery({
     queryKey: getListAuditExportSinksQueryKey(),
     queryFn: async ({ signal }): Promise<readonly AuditExportSink[]> => {
-      const body = unwrapBody(await listAuditExportSinks({ signal })) as { sinks?: AuditExportSink[] } | undefined;
-      return exportTabSinks(body?.sinks ?? []);
+      const body = unwrapBody(await listAuditExportSinks({ signal })) as { sinks?: unknown } | undefined;
+      // A body without the list is a failed read, never "no sink is configured".
+      if (!Array.isArray(body?.sinks)) throw new Error('admin/audit_export/sinks: the answer holds no sinks list');
+      return exportTabSinks(body.sinks as AuditExportSink[]);
     },
   });
 }

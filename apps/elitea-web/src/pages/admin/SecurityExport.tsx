@@ -31,9 +31,10 @@ import { SecurityPanel } from './SecurityPanel';
 
 function SinkList({ sinks }: { readonly sinks: readonly AuditExportSink[] }): ReactNode {
   const posture = useSecuritySignalPosture();
-  // The posture entries are the effective switch; while they are not read
-  // (pending or failed) the sink's own setting stands in.
-  const entries = posture.isSuccess ? posture.data : undefined;
+  // The posture entries are the effective switch. No banner until the read
+  // settles, so none flashes; if it failed the sink's own setting stands in.
+  const signalsOff = (sink: AuditExportSink) =>
+    posture.isPending ? null : sinkSignalsOff(sink, posture.isSuccess ? posture.data : undefined);
   if (sinks.length === 0) {
     return (
       <Typography variant="bodySmall" sx={{ color: 'role.text' }} data-testid="security-export-empty">
@@ -44,7 +45,7 @@ function SinkList({ sinks }: { readonly sinks: readonly AuditExportSink[] }): Re
   return (
     <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }} data-testid="security-export-sinks">
       {sinks.map((sink) => (
-        <SecurityExportSink key={sink.id} sink={sink} signalsOff={sinkSignalsOff(sink, entries)} />
+        <SecurityExportSink key={sink.id} sink={sink} signalsOff={signalsOff(sink)} />
       ))}
     </Box>
   );

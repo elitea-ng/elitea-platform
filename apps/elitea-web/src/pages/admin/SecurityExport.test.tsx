@@ -139,7 +139,7 @@ describe('the Security signals export tab', () => {
     expect(within(row).getByTestId('security-export-paused')).toHaveTextContent('The receiver refused the credential');
     expect(within(row).getByTestId('security-export-dead-letters')).toHaveTextContent('2');
     fireEvent.click(within(row).getByTestId('security-export-redrive'));
-    expect(await within(row).findByTestId('security-export-redrive-result')).toHaveTextContent('2 dead letters are sent again');
+    expect(await within(row).findByTestId('security-export-redrive-result')).toHaveTextContent('Marked to send again at the next pass: 2.');
     expect(redriven).toBe(PAUSED.id);
   }, testTimeout(30_000));
 
@@ -191,6 +191,37 @@ describe('the Security signals export tab', () => {
     await openExport();
     expect(await screen.findByTestId('security-export-refused')).toHaveTextContent('security.export.manage');
     expect(screen.queryByTestId('security-export-empty')).toBeNull();
+  }, testTimeout(30_000));
+
+  it('says the sinks could not be read when the answer holds no list, never that none is configured', async () => {
+    server.use(http.get(SINKS, () => HttpResponse.json({ total: 0 })));
+    await openExport();
+    expect(await screen.findByTestId('security-export-error')).toBeInTheDocument();
+    expect(screen.queryByTestId('security-export-empty')).toBeNull();
+  }, testTimeout(30_000));
+
+  it('shows no signals-off banner while the posture is still being read', async () => {
+    serveSinks([{ ...OK, signals_enabled: false }]);
+    server.use(http.get('*/admin/security_signals/posture', () => new Promise<never>(() => undefined)));
+    await openExport();
+    const row = await screen.findByTestId('security-export-sink-ok_siem');
+    expect(within(row).queryByTestId('security-export-signals-off')).toBeNull();
+  }, testTimeout(30_000));
+
+  it('offers no re-drive for a disabled sink with dead letters', async () => {
+    serveSinks([{ ...PAUSED, enabled: false, delivery: 'disabled' }]);
+    await openExport();
+    const row = await screen.findByTestId('security-export-sink-corp_siem');
+    expect(row).toHaveAttribute('data-status', 'off');
+    expect(within(row).queryByTestId('security-export-redrive')).toBeNull();
+  }, testTimeout(30_000));
+
+  it('shows the Export tab while the console document cannot be read', async () => {
+    serveSinks([OK]);
+    // A failed document is unknown, not "no access": the tab stays.
+    server.use(http.get('*/admin/console', () => HttpResponse.json({ error: 'down' }, { status: 503 })));
+    await mountAdmin('/security/signals/export', 0, 'security-export');
+    expect(screen.getByTestId('admin-security-signals-tab-export')).toHaveAttribute('aria-selected', 'true');
   }, testTimeout(30_000));
 
   it('says the sinks could not be read on another failure', async () => {

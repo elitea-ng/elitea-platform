@@ -67,6 +67,8 @@ describe('offersRedrive', () => {
     expect(offersRedrive(BASE)).toBe(false);
     expect(offersRedrive(sink({ dead_letters: 1 }))).toBe(true);
     expect(offersRedrive(sink({ health: 'paused' }))).toBe(true);
+    expect(offersRedrive(sink({ dead_letters: 3, delivery: 'disabled' }))).toBe(false);
+    expect(offersRedrive(sink({ health: 'paused', delivery: 'administrator_sinks_disabled' }))).toBe(false);
   });
 });
 
@@ -88,9 +90,11 @@ describe('sinkSignalsOff', () => {
 
 describe('exportTabVisible', () => {
   it('follows the Security signals item', () => {
-    const at = (level: 'read' | null): AdminConsole => ({ itemLevel: () => level }) as unknown as AdminConsole;
+    const at = (level: 'read' | null | undefined): AdminConsole => ({ itemLevel: () => level }) as unknown as AdminConsole;
     expect(exportTabVisible(at('read'))).toBe(true);
     expect(exportTabVisible(at(null))).toBe(false);
+    // Unknown (pending or failed) is not no access.
+    expect(exportTabVisible(at(undefined))).toBe(true);
   });
 });
 
