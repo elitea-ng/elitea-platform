@@ -134,9 +134,9 @@ async fn stage_skill_outputs_rejects_bad_manifest_or_path_before_db_tx() {
         Err(LedgerError::Invalid)
     ));
 
-    // Migration 0018 declares durable table + foreign key cascade to sandbox_jobs.
+    // Migration 0019 declares durable table + foreign key cascade to sandbox_jobs.
     let sql =
-        include_str!("../../../elitea-main/migrations/agentstate/0018_sandbox_skill_outputs.sql");
+        include_str!("../../../elitea-main/migrations/agentstate/0019_sandbox_skill_outputs.sql");
     assert!(sql.contains("sandbox_skill_outputs"));
     assert!(sql.contains("output_manifest_sha256"));
     assert!(sql.contains("ON DELETE CASCADE"));

@@ -45,7 +45,7 @@ async fn database(with_column: bool) -> IsolatedPostgres {
             "../../../elitea-main/migrations/agentstate/0015_sandbox_failure_detail.sql"
         ));
         migrations.push(include_str!(
-            "../../../elitea-main/migrations/agentstate/0018_sandbox_skill_outputs.sql"
+            "../../../elitea-main/migrations/agentstate/0019_sandbox_skill_outputs.sql"
         ));
     }
     for source in migrations {
