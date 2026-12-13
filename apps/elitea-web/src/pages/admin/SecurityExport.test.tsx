@@ -24,7 +24,7 @@ import {
   SECURITY_EXPORT_OPERATOR_SINK,
   SECURITY_EXPORT_PAUSED_SINK,
 } from '../../../e2e/fixtures/securityExportExample';
-import { mountAdmin, setUpAccess } from './__tests__/accessHarness';
+import { mountAdmin, setActions, setUpAccess } from './__tests__/accessHarness';
 
 const SINKS = '*/admin/audit_export/sinks';
 
@@ -222,6 +222,25 @@ describe('the Security signals export tab', () => {
     server.use(http.get('*/admin/console', () => HttpResponse.json({ error: 'down' }, { status: 503 })));
     await mountAdmin('/security/signals/export', 0, 'security-export');
     expect(screen.getByTestId('admin-security-signals-tab-export')).toHaveAttribute('aria-selected', 'true');
+  }, testTimeout(30_000));
+
+  it('shows no Export tab to a caller without security_export_manage', async () => {
+    setActions(['audit_trail_view']);
+    await mountAdmin('/security/signals', 0, 'security-overview');
+    expect(screen.getByTestId('admin-security-signals-tab-overview')).toBeInTheDocument();
+    expect(screen.queryByTestId('admin-security-signals-tab-export')).toBeNull();
+  }, testTimeout(30_000));
+
+  it('disables the actions for a caller without security_export_manage who opens the address', async () => {
+    setActions(['audit_trail_view']);
+    serveSinks([PAUSED]);
+    let sent = 0;
+    server.use(http.post(`${SINKS}/:sinkId/test`, () => { sent += 1; return HttpResponse.json({}); }));
+    await openExport();
+    const row = await screen.findByTestId('security-export-sink-corp_siem');
+    expect(within(row).getByTestId('security-export-test')).toBeDisabled();
+    expect(within(row).getByTestId('security-export-redrive')).toBeDisabled();
+    expect(sent).toBe(0);
   }, testTimeout(30_000));
 
   it('says the sinks could not be read on another failure', async () => {

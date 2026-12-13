@@ -55,6 +55,12 @@ func TestConsoleActionsHeld(t *testing.T) {
 	if !slices.Equal(held, []string{"guardrails_manage"}) {
 		t.Errorf("configuration.governance holds %v, want [guardrails_manage]", held)
 	}
+	// No console item carries security.export.manage: the action is the
+	// Export tab's only gate in the console (ADR-0058 E5.10).
+	held = adminaccess.ConsoleActionsHeld(adminaccess.Set{adminaccess.SecurityExportManage: true})
+	if !slices.Equal(held, []string{"security_export_manage"}) {
+		t.Errorf("security.export.manage holds %v, want [security_export_manage]", held)
+	}
 	if held := adminaccess.ConsoleActionsHeld(adminaccess.Set{"no.such.permission": true}); len(held) != 0 {
 		t.Errorf("an unknown name holds %v, want none", held)
 	}

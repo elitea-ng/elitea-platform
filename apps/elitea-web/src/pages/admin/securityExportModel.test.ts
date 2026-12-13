@@ -88,22 +88,22 @@ describe('sinkSignalsOff', () => {
   });
 });
 
+function holding(held: boolean | undefined): AdminConsole {
+  return { holdsAction: (action: string) => (action === 'security_export_manage' ? held : false) } as unknown as AdminConsole;
+}
+
 describe('exportTabVisible', () => {
-  it('follows the Security signals item', () => {
-    const at = (level: 'read' | null | undefined): AdminConsole => ({ itemLevel: () => level }) as unknown as AdminConsole;
-    expect(exportTabVisible(at('read'))).toBe(true);
-    expect(exportTabVisible(at(null))).toBe(false);
-    // Unknown (pending or failed) is not no access.
-    expect(exportTabVisible(at(undefined))).toBe(true);
+  it('follows the security_export_manage action; unknown is not no access', () => {
+    expect(exportTabVisible(holding(true))).toBe(true);
+    expect(exportTabVisible(holding(false))).toBe(false);
+    expect(exportTabVisible(holding(undefined))).toBe(true);
   });
 });
 
 describe('exportActionsWritable', () => {
-  it('lets the server decide unless the console document was refused', () => {
-    const at = (status: AdminConsole['status']): AdminConsole => ({ status }) as unknown as AdminConsole;
-    expect(exportActionsWritable(at('success'))).toBe(true);
-    expect(exportActionsWritable(at('pending'))).toBe(true);
-    expect(exportActionsWritable(at('error'))).toBe(true);
-    expect(exportActionsWritable(at('refused'))).toBe(false);
+  it('follows the security_export_manage action; unknown lets the server decide', () => {
+    expect(exportActionsWritable(holding(true))).toBe(true);
+    expect(exportActionsWritable(holding(false))).toBe(false);
+    expect(exportActionsWritable(holding(undefined))).toBe(true);
   });
 });

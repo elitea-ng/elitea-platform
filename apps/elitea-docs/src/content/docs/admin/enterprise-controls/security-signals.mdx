@@ -7,7 +7,7 @@ Elitea records security signals (a blocked prompt injection, a refused cross-pro
 
 ## In the admin console
 
-In the admin console, **Security › Security signals** is one navigation item whose pages are tabs: **Overview** and **Export** today; **Signals** and **Rules** arrive in later releases. The item shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`). Anyone else does not see it, and the console answers its address with the access-denied page. The Export tab is shown inside the item; reading its sinks needs `security.export.manage` as well. The page is at `/admin/app/security/signals`.
+In the admin console, **Security › Security signals** is one navigation item whose pages are tabs: **Overview** and **Export** today; **Signals** and **Rules** arrive in later releases. The item shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`). Anyone else does not see it, and the console answers its address with the access-denied page. The Export tab shows only for someone who also holds `security.export.manage`. The page is at `/admin/app/security/signals`.
 
 ### Overview
 
@@ -48,7 +48,7 @@ An entry this release does not know yet is shown by its `reason`, as worth knowi
 
 The **Export** tab (`/admin/app/security/signals/export`) shows whether your SIEM is getting its events. It lists every operator sink (from the deployment's environment or sinks file) and every administrator sink, read from `GET /api/v2/admin/audit_export/sinks`. A project's own sinks are not listed here; they belong to the project (see [Project export sinks](/admin/audit-trail#project-export-sinks)). The tab is read-only: you create and change administrator sinks through the sink routes, and no secret is ever shown, only the identity mode as the route returns it.
 
-Reading the sinks needs `security.export.manage`, which `super_admin` and `admin` hold and the Security auditor does not. Someone who opens the tab without it sees a sentence saying that the permission is missing, never an empty list. Under a break-glass elevation the sink routes refuse every call, so the tab shows the same sentence.
+The tab, its sinks and its actions need `security.export.manage`, which `super_admin` and `admin` hold and the Security auditor does not. The console shows the tab only to a holder (the capability document's `security_export_manage` action). Someone who opens its address without it sees a sentence saying that the permission is missing, never an empty list, and the actions are disabled. Under a break-glass elevation the sink routes refuse every call, so the tab shows the same sentence.
 
 Each sink shows its name, its origin (**Operator** or **Administrator**), its type and a status:
 

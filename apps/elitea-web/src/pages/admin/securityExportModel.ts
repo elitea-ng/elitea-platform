@@ -15,11 +15,11 @@
  *   default). Without them (the posture read failed) the sink's own setting
  *   `signals_enabled === false` is the fallback.
  * - Who sees the tab (`exportTabVisible`) and who may run its actions
- *   (`exportActionsWritable`): one selector each, so the gate changes in one
- *   line when the console names an export action.
+ *   (`exportActionsWritable`): the console action `security_export_manage`.
  */
 import type { AuditExportSink, SecuritySignalPostureEntry } from '@/shared/api/generated/model';
 
+import { ADMIN_ACTION } from './adminItemIds';
 import type { AdminConsole } from './api/adminConsoleApi';
 
 /** The origins this tab lists. */
@@ -77,24 +77,21 @@ export function sinkSignalsOff(
 }
 
 /**
- * Who sees the Export tab. Today: whoever opens Security signals (the item
- * needs `security.signals.view`); while the document is unknown (pending or
- * failed) the tab shows, because a failed read must not read as no access; the sink route itself needs
- * `security.export.manage`, and a 403 from it renders the needs-permission
- * state. When the console names an export action this becomes
- * `adminConsole.holdsAction(<action>) === true`.
+ * Who sees the Export tab: a holder of the console action
+ * `security_export_manage` (`security.export.manage`, which no console item
+ * carries). While the document is unknown (pending or failed) the tab shows,
+ * because a failed read must not read as no access; the sink route's 403 is
+ * then the needs-permission state. Presentation only: the server stays the
+ * gate.
  */
 export function exportTabVisible(adminConsole: AdminConsole): boolean {
-  return adminConsole.itemLevel('security-signals') !== null;
+  return adminConsole.holdsAction(ADMIN_ACTION.securityExportManage) !== false;
 }
 
 /**
- * Whether "Send test event" and the re-drive may send. Today the console
- * names no export action, and the actions show only after the sink read
- * (itself gated on `security.export.manage`) answered, so they send and the
- * server decides. When the console names one this becomes
- * `adminConsole.holdsAction(<action>) !== false`.
+ * Whether "Send test event" and the re-drive may send: the same action, and
+ * an unknown answer passes (the server decides).
  */
 export function exportActionsWritable(adminConsole: AdminConsole): boolean {
-  return adminConsole.status !== 'refused';
+  return adminConsole.holdsAction(ADMIN_ACTION.securityExportManage) !== false;
 }

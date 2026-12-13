@@ -8,11 +8,15 @@ existing routes `GET /api/v2/admin/audit_export/sinks`,
 keep their `security.export.manage` gate. It lists only the operator and
 administrator sinks; project sinks are not shown.
 
-**Who is affected.** Operators who hand the Security signals item to people
-without `security.export.manage` (for example the Security auditor role): they
-see the tab, and it says the permission is missing rather than listing sinks.
-"Send test event" and "Re-drive dead letters" are new one-click actions for
-holders of `security.export.manage`. Each one is audited, as the routes
-already were.
+The console capability document (`GET /api/v2/admin/console`, client
+contract 1.120) adds the action `security_export_manage`, held with
+`security.export.manage`; the console shows the tab only to its holders.
+
+**Who is affected.** Holders of `security.export.manage` (`super_admin` and
+`admin` by default, or a custom role you gave it) see the new tab. "Send test
+event" and "Re-drive dead letters" are new one-click actions for them. Each one
+is audited, as the routes already were. The Security auditor does not see the
+tab. A client that validates the console document against a closed list of
+action ids must accept the new one.
 
 **No action needed.** No migration, no new setting, no route change.

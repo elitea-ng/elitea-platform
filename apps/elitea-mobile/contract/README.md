@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.120
+
+| Area | What |
+|---|---|
+| Export console action (ADR-0058 E5.10 issue 2412) | Admin console only: `AdminConsoleDocument.actions` adds `security_export_manage`, held with `security.export.manage`; the admin console shows the Security signals Export tab by it. Not a `client` operation: the generated client changes only in its contract header. |
+
 ## Client contract 1.119
 
 | Area | What |
