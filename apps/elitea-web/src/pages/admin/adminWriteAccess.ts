@@ -101,6 +101,17 @@ export interface AdminWriteAccess {
   readonly guard: <M extends GuardableMutation>(mutation: M) => M;
 }
 
+/**
+ * The guard of a control whose permission no console item carries, so the
+ * item's level cannot say whether it writes (the Export tab's actions need
+ * `security.export.manage`, under the read-level Security signals item).
+ * `writable` is the caller's own answer, from the capability document's
+ * actions; an unknown answer passes, as everywhere: the server decides.
+ */
+export function adminWritableWhen(itemId: string, writable: boolean): AdminWriteAccess {
+  return { itemId, access: undefined, writable, guard: (mutation) => guardMutation(mutation, itemId, writable) };
+}
+
 /** The hook form of the wrapper, for a page's state hook: wrap each mutation in `guard`. */
 export function useAdminWritable(itemId: string): AdminWriteAccess {
   const access = useAdminItemAccess(itemId);

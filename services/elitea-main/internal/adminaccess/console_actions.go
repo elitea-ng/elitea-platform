@@ -70,6 +70,9 @@ var consoleActions = []ConsoleAction{
 	consoleAction("secrets_edit", ConfigurationSecretsSecretEdit),
 	// The reveal route reads a value with configuration.secrets.secret.view.
 	consoleAction("secrets_reveal", ConfigurationSecretsSecretView),
+	// The Export tab of Security signals (ADR-0058 E5.10): the sink read,
+	// test and re-drive routes; no console item carries it.
+	consoleAction("security_export_manage", SecurityExportManage),
 	consoleAction("toolkit_type_manage", ToolkitCatalogueTypeManage),
 	consoleAction("users_manage", AdminAuthUsers),
 }
