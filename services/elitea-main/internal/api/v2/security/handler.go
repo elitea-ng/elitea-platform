@@ -75,7 +75,11 @@ const (
 )
 
 // Handler serves both surfaces.
-type Handler struct{ store Store }
+type Handler struct {
+	store Store
+	// refs mints a detail's evidence reference (E5.4b); nil mints none.
+	refs *EvidenceReferences
+}
 
 // NewHandler builds the handler. A nil store (no database) answers 503.
 func NewHandler(store Store) *Handler {
@@ -198,7 +202,9 @@ func (h *Handler) detail(w http.ResponseWriter, r *http.Request, projectID *int6
 		apierr.WriteStatus(w, http.StatusInternalServerError, "could not read the security signal")
 		return
 	}
-	writeJSON(w, http.StatusOK, view.detail())
+	out := view.detail()
+	h.evidenceReference(r, &out, record.ID, projectID)
+	writeJSON(w, http.StatusOK, out)
 }
 
 func pathProject(w http.ResponseWriter, r *http.Request) (int64, bool) {

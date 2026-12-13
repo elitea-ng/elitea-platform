@@ -2350,6 +2350,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		return apimw.RequireResolvedPermissions(
 			coreResolver, platformauth.PermissionModeDefault, permission)
 	}
+	// Who may follow a security signal detail's evidence reference
+	// (ADR-0058 E5.4b): runs.evidence.read on the surface of the detail,
+	// the gate of that surface's resolve route.
+	centralEvidenceRead := v2security.HoldsCentral(apimw.HoldsPermissionIn(permissionResolver,
+		platformauth.PermissionModeAdministration, v2security.PermissionEvidenceRead))
+	projectEvidenceRead := v2security.HoldsCentral(apimw.HoldsPermissionIn(coreResolver,
+		platformauth.PermissionModeDefault, v2security.PermissionEvidenceRead))
 	// requireAnalyticsEnabled gates the `/analytics*` HTTP surface on the same
 	// `analytics_enabled` platform_config flag the admin Features page's
 	// Analytics section writes (config_schemas.go's analyticsSection) and
@@ -3974,7 +3981,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// elevation action entry (decision 8 rule 7 denies only
 				// manage, export and reidentify actions).
 				{
-					signals := securitySignalHandler(cfg)
+					signals := securitySignalHandler(cfg, centralEvidenceRead, projectEvidenceRead)
 					view := central(v2security.PermissionView)
 					r.With(view).Get(v2security.AdminListPath, signals.AdminList)
 					r.With(view).Get(v2security.AdminDetailPath, signals.AdminDetail)
@@ -6337,7 +6344,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// behind security.signals.project.view resolved in the
 				// project. The handler filters by the path project in SQL.
 				{
-					signals := securitySignalHandler(cfg)
+					signals := securitySignalHandler(cfg, centralEvidenceRead, projectEvidenceRead)
 					view := projectPermission(v2security.PermissionProjectView)
 					r.With(view).Get(v2security.ProjectListPath, signals.ProjectList)
 					r.With(view).Get(v2security.ProjectDetailPath, signals.ProjectDetail)
@@ -7334,11 +7341,26 @@ func newSecurityContentHandler(pool *pgxpool.Pool) *v2securitycontent.Handler {
 
 // securitySignalHandler is the security signal read API over the configured
 // store, or over the ledger in cfg.Pool.
-func securitySignalHandler(cfg RouterConfig) *v2security.Handler {
+//
+// A detail carries an evidence reference for a caller who holds
+// runs.evidence.read on its surface (ADR-0058 E5.4b): centralRead and
+// projectRead answer that, in the administration mode and in the path
+// project. The signal key set that verifies the references also signs
+// them (keys.Set), so the signer is EvidenceReferenceKeys; without one, or
+// without the ledger's database, no detail carries a reference.
+func securitySignalHandler(cfg RouterConfig, centralRead, projectRead v2security.HoldsCentral) *v2security.Handler {
+	var handler *v2security.Handler
 	if cfg.SecuritySignalStore != nil {
-		return v2security.NewHandler(cfg.SecuritySignalStore)
+		handler = v2security.NewHandler(cfg.SecuritySignalStore)
+	} else {
+		handler = v2security.NewHandler(v2security.NewPostgresStore(cfg.Pool))
 	}
-	return v2security.NewHandler(v2security.NewPostgresStore(cfg.Pool))
+	refs := v2security.EvidenceReferences{CentralRead: centralRead, ProjectRead: projectRead}
+	refs.Signer, _ = cfg.EvidenceReferenceKeys.(securitysignal.ReferenceSigner)
+	if cfg.Pool != nil {
+		refs.Steps = securitysignal.PostgresStepStatus{DB: cfg.Pool}
+	}
+	return handler.WithEvidenceReferences(refs)
 }
 
 // securitySignalReviewStore is the triage store: the configured signal
