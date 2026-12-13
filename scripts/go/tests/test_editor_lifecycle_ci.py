@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,20 @@ def passed_events():
 
 def encoded(events):
     return (json.dumps(event) for event in events)
+
+
+JOB_HEADER = re.compile(r"^  [A-Za-z0-9_-]+:\s*$")
+
+
+def job_block(workflow, name):
+    """The lines of one job of a workflow: from its header to the next job header."""
+    lines = workflow.splitlines(keepends=True)
+    header = f"  {name}:\n"
+    if header not in lines:
+        raise ValueError(f"no job {name}")
+    start = lines.index(header) + 1
+    end = next((i for i in range(start, len(lines)) if JOB_HEADER.match(lines[i])), len(lines))
+    return "".join(lines[start:end])
 
 
 class EditorLifecycleGateTests(unittest.TestCase):
@@ -87,7 +102,7 @@ class EditorLifecycleGateTests(unittest.TestCase):
 
     def test_workflow_owns_exact_disposable_service_and_required_gate(self):
         workflow = (ROOT / ".github/workflows/ci-go.yml").read_text()
-        job = workflow.split("  editor-lifecycle:\n", 1)[1].split("  integration:\n", 1)[0]
+        job = job_block(workflow, "editor-lifecycle")
         for text in (
             # The image is empty on eng-runner (check-runner-routing.mjs poolEmptyImage),
             # where native-services starts the same PostgreSQL 18 on the same port.
@@ -102,6 +117,30 @@ class EditorLifecycleGateTests(unittest.TestCase):
         ledger = (ROOT / "scripts/go/declared-skips.txt").read_text()
         for name in ("TestEditorLifecyclePostgres", "TestEditorLifecyclePostgresTraceReceiptIdentity", "TestEditorLifecyclePostgresTracePagination"):
             self.assertIn(f"{GATE.PACKAGE}\t{name}\tThe editor-lifecycle job", ledger)
+
+    def test_job_block_ends_at_the_next_job_header(self):
+        workflow = (
+            "jobs:\n"
+            "  editor-lifecycle:\n"
+            "    env:\n"
+            "      OWN: one\n"
+            "    steps:\n"
+            "      - run: echo\n"
+            "  audit_export_syslog:\n"
+            "    env:\n"
+            "      ELITEA_TEST_DATABASE_URL: leaked\n"
+            "  integration:\n"
+            "    steps: []\n"
+        )
+        job = job_block(workflow, "editor-lifecycle")
+        self.assertIn("OWN: one", job)
+        self.assertNotIn("ELITEA_TEST_DATABASE_URL", job)
+        # An id with an underscore ends the block too.
+        self.assertNotIn("audit_export_syslog", job)
+        # The last job of a workflow runs to its end.
+        self.assertIn("steps: []", job_block(workflow, "integration"))
+        with self.assertRaises(ValueError):
+            job_block(workflow, "absent")
 
 
 class EditorLifecycleRunnerTests(unittest.TestCase):

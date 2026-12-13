@@ -39,6 +39,7 @@ import (
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerruncaps"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
@@ -92,6 +93,9 @@ type Handler struct {
 	memoryUsers        MemoryUserJournal
 	pool               *pgxpool.Pool
 	permissionResolver auth.PermissionResolver
+	// chainLinkKeys verify the re-anchor links of the audit chain
+	// (audit_chain.go); nil holds none.
+	chainLinkKeys chainlink.KeySource
 	// accessAudit appends the admin.access.changed events of the central
 	// member routes (users_write_events.go); nil is the PostgreSQL appender.
 	accessAudit securityaudit.Appender
@@ -290,6 +294,16 @@ func WithMemoryUserJournal(journal MemoryUserJournal) Option {
 func WithMaintenanceState(state func(context.Context) (platformconfig.Maintenance, error)) Option {
 	return func(handler *Handler) {
 		handler.maintenanceState = state
+	}
+}
+
+// WithChainLinkKeys gives the audit chain verify route the checkpoint
+// public key set (ADR-0058 E4.15b): a break whose re-anchor link verifies
+// with it is acknowledged and the walk resumes after it. Nil holds no key:
+// every re-anchored break is still reported, with the reason.
+func WithChainLinkKeys(keys chainlink.KeySource) Option {
+	return func(handler *Handler) {
+		handler.chainLinkKeys = keys
 	}
 }
 

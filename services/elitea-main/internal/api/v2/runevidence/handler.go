@@ -37,6 +37,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/runevidence"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
@@ -213,6 +214,9 @@ type Verification struct {
 	HeadHash    string             `json:"head_hash"`
 	AnchoredSeq int64              `json:"anchored_seq"`
 	Break       *runevidence.Break `json:"break"`
+	// AcknowledgedBreaks are the re-anchored breaks the walk skipped
+	// (client contract 1.119); absent when there is none.
+	AcknowledgedBreaks []chainlink.AcknowledgedBreak `json:"acknowledged_breaks,omitempty"`
 }
 
 // Content is the content response.
@@ -316,6 +320,7 @@ func (h *Handler) Verify(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, Verification{
 		RunID: runID, OK: result.Break == nil, Steps: result.Head.LastSeq, Verified: result.Verified,
 		HeadHash: hex.EncodeToString(result.Head.LastHash), AnchoredSeq: result.Head.AnchoredSeq, Break: result.Break,
+		AcknowledgedBreaks: chainlink.Views(result.Acknowledged),
 	})
 }
 

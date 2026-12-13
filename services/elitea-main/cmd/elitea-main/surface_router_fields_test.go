@@ -56,6 +56,9 @@ var surfaceRouterUnsetFields = map[string]string{
 	"EvidenceReferenceKeys": "the keys that verify an evidence reference token (ADR-0058 E7.1b), read by the " +
 		"resolve handler after the route's runs.evidence.read gate admitted; without them the route mounts " +
 		"behind the same gate and refuses every token",
+	"ChainLinkKeys": "the checkpoint public keys that verify a chain re-anchor link (ADR-0058 E4.15b), read by the " +
+		"audit chain and run step verify handlers after their gates admitted; without them the routes mount behind the " +
+		"same gates and report a re-anchored break as a break",
 	"EvidenceReadSignals": "the request-path buffer that takes the access.evidence_read signal of an accepted " +
 		"central evidence read, after the gate and the audit; no permission decision",
 	"AdminUI": "the admin SPA shell; its administration-mode resolution is a presentation hint injected into " +

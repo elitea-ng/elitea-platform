@@ -311,6 +311,25 @@ type WebhookReceiver struct {
 	unsigned bool
 	// retryAfter is the Retry-After of a scripted 429 or 503.
 	retryAfter string
+	// refuseRaw answers its code to any batch with an event whose raw bytes
+	// hold the needle (a format with no top-level event_id, such as ocsf).
+	refuseRaw map[string]int
+}
+
+// RefuseBodyContaining answers code to any batch holding an event whose raw
+// JSON bytes contain needle, for a format that carries its id outside a
+// top-level event_id (ocsf: metadata.uid). Refusals, by contrast, matches
+// the parsed event_id exactly. The match is on bytes, so a needle should be
+// a whole JSON member with its closing quote (`"uid":"<id>"`): without it
+// an id that is a prefix of another (admin_audit:1, admin_audit:10) would
+// refuse both.
+func (w *WebhookReceiver) RefuseBodyContaining(needle string, code int) {
+	w.s.mu.Lock()
+	defer w.s.mu.Unlock()
+	if w.refuseRaw == nil {
+		w.refuseRaw = map[string]int{}
+	}
+	w.refuseRaw[needle] = code
 }
 
 // RequireHeader makes every request carry the header with the value, the
@@ -425,6 +444,12 @@ func (w *WebhookReceiver) ServeHTTP(resp http.ResponseWriter, r *http.Request) {
 		if code, ok := w.refuse[e.EventID]; ok {
 			resp.WriteHeader(code)
 			return
+		}
+		for needle, code := range w.refuseRaw {
+			if strings.Contains(string(e.Raw), needle) {
+				resp.WriteHeader(code)
+				return
+			}
 		}
 	}
 	w.s.bodies = append(w.s.bodies, body)

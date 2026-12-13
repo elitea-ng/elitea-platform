@@ -174,10 +174,12 @@ func TestPostureEntriesFromTheDatabase(t *testing.T) {
 		exec(t, `DELETE FROM elitea_runtime.retention_policy WHERE scope = 'platform' AND data_class = 'gateway_request_log'`)
 	}
 	export := auditexport.PostureConfig{SignalsGate: true, AdministratorSinks: true}
+	// The checkpoint signing key is present unless a case removes it.
+	signing := keys.StatePresent
 	read := func(t *testing.T, export auditexport.PostureConfig) v2security.PostureList {
 		t.Helper()
 		code, got := servePosture(t, func() posture.Sources {
-			return posture.Sources{DB: pool, Export: &export}
+			return posture.Sources{DB: pool, Export: &export, Keys: fixedKeyPosture{{Kind: keys.KindSigning, State: signing}}}
 		})
 		if code != http.StatusOK {
 			t.Fatalf("status %d", code)
@@ -214,16 +216,27 @@ func TestPostureEntriesFromTheDatabase(t *testing.T) {
 		{"a paused sink", func(t *testing.T) {
 			exec(t, `UPDATE elitea_runtime.audit_export_sinks SET health = 'paused', paused_reason = 'credential_refused',
 			paused_since = now(), last_error_class = 'credential_refused', last_error_at = now() WHERE name = 'siem'`)
-		}, nil, "sink_paused:siem", "reason:credential_refused", nil},
+		}, nil, "sink_paused:siem", "reason:credential_refused", []string{"no_checkpoint_receiver"}},
 		{"a failing sink", func(t *testing.T) {
 			exec(t, `UPDATE elitea_runtime.audit_export_sinks SET last_error_class = 'transient', last_error_at = now(),
 			last_success_at = now() - interval '1 hour' WHERE name = 'siem'`)
+		}, nil, "sink_failing:siem", "error_class:transient", []string{"no_checkpoint_receiver"}},
+		// One failed delivery a minute after a success is a failing sink,
+		// not a lost checkpoint receiver.
+		{"a sink that just failed", func(t *testing.T) {
+			exec(t, `UPDATE elitea_runtime.audit_export_sinks SET last_error_class = 'transient', last_error_at = now(),
+			last_success_at = now() - interval '1 minute' WHERE name = 'siem'`)
 		}, nil, "sink_failing:siem", "error_class:transient", nil},
 		{"no external checkpoint receiver", func(t *testing.T) {
 			exec(t, `UPDATE elitea_runtime.audit_export_sinks SET enabled = false WHERE name = 'siem'`)
-		}, nil, "no_checkpoint_receiver", "", nil},
+		}, nil, "no_checkpoint_receiver", "cause:no_sink", nil},
 		{"no checkpoint receiver when the export is off", func(*testing.T) {}, &auditexport.PostureConfig{Off: true},
-			"no_checkpoint_receiver", "", nil},
+			"no_checkpoint_receiver", "cause:no_sink", nil},
+		// ADR-0058 E4.15b: a sink that is paused is no checkpoint receiver.
+		{"no checkpoint receiver while the only sink is paused", func(t *testing.T) {
+			exec(t, `UPDATE elitea_runtime.audit_export_sinks SET health = 'paused', paused_reason = 'credential_refused',
+			paused_since = now() WHERE name = 'siem'`)
+		}, nil, "no_checkpoint_receiver", "cause:sinks_unhealthy", []string{"sink_paused:siem"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reset(t)
@@ -248,6 +261,14 @@ func TestPostureEntriesFromTheDatabase(t *testing.T) {
 			}
 		})
 	}
+	// ADR-0058 E4.15b: without the signing key no checkpoint is signed, so
+	// a healthy sink receives none.
+	reset(t)
+	signing = keys.StateMissing
+	if e, ok := entryOf(read(t, export), "no_checkpoint_receiver"); !ok || !slices.Contains(e.Labels, "cause:signing_key_missing") {
+		t.Fatalf("a missing signing key: %+v %v", e, ok)
+	}
+	signing = keys.StatePresent
 	// A recovered sink is not failing: the last success is newer.
 	reset(t)
 	exec(t, `UPDATE elitea_runtime.audit_export_sinks SET last_error_class = 'transient', last_error_at = now() - interval '1 hour',

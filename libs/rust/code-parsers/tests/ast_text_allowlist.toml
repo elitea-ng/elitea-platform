@@ -208,6 +208,33 @@ test = "contraction_drops_noise_and_respects_bounds_at_limit_and_limit_plus_one"
 
 [[allow]]
 file = "contract.rs"
+fn = "index_dot_suffixes"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Checks collection membership or delimiter presence on constructed symbol data in `contract.rs::index_dot_suffixes`."
+test = "contracts_noise_and_emits_class_creates_via_method_with_line_range"
+
+[[allow]]
+file = "contract.rs"
+fn = "index_dot_suffixes"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Checks that a parser-constructed qualified symbol name ends with the symbol's own bare name in `contract.rs::index_dot_suffixes` via `rsplit` (excludes explicit-interface/conversion-operator names containing dots)."
+test = "dot_suffix_lookup_skips_explicit_interface_impl_in_both_orders"
+
+[[allow]]
+file = "contract.rs"
+fn = "index_dot_suffixes"
+pattern = "split_once"
+max_hits = 1
+class = "A-ident"
+reason = "Splits parser-constructed qualified symbol/module segments in `contract.rs::index_dot_suffixes` via `split_once`."
+test = "contracts_noise_and_emits_class_creates_via_method_with_line_range"
+
+[[allow]]
+file = "contract.rs"
 fn = "lookup_source_index"
 pattern = "rsplit"
 max_hits = 1
@@ -258,15 +285,6 @@ pattern = "contains"
 max_hits = 1
 class = "A-ident"
 reason = "Checks collection membership or delimiter presence on constructed symbol data in `contract.rs::pick_target_in_file`."
-test = "contracts_noise_and_emits_class_creates_via_method_with_line_range"
-
-[[allow]]
-file = "contract.rs"
-fn = "pick_target_in_file"
-pattern = "ends_with"
-max_hits = 1
-class = "A-ident"
-reason = "Checks constructed prefix/suffix or keyword marker in `contract.rs::pick_target_in_file` via `ends_with` (`q.ends_with(&dot_suffix)`)."
 test = "contracts_noise_and_emits_class_creates_via_method_with_line_range"
 
 [[allow]]
@@ -4586,6 +4604,15 @@ test = "off_by_default_adds_nothing"
 
 [[allow]]
 file = "python/facts.rs"
+fn = "binding_has_class_candidate"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Checks per-file class set membership for scope bindings in `python/facts.rs::binding_has_class_candidate` via `contains`."
+test = "python_conflicting_branch_imports_and_class_rebind_order"
+
+[[allow]]
+file = "python/facts.rs"
 fn = "collect_assigned_names_in_stmts"
 pattern = "split"
 max_hits = 1
@@ -4595,21 +4622,21 @@ test = "locals_carry_what_they_were_assigned_from"
 
 [[allow]]
 file = "python/facts.rs"
-fn = "collect_file_return_and_field_facts"
-pattern = "contains"
-max_hits = 1
-class = "A-ident"
-reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/facts.rs::collect_file_return_and_field_facts`."
-test = "calls_carry_their_receiver"
-
-[[allow]]
-file = "python/facts.rs"
-fn = "infer_expr_type"
+fn = "infer_attr_call_return_type"
 pattern = "contains"
 max_hits = 3
 class = "A-ident"
-reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/facts.rs::infer_expr_type`."
-test = "off_by_default_adds_nothing"
+reason = "Checks per-file class set membership for attribute calls in `python/facts.rs::infer_attr_call_return_type` via `contains`."
+test = "python_duplicate_module_key_prefers_caller_root_and_flags_ties"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "insert_stmt_import_bindings"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Extracts the bound head identifier of dotted plain imports in `python/facts.rs::insert_stmt_import_bindings` via `split`."
+test = "python_src_layout_plain_and_aliased_imports_spell_consistently"
 
 [[allow]]
 file = "python/facts.rs"
@@ -4655,6 +4682,15 @@ max_hits = 3
 class = "A-ident"
 reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/facts.rs::py_single_type_expr`."
 test = "off_by_default_adds_nothing"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "resolve_ctor_type"
+pattern = "contains"
+max_hits = 4
+class = "A-ident"
+reason = "Checks per-file class set membership in `python/facts.rs::resolve_ctor_type` via `contains`."
+test = "python_duplicate_module_key_prefers_caller_root_and_flags_ties"
 
 [[allow]]
 file = "python/facts.rs"
@@ -4883,12 +4919,75 @@ test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
 
 [[allow]]
 file = "python/mod.rs"
+fn = "build_py_symbol_index"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/mod.rs::build_py_symbol_index`."
+test = "the_output_does_not_depend_on_scheduling"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "build_py_symbol_index"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Splits parser-constructed qualified symbol/module segments in `python/mod.rs::build_py_symbol_index` via `rsplit`."
+test = "the_output_does_not_depend_on_scheduling"
+
+[[allow]]
+file = "python/mod.rs"
 fn = "collect_raw_import_bindings"
 pattern = "split"
 max_hits = 1
 class = "A-ident"
 reason = "Splits parser-constructed qualified symbol/module segments in `python/mod.rs::collect_raw_import_bindings` via `split`."
 test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "candidate_pkg_root"
+pattern = "replace"
+max_hits = 1
+class = "A-path"
+reason = "Converts dotted module specifier to slash path for package root matching in `python/mod.rs::candidate_pkg_root` via `replace`."
+test = "python_duplicate_module_key_prefers_caller_root_and_flags_ties"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "candidate_pkg_root"
+pattern = "strip_suffix"
+max_hits = 3
+class = "A-path"
+reason = "Strips `__init__` and matched module suffix to isolate candidate package root in `python/mod.rs::candidate_pkg_root` via `strip_suffix`."
+test = "python_duplicate_module_key_prefers_caller_root_and_flags_ties"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "canonical_py_module"
+pattern = "replace"
+max_hits = 1
+class = "A-path"
+reason = "Converts normalized Python module path slashes to dots in `python/mod.rs::canonical_py_module` via `replace`."
+test = "python_qualified_receiver_types_across_modules_and_aliases"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "collect_per_stmt_imports"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Extracts the bound top package name from plain imports in `python/mod.rs::collect_per_stmt_imports` via `split`."
+test = "python_src_layout_plain_and_aliased_imports_spell_consistently"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "dir_depth"
+pattern = "split"
+max_hits = 1
+class = "A-path"
+reason = "Counts normalized slash path components for package root proximity in `python/mod.rs::dir_depth` via `split`."
+test = "python_duplicate_module_key_prefers_caller_root_and_flags_ties"
 
 [[allow]]
 file = "python/mod.rs"
@@ -4921,19 +5020,10 @@ test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
 file = "python/mod.rs"
 fn = "enhance_nested_or_local_python_call"
 pattern = "contains"
-max_hits = 2
+max_hits = 4
 class = "A-ident"
 reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/mod.rs::enhance_nested_or_local_python_call`."
 test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
-
-[[allow]]
-file = "python/mod.rs"
-fn = "find_enclosing_py_class"
-pattern = "rsplit"
-max_hits = 1
-class = "A-ident"
-reason = "Splits parser-constructed qualified symbol/module segments in `python/mod.rs::find_enclosing_py_class` via `rsplit`."
-test = "the_output_does_not_depend_on_scheduling"
 
 [[allow]]
 file = "python/mod.rs"
@@ -4982,6 +5072,24 @@ test = "the_output_does_not_depend_on_scheduling"
 
 [[allow]]
 file = "python/mod.rs"
+fn = "is_dir_ancestor"
+pattern = "starts_with"
+max_hits = 1
+class = "A-path"
+reason = "Verifies directory path component boundary after prefix match in `python/mod.rs::is_dir_ancestor` via `starts_with`."
+test = "python_duplicate_module_key_prefers_caller_root_and_flags_ties"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "is_dir_ancestor"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-path"
+reason = "Tests whether a package root encloses a caller directory in `python/mod.rs::is_dir_ancestor` via `strip_prefix`."
+test = "python_duplicate_module_key_prefers_caller_root_and_flags_ties"
+
+[[allow]]
+file = "python/mod.rs"
 fn = "link"
 pattern = "rsplit"
 max_hits = 1
@@ -4997,6 +5105,15 @@ max_hits = 1
 class = "A-path"
 reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `python/mod.rs::normalized_py_mod_path` via `strip_suffix`."
 test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "path_parent_dir"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-path"
+reason = "Splits parent directory from normalized file path in `python/mod.rs::path_parent_dir` via `rsplit_once`."
+test = "python_duplicate_module_key_prefers_caller_root_and_flags_ties"
 
 [[allow]]
 file = "python/mod.rs"
@@ -5036,6 +5153,51 @@ test = "the_output_does_not_depend_on_scheduling"
 
 [[allow]]
 file = "python/mod.rs"
+fn = "relative_base_parts"
+pattern = "range_slice"
+max_hits = 1
+class = "A-path"
+reason = "Ascends package directory segments for Python relative imports in `python/mod.rs::relative_base_parts` via slice indexing."
+test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "relative_base_parts"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-path"
+reason = "Extracts the containing directory of a Python file in `python/mod.rs::relative_base_parts` via `rsplit_once`."
+test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "relative_base_parts"
+pattern = "split"
+max_hits = 2
+class = "A-path"
+reason = "Splits relative directory and dotted module path components in `python/mod.rs::relative_base_parts` via `split`."
+test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "resolve_from_hop"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Checks per-file symbol and class definitions during import resolution in `python/mod.rs::resolve_from_hop` via `contains`."
+test = "python_duplicate_module_key_prefers_caller_root_and_flags_ties"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "resolve_from_reexport_init"
+pattern = "ends_with"
+max_hits = 1
+class = "A-path"
+reason = "Matches package `__init__.py` re-export files in `python/mod.rs::resolve_from_reexport_init` via `ends_with`."
+test = "python_qualified_receiver_types_across_modules_and_aliases"
+
+[[allow]]
+file = "python/mod.rs"
 fn = "resolve_import_binding"
 pattern = "contains"
 max_hits = 1
@@ -5054,6 +5216,15 @@ test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
 
 [[allow]]
 file = "python/mod.rs"
+fn = "resolve_plain_import_binding"
+pattern = "rsplit"
+max_hits = 1
+class = "A-ident"
+reason = "Extracts terminal module name for plain import targets in `python/mod.rs::resolve_plain_import_binding` via `rsplit`."
+test = "python_qualified_receiver_types_across_modules_and_aliases"
+
+[[allow]]
+file = "python/mod.rs"
 fn = "resolve_raw_targets"
 pattern = "contains"
 max_hits = 2
@@ -5064,29 +5235,20 @@ test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
 [[allow]]
 file = "python/mod.rs"
 fn = "resolve_raw_targets"
-pattern = "range_slice"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `python/mod.rs::resolve_raw_targets` via `range_slice`."
-test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
-
-[[allow]]
-file = "python/mod.rs"
-fn = "resolve_raw_targets"
 pattern = "rsplit_once"
-max_hits = 2
+max_hits = 1
 class = "A-path"
 reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `python/mod.rs::resolve_raw_targets` via `rsplit_once`."
 test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
 
 [[allow]]
 file = "python/mod.rs"
-fn = "resolve_raw_targets"
-pattern = "split"
-max_hits = 2
+fn = "root_proximity_score"
+pattern = "strip_suffix"
+max_hits = 1
 class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `python/mod.rs::resolve_raw_targets` via `split`."
-test = "the_fixture_corpus_parses_as_the_python_engine_parses_it"
+reason = "Recognizes `src` layout project roots enclosing a caller directory in `python/mod.rs::root_proximity_score` via `strip_suffix`."
+test = "python_src_layout_plain_and_aliased_imports_spell_consistently"
 
 [[allow]]
 file = "python/mod.rs"

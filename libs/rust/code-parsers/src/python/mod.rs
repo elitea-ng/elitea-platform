@@ -283,6 +283,7 @@ struct Registries {
     rel_path_to_files: HashMap<String, Vec<usize>>,
     py_inits: HashSet<String>,
     file_defs: Vec<HashSet<String>>,
+    file_classes: Vec<HashSet<String>>,
     file_class_methods: Vec<HashMap<(String, String), String>>,
 }
 
@@ -294,6 +295,8 @@ struct RawImportBinding {
     level: u32,
     base_mod: Option<String>,
     is_from: bool,
+    has_asname: bool,
+    line: u32,
 }
 
 #[derive(Clone, Default)]
@@ -318,6 +321,10 @@ fn normalized_py_mod_path(path: &str) -> String {
     } else {
         no_ext.to_owned()
     }
+}
+
+pub(super) fn canonical_py_module(path: &str) -> String {
+    normalized_py_mod_path(path).replace('/', ".")
 }
 
 fn index_python_module_paths(files: &[String], registries: &mut Registries) {
@@ -362,14 +369,508 @@ fn push_mod_file(map: &mut HashMap<String, Vec<usize>>, key: &str, idx: usize) {
     }
 }
 
-fn collect_file_resolved_imports(
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FilePick {
+    None,
+    Unique(usize),
+    Ambiguous,
+}
+
+fn path_parent_dir(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+fn is_dir_ancestor(ancestor: &str, path_dir: &str) -> bool {
+    ancestor.is_empty()
+        || path_dir == ancestor
+        || path_dir
+            .strip_prefix(ancestor)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+fn dir_depth(dir: &str) -> usize {
+    if dir.is_empty() {
+        0
+    } else {
+        dir.split('/').count()
+    }
+}
+
+fn candidate_pkg_root<'a>(cand_path: &'a str, lookup_mod: Option<&str>) -> &'a str {
+    let no_ext = strip_py_ext(cand_path);
+    let cand_mod = no_ext
+        .strip_suffix("/__init__")
+        .unwrap_or(if no_ext == "__init__" { "" } else { no_ext });
+    if let Some(mod_name) = lookup_mod.filter(|m| !m.is_empty()) {
+        let mod_slash = mod_name.replace('.', "/");
+        if cand_mod == mod_slash {
+            return "";
+        }
+        if let Some(prefix) = cand_mod.strip_suffix(&mod_slash)
+            && let Some(root) = prefix.strip_suffix('/')
+        {
+            return root;
+        }
+    }
+    path_parent_dir(cand_path)
+}
+
+fn root_proximity_score(caller_dir: &str, pkg_root: &str) -> (u8, usize) {
+    if is_dir_ancestor(pkg_root, caller_dir) {
+        return (3, dir_depth(pkg_root) + 1);
+    }
+    let src_proj = if pkg_root == "src" {
+        Some("")
+    } else {
+        pkg_root.strip_suffix("/src")
+    };
+    if let Some(proj_root) = src_proj
+        && is_dir_ancestor(proj_root, caller_dir)
+    {
+        return (2, dir_depth(proj_root) + 1);
+    }
+    (0, 0)
+}
+
+pub(super) fn pick_unique_file_with(
+    caller_path: &str,
+    candidates: &[usize],
     files: &[String],
+    src_is_test: bool,
+    lookup_mod: Option<&str>,
+) -> FilePick {
+    let mut allowed: Vec<usize> = candidates
+        .iter()
+        .copied()
+        .filter(|&f| src_is_test || !crate::linkers::tests::is_test_path(&files[f]))
+        .collect();
+    allowed.sort_unstable();
+    allowed.dedup();
+    match allowed.as_slice() {
+        [] => FilePick::None,
+        [only] => FilePick::Unique(*only),
+        many => {
+            let caller_dir = path_parent_dir(caller_path);
+            let mut best_score = (0u8, 0usize);
+            let mut best: Option<usize> = None;
+            let mut tied = false;
+            for &fidx in many {
+                let pkg_root = candidate_pkg_root(&files[fidx], lookup_mod);
+                let score = root_proximity_score(caller_dir, pkg_root);
+                if score > best_score {
+                    best_score = score;
+                    best = Some(fidx);
+                    tied = false;
+                } else if score == best_score {
+                    tied = true;
+                }
+            }
+            if tied || best_score == (0, 0) {
+                FilePick::Ambiguous
+            } else {
+                best.map_or(FilePick::Ambiguous, FilePick::Unique)
+            }
+        }
+    }
+}
+
+struct ImportResolveEnv<'a> {
+    files: &'a [String],
+    file_modules: &'a [String],
+    registries: &'a Registries,
+    raw_all_by_file: &'a [HashMap<String, Vec<RawImportBinding>>],
+}
+
+fn allowed_candidates(
+    candidates: &[usize],
+    files: &[String],
+    src_is_test: bool,
+    extra: impl Fn(usize) -> bool,
+) -> Vec<usize> {
+    let mut out: Vec<usize> = candidates
+        .iter()
+        .copied()
+        .filter(|&f| (src_is_test || !crate::linkers::tests::is_test_path(&files[f])) && extra(f))
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+fn resolve_plain_import_binding(
+    env: &ImportResolveEnv<'_>,
+    src_path: &str,
+    src_is_test: bool,
+    local: &str,
+    raw: &RawImportBinding,
+) -> facts::ScopeTypeBinding {
+    if !raw.has_asname && raw.orig_name != local {
+        return facts::ScopeTypeBinding::PlainPkgHead(local.to_owned());
+    }
+    let (submod_files, _) = resolve_raw_targets(src_path, raw, env.registries);
+    let terminal_name = raw
+        .orig_name
+        .rsplit('.')
+        .next()
+        .unwrap_or(&raw.orig_name)
+        .to_owned();
+    match pick_unique_file_with(
+        src_path,
+        &submod_files,
+        env.files,
+        src_is_test,
+        Some(&raw.orig_name),
+    ) {
+        FilePick::Unique(fidx) => facts::ScopeTypeBinding::Import(facts::ImportTypeTarget {
+            qualified: env
+                .file_modules
+                .get(fidx)
+                .filter(|m| !m.is_empty())
+                .cloned()
+                .unwrap_or_else(|| raw.orig_name.clone()),
+            terminal_name,
+            module_file: Some(fidx),
+            symbol_origin_file: None,
+            is_ambiguous: false,
+            ambiguous_files: Vec::new(),
+        }),
+        FilePick::Ambiguous => facts::ScopeTypeBinding::Import(facts::ImportTypeTarget {
+            qualified: String::new(),
+            terminal_name,
+            module_file: None,
+            symbol_origin_file: None,
+            is_ambiguous: true,
+            ambiguous_files: allowed_candidates(&submod_files, env.files, src_is_test, |_| true),
+        }),
+        FilePick::None => facts::ScopeTypeBinding::Import(facts::ImportTypeTarget {
+            qualified: raw.orig_name.clone(),
+            terminal_name,
+            module_file: None,
+            symbol_origin_file: None,
+            is_ambiguous: false,
+            ambiguous_files: Vec::new(),
+        }),
+    }
+}
+
+fn fallback_from_binding(
+    src_path: &str,
+    raw: &RawImportBinding,
+    orig: &str,
+) -> facts::ScopeTypeBinding {
+    let base_mod = if raw.level == 0 {
+        raw.base_mod.clone().unwrap_or_default()
+    } else {
+        relative_base_parts(src_path, raw.level, raw.base_mod.as_deref())
+            .map(|parts| parts.join("."))
+            .unwrap_or_default()
+    };
+    let qualified = if base_mod.is_empty() {
+        orig.to_owned()
+    } else {
+        format!("{base_mod}.{orig}")
+    };
+    facts::ScopeTypeBinding::Import(facts::ImportTypeTarget {
+        qualified,
+        terminal_name: orig.to_owned(),
+        module_file: None,
+        symbol_origin_file: None,
+        is_ambiguous: false,
+        ambiguous_files: Vec::new(),
+    })
+}
+
+fn from_lookup_mods(raw: &RawImportBinding) -> (Option<String>, Option<String>) {
+    if raw.level > 0 {
+        return (None, None);
+    }
+    let base = raw.base_mod.as_deref().unwrap_or("");
+    let sub = if base.is_empty() {
+        raw.orig_name.clone()
+    } else {
+        format!("{base}.{}", raw.orig_name)
+    };
+    let orig = (!base.is_empty()).then(|| base.to_owned());
+    (Some(sub), orig)
+}
+
+enum FromHopOutcome {
+    Done(facts::ScopeTypeBinding),
+    Next {
+        file_idx: usize,
+        raw: RawImportBinding,
+    },
+}
+
+fn resolve_from_reexport_init(
+    env: &ImportResolveEnv<'_>,
+    src_path: &str,
+    src_is_test: bool,
+    origin_files: &[usize],
+    orig: &str,
+    orig_mod: Option<&str>,
+) -> Option<FromHopOutcome> {
+    let init_cands = allowed_candidates(origin_files, env.files, src_is_test, |f| {
+        (env.files[f] == "__init__.py" || env.files[f].ends_with("/__init__.py"))
+            && env.raw_all_by_file[f].contains_key(orig)
+    });
+    match pick_unique_file_with(src_path, &init_cands, env.files, src_is_test, orig_mod) {
+        FilePick::Unique(init_idx) => {
+            let list = &env.raw_all_by_file[init_idx][orig];
+            if list.len() == 1 {
+                Some(FromHopOutcome::Next {
+                    file_idx: init_idx,
+                    raw: list[0].clone(),
+                })
+            } else {
+                Some(FromHopOutcome::Done(facts::ScopeTypeBinding::Ambiguous {
+                    short: Some(orig.to_owned()),
+                    has_class_candidate: false,
+                }))
+            }
+        }
+        FilePick::Ambiguous => Some(FromHopOutcome::Done(facts::ScopeTypeBinding::Ambiguous {
+            short: Some(orig.to_owned()),
+            has_class_candidate: false,
+        })),
+        FilePick::None => None,
+    }
+}
+
+fn resolve_from_hop(
+    env: &ImportResolveEnv<'_>,
+    src_path: &str,
+    src_is_test: bool,
+    cur_file: usize,
+    cur_raw: &RawImportBinding,
+    can_follow: bool,
+) -> FromHopOutcome {
+    let (sub_mod, orig_mod) = from_lookup_mods(cur_raw);
+    let (submod_files, origin_files) =
+        resolve_raw_targets(&env.files[cur_file], cur_raw, env.registries);
+    let orig = cur_raw.orig_name.clone();
+    match pick_unique_file_with(
+        src_path,
+        &submod_files,
+        env.files,
+        src_is_test,
+        sub_mod.as_deref(),
+    ) {
+        FilePick::Unique(fidx) => {
+            let mod_str = env.file_modules.get(fidx).map_or("", String::as_str);
+            let qualified = if mod_str.is_empty() {
+                orig.clone()
+            } else {
+                mod_str.to_owned()
+            };
+            return FromHopOutcome::Done(facts::ScopeTypeBinding::Import(
+                facts::ImportTypeTarget {
+                    qualified,
+                    terminal_name: orig,
+                    module_file: Some(fidx),
+                    symbol_origin_file: None,
+                    is_ambiguous: false,
+                    ambiguous_files: Vec::new(),
+                },
+            ));
+        }
+        FilePick::Ambiguous => {
+            return FromHopOutcome::Done(facts::ScopeTypeBinding::Import(
+                facts::ImportTypeTarget {
+                    qualified: String::new(),
+                    terminal_name: orig,
+                    module_file: None,
+                    symbol_origin_file: None,
+                    is_ambiguous: true,
+                    ambiguous_files: allowed_candidates(
+                        &submod_files,
+                        env.files,
+                        src_is_test,
+                        |_| true,
+                    ),
+                },
+            ));
+        }
+        FilePick::None => {}
+    }
+    let defining = allowed_candidates(&origin_files, env.files, src_is_test, |f| {
+        env.registries.file_defs[f].contains(&orig)
+    });
+    match pick_unique_file_with(
+        src_path,
+        &defining,
+        env.files,
+        src_is_test,
+        orig_mod.as_deref(),
+    ) {
+        FilePick::Unique(orig_file) => {
+            let mod_str = env.file_modules.get(orig_file).map_or("", String::as_str);
+            let qualified = if mod_str.is_empty() {
+                orig.clone()
+            } else {
+                format!("{mod_str}.{orig}")
+            };
+            return FromHopOutcome::Done(facts::ScopeTypeBinding::Import(
+                facts::ImportTypeTarget {
+                    qualified,
+                    terminal_name: orig,
+                    module_file: None,
+                    symbol_origin_file: Some(orig_file),
+                    is_ambiguous: false,
+                    ambiguous_files: Vec::new(),
+                },
+            ));
+        }
+        FilePick::Ambiguous => {
+            let has_class_candidate = defining
+                .iter()
+                .any(|&f| env.registries.file_classes[f].contains(&orig));
+            return FromHopOutcome::Done(facts::ScopeTypeBinding::Ambiguous {
+                short: Some(orig),
+                has_class_candidate,
+            });
+        }
+        FilePick::None => {}
+    }
+    if can_follow
+        && let Some(outcome) = resolve_from_reexport_init(
+            env,
+            src_path,
+            src_is_test,
+            &origin_files,
+            &orig,
+            orig_mod.as_deref(),
+        )
+    {
+        return outcome;
+    }
+    FromHopOutcome::Done(fallback_from_binding(&env.files[cur_file], cur_raw, &orig))
+}
+
+fn resolve_stmt_import_binding(
+    env: &ImportResolveEnv<'_>,
+    caller_idx: usize,
+    local: &str,
+    raw: &RawImportBinding,
+) -> facts::ScopeTypeBinding {
+    let src_path = &env.files[caller_idx];
+    let src_is_test = crate::linkers::tests::is_test_path(src_path);
+    if !raw.is_from {
+        return resolve_plain_import_binding(env, src_path, src_is_test, local, raw);
+    }
+    let mut cur_file = caller_idx;
+    let mut cur_raw = raw.clone();
+    let mut visited = HashSet::new();
+    for hop in 0..=MAX_REEXPORT_HOPS {
+        if !visited.insert((cur_file, cur_raw.orig_name.clone(), cur_raw.line)) {
+            break;
+        }
+        match resolve_from_hop(
+            env,
+            src_path,
+            src_is_test,
+            cur_file,
+            &cur_raw,
+            hop < MAX_REEXPORT_HOPS,
+        ) {
+            FromHopOutcome::Done(binding) => return binding,
+            FromHopOutcome::Next { file_idx, raw } => {
+                cur_file = file_idx;
+                cur_raw = raw;
+            }
+        }
+    }
+    fallback_from_binding(&env.files[cur_file], &cur_raw, &cur_raw.orig_name)
+}
+
+struct PerStmtImports {
+    all_by_name: HashMap<String, Vec<RawImportBinding>>,
+    by_loc: Vec<(u32, u32, String, RawImportBinding)>,
+}
+
+fn collect_per_stmt_imports(module: &[ast::Stmt]) -> PerStmtImports {
+    let mut out = PerStmtImports {
+        all_by_name: HashMap::new(),
+        by_loc: Vec::new(),
+    };
+    ast::walk_module(module, &mut |node| {
+        let ast::Node::Stmt(stmt) = node else {
+            return;
+        };
+        match &stmt.kind {
+            ast::StmtKind::Import(names) => {
+                for alias in names {
+                    let local = alias.asname.clone().unwrap_or_else(|| {
+                        alias
+                            .name
+                            .split('.')
+                            .next()
+                            .unwrap_or(&alias.name)
+                            .to_owned()
+                    });
+                    let raw = RawImportBinding {
+                        orig_name: alias.name.clone(),
+                        level: 0,
+                        base_mod: None,
+                        is_from: false,
+                        has_asname: alias.asname.is_some(),
+                        line: stmt.loc.line,
+                    };
+                    out.all_by_name
+                        .entry(local.clone())
+                        .or_default()
+                        .push(raw.clone());
+                    out.by_loc.push((stmt.loc.line, stmt.loc.col, local, raw));
+                }
+            }
+            ast::StmtKind::ImportFrom {
+                module: mod_name,
+                level,
+                names,
+            } => {
+                for alias in names {
+                    if alias.name == "*" {
+                        continue;
+                    }
+                    let local = alias.asname.clone().unwrap_or_else(|| alias.name.clone());
+                    let raw = RawImportBinding {
+                        orig_name: alias.name.clone(),
+                        level: *level,
+                        base_mod: mod_name.clone(),
+                        is_from: true,
+                        has_asname: alias.asname.is_some(),
+                        line: stmt.loc.line,
+                    };
+                    out.all_by_name
+                        .entry(local.clone())
+                        .or_default()
+                        .push(raw.clone());
+                    out.by_loc.push((stmt.loc.line, stmt.loc.col, local, raw));
+                }
+            }
+            _ => {}
+        }
+    });
+    out
+}
+
+struct FileImportTables {
+    resolved: Vec<HashMap<String, ResolvedImport>>,
+    scope_imports: Vec<HashMap<(u32, u32, String), facts::ScopeTypeBinding>>,
+}
+
+fn collect_file_imports_and_type_targets(
+    files: &[String],
+    file_modules: &[String],
     parsed: &[Parsed],
     registries: &Registries,
     enabled: bool,
-) -> Vec<HashMap<String, ResolvedImport>> {
+) -> FileImportTables {
     if !enabled {
-        return vec![HashMap::new(); files.len()];
+        return FileImportTables {
+            resolved: vec![HashMap::new(); files.len()],
+            scope_imports: vec![HashMap::new(); files.len()],
+        };
     }
     let raw_by_file: Vec<HashMap<String, RawImportBinding>> = parsed
         .iter()
@@ -379,7 +880,23 @@ fn collect_file_resolved_imports(
                 .map_or_else(HashMap::new, collect_raw_import_bindings)
         })
         .collect();
-    raw_by_file
+    let per_stmt_by_file: Vec<PerStmtImports> = parsed
+        .iter()
+        .map(|file| {
+            file.module.as_deref().map_or_else(
+                || PerStmtImports {
+                    all_by_name: HashMap::new(),
+                    by_loc: Vec::new(),
+                },
+                collect_per_stmt_imports,
+            )
+        })
+        .collect();
+    let raw_all_by_file: Vec<HashMap<String, Vec<RawImportBinding>>> = per_stmt_by_file
+        .iter()
+        .map(|p| p.all_by_name.clone())
+        .collect();
+    let resolved_by_file: Vec<HashMap<String, ResolvedImport>> = raw_by_file
         .iter()
         .enumerate()
         .map(|(index, bindings)| {
@@ -392,7 +909,31 @@ fn collect_file_resolved_imports(
                 })
                 .collect()
         })
-        .collect()
+        .collect();
+    let env = ImportResolveEnv {
+        files,
+        file_modules,
+        registries,
+        raw_all_by_file: &raw_all_by_file,
+    };
+    let scope_imports: Vec<HashMap<(u32, u32, String), facts::ScopeTypeBinding>> = per_stmt_by_file
+        .iter()
+        .enumerate()
+        .map(|(index, per_stmt)| {
+            per_stmt
+                .by_loc
+                .iter()
+                .map(|(line, col, local, raw)| {
+                    let target = resolve_stmt_import_binding(&env, index, local, raw);
+                    ((*line, *col, local.clone()), target)
+                })
+                .collect()
+        })
+        .collect();
+    FileImportTables {
+        resolved: resolved_by_file,
+        scope_imports,
+    }
 }
 
 /// Passes 2 and 3 over per-file results in `files`' order.
@@ -406,6 +947,7 @@ pub(crate) fn link(
 ) -> BTreeMap<String, ParseResult> {
     let mut registries = Registries {
         file_defs: vec![HashSet::new(); files.len()],
+        file_classes: vec![HashSet::new(); files.len()],
         file_class_methods: vec![HashMap::new(); files.len()],
         ..Registries::default()
     };
@@ -425,6 +967,7 @@ pub(crate) fn link(
                         registries.prod_classes.insert(symbol.name.clone(), index);
                     }
                     registries.file_defs[index].insert(symbol.name.clone());
+                    registries.file_classes[index].insert(symbol.name.clone());
                 }
                 SymbolType::Function => {
                     registries.functions.insert(symbol.name.clone(), index);
@@ -446,40 +989,74 @@ pub(crate) fn link(
             }
         }
     }
-    let resolved_imports_by_file =
-        collect_file_resolved_imports(files, &parsed, &registries, options.enhanced_graph);
+    let file_modules: Vec<String> = files.iter().map(|p| canonical_py_module(p)).collect();
+    let import_tables = collect_file_imports_and_type_targets(
+        files,
+        &file_modules,
+        &parsed,
+        &registries,
+        options.enhanced_graph,
+    );
+    let resolved_imports_by_file = import_tables.resolved;
+    let file_scope_imports = import_tables.scope_imports;
     let global_classes: HashSet<String> = registries.classes.keys().cloned().collect();
-    let mut all_file_func_returns: Vec<HashMap<String, Option<String>>> =
+    let type_inputs = facts::ModuleTypeInputs {
+        files,
+        file_modules: &file_modules,
+        file_classes: &registries.file_classes,
+        file_scope_imports: &file_scope_imports,
+        abs_mod_to_files: &registries.abs_mod_to_files,
+    };
+    let mut all_file_func_returns: Vec<HashMap<String, Option<facts::PyType>>> =
         vec![HashMap::new(); files.len()];
-    let mut unique_func_returns: HashMap<String, Option<String>> = HashMap::new();
-    let mut class_method_returns: HashMap<(String, String), Option<String>> = HashMap::new();
-    let mut class_field_types: HashMap<(String, String), Option<String>> = HashMap::new();
-    let mut per_file_same_bases: Vec<HashMap<String, Vec<String>>> =
+    let mut unique_func_returns: HashMap<String, Option<facts::PyType>> = HashMap::new();
+    let mut all_file_class_method_returns: Vec<HashMap<(String, String), Option<facts::PyType>>> =
+        vec![HashMap::new(); files.len()];
+    let mut all_file_class_field_types: Vec<HashMap<(String, String), Option<facts::PyType>>> =
+        vec![HashMap::new(); files.len()];
+    let mut all_file_class_bases: Vec<HashMap<String, Vec<facts::PyType>>> =
         vec![HashMap::new(); files.len()];
     if options.enhanced_graph {
         for (index, file) in parsed.iter().enumerate() {
             if let Some(module) = file.module.as_deref() {
+                let mut collected = facts::CollectedReturnFieldOutputs {
+                    file_func_returns: &mut all_file_func_returns[index],
+                    unique_func_returns: &mut unique_func_returns,
+                    file_class_method_returns: &mut all_file_class_method_returns[index],
+                    file_class_field_types: &mut all_file_class_field_types[index],
+                };
                 facts::collect_file_return_and_field_facts(
                     module,
-                    &global_classes,
-                    &mut all_file_func_returns[index],
-                    &mut unique_func_returns,
-                    &mut class_method_returns,
-                    &mut class_field_types,
+                    index,
+                    &type_inputs,
+                    &mut collected,
                 );
+                let src_is_test = crate::linkers::tests::is_test_path(&files[index]);
+                let empty_tp = HashSet::new();
+                let mod_scopes = [facts::TypeScopeFrame::module_for(
+                    module,
+                    index,
+                    &type_inputs,
+                )];
                 for stmt in module {
                     if let ast::StmtKind::ClassDef(cls) = &stmt.kind {
-                        let bases: Vec<String> = cls
+                        let bases: Vec<facts::PyType> = cls
                             .bases
                             .iter()
-                            .filter_map(|b| match &b.kind {
-                                ast::ExprKind::Name { id, .. } => Some(id.clone()),
-                                ast::ExprKind::Attribute { attr, .. } => Some(attr.clone()),
-                                _ => None,
+                            .filter_map(|b| {
+                                facts::py_single_type_expr(b, &empty_tp).map(|ast_ty| {
+                                    facts::resolve_ast_type_in_scopes(
+                                        &ast_ty,
+                                        index,
+                                        src_is_test,
+                                        &mod_scopes,
+                                        &type_inputs,
+                                    )
+                                })
                             })
                             .collect();
                         if !bases.is_empty() {
-                            per_file_same_bases[index].insert(cls.name.clone(), bases);
+                            all_file_class_bases[index].insert(cls.name.clone(), bases);
                         }
                     }
                 }
@@ -497,13 +1074,14 @@ pub(crate) fn link(
         if options.enhanced_graph {
             let ctx = facts::EnhancedFactsContext {
                 file_index: index,
-                global_classes: &global_classes,
+                src_is_test: crate::linkers::tests::is_test_path(&files[index]),
+                tables: &type_inputs,
                 resolved_imports: &resolved_imports_by_file[index],
                 all_file_func_returns: &all_file_func_returns,
                 unique_func_returns: &unique_func_returns,
-                class_method_returns: &class_method_returns,
-                class_field_types: &class_field_types,
-                same_file_bases: &per_file_same_bases[index],
+                all_file_class_method_returns: &all_file_class_method_returns,
+                all_file_class_field_types: &all_file_class_field_types,
+                all_file_class_bases: &all_file_class_bases,
             };
             facts::add_enhanced(&module, &mut file.result, &ctx);
         } else if options.call_receivers {
@@ -588,6 +1166,8 @@ fn collect_raw_import_bindings(module: &[ast::Stmt]) -> HashMap<String, RawImpor
                             level: 0,
                             base_mod: None,
                             is_from: false,
+                            has_asname: alias.asname.is_some(),
+                            line: stmt.loc.line,
                         },
                     );
                 }
@@ -609,6 +1189,8 @@ fn collect_raw_import_bindings(module: &[ast::Stmt]) -> HashMap<String, RawImpor
                             level: *level,
                             base_mod: mod_name.clone(),
                             is_from: true,
+                            has_asname: alias.asname.is_some(),
+                            line: stmt.loc.line,
                         },
                     );
                 }
@@ -617,6 +1199,24 @@ fn collect_raw_import_bindings(module: &[ast::Stmt]) -> HashMap<String, RawImpor
         }
     });
     out
+}
+
+fn relative_base_parts<'a>(
+    src_path: &'a str,
+    level: u32,
+    base_mod: Option<&'a str>,
+) -> Option<Vec<&'a str>> {
+    let src_dir = src_path.rsplit_once('/').map_or("", |(d, _)| d);
+    let dir_parts: Vec<&str> = src_dir.split('/').filter(|p| !p.is_empty()).collect();
+    let up = usize::try_from(level).unwrap_or(1).saturating_sub(1);
+    if up > dir_parts.len() {
+        return None;
+    }
+    let mut base_parts = dir_parts[..dir_parts.len() - up].to_vec();
+    if let Some(bm) = base_mod.filter(|s| !s.is_empty()) {
+        base_parts.extend(bm.split('.').filter(|s| !s.is_empty()));
+    }
+    Some(base_parts)
 }
 
 fn resolve_raw_targets(
@@ -651,16 +1251,11 @@ fn resolve_raw_targets(
     }
 
     if raw.level > 0 {
-        let src_dir = src_path.rsplit_once('/').map_or("", |(d, _)| d);
-        let dir_parts: Vec<&str> = src_dir.split('/').filter(|p| !p.is_empty()).collect();
-        let up = usize::try_from(raw.level).unwrap_or(1).saturating_sub(1);
-        if up > dir_parts.len() {
+        let Some(mut base_parts) =
+            relative_base_parts(src_path, raw.level, raw.base_mod.as_deref())
+        else {
             return (Vec::new(), Vec::new());
-        }
-        let mut base_parts = dir_parts[..dir_parts.len() - up].to_vec();
-        if let Some(bm) = raw.base_mod.as_deref().filter(|s| !s.is_empty()) {
-            base_parts.extend(bm.split('.').filter(|s| !s.is_empty()));
-        }
+        };
         let origin_key = base_parts.join("/");
         let origin_files = registries
             .rel_path_to_files
@@ -788,44 +1383,172 @@ fn imports_map(relationships: &[Relationship]) -> HashMap<String, String> {
     imports
 }
 
-fn find_enclosing_py_class<'a>(
-    rel: &Relationship,
-    symbols: &'a [crate::model::Symbol],
-    own_mod: &str,
-) -> Option<&'a str> {
-    if let Some(line) = rel.source_range.map(|r| r.start.line) {
-        let mut best: Option<(u32, &'a str)> = None;
-        for sym in symbols {
-            if sym.symbol_type == SymbolType::Class
-                && sym.range.start.line <= line
-                && line <= sym.range.end.line
-            {
-                let span = sym.range.end.line.saturating_sub(sym.range.start.line);
-                if best.is_none_or(|(b, _)| span < b) {
-                    best = Some((span, sym.name.as_str()));
-                }
-            }
+struct PyLineSpanTree {
+    items: Vec<(u32, u32, usize)>,
+    max_end: Vec<u32>,
+}
+
+impl PyLineSpanTree {
+    fn build(raw: impl IntoIterator<Item = (u32, u32, usize)>) -> Self {
+        let mut items: Vec<(u32, u32, usize)> =
+            raw.into_iter().filter(|&(s, e, _)| s <= e).collect();
+        items.sort_by_key(|&(s, _, idx)| (s, idx));
+        let len = items.len();
+        let mut tree = Self {
+            items,
+            max_end: vec![0; len.saturating_mul(4)],
+        };
+        if len > 0 {
+            tree.build_node(0, 0, len);
         }
-        if let Some((_, cls)) = best {
-            return Some(cls);
+        tree
+    }
+
+    fn build_node(&mut self, node: usize, lo: usize, hi: usize) -> u32 {
+        if hi - lo == 1 {
+            let end = self.items[lo].1;
+            self.max_end[node] = end;
+            return end;
+        }
+        let mid = lo + (hi - lo) / 2;
+        let left_max = self.build_node(node * 2 + 1, lo, mid);
+        let right_max = self.build_node(node * 2 + 2, mid, hi);
+        let max_end = left_max.max(right_max);
+        self.max_end[node] = max_end;
+        max_end
+    }
+
+    fn visit_containing(
+        &self,
+        node: usize,
+        lo: usize,
+        hi: usize,
+        limit: usize,
+        line: u32,
+        visit: &mut impl FnMut(u32, usize),
+    ) {
+        if lo >= hi || lo >= limit || self.max_end[node] < line {
+            return;
+        }
+        if hi - lo == 1 {
+            let (start, end, idx) = self.items[lo];
+            visit(end.saturating_sub(start), idx);
+            return;
+        }
+        let mid = lo + (hi - lo) / 2;
+        self.visit_containing(node * 2 + 1, lo, mid, limit, line, visit);
+        if mid < limit {
+            self.visit_containing(node * 2 + 2, mid, hi, limit, line, visit);
         }
     }
-    symbols.iter().find_map(|s| {
-        if s.name == rel.source_symbol && s.symbol_type != SymbolType::Class {
-            s.parent_symbol
-                .as_deref()
-                .and_then(|p| p.rsplit('.').next())
-                .filter(|&p| p != own_mod)
-        } else {
-            None
+
+    fn for_each_containing(&self, line: u32, mut visit: impl FnMut(u32, usize)) {
+        if self.items.is_empty() {
+            return;
         }
-    })
+        let limit = self.items.partition_point(|&(start, _, _)| start <= line);
+        if limit == 0 {
+            return;
+        }
+        self.visit_containing(0, 0, self.items.len(), limit, line, &mut visit);
+    }
+}
+
+struct PySymbolIndex<'a> {
+    symbols: &'a [crate::model::Symbol],
+    class_spans: PyLineSpanTree,
+    first_non_class_parent_by_name: HashMap<&'a str, &'a str>,
+    callable_spans: PyLineSpanTree,
+    nested_by_parent_and_name: HashMap<(&'a str, &'a str), usize>,
+    params_by_parent_and_name: HashSet<(&'a str, &'a str)>,
+    nested_names_elsewhere: HashSet<&'a str>,
+}
+
+fn build_py_symbol_index<'a>(
+    symbols: &'a [crate::model::Symbol],
+    own_mod: &str,
+) -> PySymbolIndex<'a> {
+    let mut class_items = Vec::new();
+    let mut callable_items = Vec::new();
+    let mut first_non_class_parent_by_name: HashMap<&'a str, &'a str> = HashMap::new();
+    let mut nested_by_parent_and_name: HashMap<(&'a str, &'a str), usize> = HashMap::new();
+    let mut params_by_parent_and_name: HashSet<(&'a str, &'a str)> = HashSet::new();
+    let mut nested_names_elsewhere: HashSet<&'a str> = HashSet::new();
+
+    for (idx, sym) in symbols.iter().enumerate() {
+        let start = sym.range.start.line;
+        let end = sym.range.end.line;
+        if sym.symbol_type == SymbolType::Class {
+            class_items.push((start, end, idx));
+        } else if let Some(tail) = sym
+            .parent_symbol
+            .as_deref()
+            .and_then(|p| p.rsplit('.').next())
+            .filter(|&p| p != own_mod)
+        {
+            first_non_class_parent_by_name
+                .entry(sym.name.as_str())
+                .or_insert(tail);
+        }
+        if matches!(
+            sym.symbol_type,
+            SymbolType::Function | SymbolType::Method | SymbolType::Constructor
+        ) && start > 0
+        {
+            callable_items.push((start, end, idx));
+        }
+        if matches!(
+            sym.symbol_type,
+            SymbolType::Function | SymbolType::Method | SymbolType::Class
+        ) && let Some(parent) = sym.parent_symbol.as_deref()
+        {
+            nested_by_parent_and_name
+                .entry((parent, sym.name.as_str()))
+                .or_insert(idx);
+            if parent.contains('.') {
+                nested_names_elsewhere.insert(sym.name.as_str());
+            }
+        }
+        if sym.symbol_type == SymbolType::Parameter
+            && let Some(parent) = sym.parent_symbol.as_deref()
+        {
+            params_by_parent_and_name.insert((parent, sym.name.as_str()));
+        }
+    }
+
+    PySymbolIndex {
+        symbols,
+        class_spans: PyLineSpanTree::build(class_items),
+        first_non_class_parent_by_name,
+        callable_spans: PyLineSpanTree::build(callable_items),
+        nested_by_parent_and_name,
+        params_by_parent_and_name,
+        nested_names_elsewhere,
+    }
+}
+
+fn find_enclosing_py_class<'a>(rel: &Relationship, index: &PySymbolIndex<'a>) -> Option<&'a str> {
+    if let Some(line) = rel.source_range.map(|r| r.start.line) {
+        let mut best: Option<(u32, usize)> = None;
+        index.class_spans.for_each_containing(line, |span, idx| {
+            if best.is_none_or(|(b_span, b_idx)| (span, idx) < (b_span, b_idx)) {
+                best = Some((span, idx));
+            }
+        });
+        if let Some((_, idx)) = best {
+            return Some(index.symbols[idx].name.as_str());
+        }
+    }
+    index
+        .first_non_class_parent_by_name
+        .get(rel.source_symbol.as_str())
+        .copied()
 }
 
 fn enhance_nested_or_local_python_call(
     relationship: &mut Relationship,
     target: &str,
-    symbols: &[crate::model::Symbol],
+    index: &PySymbolIndex<'_>,
     local_syms: &HashSet<String>,
     resolved_imports: &HashMap<String, ResolvedImport>,
 ) -> bool {
@@ -838,32 +1561,35 @@ fn enhance_nested_or_local_python_call(
     let Some(call_line) = relationship.source_range.map(|r| r.start.line) else {
         return false;
     };
-    let mut enclosing: Vec<(u32, &crate::model::Symbol)> = symbols
-        .iter()
-        .filter(|s| {
-            matches!(
-                s.symbol_type,
-                SymbolType::Function | SymbolType::Method | SymbolType::Constructor
-            ) && s.range.start.line > 0
-                && s.range.start.line <= call_line
-                && call_line <= s.range.end.line
-        })
-        .map(|s| (s.range.end.line.saturating_sub(s.range.start.line), s))
-        .collect();
-    enclosing.sort_by_key(|(span, _)| *span);
+    let mut enclosing: Vec<(u32, usize)> = Vec::new();
+    index
+        .callable_spans
+        .for_each_containing(call_line, |span, idx| {
+            enclosing.push((span, idx));
+        });
+    enclosing.sort_unstable();
 
-    for &(_, enc) in &enclosing {
+    for &(_, enc_idx) in &enclosing {
+        let enc = &index.symbols[enc_idx];
         let enc_full = enc.full_name.as_deref().unwrap_or("");
-        if let Some(nested) = symbols.iter().find(|s| {
-            matches!(
-                s.symbol_type,
-                SymbolType::Function | SymbolType::Method | SymbolType::Class
-            ) && s.name == target
-                && s.parent_symbol
-                    .as_deref()
-                    .is_some_and(|p| p == enc_full || p == enc.name)
-        }) {
-            if let Some(fq) = nested.full_name.as_deref().filter(|f| !f.is_empty()) {
+        let hit_full = index
+            .nested_by_parent_and_name
+            .get(&(enc_full, target))
+            .copied();
+        let hit_name = index
+            .nested_by_parent_and_name
+            .get(&(enc.name.as_str(), target))
+            .copied();
+        let nested_idx = match (hit_full, hit_name) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        };
+        if let Some(idx) = nested_idx {
+            if let Some(fq) = index.symbols[idx]
+                .full_name
+                .as_deref()
+                .filter(|f| !f.is_empty())
+            {
                 fq.clone_into(&mut relationship.target_symbol);
             }
             return true;
@@ -873,23 +1599,17 @@ fn enhance_nested_or_local_python_call(
     if local_syms.contains(target) || resolved_imports.contains_key(target) {
         return false;
     }
-    let shadowed_by_param = enclosing.iter().any(|&(_, enc)| {
+    let shadowed_by_param = enclosing.iter().any(|&(_, enc_idx)| {
+        let enc = &index.symbols[enc_idx];
         let enc_full = enc.full_name.as_deref().unwrap_or("");
-        symbols.iter().any(|s| {
-            s.symbol_type == SymbolType::Parameter
-                && s.name == target
-                && s.parent_symbol
-                    .as_deref()
-                    .is_some_and(|p| p == enc_full || p == enc.name)
-        })
+        index
+            .params_by_parent_and_name
+            .contains(&(enc_full, target))
+            || index
+                .params_by_parent_and_name
+                .contains(&(enc.name.as_str(), target))
     });
-    let nested_elsewhere = symbols.iter().any(|s| {
-        matches!(
-            s.symbol_type,
-            SymbolType::Function | SymbolType::Method | SymbolType::Class
-        ) && s.name == target
-            && s.parent_symbol.as_deref().is_some_and(|p| p.contains('.'))
-    });
+    let nested_elsewhere = index.nested_names_elsewhere.contains(target);
     if shadowed_by_param || nested_elsewhere {
         relationship.target_symbol = format!("<local>.{target}");
         return true;
@@ -956,8 +1676,7 @@ fn enhance(
     } else {
         HashMap::new()
     };
-    let symbol_snapshot: &[crate::model::Symbol] =
-        if enhanced_graph { &result.symbols } else { &[] };
+    let sym_index = enhanced_graph.then(|| build_py_symbol_index(&result.symbols, &own_mod));
 
     for relationship in &mut result.relationships {
         let target = relationship.target_symbol.clone();
@@ -1027,8 +1746,8 @@ fn enhance(
 
                     // 1. Handle `self.m()` / `cls.m()` / `super().m()`.
                     if matches!(recv.as_str(), "self" | "cls" | "super") && !target.contains('.') {
-                        if let Some(cls) =
-                            find_enclosing_py_class(relationship, symbol_snapshot, &own_mod)
+                        if let Some(idx) = sym_index.as_ref()
+                            && let Some(cls) = find_enclosing_py_class(relationship, idx)
                         {
                             let mut qualified = None;
                             if recv != "super"
@@ -1181,10 +1900,11 @@ fn enhance(
 
                     // 4. Same-file nested function qualification and sibling-nested/param isolation.
                     if !target.contains('.')
+                        && let Some(idx) = sym_index.as_ref()
                         && enhance_nested_or_local_python_call(
                             relationship,
                             &target,
-                            symbol_snapshot,
+                            idx,
                             &local_syms,
                             resolved_imports,
                         )

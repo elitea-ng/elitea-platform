@@ -166,7 +166,7 @@ func main() {
 	// The security audit chain verifier (#1114): it runs and exits.
 	if len(os.Args) > 2 && os.Args[1] == "security-audit" && os.Args[2] == "verify" {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-		code := securityaudit.RunVerify(ctx, os.Args[3:], os.LookupEnv, os.Stdout, os.Stderr)
+		code := securityaudit.RunVerify(ctx, os.Args[3:], os.LookupEnv, os.Stdout, os.Stderr, verifyChainLinkKeys(os.LookupEnv))
 		stop()
 		os.Exit(code)
 	}
@@ -3538,7 +3538,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// signing keys verify the tokens, and each accepted central read
 		// raises access.evidence_read through the request-path buffer.
 		EvidenceReferenceKeys: evidenceReferenceKeys(installedSecuritySignals.Load()),
-		EvidenceReadSignals:   evidenceReadSignals(signalBuffer),
+		// The checkpoint public keys that verify a chain re-anchor in the
+		// verify routes (ADR-0058 E4.15b).
+		ChainLinkKeys:       chainLinkKeys(installedSecuritySignals.Load()),
+		EvidenceReadSignals: evidenceReadSignals(signalBuffer),
 		// The access posture warns while the bootstrap list outlives it (ADR-0059 R2.14a).
 		PostureInitialGlobalAdmins: firstLoginPolicy.InitialGlobalAdmins,
 		// The break-glass posture checks (ADR-0059 R2.14b): the start-time
