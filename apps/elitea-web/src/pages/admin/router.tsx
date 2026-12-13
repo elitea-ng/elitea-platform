@@ -48,6 +48,7 @@ import { lazyRouteComponent } from '@/shared/lib/chunk-load-guard';
 
 import { AdminLayout } from './AdminLayout';
 import { AdminRolesRedirect } from './AdminRolesRedirect'; // `/roles` opens the Matrix tab of Access
+import { securitySignalsRoute } from './securityRoutes'; // Security signals and its tabs (ADR-0058 E5.3)
 
 const ADMIN_BASE_PATH = '/admin/app';
 
@@ -365,6 +366,7 @@ const adminRouteTree = rootRoute.addChildren([
   llmLogsRoute,
   budgetAlertsRoute,
   accessHistoryRoute,
+  securitySignalsRoute(rootRoute),
 ]);
 
 export function createAdminRouter(): AnyRouter {

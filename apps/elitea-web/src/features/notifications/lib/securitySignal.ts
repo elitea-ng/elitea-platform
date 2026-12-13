@@ -8,11 +8,12 @@
  *   /security/signals/<id>?scope=project&project=<id>    a project user named on a route
  *   /security/signals?scope=central                      the hour's "more signals" notice
  *
- * A central link opens the signals page of the admin console (its own
- * single-page app under `/admin/app`), but only once that page is routed:
- * the row reads the same switch as the console's nav item
- * (`SECURITY_SIGNALS_CONSOLE.available`), so until E5.11 ships the page the
- * row is text. A project link has no web page yet (the project view of the
+ * A central link opens the signals pages of the admin console (its own
+ * single-page app under `/admin/app`), but only once they are routed: the
+ * row reads the same switch as the console's nav item
+ * (`SECURITY_SIGNALS_CONSOLE`). The Overview is routed (E5.3); until one
+ * signal's page is (`detail`, E5.4a), a signal row opens the Overview.
+ * A project link has no web page yet (the project view of the
  * signals is a later story), so it reads as text too.
  * A link outside those shapes is never followed: the row only ever opens a
  * page this client builds itself.
@@ -41,7 +42,9 @@ export function securitySignalTarget(meta: FullNotificationMeta | undefined, con
   if (meta.kind === 'more_signals') return { kind: 'console', href: list };
   const id = meta.signalId;
   if (typeof id !== 'string' || !SIGNAL_ID.test(id)) return { kind: 'none' };
-  return { kind: 'console', href: `${list}/${id}` };
+  // Until one signal's page is routed (E5.4a, issue 2406) the row opens the
+  // Overview, never a page that does not exist.
+  return { kind: 'console', href: consolePage.detail ? `${list}/${id}` : list };
 }
 
 function severityTitle(severity: string | undefined): string {
