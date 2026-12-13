@@ -104,6 +104,27 @@ func TestClientHealthReadsTheSeededWindow(t *testing.T) {
 	}
 }
 
+// The platform and app version come from the report, so the version list
+// is bounded by the read, not by the window.
+func TestClientHealthVersionsAreAtMostTwenty(t *testing.T) {
+	pool := cspPool(t)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `
+INSERT INTO elitea_runtime.client_telemetry_recent
+    (received_at, client_kind, app_version, platform, error_class, message, user_id)
+SELECT now() - (g * interval '1 second'), 'web', '1.0.' || g, 'web', 'Error', 'seeded', 7
+  FROM generate_series(1, 30) AS g`); err != nil {
+		t.Fatal(err)
+	}
+	health, err := repos.NewClientTelemetryHealth(pool).Read(ctx, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(health.Groups) != repos.ClientHealthVersions || health.Reports != 30 {
+		t.Fatalf("%d version groups of %d reports, want %d of 30", len(health.Groups), health.Reports, repos.ClientHealthVersions)
+	}
+}
+
 func TestClientHealthTopErrorsAreAtMostTen(t *testing.T) {
 	pool := cspPool(t)
 	ctx := context.Background()

@@ -23,6 +23,11 @@ import (
 // ClientHealthTopErrors is the length of the top error list.
 const ClientHealthTopErrors = 10
 
+// ClientHealthVersions is the length of the version list: the platform and
+// app version come from the report, so the groups are bounded here rather
+// than by the window.
+const ClientHealthVersions = 20
+
 // ClientHealthHours is the span of the hourly series, in hours.
 const ClientHealthHours = 24
 
@@ -98,11 +103,13 @@ SELECT client_kind, count(*), count(DISTINCT user_id)
  GROUP BY client_kind
  ORDER BY client_kind`
 
+// $1 the length of the list.
 const clientHealthGroupsSQL = `
 SELECT client_kind, platform, app_version, count(*)
   FROM elitea_runtime.client_telemetry_recent
  GROUP BY client_kind, platform, app_version
- ORDER BY count(*) DESC, client_kind, platform, app_version`
+ ORDER BY count(*) DESC, client_kind, platform, app_version
+ LIMIT $1`
 
 // $1 the end of the series (exclusive, the start of the next hour), $2 its
 // hours. Hours are aligned on UTC midnight of 2001-01-01, like the signal
@@ -164,7 +171,7 @@ func (r *ClientTelemetryHealth) Read(ctx context.Context, now time.Time) (Client
 	}); err != nil {
 		return ClientHealth{}, fmt.Errorf("client health: kinds: %w", err)
 	}
-	if out.Groups, err = collectHealth(ctx, tx, clientHealthGroupsSQL, nil, func(row pgx.CollectableRow) (ClientHealthGroupCount, error) {
+	if out.Groups, err = collectHealth(ctx, tx, clientHealthGroupsSQL, []any{ClientHealthVersions}, func(row pgx.CollectableRow) (ClientHealthGroupCount, error) {
 		var c ClientHealthGroupCount
 		return c, row.Scan(&c.Kind, &c.Platform, &c.AppVersion, &c.Reports)
 	}); err != nil {

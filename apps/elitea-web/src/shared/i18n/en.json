@@ -8848,8 +8848,8 @@
   "pages.admin.securitySignals.clientHealth.kind.desktop": "Desktop",
   "pages.admin.securitySignals.clientHealth.kind.mobile": "Mobile",
   "pages.admin.securitySignals.clientHealth.kind.web": "Web",
-  "pages.admin.securitySignals.clientHealth.lastDay": "Last 24 hours: {{count}} reports",
-  "pages.admin.securitySignals.clientHealth.people": "{{count}} people reported",
+  "pages.admin.securitySignals.clientHealth.lastDay": "Reports in the last 24 hours: {{count}}",
+  "pages.admin.securitySignals.clientHealth.people": "People who reported: {{count}}",
   "pages.admin.securitySignals.clientHealth.policy.defaultOff": "Off by default",
   "pages.admin.securitySignals.clientHealth.policy.defaultOn": "On by default",
   "pages.admin.securitySignals.clientHealth.policy.forbidden": "Forbidden",
@@ -8865,5 +8865,5 @@
   "pages.admin.securitySignals.clientHealth.topErrors": "Top errors",
   "pages.admin.securitySignals.clientHealth.versions": "Versions",
   "pages.admin.securitySignals.clientHealth.window.empty": "The window holds no report.",
-  "pages.admin.securitySignals.clientHealth.window.span": "The window holds {{reports}} reports from {{users}} people, from {{oldest}} to {{newest}}."
+  "pages.admin.securitySignals.clientHealth.window.span": "Reports in the window: {{reports}}. People who reported: {{users}}. Oldest {{oldest}}, newest {{newest}}."
 }

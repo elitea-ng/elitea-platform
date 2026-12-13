@@ -125,7 +125,7 @@ The write happens after the answer, from a bounded queue in each Main replica (2
 
 ## The Client health card
 
-**Admin › Security › Security signals › Overview** has a **Client health** card. It shows what the apps reported, read from the recent window. It shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`). For anyone else the console sends no request for it and shows no card.
+**Admin › Security › Security signals › Overview** has a **Client health** card. It shows what the apps reported, read from the recent window. It shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`). For anyone else the console sends no request for it and shows no card; if the server refuses the read anyway, the card is not shown.
 
 - **Per kind of client**: the reports of the web application, the desktop app and the mobile app, with the number of people who sent them and the kind's policy. A kind with no report says why:
   - `forbidden`: reporting is forbidden for this client;
@@ -136,9 +136,9 @@ The write happens after the answer, from a bounded queue in each Main replica (2
 - **Top errors**: the ten most frequent error classes per kind and route template, each with the support reference of its newest report. The reference names the failed call that the person saw, so it can be matched with what they quote.
 - **Versions**: the five platforms and app versions that reported most.
 
-The card shows counts only. It shows no person, no email address and no message text, and its route answers none of them. If the window cannot be read, the card says so and offers **Retry**; it never shows "no reports" for a window it could not read.
+The card shows counts only. It shows no user id, no email address and no message text, and its route answers none of them. A small count is still a small group: where one person reported, a kind's counts are that person's errors. If the window cannot be read, the card says so and offers **Retry**; it never shows "no reports" for a window it could not read.
 
-**The route.** `GET /api/v2/admin/security_signals/client_health` answers the card's aggregates. It needs `security.signals.view` in the administration mode; without it the answer is 403. It answers 503 when there is no database. A kind's policy is `unknown` while the Client Telemetry setting cannot be read; the route never guesses the policy.
+**The route.** `GET /api/v2/admin/security_signals/client_health` answers the card's aggregates. It needs `security.signals.view` in the administration mode; without it the answer is 403. It answers 503 when there is no database or the window could not be read (Main logs the cause); a later read may answer. A kind's policy is `unknown` while the Client Telemetry setting cannot be read; the route never guesses the policy.
 
 | Field | What it holds |
 | --- | --- |
@@ -148,7 +148,7 @@ The card shows counts only. It shows no person, no email address and no message 
 | `level` | The policy's level |
 | `hours` | 24 entries, oldest first, one per UTC hour, with the reports of each kind; an hour with none counts 0 |
 | `top_errors` | At most 10: `kind`, `error_class`, `route_template`, `reports`, `latest_at`, `latest_support_reference` |
-| `versions` | The reports per kind, platform and app version, most first |
+| `versions` | At most 20: the reports per kind, platform and app version, most first |
 
 ## Counters
 

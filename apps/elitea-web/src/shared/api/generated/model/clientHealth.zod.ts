@@ -84,7 +84,7 @@ export const ClientHealth = zod
         }),
       )
       .describe(
-        "The reports per kind, platform and app version, most reports first.",
+        "At most 20 entries, the reports per kind, platform and app version, most reports first.",
       ),
     hours: zod
       .array(
@@ -124,7 +124,7 @@ export const ClientHealth = zod
       ),
   })
   .describe(
-    "Aggregates over the recent window of client error reports (ADR-0058 section 12, story E9.12). No field names a person or carries the text of a report; reporting_users is a count of distinct people.\n",
+    "Aggregates over the recent window of client error reports (ADR-0058 section 12, story E9.12). No field carries a user id, an email or the text of a report; reporting_users is a count of distinct people. A small count is still a small group: where one person reported, the counts and the support reference of that kind are that person's errors, as the reference the person quotes to support already is. The route is for holders of security.signals.view.\n",
   );
 
 export type ClientHealth = zod.input<typeof ClientHealth>;

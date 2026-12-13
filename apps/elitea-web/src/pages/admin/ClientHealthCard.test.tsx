@@ -106,11 +106,11 @@ describe('the Client health card', () => {
     const web = await within(card).findByTestId('client-health-kind-web');
     expect(web).toHaveAttribute('data-count', '5');
     expect(web).toHaveTextContent('On by default');
-    expect(web).toHaveTextContent('2 people reported');
+    expect(web).toHaveTextContent('People who reported: 2');
     expect(within(card).getByTestId('client-health-kind-mobile')).toHaveAttribute('data-count', '1');
     expect(within(card).getByTestId('client-health-quiet-desktop')).toHaveAttribute('data-reason', 'forbidden');
-    expect(within(card).getByTestId('client-health-last-day')).toHaveTextContent('Last 24 hours: 6 reports');
-    expect(within(card).getByTestId('client-health-window')).toHaveTextContent('6 reports from 3 people');
+    expect(within(card).getByTestId('client-health-last-day')).toHaveTextContent('Reports in the last 24 hours: 6');
+    expect(within(card).getByTestId('client-health-window')).toHaveTextContent('Reports in the window: 6. People who reported: 3.');
     const errors = within(within(card).getByTestId('client-health-top-errors')).getAllByTestId('client-health-error');
     expect(errors).toHaveLength(3);
     expect(errors[0]).toHaveTextContent('TypeError');
@@ -144,6 +144,17 @@ describe('the Client health card', () => {
     const card = await openOverview();
     expect(await within(card).findByTestId('client-health-error-state')).toBeInTheDocument();
     expect(within(card).queryByTestId('client-health-kinds')).toBeNull();
+  }, testTimeout(30_000));
+
+  it('shows no card, and no error, when the server refuses the read', async () => {
+    const requests = countHealthRequests();
+    server.use(http.get(`*${ROUTE}`, () => HttpResponse.json({ error: 'forbidden' }, { status: 403 })));
+    await mountAdmin('/security/signals');
+    await screen.findByTestId('security-posture-entries', undefined, { timeout: 15_000 });
+    await expect.poll(() => requests.count()).toBe(1);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByTestId('client-health-card')).toBeNull();
+    expect(screen.queryByTestId('client-health-error-state')).toBeNull();
   }, testTimeout(30_000));
 
   it('sends no request and shows no card for a caller without the Security signals item', async () => {

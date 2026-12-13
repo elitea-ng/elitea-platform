@@ -15081,8 +15081,12 @@ components:
       type: object
       description: >
         Aggregates over the recent window of client error reports (ADR-0058
-        section 12, story E9.12). No field names a person or carries the
-        text of a report; reporting_users is a count of distinct people.
+        section 12, story E9.12). No field carries a user id, an email or the
+        text of a report; reporting_users is a count of distinct people. A
+        small count is still a small group: where one person reported, the
+        counts and the support reference of that kind are that person's
+        errors, as the reference the person quotes to support already is.
+        The route is for holders of security.signals.view.
       required: [generated_at, oldest_at, newest_at, reports, reporting_users, level, kinds, versions, hours, top_errors]
       properties:
         generated_at: { type: string, format: date-time, description: When the answer was computed; the series ends with the hour that holds it. }
@@ -15099,7 +15103,7 @@ components:
           items: { $ref: '#/components/schemas/ClientHealthKind' }
         versions:
           type: array
-          description: The reports per kind, platform and app version, most reports first.
+          description: At most 20 entries, the reports per kind, platform and app version, most reports first.
           items:
             type: object
             required: [kind, platform, app_version, reports]
@@ -35626,7 +35630,7 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '503':
-          description: The window cannot be read (no database)
+          description: The window is not available (no database) or could not be read; a later read may answer
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

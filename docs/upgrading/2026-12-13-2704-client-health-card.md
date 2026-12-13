@@ -11,9 +11,11 @@
   (`elitea_runtime.client_telemetry_recent`, shared 0347): reports per client
   kind with its policy, per platform and app version, per hour over the last
   24 hours, the top 10 error classes with their route template and the
-  support reference of their newest report, the number of reporting people,
+  support reference of their newest report, up to 20 platform and app
+  version groups, the number of reporting people,
   and the oldest and newest report. It answers no user id, email or message
-  text. It answers 503 without a database.
+  text. It answers 503 without a database or when the window cannot be
+  read; elitea-main logs the cause.
 - The admin console's Security signals Overview shows the **Client health**
   card from it. The console asks the route only for a caller whose console
   document opens the Security signals item.

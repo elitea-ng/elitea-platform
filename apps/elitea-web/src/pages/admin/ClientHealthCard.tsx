@@ -13,7 +13,10 @@
  * - Aggregates only: the route answers no user id, email or message text.
  * - The card asks nothing of a caller the console document does not open
  *   the Security signals item for, and nothing while the document is
- *   unknown; such a caller sees no card.
+ *   unknown; such a caller sees no card. Should the server still refuse
+ *   the read (403: the caller's roles changed since the document was
+ *   read), the card is not shown either: a refusal is an answer about
+ *   access, not a failed read.
  * - A failed read says so with a retry, never as "no reports".
  */
 import type { ReactNode } from 'react';
@@ -26,6 +29,7 @@ import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
 
+import { isRefusal } from './accessRead';
 import { useClientHealth, type ClientHealth } from './api/adminSecuritySignalsApi';
 import { ClientHealthSparkline } from './ClientHealthSparkline';
 import {
@@ -69,7 +73,7 @@ function KindEntry({ kind }: { readonly kind: KindRow }): ReactNode {
         </Typography>
       ) : (
         <Typography variant="bodySmall" sx={{ color: 'role.text' }}>
-          {t('pages.admin.securitySignals.clientHealth.people', '{{count}} people reported', { count: kind.reporting_users })}
+          {t('pages.admin.securitySignals.clientHealth.people', 'People who reported: {{count}}', { count: kind.reporting_users })}
         </Typography>
       )}
     </Box>
@@ -112,7 +116,7 @@ function windowText(health: ClientHealth): string {
   }
   return t(
     'pages.admin.securitySignals.clientHealth.window.span',
-    'The window holds {{reports}} reports from {{users}} people, from {{oldest}} to {{newest}}.',
+    'Reports in the window: {{reports}}. People who reported: {{users}}. Oldest {{oldest}}, newest {{newest}}.',
     {
       reports: health.reports,
       users: health.reporting_users,
@@ -135,7 +139,7 @@ function HealthBody({ health }: { readonly health: ClientHealth }): ReactNode {
         {windowText(health)}
       </Typography>
       <Section
-        title={t('pages.admin.securitySignals.clientHealth.lastDay', 'Last 24 hours: {{count}} reports', { count: lastDayTotal(health) })}
+        title={t('pages.admin.securitySignals.clientHealth.lastDay', 'Reports in the last 24 hours: {{count}}', { count: lastDayTotal(health) })}
         testId="client-health-last-day"
       >
         <ClientHealthSparkline points={points} />
@@ -171,7 +175,7 @@ function HealthBody({ health }: { readonly health: ClientHealth }): ReactNode {
 
 export function ClientHealthCard(): ReactNode {
   const { allowed, query } = useClientHealth();
-  if (allowed !== true) return null;
+  if (allowed !== true || isRefusal(query.error)) return null;
   return (
     <SecurityPanel title={t('pages.admin.securitySignals.clientHealth.title', 'Client health')} testId="client-health-card">
       {query.isPending ? <LinearProgress /> : null}

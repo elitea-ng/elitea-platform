@@ -23,6 +23,7 @@ package telemetry
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -220,6 +221,7 @@ func (h *Health) Serve(w http.ResponseWriter, r *http.Request) {
 	now := h.now()
 	health, err := h.cfg.Store.Read(r.Context(), now)
 	if err != nil {
+		slog.ErrorContext(r.Context(), "client health: the recent window could not be read", "err", err)
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the client health window could not be read")
 		return
 	}
