@@ -97,12 +97,14 @@ export interface SecuritySignalFilterBarProps {
   readonly onChange: (filters: SecuritySignalFilters) => void;
   /** The page shows one project: no project field. */
   readonly fixedProject: boolean;
+  /** The id fields that hold something that is not an id. */
+  readonly invalid: readonly string[];
 }
 
 const selectSx = { minWidth: '10rem' };
 const textSx = { width: '9rem' };
 
-export function SecuritySignalFilterBar({ filters, onChange, fixedProject }: SecuritySignalFilterBarProps): ReactNode {
+export function SecuritySignalFilterBar({ filters, onChange, fixedProject, invalid }: SecuritySignalFilterBarProps): ReactNode {
   const set =
     (field: Field) =>
     (event: ChangeEvent<HTMLInputElement>): void => {
@@ -171,7 +173,9 @@ export function SecuritySignalFilterBar({ filters, onChange, fixedProject }: Sec
             value={filters[field]}
             onChange={set(field)}
             sx={textSx}
-            slotProps={{ htmlInput: { 'data-testid': `security-signals-${field}` } }}
+            error={invalid.includes(field)}
+            helperText={invalid.includes(field) ? t('pages.admin.securitySignals.filter.notAnId', 'Not an id') : undefined}
+            slotProps={{ htmlInput: { 'data-testid': `security-signals-${field}`, inputMode: field === 'type' ? undefined : 'numeric' } }}
           />
         ))}
     </FilterBar>

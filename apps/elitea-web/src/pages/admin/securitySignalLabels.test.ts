@@ -6,7 +6,15 @@
 import { describe, expect, it } from 'vitest';
 
 import { auditLinkFilters } from './auditLinkFilters';
-import { actorPlacement, auditTrailHref, signalAboutLabels, type SignalAboutInput } from './securitySignalLabels';
+import {
+  actorPlacement,
+  auditTrailHref,
+  confidenceLabel,
+  severityLabel,
+  signalAboutLabels,
+  triageLabel,
+  type SignalAboutInput,
+} from './securitySignalLabels';
 
 const CASES: readonly (readonly [string, SignalAboutInput, readonly string[]])[] = [
   ['an affected actor', { type: 'content.prompt_injection', origin: 'server', actorRole: 'affected' }, ['affected']],
@@ -33,7 +41,22 @@ describe('signalAboutLabels', () => {
   });
 });
 
+describe('a value this build does not know', () => {
+  it('is shown as it is, never as a known one', () => {
+    expect(severityLabel('urgent')).toBe('Unknown (urgent)');
+    expect(severityLabel('info')).toBe('Info');
+    expect(triageLabel('escalated')).toBe('Unknown (escalated)');
+    expect(triageLabel('new')).toBe('New');
+    expect(confidenceLabel('certain')).toBe('Unknown (certain)');
+    expect(confidenceLabel(null)).toBe('Not rated');
+  });
+});
+
 describe('the Audit Trail link', () => {
+  it('is under the console base path', () => {
+    expect(auditTrailHref({ project_id: 7, time: '2026-12-07T09:45:00Z', correlation: { trace_id: null } })).toMatch(/^\/admin\/app\/audit\?/);
+  });
+
   const at = '2026-12-07T09:45:00Z';
 
   it('carries the trace id and the window when there is a trace', () => {

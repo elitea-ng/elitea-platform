@@ -8821,7 +8821,6 @@
   "pages.admin.securitySignals.drawer.actor": "Actor",
   "pages.admin.securitySignals.drawer.auditByTrace": "Open the Audit Trail for this trace",
   "pages.admin.securitySignals.drawer.auditByWindow": "Open the Audit Trail around this time",
-  "pages.admin.securitySignals.drawer.close": "Close",
   "pages.admin.securitySignals.drawer.contributing": "Contributing signals",
   "pages.admin.securitySignals.drawer.envelope": "Envelope",
   "pages.admin.securitySignals.drawer.error": "This signal could not be read.",
@@ -8902,10 +8901,13 @@
   "pages.admin.securitySignals.list.more": "Load older signals",
   "pages.admin.securitySignals.list.none": "No signal is recorded yet.",
   "pages.admin.securitySignals.list.reversed": "The range ends before it starts.",
-  "pages.admin.securitySignals.list.shown": "{{count}} signals shown",
   "pages.admin.securitySignals.tab.signals": "Signals",
   "pages.admin.securitySignals.triage.acknowledged": "Acknowledged",
   "pages.admin.securitySignals.triage.falsePositive": "False positive",
   "pages.admin.securitySignals.triage.new": "New",
-  "pages.admin.securitySignals.triage.resolved": "Resolved"
+  "pages.admin.securitySignals.triage.resolved": "Resolved",
+  "pages.admin.securitySignals.filter.notAnId": "Not an id",
+  "pages.admin.securitySignals.list.invalidId": "A project or agent id is not a whole number: correct it to read the signals.",
+  "pages.admin.securitySignals.list.shownCount": "Signals shown: {{count}}",
+  "pages.admin.securitySignals.unknownValue": "Unknown ({{value}})"
 }

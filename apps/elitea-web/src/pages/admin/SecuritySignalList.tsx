@@ -24,6 +24,7 @@ import { t } from '@/shared/i18n';
 import { useDebounce } from '@/shared/lib/useDebounce';
 
 import {
+  invalidIdFields,
   NO_SECURITY_SIGNAL_FILTERS,
   reversedRange,
   useSecuritySignalList,
@@ -44,6 +45,10 @@ export interface SecuritySignalListProps {
   /** The signal open in the drawer, or null. */
   readonly selectedId: string | null;
   readonly onSelect: (signalId: string | null) => void;
+  /** The filters the list starts with (the console reads them from its address). */
+  readonly initialFilters?: SecuritySignalFilters | undefined;
+  /** Told every filter change, so a caller can keep them (the console writes its address). */
+  readonly onFiltersChange?: ((filters: SecuritySignalFilters) => void) | undefined;
 }
 
 function LoadFailure({ onRetry }: { readonly onRetry: () => void }): ReactNode {
@@ -66,7 +71,7 @@ function MoreSignals({ list, shown }: { readonly list: List; readonly shown: num
   return (
     <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
       <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} data-testid="security-signals-count" data-count={shown}>
-        {t('pages.admin.securitySignals.list.shown', '{{count}} signals shown', { count: shown })}
+        {t('pages.admin.securitySignals.list.shownCount', 'Signals shown: {{count}}', { count: shown })}
       </Typography>
       {list.hasNextPage ? (
         <Button
@@ -111,16 +116,38 @@ function Results({ list, filtered, onOpen }: ResultsProps): ReactNode {
   );
 }
 
-export function SecuritySignalList({ projectId, selectedId, onSelect }: SecuritySignalListProps): ReactNode {
-  const [filters, setFilters] = useState<SecuritySignalFilters>(NO_SECURITY_SIGNAL_FILTERS);
+/** Why the filters cannot be read as they stand, if they cannot. */
+function filterProblem(filters: SecuritySignalFilters, invalid: readonly string[]): 'reversed' | 'invalid-id' | null {
+  if (reversedRange(filters)) return 'reversed';
+  return invalid.length > 0 ? 'invalid-id' : null;
+}
+
+export function SecuritySignalList({
+  projectId,
+  selectedId,
+  onSelect,
+  initialFilters,
+  onFiltersChange,
+}: SecuritySignalListProps): ReactNode {
+  const [filters, setFilterState] = useState<SecuritySignalFilters>(initialFilters ?? NO_SECURITY_SIGNAL_FILTERS);
+  const setFilters = (next: SecuritySignalFilters): void => {
+    setFilterState(next);
+    onFiltersChange?.(next);
+  };
   const applied = useDebounce(filters, FILTER_DEBOUNCE_MS);
   const list = useSecuritySignalList(applied, projectId);
+  const invalid = invalidIdFields(filters, projectId === undefined);
+  const blocked = filterProblem(filters, invalid);
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5, minHeight: 0 }} data-testid="security-signals-list">
-      <SecuritySignalFilterBar filters={filters} onChange={setFilters} fixedProject={projectId !== undefined} />
-      {reversedRange(filters) ? (
+      <SecuritySignalFilterBar filters={filters} onChange={setFilters} fixedProject={projectId !== undefined} invalid={invalid} />
+      {blocked === 'reversed' ? (
         <Alert severity="warning" data-testid="security-signals-reversed">
           {t('pages.admin.securitySignals.list.reversed', 'The range ends before it starts.')}
+        </Alert>
+      ) : blocked === 'invalid-id' ? (
+        <Alert severity="warning" data-testid="security-signals-invalid-id">
+          {t('pages.admin.securitySignals.list.invalidId', 'A project or agent id is not a whole number: correct it to read the signals.')}
         </Alert>
       ) : (
         <Results list={list} filtered={securitySignalsFiltered(applied)} onOpen={onSelect} />

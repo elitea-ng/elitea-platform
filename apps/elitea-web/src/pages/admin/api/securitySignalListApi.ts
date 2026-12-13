@@ -14,7 +14,7 @@
  * With a project set no central route is ever called, and the project is the
  * path's, never a `project_id` filter (the project route refuses one).
  */
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 
 import {
   getGetSecuritySignalQueryKey,
@@ -80,11 +80,20 @@ function dayStart(day: string, days: number): Date {
   return at;
 }
 
-/** A typed id, or undefined when it is not one (left off the wire rather than refused). */
+/** A typed id: a whole number of `min` or above, or undefined when the field is empty or not one. */
 function wireId(raw: string, min: number): number | undefined {
-  if (raw.trim() === '') return undefined;
-  const value = Number(raw);
-  return Number.isSafeInteger(value) && value >= min ? value : undefined;
+  const trimmed = raw.trim();
+  if (!/^\d{1,15}$/.test(trimmed)) return undefined;
+  const value = Number(trimmed);
+  return value >= min ? value : undefined;
+}
+
+/** The id fields that hold something that is not an id: the list is then not read (never an unfiltered list under a filter). */
+export function invalidIdFields(filters: SecuritySignalFilters, central: boolean): ('project' | 'agent')[] {
+  const bad: ('project' | 'agent')[] = [];
+  if (central && filters.project.trim() !== '' && wireId(filters.project, 0) === undefined) bad.push('project');
+  if (filters.agent.trim() !== '' && wireId(filters.agent, 1) === undefined) bad.push('agent');
+  return bad;
 }
 
 /** Whether the range ends before it starts. */
@@ -145,10 +154,15 @@ export function useSecuritySignalList(filters: SecuritySignalFilters, projectId?
   const central = projectId === undefined;
   const base = securitySignalParams(filters, central);
   return useInfiniteQuery({
-    queryKey: central
-      ? getListSecuritySignalsQueryKey(base)
-      : getListProjectSecuritySignalsQueryKey(String(projectId), base),
-    enabled: !reversedRange(filters),
+    // Its own segment: the generated plain query of the same operation keeps
+    // a list body under the bare key, this one keeps pages.
+    queryKey: [
+      ...(central ? getListSecuritySignalsQueryKey(base) : getListProjectSecuritySignalsQueryKey(String(projectId), base)),
+      'pages',
+    ],
+    enabled: !reversedRange(filters) && invalidIdFields(filters, central).length === 0,
+    // A filter change keeps the rows on screen until the new answer arrives.
+    placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
       readPage(projectId, securitySignalParams(filters, central, pageParam), signal),

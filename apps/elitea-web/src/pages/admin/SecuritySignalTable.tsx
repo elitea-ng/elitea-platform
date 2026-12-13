@@ -56,12 +56,17 @@ function SignalCell({ signal }: { readonly signal: SecuritySignalSummary }): Rea
   );
 }
 
+/**
+ * The actor in its column. An actor of a role this build does not know is
+ * shown in the Source column with its role named (the row's role label), so
+ * the list never hides an actor; an `affected` actor is never there.
+ */
 function actorIn(column: 'source' | 'affected') {
-  return (signal: SecuritySignalSummary): ReactNode => (
-    <span data-testid={`security-signal-${column}`}>
-      {actorPlacement(signal.actor.role) === column ? actorText(signal.actor) : NONE}
-    </span>
-  );
+  return (signal: SecuritySignalSummary): ReactNode => {
+    const placement = actorPlacement(signal.actor.role);
+    const here = placement === column || (column === 'source' && placement === 'other');
+    return <span data-testid={`security-signal-${column}`}>{here ? actorText(signal.actor) : NONE}</span>;
+  };
 }
 
 function columns(): readonly GridTableColumn<SecuritySignalSummary>[] {
@@ -86,7 +91,12 @@ export function SecuritySignalTable({ signals, onOpen }: SecuritySignalTableProp
   const cols = columns();
   const template = cols.map((column) => column.width ?? '1fr').join(' ');
   return (
-    <Box sx={{ overflowX: 'auto', flexShrink: 0 }} aria-label={t('pages.admin.securitySignals.tab.signals', 'Signals')}>
+    <Box
+      component="section"
+      tabIndex={0}
+      sx={{ overflowX: 'auto', flexShrink: 0 }}
+      aria-label={t('pages.admin.securitySignals.tab.signals', 'Signals')}
+    >
       <GridTable data-testid="security-signals-table">
         <GridTableHeader columns={cols} gridTemplateColumns={template} />
         <GridTableBody>

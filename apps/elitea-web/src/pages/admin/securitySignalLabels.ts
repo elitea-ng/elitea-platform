@@ -16,6 +16,7 @@
  * The actor is shown exactly as the API returns it (a pseudonym or a
  * surrogate label); this module never resolves it.
  */
+import { SECURITY_SIGNALS_CONSOLE } from '@/shared/config/securitySignalsConsole';
 import { t } from '@/shared/i18n';
 
 import type { SecuritySignalActor } from '@/shared/api/generated/model';
@@ -97,6 +98,11 @@ export function signalAboutLabels(input: SignalAboutInput): SignalAboutLabel[] {
   return labels;
 }
 
+/** A value this build does not know is shown as it is, never as a known one. */
+function unknownValue(value: string): string {
+  return t('pages.admin.securitySignals.unknownValue', 'Unknown ({{value}})', { value });
+}
+
 export function severityLabel(severity: string): string {
   switch (severity) {
     case 'critical':
@@ -107,8 +113,10 @@ export function severityLabel(severity: string): string {
       return t('pages.admin.securitySignals.severity.medium', 'Medium');
     case 'low':
       return t('pages.admin.securitySignals.severity.low', 'Low');
-    default:
+    case 'info':
       return t('pages.admin.securitySignals.severity.info', 'Info');
+    default:
+      return unknownValue(severity);
   }
 }
 
@@ -121,8 +129,9 @@ export function triageLabel(state: string): string {
     case 'false_positive':
       return t('pages.admin.securitySignals.triage.falsePositive', 'False positive');
     case 'new':
-    default:
       return t('pages.admin.securitySignals.triage.new', 'New');
+    default:
+      return unknownValue(state);
   }
 }
 
@@ -136,8 +145,9 @@ export function confidenceLabel(confidence: string | null | undefined): string {
       return t('pages.admin.securitySignals.confidence.low', 'Low');
     case null:
     case undefined:
-    default:
       return t('pages.admin.securitySignals.confidence.none', 'Not rated');
+    default:
+      return unknownValue(confidence);
   }
 }
 
@@ -154,6 +164,9 @@ export function signalTime(at: string): string {
 
 /** How far either side of the signal's time the Audit Trail link reaches. */
 const AUDIT_WINDOW_MS = 60 * 60_000;
+
+/** The console's Audit Trail page, under the console's base path. */
+const AUDIT_TRAIL_PATH = `${SECURITY_SIGNALS_CONSOLE.base}/audit`;
 
 export interface AuditLinkInput {
   readonly project_id: number;
@@ -180,5 +193,5 @@ export function auditTrailHref(signal: AuditLinkInput): string {
     params.set('date_from', new Date(at - AUDIT_WINDOW_MS).toISOString());
     params.set('date_to', new Date(at + AUDIT_WINDOW_MS).toISOString());
   }
-  return `/admin/app/audit?${params.toString()}`;
+  return `${AUDIT_TRAIL_PATH}?${params.toString()}`;
 }

@@ -8,7 +8,7 @@
  */
 import { useState } from 'react';
 
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -39,6 +39,7 @@ const ID = {
   desktop: '22222222-2222-4222-8222-222222222222',
   browser: '33333333-3333-4333-8333-333333333333',
   older: '44444444-4444-4444-8444-444444444444',
+  witness: '55555555-5555-4555-8555-555555555555',
 };
 
 /** Serves the central list from `answer` and records the query of every read. */
@@ -132,16 +133,73 @@ describe('the Signals tab', () => {
     await waitFor(() => expect(queries.at(-1)?.toString()).toBe('limit=50'));
   }, testTimeout(30_000));
 
-  it('sends the platform partition as project 0 and leaves a malformed id off the wire', async () => {
+  it('sends the platform partition as project 0, and reads nothing while an id is malformed', async () => {
     const queries = serveList(() => ({ signals: [], next_cursor: null }));
     await openSignals();
     await screen.findByTestId('security-signals-empty');
     fireEvent.change(screen.getByTestId('security-signals-project'), { target: { value: '0' } });
     await waitFor(() => expect(queries.at(-1)?.get('project_id')).toBe('0'));
-    fireEvent.change(screen.getByTestId('security-signals-agent'), { target: { value: 'x1' } });
-    fireEvent.change(screen.getByTestId('security-signals-project'), { target: { value: '-3' } });
-    await waitFor(() => expect(queries.at(-1)?.get('project_id')).toBeNull());
-    expect(queries.at(-1)?.get('agent_id')).toBeNull();
+    const before = queries.length;
+    // Never an unfiltered list under a filter that looks applied.
+    for (const value of ['12a', '-3', '1.5']) {
+      fireEvent.change(screen.getByTestId('security-signals-project'), { target: { value } });
+      expect(await screen.findByTestId('security-signals-invalid-id')).toBeInTheDocument();
+      expect(screen.queryByTestId('security-signals-table')).toBeNull();
+    }
+    fireEvent.change(screen.getByTestId('security-signals-project'), { target: { value: '' } });
+    fireEvent.change(screen.getByTestId('security-signals-agent'), { target: { value: '0' } });
+    expect(await screen.findByTestId('security-signals-invalid-id')).toBeInTheDocument();
+    expect(screen.getByText('Not an id')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(queries.length).toBe(before);
+  }, testTimeout(30_000));
+
+  it('keeps the filters in the address, so a reload or Back restores them', async () => {
+    const queries = serveList(() => ({ signals: [AFFECTED], next_cursor: null }));
+    serveDetail(DERIVED);
+    await openSignals();
+    await screen.findByTestId('security-signals-table');
+    fireEvent.change(screen.getByTestId('security-signals-category'), { target: { value: 'content' } });
+    await waitFor(() => expect(new URLSearchParams(window.location.search).get('f_category')).toBe('content'));
+    // Opening a signal keeps them.
+    fireEvent.click(screen.getByTestId(`security-signal-row-${AFFECTED.signal_id}`));
+    await screen.findByTestId('security-signal-drawer');
+    const address = new URLSearchParams(window.location.search);
+    expect(address.get('signal')).toBe(AFFECTED.signal_id);
+    expect(address.get('f_category')).toBe('content');
+    cleanup();
+    // A fresh mount at that address reads with them.
+    await mountAdmin(`/security/signals/list?f_category=content`);
+    await screen.findByTestId('security-signals-list', undefined, { timeout: 15_000 });
+    await waitFor(() => expect(queries.at(-1)?.get('category')).toBe('content'));
+    expect(screen.getByTestId('security-signals-category')).toHaveValue('content');
+  }, testTimeout(30_000));
+
+  it('keeps its pages under a key of their own, apart from the generated list query', async () => {
+    serveList(() => getListSecuritySignalsResponseMock());
+    const view = renderAdminRoute(<SecuritySignalList selectedId={null} onSelect={() => undefined} />);
+    await screen.findByTestId('security-signals-table');
+    const keys = view.queryClient.getQueryCache().getAll().map((query) => query.queryKey);
+    const list = keys.find((key) => key[0] === '/admin/security_signals');
+    expect(list?.at(-1)).toBe('pages');
+  }, testTimeout(30_000));
+
+  it('keeps the rows on screen while a changed filter is read', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    server.use(
+      http.get(LIST, async ({ request }) => {
+        if (new URL(request.url).searchParams.get('category') === 'content') await held;
+        return HttpResponse.json({ signals: [AFFECTED], next_cursor: null });
+      }),
+    );
+    await openSignals();
+    await screen.findByTestId('security-signals-table');
+    fireEvent.change(screen.getByTestId('security-signals-category'), { target: { value: 'content' } });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(screen.getByTestId('security-signals-table')).toBeInTheDocument();
+    expect(screen.queryByTestId('security-signals-loading')).toBeNull();
+    release();
   }, testTimeout(30_000));
 
   it('says the range is reversed and reads nothing for it', async () => {
@@ -189,6 +247,7 @@ describe('what a signal is about', () => {
         summary(ID.jailbreak, { type: 'content.jailbreak', category: 'content', actor: { ...AFFECTED.actor, role: 'subject' } }),
         summary(ID.desktop, { type: 'content.prompt_injection', origin: 'client_attested' }),
         summary(ID.browser, { type: 'device.csp_violation', origin: 'client', actor: { ...AFFECTED.actor, role: 'subject' } }),
+        summary(ID.witness, { type: 'access.authz_denied', actor: { ...AFFECTED.actor, role: 'witness' } }),
       ],
       next_cursor: null,
     }));
@@ -201,6 +260,14 @@ describe('what a signal is about', () => {
     expect(within(affected).getByTestId('security-signal-affected')).toHaveTextContent(AFFECTED.actor.id);
     expect(within(affected).getByTestId('security-signal-source')).toHaveTextContent('—');
     expect(within(affected).getByTestId('security-signal-source')).not.toHaveTextContent(AFFECTED.actor.id);
+  }, testTimeout(30_000));
+
+  it('never hides an actor of a role this build does not know', async () => {
+    await openSignals();
+    await screen.findByTestId('security-signals-table');
+    const other = row(ID.witness);
+    expect(within(other).getByTestId('security-signal-source')).toHaveTextContent(AFFECTED.actor.id);
+    expect(within(other).getByTestId('security-signal-label-role')).toHaveTextContent('Actor role: witness');
   }, testTimeout(30_000));
 
   it("labels the caller's own jailbreak attempt as the actor's own content", async () => {
