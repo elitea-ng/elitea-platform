@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { check, checkDesktopPackage, checkGovernedConformance, GOVERNED_MUST_REACH, checkGoDuplicates, checkLoadGateMigrations, LOADGATE_MIGRATIONS, checkWebUnitSuite, GO_RUNS, load, main, DESKTOP_PACKAGE_PATHS, WEB_COVERAGE_RUNS, DRAFT_CONDITION, FAST_GATE_CONDITION, GATE_DRAFT_SKIP, MINIMUM_CALL_JOBS } from "./check-tiering.mjs";
+import { check, checkGateSupersededStep, SUPERSEDED_SCRIPT, checkDesktopPackage, checkGovernedConformance, GOVERNED_MUST_REACH, checkGoDuplicates, checkLoadGateMigrations, LOADGATE_MIGRATIONS, checkWebUnitSuite, GO_RUNS, load, main, DESKTOP_PACKAGE_PATHS, WEB_COVERAGE_RUNS, DRAFT_CONDITION, FAST_GATE_CONDITION, GATE_DRAFT_SKIP, MINIMUM_CALL_JOBS } from "./check-tiering.mjs";
 
 const call = (id, extra = {}) => ({ needs: ["changes"], if: `fromJSON(needs.changes.outputs.run)['${id}']`, uses: `./.github/workflows/${id}.yml`, ...extra });
 const heavyCall = (id) =>
@@ -67,6 +67,21 @@ test("ci-gate and fast-gate run with always()", () => {
   const errors = check(m);
   has(errors, "ci-gate must run with");
   has(errors, "fast-gate must run with");
+});
+
+test("each gate cancels a superseded run before its verdict, with actions: write (#3476)", () => {
+  const good = { permissions: { actions: "write" }, steps: [{ uses: "actions/checkout@v7" }, { run: `node ${SUPERSEDED_SCRIPT}` }, { run: "node scripts/ci/ci-gate.mjs final" }] };
+  assert.deepEqual(checkGateSupersededStep("ci-gate", good), []);
+  const missing = { ...good, steps: [good.steps[0], good.steps[2]] };
+  assert.match(checkGateSupersededStep("ci-gate", missing).join("\n"), /must run scripts\/ci\/ci-gate-superseded\.mjs/);
+  const late = { ...good, steps: [good.steps[0], good.steps[2], good.steps[1]] };
+  assert.match(checkGateSupersededStep("ci-gate", late).join("\n"), /before ci-gate\.mjs/);
+  assert.match(checkGateSupersededStep("fast-gate", { ...good, permissions: { contents: "read" } }).join("\n"), /actions: write/);
+  // Through check(): a real gate (with steps) that drops the step is refused.
+  const m = model();
+  m.ci.jobs["ci-gate"].steps = missing.steps;
+  m.ci.jobs["ci-gate"].permissions = good.permissions;
+  assert.match(check(m).join("\n"), /ci-gate must run scripts\/ci\/ci-gate-superseded\.mjs/);
 });
 
 test("ci-gate is skipped on a draft, not failed", () => {

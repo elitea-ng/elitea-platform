@@ -45,6 +45,16 @@ that a later push cancelled.
   workflow again on the same head, where ci-gate stays pending until the heavy tier finishes and then passes or
   fails on its result. (`scripts/ci/ci-gate.mjs` still fails a draft if it is ever run for one.)
 
+- A run that a newer one superseded ends **cancelled** (grey), not red. When a new push or `ready_for_review`
+  starts a newer CI run for the pull request, the `ci-<pr>` concurrency group cancels the older run, including
+  its path filter (`changes`). Each gate then runs `scripts/ci/ci-gate-superseded.mjs` before its verdict. When
+  the filter was cancelled **and** a newer `pull_request` run of the same pull request exists, the script
+  force-cancels its own run, which is why both gate jobs hold `actions: write`. In every other case a cancelled
+  filter fails the gate red: a timeout, the only run cancelled by hand, a fork's read-only token, or a listing
+  that failed. A cancelled check never satisfies a required status check, so nothing passes by absence.
+  `scripts/ci/check-tiering.mjs` refuses a gate without that step, with the step after the verdict, or without
+  `actions: write`.
+
 A required status check can point at `CI / ci-gate` alone. The repository ruleset does not require it today.
 
 ### A job GitHub never acquired
