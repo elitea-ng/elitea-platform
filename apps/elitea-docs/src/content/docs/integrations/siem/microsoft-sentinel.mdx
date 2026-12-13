@@ -1,0 +1,452 @@
+---
+title: "Microsoft Sentinel"
+description: "Send audit evidence and security signals to Microsoft Sentinel through the Azure Monitor Logs Ingestion API (recommended, at least once) or as syslog CEF through the Azure Monitor Agent (best effort), with an analytic rule per main signal type for each path."
+---
+
+Microsoft Sentinel takes the export in two ways. Pick one:
+
+- **The Logs Ingestion API (recommended).** A webhook sink posts each batch as a bare JSON array to a data collection endpoint of Azure Monitor, with an Entra ID token. A data collection rule writes the events to a custom table of your Sentinel workspace. Delivery is at least once and there is no forwarder to run.
+- **Syslog CEF through the Azure Monitor Agent (best effort).** A syslog sink sends CEF over TLS to a Linux forwarder where the Azure Monitor Agent runs, and the events land in `CommonSecurityLog`. Use it only when you already run such a forwarder.
+
+The settings blocks on this page are tested: CI loads each one as a sink entry and sends test events with it. The Logs Ingestion block gets a token from a mock Entra token endpoint and posts to a mock data collection endpoint that takes only a bare array of the documented columns. The syslog block sends CEF to a syslog-ng container whose parse is compared with the mapping below. A block that stops working with the release fails the build.
+
+**Security signals** reach the export only when `main.securitySignals.exportEnabled` is `true` and the sink's own signal switch (`signalsEnabled`) is on.
+
+## The Logs Ingestion API
+
+### Limits of the API
+
+| Limit | What the sink does |
+|---|---|
+| 1 MB per call | Set `maxBatchBytes` below it: the block below uses 786432 (768 KiB). The sink splits a larger batch into calls under the limit. |
+| A field over 64 KB is truncated by the receiver | Nothing: a field of an event at the `metadata` content level stays far below it. A `details` object of that size is cut by Azure Monitor, not refused. |
+| 12 000 requests per minute per data collection rule | One sink sends one batch at a time, so it stays far below it. Do not point many deployments at one rule. |
+| 429 with `Retry-After` when a limit is passed | The sink waits for the time `Retry-After` gives (at most 5 minutes) before it sends again, and keeps the events pending meanwhile: nothing is lost or dead-lettered. |
+
+### 1. The custom table
+
+Create a custom table (the DCR-based kind) named `EliteaAudit_CL` in the Log Analytics workspace of Sentinel, with these columns. Each one is a field of the `elitea.audit.v1` envelope (see [The envelope](/reference/audit-event-schema#the-envelope)); the objects are `dynamic`, so a field added to an object later arrives without a table change.
+
+| Column | Type | Envelope field |
+|---|---|---|
+| `TimeGenerated` | datetime | `time`, by the transform of the rule |
+| `schema` | string | `schema`, `elitea.audit.v1` |
+| `event_id` | string | `event_id`, the key to deduplicate on |
+| `source` | string | `source` |
+| `event_type` | string | `event_type` |
+| `action` | string | `action` |
+| `outcome` | string | `outcome` |
+| `delivery_seq` | long | `delivery_seq` |
+| `ocsf` | dynamic | `ocsf`, the class of the event when one fits |
+| `tenant` | dynamic | `tenant` |
+| `actor` | dynamic | `actor` |
+| `target` | dynamic | `target` |
+| `correlation` | dynamic | `correlation` |
+| `chain` | dynamic | `chain` |
+| `signal` | dynamic | `signal`, set on a security signal |
+| `details` | dynamic | `details` |
+
+The table schema, for the Azure CLI (`az monitor log-analytics workspace table create --columns` takes the same names and types) or a template:
+
+```json
+[
+  {"name": "TimeGenerated", "type": "datetime"},
+  {"name": "schema", "type": "string"},
+  {"name": "event_id", "type": "string"},
+  {"name": "source", "type": "string"},
+  {"name": "event_type", "type": "string"},
+  {"name": "action", "type": "string"},
+  {"name": "outcome", "type": "string"},
+  {"name": "delivery_seq", "type": "long"},
+  {"name": "ocsf", "type": "dynamic"},
+  {"name": "tenant", "type": "dynamic"},
+  {"name": "actor", "type": "dynamic"},
+  {"name": "target", "type": "dynamic"},
+  {"name": "correlation", "type": "dynamic"},
+  {"name": "chain", "type": "dynamic"},
+  {"name": "signal", "type": "dynamic"},
+  {"name": "details", "type": "dynamic"}
+]
+```
+
+### 2. The data collection endpoint and rule
+
+Create a data collection endpoint in the region of the workspace, then a data collection rule with this stream declaration and data flow. The stream is what the sink sends: every field of the envelope, `time` as text. The transform turns `time` into `TimeGenerated`.
+
+```json
+{
+  "properties": {
+    "dataCollectionEndpointId": "<resource id of the data collection endpoint>",
+    "streamDeclarations": {
+      "Custom-EliteaAudit": {
+        "columns": [
+          {"name": "time", "type": "string"},
+          {"name": "schema", "type": "string"},
+          {"name": "event_id", "type": "string"},
+          {"name": "source", "type": "string"},
+          {"name": "event_type", "type": "string"},
+          {"name": "action", "type": "string"},
+          {"name": "outcome", "type": "string"},
+          {"name": "delivery_seq", "type": "long"},
+          {"name": "ocsf", "type": "dynamic"},
+          {"name": "tenant", "type": "dynamic"},
+          {"name": "actor", "type": "dynamic"},
+          {"name": "target", "type": "dynamic"},
+          {"name": "correlation", "type": "dynamic"},
+          {"name": "chain", "type": "dynamic"},
+          {"name": "signal", "type": "dynamic"},
+          {"name": "details", "type": "dynamic"}
+        ]
+      }
+    },
+    "destinations": {
+      "logAnalytics": [{"workspaceResourceId": "<resource id of the workspace>", "name": "sentinel"}]
+    },
+    "dataFlows": [
+      {
+        "streams": ["Custom-EliteaAudit"],
+        "destinations": ["sentinel"],
+        "transformKql": "source | extend TimeGenerated = todatetime(time) | project-away time",
+        "outputStream": "Custom-EliteaAudit_CL"
+      }
+    ]
+  }
+}
+```
+
+Note the rule's **immutable id** (`dcr-` and 32 hex digits, on the rule's JSON view) and the **logs ingestion URL** of the endpoint. The sink posts to `https://<endpoint host>/dataCollectionRules/<immutable id>/streams/Custom-EliteaAudit`.
+
+### 3. The Entra application
+
+Register an application in Microsoft Entra ID and grant it the role **Monitoring Metrics Publisher** on the data collection rule. The sink asks for a token with the scope `https://monitor.azure.com//.default` (the double slash is part of the scope). The application proves it is the client in one of three ways (see [OAuth2 client credentials](/admin/audit-trail#oauth2-client-credentials)). Prefer the first two to a secret:
+
+- **A federated workload token** (`clientAuth: client_assertion_file`): add a federated credential for the Kubernetes service account of elitea-main and project its token into the pod at the path `clientAssertionFile` names. No long-term secret exists. The chart sets the service account annotations (`main.serviceAccount.annotations`), but projecting the token is your cluster's identity setup: the chart cannot yet set the pod label Azure Workload Identity needs ([issue 3623](https://github.com/elitea-ng/elitea-platform/issues/3623)), which is why the block below uses a certificate.
+- **A certificate** (`clientAuth: client_assertion_certificate`, the block below): upload the certificate to the application and put the PEM private key and certificate in a file of the Secret. Only signatures leave the cluster.
+- **A client secret** (`clientAuth: client_secret`): a long-term value that Entra and your Secret both hold. Rotate it.
+
+### 4. The sink
+
+```yaml recipe-config title="values.yaml (Microsoft Sentinel, Logs Ingestion API)"
+main:
+  auditExport:
+    secretName: audit-export
+    sinks:
+      - name: sentinel
+        type: webhook
+        url: https://acme-dce-1a2b.westeurope-1.ingest.monitor.azure.com/dataCollectionRules/dcr-0123456789abcdef0123456789abcdef/streams/Custom-EliteaAudit
+        format: elitea
+        framing: json_array
+        maxBatchBytes: 786432
+        authMode: oauth2_client_credentials
+        clientKeyFile: sentinel-client.pem
+        signalsEnabled: true
+        options:
+          dataCollectionRuleId: dcr-0123456789abcdef0123456789abcdef
+          entraTenantId: 00000000-0000-0000-0000-000000000000
+          tokenUrl: https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/oauth2/v2.0/token
+          clientId: 11111111-2222-3333-4444-555555555555
+          scope: https://monitor.azure.com//.default
+          clientAuth: client_assertion_certificate
+```
+
+- **Do not add `?api-version=` to the URL.** The sink adds `api-version=2023-01-01` to every call itself, and a URL with a query string is refused, because a token there would be stored in clear.
+- **`dataCollectionRuleId` and `entraTenantId` are required** for a target under `ingest.monitor.azure.com`. The rule id must be the one in the URL. The sink must use `oauth2_client_credentials` with an Entra ID `tokenUrl` (`login.microsoftonline.com/*tenant*/…`), because Azure Monitor accepts only Entra ID tokens, and the tenant must be the one in that URL. Elsewhere the two options are refused.
+- **The public Azure cloud only.** Endpoints of a sovereign cloud (`ingest.monitor.azure.us`, `ingest.monitor.azure.cn`) are not recognised as Logs Ingestion targets: the sink would send no `api-version`, and every call would be refused. Use the syslog CEF path there.
+- **`format: elitea` with `json_array`**: each item of the array is one envelope event, the shape of the stream declaration. The batch id travels in the `X-Elitea-Batch-Id` header, which Azure Monitor ignores.
+
+**An administrator sink.** `ingest.monitor.azure.com` is a multi-tenant vendor domain, so an administrator sink needs an entry of `main.auditExport.allowedTargets[]` with the endpoint's host and both ids, and the token endpoint's host too. A sink whose rule id or tenant differs from the entry is refused when it is saved and before every send. See [Allowed sink targets](/admin/audit-trail#allowed-sink-targets).
+
+```yaml
+main:
+  auditExport:
+    allowedTargets:
+      - host: acme-dce-1a2b.westeurope-1.ingest.monitor.azure.com
+        dataCollectionRuleId: dcr-0123456789abcdef0123456789abcdef
+        entraTenantId: 00000000-0000-0000-0000-000000000000
+      - host: login.microsoftonline.com
+```
+
+**What this guarantees.** The position of the sink moves when the endpoint answered 204, so delivery is at least once to Azure Monitor. A loss inside Azure Monitor after the 204 is not visible to Elitea: find it with [Find a gap](#find-a-gap).
+
+### Analytic rules (Logs Ingestion API)
+
+One scheduled analytic rule per main signal type: every type whose default severity is `high` or `critical`, and every floor type, which no sink filter removes. The full list of types is in [Security signal types](/reference/security-signal-types). In **Microsoft Sentinel › Analytics**, create a **Scheduled query rule** for each query below, for example every 5 minutes over the last 5 minutes, with an alert when the number of results is above 0. Add `| summarize arg_max(TimeGenerated, *) by event_id` before the alert where the sink resent a batch, so one event alerts once. The comment above each query is the signal's default severity.
+
+```kql
+// access.admin_local_signin: high
+EliteaAudit_CL | where tostring(signal.type) == "access.admin_local_signin"
+
+// access.admin_membership_granted: high, critical
+EliteaAudit_CL | where tostring(signal.type) == "access.admin_membership_granted"
+
+// access.admin_role_changed: high, critical
+EliteaAudit_CL | where tostring(signal.type) == "access.admin_role_changed"
+
+// access.break_glass_activated: critical (floor)
+EliteaAudit_CL | where tostring(signal.type) == "access.break_glass_activated"
+
+// access.break_glass_refused: high (floor)
+EliteaAudit_CL | where tostring(signal.type) == "access.break_glass_refused"
+
+// access.break_glass_review_overdue: high, critical (floor)
+EliteaAudit_CL | where tostring(signal.type) == "access.break_glass_review_overdue"
+
+// access.escalation_refused: high
+EliteaAudit_CL | where tostring(signal.type) == "access.escalation_refused"
+
+// content.exfil_url: high
+EliteaAudit_CL | where tostring(signal.type) == "content.exfil_url"
+
+// content.guardrail_unavailable: high
+EliteaAudit_CL | where tostring(signal.type) == "content.guardrail_unavailable"
+
+// content.prompt_injection: high
+EliteaAudit_CL | where tostring(signal.type) == "content.prompt_injection"
+
+// content.secret: high
+EliteaAudit_CL | where tostring(signal.type) == "content.secret"
+
+// derived.admin_membership_spread: high
+EliteaAudit_CL | where tostring(signal.type) == "derived.admin_membership_spread"
+
+// derived.authn_burst: high
+EliteaAudit_CL | where tostring(signal.type) == "derived.authn_burst"
+
+// derived.authn_spray: high
+EliteaAudit_CL | where tostring(signal.type) == "derived.authn_spray"
+
+// derived.authz_probe: high
+EliteaAudit_CL | where tostring(signal.type) == "derived.authz_probe"
+
+// derived.egress_probe: high
+EliteaAudit_CL | where tostring(signal.type) == "derived.egress_probe"
+
+// derived.guardrail_fail_open: high
+EliteaAudit_CL | where tostring(signal.type) == "derived.guardrail_fail_open"
+
+// derived.injection_author: high
+EliteaAudit_CL | where tostring(signal.type) == "derived.injection_author"
+
+// derived.injection_source: high
+EliteaAudit_CL | where tostring(signal.type) == "derived.injection_source"
+
+// derived.repeated_prompt_attack: high
+EliteaAudit_CL | where tostring(signal.type) == "derived.repeated_prompt_attack"
+
+// derived.secret_exposure: high
+EliteaAudit_CL | where tostring(signal.type) == "derived.secret_exposure"
+
+// egress.token_invalid: high
+EliteaAudit_CL | where tostring(signal.type) == "egress.token_invalid"
+
+// platform.chain_broken: critical (floor)
+EliteaAudit_CL | where tostring(signal.type) == "platform.chain_broken"
+
+// platform.control_disabled: critical, high (floor)
+EliteaAudit_CL | where tostring(signal.type) == "platform.control_disabled"
+
+// platform.export_degraded: high (floor)
+EliteaAudit_CL | where tostring(signal.type) == "platform.export_degraded"
+
+// platform.inspection_disabled: medium (floor)
+EliteaAudit_CL | where tostring(signal.type) == "platform.inspection_disabled"
+
+// platform.kill_switch_selftest_failed: high (floor)
+EliteaAudit_CL | where tostring(signal.type) == "platform.kill_switch_selftest_failed"
+
+// platform.llm_route_changed: high, critical (floor)
+EliteaAudit_CL | where tostring(signal.type) == "platform.llm_route_changed"
+
+// platform.signal_dropped: high (floor)
+EliteaAudit_CL | where tostring(signal.type) == "platform.signal_dropped"
+
+// platform.sink_changed: high (floor)
+EliteaAudit_CL | where tostring(signal.type) == "platform.sink_changed"
+
+// resource.breaker_tripped: high
+EliteaAudit_CL | where tostring(signal.type) == "resource.breaker_tripped"
+
+// resource.suspended: high
+EliteaAudit_CL | where tostring(signal.type) == "resource.suspended"
+
+// sandbox.violation: high
+EliteaAudit_CL | where tostring(signal.type) == "sandbox.violation"
+
+// tool.definition_changed: high
+EliteaAudit_CL | where tostring(signal.type) == "tool.definition_changed"
+```
+
+## Syslog CEF through the Azure Monitor Agent
+
+**Best effort.** Syslog has no acknowledgement: the sink counts an event as sent once its bytes are written to the TLS connection, and keeps the events of the last `replay_window` to write again after a reconnect (see [Syslog sink](/admin/audit-trail#syslog-sink)). Events written just before a restart of elitea-main to a forwarder that was failing may be lost. Use the Logs Ingestion API where every event must be acknowledged.
+
+1. On a Linux forwarder, install the Azure Monitor Agent with the **Common Event Format (CEF) via AMA** data connector of Sentinel, and a data collection rule that collects the facility `log_audit` (13, the sink's default) at the level you want.
+2. The agent reads from the local rsyslog or syslog-ng. Configure that daemon to receive RFC 5425 (syslog over TLS) on port 6514 with a certificate that elitea-main can verify, and to forward to the agent as the connector's setup says. The agent itself does not take TLS.
+3. Add the sink:
+
+```yaml recipe-config title="values.yaml (Microsoft Sentinel, syslog CEF)"
+main:
+  auditExport:
+    sinks:
+      - name: sentinel_cef
+        type: syslog
+        url: syslog+tls://cef-forwarder.example.com:6514
+        format: cef
+        signalsEnabled: true
+        options:
+          caFile: /etc/elitea/syslog-ca/ca.pem
+          replay_window: 10m
+```
+
+The `replay_window` of 10 minutes keeps the events of the last 10 minutes to write again after the forwarder comes back; it is at most 1 hour. Mount the forwarder's CA at `caFile` with `main.extraVolumes` and `main.extraVolumeMounts`.
+
+### Mapping to CommonSecurityLog
+
+The Azure Monitor Agent parses the CEF line into `CommonSecurityLog`. The [CEF mapping](/reference/audit-event-schema#cef-mapping) of the audit event schema lists every key; the ones a rule reads are these:
+
+| CEF | `CommonSecurityLog` column | Envelope field |
+|---|---|---|
+| Device Vendor | `DeviceVendor` | `Elitea` |
+| Device Product | `DeviceProduct` | `Elitea AI` |
+| Device Version | `DeviceVersion` | `elitea.audit.v1` |
+| Signature ID | `DeviceEventClassID` | `event_type` |
+| Name | `Activity` | the signal type of a signal, the `action` otherwise |
+| Severity | `LogSeverity` | 10 `critical`, 8 `high`, 5 `medium`, 3 `low`, 1 `info` |
+| `externalId` | `ExtID` | `event_id`, the key to deduplicate on |
+| `cat` | `DeviceEventCategory` | `signal.category`, the `source` otherwise |
+| `act` | `DeviceAction` | `action` |
+| `outcome` | `EventOutcome` | `outcome` |
+| `suid` | `SourceUserID` | `actor.id` |
+| `reason` | `Reason` | `signal.disposition` |
+| `request` | `RequestURL` | `signal.api` |
+| `cn1` | `DeviceCustomNumber1` | `tenant.project_id` (label `projectId`) |
+| `cn2` | `DeviceCustomNumber2` | `delivery_seq` (label `deliverySeq`) |
+| `cs3` | `DeviceCustomString3` | `chain.partition` (label `chainPartition`) |
+
+CI sends CEF events to a syslog-ng container and compares the parsed header and extensions with this table.
+
+### Analytic rules (syslog CEF)
+
+One scheduled analytic rule per main signal type, as for the other path, over `CommonSecurityLog`. Deduplicate with `| summarize arg_max(TimeGenerated, *) by ExtID`.
+
+```kql
+// access.admin_local_signin: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "access.admin_local_signin"
+
+// access.admin_membership_granted: high, critical
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "access.admin_membership_granted"
+
+// access.admin_role_changed: high, critical
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "access.admin_role_changed"
+
+// access.break_glass_activated: critical (floor)
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "access.break_glass_activated"
+
+// access.break_glass_refused: high (floor)
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "access.break_glass_refused"
+
+// access.break_glass_review_overdue: high, critical (floor)
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "access.break_glass_review_overdue"
+
+// access.escalation_refused: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "access.escalation_refused"
+
+// content.exfil_url: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "content.exfil_url"
+
+// content.guardrail_unavailable: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "content.guardrail_unavailable"
+
+// content.prompt_injection: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "content.prompt_injection"
+
+// content.secret: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "content.secret"
+
+// derived.admin_membership_spread: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "derived.admin_membership_spread"
+
+// derived.authn_burst: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "derived.authn_burst"
+
+// derived.authn_spray: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "derived.authn_spray"
+
+// derived.authz_probe: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "derived.authz_probe"
+
+// derived.egress_probe: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "derived.egress_probe"
+
+// derived.guardrail_fail_open: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "derived.guardrail_fail_open"
+
+// derived.injection_author: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "derived.injection_author"
+
+// derived.injection_source: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "derived.injection_source"
+
+// derived.repeated_prompt_attack: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "derived.repeated_prompt_attack"
+
+// derived.secret_exposure: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "derived.secret_exposure"
+
+// egress.token_invalid: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "egress.token_invalid"
+
+// platform.chain_broken: critical (floor)
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "platform.chain_broken"
+
+// platform.control_disabled: critical, high (floor)
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "platform.control_disabled"
+
+// platform.export_degraded: high (floor)
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "platform.export_degraded"
+
+// platform.inspection_disabled: medium (floor)
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "platform.inspection_disabled"
+
+// platform.kill_switch_selftest_failed: high (floor)
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "platform.kill_switch_selftest_failed"
+
+// platform.llm_route_changed: high, critical (floor)
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "platform.llm_route_changed"
+
+// platform.signal_dropped: high (floor)
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "platform.signal_dropped"
+
+// platform.sink_changed: high (floor)
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "platform.sink_changed"
+
+// resource.breaker_tripped: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "resource.breaker_tripped"
+
+// resource.suspended: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "resource.suspended"
+
+// sandbox.violation: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "sandbox.violation"
+
+// tool.definition_changed: high
+CommonSecurityLog | where DeviceVendor == "Elitea" and DeviceProduct == "Elitea AI" and Activity == "tool.definition_changed"
+```
+
+## Find a gap
+
+Every event carries a `delivery_seq` that is monotonic per sink (the column `delivery_seq`, or `DeviceCustomNumber2` over CEF), and once an hour the sink sends signed `chain.checkpoint` events with the highest `delivery_seq` it sent. The sequence is per sink, and the table holds no sink name: give each sink (and each deployment) its own data collection rule and table, or the sequences of two sinks mix and the query below reports false gaps.
+
+For each `event_id` keep the latest delivery, then look for the values below the highest that no event holds. `make_set` keeps at most 1,000,000 values: over a longer range, run the query on a window of `delivery_seq` at a time.
+
+```kql
+EliteaAudit_CL
+| where isnotnull(delivery_seq)
+| summarize arg_max(TimeGenerated, delivery_seq) by event_id
+| summarize seen = make_set(delivery_seq, 1000000), max_seq = max(delivery_seq)
+| mv-expand expected = range(1, max_seq, 1) to typeof(long)
+| where not(set_has_element(seen, expected))
+| project missing_delivery_seq = expected
+```
+
+To verify the checkpoints' signatures, export the rows and run the verifier script of [Signed chain checkpoints](/reference/audit-event-schema#signed-chain-checkpoints) over them.
