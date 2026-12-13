@@ -11,18 +11,16 @@
  */
 import type { ReactNode } from 'react';
 
-import CloseIcon from '@mui/icons-material/Close';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Chip from '@mui/material/Chip';
-import Drawer from '@mui/material/Drawer';
-import IconButton from '@mui/material/IconButton';
 import LinearProgress from '@mui/material/LinearProgress';
 import Link from '@mui/material/Link';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { ResizableDrawer, ResizableDrawerBody, ResizableDrawerHeader } from '@/shared/ui/ResizableDrawer';
 
 import { useSecuritySignalDetail, type SecuritySignalDetail } from './api/securitySignalListApi';
 import { envelopeFields, provenanceFields, signalFields, whereFields, type SignalField } from './securitySignalFields';
@@ -147,41 +145,48 @@ function DetailBody({ detail, onOpen }: { readonly detail: SecuritySignalDetail;
 function DrawerContent({ signalId, projectId, onOpen, onClose }: SecuritySignalDrawerProps & { readonly signalId: string }): ReactNode {
   const detail = useSecuritySignalDetail(signalId, projectId);
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, p: 3, overflowY: 'auto' }} data-testid="security-signal-drawer" data-signal-id={signalId}>
-      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 2 }}>
-        <Typography variant="headingSmall" component="h2">
-          {detail.data?.type ?? t('pages.admin.securitySignals.drawer.title', 'Security signal')}
-        </Typography>
-        <IconButton onClick={onClose} aria-label={t('pages.admin.securitySignals.drawer.close', 'Close')} data-testid="security-signal-drawer-close">
-          <CloseIcon />
-        </IconButton>
-      </Box>
-      {detail.isPending ? <LinearProgress /> : null}
-      {detail.isError ? (
-        <Alert
-          severity="error"
-          data-testid="security-signal-drawer-error"
-          action={
-            <Button color="inherit" size="small" onClick={() => void detail.refetch()}>
-              {t('pages.admin.securitySignals.retry', 'Retry')}
-            </Button>
-          }
-        >
-          {t('pages.admin.securitySignals.drawer.error', 'This signal could not be read.')}
-        </Alert>
-      ) : null}
-      {detail.data === undefined ? null : <DetailBody detail={detail.data} onOpen={onOpen} />}
-    </Box>
+    <>
+      <ResizableDrawerHeader
+        title={detail.data?.type ?? t('pages.admin.securitySignals.drawer.title', 'Security signal')}
+        subtitle={signalId}
+        onClose={onClose}
+      />
+      <ResizableDrawerBody data-testid="security-signal-drawer-body">
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid="security-signal-drawer" data-signal-id={signalId}>
+          {detail.isPending ? <LinearProgress /> : null}
+          {detail.isError ? (
+            <Alert
+              severity="error"
+              data-testid="security-signal-drawer-error"
+              action={
+                <Button color="inherit" size="small" onClick={() => void detail.refetch()}>
+                  {t('pages.admin.securitySignals.retry', 'Retry')}
+                </Button>
+              }
+            >
+              {t('pages.admin.securitySignals.drawer.error', 'This signal could not be read.')}
+            </Alert>
+          ) : null}
+          {detail.data === undefined ? null : <DetailBody detail={detail.data} onOpen={onOpen} />}
+        </Box>
+      </ResizableDrawerBody>
+    </>
   );
 }
 
 export function SecuritySignalDrawer({ signalId, projectId, onOpen, onClose }: SecuritySignalDrawerProps): ReactNode {
   return (
-    <Drawer anchor="right" open={signalId !== null} onClose={onClose} slotProps={{ paper: { sx: { width: { xs: '100%', md: '40rem' } } } }}>
+    <ResizableDrawer
+      modal
+      open={signalId !== null}
+      onClose={() => onClose()}
+      width={{ xs: '100%', md: '40rem' }}
+      aria-label={t('pages.admin.securitySignals.drawer.title', 'Security signal')}
+    >
       {/* Keyed on the signal, so opening signal B never shows signal A's state. */}
       {signalId === null ? null : (
         <DrawerContent key={signalId} signalId={signalId} projectId={projectId} onOpen={onOpen} onClose={onClose} />
       )}
-    </Drawer>
+    </ResizableDrawer>
   );
 }

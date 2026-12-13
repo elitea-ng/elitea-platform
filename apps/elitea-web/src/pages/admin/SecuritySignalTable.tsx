@@ -3,21 +3,16 @@
  * columns a triager needs, newest first. An actor is shown in the Source
  * column only when its role is `subject`; an `affected` actor (its run met
  * the thing) is shown under Affected and never as the source
- * (`./securitySignalLabels`). The signal's type opens the detail drawer, and
- * so does a click anywhere on the row.
+ * (`./securitySignalLabels`). A row opens the detail drawer on a click, or
+ * on Enter or Space when it has focus.
  */
-import type { MouseEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
-import Link from '@mui/material/Link';
-import Table from '@mui/material/Table';
-import TableBody from '@mui/material/TableBody';
-import TableCell from '@mui/material/TableCell';
-import TableHead from '@mui/material/TableHead';
-import TableRow from '@mui/material/TableRow';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { GridTable, GridTableBody, GridTableHeader, GridTableRow, type GridTableColumn } from '@/shared/ui/grid-table';
 
 import type { SecuritySignalSummary } from './api/securitySignalListApi';
 import {
@@ -33,64 +28,53 @@ import {
 
 const NONE = '—';
 
-/** The labels a list row can know: the list carries no provenance. */
+/** The labels a list row can know: the list carries no provenance; the role is the column. */
 function rowLabels(signal: SecuritySignalSummary) {
   return signalAboutLabels({ type: signal.type, origin: signal.origin, actorRole: signal.actor.role }).filter(
     (label) => label.key !== 'source' && label.key !== 'affected',
   );
 }
 
-interface RowProps {
-  readonly signal: SecuritySignalSummary;
-  readonly onOpen: (signalId: string) => void;
+function SignalCell({ signal }: { readonly signal: SecuritySignalSummary }): ReactNode {
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+      <Typography variant="bodyMedium" component="span" sx={{ overflowWrap: 'anywhere' }} data-testid={`security-signal-open-${signal.signal_id}`}>
+        {signal.type}
+      </Typography>
+      {rowLabels(signal).map((label) => (
+        <Typography
+          key={label.key}
+          variant="bodySmall"
+          component="span"
+          sx={{ color: 'role.textMuted' }}
+          data-testid={`security-signal-label-${label.key}`}
+        >
+          {label.text}
+        </Typography>
+      ))}
+    </Box>
+  );
 }
 
-function SignalRow({ signal, onOpen }: RowProps): ReactNode {
-  const placement = actorPlacement(signal.actor.role);
-  const actor = actorText(signal.actor);
-  return (
-    <TableRow
-      hover
-      onClick={() => onOpen(signal.signal_id)}
-      sx={{ cursor: 'pointer', verticalAlign: 'top' }}
-      data-testid={`security-signal-row-${signal.signal_id}`}
-      data-actor-role={signal.actor.role}
-    >
-      <TableCell>{signalTime(signal.time)}</TableCell>
-      <TableCell>
-        <Link
-          component="button"
-          type="button"
-          variant="bodyMedium"
-          onClick={(event: MouseEvent) => {
-            event.stopPropagation();
-            onOpen(signal.signal_id);
-          }}
-          sx={{ textAlign: 'start' }}
-          data-testid={`security-signal-open-${signal.signal_id}`}
-        >
-          {signal.type}
-        </Link>
-        {rowLabels(signal).map((label) => (
-          <Typography
-            key={label.key}
-            variant="bodySmall"
-            component="div"
-            sx={{ color: 'role.textMuted' }}
-            data-testid={`security-signal-label-${label.key}`}
-          >
-            {label.text}
-          </Typography>
-        ))}
-      </TableCell>
-      <TableCell>{severityLabel(signal.severity)}</TableCell>
-      <TableCell>{confidenceLabel(signal.confidence)}</TableCell>
-      <TableCell>{signalProjectLabel(signal.project_id)}</TableCell>
-      <TableCell data-testid="security-signal-source">{placement === 'source' ? actor : NONE}</TableCell>
-      <TableCell data-testid="security-signal-affected">{placement === 'affected' ? actor : NONE}</TableCell>
-      <TableCell>{triageLabel(signal.triage_state)}</TableCell>
-    </TableRow>
+function actorIn(column: 'source' | 'affected') {
+  return (signal: SecuritySignalSummary): ReactNode => (
+    <span data-testid={`security-signal-${column}`}>
+      {actorPlacement(signal.actor.role) === column ? actorText(signal.actor) : NONE}
+    </span>
   );
+}
+
+function columns(): readonly GridTableColumn<SecuritySignalSummary>[] {
+  return [
+    { field: 'time', label: t('pages.admin.securitySignals.column.when', 'When'), width: '10rem', render: (s) => signalTime(s.time) },
+    { field: 'signal', label: t('pages.admin.securitySignals.column.signal', 'Signal'), width: '2fr', render: (s) => <SignalCell signal={s} /> },
+    { field: 'severity', label: t('pages.admin.securitySignals.column.severity', 'Severity'), width: '6rem', render: (s) => severityLabel(s.severity) },
+    { field: 'confidence', label: t('pages.admin.securitySignals.column.confidence', 'Confidence'), width: '7rem', render: (s) => confidenceLabel(s.confidence) },
+    { field: 'project', label: t('pages.admin.securitySignals.column.project', 'Project'), width: '7rem', render: (s) => signalProjectLabel(s.project_id) },
+    { field: 'source', label: t('pages.admin.securitySignals.column.source', 'Source'), width: '1.5fr', render: actorIn('source') },
+    { field: 'affected', label: t('pages.admin.securitySignals.column.affected', 'Affected'), width: '1.5fr', render: actorIn('affected') },
+    { field: 'triage', label: t('pages.admin.securitySignals.column.triage', 'Triage'), width: '7rem', render: (s) => triageLabel(s.triage_state) },
+  ];
 }
 
 export interface SecuritySignalTableProps {
@@ -99,27 +83,25 @@ export interface SecuritySignalTableProps {
 }
 
 export function SecuritySignalTable({ signals, onOpen }: SecuritySignalTableProps): ReactNode {
+  const cols = columns();
+  const template = cols.map((column) => column.width ?? '1fr').join(' ');
   return (
-    <Box sx={{ overflowX: 'auto', flexShrink: 0 }}>
-      <Table size="small" aria-label={t('pages.admin.securitySignals.tab.signals', 'Signals')} data-testid="security-signals-table">
-        <TableHead>
-          <TableRow>
-            <TableCell>{t('pages.admin.securitySignals.column.when', 'When')}</TableCell>
-            <TableCell>{t('pages.admin.securitySignals.column.signal', 'Signal')}</TableCell>
-            <TableCell>{t('pages.admin.securitySignals.column.severity', 'Severity')}</TableCell>
-            <TableCell>{t('pages.admin.securitySignals.column.confidence', 'Confidence')}</TableCell>
-            <TableCell>{t('pages.admin.securitySignals.column.project', 'Project')}</TableCell>
-            <TableCell>{t('pages.admin.securitySignals.column.source', 'Source')}</TableCell>
-            <TableCell>{t('pages.admin.securitySignals.column.affected', 'Affected')}</TableCell>
-            <TableCell>{t('pages.admin.securitySignals.column.triage', 'Triage')}</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
+    <Box sx={{ overflowX: 'auto', flexShrink: 0 }} aria-label={t('pages.admin.securitySignals.tab.signals', 'Signals')}>
+      <GridTable data-testid="security-signals-table">
+        <GridTableHeader columns={cols} gridTemplateColumns={template} />
+        <GridTableBody>
           {signals.map((signal) => (
-            <SignalRow key={signal.signal_id} signal={signal} onOpen={onOpen} />
+            <GridTableRow
+              key={signal.signal_id}
+              row={signal}
+              columns={cols}
+              gridTemplateColumns={template}
+              onClick={() => onOpen(signal.signal_id)}
+              data-testid={`security-signal-row-${signal.signal_id}`}
+            />
           ))}
-        </TableBody>
-      </Table>
+        </GridTableBody>
+      </GridTable>
     </Box>
   );
 }

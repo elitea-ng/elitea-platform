@@ -198,7 +198,6 @@ describe('what a signal is about', () => {
     await openSignals();
     await screen.findByTestId('security-signals-table');
     const affected = row(AFFECTED.signal_id);
-    expect(affected).toHaveAttribute('data-actor-role', 'affected');
     expect(within(affected).getByTestId('security-signal-affected')).toHaveTextContent(AFFECTED.actor.id);
     expect(within(affected).getByTestId('security-signal-source')).toHaveTextContent('—');
     expect(within(affected).getByTestId('security-signal-source')).not.toHaveTextContent(AFFECTED.actor.id);
