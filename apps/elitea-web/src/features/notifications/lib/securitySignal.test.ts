@@ -15,12 +15,10 @@ describe('the target of a security_signal row', () => {
     expect(securitySignalTarget({ kind: 'more_signals', linkScope: 'central', link: '/security/signals?scope=central' }, unrouted)).toEqual({ kind: 'none' });
   });
 
-  // E5.3 (issue 2405) routes the Overview and not one signal's page, so this
-  // build's bell opens the Overview. E5.4a (issue 2406) routes the detail,
-  // sets `detail` and changes this expectation to `/security/signals/<id>`.
-  it('opens the Overview in this build, never a signal page that is not routed', () => {
-    expect(SECURITY_SIGNALS_CONSOLE).toMatchObject({ available: true, detail: false });
-    expect(securitySignalTarget(central)).toEqual({ kind: 'console', href: '/admin/app/security/signals' });
+  // E5.4a (issue 2406) routes one signal's page: a bell row opens the signal.
+  it('opens the signal in this build', () => {
+    expect(SECURITY_SIGNALS_CONSOLE).toMatchObject({ available: true, detail: true });
+    expect(securitySignalTarget(central)).toEqual({ kind: 'console', href: `/admin/app/security/signals/${SIGNAL}` });
   });
 
   it('opens the Overview for a signal while the detail is not routed', () => {

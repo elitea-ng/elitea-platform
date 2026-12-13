@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useRouterState } from '@tanstack/react-router';
 
+import { EditorView } from '@codemirror/view';
 import { load } from 'js-yaml';
 import { http, HttpResponse } from 'msw';
 
@@ -78,6 +79,24 @@ async function replaceInstructions(user: ReturnType<typeof userEvent.setup>, con
   await user.click(editor);
   await user.keyboard('{Control>}a{/Control}{Backspace}');
   await user.type(editor, text.replace(/[{[]/g, (bracket) => bracket + bracket));
+}
+
+/**
+ * Replaces the center YAML editor's whole document in one transaction, as a
+ * paste: CodeMirror's update listeners (the live draft, the admission alert)
+ * run as they do for a real edit. Typing the document one key at a time took
+ * 13 s per edit and timed the draft test out on a slow CI shard.
+ */
+function replaceCenterDocument(text: string): void {
+  const editors = document.querySelectorAll('.cm-content');
+  const centerEditor = editors[editors.length - 1];
+  if (!(centerEditor instanceof HTMLElement)) throw new Error('center YAML editor did not render');
+  const view = EditorView.findFromDOM(centerEditor);
+  if (view === null) throw new Error('the center YAML editor has no view');
+  // In act(): the listeners set React state, as a real edit's event would.
+  act(() => {
+    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, userEvent: 'input.paste' });
+  });
 }
 
 /** Opens the model menu and picks a row by its catalogue display name. */
@@ -472,18 +491,13 @@ describe('CreatePipeline', () => {
     // Switch center EditorPanel to YAML tab and enter an inadmissible graph.
     const yamlTab = screen.getByRole('button', { name: /^yaml$/i });
     await user.click(yamlTab);
-    const editors = document.querySelectorAll('.cm-content');
-    const centerEditor = editors[editors.length - 1];
-    if (!(centerEditor instanceof HTMLElement)) throw new Error('center YAML editor did not render');
 
     const badDoc = JSON.stringify({
       entry_point: 'bad',
       state: { input: 'str' },
       nodes: [{ id: 'bad', type: 'custom', transition: 'END' }],
     });
-    await user.click(centerEditor);
-    await user.keyboard('{Control>}a{/Control}{Backspace}');
-    await user.type(centerEditor, badDoc.replace(/[{[]/g, (b) => b + b));
+    replaceCenterDocument(badDoc);
 
     await waitFor(() => expect(screen.getByTestId('create-pipeline-admission')).toBeInTheDocument());
     expect(screen.getByTestId('pipeline-save-button')).toBeDisabled();
@@ -491,9 +505,7 @@ describe('CreatePipeline', () => {
     // Fix the live center YAML draft to a valid graph; Save re-enables and persists the canvas draft.
     const starter = load(PIPELINE_STARTER_TEMPLATE) as StarterDocument & { nodes: { id: string; transition?: string }[] };
     const edited = { ...starter, entry_point: 'canvas_node', nodes: starter.nodes.map((node) => ({ ...node, id: 'canvas_node' })) };
-    await user.click(centerEditor);
-    await user.keyboard('{Control>}a{/Control}{Backspace}');
-    await user.type(centerEditor, JSON.stringify(edited).replace(/[{[]/g, (b) => b + b));
+    replaceCenterDocument(JSON.stringify(edited));
 
     await waitFor(() => expect(screen.queryByTestId('create-pipeline-admission')).not.toBeInTheDocument());
     await waitFor(() => expect(screen.getByTestId('pipeline-save-button')).not.toBeDisabled());
@@ -517,14 +529,9 @@ describe('CreatePipeline', () => {
 
     async function editCenterEntryPoint(entryPoint: string): Promise<void> {
       await user.click(screen.getByRole('button', { name: /^yaml$/i }));
-      const editors = document.querySelectorAll('.cm-content');
-      const centerEditor = editors[editors.length - 1];
-      if (!(centerEditor instanceof HTMLElement)) throw new Error('center YAML editor did not render');
       const starter = load(PIPELINE_STARTER_TEMPLATE) as StarterDocument & { nodes: { id: string; transition?: string }[] };
       const edited = { ...starter, entry_point: entryPoint, nodes: starter.nodes.map((node) => ({ ...node, id: entryPoint })) };
-      await user.click(centerEditor);
-      await user.keyboard('{Control>}a{/Control}{Backspace}');
-      await user.type(centerEditor, JSON.stringify(edited).replace(/[{[]/g, (b) => b + b));
+      replaceCenterDocument(JSON.stringify(edited));
       await waitFor(() => expect(liveEntryPoint()).toBe(entryPoint));
     }
 

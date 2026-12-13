@@ -759,6 +759,46 @@
     },
     {
       "file": null,
+      "route": "/admin/app/security/signals/list",
+      "targetComponent": "src/pages/admin/SecuritySignalsTab.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Security signals › Signals (ADR-0058 E5.4a): the filterable list of signals with the source and affected columns and the actor-role and origin labels, and the detail drawer of a derived signal with its contributing signals. Served from the v2.yaml examples of the list and detail routes.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signals-list-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/list",
+      "targetComponent": "src/pages/admin/SecuritySignalsTab.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The light half: Security signals › Signals (ADR-0058 E5.4a): the filterable list of signals with the source and affected columns and the actor-role and origin labels, and the detail drawer of a derived signal with its contributing signals. Served from the v2.yaml examples of the list and detail routes.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signals-list-light-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/$signalId",
+      "targetComponent": "src/pages/admin/SecuritySignalDrawer.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "One signal's address (ADR-0058 E5.4a), the link shape of a security notification: it opens the Signals tab with that signal's drawer, so its baseline is the drawer's.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signal-drawer-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/$signalId",
+      "targetComponent": "src/pages/admin/SecuritySignalDrawer.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The light half: One signal's address (ADR-0058 E5.4a), the link shape of a security notification: it opens the Signals tab with that signal's drawer, so its baseline is the drawer's.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signal-drawer-light-visual-linux.png"
+    },
+    {
+      "file": null,
       "route": "/admin/app/security/signals/export",
       "targetComponent": "src/pages/admin/SecurityExport.tsx",
       "theme": "dark",

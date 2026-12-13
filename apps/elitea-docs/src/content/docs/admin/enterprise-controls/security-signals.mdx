@@ -7,7 +7,7 @@ Elitea records security signals (a blocked prompt injection, a refused cross-pro
 
 ## In the admin console
 
-In the admin console, **Security › Security signals** is one navigation item whose pages are tabs: **Overview** and **Export** today; **Signals** and **Rules** arrive in later releases. The item shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`). Anyone else does not see it, and the console answers its address with the access-denied page. The Export tab shows only for someone who also holds `security.export.manage`. The page is at `/admin/app/security/signals`.
+In the admin console, **Security › Security signals** is one navigation item whose pages are tabs: **Overview**, **Signals** and **Export** today; **Rules** arrives in a later release. The item shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`). Anyone else does not see it, and the console answers its address with the access-denied page. The Export tab, when it ships, also opens the item for its own readers. The page is at `/admin/app/security/signals`.
 
 ### Overview
 
@@ -47,6 +47,47 @@ An entry this release does not know yet is shown by its `reason`, as worth knowi
 ### Client health
 
 The **Client health** card shows the error reports of the web, desktop and mobile apps over the recent window: the reports of each kind with its policy, the last 24 hours as a sparkline, the top errors and the versions. A kind with no report says whether reporting is forbidden, off by default or simply quiet. It shows counts only, never a person or a message. See [The Client health card](/admin/enterprise-controls/client-telemetry#the-client-health-card).
+
+### Signals
+
+The **Signals** tab (`/admin/app/security/signals/list`) lists the signals of every project and of the platform, newest first, 50 at a time; **Load older signals** reads the next page and keeps the rows already shown. It reads `GET /api/v2/admin/security_signals` (see [Reading signals](#reading-signals)).
+
+The filters are the time range (whole days, in your time zone), the category, the type, the severity, the minimum confidence, the project (`0` is the platform), the agent, the actor role and the triage state (**Open** is `new` or `acknowledged`). Each change reads the list again; **Show all signals** clears them. If the list cannot be read, the tab says so and offers **Retry**; it never shows an empty list as if nothing happened.
+
+The columns are when, the signal (its type and the labels below), the severity, the confidence (**Not rated** for a signal with no detector), the project, the **Source**, the **Affected** actor and the triage state.
+
+Select a row to open the signal's **detail drawer**. The drawer is in the page's address (`?signal=<signal id>`), so you can reload or share it, and a security notification's link (`/admin/app/security/signals/<signal id>`) opens it directly. The drawer shows:
+
+- the labels of what the signal is about (below);
+- the **actor**, as the ledger stores it: a pseudonym or a surrogate for a person, an agent id, or a service. The console never resolves a person;
+- the signal: type, category, severity, confidence, what the control did, the occurrences, whether it is a floor type and whether a rule derived it;
+- where and when: the project, when it occurred and was recorded, the target, and the run, conversation and trace ids;
+- the **provenance**: where the content came from (its kind, toolkit, MCP server, document, host, author surrogate, whether it was the actor's own content and whether a client only stated it), or that the signal names no content source;
+- for a derived signal, its **contributing signals**. Select one to open it in the drawer;
+- the envelope as the ledger chained it: taxonomy version, default severity, detector, labels, first and last seen, the route a refused call named, the reporting service and the digests;
+- the **triage state**, read-only here;
+- a link to the **Audit Trail**: filtered by the signal's trace id when it has one, otherwise by its project and the hour before and after it.
+
+#### Reading what a signal is about
+
+The actor's **role** decides where the actor is shown:
+
+| Role | Label | Shown under |
+| --- | --- | --- |
+| `subject` | Source: the actor did this | **Source** |
+| `affected` | Affected: the actor's run met this; not the source | **Affected**, never **Source** |
+
+An `affected` actor did not cause the finding: for example, a prompt injection arrived in a document their agent read. Treat them as the person it happened to, not the one who did it.
+
+Two more labels say where the finding came from:
+
+| Label | When |
+| --- | --- |
+| In the actor's own content | The provenance says the content was the actor's own (`self_supplied`), or the signal is a server `content.jailbreak` whose actor is the subject: an attempt in the caller's own turn. |
+| Reported by the desktop app | `origin` is `client_attested`: the desktop app reported it from a local turn. |
+| Reported by the browser or a client app | `origin` is `client`: a browser or another client sent it. |
+
+A signal the server recorded itself (`origin: server`) has no origin label.
 
 ### Export
 

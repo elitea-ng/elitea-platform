@@ -7,12 +7,19 @@
  * follows the journeys that ran before, so the counts are compared with the
  * route's own answer, never with a fixed number.
  *
- * The Signals (E5.4a, issue 2406) and Rules (E5.13c, issue 2675) tabs add
- * their journeys to this file.
+ * E5.4a (issue 2406): the Signals tab opens on the real list route, and a
+ * signal opens in the detail drawer. The e2e stack configures no signal key
+ * (ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE), so its ledger refuses every
+ * signal (`key_missing`) and holds none to open: the drawer case serves the
+ * list and detail from the `v2.yaml` examples
+ * (`e2e/fixtures/securitySignalListExample.ts`) over the real console.
+ *
+ * The Rules tab (E5.13c, issue 2675) adds its journey to this file.
  */
 import { test, expect } from '@playwright/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
+import { SECURITY_SIGNAL_DETAIL_EXAMPLE, SECURITY_SIGNAL_LIST_EXAMPLE } from '../../fixtures/securitySignalListExample';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
@@ -56,4 +63,61 @@ test('the overview opens for an administrator and shows the counts and the postu
   await expect(card.locator('[data-reason="uninspected_modalities"]')).toBeVisible({ timeout: 20_000 });
   await expect(page.getByTestId('security-posture-error')).toHaveCount(0);
   await expect(page.getByTestId('admin-item-denied')).toHaveCount(0);
+});
+
+test('the Signals tab opens on the list route and says what it read', async ({ page }) => {
+  const listed = page.waitForResponse(
+    (r) => new URL(r.url()).pathname.endsWith('/api/v2/admin/security_signals') && r.request().method() === 'GET',
+  );
+  await page.goto(`${BASE_URL}/admin/app/security/signals`, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('admin-security-signals-tab-signals').click();
+  await expect(page).toHaveURL(/\/admin\/app\/security\/signals\/list$/);
+  await expect(page.getByTestId('admin-security-signals-tab-signals')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('admin-nav-item-security-signals')).toHaveAttribute('aria-current', 'page');
+
+  const read = await listed;
+  expect(read.status(), await read.text()).toBe(200);
+  const body = (await read.json()) as { readonly signals: readonly unknown[] };
+  // The rows the route answered, or its empty state: never the error.
+  await expect(
+    body.signals.length === 0 ? page.getByTestId('security-signals-empty') : page.getByTestId('security-signals-table'),
+  ).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('security-signals-error')).toHaveCount(0);
+});
+
+test('a signal opens in the detail drawer', async ({ page }) => {
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signals'),
+    (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id}`),
+    (route) => route.fulfill({ json: SECURITY_SIGNAL_DETAIL_EXAMPLE }),
+  );
+  const first = SECURITY_SIGNAL_LIST_EXAMPLE.signals[0];
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${first.signal_id}`),
+    (route) => route.fulfill({ json: { ...SECURITY_SIGNAL_DETAIL_EXAMPLE, ...first, contributing_signal_ids: [] } }),
+  );
+  await page.goto(`${BASE_URL}/admin/app/security/signals/list`, { waitUntil: 'domcontentloaded' });
+  const row = page.getByTestId(`security-signal-row-${first.signal_id}`);
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  // The example's actor is affected: under Affected, never under Source.
+  await expect(row.getByTestId('security-signal-source')).toHaveText('—');
+  await row.click();
+
+  const drawer = page.getByTestId('security-signal-drawer');
+  await expect(drawer).toHaveAttribute('data-signal-id', first.signal_id);
+  await expect(drawer.getByTestId('security-signal-label-affected')).toBeVisible();
+  await expect(drawer.getByTestId('security-signal-audit-link')).toHaveAttribute(
+    'href',
+    new RegExp(`trace_id=${first.correlation.trace_id}`),
+  );
+  await expect(page).toHaveURL(new RegExp(`signal=${first.signal_id}`));
+
+  // A notification's address opens the derived signal with its contributing signals.
+  await page.goto(`${BASE_URL}/admin/app/security/signals/${SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id}`, {
+    waitUntil: 'domcontentloaded',
+  });
+  await expect(page.getByTestId('security-signal-contributing')).toBeVisible({ timeout: 20_000 });
 });
