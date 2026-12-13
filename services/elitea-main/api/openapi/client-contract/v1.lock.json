@@ -28610,8 +28610,11 @@
                           "auto",
                           "high",
                           "low",
+                          "max",
                           "medium",
-                          "off"
+                          "minimal",
+                          "off",
+                          "xhigh"
                         ]
                       },
                       "temperature": {
