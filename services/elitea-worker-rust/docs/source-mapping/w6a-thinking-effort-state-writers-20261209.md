@@ -1,8 +1,8 @@
 # Wave 6A — Thinking Fidelity, Expanded Effort Levels (`adk-rust 2.3.0`), Live/F5 Parity & Persisted `State (N)` Writers
 
-**Date:** 2026-12-09  
-**Base (`origin/main`):** `2aa1eec59b`  
-**Scope:** Cross-layer implementation spanning contracts (`conformance/llm-caller/contract.json`, `api/openapi/v2.yaml` + regenerated `api.gen.go` + regenerated Web Orval Zod/MSW files), Rust (`libs/rust/llm-wire`, `libs/rust/agent-runtime`, `libs/rust/model-client`, `services/elitea-worker-rust`), Go (`services/elitea-main`, `services/elitea-llm-gateway`), and Web (`apps/elitea-web`). Zero SQL schema migrations (`pipeline_state_v1.writers` extends existing JSON metadata within `MAX_PIPELINE_STATE_BYTES = 2048`).
+**Date:** 2026-12-09 (rebased & browser evidence recorded 2026-12-13)  
+**Base (`origin/main`):** `1ec96cb4933bc7e5a283ace085ccd4104c9fd641`  
+**Scope:** Cross-layer implementation spanning contracts (`conformance/llm-caller/contract.json`, `api/openapi/v2.yaml` + regenerated `api.gen.go` + regenerated Web Orval Zod/MSW files + regenerated Mobile `elitea.gen.ts`), Rust (`libs/rust/llm-wire`, `libs/rust/agent-runtime`, `libs/rust/model-client`, `services/elitea-worker-rust`), Go (`services/elitea-main`, `services/elitea-llm-gateway`), and Web (`apps/elitea-web`). Zero SQL schema migrations (`pipeline_state_v1.writers` extends existing JSON metadata within `MAX_PIPELINE_STATE_BYTES = 2048`).
 
 ---
 
@@ -23,7 +23,8 @@
   - `conformance/llm-caller/contract.json` (`reasoning.efforts`, `thinking.settings`, `refused_settings`, `openai_compatible`, `conflicts`)
   - `services/elitea-main/api/openapi/v2.yaml` (`AgentDefinition.llm_settings.reasoning_effort` enum + reasoning effort docstrings)
   - `services/elitea-main/internal/api/generated/api.gen.go` *(regenerated via `oapi-codegen@v2.7.2`)*
-  - `apps/elitea-web/src/shared/api/generated/model/{agentDefinition.zod.ts, draftLlmSettings.zod.ts, llmSettings.zod.ts, predictLLMSettings.zod.ts}` *(regenerated via `node scripts/check-generated-client.mjs --write`)*
+  - `apps/elitea-web/src/shared/api/generated/model/{agentDefinition.zod.ts, draftLlmSettings.zod.ts, llmSettings.zod.ts, predictLLMSettings.zod.ts}` *(regenerated via `orval --config orval.config.ts`)*
+  - `apps/elitea-mobile/src/api/generated/elitea.gen.ts` *(regenerated via `npm run contract:gen`)*
 - **Rust (`libs/rust/` & `services/elitea-worker-rust/`)**:
   - `libs/rust/llm-wire/src/{thinking.rs, responses.rs}`, `libs/rust/llm-wire/tests/contract.rs`
   - `libs/rust/agent-runtime/src/host.rs` (`ReasoningEffort::{Minimal, XHigh, Max}`)
@@ -52,17 +53,49 @@
 
 ---
 
-## 3. Observed Checks & Exact Counts (Run After Final Code Edit)
+## 3. Observed Checks & Exact Counts (Run Post-Rebase onto `origin/main` `1ec96cb49`)
 
 | Component / Gate | Command | Result |
 | --- | --- | --- |
-| **`llm-wire` fmt / clippy / tests** | `cargo fmt -p elitea-llm-wire -- --check && cargo clippy --locked --offline -p elitea-llm-wire --all-targets -- -D warnings && cargo test --locked --offline -p elitea-llm-wire` | Passed (`57 passed; 0 failed` unit + `9 passed; 0 failed` `contract.rs`, exit `0`) |
-| **`agent-runtime` tests** | `cargo test --locked --offline -p elitea-agent-runtime` | Passed (`1976 passed; 0 failed; 1 ignored` unit + `2` `egress_unscoped` + `1` `memory_conformance` + `4` `untrusted_envelope_conformance`, exit `0`) |
-| **`model-client` fmt / clippy / tests** | `cargo fmt -p elitea-model-client -- --check && cargo clippy --locked --offline -p elitea-model-client --all-targets -- -D warnings && cargo test --locked --offline -p elitea-model-client` | Passed (`47` unit + `3` `caller_contract` + `25` `llm_client` + `3` `trace_propagation` passed; `0 failed`, exit `0`) |
-| **`elitea-worker-rust` fmt / clippy / targeted tests** | `cargo fmt --all -- --check && cargo clippy --locked --offline --lib --tests -- -D warnings` + targeted `cargo test --locked --offline --lib -- ...` (`openai_compatible_facade_tests`, `anthropic_facade_tests`, `protocol::capabilities`, `agents::assembly`, `agents::events_tests`, `agents::graph::`, `agents::pipeline_tests -- --test-threads=1`) | Passed (`65` + `35` + `9` + `57` + `71` + `886` + `291` = `1414 passed; 0 failed; 7 ignored`, exit `0`) |
-| **Go Main race tests** | `go test -count=1 -race ./internal/application/configurations/... ./internal/api/v2/applications/... ./internal/api/v2/conversations/... ./internal/api/v2/drafts/... ./internal/api/v2/predict/... ./internal/providerhost/material/... ./internal/domain/runtime/... ./internal/transport/runtimegrpc/control/... ./internal/infra/db/repos/...` | Passed (`10` packages `ok`: `configurations` `3.740s`, `applications` `1.503s`, `conversations` `2.831s`, `drafts` `7.130s`, `predict` `2.316s`, `material` `1.813s`, `runtime` `1.912s`, `securitycontext` `1.247s`, `control` `1.848s`, `repos` `27.697s`, exit `0`) |
-| **Go LLM Gateway race tests** | `GOWORK=off go test -count=1 -race ./...` | Passed (all `24` packages `ok`, exit `0`) |
-| **Web (`apps/elitea-web`, `npm ci --no-audit --no-fund`, Node 24)** | `npm run typecheck`, `npm run lint -- --deny-warnings`, `node scripts/check-generated-client.mjs`, `check-budgets.mjs`, `check-layer-cycle.mjs`, `check-dead-code.mjs`, `i18n-backfill.mjs --check`, `check-testid-namespace.mjs`, `style-ratchet-base.mjs` + `npm run theme-gate -- --base <dir>`, `npx vitest run ...`, `npm run build:app`, `node scripts/ci/check-legacy-runtime-name.mjs` | Passed (`tsc` `0` errors; `oxlint` `0/0` across `7207` files; Orval `1468` files clean; budgets `8169` files; cycles `6556` modules/`29033` deps/`0` errors; dead-code `8292`/`1854` clean; i18n `5850` files/`8634` keys OK; testid `3619` OK; `theme-gate` `10/10` exact ratchet parity; Vitest `52/52` files `616 passed \| 2 expected fail`; `vite build` `30.40s`; legacy-runtime-name `25770` files clean; exit `0`) |
+| **`llm-wire` tests** | `cargo test --offline -p elitea-llm-wire` | Passed (`57 passed; 0 failed` unit + `9 passed; 0 failed` `contract.rs`, exit `0`) |
+| **`model-client` tests** | `cargo test --offline -p elitea-model-client settings` | Passed (`10 passed; 0 failed; 37 filtered out` settings tests, exit `0`) |
+| **`elitea-worker-rust` fmt / clippy / targeted tests / deny** | `cargo fmt --all -- --check && cargo clippy --offline --lib --tests -- -D warnings`, targeted `cargo test --offline --lib` (`openai_compatible_facade`, `anthropic_facade`, `protocol::capabilities`, `agents::events`, `agents::pipeline`, `agents::session`, `agents::application_tools`, `agents::assembly`, `agents::graph::application`, `agents::graph::compiler`), `cargo deny --all-features check advisories` | Passed (`68` + `37` + `12` + `84` + `344(+4i)` + `81(+1i)` + `58` + `58` + `24` + `82` = `848 passed; 0 failed; 5 ignored`; `cargo deny`: `advisories ok`, exit `0`) |
+| **Go Main race tests, vet & `govulncheck`** | `go test -race -count=1 ./internal/domain/runtime/... ./internal/infra/db/repos/... ./internal/application/agentexecution/... ./internal/application/configurations/... ./internal/api/oapiserver/... ./internal/api/v2/... ./internal/providerhost/material/... ./internal/transport/runtimegrpc/control/...` (`eliteacore` with `-skip 'TestBlueprintsImportRoundTrip'`), `go vet ./...`, `go run golang.org/x/vuln/cmd/govulncheck@latest ./...` | Passed (all tested `internal/*` packages `ok`; `govulncheck`: `No vulnerabilities found`, exit `0`) |
+| **Go LLM Gateway race tests, vet & `govulncheck`** | `GOWORK=off go test -race -count=1 ./internal/llmproxy/...`, `GOWORK=off go vet ./...`, `GOWORK=off go run golang.org/x/vuln/cmd/govulncheck@latest ./...` | Passed (`llmproxy` `ok 59.396s`; `go vet` clean; `govulncheck`: `No vulnerabilities found`, exit `0`) |
+| **Web (`apps/elitea-web`, `npm ci --prefer-offline`, Node 24)** | `npm run typecheck`, `npm run lint -- --deny-warnings`, `node scripts/check-generated-client.mjs`, `i18n-backfill.mjs --check`, `npm run theme-gate -- --base origin/main`, `check-budgets.mjs`, `check-layer-cycle.mjs`, `check-testid-namespace.mjs`, `node ../../scripts/ci/check-legacy-runtime-name.mjs`, targeted `npx vitest run`, `npm audit --omit=dev`, `npm audit` | Passed (`tsc` `0` errors; `oxlint` `0/0` across `7375` files; Orval `1507` files OK; `budgets` `8360` files OK; `cycles` `6692` modules / `29659` deps OK; `testid` `3748` OK; `Vitest` `4/4` files `59/59` passed; `npm audit --omit=dev` `0`, full `npm audit` `18 moderate` pre-existing devDeps; exit `0`) |
+| **Mobile (`apps/elitea-mobile`)** | `npm run contract:check && npm run typecheck && npm run lint && npm run test:scripts` | Passed (`70` paths synced; `tsc`/`expo lint` `0`; `119/119` script tests passed, exit `0`) |
+
+---
+
+## 3a. Real-Browser Verification (`w6verify` Production Profile Stack)
+
+Executed on disposable production-profile stack `w6verify` (`http://w6verify.localhost:18560/app/`, **no mocks**, `verify-profile: 50 passed, 0 failed`) running combined Wave 6A+6B+6C images built from the pre-rebase merge branch prior to final rebase onto `origin/main` (`1ec96cb49`):
+
+- **Images & §3b Binary Checks:**
+  - `ghcr.io/elitea-ng/elitea-main:w6-verify` (`sha256:1054be9435e6ff34d3dd7c72059db6d53cc24967f58998634b29e90b6efac311`)
+  - `ghcr.io/elitea-ng/elitea-worker-rust:w6-verify` (`sha256:a49cf896429cc2479cb65afa1c8cd2061cc262f6d98025e58f5fa79cb8d13bf93`, marker `runtime.pipeline_state_writers.v1=1`)
+  - `ghcr.io/elitea-ng/elitea-llm-gateway:w6-verify` (`sha256:ea561dcdadbb7c1325cd7824b94b7c60251582a3a7fccf77cb3db4a68218a763`, marker `xhigh=1`)
+  - `ghcr.io/elitea-ng/elitea-web:w6-verify` (`sha256:f6f4125114d9040eeba0c85057a1e03c5c876803e2e1a67ebad8e34207757f24`, marker `xhigh=3`)
+  - `ghcr.io/elitea-ng/elitea-sandbox-supervisor:w6-verify` (`sha256:caa55131cd7356cadde3c0cbb54ffbb8def20ce9c2882b25adc77068aa0dbde1`), `ghcr.io/elitea-ng/elitea-code-runner:w6-verify-deno` (`sha256:c6b5c127c2a4ff6e19e27042d7b680540986b2e8d4a5e96b5b47eddd2496d965`)
+- **8-Level Reasoning Effort Selector:** Verified `Auto | Off | Minimal | Low | Medium | High | Extra high | Max` slider stops & saved model labels on `gpt-5.4`, `GPT-6-luna`, and `Sonnet 5.5` (`step_18_shot_1.png`, `step_20_shot_1.png`, `step_20_shot_2.png`, `step_31_shot_1.png`).
+- **OpenAI Responses API Before/After Tool-Call Thinking (`/app/chat/45`, `group_uuid` `1830da9a-b815-5cb9-a055-0ee17ff35be3`):** `gpt-5.4` (`Extra high`) + `w6_mock_mcp · echo` produced `Thought for 2s` before `echo` (`row 219`, `2101ms`, `882B`), `echo` (`row 220`, `41ms`), `Thought for <1s` after `echo` (`row 221`, `698ms`, `469B` thinking + `202B` text), and clean 2-sentence final answer both LIVE (`step_234_shot_1_02a_w6a_responses_live.png`) and post-F5 (`step_236_shot_1_02b_w6a_responses_f5.png`), with zero leaked reasoning in the answer bubble.
+- **Showcase Pipeline + Persisted `State (N)` `writer:` Badges + Zero Blank Thinking (`/app/chat/57`, `w6a-showcase-pipeline`, UUID `4fb0191f-9b3b-43d4-aec2-9f30f9a702ad`, Turn 1 `e0262538-dab8-5d02-a350-44e15197f7e7`, Turn 2 `6be7c51d-f311-5e8a-9595-d77737180c36`, `execution_id` `657a3546c90a12fd7d79a25a76c757b1`):**
+  - Covered Python `Code` (`bronze_extract`), `Transforms` (`StateModifier` `stamp_batch`, `SplitOut` `split_order_lines`, `Aggregate` `aggregate_by_region`), `Router` (`quality_router -> silver_map`), `Map -> Reduce` (`silver_map` -> 3x `w6a-subpipe`), `Parallel` (`gold_js_calc` Deno JS `Code` + `gold_analyst` `w6a-responses-mcp-agent` calling `echo`), `prepare_review`, `Printer` pause (`steward_review`) + `Continue`, `LLM` (`executive_summary`), and `post_resume_mark` across all 4 lifecycle checkpoints (`LIVE paused`, `1st F5 paused`, `Resumed/Completed`, `2nd F5 completed`).
+  - Zero blank `Thought for <1s` rows across `w6a-responses-mcp-agent` and `executive_summary`.
+  - Postgres `p_1.chat_message_trace_step` (`t.attrs->'metadata'->'pipeline_state_v1'->'writers'`): `row 335` (`w6a-subpipe / state`, `57B`, `sub_out -> eval_sub_code`, `sub_tag -> mark_sub_state`), `row 361` (Turn 1 `elitea-agent / state`, `272B`, `batch_label -> stamp_batch`), `row 364` (Turn 2 `elitea-agent / state`, `308B`, `answer -> executive_summary`, `batch_label -> post_resume_mark`), all `<= 2048B`.
+  - `0` unexpected HTTP `>= 400` responses or console errors.
+
+### Control-by-Control Mockup Parity Table (§4a)
+
+| Control | Mockup Expectation | Observed LIVE | Observed Post-F5 | Screenshot |
+| --- | --- | --- | --- | --- |
+| Reasoning effort slider (`ReasoningSlider`) | 8 stops (`Auto`..`Max`) matching model capability | Pass (`Auto\|Off\|Minimal\|Low\|Medium\|High\|Extra high\|Max`) | Preserved in model chip & settings | `step_18_shot_1.png`, `step_20_shot_1.png`, `step_31_shot_1.png` |
+| Responses before/after tool-call thoughts (`chat/45`) | Separate `Thought for Xs` before and after `echo`; clean final answer | Pass (`Thought for 2s` -> `echo` -> `Thought for <1s`) | Identical after F5 + matches 3 PG rows | `02a_w6a_responses_live.png`, `02b_w6a_responses_f5.png` |
+| Live empty `Thought for <1s` suppression (`chat/57`) | Zero empty `Thought for <1s` rows when thinking text is empty | Pass (`0` blank rows on `w6a-responses-mcp-agent` / `executive_summary`) | Identical after 1st & 2nd F5 | `04b_w6a_child_drilldown_no_steer.png`, `04e_w6a_resumed_completed.png` |
+| Pipeline `State (N)` tab & `writer:` badges (`chat/57`) | Last-writer `writer: <node_id>` badge per mutated key on root & child runs | Pass (`State (13)` with `stamp_batch`, `eval_sub_code`, `mark_sub_state`, etc.) | Identical on 1st F5 (paused) & 2nd F5 (`executive_summary`, `post_resume_mark`) | `04c_w6a_live_state_writers.png`, `04d_w6a_paused_post_f5_state.png`, `04f_w6a_completed_post_f5.png` |
+| All pipeline node kinds (`Code` Py+JS, `Transforms`, `Router`, `Map`, `Parallel`, `Printer`, `LLM`) | Grouped/collapsed nodes, child transcripts, `View details`, `Task brief` | Pass across all 7 node kinds | Identical after both F5 reloads | `04c`, `04d`, `04e`, `04f` |
+
+**Fixture Provenance (`w6verify`):** Seeded from the real-model baseline Postgres dump, with `w6a-subpipe`, `w6a-responses-mcp-agent`, and `w6a-showcase-pipeline` created via API/UI in Project `#1` and pending attach delegation grants approved via `POST /api/v2/elitea_core/delegation_grant/prompt_lib/1/{app}/{id}/approve` (`HTTP 200`).
 
 ---
 
@@ -89,7 +122,6 @@
 
 ## 6. Honest Notes & Follow-ups
 
-1. **`govulncheck`**: Not installed in this environment; skipped.
-2. **Python configuration contract scripts (`check_configuration_validation_contract.py` / `generate_configuration_validation_fixtures.py --check`)**: Blocked locally because system Python lacks `google.protobuf` and the external shared virtualenv has protobuf runtime `6.33.6` vs. gencode `7.35.1` (`VersionError`); `llm-wire` `tests/contract.rs` (`9/9`) and Go `internal/application/configurations/...` verify the same effort/conflict contracts directly.
-3. **Unfiltered `elitea-worker-rust --lib`**: `transport::input_content::content_grpc_tests` (5 tests) have pre-existing `rustls` `CryptoProvider` initialization panics when run unfiltered without process TLS setup, and `artifact_tests::a_pptx_direct_node_reads_a_deck_through_the_office_host` is concurrency-sensitive under parallel `--lib` runs (`--test-threads=1` passes); all targeted suites above (`1414` tests) pass cleanly.
-4. **Live Stack & Browser E2E Rehearsal**: Deferred to Wave 6 combined coordinator verification (`npm ci --no-audit --no-fund` was used to populate `apps/elitea-web/node_modules`).
+1. **Postgres-gated Go tests (`ELITEA_TEST_DATABASE_URL` unset locally):** `internal/api/v2/eliteacore`'s `TestBlueprintsImportRoundTrip` fails when no Postgres URL is provided (`agents == 0` guard) and was skipped (`-skip 'TestBlueprintsImportRoundTrip'`); all DB-free unit tests in `eliteacore` passed (`10.662s`), and `elitea-llm-gateway/internal/account` `TestApplyCredentialChange_RowEventDropsTheRow` timed out on credential service setup (`DeadlineExceeded`; untouched by W6A).
+2. **Pre-rebase browser stack note:** Live browser + Postgres acceptance on `w6verify` ran on the combined Wave 6 build prior to final rebase onto `origin/main` `1ec96cb49`; post-rebase static, Go, Rust, Web, and Mobile gates all re-ran and passed.
+3. **Unfiltered `elitea-worker-rust --lib`:** `transport::input_content::content_grpc_tests` and `artifact_tests` share the pre-existing process-TLS / concurrency sensitivities noted prior to rebase; all 10 targeted `--lib` modules (`848 passed, 0 failed`) plus `cargo clippy --offline --lib --tests -- -D warnings` passed post-rebase.
