@@ -23,7 +23,7 @@ fail() { printf 'FAIL: %s\n' "$1" >&2; failures=$((failures + 1)); }
 main_env='select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec.containers[] | select(.name == "elitea-main") | .env[]'
 
 echo "== default: nothing is seeded"
-helm template t "$chart" "${base[@]}" > "$work/off.yaml"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" > "$work/off.yaml"
 [ "$(yq "$main_env | select(.name == \"ELITEA_MICROSOFT_OAUTH_APPS\") | .name" "$work/off.yaml")" = "" ] \
   || fail "the seed env var renders with the default empty list"
 grep -q "ELITEA_MICROSOFT_OAUTH_APP_SECRET_" "$work/off.yaml" && fail "a secret env var renders with the default empty list"
@@ -47,7 +47,7 @@ microsoftOAuthApps:
 EOF
 
 echo "== two entries, one with a Secret"
-helm template t "$chart" "${base[@]}" -f "$work/apps.yaml" > "$work/on.yaml"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$work/apps.yaml" > "$work/on.yaml"
 json=$(yq "$main_env | select(.name == \"ELITEA_MICROSOFT_OAUTH_APPS\") | .value" "$work/on.yaml")
 [ "$(printf '%s' "$json" | yq '. | length' -p=json)" = "2" ] || fail "the JSON does not hold both entries"
 [ "$(printf '%s' "$json" | yq '.[0].key' -p=json)" = "corp-prod" ] || fail "the first entry's key is wrong"
@@ -66,7 +66,7 @@ others=$(yq 'select(.kind == "Deployment" and .metadata.name != "elitea-main") |
 
 echo "== a duplicate key is refused"
 printf 'microsoftOAuthApps:\n  - {key: a, name: A}\n  - {key: a, name: B}\n' > "$work/dup.yaml"
-if helm template t "$chart" "${base[@]}" -f "$work/dup.yaml" > /dev/null 2> "$work/dup.err"; then
+if helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$work/dup.yaml" > /dev/null 2> "$work/dup.err"; then
   fail "a duplicate key rendered"
 elif ! grep -q "listed twice" "$work/dup.err"; then
   fail "the duplicate key error does not say why"

@@ -42,7 +42,7 @@ BASE=(-f "$TESTS/fixtures/features-off.yaml"
   --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://render-only.example.invalid/llm/v1
   --set-string llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true)
 
-render() { "$HELM" template elitea "$CHART" -n elitea "${BASE[@]}" "$@" --show-only templates/otelCollector/configmap.yaml --show-only templates/otelCollector/deployment.yaml; }
+render() { "$HELM" template --api-versions cert-manager.io/v1 elitea "$CHART" -n elitea "${BASE[@]}" "$@" --show-only templates/otelCollector/configmap.yaml --show-only templates/otelCollector/deployment.yaml; }
 
 cat > "$TMP/all.yaml" <<'YAML'
 otelCollector:
@@ -179,7 +179,7 @@ echo "== bad values are refused with the key to fix"
 refused() {
   local want="$1"; shift
   local show="${SHOW:-templates/otelCollector/configmap.yaml}"
-  if out="$("$HELM" template elitea "$CHART" -n elitea "${BASE[@]}" "$@" --show-only "$show" 2>&1)"; then
+  if out="$("$HELM" template --api-versions cert-manager.io/v1 elitea "$CHART" -n elitea "${BASE[@]}" "$@" --show-only "$show" 2>&1)"; then
     bad "rendered: $*"
   elif printf '%s' "$out" | grep -qF "$want"; then
     ok "refused naming $want"

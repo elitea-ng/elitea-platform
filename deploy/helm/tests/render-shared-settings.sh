@@ -37,7 +37,7 @@ fail() { echo "FAIL: $*" >&2; failures=$((failures + 1)); }
 render() {
   local out="$1"
   shift
-  if ! helm template elitea "$CHART" -n elitea "$@" >"$WORK/$out.yaml" 2>"$WORK/$out.err"; then
+  if ! helm template --api-versions cert-manager.io/v1 elitea "$CHART" -n elitea "$@" >"$WORK/$out.yaml" 2>"$WORK/$out.err"; then
     cat "$WORK/$out.err" >&2
     fail "$out: did not render"
     return 0
@@ -47,7 +47,7 @@ render() {
 refuse() {
   local description="$1" fragment="$2" out
   shift 2
-  if out="$(helm template elitea "$CHART" -n elitea "$@" 2>&1)"; then
+  if out="$(helm template --api-versions cert-manager.io/v1 elitea "$CHART" -n elitea "$@" 2>&1)"; then
     fail "$description: rendered, expected a refusal"
   elif ! grep -qF -- "$fragment" <<<"$out"; then
     fail "$description: refused for the wrong reason: $(tail -3 <<<"$out")"
@@ -194,8 +194,10 @@ refuse "a publicUrl with a path" "/global/publicUrl" "${BASE[@]}" --set-string g
 
 echo "== OpenTelemetry defaults"
 render otel-on "${BASE[@]}" --set-string scheduler.env.OTEL_EXPORTER_OTLP_ENDPOINT=http://mine:4318
+# otelCollector.mtls.enabled is true by default (#3649): OTLP/gRPC over mTLS
+# on the collector's gRPC port.
 check "otelCollector on: every component exports to it; an explicit value wins" otel-on "
-want = 'http://elitea-otel-collector:4318'
+want = 'https://elitea-otel-collector:4317'
 assert cm('elitea-main-config')['OTEL_EXPORTER_OTLP_ENDPOINT'] == want
 assert cm('elitea-scheduler-config')['OTEL_EXPORTER_OTLP_ENDPOINT'] == 'http://mine:4318'
 for kind, name, c in [('Deployment', 'elitea-llm-gateway', 'elitea-llm-gateway'), ('Deployment', 'elitea-worker', 'worker'),

@@ -68,6 +68,11 @@ export function helmArgs(chartDir, testsDir, set, template) {
     "--set-string", "llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://render-only.example.invalid/llm/v1",
     "--set-string", "llmGateway.egressPosture=public-unrestricted",
     "--set", "networkPolicies.main.noExternalIngress=true",
+    // The exporter pipelines, not the receiver's TLS: plaintext, so
+    // `otelcol validate` needs no certificate files. The default
+    // otelCollector.mtls.enabled=true config is validated with real
+    // certificates by otel-collector-mtls.mjs (#3649).
+    "--set", "otelCollector.mtls.enabled=false",
     ...VALUE_SETS[set],
     "--show-only", `templates/otelCollector/${template}.yaml`,
   ];

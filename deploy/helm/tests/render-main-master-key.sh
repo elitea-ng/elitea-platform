@@ -44,7 +44,7 @@ done
 render() {
   local out="$1"
   shift
-  helm template test-release "$CHART" "${ONLY_MAIN[@]}" "$@" >"$out" 2>"$WORK/err.txt"
+  helm template --api-versions cert-manager.io/v1 test-release "$CHART" "${ONLY_MAIN[@]}" "$@" >"$out" 2>"$WORK/err.txt"
 }
 
 # masterKeyEnv <field> <file> — a field of the SECRETS_MASTER_KEY env entry on
@@ -57,7 +57,7 @@ refuses() {
   local description="$1" expected="$2"
   shift 2
   local output
-  if output="$(helm template test-release "$CHART" "${ONLY_MAIN[@]}" "$@" 2>&1)"; then
+  if output="$(helm template --api-versions cert-manager.io/v1 test-release "$CHART" "${ONLY_MAIN[@]}" "$@" 2>&1)"; then
     fail "the chart rendered $description, and elitea-main would then refuse to start"
   elif grep -q 'networkPolicies\.' <<<"$output"; then
     # A network-policy guard stopped the render before the master-key guard

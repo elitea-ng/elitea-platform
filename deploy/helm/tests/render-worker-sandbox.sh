@@ -60,7 +60,7 @@ args=(-f deploy/helm/elitea/values-standalone.yaml -f "$work/profiles.yaml"
   --set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1
   --set llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true
   --set vector.enabled=true --set qdrant.enabled=true)
-helm template test deploy/helm/elitea "${args[@]}" \
+helm template --api-versions cert-manager.io/v1 test deploy/helm/elitea "${args[@]}" \
   --show-only templates/worker/configmap-runtime.yaml > "$work/config.yaml"
 python3 - "$work/config.yaml" "$work/profiles.yaml" <<'PY'
 import json,sys,yaml
@@ -81,9 +81,9 @@ assert config['consumer_id'].endswith('__ELITEA_POD_NAME__')
 PY
 # The Code sandbox (pyodide) toggle: elitea-main learns the served languages
 # from the same sandboxRuntimes entries, in their order.
-helm template test deploy/helm/elitea "${args[@]}" > "$work/all.yaml"
+helm template --api-versions cert-manager.io/v1 test deploy/helm/elitea "${args[@]}" > "$work/all.yaml"
 grep -Eq 'ELITEA_CODE_SANDBOX_LANGUAGES: "?python,rust"?' "$work/all.yaml"
-if helm template test deploy/helm/elitea "${args[@]}" --set worker.implementation=python > "$work/error" 2>&1; then
+if helm template --api-versions cert-manager.io/v1 test deploy/helm/elitea "${args[@]}" --set worker.implementation=python > "$work/error" 2>&1; then
   echo 'the retired Python worker rendered' >&2
   exit 1
 fi
@@ -100,7 +100,7 @@ PY
 }
 for bad in 0 1025 2.5 '"four"'; do
   slots_case "$bad"
-  if helm template test deploy/helm/elitea "${args[@]}" -f "$work/slots.yaml" \
+  if helm template --api-versions cert-manager.io/v1 test deploy/helm/elitea "${args[@]}" -f "$work/slots.yaml" \
     --show-only templates/worker/configmap-runtime.yaml > "$work/error" 2>&1; then
     echo "codeSlots=$bad rendered" >&2
     exit 1
@@ -108,14 +108,14 @@ for bad in 0 1025 2.5 '"four"'; do
   grep -Fq 'codeSlots must be a whole number from 1 to 1024' "$work/error"
 done
 slots_case 1024
-helm template test deploy/helm/elitea "${args[@]}" -f "$work/slots.yaml" \
+helm template --api-versions cert-manager.io/v1 test deploy/helm/elitea "${args[@]}" -f "$work/slots.yaml" \
   --show-only templates/worker/configmap-runtime.yaml > "$work/edge.yaml"
 python3 - "$work/edge.yaml" <<'PY'
 import json,sys,yaml
 config=json.loads(yaml.safe_load(open(sys.argv[1]))['data']['runtime.json'])
 assert config['sandbox_runtimes'][1]['code_slots']==1024
 PY
-if helm template test deploy/helm/elitea "${args[@]}" --set main.runtime.codeOwnerRecovery.enabled=false \
+if helm template --api-versions cert-manager.io/v1 test deploy/helm/elitea "${args[@]}" --set main.runtime.codeOwnerRecovery.enabled=false \
   --set main.runtime.codeOwnerRecovery.mainWorkloadIdentity= --set 'main.runtime.codeOwnerRecovery.supervisors=null' \
   > "$work/error" 2>&1; then
   echo 'Node recovery with sandbox runtimes rendered without original-Code owner recovery' >&2

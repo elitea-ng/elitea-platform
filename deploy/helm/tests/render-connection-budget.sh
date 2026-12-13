@@ -42,7 +42,7 @@ failures=0
 note() { printf '  %s\n' "$1"; }
 fail() { printf 'FAIL: %s\n' "$1" >&2; failures=$((failures + 1)); }
 
-render() { helm template budget "$CHART" -f "$RUNTIME_VALUES" "${GATEWAY[@]}" "$@" 2>&1; }
+render() { helm template --api-versions cert-manager.io/v1 budget "$CHART" -f "$RUNTIME_VALUES" "${GATEWAY[@]}" "$@" 2>&1; }
 
 # ── 1. an unknowable primary pool is refused, not guessed ────────────────────
 #
@@ -119,7 +119,7 @@ if budget_render 320; then fail "396 rendered; the boundary is off by one"; else
 # connections, not 40. A guard that counted the runtime pools unconditionally
 # would refuse a default install that is nowhere near the ceiling.
 echo "== the default install, with no runtime plane, is unaffected =="
-if helm template budget "$CHART" "${GATEWAY[@]}" >/dev/null 2>&1; then
+if helm template --api-versions cert-manager.io/v1 budget "$CHART" "${GATEWAY[@]}" >/dev/null 2>&1; then
   note "default install renders"
 else
   fail "the default install no longer renders"
@@ -243,7 +243,7 @@ fi
 # + inventory host 9 (3 x 3) + inventory engine 24 (8 x 3) + worker 80 (8 x 10).
 OPERATOR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fixtures/operator-values.yaml"
 # No features-off here: these renders are the shipped defaults.
-default_render() { command "$_helm_bin" template budget "$CHART" -f "$OPERATOR" "$@" 2>&1; }
+default_render() { command "$_helm_bin" template --api-versions cert-manager.io/v1 budget "$CHART" -f "$OPERATOR" "$@" 2>&1; }
 echo "== the defaults at every ceiling fit the default server =="
 if output="$(default_render)"; then
   note "the default install renders inside 575"

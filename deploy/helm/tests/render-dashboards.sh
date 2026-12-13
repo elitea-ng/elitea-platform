@@ -39,7 +39,7 @@ grep -q 'render-dashboards.sh' "$REPO/.github/workflows/helm-lint.yml" \
 
 render() { # render <out> <args...>: the template only; an empty render is an empty file
   local out="$1"; shift
-  if ! "$HELM_BIN" template elitea "$CHART" -n elitea -f "$FEATURES_OFF" \
+  if ! "$HELM_BIN" template --api-versions cert-manager.io/v1 elitea "$CHART" -n elitea -f "$FEATURES_OFF" \
       --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://render-only.example.invalid/llm/v1 \
       --set-string llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true \
       "$@" > "$TMP/full.yaml" 2> "$TMP/err"; then

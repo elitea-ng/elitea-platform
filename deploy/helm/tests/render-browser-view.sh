@@ -42,11 +42,11 @@ view=(-f "$work/view.yaml")
 es=(--set externalSecrets.enabled=true --set externalSecrets.secretStoreRef.name=platform-secrets --set externalSecrets.remoteKey=elitea
   --set externalSecrets.secrets.sandbox-material.enabled=false)
 
-helm template elitea "$chart" "${base[@]}" > "$work/off.yaml"
-helm template elitea "$chart" "${base[@]}" "${view[@]}" > "$work/on.yaml"
-helm template elitea "$chart" "${base[@]}" "${view[@]}" --set main.runtime.browserView.maxFps=5 > "$work/fps.yaml"
-helm template elitea "$chart" "${base[@]}" --set main.runtime.browserView=null > "$work/null.yaml"
-helm template elitea "$chart" "${base[@]}" "${view[@]}" "${es[@]}" > "$work/es.yaml"
+helm template --api-versions cert-manager.io/v1 elitea "$chart" "${base[@]}" > "$work/off.yaml"
+helm template --api-versions cert-manager.io/v1 elitea "$chart" "${base[@]}" "${view[@]}" > "$work/on.yaml"
+helm template --api-versions cert-manager.io/v1 elitea "$chart" "${base[@]}" "${view[@]}" --set main.runtime.browserView.maxFps=5 > "$work/fps.yaml"
+helm template --api-versions cert-manager.io/v1 elitea "$chart" "${base[@]}" --set main.runtime.browserView=null > "$work/null.yaml"
+helm template --api-versions cert-manager.io/v1 elitea "$chart" "${base[@]}" "${view[@]}" "${es[@]}" > "$work/es.yaml"
 
 python3 - "$work" <<'PY'
 import json, sys, yaml
@@ -90,7 +90,7 @@ PY
 
 refuse() {
   local why=$1; shift
-  if helm template elitea "$chart" "${base[@]}" "$@" > "$work/refused" 2>&1; then
+  if helm template --api-versions cert-manager.io/v1 elitea "$chart" "${base[@]}" "$@" > "$work/refused" 2>&1; then
     echo "accepted: $why" >&2; exit 1
   fi
   grep -Fq -- "$why" "$work/refused" || { cat "$work/refused" >&2; exit 1; }
