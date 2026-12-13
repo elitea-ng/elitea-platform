@@ -8849,7 +8849,6 @@
   "pages.admin.securitySignals.field.document": "Document",
   "pages.admin.securitySignals.field.endpoint": "Reporting service",
   "pages.admin.securitySignals.field.evidenceDigest": "Evidence digest",
-  "pages.admin.securitySignals.field.evidenceRef": "Evidence reference",
   "pages.admin.securitySignals.field.execution": "Run",
   "pages.admin.securitySignals.field.firstSeen": "First seen",
   "pages.admin.securitySignals.field.floor": "Floor type",
