@@ -31,13 +31,13 @@ elitea-engine-sidecar = { path = "../../libs/rust/engine-sidecar", default-featu
 # crate's tower layers are not used here (the handler parents its own span).
 elitea-trace-grpc = { path = "../../libs/rust/trace-grpc" }
 # The client connector over the socket (`healthcheck`, the tests).
-hyper-util = { version = "=0.1.21", default-features = false, features = ["tokio"] }
+hyper-util = { version = "=0.1.22", default-features = false, features = ["tokio"] }
 # The `Extract` span's trace parent from the call's `traceparent` (ADR-0058
 # E8.11c): the OpenTelemetry API and its tracing bridge only (`tracing-
 # opentelemetry` below), the versions elitea-engine-sidecar's `telemetry`
 # already links; no exporter.
 opentelemetry = { version = "=0.33.1", default-features = false, features = ["trace"] }
-prost = "=0.14.4"
+prost = "=0.14.6"
 # `getuid`, the default peer uid (the worker runs as this process's user in
 # every shipped deployment). Already in the lock through tempfile.
 rustix = { version = "=1.1.6", default-features = false, features = ["process", "std"] }

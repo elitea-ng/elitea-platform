@@ -43,14 +43,14 @@ axum = { version = "=0.8.9", default-features = false, features = ["http1", "jso
 # several with look-around, which `regex` lacks. A backtracking engine
 # with `sre`'s match preference. Already in the tree (tiktoken-rs uses it);
 # this pins the same version as a direct dependency.
-fancy-regex = "=0.20.0"
-globset = "=0.4.21"
+fancy-regex = "=0.21.0"
+globset = "=0.4.22"
 indexmap = "=2.14.2"
 rayon = "=1.12.0"
-regex = "=1.13.1"
+regex = "=1.13.2"
 # Substring search over the page index (`wiki::search`). Already in the
 # tree (regex, gix, …); pinned to the locked version.
-memchr = "=2.8.3"
+memchr = "=2.8.4"
 # The model client (ADR-0026 decision 8): one small OpenAI-compatible client
 # for embeddings and chat completions. reqwest 0.13.5 is the copy gix already
 # pulls (with rustls/aws-lc-rs and the platform verifier), so the async
@@ -65,14 +65,14 @@ reqwest = { version = "=0.13.5", default-features = false, features = ["rustls",
 rustix = { version = "=1.1.6", default-features = false, features = ["std", "process"] }
 # The migration ledger checksum (`migrate.py`: SHA-256 hex). Already in
 # the tree through sqlx-postgres.
-sha2 = "=0.11.1"
+sha2 = "=0.11.3"
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = { version = "=1.0.157", features = ["preserve_order", "float_roundtrip"] }
 # The index storage (ADR-0026 decision 5): PostgreSQL only, no macros (no
 # compile-time database), no migrate feature (the ledger is `migrate.py`'s,
 # ported in `storage::migrate`). TLS through rustls with aws-lc-rs, the
 # provider the tree already carries for gix/reqwest.
-sqlx = { version = "=0.9.0", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs"] }
+sqlx = { version = "=0.9.1", default-features = false, features = ["json", "postgres", "runtime-tokio", "tls-rustls-aws-lc-rs"] }
 thiserror = "=2.0.21"
 tokio = { version = "=1.54.1", features = ["fs", "io-std", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { version = "=0.1.19", features = ["sync"] }
