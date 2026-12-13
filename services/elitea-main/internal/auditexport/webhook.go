@@ -133,6 +133,9 @@ type WebhookSink struct {
 	// acknowledgement endpoint of ack: required (hec_ack.go).
 	hec    *HECOptions
 	ackURL string
+	// query is added to the URL of every request: the api-version of a
+	// Logs Ingestion target (logs_ingestion.go), "" otherwise.
+	query string
 
 	// notBefore is when the receiver's last Retry-After ends: no request
 	// leaves before it, in this Send or a later one (one sink instance
@@ -237,7 +240,8 @@ func NewWebhookSink(cfg WebhookConfig) (*WebhookSink, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
-	return &WebhookSink{cfg: cfg, format: format, body: body, strictLimit: strictLimit, hec: hec, ackURL: ackURL}, nil
+	return &WebhookSink{cfg: cfg, format: format, body: body, strictLimit: strictLimit, hec: hec, ackURL: ackURL,
+		query: logsIngestionQuery(cfg.URL)}, nil
 }
 
 // hecSinkConfig checks the HEC options against the format: required with
@@ -565,7 +569,7 @@ func (w *WebhookSink) oauth2() *OAuth2Authenticator {
 // postOnce sends the request and answers the Authorization value it
 // carried (for the OAuth2 refresh, never logged).
 func (w *WebhookSink) postOnce(ctx context.Context, batchID string, body []byte) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.cfg.URL, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, withQuery(w.cfg.URL, w.query), bytes.NewReader(body))
 	if err != nil {
 		return "", fmt.Errorf("build webhook request: %w", err)
 	}
