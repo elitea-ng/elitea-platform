@@ -220,7 +220,6 @@ fn build_read_file_context(
         executor: None,
         receipt_cache: SkillScriptReceiptCache::new(),
         orchestrator_enabled: false,
-        capability_client: None,
     }
 }
 
@@ -382,7 +381,6 @@ async fn assert_unattended_run_refuses_untrusted_skill(
         executor: Some(executor.clone()),
         receipt_cache: SkillScriptReceiptCache::new(),
         orchestrator_enabled: false,
-        capability_client: None,
     });
     // ADR-0058 E3.2: the refusal is one `tool.denied`, control
     // `unattended`; a marker planted in the arguments is in no label.
@@ -503,7 +501,6 @@ fn build_script_pipeline_fixture() -> ScriptPipelineFixture {
         executor: Some(executor.clone()),
         receipt_cache: SkillScriptReceiptCache::new(),
         orchestrator_enabled: false,
-        capability_client: None,
     });
     ScriptPipelineFixture {
         tool,
@@ -700,7 +697,6 @@ async fn run_skill_script_blocks_malicious_outputs_before_upload() {
         executor: Some(executor),
         receipt_cache: SkillScriptReceiptCache::new(),
         orchestrator_enabled: false,
-        capability_client: None,
     });
 
     let res = tool
@@ -809,7 +805,6 @@ async fn cross_turn_input_artifacts_resolve_by_id_and_name_and_stage_clean_filen
         executor: Some(executor.clone()),
         receipt_cache: SkillScriptReceiptCache::new(),
         orchestrator_enabled: false,
-        capability_client: None,
     });
 
     let res_by_id = tool
@@ -952,7 +947,6 @@ fn list_context(skills: Vec<ResolvedSkillSnapshot>) -> SkillRuntimeContext {
         executor: None,
         receipt_cache: SkillScriptReceiptCache::new(),
         orchestrator_enabled: false,
-        capability_client: None,
     }
 }
 

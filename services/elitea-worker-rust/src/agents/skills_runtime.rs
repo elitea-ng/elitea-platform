@@ -17,8 +17,7 @@ use elitea_agent_runtime::untrusted::envelope;
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::artifacts::{ArtifactClient, Caller, PutObject, RuntimeClaim};
 use elitea_platform_rpc::internal_tools::{
-    InternalToolClient, ReadSkillFileRequest, ReadSkillFileResponse, SearchCapabilitiesRequest,
-    ToolCallError,
+    InternalToolClient, ReadSkillFileRequest, ReadSkillFileResponse, ToolCallError,
 };
 use ring::digest;
 use serde_json::{Value, json};
@@ -535,7 +534,6 @@ pub(crate) struct SkillRuntimeContext {
     pub executor: Option<Arc<dyn SkillScriptExecutor>>,
     pub receipt_cache: SkillScriptReceiptCache,
     pub orchestrator_enabled: bool,
-    pub capability_client: Option<(InternalToolClient, Bearer)>,
 }
 
 impl SkillRuntimeContext {
@@ -1452,8 +1450,8 @@ impl RunSkillScriptTool {
 }
 
 /// Stage 1/3 progressive skill listing: lists actor-visible disclosable skills
-/// (omitting `disable_model_invocation`), merging admitted turn snapshots with
-/// project `search_capabilities` overflow on Orchestrator turns.
+/// (omitting `disable_model_invocation`) from the turn's admitted snapshots,
+/// which carry the project catalogue elitea-main resolved for the turn.
 pub(crate) struct ListSkillsTool {
     ctx: SkillRuntimeContext,
 }
@@ -1523,40 +1521,9 @@ impl Tool for ListSkillsTool {
             }
         }
 
-        if self.ctx.orchestrator_enabled
-            && !items.full()
-            && self.ctx.project_id > 0
-            && let Some((client, bearer)) = &self.ctx.capability_client
-            && let Ok(resp) = client
-                .search_capabilities(
-                    bearer,
-                    SearchCapabilitiesRequest {
-                        project_id: self.ctx.project_id,
-                        query: query.unwrap_or_default(),
-                        kinds: vec!["skill".to_owned()],
-                        tags: Vec::new(),
-                        limit: u32::try_from(limit.min(15)).unwrap_or(15),
-                    },
-                )
-                .await
-        {
-            for entry in resp.items {
-                let lower = entry.name.trim().to_ascii_lowercase();
-                if !seen_names.insert(lower) {
-                    continue;
-                }
-                if !items.push(json!({
-                    "id": entry.id,
-                    "version_id": entry.version_id,
-                    "name": entry.name,
-                    "trust": entry.trust,
-                    "summary": cut_description(&entry.summary),
-                    "admitted": false,
-                })) {
-                    break;
-                }
-            }
-        }
+        // The turn's catalogue is the whole list: elitea-main's capability
+        // search names no skill (ADR-0050 amendment 3), so there is nothing
+        // past it to search for.
         Ok(items.answer())
     }
 }
