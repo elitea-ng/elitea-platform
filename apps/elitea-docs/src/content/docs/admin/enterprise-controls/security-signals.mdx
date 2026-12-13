@@ -3,7 +3,46 @@ title: "Security signals"
 description: "How to read the security signal ledger through the API, who may read which signals, and the default notification route that tells the security team about the signals that matter."
 ---
 
-Elitea records security signals (a blocked prompt injection, a refused cross-project call, a control turned off) in a tamper-evident ledger. Each project has its own partition, and signals about the platform itself go to the platform partition (project `0`). This page covers how to read that ledger and who gets notified about it. The admin console pages and the project security view that sit on top of these reads arrive in later releases.
+Elitea records security signals (a blocked prompt injection, a refused cross-project call, a control turned off) in a tamper-evident ledger. Each project has its own partition, and signals about the platform itself go to the platform partition (project `0`). This page covers the admin console's **Security signals** pages, how to read the ledger through the API, and who gets notified about it. The project security view arrives in a later release.
+
+## In the admin console
+
+In the admin console, **Security › Security signals** is one navigation item whose pages are tabs: **Overview** today; **Signals**, **Rules** and **Export** arrive in later releases. The item shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`), `security.signals.project.view` or `entitlements.export`. Anyone else does not see it, and the console answers its address with the access-denied page. The page is at `/admin/app/security/signals`.
+
+### Overview
+
+The Overview covers the 24 hours before you opened it, in one-hour buckets (the defaults of [Counts over time](#counts-over-time)):
+
+- **Last 24 hours**: the open `high` and `critical` signals (not yet reviewed), every signal of the range, and the count of each severity.
+- **Signals over time by category**: one stacked bar per hour, with a segment per category. Each category always has the same colour: `access`, `content`, `platform`, `egress`, `tool`, `device` and `prompt`. Any other category is counted under **Other**, and the line under the chart names those categories. The legend shows each category's count, so the chart does not rely on colour alone.
+- **Top projects**, **Top agents** and **Top sources**: the ten of each with the most signals. Project `0` is shown as **Platform**. The lists show ids and counts only.
+
+A signal marked `false_positive` is not counted (see [Triage](#triage)). If the counts cannot be read, the page says so and offers **Retry**; it never shows an empty chart as if nothing happened.
+
+While the signal store is off (`main.securitySignals.enabled: false`), a banner at the top says that only floor-type signals are recorded, so the counts, rules and notifications of every other signal type are empty. Turn the store on to remove it.
+
+### The posture card
+
+The **Posture** card lists what is wrong with the setup itself: each entry of [the security posture](#the-security-posture), with failures first, then warnings, then what is worth knowing. Each entry shows its severity as an icon and a word, a title, the platform's sentence and its labels (for example `sink:corp_siem · reason:credential_refused`). The table in [The security posture](#the-security-posture) says when each entry appears and what to do about it:
+
+| Card title | `reason` |
+| --- | --- |
+| The signal store is off | `store_disabled` |
+| Content inspection is off | `inspection_disabled` |
+| No prompt-attack detector of medium confidence or above | `no_prompt_attack_detector_medium` |
+| Modalities that are not inspected | `uninspected_modalities` |
+| Trusted proxy CIDRs are missing | `client_keyed_rules_off` |
+| A signal key is missing / is not valid | `key_missing`, `key_invalid` |
+| The reconcile window is clamped / is longer than the request log retention | `reconcile_window_shortened`, `reconcile_window_exceeds_retention` |
+| An export sink receives no signals | `sink_signals_off` |
+| An export sink is paused | `sink_paused` |
+| An export sink is failing | `sink_failing` |
+| No external checkpoint receiver | `no_checkpoint_receiver` |
+| No dedicated security recipient | `no_dedicated_security_recipient` |
+
+An entry this release does not know yet is shown by its `reason`, as worth knowing. A card with no failure and no warning means that no source reports a weakness; **Modalities that are not inspected** is always there, because it is a stated limit. If the posture cannot be read, the card says so and offers **Retry**; it never shows an empty card.
+
+**Access entries.** For someone who also holds `access.roles.view` (or `admin.auth.users` or `modes.users`), the card adds an **Access** section: the checks of the [access posture](/admin/users-and-roles#access-posture) that need attention, with their facts and what to do. Someone without that permission, such as a custom role with only `security.signals.view`, sees the card without the Access section. The console does not ask for it at all, so viewing the card never causes a refused request (which would itself be an `access.authz_denied` signal about the viewer). A server that has no access posture route shows the card without the section and no error.
 
 ## Reading signals
 
@@ -210,9 +249,9 @@ A route can narrow itself to certain categories or projects. Its recipients are 
 
 Every replica of elitea-main checks the ledger every 5 seconds for new signals, and one replica at a time does the work. Each new signal is matched against the routes. For a route that lists the `bell` channel, each recipient gets one notification in the in-app bell (see [Notifications](/menus/settings/notifications)). A signal is never notified twice to the same recipient by the same route, even after a restart or when two replicas run at once. Signals that were already in the ledger when you upgraded are not notified.
 
-The notification holds no content: the signal's type, severity, confidence, category and project, the route's channels, and one plain sentence. It names the person involved only to a recipient who holds `security.signals.view`, and only when that person can still be named. Anyone else, and anyone reading a notification about a person whose account was erased or is waiting to be erased, sees "a person". When an account is deleted, the name already stored in notifications becomes "a person" in the same step. The sentence itself never names anyone. For a recipient who holds `security.signals.view`, the notification links to the signal in the admin console once the console has its signals page (a later release); until then it has no link. Anyone else named on a route gets the signal's project and never a link to the central view.
+The notification holds no content: the signal's type, severity, confidence, category and project, the route's channels, and one plain sentence. It names the person involved only to a recipient who holds `security.signals.view`, and only when that person can still be named. Anyone else, and anyone reading a notification about a person whose account was erased or is waiting to be erased, sees "a person". When an account is deleted, the name already stored in notifications becomes "a person" in the same step. The sentence itself never names anyone. For a recipient who holds `security.signals.view`, the notification links to the admin console's Security signals Overview; a later release links it to the signal itself. Anyone else named on a route gets the signal's project and never a link to the central view.
 
-The **rate cap** is per route, per recipient and per hour. After the cap, the recipient gets one **"more signals"** notice for that hour. It belongs to no project, and for a holder of `security.signals.view` it links to the signal list. Later signals that hour are counted as suppressed and not sent. They stay in the ledger, the console and the export. Floor-type signals have their own cap, so a burst of other signals cannot hide them.
+The **rate cap** is per route, per recipient and per hour. After the cap, the recipient gets one **"more signals"** notice for that hour. It belongs to no project, and for a holder of `security.signals.view` it links to the Security signals pages of the admin console. Later signals that hour are counted as suppressed and not sent. They stay in the ledger, the console and the export. Floor-type signals have their own cap, so a burst of other signals cannot hide them.
 
 ### Immediate e-mail
 
