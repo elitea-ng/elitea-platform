@@ -44,6 +44,7 @@ import * as zod from "zod";
 import { AttachmentMessageItem } from "./attachmentMessageItem.zod";
 import { DelegationNotice } from "./delegationNotice.zod";
 import { GroundingIndicator } from "./groundingIndicator.zod";
+import { MessageInvokedSkill } from "./messageInvokedSkill.zod";
 import { SubAgentLane } from "./subAgentLane.zod";
 
 export const conversationMessageAddressedToMax = 64;
@@ -122,6 +123,12 @@ export const ConversationMessage = zod
             "Client contract 1.14. On a user's message: true when it tagged `@everyone` (the send's `sending_to_everyone`); absent otherwise.",
           ),
         grounding: GroundingIndicator.optional(),
+        invoked_skills: zod
+          .array(MessageInvokedSkill)
+          .optional()
+          .describe(
+            "On an answer: the skills the run applied, each once. Client contract 1.121 (ADR-0050 amendment 3, decision 7) adds the skills the model loaded from the skill catalogue, marked `loaded_by_model` with the skill version it read. Absent when the run applied none.",
+          ),
         subagents_v1: zod
           .array(SubAgentLane)
           .max(conversationMessageMetadataSubagentsV1Max)

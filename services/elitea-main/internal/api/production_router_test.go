@@ -2531,6 +2531,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"PUT /api/v2/elitea_core/conversation/prompt_lib/{projectID}/{conversationID}",
 		"PUT /api/v2/elitea_core/conversation_archive/prompt_lib/{projectID}/{conversationID}",
 		"PUT /api/v2/elitea_core/conversation_read/prompt_lib/{projectID}/{conversationID}",
+		"PUT /api/v2/elitea_core/conversation_skill_settings/prompt_lib/{projectID}/{conversationID}",
 		"PUT /api/v2/elitea_core/entity_folders/prompt_lib/{projectID}/{kind}/items/{entityID}",
 		"PUT /api/v2/elitea_core/entity_folders/prompt_lib/{projectID}/{kind}/{folderID}",
 		"PUT /api/v2/elitea_core/entity_pins/prompt_lib/{projectID}/{kind}/{entityID}",
