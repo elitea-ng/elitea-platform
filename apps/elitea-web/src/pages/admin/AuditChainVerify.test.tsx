@@ -44,6 +44,16 @@ const BROKEN: AuditChainVerification = {
 // (ADR-0058 E11.1c, issue 2710).
 const ERASED: AuditChainVerification = { ...HOLDS, from: 1, checked: 6507, pruned_through: 0, unchained: 0, erased: 3 };
 
+// The `reanchored` example: a break an operator re-anchored (ADR-0058
+// E4.15b, client contract 1.119).
+const REANCHORED: AuditChainVerification = {
+  ...HOLDS,
+  checked: 5306,
+  acknowledged_breaks: [
+    { break_sequence: 2812, acknowledged_at_sequence: 2815, link_id: 3, key_id: 'checkpoint-2026-11' },
+  ],
+};
+
 let asked: URL[] = [];
 
 function answer(...bodies: AuditChainVerification[]): void {
@@ -132,6 +142,27 @@ describe('Admin › Audit Trail › Verify integrity', () => {
     renderAdminRoute(<AuditChainVerify />);
     await user.click(await screen.findByTestId('admin-audit-verify'));
     expect(await screen.findByTestId('admin-audit-verify-result')).not.toHaveTextContent('erased');
+  });
+
+  it('names the re-anchored positions it did not check', async () => {
+    setActions(['audit_trail_view']);
+    answer(REANCHORED);
+    const user = userEvent.setup();
+    renderAdminRoute(<AuditChainVerify />);
+    await user.click(await screen.findByTestId('admin-audit-verify'));
+
+    const result = await screen.findByTestId('admin-audit-verify-result');
+    expect(result).toHaveTextContent('Verified: 5306 rows hold');
+    expect(result).toHaveTextContent('Re-anchored: positions 2812–2815 were acknowledged by a signed chain link');
+  });
+
+  it('says nothing about a re-anchor when none was acknowledged', async () => {
+    setActions(['audit_trail_view']);
+    answer(HOLDS);
+    const user = userEvent.setup();
+    renderAdminRoute(<AuditChainVerify />);
+    await user.click(await screen.findByTestId('admin-audit-verify'));
+    expect(await screen.findByTestId('admin-audit-verify-result')).not.toHaveTextContent('Re-anchored');
   });
 
   it('names the first break, never as verified', async () => {

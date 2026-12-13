@@ -5510,6 +5510,18 @@ export const getVerifyRunStepsResponseMock = (
     },
     null,
   ]),
+  acknowledged_breaks: faker.helpers.arrayElement([
+    Array.from(
+      { length: faker.number.int({ min: 1, max: 10 }) },
+      (_, i) => i + 1,
+    ).map(() => ({
+      break_sequence: faker.number.int(),
+      acknowledged_at_sequence: faker.number.int(),
+      link_id: faker.number.int(),
+      key_id: faker.string.alpha({ length: { min: 10, max: 20 } }),
+    })),
+    undefined,
+  ]),
   ...overrideResponse,
 });
 

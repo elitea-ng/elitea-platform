@@ -316,6 +316,7 @@ export * from "./canvasEditor.zod";
 export * from "./canvasPresence.zod";
 export * from "./canvasPresenceRequest.zod";
 export * from "./capabilityUnavailableResponse.zod";
+export * from "./chainAcknowledgedBreak.zod";
 export * from "./chatConfig.zod";
 export * from "./chatContinueRequest.zod";
 export * from "./chatExecutionError.zod";

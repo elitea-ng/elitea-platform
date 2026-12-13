@@ -6,7 +6,10 @@
  * `models.admin.audit_trail.view`). Click-only and bounded: see
  * `./useAuditChainVerify`. A walk the bound stopped reads "partially
  * verified", never "verified"; a break names the first chain position that
- * does not verify and the row there. No row content is shown.
+ * does not verify and the row there. A break an operator re-anchored is
+ * named with the positions it skipped (ADR-0058 E4.15b), so a walk that
+ * holds after a re-anchor never reads as if every row was checked. No row
+ * content is shown.
  */
 import type { ReactNode } from 'react';
 
@@ -31,8 +34,25 @@ function erasedText(outcome: AuditChainOutcome): string {
   )}`;
 }
 
+/** The re-anchored ranges the walks skipped, when there are any. */
+function acknowledgedText(outcome: AuditChainOutcome): string {
+  if (outcome.kind === 'failed' || outcome.acknowledged.length === 0) return '';
+  const ranges = outcome.acknowledged
+    .map((a) =>
+      a.break_sequence === a.acknowledged_at_sequence
+        ? String(a.break_sequence)
+        : `${a.break_sequence}–${a.acknowledged_at_sequence}`,
+    )
+    .join(', ');
+  return ` ${t(
+    'pages.admin.audit.verify.acknowledged',
+    'Re-anchored: positions {{ranges}} were acknowledged by a signed chain link and are not checked.',
+    { ranges },
+  )}`;
+}
+
 function outcomeText(outcome: AuditChainOutcome): string {
-  return statusText(outcome) + erasedText(outcome);
+  return statusText(outcome) + erasedText(outcome) + acknowledgedText(outcome);
 }
 
 function statusText(outcome: AuditChainOutcome): string {
@@ -49,15 +69,11 @@ function statusText(outcome: AuditChainOutcome): string {
         { count: outcome.checked, next: outcome.report.next_from ?? '' },
       );
     case 'broken':
-      return t(
-        'pages.admin.audit.verify.broken',
-        'Chain broken at position {{position}} (row {{row}}, {{reason}}).',
-        {
-          position: outcome.report.break?.partition_seq ?? '',
-          row: outcome.report.break?.row_id ?? '—',
-          reason: outcome.report.break?.reason ?? '',
-        },
-      );
+      return t('pages.admin.audit.verify.broken', 'Chain broken at position {{position}} (row {{row}}, {{reason}}).', {
+        position: outcome.report.break?.partition_seq ?? '',
+        row: outcome.report.break?.row_id ?? '—',
+        reason: outcome.report.break?.reason ?? '',
+      });
     case 'failed':
       return t('pages.admin.audit.verify.failed', 'The integrity check could not run.');
   }

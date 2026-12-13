@@ -261,6 +261,30 @@ type Acknowledgement struct {
 	KeyID        string
 }
 
+// AcknowledgedBreak is one Acknowledgement as the verify routes answer it
+// (ChainAcknowledgedBreak in api/openapi/v2.yaml, client contract 1.119).
+type AcknowledgedBreak struct {
+	BreakSequence          int64  `json:"break_sequence"`
+	AcknowledgedAtSequence int64  `json:"acknowledged_at_sequence"`
+	LinkID                 int64  `json:"link_id"`
+	KeyID                  string `json:"key_id"`
+}
+
+// Views are acks as the verify routes answer them: nil when there is none,
+// so an omitempty field is absent.
+func Views(acks []Acknowledgement) []AcknowledgedBreak {
+	if len(acks) == 0 {
+		return nil
+	}
+	out := make([]AcknowledgedBreak, 0, len(acks))
+	for _, a := range acks {
+		out = append(out, AcknowledgedBreak{
+			BreakSequence: a.Break.Sequence, AcknowledgedAtSequence: a.Acknowledged.Sequence, LinkID: a.LinkID, KeyID: a.KeyID,
+		})
+	}
+	return out
+}
+
 // Acknowledgement is the decision's report entry.
 func (d Decision) Acknowledgement() Acknowledgement {
 	return Acknowledgement{LinkID: d.Link.ID, Break: d.Link.Break, Acknowledged: d.Link.Acknowledged, KeyID: d.Link.KeyID}

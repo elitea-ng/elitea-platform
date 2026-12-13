@@ -18,7 +18,7 @@ package eliteacore
 // A break an operator re-anchored (ADR-0058 E4.15b) is not a failure when
 // its link verifies with the checkpoint public keys (WithChainLinkKeys): the
 // walk continues after the acknowledged position, so `ok` is true when the
-// rest of the chain holds.
+// rest of the chain holds, and `acknowledged_breaks` lists each one.
 
 import (
 	"errors"
@@ -28,6 +28,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -49,6 +50,9 @@ type auditChainReport struct {
 	Unchained     int64            `json:"unchained"`
 	Erased        int64            `json:"erased"`
 	Break         *auditChainBreak `json:"break"`
+	// AcknowledgedBreaks are the re-anchored breaks the walk skipped
+	// (client contract 1.119); absent when there is none.
+	AcknowledgedBreaks []chainlink.AcknowledgedBreak `json:"acknowledged_breaks,omitempty"`
 }
 
 // AuditChainVerify serves `GET /elitea_core/audit_chain_verify/administration`.
@@ -96,7 +100,7 @@ func (h *Handler) AuditChainVerify(w http.ResponseWriter, r *http.Request) {
 	view := auditChainReport{
 		OK: report.Break == nil, Partition: report.Partition, From: report.From, Checked: report.Checked,
 		HeadSeq: report.HeadSeq, PrunedThrough: report.PrunedThrough, Truncated: report.Truncated,
-		Unchained: report.Unchained, Erased: report.Erased,
+		Unchained: report.Unchained, Erased: report.Erased, AcknowledgedBreaks: chainlink.Views(report.Acknowledged),
 	}
 	if report.Truncated {
 		next := report.NextFrom
