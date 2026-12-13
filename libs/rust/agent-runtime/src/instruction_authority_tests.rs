@@ -332,3 +332,129 @@ async fn orchestrator_skills_mode_admits_empty_catalog_for_lazy_activation() {
     let names: Vec<_> = tools.iter().map(|tool| tool.name()).collect();
     assert_eq!(names, ["load_skill"]);
 }
+
+fn catalogue_skill(index: u32, content: &str) -> serde_json::Value {
+    json!({
+        "id": format!("skill:{index}:version:{}", index + 100),
+        "skill_id": index,
+        "skill_version_id": index + 100,
+        "name": format!("catalogue-{index}"),
+        "revision": content_digest(content),
+        "scope": "project:1",
+        "description": "From the catalogue",
+        "instructions": content,
+        "trust": "trusted",
+        "catalogue": true,
+    })
+}
+
+/// ADR-0050 amendment 3, decision 2: the catalogue is not in the
+/// instructions; the model finds it with list_skills.
+#[test]
+fn catalogue_skills_are_not_rendered_until_loaded() {
+    let mut plan = plan("Review steps.");
+    plan.add_skills(&[catalogue_skill(7, "Catalogue steps.")])
+        .unwrap();
+    let rendered = plan.render_for_test(None, "scope".into()).unwrap();
+    assert!(rendered.contains("Available skill: review."), "{rendered}");
+    assert!(!rendered.contains("catalogue-7"), "{rendered}");
+    let skills = plan.skills();
+    assert!(
+        skills
+            .iter()
+            .any(|s| s.name == "catalogue-7" && s.from_catalogue)
+    );
+    assert!(
+        skills
+            .iter()
+            .any(|s| s.name == "review" && !s.from_catalogue)
+    );
+}
+
+/// A skill the turn holds otherwise (the version's, a pin) is not a
+/// catalogue skill, whatever the catalogue also says of it.
+#[test]
+fn a_skill_held_otherwise_is_not_a_catalogue_skill() {
+    let mut plan = InstructionPlan {
+        run_id: "run-1".to_owned(),
+        ..InstructionPlan::default()
+    };
+    let mut own = catalogue_skill(7, "Steps.");
+    own.as_object_mut().unwrap().remove("catalogue");
+    plan.add_skills(&[catalogue_skill(7, "Steps."), own])
+        .unwrap();
+    assert!(!plan.skills()[0].from_catalogue);
+}
+
+/// ADR-0050 amendment 3, decision 2: a load that would pass five skills or
+/// 64 KiB of skill text is refused to the model with the limit it names.
+#[test]
+fn a_catalogue_load_past_the_turn_limits_is_refused_with_the_limit() {
+    let mut plan = InstructionPlan {
+        run_id: "run-1".to_owned(),
+        ..InstructionPlan::default()
+    };
+    let skills: Vec<_> = (1..=6).map(|i| catalogue_skill(i, "Steps.")).collect();
+    plan.add_skills(&skills).unwrap();
+    let mut state = plan.start(None, "scope".into()).unwrap();
+    for id in state
+        .catalog
+        .keys()
+        .take(MAX_TURN_SKILLS)
+        .cloned()
+        .collect::<Vec<_>>()
+    {
+        state.active.insert(id);
+    }
+    let sixth = state
+        .catalog
+        .values()
+        .find(|s| !state.active.contains(&s.id))
+        .cloned()
+        .unwrap();
+    let refusal = state.turn_skill_limit_refusal(&sixth).expect("refused");
+    assert_eq!(refusal["error"], "skill_limit_reached");
+    assert_eq!(refusal["limit"], "max_skills");
+    assert_eq!(refusal["max_skills"], 5);
+    // A skill already active loads again.
+    let active = state
+        .catalog
+        .values()
+        .find(|s| state.active.contains(&s.id))
+        .cloned()
+        .unwrap();
+    assert!(state.turn_skill_limit_refusal(&active).is_none());
+
+    let big = "x".repeat(40 * 1024);
+    let mut plan = InstructionPlan {
+        run_id: "run-1".to_owned(),
+        ..InstructionPlan::default()
+    };
+    plan.add_skills(&[catalogue_skill(1, &big), catalogue_skill(2, &big)])
+        .unwrap();
+    let mut state = plan.start(None, "scope".into()).unwrap();
+    let first = state.catalog.values().next().cloned().unwrap();
+    assert!(state.turn_skill_limit_refusal(&first).is_none());
+    state.active.insert(first.id.clone());
+    let second = state.catalog.values().nth(1).cloned().unwrap();
+    let refusal = state.turn_skill_limit_refusal(&second).expect("refused");
+    assert_eq!(refusal["limit"], "max_skill_bytes");
+    assert_eq!(refusal["max_skill_bytes"], 65_536);
+}
+
+/// ADR-0050 amendment 3, decision 7: the run records a skill the model
+/// loaded from the catalogue as such, with the version it read.
+#[test]
+fn a_loaded_catalogue_skill_is_recorded_as_loaded_by_the_model() {
+    let mut plan = plan("Review steps.");
+    plan.add_skills(&[catalogue_skill(7, "Catalogue steps.")])
+        .unwrap();
+    let mut state = plan.start(None, "scope".into()).unwrap();
+    state.active.extend(state.catalog.keys().cloned());
+    let public: Vec<_> = state.catalog.values().map(Snapshot::public).collect();
+    let loaded = public.iter().find(|p| p["name"] == "catalogue-7").unwrap();
+    assert_eq!(loaded["loaded_by_model"], true);
+    assert_eq!(loaded["skill_version_id"], 107);
+    let own = public.iter().find(|p| p["name"] == "review").unwrap();
+    assert!(own.get("loaded_by_model").is_none());
+}

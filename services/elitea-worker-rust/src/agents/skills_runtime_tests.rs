@@ -42,6 +42,8 @@ fn build_skill(
         argument_hint: Some("--format csv".to_owned()),
         manifest_sha256: Some(manifest_sha256.to_owned()),
         files_manifest: files,
+        description: String::new(),
+        from_catalogue: false,
     }
 }
 
@@ -932,4 +934,102 @@ async fn run_skill_script_reports_kills_and_policy_kills_only() {
             "{code}"
         );
     }
+}
+
+fn list_context(skills: Vec<ResolvedSkillSnapshot>) -> SkillRuntimeContext {
+    SkillRuntimeContext {
+        project_id: 10,
+        execution_id: "exec-list".into(),
+        generation: 1,
+        conversation_id: "11111111-1111-1111-1111-111111111111".into(),
+        unattended: false,
+        skills,
+        reader: Arc::new(UnavailableSkillFileReader),
+        artifact_store: None,
+        attachment_library: None,
+        artifact_registry: SkillArtifactRegistry::new(),
+        output_attachments: None,
+        executor: None,
+        receipt_cache: SkillScriptReceiptCache::new(),
+        orchestrator_enabled: false,
+        capability_client: None,
+    }
+}
+
+fn catalogue_skill(index: usize, description: &str) -> ResolvedSkillSnapshot {
+    let mut skill = build_skill(
+        &format!("Skill{index:03}"),
+        false,
+        None,
+        &"a".repeat(64),
+        Vec::new(),
+    );
+    skill.manifest_sha256 = None;
+    skill.argument_hint = None;
+    skill.description = description.to_owned();
+    skill.from_catalogue = true;
+    skill
+}
+
+/// ADR-0050 amendment 3, decision 2: one answer holds at most 50 entries.
+#[tokio::test]
+async fn list_skills_answers_at_most_fifty_entries() {
+    let skills = (0..64).map(|i| catalogue_skill(i, "short")).collect();
+    let tool = ListSkillsTool::new(list_context(skills));
+    let answer = tool
+        .execute(tool_ctx("c-list-50"), json!({"limit": 64}))
+        .await
+        .unwrap();
+    assert_eq!(answer["count"], 50, "{answer}");
+    assert_eq!(answer["truncated"], true);
+    assert_eq!(answer["skills"][0]["catalogue"], true);
+    assert_eq!(answer["skills"][0]["description"], "short");
+}
+
+/// ADR-0050 amendment 3, decision 2: one answer holds at most 16 KiB of entry
+/// text, and each description is cut to 512 characters.
+#[tokio::test]
+async fn list_skills_holds_an_answer_to_sixteen_kib_and_cuts_descriptions() {
+    let long = "d".repeat(2_000);
+    let skills = (0..50).map(|i| catalogue_skill(i, &long)).collect();
+    let tool = ListSkillsTool::new(list_context(skills));
+    let answer = tool
+        .execute(tool_ctx("c-list-kib"), json!({}))
+        .await
+        .unwrap();
+    let entries = answer["skills"].as_array().unwrap();
+    assert!(
+        !entries.is_empty() && entries.len() < 50,
+        "{}",
+        entries.len()
+    );
+    assert_eq!(answer["truncated"], true);
+    let bytes: usize = entries
+        .iter()
+        .map(|entry| serde_json::to_vec(entry).unwrap().len())
+        .sum();
+    assert!(bytes <= MAX_LIST_SKILLS_BYTES, "{bytes}");
+    for entry in entries {
+        assert_eq!(
+            entry["description"].as_str().unwrap().chars().count(),
+            MAX_LIST_SKILL_DESCRIPTION_CHARS
+        );
+    }
+}
+
+/// The query matches a trusted skill's description; an untrusted skill's
+/// description is never shown.
+#[tokio::test]
+async fn list_skills_query_reads_descriptions_and_hides_untrusted_text() {
+    let mut foreign = catalogue_skill(2, "deploy helper from elsewhere");
+    foreign.untrusted = true;
+    let skills = vec![catalogue_skill(1, "Checks a deploy"), foreign];
+    let tool = ListSkillsTool::new(list_context(skills));
+    let answer = tool
+        .execute(tool_ctx("c-list-query"), json!({"query": "deploy"}))
+        .await
+        .unwrap();
+    assert_eq!(answer["count"], 1, "{answer}");
+    assert_eq!(answer["skills"][0]["name"], "Skill001");
+    assert!(answer.get("truncated").is_none());
 }
