@@ -68,7 +68,7 @@ func TestConsoleItemsThatShipLater(t *testing.T) {
 			unavailable = append(unavailable, item.ID)
 		}
 	}
-	want := []string{"project-settings", "security-signals"}
+	want := []string{"project-settings"}
 	if !slices.Equal(unavailable, want) {
 		t.Errorf("unavailable items: got %q, want %q", unavailable, want)
 	}

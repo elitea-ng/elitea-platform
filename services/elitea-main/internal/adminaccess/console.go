@@ -158,14 +158,13 @@ var consoleItems = []ConsoleItem{
 	consoleItem("permission-trimming", AreaAgentsGovernance, CredentialsInventoryRead, CredentialsInventoryManage),
 	consoleItem("kill-switch", AreaAgentsGovernance, SafetySuspend),
 
-	// Security, the auditor's home (R3.12): the five items of decision 6. An
-	// item whose page has not shipped stays unavailable, so the area shows
-	// two, three or five items as the pages merge.
+	// Security, the auditor's home (R3.12): the five items of decision 6.
 	// The Overview, Signals, Rules and Export pages of ADR-0058 as tabs of
-	// one item, under the console route /security/signals/. The signal
-	// reads (ADR-0058 E5.1, shared 0327) open it, as does the Export tab's
-	// entitlements.export.
-	later("security-signals", AreaSecurity, SecuritySignalsView, SecuritySignalsProjectView, EntitlementsExport),
+	// one item, under the console route /security/signals/; the Overview
+	// shipped with E5.3 (issue 2405), the other tabs add child routes. The
+	// signal reads (ADR-0058 E5.1, shared 0327) open it, as does the Export
+	// tab's entitlements.export.
+	consoleItem("security-signals", AreaSecurity, SecuritySignalsView, SecuritySignalsProjectView, EntitlementsExport),
 	consoleItem("audit-trail", AreaSecurity, ModelsAdminAuditTrailView),
 	// GET /admin/access/history, gated like GET /admin/access/roles (R3.17).
 	consoleItem("access-history", AreaSecurity, AccessRolesView, AdminAuthUsers, ModesUsers),
