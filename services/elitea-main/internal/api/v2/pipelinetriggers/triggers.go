@@ -86,6 +86,9 @@ type triggerView struct {
 	// execution its last admitted call started.
 	threadView
 	LastExecutionID string `json:"last_execution_id,omitempty"`
+	// The outcome of the run LastExecutionID names, resolved at read time
+	// (issue 3552, lastrun.go).
+	lastRunView
 }
 
 // triggerURL is the inbound path, plus the provider SUFFIX for a preset that
@@ -135,6 +138,16 @@ func (h *Handler) triggerViewOf(ctx context.Context, projectID, versionID int64,
 	return view
 }
 
+// triggerReadViewOf is triggerViewOf with the outcome of the trigger's last
+// run (issue 3552), for the reads: a rotate or a revoke answers for the write.
+// Only an admitted call stamps `last_execution_id` (stampTriggerUse), so the
+// run it names is always the run of the last admitted call.
+func (h *Handler) triggerReadViewOf(ctx context.Context, schema string, projectID, versionID int64, trigger triggerRow) triggerView {
+	view := h.triggerViewOf(ctx, projectID, versionID, trigger)
+	view.lastRunView = h.viewLastRun(ctx, schema, triggerRunOwner(trigger.ID), trigger.LastExecutionID)
+	return view
+}
+
 // withSecret adds the credential-bearing fields. `secret_url` is the complete
 // thing a person copies; `secret` is the same credential on its own, for the
 // header form the tab also shows.
@@ -170,7 +183,7 @@ func (h *Handler) GetTrigger(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "the trigger could not be read")
 		return
 	}
-	writeJSON(w, http.StatusOK, h.triggerViewOf(r.Context(), projectID, versionID, trigger))
+	writeJSON(w, http.StatusOK, h.triggerReadViewOf(r.Context(), schema, projectID, versionID, trigger))
 }
 
 // RevealTrigger returns the live credential. WRITE-gated; see the file header.
@@ -204,7 +217,7 @@ func (h *Handler) RevealTrigger(w http.ResponseWriter, r *http.Request) {
 			"the stored credential for this trigger could not be read; rotate the trigger to issue a new one")
 		return
 	}
-	writeJSON(w, http.StatusOK, withSecret(h.triggerViewOf(r.Context(), projectID, versionID, trigger), secret))
+	writeJSON(w, http.StatusOK, withSecret(h.triggerReadViewOf(r.Context(), schema, projectID, versionID, trigger), secret))
 }
 
 // CreateOrRotateTrigger mints a credential.

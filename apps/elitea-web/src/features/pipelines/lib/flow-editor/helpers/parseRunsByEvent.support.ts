@@ -68,6 +68,10 @@ interface RunResponseMetadata {
     readonly original_name?: string;
     readonly langgraph_node?: string;
     readonly toolkit_name?: string;
+    /** The native runtime's node trace (`parseRunsByEvent.nodeTrace.ts`). */
+    readonly pipeline_node_v1?: unknown;
+    /** Set on the frames of a child (nested) agent or pipeline. */
+    readonly parent_agent_call_id?: string;
   };
   readonly tool_run_id?: string;
   readonly tool_name?: string;

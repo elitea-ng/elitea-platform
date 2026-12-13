@@ -183,7 +183,7 @@ export function hasVisibleTranscriptSteps(
 ): boolean {
   const usePipelineList = Boolean((run.isPipeline || run.inPipelineSubtree) && run.rawActions?.length);
   if (!usePipelineList) return run.steps.length > 0;
-  if (run.steps.some((step) => step.kind === 'child_call')) return true;
+  if (run.steps.some((step) => step.kind === 'child_call' || step.kind === 'waiting')) return true;
   const nonChildIds = new Set(run.steps.filter((step) => step.kind !== 'child_call').map((step) => step.id));
   const ownerRunName = run.parentId ? run.name : undefined;
   return buildPipelineTimelineItems(run.rawActions!, { ownerRunName }).some((item) =>

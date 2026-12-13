@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.114
+
+| Area | What |
+|---|---|
+| Last run outcome of a schedule and a trigger (issue 3552) | `last_run_status`, `last_run_error_code` and `last_run_conversation_uuid` on the pipeline schedule and inbound trigger reads. Not `client` operations: the generated client changes only in its contract header. Mobile has no schedule screen. |
+
 ## Client contract 1.113
 
 | Area | What |
