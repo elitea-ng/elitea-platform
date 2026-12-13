@@ -1,11 +1,11 @@
 package auditexport
 
 // The content level of an administrator sink (ADR-0058 E4.3a with E7.1a,
-// issues 2390 and 2429): the sink service stores the level the
-// administrator chose, refuses excerpt until the export builds one (issue
-// 2684), and the signal relay, built by Build from the deployment's
-// configuration, gives a reference sink a token under the platform
-// ceiling. Requires ELITEA_TEST_DATABASE_URL.
+// issues 2390, 2429 and 2684): the sink service stores the level the
+// administrator chose (excerpt too, now that the export builds one) and
+// refuses a level outside the three, and the signal relay, built by Build
+// from the deployment's configuration, gives a reference sink a token under
+// the platform ceiling. Requires ELITEA_TEST_DATABASE_URL.
 
 import (
 	"context"
@@ -80,17 +80,32 @@ CREATE TABLE IF NOT EXISTS centry.platform_config (
 	receiver := exporttest.NewWebhookReceiver(t, registryKey)
 	on := true
 
-	// excerpt is refused at create and at update until the export builds it;
-	// nothing is written.
-	in := webhookInput("admin_excerpt", receiver.URL())
-	in.ContentLevel, in.SignalsEnabled = ContentLevelExcerpt, &on
+	// A level outside the three is refused at create and at update; nothing
+	// is written.
+	in := webhookInput("admin_verbatim", receiver.URL())
+	in.ContentLevel, in.SignalsEnabled = "verbatim", &on
 	var refusal *SinkError
 	if _, err := h.svc.Create(ctx, in, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrInvalidDefinition {
-		t.Fatalf("an excerpt create: %v", err)
+		t.Fatalf("an unknown level at create: %v", err)
 	}
 	var rows int
-	if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.audit_export_sinks WHERE name = 'admin_excerpt'`).Scan(&rows); err != nil || rows != 0 {
+	if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.audit_export_sinks WHERE name = 'admin_verbatim'`).Scan(&rows); err != nil || rows != 0 {
 		t.Fatalf("a refused create left %d rows (%v)", rows, err)
+	}
+
+	// excerpt is stored at create and at update (issue 2684).
+	in = webhookInput("admin_excerpt", receiver.URL())
+	in.ContentLevel, in.SignalsEnabled = ContentLevelExcerpt, &on
+	excerptSink, err := h.svc.Create(ctx, in, h.actor())
+	if err != nil {
+		t.Fatalf("an excerpt create: %v", err)
+	}
+	var stored string
+	if err := h.pool.QueryRow(ctx, `SELECT content_level FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid`, excerptSink.ID).Scan(&stored); err != nil || stored != ContentLevelExcerpt {
+		t.Fatalf("the excerpt sink's stored level is %q (%v)", stored, err)
+	}
+	if err := h.svc.Delete(ctx, excerptSink.ID, h.actor(), ""); err != nil {
+		t.Fatal(err)
 	}
 
 	in = webhookInput("admin_reference", receiver.URL())
@@ -99,13 +114,19 @@ CREATE TABLE IF NOT EXISTS centry.platform_config (
 	if err != nil {
 		t.Fatal(err)
 	}
-	excerpt := ContentLevelExcerpt
-	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{ContentLevel: &excerpt}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrInvalidDefinition {
+	unknown, excerpt, reference := "verbatim", ContentLevelExcerpt, ContentLevelReference
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{ContentLevel: &unknown}, h.actor()); !errors.As(err, &refusal) || refusal.Code != SinkErrInvalidDefinition {
+		t.Fatalf("an unknown level at update: %v", err)
+	}
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{ContentLevel: &excerpt}, h.actor()); err != nil {
 		t.Fatalf("an excerpt update: %v", err)
 	}
-	var stored string
-	if err := h.pool.QueryRow(ctx, `SELECT content_level FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid`, created.ID).Scan(&stored); err != nil || stored != ContentLevelReference {
-		t.Fatalf("the stored level is %q (%v), want reference", stored, err)
+	if err := h.pool.QueryRow(ctx, `SELECT content_level FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid`, created.ID).Scan(&stored); err != nil || stored != ContentLevelExcerpt {
+		t.Fatalf("the updated level is %q (%v), want excerpt", stored, err)
+	}
+	// Back to reference for the token checks below.
+	if _, err := h.svc.Update(ctx, created.ID, SinkPatch{ContentLevel: &reference}, h.actor()); err != nil {
+		t.Fatal(err)
 	}
 
 	// Under a reference ceiling the administrator sink gets a token that

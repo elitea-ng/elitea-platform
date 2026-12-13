@@ -168,10 +168,15 @@ func TestCheckFilterRefusesBadValues(t *testing.T) {
 		"category":      {Categories: []string{"Content!"}},
 		"type":          {Types: []string{"content prompt"}},
 		"project":       {Projects: []int64{0}},
-		"content level": {ContentLevel: "excerpt"},
+		"content level": {ContentLevel: "verbatim"},
 	} {
 		if err := auditexport.CheckFilter(&f); err == nil {
 			t.Errorf("%s: a bad value was accepted", name)
+		}
+	}
+	for _, level := range []string{"metadata", "reference", "excerpt"} {
+		if err := auditexport.CheckFilter(&auditexport.StoredFilter{ContentLevel: level}); err != nil {
+			t.Errorf("content level %s refused: %v", level, err)
 		}
 	}
 	f := auditexport.StoredFilter{Types: []string{"b.x", "a.y", "b.x"}}
