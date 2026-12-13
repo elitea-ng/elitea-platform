@@ -6,6 +6,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/libs/go/routines"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	safetyapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
 	"log/slog"
 	"net/http"
@@ -303,6 +304,11 @@ type RouterConfig struct {
 	// resolve routes (ADR-0058 E7.1b): the signing keys of the signal key
 	// set. Nil refuses every reference.
 	EvidenceReferenceKeys securitysignal.ReferenceKeySource
+	// ChainLinkKeys are the checkpoint public keys that verify a chain
+	// re-anchor (ADR-0058 E4.15b) in the audit chain verify route and the
+	// run step verify route. Nil holds none: a re-anchored break is still
+	// reported.
+	ChainLinkKeys chainlink.KeySource
 	// EvidenceReadSignals is the request-path signal buffer that each
 	// accepted central evidence read offers its access.evidence_read signal
 	// to (E7.1b). Nil raises none; the read is still audited.
@@ -2596,6 +2602,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		var steps *dbrepos.RunSteps
 		if cfg.Pool != nil {
 			steps, _ = dbrepos.ComposeRunSteps(cfg.Pool)
+			// A re-anchored run chain verifies from its link (ADR-0058 E4.15b).
+			steps = steps.WithChainLinkKeys(cfg.ChainLinkKeys)
 		}
 		var content runevidence.ContentStore
 		if cfg.ObjectStore != nil {
@@ -2636,6 +2644,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithWorkforceManagerCheck(apimw.HoldsPermissionIn(coreResolver, platformauth.PermissionModeDefault, v2agentworkforce.ManagePermission)),
 		v2core.WithDelegationGrants(delegationHook),
 		v2core.WithImportModelCatalog(cfg.AgentImportModels),
+		v2core.WithChainLinkKeys(cfg.ChainLinkKeys),
 	)
 	agentLifecycle.ComposePublisher(coreHandler)
 	// An approved upgrade or upstream merge is applied by the handler that owns

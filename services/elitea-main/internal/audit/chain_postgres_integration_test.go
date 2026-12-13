@@ -21,6 +21,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink/chainlinktest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
@@ -735,3 +737,124 @@ var (
 	ChainV1RowsForTest     = chainV1Rows
 	PastTheGuardForTest    = pastTheGuard
 )
+
+// The verifier resumes from a chain re-anchor (ADR-0058 E4.15b, issue
+// 2665): after a planted break and a signed link the walk passes from the
+// link and lists the acknowledged break; a second break after it still
+// fails; a forged link, or one that names another sequence, fails.
+
+func verifyWith(t *testing.T, pool *pgxpool.Pool, from int64, keys chainlink.KeySource) ChainReport {
+	t.Helper()
+	ctx := context.Background()
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	report, err := VerifyChainAcknowledging(ctx, tx, from, 0, keys)
+	if err != nil {
+		t.Fatalf("VerifyChainAcknowledging: %v", err)
+	}
+	return report
+}
+
+// forgeRow changes a chained row past its append-only guard.
+func forgeRow(t *testing.T, pool *pgxpool.Pool, id int64) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), `
+ALTER TABLE centry.audit_events DISABLE TRIGGER audit_events_append_only;
+UPDATE centry.audit_events SET action = 'POST /forged' WHERE id = `+fmt.Sprint(id)+`;
+ALTER TABLE centry.audit_events ENABLE TRIGGER audit_events_append_only`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTheVerifierResumesFromAReanchor(t *testing.T) {
+	pool := newChainPool(t, 4)
+	now := time.Now().UTC()
+	ids := make([]int64, 10)
+	for i := range ids {
+		ids[i] = insertRow(t, pool, fmt.Sprintf("POST /x/%d", i+1), now.Add(time.Duration(i)*time.Second))
+	}
+	keys := chainlinktest.NewKeys(t)
+	forgeRow(t, pool, ids[2]) // partition_seq 3
+	if r := verifyWith(t, pool, 0, keys); r.Break == nil || r.Break.PartitionSeq != 3 {
+		t.Fatalf("before the re-anchor: %+v", r)
+	}
+
+	// A link that names another sequence acknowledges nothing; a forged one
+	// fails with its reason.
+	keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamAdminAudit, Partition: "0",
+		Break: chainlink.Position{Sequence: 4}, Ack: chainlink.Position{Sequence: 5}})
+	if r := verifyWith(t, pool, 0, keys); r.Break == nil || r.Break.PartitionSeq != 3 || len(r.Acknowledged) != 0 {
+		t.Fatalf("a link of another sequence: %+v", r)
+	}
+	if _, err := pool.Exec(context.Background(), `DELETE FROM elitea_runtime.audit_chain_links`); err != nil {
+		t.Fatal(err)
+	}
+	keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamAdminAudit, Partition: "0",
+		Break: chainlink.Position{Sequence: 3}, Ack: chainlink.Position{Sequence: 4}, Forge: true})
+	if r := verifyWith(t, pool, 0, keys); r.Break == nil || r.Break.PartitionSeq != 3 ||
+		!strings.Contains(r.Break.Reason, "does not verify") || len(r.Acknowledged) != 0 {
+		t.Fatalf("a forged link: %+v", r.Break)
+	}
+	if _, err := pool.Exec(context.Background(), `DELETE FROM elitea_runtime.audit_chain_links`); err != nil {
+		t.Fatal(err)
+	}
+
+	// A valid link: the walk passes from the acknowledged row and lists the
+	// break; the rows from the break to it are not checked.
+	link := keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamAdminAudit, Partition: "0",
+		Break: chainlink.Position{Sequence: 3}, Ack: chainlink.Position{Sequence: 4}})
+	r := verifyWith(t, pool, 0, keys)
+	if r.Break != nil || r.Checked != 8 || len(r.Acknowledged) != 1 {
+		t.Fatalf("after the re-anchor: %+v", r)
+	}
+	if a := r.Acknowledged[0]; a.LinkID != link || a.Break.Sequence != 3 || a.Acknowledged.Sequence != 4 || a.KeyID != keys.ID {
+		t.Fatalf("acknowledged %+v", a)
+	}
+	// Without the key the link cannot be checked: the break stands.
+	if r := verifyWith(t, pool, 0, nil); r.Break == nil || r.Break.PartitionSeq != 3 ||
+		!strings.Contains(r.Break.Reason, "no checkpoint public key") {
+		t.Fatalf("no key: %+v", r.Break)
+	}
+	// A walk that starts inside the acknowledged range starts after it.
+	if r := verifyWith(t, pool, 4, keys); r.Break != nil || r.From != 5 || len(r.Acknowledged) != 1 {
+		t.Fatalf("from inside the range: %+v", r)
+	}
+
+	// A second, unacknowledged break after the link still fails.
+	forgeRow(t, pool, ids[7]) // partition_seq 8
+	if r := verifyWith(t, pool, 0, keys); r.Break == nil || r.Break.PartitionSeq != 8 || len(r.Acknowledged) != 1 {
+		t.Fatalf("a second break: %+v %+v", r, r.Break)
+	}
+}
+
+// A missing range is acknowledged at the next stored row, the position the
+// export's chain check recorded it at.
+func TestAReanchoredMissingRangeVerifies(t *testing.T) {
+	pool := newChainPool(t, 4)
+	now := time.Now().UTC()
+	ids := make([]int64, 6)
+	for i := range ids {
+		ids[i] = insertRow(t, pool, fmt.Sprintf("POST /y/%d", i+1), now.Add(time.Duration(i)*time.Second))
+	}
+	ctx := context.Background()
+	for _, id := range ids[2:4] { // partition_seq 3 and 4
+		if _, err := pool.Exec(ctx, `DELETE FROM centry.audit_events WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `DELETE FROM elitea_runtime.audit_events_chain WHERE audit_id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keys := chainlinktest.NewKeys(t)
+	if r := verifyWith(t, pool, 0, keys); r.Break == nil || r.Break.PartitionSeq != 3 {
+		t.Fatalf("the gap: %+v", r.Break)
+	}
+	keys.Plant(t, pool, chainlinktest.Link{Stream: chainlink.StreamAdminAudit, Partition: "0",
+		Break: chainlink.Position{Sequence: 5}, Ack: chainlink.Position{Sequence: 5}})
+	if r := verifyWith(t, pool, 0, keys); r.Break != nil || len(r.Acknowledged) != 1 || r.Checked != 3 {
+		t.Fatalf("after the re-anchor of the gap: %+v %+v", r, r.Break)
+	}
+}

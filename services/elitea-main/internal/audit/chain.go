@@ -24,6 +24,11 @@ package audit
 // with the residual hash its erasure record stored, and counts it in
 // ChainReport.Erased. A later change of another column of such a row is
 // therefore still a break.
+//
+// A break an operator re-anchored (ADR-0058 E4.15a/b) is not a failure when
+// its signed link verifies with the checkpoint public keys: the walk lists
+// it in ChainReport.Acknowledged and continues from the acknowledged row,
+// as from a prune anchor (package chainlink decides, for every verifier).
 
 import (
 	"context"
@@ -32,6 +37,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -73,6 +79,11 @@ type ChainReport struct {
 	// Break is the first place the chain does not verify; nil when it holds.
 	// Break.Seq is the row id.
 	Break *securityaudit.Break
+	// Acknowledged lists the breaks a signed re-anchor acknowledged
+	// (ADR-0058 E4.15b), in chain order: the walk resumed after each one's
+	// acknowledged position, and the rows from the break to it are not
+	// checked.
+	Acknowledged []chainlink.Acknowledgement
 }
 
 // ChainDB is what VerifyChain reads through: a transaction, so every page
@@ -133,8 +144,18 @@ const chainResidualSQL = `COALESCE((
 // prune anchor) over at most limit rows (0: DefaultChainVerifyRows) and
 // reports the first break. Run it in a REPEATABLE READ transaction: a
 // retention pass that commits between two pages would otherwise read as
-// missing rows.
+// missing rows. It holds no checkpoint public key, so a re-anchored break
+// is still reported (VerifyChainAcknowledging).
 func VerifyChain(ctx context.Context, db ChainDB, from, limit int64) (ChainReport, error) {
+	return VerifyChainAcknowledging(ctx, db, from, limit, nil)
+}
+
+// VerifyChainAcknowledging is VerifyChain that resumes from a re-anchor
+// (ADR-0058 E4.15b, package chainlink): a break that a link signed with a
+// key of keys acknowledges is listed in ChainReport.Acknowledged, the row
+// at the acknowledged position becomes the anchor, and the walk goes on
+// after it. A link that does not verify leaves the break, with the reason.
+func VerifyChainAcknowledging(ctx context.Context, db ChainDB, from, limit int64, keys chainlink.KeySource) (ChainReport, error) {
 	if db == nil {
 		return ChainReport{}, errors.New("audit chain verify needs a database")
 	}
@@ -181,38 +202,131 @@ func VerifyChain(ctx context.Context, db ChainDB, from, limit int64) (ChainRepor
 	if err != nil {
 		return report, fmt.Errorf("the audit chain prune anchor: %w", err)
 	}
+	links := &chainlink.Resolver{Stream: chainlink.StreamAdminAudit, Partition: ChainPartition, Keys: keys}
 	if from > report.From {
 		report.From = from
-		var hash []byte
-		err := db.QueryRow(ctx, chainAnchorSQL, ChainPartition, from-1).Scan(&hash)
-		if errors.Is(err, pgx.ErrNoRows) {
-			report.Break = &securityaudit.Break{PartitionSeq: from - 1, Reason: "row missing: the row before from is not stored"}
-			return report, nil
-		}
+		// A start inside a re-anchored range starts after its acknowledged
+		// row, as the full walk would.
+		d, err := links.Covering(ctx, db, chainlink.Position{Sequence: from - 1})
 		if err != nil {
-			return report, fmt.Errorf("read the anchor row: %w", err)
+			return report, err
 		}
-		if anchor, err = toHash(hash); err != nil {
-			report.Break = &securityaudit.Break{PartitionSeq: from - 1, Reason: "hash length is wrong"}
+		what := "the row before from"
+		if d.Verdict == chainlink.Acknowledged {
+			report.Acknowledged = append(report.Acknowledged, d.Acknowledgement())
+			report.From, what = d.Link.Acknowledged.Sequence+1, "the acknowledged row of a re-anchor"
+		}
+		var brk *securityaudit.Break
+		if anchor, brk, err = chainAnchorAt(ctx, db, report.From-1, what); err != nil || brk != nil {
+			report.Break = brk
+			return report, err
+		}
+	}
+	w := &chainWalk{db: db, pageSQL: pageSQL, report: &report, limit: limit, links: links}
+	w.restart(report.From, anchor)
+	for {
+		brk, observed, err := w.run(ctx)
+		if err != nil || brk == nil {
+			report.Checked = w.checked + w.verifier.Checked()
+			return report, err
+		}
+		resumed, err := w.resume(ctx, brk, observed)
+		if err != nil {
+			return report, err
+		}
+		if !resumed {
+			report.Checked = w.checked + w.verifier.Checked()
+			report.Break = brk
 			return report, nil
 		}
 	}
+}
 
-	verifier := securityaudit.NewChainVerifierWith(ChainPartition, report.From, anchor,
+// chainAnchorAt reads the stored hash of the row at seq, the anchor of a
+// walk that starts after it; a missing row or a bad hash is a break.
+func chainAnchorAt(ctx context.Context, db ChainDB, seq int64, what string) (securityaudit.Hash, *securityaudit.Break, error) {
+	var hash []byte
+	err := db.QueryRow(ctx, chainAnchorSQL, ChainPartition, seq).Scan(&hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return securityaudit.Hash{}, &securityaudit.Break{PartitionSeq: seq, Reason: "row missing: " + what + " is not stored"}, nil
+	}
+	if err != nil {
+		return securityaudit.Hash{}, nil, fmt.Errorf("read the anchor row: %w", err)
+	}
+	anchor, err := toHash(hash)
+	if err != nil {
+		return securityaudit.Hash{}, &securityaudit.Break{PartitionSeq: seq, Reason: "hash length is wrong"}, nil
+	}
+	return anchor, nil, nil
+}
+
+// chainWalk is one VerifyChainAcknowledging walk: the verifier of the
+// current stretch (from the start, or from the last re-anchor), the rows
+// walked so far, and the rows checked by earlier stretches.
+type chainWalk struct {
+	db       ChainDB
+	pageSQL  string
+	report   *ChainReport
+	links    *chainlink.Resolver
+	limit    int64
+	walked   int64
+	checked  int64
+	next     int64
+	verifier *securityaudit.ChainVerifier
+}
+
+func (w *chainWalk) restart(from int64, anchor securityaudit.Hash) {
+	if w.verifier != nil {
+		w.checked += w.verifier.Checked()
+	}
+	w.next = from
+	w.verifier = securityaudit.NewChainVerifierWith(ChainPartition, from, anchor,
 		func(row securityaudit.StoredRow) ([]byte, error) {
 			if row.Event == nil {
 				return nil, errors.New("row missing: the link's audit row is not stored")
 			}
 			return row.Event, nil
 		})
-	next := report.From
-	// walked bounds the request: checked and erased rows alike.
-	walked := int64(0)
-	for walked < limit {
-		page := min(int64(chainVerifyPage), limit-walked)
-		rows, err := db.Query(ctx, pageSQL, ChainPartition, next, page)
+}
+
+// resume asks whether brk is acknowledged and, when it is, restarts the
+// walk after the acknowledged position. observed is the stored row the
+// walk saw the break at (0: none). A refused link adds its reason to brk.
+func (w *chainWalk) resume(ctx context.Context, brk *securityaudit.Break, observed int64) (bool, error) {
+	d, err := w.links.Decide(ctx, w.db, chainlink.Break{At: chainlink.Position{Sequence: brk.PartitionSeq}, Observed: chainlink.Position{Sequence: observed}})
+	if err != nil {
+		return false, err
+	}
+	switch d.Verdict {
+	case chainlink.Refused:
+		brk.Reason += "; " + d.Reason
+		return false, nil
+	case chainlink.NotAcknowledged:
+		return false, nil
+	}
+	at := d.Link.Acknowledged.Sequence
+	anchor, missing, err := chainAnchorAt(ctx, w.db, at, "the acknowledged row of a re-anchor")
+	if err != nil {
+		return false, err
+	}
+	if missing != nil {
+		*brk = *missing
+		return false, nil
+	}
+	w.report.Acknowledged = append(w.report.Acknowledged, d.Acknowledgement())
+	w.restart(at+1, anchor)
+	return true, nil
+}
+
+// run walks pages from w.next until a break, the head or the row limit. It
+// returns the break and the stored row it was seen at.
+func (w *chainWalk) run(ctx context.Context) (*securityaudit.Break, int64, error) {
+	report, verifier := w.report, w.verifier
+	for w.walked < w.limit {
+		page := min(int64(chainVerifyPage), w.limit-w.walked)
+		rows, err := w.db.Query(ctx, w.pageSQL, ChainPartition, w.next, page)
 		if err != nil {
-			return report, fmt.Errorf("read audit events: %w", err)
+			return nil, 0, fmt.Errorf("read audit events: %w", err)
 		}
 		n := int64(0)
 		for rows.Next() {
@@ -224,13 +338,13 @@ func VerifyChain(ctx context.Context, db ChainDB, from, limit int64) (ChainRepor
 			)
 			if err := rows.Scan(&row.Seq, &row.PartitionKey, &row.PartitionSeq, &canonical, &row.PrevHash, &row.Hash, &erased, &residual); err != nil {
 				rows.Close()
-				return report, fmt.Errorf("scan audit events: %w", err)
+				return nil, 0, fmt.Errorf("scan audit events: %w", err)
 			}
 			if canonical != nil {
 				row.Event = []byte(*canonical)
 			}
 			n++
-			walked++
+			w.walked++
 			check := verifier.Check
 			if erased {
 				check = verifier.CheckLink
@@ -242,35 +356,32 @@ func VerifyChain(ctx context.Context, db ChainDB, from, limit int64) (ChainRepor
 			}
 			if broken != nil {
 				rows.Close()
-				report.Checked = verifier.Checked()
-				report.Break = broken
-				return report, nil
+				return broken, row.PartitionSeq, nil
 			}
 			if erased {
 				report.Erased++
 			}
-			next = row.PartitionSeq + 1
+			w.next = row.PartitionSeq + 1
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return report, fmt.Errorf("read audit events: %w", err)
+			return nil, 0, fmt.Errorf("read audit events: %w", err)
 		}
-		report.Checked = verifier.Checked()
 		if n < page {
 			// The walk ran out of rows. Rows missing after the last stored one
 			// are invisible to it; the head says how far the chain must reach.
 			if last := verifier.Next() - 1; last < report.HeadSeq {
-				report.Break = &securityaudit.Break{PartitionSeq: verifier.Next(),
-					Reason: fmt.Sprintf("row missing: the chain head is at partition_seq %d", report.HeadSeq)}
+				return &securityaudit.Break{PartitionSeq: verifier.Next(),
+					Reason: fmt.Sprintf("row missing: the chain head is at partition_seq %d", report.HeadSeq)}, 0, nil
 			}
-			return report, nil
+			return nil, 0, nil
 		}
 	}
 	if verifier.Next()-1 < report.HeadSeq {
 		report.Truncated = true
 		report.NextFrom = verifier.Next()
 	}
-	return report, nil
+	return nil, 0, nil
 }
 
 func toHash(raw []byte) (securityaudit.Hash, error) {

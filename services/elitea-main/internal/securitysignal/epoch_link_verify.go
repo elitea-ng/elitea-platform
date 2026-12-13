@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 )
 
 // lastRowSQL reads the stored row of an epoch with the highest
@@ -175,40 +177,40 @@ func checkStart(ctx context.Context, db DB, report *Report, row *storedRow, keys
 }
 
 // checkAgainstNextLink checks a closed epoch, walked to its last stored row
-// (last, at report.Checked), against the link that opens the next epoch.
-// A next epoch with no link, or with a link that does not verify, is that
-// epoch's own break or legacy start, reported when it is verified.
-func checkAgainstNextLink(ctx context.Context, db DB, report *Report, last []byte, keys LinkKeySource) error {
+// (last, at partition_seq reached), against the link that opens the next
+// epoch, and answers the break. A next epoch with no link, or with a link
+// that does not verify, is that epoch's own break or legacy start, reported
+// when it is verified.
+func checkAgainstNextLink(ctx context.Context, db DB, report *Report, reached int64, last []byte, keys LinkKeySource) (*Break, error) {
 	signalType, canonical, found, err := firstRow(ctx, db, report.Partition, report.Epoch+1)
 	if err != nil || !found || signalType != EpochLinkType {
-		return err
+		return nil, err
 	}
 	verdict := CheckLink(canonical, report.Partition, report.Epoch+1, keys)
 	if verdict.Reason != "" {
-		return nil
+		return nil, nil
 	}
 	report.Length, report.LinkedLength = verdict.Link.PrevLength, true
 	state, err := prevEpochState(ctx, db, report.Partition, report.Epoch)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// The walk, not the newest stored row, is what verified: a row past a
 	// gap was already a break.
-	state.Stored, state.LastSeq, state.LastHash = report.Checked > 0, report.Checked, last
+	state.Stored, state.LastSeq, state.LastHash = reached > 0, reached, last
 	pruned, err := CompareLink(verdict.Link, verdict.PrevHash, state)
 	if err != nil {
-		seq := report.Checked
+		seq := reached
 		switch {
-		case report.Checked < report.Length:
-			seq = report.Checked + 1
-		case report.Checked > report.Length:
+		case reached < report.Length:
+			seq = reached + 1
+		case reached > report.Length:
 			seq = report.Length + 1
 		}
-		report.Break = &Break{Partition: report.Partition, Epoch: report.Epoch, PartitionSeq: seq, Reason: err.Error()}
-		return nil
+		return &Break{Partition: report.Partition, Epoch: report.Epoch, PartitionSeq: seq, Reason: err.Error()}, nil
 	}
 	report.Pruned = pruned
-	return nil
+	return nil, nil
 }
 
 // agreesLink checks the queryable columns of a link row against its form.
@@ -246,6 +248,9 @@ type PartitionReport struct {
 	Epochs    []Report
 	// Break is the first break of any epoch; the walk stops there.
 	Break *Break
+	// Acknowledged lists the breaks a signed re-anchor acknowledged
+	// (ADR-0058 E4.15b), oldest first; the walk resumed after each.
+	Acknowledged []chainlink.Acknowledgement
 }
 
 // Verified reports a partition whose every epoch verified (Report.Verified).
@@ -298,15 +303,24 @@ func VerifyPartition(ctx context.Context, db DB, partition string, keys LinkKeyS
 	if err := db.QueryRow(ctx, oldestEpochSQL, partition).Scan(&oldest); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return out, fmt.Errorf("read security signals: %w", err)
 	}
+	links := ledgerLinks(partition, keys)
+	var resumeAt int64
 	for epoch := oldest; epoch <= headEpoch; epoch++ {
-		r, err := VerifyEpoch(ctx, db, partition, epoch, keys)
+		r, err := verifyEpochFrom(ctx, db, partition, epoch, keys, links, resumeAt)
 		if err != nil {
 			return out, err
 		}
 		out.Epochs = append(out.Epochs, r)
+		out.Acknowledged = append(out.Acknowledged, r.Acknowledged...)
 		if r.Break != nil {
 			out.Break = r.Break
 			return out, nil
+		}
+		resumeAt = 0
+		if r.ResumeAt != nil {
+			// A re-anchor acknowledged a position in a later epoch: the
+			// epochs before it are inside the acknowledged range.
+			epoch, resumeAt = r.ResumeAt.Epoch-1, r.ResumeAt.Sequence
 		}
 	}
 	return out, nil

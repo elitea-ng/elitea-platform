@@ -52,6 +52,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -116,6 +117,14 @@ type Report struct {
 	Pruned string
 	// Break is the first place the chain does not verify; nil when it holds.
 	Break *Break
+	// Acknowledged lists the breaks of the epoch a signed re-anchor
+	// acknowledged (ADR-0058 E4.15b): the walk resumed after each one's
+	// acknowledged row; the rows from the break to it are not checked.
+	Acknowledged []chainlink.Acknowledgement
+	// ResumeAt is set when the last acknowledged position is in a later
+	// epoch: the rest of this epoch was not checked, and VerifyPartition
+	// resumes there.
+	ResumeAt *chainlink.Position
 }
 
 // Verified reports an epoch whose chain holds and whose anchor is trusted:
@@ -178,7 +187,29 @@ type storedRow struct {
 // its link (whose signature keys verifies; nil keys reports a signed link as
 // LinkUnverified) against the previous epoch, and for a closed epoch itself
 // against the next epoch's link.
+//
+// A break that a chain re-anchor acknowledges (ADR-0058 E4.15b, package
+// chainlink: a link of the security_signal stream signed with a key of
+// keys, the same signing key) is listed in Report.Acknowledged, and the walk
+// resumes after the acknowledged row. When the acknowledged position is in
+// a later epoch the rest of this one is not checked (Report.ResumeAt).
 func VerifyEpoch(ctx context.Context, db DB, partition string, epoch int64, keys LinkKeySource) (Report, error) {
+	return verifyEpochFrom(ctx, db, partition, epoch, keys, ledgerLinks(partition, keys), 0)
+}
+
+// ledgerLinks is the re-anchor resolver of one ledger partition's walk.
+func ledgerLinks(partition string, keys LinkKeySource) *chainlink.Resolver {
+	r := &chainlink.Resolver{Stream: chainlink.StreamSecuritySignals, Partition: partition}
+	if keys != nil {
+		r.Keys = keys
+	}
+	return r
+}
+
+// verifyEpoch is VerifyEpoch from the row after partition_seq after (0: from
+// the first row), anchored on that row's stored hash: the acknowledged row
+// of a re-anchor in an earlier epoch.
+func verifyEpochFrom(ctx context.Context, db DB, partition string, epoch int64, keys LinkKeySource, links *chainlink.Resolver, after int64) (Report, error) {
 	if db == nil {
 		return Report{}, errors.New("security signal verify needs a database")
 	}
@@ -220,23 +251,153 @@ func VerifyEpoch(ctx context.Context, db DB, partition string, epoch int64, keys
 		}
 	}
 
-	var current *storedRow
-	verifier := securityaudit.NewChainVerifierWith(partition, 1, securityaudit.ZeroHash,
+	w := &epochWalk{db: db, keys: keys, links: links, report: &report}
+	if after == 0 {
+		// A re-anchor of a break in an earlier epoch that acknowledges a
+		// position in this one: the walk starts after it.
+		d, err := links.Entering(ctx, db, epoch)
+		if err != nil {
+			return report, err
+		}
+		if d.Verdict == chainlink.Acknowledged {
+			report.Acknowledged = append(report.Acknowledged, d.Acknowledgement())
+			after = d.Link.Acknowledged.Sequence
+		}
+	}
+	if after > 0 {
+		missing, err := w.anchorAt(ctx, after)
+		if err != nil || missing != nil {
+			report.Break = missing
+			return report, err
+		}
+	} else {
+		w.restart(1, securityaudit.ZeroHash)
+	}
+	for {
+		brk, observed, err := w.walk(ctx, headEpoch, headHash)
+		if err != nil {
+			report.Checked = w.checked + w.verifier.Checked()
+			return report, err
+		}
+		report.Checked = w.checked + w.verifier.Checked()
+		if brk == nil {
+			return report, nil
+		}
+		resumed, err := w.resume(ctx, brk, observed)
+		if err != nil {
+			return report, err
+		}
+		if !resumed {
+			report.Break = brk
+			return report, nil
+		}
+		if report.ResumeAt != nil {
+			// Acknowledged in a later epoch: the rest of this one is not
+			// checked.
+			report.Checked = w.checked
+			return report, nil
+		}
+	}
+}
+
+// epochWalk is one verifyEpoch walk: the verifier of the current stretch
+// (from the first row, or from the last re-anchor) and the rows checked by
+// earlier stretches.
+type epochWalk struct {
+	db       DB
+	keys     LinkKeySource
+	links    *chainlink.Resolver
+	report   *Report
+	verifier *securityaudit.ChainVerifier
+	current  *storedRow
+	checked  int64
+}
+
+func (w *epochWalk) restart(from int64, anchor securityaudit.Hash) {
+	if w.verifier != nil {
+		w.checked += w.verifier.Checked()
+	}
+	w.verifier = securityaudit.NewChainVerifierWith(w.report.Partition, from, anchor,
 		func(securityaudit.StoredRow) ([]byte, error) {
-			if err := current.agrees(); err != nil {
+			if err := w.current.agrees(); err != nil {
 				return nil, err
 			}
-			return current.canonical, nil
+			return w.current.canonical, nil
 		})
-	var (
-		last  []byte
-		start *storedRow
-	)
-	next := int64(1)
+}
+
+// reachedSQL reads the stored hash of one row of the epoch.
+const reachedSQL = `
+SELECT hash FROM elitea_runtime.security_signals WHERE partition = $1 AND epoch = $2 AND partition_seq = $3`
+
+// anchorAt restarts the walk after the row at seq of the epoch, anchored on
+// its stored hash; a missing row is the break it answers.
+func (w *epochWalk) anchorAt(ctx context.Context, seq int64) (*Break, error) {
+	var hash []byte
+	err := w.db.QueryRow(ctx, reachedSQL, w.report.Partition, w.report.Epoch, seq).Scan(&hash)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && len(hash) != len(securityaudit.Hash{})) {
+		return &Break{Partition: w.report.Partition, Epoch: w.report.Epoch, PartitionSeq: seq,
+			Reason: "row missing: the acknowledged row of a re-anchor is not stored"}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the acknowledged row: %w", err)
+	}
+	var anchor securityaudit.Hash
+	copy(anchor[:], hash)
+	w.restart(seq+1, anchor)
+	return nil, nil
+}
+
+// resume asks whether brk is acknowledged and, when it is, restarts the walk
+// after the acknowledged row (in this epoch), or sets Report.ResumeAt (in a
+// later one). A refused link adds its reason to brk.
+func (w *epochWalk) resume(ctx context.Context, brk *Break, observed int64) (bool, error) {
+	at := chainlink.Position{Epoch: w.report.Epoch, Sequence: brk.PartitionSeq}
+	seen := chainlink.Position{}
+	if observed > 0 {
+		seen = chainlink.Position{Epoch: w.report.Epoch, Sequence: observed}
+	}
+	d, err := w.links.Decide(ctx, w.db, chainlink.Break{At: at, Observed: seen})
+	if err != nil {
+		return false, err
+	}
+	switch d.Verdict {
+	case chainlink.Refused:
+		brk.Reason += "; " + d.Reason
+		return false, nil
+	case chainlink.NotAcknowledged:
+		return false, nil
+	}
+	ack := d.Link.Acknowledged
+	if ack.Epoch > w.report.Epoch {
+		w.report.Acknowledged = append(w.report.Acknowledged, d.Acknowledgement())
+		w.report.ResumeAt = &ack
+		return true, nil
+	}
+	missing, err := w.anchorAt(ctx, ack.Sequence)
+	if err != nil {
+		return false, err
+	}
+	if missing != nil {
+		*brk = *missing
+		return false, nil
+	}
+	w.report.Acknowledged = append(w.report.Acknowledged, d.Acknowledgement())
+	return true, nil
+}
+
+// walk checks the epoch's rows from the verifier's position, then its
+// start, its end against the next epoch's link and the head. It returns the
+// first break and the stored row it was seen at (0: none).
+func (w *epochWalk) walk(ctx context.Context, headEpoch int64, headHash []byte) (*Break, int64, error) {
+	report, db := w.report, w.db
+	partition, epoch := report.Partition, report.Epoch
+	var start *storedRow
+	next := w.verifier.Next()
 	for {
 		rows, err := db.Query(ctx, verifyPageSQL, partition, epoch, next, verifyPage)
 		if err != nil {
-			return report, fmt.Errorf("read security signals: %w", err)
+			return nil, 0, fmt.Errorf("read security signals: %w", err)
 		}
 		n := 0
 		for rows.Next() {
@@ -247,21 +408,20 @@ func VerifyEpoch(ctx context.Context, db DB, partition string, epoch int64, keys
 				&row.hold.ActorSurrogate, &row.hold.TargetSurrogate, &row.hold.AuthorSurrogate,
 				&row.hold.AgentID, &row.hold.ActorAgentID); err != nil {
 				rows.Close()
-				return report, fmt.Errorf("scan security signals: %w", err)
+				return nil, 0, fmt.Errorf("scan security signals: %w", err)
 			}
 			n++
-			current = &row
-			if broken := verifier.Check(securityaudit.StoredRow{
+			w.current = &row
+			if broken := w.verifier.Check(securityaudit.StoredRow{
 				Seq: row.id, PartitionKey: row.partition, PartitionSeq: row.partitionSeq,
 				EventID: row.eventID, Event: row.canonical, PrevHash: row.prevHash, Hash: row.hash,
 			}); broken != nil {
 				rows.Close()
-				report.Checked = verifier.Checked()
-				report.Break = &Break{Partition: partition, Epoch: epoch, PartitionSeq: broken.PartitionSeq, Reason: broken.Reason}
+				brk := &Break{Partition: partition, Epoch: epoch, PartitionSeq: broken.PartitionSeq, Reason: broken.Reason}
 				if broken.PartitionSeq == row.partitionSeq {
-					report.Break.ID = row.id
+					brk.ID = row.id
 				}
-				return report, nil
+				return brk, row.partitionSeq, nil
 			}
 			if row.partitionSeq == 1 {
 				// Checked once the page is read: the connection serves
@@ -269,22 +429,19 @@ func VerifyEpoch(ctx context.Context, db DB, partition string, epoch int64, keys
 				first := row
 				start = &first
 			}
-			last = row.hash
 			next = row.partitionSeq + 1
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
-			return report, fmt.Errorf("read security signals: %w", err)
+			return nil, 0, fmt.Errorf("read security signals: %w", err)
 		}
 		if start != nil {
-			brk, err := checkStart(ctx, db, &report, start, keys)
+			brk, err := checkStart(ctx, db, report, start, w.keys)
 			if err != nil {
-				return report, err
+				return nil, 0, err
 			}
 			if brk != nil {
-				report.Checked = verifier.Checked()
-				report.Break = brk
-				return report, nil
+				return brk, 1, nil
 			}
 			start = nil
 		}
@@ -292,30 +449,33 @@ func VerifyEpoch(ctx context.Context, db DB, partition string, epoch int64, keys
 			break
 		}
 	}
-	report.Checked = verifier.Checked()
+	// reached is the last position the chain verified to (or resumed at),
+	// last that row's hash.
+	reached := w.verifier.Next() - 1
+	var last []byte
+	if reached > 0 {
+		last = w.verifier.Prev()
+	}
 	if !report.Current && headEpoch > epoch {
-		if err := checkAgainstNextLink(ctx, db, &report, last, keys); err != nil {
-			return report, err
-		}
-		if report.Break != nil {
-			return report, nil
+		if brk, err := checkAgainstNextLink(ctx, db, report, reached, last, w.keys); err != nil || brk != nil {
+			return brk, 0, err
 		}
 	}
 	if report.Current {
 		switch {
-		case report.Checked < report.Length:
+		case reached < report.Length:
 			// The newest rows are gone: the head remembers them.
-			report.Break = &Break{Partition: partition, Epoch: epoch, PartitionSeq: report.Checked + 1,
-				Reason: fmt.Sprintf("row missing: the head is at partition_seq %d", report.Length)}
-		case report.Checked > report.Length:
-			report.Break = &Break{Partition: partition, Epoch: epoch, PartitionSeq: report.Length + 1,
-				Reason: "row beyond the head"}
+			return &Break{Partition: partition, Epoch: epoch, PartitionSeq: reached + 1,
+				Reason: fmt.Sprintf("row missing: the head is at partition_seq %d", report.Length)}, 0, nil
+		case reached > report.Length:
+			return &Break{Partition: partition, Epoch: epoch, PartitionSeq: report.Length + 1,
+				Reason: "row beyond the head"}, 0, nil
 		case report.Length > 0 && !bytes.Equal(last, headHash):
-			report.Break = &Break{Partition: partition, Epoch: epoch, PartitionSeq: report.Length,
-				Reason: "the head hash does not match the last row"}
+			return &Break{Partition: partition, Epoch: epoch, PartitionSeq: report.Length,
+				Reason: "the head hash does not match the last row"}, 0, nil
 		}
 	}
-	return report, nil
+	return nil, 0, nil
 }
 
 // agrees checks the queryable columns against the chained form. A link row

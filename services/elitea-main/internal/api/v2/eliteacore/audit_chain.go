@@ -14,6 +14,11 @@ package eliteacore
 // The walk runs in one REPEATABLE READ, read-only transaction, so a retention
 // pass that commits mid-walk cannot read as missing rows. No row content is
 // returned or logged: a break names a chain position, a row id and a reason.
+//
+// A break an operator re-anchored (ADR-0058 E4.15b) is not a failure when
+// its link verifies with the checkpoint public keys (WithChainLinkKeys): the
+// walk continues after the acknowledged position, so `ok` is true when the
+// rest of the chain holds.
 
 import (
 	"errors"
@@ -78,7 +83,7 @@ func (h *Handler) AuditChainVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	report, err := audit.VerifyChain(ctx, tx, from, limit)
+	report, err := audit.VerifyChainAcknowledging(ctx, tx, from, limit, h.chainLinkKeys)
 	if errors.Is(err, audit.ErrChainNotInstalled) {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the audit_events chain is not installed (shared migration 0206)")
 		return

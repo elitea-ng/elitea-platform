@@ -54,7 +54,14 @@ package securitysignal
 // folds only repeats of one break: two chains, partitions or positions that
 // break within the hour are two ledger rows. When the broken chain is the signal ledger's own platform
 // partition, ingest still appends to it: the break stays visible in the
-// counter, the log and the next passes until the re-anchor of E4.15a/b.
+// counter, the log and the next passes until it is re-anchored.
+//
+// A re-anchored break (ADR-0058 E4.15a/b) raises nothing: every check asks
+// package chainlink, as the verify routes do, and a break whose signed link
+// verifies with the checkpoint public keys (Keys, the same signing key) is
+// acknowledged; the check resumes after the acknowledged position, so a
+// second break after it still raises. A link that does not verify, or that
+// cannot be checked because no key is held, leaves the break raising.
 
 import (
 	"context"
@@ -70,6 +77,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
@@ -427,7 +435,7 @@ func ChainChecks(db TxBeginner, keys LinkKeySource) []ChainCheck {
 			Chain:      ChainSecurityAudit,
 			Partitions: listPartitions(db, `SELECT partition_key FROM elitea_runtime.security_audit_heads ORDER BY partition_key`),
 			Verify: func(ctx context.Context, partition string, full bool) (*ChainFault, error) {
-				return verifySecurityAudit(ctx, db, partition, full)
+				return verifySecurityAudit(ctx, db, keys, partition, full)
 			},
 		},
 		{
@@ -436,10 +444,18 @@ func ChainChecks(db TxBeginner, keys LinkKeySource) []ChainCheck {
 				return []string{audit.ChainPartition}, nil
 			},
 			Verify: func(ctx context.Context, _ string, full bool) (*ChainFault, error) {
-				return verifyAuditTrail(ctx, db, full)
+				return verifyAuditTrail(ctx, db, keys, full)
 			},
 		},
 	}
+}
+
+// linkKeys is keys as the re-anchor verifiers take them: nil stays nil.
+func linkKeys(keys LinkKeySource) chainlink.KeySource {
+	if keys == nil {
+		return nil
+	}
+	return keys
 }
 
 // readOnly runs fn in a read-only REPEATABLE READ transaction, rolled back.
@@ -497,7 +513,7 @@ func verifySignalLedger(ctx context.Context, db TxBeginner, keys LinkKeySource, 
 	return &ChainFault{Epoch: b.Epoch, Sequence: b.PartitionSeq, Reason: faultReason(b.Reason)}, nil
 }
 
-func verifySecurityAudit(ctx context.Context, db TxBeginner, partition string, full bool) (*ChainFault, error) {
+func verifySecurityAudit(ctx context.Context, db TxBeginner, keys LinkKeySource, partition string, full bool) (*ChainFault, error) {
 	tenant, err := strconv.ParseInt(partition, 10, 64)
 	if err != nil || tenant < 0 {
 		return nil, fmt.Errorf("security audit partition %q is not a tenant id", partition)
@@ -515,7 +531,7 @@ func verifySecurityAudit(ctx context.Context, db TxBeginner, partition string, f
 			}
 			from = max(1, last-ChainTailRows+1)
 		}
-		report, err := securityaudit.Verify(ctx, tx, securityaudit.SourceEvents, tenant, from)
+		report, err := securityaudit.VerifyAcknowledging(ctx, tx, securityaudit.SourceEvents, tenant, from, linkKeys(keys))
 		b = report.Break
 		return err
 	})
@@ -525,7 +541,7 @@ func verifySecurityAudit(ctx context.Context, db TxBeginner, partition string, f
 	return &ChainFault{Sequence: b.PartitionSeq, Reason: faultReason(b.Reason)}, nil
 }
 
-func verifyAuditTrail(ctx context.Context, db TxBeginner, full bool) (*ChainFault, error) {
+func verifyAuditTrail(ctx context.Context, db TxBeginner, keys LinkKeySource, full bool) (*ChainFault, error) {
 	from := int64(0)
 	if !full {
 		err := readOnly(ctx, db, func(tx pgx.Tx) error {
@@ -557,7 +573,7 @@ func verifyAuditTrail(ctx context.Context, db TxBeginner, full bool) (*ChainFaul
 		var report audit.ChainReport
 		err := readOnly(ctx, db, func(tx pgx.Tx) error {
 			var err error
-			report, err = audit.VerifyChain(ctx, tx, from, audit.MaxChainVerifyRows)
+			report, err = audit.VerifyChainAcknowledging(ctx, tx, from, audit.MaxChainVerifyRows, linkKeys(keys))
 			return err
 		})
 		if errors.Is(err, audit.ErrChainNotInstalled) {

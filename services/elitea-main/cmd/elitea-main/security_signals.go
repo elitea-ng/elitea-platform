@@ -28,6 +28,7 @@ import (
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/safety"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/egresssignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
@@ -468,6 +469,15 @@ func cspSignals(buffer *securitysignal.Buffer) v2telemetry.SignalBuffer {
 // interface typed nil) when the signals are not installed: every reference
 // is then refused.
 func evidenceReferenceKeys(s *securitySignals) securitysignal.ReferenceKeySource {
+	if s == nil || s.keys == nil {
+		return nil
+	}
+	return s.keys
+}
+
+// chainLinkKeys are the checkpoint public keys that verify a chain
+// re-anchor (ADR-0058 E4.15b), or nil: never a typed nil in the interface.
+func chainLinkKeys(s *securitySignals) chainlink.KeySource {
 	if s == nil || s.keys == nil {
 		return nil
 	}

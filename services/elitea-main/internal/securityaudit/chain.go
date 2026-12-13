@@ -97,6 +97,13 @@ func (v *ChainVerifier) Checked() int64 { return v.checked }
 // Next is the partition sequence the verifier expects next.
 func (v *ChainVerifier) Next() int64 { return v.next }
 
+// Prev is the hash the next row must link to: the last verified row's, or
+// the anchor's.
+func (v *ChainVerifier) Prev() []byte {
+	out := v.prev
+	return out[:]
+}
+
 // CheckLink verifies only the link of a row whose content cannot be
 // recomputed (a recorded erasure, ADR-0058 E11.1c): its position and its
 // prev_hash must continue the chain, and its STORED hash becomes the anchor
