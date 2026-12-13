@@ -948,6 +948,14 @@ impl Tool for InstructionTool {
             "trust": if source.untrusted { "untrusted" } else { "trusted" },
         });
         if let Some(obj) = result.as_object_mut() {
+            // ADR-0050 amendment 3, decision 7: the run shows a catalogue
+            // skill as used by the model, with the version it read.
+            if source.from_catalogue() {
+                obj.insert("loaded_by_model".to_owned(), Value::Bool(true));
+                if let Some(version) = source.skill_version_id {
+                    obj.insert("skill_version_id".to_owned(), Value::from(version));
+                }
+            }
             if let Some(manifest) = &source.manifest_sha256 {
                 obj.insert("manifest_sha256".to_owned(), json!(manifest));
             }
