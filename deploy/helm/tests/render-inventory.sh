@@ -76,7 +76,7 @@ failures=0
 note() { printf '  %s\n' "$1"; }
 fail() { printf 'FAIL: %s\n' "$1" >&2; failures=$((failures + 1)); }
 
-render() { helm template test "$CHART" $GATEWAY_POSTURES "$@" 2>&1; }
+render() { helm template --api-versions cert-manager.io/v1 test "$CHART" $GATEWAY_POSTURES "$@" 2>&1; }
 
 select_one() {
   # kind, name, expression

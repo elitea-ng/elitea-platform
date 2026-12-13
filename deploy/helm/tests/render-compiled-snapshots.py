@@ -207,7 +207,9 @@ class Helm(unittest.TestCase):
                 # fixtures/features-off.yaml first: the pre-S10 switches (vector,
                 # Qdrant, DeepWiki, Inventory off), so the connection budget
                 # below is the receipt pool's and not elitea-vector's.
-                'helm', 'template', 'compiled', str(CHART),
+                # cert-manager.io/v1: the API the default
+                # otelCollector.mtls.enabled=true needs (#3649).
+                'helm', 'template', '--api-versions', 'cert-manager.io/v1', 'compiled', str(CHART),
                 '-f', str(CHART.parent / 'tests' / 'fixtures' / 'features-off.yaml'),
                 '-f', str(CHART / 'values-standalone.yaml'),
                 '-f', str(filename), '--namespace', 'platform',

@@ -121,8 +121,8 @@ certManager:
 # (sharedProperties): runtime-ca.crt, runtime-ca.key,
 # command-signing-keyring.json and gateway-identity-secret, each written once.
 # deploy/scripts/mint-secrets.sh generates that JSON and lists the values you
-# add yourself. `helm template` this file and read the ExternalSecrets for the
-# exact property list. Large material (runtime and worker certificates) can
+# add yourself. `helm template --api-versions cert-manager.io/v1` this file and
+# read the ExternalSecrets for the exact property list. Large material (runtime and worker certificates) can
 # move to its own secret per Kubernetes Secret with
 # externalSecrets.secrets.<name>.remoteKey.
 externalSecrets:

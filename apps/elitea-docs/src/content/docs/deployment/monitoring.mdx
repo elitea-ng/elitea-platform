@@ -25,7 +25,7 @@ The PostgreSQL pool statistics (`db_pool_total_connections` and the rest) come f
 
 ## Connect Prometheus
 
-With the [Prometheus Operator](https://prometheus-operator.dev/) installed (its `monitoring.coreos.com/v1` API served), the chart renders one PodMonitor per metrics port and the PrometheusRules of its alerts. Two values connect them to your Prometheus:
+With the [Prometheus Operator](https://prometheus-operator.dev/) installed (its `monitoring.coreos.com/v1` API served), the chart renders a PodMonitor for every metrics port in the table (DeepWiki and Inventory: one PodMonitor each, with an endpoint for the host's `admin` port and one for the engine's `engine-metrics` port) and the PrometheusRules of its alerts. Two values connect them to your Prometheus:
 
 - `monitoring.enabled` (default `true`) turns every PodMonitor on or off; a component's own `<component>.metrics.podMonitor.enabled` wins over it. See [PodMonitors and the monitoring switch](/deployment/configuration#podmonitors-and-the-monitoring-switch).
 - `monitoring.scraper` names your Prometheus pods as NetworkPolicy peers. With the NetworkPolicies on and the Operator served, the render stops while no scraper is named: every PodMonitor would be a target that is always down.
@@ -48,7 +48,7 @@ Each dashboard has a `datasource` variable (pick your Prometheus) and a `namespa
 
 Every service sends its spans over OTLP to the chart's collector (`otelCollector`, on by default). The collector keeps nothing: name your backend in `otelCollector.exporters`, with `signals: [traces]` (and `metrics` or `logs` for an OTLP backend that takes them). See [Collector pipelines and exporters](/deployment/configuration#collector-pipelines-and-exporters).
 
-- **mTLS.** With cert-manager, the services reach the collector over gRPC with client certificates (`otelCollector.mtls.enabled: auto`). See [Client certificates to the collector](/deployment/configuration#client-certificates-to-the-collector).
+- **mTLS.** The services reach the collector over gRPC with client certificates, and the collector refuses an export without one (`otelCollector.mtls.enabled: true`, the default). That needs cert-manager and the internal issuer (`certManager.issuers.create: true`, or your own `elitea-internal-ca`); the render fails without them rather than fall back to plaintext. `false` is the plaintext rollback. See [Client certificates to the collector](/deployment/configuration#client-certificates-to-the-collector).
 - **Sampling.** Every service records every trace by default (`parentbased_always_on`). The recommended production value is `OTEL_TRACES_SAMPLER=parentbased_traceidratio` with `OTEL_TRACES_SAMPLER_ARG=0.1` in each component's `env`: one trace in ten where it starts, and a sampled parent always followed. See [Trace sampling and the caller's trace](/deployment/configuration#trace-sampling-and-the-callers-trace).
 - **The browser leg.** `web.env.VITE_CLIENT_TRACE_CONTEXT: "true"` makes the web client send a `traceparent`, so a signed-in person's request starts in the browser. See [Trace context from the web client](/deployment/configuration#trace-context-from-the-web-client).
 

@@ -132,9 +132,9 @@ The chart issues each NATS client (elitea-main, the LLM gateway, the scheduler, 
 For three NATS nodes, add `-f values-nats-ha.yaml` (it raises the bootstrap's replica count too). To use a NATS you run yourself, set `nats.enabled=false` and point `natsClient.*` at it. Under ArgoCD the same chart orders itself with sync waves — see [GitOps with ArgoCD](/deployment/argocd).
 
 <Check title="Prove it renders first">
-`helm template` catches missing prerequisites before any kubectl apply:
+`helm template` catches missing prerequisites before any kubectl apply. It sees no cluster, so state the cert-manager API the install needs (the collector's client certificates, `otelCollector.mtls.enabled`, are on by default):
 ```bash
-helm template deploy/helm/elitea -f deploy/helm/elitea/values-standalone.yaml \
+helm template deploy/helm/elitea --api-versions cert-manager.io/v1 -f deploy/helm/elitea/values-standalone.yaml \
   --set postgresql.existingSecret=elitea-main-db \
   --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.example.com/llm/v1
 ```

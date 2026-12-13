@@ -7,8 +7,8 @@ trap 'rm -rf "$work"' EXIT
 base=(-f "$chart/values-standalone.yaml" -f deploy/helm/tests/fixtures/network-peers.yaml --namespace platform
   --set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1
   --set llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true)
-helm template sandbox "$chart" "${base[@]}" > "$work/default.yaml"
-helm template sandbox "$chart" "${base[@]}" \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" > "$work/default.yaml"
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" \
   --set sandboxKubernetes.enabled=true \
   --set sandboxKubernetes.executionNamespace=code-execution \
   --show-only templates/sandbox/kubernetes-boundary.yaml > "$work/boundary.yaml"
@@ -52,14 +52,14 @@ for doc in docs:
         assert doc['metadata']['namespace'] == 'code-execution'
 PY
 for namespace in platform default kube-system ''; do
-  if helm template sandbox "$chart" "${base[@]}" --set sandboxKubernetes.enabled=true \
+  if helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" --set sandboxKubernetes.enabled=true \
       --set "sandboxKubernetes.executionNamespace=$namespace" > "$work/invalid" 2>&1; then
     echo "Unsafe namespace accepted: $namespace" >&2; exit 1
   fi
   grep -Fq 'sandboxKubernetes.executionNamespace' "$work/invalid"
 done
 for count in 0 4097 1.5; do
-  if helm template sandbox "$chart" "${base[@]}" --set sandboxKubernetes.enabled=true \
+  if helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" --set sandboxKubernetes.enabled=true \
       --set sandboxKubernetes.executionNamespace=code-execution \
       --set "sandboxKubernetes.maxPods=$count" > "$work/invalid" 2>&1; then
     echo "Invalid capacity accepted: $count" >&2; exit 1
@@ -75,7 +75,7 @@ supervisor=(--set sandboxKubernetes.enabled=true
   --set sandboxKubernetes.supervisor.profiles[1].file=rust.json
   --set sandboxKubernetes.supervisor.profiles[1].port=9447
   --set sandboxKubernetes.supervisor.image=registry/supervisor@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa)
-helm template sandbox "$chart" "${base[@]}" "${supervisor[@]}" \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${supervisor[@]}" \
   --show-only templates/sandbox/supervisor.yaml > "$work/supervisor.yaml"
 python3 - "$work/supervisor.yaml" <<'PYTEST'
 import sys, yaml
@@ -113,7 +113,7 @@ for invalid in 'sandboxKubernetes.supervisor.image=runtime:latest' \
     'sandboxKubernetes.supervisor.profiles[1].port=9446' \
     'sandboxKubernetes.supervisor.profiles[0].file=../escape' \
     'sandboxKubernetes.enabled=false'; do
-  if helm template sandbox "$chart" "${base[@]}" "${supervisor[@]}" --set "$invalid" > "$work/invalid" 2>&1; then
+  if helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${supervisor[@]}" --set "$invalid" > "$work/invalid" 2>&1; then
     echo "Unsafe supervisor configuration accepted: $invalid" >&2; exit 1
   fi
   grep -Fq 'Kubernetes' "$work/invalid"
@@ -155,7 +155,7 @@ sandboxImageWarmup:
     - name: preparation
       image: registry/preparation@sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 YAML
-helm template sandbox "$chart" "${base[@]}" -f "$work/preparation-values.yaml" \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" -f "$work/preparation-values.yaml" \
   --show-only templates/sandbox/kubernetes-boundary.yaml \
   --show-only templates/sandbox/preparation-boundary.yaml \
   --show-only templates/sandbox/supervisor.yaml \
@@ -259,7 +259,7 @@ for invalid in 'sandboxKubernetes.preparation.namespace=platform' \
     'sandboxKubernetes.supervisor.profiles[2].serviceName=elitea-sandbox-supervisor' \
     'sandboxKubernetes.supervisor.profiles[2].serviceName=elitea-main' \
     'sandboxKubernetes.supervisor.profiles[2].serviceName=../escape'; do
-  if helm template sandbox "$chart" "${base[@]}" -f "$work/preparation-values.yaml" \
+  if helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" -f "$work/preparation-values.yaml" \
       --set "$invalid" > "$work/invalid" 2>&1; then
     echo "Unsafe preparation configuration accepted: $invalid" >&2; exit 1
   fi
@@ -268,7 +268,7 @@ done
 for invalid in 'sandboxKubernetes.preparation.resolverCidrs=[]' \
     'sandboxKubernetes.preparation.dnsNamespaceLabels=null' \
     'sandboxKubernetes.preparation.dnsPodLabels=null'; do
-  if helm template sandbox "$chart" "${base[@]}" -f "$work/preparation-values.yaml" \
+  if helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" -f "$work/preparation-values.yaml" \
       --set-json "$invalid" > "$work/invalid" 2>&1; then
     echo "Unscoped preparation configuration accepted" >&2; exit 1
   fi
@@ -295,7 +295,7 @@ for count in [7, 8]:
     (work/f'profiles-{count}.yaml').write_text(yaml.safe_dump(values))
 PYTEST
 for count in 7 8; do
-  helm template sandbox "$chart" "${base[@]}" -f "$work/profiles-$count.yaml" \
+  helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" -f "$work/profiles-$count.yaml" \
     --show-only templates/sandbox/supervisor.yaml > "$work/rendered-profiles-$count.yaml"
   python3 - "$work/rendered-profiles-$count.yaml" "$count" <<'PYTEST'
 import sys, yaml
@@ -332,13 +332,13 @@ for invalid in 'sandboxKubernetes.supervisor.profiles[8].file=ninth.json' \
     'sandboxKubernetes.supervisor.profiles[7].port=9446' \
     'sandboxKubernetes.supervisor.profiles[7].serviceName=elitea-sandbox-mixed-execution' \
     'sandboxKubernetes.supervisor.contentStaging[7].name=mixed-execution'; do
-  if helm template sandbox "$chart" "${base[@]}" -f "$work/profiles-8.yaml" \
+  if helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" -f "$work/profiles-8.yaml" \
       --set "$invalid" > "$work/invalid" 2>&1; then
     echo "Unsafe eight-profile configuration accepted: $invalid" >&2; exit 1
   fi
   grep -Fq 'Kubernetes' "$work/invalid"
 done
-if helm template sandbox "$chart" "${base[@]}" -f "$work/profiles-8.yaml" \
+if helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" -f "$work/profiles-8.yaml" \
     --set-json 'sandboxKubernetes.supervisor.profiles=[]' > "$work/invalid" 2>&1; then
   echo 'Empty supervisor profile list accepted' >&2; exit 1
 fi
@@ -348,7 +348,7 @@ grep -Fq 'one to eight profiles' "$work/invalid"
 # reached anything but Main's receipted broker. NetworkPolicies are additive, so
 # the deny-all policy must render whenever the Kubernetes sandbox is enabled, and
 # nothing else in that namespace may allow traffic.
-helm template sandbox "$chart" "${base[@]}" "${supervisor[@]}" > "$work/full-supervisor.yaml"
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${supervisor[@]}" > "$work/full-supervisor.yaml"
 python3 - "$work/full-supervisor.yaml" <<'PYTEST'
 import sys, yaml
 docs = list(filter(None, yaml.safe_load_all(open(sys.argv[1]))))
@@ -364,7 +364,7 @@ PYTEST
 # none of it renders: no Certificate, no identity, no report variables, the
 # plain material Secret.
 signal_render() {
-  helm template sandbox "$chart" "${base[@]}" "${supervisor[@]}" "$@" > "$work/signals.yaml"
+  helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${supervisor[@]}" "$@" > "$work/signals.yaml"
 }
 signal_check() {
   python3 - "$work/signals.yaml" "$1" <<'PYTEST'
@@ -425,12 +425,12 @@ signal_render --set sandboxKubernetes.supervisor.signalReport.enabled=true
 signal_check on
 # Turned on without the platform listener (the pre-S10 switches: runtime,
 # worker and the providers off): still nothing renders.
-helm template sandbox "$chart" -f deploy/helm/tests/fixtures/features-off.yaml --namespace platform \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" -f deploy/helm/tests/fixtures/features-off.yaml --namespace platform \
   --set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1 \
   --set llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true \
   "${supervisor[@]}" --set sandboxKubernetes.supervisor.signalReport.enabled=true > "$work/signals.yaml"
 signal_check off
-helm template sandbox "$chart" "${base[@]}" "${supervisor[@]}" \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${supervisor[@]}" \
   --set sandboxKubernetes.supervisor.signalReport.enabled=true \
   --set sandboxKubernetes.supervisor.signalReport.target=main.platform.svc:9446 \
   --set sandboxKubernetes.supervisor.signalReport.serverName=main.example \
@@ -451,7 +451,7 @@ grep -Fq '"main.example"' "$work/signals-target.yaml"
 operator=(--api-versions monitoring.coreos.com/v1
   --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]')
 alert_kinds() {
-  { helm template sandbox "$chart" "${base[@]}" "$@" --show-only templates/sandbox/supervisor-alerts.yaml 2>/dev/null || true; } \
+  { helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "$@" --show-only templates/sandbox/supervisor-alerts.yaml 2>/dev/null || true; } \
     | { grep -E '^kind: ' || true; } | tr '\n' ' '
 }
 got="$(alert_kinds "${supervisor[@]}" "${operator[@]}")"
@@ -462,16 +462,16 @@ got="$(alert_kinds "${supervisor[@]}")"
 [ -z "$got" ] || { echo "supervisor alerts: want nothing without the Operator API, got '$got'" >&2; exit 1; }
 got="$(alert_kinds "${operator[@]}")"
 [ -z "$got" ] || { echo "supervisor alerts: want nothing without the supervisor, got '$got'" >&2; exit 1; }
-if helm template sandbox "$chart" "${base[@]}" "${supervisor[@]}" "${operator[@]}" \
+if helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${supervisor[@]}" "${operator[@]}" \
     --set sandboxKubernetes.supervisor.alerts.prometheusRule.window=15 > "$work/invalid" 2>&1; then
   echo 'supervisor alerts: a window that is not a duration was accepted' >&2; exit 1
 fi
 grep -Fq 'sandboxKubernetes.supervisor.alerts.prometheusRule.window' "$work/invalid"
-helm template sandbox "$chart" "${base[@]}" "${supervisor[@]}" "${operator[@]}" \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${supervisor[@]}" "${operator[@]}" \
   --set-json 'sandboxKubernetes.supervisor.alerts.prometheusRule.labels={"release":"prometheus"}' \
   --show-only templates/sandbox/supervisor-alerts.yaml > "$work/alerts-labels.yaml"
 grep -Fq 'release: prometheus' "$work/alerts-labels.yaml"
-helm template sandbox "$chart" "${base[@]}" "${supervisor[@]}" "${operator[@]}" \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${supervisor[@]}" "${operator[@]}" \
   --show-only templates/sandbox/supervisor-alerts.yaml > "$work/alerts.yaml"
 python3 - "$work/alerts.yaml" "$work/rules.yaml" <<'PYTEST'
 import sys, yaml

@@ -47,7 +47,7 @@ fail() { printf 'FAIL: %s\n' "$1" >&2; failures=$((failures + 1)); }
 expect() {
   local want="$1" desc="$2"; shift 2
   local got
-  if helm template session "$CHART" "${BASE[@]}" "$@" >/dev/null 2>&1; then got=renders; else got=refused; fi
+  if helm template --api-versions cert-manager.io/v1 session "$CHART" "${BASE[@]}" "$@" >/dev/null 2>&1; then got=renders; else got=refused; fi
   if [ "$got" = "$want" ]; then note "$desc ($got)"; else fail "$desc: expected $want, got $got"; fi
 }
 

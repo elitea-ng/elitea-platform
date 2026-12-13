@@ -61,17 +61,17 @@ RUST=(
 )
 
 # Unrolled, like render-worker.sh: the floor counts accepting sites.
-"$HELM" template t "$CHART" "${RENDER[@]}" "${NOINDEX[@]}" >"$TMP/default.yaml" 2>"$TMP/default.err" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${NOINDEX[@]}" >"$TMP/default.yaml" 2>"$TMP/default.err" \
   && ok "the worker without indexing renders" \
   || bad "the worker without indexing does not render: $(tail -1 "$TMP/default.err")"
-"$HELM" template t "$CHART" "${RENDER[@]}" "${RUST[@]}" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" \
   >"$TMP/rust.yaml" 2>"$TMP/rust.err" \
   && ok "the worker with indexing and vector.enabled renders" \
   || bad "rust does not render: $(tail -1 "$TMP/rust.err")"
 # An elitea-vector deployed elsewhere: the worker is pointed at it, and so is
 # elitea-main's own client (ADR-0031 decision 4; render-vector.sh covers the
 # shape), because rust indexing without elitea-main's client is refused.
-"$HELM" template t "$CHART" "${RENDER[@]}" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" \
   --set-string worker.runtime.vectorTarget=vector.platform.example:9470 \
   --set-string worker.runtime.indexEgressAllowlist= \
   --set-string main.env.ELITEA_VECTOR_GRPC_TARGET=vector.platform.example:9470 \
@@ -118,7 +118,7 @@ import sys, yaml
 worker = yaml.safe_load(open(sys.argv[1]))["worker"]
 assert worker["indexingRuntime"] == "rust" and "implementation" not in worker, worker
 PY
-"$HELM" template t "$CHART" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" \
   --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://ci-render-only.example.invalid/llm/v1 \
   --set-string llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true \
   >"$TMP/dark.yaml" 2>"$TMP/dark.err" \
@@ -195,7 +195,7 @@ cm = next(d for d in docs
 print(json.loads(cm["data"]["runtime.json"]).get("index_model_call_cap", "-"))
 PY
 }
-"$HELM" template t "$CHART" "${RENDER[@]}" "${RUST[@]}" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" \
   --set worker.runtime.indexModelCallCap=500 \
   >"$TMP/cap.yaml" 2>"$TMP/cap.err" \
   || bad "an indexModelCallCap does not render: $(tail -1 "$TMP/cap.err")"
@@ -221,7 +221,7 @@ cm = next(d for d in docs
 print(json.loads(cm["data"]["runtime.json"]).get("memory_embedding_model", "-"))
 PY
 }
-"$HELM" template t "$CHART" "${RENDER[@]}" "${RUST[@]}" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" \
   --set-string worker.runtime.memoryEmbeddingModel=text-embedding-3-small \
   >"$TMP/memory.yaml" 2>"$TMP/memory.err" \
   || bad "a memoryEmbeddingModel does not render: $(tail -1 "$TMP/memory.err")"
@@ -269,7 +269,7 @@ cm = next(d for d in docs
 print(json.loads(cm["data"]["runtime.json"]).get("toolkit_model_call_cap", "-"))
 PY
 }
-"$HELM" template t "$CHART" "${RENDER[@]}" "${RUST[@]}" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" \
   --set worker.runtime.toolkitModelCallCap=50 \
   >"$TMP/tcap.yaml" 2>"$TMP/tcap.err" \
   || bad "a toolkitModelCallCap does not render: $(tail -1 "$TMP/tcap.err")"
@@ -294,7 +294,7 @@ print(json.loads(worker["data"]["runtime.json"]).get("image_generation_model", "
       main["data"].get("ELITEA_IMAGE_GENERATION_MODEL", "-"))
 PY
 }
-"$HELM" template t "$CHART" "${RENDER[@]}" "${RUST[@]}" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" \
   --set global.imageGenerationModel=gpt-image-1 \
   >"$TMP/img.yaml" 2>"$TMP/img.err" \
   || bad "global.imageGenerationModel does not render: $(tail -1 "$TMP/img.err")"
@@ -304,7 +304,7 @@ PY
 [ "$(imagemodel "$TMP/img.yaml")" = "gpt-image-1 gpt-image-1" ] \
   && ok "global.imageGenerationModel feeds the worker and elitea-main once" \
   || bad "imageGenerationModel rendered: $(imagemodel "$TMP/img.yaml")"
-"$HELM" template t "$CHART" "${RENDER[@]}" "${RUST[@]}" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" \
   --set global.imageGenerationModel=gpt-image-1 \
   --set main.env.ELITEA_IMAGE_GENERATION_MODEL=dall-e-3 \
   >"$TMP/img2.yaml" 2>"$TMP/img2.err" \
@@ -316,7 +316,7 @@ PY
 refuses() {
   local expect="$1"; shift
   local out
-  if out="$("$HELM" template t "$CHART" "${RENDER[@]}" "$@" 2>&1)"; then
+  if out="$("$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "$@" 2>&1)"; then
     echo "    rendered instead of being refused" >&2
     return 1
   fi
@@ -347,7 +347,10 @@ refuses 'disagrees with worker.indexingRuntime' "${RUST[@]}" --set-string main.e
   && ok "a main.env.ELITEA_INDEXING_RUNTIME override that disagrees with the resolver is refused" \
   || bad "a disagreeing ELITEA_INDEXING_RUNTIME override is not refused"
 # The worker-off note names the Rust worker.
-"$HELM" install t "$CHART" --dry-run=client "${RENDER[@]}" "${NOINDEX[@]}" --set worker.enabled=false 2>/dev/null \
+# `helm install --dry-run` takes no --api-versions, so the cert-manager API
+# the default otelCollector.mtls.enabled=true needs is absent: plaintext
+# OTLP here, which these NOTES checks do not read (#3649).
+"$HELM" install t "$CHART" --dry-run=client --set otelCollector.mtls.enabled=false "${RENDER[@]}" "${NOINDEX[@]}" --set worker.enabled=false 2>/dev/null \
   | grep 'assumes the Rust worker' >/dev/null \
   && ok "the worker-off note names the Rust worker" \
   || bad "the worker-off note does not name the Rust worker"

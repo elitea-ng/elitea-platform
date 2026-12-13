@@ -52,7 +52,7 @@ pass() { echo "ok: $*"; }
 render() {
   local out="$1"
   shift
-  if ! helm template test "$CHART" "${BASE[@]}" "$@" >"$out" 2>"$WORK/err.txt"; then
+  if ! helm template --api-versions cert-manager.io/v1 test "$CHART" "${BASE[@]}" "$@" >"$out" 2>"$WORK/err.txt"; then
     cat "$WORK/err.txt" >&2
     return 1
   fi
@@ -107,6 +107,16 @@ for required in ("vault-keyring", "signing-keys", "egress-token-signing-key", "a
     if required not in secret_volumes:
         problems.append(f"the elitea-main pod has no {required} Secret volume in this render")
 
+# The OTLP client certificate (otelCollector.mtls, on by default since #3649)
+# follows otelCollector.mtls.defaultMode, the one mode of every exporting
+# pod's client material (0444 by default; render-otel-collector-mtls.sh
+# holds it), not main's 0440: asserted here on its own key.
+otel = secret_volumes.pop("otel-client-tls", None)
+if otel is not None and want_mode != "any" and otel != 0o444:
+    problems.append(f"Secret volume otel-client-tls: mode {otel:#o}, want otelCollector.mtls.defaultMode 0444")
+if otel is not None and otel & 0o133:
+    problems.append(f"Secret volume otel-client-tls: mode {otel:#o} is writable by group or others, or executable")
+
 for name, mode in sorted(secret_volumes.items()):
     if mode is None:
         problems.append(f"Secret volume {name}: no defaultMode (the kubelet would use 0644)")
@@ -150,7 +160,7 @@ else
 fi
 
 echo "== no fsGroup: 0440 is refused with the value named"
-if helm template test "$CHART" "${BASE[@]}" "${ALL[@]}" --set main.podSecurityContext.fsGroup=null \
+if helm template --api-versions cert-manager.io/v1 test "$CHART" "${BASE[@]}" "${ALL[@]}" --set main.podSecurityContext.fsGroup=null \
     >/dev/null 2>"$WORK/refused.txt"; then
   fail "a 0440 Secret mode rendered without an fsGroup"
 elif grep -q "podSecurityContext.fsGroup" "$WORK/refused.txt" && grep -qE "defaultMode|secretDefaultMode" "$WORK/refused.txt"; then
@@ -177,7 +187,7 @@ else
 fi
 
 echo "== a key-ring mode the pod cannot read (0010) is refused with the value named"
-if helm template test "$CHART" "${BASE[@]}" "${ALL[@]}" --set vault.keyring.defaultMode=8 \
+if helm template --api-versions cert-manager.io/v1 test "$CHART" "${BASE[@]}" "${ALL[@]}" --set vault.keyring.defaultMode=8 \
     >/dev/null 2>"$WORK/unreadable.txt"; then
   fail "vault.keyring.defaultMode 0010 rendered"
 elif grep -q "vault.keyring.defaultMode" "$WORK/unreadable.txt"; then

@@ -23,7 +23,7 @@ failures=0
 fail() { printf 'FAIL: %s\n' "$1" >&2; failures=$((failures + 1)); }
 pass() { printf '  ok: %s\n' "$1"; }
 
-render() { helm template roles "$CHART" "${BASE[@]}" "$@"; }
+render() { helm template --api-versions cert-manager.io/v1 roles "$CHART" "${BASE[@]}" "$@"; }
 
 # secret_of <rendered> <kind> <name> <container> <env> -> "secretName/key" or ""
 secret_of() {

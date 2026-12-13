@@ -42,7 +42,7 @@ pass() { echo "ok: $*"; }
 
 render() { # render <name> <args...> -> $WORK/<name>.yaml
   local name="$1"; shift
-  "$HELM" template elitea "$CHART" --namespace elitea -f "$FIX/operator-values.yaml" "$@" \
+  "$HELM" template --api-versions cert-manager.io/v1 elitea "$CHART" --namespace elitea -f "$FIX/operator-values.yaml" "$@" \
     > "$WORK/$name.yaml" 2> "$WORK/$name.err" \
     || { fail "$name does not render: $(grep -v '^$' "$WORK/$name.err" | head -5 | tr '\n' ' ')"; return 1; }
 }

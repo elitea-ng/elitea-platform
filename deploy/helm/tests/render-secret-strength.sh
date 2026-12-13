@@ -35,7 +35,7 @@ refuses() {
   local description="$1" expected="$2" secret="$3"
   shift 3
   local output
-  if output="$(helm template test-release "$CHART" "${BASE[@]}" "$@" 2>&1)"; then
+  if output="$(helm template --api-versions cert-manager.io/v1 test-release "$CHART" "${BASE[@]}" "$@" 2>&1)"; then
     fail "$description: the render succeeded"
     return
   fi
@@ -54,7 +54,7 @@ renders() {
   local description="$1"
   shift
   local output
-  if output="$(helm template test-release "$CHART" "${BASE[@]}" "$@" 2>&1)"; then
+  if output="$(helm template --api-versions cert-manager.io/v1 test-release "$CHART" "${BASE[@]}" "$@" 2>&1)"; then
     pass "$description"
   else
     fail "$description: $(head -c 400 <<<"$output")"

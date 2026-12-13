@@ -116,7 +116,7 @@ pass() { echo "ok: $*"; }
 
 render() { # render <name> <args...> -> $WORK/<name>.yaml
   local name="$1"; shift
-  helm template elitea "$CHART" "${NS[@]}" "${POSTURE[@]}" "$@" > "$WORK/$name.yaml" 2> "$WORK/$name.err" \
+  helm template --api-versions cert-manager.io/v1 elitea "$CHART" "${NS[@]}" "${POSTURE[@]}" "$@" > "$WORK/$name.yaml" 2> "$WORK/$name.err" \
     || { fail "$name does not render: $(tail -3 "$WORK/$name.err" | tr '\n' ' ')"; return 1; }
 }
 
@@ -497,16 +497,37 @@ if op:
     spec = op["spec"]
     check(spec["policyTypes"] == ["Ingress"], "otelCollector: policyTypes must be Ingress only")
     rules = spec.get("ingress") or []
-    check(len(rules) == 1 and sorted(int(p["port"]) for p in rules[0]["ports"]) == [4317, 4318], f"otelCollector: rules {rules}")
-    if rules:
+    # otelCollector.mtls.enabled (true by default, #3649): the senders reach
+    # the gRPC port only, and the HTTP port is elitea-main's browser relay
+    # alone. Plaintext (mtls false): one rule, both ports.
+    cms = {d["metadata"]["name"]: d for d in docs if d["kind"] == "ConfigMap"}
+    otel_cfg = (cms.get("elitea-otel-collector-config") or {}).get("data", {}).get("otel-collector-config.yaml", "")
+    otel_mtls = "client_ca_file" in otel_cfg
+    if otel_mtls:
+        by_port = {tuple(sorted(int(p["port"]) for p in r["ports"])): r for r in rules}
+        check(len(rules) == 2 and sorted(by_port) == [(4317,), (4318,)], f"otelCollector (mTLS): rules {rules}")
+        relay = (by_port.get((4318,)) or {}).get("from") or []
+        check(len(relay) == 1 and (relay[0].get("podSelector") or {}).get("matchLabels", {}).get("app.kubernetes.io/name") == "elitea-main",
+              f"otelCollector (mTLS): the HTTP port admits {relay}, want elitea-main only")
+        sender_rule = by_port.get((4317,))
+    else:
+        check(len(rules) == 1 and sorted(int(p["port"]) for p in rules[0]["ports"]) == [4317, 4318], f"otelCollector: rules {rules}")
+        sender_rule = rules[0] if rules else None
+    if sender_rule:
         senders = set()
-        for peer in rules[0]["from"]:
+        for peer in sender_rule["from"]:
             ps = peer.get("podSelector") or {}
             names = next((e["values"] for e in ps.get("matchExpressions", []) if e["key"] == "app.kubernetes.io/name" and e["operator"] == "In"), [])
             check(peer.get("namespaceSelector") == {"matchLabels": {"kubernetes.io/metadata.name": "elitea"}}, f"otelCollector: peer {peer} not pinned to the namespace")
-            check(ps.get("matchLabels") == {"app.kubernetes.io/instance": "elitea"} and names, f"otelCollector: peer {peer} is not the chart's senders")
+            # With mTLS the egress proxy exports too: its own one-name peer.
+            proxy_peer = otel_mtls and ps.get("matchLabels") == {"app.kubernetes.io/instance": "elitea", "app.kubernetes.io/name": "elitea-egress-proxy"}
+            if proxy_peer:
+                names = ["elitea-egress-proxy"]
+            check((ps.get("matchLabels") == {"app.kubernetes.io/instance": "elitea"} and names) or proxy_peer, f"otelCollector: peer {peer} is not the chart's senders")
             senders |= {n for n, l in pods.items() if l.get("app.kubernetes.io/instance") == "elitea" and l.get("app.kubernetes.io/name") in names}
         want = {n for n in (MAIN, SCHED, GW, WORKER, DW, INV, VEC) if n in pods}
+        if otel_mtls and "Deployment/elitea-egress-proxy" in pods:
+            want.add("Deployment/elitea-egress-proxy")
         got = {n for n in senders if not n.endswith("-migrate") and not n.startswith(("Job/", "CronJob/"))}
         check(got == want, f"otelCollector: admits {sorted(got)}, want {sorted(want)}")
         for n in (WEB, "Deployment/elitea-otel-collector", "StatefulSet/elitea-nats", QDRANT):
@@ -679,7 +700,7 @@ fi
 echo "== guards =="
 refuses() { # refuses <label> <message fragment> <helm args...>
   local label="$1" want="$2"; shift 2
-  if helm template elitea "$CHART" "${NS[@]}" "${POSTURE[@]}" "$@" > /dev/null 2> "$WORK/refusal.err"; then
+  if helm template --api-versions cert-manager.io/v1 elitea "$CHART" "${NS[@]}" "${POSTURE[@]}" "$@" > /dev/null 2> "$WORK/refusal.err"; then
     fail "$label: rendered, but must be refused"
   elif grep -qF -- "$want" "$WORK/refusal.err"; then
     pass "$label: refused ($want)"

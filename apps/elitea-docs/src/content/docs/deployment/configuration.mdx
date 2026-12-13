@@ -430,10 +430,10 @@ otelCollector:
 
 ### Client certificates to the collector
 
-Telemetry from a service to the collector is an internal hop, so the collector requires OTLP over gRPC with a client certificate wherever it can. Every exporter of the platform, the Go services and the Rust ones (the worker, elitea-vector and the DeepWiki and Inventory engines), speaks it. `otelCollector.mtls.enabled` takes three values:
+Telemetry from a service to the collector is an internal hop, so by default the collector requires OTLP over gRPC with a client certificate wherever it runs. Every exporter of the platform, the Go services and the Rust ones (the worker, elitea-vector and the DeepWiki and Inventory engines), speaks it. `otelCollector.mtls.enabled` takes three values:
 
-- `auto`, the default: mTLS is on when the cluster serves the `cert-manager.io/v1` API (cert-manager is installed; `helm template` without a cluster needs `--api-versions cert-manager.io/v1`) and the issuer for the certificates is known to exist: the chart creates it (`certManager.issuers.create=true`), or `otelCollector.mtls.issuerRef.name` names one. Otherwise telemetry stays plaintext OTLP/HTTP on port 4318 and the install notes (`helm install` / `helm upgrade` output) say what is missing; the next upgrade after both are there turns mTLS on. If you bring the `certManager.issuers.internal` issuer yourself, the chart cannot see that it exists: set `true`.
-- `true`: mTLS is on, as it was before `auto` existed. The render fails without the `cert-manager.io/v1` API, or when no issuer is named at all. It never falls back to plaintext.
+- `true`, the default: mTLS is on. The certificates come from `otelCollector.mtls.issuerRef`, else from `certManager.issuers.internal` (`elitea-internal-ca`, the issuer the DeepWiki and Inventory hops already use): the chart creates it with `certManager.issuers.create=true`, or you bring it. The render fails without the `cert-manager.io/v1` API (cert-manager is installed; `helm template` without a cluster needs `--api-versions cert-manager.io/v1`), or when no issuer is named at all. It never falls back to plaintext.
+- `auto`, the default before 2026-12-13 and still accepted: mTLS is on when the cluster serves the `cert-manager.io/v1` API and the issuer is known to exist: the chart creates it (`certManager.issuers.create=true`), or `otelCollector.mtls.issuerRef.name` names one. Otherwise telemetry stays plaintext OTLP/HTTP on port 4318 and the install notes (`helm install` / `helm upgrade` output) say what is missing.
 - `false`: plaintext OTLP/HTTP. This is the rollback.
 
 With mTLS on:
@@ -445,7 +445,7 @@ With mTLS on:
 
 | Value | Default | Meaning |
 |---|---|---|
-| `otelCollector.mtls.enabled` | `auto` | `auto`, `true` or `false` (above): require a client certificate on the collector's gRPC receiver, and move every exporter to it. |
+| `otelCollector.mtls.enabled` | `true` | `true`, `auto` or `false` (above): require a client certificate on the collector's gRPC receiver, and move every exporter to it. |
 | `otelCollector.mtls.issuerRef` | empty | `{name, kind}` of another issuer. Empty: `certManager.issuers.internal`. |
 | `otelCollector.mtls.duration` / `renewBefore` | `2160h` / `720h` | Lifetime of each certificate, and how long before expiry cert-manager renews it. |
 | `otelCollector.mtls.reloadInterval` | `1h` | How often the collector re-reads its server certificate and key. |
@@ -613,7 +613,7 @@ The scheduler, the sub-application host (DeepWiki, Inventory) and the egress pro
 
 elitea-vector serves `GET /metrics` on its health port (`vector.healthPort`, 9471, `ELITEA_VECTOR_HEALTH_ADDR`), beside `/healthz` and `/readyz`: no new port and no setting. It adds the gRPC server series above per `VectorService` method, `rpc_server_in_flight_requests`, `elitea_vector_qdrant_request_duration_seconds{operation}` and `elitea_vector_qdrant_request_errors_total{operation}` (`operation` is the Qdrant call: `query`, `scroll`, `upsert_points`, `count` and the others the service makes, or `other`), and `elitea_vector_ready` (1 when the readiness check, made at each scrape, passes, else 0). The NetworkPolicy admits `networkPolicies.metricsFrom` and `monitoring.scraper` to the health port, beside `networkPolicies.probeFrom`.
 
-The DeepWiki and Inventory engine sidecars serve `GET /metrics` at `ELITEA_ENGINE_METRICS_ADDR` (unset: no listener, nothing bound). The chart sets it to the pod address on `deepwiki.engine.metrics.port` and `inventory.engine.metrics.port` (9464; it must differ from the host's `admin.port` and `platformGrpc.port`, and the render refuses a collision) and declares the engine container port `engine-metrics`; `<provider>.engine.metrics.enabled: false` turns it off. The provider NetworkPolicy admits that port from `networkPolicies.metricsFrom` and `monitoring.scraper` only, so with both empty nothing can scrape it.
+The DeepWiki and Inventory engine sidecars serve `GET /metrics` at `ELITEA_ENGINE_METRICS_ADDR` (unset: no listener, nothing bound). The chart sets it to the pod address on `deepwiki.engine.metrics.port` and `inventory.engine.metrics.port` (9464; it must differ from the host's `admin.port` and `platformGrpc.port`, and the render refuses a collision) and declares the engine container port `engine-metrics`; `<provider>.engine.metrics.enabled: false` turns it off. The provider NetworkPolicy admits that port from `networkPolicies.metricsFrom` and `monitoring.scraper` only, so with both empty nothing can scrape it. The provider's PodMonitor (`elitea-deepwiki`, `elitea-inventory`) scrapes `engine-metrics` as a second endpoint beside the host's `admin` port; with the engine metrics off it has the `admin` endpoint only (see [PodMonitors and the monitoring switch](#podmonitors-and-the-monitoring-switch)).
 
 | Series | Type | Labels |
 |---|---|---|
@@ -663,7 +663,7 @@ monitoring:
 | `elitea-main-safety` or the audit export's | `audit-metrics` | `main.safetyAlerts.podMonitor.enabled`, `main.auditExport.metrics.podMonitor.enabled` | the metrics listener is on; one PodMonitor for the port |
 | `elitea-scheduler` | `health` | `scheduler.metrics.podMonitor.enabled` | the scheduler is on |
 | `elitea-llm-gateway` | `http` | `llmGateway.metrics.podMonitor.enabled` | the gateway is on |
-| `elitea-deepwiki`, `elitea-inventory` | `admin` | `deepwiki.metrics.podMonitor.enabled`, `inventory.metrics.podMonitor.enabled` | the host is on |
+| `elitea-deepwiki`, `elitea-inventory` | `admin`, and `engine-metrics` with `<provider>.engine.metrics.enabled` (default) | `deepwiki.metrics.podMonitor.enabled`, `inventory.metrics.podMonitor.enabled` | the host is on; one PodMonitor, one endpoint per port |
 | `elitea-worker` | `metrics` | `worker.metrics.podMonitor.enabled` | `worker.metrics.enabled` |
 | `elitea-vector` | `health` | `vector.metrics.podMonitor.enabled` | elitea-vector is on |
 | `elitea-egress-proxy` | `admin` | `egressProxy.metrics.podMonitor.enabled` | the proxy is on and its admin port admits a peer |

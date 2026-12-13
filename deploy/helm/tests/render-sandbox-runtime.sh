@@ -9,8 +9,8 @@ chart=deploy/helm/elitea-sandbox-runtime
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 helm lint "$chart" >/dev/null
-helm template rt "$chart" --namespace elitea-sandbox-runtime > "$work/k3s.yaml"
-helm template rt "$chart" --namespace elitea-sandbox-runtime --set mode=containerd \
+helm template --api-versions cert-manager.io/v1 rt "$chart" --namespace elitea-sandbox-runtime > "$work/k3s.yaml"
+helm template --api-versions cert-manager.io/v1 rt "$chart" --namespace elitea-sandbox-runtime --set mode=containerd \
   --set runtimeClass.overhead.cpu=100m --set runtimeClass.overhead.memory=64Mi > "$work/containerd.yaml"
 python3 - "$work/k3s.yaml" "$work/containerd.yaml" "$chart" <<'PY'
 import sys, yaml
@@ -51,11 +51,11 @@ assert cd['RuntimeClass', 'gvisor']['overhead'] == dict(podFixed=dict(cpu='100m'
 assert cd['DaemonSet', 'rt-installer']['spec']['template']['metadata']['annotations']['checksum/env'] != \
     ds['spec']['template']['metadata']['annotations']['checksum/env']
 PY
-helm template rt "$chart" --set runtimeClass.create=false > "$work/norc.yaml"
+helm template --api-versions cert-manager.io/v1 rt "$chart" --set runtimeClass.create=false > "$work/norc.yaml"
 ! grep -q '^kind: RuntimeClass' "$work/norc.yaml"
 refuse() {
   local needle=$1; shift
-  if helm template rt "$chart" "$@" > "$work/invalid" 2>&1; then echo "accepted: $*" >&2; exit 1; fi
+  if helm template --api-versions cert-manager.io/v1 rt "$chart" "$@" > "$work/invalid" 2>&1; then echo "accepted: $*" >&2; exit 1; fi
   grep -Fq "$needle" "$work/invalid" || { cat "$work/invalid" >&2; exit 1; }
 }
 refuse 'mode must be' --set mode=docker
@@ -67,7 +67,7 @@ refuse 'nodeSelector' --set-json 'nodeSelector=null'
 refuse 'k3s.service' --set k3s.service=rke2-agent
 refuse 'kata is a placeholder' --set kata.enabled=true
 # Standalone: the release name and namespace by default, the overrides when set.
-helm template rt "$chart" --namespace ns --set namespace=other --set fullnameOverride=x > "$work/over.yaml"
+helm template --api-versions cert-manager.io/v1 rt "$chart" --namespace ns --set namespace=other --set fullnameOverride=x > "$work/over.yaml"
 python3 - "$work/over.yaml" <<'PY'
 import sys, yaml
 got = sorted((d['kind'], d['metadata']['name'], d['metadata'].get('namespace')) for d in yaml.safe_load_all(open(sys.argv[1])) if d)
@@ -90,9 +90,9 @@ mkdir -p "$work/arc" && tar -xzf "$arc" -C "$work/arc"
 diff -r -x .helmignore "$work/arc/elitea-sandbox-runtime/templates" deploy/helm/elitea-sandbox-runtime/templates >/dev/null \
   && cmp -s "$work/arc/elitea-sandbox-runtime/values.yaml" deploy/helm/elitea-sandbox-runtime/values.yaml \
   || { echo "$arc differs from deploy/helm/elitea-sandbox-runtime: run deploy/helm/elitea/build-deps.sh" >&2; exit 1; }
-helm template "${el[@]}" 2>/dev/null > "$work/el-off.yaml"
-helm template "${el[@]}" --set sandboxRuntime.enabled=true 2>/dev/null > "$work/el-on.yaml"
-helm template "${el[@]}" --set sandboxRuntime.enabled=true --set sandboxRuntime.mode=containerd \
+helm template --api-versions cert-manager.io/v1 "${el[@]}" 2>/dev/null > "$work/el-off.yaml"
+helm template --api-versions cert-manager.io/v1 "${el[@]}" --set sandboxRuntime.enabled=true 2>/dev/null > "$work/el-on.yaml"
+helm template --api-versions cert-manager.io/v1 "${el[@]}" --set sandboxRuntime.enabled=true --set sandboxRuntime.mode=containerd \
   --set sandboxRuntime.runtimeClass.create=false 2>/dev/null > "$work/el-eks.yaml"
 python3 - "$work" <<'PY'
 import sys, yaml, pathlib

@@ -70,7 +70,7 @@ Write the answers down. Every one ends up in a value or a Secret, and several ar
 
 <CardGroup cols={2}>
   <Card title="Kubernetes" icon="server">A cluster whose CNI **enforces NetworkPolicy** (Calico, Cilium, and similar). The chart renders default-deny ingress policies and relies on them. `kubectl` and `helm`: Helm 4.3 or newer is recommended, and Helm 3.8 or newer (the first that pulls OCI charts) also works.</Card>
-  <Card title="cert-manager" icon="shield-check">Installed cluster-wide before anything else. The bundled NATS, the LLM gateway, elitea-vector and the NATS client identities all render cert-manager `Certificate` objects.</Card>
+  <Card title="cert-manager" icon="shield-check">Installed cluster-wide before anything else. The bundled NATS, the LLM gateway, elitea-vector, the NATS client identities and the OpenTelemetry collector's client certificates all render cert-manager `Certificate` objects.</Card>
   <Card title="PostgreSQL 16 or newer" icon="database">The agent-state migrations use SQL/JSON syntax introduced in 16. No extension is needed: every vector is kept in Qdrant through elitea-vector, not in PostgreSQL.</Card>
   <Card title="Object storage" icon="package">S3-compatible (AWS S3, MinIO, RustFS, Ceph RGW), Azure Blob or GCS. There is no local-disk backend.</Card>
   <Card title="An edge" icon="route">An Ingress controller, or a Gateway API implementation with a `Gateway` that terminates TLS for your hostname. It needs one route, `/` to elitea-main, that keeps long streams open.</Card>
@@ -899,9 +899,11 @@ Only elitea-main's pods go through the pooler. The migration Job, `dbInit`, the 
 ```bash
 VERSION=<chart version>      # an exact release; charts have no latest tag
 helm template elitea oci://ghcr.io/elitea-ng/charts/elitea \
-  --version "$VERSION" \
+  --version "$VERSION" --api-versions cert-manager.io/v1 \
   -n elitea -f values-prod.yaml > /dev/null && echo "renders"
 ```
+
+`--api-versions cert-manager.io/v1` stands in for the cluster `helm template` cannot see: the collector requires client certificates by default (`otelCollector.mtls.enabled: true`), and the chart refuses that render without the cert-manager API rather than fall back to plaintext telemetry.
 
 Each refusal names the field and tells you what to do. Fix them all here, where they cost nothing.
 
