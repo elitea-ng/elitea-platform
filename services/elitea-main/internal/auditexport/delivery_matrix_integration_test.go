@@ -40,6 +40,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
 )
 
 // matrixSink is the name of every row's sink (each row has its own
@@ -401,7 +402,7 @@ func TestSyslogNGDeliveryMatrix(t *testing.T) {
 		}
 		t.Skip("no syslog-ng container to stop and start")
 	}
-	if os.Getenv("ELITEA_REQUIRE_SYSLOG_TEST") == "1" && os.Getenv(databaseURLEnv) == "" {
+	if os.Getenv("ELITEA_REQUIRE_SYSLOG_TEST") == "1" && testpg.DSN(os.Getenv(databaseURLEnv)) == "" {
 		// The rows drive the real relays: without a database they would
 		// skip, and the job's required flag must not read that as a pass.
 		t.Fatalf("ELITEA_REQUIRE_SYSLOG_TEST is set and %s is not: the syslog-ng delivery matrix needs PostgreSQL", databaseURLEnv)
