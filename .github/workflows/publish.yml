@@ -206,6 +206,11 @@ jobs:
             echo
             if [ -n "$NOTES" ]; then printf '%s\n' "$NOTES"; else echo "No releasable commits since v${LAST:-0.0.0}."; fi
           } > "$RUNNER_TEMP/notes.md"
+          # GitHub refuses a body over 125,000 characters; 317 commits since
+          # v7.10.0 went past it on 2026-12-13 (run 49130473382). Cut at a
+          # whole line, with a link to the full list.
+          node scripts/ci/cap-release-notes.mjs "$RUNNER_TEMP/notes.md" \
+            --compare "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/v${LAST:-0.0.0}...${GITHUB_SHA}"
 
           # --target creates the tag on GitHub at this commit; the later jobs
           # check it out by name.

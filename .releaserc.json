@@ -35,7 +35,8 @@
         "successComment": false,
         "failComment": false,
         "addReleases": "top",
-        "releasedLabels": false
+        "releasedLabels": false,
+        "releaseBodyTemplate": "<% const notes = nextRelease.notes || \"\"; const budget = 100000; %><%= notes.length <= budget ? notes : notes.slice(0, notes.lastIndexOf(\"\\n\", budget - 400)) + \"\\n\\n_…more lines left out to keep these notes under GitHub’s release size limit; the full list: https://github.com/elitea-ng/elitea-platform/compare/\" + (lastRelease.gitTag || \"\") + \"...\" + nextRelease.gitTag + \"_\\n\" %>"
       }
     ]
   ]
