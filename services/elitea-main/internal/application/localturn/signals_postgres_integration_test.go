@@ -209,8 +209,19 @@ func installDeviceSignals(t *testing.T, ingester *securitysignal.Ingester) {
 }
 
 func keyedIngester() *securitysignal.Ingester {
-	return securitysignal.NewIngester(securitysignal.IngesterConfig{Keys: signaltest.Keys()})
+	return securitysignal.NewIngester(securitysignal.IngesterConfig{Keys: signaltest.Keys(), Now: fixedSignalClock})
 }
+
+// fixedSignalClock is the ingest clock of these tests: one fixed instant.
+// Signals of one type fold into the window of the first (ADR-0058 decision 4),
+// and the window is picked from the ingest clock. On the wall clock a commit
+// whose signals straddled a window boundary wrote two ledger rows of one type,
+// so "one row per type" failed by timing (TestPostgresDeviceSignalTypeTable:
+// "ledger rows of device.computer_use_denied = 2, want 1"). With one instant
+// every signal of a test lands in the same window of every length.
+var fixedSignalClockAt = time.Date(2026, time.January, 14, 12, 30, 30, 0, time.UTC)
+
+func fixedSignalClock() time.Time { return fixedSignalClockAt }
 
 // commitTurn starts a turn and commits it with the tool calls and
 // exchanges, at contract (nil: a desktop from before).
