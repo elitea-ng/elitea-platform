@@ -87,6 +87,15 @@ The reason code is one of `incident_investigation`, `user_report`, `legal_reques
 
 **When it is refused.** A changed, expired or unknown reference, a signal that is gone or that you may not view, and a reference to another project's signal on a project route all answer the same 404, which does not say why. A missing or unknown reason code on the central route answers 400. Content removed by retention answers `expired`, as above.
 
+## Open the evidence from a security signal
+
+In the admin console, open **Security › Security signals › Signals** and open a signal. When the signal points to a step of a run, its drawer has a **Run evidence** section. The drawer's detail carries the signal's evidence reference only for someone who holds `runs.evidence.read`: in the administration mode for the console, or in the signal's project for the project view. Anyone else sees why there is no link and nothing else.
+
+- **As a member of the signal's project** who reads evidence there, the section lists the run's steps (number, kind, and for each side its status, size and digest, never the content) and marks the step the signal points to. **Open the referenced step** shows that side as the server serves it, through the project route above.
+- **As a Security auditor**, or any administrator who is not a member of the project, **Open the referenced step** first asks why you are reading it. Choose a reason code; the read is refused without one. The read goes through the central route above, shows the referenced step side only, and is audited and raises an `access.evidence_read` signal like every central read. The reason goes in the request body, never in the address.
+
+When the step's content has been removed by retention, the section says that it expired, when and under which policy. A signal that names no step, such as a direct `/llm` call or a turn the desktop app ran locally, has no evidence link, and the drawer says so.
+
 ## Gaps
 
 A run is complete when its steps end with an `output` or an `error` step and it is anchored. Two things can leave it shorter:

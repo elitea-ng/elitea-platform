@@ -50,7 +50,7 @@ The **Signals** tab (`/admin/app/security/signals/list`) lists the signals of ev
 
 The filters are the time range (whole days, in your time zone), the category, the type, the severity, the minimum confidence, the project (`0` is the platform), the agent, the actor role and the triage state (**Open** is `new` or `acknowledged`). Each change reads the list again; **Show all signals** clears them. If the list cannot be read, the tab says so and offers **Retry**; it never shows an empty list as if nothing happened.
 
-The columns are when, the signal (its type and the labels below), the severity, the confidence (**Not rated** for a signal with no detector), the project, the **Source**, the **Affected** actor and the triage state.
+The columns are when, the signal (its type and the labels below), the severity, the confidence (**Not rated** for a signal with no detector), the project, the **Source**, the **Affected** actor and the triage state, as a chip (filled while the signal is `new`).
 
 Select a row to open the signal's **detail drawer**. The drawer is in the page's address (`?signal=<signal id>`), so you can reload or share it, and a security notification's link (`/admin/app/security/signals/<signal id>`) opens it directly. The drawer shows:
 
@@ -61,7 +61,8 @@ Select a row to open the signal's **detail drawer**. The drawer is in the page's
 - the **provenance**: where the content came from (its kind, toolkit, MCP server, document, host, author surrogate, whether it was the actor's own content and whether a client only stated it), or that the signal names no content source;
 - for a derived signal, its **contributing signals**. Select one to open it in the drawer;
 - the envelope as the ledger chained it: taxonomy version, default severity, detector, labels, first and last seen, the route a refused call named, the reporting service and the digests;
-- the **triage state**, read-only here;
+- the **run evidence**: for a signal that points to a step of a run, a link to that step for someone who holds `runs.evidence.read` (see [Reconstruct an agent run](/admin/enterprise-controls/reconstruct-a-run#open-the-evidence-from-a-security-signal)); for a signal with no step, why there is none;
+- the **triage state**, with the triage form and actions (see [Triage in the console](#triage-in-the-console)); the project view shows the state only;
 - a link to the **Audit Trail**: filtered by the signal's trace id when it has one, otherwise by its project and the hour before and after it.
 
 #### Reading what a signal is about
@@ -211,6 +212,22 @@ The actions:
 An action that is not a state change keeps the signal's state; on a `new` signal it sets `acknowledged`.
 
 **False positives leave the counts.** A signal whose state is `false_positive` is left out of every count of the [overview](#counts-over-time) (the series, the top projects, agents and sources) and out of the **open high-severity** figure. Open means `new` or `acknowledged`: a resolved signal is still counted in the series but is no longer open. A later review that sets another state brings the signal back into the counts.
+
+### Triage in the console
+
+The signal drawer's **Triage** section shows the state and lets a reviewer change it without the API:
+
+1. Choose the state (**Acknowledged**, **Resolved** or **False positive**) and a reason code. The reason is required.
+2. Optionally write a note. The field says, where you type, **Do not enter names, e-mail addresses or other personal data.** A counter shows the characters left; past 500 the note turns red and **Save the state** stays off, so it is never sent.
+3. Select **Save the state**. The drawer and the list read the signal again.
+
+Under the form are three actions. Each asks for a reason code in a confirmation, then calls its route, and the drawer and the list read the signal again:
+
+- **Suspend agent** is off, with the reason shown, when your roles cannot suspend an agent (`safety.suspend`) or the signal names no agent.
+- **Open user** is off without `security.signals.reidentify`, which no built-in role holds, or when the signal names no person. It records the action on the signal and links to the **Users** page. It does not yet name the person behind the pseudonym: that is the re-identification, which arrives with its own reason prompt.
+- **Mark as false positive** sets the state; the signal leaves the overview counts.
+
+Every control is off when your roles can read signals but not triage them (`security.signals.review`). The controls only reflect your roles: the server decides each request, and a refusal (for example HTTP 403 on Suspend agent, or HTTP 409 for an agent already suspended) is shown in the confirmation, never retried. The note is sent in the request body only, never in an address, a notification or a log line.
 
 **Each review is audited.** The admin audit row of a review or an action names the signal (its ledger id and event id), the state and the reason code. It never holds the note. A review row keeps the reviewer's user id while the account exists; the API does not return it. Under a break-glass elevation both routes are allowed and the audit row is flagged for the elevation review.
 
