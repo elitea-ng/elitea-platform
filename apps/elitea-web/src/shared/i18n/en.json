@@ -8489,6 +8489,7 @@
   "features.chatMessages.stepCategory.contextSearching": "Searching project context:",
   "features.chatMessages.stepCategory.mcp": "MCP call:",
   "features.chatMessages.stepCategory.skill": "Loaded skill:",
+  "features.chatMessages.stepCategory.skillUsedByModel": "Skill used by the model:",
   "features.chatMessages.stepCategory.skillCodeExec": "Executed skill code file:",
   "features.chatMessages.stepCategory.skillCodeRunning": "Executing skill code file:",
   "features.chatMessages.stepCategory.skillFileLoad": "Loaded skill file:",
@@ -8969,5 +8970,10 @@
   "pages.admin.securitySignals.clientHealth.topErrors": "Top errors",
   "pages.admin.securitySignals.clientHealth.versions": "Versions",
   "pages.admin.securitySignals.clientHealth.window.empty": "The window holds no report.",
-  "pages.admin.securitySignals.clientHealth.window.span": "Reports in the window: {{reports}}. People who reported: {{users}}. Oldest {{oldest}}, newest {{newest}}."
+  "pages.admin.securitySignals.clientHealth.window.span": "Reports in the window: {{reports}}. People who reported: {{users}}. Oldest {{oldest}}, newest {{newest}}.",
+  "chat.skills.modelSkills": "Let the model use project skills",
+  "chat.skills.modelSkillsHint": "The model can find and load skills it is allowed to read. Off: pinned and picked skills only.",
+  "features.agents.applicationAdvanceSettings.useProjectSkills.label": "Use project skills",
+  "features.agents.applicationAdvanceSettings.useProjectSkills.tooltip": "The model can find and load the project skills that the person it runs for can read. Part of the version: a published version changes only when a new version is published with it.",
+  "widgets.chat.plusChatButton.createSkill": "Create Skill"
 }

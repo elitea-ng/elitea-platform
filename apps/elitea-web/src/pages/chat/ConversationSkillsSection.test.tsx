@@ -51,13 +51,21 @@ interface Backend {
   posted: unknown[];
   deleted: string[];
   pinStatus: number;
+  modelSkills: boolean;
+  settings: unknown[];
 }
 
 function mockBackend(initial: Pin[], overrides: Partial<Backend> = {}): Backend {
-  const backend: Backend = { pins: [...initial], posted: [], deleted: [], pinStatus: 201, ...overrides };
+  const backend: Backend = { pins: [...initial], posted: [], deleted: [], pinStatus: 201, modelSkills: true, settings: [], ...overrides };
   server.use(
     http.get('/api/v2/social/author', () => HttpResponse.json({ id: '7', name: 'Dana' })),
-    http.get(LIST, () => HttpResponse.json({ rows: backend.pins, total: backend.pins.length, max: 5 })),
+    http.get(LIST, () => HttpResponse.json({ rows: backend.pins, total: backend.pins.length, max: 5, model_skills: backend.modelSkills })),
+    http.put('/api/v2/elitea_core/conversation_skill_settings/prompt_lib/:projectId/:conversationId', async ({ request }) => {
+      const body = (await request.json()) as { model_skills: boolean };
+      backend.settings.push(body);
+      backend.modelSkills = body.model_skills;
+      return HttpResponse.json({ model_skills: body.model_skills });
+    }),
     http.post(LIST, async ({ request }) => {
       const body = (await request.json()) as { skill_id: number };
       backend.posted.push(body);
@@ -234,6 +242,29 @@ describe('ConversationSkillsSection', () => {
     await screen.findByText('Triage');
     expect(screen.queryByTestId('conversation-skills-add')).not.toBeInTheDocument();
     expect(screen.queryByTestId('conversation-skill-remove-1')).not.toBeInTheDocument();
+  });
+
+  // ADR-0050 amendment 3, decision 3: the conversation's "Let the model use project skills", on by default.
+  it('shows "Let the model use project skills" on by default and turns it off', async () => {
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    const backend = mockBackend([]);
+    mount();
+    const toggle = await screen.findByRole('switch', { name: 'Let the model use project skills' });
+    expect(toggle).toBeChecked();
+
+    await userEvent.click(toggle);
+
+    await waitFor(() => expect(backend.settings).toEqual([{ model_skills: false }]));
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Let the model use project skills' })).not.toBeChecked());
+  });
+
+  it('shows the setting as the server holds it and lets a reader who may not write only see it', async () => {
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+    mockBackend([], { modelSkills: false });
+    mount({ readOnly: true });
+    const toggle = await screen.findByRole('switch', { name: 'Let the model use project skills' });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeDisabled();
   });
 
   it('shows no section on a server that has no conversation skills', async () => {

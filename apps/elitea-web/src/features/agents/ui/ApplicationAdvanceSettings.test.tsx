@@ -240,4 +240,37 @@ describe('ApplicationAdvanceSettings', () => {
       expect(onOutputContractChange).toHaveBeenCalledWith({ type: 'regex', pattern: '^b$' });
     });
   });
+
+  // ADR-0050 amendment 3, decision 3: the version's "Use project skills".
+  it('shows "Use project skills" with the meta controls and writes the change', () => {
+    const onChange = vi.fn();
+    renderWithProviders(
+      <ApplicationAdvanceSettings
+        stepLimit={25}
+        onStepLimitChange={vi.fn()}
+        showOutputContract
+        contentControls={{
+          citations: { value: undefined, onChange: vi.fn() },
+          contextHistory: { value: undefined, onChange: vi.fn() },
+          projectSkills: { value: false, onChange },
+        }}
+      />,
+    );
+    const toggle = screen.getByRole('switch', { name: /Use project skills/ });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(true);
+  });
+
+  it('shows no "Use project skills" without the control (a pipeline)', () => {
+    renderWithProviders(
+      <ApplicationAdvanceSettings
+        stepLimit={25}
+        onStepLimitChange={vi.fn()}
+        showOutputContract
+        contentControls={{ citations: { value: undefined, onChange: vi.fn() }, contextHistory: { value: undefined, onChange: vi.fn() } }}
+      />,
+    );
+    expect(screen.queryByRole('switch', { name: /Use project skills/ })).toBeNull();
+  });
 });

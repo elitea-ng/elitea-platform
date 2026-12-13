@@ -11,6 +11,8 @@ export type { ConversationSkillPin } from '@/shared/api/generated/model';
 export {
   CONVERSATION_SKILL_LIMIT,
   conversationSkillKeys,
+  useConversationModelSkills,
   useConversationSkillMutations,
   useConversationSkills,
+  useSetConversationModelSkills,
 } from './model/useConversationSkills';

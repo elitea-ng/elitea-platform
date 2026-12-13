@@ -33,8 +33,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
-import { useConversationSkillMutations, useConversationSkills } from '@/entities/conversation-skill';
-import type { ConversationSkillPin } from '@/entities/conversation-skill';
 import { normaliseSkills } from '@/entities/skill';
 import type { Skill, SkillWire } from '@/entities/skill';
 import type { Participant } from '@/entities/participant';
@@ -46,6 +44,7 @@ import type { MentionPhaseValue } from '../constants/mention.constants';
 import { parseMentionRanges } from '../utils/instructionsMention.utils';
 import { handleSkillListKey } from './skillMentionKeys';
 import { useProjectSkillList } from './useProjectSkillList';
+import { useSkillPins } from './useSkillPins';
 import { untrustedSkillIds } from './useSkillPickerTrust';
 import type { ProjectSkillEntry, ProjectSkillList } from './useProjectSkillList';
 import type { MentionableItem, MentionRange } from '../utils/instructionsMention.utils';
@@ -191,7 +190,11 @@ export interface UseChatSkillMentionResult {
   readonly onSelectSkill: (item: SkillMentionItem) => void;
   readonly resetSkill: () => void;
   /** Pins a listed project skill to the conversation (the picker's "Pin to this conversation"); undefined without a saved conversation. Rejects with the server's refusal. */
-  readonly pinSkill: ((item: SkillMentionItem) => Promise<void>) | undefined;
+  readonly pinSkill: ((item: Pick<SkillMentionItem, 'skillId'>) => Promise<void>) | undefined;
+  /** The project skills the "+" menu's Skills submenu lists, each marked pinned (ADR-0050 amendment 3, decision 9); undefined when nothing can be pinned (no saved conversation, or a participant that takes no skills). */
+  readonly pinnableSkills: readonly SkillMentionItem[] | undefined;
+  /** Removes the conversation's pin of a project skill; undefined without a saved conversation. Rejects with the server's refusal. */
+  readonly unpinSkill: ((item: Pick<SkillMentionItem, 'skillId'>) => Promise<void>) | undefined;
   readonly skillHighlightRanges: readonly MentionRange[];
   /** The ids of the project skills `text` mentions (`~Name`), each once: what the send puts in `payload.skills`. Empty when it names none; `null` when `text` has a "~" and the project's skills are not read yet (or the read failed), so the answer is not known — the send then awaits `resolveProjectSkillIds`. */
   readonly projectSkillIdsFor: (text: string) => readonly string[] | null;
@@ -230,16 +233,6 @@ function canUseSkills(participant: Participant | null | undefined): boolean {
   return participant == null || kind === 'application' || kind === 'llm' || kind === 'dummy';
 }
 
-const NO_PINS: readonly ConversationSkillPin[] = [];
-
-/** The conversation's pins, and the ids of the project skills among them as strings. */
-function usePinnedSkills(projectId: string | undefined, conversationId: string | undefined): { readonly pins: readonly ConversationSkillPin[]; readonly ids: ReadonlySet<string> } {
-  const read = useConversationSkills(projectId, conversationId);
-  const pins = read.data ?? NO_PINS;
-  const ids = useMemo(() => new Set(pins.flatMap((pin) => (pin.skill_id === undefined ? [] : [String(pin.skill_id)]))), [pins]);
-  return { pins, ids };
-}
-
 /** `items` marked pinned and untrusted, for the picker's badge and pin action. */
 function markItems(items: readonly SkillMentionItem[], pinnedIds: ReadonlySet<string>, untrustedIds: ReadonlySet<string>): readonly SkillMentionItem[] {
   return items.map((item) => (item.isProject ? { ...item, pinned: pinnedIds.has(item.skillId), untrusted: untrustedIds.has(item.skillId) } : item));
@@ -269,8 +262,7 @@ export function useChatSkillMention({ chatInput, activeParticipant, fallbackAppV
   // the CONVERSATION's project, which is the one the send's route reads them
   // from, not to the agent's own (possibly public) project.
   const projectSkills = useProjectSkillList(projectId, canUseProjectSkills);
-  const { pins, ids: pinnedIds } = usePinnedSkills(projectId, conversationId);
-  const pinAsync = useConversationSkillMutations(projectId, conversationId).pin.mutateAsync;
+  const { pins, ids: pinnedIds, pin: pinSkill, unpin: unpinSkill } = useSkillPins(projectId, conversationId);
 
   const versionItems = useMemo<readonly SkillMentionItem[]>(() => {
     // See `applicationParticipants.ts`'s header (this app's established
@@ -322,9 +314,9 @@ export function useChatSkillMention({ chatInput, activeParticipant, fallbackAppV
   }, [mentionableItems, itemQuery]);
   const untrustedIds = useMemo(() => untrustedSkillIds(pins, projectEntries), [pins, projectEntries]);
   const filteredItems = useMemo(() => markItems(matchingItems, pinnedIds, untrustedIds), [matchingItems, pinnedIds, untrustedIds]);
-  const pinSkill = useMemo(
-    () => (conversationId === undefined ? undefined : async (item: SkillMentionItem): Promise<void> => { await pinAsync({ skill_id: Number(item.skillId) }); }),
-    [conversationId, pinAsync],
+  const pinnableSkills = useMemo(
+    () => (conversationId === undefined || !canUseProjectSkills ? undefined : markItems(mentionableItems.filter((item) => item.isProject), pinnedIds, untrustedIds)),
+    [conversationId, canUseProjectSkills, mentionableItems, pinnedIds, untrustedIds],
   );
 
   useEffect(() => {
@@ -375,6 +367,8 @@ export function useChatSkillMention({ chatInput, activeParticipant, fallbackAppV
     onSelectSkill,
     resetSkill,
     pinSkill,
+    pinnableSkills,
+    unpinSkill,
     skillHighlightRanges,
     projectSkillIdsFor,
     resolveProjectSkillIds,
