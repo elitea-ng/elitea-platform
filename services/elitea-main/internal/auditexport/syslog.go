@@ -102,11 +102,13 @@ const (
 )
 
 // DefaultStructuredDataID is the SD-ID of the event's structured data:
-// RFC 5424 section 7.2.2 needs name@<private enterprise number>, and 32473
-// is the number RFC 5612 reserves for documentation, until the product's own
-// is registered (issue 3613). options.structured_data_id replaces it for a
-// receiver that requires its own namespace.
-const DefaultStructuredDataID = "elitea@32473"
+// RFC 5424 section 7.2.2 needs name@<private enterprise number>, and 44984
+// is the IANA Private Enterprise Number of the product's publisher (EPAM
+// Systems, https://www.iana.org/assignments/enterprise-numbers/). It replaced
+// 32473, the RFC 5612 documentation number, in issue 3613.
+// options.structured_data_id replaces it for a receiver that requires its own
+// namespace, and a value set there is kept as it is.
+const DefaultStructuredDataID = "elitea@44984"
 
 var syslogOptionKeys = []string{OptionUserTimeout, OptionReplayWindow, OptionStructuredDataID, OptionSyslogHostname,
 	OptionSyslogAppName, OptionSyslogFacility, OptionServerName, OptionCAFile, OptionEgressAllowlist}
