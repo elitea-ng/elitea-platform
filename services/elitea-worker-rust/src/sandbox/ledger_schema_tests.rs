@@ -99,7 +99,7 @@ async fn stage_skill_outputs_rejects_bad_manifest_or_path_before_db_tx() {
         InspectedOutputEntry, compute_output_manifest_sha256, inspect_single_output_bytes,
     };
 
-    let pool = sqlx::postgres::PgPoolOptions::new()
+    let pool = crate::test_pg::pool_options()
         .max_connections(1)
         .connect_lazy("postgres://user:pass@127.0.0.1:5432/elitea_test")
         .expect("lazy pool");
