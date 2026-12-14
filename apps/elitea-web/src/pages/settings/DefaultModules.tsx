@@ -99,7 +99,7 @@ function ModuleRow({ tool, author, locked, onToggle }: ModuleRowProps) {
   return (
     <Box sx={dataRowSx} data-testid={`default-module-${tool.name}`}>
       <Box sx={moduleCellSx}>
-        <Typography variant="headingSmall" color="text.secondary">{tool.title}</Typography>
+        <Typography variant="headingSmall" color="role.text">{tool.title}</Typography>
         <Typography variant="bodySmall" component="div">
           {infoTooltip.linkUrl !== undefined && infoTooltip.linkText !== undefined ? (
             <TextWithLink text={infoTooltip.text} linkUrl={infoTooltip.linkUrl} linkText={infoTooltip.linkText} suffix={infoTooltip.suffix} />
@@ -108,7 +108,7 @@ function ModuleRow({ tool, author, locked, onToggle }: ModuleRowProps) {
           )}
         </Typography>
         {tool.unavailableReason === undefined ? null : (
-          <Typography variant="bodySmall" color="text.secondary">{tool.unavailableReason}</Typography>
+          <Typography variant="bodySmall" color="role.text">{tool.unavailableReason}</Typography>
         )}
       </Box>
       {SURFACES.map((surface) => (
@@ -137,15 +137,15 @@ const SURFACES: readonly DefaultModuleSurface[] = ['chat', 'agent'];
 
 const COLUMNS = 'minmax(0, 1fr) 7.5rem 7.5rem';
 
-const bodySx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '1rem', width: '100%' };
+const bodySx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 2, width: '100%' };
 
 const headerRowSx: SxProps<Theme> = (theme) => ({
   display: 'grid',
   gridTemplateColumns: COLUMNS,
   alignItems: 'center',
-  gap: '1rem',
-  padding: '0 1.5rem',
-  color: theme.vars.palette.text.secondary,
+  gap: 2,
+  px: 3,
+  color: theme.vars.palette.role.text,
 });
 
 const headerLeftSx: SxProps<Theme> = { fontWeight: 500 };
@@ -156,12 +156,13 @@ const dataRowSx: SxProps<Theme> = (theme) => ({
   display: 'grid',
   gridTemplateColumns: COLUMNS,
   alignItems: 'center',
-  gap: '1rem',
-  padding: '1rem 1.5rem',
+  gap: 2,
+  py: 2,
+  px: 3,
   borderRadius: 'var(--el-shape-radiusMd, 8px)',
   backgroundColor: theme.vars.palette.background.userInputBackground,
 });
 
-const moduleCellSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.25rem', minWidth: 0 };
+const moduleCellSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: 0.5, minWidth: 0 };
 
 const toggleCellSx: SxProps<Theme> = { display: 'flex', justifyContent: 'center' };
