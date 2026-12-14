@@ -310,6 +310,8 @@ main:
           clientAssertionFile: /var/run/secrets/azure/tokens/azure-identity-token
 ```
 
+On Azure, the Workload Identity webhook projects that token only into a pod labelled `azure.workload.identity/use: "true"`: set it with `main.podLabels`, and the application's client id with `main.serviceAccount.annotations` (`azure.workload.identity/client-id`). The [Microsoft Sentinel recipe](/integrations/siem/microsoft-sentinel) shows both.
+
 #### Azure Monitor Logs Ingestion API targets
 
 A webhook target under `ingest.monitor.azure.com` is a data collection endpoint of the Azure Monitor Logs Ingestion API, the recommended path to [Microsoft Sentinel](/integrations/siem/microsoft-sentinel). Its URL is `https://<endpoint host>/dataCollectionRules/<rule immutable id>/streams/<stream>`. Such a sink uses `authMode: oauth2_client_credentials` with an Entra ID `tokenUrl`, because Azure Monitor accepts only Entra ID tokens, and it takes two options that no other target takes:

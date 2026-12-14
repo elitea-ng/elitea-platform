@@ -3008,6 +3008,16 @@ main:
     # and a key set here wins.
     annotations: {}
 
+  # Extra labels on the elitea-main pods (not the Deployment's selector).
+  # Azure Workload Identity needs azure.workload.identity/use: "true" here,
+  # beside azure.workload.identity/client-id in serviceAccount.annotations,
+  # before its webhook projects the federated token
+  # (AZURE_FEDERATED_TOKEN_FILE) that an OAuth2 export sink's
+  # client_assertion_file reads (#3623). The chart's own labels win: the
+  # render refuses a key the chart sets (app.kubernetes.io/name and
+  # app.kubernetes.io/instance, the selector). Values render as strings.
+  podLabels: {}
+
   # Legacy-parity hardening (issue #241): the shipped image is already a
   # distroless nonroot build, so runAsNonRoot/readOnlyRootFilesystem cost
   # nothing here — no application-level temp-file writes were found (grepped

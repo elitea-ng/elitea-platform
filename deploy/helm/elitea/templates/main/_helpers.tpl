@@ -30,6 +30,28 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
 {{/*
+elitea-main.podLabels — the pod template's labels: the selector labels plus
+main.podLabels (#3623, for example azure.workload.identity/use: "true"). The
+chart's labels win: a key of main.podLabels the chart sets fails the render
+rather than being dropped in silence, because a changed selector label would
+orphan the pods from their Deployment, Service, NetworkPolicy and PDB. Every
+value renders as a string (a label value is never a bool or a number).
+*/}}
+{{- define "elitea-main.podLabels" -}}
+{{- $labels := include "elitea-main.selectorLabels" . | fromYaml -}}
+{{- $extra := .Values.main.podLabels | default dict -}}
+{{- range $key, $value := $extra -}}
+{{- if hasKey $labels $key -}}
+{{- fail (printf "main.podLabels.%s: the chart sets this pod label (a selector label of elitea-main); remove it from main.podLabels" $key) -}}
+{{- end -}}
+{{- end -}}
+{{- range $key, $value := $extra -}}
+{{- $_ := set $labels $key (toString $value) -}}
+{{- end -}}
+{{- toYaml $labels -}}
+{{- end }}
+
+{{/*
 elitea-main.webUpstream — ELITEA_WEB_UPSTREAM, the origin elitea-main relays
 `/app…` and `/docs…` to (internal/api/webedge, #1359 P3). Empty when the chart
 renders no elitea-web, which turns the relay and the `/` → `/app/` redirect
