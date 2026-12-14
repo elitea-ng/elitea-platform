@@ -33,6 +33,7 @@ import { weakeningText } from './securityRulesCopy';
 import {
   draftOf,
   draftWeakens,
+  formChanged,
   formOf,
   formProblems,
   resetWeakens,
@@ -123,7 +124,13 @@ function useRulesGuard() {
   return adminWritableWhen(ITEM, rulesWritable(useAdminConsole()));
 }
 
-function ResetControl({ rule }: { readonly rule: SecuritySignalRule }): ReactNode {
+interface ResetControlProps {
+  readonly rule: SecuritySignalRule;
+  /** The rule as the reset left it: the form starts again from it. */
+  readonly onReset: (rule: SecuritySignalRule) => void;
+}
+
+function ResetControl({ rule, onReset }: ResetControlProps): ReactNode {
   const reset = useRulesGuard().guard(useResetSecuritySignalRule());
   const weakens = resetWeakens(rule);
   const error = reset.isError
@@ -134,7 +141,7 @@ function ResetControl({ rule }: { readonly rule: SecuritySignalRule }): ReactNod
       <WeakeningWarning kinds={rule.override === null ? [] : weakens} testId="security-rule-reset-warning" />
       <Box>
         <Button size="small" variant="secondary" disabled={rule.override === null || reset.isPending}
-          data-testid="security-rule-reset" onClick={() => reset.mutate(rule.rule_id)}>
+          data-testid="security-rule-reset" onClick={() => reset.mutate(rule.rule_id, { onSuccess: onReset })}>
           {t('pages.admin.securityRules.reset', 'Reset to default')}
         </Button>
       </Box>
@@ -143,25 +150,36 @@ function ResetControl({ rule }: { readonly rule: SecuritySignalRule }): ReactNod
   );
 }
 
+/**
+ * The rule editor. It is keyed on the rule only (the drawer), so a save that
+ * refetches the list keeps it mounted and its "Saved" line shows; the form
+ * then equals what the server holds, and Save is off until the next change.
+ * A reset starts the form again from the rule it returns.
+ */
 export function SecurityRuleEditor({ rule }: { readonly rule: SecuritySignalRule }): ReactNode {
   const update = useRulesGuard().guard(useUpdateSecuritySignalRule());
   const [form, setForm] = useState<RuleForm>(() => formOf(rule));
   const problems = formProblems(rule, form);
-  const weakens = problems.length === 0 ? draftWeakens(rule, draftOf(form)) : [];
+  const changed = formChanged(rule, form);
+  const weakens = problems.length === 0 ? draftWeakens(rule, draftOf(rule, form)) : [];
   const error = update.isError
     ? serverErrorMessage(update.error, t('pages.admin.securityRules.saveError', 'The rule could not be saved.'))
     : undefined;
+  const edit = (next: RuleForm): void => {
+    if (update.isSuccess || update.isError) update.reset();
+    setForm(next);
+  };
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }} data-testid="security-rule-editor">
       <Box component="form" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }} data-testid="security-rule-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (problems.length > 0 || update.isPending) return;
-          update.mutate({ rule, draft: draftOf(form) });
+          if (problems.length > 0 || !changed || update.isPending) return;
+          update.mutate({ rule, draft: draftOf(rule, form) });
         }}
       >
-        <Fields rule={rule} form={form} problems={problems} onChange={setForm} />
-        <WeakeningWarning kinds={weakens} testId="security-rule-weakening" />
+        <Fields rule={rule} form={form} problems={problems} onChange={edit} />
+        <WeakeningWarning kinds={changed ? weakens : []} testId="security-rule-weakening" />
         {error === undefined ? null : <Alert severity="error" data-testid="security-rule-save-error">{error}</Alert>}
         {update.isSuccess ? (
           <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} data-testid="security-rule-saved">
@@ -169,12 +187,12 @@ export function SecurityRuleEditor({ rule }: { readonly rule: SecuritySignalRule
           </Typography>
         ) : null}
         <Box>
-          <Button type="submit" size="small" disabled={problems.length > 0 || update.isPending} data-testid="security-rule-save">
+          <Button type="submit" size="small" disabled={problems.length > 0 || !changed || update.isPending} data-testid="security-rule-save">
             {t('pages.admin.securityRules.save', 'Save')}
           </Button>
         </Box>
       </Box>
-      <ResetControl rule={rule} />
+      <ResetControl rule={rule} onReset={(next) => edit(formOf(next))} />
     </Box>
   );
 }

@@ -57,6 +57,19 @@ function wholeNumber(raw: string): number | null | undefined {
   return /^\d{1,9}$/.test(trimmed) ? Number(trimmed) : undefined;
 }
 
+/**
+ * The window `form` sends, in seconds: null for the default, undefined when
+ * it is not whole minutes. A stored window the field still shows untouched is
+ * sent as stored, so an override set in seconds through the API (90 s) is
+ * neither refused nor rewritten by an edit of another field.
+ */
+function windowSecondsOf(rule: SecuritySignalRule, form: RuleForm): number | null | undefined {
+  const stored = rule.override?.window_seconds;
+  if (stored != null && form.windowMinutes.trim() === formOf(rule).windowMinutes) return stored;
+  const minutes = wholeNumber(form.windowMinutes);
+  return minutes === null || minutes === undefined ? minutes : minutes * 60;
+}
+
 /** The fields of `form` that the server would refuse (outside the rule's bounds), by name. */
 export function formProblems(rule: SecuritySignalRule, form: RuleForm): ('threshold' | 'window')[] {
   const problems: ('threshold' | 'window')[] = [];
@@ -65,8 +78,7 @@ export function formProblems(rule: SecuritySignalRule, form: RuleForm): ('thresh
   if (threshold === undefined || (threshold !== null && (threshold < bounds.min_threshold || threshold > bounds.max_threshold))) {
     problems.push('threshold');
   }
-  const minutes = wholeNumber(form.windowMinutes);
-  const seconds = minutes === null || minutes === undefined ? minutes : minutes * 60;
+  const seconds = windowSecondsOf(rule, form);
   if (seconds === undefined || (seconds !== null && (seconds < bounds.min_window_seconds || seconds > bounds.max_window_seconds))) {
     problems.push('window');
   }
@@ -74,14 +86,24 @@ export function formProblems(rule: SecuritySignalRule, form: RuleForm): ('thresh
 }
 
 /** The draft a valid form sends; call only when `formProblems` is empty. */
-export function draftOf(form: RuleForm): RuleDraft {
-  const minutes = wholeNumber(form.windowMinutes);
+export function draftOf(rule: SecuritySignalRule, form: RuleForm): RuleDraft {
   return {
     enabled: form.enabled,
     threshold: wholeNumber(form.threshold) ?? null,
-    windowSeconds: minutes == null ? null : minutes * 60,
+    windowSeconds: windowSecondsOf(rule, form) ?? null,
     minConfidence: form.minConfidence === '' ? null : form.minConfidence,
   };
+}
+
+/** Whether `form` differs from what the rule holds: an unchanged form has nothing to save. */
+export function formChanged(rule: SecuritySignalRule, form: RuleForm): boolean {
+  const held = formOf(rule);
+  return (
+    form.enabled !== held.enabled ||
+    form.threshold.trim() !== held.threshold ||
+    form.windowMinutes.trim() !== held.windowMinutes ||
+    form.minConfidence !== held.minConfidence
+  );
 }
 
 function settingsOf(rule: SecuritySignalRule, draft: RuleDraft): Settings {

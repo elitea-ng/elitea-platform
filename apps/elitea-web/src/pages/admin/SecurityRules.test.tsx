@@ -132,6 +132,44 @@ describe('the Security signals rules tab', () => {
     });
   }, testTimeout(30_000));
 
+  it('offers no save until the form changes, and confirms a save', async () => {
+    const sent = serveRules([SPREAD, TUNED]);
+    // After the save the list answers the rule as changed, with a new updated_at.
+    const changed: SecuritySignalRule = {
+      ...TUNED,
+      effective: { ...TUNED.effective, threshold: 7 },
+      override: { ...TUNED.override!, threshold: 7, updated_at: '2026-12-13T10:00:00Z' },
+    };
+    server.use(http.get(RULES, () => HttpResponse.json({ rules: sent.length === 0 ? [SPREAD, TUNED] : [SPREAD, changed] })));
+    await openRules();
+    const drawer = await openRule(TUNED.rule_id);
+    expect(within(drawer).getByTestId('security-rule-save')).toBeDisabled();
+    fireEvent.submit(within(drawer).getByTestId('security-rule-form'));
+    fireEvent.change(within(drawer).getByTestId('security-rule-threshold'), { target: { value: '7' } });
+    fireEvent.click(within(drawer).getByTestId('security-rule-save'));
+    // The list is read again after the save; the editor stays and says so.
+    expect(await within(screen.getByTestId('security-rule-drawer')).findByTestId('security-rule-saved')).toBeVisible();
+    expect(sent).toHaveLength(1);
+    // The form now equals what the server holds: nothing more to save.
+    await waitFor(() => expect(within(screen.getByTestId('security-rule-drawer')).getByTestId('security-rule-save')).toBeDisabled());
+  }, testTimeout(30_000));
+
+  it('sends a stored window that is not whole minutes as stored when another field changes', async () => {
+    const odd: SecuritySignalRule = {
+      ...TUNED,
+      effective: { ...TUNED.effective, window_seconds: 90 },
+      override: { ...TUNED.override!, window_seconds: 90 },
+    };
+    const sent = serveRules([SPREAD, odd]);
+    await openRules();
+    const drawer = await openRule(odd.rule_id);
+    fireEvent.change(within(drawer).getByTestId('security-rule-threshold'), { target: { value: '9' } });
+    expect(within(drawer).queryByText(/Whole minutes from/)).toBeNull();
+    fireEvent.click(within(drawer).getByTestId('security-rule-save'));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]?.body).toMatchObject({ threshold: 9, window_seconds: 90 });
+  }, testTimeout(30_000));
+
   it('resets a tuned rule through the reset route, and offers no reset for one on its defaults', async () => {
     const sent = serveRules([SPREAD, TUNED]);
     await openRules();

@@ -7,7 +7,7 @@ Elitea records security signals (a blocked prompt injection, a refused cross-pro
 
 ## In the admin console
 
-In the admin console, **Security › Security signals** is one navigation item whose pages are tabs: **Overview**, **Signals**, **Rules** and **Export**. The item shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`). Anyone else does not see it, and the console answers its address with the access-denied page. The Export tab, when it ships, also opens the item for its own readers. The page is at `/admin/app/security/signals`.
+In the admin console, **Security › Security signals** is one navigation item whose pages are tabs: **Overview**, **Signals**, **Rules** and **Export**. The item shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`). Anyone else does not see it, and the console answers its address with the access-denied page. The page is at `/admin/app/security/signals`.
 
 ### Overview
 
@@ -103,7 +103,7 @@ Select a row to open the rule's drawer. It shows the rule's defaults beside the 
 - the window, in whole minutes within the rule's bounds;
 - the minimum confidence: `low`, `medium` or `high`.
 
-A field left blank keeps the default, which the field names. A value outside the bounds is marked and cannot be saved. **Save** stores the whole override; the values the tab does not edit (the baseline multiple, the notification route and the bound [responses](#responses)) are kept as stored. **Reset to default** removes the override; it is offered only for a rule that has one. No rule has a delete control: a rule is part of the platform release.
+A field left blank keeps the default, which the field names. A value outside the bounds is marked and cannot be saved. **Save** stays off until you change a field, and stores the whole override; the values the tab does not edit (the baseline multiple, the notification route and the bound [responses](#responses)) are kept as stored. **Reset to default** removes the override; it is greyed out for a rule that has none. No rule has a delete control: a rule is part of the platform release.
 
 **A change that weakens detection says so before you save it.** Turning a rule off, a higher threshold or a shorter window, and a higher minimum confidence each raise a `platform.control_disabled` signal when saved; the drawer names each one before you select **Save**. A reset to defaults that are less strict than the override warns the same way. The server judges the change again when it stores it (see [Detection rules](#detection-rules)), and every change is audited.
 
