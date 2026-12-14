@@ -335,11 +335,29 @@ Each entry is `<ecosystem>:<name>` or `<ecosystem>:<name>@<version>`, where the 
 
 **What is checked.** The worker checks the packages a node declares before any preparation job starts. For JavaScript and TypeScript, preparation then checks every package of the resolved lock, including the packages the declared ones depend on, and fails if the list does not name one (a resolved package is compared by name; a version on the entry applies to the declaration only). List the dependencies of your packages too. For Rust, only the crates in `[dependencies]` are checked today; the crates they depend on are not.
 
+**Python.** Python requirements are found by the preparation step, which reads the source without running it: the `micropip.install` arguments, or, when the source does not use `micropip`, the packages its imports load. Preparation checks each of them against the list before anything is downloaded, then checks every package of the resolved set, including the packages they depend on, by name. `micropip` and `packaging`, which the preparation step itself loads, need no entry. A refused Python package fails preparation; the pipeline stops with the Code node's preparation error, not the allowlist message above, because the refusal comes from the preparation job rather than the worker.
+
 There are at most 256 entries of at most 256 characters each, and a save that does not follow the grammar is refused with the entry that is wrong.
 
 **Governed runs.** A run under the governed credential profile always uses `allowlist`, whatever the saved mode. With no saved entries, such a run admits no package; a Code node that declares none still runs.
 
-**Python.** The Python preparation step cannot apply the list yet. Under the allowlist, a Python Code node whose source contains `import` (any import, a standard-library one too) is refused instead (fail closed); a node without one still runs. Use `open` if your pipelines need Python imports, and keep the governed profile in mind, which always uses the allowlist.
+**Author package lock.** A Code node can also pin the content of the packages it resolves, with `package_lock` (the **Package lock** field in the node's advanced settings): a mapping of a resolved package to the integrity it must have. Preparation fails when a pinned package resolves with other content, or does not resolve at all; a package the node does not pin is not checked. The key and the value per language:
+
+| Language | Key | Value |
+|---|---|---|
+| JavaScript, TypeScript | `<name>@<version>` of an npm package, or the `https://jsr.io/...` URL of a JSR module | the npm `integrity` (`sha512-...`), or the module's sha256, as Deno's lock records them |
+| Python | `<name>@<version>` | the wheel's sha256, as the Pyodide lock records it |
+| Rust | `<crate>@<version>` | the crate's `checksum` from `Cargo.lock`, checked before any crate is downloaded |
+
+```yaml
+- id: count
+  type: code
+  language: typescript
+  package_lock:
+    is-number@7.0.0: sha512-...
+```
+
+A lock has 1 to 2048 entries; a key is at most 512 characters, a value at most 256, both without spaces. The lock is part of the node's configuration and of its preparation request, so changing it prepares the node again. It works in every `code_packages` mode. A mismatch stops the pipeline with the Code node's preparation error.
 
 **JavaScript preparation.** The JavaScript and TypeScript preparation job runs with no access to environment variables (`--deny-env`).
 
