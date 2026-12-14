@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -429,6 +430,51 @@ func TestUnlockGrantsAccessAndIsBoundToOneLink(t *testing.T) {
 	// The SAME cookie must not open a different link.
 	if got := view(router, tokenB, grant).Code; got != http.StatusUnauthorized {
 		t.Fatalf("grant for one link opened another: status = %d", got)
+	}
+}
+
+// TestUnlockCookieFollowsThePlatformSecurePolicy pins issue 3597: the grant
+// cookie's Secure flag comes from COOKIE_SECURE (on unless exactly "false"),
+// never from the request. A plain-HTTP request with no X-Forwarded-Proto is
+// what a TLS-terminating proxy that omits the header looks like.
+func TestUnlockCookieFollowsThePlatformSecurePolicy(t *testing.T) {
+	cases := []struct {
+		name       string
+		set        bool
+		value      string
+		wantSecure bool
+	}{
+		{name: "unset", wantSecure: true},
+		{name: "true", set: true, value: "true", wantSecure: true},
+		{name: "false", set: true, value: "false", wantSecure: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.set {
+				t.Setenv("COOKIE_SECURE", tc.value)
+			} else {
+				// t.Setenv restores the original value; Unsetenv makes it absent.
+				t.Setenv("COOKIE_SECURE", "")
+				if err := os.Unsetenv("COOKIE_SECURE"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			store := newFakeStore()
+			router := newRouter(sharedchat.NewHandler(store, &fakeTranscript{name: "locked"}, []byte("secret")))
+			token, _ := createLink(t, router, `{"expiry":"7d","password":"correct horse"}`)
+
+			rec := unlock(router, token, "correct horse")
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("unlock: status = %d, body = %s", rec.Code, rec.Body.String())
+			}
+			cookies := rec.Result().Cookies()
+			if len(cookies) != 1 {
+				t.Fatalf("unlock set %d cookies", len(cookies))
+			}
+			if got := cookies[0].Secure; got != tc.wantSecure {
+				t.Fatalf("COOKIE_SECURE %s: grant cookie Secure = %v, want %v", tc.name, got, tc.wantSecure)
+			}
+		})
 	}
 }
 

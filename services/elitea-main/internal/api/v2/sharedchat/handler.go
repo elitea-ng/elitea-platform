@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -73,14 +74,21 @@ type Handler struct {
 	gate     *verifyGate
 	attempts *attemptBudget
 	clients  ClientAddressResolver
+
+	// secureCookie is the platform Secure-cookie policy (COOKIE_SECURE): on
+	// unless the variable is exactly "false", as for every other cookie the
+	// platform sets. It never depends on the request, so a TLS-terminating
+	// proxy that omits X-Forwarded-Proto still yields a Secure grant.
+	secureCookie bool
 }
 
 func NewHandler(store Store, transcript TranscriptStore, grantSecret []byte) *Handler {
 	h := &Handler{
 		store: store, transcript: transcript, grantSecret: grantSecret, now: time.Now,
-		verify:   verifyPassword,
-		gate:     newVerifyGate(currentVerifySlots()),
-		attempts: newAttemptBudget(unlockAttemptsPerWindow, unlockAttemptWindow, maxTrackedUnlockClients),
+		verify:       verifyPassword,
+		gate:         newVerifyGate(currentVerifySlots()),
+		attempts:     newAttemptBudget(unlockAttemptsPerWindow, unlockAttemptWindow, maxTrackedUnlockClients),
+		secureCookie: os.Getenv("COOKIE_SECURE") != "false",
 	}
 	h.attempts.now = h.clock
 	return h
@@ -497,9 +505,10 @@ type unlockRequest struct {
 //     link it was issued for.
 //
 //  4. THE COOKIE IS HttpOnly, SameSite=Lax and Path-scoped to the anonymous
-//     view surface. Secure is set whenever the request arrived over TLS, so a
-//     plain-HTTP development stack still works while a real deployment never
-//     emits a non-Secure grant.
+//     view surface. Secure follows the platform policy (COOKIE_SECURE, on
+//     unless exactly "false"), not the request, so a deployment behind a
+//     proxy that omits X-Forwarded-Proto never emits a non-Secure grant while
+//     a plain-HTTP development stack (COOKIE_SECURE=false) still works.
 //
 //  5. WITH NO SESSION SECRET CONFIGURED, THIS REFUSES rather than issuing an
 //     unkeyed grant. An unkeyed or guessable grant is worse than no unlock at
@@ -597,7 +606,7 @@ func (h *Handler) Unlock(w http.ResponseWriter, r *http.Request) {
 		Value:    grantValue(h.grantSecret, tokenHash),
 		Path:     unlockCookiePath,
 		HttpOnly: true,
-		Secure:   r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
+		Secure:   h.secureCookie,
 		SameSite: http.SameSiteLaxMode,
 	})
 	w.WriteHeader(http.StatusNoContent)
