@@ -217,16 +217,16 @@ export function TestToolResultPanel({ outcome, isRunning }: TestToolResultPanelP
 const containerSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
-  marginTop: '1rem',
-  padding: '0.75rem',
+  gap: 1,
+  marginTop: 2,
+  padding: 1.5,
   borderRadius: theme.vars.shape.radiusSm,
   border: `.0625rem solid ${theme.vars.palette.divider}`,
   minWidth: 0,
 });
 
-const okHeaderSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' };
-const copyRowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: '0.25rem' };
+const okHeaderSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 };
+const copyRowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 0.5 };
 
 const payloadSx: SxProps<Theme> = (theme) => ({
   margin: 0,
