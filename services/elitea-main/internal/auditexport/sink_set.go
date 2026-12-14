@@ -45,6 +45,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
@@ -649,15 +650,36 @@ type SinkSet struct {
 
 	mu       sync.Mutex
 	lastSync time.Time
+	// bootPending is set when the boot sync found the export's tables not
+	// migrated yet: the next pass runs the boot sync again.
+	bootPending bool
 }
 
-// Boot runs the boot sync: an error refuses the boot.
+// notMigrated reports whether err is a missing table or schema: a database
+// the migrations have not reached yet (SQLSTATE 42P01, 3F000).
+func notMigrated(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000")
+}
+
+// Boot runs the boot sync: an error refuses the boot. A database without
+// the export's tables (a start before the migrations ran) is not refused:
+// the boot sync is run again at each pass until it succeeds, and until then
+// every pass fails, so nothing is delivered and the backlog shows it. Any
+// other error refuses the boot.
 func (s *SinkSet) Boot(ctx context.Context) error {
 	if s.Sync == nil {
 		return nil
 	}
 	if err := s.Sync(ctx, true); err != nil {
-		return err
+		if !notMigrated(err) {
+			return err
+		}
+		s.logger().Warn("audit export: the sink tables do not exist yet; the operator sink sync waits for the migrations", "err", err)
+		s.mu.Lock()
+		s.bootPending = true
+		s.mu.Unlock()
+		return nil
 	}
 	s.mu.Lock()
 	s.lastSync = time.Now()
@@ -665,27 +687,49 @@ func (s *SinkSet) Boot(ctx context.Context) error {
 	return nil
 }
 
+func (s *SinkSet) logger() *slog.Logger {
+	if s.Logger == nil {
+		return slog.Default()
+	}
+	return s.Logger
+}
+
+// syncDue answers whether this pass syncs, and whether that sync is the
+// boot sync a start before the migrations left pending.
+func (s *SinkSet) syncDue() (due, boot bool) {
+	interval := s.SyncInterval
+	if interval <= 0 {
+		interval = DefaultInterval
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.bootPending {
+		return true, true
+	}
+	due = time.Since(s.lastSync) >= interval
+	if due {
+		s.lastSync = time.Now()
+	}
+	return due, false
+}
+
 // Sinks implements SinkProvider: the operator records are re-asserted (a
 // replica of the previous release, during a rolling upgrade, prunes the
 // records it does not know), then the enabled records are read and built.
 func (s *SinkSet) Sinks(ctx context.Context) ([]Sink, error) {
 	if s.Sync != nil {
-		interval := s.SyncInterval
-		if interval <= 0 {
-			interval = DefaultInterval
-		}
-		s.mu.Lock()
-		due := time.Since(s.lastSync) >= interval
-		if due {
-			s.lastSync = time.Now()
-		}
-		s.mu.Unlock()
-		if due {
-			if err := s.Sync(ctx, false); err != nil {
+		if due, boot := s.syncDue(); due {
+			if err := s.Sync(ctx, boot); err != nil {
 				s.mu.Lock()
 				s.lastSync = time.Time{}
 				s.mu.Unlock()
 				return nil, fmt.Errorf("audit export: sync the operator sink records: %w", err)
+			}
+			if boot {
+				s.mu.Lock()
+				s.bootPending = false
+				s.lastSync = time.Now()
+				s.mu.Unlock()
 			}
 		}
 	}
