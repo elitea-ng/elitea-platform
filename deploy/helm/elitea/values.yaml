@@ -300,12 +300,16 @@ postgresql:
   #     default privileges for every object it creates later, tenant schemas
   #     included (shared migration 0374).
   #   * elitea-main connects as the app role, and holds the owner DSN
-  #     (DATABASE_OWNER_URL) for one purpose only: the tenant schema DDL of
-  #     project provisioning, on a pool of 2 connections, each operation
-  #     audited. Set main.tenantOwnerPool.enabled false for an install that
-  #     pre-provisions its projects and keeps no owner credential in main.
+  #     (DATABASE_OWNER_URL) for two purposes only, on a pool of 2
+  #     connections: the tenant schema DDL of project provisioning, each
+  #     operation audited, and the save of the platform admin_audit retention
+  #     policy, which the database refuses to the app role (issue 3579). Set
+  #     main.tenantOwnerPool.enabled false for an install that pre-provisions
+  #     its projects and keeps no owner credential in main; the admin_audit
+  #     policy is then saved as the owner in SQL.
   #   * elitea-scheduler and the DeepWiki and Inventory hosts connect as the
-  #     app role, and so does the LLM gateway unless gatewayExistingSecret
+  #     app role, unless schedulerExistingSecret below gives the scheduler its
+  #     own role, and so does the LLM gateway unless gatewayExistingSecret
   #     below gives it its own role. The DeepWiki and Inventory migrate Jobs
   #     connect as the owner unless their own secrets name a database.
   #   * dbInit (when enabled) creates the app role if it is missing and grants
@@ -333,6 +337,26 @@ postgresql:
   # llmGateway.secrets.DATABASE_URL still wins.
   gatewayExistingSecret: ""
   gatewayKey: "database-url"
+
+  # ── elitea-scheduler's own role (issue 3579) ────────────────────────────────
+  #
+  # Empty (the default): the scheduler connects with existingSecret, and the
+  # app role may run the audit retention sweep, as before.
+  #
+  # Set: the Secret holds the DSN of a separate role for elitea-scheduler, and
+  # the scheduler connects with it. The elitea-main migrate Job reads only its
+  # user (ELITEA_SCHEDULER_DATABASE_URL) and grants it what the app role has
+  # (DML, the audit tables append-only) and, alone, EXECUTE on the audit
+  # retention sweep (shared migration 0389), which it takes from the app role.
+  # With ownerExistingSecret, the app role can then neither run the sweep nor
+  # shorten the saved audit retention window. dbInit (when enabled) creates
+  # the role and grants it CONNECT. Needs main.migrations.enabled and a DSN
+  # that is not existingSecret's, ownerExistingSecret's or
+  # gatewayExistingSecret's; the render refuses otherwise. If the scheduler
+  # goes through your own PgBouncer, add the role to its users. An explicit
+  # scheduler.secrets.DATABASE_URL still wins.
+  schedulerExistingSecret: ""
+  schedulerKey: "database-url"
 
   # ── The connection budget ──────────────────────────────────────────────────
   #
@@ -5778,12 +5802,16 @@ main:
     # folderAnnotation set.
     annotations: {}
 
-  # The owner pool for tenant provisioning (issue 2965). Used only when
+  # The owner pool (issues 2965 and 3579). Used only when
   # postgresql.ownerExistingSecret is set: elitea-main then gets that DSN as
-  # DATABASE_OWNER_URL and runs the tenant schema DDL of a new project (and the
-  # schema drop of a deleted one) on 2 owner connections per replica. false
-  # keeps the owner credential out of elitea-main; project creation then
-  # fails, so set it false only for an install that pre-provisions projects.
+  # DATABASE_OWNER_URL and, on 2 owner connections per replica, runs the
+  # tenant schema DDL of a new project (and the schema drop of a deleted one)
+  # and saves the platform admin_audit retention policy, which the database
+  # refuses to the app role. false keeps the owner credential out of
+  # elitea-main; project creation then fails, and saving the admin_audit
+  # retention policy answers 409 (save it as the owner in SQL), so set it
+  # false only for an install that pre-provisions projects. The release notes
+  # say so when it is false.
   tenantOwnerPool:
     enabled: true
 

@@ -1268,10 +1268,12 @@ VALUES ($1, $2, $3, 8801, 'api', 'act', false, nullif($4, ''), $5, nullif($6, ''
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := audit.ErasePerson(ctx, tx, gone, email); err != nil {
+	// The account delete's order (issue 3579): the account row first, then
+	// the erasure, which the database refuses for an account that exists.
+	if _, err := tx.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = $1`, gone); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = $1`, gone); err != nil {
+	if _, err := audit.ErasePerson(ctx, tx, gone, email); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(ctx); err != nil {

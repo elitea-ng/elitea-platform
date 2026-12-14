@@ -240,6 +240,8 @@ type RouterConfig struct {
 	// TenantOwnerPool connects as the database OWNER role (DATABASE_OWNER_URL,
 	// issue 2965). Only the project provisioner takes it, for the tenant
 	// schema DDL; TestOnlyTheProvisionerReachesTheOwnerPool keeps it there.
+	// (cmd/elitea-main also hands the same pool to the retention store for
+	// the admin_audit policy row, issue 3579; the gate lists that too.)
 	// Nil runs that DDL on Pool, as a single-role install does.
 	TenantOwnerPool *pgxpool.Pool
 	// MaintenanceState reads the maintenance window in place of the
