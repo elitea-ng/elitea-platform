@@ -209,8 +209,19 @@ func TestLegacyCodesOnlyShrink(t *testing.T) {
 	}
 	baseline := readBaseline(t)
 	if os.Getenv("FAULTS_WRITE_LEGACY_BASELINE") == "1" {
-		writeBaseline(t, found)
-		t.Skip("legacy-codes.txt rewritten from the tree; review the diff: it must not grow")
+		// Shrink only, as check-legacy-fault-codes.mjs --write: keep the old
+		// lines a source still raises; a new code is refused below, not frozen.
+		if fresh := newUnregisteredCodes(found, baseline, registered); len(fresh) > 0 {
+			t.Fatalf("register %v first: the baseline write only drops lines", fresh)
+		}
+		kept := map[string]string{}
+		for code := range baseline {
+			if where, ok := found[code]; ok {
+				kept[code] = where
+			}
+		}
+		writeBaseline(t, kept)
+		t.Skip("legacy-codes.txt shrunk to the codes a source still raises; review the diff")
 	}
 	for _, unregistered := range newUnregisteredCodes(found, baseline, registered) {
 		t.Errorf("%s: %q is a new unregistered code; add it to libs/go/faults/registry and use the generated constant", found[unregistered], unregistered)
@@ -361,7 +372,7 @@ func legacyPairs(files []scanFile) map[string]bool {
 		slashed := "/" + file.rel
 		switch {
 		case strings.HasSuffix(file.rel, ".rs"):
-			if strings.Contains(slashed, "_tests.rs") || strings.Contains(slashed, "/tests/") || strings.Contains(slashed, "/vendor/") || strings.Contains(slashed, "/target/") {
+			if excludedRust(slashed) {
 				continue
 			}
 			for _, loc := range rustCodeFn.FindAllStringIndex(file.text, -1) {
@@ -382,6 +393,20 @@ func legacyPairs(files []scanFile) map[string]bool {
 		}
 	}
 	return found
+}
+
+// rustExcluded are the path parts of a Rust file the scan does not read: test
+// files, and the directories sourceFiles skips, so the rule holds for a file
+// list that did not come from the walk (the shared fixture covers each).
+var rustExcluded = []string{"_tests.rs", "/tests/", "/vendor/", "/target/", "/node_modules/", "/dist/", "/.worktrees/", "/.git/"}
+
+func excludedRust(slashed string) bool {
+	for _, part := range rustExcluded {
+		if strings.Contains(slashed, part) {
+			return true
+		}
+	}
+	return false
 }
 
 // TestLegacyScanFixture runs the scan over testdata/legacy-scan-fixture.txt

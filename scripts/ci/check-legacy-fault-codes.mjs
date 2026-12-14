@@ -24,9 +24,9 @@
 // (TestLegacyScanFixture) must answer its "--- want" pairs exactly.
 //
 //   node scripts/ci/check-legacy-fault-codes.mjs          check
-//   node scripts/ci/check-legacy-fault-codes.mjs --write  rewrite legacy-codes.txt
-//                                                         from the tree (it must
-//                                                         not grow; review the diff)
+//   node scripts/ci/check-legacy-fault-codes.mjs --write  drop the lines no source
+//                                                         raises any more; refuses
+//                                                         while a new code is unregistered
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -50,6 +50,9 @@ const RUST_CODE_FN = /fn (code|as_str)\(&?self\) -> &'static str \{/g;
 const STRING_LIT = /"([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)*)"/g;
 const GO_REASON_LIT = /"reason":[\t\n\f\r ]*"([a-z][a-z0-9_]*)"/g;
 const LEGACY_CODE_OK = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/;
+// The path parts of a Rust file the scan does not read (gate_test.go
+// rustExcluded): test files and the walk's skipped directories.
+const RUST_EXCLUDED = ['_tests.rs', '/tests/', '/vendor/', '/target/', '/node_modules/', '/dist/', '/.worktrees/', '/.git/'];
 
 /** The text between the brace at `open` and its match (to the end if none). */
 export function braceBody(text, open) {
@@ -73,7 +76,7 @@ export function legacyPairs(files) {
   for (const { rel, text } of files) {
     const slashed = `/${rel}`;
     if (rel.endsWith('.rs')) {
-      if (['_tests.rs', '/tests/', '/vendor/', '/target/'].some((part) => slashed.includes(part))) continue;
+      if (RUST_EXCLUDED.some((part) => slashed.includes(part))) continue;
       for (const fn of text.matchAll(RUST_CODE_FN)) {
         const body = braceBody(text, fn.index + fn[0].length - 1);
         for (const m of body.matchAll(STRING_LIT)) {
@@ -174,6 +177,18 @@ export function evaluate({ pairs, contractEnums, taxonomy, registered, baseline 
   return { found, problems };
 }
 
+/**
+ * The baseline --write may write: the old lines a source still raises, sorted.
+ * It never adds a line, so a new unregistered code is refused (the new-code
+ * problems), not frozen.
+ */
+export function shrunkBaseline(baseline, found, problems) {
+  return {
+    codes: [...baseline].filter((code) => found.has(code)).sort(),
+    refused: problems.filter((p) => p.includes(' is a new unregistered code')),
+  };
+}
+
 /** Every file under dir ending in ext, as absolute paths, skipping SKIP_DIRS. */
 export function sourceFiles(dir, ext) {
   const out = [];
@@ -199,10 +214,17 @@ export function sourceFiles(dir, ext) {
 
 /** Reads the tree and the lists of repo. */
 export function read(repo) {
-  const files = [...sourceFiles(repo, '.rs'), ...sourceFiles(path.join(repo, GO_REASON_DIR), '.go')].map((full) => ({
-    rel: path.relative(repo, full).split(path.sep).join('/'),
-    text: fs.readFileSync(full, 'utf8'),
-  }));
+  // A file that cannot be read is skipped, as gate_test.go legacyCodes does.
+  const files = [];
+  for (const full of [...sourceFiles(repo, '.rs'), ...sourceFiles(path.join(repo, GO_REASON_DIR), '.go')]) {
+    let text;
+    try {
+      text = fs.readFileSync(full, 'utf8');
+    } catch {
+      continue;
+    }
+    files.push({ rel: path.relative(repo, full).split(path.sep).join('/'), text });
+  }
   const faults = path.join(repo, FAULTS_DIR);
   const registered = new Set();
   for (const name of fs.readdirSync(path.join(faults, 'registry')).filter((n) => n.endsWith('.json'))) {
@@ -231,9 +253,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
   const { found, problems } = check(repo);
   if (process.argv.includes('--write')) {
-    const codes = [...found.keys()].sort();
+    const { codes, refused } = shrunkBaseline(read(repo).baseline, found, problems);
+    if (refused.length > 0) {
+      for (const p of refused) console.error(`::error::${p}`);
+      console.error('--write only drops lines: register the new codes first.');
+      process.exit(1);
+    }
     fs.writeFileSync(path.join(repo, FAULTS_DIR, 'legacy-codes.txt'), `${BASELINE_HEADER}${codes.join('\n')}\n`);
-    console.log(`legacy-codes.txt rewritten from the tree (${codes.length} codes); review the diff: it must not grow`);
+    console.log(`legacy-codes.txt shrunk to ${codes.length} codes; review the diff`);
     process.exit(0);
   }
   for (const p of problems) console.error(`::error::${p}`);

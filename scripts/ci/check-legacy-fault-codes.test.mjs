@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
-import { FIXTURE, TAXONOMY_HOME, braceBody, check, evaluate, legacyPairs, parseList, parseScanFixture, read, taxonomyWords } from './check-legacy-fault-codes.mjs';
+import { FIXTURE, TAXONOMY_HOME, braceBody, check, evaluate, legacyPairs, parseList, parseScanFixture, read, shrunkBaseline, taxonomyWords } from './check-legacy-fault-codes.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -81,8 +82,9 @@ test('the readers: brace bodies, list files and the taxonomy', () => {
 
 test('the real tree passes and the lists are read from libs/go/faults', () => {
   const state = read(REPO);
-  assert.ok(state.pairs.size > 0, 'the scan finds the frozen codes');
-  assert.ok(state.baseline.size > 0 && state.registered.size > 0 && state.contractEnums.size > 0);
+  // The baseline and contract-enums lists may empty out as the sweep migrates
+  // codes; only the registry and the taxonomy are always there.
+  assert.ok(state.registered.size > 0);
   assert.ok(state.taxonomy.has('egress.host_refused'));
   assert.deepEqual(check(REPO).problems, []);
 });
@@ -107,6 +109,35 @@ test('the walk finds a new literal on disk and skips test and vendored files', (
       problems.map((p) => /"([^"]+)" is a new/.exec(p)?.[1]),
       ['api_reason', 'fresh.code'],
     );
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('--write only drops lines and refuses while a new code is unregistered', () => {
+  const baseline = new Set(['kept.code', 'gone.code']);
+  const pairs = new Set(['a/x.rs:kept.code', 'a/x.rs:brand_new_code']);
+  const { found, problems } = gate({ pairs, baseline });
+  const { codes, refused } = shrunkBaseline(baseline, found, problems);
+  assert.deepEqual(codes, ['kept.code']);
+  assert.equal(refused.length, 1);
+  assert.match(refused[0], /"brand_new_code" is a new unregistered code/);
+  const clean = gate({ pairs: new Set(['a/x.rs:kept.code']), baseline });
+  assert.deepEqual(shrunkBaseline(baseline, clean.found, clean.problems), { codes: ['kept.code'], refused: [] });
+});
+
+test('an unreadable source file is skipped, not a crash', { skip: process.platform === 'win32' }, () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'legacy-codes-'));
+  try {
+    const put = (rel, text) => {
+      fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+      fs.writeFileSync(path.join(root, rel), text);
+    };
+    put('libs/go/faults/registry/main.json', JSON.stringify({ entries: [{ code: 'known.code' }] }));
+    put('libs/jsonschema/audit/v1/signal-taxonomy.json', JSON.stringify({ types: [{ type: 'egress.host_refused' }] }));
+    fs.mkdirSync(path.join(root, 'libs/rust/x/src'), { recursive: true });
+    fs.symlinkSync(path.join(root, 'missing'), path.join(root, 'libs/rust/x/src/dangling.rs'));
+    assert.deepEqual(check(root).problems, []);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

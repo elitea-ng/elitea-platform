@@ -45,6 +45,14 @@ impl T { fn as_str(&self) -> &'static str { "in_tests.dir" } }
 impl T { fn as_str(&self) -> &'static str { "in_tests.file" } }
 --- file: libs/rust/vendor/crate/src/lib.rs
 impl T { fn as_str(&self) -> &'static str { "vendored.code" } }
+--- file: libs/rust/x/target/debug/build/out.rs
+impl T { fn as_str(&self) -> &'static str { "excluded.target_dir" } }
+--- file: apps/elitea-web/node_modules/pkg/lib.rs
+impl T { fn as_str(&self) -> &'static str { "excluded.node_modules_dir" } }
+--- file: libs/rust/x/dist/gen.rs
+impl T { fn as_str(&self) -> &'static str { "excluded.dist_dir" } }
+--- file: .worktrees/other/libs/rust/x/src/lib.rs
+impl T { fn as_str(&self) -> &'static str { "excluded.worktrees_dir" } }
 --- file: services/elitea-main/internal/api/v2/demo/handler.go
 package demo
 
