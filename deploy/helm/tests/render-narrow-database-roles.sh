@@ -30,8 +30,11 @@ failures=0
 fail() { printf 'FAIL: %s\n' "$1" >&2; failures=$((failures + 1)); }
 pass() { printf '  ok: %s\n' "$1"; }
 
-render() { helm template roles "$CHART" "${BASE[@]}" "$@"; }
-notes() { helm install --dry-run=client roles "$CHART" "${BASE[@]}" "$@" 2>/dev/null | sed -n '/^NOTES:/,$p'; }
+render() { helm template --api-versions cert-manager.io/v1 roles "$CHART" "${BASE[@]}" "$@"; }
+# `helm install --dry-run` takes no --api-versions, so the cert-manager API
+# the default otelCollector.mtls.enabled=true needs is absent: plaintext
+# OTLP here, which these NOTES checks do not read (#3649).
+notes() { helm install --dry-run=client --set otelCollector.mtls.enabled=false roles "$CHART" "${BASE[@]}" "$@" 2>/dev/null | sed -n '/^NOTES:/,$p'; }
 
 # env_of <rendered> <kind> <name> <env> -> "secretName/key", the value, or ""
 env_of() {

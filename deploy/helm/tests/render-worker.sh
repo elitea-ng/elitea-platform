@@ -63,7 +63,7 @@ RENDER=(
   --set-string llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true
 )
 
-"$HELM" template t "$CHART" "${RENDER[@]}" >"$TMP/rust.yaml" 2>"$TMP/rust.err" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" >"$TMP/rust.yaml" 2>"$TMP/rust.err" \
   && ok "the chart renders the worker" \
   || bad "the worker does not render: $(tail -1 "$TMP/rust.err")"
 
@@ -117,7 +117,7 @@ for absent in ("ELITEA_DISABLE_SYSTEM_CA", "REQUESTS_CA_BUNDLE", "ELITEA_SENSITI
 PY
 
 echo "== the governed security context follows Main's credential governance =="
-"$HELM" template t "$CHART" "${RENDER[@]}" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" \
   --set-string main.env.ELITEA_ENTERPRISE_CREDENTIAL_GOVERNANCE_ENABLED=true \
   >"$TMP/governed.yaml" 2>"$TMP/governed.err" || true
 python3 - "$TMP/governed.yaml" <<'PY' && ok "governed main: the worker opts into the governed context" || bad "governed worker env: $(tail -1 "$TMP/governed.err")"
@@ -132,7 +132,7 @@ assert env["ELITEA_WORKER_GOVERNED_CONTEXT"] == "true", env
 PY
 
 echo "== worker.governedContext keeps the governed lane while pinned runs drain =="
-"$HELM" template t "$CHART" "${RENDER[@]}" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" \
   --set-string worker.governedContext=true \
   >"$TMP/drain.yaml" 2>"$TMP/drain.err" || true
 python3 - "$TMP/drain.yaml" <<'PY' && ok "flag off, governedContext=true: the worker stays on the governed lane" || bad "drain worker env: $(tail -1 "$TMP/drain.err")"
@@ -147,7 +147,7 @@ assert env["ELITEA_WORKER_GOVERNED_CONTEXT"] == "true", env
 PY
 
 echo "== worker.dbEgressAllowlist renders ELITEA_DB_EGRESS_ALLOWLIST =="
-"$HELM" template t "$CHART" "${RENDER[@]}" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" \
   --set-string 'worker.dbEgressAllowlist=10.0.0.0/8\,192.168.1.5:5432' \
   >"$TMP/db-egress.yaml" 2>"$TMP/db-egress.err" || true
 python3 - "$TMP/db-egress.yaml" <<'PY' && ok "worker.dbEgressAllowlist reaches ELITEA_DB_EGRESS_ALLOWLIST" || bad "db egress worker env: $(tail -1 "$TMP/db-egress.err")"
@@ -204,7 +204,7 @@ echo "== the Rust worker binds the configuration-validation route =="
 # release of this chart whose worker is pointed at that route. The pair is
 # fixed by the command bus, and the Rust worker's own pair check
 # (valid_route_pair) must accept exactly what is rendered here.
-"$HELM" template t "$CHART" "${RENDER[@]}" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" \
     --set worker.runtime.natsStream=ELITEA_RT_V1_VALIDATE \
     --set worker.runtime.natsConsumer=elitea-configuration-worker-v1 \
     >"$TMP/rust-validate.yaml" 2>"$TMP/rust-validate.err" \
@@ -236,7 +236,7 @@ echo "== the guards refuse what the workers cannot run =="
 refuses() {
   local expect="$1"; shift
   local out
-  if out="$("$HELM" template t "$CHART" "${RENDER[@]}" "$@" 2>&1)"; then
+  if out="$("$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "$@" 2>&1)"; then
     echo "    rendered instead of being refused" >&2
     return 1
   fi
@@ -252,7 +252,7 @@ refuses 'worker.implementation=python is no longer supported' --set worker.imple
 refuses 'is no longer supported' --set worker.implementation=golang \
   && ok "an unknown worker.implementation is refused" \
   || bad "an unknown worker.implementation is not refused"
-"$HELM" template t "$CHART" "${RENDER[@]}" --set worker.implementation=rust >/dev/null 2>"$TMP/explicit-rust.err" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" --set worker.implementation=rust >/dev/null 2>"$TMP/explicit-rust.err" \
   && ok "an explicit worker.implementation=rust still renders (old values files)" \
   || bad "worker.implementation=rust does not render: $(tail -1 "$TMP/explicit-rust.err")"
 
@@ -266,7 +266,7 @@ refuses 'worker.traceLevel must be one of' --set worker.traceLevel=loud \
   && ok "an invalid worker.traceLevel is refused" \
   || bad "an invalid worker.traceLevel is not refused"
 
-"$HELM" template t "$CHART" "${RENDER[@]}" --set-string worker.runtime.publicBaseUrl=https://elitea.example.com >"$TMP/public.yaml" 2>/dev/null
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" --set-string worker.runtime.publicBaseUrl=https://elitea.example.com >"$TMP/public.yaml" 2>/dev/null
 python3 - "$TMP/public.yaml" <<'PY' && ok "rust: worker.runtime.publicBaseUrl reaches runtime.json as public_base_url, beside the untouched platform_origin" || bad "publicBaseUrl rendering"
 import json, sys, yaml
 docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]

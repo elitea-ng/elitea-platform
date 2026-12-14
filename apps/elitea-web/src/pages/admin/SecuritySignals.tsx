@@ -26,7 +26,7 @@ export function AdminSecuritySignals(): ReactNode {
   const leaf = useRouterState({ select: (state) => state.matches.at(-1)?.routeId });
   const adminConsole = useAdminConsole();
   const tabs = SECURITY_SIGNAL_TABS.filter((tab) => tab.visible?.(adminConsole) ?? true);
-  const current = tabs.find((tab) => tab.routeId === leaf) ?? tabs[0];
+  const current = tabs.find((tab) => tab.routeId === leaf || (leaf !== undefined && tab.alsoOn?.includes(leaf) === true)) ?? tabs[0];
   return (
     <PageFrame>
       <PageHeader

@@ -352,3 +352,43 @@ func TestContentLabelKeepsTheRecordedLabels(t *testing.T) {
 		t.Fatalf("a full signal with an earlier reason: labels = %v", s.Labels)
 	}
 }
+
+// A client or client_attested signal whose locator names a stored step, and
+// that arrives with a producer-set ref and excerpt, leaves the export with
+// neither and the no_step_content label, at both the reference and the
+// excerpt level (issue 3661). The same signal of origin server gets a fresh
+// reference and an excerpt (the positive control).
+func TestClientOriginSignalDropsAProducerSetRefAndExcerpt(t *testing.T) {
+	content, at := markerContent()
+	for _, origin := range []string{securitysignal.OriginServer, securitysignal.OriginClient, securitysignal.OriginClientAttested} {
+		for _, sink := range []string{ContentLevelReference, ContentLevelExcerpt} {
+			f := newExcerptFixture(content)
+			start, end := at, at+len(excerptMarker)
+			e := signalEvent(77, 3, "exec-1", stepStored.String()+":outputs")
+			e.Signal.Origin = origin
+			e.Signal.Locator.ByteStart, e.Signal.Locator.ByteEnd = &start, &end
+			e.Signal.Evidence = &SignalEvidence{Digest: "k1:abc", Ref: "planted", Excerpt: "planted excerpt"}
+			events := []Event{e}
+			r, _ := referencer(t, &fakeStepStatus{statuses: map[uuid.UUID]securitysignal.StepContentStatus{stepStored: securitysignal.StepContentStored}})
+			if err := r.Apply(context.Background(), securitysignal.ContentLevelExcerpt, sink, events); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.excerpter(true).Apply(context.Background(), securitysignal.ContentLevelExcerpt, sink, events); err != nil {
+				t.Fatal(err)
+			}
+			s := events[0].Signal
+			if s.Evidence == nil || s.Evidence.Digest != "k1:abc" || s.Evidence.Ref == "planted" || s.Evidence.Excerpt == "planted excerpt" {
+				t.Fatalf("%s at %s: evidence %+v", origin, sink, s.Evidence)
+			}
+			if origin == securitysignal.OriginServer {
+				if s.Evidence.Ref == "" || (sink == ContentLevelExcerpt) != strings.Contains(s.Evidence.Excerpt, excerptMarker) || len(contentLabels(s)) != 0 {
+					t.Fatalf("server at %s: evidence %+v labels %v", sink, s.Evidence, s.Labels)
+				}
+				continue
+			}
+			if s.Evidence.Ref != "" || s.Evidence.Excerpt != "" || !slices.Equal(contentLabels(s), []string{"content_unavailable:no_step_content"}) {
+				t.Errorf("%s at %s: evidence %+v labels %v", origin, sink, s.Evidence, s.Labels)
+			}
+		}
+	}
+}

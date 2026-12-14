@@ -13,6 +13,7 @@ import {
   listConversationSkills,
   pinConversationSkill,
   unpinConversationSkill,
+  updateConversationSkillSettings,
 } from '@/shared/api/generated/chat/chat';
 import type { ConversationSkillPin, PinConversationSkillRequest } from '@/shared/api/generated/model';
 import { unwrapListPage } from '@/shared/api/unwrap';
@@ -25,16 +26,54 @@ export const conversationSkillKeys = {
   list: (projectId: string, conversationId: string) => ['conversation-skills', projectId, conversationId] as const,
 };
 
-/** The pins of a conversation, oldest first. Nothing is read without a project and a saved conversation. */
-export function useConversationSkills(projectId: string | undefined, conversationId: string | undefined) {
+/** The conversation's skills: its pins, oldest first, and whether the model may use the project's skills. */
+export interface ConversationSkillsRead {
+  readonly pins: readonly ConversationSkillPin[];
+  /** "Let the model use project skills" (client contract 1.121, ADR-0050 amendment 3); on when the server does not say. */
+  readonly modelSkills: boolean;
+}
+
+async function readConversationSkills(projectId: string, conversationId: string): Promise<ConversationSkillsRead> {
+  const response = await listConversationSkills(projectId, conversationId);
+  const body = (response as { readonly data?: { readonly model_skills?: unknown } }).data;
+  return {
+    pins: unwrapListPage<ConversationSkillPin>(response, 'conversationSkills').rows,
+    modelSkills: body?.model_skills !== false,
+  };
+}
+
+function useConversationSkillsRead<T>(projectId: string | undefined, conversationId: string | undefined, select: (read: ConversationSkillsRead) => T) {
   return useQuery({
     queryKey: conversationSkillKeys.list(projectId ?? '', conversationId ?? ''),
-    queryFn: async (): Promise<readonly ConversationSkillPin[]> =>
-      unwrapListPage<ConversationSkillPin>(
-        await listConversationSkills(projectId ?? '', conversationId ?? ''),
-        'conversationSkills',
-      ).rows,
+    queryFn: () => readConversationSkills(projectId ?? '', conversationId ?? ''),
+    select,
     enabled: projectId !== undefined && projectId !== '' && conversationId !== undefined && conversationId !== '',
+  });
+}
+
+const selectPins = (read: ConversationSkillsRead): readonly ConversationSkillPin[] => read.pins;
+const selectModelSkills = (read: ConversationSkillsRead): boolean => read.modelSkills;
+
+/** The pins of a conversation, oldest first. Nothing is read without a project and a saved conversation. */
+export function useConversationSkills(projectId: string | undefined, conversationId: string | undefined) {
+  return useConversationSkillsRead(projectId, conversationId, selectPins);
+}
+
+/** The conversation's "Let the model use project skills", from the same read as its pins. */
+export function useConversationModelSkills(projectId: string | undefined, conversationId: string | undefined) {
+  return useConversationSkillsRead(projectId, conversationId, selectModelSkills);
+}
+
+/** Sets "Let the model use project skills"; the server audits the change. Rejects with its refusal. */
+export function useSetConversationModelSkills(projectId: string | undefined, conversationId: string | undefined) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (on: boolean) => updateConversationSkillSettings(projectId ?? '', conversationId ?? '', { model_skills: on }),
+    onSuccess: async () => {
+      if (projectId !== undefined && conversationId !== undefined) {
+        await queryClient.invalidateQueries({ queryKey: conversationSkillKeys.list(projectId, conversationId) });
+      }
+    },
   });
 }
 

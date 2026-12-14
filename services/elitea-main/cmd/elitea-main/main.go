@@ -2696,7 +2696,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			EgressAuditStore: dbrepos.NewEgressRunSummaries(pool),
 			// ...and its refusal signals go to the security signal ledger
 			// (ADR-0058 E3.6).
-			EgressSignals:        egressSignalSink(installedSecuritySignals.Load(), pool),
+			EgressSignals: egressSignalSink(installedSecuritySignals.Load(), pool),
+			// ...and the signals it could not deliver raise
+			// platform.signal_dropped (#3648).
+			EgressUndelivered:    egressUndeliveredSink(installedSecuritySignals.Load(), pool),
 			ConversationActivity: conversationActivity,
 			RunBriefs:            runBriefs,
 		})
@@ -3598,23 +3601,26 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		SecuritySignalOverridesCache:  securitySignalOverridesCache(installedSecuritySignals.Load()),
 		SecuritySignalEraser:          securitySignalEraser(),
 		ClientTelemetrySink:           clientTelemetry.sink,
-		AgentToolsCache:               runSafetySections.agentTools,
-		NativeAccess:                  native.validator,
-		NativeSecureCookies:           os.Getenv("COOKIE_SECURE") != "false",
-		Mailer:                        mailComposer,
-		EmailSettings:                 emailResolver,
-		BrandingPackages:              brandingPackages,
-		ToolkitArgumentSchemas:        toolkitArgumentSchemas,
-		ToolkitCatalogue:              toolkitCatalogue,
-		ToolkitWorkerCapability:       workerToolkitCapability,
-		MemoryOnVectorStore:           runtimeConfig.RustIndexing(),
-		ToolkitSettingsDefinitions:    toolkitSettingsDefinitions,
-		ToolkitSettingsValidator:      toolkitSettingsValidator,
-		ToolkitRegistry:               toolkitArgumentSchemas,
-		DelegatedAuthToolkitSettings:  delegatedAuthToolkitSettings,
-		WorkerImplementation:          workerImplementation,
-		ImageGenerationModel:          os.Getenv("ELITEA_IMAGE_GENERATION_MODEL"),
-		CodeSandboxLanguages:          strings.Split(os.Getenv("ELITEA_CODE_SANDBOX_LANGUAGES"), ","),
+		// The Client health card's read of the recent window (ADR-0058
+		// E9.12, issue 2704); nil without a database answers 503.
+		ClientHealth:                 clientHealthReader(pool),
+		AgentToolsCache:              runSafetySections.agentTools,
+		NativeAccess:                 native.validator,
+		NativeSecureCookies:          os.Getenv("COOKIE_SECURE") != "false",
+		Mailer:                       mailComposer,
+		EmailSettings:                emailResolver,
+		BrandingPackages:             brandingPackages,
+		ToolkitArgumentSchemas:       toolkitArgumentSchemas,
+		ToolkitCatalogue:             toolkitCatalogue,
+		ToolkitWorkerCapability:      workerToolkitCapability,
+		MemoryOnVectorStore:          runtimeConfig.RustIndexing(),
+		ToolkitSettingsDefinitions:   toolkitSettingsDefinitions,
+		ToolkitSettingsValidator:     toolkitSettingsValidator,
+		ToolkitRegistry:              toolkitArgumentSchemas,
+		DelegatedAuthToolkitSettings: delegatedAuthToolkitSettings,
+		WorkerImplementation:         workerImplementation,
+		ImageGenerationModel:         os.Getenv("ELITEA_IMAGE_GENERATION_MODEL"),
+		CodeSandboxLanguages:         strings.Split(os.Getenv("ELITEA_CODE_SANDBOX_LANGUAGES"), ","),
 		// Readiness is the database (every pool), NATS and the runtime
 		// runners (FU-275); see mainReadinessChecks. The Form graph's sign-in
 		// state is in this same database (shared migration 0153), so it adds

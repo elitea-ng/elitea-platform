@@ -9,12 +9,33 @@
 import { t } from '@/shared/i18n';
 import { ROLES } from '@/shared/lib/enums';
 
+import { blockedNoticeOf, type BlockedNotice } from '@elitea/client-core/stream';
+
 import type { ExecutionEventData } from '@/shared/api/sse';
 
 import { settleSubAgents } from './chatStreamSubAgentFrames';
 import { settleContextProgress } from './chatStreamToolAction';
 import { nowIso, type ChatStreamContext } from './chatStreamShared';
 import type { ChatMessage } from './convertMessagesToChatHistory';
+
+/**
+ * What a failure says beyond its text: the public code, the run cap of a
+ * CAP_REACHED failure (`cap`) and the typed blocked notice of a control's
+ * refusal (`response_metadata.blocked_notice`, ADR-0058 decision 10).
+ */
+export interface StreamFailureDetail {
+  readonly code?: string | undefined;
+  readonly cap?: string | undefined;
+  readonly blockedNotice?: BlockedNotice | undefined;
+}
+
+function failureFields(detail: StreamFailureDetail | undefined): Partial<Pick<ChatMessage, 'failureCode' | 'failureCap' | 'blockedNotice'>> {
+  return {
+    ...(detail?.code !== undefined ? { failureCode: detail.code } : {}),
+    ...(detail?.cap !== undefined ? { failureCap: detail.cap } : {}),
+    ...(detail?.blockedNotice !== undefined ? { blockedNotice: detail.blockedNotice } : {}),
+  };
+}
 
 /**
  * Clear the in-flight flags on whatever is still streaming.
@@ -27,7 +48,7 @@ import type { ChatMessage } from './convertMessagesToChatHistory';
  * `recordStreamFailure` below tell "settled a message" from "there was no
  * message to settle" without a second pass over the history.
  */
-export function settleInFlight(history: readonly ChatMessage[], exception?: unknown, failureCode?: string, failureCap?: string): readonly ChatMessage[] {
+export function settleInFlight(history: readonly ChatMessage[], exception?: unknown, failure?: StreamFailureDetail): readonly ChatMessage[] {
   let changed = false;
   const next = history.map((message) => {
     if (!message.isStreaming && !message.isLoading) return message;
@@ -42,8 +63,7 @@ export function settleInFlight(history: readonly ChatMessage[], exception?: unkn
       isRegenerating: false,
       toolActions: settleContextProgress(message.toolActions),
       ...(exception !== undefined ? { exception } : {}),
-      ...(failureCode !== undefined ? { failureCode } : {}),
-      ...(failureCap !== undefined ? { failureCap } : {}),
+      ...failureFields(failure),
     };
   });
   return changed ? next : history;
@@ -77,6 +97,24 @@ export function runtimeFailureReason(frame: ExecutionEventData): string {
 }
 
 /**
+ * The detail of an `execution.failed` frame: its code, its run cap, and the
+ * typed blocked notice of `response_metadata.blocked_notice` (client
+ * contract 1.72; sent on this frame since issue 2679), read with the shared
+ * parser. A frame without a notice (a server before 1.72, or a failure that
+ * is no control's refusal) keeps the code: the answer then derives its
+ * notice from the code and the notices route, as before.
+ */
+export function executionFailureDetail(frame: ExecutionEventData): StreamFailureDetail {
+  const code = frame['code'], cap = frame['cap'];
+  const blockedNotice = blockedNoticeOf(frame.response_metadata);
+  return {
+    ...(typeof code === 'string' ? { code } : {}),
+    ...(typeof cap === 'string' && cap !== '' ? { cap } : {}),
+    ...(blockedNotice === undefined ? {} : { blockedNotice }),
+  };
+}
+
+/**
  * Make a failure visible in the transcript, whether or not a message existed.
  *
  * A refusal can arrive BEFORE any progress frame — a runtime that rejects the
@@ -101,11 +139,9 @@ export function recordStreamFailure(
   questionId?: string,
   /** Use the accepted run's persisted answer identity before its first frame. */
   responseMessageId?: string,
-  failureCode?: string,
-  /** The run cap of a CAP_REACHED failure frame (`cap`). */
-  failureCap?: string,
+  failure?: StreamFailureDetail,
 ): readonly ChatMessage[] {
-  const settled = settleInFlight(history, exception, failureCode, failureCap);
+  const settled = settleInFlight(history, exception, failure);
   if (settled !== history) return settled;
   const identity = context ?? {};
   return [
@@ -119,8 +155,7 @@ export function recordStreamFailure(
       isStreaming: false,
       isLoading: false,
       exception,
-      ...(failureCode !== undefined ? { failureCode } : {}),
-      ...(failureCap !== undefined ? { failureCap } : {}),
+      ...failureFields(failure),
       ...(questionId !== undefined ? { questionId } : {}),
       ...(identity.participantId !== undefined ? { participantId: identity.participantId } : {}),
       ...(identity.avatar !== undefined ? { avatar: identity.avatar } : {}),

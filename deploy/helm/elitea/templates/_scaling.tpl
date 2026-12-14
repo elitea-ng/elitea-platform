@@ -359,7 +359,9 @@ spec:
   else monitoring.enabled, default true). The same
   shape as the scheduler's (templates/scheduler/monitoring.yaml). Takes (dict
   "ctx" $ "v" <values> "name" <object name> "labels" <labels> "selector"
-  <selector labels> "port" <container port NAME> "path" <path>).
+  <selector labels> "port" <container port NAME> "path" <path>, and
+  optionally "extra" [{port, path}]: more endpoints on other ports of the
+  same pod, such as a sidecar's).
 */}}
 {{- define "elitea.scaling.podMonitor" -}}
 {{- $m := .v.metrics | default dict -}}
@@ -381,6 +383,11 @@ spec:
     - port: {{ .port }}
       path: {{ .path }}
       interval: {{ dig "podMonitor" "interval" "30s" $m }}
+    {{- range (.extra | default list) }}
+    - port: {{ .port }}
+      path: {{ .path }}
+      interval: {{ dig "podMonitor" "interval" "30s" $m }}
+    {{- end }}
 {{- end }}
 {{- end }}
 
@@ -704,10 +711,17 @@ spec:
 ---
 {{- . }}
 {{- end }}
-{{- with (include "elitea.scaling.podMonitor" (dict "ctx" $ctx "v" $v "name" .fullname "labels" .labels "selector" .selector "port" "admin" "path" "/metrics")) }}
+{{- $engineScrape := list -}}
+{{- if include "elitea.engine.metricsPort" (dict "ctx" $ctx "key" .key) -}}
+{{- $engineScrape = list (dict "port" "engine-metrics" "path" "/metrics") -}}
+{{- end }}
+{{- with (include "elitea.scaling.podMonitor" (dict "ctx" $ctx "v" $v "name" .fullname "labels" .labels "selector" .selector "port" "admin" "path" "/metrics" "extra" $engineScrape)) }}
 ---
 # Scrapes the host's admin /metrics (elitea_subapp_invocations_in_flight,
-# elitea_subapp_invocation_slots, elitea_subapp_slot_refusals_total).
+# elitea_subapp_invocation_slots, elitea_subapp_slot_refusals_total) and,
+# with {{ $.key }}.engine.metrics.enabled, the engine sidecar's
+# engine-metrics /metrics (its RPC, model-call and memory series, ADR-0058
+# E8.10): one PodMonitor, one endpoint per port.
 {{- . }}
 {{- end }}
 {{- end }}

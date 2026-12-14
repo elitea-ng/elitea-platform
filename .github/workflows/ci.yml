@@ -125,6 +125,12 @@ jobs:
     uses: ./.github/workflows/ci-mock-llm.yml
     secrets: inherit
 
+  ci-code-runner-adapters:
+    needs: [changes]
+    if: fromJSON(needs.changes.outputs.run)['ci-code-runner-adapters']
+    uses: ./.github/workflows/ci-code-runner-adapters.yml
+    secrets: inherit
+
   ci-mobile:
     needs: [changes]
     if: fromJSON(needs.changes.outputs.run)['ci-mobile']
@@ -151,7 +157,7 @@ jobs:
 
   fast-gate:
     name: fast-gate
-    needs: [changes, no-binaries, dependency-scanning, helm-lint, ci-docs, ci-go, ci-web, ci-contract, ci-gateway, ci-mock-llm, ci-mobile, ci-deepwiki-conformance, image-matrix, ci-rust-lint]
+    needs: [changes, no-binaries, dependency-scanning, helm-lint, ci-docs, ci-go, ci-web, ci-contract, ci-gateway, ci-mock-llm, ci-code-runner-adapters, ci-mobile, ci-deepwiki-conformance, image-matrix, ci-rust-lint]
     if: always()
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
     # actions: write only to force-cancel THIS run when a newer one supersedes
@@ -378,7 +384,7 @@ jobs:
 
   ci-gate:
     name: ci-gate
-    needs: [changes, fast-gate, no-binaries, dependency-scanning, helm-lint, ci-docs, ci-go, ci-web, ci-contract, ci-gateway, ci-mock-llm, ci-mobile, ci-deepwiki-conformance, image-matrix, ci-rust-lint, ci-build-once, ci-web-e2e, ci-web-e2e-native, ci-web-coverage, ci-rust, ci-rust-shared, ci-deepwiki-engine, ci-inventory-engine, ci-doc-extractor, ci-vector, ci-browser-session, ci-desktop, ci-desktop-control, ci-local-tools-macos, desktop-package, helm-install-smoke, ci-governed-conformance, ci-handoff-loadgate]
+    needs: [changes, fast-gate, no-binaries, dependency-scanning, helm-lint, ci-docs, ci-go, ci-web, ci-contract, ci-gateway, ci-mock-llm, ci-code-runner-adapters, ci-mobile, ci-deepwiki-conformance, image-matrix, ci-rust-lint, ci-build-once, ci-web-e2e, ci-web-e2e-native, ci-web-coverage, ci-rust, ci-rust-shared, ci-deepwiki-engine, ci-inventory-engine, ci-doc-extractor, ci-vector, ci-browser-session, ci-desktop, ci-desktop-control, ci-local-tools-macos, desktop-package, helm-install-smoke, ci-governed-conformance, ci-handoff-loadgate]
     # Skipped (grey) on a draft, never red: a red gate on a draft read as a
     # failure to watchers (#2721). fast-gate is the draft's signal. A draft
     # cannot be merged, and `ready_for_review` starts this workflow again on

@@ -63,6 +63,7 @@ import type {
   ConversationReadState,
   ConversationSkillList,
   ConversationSkillPin,
+  ConversationSkillSettings,
   ConversationSummary,
   CreatedConversation,
   ExecutionInterruptDecisionResult,
@@ -382,6 +383,7 @@ export const getListConversationSkillsResponseMock = (
   })),
   total: faker.number.int(),
   max: faker.number.int(),
+  model_skills: faker.datatype.boolean(),
   ...overrideResponse,
 });
 
@@ -444,6 +446,9 @@ export const getPinConversationSkillResponseMock = (
       ...overrideResponse,
     },
   ]);
+
+export const getUpdateConversationSkillSettingsResponseMock =
+  (): ConversationSkillSettings => ({ model_skills: false });
 
 export const getForkConversationResponseMock = (
   overrideResponse: Partial<Extract<ConversationSummary, object>> = {},
@@ -1824,6 +1829,19 @@ export const getListConversationMessagesResponseMock = (
             })),
             invalid_markers: faker.number.int({ min: 0 }),
           },
+          undefined,
+        ]),
+        invoked_skills: faker.helpers.arrayElement([
+          Array.from(
+            { length: faker.number.int({ min: 1, max: 10 }) },
+            (_, i) => i + 1,
+          ).map(() => ({
+            skill_id: 7,
+            name: "DeployCheck",
+            icon_meta: null,
+            loaded_by_model: true,
+            skill_version_id: 107,
+          })),
           undefined,
         ]),
         subagents_v1: faker.helpers.arrayElement([
@@ -4392,6 +4410,32 @@ export const getUnpinConversationSkillMockHandler = (
   );
 };
 
+export const getUpdateConversationSkillSettingsMockHandler = (
+  overrideResponse?:
+    | ConversationSkillSettings
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<ConversationSkillSettings> | ConversationSkillSettings),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/elitea_core/conversation_skill_settings/prompt_lib/:projectId/:conversationId",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getUpdateConversationSkillSettingsResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getForkConversationMockHandler = (
   overrideResponse?:
     | ConversationSummary
@@ -6310,6 +6354,7 @@ export const getChatMock = () => [
   getListConversationSkillsMockHandler(),
   getPinConversationSkillMockHandler(),
   getUnpinConversationSkillMockHandler(),
+  getUpdateConversationSkillSettingsMockHandler(),
   getForkConversationMockHandler(),
   getExportConversationMockHandler(),
   getListConversationsMockHandler(),

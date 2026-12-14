@@ -80,6 +80,14 @@ Open the agent, scroll to its **Skills** section, and select **+ Skill** to sear
 
 In a conversation, type `~` or `/skill` to open a picker of the skills you can use, then select one to invoke its instructions for that turn. The skills pinned to the conversation come first. Both ways write the same `~name` into your message, so `~` stays as it was. A chat with only a model takes project skills too. On an agent chat the picker also lists the agent's own skills. A skill from another project that your project has not trusted carries an **Untrusted** badge, and a pinned one carries **Pinned**. **Pin to this conversation** on a row pins that skill without picking it for the message. The `/` list starts with a **Skills** entry (on the web and desktop apps, and on mobile): choose it, or type `/skill`, and the skills pinned to the conversation come first. The **Untrusted** badge comes with the skills list itself, so it shows at once on every app, mobile included, even for a skill that is not pinned.
 
+### Let the model find project skills
+
+An agent can let the model find and load project skills itself: on the agent's page, **Advanced** has **Use project skills**. With it on, the model can list the project's skills that the person it runs for can read, with their descriptions, and load the one it needs; a skill's text enters the answer only when the model loads it. The conversation's **Let the model use project skills** must be on too (see [Chat](/menus/chat#let-the-model-use-project-skills)). A chat with a model and the Orchestrator need only the conversation setting.
+
+**Use project skills** is part of the agent version. A new agent starts with it on. An agent version that existed before this setting, and a new version made from one, has it off until you turn it on in a draft and publish; publishing again, promoting or demoting a version never turns it on. Because it is part of the version, a change request shows it, and each change is recorded in the audit log.
+
+The model never loads a skill marked to be invoked by a person only, a skill the person cannot read, a skill from another project your project has not trusted, or a Marketplace listing the conversation has not pinned. One list holds at most 50 skills and 16 KiB, each description cut to 512 characters; the model searches to narrow it. A message uses at most five skills and 64 KiB of skill text in all.
+
 ### Skills from another project are untrusted until you trust them
 
 A skill from another project shows a note in its editor. Read the text, then choose **Trust this version for this project**; **Revoke trust** undoes it. Trust is recorded and audited, needs the right to edit skills, and covers that exact version only.

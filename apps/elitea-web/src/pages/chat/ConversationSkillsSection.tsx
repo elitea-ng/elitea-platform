@@ -42,6 +42,8 @@ import { listSkills } from '@/shared/api/generated/skills/skills';
 import { unwrapListPage } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 
+import { ConversationModelSkillsToggle } from './ConversationModelSkillsToggle';
+
 export interface ConversationSkillsSectionProps {
   readonly projectId: string | undefined;
   /** The saved conversation's id; a conversation still being composed has none, and shows no section. */
@@ -308,6 +310,7 @@ export function ConversationSkillsSection({ projectId, conversationId, readOnly 
       <Typography variant="labelSmall" color="text.secondary" component="p" sx={{ mb: 0.5 }}>
         {t('chat.skills.hint', 'Applied to every reply here, whichever agent or model answers.')}
       </Typography>
+      <ConversationModelSkillsToggle projectId={projectId} conversationId={conversationId} readOnly={readOnly} onRefused={refuse.onError} />
       <Notices failed={list.isError} empty={!list.isError && pins.length === 0 && !list.isPending} refusal={refusal} onDismiss={() => setRefusal(null)} />
       <Box component="ul" sx={listSx}>
         {pins.map((entry) => (

@@ -183,6 +183,38 @@ impl EgressRegistry {
         (!summary.is_empty()).then_some(summary)
     }
 
+    /// The expiry (Unix milliseconds) of the egress proxy token of the
+    /// command `identity` names, when its route is bound and Main re-issues
+    /// it on lease renewal (issue 3507); `None` otherwise, and the renewal
+    /// then asks for no token.
+    #[must_use]
+    pub(crate) fn renewable_proxy_expiry(&self, identity: &ExecutionIdentityV1) -> Option<i64> {
+        self.tracked
+            .get(&CommandKey::of_identity(identity))?
+            .proxy_route()
+            .filter(|route| route.is_renewable())?
+            .expires_at_unix_millis()
+    }
+
+    /// Swap a token re-issued on lease renewal into the bound route of the
+    /// command `identity` names ([`RunEgress::renew_proxy_token`]). A command
+    /// not tracked here, or without a bound route, gets nothing bound.
+    ///
+    /// # Errors
+    ///
+    /// A malformed token; the bound route is kept.
+    pub(crate) fn renew_proxy_token(
+        &self,
+        identity: &ExecutionIdentityV1,
+        token: String,
+        expires_at_unix_millis: i64,
+    ) -> Result<bool, elitea_agent_runtime::egress_proxy::EgressProxyRouteError> {
+        match self.tracked.get(&CommandKey::of_identity(identity)) {
+            Some(egress) => egress.renew_proxy_token(token, expires_at_unix_millis),
+            None => Ok(false),
+        }
+    }
+
     /// Stop tracking a settled command.
     pub fn forget(&self, identity: &ExecutionIdentityV1) {
         self.tracked.forget(&CommandKey::of_identity(identity));

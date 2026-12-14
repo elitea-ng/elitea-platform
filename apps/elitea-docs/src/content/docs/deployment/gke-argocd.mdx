@@ -314,7 +314,7 @@ Two keys the platform reads as raw bytes are minted as printable text, because a
 That is the whole inventory for the install on this page, every default on: 25 properties in `elitea-platform`, and the platform DSN alone in `elitea-database-url`. Turning on an optional component (the cloud executor, say) adds Secrets, and turning a default off (`deepwiki.enabled: false`) removes its own; render the chart with your values and read the ExternalSecrets for the exact property list:
 
 ```bash
-helm template elitea oci://ghcr.io/elitea-ng/charts/elitea --version <version> \
+helm template elitea oci://ghcr.io/elitea-ng/charts/elitea --version <version> --api-versions cert-manager.io/v1 \
   -f values-gke.yaml -f your-values.yaml | yq 'select(.kind == "ExternalSecret")'
 ```
 
@@ -337,13 +337,15 @@ less elitea/values-gke.yaml
 Render your values before git does it for you. Each refusal names the field:
 
 ```bash
-helm template elitea ./elitea -n elitea -f elitea/values-gke.yaml \
+helm template elitea ./elitea -n elitea --api-versions cert-manager.io/v1 -f elitea/values-gke.yaml \
   -f your-values.yaml > /dev/null && echo renders
 ```
 
+`--api-versions cert-manager.io/v1` stands in for the cluster Argo CD renders against: the collector's client certificates (`otelCollector.mtls.enabled: true` by default) need it.
+
 For three NATS nodes, add the chart's `values-nats-ha.yaml` after `values-gke.yaml`; it raises the bootstrap's replica count with it.
 
-The release notes (`helm install`'s output, or, under Argo CD where there is no Helm release, `helm template elitea deploy/helm/elitea -n elitea -f values-gke.yaml -f <your overrides> --show-only templates/NOTES.txt`) print the `gcloud` Workload Identity bindings for the Google service accounts your values name.
+The release notes (`helm install`'s output, or, under Argo CD where there is no Helm release, `helm template elitea deploy/helm/elitea -n elitea --api-versions cert-manager.io/v1 -f values-gke.yaml -f <your overrides> --show-only templates/NOTES.txt`) print the `gcloud` Workload Identity bindings for the Google service accounts your values name.
 </Step>
 <Step title="Apply the root Application">
 Copy `deploy/argocd/examples/gke/` into your GitOps repository, point `root.yaml` at it, and apply the root once:

@@ -3,7 +3,8 @@
  * 2405): the index tab of the Security signals item. How many signals, of
  * what kind and where (`GET /admin/security_signals/aggregates`, the 24
  * hours before now), and what is wrong with the setup itself (the posture
- * card, `./SecurityPostureCard`).
+ * card, `./SecurityPostureCard`), and what the clients reported (the
+ * Client health card of E9.12, `./ClientHealthCard`).
  *
  * While the signal store is off (`main.securitySignals.enabled: false`, the
  * posture entry `store_disabled`, issue 3317) a banner says that only
@@ -23,6 +24,7 @@ import LinearProgress from '@mui/material/LinearProgress';
 import { t } from '@/shared/i18n';
 
 import { useSecuritySignalAggregates, useSecuritySignalPosture } from './api/adminSecuritySignalsApi';
+import { ClientHealthCard } from './ClientHealthCard';
 import { SecurityPostureCard } from './SecurityPostureCard';
 import { SecuritySignalsChart } from './SecuritySignalsChart';
 import { SecurityCounts, SecurityTopLists } from './SecurityTopLists';
@@ -74,6 +76,7 @@ export function AdminSecurityOverview(): ReactNode {
       <StoreDisabledBanner />
       <Counts />
       <SecurityPostureCard />
+      <ClientHealthCard />
     </Box>
   );
 }

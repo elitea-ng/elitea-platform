@@ -1,4 +1,6 @@
 /** Focused factories for ordinary ChatBox turn actions. */
+import type { BlockedNotice } from "@elitea/client-core/stream";
+
 import type { ChatMessage } from "@/features/chat-messages";
 import { t } from "@/shared/i18n";
 import { ROLES } from "@/shared/lib/enums";
@@ -10,6 +12,7 @@ import {
   buildSendResult,
   findActionRequiredToolAction,
   NO_STREAM_TRANSPORT,
+  noticeOf,
   readServerUrl,
   resolveConversationForSend,
   resolveParticipantId,
@@ -52,6 +55,7 @@ function historyAfterFailedTurn(
   questionId: string,
   question: string,
   failure: string,
+  blockedNotice?: BlockedNotice,
 ): readonly ChatMessage[] {
   const alreadyOnScreen = previous.some(
     (message) =>
@@ -65,7 +69,7 @@ function historyAfterFailedTurn(
         message.id !== `${questionId}-error` &&
         !(alreadyOnScreen && message.id === questionId),
     ),
-    buildFailedTurnMessage(questionId, failure),
+    buildFailedTurnMessage(questionId, failure, blockedNotice),
   ];
 }
 
@@ -75,8 +79,12 @@ export const undeliveredText = (): string =>
     "The message was not sent: no chat connection is available. Reload the page and try again.",
   );
 
-/** A failure text, or a non-blocking notice for a message that was delivered (to people only, with run inputs no agent read). */
-type Delivery = { readonly failure?: string; readonly notice?: string };
+/**
+ * A failure text (with the refusal body's blocked notice, client contract
+ * 1.123), or a non-blocking notice for a message that was delivered (to
+ * people only, with run inputs no agent read).
+ */
+type Delivery = { readonly failure?: string; readonly blockedNotice?: BlockedNotice | undefined; readonly notice?: string };
 
 async function deliverTurn(
   deps: ChatBoxHandlerDeps,
@@ -93,7 +101,7 @@ async function deliverTurn(
   if (outcome.reason === "posted") {
     return outcome.ignored?.length ? { notice: t("widgets.chatBox.peopleOnlyNotice", "Sent to people only: no agent was asked.") } : {};
   }
-  if (outcome.reason === "rejected") return { failure: outcome.message };
+  if (outcome.reason === "rejected") return { failure: outcome.message, ...noticeOf(outcome.blockedNotice) };
   // A message for people alone must never become a turn: no socket fallback, whatever the REST start answered.
   if (isPeopleOnlyPayload(params.payload)) return { failure: undeliveredText() };
   const emitted = tryEmit(
@@ -209,7 +217,7 @@ export function createSendQuestion(
     const { failure } = delivery;
     if (failure !== undefined) {
       deps.setChatHistory((prev) =>
-        historyAfterFailedTurn(prev, questionId, question, failure),
+        historyAfterFailedTurn(prev, questionId, question, failure, delivery.blockedNotice),
       );
       /*
        * DEFECT this closes. `createdConversation` used to be dropped here, and

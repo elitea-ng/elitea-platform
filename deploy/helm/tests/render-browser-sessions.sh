@@ -31,18 +31,18 @@ executor=(-f deploy/helm/tests/fixtures/cloud-executor-values.yaml)
 browser=(-f deploy/helm/tests/fixtures/browser-sessions-values.yaml)
 proxy=(-f deploy/helm/tests/fixtures/egress-proxy-values.yaml)
 
-helm template sandbox "$chart" "${base[@]}" "${executor[@]}" > "$work/off.yaml"
-helm template sandbox "$chart" "${base[@]}" "${executor[@]}" "${browser[@]}" > "$work/on.yaml"
-helm template sandbox "$chart" "${base[@]}" "${executor[@]}" "${browser[@]}" "${proxy[@]}" > "$work/proxy.yaml"
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${executor[@]}" > "$work/off.yaml"
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${executor[@]}" "${browser[@]}" > "$work/on.yaml"
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${executor[@]}" "${browser[@]}" "${proxy[@]}" > "$work/proxy.yaml"
 # Browser sessions alone (no workspace runs): still the RuntimeClass grant.
-helm template sandbox "$chart" "${base[@]}" "${executor[@]}" "${browser[@]}" \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${executor[@]}" "${browser[@]}" \
   --set sandboxKubernetes.workspaceRuns.enabled=false > "$work/alone.yaml"
 # Moli (#1599): `lite` with its image.
 lite_image="registry.example/elitea-browser-session-lite@sha256:$(printf 'b%.0s' $(seq 64))"
 lite=(--set sandboxKubernetes.browserSessions.profile.lite.maxCpuMillis=1000
   --set sandboxKubernetes.browserSessions.profile.lite.maxMemoryBytes=536870912
   --set "sandboxKubernetes.browserSessions.profile.liteImage=$lite_image")
-helm template sandbox "$chart" "${base[@]}" "${executor[@]}" "${browser[@]}" "${lite[@]}" \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${executor[@]}" "${browser[@]}" "${lite[@]}" \
   --show-only templates/sandbox/browser-profile.yaml > "$work/lite.yaml"
 python3 - "$work/lite.yaml" "$lite_image" <<'PY'
 import json, sys, yaml
@@ -126,11 +126,11 @@ PY
 
 # The worker's side (#1596): browser_sessions in runtime.json when set, and
 # absent by default.
-helm template sandbox "$chart" "${base[@]}" "${executor[@]}" "${browser[@]}" \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${executor[@]}" "${browser[@]}" \
   --show-only templates/worker/configmap-runtime.yaml > "$work/worker-on.yaml"
-helm template sandbox "$chart" "${base[@]}" "${executor[@]}" \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${executor[@]}" \
   --show-only templates/worker/configmap-runtime.yaml > "$work/worker-off.yaml"
-helm template sandbox "$chart" "${base[@]}" "${executor[@]}" "${browser[@]}" \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${executor[@]}" "${browser[@]}" \
   --set worker.runtime.browserSessions.lite_cpu_millis=1000 \
   --set worker.runtime.browserSessions.lite_memory_bytes=536870912 \
   --show-only templates/worker/configmap-runtime.yaml > "$work/worker-lite.yaml"
@@ -151,7 +151,7 @@ PY
 
 refuse() {
   local why=$1; shift
-  if helm template sandbox "$chart" "${base[@]}" "${executor[@]}" "${browser[@]}" "$@" > "$work/refused" 2>&1; then
+  if helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${executor[@]}" "${browser[@]}" "$@" > "$work/refused" 2>&1; then
     echo "accepted: $why" >&2; exit 1
   fi
   grep -Fq "$why" "$work/refused" || { cat "$work/refused" >&2; exit 1; }

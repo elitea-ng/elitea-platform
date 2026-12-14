@@ -113,6 +113,29 @@ test("helmArgs renders the chosen set and template", () => {
   assert.ok(args.includes("otelCollector.exporters.backend.endpoint=tempo.example.invalid:4317"));
 });
 
+test("helmArgs renders plaintext by default and the default mTLS on request", () => {
+  const plain = validate.helmArgs("/chart", "/tests", "all", "configmap");
+  assert.ok(plain.includes("otelCollector.mtls.enabled=false"));
+  assert.ok(!plain.includes("cert-manager.io/v1"));
+  const mtls = validate.helmArgs("/chart", "/tests", "all", "configmap", { mtls: true });
+  assert.ok(mtls.includes("otelCollector.mtls.enabled=true"));
+  assert.ok(mtls.includes("cert-manager.io/v1"));
+  assert.ok(!mtls.includes("otelCollector.mtls.enabled=false"));
+  assert.deepEqual(validate.MTLS_SETS, ["all"]);
+});
+
+test("renderProblems requires client_ca_file on an -mtls config", () => {
+  const config = "exporters:\n  nop: {}\nservice:\n  pipelines:\n    traces:\n      exporters: [nop]\n";
+  assert.ok(validate.renderProblems("none-mtls", config).some((p) => /client_ca_file/.test(p)));
+  const withTls = config + "receivers:\n  otlp:\n    protocols:\n      grpc:\n        tls:\n          client_ca_file: /etc/otel-collector-tls/ca.crt\n";
+  assert.ok(!validate.renderProblems("none-mtls", withTls).some((p) => /client_ca_file/.test(p)));
+});
+
+test("validateArgs mounts the certificates only when given", () => {
+  assert.ok(!validate.validateArgs("img:1", "/w/all.yaml").some((a) => a.includes("/etc/otel-collector-tls")));
+  assert.ok(validate.validateArgs("img:1", "/w/all.yaml", "/w/certs").includes("/w/certs:/etc/otel-collector-tls:ro"));
+});
+
 test("validateArgs runs the image's validate command on the mounted config", () => {
   const args = validate.validateArgs("otel/opentelemetry-collector-contrib:0.166.0", "/w/all.yaml");
   assert.deepEqual(args.slice(-3), ["otel/opentelemetry-collector-contrib:0.166.0", "validate", "--config=/etc/otel-collector-config.yaml"]);

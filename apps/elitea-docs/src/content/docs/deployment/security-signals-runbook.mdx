@@ -116,6 +116,8 @@ What happens to signals when one of the paths from a producer to the ledger fail
 
 **What to do.** Fix the cause above. Signals that were dropped are not recovered. For signals refused for a missing key, elitea-main also raises one `platform.signal_dropped` signal per episode, at the first timer tick after the first drop, with the count lost up to then. Gateway signals with a table backstop that the stream did not deliver are rebuilt by the reconcile routine and are not dropped.
 
+The request-path reasons (`buffer_full_authed`, `buffer_full_preauth`, `ingest_error`) raise no `platform.signal_dropped`: this metric and this alert are how you see them. A signal about a full buffer would go through that same full buffer and be lost when it matters, so route this alert to the team that watches your SIEM as well as to on-call.
+
 ## EliteaSecuritySignalIngestLag
 
 **What it means.** The oldest signal that elitea-main accepted and has not yet stored has waited more than 300 seconds (`ingestLag.seconds`), for 5 minutes (`ingestLag.for`). The `source` label says where: `buffer` (signals raised on elitea-main's own request path), `gateway_stream` or `gateway_volume_stream` (the drains of the gateway's two streams). While a gateway drain is paused, the lag is the time since the pause began. Signals are waiting; none is lost yet.

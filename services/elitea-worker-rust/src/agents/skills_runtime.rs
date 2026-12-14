@@ -17,8 +17,7 @@ use elitea_agent_runtime::untrusted::envelope;
 use elitea_platform_rpc::Bearer;
 use elitea_platform_rpc::artifacts::{ArtifactClient, Caller, PutObject, RuntimeClaim};
 use elitea_platform_rpc::internal_tools::{
-    InternalToolClient, ReadSkillFileRequest, ReadSkillFileResponse, SearchCapabilitiesRequest,
-    ToolCallError,
+    InternalToolClient, ReadSkillFileRequest, ReadSkillFileResponse, ToolCallError,
 };
 use ring::digest;
 use serde_json::{Value, json};
@@ -46,7 +45,13 @@ pub(crate) const SKILL_RUNTIME_TOOLSET_NAME: &str = "elitea_skills_runtime";
 pub(crate) const LIST_SKILLS_TOOL_NAME: &str = "list_skills";
 pub(crate) const READ_SKILL_FILE_TOOL_NAME: &str = "read_skill_file";
 pub(crate) const RUN_SKILL_SCRIPT_TOOL_NAME: &str = "run_skill_script";
-const MAX_LIST_SKILLS_LIMIT: usize = 64;
+/// One `list_skills` answer holds at most this many entries (ADR-0050
+/// amendment 3, decision 2); the model narrows with `query`.
+const MAX_LIST_SKILLS_LIMIT: usize = 50;
+/// One `list_skills` answer holds at most this much entry text.
+const MAX_LIST_SKILLS_BYTES: usize = 16 * 1024;
+/// Each entry's description is cut to this many characters.
+const MAX_LIST_SKILL_DESCRIPTION_CHARS: usize = 512;
 
 pub(crate) const MAX_READ_SKILL_FILE_BYTES: u64 = 65_536;
 const MAX_HYDRATED_SKILL_PACKAGE_BYTES: u64 = 16 * 1024 * 1024;
@@ -529,7 +534,6 @@ pub(crate) struct SkillRuntimeContext {
     pub executor: Option<Arc<dyn SkillScriptExecutor>>,
     pub receipt_cache: SkillScriptReceiptCache,
     pub orchestrator_enabled: bool,
-    pub capability_client: Option<(InternalToolClient, Bearer)>,
 }
 
 impl SkillRuntimeContext {
@@ -1446,8 +1450,8 @@ impl RunSkillScriptTool {
 }
 
 /// Stage 1/3 progressive skill listing: lists actor-visible disclosable skills
-/// (omitting `disable_model_invocation`), merging admitted turn snapshots with
-/// project `search_capabilities` overflow on Orchestrator turns.
+/// (omitting `disable_model_invocation`) from the turn's admitted snapshots,
+/// which carry the project catalogue elitea-main resolved for the turn.
 pub(crate) struct ListSkillsTool {
     ctx: SkillRuntimeContext,
 }
@@ -1465,7 +1469,7 @@ impl Tool for ListSkillsTool {
     }
 
     fn description(&self) -> &'static str {
-        "List available project skills with trust and package script/file flags."
+        "List the skills you can load with load_skill: names, descriptions, argument hints, trust and package script/file flags. At most 50 entries per answer; narrow with query."
     }
 
     fn is_read_only(&self) -> bool {
@@ -1503,80 +1507,126 @@ impl Tool for ListSkillsTool {
             .map_or(MAX_LIST_SKILLS_LIMIT, |v| v.clamp(1, MAX_LIST_SKILLS_LIMIT));
 
         let mut seen_names = BTreeSet::new();
-        let mut items = Vec::new();
+        let mut items = ListedSkills::new(limit);
         for skill in &self.ctx.skills {
-            if skill.disable_model_invocation {
-                continue;
-            }
-            if let Some(q) = &query
-                && !skill.name.to_ascii_lowercase().contains(q)
-                && !skill
-                    .argument_hint
-                    .as_deref()
-                    .is_some_and(|h| h.to_ascii_lowercase().contains(q))
-            {
+            if skill.disable_model_invocation || !list_query_matches(skill, query.as_deref()) {
                 continue;
             }
             let lower = skill.name.trim().to_ascii_lowercase();
             if !seen_names.insert(lower) {
                 continue;
             }
-            let has_files = !skill.files_manifest.is_empty();
-            let has_scripts = skill
-                .files_manifest
-                .iter()
-                .any(|f| valid_skill_script_path(&f.path));
-            items.push(json!({
-                "id": skill.skill_id,
-                "version_id": skill.skill_version_id,
-                "name": skill.name,
-                "trust": if skill.untrusted { "untrusted" } else { "trusted" },
-                "admitted": true,
-                "has_files": has_files,
-                "has_scripts": has_scripts,
-                "argument_hint": if skill.untrusted { None } else { skill.argument_hint.as_deref() },
-            }));
-            if items.len() >= limit {
+            if !items.push(listed_admitted_skill(skill)) {
                 break;
             }
         }
 
-        if self.ctx.orchestrator_enabled
-            && items.len() < limit
-            && self.ctx.project_id > 0
-            && let Some((client, bearer)) = &self.ctx.capability_client
-            && let Ok(resp) = client
-                .search_capabilities(
-                    bearer,
-                    SearchCapabilitiesRequest {
-                        project_id: self.ctx.project_id,
-                        query: query.unwrap_or_default(),
-                        kinds: vec!["skill".to_owned()],
-                        tags: Vec::new(),
-                        limit: u32::try_from(limit.min(15)).unwrap_or(15),
-                    },
-                )
-                .await
-        {
-            for entry in resp.items {
-                let lower = entry.name.trim().to_ascii_lowercase();
-                if !seen_names.insert(lower) {
-                    continue;
-                }
-                items.push(json!({
-                    "id": entry.id,
-                    "version_id": entry.version_id,
-                    "name": entry.name,
-                    "trust": entry.trust,
-                    "summary": entry.summary,
-                    "admitted": false,
-                }));
-                if items.len() >= limit {
-                    break;
-                }
-            }
+        // The turn's catalogue is the whole list: elitea-main's capability
+        // search names no skill (ADR-0050 amendment 3), so there is nothing
+        // past it to search for.
+        Ok(items.answer())
+    }
+}
+
+/// Whether an admitted skill matches the `list_skills` query: its name, its
+/// argument hint or (a trusted skill's) description.
+fn list_query_matches(skill: &ResolvedSkillSnapshot, query: Option<&str>) -> bool {
+    let Some(q) = query else {
+        return true;
+    };
+    let contains = |text: &str| text.to_ascii_lowercase().contains(q);
+    contains(&skill.name)
+        || skill.argument_hint.as_deref().is_some_and(contains)
+        || (!skill.untrusted && contains(&skill.description))
+}
+
+/// One admitted skill as `list_skills` shows it. An untrusted skill's
+/// description and argument hint are the publisher's text: not shown.
+fn listed_admitted_skill(skill: &ResolvedSkillSnapshot) -> Value {
+    let has_files = !skill.files_manifest.is_empty();
+    let has_scripts = skill
+        .files_manifest
+        .iter()
+        .any(|f| valid_skill_script_path(&f.path));
+    let description = if skill.untrusted {
+        None
+    } else {
+        Some(cut_description(&skill.description)).filter(|d| !d.is_empty())
+    };
+    json!({
+        "id": skill.skill_id,
+        "version_id": skill.skill_version_id,
+        "name": skill.name,
+        "description": description,
+        "trust": if skill.untrusted { "untrusted" } else { "trusted" },
+        "admitted": true,
+        "catalogue": skill.from_catalogue,
+        "has_files": has_files,
+        "has_scripts": has_scripts,
+        "argument_hint": if skill.untrusted { None } else { skill.argument_hint.as_deref() },
+    })
+}
+
+/// A description cut to `MAX_LIST_SKILL_DESCRIPTION_CHARS` characters.
+fn cut_description(text: &str) -> String {
+    text.chars()
+        .take(MAX_LIST_SKILL_DESCRIPTION_CHARS)
+        .collect()
+}
+
+/// The entries of one `list_skills` answer, held to its entry count and its
+/// text budget (ADR-0050 amendment 3, decision 2).
+struct ListedSkills {
+    items: Vec<Value>,
+    limit: usize,
+    bytes: usize,
+    truncated: bool,
+}
+
+impl ListedSkills {
+    fn new(limit: usize) -> Self {
+        Self {
+            items: Vec::new(),
+            limit: limit.min(MAX_LIST_SKILLS_LIMIT),
+            bytes: 0,
+            truncated: false,
         }
-        Ok(json!({"skills": items, "count": items.len()}))
+    }
+
+    fn full(&self) -> bool {
+        self.truncated || self.items.len() >= self.limit
+    }
+
+    /// Adds one entry, or answers false and marks the answer truncated when
+    /// it is full or the entry would pass the text budget.
+    fn push(&mut self, item: Value) -> bool {
+        if self.full() {
+            self.truncated = true;
+            return false;
+        }
+        let size = serde_json::to_vec(&item).map_or(usize::MAX, |encoded| encoded.len());
+        if self.bytes.saturating_add(size) > MAX_LIST_SKILLS_BYTES {
+            self.truncated = true;
+            return false;
+        }
+        self.bytes += size;
+        self.items.push(item);
+        true
+    }
+
+    fn answer(self) -> Value {
+        let count = self.items.len();
+        let mut answer = json!({"skills": self.items, "count": count});
+        if self.truncated
+            && let Some(object) = answer.as_object_mut()
+        {
+            object.insert("truncated".to_owned(), Value::Bool(true));
+            object.insert(
+                "hint".to_owned(),
+                Value::String("More skills match; narrow the list with query.".to_owned()),
+            );
+        }
+        answer
     }
 }
 

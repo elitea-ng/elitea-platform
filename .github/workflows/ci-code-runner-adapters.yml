@@ -1,0 +1,55 @@
+name: CI — Code runner adapters
+
+# The code runner's Deno adapters (services/elitea-code-runner/adapters) hold the
+# Code node's package admission, lock checking and execution: the allowlist and
+# author-lock tests of #2969 are among their *_test.mjs files. Until this
+# workflow no job ran them (#3669), so a regression in admission merged unseen.
+#
+# scripts/ci/code-runner-adapter-tests.mjs prepares the fixtures the image
+# build prepares (the base wheel cache, the test package profiles, a prepared
+# Python bundle) with the network, then runs EVERY *_test.mjs with the network
+# denied, except the native preparation tests that resolve from registries. It
+# fails on a test file it has no entry for, and on an ignored test. Deno is the
+# version the code-runner Containerfile pins.
+
+on:
+  # Called by ci.yml, which owns the PR tiers and the path filter
+  # (scripts/ci/tier-paths.json); no `pull_request` arm of its own.
+  workflow_call:
+  # No push arm: a merge starts no run (scripts/ci/check-no-push-triggers.mjs).
+  # The nightly run tests main against today's registries and wheels.
+  schedule:
+    - cron: "13 1 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-code-runner-adapters-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  adapters:
+    name: Code runner adapter tests (deno test)
+    runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # eng-runner: caches and TMPDIR on the work volume, and node (none in its
+      # image). Does nothing on a hosted runner.
+      - uses: ./.github/actions/eng-runner-env
+        with:
+          node: "true"
+      - name: The runner script's own scenarios
+        run: node --test scripts/ci/code-runner-adapter-tests.test.mjs
+      - id: deno
+        name: The Deno version the code-runner image pins
+        run: node scripts/ci/code-runner-adapter-tests.mjs --deno-version
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ steps.deno.outputs.version }}
+      - name: Every adapter test file
+        run: node scripts/ci/code-runner-adapter-tests.mjs

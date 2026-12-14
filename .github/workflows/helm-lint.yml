@@ -1119,9 +1119,13 @@ jobs:
       - name: Chart dependencies resolve as Chart.lock pins them
         run: node scripts/ci/check-chart-deps.mjs "deploy/helm/${{ matrix.chart }}"
 
+      # Every render here declares the cert-manager.io/v1 API, as the cluster
+      # of a default install serves it: otelCollector.mtls.enabled is true by
+      # default (#3649), and the chart refuses that render without the API
+      # rather than fall back to plaintext telemetry.
       - name: helm template (default values)
         run: |
-          helm template ci-release "deploy/helm/${{ matrix.chart }}" \
+          helm template --api-versions cert-manager.io/v1 ci-release "deploy/helm/${{ matrix.chart }}" \
             ${{ matrix.values }} --debug > "/tmp/${{ matrix.chart }}.yaml"
 
       # `helm template` only proves the chart RENDERS. kubeconform proves the
@@ -1155,7 +1159,7 @@ jobs:
       - name: helm template + kubeconform (standalone capability values)
         if: matrix.chart == 'elitea'
         run: |
-          helm template ci-release deploy/helm/elitea \
+          helm template --api-versions cert-manager.io/v1 ci-release deploy/helm/elitea \
             -f deploy/helm/elitea/values-standalone.yaml -f deploy/helm/tests/fixtures/network-peers.yaml \
             --set-string 'llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://ci-render-only.example.invalid/llm/v1' \
             --set-string 'llmGateway.egressPosture=public-unrestricted' \
@@ -1179,7 +1183,7 @@ jobs:
       - name: helm template + kubeconform (auth-minimal capability values)
         if: matrix.chart == 'elitea'
         run: |
-          helm template ci-release deploy/helm/elitea \
+          helm template --api-versions cert-manager.io/v1 ci-release deploy/helm/elitea \
             -f deploy/helm/elitea/values-auth-minimal.yaml -f deploy/helm/tests/fixtures/network-peers.yaml \
             --set-string 'llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://ci-render-only.example.invalid/llm/v1' \
             --set-string 'llmGateway.egressPosture=public-unrestricted' \
@@ -1208,10 +1212,10 @@ jobs:
         run: |
           # values-gke.yaml keeps its <...> placeholders, and the chart
           # refuses to render one: the fixture fills each of them.
-          helm template ci-release deploy/helm/elitea \
+          helm template --api-versions cert-manager.io/v1 ci-release deploy/helm/elitea \
             -f deploy/helm/elitea/values-gke.yaml \
             -f deploy/helm/tests/fixtures/gke-operator-values.yaml > /tmp/elitea-gke.yaml
-          helm template ci-release deploy/helm/elitea ${{ matrix.values }} \
+          helm template --api-versions cert-manager.io/v1 ci-release deploy/helm/elitea ${{ matrix.values }} \
             -f deploy/helm/elitea/values-nats-ha.yaml > /tmp/elitea-nats-ha.yaml
           kubeconform -strict -summary -verbose \
             -kubernetes-version 1.30.0 \
@@ -1229,9 +1233,9 @@ jobs:
       - name: helm template + kubeconform (shipped defaults, Qdrant HA)
         if: matrix.chart == 'elitea'
         run: |
-          helm template ci-release deploy/helm/elitea \
+          helm template --api-versions cert-manager.io/v1 ci-release deploy/helm/elitea \
             -f deploy/helm/tests/fixtures/operator-values.yaml > /tmp/elitea-defaults.yaml
-          helm template ci-release deploy/helm/elitea \
+          helm template --api-versions cert-manager.io/v1 ci-release deploy/helm/elitea \
             -f deploy/helm/tests/fixtures/operator-values.yaml \
             -f deploy/helm/elitea/values-qdrant-ha.yaml > /tmp/elitea-qdrant-ha.yaml
           kubeconform -strict -summary -verbose \
@@ -1277,7 +1281,7 @@ jobs:
       # there.
       - name: helm template + kubeconform (non-default toggles)
         run: |
-          helm template ci-release "deploy/helm/${{ matrix.chart }}" \
+          helm template --api-versions cert-manager.io/v1 ci-release "deploy/helm/${{ matrix.chart }}" \
             ${{ matrix.values }} ${{ matrix.toggles }} > "/tmp/${{ matrix.chart }}-toggles.yaml"
           kubeconform -strict -summary -verbose \
             -kubernetes-version 1.30.0 \
@@ -1307,5 +1311,5 @@ jobs:
           if [ "${{ matrix.chart }}" = elitea ]; then
             HELM3="$(command -v helm)" bash deploy/helm/tests/render-helm3-parity.sh
           else
-            helm template ci-release "deploy/helm/${{ matrix.chart }}" ${{ matrix.values }} ${{ matrix.toggles }} >/dev/null
+            helm template --api-versions cert-manager.io/v1 ci-release "deploy/helm/${{ matrix.chart }}" ${{ matrix.values }} ${{ matrix.toggles }} >/dev/null
           fi

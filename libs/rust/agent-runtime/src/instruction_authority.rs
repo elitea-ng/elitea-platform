@@ -31,6 +31,14 @@ const MAX_SOURCES: usize = 128;
 const MAX_CONTENT_BYTES: usize = 256 * 1024;
 const MAX_TOTAL_BYTES: usize = 1024 * 1024;
 const MAX_SKILL_FILES: usize = 256;
+/// The skills one turn applies in all, across pins, picks and the skills the
+/// model loads from the catalogue (ADR-0050 amendment 3, decision 2).
+pub const MAX_TURN_SKILLS: usize = 5;
+/// The skill text one turn applies in all (ADR-0050 amendment 3, decision 2).
+pub const MAX_TURN_SKILL_BYTES: usize = 64 * 1024;
+/// The `origin` of a skill that reached the turn through the skill catalogue
+/// (ADR-0050 amendment 3): offered to the model, never applied until loaded.
+const ORIGIN_CATALOGUE: &str = "catalogue";
 
 /// One frozen file entry inside a skill version package manifest.
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
@@ -56,6 +64,11 @@ pub struct ResolvedSkillSnapshot {
     pub argument_hint: Option<String>,
     pub manifest_sha256: Option<String>,
     pub files_manifest: Vec<SkillFileManifestEntry>,
+    /// The skill's description, as Main froze it.
+    pub description: String,
+    /// The skill reached the turn through the skill catalogue (ADR-0050
+    /// amendment 3): `list_skills` offers it, the instructions do not.
+    pub from_catalogue: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, Eq, PartialEq)]
@@ -96,6 +109,12 @@ struct Snapshot {
     disable_model_invocation: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     argument_hint: Option<String>,
+    /// `catalogue` for a skill of the turn's skill catalogue (ADR-0050
+    /// amendment 3): the instructions do not list it, `list_skills` does,
+    /// and a load is held to the turn's skill limits. Absent in every
+    /// snapshot frozen before the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    origin: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -233,6 +252,7 @@ impl InstructionPlan {
             files_manifest: Vec::new(),
             disable_model_invocation: false,
             argument_hint: None,
+            origin: None,
         };
         snapshot.validate().map_err(|_| invalid())?;
         if context.activation_description.is_empty() {
@@ -296,6 +316,11 @@ impl InstructionPlan {
                     }
                     if existing.argument_hint.is_none() {
                         existing.argument_hint.clone_from(&snapshot.argument_hint);
+                    }
+                    // A skill the turn holds otherwise (the version's, a
+                    // pin, a pick) is not a catalogue skill.
+                    if snapshot.origin.is_none() {
+                        existing.origin = None;
                     }
                 }
             } else {
@@ -554,7 +579,21 @@ impl Snapshot {
         format!("{:?}", self.name).replace('<', "&lt;")
     }
     fn public(&self) -> Value {
-        json!({"skill_id":self.skill_id,"name":self.name,"icon_meta":self.icon_meta,"id":self.id,"revision":self.revision})
+        let mut public = json!({"skill_id":self.skill_id,"name":self.name,"icon_meta":self.icon_meta,"id":self.id,"revision":self.revision});
+        // ADR-0050 amendment 3, decision 7: the run records a skill the model
+        // loaded from the catalogue as such, with the version it read.
+        if self.is_from_catalogue()
+            && let Some(object) = public.as_object_mut()
+        {
+            object.insert("loaded_by_model".to_owned(), Value::Bool(true));
+            if let Some(version) = self.skill_version_id {
+                object.insert("skill_version_id".to_owned(), Value::from(version));
+            }
+        }
+        public
+    }
+    fn is_from_catalogue(&self) -> bool {
+        self.origin.as_deref() == Some(ORIGIN_CATALOGUE)
     }
     fn resolved(&self) -> ResolvedSkillSnapshot {
         ResolvedSkillSnapshot {
@@ -569,6 +608,8 @@ impl Snapshot {
             argument_hint: self.argument_hint.clone(),
             manifest_sha256: self.manifest_sha256.clone(),
             files_manifest: self.files_manifest.clone(),
+            description: self.description.clone(),
+            from_catalogue: self.is_from_catalogue(),
         }
     }
     fn has_scripts(&self) -> bool {
@@ -603,6 +644,10 @@ impl Snapshot {
                 .as_deref()
                 .is_some_and(|hint| hint.len() > 256 || hint.contains('\0'))
             || !self.files_manifest.iter().all(valid_skill_manifest_entry)
+            || self
+                .origin
+                .as_deref()
+                .is_some_and(|origin| origin != ORIGIN_CATALOGUE || self.kind != "skill")
         {
             return Err(corrupt());
         }
@@ -636,6 +681,48 @@ impl InstructionState {
         Ok(())
     }
 
+    /// The tool error of a catalogue load that would take the turn past its
+    /// skill limits (ADR-0050 amendment 3, decision 2): five skills and 64 KiB
+    /// of skill text in all, across pins, picks and loaded skills. A skill
+    /// already active, and a skill the turn holds otherwise, load as before.
+    fn turn_skill_limit_refusal(&self, source: &Snapshot) -> Option<Value> {
+        if !source.is_from_catalogue() || self.active.contains(&source.id) {
+            return None;
+        }
+        let active = self
+            .catalog
+            .values()
+            .filter(|s| s.kind == "skill" && self.active.contains(&s.id));
+        let (count, bytes) = active.fold((0_usize, 0_usize), |(count, bytes), s| {
+            (count + 1, bytes + s.content.len())
+        });
+        let (limit, message) = if count >= MAX_TURN_SKILLS {
+            (
+                "max_skills",
+                format!(
+                    "This turn already applies {count} skills; a turn applies at most {MAX_TURN_SKILLS}. Continue without loading another skill."
+                ),
+            )
+        } else if bytes + source.content.len() > MAX_TURN_SKILL_BYTES {
+            (
+                "max_skill_bytes",
+                format!(
+                    "Loading this skill would take the turn's skill text past {} KiB. Continue without it.",
+                    MAX_TURN_SKILL_BYTES / 1024
+                ),
+            )
+        } else {
+            return None;
+        };
+        Some(json!({
+            "error": "skill_limit_reached",
+            "limit": limit,
+            "max_skills": MAX_TURN_SKILLS,
+            "max_skill_bytes": MAX_TURN_SKILL_BYTES,
+            "message": message,
+        }))
+    }
+
     fn render(&self) -> String {
         let mut text = String::new();
         for source in self.catalog.values() {
@@ -650,6 +737,9 @@ impl InstructionState {
                 );
             } else if source.kind == "skill" && source.disable_model_invocation {
                 // Agent Skills Spec: disable-model-invocation omits from Stage 1 index.
+            } else if source.is_from_catalogue() {
+                // ADR-0050 amendment 3, decision 2: the catalogue costs no
+                // instruction text; the model finds it with list_skills.
             } else if source.untrusted {
                 // The description is the publisher's text too: not shown.
                 let package_meta = if source.files_manifest.is_empty() {
@@ -844,6 +934,9 @@ impl Tool for InstructionTool {
         let Some(source) = source.cloned() else {
             return Ok(json!({"error":"instruction_not_found"}));
         };
+        if let Some(refusal) = state.turn_skill_limit_refusal(&source) {
+            return Ok(refusal);
+        }
         let activated = state.active.insert(source.id.clone());
         let mut result = json!({
             "id": source.id,
@@ -855,6 +948,14 @@ impl Tool for InstructionTool {
             "trust": if source.untrusted { "untrusted" } else { "trusted" },
         });
         if let Some(obj) = result.as_object_mut() {
+            // ADR-0050 amendment 3, decision 7: the run shows a catalogue
+            // skill as used by the model, with the version it read.
+            if source.is_from_catalogue() {
+                obj.insert("loaded_by_model".to_owned(), Value::Bool(true));
+                if let Some(version) = source.skill_version_id {
+                    obj.insert("skill_version_id".to_owned(), Value::from(version));
+                }
+            }
             if let Some(manifest) = &source.manifest_sha256 {
                 obj.insert("manifest_sha256".to_owned(), json!(manifest));
             }
@@ -1107,6 +1208,10 @@ fn skill_snapshot(skill: &Value) -> Result<Snapshot, NativeAgentAssemblyError> {
             .and_then(Value::as_str)
             .filter(|s| !s.is_empty())
             .map(str::to_owned),
+        // Main marks a catalogue skill `catalogue: true` (ADR-0050
+        // amendment 3); any other value is not a catalogue skill.
+        origin: (object.get("catalogue").and_then(Value::as_bool) == Some(true))
+            .then(|| ORIGIN_CATALOGUE.to_owned()),
     };
     snapshot.validate().map_err(|_| invalid())?;
     Ok(snapshot)

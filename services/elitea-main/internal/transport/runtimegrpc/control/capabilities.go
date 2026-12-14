@@ -15,6 +15,7 @@ var builtInServerCapabilities = []string{
 	runtimedomain.CapabilityGovernedSecurityContext,
 	runtimedomain.CapabilityPipelineTraceV1,
 	runtimedomain.CapabilityPipelineStateWritersV1,
+	runtimedomain.CapabilityWorkerEgressProxyRenewal,
 }
 
 type effectiveWorkerCapabilities struct {
@@ -103,6 +104,13 @@ func (s *Server) serverCapabilitiesForClaim(command *runtimev1.WorkerCommandV1) 
 	}
 	if command.GetSecurityContextRef() != nil || s.governedPins != nil {
 		caps, err = caps.With(runtimedomain.CapabilityGovernedSecurityContext)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if s.config.WorkerEgressProxy.renews() {
+		// Only a worker holding a route acts on it (issue 3507).
+		caps, err = caps.With(runtimedomain.CapabilityWorkerEgressProxyRenewal)
 		if err != nil {
 			return nil, err
 		}

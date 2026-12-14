@@ -97,6 +97,18 @@ grpc | control | /elitea.runtime.v1.EgressAuditService/ReportRunSummary | write 
 # UUID event ids, a token refusal never names a run, client key IPv4 or IPv6
 # /64 only) and ingest applies the host grammar and its own limits.
 grpc | control | /elitea.runtime.v1.EgressAuditService/ReportSignals | write | workload | ELITEA_EGRESS_AUDIT_CLIENTS
+# ReportUndeliveredSignals (ADR-0058 section 3, #3648): per signal type, the
+# cumulative count of refusal signals one proxy process could not deliver.
+# It writes one row per process and type of
+# elitea_runtime.egress_proxy_undelivered_signals (shared/0388) and the
+# platform.signal_dropped rows the counts add, in one transaction
+# (internal/securitysignal/egresssink), and no administration data. Who may
+# call: the same workload allowlist as ReportRunSummary, checked first. What
+# decides it: internal/egresssignal.DecodeUndelivered (process id grammar,
+# known types once each, counts 0..2^40, an acknowledged count only for a
+# reported type and never above it); the count only moves up and the raise
+# has a derived event id, so a repeat writes nothing new.
+grpc | control | /elitea.runtime.v1.EgressAuditService/ReportUndeliveredSignals | write | workload | ELITEA_EGRESS_AUDIT_CLIENTS
 grpc | control | /elitea.vector.v1.TokenIntrospectionService/IntrospectToken | read | workload | ELITEA_VECTOR_INTROSPECTION_CLIENTS
 
 # --- output listener (ELITEA_RUNTIME_OUTPUT_ADDRESS) ---------------------------

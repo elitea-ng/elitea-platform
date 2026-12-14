@@ -25,12 +25,13 @@
 // step did before (a preview of the next patch).
 //
 // Prints `version=<X.Y.Z>`, `type=<major|minor|patch|none>`, `last=<X.Y.Z>`,
-// `commits=<n>` and `releasable=<n>` lines. `--notes <file>` also writes the
-// pre-release notes: the releasable commit subjects (empty when none). The
+// `commits=<n>` and `releasable=<n>` lines. `--section-notes <file>` also writes
+// the pre-release notes (sectionNotes below; empty when nothing is listed). The
 // rules are a copy, so configDrift() and its test fail when .releaserc.json
 // stops being the plain conventionalcommits preset. Only the standard library.
 //
-//   node scripts/ci/next-prerelease-version.mjs [--notes <file>]
+//   node scripts/ci/next-prerelease-version.mjs
+//     [--section-notes <file> [--version <X.Y.Z>] [--repo <url>]]
 //   node --test scripts/ci/next-prerelease-version.test.mjs
 
 import { execFileSync } from "node:child_process";
@@ -130,32 +131,67 @@ export function configDrift(releaserc) {
 export function compute(cwd) {
   const tag = lastStableTag(git(["tag", "--merged", "HEAD"], cwd).split("\n"));
   const range = tag ? [`${tag}..HEAD`] : ["HEAD"];
-  const messages = git(["log", "--format=%B%x00", ...range], cwd)
+  const records = git(["log", "--format=%H%x01%B%x00", ...range], cwd)
     .split("\0")
-    .map((m) => m.trim())
-    .filter(Boolean);
+    .map((r) => r.trim())
+    .filter(Boolean)
+    .map((r) => {
+      const at = r.indexOf("\x01");
+      return { sha: r.slice(0, at), message: r.slice(at + 1).trim() };
+    })
+    .filter((r) => r.message);
+  const messages = records.map((r) => r.message);
   const last = tag ? tag.slice(1) : "0.0.0";
   const type = releaseType(messages);
   const releasable = messages.filter((m) => commitType(m) !== "none").map((m) => m.split("\n", 1)[0]);
-  return { version: bump(last, type), type, last, commits: messages.length, releasable };
+  const entries = records.map((r) => ({ sha: r.sha, header: r.message.split("\n", 1)[0] }));
+  return { version: bump(last, type), type, last, commits: messages.length, releasable, entries };
 }
 
-/** Release notes for a version this script chose: its releasable subjects. */
-export function notes({ type, last, commits, releasable }) {
-  if (type === "none") return "";
-  const lines = [
-    `Version computed from ${commits} commit(s) since v${last} by scripts/ci/next-prerelease-version.mjs: the semantic-release dry run gave none, because main moved on while this run started.`,
-    "",
-    ...releasable.map((subject) => `- ${subject}`),
-  ];
-  return `${lines.join("\n")}\n`;
+/**
+ * The pre-release notes from local git: every commit since the last stable
+ * tag under the section .releaserc.json gives its type (presetConfig.types),
+ * in that order, newest first within a section; breaking changes first.
+ * publish.yml builds the pre-release body from these and never from the
+ * semantic-release dry run's notes output: that reaches a step only as an
+ * environment variable, and Linux refuses to start a process with one over
+ * 128 KiB, so a long enough list would fail before any cut could run.
+ */
+export function sectionNotes({ entries, version, last }, sections, repo = "") {
+  const link = (sha) => (repo ? `[${sha.slice(0, 7)}](${repo}/commit/${sha})` : sha.slice(0, 7));
+  const issues = (text) => (repo ? text.replace(/\(#(\d+)\)/g, `([#$1](${repo}/issues/$1))`) : text);
+  const groups = new Map([["Breaking Changes", []], ...sections.map((s) => [s.section, []])]);
+  for (const { sha, header } of entries) {
+    const match = /^(\w*)(?:\((.*)\))?(!?): (.*)$/.exec(header);
+    if (!match) continue;
+    const [, type, scope, bang, subject] = match;
+    const section = bang ? "Breaking Changes" : sections.find((s) => s.type === type)?.section;
+    if (!section || !groups.has(section)) continue;
+    groups.get(section).push(`* ${scope ? `**${scope}:** ` : ""}${issues(subject)} (${link(sha)})`);
+  }
+  const compare = repo && last !== "0.0.0" ? ` (${repo}/compare/v${last}...v${version})` : "";
+  const out = [`## ${version}${compare}`];
+  for (const [section, items] of groups) if (items.length) out.push("", `### ${section}`, "", ...items);
+  return out.length > 1 ? `${out.join("\n")}\n` : "";
+}
+
+/** presetConfig.types of the release-notes-generator in a .releaserc.json. */
+export function sectionsOf(releaserc) {
+  const generator = (releaserc.plugins || []).find((p) => (Array.isArray(p) ? p[0] : p) === "@semantic-release/release-notes-generator");
+  const types = (Array.isArray(generator) && generator[1]?.presetConfig?.types) || [];
+  return types.filter((t) => t.type && t.section && !t.hidden);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const result = compute(process.cwd());
-  const notesFile = process.argv[process.argv.indexOf("--notes") + 1];
-  if (process.argv.includes("--notes") && notesFile) fs.writeFileSync(notesFile, notes(result));
-  const { releasable, ...outputs } = result;
+  const arg = (name) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] || "" : "");
+  const sectionsFile = arg("--section-notes");
+  if (sectionsFile) {
+    const releaserc = JSON.parse(fs.readFileSync(path.join(process.cwd(), ".releaserc.json"), "utf8"));
+    const version = arg("--version") || result.version;
+    fs.writeFileSync(sectionsFile, sectionNotes({ ...result, version }, sectionsOf(releaserc), arg("--repo")));
+  }
+  const { releasable, entries, ...outputs } = result;
   outputs.releasable = releasable.length;
   for (const [key, value] of Object.entries(outputs)) process.stdout.write(`${key}=${value}\n`);
 }

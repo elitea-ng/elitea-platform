@@ -35,7 +35,7 @@ done
 render() {
   local out="$1"
   shift
-  if ! helm template test-release "$CHART" "${ONLY_MAIN[@]}" "$@" >"$out" 2>"$WORK/err.txt"; then
+  if ! helm template --api-versions cert-manager.io/v1 test-release "$CHART" "${ONLY_MAIN[@]}" "$@" >"$out" 2>"$WORK/err.txt"; then
     cat "$WORK/err.txt" >&2
     return 1
   fi

@@ -47,6 +47,9 @@ type Server struct {
 	clients  grpcauth.Allowlist
 	// signals stores ReportSignals (WithSignals); nil answers Unimplemented.
 	signals egresssignal.Store
+	// undelivered stores ReportUndeliveredSignals (WithUndelivered); nil
+	// answers Unimplemented.
+	undelivered egresssignal.UndeliveredStore
 }
 
 // NewServer answers only the identities in clients.

@@ -14,6 +14,7 @@ import { OutputContractField, readOutputContract } from '@/shared/ui/OutputContr
 import { CitationsField, type CitationsValue } from './CitationsField';
 import type { ContextBlock } from '../lib/contextBlock';
 import { ConversationHistoryField } from './ConversationHistoryField';
+import { AgentMetaSwitch } from './AgentMetaSwitch';
 import { StyledInputEnhancer } from '@/shared/ui/StyledInputEnhancer';
 
 /**
@@ -74,17 +75,33 @@ interface AdvanceContentControls {
     /** 422 `context_block_invalid` on the last save (`contextBlockRefusal`), shown on the field. */
     readonly error?: string | undefined;
   };
+  /** ADR-0050 amendment 3, decision 3 — `meta.use_project_skills`; absent for a pipeline. */
+  readonly projectSkills?: { readonly value: boolean; readonly onChange: (next: boolean) => void } | undefined;
 }
 
 function ContentControls({ controls, disabled }: {
   readonly controls: AdvanceContentControls;
   readonly disabled?: boolean | undefined;
 }): ReactNode {
-  const { citations, contextHistory } = controls;
+  const { citations, contextHistory, projectSkills } = controls;
   return (
     <>
       <CitationsField value={citations.value} onChange={citations.onChange} disabled={disabled} />
       <ConversationHistoryField value={contextHistory.value} onChange={contextHistory.onChange} error={contextHistory.error} disabled={disabled} />
+      {projectSkills !== undefined && (
+        <AgentMetaSwitch
+          title={t('features.agents.applicationAdvanceSettings.useProjectSkills.label', 'Use project skills')}
+          checked={projectSkills.value}
+          onCheckedChange={projectSkills.onChange}
+          disabled={disabled}
+          infoTooltip={{
+            text: t(
+              'features.agents.applicationAdvanceSettings.useProjectSkills.tooltip',
+              'The model can find and load the project skills that the person it runs for can read. Part of the version: a published version changes only when a new version is published with it.',
+            ),
+          }}
+        />
+      )}
     </>
   );
 }

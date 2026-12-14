@@ -55,13 +55,13 @@ trap 'rm -rf "$work"' EXIT
 # without it: a ScaledObject that no controller reads scales nothing. `auto`
 # (the default) takes KEDA when it is served, else a CPU HorizontalPodAutoscaler
 # (templates/worker/hpa.yaml). `cpu` is always the HPA.
-if helm template ac "$CHART" "${BASE[@]}" --set worker.autoscaling.enabled=true \
+if helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" --set worker.autoscaling.enabled=true \
     --set worker.autoscaling.source=keda >/dev/null 2>&1; then
   fail "source=keda rendered without keda.sh/v1alpha1 available; on a cluster with no KEDA this creates an object no controller ever reads"
 else
   pass "source=keda is refused when the cluster does not serve keda.sh/v1alpha1"
 fi
-if helm template ac "$CHART" "${BASE[@]}" --set worker.autoscaling.enabled=true \
+if helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" --set worker.autoscaling.enabled=true \
     --set worker.autoscaling.source=fast >/dev/null 2>&1; then
   fail "an unknown worker.autoscaling.source rendered"
 else
@@ -72,7 +72,7 @@ fi
 worker_scalers() {
   yq eval-all 'select((.kind == "ScaledObject" or .kind == "HorizontalPodAutoscaler") and .metadata.name == "elitea-worker") | .kind + "/" + (.metadata.annotations."elitea.ai/autoscaling-source" // "")' "$1" | grep -v '^---$' | tr '\n' ' '
 }
-helm template ac "$CHART" "${BASE[@]}" > "$work/auto-nokeda.yaml"
+helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" > "$work/auto-nokeda.yaml"
 got=$(worker_scalers "$work/auto-nokeda.yaml")
 if [ "$got" = "HorizontalPodAutoscaler/cpu " ]; then
   pass "the default (auto) without KEDA is a CPU HPA and no ScaledObject"
@@ -85,13 +85,13 @@ if [ "$hpa_bounds" = "1-10 elitea-worker" ]; then
 else
   fail "the CPU HPA is '$hpa_bounds', want '1-10 elitea-worker'"
 fi
-helm template ac "$CHART" "${BASE[@]}" "${KEDA[@]}" > "$work/auto-keda.yaml"
+helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" "${KEDA[@]}" > "$work/auto-keda.yaml"
 got=$(worker_scalers "$work/auto-keda.yaml")
 case "$got" in
   "ScaledObject/"*" ") case "$got" in *HorizontalPodAutoscaler*) fail "auto with KEDA renders a ScaledObject AND an HPA: '$got'";; *) pass "the default (auto) with KEDA is a ScaledObject and no CPU HPA";; esac ;;
   *) fail "the default (auto) with KEDA renders '$got', want one ScaledObject" ;;
 esac
-helm template ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.source=cpu > "$work/cpu-keda.yaml"
+helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.source=cpu > "$work/cpu-keda.yaml"
 got=$(worker_scalers "$work/cpu-keda.yaml")
 if [ "$got" = "HorizontalPodAutoscaler/cpu " ]; then
   pass "source=cpu is a CPU HPA even when KEDA is served"
@@ -99,7 +99,7 @@ else
   fail "source=cpu with KEDA renders '$got', want one CPU HPA"
 fi
 
-if helm template ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.enabled=true >/dev/null 2>&1; then
+if helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.enabled=true >/dev/null 2>&1; then
   pass "autoscaling renders when KEDA is available"
 else
   fail "autoscaling was refused even with keda.sh/v1alpha1 available; the guard rejects a valid deployment"
@@ -111,14 +111,14 @@ fi
 printf 'worker:\n  autoscaling:\n    activationLagThreshold: 1000000\n' > "$work/big.yaml"
 # To a file, not `| grep -q`: under pipefail grep -q exiting at the first
 # match can SIGPIPE helm and fail a render that printed the line.
-helm template ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.enabled=true -f "$work/big.yaml" \
+helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.enabled=true -f "$work/big.yaml" \
   > "$work/big-render.yaml"
 if grep -qF 'activationLagThreshold: "1000000"' "$work/big-render.yaml"; then
   pass "a values-file activationLagThreshold of 1000000 renders as an integer"
 else
   fail "activationLagThreshold 1000000 from a values file did not render as \"1000000\""
 fi
-if helm template ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.enabled=true \
+if helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.enabled=true \
     --set worker.autoscaling.activationLagThreshold=-1 >/dev/null 2>&1; then
   fail "a negative activationLagThreshold rendered"
 else
@@ -126,7 +126,7 @@ else
 fi
 
 # ---------------------------------------------------------------- the trigger
-helm template ac "$CHART" "${BASE[@]}" "${KEDA[@]}" \
+helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" "${KEDA[@]}" \
   --set worker.autoscaling.enabled=true > "$work/on.yaml"
 
 # Argo CD waits for a wave to be healthy before the next. A ScaledObject in an
@@ -185,7 +185,7 @@ if [ -n "$want_lag" ] && [ "$got_lag" = "$want_lag" ]; then
 else
   fail "lagThreshold is '$got_lag', want delivery_max_concurrency '$want_lag' (KEDA counts pulled-but-unacked work too)"
 fi
-if helm template ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.enabled=true \
+if helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.enabled=true \
      --set-string worker.autoscaling.lagThreshold=500 >/dev/null 2>&1; then
   fail "a lagThreshold above one replica's in-flight capacity rendered"
 else
@@ -195,7 +195,7 @@ fi
 # threshold without a word, so it is refused with its own message.
 for zero in "--set worker.autoscaling.lagThreshold=0" "--set-string worker.autoscaling.lagThreshold=0" "--set worker.autoscaling.lagThreshold=-1"; do
   # shellcheck disable=SC2086 # the flag and its value are two words on purpose
-  if out=$(helm template ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.enabled=true \
+  if out=$(helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.enabled=true \
        $zero 2>&1 >/dev/null); then
     fail "lagThreshold below 1 ($zero) rendered"
   elif grep -q 'lagThreshold .* must be at least 1' <<<"$out"; then
@@ -243,7 +243,7 @@ else
   fail "the worker Deployment sets '$worker_replicas_cpu' while the CPU HPA owns it"
 fi
 
-helm template ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.enabled=false > "$work/off.yaml"
+helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" "${KEDA[@]}" --set worker.autoscaling.enabled=false > "$work/off.yaml"
 worker_replicas_off=$(awk '/^# Source: elitea\/templates\/worker\/deployment.yaml/{f=1} f && /^ *replicas:/{print; exit} f && /^# Source:/ && !/worker\/deployment/{exit}' "$work/off.yaml")
 if [ -n "$worker_replicas_off" ]; then
   pass "the worker Deployment sets replicas when autoscaling is off"
@@ -257,7 +257,7 @@ else
 fi
 
 # ------------------------------------------------------------ the route guard
-if helm template ac "$CHART" "${BASE[@]}" "${KEDA[@]}" \
+if helm template --api-versions cert-manager.io/v1 ac "$CHART" "${BASE[@]}" "${KEDA[@]}" \
      --set worker.autoscaling.enabled=true \
      --set worker.runtime.natsConsumer=elitea-index-worker-v1 >/dev/null 2>&1; then
   fail "a stream/durable pair outside the contract rendered; the scaler and the worker would watch a durable nobody pulls"

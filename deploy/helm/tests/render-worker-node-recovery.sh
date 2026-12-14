@@ -80,7 +80,7 @@ RENDER=(
 render() {
   local name="$1"
   shift
-  "$HELM" template t "$CHART" "${RENDER[@]}" "$@" \
+  "$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "$@" \
     --show-only templates/worker/configmap-runtime.yaml \
     --show-only templates/worker/deployment.yaml \
     >"$TMP/$name.yaml" 2>"$TMP/$name.err"
@@ -117,7 +117,7 @@ PY
 refuses() {
   local expected="$1" output
   shift
-  if output="$("$HELM" template t "$CHART" "${RENDER[@]}" "$@" 2>&1)"; then
+  if output="$("$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "$@" 2>&1)"; then
     return 1
   fi
   grep -qF "$expected" <<<"$output"
@@ -201,7 +201,7 @@ PY
 
 # main_owner_on [helm args...] — Main's ConfigMap turns owner recovery on.
 main_owner_on() {
-  "$HELM" template t "$CHART" "${RENDER[@]}" "$@" --show-only templates/main/configmap.yaml 2>/dev/null \
+  "$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "$@" --show-only templates/main/configmap.yaml 2>/dev/null \
     | grep -F 'ELITEA_RUNTIME_CODE_OWNER_RECOVERY_ENABLED: "true"' >/dev/null
 }
 

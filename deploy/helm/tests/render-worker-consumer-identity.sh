@@ -56,7 +56,7 @@ trap 'rm -rf "$work"' EXIT
 # the thing IS found. It fails loudly here rather than passing, but it is still
 # a check that reports the opposite of the truth.
 MANIFEST="$work/manifest.yaml"
-helm template identity "$CHART" "${BASE[@]}" > "$MANIFEST"
+helm template --api-versions cert-manager.io/v1 identity "$CHART" "${BASE[@]}" > "$MANIFEST"
 
 # ------------------------------------------------------------------ part 1
 if grep -q '"consumer_id":"[^"]*__ELITEA_POD_NAME__"' "$MANIFEST"; then
@@ -136,12 +136,12 @@ fi
 # everything passes a one-sided test just as well as a correct one.
 long=$(printf 'c%.0s' $(seq 1 193))
 ok=$(printf 'c%.0s' $(seq 1 192))
-if helm template guard "$CHART" "${BASE[@]}" --set worker.runtime.consumerId="$long" >/dev/null 2>&1; then
+if helm template --api-versions cert-manager.io/v1 guard "$CHART" "${BASE[@]}" --set worker.runtime.consumerId="$long" >/dev/null 2>&1; then
   fail "a 193-character consumerId rendered; the worker would refuse its whole configuration at startup with no field named"
 else
   pass "a 193-character consumerId is refused at render time"
 fi
-if helm template guard "$CHART" "${BASE[@]}" --set worker.runtime.consumerId="$ok" >/dev/null 2>&1; then
+if helm template --api-versions cert-manager.io/v1 guard "$CHART" "${BASE[@]}" --set worker.runtime.consumerId="$ok" >/dev/null 2>&1; then
   pass "a 192-character consumerId renders"
 else
   fail "a 192-character consumerId was refused; the guard is off by one and rejects a valid deployment"
