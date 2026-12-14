@@ -12,7 +12,8 @@ package auditexport
 //     every write and test is refused with project_sinks_disabled, and the
 //     export delivers to no project sink: its positions stay where they
 //     are and the table streams resume from them when it is turned on
-//     again (the security_audit outbox does not: see the audit-trail page);
+//     again (security_audit catches up from the durable store,
+//     security_catchup.go);
 //   - it is capped by two platform ceilings, project_sink_identity_ceiling
 //     (pseudonymous by default) and project_sink_content_ceiling (metadata
 //     by default). A value above a ceiling is refused at save with the

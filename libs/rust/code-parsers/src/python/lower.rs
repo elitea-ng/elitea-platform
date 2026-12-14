@@ -907,6 +907,32 @@ impl<'s> Lowerer<'s> {
         })
     }
 
+    fn ident_capture(&self, id: Node<'_>) -> Option<String> {
+        let name = self.text(id);
+        (!name.is_empty() && name != "_").then(|| name.to_owned())
+    }
+
+    fn dict_pattern(&self, node: Node<'_>) -> Result<Pattern> {
+        let keys = fields(node, "key")
+            .into_iter()
+            .map(|k| self.pattern_value(k))
+            .collect::<Result<Vec<_>>>()?;
+        let patterns = fields(node, "value")
+            .into_iter()
+            .map(|v| self.pattern(v))
+            .collect::<Result<Vec<_>>>()?;
+        let rest = named(node)
+            .into_iter()
+            .find(|c| c.kind() == "splat_pattern")
+            .and_then(|s| named(s).into_iter().find(|c| c.kind() == "identifier"))
+            .and_then(|id| self.ident_capture(id));
+        Ok(Pattern::Mapping {
+            keys,
+            patterns,
+            rest,
+        })
+    }
+
     fn pattern(&self, node: Node<'_>) -> Result<Pattern> {
         match node.kind() {
             "case_pattern" => {
@@ -914,7 +940,10 @@ impl<'s> Lowerer<'s> {
                 match parts.as_slice() {
                     [single] => self.pattern(*single),
                     // `_` is an anonymous token: the wildcard.
-                    [] => Ok(Pattern::As(None)),
+                    [] => Ok(Pattern::As {
+                        pattern: None,
+                        name: None,
+                    }),
                     [first, ..] if has_token(node, "-") => {
                         Ok(Pattern::Value(self.signed_number(node, *first)?))
                     }
@@ -922,18 +951,28 @@ impl<'s> Lowerer<'s> {
                 }
             }
             "as_pattern" => {
-                let inner = named(node).into_iter().find(|c| c.kind() == "case_pattern");
-                Ok(Pattern::As(
-                    inner.map(|i| self.pattern(i)).transpose()?.map(Box::new),
-                ))
+                let children = named(node);
+                let inner = children
+                    .iter()
+                    .copied()
+                    .find(|c| c.kind() == "case_pattern");
+                let name = children
+                    .iter()
+                    .copied()
+                    .find(|c| c.kind() == "identifier")
+                    .and_then(|id| self.ident_capture(id));
+                Ok(Pattern::As {
+                    pattern: inner.map(|i| self.pattern(i)).transpose()?.map(Box::new),
+                    name,
+                })
             }
-            "keyword_pattern" => {
-                let parts = named(node);
-                match parts.get(1) {
-                    Some(value) => self.pattern(*value),
-                    None => Ok(Pattern::As(None)),
-                }
-            }
+            "keyword_pattern" => match named(node).get(1) {
+                Some(value) => self.pattern(*value),
+                None => Ok(Pattern::As {
+                    pattern: None,
+                    name: None,
+                }),
+            },
             "class_pattern" => {
                 let parts = named(node);
                 let cls = parts.first().ok_or_else(|| SyntaxError::invalid(node))?;
@@ -953,37 +992,31 @@ impl<'s> Lowerer<'s> {
                     kwd_patterns,
                 })
             }
-            "splat_pattern" => Ok(Pattern::Star),
-            "union_pattern" => Ok(Pattern::Or(
+            "splat_pattern" => Ok(Pattern::Star(
                 named(node)
+                    .into_iter()
+                    .find(|c| c.kind() == "identifier")
+                    .and_then(|id| self.ident_capture(id)),
+            )),
+            "union_pattern" | "list_pattern" | "tuple_pattern" => {
+                let items = named(node)
                     .iter()
                     .map(|p| self.pattern(*p))
-                    .collect::<Result<Vec<_>>>()?,
-            )),
-            "list_pattern" | "tuple_pattern" => Ok(Pattern::Sequence(
-                named(node)
-                    .iter()
-                    .map(|p| self.pattern(*p))
-                    .collect::<Result<Vec<_>>>()?,
-            )),
-            "dict_pattern" => {
-                let keys = fields(node, "key")
-                    .into_iter()
-                    .map(|k| self.pattern_value(k))
                     .collect::<Result<Vec<_>>>()?;
-                let patterns = fields(node, "value")
-                    .into_iter()
-                    .map(|v| self.pattern(v))
-                    .collect::<Result<Vec<_>>>()?;
-                Ok(Pattern::Mapping { keys, patterns })
-            }
-            "dotted_name" => {
-                if named(node).len() == 1 {
-                    Ok(Pattern::As(None))
+                Ok(if node.kind() == "union_pattern" {
+                    Pattern::Or(items)
                 } else {
-                    Ok(Pattern::Value(self.dotted_expr(node)))
-                }
+                    Pattern::Sequence(items)
+                })
             }
+            "dict_pattern" => self.dict_pattern(node),
+            "dotted_name" => match named(node).as_slice() {
+                [ident] => Ok(Pattern::As {
+                    pattern: None,
+                    name: self.ident_capture(*ident),
+                }),
+                _ => Ok(Pattern::Value(self.dotted_expr(node))),
+            },
             "true" | "false" | "none" => Ok(Pattern::Singleton),
             _ => Ok(Pattern::Value(self.pattern_value(node)?)),
         }

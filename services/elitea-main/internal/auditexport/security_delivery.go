@@ -50,25 +50,95 @@ var securityAuditCheckpointSpec = streamSpec{
 	checkpointOnly: true,
 }
 
+// securityCursorStartSQL is where a sink's new position on a partition
+// starts (alias k the sink record, p.partition_key the partition): after
+// the partition's last row written before the sink started
+// (securitySinkStartSQL), so its history is never replayed, and never
+// after a row still pending in the outbox, which the outbox delivers. Rows
+// written after the sink started and exported before it had a position (it
+// was not served: project_sinks_enabled or the administrator sink switch
+// off, issue 3628) are above the start, and the catch-up delivers them.
+const securityCursorStartSQL = `least(
+         coalesce((SELECT d.partition_seq FROM elitea_identity.security_audit_events d
+                    WHERE d.partition_key = p.partition_key AND d.created_at < ` + securitySinkStartSQL + `
+                    ORDER BY d.partition_seq DESC LIMIT 1), 0),
+         coalesce((SELECT min(o.partition_seq) - 1 FROM elitea_runtime.security_audit_outbox o
+                    WHERE o.partition_key = p.partition_key AND o.exported_at IS NULL), 9223372036854775807))`
+
+// securitySinkStartSQL is when a sink record (alias k) started receiving:
+// its creation, or for an operator sink its last change. An operator sink
+// is served whenever it is configured, so it lacks a position only on a
+// partition with nothing since it last changed, or after the operator
+// removed it (its record kept for its dead letters, disabled, its
+// positions deleted) and configured it again, which starts it at the
+// newest row as a new sink, never at its first creation.
+const securitySinkStartSQL = `(CASE WHEN k.origin = 'operator' THEN greatest(k.created_at, k.updated_at) ELSE k.created_at END)`
+
 // ensureSecurityCursorsSQL gives each sink a position on every partition of
-// a batch ($1 sink names, $2 partitions). A new position starts at 0: the
-// outbox offers only rows not yet exported, so nothing older is replayed.
+// a batch ($1 sink names, $2 partitions), starting at securityCursorStartSQL.
 // The positions are created through the owner function of shared 0391
-// (positionStartSQL, issue 3673).
+// (positionStartSQL, issue 3673), which accepts a start at most the
+// partition's head.
 var ensureSecurityCursorsSQL = `
 WITH wanted AS MATERIALIZED (
-    SELECT k.id AS sink_id, p.partition_key
+    SELECT k.id AS sink_id, p.partition_key, ` + securityCursorStartSQL + ` AS start_id
       FROM elitea_runtime.audit_export_sinks k
      CROSS JOIN unnest($2::text[]) AS p(partition_key)
      WHERE k.name = ANY($1::text[])
        -- A project sink holds positions on its own project's partition only
        -- (E4.13a): never the platform partition "0" or another project's.
        AND (k.origin <> 'project' OR p.partition_key = '' OR p.partition_key = k.project_id::text)
-       AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_cursors AS c
+       AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_cursors c
                         WHERE c.stream = 'security_audit' AND c.sink_id = k.id AND c.partition_key = p.partition_key)
 )
 SELECT 1 FROM wanted AS w
- WHERE ` + positionStartSQL("'security_audit'", "w.sink_id", "w.partition_key", "0", "0")
+ WHERE ` + positionStartSQL("'security_audit'", "w.sink_id", "w.partition_key", "0", "w.start_id")
+
+// batchPositionsSQL reads the positions of sinks ($1 names) on the
+// partitions of a batch ($2), without the sink lock: a position only moves
+// forward, so a stale read can only defer a sink that has just caught up
+// (it then receives the batch from the durable store), never send a sink
+// rows out of order.
+const batchPositionsSQL = `
+SELECT k.name, c.partition_key, c.last_id
+  FROM elitea_runtime.audit_export_cursors c
+  JOIN elitea_runtime.audit_export_sinks k ON k.id = c.sink_id
+ WHERE c.stream = 'security_audit' AND k.name = ANY($1::text[]) AND c.partition_key = ANY($2::text[])
+   AND ` + ownPartitionSQL
+
+// behindSinks names the sinks whose position on a partition of the batch is
+// below the batch's first event of that partition: they missed exported
+// rows and catch up from the durable store (errSinkBehind).
+func (d securityDelivery) behindSinks(ctx context.Context, names []string, events []Event) (map[string]bool, error) {
+	first := map[string]int64{}
+	var partitions []string
+	for _, e := range events {
+		p := e.Chain.Partition
+		if _, ok := first[p]; !ok {
+			first[p] = e.Chain.Sequence
+			partitions = append(partitions, p)
+		}
+	}
+	rows, err := d.db.Query(ctx, batchPositionsSQL, names, partitions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	behind := map[string]bool{}
+	for rows.Next() {
+		var (
+			name, p string
+			last    int64
+		)
+		if err := rows.Scan(&name, &p, &last); err != nil {
+			return nil, err
+		}
+		if last+1 < first[p] {
+			behind[name] = true
+		}
+	}
+	return behind, rows.Err()
+}
 
 // securityPositionsSQL reads a sink's security_audit positions, its counter
 // and its filter (E4.1b) ($1 sink name).
@@ -95,6 +165,8 @@ type securityDelivery struct {
 	db      DB
 	timeout time.Duration
 	logger  *slog.Logger
+	// state is the catch-up's memory across passes (security_catchup.go).
+	state *catchUpState
 }
 
 // sinksOf lists the sinks behind s: the members of a fan-out, or s.
@@ -109,8 +181,9 @@ func sinksOf(s Sink) []Sink {
 // error when any sink did not settle all of them.
 //
 // managed reports that the records belong to a provider (the dynamic sink
-// set): the delivery then does not make them.
-func (d securityDelivery) send(ctx context.Context, sinks []Sink, managed bool, events []Event) error {
+// set): the delivery then does not make them. skip names (by EventID) the
+// placeholders of dead-lettered records: settled, never sent.
+func (d securityDelivery) send(ctx context.Context, sinks []Sink, managed bool, events []Event, skip map[string]bool) error {
 	names := make([]string, len(sinks))
 	types := make([]string, len(sinks))
 	for i, s := range sinks {
@@ -136,10 +209,22 @@ func (d securityDelivery) send(ctx context.Context, sinks []Sink, managed bool, 
 	if _, err := d.db.Exec(ctx, ensureSecurityCursorsSQL, names, partitions); err != nil {
 		return fmt.Errorf("security audit export: ensure positions: %w", err)
 	}
+	behind, err := d.behindSinks(ctx, names, events)
+	if err != nil {
+		return fmt.Errorf("security audit export: read positions: %w", err)
+	}
 	var errs, held []error
 	for _, s := range sinks {
-		switch err := d.deliverTo(ctx, s, events); {
-		case err == nil:
+		if behind[s.Name()] {
+			// Behind the batch: deferred to the catch-up without taking
+			// the sink lock, which a catch-up of this sink may hold while
+			// it sends (a slow sink holds only itself).
+			d.logger.Debug("auditexport: security audit sink is catching up; the batch reaches it from the durable store",
+				"sink", s.Name())
+			continue
+		}
+		switch err := d.deliverTo(ctx, s, events, skip); {
+		case err == nil, errors.Is(err, errSinkBehind):
 		case isHeld(err):
 			// Held for an indexer acknowledgement or a back-off, not failed.
 			held = append(held, fmt.Errorf("sink %s: %w", s.Name(), err))
@@ -178,14 +263,14 @@ func checkSecurityChains(events []Event) error {
 }
 
 // deliverTo sends one sink what it has not settled, under the sink lock.
-func (d securityDelivery) deliverTo(ctx context.Context, sink Sink, events []Event) error {
+func (d securityDelivery) deliverTo(ctx context.Context, sink Sink, events []Event, skip map[string]bool) error {
 	unlock, err := lockSinkSession(ctx, d.db, sink.Name(), 2*d.timeout+30*time.Second)
 	if err != nil {
 		return err
 	}
 	defer unlock()
 	for attempt := 1; ; attempt++ {
-		err := d.attempt(ctx, sink, events)
+		err := d.attempt(ctx, sink, events, skip)
 		if !errors.Is(err, errSeqMoved) {
 			return err
 		}
@@ -210,47 +295,118 @@ type settledPart struct {
 	link     int64
 }
 
-func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event) error {
-	rows, err := d.db.Query(ctx, securityPositionsSQL, sink.Name())
+// securitySinkState is a sink's record and its security_audit positions,
+// read under the sink lock.
+type securitySinkState struct {
+	sinkID  string
+	counter int64
+	stored  StoredFilter
+	scope   SinkScope
+	pos     map[string]securityPosition
+}
+
+// readSecurityState reads a sink's positions, counter, filter and scope. An
+// empty sinkID means the record has no security_audit position (yet).
+func (d securityDelivery) readSecurityState(ctx context.Context, name string) (securitySinkState, error) {
+	st := securitySinkState{pos: map[string]securityPosition{}}
+	rows, err := d.db.Query(ctx, securityPositionsSQL, name)
 	if err != nil {
-		return fmt.Errorf("read positions: %w", err)
+		return st, fmt.Errorf("read positions: %w", err)
 	}
-	var (
-		sinkID  string
-		counter int64
-		stored  StoredFilter
-		scope   SinkScope
-		pos     = map[string]securityPosition{}
-	)
 	for rows.Next() {
 		var (
 			p string
 			v securityPosition
 		)
-		if err := rows.Scan(&sinkID, &p, &v.lastID, &counter,
-			&stored.Sources, &stored.MinSeverity, &stored.Categories, &stored.Projects, &stored.Types, &stored.ContentLevel,
-			&scope.Origin, &scope.ProjectID); err != nil {
+		if err := rows.Scan(&st.sinkID, &p, &v.lastID, &st.counter,
+			&st.stored.Sources, &st.stored.MinSeverity, &st.stored.Categories, &st.stored.Projects, &st.stored.Types, &st.stored.ContentLevel,
+			&st.scope.Origin, &st.scope.ProjectID); err != nil {
 			rows.Close()
-			return fmt.Errorf("read positions: %w", err)
+			return st, fmt.Errorf("read positions: %w", err)
 		}
-		pos[p] = v
+		st.pos[p] = v
 	}
 	rows.Close()
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("read positions: %w", err)
+		return st, fmt.Errorf("read positions: %w", err)
 	}
-	if sinkID == "" {
+	return st, nil
+}
+
+// errSinkBehind defers an outbox batch for a sink whose position on one of
+// the batch's partitions is below the batch (issue 3628): the rows between
+// were exported while the sink was not served (project_sinks_enabled or
+// the administrator sink switch off), so it must receive them first, and
+// they are in the durable store only. The batch is not sent to it; the
+// catch-up (security_catchup.go) delivers everything from its position, in
+// chain order, these rows included once they are marked exported. A
+// deferred sink never holds the outbox.
+var errSinkBehind = errors.New("security audit sink is behind the outbox batch; it catches up from the durable store")
+
+// afterPositions keeps the events of a batch a sink has not settled, in
+// order. An event above the next position of its partition (a gap: the
+// sink missed rows) defers the whole batch for the sink (errSinkBehind).
+// A partition without a position for the sink (another project's, for a
+// project sink) is not checked: the sink's filter drops its events.
+func afterPositions(pos map[string]securityPosition, events []Event) ([]Event, error) {
+	next := map[string]int64{}
+	out := make([]Event, 0, len(events))
+	for _, e := range events {
+		p := e.Chain.Partition
+		v, ok := pos[p]
+		if !ok {
+			out = append(out, e)
+			continue
+		}
+		last, seen := next[p]
+		if !seen {
+			last = v.lastID
+		}
+		switch seq := e.Chain.Sequence; {
+		case seq <= last:
+			continue // this sink settled it on an earlier attempt of the batch
+		case seq != last+1:
+			return nil, fmt.Errorf("%w: partition %s position %d, batch at %d", errSinkBehind, p, last, seq)
+		default:
+			next[p] = seq
+			out = append(out, e)
+		}
+	}
+	return out, nil
+}
+
+func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event, skip map[string]bool) error {
+	st, err := d.readSecurityState(ctx, sink.Name())
+	if err != nil {
+		return err
+	}
+	if st.sinkID == "" {
 		return ErrCursorMoved // the sink record went away between ensure and read
 	}
+	pending, err := afterPositions(st.pos, events)
+	if err != nil {
+		return err
+	}
+	return d.deliver(ctx, sink, st, pending, skip)
+}
+
+// deliver sends a sink its pending links and then events (already above
+// its positions, in chain order per partition), stamped from its
+// delivery_seq counter, and records what it settled. skip names events
+// (by EventID) that are settled without being sent: a durable store row
+// the catch-up cannot decode (its dead letter was recorded when the outbox
+// row was exported).
+func (d securityDelivery) deliver(ctx context.Context, sink Sink, st securitySinkState, events []Event, skip map[string]bool) error {
+	sinkID, counter, scope := st.sinkID, st.counter, st.scope
+	var partitions []string
 
 	// Pending links first (one query across the sink's partitions), then
 	// the events above each partition's position.
 	var (
-		batch      []Event
-		partOf     []string
-		linkIDs    []int64
-		linkCount  int
-		partitions []string
+		batch     []Event
+		partOf    []string
+		linkIDs   []int64
+		linkCount int
 	)
 	links, linkEvents, err := readSinkLinks(ctx, d.db, StreamSecurityAudit, sinkID)
 	if err != nil {
@@ -266,19 +422,15 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 	// The sink's filter (E4.1b) applies before the stamp: a dropped event
 	// takes no delivery_seq; its position is settled with the batch.
 	// A project sink is forced to its project here, on every send (E4.13a).
-	filter := ScopedFilter(stored, scope)
+	filter := ScopedFilter(st.stored, scope)
 	var dropped []Event
 	for _, e := range events {
-		p := e.Chain.Partition
-		if e.Chain.Sequence <= pos[p].lastID {
-			continue // this sink settled it on an earlier attempt of the batch
-		}
-		if !filter.Admits(e) {
+		if skip[e.EventID] || !filter.Admits(e) {
 			dropped = append(dropped, e)
 			continue
 		}
 		batch = append(batch, e)
-		partOf = append(partOf, p)
+		partOf = append(partOf, e.Chain.Partition)
 	}
 	if len(batch) == 0 {
 		if len(dropped) == 0 {

@@ -1850,6 +1850,13 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// public.auth_core__user) keeps a deleted account id from coming back.
 	// No permission.
 	//
+	// 390: shared/0390_security_audit_catchup_start.sql, data only: an
+	// existing security_audit export position still at 0 moves to the start
+	// a new one takes (after the partition's rows older than its sink, never
+	// after a row still pending in the outbox), now that a sink behind the
+	// outbox catches up from the durable store (issue 3628, ADR-0058
+	// section 6). No table, no permission.
+	//
 	// 391: shared/0391_audit_export_positions_owner_functions.sql, export
 	// positions move through owner functions only (issue 3673):
 	// audit_export_position_start, _advance, _ack_state and _rewind, and
@@ -1857,8 +1864,7 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// revokes INSERT, UPDATE and TRUNCATE on audit_export_cursors and grants
 	// the functions to every role but the recorded scheduler role; the
 	// retention_policy trigger of 0389 guards the platform security_audit row
-	// too. 0390 is claimed by an open pull request; a gap costs nothing (see
-	// 383). No permission.
+	// too. No permission.
 	require.EqualValues(t, 391, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
