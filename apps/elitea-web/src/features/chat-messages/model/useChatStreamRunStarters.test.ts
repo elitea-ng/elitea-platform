@@ -57,6 +57,29 @@ describe("classifyStartFailure", () => {
     });
   });
 
+  // ADR-0058 E6.9 (issue 3510): the 409 an active suspension answers carries
+  // the typed notice; the classification keeps it, and nothing of the scope.
+  it("keeps the blocked notice of a 409 execution_suspended body", () => {
+    expect(
+      classifyStartFailure(
+        httpError(409, {
+          error: "An administrator stopped this agent.",
+          code: "execution_suspended",
+          message: "An administrator stopped this agent.",
+          scope: "agent",
+          scope_key: "31",
+          suspension_id: 12,
+          blocked_notice: { kind: "suspended", reported: true },
+        }),
+      ),
+    ).toEqual({
+      started: false,
+      reason: "rejected",
+      message: "An administrator stopped this agent.",
+      blockedNotice: { kind: "suspended", reported: true },
+    });
+  });
+
   it("shows a refused composition by its named text (FU-249: a Parallel in a pipeline run as an agent's tool)", () => {
     const message =
       'Pipeline "FP inner parallel" has Parallel node "inner", so it cannot run as a tool of an agent or inside a Parallel branch ("FP outer" → "FP inner parallel"). Run pipeline "FP inner parallel" from a pipeline Agent node outside any Parallel branch, start it directly, or remove the attachment before saving.';
@@ -98,6 +121,21 @@ describe("classifyStartFailure", () => {
     expect(
       classifyStartFailure(httpError(422, { error: "unattended_grant_refused", reason: "over_maximum" })),
     ).not.toHaveProperty("grantsOff");
+  });
+
+  it("names the per-message skill limit when a message uses more than five skills (#3711)", () => {
+    expect(
+      classifyStartFailure(
+        httpError(422, { error: "project_skills_limit", message: "This message uses 6 skills. A message can use at most 5." }),
+      ),
+    ).toEqual({
+      started: false,
+      reason: "rejected",
+      message: "This message uses 6 skills. A message can use at most 5.",
+    });
+    expect(classifyStartFailure(httpError(422, { error: "project_skills_limit" }))).toMatchObject({
+      message: "A message can use at most five skills. Remove a ~skill mention or a picked skill, then send.",
+    });
   });
 
   it("prefers safe_message, the field every Go producer actually writes", () => {

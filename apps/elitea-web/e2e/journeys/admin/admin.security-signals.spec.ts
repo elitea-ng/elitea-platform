@@ -8,21 +8,26 @@
  * route's own answer, never with a fixed number.
  *
  * E5.4a (issue 2406): the Signals tab opens on the real list route, and a
- * signal opens in the detail drawer. The e2e stack configures no signal key
- * (ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE), so its ledger refuses every
- * signal (`key_missing`) and holds none to open: the drawer case serves the
- * list and detail from the `v2.yaml` examples
+ * signal opens in the detail drawer. The e2e stack has a test-only signal key
+ * (issue 3640), so its ledger holds real rows: `auth.setup.ts` seeds
+ * `access.authz_denied` signals through the request path
+ * (`e2e/fixtures/securitySignalSeed.ts`), and both journeys read them with no
+ * route mock. A derived signal with contributing signals is not seeded, so
+ * that case still serves the `v2.yaml` examples
  * (`e2e/fixtures/securitySignalListExample.ts`) over the real console.
  *
  * E5.4b (issue 2669) and E5.5b (issue 2670): the evidence link and the
- * triage, at the end of this file.
+ * triage, at the end of this file. E7.3 (issue 2431): Resolve, after them.
  *
- * The Rules tab (E5.13c, issue 2675) adds its journey to this file.
+ * E5.13c (issue 2675): the Rules tab, at the end of this file. An
+ * administrator turns a rule off and the change is a row of the Audit Trail;
+ * the rule is turned back on (a reset) so the stack's rules stay as seeded.
  */
 import { test, expect } from '@playwright/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { SECURITY_SIGNAL_DETAIL_EXAMPLE, SECURITY_SIGNAL_LIST_EXAMPLE } from '../../fixtures/securitySignalListExample';
+import { SEEDED_SIGNAL_TYPE, seededSignalId } from '../../fixtures/securitySignalSeed';
 import { SECURITY_SIGNAL_AGGREGATES_EXAMPLE } from '../../fixtures/securitySignalsExample';
 
 test.use({ storageState: STORAGE_STATE.admin });
@@ -69,7 +74,8 @@ test('the overview opens for an administrator and shows the counts and the postu
   await expect(page.getByTestId('admin-item-denied')).toHaveCount(0);
 });
 
-test('the Signals tab opens on the list route and says what it read', async ({ page }) => {
+test('the Signals tab opens on the list route and shows a seeded signal', async ({ page }) => {
+  const seeded = await seededSignalId(page.request);
   const listed = page.waitForResponse(
     (r) => new URL(r.url()).pathname.endsWith('/api/v2/admin/security_signals') && r.request().method() === 'GET',
   );
@@ -82,44 +88,45 @@ test('the Signals tab opens on the list route and says what it read', async ({ p
   const read = await listed;
   expect(read.status(), await read.text()).toBe(200);
   const body = (await read.json()) as { readonly signals: readonly unknown[] };
-  // The rows the route answered, or its empty state: never the error.
-  await expect(
-    body.signals.length === 0 ? page.getByTestId('security-signals-empty') : page.getByTestId('security-signals-table'),
-  ).toBeVisible({ timeout: 20_000 });
+  expect(body.signals.length, 'the real list route answers the seeded rows').toBeGreaterThan(0);
+  await expect(page.getByTestId('security-signals-table')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('security-signals-error')).toHaveCount(0);
+
+  // Narrowed to the seeded type, the seeded row is on the first page,
+  // whatever the journeys before this one recorded.
+  const narrowed = page.waitForResponse(
+    (r) => r.url().includes('/api/v2/admin/security_signals?') && r.url().includes(`type=${SEEDED_SIGNAL_TYPE}`),
+  );
+  await page.getByTestId('security-signals-type').fill(SEEDED_SIGNAL_TYPE);
+  expect((await narrowed).status()).toBe(200);
+  await expect(page.getByTestId(`security-signal-row-${seeded}`)).toBeVisible({ timeout: 20_000 });
+});
+
+test('a seeded signal opens in the detail drawer', async ({ page }) => {
+  const seeded = await seededSignalId(page.request);
+  await page.goto(`${BASE_URL}/admin/app/security/signals/list`, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('security-signals-type').fill(SEEDED_SIGNAL_TYPE);
+  const row = page.getByTestId(`security-signal-row-${seeded}`);
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  const detail = page.waitForResponse(
+    (r) => new URL(r.url()).pathname.endsWith(`/api/v2/admin/security_signals/${seeded}`) && r.request().method() === 'GET',
+  );
+  await row.click();
+
+  expect((await detail).status()).toBe(200);
+  const drawer = page.getByTestId('security-signal-drawer');
+  await expect(drawer).toHaveAttribute('data-signal-id', seeded);
+  await expect(page).toHaveURL(new RegExp(`signal=${seeded}`));
   await expect(page.getByTestId('security-signals-error')).toHaveCount(0);
 });
 
-test('a signal opens in the detail drawer', async ({ page }) => {
-  await page.route(
-    (url) => url.pathname.endsWith('/api/v2/admin/security_signals'),
-    (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
-  );
+test('a derived signal opens from its address with its contributing signals', async ({ page }) => {
+  // No derived signal is seeded (no rule fires on the stack): the detail is
+  // served from the `v2.yaml` example over the real console.
   await page.route(
     (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id}`),
     (route) => route.fulfill({ json: SECURITY_SIGNAL_DETAIL_EXAMPLE }),
   );
-  const first = SECURITY_SIGNAL_LIST_EXAMPLE.signals[0];
-  await page.route(
-    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${first.signal_id}`),
-    (route) => route.fulfill({ json: { ...SECURITY_SIGNAL_DETAIL_EXAMPLE, ...first, contributing_signal_ids: [] } }),
-  );
-  await page.goto(`${BASE_URL}/admin/app/security/signals/list`, { waitUntil: 'domcontentloaded' });
-  const row = page.getByTestId(`security-signal-row-${first.signal_id}`);
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  // The example's actor is affected: under Affected, never under Source.
-  await expect(row.getByTestId('security-signal-source')).toHaveText('—');
-  await row.click();
-
-  const drawer = page.getByTestId('security-signal-drawer');
-  await expect(drawer).toHaveAttribute('data-signal-id', first.signal_id);
-  await expect(drawer.getByTestId('security-signal-label-affected')).toBeVisible();
-  await expect(drawer.getByTestId('security-signal-audit-link')).toHaveAttribute(
-    'href',
-    new RegExp(`trace_id=${first.correlation.trace_id}`),
-  );
-  await expect(page).toHaveURL(new RegExp(`signal=${first.signal_id}`));
-
-  // A notification's address opens the derived signal with its contributing signals.
   await page.goto(`${BASE_URL}/admin/app/security/signals/${SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id}`, {
     waitUntil: 'domcontentloaded',
   });
@@ -129,8 +136,8 @@ test('a signal opens in the detail drawer', async ({ page }) => {
 /*
  * E5.4b (issue 2669): the evidence link. The administrator reads evidence in
  * the signal's project, so one click on the link lists the run's steps and
- * opens the referenced step through the project routes. The stack's ledger
- * holds no signal (no signal key), so the detail, the caller's own project
+ * opens the referenced step through the project routes. The seeded signals
+ * reference no run step, so the detail, the caller's own project
  * permissions and the run's steps are served from the `v2.yaml` shapes.
  */
 const STEP = '0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c';
@@ -274,4 +281,119 @@ test('marking a signal a false positive removes it from the overview count and s
   );
   await page.getByTestId('admin-security-signals-tab-overview').click();
   await expect(page.getByTestId('security-count-open-high')).toHaveAttribute('data-count', String(before - 1), { timeout: 20_000 });
+});
+
+/** The rule the Rules journey turns off and back on: on its defaults on a fresh stack. */
+const TUNED_RULE = 'derived.egress_probe';
+
+test('an administrator turns a rule off on the Rules tab and the change shows in the Audit Trail', async ({ page }) => {
+  const listed = page.waitForResponse(
+    (r) => new URL(r.url()).pathname.endsWith('/api/v2/admin/security_signal_rules') && r.request().method() === 'GET',
+  );
+  await page.goto(`${BASE_URL}/admin/app/security/signals`, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('admin-security-signals-tab-rules').click();
+  await expect(page).toHaveURL(/\/admin\/app\/security\/signals\/rules$/);
+  const read = await listed;
+  expect(read.status(), await read.text()).toBe(200);
+  await expect(page.getByTestId('security-rules')).toHaveAttribute('data-writable', 'true');
+
+  const row = page.getByTestId(`security-rule-row-${TUNED_RULE}`);
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await row.click();
+  const drawer = page.getByTestId('security-rule-drawer');
+  await expect(drawer).toHaveAttribute('data-rule-id', TUNED_RULE);
+  const enabled = drawer.getByTestId('security-rule-enabled');
+  // A rerun of a journey that stopped half-way finds the rule off: reset it first.
+  if (!(await enabled.isChecked())) {
+    const reset = page.waitForResponse((r) => r.url().includes(`/security_signal_rules/${TUNED_RULE}/reset`));
+    await drawer.getByTestId('security-rule-reset').click();
+    expect((await reset).status()).toBe(200);
+    await expect(enabled).toBeChecked({ timeout: 10_000 });
+  }
+  await enabled.click();
+  await expect(drawer.getByTestId('security-rule-weakening').locator('[data-kind="rule_disabled"]')).toBeVisible();
+  const changedAt = Date.now() - 60_000;
+  const [saved] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes(`/security_signal_rules/${TUNED_RULE}`) && r.request().method() === 'PUT'),
+    drawer.getByTestId('security-rule-save').click(),
+  ]);
+  expect(saved.status(), await saved.text()).toBe(200);
+  expect(((await saved.json()) as { effective: { enabled: boolean } }).effective.enabled).toBe(false);
+  await expect(row.getByTestId('security-rule-state')).toHaveAttribute('data-enabled', 'false');
+
+  // The recorder writes within a quarter second; reload until the row is in.
+  await expect(async () => {
+    const listing = page.waitForResponse((r) => r.url().includes('/elitea_core/audit_traces/administration'));
+    await page.goto(`${BASE_URL}/admin/app/audit`, { waitUntil: 'domcontentloaded' });
+    const body = (await (await listing).json()) as { rows?: { root_action?: string; start_time?: string }[] };
+    const fresh = (body.rows ?? []).filter(
+      (entry) => entry.root_action === 'security_signal_rule.updated' && new Date(String(entry.start_time)).getTime() >= changedAt,
+    );
+    expect(fresh.length, 'the Audit Trail carries the rule change').toBeGreaterThan(0);
+  }).toPass({ timeout: 20_000 });
+  await expect(page.getByTestId('audit-trace-row').filter({ hasText: 'security_signal_rule.updated' }).first()).toBeVisible();
+
+  // Leave the rule as seeded: Reset to default from its drawer.
+  await page.goto(`${BASE_URL}/admin/app/security/signals/rules`, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId(`security-rule-row-${TUNED_RULE}`).click({ timeout: 20_000 });
+  const [restored] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes(`/security_signal_rules/${TUNED_RULE}/reset`)),
+    page.getByTestId('security-rule-drawer').getByTestId('security-rule-reset').click(),
+  ]);
+  expect(restored.status(), await restored.text()).toBe(200);
+});
+
+/*
+ * E7.3 (issue 2431): Resolve a pseudonym with a stated reason. No built-in
+ * role holds security.signals.reidentify, so the administrator's own console
+ * document has no Resolve; served with the action added (as a custom role
+ * would give it), the drawer resolves the actor with a reason, sends it in
+ * the body, and shows the person in the drawer only.
+ */
+test('resolving a pseudonym needs the action and a reason, and shows the person in the drawer', async ({ page }) => {
+  const first = SECURITY_SIGNAL_LIST_EXAMPLE.signals[0];
+  const detail = { ...SECURITY_SIGNAL_DETAIL_EXAMPLE, ...first, contributing_signal_ids: [] };
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${first.signal_id}`),
+    (route) => route.fulfill({ json: detail }),
+  );
+  await page.goto(`${BASE_URL}/admin/app/security/signals/${first.signal_id}`, { waitUntil: 'domcontentloaded' });
+  const drawer = page.getByTestId('security-signal-drawer');
+  await expect(drawer.getByTestId('security-signal-actor-id')).toBeVisible({ timeout: 20_000 });
+  await expect(drawer.getByTestId('security-signal-reidentify')).toHaveCount(0);
+
+  let granted = false;
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/console'),
+    async (route) => {
+      const response = await route.fetch();
+      const document = (await response.json()) as { actions?: string[] };
+      granted = true;
+      await route.fulfill({ response, json: { ...document, actions: [...(document.actions ?? []), 'security_signals_reidentify'] } });
+    },
+  );
+  const resolved = page.waitForRequest(
+    (r) => r.url().endsWith('/api/v2/admin/security_signals/administration/reidentify') && r.method() === 'POST',
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signals/administration/reidentify'),
+    (route) =>
+      route.fulfill({
+        headers: { 'Cache-Control': 'no-store' },
+        json: { signal_id: first.signal_id, role: 'actor', outcome: 'resolved', person: { user_id: 42, display_name: 'Ada Lovelace', email: 'ada@example.com' } },
+      }),
+  );
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await drawer.getByTestId('security-signal-reidentify-actor').click({ timeout: 20_000 });
+  expect(granted).toBe(true);
+  const dialog = page.getByTestId('security-signal-reidentify-dialog');
+  await expect(dialog.getByRole('button', { name: 'Resolve' })).toBeDisabled();
+  await dialog.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'Incident investigation' }).click();
+  await dialog.getByRole('button', { name: 'Resolve' }).click();
+  const request = await resolved;
+  expect(new URL(request.url()).search).toBe('');
+  expect(request.postDataJSON()).toEqual({ signal_id: first.signal_id, role: 'actor', reason_code: 'incident_investigation' });
+  await expect(drawer.getByTestId('security-signal-reidentify-answer')).toContainText('ada@example.com');
+  await expect(page).not.toHaveURL(/ada/);
 });

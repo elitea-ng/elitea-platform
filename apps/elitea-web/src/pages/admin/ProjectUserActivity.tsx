@@ -26,9 +26,10 @@ import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { memo, useMemo } from 'react';
 
+import type { ProjectUserActivityRow } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
-import type { ProjectMemberRow, ProjectUserActivityRow } from './api/adminProjectsApi';
+import type { ProjectMemberRow } from './api/adminProjectsApi';
 
 export interface ProjectUserActivityProps {
   readonly members: readonly ProjectMemberRow[];

@@ -4,8 +4,10 @@
  * returns it, the last delivery, the lag and backlog (issue 3634), the dead
  * letters and the last error; the
  * banner of a sink that receives no signals and of a paused one; and the
- * actions (`./SecurityExportActions`). No secret is shown: the route
- * returns none, only the names of the set secrets.
+ * actions (`./SecurityExportActions`), and the write actions the page passes
+ * in (`actions`: Edit, Backfill and Delete of an administrator sink, E4.17
+ * issue 2666). No secret is shown: the route returns none, only the names
+ * of the set secrets.
  */
 import type { ReactNode } from 'react';
 
@@ -127,9 +129,11 @@ export interface SecurityExportSinkProps {
   readonly sink: AuditExportSink;
   /** `null` when the sink receives signals. */
   readonly signalsOff: SignalsOff | null;
+  /** The write actions of the sink (`./AdminSinkActions`). */
+  readonly actions?: ReactNode;
 }
 
-export function SecurityExportSink({ sink, signalsOff }: SecurityExportSinkProps): ReactNode {
+export function SecurityExportSink({ sink, signalsOff, actions }: SecurityExportSinkProps): ReactNode {
   const status = exportSinkStatus(sink);
   return (
     <Box
@@ -156,6 +160,7 @@ export function SecurityExportSink({ sink, signalsOff }: SecurityExportSinkProps
       {signalsOff === null ? null : <SignalsOffBanner signalsOff={signalsOff} />}
       <Facts sink={sink} />
       <SecurityExportActions sink={sink} />
+      {actions}
     </Box>
   );
 }

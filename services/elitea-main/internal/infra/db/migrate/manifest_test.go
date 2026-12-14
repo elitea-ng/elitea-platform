@@ -1837,7 +1837,44 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// platform.signal_dropped once per increase (issue 3648, ADR-0058
 	// section 3). 0387 is claimed by an open pull request; a gap costs
 	// nothing (see 383). No permission.
-	require.EqualValues(t, 388, Head(shared))
+	//
+	// 389: shared/0389_audit_retention_scheduler_role.sql, elitea-scheduler's
+	// own database role (issue 3579): elitea_runtime.scheduler_role() records
+	// it, grant_scheduler_role grants it the app role's rights and alone
+	// EXECUTE on audit_events_retention_batch (taken from the app role;
+	// audit_tables_append_only now follows the record), forget_scheduler_role
+	// clears the record; a trigger on elitea_runtime.retention_policy refuses
+	// a write of the platform admin_audit row to every role but the owner; the
+	// erasure functions of 0345 refuse an account that still exists, and
+	// elitea_runtime.audit_deleted_accounts (written by an owner trigger on
+	// public.auth_core__user) keeps a deleted account id from coming back.
+	// No permission.
+	//
+	// 390: shared/0390_security_audit_catchup_start.sql, data only: an
+	// existing security_audit export position still at 0 moves to the start
+	// a new one takes (after the partition's rows older than its sink, never
+	// after a row still pending in the outbox), now that a sink behind the
+	// outbox catches up from the durable store (issue 3628, ADR-0058
+	// section 6). No table, no permission.
+	//
+	// 391: shared/0391_audit_export_positions_owner_functions.sql, export
+	// positions move through owner functions only (issue 3673):
+	// audit_export_position_start, _advance, _ack_state and _rewind, and
+	// audit_export_security_position_advance; audit_tables_append_only now
+	// revokes INSERT, UPDATE and TRUNCATE on audit_export_cursors and grants
+	// the functions to every role but the recorded scheduler role; the
+	// retention_policy trigger of 0389 guards the platform security_audit row
+	// too. No permission.
+	//
+	// 392: shared/0392_audit_export_sink_release_owner_functions.sql,
+	// releasing a sink's hold goes through owner functions (issue 3683):
+	// audit_export_sink_disable, _delete, audit_export_positions_release
+	// (each only with a security audit event about the sink written by the
+	// same transaction), audit_export_sink_enable and
+	// audit_export_release_gone_partitions; audit_tables_append_only now
+	// revokes DELETE on audit_export_cursors, and DELETE and UPDATE of
+	// enabled on audit_export_sinks. No permission.
+	require.EqualValues(t, 392, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

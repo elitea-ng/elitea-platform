@@ -237,6 +237,11 @@ func TestCentralReferenceNeedsTheViewAndAReason(t *testing.T) {
 	if recorder := post(t, CentralReferencePath, centralTarget, h.ResolveCentral, requestBody(t, token, "because I wanted to")); recorder.Code != http.StatusBadRequest {
 		t.Fatalf("free text reason: %d", recorder.Code)
 	}
+	// legal_hold is a code of the contract's AccessReasonCode for
+	// re-identification only (E7.3): an evidence read refuses it.
+	if recorder := post(t, CentralReferencePath, centralTarget, h.ResolveCentral, requestBody(t, token, "legal_hold")); recorder.Code != http.StatusBadRequest {
+		t.Fatalf("legal_hold reason: %d", recorder.Code)
+	}
 	if recorder := post(t, CentralReferencePath, centralTarget, h.ResolveCentral, `{"reference":"`+token+`","reason_code":"other","run_id":"run-1"}`); recorder.Code != http.StatusBadRequest {
 		t.Fatalf("a run id in the body: %d", recorder.Code)
 	}

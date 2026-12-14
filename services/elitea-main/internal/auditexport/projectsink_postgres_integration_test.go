@@ -95,7 +95,7 @@ func (h *projectSinkHarness) exportService(t *testing.T) (*Service, []*AuditEven
 }
 
 // pass runs one export pass: every table relay, the security_audit
-// delivery and then a checkpoint of every stream.
+// delivery and its catch-up, and then a checkpoint of every stream.
 func exportPass(t *testing.T, svc *Service, relays []*AuditEventsRelay, securityRelay *securityaudit.Relay, checkpoints bool) {
 	t.Helper()
 	ctx := context.Background()
@@ -112,6 +112,11 @@ func exportPass(t *testing.T, svc *Service, relays []*AuditEventsRelay, security
 	if securityRelay != nil {
 		if _, err := securityRelay.Drain(ctx); err != nil {
 			t.Fatalf("security_audit drain: %v", err)
+		}
+		// The catch-up loop of the relay (issue 3628): the sinks that
+		// missed exported rows receive them from the durable store.
+		if err := securityRelay.CatchUp(ctx); err != nil {
+			t.Fatalf("security_audit catch-up: %v", err)
 		}
 	}
 	if checkpoints {
@@ -294,11 +299,11 @@ func assertScoped(t *testing.T, name string, project int64, events []Event) {
 }
 
 // Delivery stops while project_sinks_enabled is false and resumes without
-// loss on the three table streams when it is turned on again; the
-// security_audit events written while it was off are not delivered to
-// the project sink (the outbox is settled by the sinks served when it
-// drains), and the sink's security_audit chain checkpoint shows the jump.
-// The writes are refused while it is off; a delete is not.
+// loss on every stream when it is turned on again: the three table streams
+// from the sink's positions, and security_audit from the durable store
+// (issue 3628): the events written while it was off arrive once, in chain
+// order, before the newer ones. The writes are refused while it is off; a
+// delete is not.
 func TestProjectSinksStopAndResumeWithTheSetting(t *testing.T) {
 	signaltest.Install(t)
 	h := newProjectSinkHarness(t)
@@ -374,29 +379,26 @@ func TestProjectSinksStopAndResumeWithTheSetting(t *testing.T) {
 		exportPass(t, svc, relays, security, false)
 	}
 	exportPass(t, svc, relays, security, true)
-	// No loss on the three table streams: what was written while it was
-	// off arrives now, from the sink's own positions.
-	securityIDs := map[string]bool{}
-	for _, p := range []int64{projectA, projectB, 0} {
-		securityIDs[during[p][2]] = true
-	}
+	// No loss on any stream: what was written while it was off arrives
+	// now, from the sink's own positions (security_audit: from the durable
+	// store, issue 3628).
 	for _, id := range append(slices.Clone(during[projectA]), after[projectA]...) {
-		if securityIDs[id] {
-			continue
-		}
 		if rcv.Delivered(id) == 0 {
 			t.Errorf("resume: %s was lost", id)
 		}
 	}
-	// The documented gap: the security_audit event written while the
-	// setting was off is not delivered to the project sink; the next one is.
-	if rcv.Delivered(during[projectA][2]) != 0 {
-		t.Fatalf("the security_audit event of the off window was delivered; the documented gap changed")
+	if n := rcv.Delivered(during[projectA][2]); n != 1 {
+		t.Fatalf("the security_audit event of the off window was delivered %d times, want once", n)
 	}
-	if rcv.Delivered(after[projectA][2]) == 0 {
-		t.Fatalf("the security_audit event after the setting came back was not delivered")
+	for _, p := range []int64{projectB, 0} {
+		if rcv.Delivered(during[p][2]) != 0 {
+			t.Fatalf("the security_audit event of partition %d reached the project sink", p)
+		}
 	}
-	assertScoped(t, "resume", projectA, received(t, rcv))
+	events := received(t, rcv)
+	assertScoped(t, "resume", projectA, events)
+	assertSecurityAuditChainOrder(t, "resume", events)
+	assertSeqsGapFree(t, "resume", events)
 
 	// A delete is allowed while the setting is off.
 	h.setPlatform(t, "project_sinks_enabled", false)

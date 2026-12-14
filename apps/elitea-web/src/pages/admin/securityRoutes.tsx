@@ -24,6 +24,7 @@ const AdminSecuritySignals = lazyRouteComponent(() => import('./SecuritySignals'
 const AdminSecurityOverview = lazyRouteComponent(() => import('./SecurityOverview'), 'AdminSecurityOverview');
 const AdminSecuritySignalsTab = lazyRouteComponent(() => import('./SecuritySignalsTab'), 'AdminSecuritySignalsTab');
 const AdminSecuritySignalRedirect = lazyRouteComponent(() => import('./SecuritySignalsTab'), 'AdminSecuritySignalRedirect');
+const AdminSecurityRules = lazyRouteComponent(() => import('./SecurityRules'), 'AdminSecurityRules');
 const AdminSecurityExport = lazyRouteComponent(() => import('./SecurityExport'), 'AdminSecurityExport');
 
 /** The parent route with its tab children, under `rootRoute`. */
@@ -38,7 +39,8 @@ export function securitySignalsRoute(rootRoute: AnyRoute): AnyRoute {
   // notification link shape), which opens that tab with the signal. A static
   // segment wins over the parameter, so the tabs' own paths never match it.
   const signals = createRoute({ getParentRoute: () => parent, path: '/list', component: AdminSecuritySignalsTab });
+  const rulesTab = createRoute({ getParentRoute: () => parent, path: '/rules', component: AdminSecurityRules });
   const exportTab = createRoute({ getParentRoute: () => parent, path: '/export', component: AdminSecurityExport });
   const signal = createRoute({ getParentRoute: () => parent, path: '/$signalId', component: AdminSecuritySignalRedirect });
-  return parent.addChildren([overview, signals, exportTab, signal]);
+  return parent.addChildren([overview, signals, rulesTab, exportTab, signal]);
 }

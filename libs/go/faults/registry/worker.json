@@ -130,8 +130,16 @@
       "owner": "elitea-worker-rust"
     },
     {
+      "code": "pipeline.code_package_lock_mismatch",
+      "sentence": "A Code node's dependency preparation was refused because a package it resolves differs from the integrity its author's package lock pins.",
+      "action": "Compare the node's package lock with the package the registry or mirror serves; update the lock only if the new content is expected.",
+      "audience": "operator",
+      "retryable": "no",
+      "owner": "elitea-worker-rust"
+    },
+    {
       "code": "pipeline.code_package_not_allowed",
-      "sentence": "A Code node was refused before its dependency preparation started because it declares a package outside the platform's Code package allowlist.",
+      "sentence": "A Code node was refused because it declares or resolves a package outside the platform's Code package allowlist, or one its mirror mode cannot serve; the worker refuses before preparation starts, the preparer before it downloads.",
       "action": "Read the package named on the fault line; add it to the Code Packages allowlist if the project may use it.",
       "audience": "operator",
       "retryable": "no",

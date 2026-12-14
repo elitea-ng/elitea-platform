@@ -75,7 +75,7 @@ describe('recordStreamFailure', () => {
       safe_message: 'Automatic continuation could not finish. The model response is incomplete.',
       retryable: false,
     });
-    const next = recordStreamFailure([question(), streamingAnswer()], reason, CONTEXT, undefined, undefined, 'OUTPUT_CONTINUATION_EXHAUSTED');
+    const next = recordStreamFailure([question(), streamingAnswer()], reason, CONTEXT, undefined, undefined, { code: 'OUTPUT_CONTINUATION_EXHAUSTED' });
     expect(next).toHaveLength(2);
     expect(next[1]?.content).toBe('partial');
     expect(next[1]?.failureCode).toBe('OUTPUT_CONTINUATION_EXHAUSTED');

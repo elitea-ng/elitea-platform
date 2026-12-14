@@ -1058,6 +1058,48 @@ mod tests {
         );
     }
 
+    /// #3667: the Kubernetes path reads the same runner envelope from the
+    /// Pod log, so a preparer's failure marker reaches the preparation
+    /// supervisor intact, and only the closed set of codes passes through.
+    #[test]
+    fn a_preparer_refusal_in_the_pod_log_receipt_passes_through_as_a_closed_set() {
+        use crate::sandbox::preparation::{
+            PREPARATION_LOCK_MISMATCH, PREPARATION_PACKAGE_NOT_ALLOWED, preparer_failure,
+        };
+        let log = |stdout: &str, stderr: &str| {
+            serde_json::to_vec(&json!({
+                "revision": 1, "status": "failed", "exit_code": 1,
+                "stdout": stdout, "stderr": stderr,
+            }))
+            .unwrap()
+        };
+        for (marker, expected) in [
+            (
+                r#"{"revision":1,"status":"failed","error":"package_not_allowed"}"#,
+                Some(PREPARATION_PACKAGE_NOT_ALLOWED),
+            ),
+            (
+                r#"{"revision":1,"status":"failed","error":"author_lock_mismatch"}"#,
+                Some(PREPARATION_LOCK_MISMATCH),
+            ),
+            (
+                r#"{"revision":1,"status":"failed","error":"preparation_failed"}"#,
+                None,
+            ),
+            ("private registry text", None),
+        ] {
+            let bytes = log("", &format!("{marker}\n"));
+            assert!(validate_receipt(&bytes).is_ok());
+            assert_eq!(preparer_failure(&bytes), expected, "{marker}");
+        }
+        let cargo = log(
+            r#"{"revision":1,"status":"failed","code":"author_lock_mismatch","diagnostic":"x","record_sha256":null,"archive_sha256":null}"#,
+            "",
+        );
+        assert!(validate_receipt(&cargo).is_ok());
+        assert_eq!(preparer_failure(&cargo), Some(PREPARATION_LOCK_MISMATCH));
+    }
+
     #[test]
     fn receipt_requires_a_complete_runner_envelope_and_successful_exit() {
         assert!(validate_receipt(br#"{"status":"completed"}"#).is_err());

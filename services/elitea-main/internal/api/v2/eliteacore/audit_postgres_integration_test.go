@@ -658,6 +658,52 @@ func TestAuditTabsReturnTheirTypesAndTheUserTabKeepsUnknownTypes(t *testing.T) {
 	}
 }
 
+// The event-type filter (ADR-0058 E10.8, issue 3646): event_type=retention on
+// the trace read answers the retention rows and nothing else, a legacy type
+// is still accepted, and a type the event-type read does not answer is
+// refused 400 audit.event_type_unknown rather than read as an empty trail.
+func TestAuditTraceReadFiltersByEventTypeAndRefusesAnUnknownOne(t *testing.T) {
+	pool := newAuditPool(t)
+	router := auditRouter(eliteacore.NewHandler(pool))
+
+	seedAuditEvents(t, pool, []seedSpan{
+		{offset: 0, eventType: "retention", action: "retention.policy.update", projectID: 1, durationMS: 4,
+			traceID: "t-retention-1", spanID: "s1"},
+		{offset: time.Second, eventType: "retention", action: "retention.override.set", projectID: 2, durationMS: 6,
+			traceID: "t-retention-2", spanID: "s2"},
+		{offset: 2 * time.Second, eventType: "api", action: "GET /api/v2/x", projectID: 1, durationMS: 3,
+			traceID: "t-api", spanID: "s3"},
+		{offset: 3 * time.Second, eventType: "legal_hold", action: "legal_hold.create", projectID: 1, durationMS: 9,
+			traceID: "t-hold", spanID: "s4"},
+		{offset: 4 * time.Second, eventType: "llm", action: "completion", projectID: 1, durationMS: 9,
+			traceID: "t-llm", spanID: "s5"},
+	})
+
+	traces := readTraces(t, router, "limit=50&tab=user&event_type=retention")
+	if traces.Total != 2 || len(traces.Rows) != 2 {
+		t.Fatalf("event_type=retention traces = %d (%d rows), want 2", traces.Total, len(traces.Rows))
+	}
+	for _, row := range traces.Rows {
+		if len(row.EventTypes) != 1 || row.EventTypes[0] != "retention" {
+			t.Errorf("trace %s carries %v, want only retention", row.TraceID, row.EventTypes)
+		}
+	}
+	// Without a tab, too, and repeated alongside another type.
+	if got := readTraces(t, router, "limit=50&event_type=retention&event_type=legal_hold"); got.Total != 3 {
+		t.Errorf("event_type=retention&event_type=legal_hold traces = %d, want 3", got.Total)
+	}
+	if got := readTraces(t, router, "limit=50&event_type=llm"); got.Total != 1 {
+		t.Errorf("legacy event_type=llm traces = %d, want 1", got.Total)
+	}
+
+	for _, query := range []string{"event_type=retentions", "event_type=retention,unknown_type"} {
+		recorder := auditGet(t, router, "/elitea_core/audit_traces/administration?"+withSeedWindow("limit=50&"+query))
+		if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "audit.event_type_unknown") {
+			t.Errorf("%s: status %d body %s, want 400 audit.event_type_unknown", query, recorder.Code, recorder.Body.String())
+		}
+	}
+}
+
 /* ── heatmaps ──────────────────────────────────────────────────────────── */
 
 func heatmapURL(path string, from, to time.Time, extra string) string {
@@ -1268,10 +1314,12 @@ VALUES ($1, $2, $3, 8801, 'api', 'act', false, nullif($4, ''), $5, nullif($6, ''
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := audit.ErasePerson(ctx, tx, gone, email); err != nil {
+	// The account delete's order (issue 3579): the account row first, then
+	// the erasure, which the database refuses for an account that exists.
+	if _, err := tx.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = $1`, gone); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM public.auth_core__user WHERE id = $1`, gone); err != nil {
+	if _, err := audit.ErasePerson(ctx, tx, gone, email); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(ctx); err != nil {

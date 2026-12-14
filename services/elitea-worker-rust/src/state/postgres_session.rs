@@ -6,7 +6,7 @@
 
 #![allow(dead_code)] // Production assembly remains capability-gated.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::future::Future;
 use std::sync::{Arc, LazyLock};
@@ -1233,6 +1233,76 @@ WHERE tenant_id = $1
             total = total.saturating_add(bytes);
         }
         Ok(total > self.limits.max_retained_event_bytes)
+    }
+
+    /// #3692: which of `ids` this session stores, active or not. A read
+    /// returns the active view only, which leaves out the events a history
+    /// snapshot superseded; an append checks the id against every stored row.
+    /// A caller that appends events under deterministic ids asks here first,
+    /// so an event the active view hides is not appended a second time.
+    pub(crate) async fn stored_event_ids(
+        &self,
+        ids: Vec<String>,
+    ) -> adk_rust::Result<BTreeSet<String>> {
+        if ids.is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        let span = session_operation_span("stored_event_ids");
+        let result = self
+            .driven(&span, move |writer| async move {
+                writer.read_stored_event_ids(ids).await
+            })
+            .await?;
+        record_session_result(&span, &result);
+        result.map_err(session_read_error)
+    }
+
+    /// Asked in chunks of at most `max_events` ids, all in one transaction,
+    /// so a long history is looked up whole: the cap stays on what is
+    /// appended, where its own error names it.
+    async fn read_stored_event_ids(
+        &self,
+        ids: Vec<String>,
+    ) -> Result<BTreeSet<String>, PostgresSessionError> {
+        let mut transaction = begin_bounded(&self.pool, self.limits).await?;
+        self.lock_current_writer(&mut transaction, false).await?;
+        let mut stored = BTreeSet::new();
+        for chunk in ids.chunks(self.limits.max_events.max(1)) {
+            let rows = sqlx::query_scalar::<_, String>(
+                r"
+SELECT event_id
+FROM elitea_runtime.agent_session_events
+WHERE tenant_id = $1
+  AND resource_project_id = $2
+  AND projection_project_id = $3
+  AND capability_id = $4
+  AND session_family = $5
+  AND definition_digest = $6
+  AND thread_id = $7
+  AND app_name = $8
+  AND user_id = $9
+  AND session_id = $10
+  AND event_id = ANY($11)
+                ",
+            )
+            .bind(&self.authority.tenant_id)
+            .bind(self.authority.resource_project_id)
+            .bind(self.authority.projection_project_id)
+            .bind(self.authority.capability_id)
+            .bind(SESSION_FAMILY)
+            .bind(self.authority.definition_digest.as_slice())
+            .bind(&self.authority.thread_id)
+            .bind(&self.authority.app_name)
+            .bind(&self.authority.user_id)
+            .bind(&self.authority.session_id)
+            .bind(chunk)
+            .fetch_all(&mut *transaction)
+            .await
+            .map_err(storage_error)?;
+            stored.extend(rows);
+        }
+        self.commit_current(transaction).await?;
+        Ok(stored)
     }
 
     /// FU-287: the active view with its classification, the head, and the

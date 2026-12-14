@@ -240,6 +240,8 @@ type RouterConfig struct {
 	// TenantOwnerPool connects as the database OWNER role (DATABASE_OWNER_URL,
 	// issue 2965). Only the project provisioner takes it, for the tenant
 	// schema DDL; TestOnlyTheProvisionerReachesTheOwnerPool keeps it there.
+	// (cmd/elitea-main also hands the same pool to the retention store for
+	// the admin_audit policy row, issue 3579; the gate lists that too.)
 	// Nil runs that DDL on Pool, as a single-role install does.
 	TenantOwnerPool *pgxpool.Pool
 	// MaintenanceState reads the maintenance window in place of the
@@ -284,6 +286,11 @@ type RouterConfig struct {
 	// NativeSecureCookies selects the `__Host-` binder cookie
 	// (COOKIE_SECURE != "false").
 	NativeSecureCookies bool
+	// SharedChatInsecureCookie drops Secure from the shared conversation
+	// unlock cookie (COOKIE_SECURE == "false", development only; #3597).
+	// Named for the exception so the zero value is the safe one: a router
+	// built without it sets a Secure cookie.
+	SharedChatInsecureCookie bool
 	// NativeTokenDecorator adds fields to every native token response. Nil
 	// uses the native client policy's: `client_policy` (WP4).
 	NativeTokenDecorator nativeapi.TokenResponseDecorator
@@ -3293,6 +3300,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				}
 				v2adminconsole.NewSuggestionHandler(suggestions).Register(r,
 					requireAccessRolesView, central(adminaccess.ModelsAdminAuditTrailView))
+				// The Audit Trail's event-type vocabulary (ADR-0058 E10.8,
+				// issue 3646): the type filter's options. Behind the
+				// trail's own permission; it reads no table.
+				r.With(central(adminaccess.ModelsAdminAuditTrailView)).
+					Get("/audit/event_types", v2core.AuditEventTypes)
 				// The access history (R0.10b, R3.17): role changes, elevations
 				// and central overrides in one list, from the registered
 				// sources. The elevation reason text only for a standing
@@ -4051,6 +4063,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// behind security.signals.review.
 					v2security.NewResponsesHandler(securitySignalResponses(cfg)).
 						MountAdmin(r, central(v2security.PermissionReview))
+					// Re-identification of a pseudonym with a stated reason
+					// (ADR-0058 E7.3, issue 2431): security.signals.reidentify
+					// in the administration mode, which no built-in role
+					// holds; `deny` under an elevation (the action table).
+					// The handler audits each attempt before it answers.
+					r.With(central(v2security.PermissionReidentify)).
+						Post(v2security.AdminReidentifyPath, securitySignalReidentify(cfg).Reidentify)
 				}
 
 				// The audit export chains (ADR-0058 section 6, E4.15a, issue
@@ -7408,6 +7427,16 @@ func evidenceReferenceSigner(keys securitysignal.ReferenceKeySource) securitysig
 		return nil
 	}
 	return signer
+}
+
+// securitySignalReidentify is the re-identification route's handler over
+// cfg.Pool; without a pool it answers 503.
+func securitySignalReidentify(cfg RouterConfig) *v2security.ReidentifyHandler {
+	store, err := v2security.NewReidentifyPostgresStore(cfg.Pool, nil)
+	if err != nil {
+		slog.Error("security signal re-identification: no audit appender; the route answers 503", "err", err)
+	}
+	return v2security.NewReidentifyHandler(store)
 }
 
 // securitySignalReviewStore is the triage store: the configured signal

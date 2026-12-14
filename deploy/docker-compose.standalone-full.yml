@@ -351,9 +351,10 @@ services:
              "SELECT 1 FROM pg_database WHERE datname = 'agentstate'" | grep -q 1; then
           psql -v ON_ERROR_STOP=1 -h postgres -U elitea -d postgres -c "CREATE DATABASE agentstate"
         fi
-        # The app role (issues 2965 and 3488): `elitea` is the owner and
-        # migrates; elitea-main and elitea-scheduler serve as `elitea_app`,
-        # DML only, as a production install runs them.
+        # The app and scheduler roles (issues 2965, 3488 and 3579): `elitea`
+        # is the owner and migrates; elitea-main serves as `elitea_app`, DML
+        # only, and elitea-scheduler as `elitea_scheduler`, which alone runs
+        # the audit retention sweep, as a production install runs them.
         psql -v ON_ERROR_STOP=1 -h postgres -U elitea -d elitea -f /sql/database-app-role.sql
         if psql -h postgres -U elitea -d elitea -tAc "SELECT to_regclass('centry.project')" | grep -q .; then
           echo "centry schema already present; skipping 001_initial.sql"
@@ -386,9 +387,11 @@ services:
     command: ["-all-tenants"]
     environment:
       # The owner migrates and grants the app role DML on what it owns, with
-      # the audit tables append-only (shared 0374, 0381).
+      # the audit tables append-only (shared 0374, 0381), and the scheduler
+      # role the same plus the audit retention sweep alone (shared 0389).
       DATABASE_URL: "postgres://elitea:elitea@postgres:5432/elitea?sslmode=disable"
       ELITEA_APP_ROLE: "elitea_app"
+      ELITEA_SCHEDULER_ROLE: "elitea_scheduler"
     depends_on:
       db-init:
         condition: service_completed_successfully
@@ -1462,9 +1465,10 @@ services:
       context: ..
       dockerfile: services/elitea-scheduler/Containerfile
     environment:
-      # The app role (issue 3488): the audit retention sweep runs through the
-      # owner function of shared 0381.
-      DATABASE_URL: "postgres://elitea_app:elitea_app@postgres:5432/elitea?sslmode=disable"
+      # The scheduler's own role (issue 3579): the audit retention sweep runs
+      # through the owner function of shared 0381, which only this role may
+      # call (shared 0389).
+      DATABASE_URL: "postgres://elitea_scheduler:elitea_scheduler@postgres:5432/elitea?sslmode=disable"
       HTTP_ADDR: ":8081"
       OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318"
       AUDIT_RETENTION_DAYS: "365"

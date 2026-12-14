@@ -38,10 +38,11 @@ package repos
 //   - `folder_id`'s FK carries NO ON DELETE clause, because the legacy runtime
 //     nulls each member conversation's folder_id in application code before
 //     deleting the folder
-//     (legacy/plugins/elitea_core/api/v2/folder.py:846-865). So deleting a
-//     folder that still holds a conversation must be REFUSED. Write ON DELETE
-//     CASCADE instead and "folder delete does not take the conversation with
-//     it" fails — with the conversation gone, which is the data loss this pins.
+//     (legacy/plugins/elitea_core/api/v2/folder.py:846-865). So a bare DELETE
+//     of a folder that still holds a conversation must be REFUSED, and
+//     FoldersRepo.Delete unfiles first (issue 3702). Write ON DELETE CASCADE
+//     instead and "folder delete does not take the conversation with it"
+//     fails — with the conversation gone, which is the data loss this pins.
 //   - `chat_selected_conversations` has NO unique on `user_id`, which is why
 //     SelectConversation is a DELETE-then-INSERT rather than an upsert. Add the
 //     unique that looks like it belongs and "reselecting replaces" still passes,
@@ -53,6 +54,7 @@ package repos
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strconv"
 	"testing"
 	"time"
@@ -62,6 +64,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/conversations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
 // chatFoldersCorpusProject is the tenant the shared template migrates
@@ -153,30 +156,26 @@ func TestCorpusOnlySchemaSupportsFoldersAndSelectedConversations(t *testing.T) {
 			t.Fatalf("get answered folder_id %v, want %q", refetched.FolderID, folder.ID)
 		}
 
-		// The FK has no ON DELETE, so this must be refused rather than take the
-		// conversation (or silently orphan it) with the folder.
-		err = foldersRepo.Delete(ctx, chatFoldersCorpusProject, folder.ID)
-		if err == nil {
-			t.Fatalf("deleting a folder that still holds a conversation must be refused")
-		}
+		// The FK has no ON DELETE, so a bare DELETE of a folder that still
+		// holds a conversation is refused rather than taking the conversation
+		// (or silently orphaning it) with the folder.
+		_, err = pool.Exec(ctx, `DELETE FROM p_1.chat_conversation_folders WHERE id = $1::int`, folder.ID)
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
-			t.Fatalf("folder delete error = %v, want foreign_key_violation (23503)", err)
-		}
-		if _, err := conversationsRepo.Get(ctx, chatFoldersCorpusProject, conv.ID); err != nil {
-			t.Fatalf("the conversation must survive the refused folder delete: %v", err)
+			t.Fatalf("bare folder delete error = %v, want foreign_key_violation (23503)", err)
 		}
 
-		// What the legacy runtime does instead: unfile, then delete.
-		empty := ""
-		if _, err := conversationsRepo.Update(ctx, chatFoldersCorpusProject, conv.ID, conversations.Conversation{FolderID: &empty}); err != nil {
-			t.Fatalf("unfile conversation: %v", err)
-		}
+		// The repository does what the legacy runtime did: unfile, then
+		// delete, in one transaction (issue 3702: this was a 500).
 		if err := foldersRepo.Delete(ctx, chatFoldersCorpusProject, folder.ID); err != nil {
-			t.Fatalf("delete folder after unfiling: %v", err)
+			t.Fatalf("delete a folder that holds a conversation: %v", err)
 		}
-		if _, err := conversationsRepo.Get(ctx, chatFoldersCorpusProject, conv.ID); err != nil {
+		survivor, err := conversationsRepo.Get(ctx, chatFoldersCorpusProject, conv.ID)
+		if err != nil {
 			t.Fatalf("the conversation must survive its folder's deletion: %v", err)
+		}
+		if survivor.FolderID != nil {
+			t.Fatalf("the conversation must be unfiled, got folder_id %q", *survivor.FolderID)
 		}
 	})
 
@@ -276,6 +275,227 @@ UPDATE p_1.chat_conversations SET attachment_participant_id = $1 WHERE id::text 
 		var pgErr *pgconn.PgError
 		if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
 			t.Fatalf("attachment_participant_id accepted a dangling participant: err = %v", err)
+		}
+	})
+}
+
+// Issue 3702: deleting a folder unfiles exactly the conversations filed under
+// it — whoever wrote them — and nothing else; a folder of another user is not
+// the caller's to delete. Issue 3701: a folder's pin is stored in
+// `meta.is_pinned`, read back by List, and left alone by a rename.
+func TestChatFolderDeleteUnfilesAndPinRoundTrips(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	foldersRepo := NewFoldersRepo(pool)
+	conversationsRepo := NewConversationsRepo(pool)
+	asUser := func(id string) (context.Context, context.CancelFunc) {
+		return context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{ID: id}), 20*time.Second)
+	}
+	fileUnder := func(t *testing.T, conversationID, folderID string) {
+		t.Helper()
+		if _, err := pool.Exec(t.Context(), `UPDATE p_1.chat_conversations SET folder_id = $1::int WHERE id = $2::int`, folderID, conversationID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	folderOf := func(t *testing.T, conversationID string) *int {
+		t.Helper()
+		var id *int
+		if err := pool.QueryRow(t.Context(), `SELECT folder_id FROM p_1.chat_conversations WHERE id = $1::int`, conversationID).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+
+	t.Run("delete unfiles the folder's conversations and keeps them", func(t *testing.T) {
+		ctx, cancel := asUser("1")
+		defer cancel()
+		other, cancelOther := asUser("2")
+		defer cancelOther()
+
+		doomed, err := foldersRepo.Create(ctx, chatFoldersCorpusProject, folders.Folder{Name: "doomed"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		kept, err := foldersRepo.Create(ctx, chatFoldersCorpusProject, folders.Folder{Name: "kept"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		othersFolder, err := foldersRepo.Create(other, chatFoldersCorpusProject, folders.Folder{Name: "someone else's"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		mine, err := conversationsRepo.Create(ctx, chatFoldersCorpusProject, conversations.Conversation{Name: "mine in doomed"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		theirs, err := conversationsRepo.Create(other, chatFoldersCorpusProject, conversations.Conversation{Name: "theirs in doomed"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		inKept, err := conversationsRepo.Create(ctx, chatFoldersCorpusProject, conversations.Conversation{Name: "in kept"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		inOthers, err := conversationsRepo.Create(other, chatFoldersCorpusProject, conversations.Conversation{Name: "in someone else's"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fileUnder(t, mine.ID, doomed.ID)
+		fileUnder(t, theirs.ID, doomed.ID)
+		fileUnder(t, inKept.ID, kept.ID)
+		fileUnder(t, inOthers.ID, othersFolder.ID)
+
+		// Another user's folder is not the caller's to delete, and its
+		// conversation keeps its folder.
+		err = foldersRepo.Delete(ctx, chatFoldersCorpusProject, othersFolder.ID)
+		var apiErr *apierr.APIError
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+			t.Fatalf("delete of another user's folder = %v, want 404", err)
+		}
+		if got := folderOf(t, inOthers.ID); got == nil || strconv.Itoa(*got) != othersFolder.ID {
+			t.Fatalf("a refused delete moved a conversation: folder_id %v", got)
+		}
+
+		if err := foldersRepo.Delete(ctx, chatFoldersCorpusProject, doomed.ID); err != nil {
+			t.Fatalf("delete a folder that holds two conversations: %v", err)
+		}
+		for _, id := range []string{mine.ID, theirs.ID} {
+			if got := folderOf(t, id); got != nil {
+				t.Fatalf("conversation %s still filed under %d", id, *got)
+			}
+		}
+		if got := folderOf(t, inKept.ID); got == nil || strconv.Itoa(*got) != kept.ID {
+			t.Fatalf("a conversation of another folder was unfiled: folder_id %v", got)
+		}
+		if got := folderOf(t, inOthers.ID); got == nil || strconv.Itoa(*got) != othersFolder.ID {
+			t.Fatalf("another user's folder lost its conversation: folder_id %v", got)
+		}
+		listed, err := foldersRepo.List(ctx, chatFoldersCorpusProject)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range listed {
+			if f.ID == doomed.ID {
+				t.Fatal("the deleted folder is still listed")
+			}
+		}
+
+		err = foldersRepo.Delete(ctx, chatFoldersCorpusProject, doomed.ID)
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+			t.Fatalf("second delete = %v, want 404", err)
+		}
+		err = foldersRepo.Delete(ctx, chatFoldersCorpusProject, "not-a-number")
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+			t.Fatalf("delete of a malformed id = %v, want 404", err)
+		}
+	})
+
+	t.Run("a pin is stored in meta, listed, and kept by a rename", func(t *testing.T) {
+		ctx, cancel := asUser("1")
+		defer cancel()
+
+		folder, err := foldersRepo.Create(ctx, chatFoldersCorpusProject, folders.Folder{Name: "to pin"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `UPDATE p_1.chat_conversation_folders SET meta = '{"colour":"teal"}' WHERE id = $1::int`, folder.ID); err != nil {
+			t.Fatal(err)
+		}
+		pinned := true
+		updated, err := foldersRepo.Update(ctx, chatFoldersCorpusProject, folder.ID, folders.Folder{IsPinned: &pinned})
+		if err != nil {
+			t.Fatalf("pin: %v", err)
+		}
+		if updated.Meta["is_pinned"] != true || updated.Meta["colour"] != "teal" {
+			t.Fatalf("pin answered meta %v, want is_pinned true and the other keys kept", updated.Meta)
+		}
+		listedMeta := func() map[string]any {
+			t.Helper()
+			listed, err := foldersRepo.List(ctx, chatFoldersCorpusProject)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range listed {
+				if f.ID == folder.ID {
+					return f.Meta
+				}
+			}
+			t.Fatalf("folder %s not listed", folder.ID)
+			return nil
+		}
+		if meta := listedMeta(); meta["is_pinned"] != true {
+			t.Fatalf("listed meta %v after a pin, want is_pinned true", meta)
+		}
+
+		if _, err := foldersRepo.Update(ctx, chatFoldersCorpusProject, folder.ID, folders.Folder{Name: "renamed"}); err != nil {
+			t.Fatalf("rename: %v", err)
+		}
+		if meta := listedMeta(); meta["is_pinned"] != true {
+			t.Fatalf("a rename dropped the pin: meta %v", meta)
+		}
+
+		unpinned := false
+		if _, err := foldersRepo.Update(ctx, chatFoldersCorpusProject, folder.ID, folders.Folder{IsPinned: &unpinned}); err != nil {
+			t.Fatalf("unpin: %v", err)
+		}
+		if meta := listedMeta(); meta["is_pinned"] != false || meta["colour"] != "teal" {
+			t.Fatalf("listed meta %v after an unpin, want is_pinned false and the other keys kept", meta)
+		}
+
+		// A meta that is not a JSON object reads as `{}` and takes a pin, and
+		// does not fail the listing of every other folder (review of #3729).
+		for _, odd := range []string{`[]`, `"x"`, `null`} {
+			if _, err := pool.Exec(ctx, `UPDATE p_1.chat_conversation_folders SET meta = $1::jsonb WHERE id = $2::int`, odd, folder.ID); err != nil {
+				t.Fatal(err)
+			}
+			if meta := listedMeta(); len(meta) != 0 {
+				t.Fatalf("meta %s listed as %v, want {}", odd, meta)
+			}
+			if _, err := foldersRepo.Update(ctx, chatFoldersCorpusProject, folder.ID, folders.Folder{IsPinned: &pinned}); err != nil {
+				t.Fatalf("pin a folder whose meta is %s: %v", odd, err)
+			}
+			if meta := listedMeta(); meta["is_pinned"] != true {
+				t.Fatalf("pin over meta %s listed as %v", odd, meta)
+			}
+		}
+
+		other, cancelOther := asUser("2")
+		defer cancelOther()
+		var apiErr *apierr.APIError
+		_, err = foldersRepo.Update(other, chatFoldersCorpusProject, folder.ID, folders.Folder{IsPinned: &pinned})
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusNotFound {
+			t.Fatalf("another user's pin = %v, want 404", err)
+		}
+	})
+
+	t.Run("a folder another table still names is a 409 and stays", func(t *testing.T) {
+		ctx, cancel := asUser("1")
+		defer cancel()
+
+		folder, err := foldersRepo.Create(ctx, chatFoldersCorpusProject, folders.Folder{Name: "referenced"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `CREATE TABLE p_1.test_folder_reference (folder_id integer REFERENCES p_1.chat_conversation_folders(id))`); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _, _ = pool.Exec(context.Background(), `DROP TABLE IF EXISTS p_1.test_folder_reference`) })
+		if _, err := pool.Exec(ctx, `INSERT INTO p_1.test_folder_reference VALUES ($1::int)`, folder.ID); err != nil {
+			t.Fatal(err)
+		}
+		conv, err := conversationsRepo.Create(ctx, chatFoldersCorpusProject, conversations.Conversation{Name: "filed in referenced"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		fileUnder(t, conv.ID, folder.ID)
+
+		err = foldersRepo.Delete(ctx, chatFoldersCorpusProject, folder.ID)
+		var apiErr *apierr.APIError
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusConflict {
+			t.Fatalf("delete of a folder another table names = %v, want 409", err)
+		}
+		// The transaction rolled back: the conversation is still filed.
+		if got := folderOf(t, conv.ID); got == nil || strconv.Itoa(*got) != folder.ID {
+			t.Fatalf("a refused delete unfiled a conversation: folder_id %v", got)
 		}
 	})
 }

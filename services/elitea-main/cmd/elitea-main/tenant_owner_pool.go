@@ -10,9 +10,11 @@ import (
 )
 
 // tenantOwnerDatabaseURLEnv is the DSN of the database OWNER role (issue
-// 2965). elitea-main holds owner credentials for one purpose only: the tenant
-// schema DDL of project provisioning (create_tenant_schema, the tenant corpus,
-// DROP SCHEMA). Every other statement runs on DATABASE_URL, the app role.
+// 2965). elitea-main holds owner credentials for two purposes only: the
+// tenant schema DDL of project provisioning (create_tenant_schema, the tenant
+// corpus, DROP SCHEMA), and the save of the platform admin_audit retention
+// policy, which shared 0389 refuses to the app role (issue 3579). Every other
+// statement runs on DATABASE_URL, the app role.
 const tenantOwnerDatabaseURLEnv = "DATABASE_OWNER_URL"
 
 // tenantOwnerPoolMaxConns bounds the owner pool. Provisioning is rare and

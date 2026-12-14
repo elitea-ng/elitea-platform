@@ -3,11 +3,11 @@ title: "Security signals"
 description: "How to read the security signal ledger through the API, who may read which signals, and the default notification route that tells the security team about the signals that matter."
 ---
 
-Elitea records security signals (a blocked prompt injection, a refused cross-project call, a control turned off) in a tamper-evident ledger. Each project has its own partition, and signals about the platform itself go to the platform partition (project `0`). This page covers the admin console's **Security signals** pages, how to read the ledger through the API, and who gets notified about it. The project security view arrives in a later release.
+Elitea records security signals (a blocked prompt injection, a refused cross-project call, a control turned off) in a tamper-evident ledger. Each project has its own partition, and signals about the platform itself go to the platform partition (project `0`). This page covers the admin console's **Security signals** pages, the [project security view](#the-project-security-view), how to read the ledger through the API, and who gets notified about it.
 
 ## In the admin console
 
-In the admin console, **Security › Security signals** is one navigation item whose pages are tabs: **Overview**, **Signals** and **Export** today; **Rules** arrives in a later release. The item shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`). Anyone else does not see it, and the console answers its address with the access-denied page. The Export tab, when it ships, also opens the item for its own readers. The page is at `/admin/app/security/signals`.
+In the admin console, **Security › Security signals** is one navigation item whose pages are tabs: **Overview**, **Signals**, **Rules** and **Export**. The item shows for anyone who holds `security.signals.view` (the Security auditor, `super_admin` and `admin`). Anyone else does not see it, and the console answers its address with the access-denied page. The page is at `/admin/app/security/signals`.
 
 ### Overview
 
@@ -92,6 +92,23 @@ Two more labels say where the finding came from:
 
 A signal the server recorded itself (`origin: server`) has no origin label.
 
+### Rules
+
+The **Rules** tab (`/admin/app/security/signals/rules`) lists the [detection rules](#detection-rules), read from `GET /api/v2/admin/security_signal_rules`. Each row shows the rule's title and id, what it groups its counts by (a person, a content source or digest, a content author, a sign-in account or client, the whole deployment, the actor of a change, a principal, a run, a guardrail detector or an agent), the signal types it counts, the threshold, the window and the minimum confidence in effect, the severity of the derived signal it writes, whether it is on, and when it last fired in the past seven days. For a rule with a baseline, the threshold reads as the multiple of the baseline and the floor. `derived.admin_membership_spread` is listed like every other rule. If the list cannot be read, the tab says so and offers **Retry**; it never shows an empty list.
+
+Select a row to open the rule's drawer. It shows the rule's defaults beside the values in effect, and says when a rule only notifies and starts no automatic response.
+
+**Changing a rule** needs `security.signals.manage` (`super_admin` and `admin` hold it; the Security auditor does not). The console shows the editor only to a holder (the capability document's `security_signals_manage` action); anyone who holds `security.signals.view` alone sees the same table and drawer read-only. The editor changes:
+
+- whether the rule is on;
+- the threshold, as a whole number within the rule's bounds;
+- the window, in whole minutes within the rule's bounds;
+- the minimum confidence: `low`, `medium` or `high`.
+
+A field left blank keeps the default, which the field names. A value outside the bounds is marked and cannot be saved. **Save** stays off until you change a field, and stores the whole override; the values the tab does not edit (the baseline multiple, the notification route and the bound [responses](#responses)) are kept as stored. **Reset to default** removes the override; it is greyed out for a rule that has none. No rule has a delete control: a rule is part of the platform release.
+
+**A change that weakens detection says so before you save it.** Turning a rule off, a higher threshold or a shorter window, and a higher minimum confidence each raise a `platform.control_disabled` signal when saved; the drawer names each one before you select **Save**. A reset to defaults that are less strict than the override warns the same way. The server judges the change again when it stores it (see [Detection rules](#detection-rules)), and every change is audited.
+
 ### Export
 
 The **Export** tab (`/admin/app/security/signals/export`) shows whether your SIEM is getting its events. It lists every operator sink (from the deployment's environment or sinks file) and every administrator sink, read from `GET /api/v2/admin/audit_export/sinks`. A project's own sinks are not listed here; they belong to the project (see [Project export sinks](/admin/audit-trail#project-export-sinks)). The tab is read-only: you create and change administrator sinks through the sink routes, and no secret is ever shown, only the identity mode as the route returns it.
@@ -114,6 +131,14 @@ Each sink also shows its **Target**, its **Identity mode** (`identified` or `pse
 **Send test event** sends one `platform.sink_test` event through the sink itself, with one try, and shows the receiver's answer: **Delivered**, **Refused** or **Failed**, the HTTP status (or that nothing answered) and the platform's sentence. A refused test is never retried or dead-lettered. One test per sink runs every 10 seconds on each replica; a second one sooner is refused with that sentence.
 
 **Re-drive dead letters** is offered for a paused sink and for any sink with dead letters, while the export delivers to it. It marks every dead letter of the sink, and the relay of each stream sends them again at its next pass: the same `event_id` with a new `delivery_seq`. The tab then says how many were marked and how many wait because their stream is not exported. A sink that is not delivering (disabled, or administrator sinks switched off) offers no re-drive: no relay would send its dead letters.
+
+## The project security view
+
+A project administrator sees the signals of their own project in the project's **Settings › Security** (`/app/settings/security`), without the admin console. The row shows for a member who holds `security.signals.project.view` in the selected project: the project's `admin` role holds it by default. Anyone else does not see the row, and its address returns them to the project's General settings.
+
+The page is the **Signals** tab's list and drawer for the selected project: the same filters (without the project filter), columns and detail. It reads only the project routes (`GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}` and one signal's detail under it; see [Reading signals](#reading-signals)), so it never shows a platform signal or another project's. The drawer shows a signal's triage state but no triage form or actions: triage is the security team's, in the admin console. A member who reads run evidence in the project opens a signal's referenced step through the project route.
+
+The page is presentation only: the server refuses each read the caller may not make.
 
 ## Reading signals
 
@@ -230,7 +255,7 @@ The signal drawer's **Triage** section shows the state and lets a reviewer chang
 Under the form are three actions. Each asks for a reason code in a confirmation, then calls its route, and the drawer and the list read the signal again:
 
 - **Suspend agent** is off, with the reason shown, when your roles cannot suspend an agent (`safety.suspend`) or the signal names no agent.
-- **Open user** is off without `security.signals.reidentify`, which no built-in role holds, or when the signal names no person. It records the action on the signal and links to the **Users** page. It does not yet name the person behind the pseudonym: that is the re-identification, which arrives with its own reason prompt.
+- **Open user** is off without `security.signals.reidentify`, which no built-in role holds, or when the signal names no person. It records the action on the signal and links to the **Users** page. To know whom to look for, resolve the person first with **Resolve** under **Actor** (see [Re-identification](/admin/enterprise-controls/data-protection#re-identification)).
 - **Mark as false positive** sets the state; the signal leaves the overview counts.
 
 Every control is off when your roles can read signals but not triage them (`security.signals.review`). The controls only reflect your roles: the server decides each request, and a refusal (for example HTTP 403 on Suspend agent, or HTTP 409 for an agent already suspended) is shown in the confirmation, never retried. The note is sent in the request body only, never in an address, a notification or a log line.
@@ -332,11 +357,13 @@ A route's channels are `bell`, `email`, `email_digest` and `web_push`. `mobile_p
 
 A route can narrow itself to certain categories or projects. Its recipients are one of three kinds: the holders of a permission, the holders of named administration roles, or named users. A suspended user never receives notifications, and neither does a platform principal (a role the built-in record marks unassignable, such as the legacy `system` role). The default route can be edited but not disabled, and it always keeps the floor types and the derived signals. When a user account is deleted, that user is removed from every route that names them, along with their delivery records.
 
+**What a recipient may receive** is decided for each signal when it is delivered, not when the route is saved, so it follows role changes. A recipient who holds `security.signals.view` receives every signal the route matches. Any other recipient, such as a named user or the holder of a role without that permission, receives a signal only when it belongs to a project in which they hold `security.signals.project.view` at that moment, and never a signal of the platform partition. This applies to the bell, the e-mail and the digest alike. A signal they may not receive when it is delivered is not sent to them, leaves no delivery record for them, and is not sent later if they gain access. A signal left out when a queued digest is put together (see below) is recorded as suppressed (`not_recipient`). The hourly "more signals" notice names no signal and is unchanged.
+
 ### Bell delivery and the rate cap
 
 Every replica of elitea-main checks the ledger every 5 seconds for new signals, and one replica at a time does the work. Each new signal is matched against the routes. For a route that lists the `bell` channel, each recipient gets one notification in the in-app bell (see [Notifications](/menus/settings/notifications)). A signal is never notified twice to the same recipient by the same route, even after a restart or when two replicas run at once. Signals that were already in the ledger when you upgraded are not notified.
 
-The notification holds no content: the signal's type, severity, confidence, category and project, the route's channels, and one plain sentence. It names the person involved only to a recipient who holds `security.signals.view`, and only when that person can still be named. Anyone else, and anyone reading a notification about a person whose account was erased or is waiting to be erased, sees "a person". When an account is deleted, the name already stored in notifications becomes "a person" in the same step. The sentence itself never names anyone. For a recipient who holds `security.signals.view`, the notification links to the admin console's Security signals Overview; a later release links it to the signal itself. Anyone else named on a route gets the signal's project and never a link to the central view.
+The notification holds no content: the signal's type, severity, confidence, category and project, the route's channels, and one plain sentence. It names the person involved only to a recipient who holds `security.signals.view`, and only when that person can still be named. Anyone else, and anyone reading a notification about a person whose account was erased or is waiting to be erased, sees "a person". When an account is deleted, the name already stored in notifications becomes "a person" in the same step. The sentence itself never names anyone. For a recipient who holds `security.signals.view`, the notification links to the admin console's Security signals Overview; a later release links it to the signal itself. Anyone else named on a route gets only signals of projects they may view (see above), with the signal's project and never a link to the central view.
 
 The **rate cap** is per route, per recipient and per hour. After the cap, the recipient gets one **"more signals"** notice for that hour. It belongs to no project, and for a holder of `security.signals.view` it links to the Security signals pages of the admin console. Later signals that hour are counted as suppressed and not sent. They stay in the ledger, the console and the export. Floor-type signals have their own cap, so a burst of other signals cannot hide them.
 
@@ -369,7 +396,7 @@ The digest is not subject to the route's rate cap: it is one e-mail a day, so a 
 
 Each digest is recorded before it is sent, once per route, recipient and day, so a restart or a second replica never sends it twice, and two passes in the same hour send one digest. A refused send is retried as an immediate e-mail is (after 1, 2, 4 and 8 minutes, then `failed`), and a digest is `suppressed` for the same reasons (`not_configured`, `shadow`, `no_address`). As with the immediate e-mail, a digest whose sending was interrupted is marked `failed` and not sent again; its signals stay in the bell, the console and the ledger.
 
-The route and its recipients are checked when the digest is due, not when the signals arrived. If the route was disabled or no longer lists `email_digest`, its pending digest is not sent (`route_changed`). A person who is no longer a recipient of the route, for example because their role was removed, gets no digest of what arrived before (`not_recipient`). Finished digests and their delivery records are deleted after 30 days. The route editor that sets the digest hour arrives with the routes editor in a later release; until then every route uses 08:00 UTC.
+The route and its recipients are checked when the digest is due, not when the signals arrived. If the route was disabled or no longer lists `email_digest`, its pending digest is not sent (`route_changed`). A person who is no longer a recipient of the route, for example because their role was removed, gets no digest of what arrived before (`not_recipient`). The recipient's access is also checked again for each signal in the digest: a signal of a project whose `security.signals.project.view` the person no longer holds (or, without `security.signals.view`, any platform signal) is left out of the digest and recorded as `not_recipient`. If no signal is left, no digest is sent. Finished digests and their delivery records are deleted after 30 days. The route editor that sets the digest hour arrives with the routes editor in a later release; until then every route uses 08:00 UTC.
 
 ### Web push
 

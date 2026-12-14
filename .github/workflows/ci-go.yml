@@ -797,7 +797,13 @@ jobs:
   editor-lifecycle:
     name: Editor Test lifecycle (PostgreSQL 18)
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
-    timeout-minutes: 10
+    # Sized for a COLD Go build cache (#3567): these jobs restore the nightly
+    # key read only, and after a Go toolchain bump the key names a version no
+    # run has written yet, so the first pull requests compile everything with
+    # -race from scratch (over 10 minutes; about 3 warm). A red job there is
+    # not a product failure. 30 minutes still stops a hung run, and go test's
+    # own -timeout bounds each test binary.
+    timeout-minutes: 30
     # The editor guard rejects the broad Test job's PG16 listener and DSN.
     # Run this fixture in its own process and database. Do not use product settings.
     # eng-runner has no container engine. There every image below is empty, so
@@ -871,7 +877,13 @@ jobs:
   secretstore-openbao:
     name: SecretStore KV v2 against OpenBao (#1113)
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
-    timeout-minutes: 10
+    # Sized for a COLD Go build cache (#3567): these jobs restore the nightly
+    # key read only, and after a Go toolchain bump the key names a version no
+    # run has written yet, so the first pull requests compile everything with
+    # -race from scratch (over 10 minutes; about 3 warm). A red job there is
+    # not a product failure. 30 minutes still stops a hung run, and go test's
+    # own -timeout bounds each test binary.
+    timeout-minutes: 30
     # The Vault/OpenBao adapter's integration tests need a real KV v2 server.
     # OpenBao dev mode with TLS, the same fixture (entrypoint, command, user)
     # as deploy/docker-compose.secretstore.yml; the test provisions its own
@@ -953,7 +965,13 @@ jobs:
     # CEF parsers, one JSON line per record); the TLS certificate is made per
     # run and never committed.
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Sized for a COLD Go build cache (#3567): these jobs restore the nightly
+    # key read only, and after a Go toolchain bump the key names a version no
+    # run has written yet, so the first pull requests compile everything with
+    # -race from scratch (over 10 minutes; about 3 warm). A red job there is
+    # not a product failure. 30 minutes still stops a hung run, and go test's
+    # own -timeout bounds each test binary.
+    timeout-minutes: 30
     # The delivery matrix's syslog-ng rows (TestSyslogNGDeliveryMatrix, #2667)
     # drive the real relays, which read and record positions in PostgreSQL.
     services:
@@ -1101,7 +1119,13 @@ jobs:
   compiled-snapshots-postgres:
     name: Compiled snapshots (required isolated PostgreSQL)
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
-    timeout-minutes: 10
+    # Sized for a COLD Go build cache (#3567): these jobs restore the nightly
+    # key read only, and after a Go toolchain bump the key names a version no
+    # run has written yet, so the first pull requests compile everything with
+    # -race from scratch (over 10 minutes; about 3 warm). A red job there is
+    # not a product failure. 30 minutes still stops a hung run, and go test's
+    # own -timeout bounds each test binary.
+    timeout-minutes: 30
     # eng-runner has no container engine. There every image below is empty, so
     # GitHub creates no service, and .github/actions/native-services runs the
     # same servers as processes at the same ports and credentials

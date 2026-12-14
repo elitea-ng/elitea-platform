@@ -33,6 +33,8 @@ Confirm to submit. The version goes to the moderation queue for admin review bef
 
 Any skills attached to the agent are kept and still work at runtime, but publishing the agent does not separately publish those skills as their own catalog entries.
 
+A published version keeps the skill text it was published with. The publish makes a fixed copy of each attached skill version, and of each skill of an embedded sub-agent, and the published version uses that copy. When you edit the skill later, your draft versions use the new text at once; the published version does not change. To ship the new text, publish a new version: it goes through the checks again. The checks judge the copy the publish makes, so a skill saved between the validation and **Publish** is checked as saved. The copies do not appear in the skill's version list and cannot be edited.
+
 <Note>
 The **Publish** and **Unpublish** items are hidden if your role lacks the publish or unpublish permission, and **Fork** is hidden without the fork permission. A project Viewer has none of the publish rights.
 
@@ -103,6 +105,8 @@ Confirm. The skill is submitted for moderation, same as an agent.
 ## Unpublish
 
 Unpublishing removes the item from the Marketplace immediately (no moderation step) and returns its status to Draft. You get an in-app notification when your agent or skill is published, rejected, or unpublished by a moderator.
+
+An unpublished version is a draft again, so it uses the current text of its skills again: the fixed copies the publish made are removed.
 
 In the agent editor, select the published version and choose ⋮ → **Unpublish**. A dialog asks you to confirm; **Cancel** changes nothing. After you confirm, the toolbar shows "This version is no longer published." Conversations that other people started with the agent from the Marketplace (**Try in chat**) keep their history, show that the agent is no longer available, and stop accepting new messages.
 

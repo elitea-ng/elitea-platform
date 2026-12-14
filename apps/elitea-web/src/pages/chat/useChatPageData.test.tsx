@@ -103,6 +103,35 @@ describe('useChatPageData', () => {
     expect(result.current.activeConversation?.meta).toStrictEqual({ steps_limit: 12 });
   });
 
+  it('keeps the message page identity when only the conversation details refetch (issue 3691)', async () => {
+    let detailsServed = 0;
+    let messagesServed = 0;
+    server.use(
+      authorHandler(),
+      http.get(`${BASE}/elitea_core/conversation/prompt_lib/${PROJECT}/${CONVERSATION}`, () => {
+        detailsServed += 1;
+        return HttpResponse.json({ id: CONVERSATION, name: 'A conversation', participants: [{ id: 'p1', entity_settings: { version_id: detailsServed } }] });
+      }),
+      http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () => {
+        messagesServed += 1;
+        return HttpResponse.json({ items: MESSAGE_ROWS, total: 2 });
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { result } = renderHook(() => useChatPageData({ conversationId: CONVERSATION }), {
+      wrapper: ({ children }: { readonly children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(result.current.activeConversation?.message_groups).toHaveLength(2));
+    const before = result.current.activeConversation?.message_groups;
+
+    // What an agent's version switch does (participantApi: invalidate the details only).
+    await client.invalidateQueries({ queryKey: ['conversation', 'details', PROJECT, CONVERSATION] });
+
+    await waitFor(() => expect(result.current.activeConversation?.participants).toStrictEqual([{ id: 'p1', entity_settings: { version_id: 2 } }]));
+    expect(messagesServed).toBe(1);
+    expect(result.current.activeConversation?.message_groups).toBe(before);
+  });
+
   it('adapts Main current-schema rows into stable message UUIDs and reply linkage', async () => {
     server.use(
       authorHandler(),

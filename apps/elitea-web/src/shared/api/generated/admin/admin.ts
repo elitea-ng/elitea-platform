@@ -78,6 +78,7 @@ import type {
   AgentToolkitPin,
   AgentToolkitPinRequest,
   AuditChainVerification,
+  AuditEventTypeList,
   AuditExportChainLink,
   AuditExportChainReanchorRequest,
   AuditExportChainState,
@@ -274,6 +275,8 @@ import type {
   SecuritySignalList,
   SecuritySignalPosture,
   SecuritySignalReferenceResolution,
+  SecuritySignalReidentification,
+  SecuritySignalReidentifyRequest,
   SecuritySignalResponse,
   SecuritySignalResponseList,
   SecuritySignalReview,
@@ -19029,6 +19032,269 @@ export function useResolveCentralEvidenceReference<
 } {
   const queryOptions = getResolveCentralEvidenceReferenceQueryOptions(
     evidenceReferenceResolveRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type reidentifySecuritySignalSubjectResponse200 = {
+  data: SecuritySignalReidentification;
+  status: 200;
+};
+
+export type reidentifySecuritySignalSubjectResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type reidentifySecuritySignalSubjectResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type reidentifySecuritySignalSubjectResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type reidentifySecuritySignalSubjectResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type reidentifySecuritySignalSubjectResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type reidentifySecuritySignalSubjectResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type reidentifySecuritySignalSubjectResponseSuccess =
+  reidentifySecuritySignalSubjectResponse200 & {
+    headers: Headers;
+  };
+export type reidentifySecuritySignalSubjectResponseError = (
+  | reidentifySecuritySignalSubjectResponse400
+  | reidentifySecuritySignalSubjectResponse401
+  | reidentifySecuritySignalSubjectResponse403
+  | reidentifySecuritySignalSubjectResponse404
+  | reidentifySecuritySignalSubjectResponse500
+  | reidentifySecuritySignalSubjectResponse503
+) & {
+  headers: Headers;
+};
+
+export type reidentifySecuritySignalSubjectResponse =
+  | reidentifySecuritySignalSubjectResponseSuccess
+  | reidentifySecuritySignalSubjectResponseError;
+
+export const getReidentifySecuritySignalSubjectUrl = () => {
+  return `/admin/security_signals/administration/reidentify`;
+};
+
+/**
+ * Names the person in one role of a signal (its actor, the person it is about, or the content's author), whom the console and a pseudonymous sink show as a pseudonym (ADR-0058 decision 7, story E7.3). Gated on `security.signals.reidentify` in the administration mode, which no built-in role holds; refused under a break-glass elevation. A reason code is required; `legal_hold` also names the hold. An erased person answers outcome erased with no person. A person kept only for a legal hold resolves only with `legal_hold` and a hold that is active and names them; any other reason answers 403, one body for every refused reason. Each attempt, a miss (404) included, is recorded in a chained security audit event with the caller, the signal, the role and the reason codes, before it is answered; an attempt that cannot be recorded is refused (503). The answer carries `Cache-Control: no-store`.
+ * @summary Resolve the person behind a pseudonym of a signal, with a stated reason
+ */
+export const reidentifySecuritySignalSubject = async (
+  securitySignalReidentifyRequest: SecuritySignalReidentifyRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<reidentifySecuritySignalSubjectResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<reidentifySecuritySignalSubjectResponse>(
+    getReidentifySecuritySignalSubjectUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(securitySignalReidentifyRequest),
+    },
+  );
+};
+
+export const getReidentifySecuritySignalSubjectQueryKey = (
+  securitySignalReidentifyRequest?: SecuritySignalReidentifyRequest,
+) => {
+  return [
+    "POST",
+    `/admin/security_signals/administration/reidentify`,
+    securitySignalReidentifyRequest,
+  ] as const;
+};
+
+export const getReidentifySecuritySignalSubjectQueryOptions = <
+  TData = Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>,
+  TError = ErrorResponse | N401Response | N500Response,
+>(
+  securitySignalReidentifyRequest: SecuritySignalReidentifyRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getReidentifySecuritySignalSubjectQueryKey(securitySignalReidentifyRequest);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>
+  > = ({ signal }) =>
+    reidentifySecuritySignalSubject(securitySignalReidentifyRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ReidentifySecuritySignalSubjectQueryResult = NonNullable<
+  Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>
+>;
+export type ReidentifySecuritySignalSubjectQueryError =
+  ErrorResponse | N401Response | N500Response;
+
+export function useReidentifySecuritySignalSubject<
+  TData = Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>,
+  TError = ErrorResponse | N401Response | N500Response,
+>(
+  securitySignalReidentifyRequest: SecuritySignalReidentifyRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>,
+          TError,
+          Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReidentifySecuritySignalSubject<
+  TData = Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>,
+  TError = ErrorResponse | N401Response | N500Response,
+>(
+  securitySignalReidentifyRequest: SecuritySignalReidentifyRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>,
+          TError,
+          Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useReidentifySecuritySignalSubject<
+  TData = Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>,
+  TError = ErrorResponse | N401Response | N500Response,
+>(
+  securitySignalReidentifyRequest: SecuritySignalReidentifyRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Resolve the person behind a pseudonym of a signal, with a stated reason
+ */
+
+export function useReidentifySecuritySignalSubject<
+  TData = Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>,
+  TError = ErrorResponse | N401Response | N500Response,
+>(
+  securitySignalReidentifyRequest: SecuritySignalReidentifyRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof reidentifySecuritySignalSubject>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getReidentifySecuritySignalSubjectQueryOptions(
+    securitySignalReidentifyRequest,
     options,
   );
 
@@ -40192,6 +40458,199 @@ export function useGetAuditTraceHeatmap<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getGetAuditTraceHeatmapQueryOptions(params, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listAuditEventTypesResponse200 = {
+  data: AuditEventTypeList;
+  status: 200;
+};
+
+export type listAuditEventTypesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listAuditEventTypesResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listAuditEventTypesResponseSuccess =
+  listAuditEventTypesResponse200 & {
+    headers: Headers;
+  };
+export type listAuditEventTypesResponseError = (
+  listAuditEventTypesResponse401 | listAuditEventTypesResponse403
+) & {
+  headers: Headers;
+};
+
+export type listAuditEventTypesResponse =
+  listAuditEventTypesResponseSuccess | listAuditEventTypesResponseError;
+
+export const getListAuditEventTypesUrl = () => {
+  return `/admin/audit/event_types`;
+};
+
+/**
+ * The event-type vocabulary of `centry.audit_events` (ADR-0058 E10.8,
+ * issue 3646): every type a writer of this service stores, in the order
+ * the Audit Trail lists it, with the tab that shows it (`user` or
+ * `system`) and the translation key of its name; then the legacy types
+ * an earlier runtime stored (`socketio`, `rpc`, `llm`), marked
+ * `legacy: true`, which the user tab keeps showing. The trail's reads
+ * accept exactly these values as `event_type` and refuse any other with
+ * 400 `audit.event_type_unknown`. Gated on
+ * `models.admin.audit_trail.view`, the trail's own permission. It reads
+ * no table.
+ * @summary List the Audit Trail event types and their tabs
+ */
+export const listAuditEventTypes = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listAuditEventTypesResponse> => {
+  return eliteaFetch<listAuditEventTypesResponse>(getListAuditEventTypesUrl(), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListAuditEventTypesQueryKey = () => {
+  return [`/admin/audit/event_types`] as const;
+};
+
+export const getListAuditEventTypesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listAuditEventTypes>>,
+  TError = N401Response | N403Response,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof listAuditEventTypes>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListAuditEventTypesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listAuditEventTypes>>
+  > = ({ signal }) => listAuditEventTypes({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listAuditEventTypes>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListAuditEventTypesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listAuditEventTypes>>
+>;
+export type ListAuditEventTypesQueryError = N401Response | N403Response;
+
+export function useListAuditEventTypes<
+  TData = Awaited<ReturnType<typeof listAuditEventTypes>>,
+  TError = N401Response | N403Response,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditEventTypes>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAuditEventTypes>>,
+          TError,
+          Awaited<ReturnType<typeof listAuditEventTypes>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListAuditEventTypes<
+  TData = Awaited<ReturnType<typeof listAuditEventTypes>>,
+  TError = N401Response | N403Response,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditEventTypes>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listAuditEventTypes>>,
+          TError,
+          Awaited<ReturnType<typeof listAuditEventTypes>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListAuditEventTypes<
+  TData = Awaited<ReturnType<typeof listAuditEventTypes>>,
+  TError = N401Response | N403Response,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditEventTypes>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List the Audit Trail event types and their tabs
+ */
+
+export function useListAuditEventTypes<
+  TData = Awaited<ReturnType<typeof listAuditEventTypes>>,
+  TError = N401Response | N403Response,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listAuditEventTypes>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListAuditEventTypesQueryOptions(options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,

@@ -75,6 +75,8 @@ A chat run that a new suspension cancels ends with the code `EXECUTION_SUSPENDED
 
 The tool-level notice is set on the calls of a chat agent. Calls inside a pipeline node, and the local turns of the desktop app, show their refusals as before.
 
+The web chat and the mobile app read the notice from each of these places with the shared parser: the 409 body of a refused start (declared in `ChatExecutionError` since client contract 1.123), the `execution.failed` event of a run a suspension stopped, and the refused call's `agent_tool_error`. A refused start shows "This agent is suspended." in place of the body's `error` text. A server that sends no notice gets the earlier display: the body's text, or the notice the failure code means.
+
 #### Limits
 
 - An agent suspension cancels only the runs that were admitted after migration 0194, because older runs do not record their agent. The project and platform scopes cancel all runs.
@@ -666,7 +668,15 @@ Main validates the brief and cuts each field to its bound. Main removes control 
 
 Main uses the project's low-tier default model. When the project has none, Main uses the project's default model. Each call has a timeout of 20 seconds. The gateway meters each call under the chain owner's project. The call counts against the chain's spend limit. A brief that fails or times out leaves the chain with no check. The chain then ends as before.
 
-When a turn would end the chain as `completed`, and the brief has conditions, the small model checks each condition against the end of the transcript (32 KiB, newest content kept). The model has no tools. It answers `met`, `not_met` or `impossible` for each condition, with a reason. Main decides the outcome:
+When a turn would end the chain as `completed`, and the brief has conditions, the small model checks each condition against the end of the transcript (32 KiB, newest content kept). The model has no tools. It answers `met`, `not_met` or `impossible` for each condition, with a reason.
+
+The transcript holds each question, each answer's text and each tool call. A tool call shows the tool's name, the arguments the agent sent it and the start of the tool's output (1,000 characters). So a tool that answers only with a name and a link, such as Skills Builder, can still be checked against what it was asked to write. Main bounds and redacts the arguments before the model reads them:
+
+- A value under a secret-named key (a token, a password, an API key and the like) is replaced with `[redacted]`.
+- A string that looks like a credential in plaintext is replaced with `[redacted]`.
+- Each string shows at most 500 characters, nesting at most 4 levels, arrays at most 10 items, and one call's arguments at most 1,500 bytes.
+
+Main decides the outcome:
 
 | Outcome | When | The chain |
 | --- | --- | --- |

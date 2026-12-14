@@ -34,9 +34,12 @@ import {
   type ContinueAgentExecutionParams,
   type StartAgentExecutionParams,
 } from "@/entities/conversation/api/conversationApi";
+import { blockedNoticeOf, type BlockedNotice } from "@elitea/client-core/stream";
+
 import { isGrantsOffRefusal, unattendedRefusalText } from "@/features/unattended";
 import { EliteaApiError } from "@/shared/api/generated/mutator";
-import { t } from "@/shared/i18n";
+
+import { codedStartRefusalText } from "../lib/runStartRefusal";
 
 /**
  * Result of starting a run before the widget decides whether socket fallback is
@@ -63,6 +66,12 @@ export type AgentStreamStartAttempt =
       readonly message: string;
       /** Main refused the unattended grant because an administrator turned grants off (ADR-0045): the send can go again without it. */
       readonly grantsOff?: true;
+      /**
+       * The typed notice of the refusal body (client contract 1.123): a start
+       * an active suspension refused (409 `execution_suspended`) carries kind
+       * `suspended`. Shown instead of `message` when present.
+       */
+      readonly blockedNotice?: BlockedNotice;
     };
 
 /**
@@ -142,9 +151,8 @@ function serverFailureMessage(body: unknown, status: number): string {
   if (refusal !== undefined) return refusal;
   if (typeof body === "object" && body !== null) {
     const value = body as Readonly<Record<string, unknown>>;
-    // ADR-0050 7c: an addressed agent left the conversation (or never was in it).
-    if (value["error"] === "addressee_not_in_conversation")
-      return t("chatMessages.floor.addresseeNotInConversation", "One of the agents you addressed is no longer in this conversation. Remove the mention or add the agent again, then send.");
+    const coded = codedStartRefusalText(value["error"], value["message"]);
+    if (coded !== undefined) return coded;
     for (const field of ["safe_message", "message", "error"] as const) {
       if (typeof value[field] === "string" && value[field].trim() !== "")
         return value[field];
@@ -153,17 +161,31 @@ function serverFailureMessage(body: unknown, status: number): string {
   return `The agent run could not start (HTTP ${status}).`;
 }
 
+/**
+ * The regeneration refusal of an active suspension (409 with a `suspended`
+ * blocked notice, issue 3510): the server ANSWERED, and the older regenerate
+ * route would be refused by the same suspension, so it is shown and never
+ * retried over another transport. Undefined for every other error, which
+ * keeps the fallback it always had, even when its body carries a notice.
+ */
+function suspendedRefusal(error: unknown): AgentStreamStartAttempt | undefined {
+  if (!(error instanceof EliteaApiError) || error.failure.kind !== "http" || error.failure.status !== 409) return undefined;
+  return blockedNoticeOf(error.failure.body)?.kind === "suspended" ? classifyStartFailure(error) : undefined;
+}
+
 /** @public Exported for its own test: the fallback decision is the contract here. */
 export function classifyStartFailure(error: unknown): AgentStreamStartAttempt {
   if (!(error instanceof EliteaApiError)) return NO_TRANSPORT;
   const failure = error.failure;
   if (failure.kind === "http") {
     if (failure.status === 404 || failure.status === 405) return NO_TRANSPORT;
+    const blockedNotice = blockedNoticeOf(failure.body);
     return {
       started: false,
       reason: "rejected",
       message: serverFailureMessage(failure.body, failure.status),
       ...(isGrantsOffRefusal(failure.body) ? { grantsOff: true as const } : {}),
+      ...(blockedNotice === undefined ? {} : { blockedNotice }),
     };
   }
   if (failure.kind === "auth") {
@@ -340,8 +362,10 @@ export function useChatStreamRunStarters(
         // ONE failure is singled out, and only because repeating it works: the
         // still-finalizing 409. Every other error keeps the behaviour this
         // function has always had — report no-transport and let the caller fall
-        // back — so nothing but the retry decision changes here.
-        return isRegenerationPending(error) ? REGENERATION_PENDING : NO_TRANSPORT;
+        // back — so nothing but the retry decision changes here. A refusal
+        // that carries a blocked notice is the other exception: it is shown.
+        if (isRegenerationPending(error)) return REGENERATION_PENDING;
+        return suspendedRefusal(error) ?? NO_TRANSPORT;
       }
       // The contract was accepted, so the run exists even when an older server
       // omits its replay URL. Never start the same regeneration over a socket.

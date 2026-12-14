@@ -346,7 +346,8 @@ var (
 // sends the statements itself, as it did before.
 //
 // The probe asks whether this connection may EXECUTE the function, not only
-// whether it exists: 0381 grants it to the role in elitea.app_role alone,
+// whether it exists: 0381 grants it to the role in elitea.app_role alone
+// (from 0389, to the recorded scheduler role alone when there is one),
 // so a scheduler on another role (or an install migrated without an app
 // role) keeps its own statements instead of failing every pass with 42501.
 const retentionBatchFnSQL = `
@@ -632,7 +633,8 @@ func (s *Sweeper) runOnce(ctx context.Context) (string, error) {
 			s.logger.Warn("auditretention: the database role may not delete audit rows; this pass deleted nothing",
 				"err", err,
 				"window_days", stats.WindowDays,
-				"hint", "upgrade elitea-main (its migration Job applies shared 0381) and elitea-scheduler together; the sweep then runs through elitea_runtime.audit_events_retention_batch")
+				"hint", "upgrade elitea-main (its migration Job applies shared 0381) and elitea-scheduler together; the sweep then runs through elitea_runtime.audit_events_retention_batch. "+
+					"With a scheduler database role (shared 0389), only that role may run it: connect elitea-scheduler with the role the migration granted (ELITEA_SCHEDULER_ROLE)")
 			return routines.OutcomeError, err
 		}
 		s.logger.Error("auditretention: sweep pass failed",
@@ -689,7 +691,7 @@ func (s *Sweeper) runOnce(ctx context.Context) (string, error) {
 		s.logger.Warn("auditretention: the SIEM export position has not moved within the retention window; expired rows after it are kept until the export grace ends",
 			"export_position_updated_at", hold.UpdatedAt.Format(time.RFC3339),
 			"export_txid", hold.TxID, "export_id", hold.ID,
-			"hint", "if audit export was switched off, retire its sink records (admin guide: Audit evidence and retention, Export sinks and their positions); to release this stream alone: DELETE FROM elitea_runtime.audit_export_cursors WHERE stream = 'admin_audit'")
+			"hint", "if audit export was switched off, retire its sink records (admin guide: Audit evidence and retention, Export sinks and their positions); to release this stream alone, as the database owner: DELETE FROM elitea_runtime.audit_export_cursors WHERE stream = 'admin_audit'")
 	}
 
 	if !stats.Drained {

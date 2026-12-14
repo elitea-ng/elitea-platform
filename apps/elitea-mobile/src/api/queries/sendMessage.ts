@@ -1,4 +1,5 @@
 import { isPeopleOnly } from '@elitea/client-core/conversation';
+import { blockedNoticeOf, type BlockedNotice } from '@elitea/client-core/stream';
 import { z } from 'zod';
 
 import { sessionApiClient, type ApiClient } from '@/api/client';
@@ -335,9 +336,16 @@ export type TurnStartFailure =
 export class TurnStartError extends Error {
   /**
    * `supportRef`: the server's support reference of the refused request
-   * (ADR-0058 E8.13c), shown with the failure; display only.
+   * (ADR-0058 E8.13c), shown with the failure; display only. `blockedNotice`:
+   * the typed notice of the refusal body (client contract 1.123), for example
+   * kind `suspended` on a 409 `execution_suspended`; shown instead of the text.
    */
-  constructor(readonly failure: TurnStartFailure, readonly cause?: unknown, readonly supportRef?: string) {
+  constructor(
+    readonly failure: TurnStartFailure,
+    readonly cause?: unknown,
+    readonly supportRef?: string,
+    readonly blockedNotice?: BlockedNotice,
+  ) {
     super(`turn start failed: ${failure.kind}`);
     this.name = 'TurnStartError';
   }
@@ -399,6 +407,7 @@ function readStarted({ data, error, response }: PostResult, allowPosted = false)
 
   const body = TurnStartErrorBody.safeParse(error);
   const supportRef = supportRefOf(response, error);
+  const notice = blockedNoticeOf(error);
   const errorCode = body.success ? (body.data.error ?? null) : null;
   const message = body.success ? (body.data.message ?? null) : null;
   const retryAfterMs = parseRetryAfter(response.headers.get('Retry-After'));
@@ -429,9 +438,10 @@ function readStarted({ data, error, response }: PostResult, allowPosted = false)
       },
       undefined,
       supportRef,
+      notice,
     );
   }
-  throw new TurnStartError({ kind: 'rejected', status, message }, undefined, supportRef);
+  throw new TurnStartError({ kind: 'rejected', status, message }, undefined, supportRef, notice);
 }
 
 export type ContinueContract =

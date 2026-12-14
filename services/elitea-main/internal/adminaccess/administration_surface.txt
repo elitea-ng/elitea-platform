@@ -40,6 +40,7 @@ GET /api/v2/admin/access/sealed_credentials
 GET /api/v2/admin/access/tokens
 GET /api/v2/admin/agent_identities
 GET /api/v2/admin/agent_registry
+GET /api/v2/admin/audit/event_types
 GET /api/v2/admin/audit_export/chain_state
 GET /api/v2/admin/audit_export/settings
 GET /api/v2/admin/audit_export/sinks
@@ -206,6 +207,7 @@ POST /api/v2/admin/scim_clients/administration/{id}/rotate
 POST /api/v2/admin/scim_group_bindings/administration
 POST /api/v2/admin/security_signal_responses/{response_id}:end
 POST /api/v2/admin/security_signal_rules/{rule_id}/reset
+POST /api/v2/admin/security_signals/administration/reidentify
 POST /api/v2/admin/security_signals/{signal_id}/actions/{action}
 POST /api/v2/admin/toolkit_types/administration/bulk
 POST /api/v2/admin/user_invite/administration

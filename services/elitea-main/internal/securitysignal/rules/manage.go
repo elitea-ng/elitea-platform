@@ -156,6 +156,7 @@ func (m *Manager) state(r Rule, stored map[string]StoredOverride, fired map[stri
 	st := RuleState{Listing: Listing{
 		ID: r.ID, Title: r.Title, Types: append([]string(nil), r.Types...),
 		Default: defaults(r), Effective: defaults(r), NotifyOnly: r.NotifyOnly,
+		GroupBy: r.GroupBy, Severity: m.evaluator.severity[r.ID],
 	}}
 	if row, ok := stored[r.ID]; ok {
 		row := row

@@ -179,6 +179,36 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.127
+
+| Area | What |
+|---|---|
+| Security signals live feed and sink backlog (ADR-0058 E5.12 and E4, issues 2414 and 3634) | Admin only: the new stream `streamSecuritySignals` (`GET /admin/security_signals/stream`) and `backlog`, `lag_seconds` and `backlog_streams` on `AuditExportSink`. No operation the app uses changes; the generated header moves. |
+
+## Client contract 1.126
+
+| Area | What |
+|---|---|
+| Audit Trail event types (ADR-0058 E10.8, issue 3646) | Admin only: the new read `listAuditEventTypes` (`GET /admin/audit/event_types`) and `400 audit.event_type_unknown` on the Audit Trail reads for an `event_type` outside it. No operation the app uses changes; the generated header moves. |
+
+## Client contract 1.125
+
+| Area | What |
+|---|---|
+| Security signal rules (ADR-0058 E5.13c, issue 2675) | Admin console only: the console action `security_signals_manage` and the required `group_key` and `severity` of `SecuritySignalRule`. No operation the app uses changes; the generated header moves. |
+
+## Client contract 1.124
+
+| Area | What |
+|---|---|
+| Re-identification (ADR-0058 E7.3, issue 2431) | Admin console only: the new operation `reidentifySecuritySignalSubject` and `legal_hold` in `AccessReasonCode`. No operation the app uses changes; the generated header moves. |
+
+## Client contract 1.123
+
+| Area | What |
+|---|---|
+| Suspension refusal notice (ADR-0058 E6.9, issue 3510) | `ChatExecutionError`, the refusal body of `sendChatMessage`, `continueChatExecution` and `regenerateChatMessage`, adds the optional `code`, `scope`, `scope_key`, `suspension_id` and `blocked_notice` (`BlockedNotice`). A start an active suspension refused (409 `execution_suspended`) carries `blocked_notice` with kind `suspended`; the app shows it as the turn's blocked notice instead of the body's `error` text. The app also reads `response_metadata.blocked_notice` of an `execution.failed` frame (issue 3504), and keeps the code-derived notice for a frame without one. |
+
 ## Client contract 1.122
 
 | Area | What |

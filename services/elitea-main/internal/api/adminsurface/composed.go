@@ -136,7 +136,7 @@ func ComposedRouter() (Composed, error) {
 	if err != nil {
 		return Composed{}, err
 	}
-	signalNotifier, err := notify.NewDispatcher(notify.DispatcherConfig{DB: pool})
+	signalNotifier, err := notify.NewDispatcher(notify.DispatcherConfig{DB: pool, ProjectViews: notify.DenyProjectViews{}})
 	if err != nil {
 		return Composed{}, err
 	}

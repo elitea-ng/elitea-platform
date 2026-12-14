@@ -39,6 +39,12 @@ const (
 	CapabilityToolkitTypedRefusals = "runtime.toolkit_typed_refusals.v1"
 	CapabilityPausedWriter         = "runtime.paused_writer.v1"
 	CapabilityPipelineTraceV1      = "runtime.pipeline_trace.v1"
+	// CapabilityWorkerEgressProxyRenewal: this Main re-issues the egress
+	// proxy run token of ClaimReceiptV1.egress_proxy on lease renewal (issue
+	// 3507). A worker that holds a route names its token's expiry in
+	// RenewLeaseRequestV1.egress_proxy_expires_at_unix_millis only when the
+	// receipt carries it, so an older Main never sees that field.
+	CapabilityWorkerEgressProxyRenewal = "runtime.worker_egress_proxy_renewal.v1"
 )
 
 var (

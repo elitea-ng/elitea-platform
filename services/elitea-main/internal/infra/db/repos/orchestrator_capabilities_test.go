@@ -112,6 +112,10 @@ func (f *fakeOrchTx) QueryRow(_ context.Context, sql string, _ ...any) sqlRow {
 			*dest[3].(*string) = "agent"
 			*dest[4].(*[]byte) = []byte(`{}`)
 			return nil
+		case strings.Contains(sql, "FROM pg_attribute"):
+			// frozenSkillVersionFilter's probe: skill_versions has a status.
+			*dest[0].(*bool) = true
+			return nil
 		case strings.Contains(sql, "FROM p_7.application_versions"):
 			// NewCompositionSource version query -> single simple agent with no children
 			return pgx.ErrNoRows
@@ -423,6 +427,10 @@ func TestOrchestratorCapabilitiesSkillArgsAndTrustGuard(t *testing.T) {
 	}
 	if !strings.Contains(txTrustOnly.lastQuerySQL, "$1::text") {
 		t.Fatalf("expected $1::text in trust SQL, got %s", txTrustOnly.lastQuerySQL)
+	}
+	// #3714: the copies an agent publish froze are not project skills.
+	if !strings.Contains(txTrustOnly.lastQuerySQL, "sv.status <> 'embedded'") {
+		t.Fatalf("expected the frozen skill versions filtered out, got %s", txTrustOnly.lastQuerySQL)
 	}
 
 	// 2. hasTrust=true, FolderRestrictions=true -> $1::text ("90119") and $2 (int64 ActorID).

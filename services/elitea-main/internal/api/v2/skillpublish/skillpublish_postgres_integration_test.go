@@ -30,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skillpublish"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilllimit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
@@ -734,6 +735,64 @@ func TestAttachForksTheSkillAndWritesTheMapping(t *testing.T) {
 	}
 	if first["icon_meta"] == nil {
 		t.Error("agents_with_skill dropped icon_meta, which the picker renders")
+	}
+}
+
+// TestAttachRefusesAFullAgent is #3710: "Use this skill in an agent" took a
+// 51st skill onto an agent at 50/50. The full agent gets a per-agent refusal
+// the dialog shows, the agent with room still gets the skill, and the full
+// agent keeps 50 rows.
+func TestAttachRefusesAFullAgent(t *testing.T) {
+	pool := newSkillPublishPool(t)
+	router := newRouter(skillpublish.NewHandler(pool))
+	ctx := context.Background()
+
+	skillID, versionID := seedSkill(t, pool, userSchema, "pr-reviewer", goodDescription, goodInstructions, []string{"review"})
+	published := decode(t, do(t, router, http.MethodPost,
+		fmt.Sprintf("/elitea_core/publish_skill/prompt_lib/%s/%d/%d", userProject, skillID, versionID),
+		map[string]any{"version_name": "v1.0-initial"}))
+	publicSkillID := intField(t, published, "public_skill_id")
+	publicVersionID := intField(t, published, "public_version_id")
+
+	fullAgent := seedAgent(t, pool, userSchema, "full")
+	freeAgent := seedAgent(t, pool, userSchema, "free")
+	for i := range skilllimit.MaxPerEntityVersion {
+		filler, fillerVersion := seedSkill(t, pool, userSchema, fmt.Sprintf("filler-%02d", i), goodDescription, goodInstructions, nil)
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO p_2.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+			VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, fullAgent, filler, fillerVersion); err != nil {
+			t.Fatalf("seed attachment %d: %v", i, err)
+		}
+	}
+
+	recorder := do(t, router, http.MethodPost,
+		"/elitea_core/attach_public_skill/prompt_lib/"+userProject,
+		map[string]any{
+			"public_skill_id":   publicSkillID,
+			"public_version_id": publicVersionID,
+			"agent_version_ids": []int{fullAgent, freeAgent},
+		})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("attach status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
+	}
+	results, _ := decode(t, recorder)["results"].([]any)
+	if len(results) != 2 {
+		t.Fatalf("attach returned %d results, want 2", len(results))
+	}
+	full, _ := results[0].(map[string]any)
+	if ok, _ := full["ok"].(bool); ok || full["error"] != skilllimit.Message() {
+		t.Errorf("full agent result = %v, want ok=false with the skill limit message", full)
+	}
+	if free, _ := results[1].(map[string]any); free["ok"] != true {
+		t.Errorf("free agent result = %v, want ok=true", free)
+	}
+	if count := countRows(t, pool,
+		`SELECT COUNT(*) FROM p_2.entity_skill_mapping WHERE entity_version_id = $1`, fullAgent); count != skilllimit.MaxPerEntityVersion {
+		t.Errorf("full agent carries %d skills after the attach, want %d", count, skilllimit.MaxPerEntityVersion)
+	}
+	if count := countRows(t, pool,
+		`SELECT COUNT(*) FROM p_2.entity_skill_mapping WHERE entity_version_id = $1`, freeAgent); count != 1 {
+		t.Errorf("free agent carries %d skills after the attach, want 1", count)
 	}
 }
 

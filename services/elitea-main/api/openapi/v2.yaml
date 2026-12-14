@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.122"
+  x-elitea-client-contract: "1.127"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -432,7 +432,12 @@ components:
       in: query
       required: false
       schema: { type: string }
-      description: One event type, or a comma-separated list, narrowing the rows within the tab.
+      description: >-
+        One event type, or a comma-separated list (the parameter may also be
+        repeated), narrowing the rows within the tab. Each value must be a
+        type `listAuditEventTypes` answers, legacy types included; any other
+        value answers 400 `audit.event_type_unknown` (ADR-0058 E10.8).
+      example: retention
     AuditHTTPMethod:
       name: http_method
       in: query
@@ -8767,7 +8772,11 @@ components:
         `agent_target_required`)
         and a message otherwise; the idempotency conflict is a 409 whose
         `error` is the message "Agent execution request conflicts with an
-        existing turn".
+        existing turn". A start an active suspension refuses is a 409 whose
+        `error` equals `message` (a sentence for the person) and whose
+        machine code is `code: execution_suspended` (client contract 1.123,
+        internal/application/safety/suspension.go `SuspendedError.Body`);
+        read `code`, never `error`, to recognise it.
       required: [error]
       properties:
         error: { type: string }
@@ -8782,6 +8791,45 @@ components:
         tool:
           type: string
           description: Client contract 1.30. With `unattended_grant_refused`, the refused `toolkit_name/tool_name`.
+        code:
+          type: string
+          description: >-
+            Client contract 1.123. The typed code of a refusal that has one,
+            for example `execution_suspended` (HTTP 409) when an active
+            suspension covers the run (ADR-0041 decision 1;
+            internal/application/safety/suspension.go `SuspendedError.Body`).
+        scope:
+          type: string
+          description: >-
+            Client contract 1.123. With `execution_suspended`, the scope of
+            the suspension that refused the start: `platform`, `project`,
+            `agent` or `toolkit_type`. Administrators read it; a client shows
+            `blocked_notice` instead.
+        scope_key:
+          type: string
+          description: >-
+            Client contract 1.123. With `execution_suspended`, the key of the
+            scope (the project or agent id, or the toolkit type); absent for
+            the platform scope.
+        suspension_id:
+          type: integer
+          format: int64
+          description: Client contract 1.123. With `execution_suspended`, the id of the suspension.
+        blocked_notice:
+          # Client contract 1.123 (ADR-0058 decision 10, E6.9 issue 3510): on
+          # a send, continue or regenerate that an active suspension refused,
+          # kind `suspended` and `reported` only. It names no scope, key,
+          # reason or suspension. Parse it with client-core's
+          # parseBlockedNotice; show it with blockedNoticeText.
+          $ref: '#/components/schemas/BlockedNotice'
+      example:
+        error: An administrator stopped this agent.
+        code: execution_suspended
+        message: An administrator stopped this agent.
+        scope: agent
+        scope_key: '31'
+        suspension_id: 12
+        blocked_notice: { kind: suspended, reported: true }
 
     # Wave 1 per-interrupt HITL API (libs/proto/contracts/fanout-interrupt-decisions-v1.md section 6;
     # JSON schemas libs/jsonschema/runtime/v1/fanout-interrupt-*.schema.json).
@@ -10371,6 +10419,40 @@ components:
           nullable: true
           description: The account's current email; null when the account no longer exists.
         event_count: { type: integer, format: int64 }
+
+    AuditEventTypeList:
+      type: object
+      required: [event_types]
+      description: The Audit Trail event-type vocabulary (`listAuditEventTypes`).
+      properties:
+        event_types:
+          type: array
+          items: { $ref: '#/components/schemas/AuditEventTypeEntry' }
+
+    AuditEventTypeEntry:
+      type: object
+      required: [event_type, tab, label_key, legacy]
+      properties:
+        event_type:
+          type: string
+          description: The stored `event_type` value, as the trail's reads filter on it.
+        tab:
+          type: string
+          enum: [user, system]
+          x-enum-varnames: [AuditEventTypeTabUser, AuditEventTypeTabSystem]
+          description: >-
+            The Audit Trail tab that shows the type: `user` or `system`. A
+            legacy type is on `user`.
+        label_key:
+          type: string
+          description: >-
+            The web's translation key of the type's name
+            (`pages.admin.audit.type.<name in lower camel case>`).
+        legacy:
+          type: boolean
+          description: >-
+            True for a type an earlier runtime stored and no writer of this
+            service emits. Its rows still show on the user tab.
 
     ProjectUserActivity:
       type: object
@@ -13258,10 +13340,90 @@ components:
 
     AccessReasonCode:
       type: string
-      enum: [incident_investigation, user_report, legal_request, routine_review, other]
+      enum: [incident_investigation, user_report, legal_request, routine_review, other, legal_hold]
       description: >
-        Why a reader follows an evidence reference. A code, never free
-        text: it is kept in a chained audit event, which cannot be erased.
+        Why a reader follows an evidence reference or resolves a pseudonym.
+        A code, never free text: it is kept in a chained audit event, which
+        cannot be erased. `legal_hold` names a legal hold (with `hold_id`)
+        and is taken by reidentifySecuritySignalSubject only; the evidence
+        reference routes refuse it.
+
+    SecuritySignalReidentifyRequest:
+      type: object
+      additionalProperties: false
+      required: [signal_id, role, reason_code]
+      properties:
+        signal_id:
+          type: string
+          format: uuid
+          description: The event id of the signal, the same on every sink.
+        role:
+          type: string
+          enum: [actor, affected, author]
+          description: >
+            Where the person stands in the signal: its actor, the person it
+            is about (its person target), or the author of the content.
+        reason_code: { $ref: '#/components/schemas/AccessReasonCode' }
+        hold_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >
+            The legal hold the reason names. Required with `legal_hold`,
+            refused with any other reason.
+      example:
+        signal_id: 0b9f3c52-4c1e-4f7a-9d55-2f1c8a6e7b10
+        role: actor
+        reason_code: incident_investigation
+
+    SecuritySignalReidentifiedPerson:
+      type: object
+      required: [user_id, display_name, email]
+      properties:
+        user_id: { type: integer, format: int64 }
+        display_name:
+          type: string
+          nullable: true
+          description: Null when the account no longer exists (a person kept for a legal hold).
+        email:
+          type: string
+          nullable: true
+          description: Null when the account no longer exists (a person kept for a legal hold).
+      example:
+        user_id: 42
+        display_name: Ada Lovelace
+        email: ada@example.com
+
+    SecuritySignalReidentification:
+      type: object
+      description: >
+        The person behind a pseudonym, or that the person is erased (then
+        `person` is null). Shown to the caller only; never cached.
+      required: [signal_id, role, outcome, person]
+      properties:
+        signal_id: { type: string, format: uuid }
+        role:
+          type: string
+          enum: [actor, affected, author]
+        outcome:
+          type: string
+          description: >
+            `resolved` (person names them) or `erased` (the person was
+            erased; person is null). Not an enum: the value `resolved` of an
+            enum here would rename the generated constants of the triage
+            state enums.
+        person:
+          allOf:
+            - $ref: '#/components/schemas/SecuritySignalReidentifiedPerson'
+          nullable: true
+      example:
+        signal_id: 0b9f3c52-4c1e-4f7a-9d55-2f1c8a6e7b10
+        role: actor
+        outcome: resolved
+        person:
+          user_id: 42
+          display_name: Ada Lovelace
+          email: ada@example.com
 
     EvidenceReferenceResolveRequest:
       type: object
@@ -14975,7 +15137,7 @@ components:
         One security signal correlation rule (ADR-0058 decision 5): its code
         defaults, the values in effect and the stored override. deletable
         is always false: rules are defined in code and never deleted.
-      required: [rule_id, title, types, notify_only, defaults, effective, override, last_fired_at, bounds, deletable]
+      required: [rule_id, title, types, notify_only, group_key, severity, defaults, effective, override, last_fired_at, bounds, deletable]
       properties:
         rule_id:
           type: string
@@ -14988,6 +15150,19 @@ components:
         notify_only:
           type: boolean
           description: The rule notifies and starts no automatic response.
+        group_key:
+          type: string
+          enum: [user, source, author, account_or_client, deployment, actor, principal, run, detector, agent]
+          description: >
+            What the rule groups its counts by (ADR-0058 decision 5): the
+            person the signals are about, the content's source or digest,
+            its author, a sign-in account or client key, the whole
+            deployment, the actor of a change, a refused principal, one run,
+            one guardrail detector or one agent.
+        severity:
+          type: string
+          enum: [info, low, medium, high, critical]
+          description: The default severity of the derived signal the rule writes, from the signal type registry.
         defaults: { $ref: '#/components/schemas/SecuritySignalRuleSettings' }
         effective: { $ref: '#/components/schemas/SecuritySignalRuleSettings' }
         override:
@@ -15009,6 +15184,8 @@ components:
         title: One person attempts a jailbreak in many runs
         types: [content.jailbreak]
         notify_only: false
+        group_key: user
+        severity: high
         defaults:
           enabled: true
           threshold: 5
@@ -15053,6 +15230,8 @@ components:
             title: One actor writes central memberships into many projects, or gives one account many
             types: [access.admin_membership_granted]
             notify_only: false
+            group_key: actor
+            severity: high
             defaults:
               enabled: true
               threshold: 6
@@ -26637,7 +26816,7 @@ components:
             caller holds no administration permission.
           items:
             type: string
-            enum: [access_read, access_review_export, audit_trail_view, break_glass_approve, break_glass_manage, break_glass_request, break_glass_review, descriptor_activate, entitlements_export, guardrails_manage, legal_hold_manage, mcp_catalogue_manage, microsoft_apps_manage, native_clients_manage, operations_manage, project_create, project_delete, projects_edit, retention_manage, role_create, role_delete, role_permissions_edit, role_permissions_view, role_rename, runs_evidence_read, safety_suspend, schedules_edit, secrets_create, secrets_delete, secrets_edit, secrets_reveal, security_export_manage, security_signals_reidentify, security_signals_review, toolkit_type_manage, users_manage]
+            enum: [access_read, access_review_export, audit_trail_view, break_glass_approve, break_glass_manage, break_glass_request, break_glass_review, descriptor_activate, entitlements_export, guardrails_manage, legal_hold_manage, mcp_catalogue_manage, microsoft_apps_manage, native_clients_manage, operations_manage, project_create, project_delete, projects_edit, retention_manage, role_create, role_delete, role_permissions_edit, role_permissions_view, role_rename, runs_evidence_read, safety_suspend, schedules_edit, secrets_create, secrets_delete, secrets_edit, secrets_reveal, security_export_manage, security_signals_manage, security_signals_reidentify, security_signals_review, toolkit_type_manage, users_manage]
         roles:
           type: array
           description: The caller's administration roles, built-in roles first.
@@ -31824,10 +32003,10 @@ paths:
               examples:
                 super_admin:
                   summary: Global administrator
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "identity-trust", "label_key": "pages.admin.console.item.identity-trust", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "super_admin", "display_name": "Global administrator", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "identity-trust", "label_key": "pages.admin.console.item.identity-trust", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "super_admin", "display_name": "Global administrator", "built_in": true}], "elevation": null}
                 admin:
                   summary: Platform administrator
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "admin", "display_name": "Platform administrator", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "admin", "display_name": "Platform administrator", "built_in": true}], "elevation": null}
                 llm_manager:
                   summary: LLM manager
                   value: {"areas": [{"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "read"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "read"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "read"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}], "actions": [], "roles": [{"name": "llm_manager", "display_name": "LLM manager", "built_in": true}], "elevation": null}
@@ -35929,6 +36108,68 @@ paths:
         '500': { $ref: '#/components/responses/500' }
         '503':
           description: Step content storage or the database is unavailable, or the read could not be audited
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/security_signals/administration/reidentify:
+    post:
+      operationId: reidentifySecuritySignalSubject
+      summary: Resolve the person behind a pseudonym of a signal, with a stated reason
+      description: >
+        Names the person in one role of a signal (its actor, the person it
+        is about, or the content's author), whom the console and a
+        pseudonymous sink show as a pseudonym (ADR-0058 decision 7, story
+        E7.3). Gated on `security.signals.reidentify` in the administration
+        mode, which no built-in role holds; refused under a break-glass
+        elevation. A reason code is required; `legal_hold` also names the
+        hold. An erased person answers outcome erased with no person. A
+        person kept only for a legal hold resolves only with `legal_hold`
+        and a hold that is active and names them; any other reason answers
+        403, one body for every refused reason. Each attempt, a miss (404)
+        included, is recorded in a chained security audit event with the
+        caller, the signal, the role and the reason codes, before it is
+        answered; an attempt that cannot be recorded is refused (503). The
+        answer carries
+        `Cache-Control: no-store`.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecuritySignalReidentifyRequest' }
+            example:
+              signal_id: 0b9f3c52-4c1e-4f7a-9d55-2f1c8a6e7b10
+              role: actor
+              reason_code: incident_investigation
+      responses:
+        '200':
+          description: The person, or that the person is erased
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalReidentification' }
+        '400':
+          description: A malformed body, no reason code or one outside the list, an unknown role, or a hold missing or given without legal_hold
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The permission is not held, or the stated reason does not allow this person to be resolved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No signal names a person in this role
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500': { $ref: '#/components/responses/500' }
+        '503':
+          description: The database is unavailable, or the attempt could not be recorded in the audit trail
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -52997,6 +53238,8 @@ paths:
             `invalid_date_range`: date_from is later than date_to.
             `audit.cursor_invalid`: the cursor was not given out by this list,
             or the request sorts by another column or in the other direction.
+            `audit.event_type_unknown`: an `event_type` value is not a type
+            `listAuditEventTypes` answers.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -53125,7 +53368,10 @@ paths:
                         root_http_method: POST
                         root_status_code: 404
         '400':
-          description: '`invalid_date_range`: date_from is later than date_to'
+          description: >-
+            `invalid_date_range`: date_from is later than date_to.
+            `audit.event_type_unknown`: an `event_type` value is not a type
+            `listAuditEventTypes` answers.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -53189,7 +53435,9 @@ paths:
           description: >-
             date_from or date_to is missing, date_to is not after date_from
             (`invalid_date_range` when it is earlier), the window is too
-            wide to chart, or `tz` is not an IANA time zone
+            wide to chart, `tz` is not an IANA time zone, or an
+            `event_type` value is not a type `listAuditEventTypes` answers
+            (`audit.event_type_unknown`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -53251,13 +53499,58 @@ paths:
           description: >-
             date_from or date_to is missing, date_to is not after date_from
             (`invalid_date_range` when it is earlier), the window is too
-            wide to chart, or `tz` is not an IANA time zone
+            wide to chart, `tz` is not an IANA time zone, or an
+            `event_type` value is not a type `listAuditEventTypes` answers
+            (`audit.event_type_unknown`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
+
+  /admin/audit/event_types:
+    get:
+      operationId: listAuditEventTypes
+      summary: List the Audit Trail event types and their tabs
+      description: |
+        The event-type vocabulary of `centry.audit_events` (ADR-0058 E10.8,
+        issue 3646): every type a writer of this service stores, in the order
+        the Audit Trail lists it, with the tab that shows it (`user` or
+        `system`) and the translation key of its name; then the legacy types
+        an earlier runtime stored (`socketio`, `rpc`, `llm`), marked
+        `legacy: true`, which the user tab keeps showing. The trail's reads
+        accept exactly these values as `event_type` and refuse any other with
+        400 `audit.event_type_unknown`. Gated on
+        `models.admin.audit_trail.view`, the trail's own permission. It reads
+        no table.
+      tags: [admin]
+      responses:
+        '200':
+          description: The vocabulary, then the legacy types
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventTypeList'
+              examples:
+                vocabulary:
+                  summary: The vocabulary as this release answers it
+                  value:
+                    event_types:
+                      - { event_type: api, tab: user, label_key: pages.admin.audit.type.api, legacy: false }
+                      - { event_type: agent, tab: user, label_key: pages.admin.audit.type.agent, legacy: false }
+                      - { event_type: tool, tab: user, label_key: pages.admin.audit.type.tool, legacy: false }
+                      - { event_type: chat, tab: user, label_key: pages.admin.audit.type.chat, legacy: false }
+                      - { event_type: session, tab: user, label_key: pages.admin.audit.type.session, legacy: false }
+                      - { event_type: retention, tab: user, label_key: pages.admin.audit.type.retention, legacy: false }
+                      - { event_type: legal_hold, tab: user, label_key: pages.admin.audit.type.legalHold, legacy: false }
+                      - { event_type: schedule, tab: system, label_key: pages.admin.audit.type.schedule, legacy: false }
+                      - { event_type: admin_task, tab: system, label_key: pages.admin.audit.type.adminTask, legacy: false }
+                      - { event_type: socketio, tab: user, label_key: pages.admin.audit.type.socketio, legacy: true }
+                      - { event_type: rpc, tab: user, label_key: pages.admin.audit.type.rpc, legacy: true }
+                      - { event_type: llm, tab: user, label_key: pages.admin.audit.type.llm, legacy: true }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
 
   /elitea_core/project_user_activity/administration:
     get:
@@ -53560,7 +53853,7 @@ paths:
                   span_id: 00f067aa0ba902b7
                   parent_span_id: null
         '400':
-          description: A format or view that is not valid, or `invalid_date_range`
+          description: A format or view that is not valid, `invalid_date_range`, or `audit.event_type_unknown` (an `event_type` value `listAuditEventTypes` does not answer)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

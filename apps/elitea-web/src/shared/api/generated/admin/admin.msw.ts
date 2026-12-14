@@ -64,6 +64,7 @@ import type {
   AgentRegistryList,
   AgentToolkitPin,
   AuditChainVerification,
+  AuditEventTypeList,
   AuditExportChainLink,
   AuditExportChainState,
   AuditExportSink,
@@ -153,6 +154,7 @@ import type {
   SecuritySignalList,
   SecuritySignalPosture,
   SecuritySignalReferenceResolution,
+  SecuritySignalReidentification,
   SecuritySignalResponse,
   SecuritySignalResponseList,
   SecuritySignalReview,
@@ -628,6 +630,7 @@ export const getGetAdminConsoleDocumentResponseMock =
       "secrets_edit",
       "secrets_reveal",
       "security_export_manage",
+      "security_signals_manage",
       "security_signals_review",
       "toolkit_type_manage",
       "users_manage",
@@ -3192,6 +3195,18 @@ export const getResolveCentralEvidenceReferenceResponseMock =
     policy: null,
   });
 
+export const getReidentifySecuritySignalSubjectResponseMock =
+  (): SecuritySignalReidentification => ({
+    signal_id: "0b9f3c52-4c1e-4f7a-9d55-2f1c8a6e7b10",
+    role: "actor",
+    outcome: "resolved",
+    person: {
+      user_id: 42,
+      display_name: "Ada Lovelace",
+      email: "ada@example.com",
+    },
+  });
+
 export const getListAuditChainStateResponseMock =
   (): AuditExportChainState => ({
     breaks: [
@@ -3470,6 +3485,8 @@ export const getListSecuritySignalRulesResponseMock =
           "One actor writes central memberships into many projects, or gives one account many",
         types: ["access.admin_membership_granted"],
         notify_only: false,
+        group_key: "actor",
+        severity: "high",
         defaults: {
           enabled: true,
           threshold: 6,
@@ -3505,6 +3522,8 @@ export const getUpdateSecuritySignalRuleResponseMock =
     title: "One person attempts a jailbreak in many runs",
     types: ["content.jailbreak"],
     notify_only: false,
+    group_key: "user",
+    severity: "high",
     defaults: {
       enabled: true,
       threshold: 5,
@@ -3547,6 +3566,8 @@ export const getResetSecuritySignalRuleResponseMock =
     title: "One person attempts a jailbreak in many runs",
     types: ["content.jailbreak"],
     notify_only: false,
+    group_key: "user",
+    severity: "high",
     defaults: {
       enabled: true,
       threshold: 5,
@@ -6384,6 +6405,83 @@ export const getGetAuditTraceHeatmapResponseMock = (): AuditHeatmap => ({
   },
 });
 
+export const getListAuditEventTypesResponseMock = (): AuditEventTypeList => ({
+  event_types: [
+    {
+      event_type: "api",
+      tab: "user",
+      label_key: "pages.admin.audit.type.api",
+      legacy: false,
+    },
+    {
+      event_type: "agent",
+      tab: "user",
+      label_key: "pages.admin.audit.type.agent",
+      legacy: false,
+    },
+    {
+      event_type: "tool",
+      tab: "user",
+      label_key: "pages.admin.audit.type.tool",
+      legacy: false,
+    },
+    {
+      event_type: "chat",
+      tab: "user",
+      label_key: "pages.admin.audit.type.chat",
+      legacy: false,
+    },
+    {
+      event_type: "session",
+      tab: "user",
+      label_key: "pages.admin.audit.type.session",
+      legacy: false,
+    },
+    {
+      event_type: "retention",
+      tab: "user",
+      label_key: "pages.admin.audit.type.retention",
+      legacy: false,
+    },
+    {
+      event_type: "legal_hold",
+      tab: "user",
+      label_key: "pages.admin.audit.type.legalHold",
+      legacy: false,
+    },
+    {
+      event_type: "schedule",
+      tab: "system",
+      label_key: "pages.admin.audit.type.schedule",
+      legacy: false,
+    },
+    {
+      event_type: "admin_task",
+      tab: "system",
+      label_key: "pages.admin.audit.type.adminTask",
+      legacy: false,
+    },
+    {
+      event_type: "socketio",
+      tab: "user",
+      label_key: "pages.admin.audit.type.socketio",
+      legacy: true,
+    },
+    {
+      event_type: "rpc",
+      tab: "user",
+      label_key: "pages.admin.audit.type.rpc",
+      legacy: true,
+    },
+    {
+      event_type: "llm",
+      tab: "user",
+      label_key: "pages.admin.audit.type.llm",
+      legacy: true,
+    },
+  ],
+});
+
 export const getListProjectUserActivityResponseMock =
   (): ProjectUserActivity => ({
     date_from: "2026-11-04T09:10:00.000Z",
@@ -8720,6 +8818,34 @@ export const getResolveCentralEvidenceReferenceMockHandler = (
   );
 };
 
+export const getReidentifySecuritySignalSubjectMockHandler = (
+  overrideResponse?:
+    | SecuritySignalReidentification
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) =>
+        | Promise<SecuritySignalReidentification>
+        | SecuritySignalReidentification),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/security_signals/administration/reidentify",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReidentifySecuritySignalSubjectResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListAuditChainStateMockHandler = (
   overrideResponse?:
     | AuditExportChainState
@@ -11044,6 +11170,32 @@ export const getGetAuditTraceHeatmapMockHandler = (
   );
 };
 
+export const getListAuditEventTypesMockHandler = (
+  overrideResponse?:
+    | AuditEventTypeList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AuditEventTypeList> | AuditEventTypeList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/audit/event_types",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListAuditEventTypesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListProjectUserActivityMockHandler = (
   overrideResponse?:
     | ProjectUserActivity
@@ -11466,6 +11618,7 @@ export const getAdminMock = () => [
   getGetClientHealthMockHandler(),
   getResolveSecuritySignalReferenceMockHandler(),
   getResolveCentralEvidenceReferenceMockHandler(),
+  getReidentifySecuritySignalSubjectMockHandler(),
   getListAuditChainStateMockHandler(),
   getReanchorAuditChainMockHandler(),
   getListAuditExportSinksMockHandler(),
@@ -11555,6 +11708,7 @@ export const getAdminMock = () => [
   getListAuditTracesMockHandler(),
   getGetAuditSpanHeatmapMockHandler(),
   getGetAuditTraceHeatmapMockHandler(),
+  getListAuditEventTypesMockHandler(),
   getListProjectUserActivityMockHandler(),
   getGetUserActivitySummaryMockHandler(),
   getVerifyAuditChainMockHandler(),

@@ -5,8 +5,9 @@
 // The worker applies it: in `allowlist` mode a Code node may declare only
 // the packages the list names, and the worker refuses any other one before
 // a preparation job starts. A run pinned to the governed credential profile
-// always carries `allowlist`, whatever the section says: with no saved
-// entries it admits no package at all.
+// always carries `allowlist` or `mirror` (when that is the saved mode),
+// whatever else the section says: an allowlist with no saved entries admits
+// no package at all.
 package workercodepackages
 
 import (
@@ -76,8 +77,8 @@ func (r *Resolver) governed(ctx context.Context, executionID string) (bool, erro
 }
 
 // Policy is the command field for the settings: nil while nothing was saved
-// and the run is not governed; `allowlist` with the saved entries for a
-// governed run, whatever the saved mode.
+// and the run is not governed; for a governed run `mirror` when that is the
+// saved mode (#3490, #3491), else `allowlist` with the saved entries.
 func Policy(settings platformconfig.CodePackageSettings, governed bool) *runtimev1.WorkerCodePackagesV1 {
 	if !settings.Stored && !governed {
 		return nil
@@ -86,6 +87,18 @@ func Policy(settings platformconfig.CodePackageSettings, governed bool) *runtime
 		return &runtimev1.WorkerCodePackagesV1{Mode: runtimev1.WorkerCodePackagesModeV1_WORKER_CODE_PACKAGES_MODE_V1_OPEN}
 	}
 	allow := append([]string{}, settings.Allow...)
+	if settings.Mode == platformconfig.CodePackagesMirror && settings.HasRegistry() {
+		return &runtimev1.WorkerCodePackagesV1{
+			Mode:           runtimev1.WorkerCodePackagesModeV1_WORKER_CODE_PACKAGES_MODE_V1_MIRROR,
+			Allow:          allow,
+			NpmRegistry:    settings.NpmRegistry,
+			JsrRegistry:    settings.JsrRegistry,
+			CratesRegistry: settings.CratesRegistry,
+			// #3666: the Python mirrors, both or neither.
+			PyodideRegistry: settings.PyodideRegistry,
+			PypiRegistry:    settings.PypiRegistry,
+		}
+	}
 	return &runtimev1.WorkerCodePackagesV1{
 		Mode:  runtimev1.WorkerCodePackagesModeV1_WORKER_CODE_PACKAGES_MODE_V1_ALLOWLIST,
 		Allow: allow,

@@ -1,18 +1,16 @@
 /**
  * elitea_issues package C-settings — three independent CLOSED feature
- * requests confirmed absent by reading the current implementation, each too
- * small to carry its own file but none sharing a root cause with the others.
+ * requests, each too small to carry its own file but none sharing a root
+ * cause with the others. The first two are still absent; the third is built.
  *
  *  - #6242: `ProjectContextBody.tsx`/`EditorSection.tsx` have no
  *    `useBlocker`/`beforeunload` wiring at all (grepped both files —
  *    zero hits) — editing Project Context and navigating to another
  *    Settings tab discards the draft silently.
- *  - #6217: `ProjectGeneral.tsx` renders exactly three accordions (General,
- *    AI Configurations, Agent & Pipeline Builder) — no "Backup & Restore"
- *    section exists anywhere in Settings.
- *  - #6122: same page, same three accordions — no "Modules" /
- *    "Default modules" section (Attachments/Image Creation/etc. × Chats/
- *    Agents/Pipelines toggle table) exists.
+ *  - #6217: `ProjectGeneral.tsx` renders no "Backup & Restore" section;
+ *    none exists anywhere in Settings.
+ *  - #6122: the same page's Default Modules section (#3716, #3717): one row
+ *    per module with a Chats and an Agents switch. It passes now.
  */
 import { expect, test } from '@playwright/test';
 
@@ -74,14 +72,13 @@ test('J-settings-gap: Settings has no Backup & Restore section', async ({ page }
   await expect(page.getByTestId('backup-restore-section')).toBeVisible({ timeout: 2_000 });
 });
 
-/* elitea_issues: #6122 — product gap: no "Modules" / "Default modules" configuration section exists in Settings */
-test('J-settings-gap: Settings has no Default Modules configuration', async ({ page }) => {
-  test.fail(
-    true,
-    '#6122: product gap — Settings > General has exactly three accordions (General/AI Configurations/Agent & Pipeline Builder); there is no per-project "Modules" table to default Attachments/Image Creation/etc. for new Chats, Agents and Pipelines',
-  );
-
+/* elitea_issues: #6122 (#3716) — Settings › General has a Default Modules section with a Chats and an Agents switch per module */
+test('J-settings-gap: Settings has a Default Modules configuration', async ({ page }) => {
   await page.goto(PROJECT_GENERAL_PAGE, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('project-general-body')).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByTestId('default-modules-section')).toBeVisible({ timeout: 2_000 });
+  await expect(page.getByTestId('default-modules-section')).toBeVisible({ timeout: 20_000 });
+  const askUser = page.getByTestId('default-module-ask_user');
+  await expect(askUser).toBeVisible();
+  await expect(askUser.getByRole('switch', { name: 'Ask User on by default for new chats' })).toBeVisible();
+  await expect(askUser.getByRole('switch', { name: 'Ask User on by default for new agents' })).toBeVisible();
 });

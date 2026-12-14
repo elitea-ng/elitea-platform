@@ -153,11 +153,28 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
 
 - **Folded jobs.** `No Binaries` (9 jobs), `Dependency Scanning` (4) and `Helm lint` (4) are 2, 1 and 3 jobs of
   named steps. Every gate step runs even when an earlier one failed, so one run shows every red gate.
+- **The fault-code scan.** The old-style fault-code gate (FU-299: a new dotted or underscored literal in a Rust
+  `fn code`/`fn as_str` body, or a Go `"reason"` literal in elitea-main's API, must be registered in
+  `libs/go/faults/registry`) runs in the fast tier on every pull request, whatever it changes: the step
+  `Old-style fault codes only shrink` of `No Binaries` runs `scripts/ci/check-legacy-fault-codes.mjs`. ci-go runs
+  the same gate as `TestLegacyCodesOnlyShrink` (shard `infra-suites`) only when its path filter matches, and that
+  filter lists only a few Rust files, so a Rust-only pull request once merged a new literal and turned every
+  later Go pull request red (#3643, issue 3686). Both read the same lists in `libs/go/faults`
+  (`legacy-codes.txt`, `contract-enums.txt`, `registry/*.json`) and the signal taxonomy, and both must answer the
+  shared fixture `libs/go/faults/testdata/legacy-scan-fixture.txt` exactly. Change a scan rule in both scanners
+  and the fixture together. To shrink the baseline after a migration, run the script with `--write` and review
+  the diff.
 - **Rust.** `ci-rust-lint.yml` runs `cargo fmt` and one `cargo clippy` per Cargo workspace in the fast tier. The
   test jobs no longer run them. Those runs use `--all-features`, which turns on the agent runtime's
   `test-support` and with it switches off its panic guard, so the `libs/rust` leg also lints the agent runtime
   with the worker's exact feature list (`toolkit-sql`, `toolkit-office`, `toolkit-data-analysis`,
   `toolkit-delta-lake`) and with none (the desktop host).
+- **Code runner adapters.** `ci-code-runner-adapters.yml` runs every `services/elitea-code-runner/adapters/*_test.mjs`
+  (`deno test`, with the Deno the code-runner Containerfile pins) in the fast tier, on every change under
+  `services/elitea-code-runner/` and nightly. `scripts/ci/code-runner-adapter-tests.mjs` prepares the fixtures the
+  image build prepares (wheel caches, the test package profiles, a prepared Python bundle), then runs each file
+  with the network denied, except the native preparation tests. A new test file needs an entry in its `TESTS`;
+  an ignored test fails the job. Skipped by the path filter, it counts as passed in `fast-gate` and `ci-gate`.
 - **The shared crates' tests.** `ci-rust-shared.yml` tests `libs/rust` in four parallel legs, split along the
   dependency graph, each on its own pool pod: `agent hosts` (the agent runtime with every feature, and the local
   tools, workspace runner and local index built on it), `agent runtime (worker features)` (the runtime as the
@@ -311,6 +328,12 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
 
   The workspace Go key has one writer, `ci-go.yml` `test-checks`. Its nightly run compiles every `go.work`
   module with `go test -race -run '^$' -exec true`.
+
+  The key names the Go toolchain, so after a toolchain bump merges, pull requests restore no Go build cache
+  until the next nightly run (or a dispatched `ci-go` on main) writes the new key. Jobs that restore the key
+  and set `timeout-minutes` (the four `ci-go.yml` jobs that carry one, `ci-governed-conformance.yml` `unit` and `ci-handoff-loadgate.yml`) are sized for that cold build (30 minutes; about 3 warm), so the first
+  pull requests after a bump pass without anyone dispatching a warm-up (#3567). Dispatching `ci-go` on main
+  after a bump still makes those pull requests faster, and is optional.
 - **Path parity.** A cache entry has a key and a version, and a restore matches only when both match. The
   version is a hash of the `path:` lines exactly as written. So `~/.npm` and `/home/runner/.npm` are two
   versions, and a reader with one never restores what a writer with the other saved. Until 2026-11-20 no pull
@@ -436,6 +459,7 @@ These jobs are routed (when `ENG_RUNNER` is on, on our own pull requests):
 | `ci-doc-extractor.yml` | `extractor` |
 | `ci-deepwiki-engine.yml` | `serde-order`, `engine` (with the Go host against the binary) |
 | `ci-mock-llm.yml` | `unit` |
+| `ci-code-runner-adapters.yml` | `adapters` (Deno from `denoland/setup-deno`) |
 | `ci-deepwiki-conformance.yml` | `fixtures` |
 | `ci-web.yml` | `storybook`, `desktop-journeys` (Chromium from the image's `/ms-playwright`; a hosted run installs it) |
 | `ci-governed-scale.yml` | `scale` (PostgreSQL and NATS as processes) |

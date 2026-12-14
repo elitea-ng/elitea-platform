@@ -15,6 +15,8 @@ import { CharacterCounter } from '@/shared/ui/CharacterCounter';
 import { Markdown } from '@/shared/ui/Markdown';
 
 import type { SkillIconMeta } from '../api/skillIconApi';
+import type { SkillHeaderConflict } from '../lib/skillImport';
+import { liftSkillHeader, stripFrontmatter } from '../lib/skillImport';
 import {
   publishShortfall,
   SKILL_DESCRIPTION_MAX_LENGTH,
@@ -25,6 +27,7 @@ import {
   validateSkill,
 } from '../lib/skillValidation';
 import type { SkillWriteInput } from '../model/types';
+import { SkillHeaderNotice } from './SkillHeaderNotice';
 import { SkillIconDialog } from './SkillIconDialog';
 import { SkillTagsInput } from './SkillTagsInput';
 
@@ -52,7 +55,7 @@ export interface SkillFormProps {
   readonly icon?: SkillIconControl | undefined;
 }
 
-type FieldName = 'name' | 'description' | 'instructions';
+type FieldName = 'name' | 'description';
 
 interface SkillFormHeaderProps {
   readonly disabled: boolean;
@@ -191,8 +194,36 @@ export function SkillForm({
   const [preview, setPreview] = useState(false);
   const errors = useMemo(() => validateSkill(value), [value]);
 
+  const [headerConflicts, setHeaderConflicts] = useState<readonly SkillHeaderConflict[]>([]);
+
   const changeField = (field: FieldName) => (event: ChangeEvent<HTMLInputElement>): void => {
     onChange({ ...value, [field]: event.target.value });
+  };
+
+  // #3698: a SKILL.md pasted (or typed) into Instructions brings its header
+  // with it. The header is lifted out into Name, Description, tags and the
+  // version frontmatter; a Name or Description the user already typed is kept,
+  // and the header's differing value is offered by SkillHeaderNotice.
+  const changeInstructions = (event: ChangeEvent<HTMLInputElement>): void => {
+    const next = { ...value, instructions: event.target.value };
+    const lifted = liftSkillHeader(next);
+    if (!lifted) {
+      onChange(next);
+      return;
+    }
+    setHeaderConflicts(lifted.conflicts);
+    onChange(lifted.value);
+  };
+
+  // A conflict is offered only while its field still holds the value that was
+  // kept: editing the field, or the form moving to another record, retires it.
+  const activeConflicts = headerConflicts.filter((conflict) => value[conflict.field] === conflict.keptValue);
+
+  const applyHeaderConflicts = (): void => {
+    let next = value;
+    for (const conflict of activeConflicts) next = { ...next, [conflict.field]: conflict.headerValue };
+    setHeaderConflicts([]);
+    onChange(next);
   };
 
   return (
@@ -273,7 +304,7 @@ export function SkillForm({
           sx={previewSx}
           data-testid="skill-instructions-preview"
         >
-          <Markdown>{value.instructions}</Markdown>
+          <Markdown>{stripFrontmatter(value.instructions)}</Markdown>
         </Box>
       ) : (
         <>
@@ -284,7 +315,7 @@ export function SkillForm({
             minRows={12}
             label={t('skills.form.instructions', 'Instructions')}
             value={value.instructions}
-            onChange={changeField('instructions')}
+            onChange={changeInstructions}
             disabled={disabled}
             error={showErrors && errors.instructions !== undefined}
             helperText={showErrors ? errors.instructions : undefined}
@@ -293,6 +324,13 @@ export function SkillForm({
                 maxLength: SKILL_INSTRUCTIONS_MAX_LENGTH,
                 'data-testid': 'skill-instructions-input',
               },
+            }}
+          />
+          <SkillHeaderNotice
+            conflicts={activeConflicts}
+            onApply={applyHeaderConflicts}
+            onDismiss={() => {
+              setHeaderConflicts([]);
             }}
           />
           <CharacterCounter

@@ -37,7 +37,10 @@ type fakeRules struct {
 
 func (f *fakeRules) state() rules.RuleState {
 	d := rules.EffectiveSettings(f.rule, rules.Override{}, nil)
-	return rules.RuleState{Listing: rules.Listing{ID: f.rule.ID, Title: f.rule.Title, Types: f.rule.Types, Default: d, Effective: d}}
+	return rules.RuleState{Listing: rules.Listing{
+		ID: f.rule.ID, Title: f.rule.Title, Types: f.rule.Types, Default: d, Effective: d,
+		GroupBy: f.rule.GroupBy, Severity: securitysignal.SeverityHigh,
+	}}
 }
 
 func (f *fakeRules) List(context.Context) ([]rules.RuleState, error) {
@@ -136,6 +139,24 @@ func TestRulesAPIGates(t *testing.T) {
 		if rec.Code != tc.want {
 			t.Errorf("%s %s with %v = %d, want %d (%s)", tc.call.method, tc.call.path, tc.call.permissions, rec.Code, tc.want, rec.Body)
 		}
+	}
+}
+
+// The list names each rule's group key and severity (ADR-0058 E5.13c), the
+// two columns of the Rules tab.
+func TestRulesAPIListsGroupKeyAndSeverity(t *testing.T) {
+	rec, _ := serveRule(t, rulesRouter(newFakeRules()), ruleCall{method: http.MethodGet, path: AdminRulesPath, permissions: []string{PermissionView}})
+	var list struct {
+		Rules []map[string]any `json:"rules"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Rules) != 1 {
+		t.Fatalf("list %s: %v", rec.Body, err)
+	}
+	if got := list.Rules[0]["group_key"]; got != "actor" {
+		t.Errorf("group_key = %v, want actor", got)
+	}
+	if got := list.Rules[0]["severity"]; got != "high" {
+		t.Errorf("severity = %v, want high", got)
 	}
 }
 

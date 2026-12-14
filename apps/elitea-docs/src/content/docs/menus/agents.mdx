@@ -31,7 +31,7 @@ Select **Build with AI** on a new agent, or **Edit with AI** on a saved one, to 
 
 ## Attach toolkits, agents, MCPs, and pipelines
 
-In the **Tools** section, use the **+Toolkit**, **+MCP**, **+Agent**, and **+Pipeline** buttons to attach existing resources; each opens a searchable picker with a **Create new** option that takes you to that resource's own creation form. The picker closes once the resource is attached. Changes save automatically.
+In the **Tools** section, use the **+Toolkit**, **+MCP**, **+Agent**, and **+Pipeline** buttons to attach existing resources; each opens a searchable picker with a **Create new** option that takes you to that resource's own creation form. For a toolkit or an MCP, saving the new one returns you to the agent with it attached; the same holds in a pipeline's Tools. The picker closes once the resource is attached. Changes save automatically.
 
 An agent with Swarm Mode on cannot be attached as a tool: swarm agents run only in direct chat. The **+Agent** picker shows it disabled, and pointing at it gives the reason.
 
@@ -42,6 +42,8 @@ If an attached toolkit uses shared credentials that require your own private cop
 The open icon on an attached toolkit or MCP card opens that toolkit's own page in a new tab, in the agent's project, whichever project that tab had selected. Deleting an agent from its page removes it from the **Agents** list straight away.
 
 If your administrator blocks a tool that the agent uses from a toolkit, the toolkit card says **Some tools are not available anymore.** Select **Show tools** to see which ones: a blocked tool is marked as not available, and the agent cannot call it. The other tools of the toolkit still work.
+
+Two attached toolkits can have a tool with the same name, for example `read_file` in a GitHub toolkit and in an Artifact toolkit. The agent keeps both. The model sees each of them under a name that adds the toolkit name: `<toolkit name>__<tool name>`. In that name only the Latin letters, digits, `_` and `-` of the toolkit name are kept: each run of other characters becomes one `_`, and `_` or `-` at the start or end is dropped (a toolkit `Café (Docs)` gives `Caf_Docs__read_file`). A name that would be longer than 64 characters, the most the model services accept, is shortened to part of the toolkit name, the tool name and a short code that keeps it unique. A toolkit name with no Latin letter or digit becomes `toolkit` plus such a code. A tool name that only one toolkit has does not change unless it is longer than 64 characters, when it is shortened the same way. The agent is told the exact names, so you do not need to work them out. The agent is told which name belongs to which toolkit, and a call of the longer name runs the tool of that toolkit. To point the agent at one toolkit's tool in Instructions, name the toolkit as well as the tool.
 
 ### The test chat
 
@@ -55,7 +57,7 @@ Attach up to 50 [skills](/menus/skills) per agent version from the **Skills** se
 
 ### Modules
 
-Built-in modules — attachments, image creation, data analysis, planner, smart tools selection, swarm mode, and Agent & Pipeline Builder — turn on in **Tools** › **Modules**. Swarm mode shows disabled with a reason: the platform's worker does not run it. An agent that already has it on can still turn it off. Image creation shows disabled when the deployment has no image model. See [Internal tools](/menus/internal-tools).
+Built-in modules — attachments, image creation, data analysis, planner, Ask User, smart tools selection, swarm mode, and Agent & Pipeline Builder — turn on in **Tools** › **Modules**. A new agent starts with the modules you switched on for **Agents** in [Settings › General › Default Modules](/menus/settings/project-settings#default-modules). Swarm mode shows disabled with a reason: the platform's worker does not run it. An agent that already has it on can still turn it off. Image creation shows disabled when the deployment has no image model. See [Internal tools](/menus/internal-tools).
 
 ### Instructions, variables, and mentions
 

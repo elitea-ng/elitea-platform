@@ -66,6 +66,10 @@ type Relay struct {
 	alertGauge   metric.Int64Gauge
 	errorCounter metric.Int64Counter
 	alerting     bool
+
+	// The sessions of the session-level stage locks (stage_session.go).
+	exportStage  stageSession
+	catchUpStage stageSession
 }
 
 // NewRelay builds the relay. elitea-main runs it on every install (#1499):
@@ -99,6 +103,7 @@ func NewRelay(db TxStarter, cfg RelayConfig) (*Relay, error) {
 	r := &Relay{
 		db: db, exporter: cfg.Exporter, threshold: cfg.BacklogAlertThreshold,
 		interval: cfg.Interval, batch: cfg.BatchSize, timeout: cfg.ExportTimeout, logger: cfg.Logger,
+		exportStage: stageSession{stage: "export"}, catchUpStage: stageSession{stage: "catch_up"},
 	}
 	var err error
 	if r.backlogGauge, err = cfg.Meter.Int64Gauge("security_audit.backlog",
@@ -118,7 +123,17 @@ func NewRelay(db TxStarter, cfg RelayConfig) (*Relay, error) {
 
 // Run relays until ctx ends. A failure is logged and retried on the next
 // tick; the rows stay pending.
+//
+// An exporter that catches sinks up (CatchUpExporter) is run on a second
+// loop, so a slow catch-up never delays the outbox.
 func (r *Relay) Run(ctx context.Context) {
+	if _, ok := r.exporter.(CatchUpExporter); ok {
+		go func() {
+			defer r.catchUpStage.close()
+			r.runCatchUp(ctx)
+		}()
+	}
+	defer r.exportStage.close()
 	ticker := time.NewTicker(r.interval)
 	defer ticker.Stop()
 	for {
@@ -133,6 +148,45 @@ func (r *Relay) Run(ctx context.Context) {
 		case <-ticker.C:
 		}
 	}
+}
+
+// runCatchUp runs CatchUp every interval until ctx ends.
+func (r *Relay) runCatchUp(ctx context.Context) {
+	ticker := time.NewTicker(r.interval)
+	defer ticker.Stop()
+	for {
+		if err := r.CatchUp(ctx); err != nil && ctx.Err() == nil {
+			r.errorCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("stage", "catch_up")))
+			r.logger.Warn("securityaudit: catch-up pass failed; the sinks behind stay where they are", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// CatchUp runs one catch-up pass of a CatchUpExporter (nothing for another
+// exporter), under its own stage lock so one replica runs it at a time; a
+// replica that does not get the lock skips the pass. Exported so a test
+// drives it without a ticker.
+func (r *Relay) CatchUp(ctx context.Context) error {
+	exporter, ok := r.exporter.(CatchUpExporter)
+	if !ok {
+		return nil
+	}
+	if pool, ok := r.db.(connAcquirer); ok {
+		_, end, locked, err := r.catchUpStage.begin(ctx, pool)
+		if err != nil || !locked {
+			return err
+		}
+		defer end()
+	}
+	if err := exporter.CatchUp(ctx); err != nil {
+		return fmt.Errorf("security audit catch-up: exporter %s: %w", r.exporter.Name(), err)
+	}
+	return nil
 }
 
 // DrainStats is what one Drain moved.
@@ -323,7 +377,8 @@ SELECT seq, partition_key, partition_seq, event_id::text, event_type, event::tex
  LIMIT $1`
 
 // connAcquirer is the slice of *pgxpool.Pool that lets ExportBatch hold a
-// session-level stage lock on one connection without an open transaction.
+// session-level stage lock without an open transaction, on a session taken
+// out of the pool (stageSession).
 type connAcquirer interface {
 	Acquire(ctx context.Context) (*pgxpool.Conn, error)
 }
@@ -349,22 +404,11 @@ func (r *Relay) ExportBatch(ctx context.Context) (int, error) {
 }
 
 func (r *Relay) exportBatchOnConn(ctx context.Context, pool connAcquirer) (int, error) {
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("security audit export: acquire: %w", err)
+	conn, end, locked, err := r.exportStage.begin(ctx, pool)
+	if err != nil || !locked {
+		return 0, err
 	}
-	defer conn.Release()
-	var locked bool
-	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, stageLockKey("export")).Scan(&locked); err != nil {
-		return 0, fmt.Errorf("security audit export: advisory lock: %w", err)
-	}
-	if !locked {
-		return 0, nil
-	}
-	defer func() {
-		// A failed unlock (a dead connection) releases the lock with the session.
-		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, stageLockKey("export"))
-	}()
+	defer end()
 	rows, err := conn.Query(ctx, exportBatchUnlockedSQL, r.batch)
 	if err != nil {
 		return 0, fmt.Errorf("security audit export: %w", err)
@@ -435,6 +479,11 @@ func (r *Relay) exportBatchInTx(ctx context.Context) (int, error) {
 	}
 	return len(records), nil
 }
+
+// ScanRecords scans rows of (seq, partition_key, partition_seq, event_id,
+// event_type, event, prev_hash, hash, created_at), the outbox's and the
+// durable store's columns, into records. It closes rows.
+func ScanRecords(rows pgx.Rows) ([]Record, error) { return scanRecords(rows) }
 
 func scanRecords(rows pgx.Rows) ([]Record, error) {
 	defer rows.Close()

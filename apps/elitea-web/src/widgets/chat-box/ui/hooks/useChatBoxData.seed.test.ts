@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { ChatMessage } from '@/features/chat-messages';
 
-import { hasUnsettledTurn, resolveSeededChatHistory, seedSettlesLiveTurn } from './useChatBoxData.seed';
+import { hasUnsettledTurn, refreshParticipantFields, resolveSeededChatHistory, seedSettlesLiveTurn } from './useChatBoxData.seed';
 
 const AT = '2026-09-23T20:12:10.073Z';
 
@@ -146,5 +146,28 @@ describe('a settled refetch after a reload mid-turn (#6654)', () => {
     const wasSeeded = (message: ChatMessage): boolean => firstSeed.includes(message);
     expect(seedSettlesLiveTurn(firstSeed, seed, wasSeeded)).toBe(false);
     expect(resolveSeededChatHistory(firstSeed, seed, false, wasSeeded)).toBe(firstSeed);
+  });
+});
+
+describe('refreshParticipantFields (issue 3691)', () => {
+  const asMessages = (rows: readonly Record<string, unknown>[]): readonly ChatMessage[] => rows as unknown as readonly ChatMessage[];
+
+  it('takes the author fields of a message the seed holds and keeps the live content and the newer turns', () => {
+    const live = asMessages([
+      { id: 'a1', role: 'assistant', content: 'live text', authorName: 'Agent v1', authorRole: 'Helper' },
+      { id: 'a2', role: 'assistant', content: 'streamed', authorName: 'Agent v1' },
+    ]);
+    const seed = asMessages([{ id: 'a1', role: 'assistant', content: 'stale text', authorName: 'Agent v2' }]);
+
+    const next = refreshParticipantFields(live, seed);
+
+    expect(next).toHaveLength(2);
+    expect(next[0]).toStrictEqual({ id: 'a1', role: 'assistant', content: 'live text', authorName: 'Agent v2' });
+    expect(next[1]).toBe(live[1]);
+  });
+
+  it('returns the live list itself when nothing participant-derived changed', () => {
+    const live = asMessages([{ id: 'a1', role: 'assistant', content: 'x', authorName: 'Agent' }]);
+    expect(refreshParticipantFields(live, asMessages([{ id: 'a1', authorName: 'Agent' }]))).toBe(live);
   });
 });

@@ -45,6 +45,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/elitea-ng/elitea-platform/libs/go/observability"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/egress"
@@ -649,15 +650,39 @@ type SinkSet struct {
 
 	mu       sync.Mutex
 	lastSync time.Time
+	// bootPending is set when the boot sync found the export's tables not
+	// migrated yet: the next pass runs the boot sync again.
+	bootPending bool
 }
 
-// Boot runs the boot sync: an error refuses the boot.
+// notMigrated reports whether err is a missing table or schema: a database
+// the migrations have not reached yet (SQLSTATE 42P01, 3F000).
+func notMigrated(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && (pgErr.Code == "42P01" || pgErr.Code == "3F000")
+}
+
+// Boot runs the boot sync: an error refuses the boot. A database without
+// the export's tables (a start before the migrations ran) is not refused:
+// the boot sync is run again at each pass until it succeeds, and until then
+// every pass fails, so nothing is delivered and the backlog shows it. Any
+// other error refuses the boot.
 func (s *SinkSet) Boot(ctx context.Context) error {
 	if s.Sync == nil {
 		return nil
 	}
 	if err := s.Sync(ctx, true); err != nil {
-		return err
+		if !notMigrated(err) {
+			return err
+		}
+		// An error, not a warning: in a deployment that migrates first this
+		// means the migrations did not run. Every pass then fails with the
+		// same cause in its log, and the export backlog alert fires.
+		s.logger().Error("audit export: the sink tables do not exist yet; nothing is delivered until the migrations create them", "err", err)
+		s.mu.Lock()
+		s.bootPending = true
+		s.mu.Unlock()
+		return nil
 	}
 	s.mu.Lock()
 	s.lastSync = time.Now()
@@ -665,27 +690,49 @@ func (s *SinkSet) Boot(ctx context.Context) error {
 	return nil
 }
 
+func (s *SinkSet) logger() *slog.Logger {
+	if s.Logger == nil {
+		return slog.Default()
+	}
+	return s.Logger
+}
+
+// syncDue answers whether this pass syncs, and whether that sync is the
+// boot sync a start before the migrations left pending.
+func (s *SinkSet) syncDue() (due, boot bool) {
+	interval := s.SyncInterval
+	if interval <= 0 {
+		interval = DefaultInterval
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.bootPending {
+		return true, true
+	}
+	due = time.Since(s.lastSync) >= interval
+	if due {
+		s.lastSync = time.Now()
+	}
+	return due, false
+}
+
 // Sinks implements SinkProvider: the operator records are re-asserted (a
 // replica of the previous release, during a rolling upgrade, prunes the
 // records it does not know), then the enabled records are read and built.
 func (s *SinkSet) Sinks(ctx context.Context) ([]Sink, error) {
 	if s.Sync != nil {
-		interval := s.SyncInterval
-		if interval <= 0 {
-			interval = DefaultInterval
-		}
-		s.mu.Lock()
-		due := time.Since(s.lastSync) >= interval
-		if due {
-			s.lastSync = time.Now()
-		}
-		s.mu.Unlock()
-		if due {
-			if err := s.Sync(ctx, false); err != nil {
+		if due, boot := s.syncDue(); due {
+			if err := s.Sync(ctx, boot); err != nil {
 				s.mu.Lock()
 				s.lastSync = time.Time{}
 				s.mu.Unlock()
 				return nil, fmt.Errorf("audit export: sync the operator sink records: %w", err)
+			}
+			if boot {
+				s.mu.Lock()
+				s.bootPending = false
+				s.lastSync = time.Now()
+				s.mu.Unlock()
 			}
 		}
 	}
@@ -745,21 +792,20 @@ SELECT name, origin FROM elitea_runtime.audit_export_sinks
  ORDER BY name`
 
 // upsertEnvironmentSinkSQL keeps an environment sink's record ($1 name, $2
-// type, $3 auth mode, $4 boot). A new record takes seeded_fresh from the
-// install fact (0305). At boot a record the prune disabled is enabled again.
+// type, $3 auth mode). A new record takes seeded_fresh from the install
+// fact (0305). At boot a record the prune disabled is enabled again, by
+// enableSinksSQL (the app role has no UPDATE of enabled, shared 0392).
 const upsertEnvironmentSinkSQL = `
 INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin, enabled, seeded_fresh, auth_mode)
 VALUES ($1, $2, 'operator', true, coalesce((SELECT fresh FROM elitea_runtime.audit_export_install), false), $3)
-ON CONFLICT (name) DO UPDATE SET enabled = true, updated_at = clock_timestamp()
- WHERE $4::boolean AND NOT audit_export_sinks.enabled
-   AND audit_export_sinks.origin = 'operator' AND audit_export_sinks.type <> 'internal'`
+ON CONFLICT (name) DO NOTHING`
 
 // upsertOperatorSinkSQL keeps a sinks-file record ($1 name, $2 type, $3
 // target, $4 format, $5 framing, $6 max_batch_bytes, $7 auth_mode, $8
 // options, $9 identity mode for a new record, $10 the stated identity mode
-// or NULL, $11 the stated signal switch or NULL, $12 boot, $13 whether the
-// entry states a filter, $14-$18 that filter: sources, minimum severity,
-// categories, projects, types; $19 the stated content level or NULL;
+// or NULL, $11 the stated signal switch or NULL, $12 whether the entry
+// states a filter, $13-$17 that filter: sources, minimum severity,
+// categories, projects, types; $18 the stated content level or NULL;
 // E4.1b). An unstated filter or content level leaves the record's as it
 // is, each on its own; a new record then takes the column defaults
 // (minimum severity low, metadata). A changed
@@ -775,24 +821,23 @@ INSERT INTO elitea_runtime.audit_export_sinks
      filter_sources, min_severity, filter_categories, filter_projects, filter_types, content_level)
 VALUES ($1, $2, 'operator', true, false,
         $3, $4, $5, $6, $7, $8::jsonb, coalesce($10, $9), $11,
-        CASE WHEN $13::boolean THEN $14::text[] END,
-        CASE WHEN $13::boolean THEN $15::text ELSE 'low' END,
-        CASE WHEN $13::boolean THEN $16::text[] END,
-        CASE WHEN $13::boolean THEN $17::bigint[] END,
-        CASE WHEN $13::boolean THEN $18::text[] END,
-        coalesce($19::text, 'metadata'))
+        CASE WHEN $12::boolean THEN $13::text[] END,
+        CASE WHEN $12::boolean THEN $14::text ELSE 'low' END,
+        CASE WHEN $12::boolean THEN $15::text[] END,
+        CASE WHEN $12::boolean THEN $16::bigint[] END,
+        CASE WHEN $12::boolean THEN $17::text[] END,
+        coalesce($18::text, 'metadata'))
 ON CONFLICT (name) DO UPDATE
    SET type = EXCLUDED.type, target = EXCLUDED.target, format = EXCLUDED.format, framing = EXCLUDED.framing,
        max_batch_bytes = EXCLUDED.max_batch_bytes, auth_mode = EXCLUDED.auth_mode, options = EXCLUDED.options,
        identity_mode = coalesce($10, audit_export_sinks.identity_mode),
        signals_enabled = coalesce($11, audit_export_sinks.signals_enabled),
-       filter_sources = CASE WHEN $13::boolean THEN EXCLUDED.filter_sources ELSE audit_export_sinks.filter_sources END,
-       min_severity = CASE WHEN $13::boolean THEN EXCLUDED.min_severity ELSE audit_export_sinks.min_severity END,
-       filter_categories = CASE WHEN $13::boolean THEN EXCLUDED.filter_categories ELSE audit_export_sinks.filter_categories END,
-       filter_projects = CASE WHEN $13::boolean THEN EXCLUDED.filter_projects ELSE audit_export_sinks.filter_projects END,
-       filter_types = CASE WHEN $13::boolean THEN EXCLUDED.filter_types ELSE audit_export_sinks.filter_types END,
-       content_level = coalesce($19::text, audit_export_sinks.content_level),
-       enabled = audit_export_sinks.enabled OR $12::boolean,
+       filter_sources = CASE WHEN $12::boolean THEN EXCLUDED.filter_sources ELSE audit_export_sinks.filter_sources END,
+       min_severity = CASE WHEN $12::boolean THEN EXCLUDED.min_severity ELSE audit_export_sinks.min_severity END,
+       filter_categories = CASE WHEN $12::boolean THEN EXCLUDED.filter_categories ELSE audit_export_sinks.filter_categories END,
+       filter_projects = CASE WHEN $12::boolean THEN EXCLUDED.filter_projects ELSE audit_export_sinks.filter_projects END,
+       filter_types = CASE WHEN $12::boolean THEN EXCLUDED.filter_types ELSE audit_export_sinks.filter_types END,
+       content_level = coalesce($18::text, audit_export_sinks.content_level),
        updated_at = clock_timestamp()
  WHERE audit_export_sinks.origin = 'operator'
    AND ((audit_export_sinks.type, audit_export_sinks.target, audit_export_sinks.format, audit_export_sinks.framing,
@@ -802,13 +847,12 @@ ON CONFLICT (name) DO UPDATE
          EXCLUDED.max_batch_bytes, EXCLUDED.auth_mode, EXCLUDED.options)
         OR ($10::text IS NOT NULL AND audit_export_sinks.identity_mode IS DISTINCT FROM $10::text)
         OR ($11::boolean IS NOT NULL AND audit_export_sinks.signals_enabled IS DISTINCT FROM $11::boolean)
-        OR ($13::boolean AND (coalesce(audit_export_sinks.filter_sources, '{}'), audit_export_sinks.min_severity,
+        OR ($12::boolean AND (coalesce(audit_export_sinks.filter_sources, '{}'), audit_export_sinks.min_severity,
                               coalesce(audit_export_sinks.filter_categories, '{}'), coalesce(audit_export_sinks.filter_projects, '{}'),
                               coalesce(audit_export_sinks.filter_types, '{}'))
-             IS DISTINCT FROM (coalesce($14::text[], '{}'), $15::text, coalesce($16::text[], '{}'), coalesce($17::bigint[], '{}'),
-                               coalesce($18::text[], '{}')))
-        OR ($19::text IS NOT NULL AND audit_export_sinks.content_level IS DISTINCT FROM $19::text)
-        OR ($12::boolean AND NOT audit_export_sinks.enabled))`
+             IS DISTINCT FROM (coalesce($13::text[], '{}'), $14::text, coalesce($15::text[], '{}'), coalesce($16::bigint[], '{}'),
+                               coalesce($17::text[], '{}')))
+        OR ($18::text IS NOT NULL AND audit_export_sinks.content_level IS DISTINCT FROM $18::text))`
 
 // names lists every operator sink this configuration defines.
 func (o *operatorSync) names() []string {
@@ -824,7 +868,7 @@ func (o *operatorSync) names() []string {
 // transaction that holds the sink-records lock exclusively (the prune's
 // lock, see sinkRecordsLockKey): it refuses a name another origin holds,
 // upserts the environment and sinks-file records, and retires the operator
-// records no longer defined (pruneSinksSQL: deleted with their positions,
+// records no longer defined (retireOperatorSinks: deleted with their positions,
 // or kept disabled while dead letters name them).
 //
 // The boot sync always runs and stamps audit_export_operator_boot. A later
@@ -892,8 +936,13 @@ func (o *operatorSync) run(ctx context.Context, boot bool, logger *slog.Logger) 
 		if typ == SinkTypeOTLP {
 			auth = AuthModeHeaders
 		}
-		if _, err := tx.Exec(ctx, upsertEnvironmentSinkSQL, name, typ, auth, boot); err != nil {
+		if _, err := tx.Exec(ctx, upsertEnvironmentSinkSQL, name, typ, auth); err != nil {
 			return fmt.Errorf("environment sink %q: %w", name, err)
+		}
+		if boot {
+			if _, err := tx.Exec(ctx, enableSinksSQL, []string{name}); err != nil {
+				return fmt.Errorf("environment sink %q: enable: %w", name, err)
+			}
 		}
 	}
 	for _, def := range o.file.Sinks {
@@ -901,8 +950,8 @@ func (o *operatorSync) run(ctx context.Context, boot bool, logger *slog.Logger) 
 			return fmt.Errorf("%s sink %q: %w", EnvSinksFile, def.Name, err)
 		}
 	}
-	var deleted, disabled, released int64
-	if err := tx.QueryRow(ctx, pruneSinksSQL, names, DecodeSinkName).Scan(&deleted, &disabled, &released); err != nil {
+	deleted, disabled, released, err := retireOperatorSinks(ctx, tx, names)
+	if err != nil {
 		return fmt.Errorf("retire the operator sinks no longer configured: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -944,9 +993,17 @@ func upsertOperatorSink(ctx context.Context, tx pgx.Tx, def SinkDefinition, depl
 	if def.ContentLevel != "" {
 		level = &def.ContentLevel
 	}
-	_, err = tx.Exec(ctx, upsertOperatorSinkSQL, def.Name, def.Type, def.Target, def.Format, def.Framing,
-		def.MaxBatchBytes, def.AuthMode, string(options), newMode, stated, def.SignalsEnabled, boot,
-		def.Filter != nil, filter.Sources, filter.MinSeverity, filter.Categories, filter.Projects, filter.Types, level)
+	if _, err = tx.Exec(ctx, upsertOperatorSinkSQL, def.Name, def.Type, def.Target, def.Format, def.Framing,
+		def.MaxBatchBytes, def.AuthMode, string(options), newMode, stated, def.SignalsEnabled,
+		def.Filter != nil, filter.Sources, filter.MinSeverity, filter.Categories, filter.Projects, filter.Types, level); err != nil {
+		return err
+	}
+	if !boot {
+		return nil
+	}
+	// At boot a record the prune disabled is enabled again, through the
+	// owner function (the app role has no UPDATE of enabled, shared 0392).
+	_, err = tx.Exec(ctx, enableSinksSQL, []string{def.Name})
 	return err
 }
 
