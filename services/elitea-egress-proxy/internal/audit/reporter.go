@@ -119,6 +119,9 @@ type Reporter struct {
 	acknowledged   map[runtimev1.EgressSignalTypeV1]int64
 	acknowledgedAt time.Time
 	lastReportLog  time.Time
+	// pausedUntil holds the reports back after an answer no retry changes
+	// (an older Main without the method, a refused identity).
+	pausedUntil time.Time
 }
 
 // Dial builds a reporter over an mTLS connection to cfg.Target. The client
@@ -253,10 +256,11 @@ func (r *Reporter) Close(ctx context.Context) {
 			}
 			r.deliverItem(queued)
 		default:
-			// The drops of the drain, too, reach Main if it answers.
-			if ctx.Err() == nil {
-				r.reportUndelivered(ctx)
-			}
+			// The drops of the drain, too, reach Main if it answers: with
+			// a fresh bound, since the drain may have spent ctx.
+			final, cancel := context.WithTimeout(context.Background(), r.timeout)
+			r.reportUndelivered(final)
+			cancel()
 			if r.conn != nil {
 				_ = r.conn.Close()
 			}
@@ -445,7 +449,11 @@ func (r *Reporter) dropSignals(signals []*runtimev1.EgressSignalV1) {
 	r.undeliveredMu.Lock()
 	defer r.undeliveredMu.Unlock()
 	for _, s := range signals {
-		r.undelivered[s.GetType()]++
+		// A type Main does not know would make it refuse the whole report;
+		// such a signal stays on the gauge only.
+		if s.GetType() != runtimev1.EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_UNSPECIFIED {
+			r.undelivered[s.GetType()]++
+		}
 	}
 }
 
@@ -459,12 +467,14 @@ func (r *Reporter) Undelivered(t refusalsignal.Type) int64 {
 // reportUndelivered sends the undelivered counts when one changed since
 // Main last acknowledged them, or when the last acknowledgement is
 // undeliveredRefresh old. A failed report is logged at most once a minute
-// and sent again at the next tick; an older Main (Unimplemented) leaves the
-// count on the gauge.
+// and sent again at the next tick. An answer no retry changes (an older
+// Main without the method, a refused identity, a malformed report) holds
+// the reports back for undeliveredRefresh; the count stays on the gauge.
 func (r *Reporter) reportUndelivered(parent context.Context) {
 	r.undeliveredMu.Lock()
 	counts, acknowledged := maps.Clone(r.undelivered), maps.Clone(r.acknowledged)
-	due := len(counts) > 0 && (!maps.Equal(counts, acknowledged) || time.Since(r.acknowledgedAt) >= undeliveredRefresh)
+	due := len(counts) > 0 && time.Now().After(r.pausedUntil) &&
+		(!maps.Equal(counts, acknowledged) || time.Since(r.acknowledgedAt) >= undeliveredRefresh)
 	r.undeliveredMu.Unlock()
 	if !due {
 		return
@@ -482,6 +492,9 @@ func (r *Reporter) reportUndelivered(parent context.Context) {
 	r.undeliveredMu.Lock()
 	defer r.undeliveredMu.Unlock()
 	if err != nil {
+		if final(err) {
+			r.pausedUntil = time.Now().Add(undeliveredRefresh)
+		}
 		if time.Since(r.lastReportLog) >= time.Minute {
 			r.lastReportLog = time.Now()
 			r.logger.Warn("egress_proxy.undelivered_report_failed", "code", status.Code(err).String(),

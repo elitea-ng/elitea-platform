@@ -132,13 +132,14 @@ func TestSignalsAreDeliveredAndAnOlderMainIsNotRetried(t *testing.T) {
 	}
 }
 
-type unimplementedClient struct{ calls int }
+type unimplementedClient struct{ calls, undeliveredCalls int }
 
 func (u *unimplementedClient) ReportRunSummary(context.Context, *runtimev1.ReportRunSummaryRequestV1, ...grpc.CallOption) (*runtimev1.ReportRunSummaryResponseV1, error) {
 	return &runtimev1.ReportRunSummaryResponseV1{}, nil
 }
 
 func (u *unimplementedClient) ReportUndeliveredSignals(context.Context, *runtimev1.ReportUndeliveredSignalsRequestV1, ...grpc.CallOption) (*runtimev1.ReportUndeliveredSignalsResponseV1, error) {
+	u.undeliveredCalls++
 	return nil, status.Error(codes.Unimplemented, "method ReportUndeliveredSignals not implemented")
 }
 

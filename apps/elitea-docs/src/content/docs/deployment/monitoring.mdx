@@ -119,7 +119,7 @@ Two places show a lost security signal, depending on where it was lost:
 - **In your SIEM, as `platform.signal_dropped`.** Raised for signals the Worker, the gateway (types with no table backstop) or the egress proxy could not deliver, and for signals refused while the deployment key is missing. Each names the lost type in a label and the number lost as its count ([the type](/reference/security-signal-types#platform-platform)).
 - **On `elitea_security_signals_dropped_total` and `EliteaSecuritySignalsDropped` only.** Signals elitea-main lost on its own request path (`buffer_full_authed`, `buffer_full_preauth`, `ingest_error`). These raise no signal: it would go through the same full buffer. Route `EliteaSecuritySignalsDropped` to your security team too.
 
-The egress proxy's dropped-signals gauge counts the same losses its `platform.signal_dropped` signals add up to, per process since its start ([Step 6: verify](/deployment/cloud-executor-kubernetes#step-6-verify)). No chart alert reads it: the signal is the surface.
+The egress proxy's dropped-signals gauge counts, per process since its start, the losses its `platform.signal_dropped` signals add up to, plus the signals Main received and refused (Main counts those on its own ingest metrics, so they raise no `platform.signal_dropped`) ([Step 6: verify](/deployment/cloud-executor-kubernetes#step-6-verify)). No chart alert reads it: the signal is the surface.
 
 ## Following one request
 

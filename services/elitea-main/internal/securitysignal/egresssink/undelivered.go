@@ -101,13 +101,20 @@ func (s *Sink) RecordUndelivered(ctx context.Context, report egresssignal.Undeli
 				}
 			}
 		}
-		_, err := tx.Exec(ctx, `DELETE FROM elitea_runtime.egress_proxy_undelivered_signals
-			WHERE updated_at < $1 AND observed_count = undelivered_count`, now.Add(-UndeliveredStaleAfter))
-		return err
+		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("%w: %w", egresssignal.ErrUnavailable, err)
 	}
+	// The stale rows go in a statement of their own, after the commit, so
+	// the report's row locks are never held across the scan of the table
+	// (one row per proxy process and type). A failure leaves them to the
+	// next report: they are fully observed, so they raise nothing.
+	_ = pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `DELETE FROM elitea_runtime.egress_proxy_undelivered_signals
+			WHERE updated_at < $1 AND observed_count = undelivered_count`, now.Add(-UndeliveredStaleAfter))
+		return err
+	})
 	return nil
 }
 

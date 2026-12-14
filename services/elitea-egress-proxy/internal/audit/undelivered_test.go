@@ -116,3 +116,46 @@ func TestEachProcessHasItsOwnID(t *testing.T) {
 		t.Fatalf("%q %q", a.processID, b.processID)
 	}
 }
+
+// Signals the shutdown drain could not deliver are reported with a fresh
+// bound, even though the drain's own context is spent.
+func TestTheDrainsDropsAreReportedAfterAnExpiredShutdown(t *testing.T) {
+	main := &flakyMain{recorded: map[runtimev1.EgressSignalTypeV1]int64{}}
+	r := New(main, "elitea-egress-proxy-a", time.Second, nil)
+	r.SubmitSignals([]proxy.Signal{refusalSignal(0), refusalSignal(1)})
+	expired, cancel := context.WithCancel(context.Background())
+	cancel()
+	r.Close(expired)
+	main.mu.Lock()
+	defer main.mu.Unlock()
+	if len(main.raised) != 1 || main.raised[0] != 2 {
+		t.Fatalf("raised %v, want one raise of 2", main.raised)
+	}
+}
+
+// A signal of no known type stays on the gauge and never makes Main refuse
+// the report of the others.
+func TestAnUnspecifiedTypeIsNotReported(t *testing.T) {
+	main := &flakyMain{recorded: map[runtimev1.EgressSignalTypeV1]int64{}}
+	r := New(main, "elitea-egress-proxy-a", time.Second, nil)
+	r.dropSignals([]*runtimev1.EgressSignalV1{{}, {Type: runtimev1.EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_VOLUME_LIMIT}})
+	r.reportUndelivered(context.Background())
+	main.mu.Lock()
+	defer main.mu.Unlock()
+	if r.SignalsDropped() != 2 || len(main.reports) != 1 || len(main.reports[0].GetUndelivered()) != 1 {
+		t.Fatalf("dropped %d, reports %v", r.SignalsDropped(), main.reports)
+	}
+}
+
+// An older Main is not asked again every tick.
+func TestAnOlderMainHoldsTheReportsBack(t *testing.T) {
+	old := &unimplementedClient{}
+	r := New(old, "elitea-egress-proxy-a", time.Second, nil)
+	r.dropSignals([]*runtimev1.EgressSignalV1{{Type: runtimev1.EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED}})
+	for range 3 {
+		r.reportUndelivered(context.Background())
+	}
+	if old.undeliveredCalls != 1 {
+		t.Fatalf("%d calls to an older Main, want 1", old.undeliveredCalls)
+	}
+}
