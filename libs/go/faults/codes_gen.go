@@ -48,6 +48,8 @@ const (
 	AuditActivityWindowInvalid Code = "audit.activity_window_invalid"
 	// The Audit Trail page cursor is not one this list gave out, or does not fit the requested sort.
 	AuditCursorInvalid Code = "audit.cursor_invalid"
+	// The Audit Trail event type filter names a type the Audit Trail does not have.
+	AuditEventTypeUnknown Code = "audit.event_type_unknown"
 	// The assertion request has a missing or invalid login request cookie.
 	AuthSamlMissingCookie Code = "auth.saml_missing_cookie"
 	// The assertion request is missing SAMLResponse.

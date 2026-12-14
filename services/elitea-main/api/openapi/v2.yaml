@@ -432,7 +432,12 @@ components:
       in: query
       required: false
       schema: { type: string }
-      description: One event type, or a comma-separated list, narrowing the rows within the tab.
+      description: >-
+        One event type, or a comma-separated list (the parameter may also be
+        repeated), narrowing the rows within the tab. Each value must be a
+        type `listAuditEventTypes` answers, legacy types included; any other
+        value answers 400 `audit.event_type_unknown` (ADR-0058 E10.8).
+      example: retention
     AuditHTTPMethod:
       name: http_method
       in: query
@@ -10371,6 +10376,38 @@ components:
           nullable: true
           description: The account's current email; null when the account no longer exists.
         event_count: { type: integer, format: int64 }
+
+    AuditEventTypeList:
+      type: object
+      required: [event_types]
+      description: The Audit Trail event-type vocabulary (`listAuditEventTypes`).
+      properties:
+        event_types:
+          type: array
+          items: { $ref: '#/components/schemas/AuditEventTypeEntry' }
+
+    AuditEventTypeEntry:
+      type: object
+      required: [event_type, tab, label_key, legacy]
+      properties:
+        event_type:
+          type: string
+          description: The stored `event_type` value, as the trail's reads filter on it.
+        tab:
+          type: string
+          description: >-
+            The Audit Trail tab that shows the type: `user` or `system`. A
+            legacy type is on `user`.
+        label_key:
+          type: string
+          description: >-
+            The web's translation key of the type's name
+            (`pages.admin.audit.type.<name in lower camel case>`).
+        legacy:
+          type: boolean
+          description: >-
+            True for a type an earlier runtime stored and no writer of this
+            service emits. Its rows still show on the user tab.
 
     ProjectUserActivity:
       type: object
@@ -52892,6 +52929,8 @@ paths:
             `invalid_date_range`: date_from is later than date_to.
             `audit.cursor_invalid`: the cursor was not given out by this list,
             or the request sorts by another column or in the other direction.
+            `audit.event_type_unknown`: an `event_type` value is not a type
+            `listAuditEventTypes` answers.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -53020,7 +53059,10 @@ paths:
                         root_http_method: POST
                         root_status_code: 404
         '400':
-          description: '`invalid_date_range`: date_from is later than date_to'
+          description: >-
+            `invalid_date_range`: date_from is later than date_to.
+            `audit.event_type_unknown`: an `event_type` value is not a type
+            `listAuditEventTypes` answers.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -53084,7 +53126,8 @@ paths:
           description: >-
             date_from or date_to is missing, date_to is not after date_from
             (`invalid_date_range` when it is earlier), the window is too
-            wide to chart, or `tz` is not an IANA time zone
+            wide to chart, or `tz` is not an IANA time zone, or an `event_type` value is not a type
+            `listAuditEventTypes` answers (`audit.event_type_unknown`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -53146,13 +53189,57 @@ paths:
           description: >-
             date_from or date_to is missing, date_to is not after date_from
             (`invalid_date_range` when it is earlier), the window is too
-            wide to chart, or `tz` is not an IANA time zone
+            wide to chart, or `tz` is not an IANA time zone, or an `event_type` value is not a type
+            `listAuditEventTypes` answers (`audit.event_type_unknown`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
+
+  /admin/audit/event_types:
+    get:
+      operationId: listAuditEventTypes
+      summary: List the Audit Trail event types and their tabs
+      description: |
+        The event-type vocabulary of `centry.audit_events` (ADR-0058 E10.8,
+        issue 3646): every type a writer of this service stores, in the order
+        the Audit Trail lists it, with the tab that shows it (`user` or
+        `system`) and the translation key of its name; then the legacy types
+        an earlier runtime stored (`socketio`, `rpc`, `llm`), marked
+        `legacy: true`, which the user tab keeps showing. The trail's reads
+        accept exactly these values as `event_type` and refuse any other with
+        400 `audit.event_type_unknown`. Gated on
+        `models.admin.audit_trail.view`, the trail's own permission. It reads
+        no table.
+      tags: [admin]
+      responses:
+        '200':
+          description: The vocabulary, then the legacy types
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventTypeList'
+              examples:
+                vocabulary:
+                  summary: The vocabulary as this release answers it
+                  value:
+                    event_types:
+                      - { event_type: api, tab: user, label_key: pages.admin.audit.type.api, legacy: false }
+                      - { event_type: agent, tab: user, label_key: pages.admin.audit.type.agent, legacy: false }
+                      - { event_type: tool, tab: user, label_key: pages.admin.audit.type.tool, legacy: false }
+                      - { event_type: chat, tab: user, label_key: pages.admin.audit.type.chat, legacy: false }
+                      - { event_type: session, tab: user, label_key: pages.admin.audit.type.session, legacy: false }
+                      - { event_type: retention, tab: user, label_key: pages.admin.audit.type.retention, legacy: false }
+                      - { event_type: legal_hold, tab: user, label_key: pages.admin.audit.type.legalHold, legacy: false }
+                      - { event_type: schedule, tab: system, label_key: pages.admin.audit.type.schedule, legacy: false }
+                      - { event_type: admin_task, tab: system, label_key: pages.admin.audit.type.adminTask, legacy: false }
+                      - { event_type: socketio, tab: user, label_key: pages.admin.audit.type.socketio, legacy: true }
+                      - { event_type: rpc, tab: user, label_key: pages.admin.audit.type.rpc, legacy: true }
+                      - { event_type: llm, tab: user, label_key: pages.admin.audit.type.llm, legacy: true }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
 
   /elitea_core/project_user_activity/administration:
     get:
@@ -53455,7 +53542,7 @@ paths:
                   span_id: 00f067aa0ba902b7
                   parent_span_id: null
         '400':
-          description: A format or view that is not valid, or `invalid_date_range`
+          description: A format or view that is not valid, `invalid_date_range`, or `audit.event_type_unknown` (an `event_type` value `listAuditEventTypes` does not answer)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

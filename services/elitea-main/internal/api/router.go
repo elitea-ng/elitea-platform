@@ -3288,6 +3288,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				}
 				v2adminconsole.NewSuggestionHandler(suggestions).Register(r,
 					requireAccessRolesView, central(adminaccess.ModelsAdminAuditTrailView))
+				// The Audit Trail's event-type vocabulary (ADR-0058 E10.8,
+				// issue 3646): the type filter's options. Behind the
+				// trail's own permission; it reads no table.
+				r.With(central(adminaccess.ModelsAdminAuditTrailView)).
+					Get("/audit/event_types", v2core.AuditEventTypes)
 				// The access history (R0.10b, R3.17): role changes, elevations
 				// and central overrides in one list, from the registered
 				// sources. The elevation reason text only for a standing

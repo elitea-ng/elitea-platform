@@ -1,11 +1,8 @@
 package audit
 
 import (
-	"encoding/json"
 	"go/ast"
 	"go/token"
-	"os"
-	"path/filepath"
 	"reflect"
 	"sort"
 	"strconv"
@@ -80,7 +77,7 @@ func TestEveryEventTypeIsInTheVocabulary(t *testing.T) {
 	sort.Strings(problems)
 	if len(problems) > 0 {
 		t.Fatalf("audit event types outside the vocabulary (add the type to audit.EventTypes with its tab, "+
-			"and to apps/elitea-web/src/pages/admin/auditEventTypes.json):\n%s", strings.Join(problems, "\n"))
+			"and a label for it in the web's eventTypeLabel):\n%s", strings.Join(problems, "\n"))
 	}
 	// Not vacuous: the types the Go writers are known to emit must be found.
 	for _, name := range []string{EventTypeAPI, EventTypeAgent, EventTypeTool, EventTypeChat,
@@ -186,26 +183,57 @@ func serviceSourcesIn(t *testing.T, dir string) []sourceFile {
 	return sourcesByDir[dir]
 }
 
-// TestWebVocabularyMatchesTheServer — the Audit Trail page lists the types
-// and their tabs from apps/elitea-web/src/pages/admin/auditEventTypes.json.
-// The web test checks that its tabs cover that file and that every type has a
-// colour; this test keeps the file equal to audit.EventTypes.
-func TestWebVocabularyMatchesTheServer(t *testing.T) {
-	path := filepath.Join(serviceRoot, "..", "..", "apps", "elitea-web", "src", "pages", "admin", "auditEventTypes.json")
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read the web vocabulary: %v", err)
+// TestVocabularyAnswersEveryTypeAndTheLegacyOnes — the Audit Trail page lists
+// its type filter from GET /api/v2/admin/audit/event_types (ADR-0058 E10.8,
+// issue 3646), which answers Vocabulary. Every member of EventTypes is there,
+// in order, with its tab and not legacy; then the legacy types, on the user
+// tab, marked legacy. Every entry has a label key in the web's namespace.
+func TestVocabularyAnswersEveryTypeAndTheLegacyOnes(t *testing.T) {
+	answer := Vocabulary()
+	if len(answer) != len(EventTypes)+len(LegacyEventTypes) {
+		t.Fatalf("Vocabulary has %d entries, want %d EventTypes + %d legacy", len(answer),
+			len(EventTypes), len(LegacyEventTypes))
 	}
-	var web struct {
-		EventTypes []EventTypeInfo `json:"eventTypes"`
+	for index, entry := range EventTypes {
+		got := answer[index]
+		if got.EventType != entry.Name || got.Tab != entry.Tab || got.Legacy {
+			t.Errorf("entry %d = %+v, want %s on tab %s, not legacy", index, got, entry.Name, entry.Tab)
+		}
 	}
-	if err := json.Unmarshal(raw, &web); err != nil {
-		t.Fatalf("parse %s: %v", path, err)
+	for index, name := range LegacyEventTypes {
+		got := answer[len(EventTypes)+index]
+		if got.EventType != name || got.Tab != TabUser || !got.Legacy {
+			t.Errorf("legacy entry %d = %+v, want %s on the user tab, legacy", index, got, name)
+		}
 	}
-	if !reflect.DeepEqual(web.EventTypes, EventTypes) {
-		want, _ := json.MarshalIndent(EventTypes, "    ", "  ")
-		t.Fatalf("apps/elitea-web/src/pages/admin/auditEventTypes.json disagrees with audit.EventTypes; "+
-			"set its eventTypes to:\n    %s", want)
+	if !reflect.DeepEqual(LegacyEventTypes, []string{"socketio", "rpc", "llm"}) {
+		t.Fatalf("LegacyEventTypes = %v", LegacyEventTypes)
+	}
+	labels := map[string]string{}
+	for _, entry := range answer {
+		labels[entry.EventType] = entry.LabelKey
+		if !strings.HasPrefix(entry.LabelKey, "pages.admin.audit.type.") {
+			t.Errorf("%s: label key %q", entry.EventType, entry.LabelKey)
+		}
+		if KnownEventType(entry.EventType) && entry.Legacy {
+			t.Errorf("%s is in EventTypes and marked legacy", entry.EventType)
+		}
+		if !FilterableEventType(entry.EventType) {
+			t.Errorf("%s is answered but not filterable", entry.EventType)
+		}
+	}
+	for name, want := range map[string]string{
+		"api": "pages.admin.audit.type.api", "legal_hold": "pages.admin.audit.type.legalHold",
+		"admin_task": "pages.admin.audit.type.adminTask", "socketio": "pages.admin.audit.type.socketio",
+	} {
+		if labels[name] != want {
+			t.Errorf("%s: label key %q, want %q", name, labels[name], want)
+		}
+	}
+	for _, unknown := range []string{"", "API", "audit", "legal_hold,api", "retention "} {
+		if FilterableEventType(unknown) {
+			t.Errorf("%q is filterable", unknown)
+		}
 	}
 }
 
