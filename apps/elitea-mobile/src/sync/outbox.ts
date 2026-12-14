@@ -8,6 +8,7 @@ import {
   type StartedTurn,
 } from '@/api/queries/sendMessage';
 import type { Db } from '@/db/sql';
+import { blockedNoticeHeadline } from '@/features/chat/blockedNotice';
 import { TURN_TAKING_COPY } from '@/features/chat/turnTakingCopy';
 import { log } from '@/lib/log';
 
@@ -41,7 +42,16 @@ import { log } from '@/lib/log';
  */
 
 export type OutboxState = 'queued' | 'sending' | 'failed';
-export type OutboxFailure = 'idempotency_conflict' | 'conflict' | 'unsupported_agent' | 'rejected' | 'bad_response' | 'invalid' | 'addressee_not_in_conversation';
+export type OutboxFailure =
+  | 'idempotency_conflict'
+  | 'conflict'
+  | 'unsupported_agent'
+  | 'rejected'
+  | 'bad_response'
+  | 'invalid'
+  | 'addressee_not_in_conversation'
+  /** An active suspension refused the send (409 with a `suspended` blocked notice, issue 3510). */
+  | 'suspended';
 
 export interface OutboxItem {
   questionId: string;
@@ -93,6 +103,7 @@ const FAILURE_TEXT: Record<OutboxFailure, string> = {
   bad_response: 'Not sent: the workspace answered in a way this app cannot follow.',
   invalid: 'Not sent: this message could not be read back.',
   addressee_not_in_conversation: TURN_TAKING_COPY.addresseeGoneQueued,
+  suspended: `Not sent: ${blockedNoticeHeadline({ kind: 'suspended', reported: false })}`,
 };
 
 /** What the thread shows under an unsent message. */
@@ -171,6 +182,10 @@ type Classified =
 function classify(error: unknown): Exclude<Classified, { kind: 'sent' }> {
   if (error instanceof TurnStartError) {
     const failure = error.failure;
+    // A suspension's refusal is final and says so, whatever the status kind it came with.
+    if (error.blockedNotice?.kind === 'suspended' && !(failure.kind === 'conflict' && failure.retryable)) {
+      return { kind: 'failed', reason: 'suspended' };
+    }
     switch (failure.kind) {
       case 'transient':
         return { kind: 'retry', retryAfterMs: failure.retryAfterMs };

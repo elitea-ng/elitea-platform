@@ -294,6 +294,7 @@ async fn a_sent_dump_is_posted_as_previewed_once_and_not_offered_again() {
         &panic_report("boom-send in /Users/carol/app.rs", ""),
     )
     .expect("write");
+    let server = serve(accepting()).await;
     let (dump, text) = prepare_report(dir.path()).expect("a dump is offered");
     assert!(!text.contains("carol"), "the preview is scrubbed: {text}");
 
@@ -305,8 +306,11 @@ async fn a_sent_dump_is_posted_as_previewed_once_and_not_offered_again() {
         None,
         "a second click while sending posts nothing"
     );
+    assert!(
+        server.seen().is_empty(),
+        "nothing reaches the report route while the preview is shown"
+    );
 
-    let server = serve(accepting()).await;
     let client = reqwest::Client::new();
     let status = post_report(&client, &server.origin, "tok", "1.2.3", &prepared.text)
         .await
