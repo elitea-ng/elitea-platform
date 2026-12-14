@@ -70,15 +70,8 @@ ON CONFLICT (section, key) DO UPDATE SET value = EXCLUDED.value`, key, string(ra
 // and the security_audit delivery, as main does.
 func (h *projectSinkHarness) exportService(t *testing.T) (*Service, []*AuditEventsRelay) {
 	t.Helper()
-	return h.exportServiceWith(t, true)
-}
-
-// exportServiceWith is exportService with the operator switch of the
-// administrator sinks (main.auditExport.administratorSinks.enabled).
-func (h *projectSinkHarness) exportServiceWith(t *testing.T, administratorSinks bool) (*Service, []*AuditEventsRelay) {
-	t.Helper()
 	values := map[string]string{EnvAuditEvents: "true", EnvRunSteps: "true", EnvSecuritySignals: "true",
-		EnvAdministratorSinksEnabled: strconv.FormatBool(administratorSinks)}
+		EnvAdministratorSinksEnabled: "true"}
 	cfg := h.bootConfig(t, values)
 	svc, err := Build(context.Background(), cfg, Deps{DB: h.pool, Logger: h.logger,
 		SinkSecrets: SealedSinkSecrets{DB: h.pool, Sealer: h.sealer}, Chain: ChainCheck{Signer: testCheckpointSigner()}})

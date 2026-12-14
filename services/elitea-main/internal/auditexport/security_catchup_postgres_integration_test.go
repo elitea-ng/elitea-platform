@@ -70,8 +70,15 @@ func TestAdministratorSinkCatchesUpAfterTheOperatorSwitch(t *testing.T) {
 	if _, err := h.svc.Create(ctx, webhookInput("admin_catchup", admin.URL()), h.actor()); err != nil {
 		t.Fatal(err)
 	}
-	on, onRelays := h.exportServiceWith(t, true)
+	on, onRelays := h.exportService(t)
 	onSecurity := h.securityRelay(t, on)
+	// The operator switch (main.auditExport.administratorSinks.enabled) is
+	// the served origins of the sink set (ServedOrigins), read on every
+	// pass. Off alone, with only a project sink besides, is not an export
+	// Build accepts, so the switch is turned on the running export's set.
+	switchAdministratorSinks := func(enabled bool) {
+		on.sinks.Source = PostgresSinkSource{DB: h.pool, Origins: ServedOrigins(enabled)}
+	}
 	exportPass(t, on, onRelays, onSecurity, false)
 	before := seedEverything(t, h.pool, "before")
 	for range 2 {
@@ -83,11 +90,10 @@ func TestAdministratorSinkCatchesUpAfterTheOperatorSwitch(t *testing.T) {
 		}
 	}
 
-	off, offRelays := h.exportServiceWith(t, false)
-	offSecurity := h.securityRelay(t, off)
+	switchAdministratorSinks(false)
 	during := seedEverything(t, h.pool, "during")
 	for range 2 {
-		exportPass(t, off, offRelays, offSecurity, false)
+		exportPass(t, on, onRelays, onSecurity, false)
 	}
 	for _, p := range []int64{projectA, projectB, 0} {
 		if admin.Delivered(during[p][2]) != 0 {
@@ -102,6 +108,7 @@ func TestAdministratorSinkCatchesUpAfterTheOperatorSwitch(t *testing.T) {
 		t.Fatalf("during: %d security_audit rows pending (%v); the switch held the outbox", backlog, err)
 	}
 
+	switchAdministratorSinks(true)
 	after := seedEverything(t, h.pool, "after")
 	for range 3 {
 		exportPass(t, on, onRelays, onSecurity, false)
