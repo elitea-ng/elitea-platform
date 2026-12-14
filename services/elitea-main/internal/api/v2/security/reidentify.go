@@ -214,6 +214,9 @@ func (h *ReidentifyHandler) Reidentify(w http.ResponseWriter, r *http.Request) {
 		apierr.WriteStatus(w, http.StatusServiceUnavailable, "database unavailable")
 		return
 	}
+	// The resolver is the audit principal of the attempt. The route sits
+	// behind the authentication middleware, which signals every refusal; this
+	// guard refuses a principal that names no owning user (a service token).
 	principal, _ := auth.UserFromContext(r.Context())
 	resolver, ok := principal.OwningUserID()
 	if !ok || resolver <= 0 || resolver > math.MaxInt32 {
