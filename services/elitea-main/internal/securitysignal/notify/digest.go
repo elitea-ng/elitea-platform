@@ -34,7 +34,13 @@ package notify
 // route disabled or no longer listing email_digest suppresses its due
 // deliveries (route_changed), and so does a person who no longer resolves
 // as its recipient (not_recipient), so a person whose access was revoked
-// is not told what arrived since. The fold also deletes the finished
+// is not told what arrived since. The recipient scope (scope.go) is
+// applied again to each signal of the digest: a signal the person may no
+// longer see (their project view was revoked, or they lost the central
+// view) is dropped from the digest and its delivery suppressed
+// (not_recipient); a digest with no signal left is not recorded or sent.
+// The fold is where a digest's content is decided (its payload is counts
+// only), and the send follows it in the same pass. The fold also deletes the finished
 // digests and digest deliveries older than DigestRetentionDays.
 //
 // The clock of steps 1 and 2 is the dispatcher's (DispatcherConfig.Now),
@@ -375,6 +381,11 @@ func (d *Dispatcher) foldDigests(ctx context.Context) (DigestResult, error) {
 			return err
 		}
 		recipients := map[int64][]int64{}
+		central := map[int64]bool{}
+		for _, u := range holders {
+			central[u] = true
+		}
+		scope := recipientScope{views: d.views, central: central, held: map[viewKey]bool{}}
 		for _, p := range pairs {
 			// The route and the person are checked as they are now, not as
 			// they were when the deliveries were claimed: a route disabled
@@ -389,6 +400,20 @@ func (d *Dispatcher) foldDigests(ctx context.Context) (DigestResult, error) {
 					return fmt.Errorf("suppress the digest deliveries: %w", err)
 				}
 				*res.Suppressed.byReason(reason) += len(p.events)
+				continue
+			}
+			// The recipient scope, as it is now, for each signal.
+			dropped, err := scopeDigestPair(ctx, tx, scope, p)
+			if err != nil {
+				return err
+			}
+			if len(dropped) > 0 {
+				if _, err := tx.Exec(ctx, suppressDigestSQL, p.route, p.user, dropped, SuppressedNotRecipient); err != nil {
+					return fmt.Errorf("suppress the digest deliveries: %w", err)
+				}
+				res.Suppressed.NotRecipient += len(dropped)
+			}
+			if len(p.events) == 0 {
 				continue
 			}
 			body, err := json.Marshal(digestOf(p.items, slices.Contains(holders, p.user)))
@@ -436,6 +461,63 @@ func digestRefusal(ctx context.Context, store *Store, routes []Route, recipients
 		return SuppressedNotRecipient, nil
 	}
 	return "", nil
+}
+
+const digestProjectsSQL = `
+SELECT s.event_id::text, coalesce(s.project_id, 0)::bigint
+  FROM elitea_runtime.security_signals AS s
+ WHERE s.event_id = ANY($1::uuid[])`
+
+// scopeDigestPair keeps in p the signals its recipient may still receive
+// (recipientScope.allows over the signal's project) and answers the event
+// ids it dropped. A signal no longer in the ledger has no project to check
+// and is dropped for a recipient without the central view.
+func scopeDigestPair(ctx context.Context, tx pgx.Tx, scope recipientScope, p *digestPair) ([]string, error) {
+	if scope.central[p.user] {
+		return nil, nil
+	}
+	rows, err := tx.Query(ctx, digestProjectsSQL, p.events)
+	if err != nil {
+		return nil, fmt.Errorf("read the digest signals' projects: %w", err)
+	}
+	type eventProject struct {
+		event   string
+		project int64
+	}
+	found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (eventProject, error) {
+		var e eventProject
+		err := row.Scan(&e.event, &e.project)
+		return e, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("read the digest signals' projects: %w", err)
+	}
+	projects := make(map[string]int64, len(found))
+	for _, e := range found {
+		projects[e.event] = e.project
+	}
+	var (
+		dropped []string
+		events  []string
+		items   []digestItem
+	)
+	for i, event := range p.events {
+		project, ok := projects[event]
+		allowed := false
+		if ok {
+			if allowed, err = scope.allows(ctx, p.user, project); err != nil {
+				return nil, err
+			}
+		}
+		if !allowed {
+			dropped = append(dropped, event)
+			continue
+		}
+		events = append(events, event)
+		items = append(items, p.items[i])
+	}
+	p.events, p.items = events, items
+	return dropped, nil
 }
 
 func dueDigestPairs(ctx context.Context, tx pgx.Tx, now time.Time) ([]*digestPair, error) {

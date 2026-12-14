@@ -191,6 +191,72 @@ func TestADigestRouteSendsOneDigestADayWithTheRightCounts(t *testing.T) {
 	}
 }
 
+// The recipient scope is applied again when the digest is folded: a person
+// whose project view was revoked after their deliveries were queued gets a
+// digest without that project's signals, and a person left with none gets
+// no digest at all.
+func TestADigestCarriesNoSignalOfARevokedProject(t *testing.T) {
+	pool := newCorpusPool(t)
+	ctx := context.Background()
+	a := createUser(t, pool, "digest-revoked-one@autotest.local", false)
+	b := createUser(t, pool, "digest-revoked-all@autotest.local", false)
+	route := digestRoute(t, pool, a, b)
+	grantProjectView(t, pool, a, 7)
+	grantProjectView(t, pool, a, 9)
+	grantProjectView(t, pool, b, 9)
+
+	c := &clock{now: time.Date(2026, 12, 7, 6, 30, 0, 0, time.UTC)}
+	tr := &fakeTransport{}
+	d := newClockedDispatcher(t, pool, c, composerOver(t, tr, false))
+	for _, sig := range []signalSpec{
+		{project: 7, typ: "content.prompt_injection", severity: "high", confidence: "medium"},
+		{project: 7, typ: "content.prompt_injection", severity: "high", confidence: "high"},
+		{project: 9, typ: "content.jailbreak", severity: "critical", confidence: "high"},
+	} {
+		appendSignal(t, pool, sig)
+	}
+	if res := runOnce(t, d); res.Digest.Queued != 4 {
+		t.Fatalf("queued %d digest deliveries, want 4 (three to a, one to b)", res.Digest.Queued)
+	}
+
+	// Before the digest hour, both lose the view of project 9.
+	if _, err := pool.Exec(ctx, `DELETE FROM public.auth_core__project_user_role WHERE project_id = 9 AND user_id = ANY($1::bigint[])`,
+		[]int64{a, b}); err != nil {
+		t.Fatal(err)
+	}
+	c.Set(time.Date(2026, 12, 7, 8, 5, 0, 0, time.UTC))
+	res := runOnce(t, d)
+	if res.Digest.Digests != 1 || res.Digest.Digested != 2 || res.Digest.Sent != 1 || res.Digest.Suppressed.NotRecipient != 2 {
+		t.Fatalf("digest pass: %+v, want one digest of 2 sent and 2 deliveries suppressed not_recipient", res.Digest)
+	}
+	got := digestsTo(tr, "digest-revoked-one@autotest.local")
+	if len(got) != 1 {
+		t.Fatalf("a got %d digests, want 1", len(got))
+	}
+	if !strings.Contains(got[0].Text, "2 security signals") {
+		t.Fatalf("a's digest does not count the 2 signals of project 7:\n%s", got[0].Text)
+	}
+	for _, leak := range []string{"content.jailbreak", "critical: "} {
+		if strings.Contains(got[0].Text, leak) || strings.Contains(got[0].HTML, leak) {
+			t.Fatalf("a's digest counts the revoked project's signal (%q):\n%s", leak, got[0].Text)
+		}
+	}
+	if n := len(digestsTo(tr, "digest-revoked-all@autotest.local")); n != 0 {
+		t.Fatalf("b, left with no signal, got %d digests", n)
+	}
+	if n := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_notification_digests
+ WHERE route_id = $1 AND recipient_user_id = $2`, route.ID, b); n != 0 {
+		t.Fatalf("b has %d digest rows, want none", n)
+	}
+	for _, user := range []int64{a, b} {
+		if n := count(t, pool, `SELECT count(*) FROM elitea_runtime.security_signal_notification_deliveries
+ WHERE route_id = $1 AND recipient_user_id = $2 AND channel = 'email_digest'
+   AND state = 'suppressed' AND suppressed_reason = 'not_recipient'`, route.ID, user); n != 1 {
+			t.Fatalf("user %d: %d deliveries suppressed not_recipient, want 1 (the project 9 signal)", user, n)
+		}
+	}
+}
+
 func TestTwoPassesInTheSameHourSendOneDigest(t *testing.T) {
 	pool := newCorpusPool(t)
 	ctx := context.Background()

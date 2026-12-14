@@ -12,6 +12,9 @@
   and never a platform signal.
 - The check uses the same permission resolution as the project signal
   pages, so a role change takes effect at the next delivery pass.
+- A queued daily digest is checked again when it is put together: signals
+  of a project whose view the recipient has lost since are left out, and a
+  digest with nothing left is not sent.
 - The hourly "more signals" notice is unchanged.
 
 **What you do.** Review the routes that name users or roles. A named
