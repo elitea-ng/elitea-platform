@@ -764,23 +764,10 @@ test('@visual chat-empty-rail-collapsed', async ({ page }) => {
  * default-mode admin role and project admin roles; the member is project 1's
  * editor, so the drawer has no Security row and the page is never reached.
  *
- * The administrator receives notifications from whatever ran before, so the
- * bell's unread dot would depend on the run: the case marks them seen first
- * through the real notifications route, in the personal project the bell
- * reads.
+ * The administrator's notifications are marked seen once, in auth.setup, for
+ * every administrator test: a per-test clear would change the other admin
+ * screenshots by test order.
  */
-async function markAdminNotificationsSeen(page: Page): Promise<void> {
-  const author = await page.request.get(`${BASE_URL}/api/v2/social/author/`);
-  const authorBody = await author.text();
-  expect(author.ok(), `reading the administrator's author record answered ${String(author.status())}: ${authorBody}`).toBe(true);
-  const personal = (JSON.parse(authorBody) as { personal_project_id?: string | number | null }).personal_project_id;
-  expect(personal, `the administrator has no personal project: ${authorBody}`).toBeTruthy();
-  const seen = await page.request.put(`${BASE_URL}/api/v2/notifications/notifications/prompt_lib/${String(personal)}`, {
-    data: { ids: 'all', is_seen: true },
-  });
-  expect(seen.ok(), `marking the administrator's notifications seen answered ${String(seen.status())}: ${await seen.text()}`).toBe(true);
-}
-
 test.describe('project security viewer', () => {
   test.use({ storageState: STORAGE_STATE.admin });
 
@@ -790,7 +777,6 @@ test.describe('project security viewer', () => {
       // @covers /settings/security
       if (scheme === 'light') await useLightScheme(page);
       const projectName = await selectProject(page, undefined);
-      await markAdminNotificationsSeen(page);
       // The page's own read: GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}.
       await page.route(
         (url) => /\/api\/v2\/elitea_core\/security_signals\/prompt_lib\/\d+$/.test(url.pathname),
