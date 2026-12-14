@@ -1099,6 +1099,16 @@ for (const scheme of ['dark', 'light'] as const) {
     await dialog.getByRole('button', { name: 'Resolve' }).click();
     await expect(dialog).toBeHidden({ timeout: 20_000 });
     await expect(page.getByTestId('security-signal-reidentify-answer')).toBeVisible({ timeout: 20_000 });
+    // Closing the dialog returns focus to "Resolve the actor", and how far the
+    // drawer scrolls for it depends on timing: the drawer body (the scroll
+    // container) goes back to the top, and one frame passes, before the shot.
+    await page.getByTestId('security-signal-drawer-body').evaluate((body) => {
+      body.scrollTop = 0;
+    });
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    await expect
+      .poll(() => page.getByTestId('security-signal-drawer-body').evaluate((body) => body.scrollTop))
+      .toBe(0);
     await noProgressBar(page);
     await settle(page);
     await expect(page).toHaveScreenshot(`admin-security-signal-reidentify${suffix}.png`, {
