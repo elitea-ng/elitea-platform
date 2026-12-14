@@ -50,6 +50,8 @@ export async function runJavaScriptPreparation({
     timeoutSeconds: Math.max(1, Math.min(120, Math.ceil(remaining() / 1000))),
     scratchRoot: workspace,
     ...(job.packages ? { packages: job.packages } : {}),
+    // #3490: the mirror registries, undefined for the public ones.
+    registries: job.registries,
     ...(job.author_lock ? { authorLock: job.author_lock } : {}),
   });
   if (marker) {

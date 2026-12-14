@@ -451,6 +451,188 @@ pub(crate) async fn prepare(
     prepare_profile(Profile::Legacy, declaration, output, timeout, image).await
 }
 
+/// The run's crate policy for one preparation (#3491): the allowlist the
+/// preparation request carries, and the `mirror` mode registry. Default is
+/// open, from crates.io.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct CratePolicy<'a> {
+    /// Canonical allowlist entries (`crates:<name>[@<spec>]` and the other
+    /// ecosystems'); `None` when the run has no list.
+    pub(crate) allow: Option<&'a [String]>,
+    /// The `sparse+https://<host>/<path>/` mirror that replaces crates.io
+    /// while this preparation resolves and vendors.
+    pub(crate) mirror: Option<&'a str>,
+    /// The node author's checksum list (#3493), checked against the
+    /// generated lock before any crate is downloaded.
+    pub(crate) author_lock: Option<&'a std::collections::BTreeMap<String, String>>,
+}
+
+/// The preparation-only Cargo configuration of `mirror` mode (#3491): it
+/// replaces crates.io with the mirror. It lives in the scratch `CARGO_HOME`,
+/// never in the retained root, so the lock keeps the crates.io source and
+/// execution stays `--locked --offline` against the vendored copy.
+pub(crate) fn mirror_config(mirror: &str) -> Result<String> {
+    if !sparse_registry(mirror) {
+        return Err(PrepareError::new(
+            ErrorCode::InvalidRequest,
+            "Crates mirror registry is invalid",
+        ));
+    }
+    let mut source = toml::Table::new();
+    let mut crates_io = toml::Table::new();
+    crates_io.insert("replace-with".into(), "elitea-mirror".into());
+    let mut replacement = toml::Table::new();
+    replacement.insert("registry".into(), mirror.into());
+    source.insert("crates-io".into(), crates_io.into());
+    source.insert("elitea-mirror".into(), replacement.into());
+    let mut config = toml::Table::new();
+    config.insert("source".into(), source.into());
+    toml::to_string(&config).map_err(|_| {
+        PrepareError::new(
+            ErrorCode::InvalidRequest,
+            "Crates mirror registry is invalid",
+        )
+    })
+}
+
+/// `sparse+https://<host>/<path>/`, as the worker's `registry_host`: a
+/// lower-case DNS host on the default port, no user information, query or
+/// fragment, no empty, `.` or `..` segment, a trailing `/`, at most 256
+/// bytes.
+pub(crate) fn sparse_registry(url: &str) -> bool {
+    if url.len() > 256 || !url.ends_with('/') {
+        return false;
+    }
+    let Some((host, path)) = url
+        .strip_prefix("sparse+https://")
+        .and_then(|rest| rest.split_once('/'))
+    else {
+        return false;
+    };
+    let labels: Vec<&str> = host.split('.').collect();
+    let dns = !host.is_empty()
+        && host.len() <= 253
+        && labels.iter().all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+        })
+        && labels
+            .last()
+            .is_some_and(|last| !last.bytes().all(|b| b.is_ascii_digit()));
+    dns && (path.is_empty()
+        || path.strip_suffix('/').is_some_and(|segments| {
+            segments.split('/').all(|segment| {
+                !segment.is_empty()
+                    && segment != "."
+                    && segment != ".."
+                    && segment
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-._~".contains(&b))
+            })
+        }))
+}
+
+/// Refuse a resolved crate the allowlist does not name (#3491): every
+/// registry crate of the generated lock that the declared crates bring in,
+/// directly or transitively, compared by name (case folded, `-` as `_`), as
+/// the JavaScript preparer compares its resolved lock. A version on an entry
+/// applies to the declaration only. The crates only the image-owned wrapper
+/// needs (`serde_json` and its dependencies) are the platform's, not the
+/// node's, and are not checked unless a declared crate needs them too.
+pub(crate) fn admit_locked_crates(
+    lock: &[u8],
+    allow: &[String],
+    declared: &[String],
+) -> Result<()> {
+    let refused = || {
+        PrepareError::new(
+            ErrorCode::InvalidDeclaration,
+            "A resolved crate is outside the Code package allowlist",
+        )
+    };
+    let normalize = |name: &str| name.to_ascii_lowercase().replace('-', "_");
+    let names: std::collections::BTreeSet<String> = allow
+        .iter()
+        .filter_map(|entry| entry.strip_prefix("crates:"))
+        .map(|rest| rest.split_once('@').map_or(rest, |(name, _)| name))
+        .map(normalize)
+        .collect();
+    let value: toml::Value =
+        toml::from_str(std::str::from_utf8(lock).map_err(|_| refused())?).map_err(|_| refused())?;
+    let packages = value
+        .get("package")
+        .and_then(toml::Value::as_array)
+        .ok_or_else(refused)?;
+    // (name, version, dependency entries, from a registry)
+    let mut index = Vec::with_capacity(packages.len());
+    for package in packages {
+        let name = package
+            .get("name")
+            .and_then(toml::Value::as_str)
+            .ok_or_else(refused)?;
+        let version = package
+            .get("version")
+            .and_then(toml::Value::as_str)
+            .ok_or_else(refused)?;
+        let dependencies: Vec<&str> = package
+            .get("dependencies")
+            .and_then(toml::Value::as_array)
+            .map(|entries| entries.iter().filter_map(toml::Value::as_str).collect())
+            .unwrap_or_default();
+        index.push((name, version, dependencies, package.get("source").is_some()));
+    }
+    // A lock dependency entry is `name`, `name version` or
+    // `name version (source)`; an entry without a version names every
+    // package of that name (over-checking only refuses more).
+    let matches = |entry: &str, (name, version): (&str, &str)| {
+        let mut parts = entry.split_whitespace();
+        parts.next() == Some(name) && parts.next().is_none_or(|v| v == version)
+    };
+    let declared: std::collections::BTreeSet<String> = declared
+        .iter()
+        .map(|name| normalize(name.as_str()))
+        .collect();
+    let mut queue: Vec<usize> = (0..index.len())
+        .filter(|&at| index[at].3 && declared.contains(&normalize(index[at].0)))
+        .collect();
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(at) = queue.pop() {
+        if !seen.insert(at) {
+            continue;
+        }
+        let (name, _, dependencies, registry) = &index[at];
+        if *registry && !names.contains(&normalize(name)) {
+            return Err(refused());
+        }
+        for entry in dependencies {
+            queue.extend(
+                (0..index.len()).filter(|&next| matches(entry, (index[next].0, index[next].1))),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The crates a declaration names: the dependency key, or the `package` it
+/// renames.
+pub(crate) fn declared_crate_names(dependencies: &toml::Table) -> Vec<String> {
+    dependencies
+        .iter()
+        .map(|(key, value)| {
+            value
+                .get("package")
+                .and_then(toml::Value::as_str)
+                .unwrap_or(key)
+                .to_owned()
+        })
+        .collect()
+}
+
 pub(crate) async fn prepare_profile(
     profile: Profile,
     declaration: &[u8],
@@ -458,13 +640,22 @@ pub(crate) async fn prepare_profile(
     timeout: Duration,
     image: &CargoImage,
 ) -> Result<PreparationRecord> {
-    prepare_profile_locked(profile, declaration, None, output, timeout, image).await
+    prepare_profile_with(
+        profile,
+        declaration,
+        output,
+        timeout,
+        image,
+        CratePolicy::default(),
+    )
+    .await
 }
 
 /// The node author's checksum list (#3493): `<crate>@<version>` to the
 /// sha256 the registry index records for it (the Cargo.lock `checksum`).
-/// Every pinned crate must be in the generated lock with exactly that
-/// checksum. A crate the author did not pin is not checked here.
+/// Every pinned crate must be in the generated lock with that checksum (hex,
+/// compared case-insensitively). A crate the author did not pin is not
+/// checked here.
 ///
 /// # Errors
 /// Returns `IntegrityMismatch` for a pinned crate that did not resolve, or
@@ -511,20 +702,20 @@ pub(crate) fn check_author_lock(
     Ok(())
 }
 
-/// [`prepare_profile`] with the node author's checksum list (#3493),
-/// checked against the generated lock BEFORE `cargo vendor` downloads any
-/// crate.
-pub(crate) async fn prepare_profile_locked(
+pub(crate) async fn prepare_profile_with(
     profile: Profile,
     declaration: &[u8],
-    author_lock: Option<&std::collections::BTreeMap<String, String>>,
     output: &Path,
     timeout: Duration,
     image: &CargoImage,
+    policy: CratePolicy<'_>,
 ) -> Result<PreparationRecord> {
     let deadline = Instant::now() + timeout;
+    let mirror = policy.mirror.map(mirror_config).transpose()?;
     // Select and validate all image assets before workspace creation, Cargo, or network access.
-    let manifest = compose_manifest_profile(profile, parse_dependencies(declaration)?)?;
+    let dependencies = parse_dependencies(declaration)?;
+    let declared = declared_crate_names(&dependencies);
+    let manifest = compose_manifest_profile(profile, dependencies)?;
     deadline_check(deadline)?;
     let parent = output.parent().ok_or_else(|| {
         PrepareError::new(
@@ -558,21 +749,41 @@ pub(crate) async fn prepare_profile_locked(
         std::fs::write(workspace.join(path), bytes).map_err(io_error)?;
     }
     std::fs::write(workspace.join("src/user.rs"), PLACEHOLDER).map_err(io_error)?;
+    if let Some(config) = &mirror {
+        // Preparation only: the scratch CARGO_HOME is never retained.
+        std::fs::write(home.join("config.toml"), config).map_err(io_error)?;
+    }
     cargo_command(image, &workspace, &home, &["generate-lockfile"], deadline).await?;
-    if let Some(author_lock) = author_lock {
+    // #3493: the author's checksums, before any crate is downloaded.
+    if let Some(author_lock) = policy.author_lock {
         check_author_lock(
             &read_regular(&workspace.join("Cargo.lock"), 4 * 1024 * 1024)?,
             author_lock,
         )?;
     }
-    let config = cargo_command(
-        image,
-        &workspace,
-        &home,
-        &["vendor", "--locked", "--versioned-dirs", "vendor"],
-        deadline,
-    )
-    .await?;
+    if let Some(allow) = policy.allow {
+        // Before any crate is downloaded or anything is published.
+        admit_locked_crates(
+            &read_regular(&workspace.join("Cargo.lock"), 4 * 1024 * 1024)?,
+            allow,
+            &declared,
+        )?;
+    }
+    // `cargo vendor` ignores `[source]` configuration unless told otherwise,
+    // and would download from crates.io; with a mirror it must use it. Its
+    // printed configuration is the same crates-io replacement either way.
+    let vendor: &[&str] = if mirror.is_some() {
+        &[
+            "vendor",
+            "--locked",
+            "--versioned-dirs",
+            "--respect-source-config",
+            "vendor",
+        ]
+    } else {
+        &["vendor", "--locked", "--versioned-dirs", "vendor"]
+    };
+    let config = cargo_command(image, &workspace, &home, vendor, deadline).await?;
     check_vendor_config(&config)?;
     std::fs::write(workspace.join(".cargo/config.toml"), &config).map_err(io_error)?;
     // Cargo scratch caches and temporary directories never enter retained content.

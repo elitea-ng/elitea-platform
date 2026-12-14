@@ -17,6 +17,14 @@ fn platform() -> Platform {
     }
 }
 fn fixture_image(directory: &Path) -> CargoImage {
+    fixture_image_with(
+        directory,
+        r#"version = 4\n[[package]]\nname = "elitea-code-job"\nversion = "0.1.0"\n"#,
+    )
+}
+/// `lock` is the printf format `generate-lockfile` writes. The script also
+/// keeps a copy of the scratch `CARGO_HOME/config.toml` (#3491).
+fn fixture_image_with(directory: &Path, lock: &str) -> CargoImage {
     let cargo = directory.join("cargo-fixture");
     // A child writes the script, so this process never holds it open for
     // writing. Tests run in parallel threads, and a thread that forks while a
@@ -30,21 +38,26 @@ fn fixture_image(directory: &Path) -> CargoImage {
         .stdin(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    std::io::Write::write_all(&mut writer.stdin.take().unwrap(), r#"#!/bin/sh
+    let script = r#"#!/bin/sh
 set -eu
 printf '%s\n' "$*" >> "$(dirname "$0")/commands"
+if [ -f "$CARGO_HOME/config.toml" ]; then cp "$CARGO_HOME/config.toml" "$(dirname "$0")/cargo-home-config"; fi
 case "$*" in
  generate-lockfile)
-  printf 'version = 4\n[[package]]\nname = "elitea-code-job"\nversion = "0.1.0"\n' > Cargo.lock
-  ;;
- 'vendor --locked --versioned-dirs vendor')
+  printf 'LOCK' > Cargo.lock
+  ;;"#
+    .replace("LOCK", lock);
+    let script = script
+        + r#"
+ 'vendor --locked --versioned-dirs vendor'|'vendor --locked --versioned-dirs --respect-source-config vendor')
   mkdir -p vendor/fixture-1.0.0/src
   printf 'pub struct Fixture;\n' > vendor/fixture-1.0.0/src/lib.rs
   printf '[source.crates-io]\nreplace-with = "vendored-sources"\n[source.vendored-sources]\ndirectory = "vendor"\n'
   ;;
  *) exit 90 ;;
 esac
-"#.as_bytes()).unwrap();
+"#;
+    std::io::Write::write_all(&mut writer.stdin.take().unwrap(), script.as_bytes()).unwrap();
     assert!(writer.wait().unwrap().success());
     // Constructors keep all paths in the trusted fixture. The production command exposes no path options.
     CargoImage::fixture(cargo, directory.join("rustup"), "/usr/bin:/bin".into())
@@ -61,6 +74,7 @@ fn prep() -> NativePreparation {
         execution_image_digest: format!("sha256:{}", "b".repeat(64)),
         execution_policy_revision: "cargo-execute-v1".into(),
         packages: None,
+        registries: None,
         author_lock: None,
     }
 }
@@ -448,4 +462,134 @@ fn broker_execution_parser_rejects_capability_policy_and_profile_forgery() {
     forged = request;
     forged["platform_client"]["actor_id"] = serde_json::json!(77);
     assert!(decode(&forged).is_err());
+}
+
+/// The declared `fixture` needs `fixture-helper`; the image-owned wrapper's
+/// `serde_json` (and its `itoa`) is the platform's and never listed.
+const TRANSITIVE_LOCK: &str = r#"version = 4\n[[package]]\nname = "elitea-code-job"\nversion = "0.1.0"\ndependencies = [\n "fixture",\n "serde_json",\n]\n[[package]]\nname = "fixture"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\ndependencies = [\n "fixture-helper",\n]\n[[package]]\nname = "fixture-helper"\nversion = "0.2.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n[[package]]\nname = "itoa"\nversion = "1.0.18"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n[[package]]\nname = "serde_json"\nversion = "1.0.157"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\ndependencies = [\n "itoa",\n]\n"#;
+
+/// #3491: a crate the declared one depends on, and the allowlist does not
+/// name, fails preparation after the lock is resolved and before any crate
+/// is vendored or any record is published.
+#[tokio::test]
+async fn a_transitive_crate_outside_the_allowlist_fails_before_publication() {
+    let directory = tempfile::tempdir().unwrap();
+    let workspace = directory.path().to_path_buf();
+    let image = fixture_image_with(&workspace, TRANSITIVE_LOCK);
+    let job = prep();
+    let output = workspace.join("component");
+    let declared_only = vec!["crates:fixture".to_owned()];
+    let refused = crate::rust_profile::prepare_profile_with(
+        job.profile().unwrap(),
+        job.source.as_bytes(),
+        &output,
+        Duration::from_secs(10),
+        &image,
+        crate::rust_profile::CratePolicy {
+            allow: Some(&declared_only),
+            mirror: None,
+            author_lock: None,
+        },
+    )
+    .await
+    .expect_err("an unlisted transitive crate must fail preparation");
+    assert_eq!(refused.code, ErrorCode::InvalidDeclaration);
+    assert!(!output.exists(), "nothing is published");
+    let commands = std::fs::read_to_string(workspace.join("commands")).unwrap();
+    assert_eq!(commands, "generate-lockfile\n", "no crate is vendored");
+    // Listing the transitive crate (`-` and `_` compare equal) admits it.
+    let both = vec![
+        "crates:fixture".to_owned(),
+        "crates:fixture_helper".to_owned(),
+    ];
+    crate::rust_profile::prepare_profile_with(
+        job.profile().unwrap(),
+        job.source.as_bytes(),
+        &output,
+        Duration::from_secs(10),
+        &image,
+        crate::rust_profile::CratePolicy {
+            allow: Some(&both),
+            mirror: None,
+            author_lock: None,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(output.join("record.json").exists());
+    // The wrapper's own crates (serde_json, itoa) were never listed.
+    assert!(!both.iter().any(|entry| entry.contains("serde_json")));
+}
+
+/// #3491: in mirror mode the preparation's Cargo configuration replaces
+/// crates.io with the mirror, the retained lock keeps the crates.io source,
+/// and the retained configuration is the vendored one only.
+#[tokio::test]
+async fn mirror_mode_names_the_mirror_for_preparation_and_keeps_the_lock_source() {
+    let directory = tempfile::tempdir().unwrap();
+    let workspace = directory.path().to_path_buf();
+    let image = fixture_image_with(&workspace, TRANSITIVE_LOCK);
+    let job = prep();
+    let output = workspace.join("component");
+    let mirror = "sparse+https://crates.mirror.example/index/";
+    let record = crate::rust_profile::prepare_profile_with(
+        job.profile().unwrap(),
+        job.source.as_bytes(),
+        &output,
+        Duration::from_secs(10),
+        &image,
+        crate::rust_profile::CratePolicy {
+            allow: None,
+            mirror: Some(mirror),
+            author_lock: None,
+        },
+    )
+    .await
+    .unwrap();
+    let config: toml::Value =
+        toml::from_str(&std::fs::read_to_string(workspace.join("cargo-home-config")).unwrap())
+            .unwrap();
+    assert_eq!(
+        config["source"]["crates-io"]["replace-with"].as_str(),
+        Some("elitea-mirror")
+    );
+    assert_eq!(
+        config["source"]["elitea-mirror"]["registry"].as_str(),
+        Some(mirror)
+    );
+    // Vendoring uses the mirror too, not crates.io.
+    let commands = std::fs::read_to_string(workspace.join("commands")).unwrap();
+    assert!(
+        commands.contains("vendor --locked --versioned-dirs --respect-source-config vendor"),
+        "{commands}"
+    );
+    let lock = TRANSITIVE_LOCK.replace("\\n", "\n");
+    assert_eq!(record.lock_sha256, digest(lock.as_bytes()));
+    assert!(lock.contains("registry+https://github.com/rust-lang/crates.io-index"));
+    assert!(!lock.contains("crates.mirror.example"));
+    // The retained configuration is the vendored one, not the mirror's.
+    assert_eq!(
+        record.vendor_config_sha256,
+        digest(b"[source.crates-io]\nreplace-with = \"vendored-sources\"\n[source.vendored-sources]\ndirectory = \"vendor\"\n")
+    );
+    // A malformed mirror fails before Cargo runs.
+    let again = workspace.join("again");
+    std::fs::remove_file(workspace.join("commands")).unwrap();
+    assert!(
+        crate::rust_profile::prepare_profile_with(
+            job.profile().unwrap(),
+            job.source.as_bytes(),
+            &again,
+            Duration::from_secs(10),
+            &image,
+            crate::rust_profile::CratePolicy {
+                allow: None,
+                mirror: Some("https://crates.mirror.example/"),
+                author_lock: None,
+            },
+        )
+        .await
+        .is_err()
+    );
+    assert!(!workspace.join("commands").exists());
 }

@@ -54,7 +54,11 @@ function decode(value) {
 }
 
 async function fixture(test) {
-  const workspace = await Deno.makeTempDir({ dir: "/private/tmp" });
+  // A real path (no symlinked ancestor such as macOS /tmp) in the platform
+  // temp dir, or ELITEA_TEST_SCRATCH (scripts/ci/code-runner-adapter-tests.mjs).
+  const workspace = await Deno.realPath(
+    await Deno.makeTempDir({ dir: Deno.env.get("ELITEA_TEST_SCRATCH") }),
+  );
   let elapsed = 0;
   const calls = { prepare: 0, verify: 0, sleep: 0 };
   const clock = {

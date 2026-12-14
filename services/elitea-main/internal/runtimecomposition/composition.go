@@ -1744,6 +1744,11 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	if err != nil {
 		return nil, err
 	}
+	if workerEgressProxy != nil {
+		// Lease renewal re-issues the claim's token from the claim's own
+		// signed command (issue 3507).
+		workerEgressProxy.Commands = controlClaimsRepository
+	}
 	controlServer, err := control.NewServer(control.ServerConfig{
 		WorkerEgressProxy:      workerEgressProxy,
 		VectorTokens:           vectorTokens,

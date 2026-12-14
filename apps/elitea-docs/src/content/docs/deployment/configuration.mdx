@@ -326,6 +326,7 @@ A Code node can declare third-party packages: `npm:` and `jsr:` imports in JavaS
 |---|---|
 | `open` | Any package, from the public registries. This is the default, and the behaviour of earlier releases. |
 | `allowlist` | Only the packages in **Allowed Packages**. A Code node that declares another package does not run; the pipeline stops with "The Code node did not run because it declares a package that the platform's Code package allowlist does not name." No preparation job starts, so the refused package never reaches a registry. |
+| `mirror` | Packages come only from your mirror registries (see [Registry mirrors](#registry-mirrors)). A package of an ecosystem with no mirror is refused with the same message. If **Allowed Packages** has entries, they narrow the mirror exactly as in `allowlist`; an empty list does not. |
 
 Each entry is `<ecosystem>:<name>` or `<ecosystem>:<name>@<version>`, where the ecosystem is `npm`, `jsr`, `pypi` or `crates`. The matching rule is exact:
 
@@ -333,13 +334,13 @@ Each entry is `<ecosystem>:<name>` or `<ecosystem>:<name>@<version>`, where the 
 - An entry **with** a version admits only a declaration whose version text is exactly that text. No version range is evaluated: `crates:itoa@=1.0.18` admits `itoa = "=1.0.18"` and refuses `itoa = "1.0.18"` and `itoa = "1"`.
 - Names compare as each registry compares them: npm and JSR names exactly (case-sensitive), PyPI names after PEP 503 normalisation (`Scikit_Learn` is `scikit-learn`), crate names case-folded with `-` and `_` equal.
 
-**What is checked.** The worker checks the packages a node declares before any preparation job starts. For JavaScript and TypeScript, preparation then checks every package of the resolved lock, including the packages the declared ones depend on, and fails if the list does not name one (a resolved package is compared by name; a version on the entry applies to the declaration only). List the dependencies of your packages too. For Rust, only the crates in `[dependencies]` are checked today; the crates they depend on are not.
+**What is checked.** The worker checks the packages a node declares before any preparation job starts. Preparation then checks every package of the resolved lock, including the packages the declared ones depend on, and fails if the list does not name one: for JavaScript and TypeScript every package of the Deno lock, for Rust every crate of the generated `Cargo.lock` that the declared crates bring in, before any crate is downloaded (the crates the platform's own Rust wrapper needs, such as `serde_json`, are not checked unless a declared crate needs them too). A resolved package is compared by name; a version on the entry applies to the declaration only. List the dependencies of your packages too (`cargo tree` lists a crate's).
 
-**Python.** Python requirements are found by the preparation step, which reads the source without running it: the `micropip.install` arguments, or, when the source does not use `micropip`, the packages its imports load. Preparation checks each of them against the list before anything is downloaded, then checks every package of the resolved set, including the packages they depend on, by name. `micropip` and `packaging`, which the preparation step itself loads, need no entry. An import declares no version, so an entry with a version (`pypi:humanize@==4.13.0`) does not admit `import humanize`; it admits only `micropip.install("humanize==4.13.0")`. Use an entry without a version for packages your sources import. A refused Python package fails preparation; the pipeline stops with the Code node's preparation error, not the allowlist message above, because the refusal comes from the preparation job rather than the worker.
+**Python.** Python requirements are found by the preparation step, which reads the source without running it: the `micropip.install` arguments, or, when the source does not use `micropip`, the packages its imports load. Preparation checks each of them against the list before anything is downloaded, then checks every package of the resolved set, including the packages they depend on, by name. `micropip` and `packaging`, which the preparation step itself loads, need no entry. An import declares no version, so an entry with a version (`pypi:humanize@==4.13.0`) does not admit `import humanize`; it admits only `micropip.install("humanize==4.13.0")`. Use an entry without a version for packages your sources import. There is no Python mirror yet (#3666): in `mirror` mode a Python Code node whose source contains `import` does not run. A refused Python package fails preparation; the pipeline stops with the Code node's preparation error, not the allowlist message above, because the refusal comes from the preparation job rather than the worker.
 
 There are at most 256 entries of at most 256 characters each, and a save that does not follow the grammar is refused with the entry that is wrong.
 
-**Governed runs.** A run under the governed credential profile always uses `allowlist`, whatever the saved mode. With no saved entries, such a run admits no package; a Code node that declares none still runs.
+**Governed runs.** A run under the governed credential profile always uses `allowlist`, or `mirror` when that is the saved mode and a mirror registry is set. With `allowlist` and no saved entries, such a run admits no package; a Code node that declares none still runs.
 
 **Author package lock.** A Code node can also pin the content of the packages it resolves, with `package_lock` (the **Package lock** field in the node's advanced settings): a mapping of a resolved package to the integrity it must have. Preparation fails when a pinned package resolves with other content, or does not resolve at all; a package the node does not pin is not checked. The key and the value per language:
 
@@ -360,6 +361,25 @@ There are at most 256 entries of at most 256 characters each, and a save that do
 A lock has 1 to 2048 entries; a key is at most 512 characters, a value at most 256, both without spaces. The lock is part of the node's configuration and of its preparation request, so changing it prepares the node again. Hex digests (Python, Rust) are compared without regard to case. It works in every `code_packages` mode. A mismatch stops the pipeline with the Code node's preparation error. A lock is checked only by a preparation job, so a node with a lock fails where none would run: a Rust lock needs a `[dependencies]` table (Main and the worker refuse one without it), and a JavaScript, TypeScript or Python node with a lock fails on a worker with no preparation profile.
 
 **JavaScript preparation.** The JavaScript and TypeScript preparation job runs with no access to environment variables (`--deny-env`).
+
+#### Registry mirrors
+
+In `mirror` mode, preparation resolves packages from the operator's mirrors instead of the public registries:
+
+| Field | Replaces | Form |
+|---|---|---|
+| `npm_registry` (npm Mirror) | `registry.npmjs.org` | `https://<host>/<path>/` |
+| `jsr_registry` (JSR Mirror) | `jsr.io` | `https://<host>/<path>/` |
+| `crates_registry` (crates Mirror) | crates.io | `sparse+https://<host>/<path>/` |
+
+The host is a lower-case DNS name served on port 443 (not an IP address), with no user name or password, query or fragment, and the URL ends with `/`; at most 256 characters. A save that would leave mode `mirror` with no usable registry (counting the values already stored) is refused; a hand-written `mirror` row with no usable registry is applied as `allowlist`.
+
+- **npm and JSR.** The JavaScript preparation job may reach only the mirror hosts (with neither set, it has no network at all). The prepared bundle records the mirrors it came from, and runs resolve the prepared copy against them, still offline.
+- **Crates.** Preparation replaces crates.io with the mirror through Cargo source replacement in its own scratch configuration. The prepared `Cargo.lock` keeps the crates.io source, and runs stay `--locked --offline` against the vendored copy.
+- **Credentials.** The mirror must serve preparation without credentials; a token in the URL is refused.
+- **Network on Kubernetes.** Set `sandboxKubernetes.preparation.registryMode: mirror` and `sandboxKubernetes.preparation.mirrorCidrs` (one to 64 networks) to the mirror's addresses, and leave `resolverCidrs` empty. The preparation NetworkPolicy then admits TCP 443 to those networks only. The chart cannot read the saved section, so keep the two in step: a mirror the policy does not admit fails preparation.
+
+Changing a mirror URL prepares affected nodes again on their next run.
 
 A save reaches new runs within about five seconds. The check runs on every run of a Code node that prepares dependencies, before an earlier prepared copy is looked up, so a package that the list no longer names is refused even when the node was prepared before.
 

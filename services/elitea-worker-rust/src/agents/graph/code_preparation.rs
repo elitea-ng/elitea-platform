@@ -171,10 +171,18 @@ impl RemoteCodeRuntime {
                 config.timeout_seconds,
             )
         }
-        // Every preparer applies the list itself (#3492: Python too), and the
-        // author lock (#3493) is bound after it, so both are part of the
-        // preparation fingerprint.
+        // Every preparer applies the list itself (#3492: Python too). Mirror
+        // mode binds the mirror registries (#3490, #3491; no Python mirror
+        // yet, #3666), and the author lock (#3493) comes last, so all three
+        // are part of the preparation fingerprint.
         .and_then(|job| job.with_packages(&packages))
+        .and_then(|job| {
+            if invocation.language == CodeLanguage::Python {
+                Ok(job)
+            } else {
+                job.with_registries(&packages)
+            }
+        })
         .and_then(|job| job.with_author_lock(invocation.package_lock))
         .map_err(|_| CodePreparationFailure::Failed)?;
         let digest = job
@@ -696,6 +704,15 @@ fn admit_declared_packages(
     if !policy.restricts() {
         return Ok(());
     }
+    // Mirror mode has no PyPI mirror yet (#3666): a Python source that could
+    // name a package fails closed, whatever the allowlist says.
+    if policy.mirrors().is_some()
+        && invocation.language == CodeLanguage::Python
+        && invocation.source.contains("import")
+    {
+        package_refusal("python_mirror_not_supported", "");
+        return Err(CodePreparationFailure::NotAllowed);
+    }
     let declared = match invocation.language {
         CodeLanguage::Rust => invocation
             .dependencies_toml
@@ -759,6 +776,7 @@ mod tests {
         crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
             mode: WorkerCodePackagesModeV1::Allowlist.into(),
             allow: entries.iter().map(|e| (*e).to_owned()).collect(),
+            ..Default::default()
         }))
         .unwrap()
     }
@@ -814,6 +832,51 @@ mod tests {
         assert_eq!(
             CodePreparationFailure::NotAllowed.code(),
             "pipeline.code_package_not_allowed"
+        );
+    }
+
+    /// #3490: in mirror mode a package of an ecosystem without a mirror is
+    /// refused before any preparation job, as an unlisted one is.
+    #[test]
+    fn mirror_mode_refuses_an_ecosystem_without_a_mirror_before_any_preparation_job() {
+        use crate::protocol::elitea::runtime::v1::{
+            WorkerCodePackagesModeV1, WorkerCodePackagesV1,
+        };
+        let policy = crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(
+            &WorkerCodePackagesV1 {
+                mode: WorkerCodePackagesModeV1::Mirror.into(),
+                npm_registry: "https://npm.mirror.example/".into(),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let js = |source| invocation(CodeLanguage::JavaScript, source, None);
+        assert_eq!(
+            admit_declared_packages(&policy, &js("import p from 'npm:left-pad';")),
+            Ok(())
+        );
+        assert_eq!(
+            admit_declared_packages(&policy, &js("import p from 'jsr:@std/path';")),
+            Err(CodePreparationFailure::NotAllowed)
+        );
+        assert_eq!(
+            admit_declared_packages(
+                &policy,
+                &invocation(
+                    CodeLanguage::Rust,
+                    "",
+                    Some("[dependencies]\nitoa = \"1\"\n")
+                )
+            ),
+            Err(CodePreparationFailure::NotAllowed)
+        );
+        // No Python mirror yet: an import is refused (fail closed).
+        assert_eq!(
+            admit_declared_packages(
+                &policy,
+                &invocation(CodeLanguage::Python, "import numpy", None)
+            ),
+            Err(CodePreparationFailure::NotAllowed)
         );
     }
 
