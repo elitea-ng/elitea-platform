@@ -264,26 +264,30 @@ class AuthorizeAgentModelCheckpointResponseV1(_message.Message):
     def __init__(self, disposition: _Optional[_Union[AuthorizeInvocationDispositionV1, str]] = ..., rejection: _Optional[_Union[_errors_pb2.RuntimeErrorV1, _Mapping]] = ...) -> None: ...
 
 class RenewLeaseRequestV1(_message.Message):
-    __slots__ = ("identity", "fence", "idempotency_key")
+    __slots__ = ("identity", "fence", "idempotency_key", "egress_proxy_expires_at_unix_millis")
     IDENTITY_FIELD_NUMBER: _ClassVar[int]
     FENCE_FIELD_NUMBER: _ClassVar[int]
     IDEMPOTENCY_KEY_FIELD_NUMBER: _ClassVar[int]
+    EGRESS_PROXY_EXPIRES_AT_UNIX_MILLIS_FIELD_NUMBER: _ClassVar[int]
     identity: _common_pb2.ExecutionIdentityV1
     fence: _common_pb2.ExecutionFenceV1
     idempotency_key: str
-    def __init__(self, identity: _Optional[_Union[_common_pb2.ExecutionIdentityV1, _Mapping]] = ..., fence: _Optional[_Union[_common_pb2.ExecutionFenceV1, _Mapping]] = ..., idempotency_key: _Optional[str] = ...) -> None: ...
+    egress_proxy_expires_at_unix_millis: int
+    def __init__(self, identity: _Optional[_Union[_common_pb2.ExecutionIdentityV1, _Mapping]] = ..., fence: _Optional[_Union[_common_pb2.ExecutionFenceV1, _Mapping]] = ..., idempotency_key: _Optional[str] = ..., egress_proxy_expires_at_unix_millis: _Optional[int] = ...) -> None: ...
 
 class RenewLeaseResponseV1(_message.Message):
-    __slots__ = ("lease_expires_at_unix_millis", "desired_state", "rejection", "workspace_wrap_up")
+    __slots__ = ("lease_expires_at_unix_millis", "desired_state", "rejection", "workspace_wrap_up", "egress_proxy")
     LEASE_EXPIRES_AT_UNIX_MILLIS_FIELD_NUMBER: _ClassVar[int]
     DESIRED_STATE_FIELD_NUMBER: _ClassVar[int]
     REJECTION_FIELD_NUMBER: _ClassVar[int]
     WORKSPACE_WRAP_UP_FIELD_NUMBER: _ClassVar[int]
+    EGRESS_PROXY_FIELD_NUMBER: _ClassVar[int]
     lease_expires_at_unix_millis: int
     desired_state: _common_pb2.DesiredExecutionStateV1
     rejection: _errors_pb2.RuntimeErrorV1
     workspace_wrap_up: bool
-    def __init__(self, lease_expires_at_unix_millis: _Optional[int] = ..., desired_state: _Optional[_Union[_common_pb2.DesiredExecutionStateV1, str]] = ..., rejection: _Optional[_Union[_errors_pb2.RuntimeErrorV1, _Mapping]] = ..., workspace_wrap_up: _Optional[bool] = ...) -> None: ...
+    egress_proxy: WorkerEgressProxyV1
+    def __init__(self, lease_expires_at_unix_millis: _Optional[int] = ..., desired_state: _Optional[_Union[_common_pb2.DesiredExecutionStateV1, str]] = ..., rejection: _Optional[_Union[_errors_pb2.RuntimeErrorV1, _Mapping]] = ..., workspace_wrap_up: _Optional[bool] = ..., egress_proxy: _Optional[_Union[WorkerEgressProxyV1, _Mapping]] = ...) -> None: ...
 
 class ObserveDesiredStateRequestV1(_message.Message):
     __slots__ = ("identity", "fence")
