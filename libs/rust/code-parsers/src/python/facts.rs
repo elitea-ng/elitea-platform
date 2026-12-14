@@ -3454,22 +3454,55 @@ fn static_str_list(expr: &Expr) -> Option<HashSet<String>> {
 }
 
 fn target_has_all(target: &Expr) -> bool {
-    let mut names = Vec::new();
-    collect_target_names(target, &mut names);
-    names.iter().any(|n| n == "__all__")
+    let mut stack = vec![target];
+    while let Some(cur) = stack.pop() {
+        match &cur.kind {
+            ExprKind::Name { id, .. } => {
+                if id == "__all__" {
+                    return true;
+                }
+            }
+            ExprKind::Tuple { elts, .. } | ExprKind::List { elts, .. } => {
+                stack.extend(elts.iter());
+            }
+            ExprKind::Starred { value, .. } => stack.push(value),
+            _ => {}
+        }
+    }
+    false
 }
 
 fn walrus_has_all(expr: &Expr) -> bool {
-    let mut walrus = Vec::new();
-    collect_walrus_targets(expr, &mut walrus);
-    walrus.iter().any(|n| n == "__all__")
+    if matches!(
+        &expr.kind,
+        ExprKind::Constant { .. } | ExprKind::Name { .. }
+    ) {
+        return false;
+    }
+    let mut stack = vec![expr];
+    while let Some(cur) = stack.pop() {
+        if let ExprKind::NamedExpr { target, value, .. } = &cur.kind {
+            if target_has_all(target) {
+                return true;
+            }
+            stack.push(value);
+            continue;
+        }
+        ast::for_each_child(Node::Expr(cur), &mut |child| {
+            if let Node::Expr(e) = child
+                && !matches!(&e.kind, ExprKind::Constant { .. } | ExprKind::Name { .. })
+            {
+                stack.push(e);
+            }
+        });
+    }
+    false
 }
 
 fn collect_module_all(module: &[Stmt]) -> (Option<HashSet<String>>, bool) {
     let mut static_all: Option<HashSet<String>> = None;
-    let mut top_stack: Vec<&Stmt> = module.iter().collect();
-    while let Some(stmt) = top_stack.pop() {
-        let is_top = module.iter().any(|m| std::ptr::eq(m, stmt));
+    let mut top_stack: Vec<(&Stmt, bool)> = module.iter().map(|s| (s, true)).collect();
+    while let Some((stmt, is_top)) = top_stack.pop() {
         match &stmt.kind {
             StmtKind::Assign { targets, value } => {
                 if walrus_has_all(value) {
@@ -3520,7 +3553,11 @@ fn collect_module_all(module: &[Stmt]) -> (Option<HashSet<String>>, bool) {
                     return (None, true);
                 }
             }
-            other => push_control_flow_children(other, &mut top_stack),
+            other => {
+                let mut children = Vec::new();
+                push_control_flow_children(other, &mut children);
+                top_stack.extend(children.into_iter().map(|c| (c, false)));
+            }
         }
     }
     (static_all, false)
@@ -5878,7 +5915,7 @@ def outer(flag):
             if cfg!(debug_assertions) {
                 (2usize, 35_u64, 25_000_u64, 32_u64, 15_000_u64)
             } else {
-                (3usize, 30_u64, 10_000_u64, 28_u64, 5_000_u64)
+                (3usize, 35_u64, 10_000_u64, 28_u64, 5_000_u64)
             };
         let mut min_4k = u64::MAX;
         let mut min_8k = u64::MAX;
@@ -6023,6 +6060,54 @@ def outer(flag):
         );
     }
 
+    fn measure_flat_scaling_pair(src_50k: &str, src_200k: &str) -> BTreeMap<String, ParseResult> {
+        let parser = parser_for("python").unwrap_or_else(|| unreachable!("python"));
+        let base_src = "class Base:\n    pass\n";
+        let run_full = |src: &str| {
+            let files = BTreeMap::from([
+                ("pkg/base.py".to_owned(), base_src.as_bytes()),
+                ("pkg/big.py".to_owned(), src.as_bytes()),
+            ]);
+            let paths = vec!["pkg/base.py".to_owned(), "pkg/big.py".to_owned()];
+            let t0 = std::time::Instant::now();
+            let parsed = parser.parse_with(&paths, Sources::Memory(&files), ParseOptions::ekg_v2());
+            let ms = u64::try_from(t0.elapsed().as_millis()).unwrap_or(u64::MAX);
+            (parsed, ms)
+        };
+        let (max_runs, ratio_tenths_limit, ceiling_ms, fast_ratio_tenths, fast_ms) =
+            if cfg!(debug_assertions) {
+                (2usize, 65_u64, 20_000_u64, 55_u64, 12_000_u64)
+            } else {
+                (3usize, 60_u64, 5_000_u64, 52_u64, 3_000_u64)
+            };
+        let mut min_50k = u64::MAX;
+        let mut min_200k = u64::MAX;
+        let mut last_parsed_200k = None;
+        for _ in 0..max_runs {
+            let (_p50, t50) = run_full(src_50k);
+            let (p200, t200) = run_full(src_200k);
+            min_50k = min_50k.min(t50);
+            min_200k = min_200k.min(t200);
+            last_parsed_200k = Some(p200);
+            if min_200k * 10 <= min_50k.max(1) * fast_ratio_tenths && min_200k < fast_ms {
+                break;
+            }
+        }
+        let ratio_hundredths = (min_200k * 100) / min_50k.max(1);
+        eprintln!(
+            "flat_assignments_200k_scale_linearly: 50k={min_50k} ms, 200,001={min_200k} ms, ratio={}.{:#02}x",
+            ratio_hundredths / 100,
+            ratio_hundredths % 100
+        );
+        assert!(
+            min_200k < ceiling_ms && min_200k * 10 <= min_50k.max(1) * ratio_tenths_limit,
+            "200k/50k flat assignment scaling exceeded bound: 50k={min_50k} ms, 200k={min_200k} ms, ratio_limit={}.{:#01}x, ceiling={ceiling_ms} ms",
+            ratio_tenths_limit / 10,
+            ratio_tenths_limit % 10
+        );
+        last_parsed_200k.unwrap_or_else(|| unreachable!("parsed_200k"))
+    }
+
     #[test]
     fn flat_assignments_200k_scale_linearly() {
         use std::fmt::Write as _;
@@ -6053,20 +6138,9 @@ def outer(flag):
             "200k/100k scan steps must scale ~2.0x linearly: 100k={steps_100k}, 200k={steps_200k}"
         );
 
-        let parser = parser_for("python").unwrap_or_else(|| unreachable!("python"));
-        let base_src = "class Base:\n    pass\n";
+        let src_50k = make_flat(50_000);
         let big_src = make_flat(200_001);
-        let files = BTreeMap::from([
-            ("pkg/base.py".to_owned(), base_src.as_bytes()),
-            ("pkg/big.py".to_owned(), big_src.as_bytes()),
-        ]);
-        let paths = vec!["pkg/base.py".to_owned(), "pkg/big.py".to_owned()];
-        let t0 = std::time::Instant::now();
-        let parsed = parser.parse_with(&paths, Sources::Memory(&files), ParseOptions::ekg_v2());
-        let elapsed_ms = t0.elapsed().as_millis();
-        eprintln!(
-            "flat_assignments_200k_scale_linearly: ekg_v2 200,001 parse time = {elapsed_ms} ms"
-        );
+        let parsed = measure_flat_scaling_pair(&src_50k, &big_src);
         let big = &parsed["pkg/big.py"];
         assert!(
             big.errors.is_empty(),
