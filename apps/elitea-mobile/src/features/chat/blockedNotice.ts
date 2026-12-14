@@ -81,6 +81,12 @@ export function capReachedNotice(): BlockedNotice {
   return { kind: 'cap_reached', reported: false };
 }
 
+/** The headline of a notice (its first line), for a place that shows one line of text. */
+export function blockedNoticeHeadline(notice: BlockedNotice): string {
+  const [first] = blockedNoticeText(notice);
+  return first === undefined ? '' : fillBlockedNoticeMessage(first);
+}
+
 /** The text lines of a notice, without the reference (it is shown on its own, selectable, with a copy action). */
 export function blockedNoticeLines(notice: BlockedNotice, cap?: string | null): string[] {
   const lines = blockedNoticeText(notice)

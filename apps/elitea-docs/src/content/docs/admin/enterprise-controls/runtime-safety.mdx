@@ -75,6 +75,8 @@ A chat run that a new suspension cancels ends with the code `EXECUTION_SUSPENDED
 
 The tool-level notice is set on the calls of a chat agent. Calls inside a pipeline node, and the local turns of the desktop app, show their refusals as before.
 
+The web chat and the mobile app read the notice from each of these places with the shared parser: the 409 body of a refused start (declared in `ChatExecutionError` since client contract 1.123), the `execution.failed` event of a run a suspension stopped, and the refused call's `agent_tool_error`. A refused start shows "This agent is suspended." in place of the body's `error` text. A server that sends no notice gets the earlier display: the body's text, or the notice the failure code means.
+
 #### Limits
 
 - An agent suspension cancels only the runs that were admitted after migration 0194, because older runs do not record their agent. The project and platform scopes cancel all runs.

@@ -35,6 +35,9 @@ struct FakeState {
     renew_requests: Mutex<Vec<RenewLeaseRequestV1>>,
     clock_after_observe: Mutex<Option<(Arc<AtomicI64>, i64)>>,
     stall_renew: AtomicBool,
+    /// An older Main replica: its strict codec refuses a renewal naming the
+    /// egress proxy token's expiry (field 16) as an unknown field.
+    refuse_renewal_field_16: AtomicBool,
     renew_started: Notify,
     renew_active: AtomicBool,
     /// `None`: this Main does not serve `ClaimSteeringMessages`.
@@ -55,6 +58,7 @@ impl Default for FakeState {
         Self {
             renew: Mutex::new(RenewLeaseResponseV1 {
                 workspace_wrap_up: false,
+                egress_proxy: None,
                 lease_expires_at_unix_millis: NOW + 60_000,
                 desired_state: DesiredExecutionStateV1::Running as i32,
                 rejection: None,
@@ -68,6 +72,7 @@ impl Default for FakeState {
             renew_requests: Mutex::new(Vec::new()),
             clock_after_observe: Mutex::new(None),
             stall_renew: AtomicBool::new(false),
+            refuse_renewal_field_16: AtomicBool::new(false),
             renew_started: Notify::new(),
             renew_active: AtomicBool::new(false),
             steering: Mutex::new(None),
@@ -178,11 +183,19 @@ impl ControlRpc for FakeRpc {
         request: Request<RenewLeaseRequestV1>,
     ) -> Result<Response<RenewLeaseResponseV1>, Status> {
         self.0.calls.lock().expect("calls").push("renew");
+        let request = request.into_inner();
+        let names_field_16 = request.egress_proxy_expires_at_unix_millis != 0;
         self.0
             .renew_requests
             .lock()
             .expect("renew requests")
-            .push(request.into_inner());
+            .push(request);
+        if names_field_16 && self.0.refuse_renewal_field_16.load(Ordering::SeqCst) {
+            // What an older Main's strict codec answers, before any handler.
+            return Err(Status::internal(
+                "grpc: error unmarshalling request: strict protobuf contract violation: unknown field 16 in elitea.runtime.v1.RenewLeaseRequestV1",
+            ));
+        }
         if self.0.stall_renew.load(Ordering::SeqCst) {
             self.0.renew_active.store(true, Ordering::SeqCst);
             let _active = ActiveRenew(&self.0.renew_active);
@@ -413,6 +426,7 @@ async fn a_fatal_failure_after_cancellation_becomes_authoritative() {
 
     *state.renew.lock().expect("renew") = RenewLeaseResponseV1 {
         workspace_wrap_up: false,
+        egress_proxy: None,
         lease_expires_at_unix_millis: 0,
         desired_state: DesiredExecutionStateV1::Unspecified as i32,
         rejection: Some(RuntimeErrorV1 {
@@ -471,6 +485,7 @@ async fn the_lease_probe_is_the_cloud_execution_guard() {
 
     *state.renew.lock().expect("renew") = RenewLeaseResponseV1 {
         workspace_wrap_up: false,
+        egress_proxy: None,
         lease_expires_at_unix_millis: 0,
         desired_state: DesiredExecutionStateV1::Unspecified as i32,
         rejection: Some(RuntimeErrorV1 {
@@ -1192,6 +1207,196 @@ async fn a_pending_mint_never_stalls_lease_renewal() {
     assert_eq!(
         pending.await.expect("mint task"),
         Ok(MintedAssertion::Disabled)
+    );
+    monitor.close().await.expect("close");
+}
+
+/// Issue 3507: a client in egress proxy mode with a renewable route.
+fn egress_proxy_client(
+    state: Arc<FakeState>,
+    registry: Arc<crate::protocol::egress::EgressRegistry>,
+) -> Arc<AgentControlClient<FakeRpc>> {
+    Arc::new(
+        AgentControlClient::new(
+            FakeRpc(state),
+            ControlGrpcConfig {
+                deadline: Duration::from_secs(1),
+                workload_session_id: "session-1".to_owned(),
+                producer_id: "producer-1".to_owned(),
+            },
+        )
+        .expect("control client")
+        .with_worker_egress_proxy(true)
+        .with_egress_registry(registry),
+    )
+}
+
+/// The run `test_lease_starting_execution` claims, with a bound route.
+fn bound_run(
+    registry: &crate::protocol::egress::EgressRegistry,
+    renewable: bool,
+    expires_at_unix_millis: i64,
+) -> Arc<elitea_agent_runtime::egress::RunEgress> {
+    let command = crate::protocol::elitea::runtime::v1::WorkerCommandV1 {
+        execution_id: "execution-one".to_owned(),
+        generation: 2,
+        ..Default::default()
+    };
+    let run = registry.run_egress(&command);
+    let route = elitea_agent_runtime::egress_proxy::EgressProxyRoute::new(
+        "10.0.0.5:3128".parse().expect("address"),
+        "ert1.first.sig".to_owned(),
+    )
+    .expect("route")
+    .expiring_at(expires_at_unix_millis);
+    run.bind_proxy(Some(Arc::new(if renewable {
+        route.renewable()
+    } else {
+        route
+    })));
+    run
+}
+
+fn renewed_route(token: &str, expires_at_unix_millis: i64) -> RenewLeaseResponseV1 {
+    RenewLeaseResponseV1 {
+        workspace_wrap_up: false,
+        egress_proxy: Some(crate::protocol::elitea::runtime::v1::WorkerEgressProxyV1 {
+            proxy_url: "http://elitea-egress-proxy:3128".to_owned(),
+            token: token.to_owned(),
+            expires_at_unix_millis,
+        }),
+        lease_expires_at_unix_millis: NOW + 60_000,
+        desired_state: DesiredExecutionStateV1::Running as i32,
+        rejection: None,
+    }
+}
+
+/// A run longer than its first token (a short TTL here: 30 s) keeps a
+/// valid token across lease renewals: each renewal names the held token's
+/// expiry, and the token Main re-issues is swapped into the bound route,
+/// keeping the proxy address the claim resolved.
+#[tokio::test(flavor = "current_thread")]
+async fn lease_renewal_swaps_in_a_reissued_egress_proxy_token() {
+    let state = Arc::new(FakeState::default());
+    let registry = Arc::new(crate::protocol::egress::EgressRegistry::default());
+    let run = bound_run(&registry, true, NOW + 30_000);
+    *state.renew.lock().expect("renew") = renewed_route("ert1.second.sig", NOW + 90_000);
+    let monitor = ClaimLeaseMonitor::start(
+        egress_proxy_client(Arc::clone(&state), Arc::clone(&registry)),
+        test_lease_starting_execution(NOW + 60_000),
+        Arc::new(|| NOW),
+        config(Duration::from_secs(10)),
+    );
+
+    monitor.check_now().await.expect("first renewal");
+    let route = run.proxy_route().expect("bound");
+    assert_eq!(route.expires_at_unix_millis(), Some(NOW + 90_000));
+    assert_eq!(route.address(), "10.0.0.5:3128".parse().expect("address"));
+    assert!(route.is_renewable());
+
+    *state.renew.lock().expect("renew") = renewed_route("ert1.third.sig", NOW + 150_000);
+    monitor.check_now().await.expect("second renewal");
+    assert_eq!(
+        run.proxy_route().expect("bound").expires_at_unix_millis(),
+        Some(NOW + 150_000)
+    );
+    {
+        let requests = state.renew_requests.lock().expect("renew requests");
+        assert_eq!(
+            requests[0].egress_proxy_expires_at_unix_millis,
+            NOW + 30_000
+        );
+        assert_eq!(
+            requests[1].egress_proxy_expires_at_unix_millis,
+            NOW + 90_000
+        );
+    }
+    monitor.close().await.expect("close");
+}
+
+/// A route Main did not say it renews (an older Main) names no expiry, so
+/// the older Main never sees the field; a stopped run's token is not
+/// swapped; a malformed token keeps the held one and the lease renews.
+#[tokio::test(flavor = "current_thread")]
+async fn lease_renewal_leaves_the_token_alone_when_it_must() {
+    let state = Arc::new(FakeState::default());
+    let registry = Arc::new(crate::protocol::egress::EgressRegistry::default());
+    let run = bound_run(&registry, false, NOW + 30_000);
+    let monitor = ClaimLeaseMonitor::start(
+        egress_proxy_client(Arc::clone(&state), Arc::clone(&registry)),
+        test_lease_starting_execution(NOW + 60_000),
+        Arc::new(|| NOW),
+        config(Duration::from_secs(10)),
+    );
+    monitor.check_now().await.expect("renewal");
+    assert_eq!(
+        state.renew_requests.lock().expect("renew requests")[0].egress_proxy_expires_at_unix_millis,
+        0
+    );
+    monitor.close().await.expect("close");
+
+    for (desired, token) in [
+        (DesiredExecutionStateV1::Cancelled, "ert1.second.sig"),
+        (DesiredExecutionStateV1::Running, "not a token"),
+    ] {
+        let state = Arc::new(FakeState::default());
+        let registry = Arc::new(crate::protocol::egress::EgressRegistry::default());
+        let run = bound_run(&registry, true, NOW + 30_000);
+        let mut response = renewed_route(token, NOW + 90_000);
+        response.desired_state = desired as i32;
+        *state.renew.lock().expect("renew") = response;
+        *state.observe.lock().expect("observe") = ObserveDesiredStateResponseV1 {
+            workspace_wrap_up: false,
+            desired_state: desired as i32,
+            rejection: None,
+        };
+        let monitor = ClaimLeaseMonitor::start(
+            egress_proxy_client(Arc::clone(&state), registry),
+            test_lease_starting_execution(NOW + 60_000),
+            Arc::new(|| NOW),
+            config(Duration::from_secs(10)),
+        );
+        let _ = monitor.check_now().await;
+        assert_eq!(
+            run.proxy_route().expect("bound").expires_at_unix_millis(),
+            Some(NOW + 30_000),
+            "{desired:?}: the held token was replaced"
+        );
+        let _ = monitor.close().await;
+    }
+    drop(run);
+}
+
+/// A rolling upgrade: a newer Main replica took the claim (and said it
+/// re-issues tokens), an older one gets the renewal and its strict codec
+/// refuses field 16 as an unknown field. The worker renews once more
+/// without it, so the lease holds.
+#[tokio::test(flavor = "current_thread")]
+async fn lease_renewal_falls_back_for_an_older_main_replica() {
+    let state = Arc::new(FakeState::default());
+    state.refuse_renewal_field_16.store(true, Ordering::SeqCst);
+    let registry = Arc::new(crate::protocol::egress::EgressRegistry::default());
+    let run = bound_run(&registry, true, NOW + 30_000);
+    let monitor = ClaimLeaseMonitor::start(
+        egress_proxy_client(Arc::clone(&state), Arc::clone(&registry)),
+        test_lease_starting_execution(NOW + 60_000),
+        Arc::new(|| NOW),
+        config(Duration::from_secs(10)),
+    );
+    monitor.check_now().await.expect("renewed without field 16");
+    {
+        let requests = state.renew_requests.lock().expect("renew requests");
+        assert_eq!(requests.len(), 2);
+        assert_eq!(
+            requests[0].egress_proxy_expires_at_unix_millis,
+            NOW + 30_000
+        );
+        assert_eq!(requests[1].egress_proxy_expires_at_unix_millis, 0);
+        assert_eq!(requests[0].idempotency_key, requests[1].idempotency_key);
+    }
+    assert_eq!(
+        run.proxy_route().expect("bound").expires_at_unix_millis(),
+        Some(NOW + 30_000)
     );
     monitor.close().await.expect("close");
 }

@@ -877,6 +877,26 @@
     },
     {
       "file": null,
+      "route": "/admin/app/security/signals/$signalId",
+      "targetComponent": "src/pages/admin/SecuritySignalReidentify.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Resolve in the signal drawer (ADR-0058 E7.3): a holder of the re-identification action resolves the actor with a reason, and the person is shown under Actor.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signal-reidentify-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/$signalId",
+      "targetComponent": "src/pages/admin/SecuritySignalReidentify.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The light half: Resolve in the signal drawer (ADR-0058 E7.3): a holder of the re-identification action resolves the actor with a reason, and the person is shown under Actor.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signal-reidentify-light-visual-linux.png"
+    },
+    {
+      "file": null,
       "route": "/admin/app/security/signals/export",
       "targetComponent": "src/pages/admin/SecurityExport.tsx",
       "theme": "dark",

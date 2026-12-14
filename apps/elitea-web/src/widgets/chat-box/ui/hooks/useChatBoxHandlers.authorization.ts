@@ -10,6 +10,8 @@
  * token — until its last sibling is decided, and the set then goes out as ONE
  * continuation.
  */
+import type { BlockedNotice } from '@elitea/client-core/stream';
+
 import { conversationApi } from '@/entities/conversation';
 import type { ChatMessage } from '@/features/chat-messages';
 import { ToolActionStatus } from '@/shared/lib/chat';
@@ -193,7 +195,7 @@ function trackDecisions(deps: ChatBoxHandlerDeps, cards: readonly ToolActionLike
   }
 }
 
-function putBackCards(deps: ChatBoxHandlerDeps, messageId: string, cards: readonly ToolActionLike[], exception: string): void {
+function putBackCards(deps: ChatBoxHandlerDeps, messageId: string, cards: readonly ToolActionLike[], exception: string, blockedNotice?: BlockedNotice): void {
   deps.setChatHistory((previous) => previous.map((item) => {
     if (item.id !== messageId) return item;
     const ids = new Set(((item.toolActions ?? []) as readonly ToolActionLike[]).map((action) => exactRequestId(action)));
@@ -204,6 +206,8 @@ function putBackCards(deps: ChatBoxHandlerDeps, messageId: string, cards: readon
       isLoading: false,
       isStreaming: false,
       exception,
+      // The refusal's blocked notice (an active suspension, issue 3510), or none: never a stale one.
+      blockedNotice,
     };
   }));
 }
@@ -238,7 +242,8 @@ async function submitAuthorizationSet(
     )));
     return;
   }
-  putBackCards(deps, message.id, cards, outcome.reason === 'rejected' ? outcome.message : undeliveredText());
+  if (outcome.reason === 'rejected') putBackCards(deps, message.id, cards, outcome.message, outcome.blockedNotice);
+  else putBackCards(deps, message.id, cards, undeliveredText());
 }
 
 /** Record ONE card's decision; resume only once every pending request of the response has one. */

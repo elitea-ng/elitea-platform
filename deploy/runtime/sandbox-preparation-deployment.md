@@ -216,6 +216,7 @@ Set the backend namespace to the exact Helm preparation namespace.
 Match the backend image digest, worker preparation digest, policy revision, and timeout.
 Keep the Kubernetes cluster identity and each profile owner stable during replacement.
 Omit `preparation_network` from Kubernetes profiles. The namespace policy controls resolver egress.
+With Code package mirrors (Configuration › Code Packages, mode `mirror`), set `registryMode: mirror` and `mirrorCidrs` so that preparation reaches only the mirrors; keep the chart and the saved section in step, since a mirror the policy does not admit fails preparation.
 Set preparation purpose to `preparation` and its languages to `["python"]`.
 The process rejects preparation on other languages.
 
@@ -243,6 +244,12 @@ sandboxKubernetes:
     # Replace with operator-approved public registry or controlled gateway CIDRs.
     # Documentation addresses below cannot reach the registries.
     resolverCidrs: [203.0.113.0/24]
+    # Package mirrors instead (#3490, #3491): set registryMode: mirror,
+    # list the mirrors' addresses in mirrorCidrs and leave resolverCidrs
+    # empty. The chart refuses resolverCidrs in mirror mode and mirrorCidrs
+    # in public mode.
+    # registryMode: mirror
+    # mirrorCidrs: [198.51.100.16/28]
   supervisor:
     enabled: true
     image: registry.example/elitea-sandbox-supervisor@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

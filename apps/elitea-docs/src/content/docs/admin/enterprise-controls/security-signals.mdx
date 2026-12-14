@@ -253,7 +253,7 @@ The signal drawer's **Triage** section shows the state and lets a reviewer chang
 Under the form are three actions. Each asks for a reason code in a confirmation, then calls its route, and the drawer and the list read the signal again:
 
 - **Suspend agent** is off, with the reason shown, when your roles cannot suspend an agent (`safety.suspend`) or the signal names no agent.
-- **Open user** is off without `security.signals.reidentify`, which no built-in role holds, or when the signal names no person. It records the action on the signal and links to the **Users** page. It does not yet name the person behind the pseudonym: that is the re-identification, which arrives with its own reason prompt.
+- **Open user** is off without `security.signals.reidentify`, which no built-in role holds, or when the signal names no person. It records the action on the signal and links to the **Users** page. To know whom to look for, resolve the person first with **Resolve** under **Actor** (see [Re-identification](/admin/enterprise-controls/data-protection#re-identification)).
 - **Mark as false positive** sets the state; the signal leaves the overview counts.
 
 Every control is off when your roles can read signals but not triage them (`security.signals.review`). The controls only reflect your roles: the server decides each request, and a refusal (for example HTTP 403 on Suspend agent, or HTTP 409 for an agent already suspended) is shown in the confirmation, never retried. The note is sent in the request body only, never in an address, a notification or a log line.
