@@ -15071,6 +15071,291 @@ components:
             duration_seconds: 3600
             requests_per_min: 5
 
+    SecuritySignalRuleDryRunRequest:
+      type: object
+      description: >
+        A draft of one rule's settings, as an update would send it (enabled
+        is required; an absent or null value is the code default), and the
+        range of signal times (default the last 7 days, at most 30).
+      required: [enabled]
+      additionalProperties: false
+      properties:
+        enabled: { type: boolean }
+        threshold: { type: integer, nullable: true, minimum: 1, maximum: 10000 }
+        window_seconds: { type: integer, format: int64, nullable: true, minimum: 60, maximum: 604800 }
+        min_confidence:
+          type: string
+          nullable: true
+          description: One of low, medium, high.
+        params:
+          type: object
+          nullable: true
+          additionalProperties: false
+          properties:
+            multiple: { type: number, nullable: true, minimum: 1, maximum: 100 }
+        since: { type: string, format: date-time, nullable: true }
+        until: { type: string, format: date-time, nullable: true }
+      example:
+        enabled: true
+        threshold: 4
+        window_seconds: 3600
+        min_confidence: medium
+        params: null
+        since: '2026-12-06T09:00:00Z'
+        until: '2026-12-13T09:00:00Z'
+
+    SecuritySignalRuleDryRunMatch:
+      type: object
+      description: >
+        One fire the draft would have made: when, the group by the kinds of
+        its key, a pseudonym of the key, the subject or target as the
+        ledger stores them (a person by a subject surrogate, never a user
+        id), and the contributing signals (at most 20).
+      required: [fired_at, window_start, group_kinds, group_key, subject, target, half, members, contributing_signal_ids]
+      properties:
+        fired_at: { type: string, format: date-time }
+        window_start: { type: string, format: date-time }
+        group_kinds: { type: string, description: 'The kinds of the group key joined by "+", for example subject or subject+target.' }
+        group_key: { type: string, description: The first 16 hex digits of the fire group's digest. }
+        subject: { type: string, nullable: true, description: '"<type>:<id>" of the group subject; a person by a subject surrogate.' }
+        target: { type: string, nullable: true, description: '"<type>:<id>" of the group target.' }
+        half: { type: string, nullable: true, description: The half of a rule that counts several things. }
+        members: { type: integer, description: The distinct members that reached the threshold. }
+        contributing_signal_ids:
+          type: array
+          items: { type: string, format: uuid }
+      example:
+        fired_at: '2026-12-10T14:05:12Z'
+        window_start: '2026-12-10T14:00:00Z'
+        group_kinds: subject
+        group_key: 3fa1c09e7b2d4410
+        subject: user:5e0d3c1a-9f2b-4c7e-a1d8-3b6f2e9c0a47
+        target: null
+        half: null
+        members: 3
+        contributing_signal_ids:
+          - 6c1f0a3e-2b7d-4e59-9a1c-0d8e7f6b5a41
+          - 0b9e8d7c-6a5f-4e3d-8c2b-1a0f9e8d7c6b
+          - 9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a
+
+    SecuritySignalRuleDryRun:
+      type: object
+      description: >
+        What a draft would have caught. fires counts every fire; matches are
+        the first ten. truncated says the scan's bound (rows or statement
+        time) cut the read short; coalesced is how many signals the
+        coalescing summaries in the range stand for, which the replay cannot
+        count one by one, and lower_bound is coalesced > 0.
+      required: [rule_id, since, until, effective, fires, matches, scanned, max_rows, truncated, truncated_by,
+        coalesced, lower_bound]
+      properties:
+        rule_id: { type: string }
+        since: { type: string, format: date-time }
+        until: { type: string, format: date-time }
+        effective: { $ref: '#/components/schemas/SecuritySignalRuleSettings' }
+        fires: { type: integer }
+        matches:
+          type: array
+          items: { $ref: '#/components/schemas/SecuritySignalRuleDryRunMatch' }
+        scanned: { type: integer, description: The stored signals read. }
+        max_rows: { type: integer, description: The row bound of the scan. }
+        truncated: { type: boolean }
+        truncated_by: { type: string, nullable: true, enum: [rows, time] }
+        coalesced: { type: integer, format: int64 }
+        lower_bound: { type: boolean }
+      example:
+        rule_id: derived.repeated_prompt_attack
+        since: '2026-12-06T09:00:00Z'
+        until: '2026-12-13T09:00:00Z'
+        effective:
+          enabled: true
+          threshold: 4
+          window_seconds: 3600
+          min_confidence: medium
+          multiple: null
+        fires: 1
+        matches:
+          - fired_at: '2026-12-10T14:05:12Z'
+            window_start: '2026-12-10T14:00:00Z'
+            group_kinds: subject
+            group_key: 3fa1c09e7b2d4410
+            subject: user:5e0d3c1a-9f2b-4c7e-a1d8-3b6f2e9c0a47
+            target: null
+            half: null
+            members: 4
+            contributing_signal_ids:
+              - 6c1f0a3e-2b7d-4e59-9a1c-0d8e7f6b5a41
+              - 0b9e8d7c-6a5f-4e3d-8c2b-1a0f9e8d7c6b
+              - 9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a
+              - 1d2c3b4a-5f6e-4d7c-8b9a-0f1e2d3c4b5a
+        scanned: 1840
+        max_rows: 50000
+        truncated: false
+        truncated_by: null
+        coalesced: 0
+        lower_bound: false
+
+    SecuritySignalRouteRecipients:
+      type: object
+      description: >
+        Who a route reaches: exactly one kind. permission is the holders of a
+        central permission; roles the holders of administration-mode roles;
+        users named users by user id (the editor shows their names through
+        the user lookup; the route never stores a name or an address).
+      required: [kind, permission, roles, user_ids]
+      properties:
+        kind: { type: string, enum: [permission, roles, users] }
+        permission: { type: string, nullable: true }
+        roles:
+          type: array
+          items: { type: string }
+        user_ids:
+          type: array
+          items: { type: integer, format: int64 }
+      example:
+        kind: roles
+        permission: null
+        roles: [security_auditor]
+        user_ids: []
+
+    SecuritySignalRouteWrite:
+      type: object
+      description: >
+        A route as the editor writes it: every field but its id and whether
+        it is the default. min_severity is low, medium, high or critical;
+        min_confidence low, medium or high; channels any of bell, email,
+        email_digest, web_push (mobile_push is not deliverable yet).
+      required: [name, enabled, min_severity, min_confidence, categories, project_ids, include_floor_types,
+        include_derived, recipients, channels]
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 128 }
+        enabled: { type: boolean }
+        min_severity: { type: string, enum: [low, medium, high, critical] }
+        min_confidence: { type: string, enum: [low, medium, high] }
+        categories:
+          type: array
+          maxItems: 32
+          items: { type: string }
+          description: The categories the route is limited to; empty is every category.
+        project_ids:
+          type: array
+          maxItems: 256
+          items: { type: integer, format: int64, minimum: 0 }
+          description: The projects the route is limited to (0 is the platform partition); empty is every one.
+        include_floor_types: { type: boolean, description: 'Every floor-type signal matches, whatever its severity and confidence.' }
+        include_derived: { type: boolean, description: 'Every derived signal matches, whatever its severity and confidence.' }
+        recipients: { $ref: '#/components/schemas/SecuritySignalRouteRecipients' }
+        channels:
+          type: array
+          minItems: 1
+          items: { type: string, enum: [bell, email, email_digest, web_push] }
+        rate_cap_per_hour: { type: integer, minimum: 1, maximum: 1000, description: Default 20. }
+        digest_hour_utc: { type: integer, nullable: true, minimum: 0, maximum: 23, description: null keeps the stored hour (08 for a new route). }
+      example:
+        name: Security auditors, access
+        enabled: true
+        min_severity: medium
+        min_confidence: medium
+        categories: [access]
+        project_ids: []
+        include_floor_types: false
+        include_derived: true
+        recipients:
+          kind: roles
+          permission: null
+          roles: [security_auditor]
+          user_ids: []
+        channels: [bell, email_digest]
+        rate_cap_per_hour: 20
+        digest_hour_utc: 7
+
+    SecuritySignalRoute:
+      type: object
+      description: One notification route (ADR-0058 decision 9).
+      required: [id, name, enabled, is_default, min_severity, min_confidence, categories, project_ids,
+        include_floor_types, include_derived, recipients, channels, rate_cap_per_hour, digest_hour_utc,
+        created_at, updated_at]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        enabled: { type: boolean }
+        is_default: { type: boolean, description: The default route; it cannot be deleted or narrowed below the floor types. }
+        min_severity: { type: string }
+        min_confidence: { type: string }
+        categories:
+          type: array
+          items: { type: string }
+        project_ids:
+          type: array
+          items: { type: integer, format: int64 }
+        include_floor_types: { type: boolean }
+        include_derived: { type: boolean }
+        recipients: { $ref: '#/components/schemas/SecuritySignalRouteRecipients' }
+        channels:
+          type: array
+          items: { type: string }
+        rate_cap_per_hour: { type: integer }
+        digest_hour_utc: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+      example:
+        id: 1
+        name: Default security route
+        enabled: true
+        is_default: true
+        min_severity: high
+        min_confidence: medium
+        categories: []
+        project_ids: []
+        include_floor_types: true
+        include_derived: true
+        recipients:
+          kind: permission
+          permission: security.signals.view
+          roles: []
+          user_ids: []
+        channels: [bell, email]
+        rate_cap_per_hour: 20
+        digest_hour_utc: 8
+        created_at: '2026-12-01T08:00:00Z'
+        updated_at: '2026-12-01T08:00:00Z'
+
+    SecuritySignalRouteList:
+      type: object
+      required: [routes, floor_types]
+      properties:
+        routes:
+          type: array
+          items: { $ref: '#/components/schemas/SecuritySignalRoute' }
+        floor_types:
+          type: array
+          items: { type: string }
+          description: The floor types; the default route must keep sending every one.
+      example:
+        routes:
+          - id: 1
+            name: Default security route
+            enabled: true
+            is_default: true
+            min_severity: high
+            min_confidence: medium
+            categories: []
+            project_ids: []
+            include_floor_types: true
+            include_derived: true
+            recipients:
+              kind: permission
+              permission: security.signals.view
+              roles: []
+              user_ids: []
+            channels: [bell, email]
+            rate_cap_per_hour: 20
+            digest_hour_utc: 8
+            created_at: '2026-12-01T08:00:00Z'
+            updated_at: '2026-12-01T08:00:00Z'
+        floor_types: [platform.control_disabled, platform.signal_dropped]
+
     SecuritySignalDetail:
       type: object
       description: >
@@ -26588,7 +26873,7 @@ components:
             caller holds no administration permission.
           items:
             type: string
-            enum: [access_read, access_review_export, audit_trail_view, break_glass_approve, break_glass_manage, break_glass_request, break_glass_review, descriptor_activate, entitlements_export, guardrails_manage, legal_hold_manage, mcp_catalogue_manage, microsoft_apps_manage, native_clients_manage, operations_manage, project_create, project_delete, projects_edit, retention_manage, role_create, role_delete, role_permissions_edit, role_permissions_view, role_rename, runs_evidence_read, safety_suspend, schedules_edit, secrets_create, secrets_delete, secrets_edit, secrets_reveal, security_export_manage, security_signals_manage, security_signals_reidentify, security_signals_review, toolkit_type_manage, users_manage]
+            enum: [access_read, access_review_export, audit_trail_view, break_glass_approve, break_glass_manage, break_glass_request, break_glass_review, descriptor_activate, entitlements_export, guardrails_manage, legal_hold_manage, llm_policy_manage, mcp_catalogue_manage, microsoft_apps_manage, native_clients_manage, operations_manage, project_create, project_delete, projects_edit, retention_manage, role_create, role_delete, role_permissions_edit, role_permissions_view, role_rename, runs_evidence_read, safety_suspend, schedules_edit, secrets_create, secrets_delete, secrets_edit, secrets_reveal, security_export_manage, security_signals_manage, security_signals_reidentify, security_signals_review, toolkit_type_manage, users_manage]
         roles:
           type: array
           description: The caller's administration roles, built-in roles first.
@@ -31775,13 +32060,13 @@ paths:
               examples:
                 super_admin:
                   summary: Global administrator
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "identity-trust", "label_key": "pages.admin.console.item.identity-trust", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "super_admin", "display_name": "Global administrator", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "identity-trust", "label_key": "pages.admin.console.item.identity-trust", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "llm_policy_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "super_admin", "display_name": "Global administrator", "built_in": true}], "elevation": null}
                 admin:
                   summary: Platform administrator
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "admin", "display_name": "Platform administrator", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "llm_policy_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "admin", "display_name": "Platform administrator", "built_in": true}], "elevation": null}
                 llm_manager:
                   summary: LLM manager
-                  value: {"areas": [{"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "read"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "read"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "read"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}], "actions": [], "roles": [{"name": "llm_manager", "display_name": "LLM manager", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "read"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "read"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "read"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}], "actions": ["llm_policy_manage"], "roles": [{"name": "llm_manager", "display_name": "LLM manager", "built_in": true}], "elevation": null}
                 project_administrator:
                   summary: Project administrator (all projects)
                   value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "read"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "read"}]}], "actions": ["project_create", "project_delete", "projects_edit"], "roles": [{"name": "project_administrator", "display_name": "Project administrator (all projects)", "built_in": true}], "elevation": null}
@@ -36424,6 +36709,254 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '503':
           description: The rules are not available (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/security_signal_rules/{rule_id}:dry_run:
+    parameters:
+      - $ref: '#/components/parameters/SecuritySignalRuleId'
+    post:
+      operationId: dryRunSecuritySignalRule
+      summary: Replay a draft of one security signal rule over the stored signals
+      description: >
+        What a draft of one rule's settings would have caught (ADR-0058 story
+        E5.15): the stored signals of the rule's types that occurred in the
+        range (default the last 7 days, at most 30) are replayed, in the
+        order Main recorded them, through the evaluator's own grouping and
+        counting code with an in-memory counter store. Nothing is written,
+        saved or raised. The answer is how many times the rule would have
+        fired and the first ten fires. The read is bounded (rows and
+        statement time); truncated says when the bound cut it short.
+        Coalesced signals have no row of their own, so a non-zero coalesced
+        makes the count a lower bound. Central only: no surrogate is
+        resolved to a person. Gated on `security.signals.manage` in the
+        administration mode, and refused under a break-glass elevation.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecuritySignalRuleDryRunRequest' }
+      responses:
+        '200':
+          description: What the draft would have caught
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalRuleDryRun' }
+        '400':
+          description: A malformed body, a value outside the rule's bounds, or a range that is empty, reversed or longer than 30 days
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No rule with this id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500':
+          description: The stored signals could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The rules are not available (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/security_signal_routes:
+    get:
+      operationId: listSecuritySignalRoutes
+      summary: List the security signal notification routes
+      description: >
+        The notification routes (ADR-0058 decision 9, story E5.6d): who is
+        told about which signals and on which channels, the default route
+        first, with the floor types the default route must keep sending.
+        Gated on `security.signals.view` in the administration mode.
+      tags: [admin]
+      responses:
+        '200':
+          description: Every route
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalRouteList' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500':
+          description: The routes could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The routes are not available (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    post:
+      operationId: createSecuritySignalRoute
+      summary: Create a security signal notification route
+      description: >
+        Adds a route (ADR-0058 story E5.6d); never a default one. The change
+        writes a config.changed security audit event naming the route, never
+        its recipients. Gated on `security.signals.manage` in the
+        administration mode, and refused under a break-glass elevation.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecuritySignalRouteWrite' }
+      responses:
+        '201':
+          description: The stored route
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalRoute' }
+        '400':
+          description: A malformed body or a field outside its bounds (the message names the field)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500':
+          description: The change could not be written
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The routes are not available (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/security_signal_routes/{route_id}:
+    parameters:
+      - name: route_id
+        in: path
+        required: true
+        description: The route id.
+        schema: { type: integer, format: int64, minimum: 1 }
+    get:
+      operationId: getSecuritySignalRoute
+      summary: Read one security signal notification route
+      description: One route (ADR-0058 story E5.6d). Gated on `security.signals.view` in the administration mode.
+      tags: [admin]
+      responses:
+        '200':
+          description: The route
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalRoute' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No route with this id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500':
+          description: The route could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The routes are not available (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    put:
+      operationId: updateSecuritySignalRoute
+      summary: Replace one security signal notification route
+      description: >
+        Replaces every field of one route (ADR-0058 story E5.6d). The default
+        route cannot be narrowed below the floor types: it stays enabled,
+        sends every floor-type signal, keeps recipients (and its recipients
+        by permission unchanged), and is not limited to projects or
+        categories (409).
+        Switching a route off, leaving it with nobody to reach, or narrowing
+        it (a higher threshold, fewer categories, projects, recipients or
+        channels, floor types or derived signals dropped, a lower rate cap)
+        raises platform.control_disabled with the change kind route_removed
+        or route_narrowed in the same transaction; widening raises neither.
+        Every change writes a config.changed security audit event. Gated on
+        `security.signals.manage` in the administration mode, and refused
+        under a break-glass elevation.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecuritySignalRouteWrite' }
+      responses:
+        '200':
+          description: The route as it now is
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalRoute' }
+        '400':
+          description: A malformed body or a field outside its bounds (the message names the field)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No route with this id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The change would leave a floor type without its route
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500':
+          description: The change could not be written
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The routes are not available (no database)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+    delete:
+      operationId: deleteSecuritySignalRoute
+      summary: Delete one security signal notification route
+      description: >
+        Deletes a route that is not the default (ADR-0058 story E5.6d); its
+        deliveries and counters go with it. The default route cannot be
+        deleted (409). A delete raises platform.control_disabled with the
+        change kind route_removed and writes a config.changed security audit
+        event. Gated on `security.signals.manage` in the administration
+        mode, and refused under a break-glass elevation.
+      tags: [admin]
+      responses:
+        '204':
+          description: Deleted
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '404':
+          description: No route with this id
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409':
+          description: The default route cannot be deleted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500':
+          description: The change could not be written
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The routes are not available (no database)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

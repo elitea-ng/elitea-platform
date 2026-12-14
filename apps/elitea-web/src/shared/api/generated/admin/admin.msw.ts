@@ -156,7 +156,10 @@ import type {
   SecuritySignalResponse,
   SecuritySignalResponseList,
   SecuritySignalReview,
+  SecuritySignalRoute,
+  SecuritySignalRouteList,
   SecuritySignalRule,
+  SecuritySignalRuleDryRun,
   SecuritySignalRuleList,
   SendBrandingTestEmail200,
   SystemInfo,
@@ -607,6 +610,7 @@ export const getGetAdminConsoleDocumentResponseMock =
       "entitlements_export",
       "guardrails_manage",
       "legal_hold_manage",
+      "llm_policy_manage",
       "mcp_catalogue_manage",
       "microsoft_apps_manage",
       "native_clients_manage",
@@ -3564,6 +3568,150 @@ export const getResetSecuritySignalRuleResponseMock =
       max_multiple: 100,
     },
     deletable: false,
+  });
+
+export const getDryRunSecuritySignalRuleResponseMock =
+  (): SecuritySignalRuleDryRun => ({
+    rule_id: "derived.repeated_prompt_attack",
+    since: "2026-12-06T09:00:00Z",
+    until: "2026-12-13T09:00:00Z",
+    effective: {
+      enabled: true,
+      threshold: 4,
+      window_seconds: 3600,
+      min_confidence: "medium",
+      multiple: null,
+    },
+    fires: 1,
+    matches: [
+      {
+        fired_at: "2026-12-10T14:05:12Z",
+        window_start: "2026-12-10T14:00:00Z",
+        group_kinds: "subject",
+        group_key: "3fa1c09e7b2d4410",
+        subject: "user:5e0d3c1a-9f2b-4c7e-a1d8-3b6f2e9c0a47",
+        target: null,
+        half: null,
+        members: 4,
+        contributing_signal_ids: [
+          "6c1f0a3e-2b7d-4e59-9a1c-0d8e7f6b5a41",
+          "0b9e8d7c-6a5f-4e3d-8c2b-1a0f9e8d7c6b",
+          "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a",
+          "1d2c3b4a-5f6e-4d7c-8b9a-0f1e2d3c4b5a",
+        ],
+      },
+    ],
+    scanned: 1840,
+    max_rows: 50000,
+    truncated: false,
+    truncated_by: null,
+    coalesced: 0,
+    lower_bound: false,
+  });
+
+export const getListSecuritySignalRoutesResponseMock =
+  (): SecuritySignalRouteList => ({
+    routes: [
+      {
+        id: 1,
+        name: "Default security route",
+        enabled: true,
+        is_default: true,
+        min_severity: "high",
+        min_confidence: "medium",
+        categories: [],
+        project_ids: [],
+        include_floor_types: true,
+        include_derived: true,
+        recipients: {
+          kind: "permission",
+          permission: "security.signals.view",
+          roles: [],
+          user_ids: [],
+        },
+        channels: ["bell", "email"],
+        rate_cap_per_hour: 20,
+        digest_hour_utc: 8,
+        created_at: "2026-12-01T08:00:00Z",
+        updated_at: "2026-12-01T08:00:00Z",
+      },
+    ],
+    floor_types: ["platform.control_disabled", "platform.signal_dropped"],
+  });
+
+export const getCreateSecuritySignalRouteResponseMock =
+  (): SecuritySignalRoute => ({
+    id: 1,
+    name: "Default security route",
+    enabled: true,
+    is_default: true,
+    min_severity: "high",
+    min_confidence: "medium",
+    categories: [],
+    project_ids: [],
+    include_floor_types: true,
+    include_derived: true,
+    recipients: {
+      kind: "permission",
+      permission: "security.signals.view",
+      roles: [],
+      user_ids: [],
+    },
+    channels: ["bell", "email"],
+    rate_cap_per_hour: 20,
+    digest_hour_utc: 8,
+    created_at: "2026-12-01T08:00:00Z",
+    updated_at: "2026-12-01T08:00:00Z",
+  });
+
+export const getGetSecuritySignalRouteResponseMock =
+  (): SecuritySignalRoute => ({
+    id: 1,
+    name: "Default security route",
+    enabled: true,
+    is_default: true,
+    min_severity: "high",
+    min_confidence: "medium",
+    categories: [],
+    project_ids: [],
+    include_floor_types: true,
+    include_derived: true,
+    recipients: {
+      kind: "permission",
+      permission: "security.signals.view",
+      roles: [],
+      user_ids: [],
+    },
+    channels: ["bell", "email"],
+    rate_cap_per_hour: 20,
+    digest_hour_utc: 8,
+    created_at: "2026-12-01T08:00:00Z",
+    updated_at: "2026-12-01T08:00:00Z",
+  });
+
+export const getUpdateSecuritySignalRouteResponseMock =
+  (): SecuritySignalRoute => ({
+    id: 1,
+    name: "Default security route",
+    enabled: true,
+    is_default: true,
+    min_severity: "high",
+    min_confidence: "medium",
+    categories: [],
+    project_ids: [],
+    include_floor_types: true,
+    include_derived: true,
+    recipients: {
+      kind: "permission",
+      permission: "security.signals.view",
+      roles: [],
+      user_ids: [],
+    },
+    channels: ["bell", "email"],
+    rate_cap_per_hour: 20,
+    digest_hour_utc: 8,
+    created_at: "2026-12-01T08:00:00Z",
+    updated_at: "2026-12-01T08:00:00Z",
   });
 
 export const getListAdminConnectorRequestsResponseMock = (
@@ -9033,6 +9181,158 @@ export const getResetSecuritySignalRuleMockHandler = (
   );
 };
 
+export const getDryRunSecuritySignalRuleMockHandler = (
+  overrideResponse?:
+    | SecuritySignalRuleDryRun
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<SecuritySignalRuleDryRun> | SecuritySignalRuleDryRun),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/security_signal_rules/:ruleId\\:dry_run",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getDryRunSecuritySignalRuleResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListSecuritySignalRoutesMockHandler = (
+  overrideResponse?:
+    | SecuritySignalRouteList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<SecuritySignalRouteList> | SecuritySignalRouteList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/security_signal_routes",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListSecuritySignalRoutesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCreateSecuritySignalRouteMockHandler = (
+  overrideResponse?:
+    | SecuritySignalRoute
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<SecuritySignalRoute> | SecuritySignalRoute),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/security_signal_routes",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCreateSecuritySignalRouteResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetSecuritySignalRouteMockHandler = (
+  overrideResponse?:
+    | SecuritySignalRoute
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<SecuritySignalRoute> | SecuritySignalRoute),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/security_signal_routes/:routeId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetSecuritySignalRouteResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getUpdateSecuritySignalRouteMockHandler = (
+  overrideResponse?:
+    | SecuritySignalRoute
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<SecuritySignalRoute> | SecuritySignalRoute),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/admin/security_signal_routes/:routeId",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getUpdateSecuritySignalRouteResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeleteSecuritySignalRouteMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/admin/security_signal_routes/:routeId",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      await delay(0);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
+    },
+    options,
+  );
+};
+
 export const getListAdminConnectorRequestsMockHandler = (
   overrideResponse?:
     | ConnectorRequestList
@@ -11430,6 +11730,12 @@ export const getAdminMock = () => [
   getListSecuritySignalRulesMockHandler(),
   getUpdateSecuritySignalRuleMockHandler(),
   getResetSecuritySignalRuleMockHandler(),
+  getDryRunSecuritySignalRuleMockHandler(),
+  getListSecuritySignalRoutesMockHandler(),
+  getCreateSecuritySignalRouteMockHandler(),
+  getGetSecuritySignalRouteMockHandler(),
+  getUpdateSecuritySignalRouteMockHandler(),
+  getDeleteSecuritySignalRouteMockHandler(),
   getListAdminConnectorRequestsMockHandler(),
   getGetAdminConnectorRequestMockHandler(),
   getApproveConnectorRequestMockHandler(),

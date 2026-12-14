@@ -278,7 +278,12 @@ import type {
   SecuritySignalResponseList,
   SecuritySignalReview,
   SecuritySignalReviewRequest,
+  SecuritySignalRoute,
+  SecuritySignalRouteList,
+  SecuritySignalRouteWrite,
   SecuritySignalRule,
+  SecuritySignalRuleDryRun,
+  SecuritySignalRuleDryRunRequest,
   SecuritySignalRuleList,
   SecuritySignalRuleUpdate,
   SendBrandingTestEmail200,
@@ -22157,6 +22162,1481 @@ export function useResetSecuritySignalRule<
   queryKey: DataTag<QueryKey, TData, TError>;
 } {
   const queryOptions = getResetSecuritySignalRuleQueryOptions(ruleId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type dryRunSecuritySignalRuleResponse200 = {
+  data: SecuritySignalRuleDryRun;
+  status: 200;
+};
+
+export type dryRunSecuritySignalRuleResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type dryRunSecuritySignalRuleResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type dryRunSecuritySignalRuleResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type dryRunSecuritySignalRuleResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type dryRunSecuritySignalRuleResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type dryRunSecuritySignalRuleResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type dryRunSecuritySignalRuleResponseSuccess =
+  dryRunSecuritySignalRuleResponse200 & {
+    headers: Headers;
+  };
+export type dryRunSecuritySignalRuleResponseError = (
+  | dryRunSecuritySignalRuleResponse400
+  | dryRunSecuritySignalRuleResponse401
+  | dryRunSecuritySignalRuleResponse403
+  | dryRunSecuritySignalRuleResponse404
+  | dryRunSecuritySignalRuleResponse500
+  | dryRunSecuritySignalRuleResponse503
+) & {
+  headers: Headers;
+};
+
+export type dryRunSecuritySignalRuleResponse =
+  | dryRunSecuritySignalRuleResponseSuccess
+  | dryRunSecuritySignalRuleResponseError;
+
+export const getDryRunSecuritySignalRuleUrl = (ruleId: string) => {
+  return `/admin/security_signal_rules/${ruleId}:dry_run`;
+};
+
+/**
+ * What a draft of one rule's settings would have caught (ADR-0058 story E5.15): the stored signals of the rule's types that occurred in the range (default the last 7 days, at most 30) are replayed, in the order Main recorded them, through the evaluator's own grouping and counting code with an in-memory counter store. Nothing is written, saved or raised. The answer is how many times the rule would have fired and the first ten fires. The read is bounded (rows and statement time); truncated says when the bound cut it short. Coalesced signals have no row of their own, so a non-zero coalesced makes the count a lower bound. Central only: no surrogate is resolved to a person. Gated on `security.signals.manage` in the administration mode, and refused under a break-glass elevation.
+ * @summary Replay a draft of one security signal rule over the stored signals
+ */
+export const dryRunSecuritySignalRule = async (
+  ruleId: string,
+  securitySignalRuleDryRunRequest: SecuritySignalRuleDryRunRequest,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<dryRunSecuritySignalRuleResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<dryRunSecuritySignalRuleResponse>(
+    getDryRunSecuritySignalRuleUrl(ruleId),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(securitySignalRuleDryRunRequest),
+    },
+  );
+};
+
+export const getDryRunSecuritySignalRuleQueryKey = (
+  ruleId: string,
+  securitySignalRuleDryRunRequest?: SecuritySignalRuleDryRunRequest,
+) => {
+  return [
+    "POST",
+    `/admin/security_signal_rules/${ruleId}:dry_run`,
+    securitySignalRuleDryRunRequest,
+  ] as const;
+};
+
+export const getDryRunSecuritySignalRuleQueryOptions = <
+  TData = Awaited<ReturnType<typeof dryRunSecuritySignalRule>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  ruleId: string,
+  securitySignalRuleDryRunRequest: SecuritySignalRuleDryRunRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof dryRunSecuritySignalRule>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getDryRunSecuritySignalRuleQueryKey(
+      ruleId,
+      securitySignalRuleDryRunRequest,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof dryRunSecuritySignalRule>>
+  > = ({ signal }) =>
+    dryRunSecuritySignalRule(ruleId, securitySignalRuleDryRunRequest, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: ruleId !== null && ruleId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof dryRunSecuritySignalRule>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type DryRunSecuritySignalRuleQueryResult = NonNullable<
+  Awaited<ReturnType<typeof dryRunSecuritySignalRule>>
+>;
+export type DryRunSecuritySignalRuleQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useDryRunSecuritySignalRule<
+  TData = Awaited<ReturnType<typeof dryRunSecuritySignalRule>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  ruleId: string,
+  securitySignalRuleDryRunRequest: SecuritySignalRuleDryRunRequest,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof dryRunSecuritySignalRule>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof dryRunSecuritySignalRule>>,
+          TError,
+          Awaited<ReturnType<typeof dryRunSecuritySignalRule>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDryRunSecuritySignalRule<
+  TData = Awaited<ReturnType<typeof dryRunSecuritySignalRule>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  ruleId: string,
+  securitySignalRuleDryRunRequest: SecuritySignalRuleDryRunRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof dryRunSecuritySignalRule>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof dryRunSecuritySignalRule>>,
+          TError,
+          Awaited<ReturnType<typeof dryRunSecuritySignalRule>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDryRunSecuritySignalRule<
+  TData = Awaited<ReturnType<typeof dryRunSecuritySignalRule>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  ruleId: string,
+  securitySignalRuleDryRunRequest: SecuritySignalRuleDryRunRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof dryRunSecuritySignalRule>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Replay a draft of one security signal rule over the stored signals
+ */
+
+export function useDryRunSecuritySignalRule<
+  TData = Awaited<ReturnType<typeof dryRunSecuritySignalRule>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  ruleId: string,
+  securitySignalRuleDryRunRequest: SecuritySignalRuleDryRunRequest,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof dryRunSecuritySignalRule>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getDryRunSecuritySignalRuleQueryOptions(
+    ruleId,
+    securitySignalRuleDryRunRequest,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type listSecuritySignalRoutesResponse200 = {
+  data: SecuritySignalRouteList;
+  status: 200;
+};
+
+export type listSecuritySignalRoutesResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type listSecuritySignalRoutesResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type listSecuritySignalRoutesResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type listSecuritySignalRoutesResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type listSecuritySignalRoutesResponseSuccess =
+  listSecuritySignalRoutesResponse200 & {
+    headers: Headers;
+  };
+export type listSecuritySignalRoutesResponseError = (
+  | listSecuritySignalRoutesResponse401
+  | listSecuritySignalRoutesResponse403
+  | listSecuritySignalRoutesResponse500
+  | listSecuritySignalRoutesResponse503
+) & {
+  headers: Headers;
+};
+
+export type listSecuritySignalRoutesResponse =
+  | listSecuritySignalRoutesResponseSuccess
+  | listSecuritySignalRoutesResponseError;
+
+export const getListSecuritySignalRoutesUrl = () => {
+  return `/admin/security_signal_routes`;
+};
+
+/**
+ * The notification routes (ADR-0058 decision 9, story E5.6d): who is told about which signals and on which channels, the default route first, with the floor types the default route must keep sending. Gated on `security.signals.view` in the administration mode.
+ * @summary List the security signal notification routes
+ */
+export const listSecuritySignalRoutes = async (
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<listSecuritySignalRoutesResponse> => {
+  return eliteaFetch<listSecuritySignalRoutesResponse>(
+    getListSecuritySignalRoutesUrl(),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListSecuritySignalRoutesQueryKey = () => {
+  return [`/admin/security_signal_routes`] as const;
+};
+
+export const getListSecuritySignalRoutesQueryOptions = <
+  TData = Awaited<ReturnType<typeof listSecuritySignalRoutes>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(options?: {
+  query?: Partial<
+    UseQueryOptions<
+      Awaited<ReturnType<typeof listSecuritySignalRoutes>>,
+      TError,
+      TData
+    >
+  >;
+  request?: SecondParameter<typeof eliteaFetch>;
+}) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListSecuritySignalRoutesQueryKey();
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listSecuritySignalRoutes>>
+  > = ({ signal }) => listSecuritySignalRoutes({ signal, ...requestOptions });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof listSecuritySignalRoutes>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type ListSecuritySignalRoutesQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listSecuritySignalRoutes>>
+>;
+export type ListSecuritySignalRoutesQueryError =
+  N401Response | N403Response | ErrorResponse;
+
+export function useListSecuritySignalRoutes<
+  TData = Awaited<ReturnType<typeof listSecuritySignalRoutes>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSecuritySignalRoutes>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSecuritySignalRoutes>>,
+          TError,
+          Awaited<ReturnType<typeof listSecuritySignalRoutes>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListSecuritySignalRoutes<
+  TData = Awaited<ReturnType<typeof listSecuritySignalRoutes>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSecuritySignalRoutes>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listSecuritySignalRoutes>>,
+          TError,
+          Awaited<ReturnType<typeof listSecuritySignalRoutes>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useListSecuritySignalRoutes<
+  TData = Awaited<ReturnType<typeof listSecuritySignalRoutes>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSecuritySignalRoutes>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary List the security signal notification routes
+ */
+
+export function useListSecuritySignalRoutes<
+  TData = Awaited<ReturnType<typeof listSecuritySignalRoutes>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof listSecuritySignalRoutes>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getListSecuritySignalRoutesQueryOptions(options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type createSecuritySignalRouteResponse201 = {
+  data: SecuritySignalRoute;
+  status: 201;
+};
+
+export type createSecuritySignalRouteResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type createSecuritySignalRouteResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type createSecuritySignalRouteResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type createSecuritySignalRouteResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type createSecuritySignalRouteResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type createSecuritySignalRouteResponseSuccess =
+  createSecuritySignalRouteResponse201 & {
+    headers: Headers;
+  };
+export type createSecuritySignalRouteResponseError = (
+  | createSecuritySignalRouteResponse400
+  | createSecuritySignalRouteResponse401
+  | createSecuritySignalRouteResponse403
+  | createSecuritySignalRouteResponse500
+  | createSecuritySignalRouteResponse503
+) & {
+  headers: Headers;
+};
+
+export type createSecuritySignalRouteResponse =
+  | createSecuritySignalRouteResponseSuccess
+  | createSecuritySignalRouteResponseError;
+
+export const getCreateSecuritySignalRouteUrl = () => {
+  return `/admin/security_signal_routes`;
+};
+
+/**
+ * Adds a route (ADR-0058 story E5.6d); never a default one. The change writes a config.changed security audit event naming the route, never its recipients. Gated on `security.signals.manage` in the administration mode, and refused under a break-glass elevation.
+ * @summary Create a security signal notification route
+ */
+export const createSecuritySignalRoute = async (
+  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<createSecuritySignalRouteResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<createSecuritySignalRouteResponse>(
+    getCreateSecuritySignalRouteUrl(),
+    {
+      ...options,
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(securitySignalRouteWrite),
+    },
+  );
+};
+
+export const getCreateSecuritySignalRouteQueryKey = (
+  securitySignalRouteWrite?: SecuritySignalRouteWrite,
+) => {
+  return [
+    "POST",
+    `/admin/security_signal_routes`,
+    securitySignalRouteWrite,
+  ] as const;
+};
+
+export const getCreateSecuritySignalRouteQueryOptions = <
+  TData = Awaited<ReturnType<typeof createSecuritySignalRoute>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getCreateSecuritySignalRouteQueryKey(securitySignalRouteWrite);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof createSecuritySignalRoute>>
+  > = ({ signal }) =>
+    createSecuritySignalRoute(securitySignalRouteWrite, {
+      signal,
+      ...requestOptions,
+    });
+
+  return { queryKey, queryFn, ...queryOptions } as UseQueryOptions<
+    Awaited<ReturnType<typeof createSecuritySignalRoute>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type CreateSecuritySignalRouteQueryResult = NonNullable<
+  Awaited<ReturnType<typeof createSecuritySignalRoute>>
+>;
+export type CreateSecuritySignalRouteQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useCreateSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof createSecuritySignalRoute>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createSecuritySignalRoute>>,
+          TError,
+          Awaited<ReturnType<typeof createSecuritySignalRoute>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof createSecuritySignalRoute>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof createSecuritySignalRoute>>,
+          TError,
+          Awaited<ReturnType<typeof createSecuritySignalRoute>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useCreateSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof createSecuritySignalRoute>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Create a security signal notification route
+ */
+
+export function useCreateSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof createSecuritySignalRoute>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof createSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getCreateSecuritySignalRouteQueryOptions(
+    securitySignalRouteWrite,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type getSecuritySignalRouteResponse200 = {
+  data: SecuritySignalRoute;
+  status: 200;
+};
+
+export type getSecuritySignalRouteResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type getSecuritySignalRouteResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type getSecuritySignalRouteResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getSecuritySignalRouteResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getSecuritySignalRouteResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type getSecuritySignalRouteResponseSuccess =
+  getSecuritySignalRouteResponse200 & {
+    headers: Headers;
+  };
+export type getSecuritySignalRouteResponseError = (
+  | getSecuritySignalRouteResponse401
+  | getSecuritySignalRouteResponse403
+  | getSecuritySignalRouteResponse404
+  | getSecuritySignalRouteResponse500
+  | getSecuritySignalRouteResponse503
+) & {
+  headers: Headers;
+};
+
+export type getSecuritySignalRouteResponse =
+  getSecuritySignalRouteResponseSuccess | getSecuritySignalRouteResponseError;
+
+export const getGetSecuritySignalRouteUrl = (routeId: number) => {
+  return `/admin/security_signal_routes/${routeId}`;
+};
+
+/**
+ * One route (ADR-0058 story E5.6d). Gated on `security.signals.view` in the administration mode.
+ * @summary Read one security signal notification route
+ */
+export const getSecuritySignalRoute = async (
+  routeId: number,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<getSecuritySignalRouteResponse> => {
+  return eliteaFetch<getSecuritySignalRouteResponse>(
+    getGetSecuritySignalRouteUrl(routeId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getGetSecuritySignalRouteQueryKey = (routeId: number) => {
+  return [`/admin/security_signal_routes/${routeId}`] as const;
+};
+
+export const getGetSecuritySignalRouteQueryOptions = <
+  TData = Awaited<ReturnType<typeof getSecuritySignalRoute>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  routeId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getGetSecuritySignalRouteQueryKey(routeId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof getSecuritySignalRoute>>
+  > = ({ signal }) =>
+    getSecuritySignalRoute(routeId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: routeId !== null && routeId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof getSecuritySignalRoute>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type GetSecuritySignalRouteQueryResult = NonNullable<
+  Awaited<ReturnType<typeof getSecuritySignalRoute>>
+>;
+export type GetSecuritySignalRouteQueryError =
+  N401Response | N403Response | ErrorResponse;
+
+export function useGetSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof getSecuritySignalRoute>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  routeId: number,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSecuritySignalRoute>>,
+          TError,
+          Awaited<ReturnType<typeof getSecuritySignalRoute>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof getSecuritySignalRoute>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  routeId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof getSecuritySignalRoute>>,
+          TError,
+          Awaited<ReturnType<typeof getSecuritySignalRoute>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useGetSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof getSecuritySignalRoute>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  routeId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Read one security signal notification route
+ */
+
+export function useGetSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof getSecuritySignalRoute>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  routeId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof getSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getGetSecuritySignalRouteQueryOptions(routeId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type updateSecuritySignalRouteResponse200 = {
+  data: SecuritySignalRoute;
+  status: 200;
+};
+
+export type updateSecuritySignalRouteResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type updateSecuritySignalRouteResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type updateSecuritySignalRouteResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type updateSecuritySignalRouteResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type updateSecuritySignalRouteResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type updateSecuritySignalRouteResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type updateSecuritySignalRouteResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type updateSecuritySignalRouteResponseSuccess =
+  updateSecuritySignalRouteResponse200 & {
+    headers: Headers;
+  };
+export type updateSecuritySignalRouteResponseError = (
+  | updateSecuritySignalRouteResponse400
+  | updateSecuritySignalRouteResponse401
+  | updateSecuritySignalRouteResponse403
+  | updateSecuritySignalRouteResponse404
+  | updateSecuritySignalRouteResponse409
+  | updateSecuritySignalRouteResponse500
+  | updateSecuritySignalRouteResponse503
+) & {
+  headers: Headers;
+};
+
+export type updateSecuritySignalRouteResponse =
+  | updateSecuritySignalRouteResponseSuccess
+  | updateSecuritySignalRouteResponseError;
+
+export const getUpdateSecuritySignalRouteUrl = (routeId: number) => {
+  return `/admin/security_signal_routes/${routeId}`;
+};
+
+/**
+ * Replaces every field of one route (ADR-0058 story E5.6d). The default route cannot be narrowed below the floor types: it stays enabled, sends every floor-type signal, keeps recipients (and its recipients by permission unchanged), and is not limited to projects or categories (409). Switching a route off, leaving it with nobody to reach, or narrowing it (a higher threshold, fewer categories, projects, recipients or channels, floor types or derived signals dropped, a lower rate cap) raises platform.control_disabled with the change kind route_removed or route_narrowed in the same transaction; widening raises neither. Every change writes a config.changed security audit event. Gated on `security.signals.manage` in the administration mode, and refused under a break-glass elevation.
+ * @summary Replace one security signal notification route
+ */
+export const updateSecuritySignalRoute = async (
+  routeId: number,
+  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<updateSecuritySignalRouteResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<updateSecuritySignalRouteResponse>(
+    getUpdateSecuritySignalRouteUrl(routeId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(securitySignalRouteWrite),
+    },
+  );
+};
+
+export const getUpdateSecuritySignalRouteQueryKey = (
+  routeId: number,
+  securitySignalRouteWrite?: SecuritySignalRouteWrite,
+) => {
+  return [
+    "PUT",
+    `/admin/security_signal_routes/${routeId}`,
+    securitySignalRouteWrite,
+  ] as const;
+};
+
+export const getUpdateSecuritySignalRouteQueryOptions = <
+  TData = Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  routeId: number,
+  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getUpdateSecuritySignalRouteQueryKey(routeId, securitySignalRouteWrite);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof updateSecuritySignalRoute>>
+  > = ({ signal }) =>
+    updateSecuritySignalRoute(routeId, securitySignalRouteWrite, {
+      signal,
+      ...requestOptions,
+    });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: routeId !== null && routeId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type UpdateSecuritySignalRouteQueryResult = NonNullable<
+  Awaited<ReturnType<typeof updateSecuritySignalRoute>>
+>;
+export type UpdateSecuritySignalRouteQueryError =
+  ErrorResponse | N401Response | N403Response;
+
+export function useUpdateSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  routeId: number,
+  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
+          TError,
+          Awaited<ReturnType<typeof updateSecuritySignalRoute>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  routeId: number,
+  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
+          TError,
+          Awaited<ReturnType<typeof updateSecuritySignalRoute>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  routeId: number,
+  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Replace one security signal notification route
+ */
+
+export function useUpdateSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
+  TError = ErrorResponse | N401Response | N403Response,
+>(
+  routeId: number,
+  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getUpdateSecuritySignalRouteQueryOptions(
+    routeId,
+    securitySignalRouteWrite,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type deleteSecuritySignalRouteResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type deleteSecuritySignalRouteResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type deleteSecuritySignalRouteResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type deleteSecuritySignalRouteResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type deleteSecuritySignalRouteResponse409 = {
+  data: ErrorResponse;
+  status: 409;
+};
+
+export type deleteSecuritySignalRouteResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type deleteSecuritySignalRouteResponse503 = {
+  data: ErrorResponse;
+  status: 503;
+};
+
+export type deleteSecuritySignalRouteResponseSuccess =
+  deleteSecuritySignalRouteResponse204 & {
+    headers: Headers;
+  };
+export type deleteSecuritySignalRouteResponseError = (
+  | deleteSecuritySignalRouteResponse401
+  | deleteSecuritySignalRouteResponse403
+  | deleteSecuritySignalRouteResponse404
+  | deleteSecuritySignalRouteResponse409
+  | deleteSecuritySignalRouteResponse500
+  | deleteSecuritySignalRouteResponse503
+) & {
+  headers: Headers;
+};
+
+export type deleteSecuritySignalRouteResponse =
+  | deleteSecuritySignalRouteResponseSuccess
+  | deleteSecuritySignalRouteResponseError;
+
+export const getDeleteSecuritySignalRouteUrl = (routeId: number) => {
+  return `/admin/security_signal_routes/${routeId}`;
+};
+
+/**
+ * Deletes a route that is not the default (ADR-0058 story E5.6d); its deliveries and counters go with it. The default route cannot be deleted (409). A delete raises platform.control_disabled with the change kind route_removed and writes a config.changed security audit event. Gated on `security.signals.manage` in the administration mode, and refused under a break-glass elevation.
+ * @summary Delete one security signal notification route
+ */
+export const deleteSecuritySignalRoute = async (
+  routeId: number,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<deleteSecuritySignalRouteResponse> => {
+  return eliteaFetch<deleteSecuritySignalRouteResponse>(
+    getDeleteSecuritySignalRouteUrl(routeId),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getDeleteSecuritySignalRouteQueryKey = (routeId: number) => {
+  return ["DELETE", `/admin/security_signal_routes/${routeId}`] as const;
+};
+
+export const getDeleteSecuritySignalRouteQueryOptions = <
+  TData = Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  routeId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getDeleteSecuritySignalRouteQueryKey(routeId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof deleteSecuritySignalRoute>>
+  > = ({ signal }) =>
+    deleteSecuritySignalRoute(routeId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: routeId !== null && routeId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type DeleteSecuritySignalRouteQueryResult = NonNullable<
+  Awaited<ReturnType<typeof deleteSecuritySignalRoute>>
+>;
+export type DeleteSecuritySignalRouteQueryError =
+  N401Response | N403Response | ErrorResponse;
+
+export function useDeleteSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  routeId: number,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
+          TError,
+          Awaited<ReturnType<typeof deleteSecuritySignalRoute>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  routeId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
+          TError,
+          Awaited<ReturnType<typeof deleteSecuritySignalRoute>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useDeleteSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  routeId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Delete one security signal notification route
+ */
+
+export function useDeleteSecuritySignalRoute<
+  TData = Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
+  TError = N401Response | N403Response | ErrorResponse,
+>(
+  routeId: number,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof deleteSecuritySignalRoute>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getDeleteSecuritySignalRouteQueryOptions(
+    routeId,
+    options,
+  );
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<
     TData,
