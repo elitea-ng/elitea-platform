@@ -148,7 +148,7 @@ export const AuditExportSink = zod
       .int()
       .nullable()
       .describe(
-        "The events waiting across the sink's stream positions, summed over backlog_streams (issue 3634); read with the record, so it is as fresh as the read. Null while no relay has given the sink a position. The security audit outbox is not counted: its own deliverer sends it.\n",
+        "The events waiting across the sink's stream positions, summed over backlog_streams (issue 3634); read with the record and kept for up to 5 seconds. Null while no relay has given the sink a position, or when the figures could not be read in time (the sink is listed without them). The security audit outbox is not counted: its own deliverer sends it.\n",
       ),
     lag_seconds: zod
       .int()

@@ -48,7 +48,7 @@ export const AuditExportSinkBacklog = zod
     backlog: zod
       .int()
       .describe(
-        "The events waiting after the sink's positions on the stream. On security_signal it is the chain positions' difference, summed over the partitions (an upper bound: an epoch link is counted and never exported); on admin_audit and run_steps it is estimated from the row ids, and at least 1 whenever the sink is behind.\n",
+        "The events waiting after the sink's positions on the stream. On security_signal it is the chain positions' difference, summed over the partitions (an upper bound: an epoch link is counted and never exported); on admin_audit and run_steps it is estimated from the row ids, and at least 1 whenever the sink is behind. Only events the relay may send now are counted: a row whose writing transaction has not ended before the oldest one still running is neither waiting nor the head until it has.\n",
       ),
     lag_seconds: zod
       .int()
