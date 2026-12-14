@@ -64,6 +64,7 @@ import type {
   AgentRegistryList,
   AgentToolkitPin,
   AuditChainVerification,
+  AuditEventTypeList,
   AuditExportChainLink,
   AuditExportChainState,
   AuditExportSink,
@@ -6380,6 +6381,83 @@ export const getGetAuditTraceHeatmapResponseMock = (): AuditHeatmap => ({
   },
 });
 
+export const getListAuditEventTypesResponseMock = (): AuditEventTypeList => ({
+  event_types: [
+    {
+      event_type: "api",
+      tab: "user",
+      label_key: "pages.admin.audit.type.api",
+      legacy: false,
+    },
+    {
+      event_type: "agent",
+      tab: "user",
+      label_key: "pages.admin.audit.type.agent",
+      legacy: false,
+    },
+    {
+      event_type: "tool",
+      tab: "user",
+      label_key: "pages.admin.audit.type.tool",
+      legacy: false,
+    },
+    {
+      event_type: "chat",
+      tab: "user",
+      label_key: "pages.admin.audit.type.chat",
+      legacy: false,
+    },
+    {
+      event_type: "session",
+      tab: "user",
+      label_key: "pages.admin.audit.type.session",
+      legacy: false,
+    },
+    {
+      event_type: "retention",
+      tab: "user",
+      label_key: "pages.admin.audit.type.retention",
+      legacy: false,
+    },
+    {
+      event_type: "legal_hold",
+      tab: "user",
+      label_key: "pages.admin.audit.type.legalHold",
+      legacy: false,
+    },
+    {
+      event_type: "schedule",
+      tab: "system",
+      label_key: "pages.admin.audit.type.schedule",
+      legacy: false,
+    },
+    {
+      event_type: "admin_task",
+      tab: "system",
+      label_key: "pages.admin.audit.type.adminTask",
+      legacy: false,
+    },
+    {
+      event_type: "socketio",
+      tab: "user",
+      label_key: "pages.admin.audit.type.socketio",
+      legacy: true,
+    },
+    {
+      event_type: "rpc",
+      tab: "user",
+      label_key: "pages.admin.audit.type.rpc",
+      legacy: true,
+    },
+    {
+      event_type: "llm",
+      tab: "user",
+      label_key: "pages.admin.audit.type.llm",
+      legacy: true,
+    },
+  ],
+});
+
 export const getListProjectUserActivityResponseMock =
   (): ProjectUserActivity => ({
     date_from: "2026-11-04T09:10:00.000Z",
@@ -11036,6 +11114,32 @@ export const getGetAuditTraceHeatmapMockHandler = (
   );
 };
 
+export const getListAuditEventTypesMockHandler = (
+  overrideResponse?:
+    | AuditEventTypeList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AuditEventTypeList> | AuditEventTypeList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/audit/event_types",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListAuditEventTypesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListProjectUserActivityMockHandler = (
   overrideResponse?:
     | ProjectUserActivity
@@ -11547,6 +11651,7 @@ export const getAdminMock = () => [
   getListAuditTracesMockHandler(),
   getGetAuditSpanHeatmapMockHandler(),
   getGetAuditTraceHeatmapMockHandler(),
+  getListAuditEventTypesMockHandler(),
   getListProjectUserActivityMockHandler(),
   getGetUserActivitySummaryMockHandler(),
   getVerifyAuditChainMockHandler(),

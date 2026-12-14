@@ -9261,5 +9261,7 @@
   "features.toolkits.testToolPane.copyResult": "Copy result",
   "skills.form.headerApply": "Use header values",
   "skills.form.headerConflict": "The pasted SKILL.md header was moved out of Instructions. Your {{fields}} was kept; the header has a different value.",
-  "skills.form.headerKeep": "Keep mine"
+  "skills.form.headerKeep": "Keep mine",
+  "pages.admin.audit.filter.legacyType": "{{label}} (legacy)",
+  "pages.admin.audit.filter.typesUnavailable": "The type list could not be loaded."
 }

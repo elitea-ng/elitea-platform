@@ -1878,6 +1878,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/admin/access/sealed_credentials",
 		"GET /api/v2/admin/access/tokens",
 		"GET /api/v2/admin/agent_registry",
+		"GET /api/v2/admin/audit/event_types",
 		"GET /api/v2/admin/audit_export/chain_state",
 		"GET /api/v2/admin/audit_export/settings",
 		"GET /api/v2/admin/audit_export/sinks",
@@ -3263,6 +3264,37 @@ func TestAuditChainRoutesAnswerTheirGate(t *testing.T) {
 			if got := serve(router, rt[0], rt[1]); got != http.StatusForbidden {
 				t.Fatalf("%s %s without security.signals.manage: %d, want 403", rt[0], rt[1], got)
 			}
+		}
+	}
+}
+
+// The Audit Trail event-type read's gate (ADR-0058 E10.8, issue 3646)
+// through the production router: models.admin.audit_trail.view, the trail's
+// own permission, answers the vocabulary; another administration permission
+// alone, and no grant, are refused 403.
+func TestAuditEventTypesRouteAnswersTheAuditTrailGate(t *testing.T) {
+	routerFor := func(granted ...string) chi.Router {
+		return NewRouter(RouterConfig{
+			AuthValidator:      testTokenValidator{user: authenticatedTestUser()},
+			PrincipalValidator: testPrincipalValidator{},
+			PermissionResolver: platformGateResolver{granted: granted},
+		})
+	}
+	serve := func(router http.Handler) (int, string) {
+		req := testAuthHeader(httptest.NewRequestWithContext(context.Background(), http.MethodGet,
+			"/api/v2/admin/audit/event_types", nil))
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	code, body := serve(routerFor(adminaccess.ModelsAdminAuditTrailView))
+	if code != http.StatusOK || !strings.Contains(body, `"event_type":"retention"`) ||
+		!strings.Contains(body, `"legacy":true`) {
+		t.Fatalf("models.admin.audit_trail.view: %d %s, want 200 with the vocabulary", code, body)
+	}
+	for _, router := range []chi.Router{routerFor(adminaccess.SecuritySignalsView), routerFor()} {
+		if code, body := serve(router); code != http.StatusForbidden {
+			t.Fatalf("without models.admin.audit_trail.view: %d %s, want 403", code, body)
 		}
 	}
 }

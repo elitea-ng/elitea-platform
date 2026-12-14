@@ -249,6 +249,8 @@ export * from "./attachmentMessageItem.zod";
 export * from "./attachmentMessageItemDetails.zod";
 export * from "./auditChainBreak.zod";
 export * from "./auditChainVerification.zod";
+export * from "./auditEventTypeEntry.zod";
+export * from "./auditEventTypeList.zod";
 export * from "./auditExportChainBreak.zod";
 export * from "./auditExportChainLink.zod";
 export * from "./auditExportChainReanchorRequest.zod";

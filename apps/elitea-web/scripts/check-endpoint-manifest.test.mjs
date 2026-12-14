@@ -1088,7 +1088,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 682 -> 683 (issue 2431, ADR-0058 E7.3, 2026-12-13): reidentifySecuritySignalSubject, the
 // security signal drawer's Resolve action. The drawer has no manifest entry of its own, so
 // MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 683;
+// 683 -> 684 (issue 3646, ADR-0058 E10.8, 2026-12-14): listAuditEventTypes, the Audit Trail
+// type filter's vocabulary. The Audit Trail reads have no manifest entry, so
+// MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 684;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
