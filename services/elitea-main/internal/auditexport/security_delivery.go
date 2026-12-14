@@ -213,6 +213,9 @@ func (d securityDelivery) send(ctx context.Context, sinks []Sink, managed bool, 
 		if _, err := d.db.Exec(ctx, ensureSinksSQL, names, types, true); err != nil {
 			return fmt.Errorf("security audit export: ensure sink records: %w", err)
 		}
+		if _, err := d.db.Exec(ctx, enableSinksSQL, names); err != nil {
+			return fmt.Errorf("security audit export: enable sink records: %w", err)
+		}
 	}
 	if _, err := d.db.Exec(ctx, ensureSecurityCursorsSQL, names, partitions); err != nil {
 		if sinkWentAway(err) {

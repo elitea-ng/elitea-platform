@@ -290,7 +290,7 @@ func TestProjectSinkWithoutAPositionCatchesUpWithNoNewEvent(t *testing.T) {
 }
 
 // An operator sink the operator removed (its record kept for its dead
-// letters, disabled, its positions deleted, as pruneSinksSQL does) and
+// letters, disabled, its positions deleted, as retireOperatorSinks does) and
 // configured again starts at the newest row, as a new sink: the catch-up
 // never sends it what was written while it was removed, nor its history.
 func TestAReconfiguredOperatorSinkReplaysNothing(t *testing.T) {

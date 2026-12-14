@@ -483,17 +483,17 @@ func sinkType(name string) string {
 // install fact migration 0305 recorded (elitea_runtime.audit_export_install),
 // never from the database as it is now: by the time the relay starts, the
 // bootstrap administrator has signed in. A configured sink whose record the
-// prune disabled (it had dead letters) is enabled again; an "internal" row is
-// never enabled. Only a relay pass, which has the sink configured, runs this
-// statement; the dead-letter path only inserts (ensureDeadLetterSinkSQL).
+// prune disabled (it had dead letters) is enabled again by enableSinksSQL,
+// which the caller runs next (the app role has no UPDATE of enabled, shared
+// 0392); an "internal" row is never enabled. Only a relay pass, which has
+// the sink configured, runs these statements; the dead-letter path only
+// inserts (ensureDeadLetterSinkSQL).
 const ensureSinksSQL = `
 INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin, enabled, seeded_fresh)
 SELECT s.name, s.type, 'operator', $3::boolean,
        coalesce((SELECT fresh FROM elitea_runtime.audit_export_install), false)
   FROM unnest($1::text[], $2::text[]) AS s(name, type)
-ON CONFLICT (name) DO UPDATE SET enabled = true, updated_at = clock_timestamp()
- WHERE $3::boolean AND NOT audit_export_sinks.enabled
-   AND audit_export_sinks.origin = 'operator' AND audit_export_sinks.type <> 'internal'`
+ON CONFLICT (name) DO NOTHING`
 
 // positionStartSQL is the call that creates one start position through the
 // owner function of shared 0391 (issue 3673): the app role has no INSERT on
@@ -560,37 +560,6 @@ WITH bound AS (
 SELECT 1 FROM wanted AS w
  WHERE ` + positionStartSQL("$1::text", "w.sink_id", "w.partition_key", "w.txid", "w.id")
 }
-
-// pruneSinksSQL retires the records of operator sinks no longer configured
-// ($1 the configured names, $2 the "decode" label, which is never retired),
-// so a removed sink does not hold the retention sweep back forever. A record
-// no dead letter names is deleted, and its cursors with it (ON DELETE
-// CASCADE). A record that dead letters name is kept, disabled, with its
-// cursors deleted: the dead letters are operator evidence and keep naming a
-// sink record. Once dead-letter retention or a deletion (E11.3, #2483)
-// removed the last dead letter that names it, the next prune deletes the
-// record. It returns the rows deleted, disabled and the cursors released.
-const pruneSinksSQL = `
-WITH gone AS (
-    SELECT k.id,
-           EXISTS (SELECT 1 FROM elitea_runtime.audit_export_dead_letters d WHERE d.sink = k.name) AS named
-      FROM elitea_runtime.audit_export_sinks k
-     WHERE k.origin = 'operator' AND k.name <> $2 AND NOT (k.name = ANY($1::text[]))
-), deleted AS (
-    DELETE FROM elitea_runtime.audit_export_sinks k USING gone g
-     WHERE k.id = g.id AND NOT g.named
-    RETURNING k.id
-), disabled AS (
-    UPDATE elitea_runtime.audit_export_sinks k SET enabled = false, updated_at = clock_timestamp()
-      FROM gone g
-     WHERE k.id = g.id AND g.named AND k.enabled
-    RETURNING k.id
-), released AS (
-    DELETE FROM elitea_runtime.audit_export_cursors c USING gone g
-     WHERE c.sink_id = g.id AND g.named
-    RETURNING 1
-)
-SELECT (SELECT count(*) FROM deleted), (SELECT count(*) FROM disabled), (SELECT count(*) FROM released)`
 
 // sinkPartitionsSQL lists a sink's partitions on a stream, in a stable
 // order ($1 stream, $2 sink name).
@@ -714,6 +683,9 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 		if _, err := r.db.Exec(ctx, ensureSinksSQL, names, types, true); err != nil {
 			return 0, fmt.Errorf("audit events export: ensure sink records: %w", err)
 		}
+		if _, err := r.db.Exec(ctx, enableSinksSQL, names); err != nil {
+			return 0, fmt.Errorf("audit events export: enable sink records: %w", err)
+		}
 	}
 	configured := names
 	sinks, names, err := r.switchedOn(ctx, all, names)
@@ -795,7 +767,7 @@ func (r *AuditEventsRelay) switchedOn(ctx context.Context, all []Sink, names []s
 	if len(turnedOff) == 0 {
 		return sinks, onNames, nil
 	}
-	if _, err := r.db.Exec(ctx, releaseSignalPositionsSQL, r.spec.stream, turnedOff); err != nil {
+	if _, err := releaseSwitchedOffPositions(ctx, r.db, r.spec.stream, turnedOff); err != nil {
 		// Forget the transitions, so the next pass deletes and notices again.
 		r.gate.forget(turnedOff)
 		return nil, nil, fmt.Errorf("audit events export: release the positions of sinks with signals off: %w", err)
@@ -863,7 +835,7 @@ func (r *AuditEventsRelay) drainSink(ctx context.Context, sink Sink) (int, error
 	return total, errors.Join(errs...)
 }
 
-// pruneSinks runs pruneSinksSQL in a transaction that holds the sink-records
+// pruneSinks runs retireOperatorSinks in a transaction that holds the sink-records
 // lock exclusively, so no dead letter is written between its check and its
 // delete (see sinkRecordsLockKey). The statement starts after the lock is
 // granted, so its snapshot sees every dead letter committed before.
@@ -881,7 +853,7 @@ func (r *AuditEventsRelay) pruneSinks(ctx context.Context, names []string) (dele
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, sinkRecordsLockKey); err != nil {
 		return 0, 0, 0, err
 	}
-	if err := tx.QueryRow(ctx, pruneSinksSQL, names, DecodeSinkName).Scan(&deleted, &disabled, &released); err != nil {
+	if deleted, disabled, released, err = retireOperatorSinks(ctx, tx, names); err != nil {
 		return 0, 0, 0, err
 	}
 	return deleted, disabled, released, tx.Commit(ctx)
