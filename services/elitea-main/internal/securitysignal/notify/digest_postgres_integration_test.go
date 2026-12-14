@@ -46,7 +46,7 @@ func (c *clock) Set(at time.Time) {
 
 func newClockedDispatcher(t *testing.T, pool *pgxpool.Pool, c *clock, m notify.Mailer) *notify.Dispatcher {
 	t.Helper()
-	d, err := notify.NewDispatcher(notify.DispatcherConfig{DB: pool, Now: c.Now, Mailer: m})
+	d, err := notify.NewDispatcher(notify.DispatcherConfig{DB: pool, Now: c.Now, Mailer: m, ProjectViews: projectViews(pool)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +112,12 @@ func TestADigestRouteSendsOneDigestADayWithTheRightCounts(t *testing.T) {
 	a := createUser(t, pool, "digest-a@autotest.local", false)
 	b := createUser(t, pool, "digest-b@autotest.local", false)
 	route := digestRoute(t, pool, a, b)
+	// Named users without the central view: the recipient scope (scope.go)
+	// sends them only the signals of projects they may view.
+	for _, user := range []int64{a, b} {
+		grantProjectView(t, pool, user, 7)
+		grantProjectView(t, pool, user, 9)
+	}
 
 	c := &clock{now: time.Date(2026, 12, 7, 6, 30, 0, 0, time.UTC)}
 	tr := &fakeTransport{}
@@ -190,6 +196,7 @@ func TestTwoPassesInTheSameHourSendOneDigest(t *testing.T) {
 	ctx := context.Background()
 	a := createUser(t, pool, "digest-twice@autotest.local", false)
 	route := digestRoute(t, pool, a)
+	grantProjectView(t, pool, a, 7)
 
 	c := &clock{now: time.Date(2026, 12, 7, 7, 0, 0, 0, time.UTC)}
 	tr := &fakeTransport{}
@@ -256,6 +263,8 @@ func TestADigestIsNotSentForAChangedRouteOrAFormerRecipient(t *testing.T) {
 	dropped := createUser(t, pool, "digest-dropped@autotest.local", false)
 	stays := digestRoute(t, pool, kept, dropped)
 	goes := digestRoute(t, pool, kept)
+	grantProjectView(t, pool, kept, 7)
+	grantProjectView(t, pool, dropped, 7)
 
 	c := &clock{now: time.Date(2026, 12, 7, 7, 0, 0, 0, time.UTC)}
 	tr := &fakeTransport{}

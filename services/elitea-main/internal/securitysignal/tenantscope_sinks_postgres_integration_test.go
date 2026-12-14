@@ -12,8 +12,9 @@ package securitysignal_test
 //     (auditexport.ScopedFilter(...).Admits) and held to the rule restated
 //     here: a sink receives exactly the events its filter and its partition
 //     allow, and a project sink never an event of another partition;
-//   - the export composed as Main composes it, the two environment sinks
-//     and operator sinks with filters drawn from the seed behind loopback
+//   - the export composed as Main composes it, the two environment sinks,
+//     operator sinks with filters drawn from the seed and one administrator
+//     sink created through the console's sink service, behind loopback
 //     receivers: once every sink's relay position is past the fixture's
 //     last row in each partition, each receiver holds exactly the fixture
 //     events its filter allows, and no identity of a person whose signals it
@@ -39,10 +40,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport/exporttest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/ocsf"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultseal/vaultsealtest"
 )
 
 // tsSinkAdmits is the rule of ADR-0058 decisions 2 and 6 and section 6,
@@ -284,8 +287,8 @@ type tsExport struct {
 }
 
 // startTenantScopeExport starts the export over pool with the two
-// environment sinks (their filters on their records) and the operator
-// sinks of the sinks file, and waits for its first pass (every sink holds
+// environment sinks (their filters on their records), the operator sinks
+// of the sinks file and one administrator sink, and waits for its first pass (every sink holds
 // its start position). The fixture's signals are written after this, so
 // every sink receives each partition from the fixture's first row.
 func startTenantScopeExport(t *testing.T, pool *pgxpool.Pool, r *rand.Rand) *tsExport {
@@ -330,7 +333,13 @@ func startTenantScopeExport(t *testing.T, pool *pgxpool.Pool, r *rand.Rand) *tsE
 		auditexport.EnvOTLPEndpoint: otlp.otlp.URL(), auditexport.EnvWebhookURL: webhook.webhook.URL(),
 		auditexport.EnvWebhookKeysFile: filepath.Join(secrets, "keys.json"),
 		auditexport.EnvSinksFile:       sinksFile,
+		// The administrator sinks (E4.3a): one, created through the
+		// console's service before the boot, below.
+		auditexport.EnvAdministratorSinksEnabled: "true",
 	}
+	admin := tsSink{name: "ts_administrator", filter: auditexport.StoredFilter{MinSeverity: "medium", Projects: []int64{tsProjectB}},
+		webhook: exporttest.NewWebhookReceiver(t, tsKey)}
+	sealer := createTenantScopeAdministratorSink(t, pool, admin, keys)
 	// The environment sinks' records, with their filters, before the boot:
 	// a record that exists keeps its filter, so the first pass already
 	// reads it (a filter written after the boot could race a pass).
@@ -349,10 +358,14 @@ ON CONFLICT (name) DO UPDATE
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The allowlist an administrator sink's target must be on: the
+	// loopback receiver, as the sink service's harness adds it.
+	conf.AllowedTargets = append(conf.AllowedTargets, auditexport.AllowedTarget{Host: "127.0.0.1"})
 	if err := ocsf.RegisterWebhookFormat(); err != nil {
 		t.Fatal(err)
 	}
-	svc, err := auditexport.Build(ctx, conf, auditexport.Deps{DB: pool, Logger: slog.New(slog.NewJSONHandler(x.logs, nil))})
+	svc, err := auditexport.Build(ctx, conf, auditexport.Deps{DB: pool, Logger: slog.New(slog.NewJSONHandler(x.logs, nil)),
+		SinkSecrets: auditexport.SealedSinkSecrets{DB: pool, Sealer: sealer}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,13 +380,13 @@ ON CONFLICT (name) DO UPDATE
 		<-done
 		_ = svc.Close(context.Background())
 	})
-	x.sinks = append(append(fileSinks, otlp), webhook)
+	x.sinks = append(append(fileSinks, otlp), webhook, admin)
 
 	deadline := time.Now().Add(tsSinkBound)
 	for {
 		var records, starts int
 		if err := pool.QueryRow(ctx, `
-SELECT (SELECT count(*) FROM elitea_runtime.audit_export_sinks WHERE origin = 'operator'),
+SELECT (SELECT count(*) FROM elitea_runtime.audit_export_sinks WHERE origin IN ('operator', 'administrator')),
        (SELECT count(*) FROM elitea_runtime.audit_export_cursors WHERE stream = $1 AND partition_key = '')`,
 			auditexport.StreamSecuritySignals).Scan(&records, &starts); err != nil {
 			t.Fatal(err)
@@ -388,6 +401,54 @@ SELECT (SELECT count(*) FROM elitea_runtime.audit_export_sinks WHERE origin = 'o
 		time.Sleep(50 * time.Millisecond)
 	}
 	return x
+}
+
+// tsAdminAudit is the admin audit recorder of the sink service: the test
+// reads nothing from it.
+type tsAdminAudit struct{}
+
+func (tsAdminAudit) Record(context.Context, audit.Event) {}
+
+// createTenantScopeAdministratorSink creates s as an administrator webhook
+// sink through the sink service the console uses (sealed signing key, the
+// receiver on the sink's own egress allowlist and on the deployment's
+// target allowlist), and answers the sealer the export opens it with.
+func createTenantScopeAdministratorSink(t *testing.T, pool *pgxpool.Pool, s tsSink, keys string) *auditexport.SinkSecretSealer {
+	t.Helper()
+	ctx := context.Background()
+	sealer, err := auditexport.NewSinkSecretSealer(vaultsealtest.Ring(vaultsealtest.Raw(0x26)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := auditexport.NewIdentityService(auditexport.IdentityService{DB: pool, AdminAudit: tsAdminAudit{},
+		Keys: auditexport.SealedPseudonymKeyStore{Sealer: sealer}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, err := auditexport.NewSinkService(auditexport.SinkService{DB: pool, Sealer: sealer, Identity: identity,
+		Enabled: func() bool { return true },
+		Targets: func() auditexport.TargetPolicy {
+			return auditexport.TargetPolicy{Targets: []auditexport.AllowedTarget{{Host: "127.0.0.1"}}}
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var admin int64
+	if err := pool.QueryRow(ctx, `INSERT INTO public.auth_core__user (email, name) VALUES ($1, $1) RETURNING id`,
+		"ts-sink-admin@tenant-scope.example").Scan(&admin); err != nil {
+		t.Fatal(err)
+	}
+	signals := true
+	filter := s.filter
+	if _, err := svc.Create(ctx, auditexport.SinkInput{Name: s.name, Type: auditexport.SinkTypeWebhook, Target: s.webhook.URL(),
+		Secrets:        map[string]auditexport.SinkSecret{auditexport.SecretHMACKeys: auditexport.NewSinkSecret([]byte(keys))},
+		Options:        map[string]any{auditexport.OptionEgressAllowlist: []any{"127.0.0.1"}},
+		Filter:         &filter,
+		SignalsEnabled: &signals,
+	}, auditexport.SinkActor{UserID: admin}); err != nil {
+		t.Fatalf("create the administrator sink: %v", err)
+	}
+	return sealer
 }
 
 func nonNil[T any](s []T) []T {
@@ -464,7 +525,7 @@ func checkSinkDeliveries(f *tsFixture, x *tsExport) []string {
 	return out
 }
 
-// The composed export: the environment sinks and the operator sinks each
+// The composed export: the environment, operator and administrator sinks each
 // receive exactly the fixture events their filter allows, from every
 // partition, once the relay is past the fixture.
 func TestTenantScopeSinksReceiveWhatTheirFilterAllows(t *testing.T) {

@@ -4,7 +4,9 @@ package securitysignal_test
 // 2644): signals of two projects and of the platform partition, written
 // through ingest, are read back through every read route of the production
 // router (and, in tenantscope_sinks_postgres_integration_test.go, through
-// every sink filter), and no event crosses a project boundary:
+// every sink filter and the composed export; in
+// tenantscope_notifications_postgres_integration_test.go, through the
+// notification bell and e-mail), and no event crosses a project boundary:
 //
 //   - a project viewer sees its own project's signals and nothing of another
 //     project or of the platform partition: no event id, no notice

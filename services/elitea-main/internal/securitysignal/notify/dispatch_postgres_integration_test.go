@@ -35,7 +35,8 @@ var passHour = time.Date(2026, 12, 7, 10, 20, 0, 0, time.UTC)
 
 func newDispatcher(t *testing.T, pool *pgxpool.Pool, batch int) *notify.Dispatcher {
 	t.Helper()
-	d, err := notify.NewDispatcher(notify.DispatcherConfig{DB: pool, Batch: batch, Now: func() time.Time { return passHour }})
+	d, err := notify.NewDispatcher(notify.DispatcherConfig{DB: pool, Batch: batch,
+		Now: func() time.Time { return passHour }, ProjectViews: projectViews(pool)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,8 +236,9 @@ JOIN public.auth_core__role r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.m
 	if r.meta["link"] != "/security/signals/"+platform+"?scope=central" || r.meta["scope"] != notify.ScopeCentral {
 		t.Fatalf("link %v scope %v", r.meta["link"], r.meta["scope"])
 	}
-	// A project user named on a route, without the central permission, gets
-	// the project scope for a project signal and no link for a platform one.
+	// A project user named on a route, without the central permission, is
+	// in the recipient scope (scope.go): nothing of a project they may not
+	// view, nothing of the platform partition, whatever the route matches.
 	member := createUser(t, pool, "bell-member@autotest.local", false)
 	if _, err := notify.NewStore(pool).CreateRoute(context.Background(), notify.Route{
 		Name: "named member", Enabled: true, MinSeverity: "high", MinConfidence: "medium",
@@ -245,16 +247,29 @@ JOIN public.auth_core__role r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.m
 	}); err != nil {
 		t.Fatal(err)
 	}
-	project := appendSignal(t, pool, signalSpec{project: 9, typ: "content.prompt_injection", severity: "critical", confidence: "high"})
+	unseen := appendSignal(t, pool, signalSpec{project: 9, typ: "content.prompt_injection", severity: "critical", confidence: "high"})
 	platform2 := appendSignal(t, pool, signalSpec{project: 0, typ: "platform.control_disabled", severity: "high"})
+	runOnce(t, newDispatcher(t, pool, 0))
+	if rows := bellRows(t, pool, `user_id = $1`, member); len(rows) != 0 {
+		t.Fatalf("a named user with no view in project 9 got %d rows: %+v", len(rows), rows)
+	}
+	// Given the project view in 9, the next signal of 9 reaches them with the
+	// project scope; one of project 11, where they hold nothing, and a
+	// platform one still do not.
+	grantProjectView(t, pool, member, 9)
+	project := appendSignal(t, pool, signalSpec{project: 9, typ: "content.prompt_injection", severity: "critical", confidence: "high"})
+	other := appendSignal(t, pool, signalSpec{project: 11, typ: "content.prompt_injection", severity: "critical", confidence: "high"})
+	platform3 := appendSignal(t, pool, signalSpec{project: 0, typ: "platform.control_disabled", severity: "high"})
 	runOnce(t, newDispatcher(t, pool, 0))
 	if rows := bellRows(t, pool, `meta->>'signal_id' = $1 AND user_id = $2`, project, member); len(rows) != 1 ||
 		rows[0].meta["link"] != "/security/signals/"+project+"?scope=project&project=9" {
 		t.Fatalf("the project user's row: %+v", rows)
 	}
-	if rows := bellRows(t, pool, `meta->>'signal_id' = $1 AND user_id = $2`, platform2, member); len(rows) != 1 ||
-		rows[0].meta["link"] != nil || rows[0].meta["scope"] != notify.ScopeNone {
-		t.Fatalf("the project user's platform row: %+v", rows)
+	for name, id := range map[string]string{"the earlier project 9": unseen, "project 11": other,
+		"a platform": platform2, "a later platform": platform3} {
+		if rows := bellRows(t, pool, `meta->>'signal_id' = $1 AND user_id = $2`, id, member); len(rows) != 0 {
+			t.Fatalf("%s signal reached the project user: %+v", name, rows)
+		}
 	}
 }
 
@@ -338,6 +353,9 @@ func TestAnErasedOrErasurePendingSubjectIsNeverNamed(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+
+	// The member may view project 7, where the signals are (scope.go).
+	grantProjectView(t, pool, member, 7)
 
 	people := map[string]int64{}
 	for _, name := range []string{"live", "pending", "erased"} {
