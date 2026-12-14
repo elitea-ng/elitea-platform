@@ -160,6 +160,13 @@ const advanceSecurityCursorSQL = `
 SELECT elitea_runtime.audit_export_security_position_advance(
     $1::uuid, $2::text, $3::bigint, $4::bytea, $5::bigint, $6::bigint)`
 
+// deliverPass and catchUpPass name the security_audit passes in the sink
+// turns (sink_lock.go).
+const (
+	deliverPass = "security_audit:deliver"
+	catchUpPass = "security_audit:catch_up"
+)
+
 // securityDelivery delivers security_audit batches to each sink from its
 // own positions.
 type securityDelivery struct {
@@ -227,6 +234,7 @@ func (d securityDelivery) send(ctx context.Context, sinks []Sink, managed bool, 
 			// it sends (a slow sink holds only itself).
 			d.logger.Debug("auditexport: security audit sink is catching up; the batch reaches it from the durable store",
 				"sink", s.Name())
+			releaseTurn(d.db, s.Name(), deliverPass)
 			continue
 		}
 		switch err := d.deliverTo(ctx, s, events, skip); {
@@ -272,7 +280,7 @@ func checkSecurityChains(events []Event) error {
 
 // deliverTo sends one sink what it has not settled, under the sink lock.
 func (d securityDelivery) deliverTo(ctx context.Context, sink Sink, events []Event, skip map[string]bool) error {
-	unlock, err := lockSinkFor(ctx, d.db, sink.Name(), "security_audit:deliver")
+	unlock, err := lockSinkFor(ctx, d.db, sink.Name(), deliverPass)
 	if err != nil {
 		return err
 	}

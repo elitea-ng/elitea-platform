@@ -80,7 +80,7 @@ func TestSinkLockContentionLeavesThePoolFree(t *testing.T) {
 			pass := "contender:" + string(rune('a'+i))
 			for range 6 {
 				unlock, err := lockSinkFor(ctx, pool, sink.Name(), pass)
-				if errors.Is(err, errSinkBusy) {
+				if errors.Is(err, ErrSinkBusy) {
 					skipped.Add(1)
 					continue
 				}
@@ -101,7 +101,7 @@ func TestSinkLockContentionLeavesThePoolFree(t *testing.T) {
 		wg.Go(func() {
 			unlock, err := waitSinkLock(ctx, pool, sink.Name(), 2*time.Second)
 			if err != nil {
-				if !errors.Is(err, errSinkBusy) {
+				if !errors.Is(err, ErrSinkBusy) {
 					t.Errorf("administrator wait: %v", err)
 				}
 				refused.Add(1)
@@ -175,7 +175,7 @@ func TestSinkPassSkippedOnABusyLockRunsNextTime(t *testing.T) {
 	// The skipped pass has the next turn: once the sink is free, a pass
 	// that did not wait for it does not take it first.
 	release()
-	if _, err := lockSinkFor(context.Background(), pool, sink.Name(), "late"); !errors.Is(err, errSinkBusy) {
+	if _, err := lockSinkFor(context.Background(), pool, sink.Name(), "late"); !errors.Is(err, ErrSinkBusy) {
 		t.Fatalf("a later pass took the sink before the skipped one: %v", err)
 	}
 	// The late pass stops here; its turn would otherwise hold the relay's
@@ -246,5 +246,57 @@ func TestDeletingASinkDuringAPassStopsTheSinkCleanly(t *testing.T) {
 	}
 	if got := gone.refs(); len(got) != 0 {
 		t.Fatalf("the deleted sink was sent %v", got)
+	}
+}
+
+// A checkpoint skipped on a busy sink runs again on the next tick for that
+// sink only: a sink already served this interval gets no extra checkpoint.
+func TestABusySinksCheckpointIsRetriedForThatSinkOnly(t *testing.T) {
+	pool := newExportPool(t)
+	ctx := context.Background()
+	a, b := &keepingSink{name: "cp_a"}, &keepingSink{name: "cp_b"}
+	relay := newRelay(t, pool, a, func(c *AuditEventsConfig) {
+		c.Sinks = []Sink{a, b}
+		c.FromBeginning = true
+		c.BatchSize = 50
+		c.Chain.Signer = testCheckpointSigner()
+		c.CheckpointInterval = time.Hour
+	})
+	insertAudit(t, pool, 3, 0)
+	drainEach(t, relay, []recordSink{a, b}, 3)
+
+	hold, err := trySinkSession(ctx, pool, b.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	release := sync.OnceFunc(hold)
+	t.Cleanup(release)
+	if n, err := relay.Checkpoint(ctx); err != nil || n != 1 {
+		t.Fatalf("checkpoint pass with cp_b busy: %d, %v; want cp_a's only", n, err)
+	}
+	// cp_a moves on; a retry while cp_b is still busy sends nothing, and
+	// in particular no checkpoint of cp_a's new row before its interval.
+	insertAudit(t, pool, 1, 0)
+	deadline := time.Now().Add(20 * time.Second)
+	for a.records() < 4 && time.Now().Before(deadline) {
+		if _, err := relay.Drain(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n, err := relay.retryCheckpoints(ctx); err != nil || n != 0 {
+		t.Fatalf("retry with cp_b still busy: %d, %v", n, err)
+	}
+	release()
+	if n, err := relay.retryCheckpoints(ctx); err != nil || n != 1 {
+		t.Fatalf("retry once cp_b is free: %d, %v; want cp_b's checkpoint", n, err)
+	}
+	if got := len(a.checkpoints()); got != 1 {
+		t.Fatalf("cp_a got %d checkpoints; want 1 in the interval", got)
+	}
+	if got := len(b.checkpoints()); got != 1 {
+		t.Fatalf("cp_b got %d checkpoints; want 1", got)
+	}
+	if n, err := relay.retryCheckpoints(ctx); err != nil || n != 0 {
+		t.Fatalf("a retry after cp_b was served: %d, %v", n, err)
 	}
 }

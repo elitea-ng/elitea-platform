@@ -189,6 +189,7 @@ func (d securityDelivery) catchUp(ctx context.Context, sinks []Sink) error {
 	}
 	for _, s := range sinks {
 		if !behind[s.Name()] {
+			releaseTurn(d.db, s.Name(), catchUpPass) // nothing to catch up
 			continue
 		}
 		if ctx.Err() != nil {
@@ -217,7 +218,7 @@ func (d securityDelivery) catchUp(ctx context.Context, sinks []Sink) error {
 // catchUpSink sends one sink pages of what it missed, under the sink lock,
 // until it has none left or catchUpPagesPerPass. It answers the rows sent.
 func (d securityDelivery) catchUpSink(ctx context.Context, sink Sink) (int, error) {
-	unlock, err := lockSinkFor(ctx, d.db, sink.Name(), "security_audit:catch_up")
+	unlock, err := lockSinkFor(ctx, d.db, sink.Name(), catchUpPass)
 	if err != nil {
 		return 0, err
 	}

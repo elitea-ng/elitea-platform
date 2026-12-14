@@ -368,6 +368,11 @@ func (r *AuditEventsRelay) redriveSink(ctx context.Context, sink Sink) (int, err
 		return 0, fmt.Errorf("look for marked dead letters: %w", err)
 	}
 	if !marked {
+		if r.spec.checkpointOnly {
+			// Re-drive is this tick's only pass at the sink: with nothing
+			// marked, it gives up a turn it may hold.
+			releaseTurn(r.db, sink.Name(), r.sinkPass())
+		}
 		return 0, nil
 	}
 	unlock, err := r.lockSink(ctx, sink.Name())

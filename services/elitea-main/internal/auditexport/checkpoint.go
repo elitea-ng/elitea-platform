@@ -282,7 +282,7 @@ func (r *AuditEventsRelay) checkpointDue(now time.Time) bool {
 	if r.cfg.CheckpointInterval < 0 || r.cfg.Chain.Signer == nil && r.cfg.Chain.Dropped == nil {
 		return false
 	}
-	return r.checkpointRetry || r.lastCheckpoint.IsZero() || now.Sub(r.lastCheckpoint) >= r.cfg.CheckpointInterval
+	return r.lastCheckpoint.IsZero() || now.Sub(r.lastCheckpoint) >= r.cfg.CheckpointInterval
 }
 
 // Checkpoint sends each sink a signed chain.checkpoint for every partition of
@@ -293,6 +293,22 @@ func (r *AuditEventsRelay) checkpointDue(now time.Time) bool {
 // signing key sends none and reports the loss (platform.signal_dropped,
 // once per episode); export of the events goes on.
 func (r *AuditEventsRelay) Checkpoint(ctx context.Context) (int, error) {
+	return r.checkpoint(ctx, nil)
+}
+
+// retryCheckpoints runs the checkpoint pass again for the sinks the last one
+// skipped as busy, and only for them: a sink already served this interval
+// is not sent another checkpoint.
+func (r *AuditEventsRelay) retryCheckpoints(ctx context.Context) (int, error) {
+	if len(r.checkpointRetry) == 0 {
+		return 0, nil
+	}
+	return r.checkpoint(ctx, r.checkpointRetry)
+}
+
+// checkpoint is Checkpoint for every sink (only nil) or for the sinks only
+// names. The sinks it skips as busy are kept in checkpointRetry.
+func (r *AuditEventsRelay) checkpoint(ctx context.Context, only map[string]bool) (int, error) {
 	ok, err := r.holdLock(ctx)
 	if err != nil || !ok {
 		return 0, err
@@ -307,15 +323,21 @@ func (r *AuditEventsRelay) Checkpoint(ctx context.Context) (int, error) {
 	}
 	sent := 0
 	var firstErr error
-	retry := false
+	var retry map[string]bool
 	for _, sink := range sinks {
+		if only != nil && !only[sink.Name()] {
+			continue
+		}
 		n, err := r.checkpointSink(ctx, sink, source)
 		sent += n
 		switch {
 		case sinkBusy(err):
 			// Another pass holds the sink: its checkpoint is due again on
 			// the next tick, not after a whole interval.
-			retry = true
+			if retry == nil {
+				retry = map[string]bool{}
+			}
+			retry[sink.Name()] = true
 		case sinkWentAway(err):
 		case err != nil && firstErr == nil:
 			firstErr = fmt.Errorf("sink %s: %w", sink.Name(), err)

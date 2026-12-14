@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
@@ -33,19 +34,21 @@ import (
 //     connection. Between tries nothing is held: the try's connection goes
 //     straight back to the pool;
 //   - a periodic pass tries for sinkLockPatience and then skips the sink with
-//     errSinkBusy. Nothing is lost: its rows, positions, marks and due
+//     ErrSinkBusy. Nothing is lost: its rows, positions, marks and due
 //     checkpoints stay where they are and the next tick takes them;
-//   - the session that holds the lock is outside the pool. A relay takes it on
-//     the dedicated session it already holds for its stream lock; every other
-//     holder takes the try's connection out of the pool (Hijack) and closes it
-//     on unlock. A holder's own work therefore uses at most one pooled
-//     connection at a time, and lock sessions never count against the pool;
+//   - the session that holds the lock is outside the pool. A relay keeps one
+//     sink session of its own while it leads its stream (apart from its
+//     stream-lock session); every other holder takes the try's connection
+//     out of the pool (Hijack) and closes it on unlock. A holder's own work
+//     therefore uses at most one pooled connection at a time, and lock
+//     sessions never count against the pool;
 //   - an administrator's action (a backfill, a test send) waits by polling,
 //     bounded, and at most one such request per sink waits in a process.
 
-// errSinkBusy means another pass or replica holds the sink lock. A periodic
-// pass skips the sink and the next tick retries it.
-var errSinkBusy = errors.New("sink lock: another pass holds the sink")
+// ErrSinkBusy means another pass or replica holds the sink lock. A periodic
+// pass skips the sink and the next tick retries it; an administrator's
+// request is refused, changing nothing, and can be repeated (IsSinkBusy).
+var ErrSinkBusy = errors.New("sink lock: another pass holds the sink")
 
 const (
 	// sinkLockPatience is how long a periodic pass keeps trying a busy sink
@@ -56,11 +59,12 @@ const (
 	// sinkLockPollMax.
 	sinkLockPoll    = 25 * time.Millisecond
 	sinkLockPollMax = 100 * time.Millisecond
-	// sinkTurnTTL is how long a skipped pass keeps its turn: longer than a
-	// relay's tick (DefaultInterval) plus its patience, so a pass that
-	// skipped comes back to a turn it still has. A turn nobody comes back
-	// for (the pass stopped) lapses after it.
-	sinkTurnTTL = 3 * DefaultInterval
+	// sinkTurnTTL is how long a skipped pass keeps its turn without coming
+	// back for it: a relay's tick (DefaultInterval) and its patience, with
+	// room for a slow pass. A pass that comes back with nothing to send
+	// gives its turn up (releaseTurn); a turn nobody comes back for (the
+	// pass stopped) lapses after it.
+	sinkTurnTTL = DefaultInterval + 4*sinkLockPatience
 )
 
 // sinkTurns gives the passes of one process their turns at a sink. A try
@@ -80,15 +84,16 @@ var sinkTurns = struct {
 // sinkTurnKey names one sink of one database (tests run many databases in
 // one process, with the same sink names).
 type sinkTurnKey struct {
-	db   any
+	db   uintptr
 	sink string
 }
 
-// turnKey keys sink's turns on db: by db itself when it can be a map key
-// (the pool, a pointer), else by the sink alone.
+// turnKey keys sink's turns on db: by db itself when it is a pointer (the
+// pool), else by the sink alone. Only a pointer is keyed: a struct value
+// can hold what a map cannot hash.
 func turnKey(db DB, sink string) sinkTurnKey {
-	if t := reflect.TypeOf(db); t != nil && t.Comparable() {
-		return sinkTurnKey{db: db, sink: sink}
+	if v := reflect.ValueOf(db); v.Kind() == reflect.Pointer {
+		return sinkTurnKey{db: v.Pointer(), sink: sink}
 	}
 	return sinkTurnKey{sink: sink}
 }
@@ -134,7 +139,11 @@ func claimTurn(key sinkTurnKey, pass string, now time.Time) {
 	claims[pass] = c
 }
 
-// takeTurn drops pass's claim: it has the sink.
+// releaseTurn gives up pass's turn at db's sink: the pass came back with
+// nothing to send there, so it must not hold the other passes back.
+func releaseTurn(db DB, sink, pass string) { takeTurn(turnKey(db, sink), pass) }
+
+// takeTurn drops pass's claim: it has the sink, or gives the turn up.
 func takeTurn(key sinkTurnKey, pass string) {
 	sinkTurns.Lock()
 	defer sinkTurns.Unlock()
@@ -147,7 +156,7 @@ func takeTurn(key sinkTurnKey, pass string) {
 }
 
 // pollSinkLock takes the sink lock for pass, trying until it has it,
-// patience runs out (errSinkBusy) or ctx ends. Nothing is held between two
+// patience runs out (ErrSinkBusy) or ctx ends. Nothing is held between two
 // tries. try is one attempt at the database.
 func pollSinkLock(ctx context.Context, db DB, sink, pass string, patience time.Duration, try func() (func(), error)) (func(), error) {
 	key := turnKey(db, sink)
@@ -155,7 +164,7 @@ func pollSinkLock(ctx context.Context, db DB, sink, pass string, patience time.D
 	pause := sinkLockPoll
 	for {
 		now := time.Now()
-		err := errSinkBusy
+		err := ErrSinkBusy
 		if mayTry(key, pass, now) {
 			var unlock func()
 			unlock, err = try()
@@ -164,7 +173,7 @@ func pollSinkLock(ctx context.Context, db DB, sink, pass string, patience time.D
 				return unlock, nil
 			}
 		}
-		if !errors.Is(err, errSinkBusy) {
+		if !errors.Is(err, ErrSinkBusy) {
 			return nil, err
 		}
 		claimTurn(key, pass, now)
@@ -183,14 +192,14 @@ func pollSinkLock(ctx context.Context, db DB, sink, pass string, patience time.D
 }
 
 // lockSinkFor takes the sink lock for one periodic pass of db's (pass names
-// it, the same on every tick), on a session of its own: errSinkBusy when it
+// it, the same on every tick), on a session of its own: ErrSinkBusy when it
 // does not get it within sinkLockPatience.
 func lockSinkFor(ctx context.Context, db DB, sink, pass string) (func(), error) {
 	return pollSinkLock(ctx, db, sink, pass, sinkLockPatience, func() (func(), error) { return trySinkSession(ctx, db, sink) })
 }
 
 // trySinkSession tries the sink lock on a pooled connection. A busy lock
-// returns the connection to the pool at once (errSinkBusy). A taken lock
+// returns the connection to the pool at once (ErrSinkBusy). A taken lock
 // takes the connection out of the pool: the session holds the lock and
 // nothing else, and unlock ends it.
 func trySinkSession(ctx context.Context, db DB, sink string) (func(), error) {
@@ -208,7 +217,7 @@ func trySinkSession(ctx context.Context, db DB, sink string) (func(), error) {
 	}
 	if !ok {
 		conn.Release() // holds no lock: safe to return to the pool
-		return nil, errSinkBusy
+		return nil, ErrSinkBusy
 	}
 	session := conn.Hijack()
 	return func() {
@@ -236,7 +245,7 @@ var sinkWaiters sync.Map
 func waitSinkLock(ctx context.Context, db DB, sink string, wait time.Duration) (func(), error) {
 	key := turnKey(db, sink)
 	if _, waiting := sinkWaiters.LoadOrStore(key, struct{}{}); waiting {
-		return nil, fmt.Errorf("%w: another request is waiting for it", errSinkBusy)
+		return nil, fmt.Errorf("%w: another request is waiting for it", ErrSinkBusy)
 	}
 	defer sinkWaiters.Delete(key)
 	// A request that gave up does not come back on a tick: it keeps no
@@ -245,71 +254,113 @@ func waitSinkLock(ctx context.Context, db DB, sink string, wait time.Duration) (
 	// One administrator request per sink waits (sinkWaiters), so one
 	// pass name serves them all.
 	unlock, err := pollSinkLock(ctx, db, sink, administratorPass, wait, func() (func(), error) { return trySinkSession(ctx, db, sink) })
-	if errors.Is(err, errSinkBusy) {
+	if errors.Is(err, ErrSinkBusy) {
 		return nil, fmt.Errorf("sink lock: timeout: %w", err)
 	}
 	return unlock, err
 }
 
 // lockSink takes the sink lock for one of the relay's passes, trying for
-// sinkLockPatience (errSinkBusy after it).
+// sinkLockPatience (ErrSinkBusy after it).
 func (r *AuditEventsRelay) lockSink(ctx context.Context, sink string) (func(), error) {
-	return pollSinkLock(ctx, r.db, sink, "relay:"+r.spec.stream, sinkLockPatience, func() (func(), error) { return r.trySinkLock(ctx, sink) })
+	return pollSinkLock(ctx, r.db, sink, r.sinkPass(), sinkLockPatience, func() (func(), error) { return r.trySinkLock(ctx, sink) })
 }
 
-// trySinkLock tries the sink lock on the relay's own lock session (the one
-// that holds its stream lock, outside the pool), so a relay holding a sink
-// takes no pooled connection for it. The session is re-entrant for advisory
-// locks, so the relay keeps the keys it holds and refuses a second take of
-// one. Without a lock session (the relay does not lead its stream) it tries
-// a session of its own.
+// sinkPass names the relay's passes in the sink turns.
+func (r *AuditEventsRelay) sinkPass() string { return "relay:" + r.spec.stream }
+
+// trySinkLock tries the sink lock on the relay's sink session: a session
+// out of the pool, kept while the relay leads its stream, and apart from the
+// session of its stream lock, so the end of one never silently ends the
+// other's lock. The relay therefore takes no pooled connection for a sink it
+// holds. A session grants one key twice, so the relay keeps the keys it
+// holds and refuses a second take of one.
 func (r *AuditEventsRelay) trySinkLock(ctx context.Context, sink string) (func(), error) {
 	key := sinkLockKey(sink)
 	r.mu.Lock()
-	conn := r.lockConn
-	if conn == nil {
-		r.mu.Unlock()
-		return trySinkSession(ctx, r.db, sink)
-	}
+	defer r.mu.Unlock()
 	if r.sinkHeld[key] {
-		r.mu.Unlock()
-		return nil, errSinkBusy
+		return nil, ErrSinkBusy
 	}
-	var ok bool
-	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, key).Scan(&ok); err != nil {
-		// The session is unusable, or holds the lock with the reply lost:
-		// end it (the stream lock goes with it; holdLock takes it again).
-		r.dropLockLocked()
-		r.mu.Unlock()
+	conn, ok, err := r.sinkSessionTry(ctx, key)
+	if err != nil {
 		return nil, fmt.Errorf("sink lock: %w", err)
 	}
 	if !ok {
-		r.mu.Unlock()
-		return nil, errSinkBusy
+		return nil, ErrSinkBusy
 	}
 	if r.sinkHeld == nil {
 		r.sinkHeld = map[int64]bool{}
 	}
 	r.sinkHeld[key] = true
-	r.mu.Unlock()
 	return func() {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		delete(r.sinkHeld, key)
-		if r.lockConn != conn {
+		if r.sinkConn != conn {
 			return // the session ended, and the lock with it
 		}
 		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		if _, err := conn.Exec(unlockCtx, `SELECT pg_advisory_unlock($1)`, key); err != nil {
-			r.dropLockLocked() // ending the session releases the lock
+			r.dropSinkSessionLocked() // ending the session releases the lock
 		}
 	}, nil
 }
 
+// sinkSessionTry tries key on the relay's sink session, opening it from the
+// pool when it has none (kept only when the try takes the lock). A kept
+// session that died while idle is replaced once. r.mu is held.
+func (r *AuditEventsRelay) sinkSessionTry(ctx context.Context, key int64) (*pgx.Conn, bool, error) {
+	if r.sinkConn != nil {
+		var ok bool
+		err := r.sinkConn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, key).Scan(&ok)
+		if err == nil {
+			return r.sinkConn, ok, nil
+		}
+		// Dead, or holding the lock with the reply lost: end it. The locks
+		// it held go with it; their holders see r.sinkConn change.
+		r.dropSinkSessionLocked()
+		if len(r.sinkHeld) > 0 || ctx.Err() != nil {
+			return nil, false, err
+		}
+	}
+	pooled, err := r.db.Acquire(ctx)
+	if err != nil {
+		return nil, false, fmt.Errorf("acquire: %w", err)
+	}
+	var ok bool
+	if err := pooled.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, key).Scan(&ok); err != nil {
+		_ = pooled.Hijack().Close(context.WithoutCancel(ctx))
+		return nil, false, err
+	}
+	if !ok {
+		pooled.Release() // holds no lock: safe to return to the pool
+		return nil, false, nil
+	}
+	r.sinkConn = pooled.Hijack()
+	return r.sinkConn, true, nil
+}
+
+// dropSinkSessionLocked ends the relay's sink session. r.mu is held.
+func (r *AuditEventsRelay) dropSinkSessionLocked() {
+	if r.sinkConn == nil {
+		return
+	}
+	closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = r.sinkConn.Close(closeCtx) // ends the session, which releases its locks
+	r.sinkConn = nil
+}
+
+// IsSinkBusy reports a request refused because another delivery to the sink
+// holds it, or another request already waits for it: nothing changed, and
+// the request can be repeated.
+func IsSinkBusy(err error) bool { return errors.Is(err, ErrSinkBusy) }
+
 // sinkBusy reports a pass that found a sink busy and skipped it; the next
 // tick retries it. It is not a failure.
-func sinkBusy(err error) bool { return errors.Is(err, errSinkBusy) }
+func sinkBusy(err error) bool { return errors.Is(err, ErrSinkBusy) }
 
 // sinkWentAway reports a write refused because the sink it names was deleted
 // after the pass read the sink set (an administrator deleted it mid-pass):

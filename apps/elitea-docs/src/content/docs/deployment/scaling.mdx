@@ -156,7 +156,14 @@ does not hold. The refusal lists every component's share. Exhaustion does not sh
 
 The worker's pool is **not** `delivery_max_concurrency`. A turn holds an AgentState connection only for a short transaction, never across a model or tool call, so 32 turns in flight share 8 connections. A turn that finds none free waits up to `limits.agentstate_acquire_timeout_millis` (30 000). `agentstate_max_connections` above `delivery_max_concurrency` is refused: the extra connections could never be used.
 
-elitea-main's audit export also keeps a few sessions outside its pool, so that a slow or refusing sink never takes connections from the requests: one per export stream whose relay a replica leads (at most four), two for the security audit relay, and one for each sink while a delivery to it runs outside a relay (the security audit delivery and catch-up, a backfill, a test send). A pass that finds its sink busy skips it until the next tick; it never waits on a connection. These come out of `reservedConnections`.
+elitea-main's audit export also holds a few sessions outside its pool, so a slow or refusing export sink never takes connections from requests. Only the replica that leads a stream or stage holds them, so they count once per install, not per replica:
+
+- two per export stream with a relay (four streams): one for the stream lock, one for the sinks it is delivering to;
+- one per security audit relay stage (export and catch-up);
+- one each, while they run, for the security audit delivery and catch-up;
+- one per backfill or test send in progress.
+
+That is at most 12, plus the administrator requests in flight. They come out of `reservedConnections`. A pass that finds its sink busy skips it until the next tick; it never waits while holding a connection.
 
 `reservedConnections` (25) covers what the chart does not model: hook Jobs, an interactive `psql`, backups. A pool left unset is refused rather than guessed: each service then falls back to pgx's `max(4, numCPU)`, which depends on the node the pod lands on.
 

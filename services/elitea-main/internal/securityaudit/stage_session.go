@@ -12,12 +12,17 @@ import (
 // stageSession is the database session on which one stage (export,
 // catch_up) takes its session-level stage lock.
 //
-// It is a connection taken out of the pool (Hijack) and kept across passes,
-// never a pooled one held for the pass: a pass holds its stage lock while it
+// The replica that leads the stage holds its lock on a connection taken out
+// of the pool (Hijack) and keeps that session across passes; it is never a
+// pooled connection held for the pass. A pass holds its stage lock while it
 // sends, and the exporter it calls takes pooled connections of its own (the
 // sink lock, positions, the record). A pass that held a pooled connection
 // for its stage lock as well used two at once, and the passes of one replica
 // together could drain the pool the requests of the replica need.
+//
+// A replica that does not get the lock tries on a pooled connection and
+// returns it at once, and keeps no session: an install has one session per
+// stage, on the leader.
 type stageSession struct {
 	stage string
 	// pass is held for a whole pass: one pass of the stage at a time in a
@@ -34,20 +39,10 @@ func (s *stageSession) begin(ctx context.Context, pool connAcquirer) (conn *pgx.
 	if !s.pass.TryLock() {
 		return nil, nil, false, nil
 	}
-	if err := s.connect(ctx, pool); err != nil {
+	locked, err := s.lock(ctx, pool)
+	if err != nil || !locked {
 		s.pass.Unlock()
 		return nil, nil, false, err
-	}
-	var locked bool
-	if err := s.conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, stageLockKey(s.stage)).Scan(&locked); err != nil {
-		// The session may hold the lock with the reply lost: end it.
-		s.closeLocked(ctx)
-		s.pass.Unlock()
-		return nil, nil, false, fmt.Errorf("security audit %s: advisory lock: %w", s.stage, err)
-	}
-	if !locked {
-		s.pass.Unlock()
-		return nil, nil, false, nil
 	}
 	return s.conn, func() {
 		defer s.pass.Unlock()
@@ -61,22 +56,50 @@ func (s *stageSession) begin(ctx context.Context, pool connAcquirer) (conn *pgx.
 	}, true, nil
 }
 
-// connect gives the stage its session: the kept one while it answers, else a
-// pooled connection taken out of the pool.
-func (s *stageSession) connect(ctx context.Context, pool connAcquirer) error {
+// lock tries the stage lock: on the kept session while this replica leads,
+// else on a pooled connection, kept (out of the pool) only when it gets the
+// lock. A kept session that died while idle (a restart, a failover, an idle
+// timeout) is replaced once, so the pass is not lost to it.
+func (s *stageSession) lock(ctx context.Context, pool connAcquirer) (bool, error) {
 	if s.conn != nil {
-		if s.conn.IsClosed() || s.conn.PgConn().IsBusy() {
-			s.closeLocked(ctx)
-		} else {
-			return nil
+		locked, err := s.try(ctx, s.conn)
+		if err == nil {
+			if !locked {
+				// Another replica leads the stage now: keep no session.
+				s.closeLocked(ctx)
+			}
+			return locked, nil
+		}
+		// The session may hold the lock with the reply lost, or be dead:
+		// end it, and try once on a fresh connection.
+		s.closeLocked(ctx)
+		if ctx.Err() != nil {
+			return false, err
 		}
 	}
 	pooled, err := pool.Acquire(ctx)
 	if err != nil {
-		return fmt.Errorf("security audit %s: acquire: %w", s.stage, err)
+		return false, fmt.Errorf("security audit %s: acquire: %w", s.stage, err)
+	}
+	locked, err := s.try(ctx, pooled.Conn())
+	if err != nil {
+		_ = pooled.Hijack().Close(context.WithoutCancel(ctx))
+		return false, err
+	}
+	if !locked {
+		pooled.Release() // holds no lock: safe to return to the pool
+		return false, nil
 	}
 	s.conn = pooled.Hijack()
-	return nil
+	return true, nil
+}
+
+func (s *stageSession) try(ctx context.Context, conn *pgx.Conn) (bool, error) {
+	var locked bool
+	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, stageLockKey(s.stage)).Scan(&locked); err != nil {
+		return false, fmt.Errorf("security audit %s: advisory lock: %w", s.stage, err)
+	}
+	return locked, nil
 }
 
 func (s *stageSession) closeLocked(ctx context.Context) {

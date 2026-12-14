@@ -171,16 +171,18 @@ type AuditEventsRelay struct {
 	pass     sync.Mutex
 	mu       sync.Mutex
 	lockConn *pgx.Conn
-	// sinkHeld is the sink locks taken on lockConn and not yet released
-	// (sink_lock.go): the session would grant one key twice.
+	// sinkConn is the session of the sink locks the relay holds, and
+	// sinkHeld the keys taken on it and not yet released (sink_lock.go):
+	// the session would grant one key twice.
+	sinkConn *pgx.Conn
 	sinkHeld map[int64]bool
 
 	// lastCheckpoint is when Run last ran Checkpoint; dropped the current
 	// missing-key episode (checkpoint.go).
 	lastCheckpoint time.Time
-	// checkpointRetry is set when the last Checkpoint skipped a busy sink:
-	// the next tick runs it again (checkpointDue).
-	checkpointRetry bool
+	// checkpointRetry names the sinks the last checkpoint pass skipped as
+	// busy: the next tick runs their checkpoint again (retryCheckpoints).
+	checkpointRetry map[string]bool
 	dropped         checkpointDropped
 }
 
@@ -386,6 +388,8 @@ func (r *AuditEventsRelay) Run(ctx context.Context) {
 			if _, err := r.Checkpoint(ctx); err != nil && ctx.Err() == nil {
 				r.cfg.Logger.Warn("auditexport: chain checkpoint pass failed; retried next interval", "stream", r.spec.stream, "err", err)
 			}
+		} else if _, err := r.retryCheckpoints(ctx); err != nil && ctx.Err() == nil {
+			r.cfg.Logger.Warn("auditexport: chain checkpoint of a sink that was busy failed; retried next interval", "stream", r.spec.stream, "err", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -400,6 +404,7 @@ func (r *AuditEventsRelay) Close() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.dropLockLocked()
+	r.dropSinkSessionLocked()
 }
 
 func (r *AuditEventsRelay) dropLockLocked() {
@@ -442,6 +447,10 @@ func (r *AuditEventsRelay) holdLock(ctx context.Context) (bool, error) {
 	}
 	if !ok {
 		conn.Release() // holds no lock: safe to return to the pool
+		if len(r.sinkHeld) == 0 {
+			// Not the leader: keep no sink session either.
+			r.dropSinkSessionLocked()
+		}
 		return false, nil
 	}
 	// Take the connection out of the pool: it must never be handed to other
