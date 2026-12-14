@@ -9830,7 +9830,8 @@ sandboxKubernetes:
     resolverCidrs: []
     # public (default): preparation reaches resolverCidrs. mirror (#3490,
     # #3491): preparation reaches only mirrorCidrs, the addresses of the
-    # package mirrors named in Configuration > Code Packages (mode mirror);
+    # package mirrors named in Configuration > Code Packages (mode mirror;
+    # for Python the Pyodide and PyPI mirrors, #3666);
     # resolverCidrs must then be empty. One to 64 explicit networks, TCP 443.
     registryMode: public
     mirrorCidrs: []

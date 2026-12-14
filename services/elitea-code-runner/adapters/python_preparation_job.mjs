@@ -1,5 +1,10 @@
 // Image-owned preparation adapter. Never execute the supplied Python source.
-import { authorLockShape, parsePackages } from "./code_packages.mjs";
+import {
+  authorLockShape,
+  parsePackages,
+  parsePythonRegistries,
+  preparerFailureCode,
+} from "./code_packages.mjs";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const MAX_JOB_BYTES = 1024 * 1024;
@@ -18,8 +23,9 @@ const JOB_FIELDS = [
   "timeout_seconds",
 ];
 // Optional, in the worker's order: the run's allowlist (#3492), present only
-// under an allowlist, then the node author's lock (#3493).
-const OPTIONAL_FIELDS = ["packages", "author_lock"];
+// under an allowlist, the Pyodide and PyPI mirrors (#3666), present only in
+// mirror mode, then the node author's lock (#3493).
+const OPTIONAL_FIELDS = ["packages", "registries", "author_lock"];
 const MARKER_FIELDS = [
   "revision",
   "status",
@@ -66,9 +72,9 @@ async function digest(bytes) {
     .map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-// Scalar values, plus the optional `packages` (an array of strings) and
-// `author_lock` (an object of strings). Scan field names before JSON.parse
-// loses duplicates.
+// Scalar values, plus the optional `packages` (an array of strings),
+// `registries` and `author_lock` (objects of strings). Scan field names
+// before JSON.parse loses duplicates.
 export function decodePreparationJob(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length > MAX_JOB_BYTES) fail();
   let text;
@@ -113,7 +119,7 @@ export function decodePreparationJob(bytes) {
   };
   // An array of strings, or an object of string keys (each once) to strings.
   const composite = (key) => {
-    const object = key === "author_lock";
+    const object = key !== "packages";
     expect(object ? "{" : "[");
     const keys = new Set();
     if (closes(object ? "}" : "]")) return;
@@ -149,6 +155,13 @@ export function decodePreparationJob(bytes) {
   if (optional.includes("packages")) {
     try {
       parsePackages(job.packages);
+    } catch {
+      fail();
+    }
+  }
+  if (optional.includes("registries")) {
+    try {
+      parsePythonRegistries(job.registries);
     } catch {
       fail();
     }
@@ -360,6 +373,8 @@ export async function runPythonPreparation({
       // preparer only when the request carries them.
       const options = {
         ...(job.packages ? { packages: job.packages } : {}),
+        // #3666: the Pyodide and PyPI mirrors, absent for the public ones.
+        ...(job.registries ? { registries: job.registries } : {}),
         ...(job.author_lock ? { authorLock: job.author_lock } : {}),
       };
       const bundle = await beforeDeadline(
@@ -402,7 +417,8 @@ export async function runPythonPreparation({
     }
   } catch (error) {
     if (error instanceof PreparationError) throw error;
-    fail("preparation_failed");
+    // #3667: a typed refusal keeps its code for the supervisor.
+    fail(preparerFailureCode(error) ?? "preparation_failed");
   }
 }
 

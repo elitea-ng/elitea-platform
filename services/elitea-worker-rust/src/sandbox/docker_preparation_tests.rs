@@ -1731,3 +1731,42 @@ async fn frozen_lookup_succeeds_while_execution_capacity_is_exhausted() {
     held.pop();
     assert!(supervisor.admit_frozen_lookup().is_ok());
 }
+
+/// #3667: on Docker the runner envelope is the container's log line. A
+/// failed preparer's receipt classifies as `sandbox.code_failed`, and the
+/// supervisor keeps only the closed set of preparer refusals from it.
+#[test]
+fn docker_preparer_refusals_pass_through_as_a_closed_set() {
+    use crate::sandbox::preparation::{
+        PREPARATION_LOCK_MISMATCH, PREPARATION_PACKAGE_NOT_ALLOWED, preparer_failure,
+    };
+    let receipt = |stderr: &str| {
+        serde_json::to_vec(&json!({
+            "revision": 1, "status": "failed", "exit_code": 1,
+            "stdout": "", "stderr": stderr,
+        }))
+        .unwrap()
+    };
+    for (stderr, expected) in [
+        (
+            "{\"revision\":1,\"status\":\"failed\",\"error\":\"package_not_allowed\"}\n",
+            Some(PREPARATION_PACKAGE_NOT_ALLOWED),
+        ),
+        (
+            "{\"revision\":2,\"status\":\"failed\",\"error\":\"author_lock_mismatch\"}\n",
+            Some(PREPARATION_LOCK_MISMATCH),
+        ),
+        (
+            "{\"revision\":2,\"status\":\"failed\",\"error\":\"native_preparation_failed\"}\n",
+            None,
+        ),
+        ("error: https://registry.internal/private-package\n", None),
+    ] {
+        let bytes = receipt(stderr);
+        assert_eq!(
+            classify_receipt(&bytes).unwrap(),
+            (Phase::Failed, Some("sandbox.code_failed"))
+        );
+        assert_eq!(preparer_failure(&bytes), expected, "{stderr}");
+    }
+}

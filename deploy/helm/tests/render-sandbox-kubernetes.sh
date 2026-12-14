@@ -291,6 +291,15 @@ assert network['egress'][1] == dict(
 assert len(network['egress']) == 2
 cidrs = [b['ipBlock']['cidr'] for rule in network['egress'] for b in rule['to'] if 'ipBlock' in b]
 assert '203.0.113.0/24' not in cidrs and '2001:db8::/64' not in cidrs, cidrs
+# #3666: Python preparation (the pods of this namespace) reaches only the
+# mirror CIDRs, besides DNS: the Pyodide and PyPI mirrors' addresses.
+python = next(d for d in docs if d['kind'] == 'NetworkPolicy' and d['metadata']['name'] == 'elitea-python-preparation-network')
+assert python['spec']['podSelector'] == {}, python['spec']
+assert python['spec']['policyTypes'] == ['Ingress', 'Egress'] and python['spec']['ingress'] == []
+web = [b for rule in python['spec']['egress'] for b in rule['to'] if 'ipBlock' in b]
+assert [b['ipBlock']['cidr'] for b in web] == ['198.51.100.16/28', '2001:db8:1::/64'], web
+assert all('except' not in b['ipBlock'] for b in web)
+assert [r['ports'] for r in python['spec']['egress'] if any('ipBlock' in b for b in r['to'])] == [[dict(protocol='TCP', port=443)]]
 PYTEST
 for invalid in \
     'sandboxKubernetes.preparation.registryMode="mirror"|sandboxKubernetes.preparation.mirrorCidrs=["198.51.100.16/28"]' \

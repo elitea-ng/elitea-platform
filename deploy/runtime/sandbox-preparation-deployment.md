@@ -217,6 +217,7 @@ Match the backend image digest, worker preparation digest, policy revision, and 
 Keep the Kubernetes cluster identity and each profile owner stable during replacement.
 Omit `preparation_network` from Kubernetes profiles. The namespace policy controls resolver egress.
 With Code package mirrors (Configuration › Code Packages, mode `mirror`), set `registryMode: mirror` and `mirrorCidrs` so that preparation reaches only the mirrors; keep the chart and the saved section in step, since a mirror the policy does not admit fails preparation.
+Python preparation in `mirror` mode reaches the Pyodide and PyPI mirrors (both are required, #3666): list both hosts' addresses in `mirrorCidrs`. The PyPI mirror must serve its wheel files from its own host.
 Set preparation purpose to `preparation` and its languages to `["python"]`.
 The process rejects preparation on other languages.
 
