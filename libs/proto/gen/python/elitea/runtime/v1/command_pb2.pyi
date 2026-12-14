@@ -45,6 +45,7 @@ class WorkerCodePackagesModeV1(int, metaclass=_enum_type_wrapper.EnumTypeWrapper
     WORKER_CODE_PACKAGES_MODE_V1_UNSPECIFIED: _ClassVar[WorkerCodePackagesModeV1]
     WORKER_CODE_PACKAGES_MODE_V1_OPEN: _ClassVar[WorkerCodePackagesModeV1]
     WORKER_CODE_PACKAGES_MODE_V1_ALLOWLIST: _ClassVar[WorkerCodePackagesModeV1]
+    WORKER_CODE_PACKAGES_MODE_V1_MIRROR: _ClassVar[WorkerCodePackagesModeV1]
 WORKER_COMMAND_TYPE_V1_UNSPECIFIED: WorkerCommandTypeV1
 WORKER_COMMAND_TYPE_V1_START: WorkerCommandTypeV1
 WORKER_COMMAND_TYPE_V1_RESUME: WorkerCommandTypeV1
@@ -66,6 +67,7 @@ WORKER_DELEGATION_MODE_V1_REPORT: WorkerDelegationModeV1
 WORKER_CODE_PACKAGES_MODE_V1_UNSPECIFIED: WorkerCodePackagesModeV1
 WORKER_CODE_PACKAGES_MODE_V1_OPEN: WorkerCodePackagesModeV1
 WORKER_CODE_PACKAGES_MODE_V1_ALLOWLIST: WorkerCodePackagesModeV1
+WORKER_CODE_PACKAGES_MODE_V1_MIRROR: WorkerCodePackagesModeV1
 
 class WorkerCommandV1(_message.Message):
     __slots__ = ("protocol_revision", "command_id", "idempotency_key", "command_type", "execution_id", "generation", "dispatch_ordinal", "root_execution_id", "parent_execution_id", "parent_call_id", "tenant_id", "resource_project_id", "projection_project_id", "principal_ref", "input_bundle_ref", "capability_id", "capability_version", "resource_class", "isolation_class", "priority", "deadline_unix_millis", "traceparent", "tracestate", "limits_revision", "configuration_validation", "toolkit_available_tools", "index_ingest", "agent_execution", "toolkit_call_tool", "toolkit_execute_read", "security_context_ref", "egress_policy", "delegation_policy", "approval_policy", "run_caps", "output_contracts", "content_controls", "root_budget", "code_packages")
@@ -272,9 +274,15 @@ class WorkerOutputContractsV1(_message.Message):
     def __init__(self, revision: _Optional[int] = ...) -> None: ...
 
 class WorkerCodePackagesV1(_message.Message):
-    __slots__ = ("mode", "allow")
+    __slots__ = ("mode", "allow", "npm_registry", "jsr_registry", "crates_registry")
     MODE_FIELD_NUMBER: _ClassVar[int]
     ALLOW_FIELD_NUMBER: _ClassVar[int]
+    NPM_REGISTRY_FIELD_NUMBER: _ClassVar[int]
+    JSR_REGISTRY_FIELD_NUMBER: _ClassVar[int]
+    CRATES_REGISTRY_FIELD_NUMBER: _ClassVar[int]
     mode: WorkerCodePackagesModeV1
     allow: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, mode: _Optional[_Union[WorkerCodePackagesModeV1, str]] = ..., allow: _Optional[_Iterable[str]] = ...) -> None: ...
+    npm_registry: str
+    jsr_registry: str
+    crates_registry: str
+    def __init__(self, mode: _Optional[_Union[WorkerCodePackagesModeV1, str]] = ..., allow: _Optional[_Iterable[str]] = ..., npm_registry: _Optional[str] = ..., jsr_registry: _Optional[str] = ..., crates_registry: _Optional[str] = ...) -> None: ...

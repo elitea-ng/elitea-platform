@@ -14,7 +14,10 @@ package notify
 //	/security/signals/<signal_id>?scope=project&project=<id>     anyone else (a named project user)
 //
 // A recipient without the central permission is never sent to a central
-// page, and a platform-partition signal for such a recipient has no link.
+// page. Such a recipient gets a signal only of a project they may view (the
+// recipient scope, scope.go), never a platform-partition one; ScopeNone is
+// left for the hourly "more signals" notice of a recipient without the
+// central view.
 //
 // A person is named only through securitysignal.Resolve with
 // PurposeNotification (E0.7d1): an erased or erasure-pending subject
@@ -55,8 +58,10 @@ const (
 const (
 	ScopeCentral = "central"
 	ScopeProject = "project"
-	// ScopeNone is a platform-partition signal for a recipient without the
-	// central permission: there is no page they may open.
+	// ScopeNone is a notice for a recipient without the central permission
+	// that names no project (the hourly "more signals" notice): there is no
+	// page they may open. The recipient scope (scope.go) sends no such
+	// recipient a platform-partition signal.
 	ScopeNone = "none"
 )
 
@@ -75,6 +80,9 @@ type linkScope struct {
 	project int64
 }
 
+// scopeFor is the link scope of a signal for a recipient. Its default (no
+// project, not central) is not reached for a signal since the recipient
+// scope (scope.go); it stays the safe answer: no link.
 func scopeFor(centralViewer bool, projectID int64) linkScope {
 	switch {
 	case centralViewer:

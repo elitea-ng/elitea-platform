@@ -414,6 +414,7 @@ impl ControlRpc for RecoveryControl {
         }
         Ok(Response::new(RenewLeaseResponseV1 {
             workspace_wrap_up: self.wrap_up,
+            egress_proxy: None,
             lease_expires_at_unix_millis: NOW + 600_000,
             desired_state: DesiredExecutionStateV1::Running as i32,
             rejection: None,
@@ -8224,6 +8225,7 @@ impl ControlRpc for ReclaimCancelledControl {
             desired_state: DesiredExecutionStateV1::Running as i32,
             lease_expires_at_unix_millis: NOW + 30_000,
             workspace_wrap_up: false,
+            egress_proxy: None,
             rejection: None,
         }))
     }
@@ -8809,6 +8811,7 @@ impl ControlRpc for LiveReclaimNodeRecoveryControl {
             desired_state: DesiredExecutionStateV1::Running as i32,
             lease_expires_at_unix_millis: NOW + 30_000,
             workspace_wrap_up: false,
+            egress_proxy: None,
             rejection: None,
         }))
     }
@@ -9104,6 +9107,7 @@ impl ControlRpc for GovernedCancelControl {
             desired_state: state as i32,
             lease_expires_at_unix_millis: NOW + 30_000,
             workspace_wrap_up: false,
+            egress_proxy: None,
             rejection: None,
         }))
     }

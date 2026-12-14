@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.123"
+  x-elitea-client-contract: "1.124"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -13301,10 +13301,90 @@ components:
 
     AccessReasonCode:
       type: string
-      enum: [incident_investigation, user_report, legal_request, routine_review, other]
+      enum: [incident_investigation, user_report, legal_request, routine_review, other, legal_hold]
       description: >
-        Why a reader follows an evidence reference. A code, never free
-        text: it is kept in a chained audit event, which cannot be erased.
+        Why a reader follows an evidence reference or resolves a pseudonym.
+        A code, never free text: it is kept in a chained audit event, which
+        cannot be erased. `legal_hold` names a legal hold (with `hold_id`)
+        and is taken by reidentifySecuritySignalSubject only; the evidence
+        reference routes refuse it.
+
+    SecuritySignalReidentifyRequest:
+      type: object
+      additionalProperties: false
+      required: [signal_id, role, reason_code]
+      properties:
+        signal_id:
+          type: string
+          format: uuid
+          description: The event id of the signal, the same on every sink.
+        role:
+          type: string
+          enum: [actor, affected, author]
+          description: >
+            Where the person stands in the signal: its actor, the person it
+            is about (its person target), or the author of the content.
+        reason_code: { $ref: '#/components/schemas/AccessReasonCode' }
+        hold_id:
+          type: integer
+          format: int64
+          minimum: 1
+          description: >
+            The legal hold the reason names. Required with `legal_hold`,
+            refused with any other reason.
+      example:
+        signal_id: 0b9f3c52-4c1e-4f7a-9d55-2f1c8a6e7b10
+        role: actor
+        reason_code: incident_investigation
+
+    SecuritySignalReidentifiedPerson:
+      type: object
+      required: [user_id, display_name, email]
+      properties:
+        user_id: { type: integer, format: int64 }
+        display_name:
+          type: string
+          nullable: true
+          description: Null when the account no longer exists (a person kept for a legal hold).
+        email:
+          type: string
+          nullable: true
+          description: Null when the account no longer exists (a person kept for a legal hold).
+      example:
+        user_id: 42
+        display_name: Ada Lovelace
+        email: ada@example.com
+
+    SecuritySignalReidentification:
+      type: object
+      description: >
+        The person behind a pseudonym, or that the person is erased (then
+        `person` is null). Shown to the caller only; never cached.
+      required: [signal_id, role, outcome, person]
+      properties:
+        signal_id: { type: string, format: uuid }
+        role:
+          type: string
+          enum: [actor, affected, author]
+        outcome:
+          type: string
+          description: >
+            `resolved` (person names them) or `erased` (the person was
+            erased; person is null). Not an enum: the value `resolved` of an
+            enum here would rename the generated constants of the triage
+            state enums.
+        person:
+          allOf:
+            - $ref: '#/components/schemas/SecuritySignalReidentifiedPerson'
+          nullable: true
+      example:
+        signal_id: 0b9f3c52-4c1e-4f7a-9d55-2f1c8a6e7b10
+        role: actor
+        outcome: resolved
+        person:
+          user_id: 42
+          display_name: Ada Lovelace
+          email: ada@example.com
 
     EvidenceReferenceResolveRequest:
       type: object
@@ -35867,6 +35947,68 @@ paths:
         '500': { $ref: '#/components/responses/500' }
         '503':
           description: Step content storage or the database is unavailable, or the read could not be audited
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/security_signals/administration/reidentify:
+    post:
+      operationId: reidentifySecuritySignalSubject
+      summary: Resolve the person behind a pseudonym of a signal, with a stated reason
+      description: >
+        Names the person in one role of a signal (its actor, the person it
+        is about, or the content's author), whom the console and a
+        pseudonymous sink show as a pseudonym (ADR-0058 decision 7, story
+        E7.3). Gated on `security.signals.reidentify` in the administration
+        mode, which no built-in role holds; refused under a break-glass
+        elevation. A reason code is required; `legal_hold` also names the
+        hold. An erased person answers outcome erased with no person. A
+        person kept only for a legal hold resolves only with `legal_hold`
+        and a hold that is active and names them; any other reason answers
+        403, one body for every refused reason. Each attempt, a miss (404)
+        included, is recorded in a chained security audit event with the
+        caller, the signal, the role and the reason codes, before it is
+        answered; an attempt that cannot be recorded is refused (503). The
+        answer carries
+        `Cache-Control: no-store`.
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SecuritySignalReidentifyRequest' }
+            example:
+              signal_id: 0b9f3c52-4c1e-4f7a-9d55-2f1c8a6e7b10
+              role: actor
+              reason_code: incident_investigation
+      responses:
+        '200':
+          description: The person, or that the person is erased
+          headers:
+            Cache-Control:
+              schema: { type: string, enum: [no-store] }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SecuritySignalReidentification' }
+        '400':
+          description: A malformed body, no reason code or one outside the list, an unknown role, or a hold missing or given without legal_hold
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '401': { $ref: '#/components/responses/401' }
+        '403':
+          description: The permission is not held, or the stated reason does not allow this person to be resolved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: No signal names a person in this role
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '500': { $ref: '#/components/responses/500' }
+        '503':
+          description: The database is unavailable, or the attempt could not be recorded in the audit trail
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
