@@ -122,6 +122,16 @@
       "wire_code": "RUNTIME_ERROR_CODE_V1_PIPELINE_CODE_FAILED"
     },
     {
+      "code": "runtime.code_package_lock_mismatch",
+      "sentence": "The Code node did not run because a package it resolves differs from the integrity its package lock pins.",
+      "action": "Check the node's Package lock against the package version you expect, or ask your administrator whether the package source changed.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-worker-rust",
+      "runtime_kind": "CodePackageLockMismatch",
+      "wire_code": "RUNTIME_ERROR_CODE_V1_PIPELINE_CODE_FAILED"
+    },
+    {
       "code": "runtime.code_package_not_allowed",
       "sentence": "The Code node did not run because it declares a package that the platform's Code package allowlist does not name.",
       "action": "Add the package to the Code package allowlist (Configuration, Code Packages), or remove it from the node.",

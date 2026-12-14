@@ -74,6 +74,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './lib/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
+import { PROJECT_SIEM_SETTINGS_EXAMPLE, PROJECT_SIEM_SINK_EXAMPLE } from '../fixtures/projectSiemExportExample';
 import { SECURITY_SIGNAL_LIST_EXAMPLE } from '../fixtures/securitySignalListExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, chatLandmark, selectProject, settle, shellSettled, volatileRegions } from './lib/settle';
@@ -598,6 +599,50 @@ for (const route of ROUTES) {
   });
 }
 
+/*
+ * Settings › General › SIEM export (ADR-0058 E4.13b, issue 2664): the
+ * project admin's section, served from the `v2.yaml` examples
+ * (`../fixtures/projectSiemExportExample`) because the stack keeps project
+ * sinks off. The routes are registered before the page loads, so the
+ * section's own reads answer from them; the section is scrolled into view.
+ *
+ * The ADMIN persona, not this file's member: the section is for
+ * `models.project_settings.edit`, which the seed grants to project 1's
+ * admin role only (the member is an editor), and without it the section
+ * renders nothing and reads nothing.
+ *
+ * The bell is the administrator's as every admin case sees it: auth.setup
+ * settles the administrator's notifications once, before any test, so no
+ * case changes another's bell.
+ */
+test.describe('project administrator', () => {
+  test.use({ storageState: STORAGE_STATE.admin });
+
+  test('@visual settings-project-siem-export', async ({ page }) => {
+    // @covers /settings/project-general
+    const projectName = await selectProject(page, undefined);
+    await page.route(
+      (url) => /\/api\/v2\/projects\/[^/]+\/audit_export\/settings$/.test(url.pathname),
+      (route) => route.fulfill({ json: PROJECT_SIEM_SETTINGS_EXAMPLE }),
+    );
+    await page.route(
+      (url) => /\/api\/v2\/projects\/[^/]+\/audit_export\/sinks$/.test(url.pathname),
+      (route) => route.fulfill({ json: { sinks: [PROJECT_SIEM_SINK_EXAMPLE], total: 1 } }),
+    );
+    await page.goto(BASE_URL + '/app/settings/project-general', { waitUntil: 'domcontentloaded' });
+    await shellSettled(page, projectName);
+    const row = page.getByTestId(`project-siem-sink-${PROJECT_SIEM_SINK_EXAMPLE.name}`);
+    await expect(row).toBeVisible({ timeout: 20_000 });
+    await page.getByTestId('siem-export-section').scrollIntoViewIfNeeded();
+    await settle(page);
+    await expect(page).toHaveScreenshot('settings-project-siem-export.png', {
+      fullPage: false,
+      mask: volatileRegions(page),
+      ...SNAPSHOT_TOLERANCE,
+    });
+  });
+});
+
 /**
  * Switches the app to the light colour scheme through the REAL control, then
  * proves the switch took effect before the caller navigates anywhere.
@@ -760,27 +805,16 @@ test('@visual chat-empty-rail-collapsed', async ({ page }) => {
  * loads, so the rows do not follow the journeys that ran before.
  *
  * The ADMIN persona, not this file's member: the page is for
- * `security.signals.project.view`, which shared 0327 grants to the central
- * default-mode admin role and project admin roles; the member is project 1's
- * editor, so the drawer has no Security row and the page is never reached.
+ * `security.signals.project.view`. Project 1 carries per-project rows, which
+ * suppress the central grant of shared 0327, so the e2e seed
+ * (`scripts/e2e-stack.sh`) lists it for project 1's admin role only; the
+ * member is project 1's editor, so its drawer has no Security row and a
+ * direct link redirects to General.
  *
- * The administrator receives notifications from whatever ran before, so the
- * bell's unread dot would depend on the run: the case marks them seen first
- * through the real notifications route, in the personal project the bell
- * reads.
+ * The administrator's notifications are marked seen once, in auth.setup, for
+ * every administrator test: a per-test clear would change the other admin
+ * screenshots by test order.
  */
-async function markAdminNotificationsSeen(page: Page): Promise<void> {
-  const author = await page.request.get(`${BASE_URL}/api/v2/social/author/`);
-  const authorBody = await author.text();
-  expect(author.ok(), `reading the administrator's author record answered ${String(author.status())}: ${authorBody}`).toBe(true);
-  const personal = (JSON.parse(authorBody) as { personal_project_id?: string | number | null }).personal_project_id;
-  expect(personal, `the administrator has no personal project: ${authorBody}`).toBeTruthy();
-  const seen = await page.request.put(`${BASE_URL}/api/v2/notifications/notifications/prompt_lib/${String(personal)}`, {
-    data: { ids: 'all', is_seen: true },
-  });
-  expect(seen.ok(), `marking the administrator's notifications seen answered ${String(seen.status())}: ${await seen.text()}`).toBe(true);
-}
-
 test.describe('project security viewer', () => {
   test.use({ storageState: STORAGE_STATE.admin });
 
@@ -790,7 +824,6 @@ test.describe('project security viewer', () => {
       // @covers /settings/security
       if (scheme === 'light') await useLightScheme(page);
       const projectName = await selectProject(page, undefined);
-      await markAdminNotificationsSeen(page);
       // The page's own read: GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}.
       await page.route(
         (url) => /\/api\/v2\/elitea_core\/security_signals\/prompt_lib\/\d+$/.test(url.pathname),

@@ -180,6 +180,103 @@ fn mirror(npm: &str, jsr: &str, crates: &str, entries: &[&str]) -> WorkerCodePac
         npm_registry: npm.into(),
         jsr_registry: jsr.into(),
         crates_registry: crates.into(),
+        ..Default::default()
+    }
+}
+
+fn python_mirror(pyodide: &str, pypi: &str) -> WorkerCodePackagesV1 {
+    WorkerCodePackagesV1 {
+        mode: WorkerCodePackagesModeV1::Mirror.into(),
+        pyodide_registry: pyodide.into(),
+        pypi_registry: pypi.into(),
+        ..Default::default()
+    }
+}
+
+/// #3666: the Pyodide and `PyPI` mirrors together admit Python packages in
+/// mirror mode; their hosts are the Python preparation's only hosts.
+#[test]
+fn python_mirrors_admit_python_packages_and_name_their_hosts() {
+    let policy = CodePackagePolicy::from_proto(Some(&python_mirror(
+        "https://pyodide.mirror.example/pyodide/v0.29.0/full/",
+        "https://pypi.mirror.example/simple/",
+    )))
+    .unwrap();
+    assert!(
+        policy
+            .admit(&[declared(Ecosystem::Pypi, "humanize")])
+            .is_ok()
+    );
+    assert!(policy.admit(&[declared(Ecosystem::Npm, "lodash")]).is_err());
+    let mirrors = policy.mirrors().unwrap();
+    assert!(mirrors.has_python());
+    assert_eq!(
+        mirrors.python_hosts(),
+        ["pyodide.mirror.example", "pypi.mirror.example"]
+    );
+    assert_eq!(mirrors.javascript_hosts(), Vec::<String>::new());
+    // A Python request carries only the Python mirrors.
+    assert_eq!(mirrors.for_python(), mirrors.clone());
+    assert!(mirrors.for_javascript().is_empty());
+    assert!(mirrors.for_rust().is_empty());
+    // One host for both: named once.
+    let shared = CodePackagePolicy::from_proto(Some(&python_mirror(
+        "https://mirror.example/pyodide/",
+        "https://mirror.example/pypi/simple/",
+    )))
+    .unwrap();
+    assert_eq!(shared.mirrors().unwrap().python_hosts(), ["mirror.example"]);
+    // Without the Python mirrors a Python package is refused.
+    let npm_only =
+        CodePackagePolicy::from_proto(Some(&mirror("https://npm.mirror.example/", "", "", &[])))
+            .unwrap();
+    assert!(!npm_only.mirrors().unwrap().has_python());
+    assert!(npm_only.mirrors().unwrap().for_python().is_empty());
+    assert!(
+        npm_only
+            .admit(&[declared(Ecosystem::Pypi, "humanize")])
+            .is_err()
+    );
+}
+
+#[test]
+fn malformed_python_mirrors_fail_closed() {
+    for policy in [
+        // Set together or not at all.
+        python_mirror("https://pyodide.mirror.example/", ""),
+        python_mirror("", "https://pypi.mirror.example/simple/"),
+        python_mirror(
+            "http://pyodide.mirror.example/",
+            "https://pypi.mirror.example/simple/",
+        ),
+        python_mirror(
+            "https://pyodide.mirror.example/",
+            "https://pypi.mirror.example/simple",
+        ),
+        python_mirror(
+            "https://pyodide.mirror.example:8443/",
+            "https://pypi.mirror.example/simple/",
+        ),
+        python_mirror(
+            "https://pyodide.mirror.example/",
+            "https://10.0.0.1/simple/",
+        ),
+        python_mirror(
+            "https://pyodide.mirror.example/",
+            "sparse+https://pypi.mirror.example/simple/",
+        ),
+        // Registries only in mirror mode.
+        WorkerCodePackagesV1 {
+            mode: WorkerCodePackagesModeV1::Allowlist.into(),
+            pypi_registry: "https://pypi.mirror.example/simple/".into(),
+            ..Default::default()
+        },
+    ] {
+        assert_eq!(
+            CodePackagePolicy::from_proto(Some(&policy)),
+            Err(InvalidPolicy),
+            "{policy:?}"
+        );
     }
 }
 

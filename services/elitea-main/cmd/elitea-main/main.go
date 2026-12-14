@@ -3617,6 +3617,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		AgentToolsCache:              runSafetySections.agentTools,
 		NativeAccess:                 native.validator,
 		NativeSecureCookies:          os.Getenv("COOKIE_SECURE") != "false",
+		SharedChatInsecureCookie:     os.Getenv("COOKIE_SECURE") == "false",
 		Mailer:                       mailComposer,
 		EmailSettings:                emailResolver,
 		BrandingPackages:             brandingPackages,

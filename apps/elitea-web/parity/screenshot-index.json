@@ -150,6 +150,15 @@
       "wiringStatusWas": "hybrid-defect"
     },
     {
+      "file": null,
+      "route": "/settings/project-general",
+      "targetComponent": "src/pages/settings/ProjectSiemExport.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Settings › General › SIEM export (ADR-0058 E4.13b): the receiver notice, Add sink and one pseudonymous webhook sink. Served from the v2.yaml project sink examples (e2e/fixtures/projectSiemExportExample.ts); the stack keeps project sinks off.",
+      "baseline": "e2e/snapshots/visual/routes.visual.spec.ts-snapshots/settings-project-siem-export-visual-linux.png"
+    },
+    {
       "file": "settings-project-context.dark.jpeg",
       "route": "/settings/project-params",
       "targetComponent": "src/pages/settings/ProjectContext.tsx",
@@ -934,6 +943,16 @@
       "notes": "The light half: Security signals › Export (ADR-0058 E5.10): an operator sink delivering and an administrator sink paused for a refused credential, with its dead letters, re-drive and Send test event. Served from the v2.yaml sink examples (e2e/fixtures/securityExportExample.ts).",
       "surface": "admin",
       "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-export-light-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/export",
+      "targetComponent": "src/pages/admin/SinkFormDialog.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The administrator sink form (ADR-0058 E4.17): Add sink on the Export tab, opening at the pseudonymous deployment default beside two identified sinks, with the mixed-mode warning. Served from the v2.yaml sink examples (e2e/fixtures/securityExportExample.ts) and an audit export settings answer.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-export-sink-dialog-visual-linux.png"
     },
     {
       "file": null,

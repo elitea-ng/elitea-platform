@@ -102,7 +102,13 @@ export function SettingsLayout() {
   // hidden while it loads and the redirect below waits for the answer.
   const permissionProjectId = selectedProjectId === '' ? undefined : selectedProjectId;
   const permissions = usePermissionSet(permissionProjectId);
-  const permissionsSettled = usePermissionSetSettled(permissionProjectId);
+  // Settled only once a project is known. The selection is hydrated from
+  // storage in an effect AFTER the first render, and the permission hook
+  // calls "no project" settled: read as settled here, a direct link or a
+  // reload of a permission-gated tab saw the empty set on its first render
+  // and redirected to General before the project was even selected.
+  const listSettled = usePermissionSetSettled(permissionProjectId);
+  const permissionsSettled = permissionProjectId !== undefined && listSettled;
   const gates: SettingsSectionGates = {
     isPublicProject: isPublicProject(selectedProjectId),
     isPersonalProject,

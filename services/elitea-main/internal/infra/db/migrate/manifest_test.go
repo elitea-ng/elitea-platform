@@ -1849,7 +1849,32 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// elitea_runtime.audit_deleted_accounts (written by an owner trigger on
 	// public.auth_core__user) keeps a deleted account id from coming back.
 	// No permission.
-	require.EqualValues(t, 389, Head(shared))
+	//
+	// 390: shared/0390_security_audit_catchup_start.sql, data only: an
+	// existing security_audit export position still at 0 moves to the start
+	// a new one takes (after the partition's rows older than its sink, never
+	// after a row still pending in the outbox), now that a sink behind the
+	// outbox catches up from the durable store (issue 3628, ADR-0058
+	// section 6). No table, no permission.
+	//
+	// 391: shared/0391_audit_export_positions_owner_functions.sql, export
+	// positions move through owner functions only (issue 3673):
+	// audit_export_position_start, _advance, _ack_state and _rewind, and
+	// audit_export_security_position_advance; audit_tables_append_only now
+	// revokes INSERT, UPDATE and TRUNCATE on audit_export_cursors and grants
+	// the functions to every role but the recorded scheduler role; the
+	// retention_policy trigger of 0389 guards the platform security_audit row
+	// too. No permission.
+	//
+	// 392: shared/0392_audit_export_sink_release_owner_functions.sql,
+	// releasing a sink's hold goes through owner functions (issue 3683):
+	// audit_export_sink_disable, _delete, audit_export_positions_release
+	// (each only with a security audit event about the sink written by the
+	// same transaction), audit_export_sink_enable and
+	// audit_export_release_gone_partitions; audit_tables_append_only now
+	// revokes DELETE on audit_export_cursors, and DELETE and UPDATE of
+	// enabled on audit_export_sinks. No permission.
+	require.EqualValues(t, 392, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

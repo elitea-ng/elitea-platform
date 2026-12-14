@@ -186,6 +186,7 @@ impl SandboxAnalysisRunner {
             platform_client: false,
             source: &request.source,
             dependencies_toml: None,
+            package_lock: None,
             // Model-authored source, supplied by the call itself.
             provenance: CodeProvenance::StateVariable,
             input_json,

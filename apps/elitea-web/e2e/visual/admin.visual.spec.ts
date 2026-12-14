@@ -1172,6 +1172,16 @@ for (const scheme of ['dark', 'light'] as const) {
     await dialog.getByRole('button', { name: 'Resolve' }).click();
     await expect(dialog).toBeHidden({ timeout: 20_000 });
     await expect(page.getByTestId('security-signal-reidentify-answer')).toBeVisible({ timeout: 20_000 });
+    // Closing the dialog returns focus to "Resolve the actor", and how far the
+    // drawer scrolls for it depends on timing: the drawer body (the scroll
+    // container) goes back to the top, and one frame passes, before the shot.
+    await page.getByTestId('security-signal-drawer-body').evaluate((body) => {
+      body.scrollTop = 0;
+    });
+    await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+    await expect
+      .poll(() => page.getByTestId('security-signal-drawer-body').evaluate((body) => body.scrollTop))
+      .toBe(0);
     await noProgressBar(page);
     await settle(page);
     await expect(page).toHaveScreenshot(`admin-security-signal-reidentify${suffix}.png`, {
@@ -1216,6 +1226,46 @@ for (const scheme of ['dark', 'light'] as const) {
     });
   });
 }
+
+/*
+ * The administrator sink form (ADR-0058 E4.17, issue 2666): "Add sink" on
+ * the Export tab over the same sink examples, with the settings route
+ * answering a pseudonymous deployment default, so the form opens at
+ * Pseudonymous beside two identified sinks and shows the mixed-mode
+ * warning. Nothing is typed: no secret is ever on a baseline.
+ */
+test('@visual admin-security-export-sink-dialog', async ({ page }) => {
+  // @covers /admin/app/security/signals/export
+  await serveSecuritySignalExamples(page);
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/audit_export/sinks'),
+    (route) => route.fulfill({ json: SECURITY_EXPORT_SINKS_EXAMPLE }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/audit_export/settings'),
+    (route) =>
+      route.fulfill({
+        json: {
+          administrator_sinks_enabled: true,
+          deployment_identity_mode: 'pseudonymous',
+          allowed_target_hosts: ['siem.acme.example'],
+          backfill_max_age_seconds: 2592000,
+        },
+      }),
+  );
+  await page.goto(BASE_URL + '/admin/app/security/signals/export', { waitUntil: 'domcontentloaded' });
+  await adminShellSettled(page);
+  await page.getByTestId('security-export-add').click({ timeout: 20_000 });
+  await expect(page.getByTestId('sink-identity-mixed')).toBeVisible({ timeout: 20_000 });
+  await noProgressBar(page);
+  await settle(page);
+  await expect(page).toHaveScreenshot('admin-security-export-sink-dialog.png', {
+    fullPage: false,
+    mask: adminVolatileRegions(page),
+    stylePath: ADMIN_SCREENSHOT_STYLE,
+    ...SNAPSHOT_TOLERANCE,
+  });
+});
 
 /*
  * Home of the emergency persona (ADR-0059 R3.3b, issue 2612): `emergency_access`

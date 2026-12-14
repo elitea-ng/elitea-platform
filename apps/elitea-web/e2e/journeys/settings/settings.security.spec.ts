@@ -10,10 +10,11 @@
  * itself reads some central routes for every page, the image policy for
  * one; those are not this page's and are not asserted on.)
  *
- * The persona is the administrator: shared 0327 grants
- * `security.signals.project.view` to the central default-mode `admin` role
- * and project admin roles, and the member is the seeded project's editor,
- * so it has no Security row. The e2e stack configures no signal key, so its ledger may hold no
+ * The persona is the administrator: project 1 carries per-project rows,
+ * which suppress the central grant of shared 0327, so the e2e seed
+ * (`scripts/e2e-stack.sh`) lists `security.signals.project.view` for project
+ * 1's admin role; the member is the project's editor, so it has no Security
+ * row. The e2e stack configures no signal key, so its ledger may hold no
  * signal: the journey asserts the page's state from the route's own answer,
  * never a fixed count.
  */

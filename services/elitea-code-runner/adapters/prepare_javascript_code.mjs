@@ -2,6 +2,7 @@
 import {
   admitPackages,
   admitResolved,
+  AuthorLockMismatch,
   declaredJavaScript,
   parsePackages,
   parseRegistries,
@@ -426,7 +427,7 @@ export function validateLock(lock, jsrHosts = ["jsr.io"]) {
 // and of a JSR module URL to its sha256. Every pinned entry must be in the
 // resolved lock with exactly that value; preparation fails otherwise. An
 // entry the author did not pin is not checked here.
-function checkAuthorLock(resolved, authorLock) {
+export function checkAuthorLock(resolved, authorLock) {
   if (authorLock === undefined) return;
   if (
     !authorLock || typeof authorLock !== "object" || Array.isArray(authorLock)
@@ -442,9 +443,8 @@ function checkAuthorLock(resolved, authorLock) {
     const actual = key.startsWith("https://")
       ? resolved.remote?.[key]
       : resolved.npm?.[key]?.integrity;
-    if (actual !== expected) {
-      fail("Resolved package content differs from the author lock");
-    }
+    // #3667: a typed refusal, reported as `author_lock_mismatch`.
+    if (actual !== expected) throw new AuthorLockMismatch();
   }
 }
 async function cachedGraph(directory, until, registries) {

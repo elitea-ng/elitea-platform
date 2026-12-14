@@ -8,10 +8,12 @@
  * route's own answer, never with a fixed number.
  *
  * E5.4a (issue 2406): the Signals tab opens on the real list route, and a
- * signal opens in the detail drawer. The e2e stack configures no signal key
- * (ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE), so its ledger refuses every
- * signal (`key_missing`) and holds none to open: the drawer case serves the
- * list and detail from the `v2.yaml` examples
+ * signal opens in the detail drawer. The e2e stack has a test-only signal key
+ * (issue 3640), so its ledger holds real rows: `auth.setup.ts` seeds
+ * `access.authz_denied` signals through the request path
+ * (`e2e/fixtures/securitySignalSeed.ts`), and both journeys read them with no
+ * route mock. A derived signal with contributing signals is not seeded, so
+ * that case still serves the `v2.yaml` examples
  * (`e2e/fixtures/securitySignalListExample.ts`) over the real console.
  *
  * E5.4b (issue 2669) and E5.5b (issue 2670): the evidence link and the
@@ -32,6 +34,7 @@ import { test, expect } from '@playwright/test';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { SECURITY_RESPONSES_EXAMPLE } from '../../fixtures/securityResponsesExample';
 import { SECURITY_SIGNAL_DETAIL_EXAMPLE, SECURITY_SIGNAL_LIST_EXAMPLE } from '../../fixtures/securitySignalListExample';
+import { SEEDED_SIGNAL_TYPE, seededSignalId } from '../../fixtures/securitySignalSeed';
 import { SECURITY_SIGNAL_AGGREGATES_EXAMPLE } from '../../fixtures/securitySignalsExample';
 
 test.use({ storageState: STORAGE_STATE.admin });
@@ -78,7 +81,8 @@ test('the overview opens for an administrator and shows the counts and the postu
   await expect(page.getByTestId('admin-item-denied')).toHaveCount(0);
 });
 
-test('the Signals tab opens on the list route and says what it read', async ({ page }) => {
+test('the Signals tab opens on the list route and shows a seeded signal', async ({ page }) => {
+  const seeded = await seededSignalId(page.request);
   const listed = page.waitForResponse(
     (r) => new URL(r.url()).pathname.endsWith('/api/v2/admin/security_signals') && r.request().method() === 'GET',
   );
@@ -91,44 +95,45 @@ test('the Signals tab opens on the list route and says what it read', async ({ p
   const read = await listed;
   expect(read.status(), await read.text()).toBe(200);
   const body = (await read.json()) as { readonly signals: readonly unknown[] };
-  // The rows the route answered, or its empty state: never the error.
-  await expect(
-    body.signals.length === 0 ? page.getByTestId('security-signals-empty') : page.getByTestId('security-signals-table'),
-  ).toBeVisible({ timeout: 20_000 });
+  expect(body.signals.length, 'the real list route answers the seeded rows').toBeGreaterThan(0);
+  await expect(page.getByTestId('security-signals-table')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('security-signals-error')).toHaveCount(0);
+
+  // Narrowed to the seeded type, the seeded row is on the first page,
+  // whatever the journeys before this one recorded.
+  const narrowed = page.waitForResponse(
+    (r) => r.url().includes('/api/v2/admin/security_signals?') && r.url().includes(`type=${SEEDED_SIGNAL_TYPE}`),
+  );
+  await page.getByTestId('security-signals-type').fill(SEEDED_SIGNAL_TYPE);
+  expect((await narrowed).status()).toBe(200);
+  await expect(page.getByTestId(`security-signal-row-${seeded}`)).toBeVisible({ timeout: 20_000 });
+});
+
+test('a seeded signal opens in the detail drawer', async ({ page }) => {
+  const seeded = await seededSignalId(page.request);
+  await page.goto(`${BASE_URL}/admin/app/security/signals/list`, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('security-signals-type').fill(SEEDED_SIGNAL_TYPE);
+  const row = page.getByTestId(`security-signal-row-${seeded}`);
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  const detail = page.waitForResponse(
+    (r) => new URL(r.url()).pathname.endsWith(`/api/v2/admin/security_signals/${seeded}`) && r.request().method() === 'GET',
+  );
+  await row.click();
+
+  expect((await detail).status()).toBe(200);
+  const drawer = page.getByTestId('security-signal-drawer');
+  await expect(drawer).toHaveAttribute('data-signal-id', seeded);
+  await expect(page).toHaveURL(new RegExp(`signal=${seeded}`));
   await expect(page.getByTestId('security-signals-error')).toHaveCount(0);
 });
 
-test('a signal opens in the detail drawer', async ({ page }) => {
-  await page.route(
-    (url) => url.pathname.endsWith('/api/v2/admin/security_signals'),
-    (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
-  );
+test('a derived signal opens from its address with its contributing signals', async ({ page }) => {
+  // No derived signal is seeded (no rule fires on the stack): the detail is
+  // served from the `v2.yaml` example over the real console.
   await page.route(
     (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id}`),
     (route) => route.fulfill({ json: SECURITY_SIGNAL_DETAIL_EXAMPLE }),
   );
-  const first = SECURITY_SIGNAL_LIST_EXAMPLE.signals[0];
-  await page.route(
-    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${first.signal_id}`),
-    (route) => route.fulfill({ json: { ...SECURITY_SIGNAL_DETAIL_EXAMPLE, ...first, contributing_signal_ids: [] } }),
-  );
-  await page.goto(`${BASE_URL}/admin/app/security/signals/list`, { waitUntil: 'domcontentloaded' });
-  const row = page.getByTestId(`security-signal-row-${first.signal_id}`);
-  await expect(row).toBeVisible({ timeout: 20_000 });
-  // The example's actor is affected: under Affected, never under Source.
-  await expect(row.getByTestId('security-signal-source')).toHaveText('—');
-  await row.click();
-
-  const drawer = page.getByTestId('security-signal-drawer');
-  await expect(drawer).toHaveAttribute('data-signal-id', first.signal_id);
-  await expect(drawer.getByTestId('security-signal-label-affected')).toBeVisible();
-  await expect(drawer.getByTestId('security-signal-audit-link')).toHaveAttribute(
-    'href',
-    new RegExp(`trace_id=${first.correlation.trace_id}`),
-  );
-  await expect(page).toHaveURL(new RegExp(`signal=${first.signal_id}`));
-
-  // A notification's address opens the derived signal with its contributing signals.
   await page.goto(`${BASE_URL}/admin/app/security/signals/${SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id}`, {
     waitUntil: 'domcontentloaded',
   });
@@ -138,8 +143,8 @@ test('a signal opens in the detail drawer', async ({ page }) => {
 /*
  * E5.4b (issue 2669): the evidence link. The administrator reads evidence in
  * the signal's project, so one click on the link lists the run's steps and
- * opens the referenced step through the project routes. The stack's ledger
- * holds no signal (no signal key), so the detail, the caller's own project
+ * opens the referenced step through the project routes. The seeded signals
+ * reference no run step, so the detail, the caller's own project
  * permissions and the run's steps are served from the `v2.yaml` shapes.
  */
 const STEP = '0b7c2f4e-6d1a-4b8e-9f3a-2c5d7e9a1b3c';

@@ -24,6 +24,17 @@ type Exporter interface {
 	Export(ctx context.Context, records []Record) error
 }
 
+// CatchUpExporter is an Exporter whose sinks keep positions of their own
+// and can be sent, from the durable store, the rows the outbox exported
+// while they were not served (issue 3628). The relay calls CatchUp on its
+// own loop, never between an export and its mark, so a sink being caught
+// up never holds the outbox. An error is the catch-up's own (the
+// database), not one sink's.
+type CatchUpExporter interface {
+	Exporter
+	CatchUp(ctx context.Context) error
+}
+
 // ErrExportHeld is an Export error that is a hold, not a failure: a sink
 // waits for its receiver (a Splunk indexer acknowledgement) and every other
 // sink settled. The rows stay pending as with any error, but the relay

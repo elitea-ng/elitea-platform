@@ -12,7 +12,8 @@ package auditexport
 //     every write and test is refused with project_sinks_disabled, and the
 //     export delivers to no project sink: its positions stay where they
 //     are and the table streams resume from them when it is turned on
-//     again (the security_audit outbox does not: see the audit-trail page);
+//     again (security_audit catches up from the durable store,
+//     security_catchup.go);
 //   - it is capped by two platform ceilings, project_sink_identity_ceiling
 //     (pseudonymous by default) and project_sink_content_ceiling (metadata
 //     by default). A value above a ceiling is refused at save with the
@@ -513,12 +514,14 @@ func DeleteGoneProjectSinks(ctx context.Context, db DB) ([]string, error) {
 			if _, err := tx.Exec(ctx, `DELETE FROM elitea_runtime.audit_export_dead_letters WHERE sink = $1`, gone.Name); err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `DELETE FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid`, gone.ID); err != nil {
-				return err
-			}
+			// The event first: the owner function deletes the record only
+			// with it in this transaction (shared 0392, issue 3683).
 			before := gone.state()
 			if _, err := appendSinkWrite(ctx, tx, nil, sinkWrite{action: ActionSinkDeleted, before: &before,
 				always: true, system: projectDeletionPrincipal}); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, deleteSinkSQL, gone.ID); err != nil {
 				return err
 			}
 			names = append(names, gone.Name)

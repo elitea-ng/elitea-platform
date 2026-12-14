@@ -3032,6 +3032,19 @@ main:
     # and a key set here wins.
     annotations: {}
 
+  # Extra labels on the elitea-main pods (not the Deployment's selector).
+  # Azure Workload Identity needs azure.workload.identity/use: "true" here,
+  # beside azure.workload.identity/client-id in serviceAccount.annotations,
+  # before its webhook projects the federated token
+  # (AZURE_FEDERATED_TOKEN_FILE) that an OAuth2 export sink's
+  # client_assertion_file reads (#3623). The chart's own labels win: the
+  # render refuses a key the chart sets (app.kubernetes.io/name and
+  # app.kubernetes.io/instance, the selector). A value is a string or a
+  # boolean (rendered "true"/"false"); quote a number, which the schema
+  # refuses unquoted (YAML reads it as a float: 12345678 would print as
+  # 1.2345678e+07).
+  podLabels: {}
+
   # Legacy-parity hardening (issue #241): the shipped image is already a
   # distroless nonroot build, so runAsNonRoot/readOnlyRootFilesystem cost
   # nothing here — no application-level temp-file writes were found (grepped
@@ -9817,7 +9830,8 @@ sandboxKubernetes:
     resolverCidrs: []
     # public (default): preparation reaches resolverCidrs. mirror (#3490,
     # #3491): preparation reaches only mirrorCidrs, the addresses of the
-    # package mirrors named in Configuration > Code Packages (mode mirror);
+    # package mirrors named in Configuration > Code Packages (mode mirror;
+    # for Python the Pyodide and PyPI mirrors, #3666);
     # resolverCidrs must then be empty. One to 64 explicit networks, TCP 443.
     registryMode: public
     mirrorCidrs: []

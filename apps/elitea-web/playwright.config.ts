@@ -354,6 +354,7 @@ const PLATFORM_FLAG_JOURNEYS = [
   /journeys\/admin\/admin\.branding\.spec\.ts/,
   /journeys\/admin\/admin\.features\.spec\.ts/,
   /journeys\/admin\/admin\.guardrails\.spec\.ts/,
+  /journeys\/admin\/admin\.project-siem-export\.spec\.ts/,
   /journeys\/admin\/admin\.resources-help-center\.spec\.ts/,
   /journeys\/shell\/shell\.resources-version-info\.spec\.ts/,
   /journeys\/support\/support\.entrypoints\.spec\.ts/,
