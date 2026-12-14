@@ -1085,7 +1085,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 681 -> 682 (issue 3642, ADR-0050 amendment 3, 2026-12-13): updateConversationSkillSettings,
 // the conversation's "Let the model use project skills" switch. The Skills section that calls
 // it has no manifest entry, so MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 682;
+// 682 -> 683 (issue 2414, ADR-0058 E5.12, 2026-12-14): streamSecuritySignals, the signal
+// list's live feed. The list opens it as an EventSource, like the other event streams, so
+// MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 683;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

@@ -14206,7 +14206,7 @@ components:
       required: [id, name, type, origin, enabled, target, format, framing, max_batch_bytes, auth_mode, identity_mode, filter,
         content_level, signals_enabled, secrets, secrets_set, delivery, version, created_at, updated_at,
         health, paused_reason, paused_since, last_error_class, last_error_at, last_success_at, dead_letters,
-        dead_letters_redriving]
+        dead_letters_redriving, backlog, lag_seconds, backlog_streams]
       description: >
         One export sink record (ADR-0058 section 6). It never holds a secret
         value, a header value or a ciphertext: `secrets` and `secrets_set`
@@ -14288,6 +14288,28 @@ components:
         last_success_at: { type: string, format: date-time, nullable: true, description: 'When the last delivery was recorded: at most once a minute, and when a pause ends.' }
         dead_letters: { type: integer, format: int64, description: How many dead letters the sink holds. }
         dead_letters_redriving: { type: integer, format: int64, description: How many of them wait for a requested re-drive. }
+        backlog:
+          type: integer
+          format: int64
+          nullable: true
+          description: >
+            The events waiting across the sink's stream positions, summed over
+            backlog_streams (issue 3634); read with the record, so it is as
+            fresh as the read. Null while no relay has given the sink a
+            position. The security audit outbox is not counted: its own
+            deliverer sends it.
+        lag_seconds:
+          type: integer
+          format: int64
+          nullable: true
+          description: >
+            The age of the oldest event the sink has not received, in seconds:
+            the largest of backlog_streams; 0 at the head. Null while the sink
+            has no position.
+        backlog_streams:
+          type: array
+          description: The lag and backlog per stream; empty while the sink has no position.
+          items: { $ref: '#/components/schemas/AuditExportSinkBacklog' }
       example:
         id: 0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10
         name: corp_siem
@@ -14324,6 +14346,46 @@ components:
         last_success_at: '2026-12-12T02:13:58Z'
         dead_letters: 2
         dead_letters_redriving: 0
+        backlog: 42
+        lag_seconds: 24605
+        backlog_streams:
+          - { stream: admin_audit, backlog: 30, lag_seconds: 24605 }
+          - { stream: security_signal, backlog: 12, lag_seconds: 24590 }
+    AuditExportSinkBacklog:
+      type: object
+      required: [stream, backlog, lag_seconds]
+      description: >
+        A sink's lag and backlog on one export stream (issue 3634).
+      properties:
+        stream: { type: string, enum: [admin_audit, run_steps, security_signal] }
+        backlog:
+          type: integer
+          format: int64
+          description: >
+            The events waiting after the sink's positions on the stream. On
+            security_signal it is the chain positions' difference, summed
+            over the partitions (an upper bound: an epoch link is counted and
+            never exported); on admin_audit and run_steps it is estimated
+            from the row ids, and at least 1 whenever the sink is behind.
+        lag_seconds: { type: integer, format: int64, description: 'The age of the oldest event not yet delivered, in seconds; 0 at the head.' }
+    SecuritySignalStreamFrame:
+      type: object
+      required: [signal_id, project_id, type, severity]
+      additionalProperties: false
+      description: >
+        One frame of the security signal live feed (`streamSecuritySignals`,
+        ADR-0058 E5.12): ids and enums only, never content. Read the signal
+        through the read routes.
+      properties:
+        signal_id: { type: string, format: uuid, description: The signal's event id. }
+        project_id: { type: integer, format: int64, nullable: true, description: 'The owning project; null for the platform partition.' }
+        type: { type: string, description: The signal type. }
+        severity: { type: string, enum: [info, low, medium, high, critical] }
+      example:
+        signal_id: 6f1d2c3b-4a5e-4f60-8a71-b2c3d4e5f607
+        project_id: 7
+        type: access.authz_denied
+        severity: medium
     AuditExportSinkList:
       type: object
       required: [sinks, total]
@@ -14367,6 +14429,10 @@ components:
             last_success_at: '2026-12-12T09:00:00Z'
             dead_letters: 0
             dead_letters_redriving: 0
+            backlog: 0
+            lag_seconds: 0
+            backlog_streams:
+              - { stream: admin_audit, backlog: 0, lag_seconds: 0 }
         total: 1
     AuditExportSinkSecrets:
       type: object
@@ -35700,6 +35766,45 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '503':
           description: The posture reader is not composed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/security_signals/stream:
+    get:
+      operationId: streamSecuritySignals
+      summary: New security signals, as Server-Sent Events
+      description: >
+        The live feed of the signal list (ADR-0058 section 4, story E5.12).
+        After a signal commits, each frame is `event: security_signal.recorded`
+        with a `SecuritySignalStreamFrame` as `data`: the signal id, its
+        project id (null for the platform partition), its type and its
+        severity, ids and enums only. A central viewer
+        (`security.signals.view` in the administration mode) gets every
+        frame; a viewer who holds `security.signals.project.view` in at least
+        one project gets only the frames of the projects where it holds it,
+        resolved when the stream opens and again every minute, and never a
+        frame of the platform partition. A comment line `connected` opens the
+        stream and `heartbeat` keeps it open. Delivery is at most once and
+        has no replay: a client reads the list through the read routes (which
+        check scope again) after a frame, after a reconnect, and on a timer.
+        The stream ends when the caller no longer holds either permission.
+      tags: [admin]
+      responses:
+        '200':
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500':
+          description: The caller's scope could not be resolved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The live-update plane is off, or its subject could not be read
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

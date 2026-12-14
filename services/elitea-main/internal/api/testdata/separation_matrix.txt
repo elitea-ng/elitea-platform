@@ -357,6 +357,7 @@ allowed allowed refused refused allowed refused allowed    allowed    read    GE
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/security_signals/client_health -
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/security_signals/posture -
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/security_signals/references/{reference} -
+allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/security_signals/stream -
 allowed allowed refused refused allowed refused allowed    allowed    read    GET /api/v2/admin/security_signals/{signal_id} -
 allowed allowed refused refused refused refused flagged    flagged    approve POST /api/v2/admin/security_signals/{signal_id}/actions/{action} -
 allowed allowed refused refused refused refused flagged    flagged    approve PUT /api/v2/admin/security_signals/{signal_id}/review -

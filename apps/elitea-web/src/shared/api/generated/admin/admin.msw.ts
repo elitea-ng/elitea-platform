@@ -3047,6 +3047,9 @@ export const getGetSecuritySignalPostureResponseMock =
     ],
   });
 
+export const getStreamSecuritySignalsResponseMock = (): string =>
+  faker.word.sample();
+
 export const getGetClientHealthResponseMock = (): ClientHealth => ({
   generated_at: "2026-12-13T10:25:00Z",
   oldest_at: "2026-12-12T08:10:00Z",
@@ -3262,6 +3265,9 @@ export const getListAuditExportSinksResponseMock = (): AuditExportSinkList => ({
       last_success_at: "2026-12-12T09:00:00Z",
       dead_letters: 0,
       dead_letters_redriving: 0,
+      backlog: 0,
+      lag_seconds: 0,
+      backlog_streams: [{ stream: "admin_audit", backlog: 0, lag_seconds: 0 }],
     },
   ],
   total: 1,
@@ -3310,6 +3316,12 @@ export const getCreateAuditExportSinkResponseMock = (): AuditExportSink => ({
   last_success_at: "2026-12-12T02:13:58Z",
   dead_letters: 2,
   dead_letters_redriving: 0,
+  backlog: 42,
+  lag_seconds: 24605,
+  backlog_streams: [
+    { stream: "admin_audit", backlog: 30, lag_seconds: 24605 },
+    { stream: "security_signal", backlog: 12, lag_seconds: 24590 },
+  ],
 });
 
 export const getGetAuditExportSinkResponseMock = (): AuditExportSink => ({
@@ -3355,6 +3367,12 @@ export const getGetAuditExportSinkResponseMock = (): AuditExportSink => ({
   last_success_at: "2026-12-12T02:13:58Z",
   dead_letters: 2,
   dead_letters_redriving: 0,
+  backlog: 42,
+  lag_seconds: 24605,
+  backlog_streams: [
+    { stream: "admin_audit", backlog: 30, lag_seconds: 24605 },
+    { stream: "security_signal", backlog: 12, lag_seconds: 24590 },
+  ],
 });
 
 export const getUpdateAuditExportSinkResponseMock = (): AuditExportSink => ({
@@ -3400,6 +3418,12 @@ export const getUpdateAuditExportSinkResponseMock = (): AuditExportSink => ({
   last_success_at: "2026-12-12T02:13:58Z",
   dead_letters: 2,
   dead_letters_redriving: 0,
+  backlog: 42,
+  lag_seconds: 24605,
+  backlog_streams: [
+    { stream: "admin_audit", backlog: 30, lag_seconds: 24605 },
+    { stream: "security_signal", backlog: 12, lag_seconds: 24590 },
+  ],
 });
 
 export const getTestAuditExportSinkResponseMock =
@@ -8584,6 +8608,38 @@ export const getGetSecuritySignalPostureMockHandler = (
   );
 };
 
+export const getStreamSecuritySignalsMockHandler = (
+  overrideResponse?:
+    | string
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<string> | string),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/security_signals/stream",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      const resolvedBody =
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getStreamSecuritySignalsResponseMock();
+      const textBody =
+        typeof resolvedBody === "string"
+          ? resolvedBody
+          : JSON.stringify(resolvedBody ?? null);
+      return HttpResponse.text(textBody, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    },
+    options,
+  );
+};
+
 export const getGetClientHealthMockHandler = (
   overrideResponse?:
     | ClientHealth
@@ -11406,6 +11462,7 @@ export const getAdminMock = () => [
   getEndSecuritySignalResponseMockHandler(),
   getGetSecuritySignalAggregatesMockHandler(),
   getGetSecuritySignalPostureMockHandler(),
+  getStreamSecuritySignalsMockHandler(),
   getGetClientHealthMockHandler(),
   getResolveSecuritySignalReferenceMockHandler(),
   getResolveCentralEvidenceReferenceMockHandler(),
