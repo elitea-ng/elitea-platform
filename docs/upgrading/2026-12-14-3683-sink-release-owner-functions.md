@@ -7,16 +7,21 @@ releases that hold. With separate database roles:
 
 - The app role loses `DELETE` on `elitea_runtime.audit_export_cursors` (0391
   already took `INSERT`, `UPDATE` and `TRUNCATE`).
-- The app role loses `DELETE`, `TRUNCATE` and `UPDATE` of the `enabled`
-  column on `elitea_runtime.audit_export_sinks`. It keeps `INSERT` and
-  `UPDATE` of every other column. The column grants are recomputed by
+- The app role loses `DELETE`, `TRUNCATE` and `UPDATE` of the `enabled`,
+  `name`, `origin` and `project_id` columns (what a retention hold reads)
+  and of `id`, `created_at`, `created_by` and `seeded_fresh` on
+  `elitea_runtime.audit_export_sinks`. It keeps `INSERT` and `UPDATE` of
+  every other column. The column grants are recomputed by
   elitea-migrate on every run, so a column a later migration adds is granted
   too.
 - elitea-main disables, deletes and releases through owner functions
   (`elitea_runtime.audit_export_sink_disable`, `audit_export_sink_delete`,
   `audit_export_positions_release`). Each refuses (SQLSTATE 42501) unless the
-  same transaction wrote a security audit event about that sink
-  (`config.changed`, resource type `audit_export_sink`). Every product path
+  same transaction wrote a security audit event about that sink that
+  records the operation (`config.changed`, resource type
+  `audit_export_sink`): action `audit_export.sink.deleted` for a delete, the
+  reason `control_disabled:sink_disabled` for a disable, and either of those
+  or action `audit_export.sink.positions_released` for a release. Every product path
   writes one: an administrator's or a project owner's change, the retiring
   of an operator sink no longer configured (`system:operator_sink_retired`),
   the removal of a deleted project's sinks (`system:project_deletion`), and
@@ -32,11 +37,20 @@ The admin and project sink APIs answer as before.
 
 **Who is affected.**
 
-- **During the rolling upgrade** on a two-role install, an elitea-main
-  replica of the previous release is refused a sink disable, a sink delete
-  and a position release once the migrate Job has run: the admin sees an
-  error for that write, and its export pass logs `permission denied` when it
-  would retire a removed sink. Nothing is lost; the new release does it.
+- **During the rolling upgrade** on a two-role install, once the migrate Job
+  has run, an elitea-main replica of the previous release is refused every
+  statement that names the `enabled` column or deletes a sink record or a
+  position. PostgreSQL checks column privileges when it plans a statement,
+  even if no row matches. On such a replica:
+  - every export pass fails at "ensure sink records" and logs
+    `permission denied`, so that replica exports nothing;
+  - every administrator or project sink update (of any field, even the
+    target) and every sink delete is refused;
+  - a restarted replica's operator sink boot sync fails.
+
+  Nothing is lost: positions stay where they are, and the new release
+  resumes from them. Keep the rollout short, and make no sink changes
+  until every replica runs this release.
 - **Operators who release positions by hand** (switching the export off, or
   retiring sink records after an incident, as the admin guide describes)
   must connect as the owner.

@@ -24,6 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auditexport"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 const (
@@ -87,6 +88,34 @@ func recordChange(t *testing.T, ctx context.Context, tx pgx.Tx, sinkID string, a
 	}
 }
 
+// recordTargetChange writes, in tx, the config.changed event of a change
+// of the sink's target alone: a record, but of no release.
+func recordTargetChange(t *testing.T, ctx context.Context, tx pgx.Tx, sinkID string) {
+	t.Helper()
+	before := auditexport.SinkState{ID: sinkID, Name: "roles_release", Origin: "operator", Type: "webhook", Enabled: true, Target: "https://a.example"}
+	changed := before
+	changed.Target = "https://b.example"
+	if _, err := auditexport.RaiseSinkChange(ctx, tx, nil, auditexport.SinkActor{UserID: 1}, &before, &changed, true); err != nil {
+		t.Fatalf("write the sink change event: %v", err)
+	}
+}
+
+// recordDelete writes, in tx, the config.changed event of a person's
+// delete of the sink, as the sink service does.
+func recordDelete(t *testing.T, ctx context.Context, tx pgx.Tx, sinkID string) {
+	t.Helper()
+	appender, err := securityaudit.NewPostgresAppender("elitea-main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := appender.AppendRecord(ctx, tx, securityaudit.SecurityEvent{
+		Type: securityaudit.TypeConfigChanged, Action: auditexport.ActionSinkDeleted, Effect: securityaudit.EffectAllow,
+		PrincipalRef: "user:1", ResourceType: "audit_export_sink", ResourceID: sinkID,
+	}); err != nil {
+		t.Fatalf("write the sink delete event: %v", err)
+	}
+}
+
 func TestTheAppRoleReleasesASinkOnlyThroughTheOwnerFunctionsWithARecord(t *testing.T) {
 	d := newTwoRoleDatabase(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
@@ -118,6 +147,10 @@ RETURNING id::text`).Scan(&otherID); err != nil {
 			"disable the sink":   `UPDATE elitea_runtime.audit_export_sinks SET enabled = false WHERE id = '` + sinkID + `'`,
 			"delete the sink":    `DELETE FROM elitea_runtime.audit_export_sinks WHERE id = '` + sinkID + `'`,
 			"truncate sinks":     `TRUNCATE elitea_runtime.audit_export_sinks CASCADE`,
+			// The columns a retention hold reads.
+			"change the origin":  `UPDATE elitea_runtime.audit_export_sinks SET origin = 'administrator' WHERE id = '` + sinkID + `'`,
+			"rename the sink":    `UPDATE elitea_runtime.audit_export_sinks SET name = 'roles_renamed' WHERE id = '` + sinkID + `'`,
+			"change the project": `UPDATE elitea_runtime.audit_export_sinks SET project_id = NULL WHERE id = '` + sinkID + `'`,
 		} {
 			_, err := d.app.Exec(ctx, statement)
 			requireSQLState(t, "app role, "+name, err, insufficientPrivilege)
@@ -155,6 +188,36 @@ RETURNING id::text`).Scan(&otherID); err != nil {
 		recordChange(t, ctx, tx, otherID, false)
 		_, err = tx.Exec(ctx, disableSinkStatement, sinkID)
 		requireSQLState(t, "a disable with another sink's record", err, insufficientPrivilege)
+		_ = tx.Rollback(ctx)
+
+		// A record of a change that releases nothing does not count.
+		tx, err = d.app.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recordTargetChange(t, ctx, tx, sinkID)
+		for name, statement := range map[string]string{"disable": disableSinkStatement, "delete": deleteSinkStatement} {
+			if _, err := tx.Exec(ctx, "SAVEPOINT s"); err != nil {
+				t.Fatal(err)
+			}
+			_, err = tx.Exec(ctx, statement, sinkID)
+			requireSQLState(t, "a "+name+" with a target change's record", err, insufficientPrivilege)
+			if _, err := tx.Exec(ctx, "ROLLBACK TO SAVEPOINT s"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err = tx.Exec(ctx, releasePositionsStatement, sinkID, nil)
+		requireSQLState(t, "a release with a target change's record", err, insufficientPrivilege)
+		_ = tx.Rollback(ctx)
+
+		// A disable's record does not delete.
+		tx, err = d.app.Begin(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recordChange(t, ctx, tx, sinkID, false)
+		_, err = tx.Exec(ctx, deleteSinkStatement, sinkID)
+		requireSQLState(t, "a delete with a disable's record", err, insufficientPrivilege)
 		_ = tx.Rollback(ctx)
 
 		// A committed record of an earlier transaction does not count.
@@ -205,7 +268,7 @@ RETURNING id::text`).Scan(&otherID); err != nil {
 			if err != nil {
 				return err
 			}
-			recordChange(t, ctx, sp, sinkID, false)
+			recordDelete(t, ctx, sp, sinkID)
 			if err := sp.Commit(ctx); err != nil {
 				return err
 			}
@@ -223,9 +286,9 @@ RETURNING id::text`).Scan(&otherID); err != nil {
 	t.Run("the export relay as the app role retires a sink no longer configured, with its record", func(t *testing.T) {
 		ctx := subtestContext(t)
 		logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-		kept, gone := &namedSink{name: "roles_kept"}, &namedSink{name: "roles_gone"}
+		kept, gone, dormant := &namedSink{name: "roles_kept"}, &namedSink{name: "roles_gone"}, &namedSink{name: "roles_dormant"}
 		first, err := auditexport.NewAuditEventsRelay(d.app, auditexport.AuditEventsConfig{
-			Sinks: []auditexport.Sink{kept, gone}, FromBeginning: true, BatchSize: 50, Logger: logger,
+			Sinks: []auditexport.Sink{kept, gone, dormant}, FromBeginning: true, BatchSize: 50, Logger: logger,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -238,6 +301,21 @@ RETURNING id::text`).Scan(&otherID); err != nil {
 		var goneID string
 		if err := d.owner.QueryRow(ctx, `SELECT id::text FROM elitea_runtime.audit_export_sinks WHERE name = 'roles_gone'`).Scan(&goneID); err != nil {
 			t.Fatalf("the configured sink's record: %v", err)
+		}
+		// A sink an administrator already disabled, whose dead letters keep
+		// its record: retiring it only releases its positions.
+		var dormantID string
+		if err := d.owner.QueryRow(ctx, `
+UPDATE elitea_runtime.audit_export_sinks SET enabled = false WHERE name = 'roles_dormant' RETURNING id::text`).Scan(&dormantID); err != nil {
+			t.Fatalf("disable the dormant sink as the owner: %v", err)
+		}
+		if _, err := d.owner.Exec(ctx, `
+INSERT INTO elitea_runtime.audit_export_dead_letters (source_ref, event_id, sink, reason, attempts, event)
+VALUES ('admin_audit:1', 'evt-roles-dormant', 'roles_dormant', 'receiver answered 400', 5, '{}'::jsonb)`); err != nil {
+			t.Fatalf("a dead letter naming the dormant sink: %v", err)
+		}
+		if positionCount(t, ctx, d.owner, dormantID) == 0 {
+			t.Fatal("the dormant sink has no position to release")
 		}
 		second, err := auditexport.NewAuditEventsRelay(d.app, auditexport.AuditEventsConfig{
 			Sinks: []auditexport.Sink{kept}, FromBeginning: true, BatchSize: 50, Logger: logger,
@@ -256,12 +334,25 @@ RETURNING id::text`).Scan(&otherID); err != nil {
 		if got := sinkEvents(t, ctx, d.owner, goneID, "system:operator_sink_retired"); got != 1 {
 			t.Fatalf("audit events of the retiring: %d; want 1", got)
 		}
+		if sinkEnabled(t, ctx, d.owner, dormantID) || positionCount(t, ctx, d.owner, dormantID) != 0 {
+			t.Fatal("the dormant sink: want its record kept, disabled, with no positions")
+		}
+		var action string
+		if err := d.owner.QueryRow(ctx, `
+SELECT event -> 'data' ->> 'action' FROM elitea_runtime.security_audit_outbox
+ WHERE event -> 'data' ->> 'resource_id' = $1 AND event -> 'data' ->> 'principal_ref' = 'system:operator_sink_retired'`, dormantID).Scan(&action); err != nil ||
+			action != auditexport.ActionSinkPositionsReleased {
+			t.Fatalf("the dormant sink's retiring event: %q (err %v); want one %s", action, err, auditexport.ActionSinkPositionsReleased)
+		}
 		// A second pass finds nothing to retire and records nothing more.
 		if _, err := second.Drain(ctx); err != nil {
 			t.Fatal(err)
 		}
 		if got := sinkEvents(t, ctx, d.owner, goneID, "system:operator_sink_retired"); got != 1 {
 			t.Fatalf("audit events after a second pass: %d; want 1", got)
+		}
+		if got := sinkEvents(t, ctx, d.owner, dormantID, "system:operator_sink_retired"); got != 1 {
+			t.Fatalf("the dormant sink's events after a second pass: %d; want 1", got)
 		}
 	})
 }

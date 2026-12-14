@@ -36,8 +36,9 @@ import (
 
 const (
 	// ActionSinkPositionsReleased is the event of a release of a sink's
-	// positions on one stream that changes nothing else (the signal switch
-	// turned off).
+	// positions that disables and deletes nothing: the signal switch turned
+	// off (one stream), or an operator sink no longer configured that was
+	// already disabled (every stream).
 	ActionSinkPositionsReleased = "audit_export.sink.positions_released"
 
 	// operatorSinkRetiredPrincipal is the actor of the retiring of an
@@ -148,24 +149,34 @@ func retireOperatorSinks(ctx context.Context, tx pgx.Tx, names []string) (delete
 			}
 			continue
 		}
+		// A record dead letters name is kept. An enabled one is disabled
+		// (an event marked control_disabled:sink_disabled, which records the
+		// release too); a disabled one only has its positions released (an
+		// event with action positions_released).
 		after := before
 		after.Enabled = false
-		if _, err := appendSinkWrite(ctx, tx, nil, sinkWrite{action: ActionSinkChanged, before: &before, after: &after,
+		action := ActionSinkChanged
+		if !before.Enabled {
+			action = ActionSinkPositionsReleased
+		}
+		if _, err := appendSinkWrite(ctx, tx, nil, sinkWrite{action: action, before: &before, after: &after,
 			always: true, codes: []string{reasonOperatorSinkRetired}, system: operatorSinkRetiredPrincipal}); err != nil {
 			return 0, 0, 0, err
+		}
+		if before.Enabled {
+			ok, err := releaseCall[bool](ctx, tx, disableSinkSQL, g.id)
+			if err != nil {
+				return 0, 0, 0, fmt.Errorf("disable the sink record %s: %w", row.Name, err)
+			}
+			if ok {
+				disabled++
+			}
 		}
 		n, err := releaseCall[int64](ctx, tx, releasePositionsSQL, g.id, nil)
 		if err != nil {
 			return 0, 0, 0, fmt.Errorf("release the positions of %s: %w", row.Name, err)
 		}
 		released += n
-		ok, err := releaseCall[bool](ctx, tx, disableSinkSQL, g.id)
-		if err != nil {
-			return 0, 0, 0, fmt.Errorf("disable the sink record %s: %w", row.Name, err)
-		}
-		if ok {
-			disabled++
-		}
 	}
 	return deleted, disabled, released, nil
 }

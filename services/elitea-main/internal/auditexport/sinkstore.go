@@ -942,13 +942,23 @@ func (s *SinkService) update(ctx context.Context, owner sinkOwner, sinkID string
 			}
 		}
 		if enabled != before.Enabled {
-			// After the event: a disable needs it in this transaction.
+			// After the event: a disable needs it in this transaction. The
+			// record is locked (lockOwnedSink) and not internal, so the
+			// function changes it; one that does not is refused, never
+			// answered as changed.
 			statement := disableSinkSQL
 			if enabled {
 				statement = enableSinksByIDSQL
 			}
-			if _, err := tx.Exec(ctx, statement, before.ID); err != nil {
+			var changed bool
+			if err := tx.QueryRow(ctx, statement, before.ID).Scan(&changed); err != nil {
 				return fmt.Errorf("change the export sink: %w", err)
+			}
+			if !changed {
+				return fmt.Errorf("change the export sink: the record's enabled flag did not change")
+			}
+			if after, err = scanSinkRow(tx.QueryRow(ctx, sinkRowByIDSQL, before.ID)); err != nil {
+				return fmt.Errorf("read the changed export sink: %w", err)
 			}
 		}
 		if err := s.secretEvent(ctx, tx, appender, a, actor, changedSecrets); err != nil {
