@@ -19,7 +19,6 @@ import Box from '@mui/material/Box';
 import FormControl from '@mui/material/FormControl';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import FormHelperText from '@mui/material/FormHelperText';
-import FormLabel from '@mui/material/FormLabel';
 import Radio from '@mui/material/Radio';
 import RadioGroup from '@mui/material/RadioGroup';
 
@@ -74,9 +73,10 @@ export function SinkIdentityField(props: SinkIdentityFieldProps): ReactNode {
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       <FormControl error={error !== undefined} data-testid="sink-identity-mode" data-mode={form.identityMode}>
-        <FormLabel>{t('pages.admin.sinkForm.identity.label', 'Identity mode')}</FormLabel>
+        {/* The dialog's section heading shows the name; the group keeps it for assistive technology. */}
         <RadioGroup
           row
+          aria-label={t('pages.admin.sinkForm.identity.label', 'Identity mode')}
           value={form.identityMode}
           onChange={(event) => {
             const mode = profile.identityModes.find((candidate) => candidate === event.target.value);

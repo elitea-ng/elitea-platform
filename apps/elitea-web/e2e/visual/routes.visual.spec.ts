@@ -74,6 +74,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './lib/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
+import { DEFAULT_PROJECT_ID } from '../fixtures/project';
 import { PROJECT_SIEM_SETTINGS_EXAMPLE, PROJECT_SIEM_SINK_EXAMPLE } from '../fixtures/projectSiemExportExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, chatLandmark, selectProject, settle, shellSettled, volatileRegions } from './lib/settle';
@@ -609,6 +610,12 @@ for (const route of ROUTES) {
  * `models.project_settings.edit`, which the seed grants to project 1's
  * admin role only (the member is an editor), and without it the section
  * renders nothing and reads nothing.
+ *
+ * The administrator receives notifications from whatever ran before (the
+ * security signals of the stack, for one), so the shell's bell would show
+ * an unread dot or not depending on the run. The case marks the
+ * administrator's notifications seen through the real notifications route
+ * first, so the bell is always in its read state.
  */
 test.describe('project administrator', () => {
   test.use({ storageState: STORAGE_STATE.admin });
@@ -616,6 +623,10 @@ test.describe('project administrator', () => {
   test('@visual settings-project-siem-export', async ({ page }) => {
     // @covers /settings/project-general
     const projectName = await selectProject(page, undefined);
+    const seen = await page.request.put(`${BASE_URL}/api/v2/notifications/notifications/prompt_lib/${DEFAULT_PROJECT_ID}`, {
+      data: { ids: 'all', is_seen: true },
+    });
+    expect(seen.ok(), `marking the administrator's notifications seen answered ${String(seen.status())}`).toBe(true);
     await page.route(
       (url) => /\/api\/v2\/projects\/[^/]+\/audit_export\/settings$/.test(url.pathname),
       (route) => route.fulfill({ json: PROJECT_SIEM_SETTINGS_EXAMPLE }),
