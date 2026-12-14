@@ -21,7 +21,8 @@ export function mentionSender(meta: FullNotificationMeta | undefined): string | 
   for (const value of [meta?.senderName, meta?.initiatorName]) {
     if (typeof value !== 'string') continue;
     const name = value.replace(/\s+/g, ' ').trim();
-    if (name !== '') return name.slice(0, 80);
+    // By code point, so an emoji at the limit is not cut in half.
+    if (name !== '') return Array.from(name).slice(0, 80).join('');
   }
   return undefined;
 }

@@ -32,7 +32,7 @@ import {
   useSyncChatMessage,
 } from '@/features/chat-messages';
 import type { ChatMessage } from '@/features/chat-messages';
-import { resolveSeededChatHistory } from './useChatBoxData.seed';
+import { refreshParticipantFields, resolveSeededChatHistory } from './useChatBoxData.seed';
 import { restoreQueuedAuthorizations } from './useChatBoxHandlers.authorization';
 import { pendingCards, restoreQueuedHitlDecisions } from './useChatBoxHandlers.hitlCards';
 import { useListModelsQuery } from '@/shared/api/configurationsApi';
@@ -297,7 +297,9 @@ export function useChatBoxData(params: UseChatBoxDataParams): UseChatBoxDataResu
    * streamed in. Re-seeding the history then put that older page over the live
    * transcript, and every message after it vanished until a reload (issue
    * 3691). A participants-only change updates the participants and keeps the
-   * history; the history re-seeds when its own sources change.
+   * history, refreshing only the author fields drawn from the participants
+   * (`refreshParticipantFields`); the history re-seeds when its own sources
+   * change.
    */
   const historySource = useMemo(
     () => ({ conversationId, messageGroups, persistedTraceStepsByGroup, queueKey }),
@@ -314,7 +316,7 @@ export function useChatBoxData(params: UseChatBoxDataParams): UseChatBoxDataResu
     const switchedConversation = previousIdentity !== undefined && previousIdentity !== seededIdentity;
     setConversationForSync((prev) => (switchedConversation || historyChanged
       ? reseedConversation(prev, seed, switchedConversation, seededMessages)
-      : { ...seed, chat_history: prev.chat_history ?? [] }));
+      : { ...seed, chat_history: refreshParticipantFields(prev.chat_history ?? [], seed.chat_history ?? []) }));
   }, [seedConversationForSync, seededIdentity, seededMessages, historySource]);
 
   useSyncChatMessage({ activeConversation: conversationForSync, setActiveConversation: setConversationForSync });

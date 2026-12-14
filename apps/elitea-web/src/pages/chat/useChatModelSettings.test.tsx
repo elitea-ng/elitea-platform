@@ -313,6 +313,45 @@ describe('useChatModelSettings', () => {
     expect(participantBody?.llm_settings).toMatchObject({ reasoning_effort: 'off', temperature: 0.3 });
   });
 
+  it('brings the default temperature back when the effort returns to off', async () => {
+    let participantBody: { llm_settings?: Record<string, unknown> } | undefined;
+    server.use(
+      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/77/5/p-user`, async ({ request }) => {
+        participantBody = await request.json() as typeof participantBody;
+        return HttpResponse.json({ entity_settings: participantBody });
+      }),
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/77/5`, () => HttpResponse.json({ id: '5' })),
+    );
+    const activeConversation = {
+      id: '5',
+      participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: 9 }, entity_settings: { llm_settings: { reasoning_effort: 'high', temperature: null } } }],
+    };
+    const { result } = renderHook(
+      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      { wrapper },
+    );
+
+    act(() => {
+      result.current.onSetSettings({ reasoning_effort: 'off', temperature: null });
+    });
+
+    await waitFor(() => expect(participantBody).toBeDefined());
+    expect(participantBody?.llm_settings).toMatchObject({ reasoning_effort: 'off', temperature: 0.6 });
+  });
+
+  it('does not seed a temperature beside a saved reasoning effort', () => {
+    const activeConversation = {
+      id: '5',
+      participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: 9 }, entity_settings: { llm_settings: { reasoning_effort: 'high', temperature: 0.6 } } }],
+    };
+    const { result } = renderHook(
+      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      { wrapper },
+    );
+
+    expect(result.current.settings).toMatchObject({ reasoning_effort: 'high', temperature: null });
+  });
+
   it('surfaces HTTP 400 errors and reconciles local state instead of silently swallowing failures', async () => {
     server.use(
       http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/77/5/p-user`, () =>

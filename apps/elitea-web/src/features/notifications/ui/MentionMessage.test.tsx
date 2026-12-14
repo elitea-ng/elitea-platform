@@ -7,6 +7,7 @@ import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
 import { normalizeNotification, type NormalizedNotification } from '../api/normalize';
 import type { NotificationWire } from '../api/notifications';
+import { mentionSender } from '../lib/mention';
 import { NotificationMessage } from './NotificationMessage';
 
 /** The row exactly as the server writes it (issue 3705): ids and the sender, no `message`. */
@@ -74,5 +75,12 @@ describe('the bell row of a chat_user_mentioned notification (issue 3705)', () =
     mount(normalizeNotification(wire({ project_id: undefined, meta: { sender: { id: 39, name: '  ' } } })));
     expect(await screen.findByTestId('mention-message')).toHaveTextContent('You were mentioned');
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('mentionSender', () => {
+  it('cuts a long name at 80 characters without splitting an emoji', () => {
+    const name = `${'a'.repeat(79)}😀tail`;
+    expect(mentionSender({ senderName: name })).toBe(`${'a'.repeat(79)}😀`);
   });
 });

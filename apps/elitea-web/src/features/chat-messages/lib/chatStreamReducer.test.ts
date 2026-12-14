@@ -472,6 +472,22 @@ describe('the tool lifecycle', () => {
     expect(findAskUserAction([{ ...action, name: 'ask_user' }])).not.toBeNull();
   });
 
+  it.each([
+    ['an end with no output (a wrapper end or a replay before the answer)', {}],
+    ['a non-final output chunk', { tool_output: 'User answ', tool_output_chunk_v1: { offset_bytes: 0, total_bytes: 40, sha256: 'a'.repeat(64), final: false } }],
+  ])('keeps the pause marker on %s', (_label, extra) => {
+    const paused = applyChatStreamFrame(
+      withStartedTool(),
+      toolFrame(SocketMessageType.AgentToolPaused, { finish_reason: 'interrupt', error: null, pause: { interrupt_id: 'hitl_1', guardrail_type: 'ask_user' } }),
+      CONTEXT,
+    );
+    const ended = applyChatStreamFrame(paused, toolFrame(SocketMessageType.AgentToolEnd, extra), CONTEXT);
+    const action = ended[0]?.toolActions?.[0] as ToolAction;
+
+    expect(action.toolMeta).toHaveProperty('pause');
+    expect(findAskUserAction([{ ...action, name: 'ask_user', status: 'complete' }])).toBeNull();
+  });
+
   it('does not duplicate an action when the same run id starts twice', () => {
     const once = withStartedTool();
     const twice = applyChatStreamFrame(once, toolFrame(SocketMessageType.AgentToolStart, {}), CONTEXT);
