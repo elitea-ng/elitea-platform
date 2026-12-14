@@ -193,7 +193,7 @@ fn python_mirror(pyodide: &str, pypi: &str) -> WorkerCodePackagesV1 {
     }
 }
 
-/// #3666: the Pyodide and PyPI mirrors together admit Python packages in
+/// #3666: the Pyodide and `PyPI` mirrors together admit Python packages in
 /// mirror mode; their hosts are the Python preparation's only hosts.
 #[test]
 fn python_mirrors_admit_python_packages_and_name_their_hosts() {
@@ -214,7 +214,7 @@ fn python_mirrors_admit_python_packages_and_name_their_hosts() {
         mirrors.python_hosts(),
         ["pyodide.mirror.example", "pypi.mirror.example"]
     );
-    assert!(mirrors.javascript_hosts().is_empty());
+    assert_eq!(mirrors.javascript_hosts(), Vec::<String>::new());
     // A Python request carries only the Python mirrors.
     assert_eq!(mirrors.for_python(), mirrors.clone());
     assert!(mirrors.for_javascript().is_empty());

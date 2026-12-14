@@ -62,7 +62,7 @@ impl PreparationJob {
     }
 
     /// The Python preparation network grant (#3666): the public Pyodide
-    /// distribution and PyPI hosts, or the Pyodide and PyPI mirror hosts in
+    /// distribution and `PyPI` hosts, or the Pyodide and `PyPI` mirror hosts in
     /// `mirror` mode, and only them.
     #[cfg(feature = "sandbox-supervisor")]
     fn python_network(&self) -> String {
@@ -1049,7 +1049,7 @@ mod tests {
     }
 
     /// #3666: `mirror` mode replaces the Python registry hosts in the
-    /// argv: the Pyodide distribution and PyPI mirror hosts, and only them.
+    /// argv: the Pyodide distribution and `PyPI` mirror hosts, and only them.
     #[cfg(feature = "sandbox-supervisor")]
     #[test]
     fn mirror_mode_replaces_the_python_registry_hosts_in_the_argv() {

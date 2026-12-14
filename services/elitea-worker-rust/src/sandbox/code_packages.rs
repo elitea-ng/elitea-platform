@@ -162,7 +162,7 @@ pub struct Registries {
     /// `pypi` or not at all.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pyodide: Option<String>,
-    /// `https://<host>/<path>/` (#3666): replaces the PyPI simple index
+    /// `https://<host>/<path>/` (#3666): replaces the `PyPI` simple index
     /// (`pypi.org/simple/`); its wheel files come from the same host,
     /// never `files.pythonhosted.org`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -190,7 +190,7 @@ impl Registries {
         }
     }
 
-    /// The Pyodide and PyPI mirrors, for a Python request (#3666).
+    /// The Pyodide and `PyPI` mirrors, for a Python request (#3666).
     #[must_use]
     pub fn for_python(&self) -> Self {
         Self {
@@ -245,7 +245,7 @@ impl Registries {
         self.names(Ecosystem::Pypi)
     }
 
-    /// The hosts Python preparation may reach (#3666): the Pyodide and PyPI
+    /// The hosts Python preparation may reach (#3666): the Pyodide and `PyPI`
     /// mirror hosts, sorted, without duplicates. Empty when neither is set.
     #[must_use]
     pub fn python_hosts(&self) -> Vec<String> {

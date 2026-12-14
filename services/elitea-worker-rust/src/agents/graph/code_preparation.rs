@@ -901,7 +901,7 @@ mod tests {
         }
     }
 
-    /// #3666: with the Pyodide and PyPI mirrors, a Python source that
+    /// #3666: with the Pyodide and `PyPI` mirrors, a Python source that
     /// imports goes on to preparation, which resolves from the mirrors and
     /// applies the list there.
     #[test]

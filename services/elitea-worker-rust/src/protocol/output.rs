@@ -2805,7 +2805,7 @@ mod deadline_admission_failure_tests {
     }
 
     /// #3667: both package refusals keep their readable registered text
-    /// under PIPELINE_CODE_FAILED.
+    /// under `PIPELINE_CODE_FAILED`.
     #[test]
     fn code_package_refusals_keep_their_readable_registered_text() {
         for (upstream, kind, message) in [
