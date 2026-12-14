@@ -58,7 +58,7 @@ setup.describe('Auth setup', () => {
     await performOidcLogin(page, 'e2e-admin@autotest.local', STORAGE_STATE.admin, 'seeded');
     await assertRuntimeSecretHeader(page);
     // The seeded signals notify the administrator: read, so no screenshot changes (issue 3640).
-    await settleSeededNotifications(page.request, DEFAULT_PROJECT_ID);
+    await settleSeededNotifications(page.request);
   });
 
   // The #284 chat driver. Its personal project is what the /llm hop resolves

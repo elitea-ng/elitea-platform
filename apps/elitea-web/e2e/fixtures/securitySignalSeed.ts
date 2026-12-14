@@ -84,11 +84,26 @@ const NOTIFICATION_WAIT_MS = 30_000;
  * and then for the dispatcher's notification, then marks every notification
  * of the administrator seen through the real route. Best effort, as the
  * seed: a notification that never comes leaves nothing to mark.
+ *
+ * The route is the bell's own: the administrator's PERSONAL project
+ * (`NotificationButton` reads `personal_project_id`), never the seeded
+ * project 1. Notifications are the caller's whatever the project, but the
+ * route resolves its permission in the project it names, and project 1's
+ * per-project roles (`scripts/e2e-stack.sh seed`) grant only
+ * `models.notifications.notifications.list`, so a mark-read there answers
+ * 403. In the personal project the central `admin` role's grants apply,
+ * which include `models.notifications.notification.update` (shared 0079).
  */
-export async function settleSeededNotifications(request: APIRequestContext, projectId: string | number): Promise<void> {
+export async function settleSeededNotifications(request: APIRequestContext): Promise<void> {
   // No signal (a seed that recorded nothing) is the Signals journeys'
   // failure to report, not this one's.
   await seededSignalId(request).catch(() => undefined);
+  const projectId = await personalProjectId(request);
+  if (!projectId) {
+    // eslint-disable-next-line no-console -- the cause next to a visual diff of the bell, never a setup failure
+    console.warn("security signal seed: the administrator's personal project is unknown, notifications left unread");
+    return;
+  }
   const list = `${BASE_URL}/api/v2/notifications/notifications/prompt_lib/${projectId}`;
   const deadline = Date.now() + NOTIFICATION_WAIT_MS;
   while (Date.now() < deadline) {
@@ -100,6 +115,17 @@ export async function settleSeededNotifications(request: APIRequestContext, proj
   const marked = await request.put(list, { data: { ids: 'all', is_seen: true } }).catch(() => undefined);
   if (!marked?.ok()) {
     // eslint-disable-next-line no-console -- the cause next to a visual diff of the bell, never a setup failure
-    console.warn(`security signal seed: marking the administrator's notifications read answered ${marked?.status() ?? 'no response'}`);
+    const body = marked ? await marked.text().catch(() => '') : '';
+    console.warn(
+      `security signal seed: marking the administrator's notifications read answered ${marked?.status() ?? 'no response'}: ${body.slice(0, 500)}`,
+    );
   }
+}
+
+/** The caller's personal project, as the bell reads it (`GET /social/author`). */
+async function personalProjectId(request: APIRequestContext): Promise<string | undefined> {
+  const answer = await request.get(`${BASE_URL}/api/v2/social/author/`).catch(() => undefined);
+  if (!answer?.ok()) return undefined;
+  const id = ((await answer.json()) as { personal_project_id?: string | number }).personal_project_id;
+  return id === undefined || id === null || id === '' ? undefined : String(id);
 }
