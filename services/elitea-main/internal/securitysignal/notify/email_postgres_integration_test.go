@@ -63,7 +63,8 @@ func composerOver(t *testing.T, tr transport.Transport, suppressed bool) *mailer
 
 func newMailDispatcher(t *testing.T, pool *pgxpool.Pool, m notify.Mailer) *notify.Dispatcher {
 	t.Helper()
-	d, err := notify.NewDispatcher(notify.DispatcherConfig{DB: pool, Now: func() time.Time { return passHour }, Mailer: m})
+	d, err := notify.NewDispatcher(notify.DispatcherConfig{DB: pool, Now: func() time.Time { return passHour }, Mailer: m,
+		ProjectViews: projectViews(pool)})
 	if err != nil {
 		t.Fatal(err)
 	}

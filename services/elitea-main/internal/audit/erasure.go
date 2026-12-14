@@ -45,8 +45,10 @@ SELECT to_regprocedure('centry.audit_events_erase_person(bigint,text)') IS NOT N
 
 // ErasePerson removes the email of the person userID (whose account email
 // was email) from every audit row that holds it, in tx. Call it in the
-// account delete's transaction, before the account row is deleted. An
-// empty email erases the person's own rows and the rows that target them.
+// account delete's transaction, AFTER the account row is deleted: the
+// database refuses the erasure of an account that still exists (shared 0389,
+// issue 3579), so read the email before the delete. An empty email erases
+// the person's own rows and the rows that target them.
 func ErasePerson(ctx context.Context, tx ErasureDB, userID int64, email string) (PersonErasure, error) {
 	var out PersonErasure
 	if tx == nil {

@@ -222,8 +222,8 @@ The setup above uses **one role** for everything. That role owns every object, s
 
 | Role | Used by | Rights |
 |---|---|---|
-| `elitea_v2` (the owner) | the migration Jobs, and elitea-main's tenant provisioning only | owns the platform database and every object in it |
-| `elitea_v2_app` (the app role) | elitea-main, the scheduler, the DeepWiki and Inventory hosts, and the LLM gateway unless it has [its own role](#the-gateways-role-and-the-workers-role) | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on tables, no `CREATE`, owns nothing |
+| `elitea_v2` (the owner) | the migration Jobs, and elitea-main's tenant provisioning and audit retention policy save only | owns the platform database and every object in it |
+| `elitea_v2_app` (the app role) | elitea-main, the DeepWiki and Inventory hosts, and the scheduler and the LLM gateway unless they have their own roles ([the scheduler's](#the-schedulers-role), [the gateway's](#the-gateways-role-and-the-workers-role)) | `SELECT`, `INSERT`, `UPDATE`, `DELETE` on tables, no `CREATE`, owns nothing |
 
 Create the app role once, as an administrator, in addition to the SQL above:
 
@@ -247,21 +247,21 @@ The migration Job connects as the owner. After each run it grants the app role i
 
 The chart refuses `ownerExistingSecret` when `existingSecret` is empty or `main.migrations.enabled` is false, because then nothing grants the app role its rights. If you set `ELITEA_APP_ROLE` to the role that runs the migration, the migration stops with an error. elitea-main does not start when it cannot connect with `DATABASE_OWNER_URL`.
 
-**elitea-main holds the owner credentials for one purpose only.** When a user creates a project, the platform creates the project's schema, its tables and its migrations while it serves traffic. That needs `CREATE`. elitea-main does this on a separate pool of 2 owner connections per replica (`DATABASE_OWNER_URL`), and the schema drop of a deleted project too. Every statement besides those runs as the app role. Each of the three operations writes an audit event (type `admin_task`, entity `project`, the action `tenant_schema.create`, `tenant_schema.migrate` or `tenant_schema.drop`), with the project id and never the DSN. If you create every project in advance and do not want owner credentials in elitea-main at all, leave `DATABASE_OWNER_URL` unset (in the chart, set `main.tenantOwnerPool.enabled: false`). elitea-main then holds no owner credentials, and a project created while it runs fails at its schema step.
+**elitea-main holds the owner credentials for two purposes only.** When a user creates a project, the platform creates the project's schema, its tables and its migrations while it serves traffic. That needs `CREATE`. elitea-main does this on a separate pool of 2 owner connections per replica (`DATABASE_OWNER_URL`), and the schema drop of a deleted project too. The same pool saves the platform retention policy of the admin audit trail (Admin › **Data retention**, `admin_audit`): the database lets only the owner write that row, so the app role cannot shorten how long the audit trail is kept. Every statement besides those runs as the app role. Each of the three operations writes an audit event (type `admin_task`, entity `project`, the action `tenant_schema.create`, `tenant_schema.migrate` or `tenant_schema.drop`), with the project id and never the DSN. If you create every project in advance and do not want owner credentials in elitea-main at all, leave `DATABASE_OWNER_URL` unset (in the chart, set `main.tenantOwnerPool.enabled: false`). elitea-main then holds no owner credentials, a project created while it runs fails at its schema step, and saving the admin audit retention policy answers 409: save it as the owner in SQL instead.
 
 The chart counts the owner pool in the connection budget below.
 
 **The audit tables are append-only for the app role.** The app role can insert and read `centry.audit_events`, and only read the chain tables beside it. It cannot update, delete or truncate an audit row. Three paths change the audit rows, and each runs through a function that the owner owns (`SECURITY DEFINER`, with a fixed `search_path`):
 
 - the chain link of each new row (the insert trigger);
-- the scheduler's retention sweep (`elitea_runtime.audit_events_retention_batch`). It deletes the chained rows only in chain order, and it keeps every row the slowest enabled export sink has not received (until the export grace ends). It refuses a cutoff inside the last 7 days, and with a retention policy saved in Admin › **Data retention** it refuses a cutoff inside that window and deletes nothing under "keep forever". Without a saved policy the scheduler's `AUDIT_RETENTION_DAYS` applies, which the database cannot see: then only the 7-day floor is enforced in the database;
-- the erasure of a deleted person's email (`centry.audit_events_erase_person` and the functions beside it). It sets only the email and name columns to NULL, and every use leaves an erasure record that the chain verification reports.
+- the scheduler's retention sweep (`elitea_runtime.audit_events_retention_batch`). With [the scheduler's own role](#the-schedulers-role), only that role may call it. It deletes the chained rows only in chain order, and it keeps every row the slowest enabled export sink has not received (until the export grace ends). It refuses a cutoff inside the last 7 days, and with a retention policy saved in Admin › **Data retention** it refuses a cutoff inside that window and deletes nothing under "keep forever". Without a saved policy the scheduler's `AUDIT_RETENTION_DAYS` applies, which the database cannot see: then only the 7-day floor is enforced in the database;
+- the erasure of a deleted person's email (`centry.audit_events_erase_person` and the functions beside it). It refuses a person whose account still exists: the account delete removes the account first and erases after, in one transaction. A deleted account's id is recorded, and only the owner may create an account with it again, so an account cannot be deleted, erased and put back. It sets only the email and name columns to NULL, and every use leaves an erasure record that the chain verification reports.
 
-The app role still writes the retention policy and the export positions, which the product changes. A compromised app role can therefore shorten the saved window to the 7-day floor and then call the sweep; it cannot delete a newer row, delete a chained row out of order, or change a row. A database role for the scheduler alone, which closes that, is a follow-up. EXECUTE on these functions goes to the app role only.
+The saved retention window of the audit trail is the owner's: a trigger refuses any other role a write of the platform `admin_audit` row, and elitea-main saves it on its owner pool. With the scheduler's own role as well, the app role can neither run the sweep nor shorten the window it keeps. The app role still writes the export positions, which elitea-main's export relay moves: a forged position can release the export hold on a row that is already past the retention window, so the row goes without an expiry loss record, but it cannot make the sweep delete a row inside the window. EXECUTE on these functions goes to the app role and the scheduler role only, the sweep to the scheduler role alone when it has one.
 
 Each migration run applies these rights again, so a later grant does not give the app role the removed rights back.
 
-The E2E stack and the full standalone stack (`deploy/scripts/standalone-stack.sh`) run this split by default, on compose and on the native runner: elitea-main and the scheduler connect as `elitea_app`, and the migrations and the tenant schema pool as the owner. The LLM gateway, the DeepWiki and Inventory engines and the worker keep the owner DSN there. The development stack (`deploy/docker-compose.yml`) stays on one role.
+The E2E stack and the full standalone stack (`deploy/scripts/standalone-stack.sh`) run this split by default, on compose and on the native runner: elitea-main connects as `elitea_app`, and the migrations and the owner pool as the owner. In the full standalone stack the scheduler connects as its own role, `elitea_scheduler`; the E2E stack runs no scheduler. The LLM gateway, the DeepWiki and Inventory engines and the worker keep the owner DSN there. The development stack (`deploy/docker-compose.yml`) stays on one role.
 
 ### The gateway's role and the worker's role
 
@@ -323,6 +323,37 @@ The chart refuses:
 - `ownerDatabaseSecret` while `agentStateMigrations.enabled` is false.
 
 When the worker's DSN is read from the platform database Secret, the release notes warn. The dbInit hook compares the users in the DSNs. It warns when the worker connects as the platform role. It fails when `ownerDatabaseSecret` says the worker has its own role but the worker's DSN names the platform role, or when a DSN it needs is not a URL.
+
+### The scheduler's role
+
+elitea-scheduler runs the audit retention sweep. With its own role, it alone may run it, and the app role cannot:
+
+| Role | Used by | Rights |
+|---|---|---|
+| `elitea_v2_scheduler` | elitea-scheduler | what the app role has (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, the audit tables append-only), and alone `EXECUTE` on `elitea_runtime.audit_events_retention_batch`. No `CREATE`, owns nothing |
+
+Create it as an administrator:
+
+```sql
+CREATE ROLE elitea_v2_scheduler LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT
+  PASSWORD '<scheduler-password>';
+GRANT CONNECT ON DATABASE elitea_v2 TO elitea_v2_scheduler;
+```
+
+Put its DSN in a Secret and name it:
+
+```yaml
+postgresql:
+  existingSecret: elitea-main-db                  # the app role
+  ownerExistingSecret: elitea-main-db-owner       # the owner
+  schedulerExistingSecret: elitea-scheduler-db    # postgres://elitea_v2_scheduler:...
+```
+
+The platform migration Job reads only the user of `schedulerExistingSecret` (`ELITEA_SCHEDULER_DATABASE_URL`; `ELITEA_SCHEDULER_ROLE` names it directly outside the chart). After every run it records the role, grants it the app role's rights and the sweep (shared migration 0389), and takes the sweep from the app role; a later run does not give it back. With `dbInit.enabled`, the hook creates the role and grants it `CONNECT`, and keeps it on the list of roles that may connect when it takes `CONNECT` from `PUBLIC`. If the scheduler connects through your own PgBouncer, add the role to its users. The release notes remind you of this role when `ownerExistingSecret` is set and `schedulerExistingSecret` is not.
+
+The chart refuses a `schedulerExistingSecret` that names the app, owner or gateway DSN, and one set while `main.migrations.enabled` is false. The migration refuses a scheduler role that is the app role, the gateway role or the owner, or a member of the owner.
+
+To give the sweep back to the app role (a rollback), unset `schedulerExistingSecret`, then, as the owner, run `SELECT elitea_runtime.forget_scheduler_role();` and run the migration Job again. Until then the migration logs a warning, and a scheduler on the app role deletes nothing: it logs one warning per pass.
 
 ### The connection budget
 

@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
 )
 
@@ -26,7 +27,14 @@ func startSignalNotificationDispatcher(ctx context.Context, pool *pgxpool.Pool, 
 		logger.Warn("security signal notification dispatcher not started: no database")
 		return nil, func() {}, nil
 	}
-	dispatcher, err := notify.NewDispatcher(notify.DispatcherConfig{DB: pool, Logger: logger, Mailer: mail})
+	// The recipient scope (notify/scope.go): a recipient without the
+	// central view gets a project's signal only while they hold
+	// security.signals.project.view there, resolved by the resolver the
+	// router's project gate uses.
+	dispatcher, err := notify.NewDispatcher(notify.DispatcherConfig{
+		DB: pool, Logger: logger, Mailer: mail,
+		ProjectViews: notify.ResolverProjectViews{Resolver: legacyrbac.NewPostgresResolver(pool)},
+	})
 	if err != nil {
 		return nil, nil, err
 	}

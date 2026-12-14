@@ -99,6 +99,12 @@ type DispatcherConfig struct {
 	// within the overlap the e-mail is not lost; a signal only passes that
 	// claim no e-mail ever read gets none.
 	Mailer Mailer
+	// ProjectViews answers whether a recipient who does not hold the
+	// central security.signals.view holds security.signals.project.view in
+	// a signal's project (the recipient scope, scope.go). nil means no such
+	// recipient receives anything (the rule fails closed) and is logged at
+	// construction; pass DenyProjectViews where that is intended.
+	ProjectViews ProjectViews
 }
 
 // Dispatcher delivers committed signals to their routes' recipients.
@@ -111,6 +117,7 @@ type Dispatcher struct {
 	metrics  dispatchMetrics
 	logger   *slog.Logger
 	mailer   Mailer
+	views    *viewCache
 }
 
 // DispatchResult is what one pass did.
@@ -167,6 +174,11 @@ func NewDispatcher(cfg DispatcherConfig) (*Dispatcher, error) {
 	if d.logger == nil {
 		d.logger = slog.Default()
 	}
+	if cfg.ProjectViews == nil {
+		d.logger.Warn("security signal notification dispatcher has no project view resolver: " +
+			"only holders of security.signals.view receive notifications")
+	}
+	d.views = newViewCache(cfg.ProjectViews, d.logger)
 	return d, nil
 }
 
@@ -204,6 +216,8 @@ type position struct {
 // run when the page phase fails, so one row the pages cannot get past
 // never holds back the e-mails claimed before it.
 func (d *Dispatcher) RunOnce(ctx context.Context) (DispatchResult, error) {
+	// The recipient scope's answers hold for one pass (scope.go).
+	d.views.reset()
 	total, pageErr := d.pages(ctx)
 	sent, err := d.sendEmails(ctx)
 	d.metrics.recordEmail(sent)
@@ -311,7 +325,7 @@ func (d *Dispatcher) page(ctx context.Context, from *position) (DispatchResult, 
 			next = start
 			return nil
 		}
-		w, err := newPageWriter(ctx, tx, d.now().UTC(), d.mailer != nil)
+		w, err := newPageWriter(ctx, tx, d.now().UTC(), d.mailer != nil, d.views)
 		if err != nil {
 			return err
 		}
@@ -407,9 +421,12 @@ type pageWriter struct {
 	// email is true when this replica can send e-mail: only then does it
 	// claim the email and email_digest channels' deliveries.
 	email bool
+	// scope decides whether a recipient without the central view may
+	// receive a project's signal (answers cached per pair and pass, scope.go).
+	scope recipientScope
 }
 
-func newPageWriter(ctx context.Context, tx pgx.Tx, now time.Time, email bool) (*pageWriter, error) {
+func newPageWriter(ctx context.Context, tx pgx.Tx, now time.Time, email bool, views *viewCache) (*pageWriter, error) {
 	store := NewStore(tx)
 	routes, err := store.ListRoutes(ctx)
 	if err != nil {
@@ -425,7 +442,7 @@ func newPageWriter(ctx context.Context, tx pgx.Tx, now time.Time, email bool) (*
 	}
 	return &pageWriter{
 		tx: tx, now: now, hour: now.Truncate(time.Hour), routes: routes, recipients: map[int64][]int64{},
-		central: central, email: email,
+		central: central, email: email, scope: recipientScope{views: views, central: central},
 	}, nil
 }
 
@@ -475,6 +492,15 @@ func (w *pageWriter) deliver(ctx context.Context, row committed) (DispatchResult
 			return res, err
 		}
 		for _, user := range users {
+			// The recipient scope (scope.go): a recipient without the central
+			// view gets nothing of a project they may not view, and nothing
+			// of the platform partition, on any channel.
+			// A signal skipped here leaves no delivery row and is not sent
+			// later if the person gains the view (only a re-read within the
+			// overlap window might still reach it).
+			if !w.scope.allows(ctx, user, row.projectID) {
+				continue
+			}
 			if facts.subject == nil {
 				name, err := resolveSubject(ctx, w.tx, row.canonical.Actor)
 				if err != nil {

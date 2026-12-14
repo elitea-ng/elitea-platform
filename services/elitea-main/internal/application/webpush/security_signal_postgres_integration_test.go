@@ -206,6 +206,21 @@ func TestASecuritySignalOfAWebPushRouteIsPushedOnce(t *testing.T) {
 	bellOnly := createUser(t, pool, "push-bell-only@autotest.local")
 	subscribe(t, repo, pushed, server.URL+"/pushed")
 	subscribe(t, repo, bellOnly, server.URL+"/bell-only")
+	// Both recipients hold the central view: a recipient without it gets no
+	// platform-partition signal (the recipient scope, notify/scope.go), and
+	// this test pushes one. The default route, which reaches every holder
+	// of the central view, is turned off so only the two routes below send.
+	for _, user := range []int64{pushed, bellOnly} {
+		if tag, err := pool.Exec(ctx, `
+INSERT INTO public.auth_core__user_role (user_id, role_id)
+SELECT $1, id FROM public.auth_core__role WHERE name = 'security_auditor' AND mode = 'administration'`, user); err != nil ||
+			tag.RowsAffected() != 1 {
+			t.Fatalf("assign the central view to %d: %v", user, err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `UPDATE elitea_runtime.security_signal_notification_routes SET enabled = false WHERE is_default`); err != nil {
+		t.Fatal(err)
+	}
 	store := notify.NewStore(pool)
 	for _, r := range []struct {
 		user     int64
