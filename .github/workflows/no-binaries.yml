@@ -92,6 +92,15 @@ jobs:
       - name: Retention data classes agree across SQL, Go, web and the API
         if: ${{ !cancelled() }}
         run: node scripts/ci/check-retention-classes.mjs
+      # Old-style fault codes only shrink (FU-299): a new dotted or underscored
+      # literal in a Rust `fn code`/`fn as_str` body, or a Go "reason" literal
+      # in elitea-main's API, fails unless libs/go/faults registers it. ci-go
+      # runs the same gate (TestLegacyCodesOnlyShrink) only when its filter
+      # matches; this step runs it on every pull request, so a Rust-only change
+      # cannot break it for later ones (issue 3686, after #3643).
+      - name: Old-style fault codes only shrink
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/check-legacy-fault-codes.mjs
       # The guardrail outcome vocabulary is owned by libs/go/guardrailoutcome;
       # the SQL CHECKs, the OpenAPI enums, the audit schema's disposition enum
       # and the signal registry must agree with it (ADR-0058, issue 2487).
@@ -216,6 +225,8 @@ jobs:
           # the runner's cache layout are tested here.
           # check-retention-classes.mjs holds the four lists of retention data
           # classes together; it runs above.
+          # check-legacy-fault-codes.mjs freezes the old-style fault codes; it
+          # runs above, and its fixture is the one TestLegacyScanFixture runs.
           # check-guardrail-outcomes.mjs holds the guardrail outcome lists
           # together with libs/go/guardrailoutcome; it runs above.
           # check-weakening-kinds.mjs holds every detection-weakening kind to
@@ -232,7 +243,7 @@ jobs:
           # check-authn-refusal-signals.mjs holds every authentication
           # refusal writer to a signal or a reviewed exemption; ci-go.yml and
           # ci-gateway.yml run it over the tree, its fixtures run here.
-          for t in check-authn-refusal-signals check-retention-classes check-guardrail-outcomes check-weakening-kinds check-audit-export-suffixes check-envelope-vectors check-grpc-trace assert-chat-trace check-signal-producer-paths check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
+          for t in check-authn-refusal-signals check-retention-classes check-legacy-fault-codes check-guardrail-outcomes check-weakening-kinds check-audit-export-suffixes check-envelope-vectors check-grpc-trace assert-chat-trace check-signal-producer-paths check-helm-version check-chart-deps check-vendor-manifest-notes browser-bakeoff-report check-upgrading-notes check-whats-new brand-output-scan brand-template check-sunset sunset-reminder check-critical-actions-note check-e2e-reauth-window check-break-glass-runbook action-archive-list; do
             expected="$(grep -c '^test(' "scripts/ci/${t}.test.mjs")"
             status=0
             output="$(node --test --test-reporter=tap "scripts/ci/${t}.test.mjs" 2>&1)" || status=$?

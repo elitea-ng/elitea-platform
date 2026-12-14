@@ -153,6 +153,17 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
 
 - **Folded jobs.** `No Binaries` (9 jobs), `Dependency Scanning` (4) and `Helm lint` (4) are 2, 1 and 3 jobs of
   named steps. Every gate step runs even when an earlier one failed, so one run shows every red gate.
+- **The fault-code scan.** The old-style fault-code gate (FU-299: a new dotted or underscored literal in a Rust
+  `fn code`/`fn as_str` body, or a Go `"reason"` literal in elitea-main's API, must be registered in
+  `libs/go/faults/registry`) runs in the fast tier on every pull request, whatever it changes: the step
+  `Old-style fault codes only shrink` of `No Binaries` runs `scripts/ci/check-legacy-fault-codes.mjs`. ci-go runs
+  the same gate as `TestLegacyCodesOnlyShrink` (shard `infra-suites`) only when its path filter matches, and that
+  filter lists only a few Rust files, so a Rust-only pull request once merged a new literal and turned every
+  later Go pull request red (#3643, issue 3686). Both read the same lists in `libs/go/faults`
+  (`legacy-codes.txt`, `contract-enums.txt`, `registry/*.json`) and the signal taxonomy, and both must answer the
+  shared fixture `libs/go/faults/testdata/legacy-scan-fixture.txt` exactly. Change a scan rule in both scanners
+  and the fixture together. To shrink the baseline after a migration, run the script with `--write` and review
+  the diff.
 - **Rust.** `ci-rust-lint.yml` runs `cargo fmt` and one `cargo clippy` per Cargo workspace in the fast tier. The
   test jobs no longer run them. Those runs use `--all-features`, which turns on the agent runtime's
   `test-support` and with it switches off its panic guard, so the `libs/rust` leg also lints the agent runtime
