@@ -185,6 +185,12 @@ Reduced motion shows the still only and downloads nothing else.
 |---|---|
 | Suspension refusal notice (ADR-0058 E6.9, issue 3510) | `ChatExecutionError`, the refusal body of `sendChatMessage`, `continueChatExecution` and `regenerateChatMessage`, adds the optional `code`, `scope`, `scope_key`, `suspension_id` and `blocked_notice` (`BlockedNotice`). A start an active suspension refused (409 `execution_suspended`) carries `blocked_notice` with kind `suspended`; the app shows it as the turn's blocked notice instead of the body's `error` text. The app also reads `response_metadata.blocked_notice` of an `execution.failed` frame (issue 3504), and keeps the code-derived notice for a frame without one. |
 
+## Client contract 1.122
+
+| Area | What |
+|---|---|
+| Security signal drawer (ADR-0058 E5.4b issue 2669, E5.5b issue 2670) | Admin console only: four `AdminConsoleDocument.actions` (`security_signals_review`, `safety_suspend`, `runs_evidence_read`, `security_signals_reidentify`) and the description of `SecuritySignalEvidence.ref`. No operation the app uses changes; the generated header and that description move. |
+
 ## Client contract 1.121
 
 | Area | What |

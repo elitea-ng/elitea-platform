@@ -641,6 +641,165 @@ func (x *ReportSignalsResponseV1) GetRefused() int32 {
 	return 0
 }
 
+// The signals of one type one proxy process could not deliver.
+type EgressUndeliveredSignalsV1 struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Type  EgressSignalTypeV1     `protobuf:"varint,1,opt,name=type,proto3,enum=elitea.runtime.v1.EgressSignalTypeV1" json:"type,omitempty"`
+	// At least 0; one entry per type.
+	Count         int64 `protobuf:"varint,2,opt,name=count,proto3" json:"count,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EgressUndeliveredSignalsV1) Reset() {
+	*x = EgressUndeliveredSignalsV1{}
+	mi := &file_elitea_runtime_v1_egress_audit_proto_msgTypes[7]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EgressUndeliveredSignalsV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EgressUndeliveredSignalsV1) ProtoMessage() {}
+
+func (x *EgressUndeliveredSignalsV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_egress_audit_proto_msgTypes[7]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EgressUndeliveredSignalsV1.ProtoReflect.Descriptor instead.
+func (*EgressUndeliveredSignalsV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_egress_audit_proto_rawDescGZIP(), []int{7}
+}
+
+func (x *EgressUndeliveredSignalsV1) GetType() EgressSignalTypeV1 {
+	if x != nil {
+		return x.Type
+	}
+	return EgressSignalTypeV1_EGRESS_SIGNAL_TYPE_V1_UNSPECIFIED
+}
+
+func (x *EgressUndeliveredSignalsV1) GetCount() int64 {
+	if x != nil {
+		return x.Count
+	}
+	return 0
+}
+
+type ReportUndeliveredSignalsRequestV1 struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The reporting process: the pod name and a random suffix minted when the
+	// process started, so a restarted container counts in a new row. Main
+	// never puts it in a signal.
+	ProcessId string `protobuf:"bytes,1,opt,name=process_id,json=processId,proto3" json:"process_id,omitempty"`
+	// CUMULATIVE counts since the process started: they never go down within
+	// one process, so a repeated, retried or late report raises nothing twice.
+	Undelivered []*EgressUndeliveredSignalsV1 `protobuf:"bytes,2,rep,name=undelivered,proto3" json:"undelivered,omitempty"`
+	// The counts of this process's last report that Main answered OK: what
+	// Main has already raised. Main starts a row it no longer holds (it
+	// deletes the row of a process not heard from for a day) at these counts,
+	// so nothing is raised a second time.
+	Acknowledged  []*EgressUndeliveredSignalsV1 `protobuf:"bytes,3,rep,name=acknowledged,proto3" json:"acknowledged,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportUndeliveredSignalsRequestV1) Reset() {
+	*x = ReportUndeliveredSignalsRequestV1{}
+	mi := &file_elitea_runtime_v1_egress_audit_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportUndeliveredSignalsRequestV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportUndeliveredSignalsRequestV1) ProtoMessage() {}
+
+func (x *ReportUndeliveredSignalsRequestV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_egress_audit_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportUndeliveredSignalsRequestV1.ProtoReflect.Descriptor instead.
+func (*ReportUndeliveredSignalsRequestV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_egress_audit_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *ReportUndeliveredSignalsRequestV1) GetProcessId() string {
+	if x != nil {
+		return x.ProcessId
+	}
+	return ""
+}
+
+func (x *ReportUndeliveredSignalsRequestV1) GetUndelivered() []*EgressUndeliveredSignalsV1 {
+	if x != nil {
+		return x.Undelivered
+	}
+	return nil
+}
+
+func (x *ReportUndeliveredSignalsRequestV1) GetAcknowledged() []*EgressUndeliveredSignalsV1 {
+	if x != nil {
+		return x.Acknowledged
+	}
+	return nil
+}
+
+type ReportUndeliveredSignalsResponseV1 struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReportUndeliveredSignalsResponseV1) Reset() {
+	*x = ReportUndeliveredSignalsResponseV1{}
+	mi := &file_elitea_runtime_v1_egress_audit_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReportUndeliveredSignalsResponseV1) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReportUndeliveredSignalsResponseV1) ProtoMessage() {}
+
+func (x *ReportUndeliveredSignalsResponseV1) ProtoReflect() protoreflect.Message {
+	mi := &file_elitea_runtime_v1_egress_audit_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReportUndeliveredSignalsResponseV1.ProtoReflect.Descriptor instead.
+func (*ReportUndeliveredSignalsResponseV1) Descriptor() ([]byte, []int) {
+	return file_elitea_runtime_v1_egress_audit_proto_rawDescGZIP(), []int{9}
+}
+
 var File_elitea_runtime_v1_egress_audit_proto protoreflect.FileDescriptor
 
 const file_elitea_runtime_v1_egress_audit_proto_rawDesc = "" +
@@ -698,15 +857,25 @@ const file_elitea_runtime_v1_egress_audit_proto_rawDesc = "" +
 	"\asignals\x18\x02 \x03(\v2!.elitea.runtime.v1.EgressSignalV1R\asignalsJ\x04\b\x03\x10\v\"U\n" +
 	"\x17ReportSignalsResponseV1\x12\x1a\n" +
 	"\baccepted\x18\x01 \x01(\x05R\baccepted\x12\x18\n" +
-	"\arefused\x18\x02 \x01(\x05R\arefusedJ\x04\b\x03\x10\v*\xb4\x01\n" +
+	"\arefused\x18\x02 \x01(\x05R\arefusedJ\x04\b\x03\x10\v\"s\n" +
+	"\x1aEgressUndeliveredSignalsV1\x129\n" +
+	"\x04type\x18\x01 \x01(\x0e2%.elitea.runtime.v1.EgressSignalTypeV1R\x04type\x12\x14\n" +
+	"\x05count\x18\x02 \x01(\x03R\x05countJ\x04\b\x03\x10\v\"\xec\x01\n" +
+	"!ReportUndeliveredSignalsRequestV1\x12\x1d\n" +
+	"\n" +
+	"process_id\x18\x01 \x01(\tR\tprocessId\x12O\n" +
+	"\vundelivered\x18\x02 \x03(\v2-.elitea.runtime.v1.EgressUndeliveredSignalsV1R\vundelivered\x12Q\n" +
+	"\facknowledged\x18\x03 \x03(\v2-.elitea.runtime.v1.EgressUndeliveredSignalsV1R\facknowledgedJ\x04\b\x04\x10\v\"*\n" +
+	"\"ReportUndeliveredSignalsResponseV1J\x04\b\x01\x10\x06*\xb4\x01\n" +
 	"\x12EgressSignalTypeV1\x12%\n" +
 	"!EGRESS_SIGNAL_TYPE_V1_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"EGRESS_SIGNAL_TYPE_V1_HOST_REFUSED\x10\x01\x12&\n" +
 	"\"EGRESS_SIGNAL_TYPE_V1_VOLUME_LIMIT\x10\x02\x12'\n" +
-	"#EGRESS_SIGNAL_TYPE_V1_TOKEN_INVALID\x10\x032\xed\x01\n" +
+	"#EGRESS_SIGNAL_TYPE_V1_TOKEN_INVALID\x10\x032\xf7\x02\n" +
 	"\x12EgressAuditService\x12o\n" +
 	"\x10ReportRunSummary\x12,.elitea.runtime.v1.ReportRunSummaryRequestV1\x1a-.elitea.runtime.v1.ReportRunSummaryResponseV1\x12f\n" +
-	"\rReportSignals\x12).elitea.runtime.v1.ReportSignalsRequestV1\x1a*.elitea.runtime.v1.ReportSignalsResponseV1BTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1b\x06proto3"
+	"\rReportSignals\x12).elitea.runtime.v1.ReportSignalsRequestV1\x1a*.elitea.runtime.v1.ReportSignalsResponseV1\x12\x87\x01\n" +
+	"\x18ReportUndeliveredSignals\x124.elitea.runtime.v1.ReportUndeliveredSignalsRequestV1\x1a5.elitea.runtime.v1.ReportUndeliveredSignalsResponseV1BTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_elitea_runtime_v1_egress_audit_proto_rawDescOnce sync.Once
@@ -721,31 +890,39 @@ func file_elitea_runtime_v1_egress_audit_proto_rawDescGZIP() []byte {
 }
 
 var file_elitea_runtime_v1_egress_audit_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_elitea_runtime_v1_egress_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_elitea_runtime_v1_egress_audit_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_elitea_runtime_v1_egress_audit_proto_goTypes = []any{
-	(EgressSignalTypeV1)(0),            // 0: elitea.runtime.v1.EgressSignalTypeV1
-	(*EgressHostReachedV1)(nil),        // 1: elitea.runtime.v1.EgressHostReachedV1
-	(*EgressHostRefusedV1)(nil),        // 2: elitea.runtime.v1.EgressHostRefusedV1
-	(*ReportRunSummaryRequestV1)(nil),  // 3: elitea.runtime.v1.ReportRunSummaryRequestV1
-	(*ReportRunSummaryResponseV1)(nil), // 4: elitea.runtime.v1.ReportRunSummaryResponseV1
-	(*EgressSignalV1)(nil),             // 5: elitea.runtime.v1.EgressSignalV1
-	(*ReportSignalsRequestV1)(nil),     // 6: elitea.runtime.v1.ReportSignalsRequestV1
-	(*ReportSignalsResponseV1)(nil),    // 7: elitea.runtime.v1.ReportSignalsResponseV1
+	(EgressSignalTypeV1)(0),                    // 0: elitea.runtime.v1.EgressSignalTypeV1
+	(*EgressHostReachedV1)(nil),                // 1: elitea.runtime.v1.EgressHostReachedV1
+	(*EgressHostRefusedV1)(nil),                // 2: elitea.runtime.v1.EgressHostRefusedV1
+	(*ReportRunSummaryRequestV1)(nil),          // 3: elitea.runtime.v1.ReportRunSummaryRequestV1
+	(*ReportRunSummaryResponseV1)(nil),         // 4: elitea.runtime.v1.ReportRunSummaryResponseV1
+	(*EgressSignalV1)(nil),                     // 5: elitea.runtime.v1.EgressSignalV1
+	(*ReportSignalsRequestV1)(nil),             // 6: elitea.runtime.v1.ReportSignalsRequestV1
+	(*ReportSignalsResponseV1)(nil),            // 7: elitea.runtime.v1.ReportSignalsResponseV1
+	(*EgressUndeliveredSignalsV1)(nil),         // 8: elitea.runtime.v1.EgressUndeliveredSignalsV1
+	(*ReportUndeliveredSignalsRequestV1)(nil),  // 9: elitea.runtime.v1.ReportUndeliveredSignalsRequestV1
+	(*ReportUndeliveredSignalsResponseV1)(nil), // 10: elitea.runtime.v1.ReportUndeliveredSignalsResponseV1
 }
 var file_elitea_runtime_v1_egress_audit_proto_depIdxs = []int32{
-	1, // 0: elitea.runtime.v1.ReportRunSummaryRequestV1.hosts_reached:type_name -> elitea.runtime.v1.EgressHostReachedV1
-	2, // 1: elitea.runtime.v1.ReportRunSummaryRequestV1.hosts_refused:type_name -> elitea.runtime.v1.EgressHostRefusedV1
-	0, // 2: elitea.runtime.v1.EgressSignalV1.type:type_name -> elitea.runtime.v1.EgressSignalTypeV1
-	5, // 3: elitea.runtime.v1.ReportSignalsRequestV1.signals:type_name -> elitea.runtime.v1.EgressSignalV1
-	3, // 4: elitea.runtime.v1.EgressAuditService.ReportRunSummary:input_type -> elitea.runtime.v1.ReportRunSummaryRequestV1
-	6, // 5: elitea.runtime.v1.EgressAuditService.ReportSignals:input_type -> elitea.runtime.v1.ReportSignalsRequestV1
-	4, // 6: elitea.runtime.v1.EgressAuditService.ReportRunSummary:output_type -> elitea.runtime.v1.ReportRunSummaryResponseV1
-	7, // 7: elitea.runtime.v1.EgressAuditService.ReportSignals:output_type -> elitea.runtime.v1.ReportSignalsResponseV1
-	6, // [6:8] is the sub-list for method output_type
-	4, // [4:6] is the sub-list for method input_type
-	4, // [4:4] is the sub-list for extension type_name
-	4, // [4:4] is the sub-list for extension extendee
-	0, // [0:4] is the sub-list for field type_name
+	1,  // 0: elitea.runtime.v1.ReportRunSummaryRequestV1.hosts_reached:type_name -> elitea.runtime.v1.EgressHostReachedV1
+	2,  // 1: elitea.runtime.v1.ReportRunSummaryRequestV1.hosts_refused:type_name -> elitea.runtime.v1.EgressHostRefusedV1
+	0,  // 2: elitea.runtime.v1.EgressSignalV1.type:type_name -> elitea.runtime.v1.EgressSignalTypeV1
+	5,  // 3: elitea.runtime.v1.ReportSignalsRequestV1.signals:type_name -> elitea.runtime.v1.EgressSignalV1
+	0,  // 4: elitea.runtime.v1.EgressUndeliveredSignalsV1.type:type_name -> elitea.runtime.v1.EgressSignalTypeV1
+	8,  // 5: elitea.runtime.v1.ReportUndeliveredSignalsRequestV1.undelivered:type_name -> elitea.runtime.v1.EgressUndeliveredSignalsV1
+	8,  // 6: elitea.runtime.v1.ReportUndeliveredSignalsRequestV1.acknowledged:type_name -> elitea.runtime.v1.EgressUndeliveredSignalsV1
+	3,  // 7: elitea.runtime.v1.EgressAuditService.ReportRunSummary:input_type -> elitea.runtime.v1.ReportRunSummaryRequestV1
+	6,  // 8: elitea.runtime.v1.EgressAuditService.ReportSignals:input_type -> elitea.runtime.v1.ReportSignalsRequestV1
+	9,  // 9: elitea.runtime.v1.EgressAuditService.ReportUndeliveredSignals:input_type -> elitea.runtime.v1.ReportUndeliveredSignalsRequestV1
+	4,  // 10: elitea.runtime.v1.EgressAuditService.ReportRunSummary:output_type -> elitea.runtime.v1.ReportRunSummaryResponseV1
+	7,  // 11: elitea.runtime.v1.EgressAuditService.ReportSignals:output_type -> elitea.runtime.v1.ReportSignalsResponseV1
+	10, // 12: elitea.runtime.v1.EgressAuditService.ReportUndeliveredSignals:output_type -> elitea.runtime.v1.ReportUndeliveredSignalsResponseV1
+	10, // [10:13] is the sub-list for method output_type
+	7,  // [7:10] is the sub-list for method input_type
+	7,  // [7:7] is the sub-list for extension type_name
+	7,  // [7:7] is the sub-list for extension extendee
+	0,  // [0:7] is the sub-list for field type_name
 }
 
 func init() { file_elitea_runtime_v1_egress_audit_proto_init() }
@@ -759,7 +936,7 @@ func file_elitea_runtime_v1_egress_audit_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_elitea_runtime_v1_egress_audit_proto_rawDesc), len(file_elitea_runtime_v1_egress_audit_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   7,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

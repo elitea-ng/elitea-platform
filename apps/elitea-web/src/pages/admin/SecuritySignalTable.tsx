@@ -9,6 +9,7 @@
 import type { ReactNode } from 'react';
 
 import Box from '@mui/material/Box';
+import Chip from '@mui/material/Chip';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
@@ -69,6 +70,19 @@ function actorIn(column: 'source' | 'affected') {
   };
 }
 
+/** The triage state as a chip: a new signal stands out, a settled one is quiet. */
+function TriageChip({ state }: { readonly state: string }): ReactNode {
+  return (
+    <Chip
+      size="small"
+      variant={state === 'new' ? 'filled' : 'outlined'}
+      label={triageLabel(state)}
+      data-testid="security-signal-triage-chip"
+      data-state={state}
+    />
+  );
+}
+
 function columns(): readonly GridTableColumn<SecuritySignalSummary>[] {
   return [
     { field: 'time', label: t('pages.admin.securitySignals.column.when', 'When'), width: '10rem', render: (s) => signalTime(s.time) },
@@ -78,7 +92,7 @@ function columns(): readonly GridTableColumn<SecuritySignalSummary>[] {
     { field: 'project', label: t('pages.admin.securitySignals.column.project', 'Project'), width: '7rem', render: (s) => signalProjectLabel(s.project_id) },
     { field: 'source', label: t('pages.admin.securitySignals.column.source', 'Source'), width: '1.5fr', render: actorIn('source') },
     { field: 'affected', label: t('pages.admin.securitySignals.column.affected', 'Affected'), width: '1.5fr', render: actorIn('affected') },
-    { field: 'triage', label: t('pages.admin.securitySignals.column.triage', 'Triage'), width: '7rem', render: (s) => triageLabel(s.triage_state) },
+    { field: 'triage', label: t('pages.admin.securitySignals.column.triage', 'Triage'), width: '8rem', render: (s) => <TriageChip state={s.triage_state} /> },
   ];
 }
 

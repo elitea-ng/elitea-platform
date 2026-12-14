@@ -172,6 +172,7 @@
         "services/elitea-worker-rust/src/execution/native_agent_lifecycle.rs",
         "services/elitea-worker-rust/src/transport/anthropic_facade.rs",
         "services/elitea-worker-rust/src/transport/openai_compatible_facade.rs",
+        "services/elitea-worker-rust/src/execution/signal_publisher.rs",
         "scripts/ci/signal-producer-paths.json",
         "blueprints/**",
         "scripts/blueprints/**"

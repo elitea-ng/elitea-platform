@@ -142,20 +142,9 @@ func (r SignalReferencer) Apply(ctx context.Context, ceiling, sink string, event
 	}
 	for _, c := range candidates {
 		s := events[c.index].Signal
-		switch statuses[c.key] {
-		case securitysignal.StepContentStored:
-		case securitysignal.StepContentExpired:
-			addContentLabel(s, securitysignal.ContentUnavailableExpired)
-			continue
-		default:
-			addContentLabel(s, securitysignal.ContentUnavailableNoStepContent)
-			continue
-		}
-		token, err := codec.Mint(c.signalID, c.key.RunID, c.key.StepID, c.key.Side, now())
-		if err != nil {
-			// A missing key, or an id the token cannot hold: no token,
-			// never an unsigned one.
-			addContentLabel(s, securitysignal.ContentUnavailableNoKey)
+		token, unavailable := securitysignal.MintStepReference(codec, securitysignal.ReferenceForExport, c.signalID, c.key, statuses[c.key], now())
+		if token == "" {
+			addContentLabel(s, unavailable)
 			continue
 		}
 		ev := SignalEvidence{Ref: token}
@@ -172,17 +161,14 @@ func (r SignalReferencer) Apply(ctx context.Context, ceiling, sink string, event
 // when any is missing.
 func candidateOf(index int, e Event) (referenceCandidate, bool) {
 	id, ok := signalRowID(e)
-	project := projectOf(e)
-	if !ok || project <= 0 || e.Signal.Locator == nil || e.Correlation == nil || e.Correlation.CorrelationID == "" {
+	if !ok || e.Signal.Locator == nil || e.Correlation == nil {
 		return referenceCandidate{}, false
 	}
-	step, side, ok := securitysignal.ParseStepRef(e.Signal.Locator.StepRef)
+	key, ok := securitysignal.StepReferenceKey(projectOf(e), e.Correlation.CorrelationID, e.Signal.Locator.StepRef)
 	if !ok {
 		return referenceCandidate{}, false
 	}
-	return referenceCandidate{index: index, signalID: id, key: securitysignal.StepKey{
-		ProjectID: project, RunID: e.Correlation.CorrelationID, StepID: step, Side: side,
-	}}, true
+	return referenceCandidate{index: index, signalID: id, key: key}, true
 }
 
 // signalRowID is the ledger row id of a signal event ("security_signal:<id>").
