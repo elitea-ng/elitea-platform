@@ -392,6 +392,30 @@ describe('TurnController', () => {
     expect(h.controller.getSnapshot().turn.error).toEqual({ message: 'Refresh first.', retryable: false });
   });
 
+  // ADR-0058 E6.9 (issue 3510): a start an active suspension refused shows the 409 body's
+  // typed notice, and nothing of the scope, the key or the suspension.
+  it('keeps the blocked notice of a 409 execution_suspended body on the turn error', async () => {
+    const h = harness([
+      () =>
+        json(409, {
+          error: 'An administrator stopped this agent.',
+          code: 'execution_suspended',
+          message: 'An administrator stopped this agent.',
+          scope: 'agent',
+          scope_key: '31',
+          suspension_id: 12,
+          blocked_notice: { kind: 'suspended', reported: true, scope: 'agent' },
+        }),
+    ]);
+    await h.controller.start();
+    expect(h.sent).toHaveLength(1);
+    expect(h.controller.getSnapshot().turn.error).toEqual({
+      message: 'An administrator stopped this agent.',
+      retryable: false,
+      notice: { kind: 'suspended', reported: true },
+    });
+  });
+
   it.each([
     ['another origin', 'https://evil.example/api/v2/executions/7/x/events'],
     ['a protocol-relative URL', '//evil.example/api/v2/executions/7/x/events'],
