@@ -2046,6 +2046,33 @@ BEGIN
 END
 $$;
 
+-- ── one retention row, as the retention handler writes it (issue 3645) ────
+--
+-- ADR-0058 E10 exit criterion 1: a `retention` row is in the default Traces
+-- view with no filter changed. The fixture's `PUT /admin/retention/e2e` above
+-- is an `api` row; this one is what `SetPlatformPolicy`
+-- (services/elitea-main/internal/api/v2/retention/handler.go) annotates onto
+-- its request row: event_type `retention`, action `retention.policy.update`,
+-- entity `retention_policy` named "<class> max <n> days", the route pattern,
+-- no project, and no stored email (the recorder names the person by user id
+-- and the reads resolve the email). A trace of its own, at the fixture's base + 6 minutes, so it is
+-- inside the default Today window. Its entity name carries the token journey
+-- 29g searches for ("max 4242 days"), and nothing in it carries '/e2e', so
+-- journey 29's four-row counts do not see it.
+DELETE FROM centry.audit_events WHERE trace_id = 'e2e-trace-retention';
+INSERT INTO centry.audit_events
+    (timestamp, user_id, project_id, event_type, action, http_method, http_route,
+     status_code, duration_ms, is_error, entity_type, entity_name, trace_id, span_id, parent_span_id)
+SELECT greatest(
+           now() - interval '20 minutes',
+           date_trunc('day', now() AT TIME ZONE :'e2e_tz') AT TIME ZONE :'e2e_tz'
+       ) + interval '6 minutes',
+       u.id, NULL::integer, 'retention', 'retention.policy.update', 'PUT',
+       '/api/v2/admin/retention/policies/{dataClass}', 200::smallint, 7.5, false,
+       'retention_policy', 'security_signal max 4242 days', 'e2e-trace-retention', 'e2eretentionroot', NULL::text
+FROM auth_core__user AS u
+WHERE u.email = 'e2e-admin@autotest.local';
+
 -- ── a legacy-format personal access token (issue 2961) ───────────────────
 --
 -- A row with a uuid and no secret hash is a token of the legacy signed
