@@ -9104,5 +9104,9 @@
   "pages.admin.securitySignals.reidentify.role.affected": "the person the signal is about",
   "pages.admin.securitySignals.reidentify.role.author": "the author",
   "pages.admin.securitySignals.reidentify.title": "Resolve {{subject}}?",
-  "pages.admin.securitySignals.respond.openUserRecorded": "Opening is recorded on the signal, and the Users page opens. Resolve the person first under Actor to know whom to look for."
+  "pages.admin.securitySignals.respond.openUserRecorded": "Opening is recorded on the signal, and the Users page opens. Resolve the person first under Actor to know whom to look for.",
+  "pipelines.flowEditor.codeNode.packageLock": "Package lock",
+  "pipelines.flowEditor.codeNode.packageLockHelp": "Optional. Preparation fails when a resolved package differs from a pinned integrity.",
+  "pipelines.flowEditor.codeNode.packageLockInvalid": "Use one \"<package>@<version> <integrity>\" pair per line.",
+  "pipelines.flowEditor.codeNode.packageLockPlaceholder": "is-number@7.0.0 sha512-…"
 }

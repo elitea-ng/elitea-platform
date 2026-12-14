@@ -106,6 +106,7 @@ fn invocation() -> CodeInvocation<'static> {
         platform_client: false,
         source: "7",
         dependencies_toml: None,
+        package_lock: None,
         provenance: CodeProvenance::SavedLiteral,
         input_json: b"{}".to_vec(),
         trace: None,

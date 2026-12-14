@@ -183,3 +183,19 @@ export function parseRegistries(registries) {
     hosts,
   };
 }
+
+// The author lock bound (#3493), the worker's author_lock_shape: 1 to 2048
+// entries; a key is `<name>@<version>` or an https module URL of at most 512
+// printable bytes, a value 1 to 256 printable bytes.
+export function authorLockShape(lock) {
+  if (!lock || typeof lock !== "object" || Array.isArray(lock)) return false;
+  const entries = Object.entries(lock);
+  const printable = (v, n) =>
+    typeof v === "string" && v.length >= 1 && v.length <= n &&
+    /^[\x21-\x7e]+$/.test(v);
+  return entries.length >= 1 && entries.length <= 2048 &&
+    entries.every(([key, value]) =>
+      printable(key, 512) && printable(value, 256) &&
+      (key.startsWith("https://") || key.slice(1).includes("@"))
+    );
+}

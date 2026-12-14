@@ -52,6 +52,7 @@ export async function runJavaScriptPreparation({
     ...(job.packages ? { packages: job.packages } : {}),
     // #3490: the mirror registries, undefined for the public ones.
     registries: job.registries,
+    ...(job.author_lock ? { authorLock: job.author_lock } : {}),
   });
   if (marker) {
     if (
