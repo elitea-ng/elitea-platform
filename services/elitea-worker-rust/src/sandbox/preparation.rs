@@ -61,6 +61,24 @@ impl PreparationJob {
         }
     }
 
+    /// The Python preparation network grant (#3666): the public Pyodide
+    /// distribution and PyPI hosts, or the Pyodide and PyPI mirror hosts in
+    /// `mirror` mode, and only them.
+    #[cfg(feature = "sandbox-supervisor")]
+    fn python_network(&self) -> String {
+        match &self.registries {
+            None => "--allow-net=cdn.jsdelivr.net,pypi.org,files.pythonhosted.org".to_owned(),
+            Some(registries) => {
+                let hosts = registries.python_hosts();
+                if hosts.is_empty() {
+                    "--deny-net".to_owned()
+                } else {
+                    format!("--allow-net={}", hosts.join(","))
+                }
+            }
+        }
+    }
+
     #[cfg(feature = "sandbox-supervisor")]
     #[must_use]
     pub(crate) fn source(&self) -> &str {
@@ -125,6 +143,7 @@ impl PreparationJob {
             };
             serde_json::json!({"argv":argv,"timeout_seconds":self.timeout_seconds})
         } else {
+            let network = self.python_network();
             serde_json::json!({
                 "argv": [
                     "/usr/local/bin/deno", "run", "--no-config", "--frozen",
@@ -132,7 +151,7 @@ impl PreparationJob {
                     "--deny-run", "--deny-ffi",
                     "--allow-read=/opt/elitea-code,/opt/deno-cache,/workspace",
                     "--allow-write=/workspace", "--allow-env=NODE_DEBUG",
-                    "--allow-net=cdn.jsdelivr.net,pypi.org,files.pythonhosted.org",
+                    network,
                     "/opt/elitea-code/python_preparation_job.mjs"
                 ],
                 "timeout_seconds": self.timeout_seconds,
@@ -236,14 +255,15 @@ impl PreparationJob {
         Ok(self)
     }
 
-    /// Bind the run's mirror registries (#3490, #3491): only those this
-    /// language's preparation uses. Any other mode leaves the request
-    /// unchanged.
+    /// Bind the run's mirror registries (#3490, #3491, #3666): only those
+    /// this language's preparation uses. Any other mode leaves the request
+    /// unchanged, and so does a Python request in a `mirror` mode that names
+    /// no Python mirror: the worker refuses such a source when it can name
+    /// a package, and the preparation step's own tooling keeps its source.
     ///
     /// # Errors
-    /// Returns `InvalidRequest` for a Python request in `mirror` mode (no
-    /// Python mirror yet), registries that are already bound, or a request
-    /// over the transport limit.
+    /// Returns `InvalidRequest` for registries that are already bound, or a
+    /// request over the transport limit.
     pub fn with_registries(
         mut self,
         policy: &super::code_packages::CodePackagePolicy,
@@ -257,7 +277,8 @@ impl PreparationJob {
         self.registries = Some(match self.language {
             Language::Rust => mirrors.for_rust(),
             Language::JavaScript | Language::TypeScript => mirrors.for_javascript(),
-            Language::Python => return Err(InvalidRequest),
+            Language::Python if mirrors.has_python() => mirrors.for_python(),
+            Language::Python => return Ok(self),
         });
         self.to_transport()?;
         Ok(self)
@@ -410,6 +431,9 @@ impl PreparationJob {
                 let scoped = match job.language {
                     Language::Rust => registries.for_rust(),
                     Language::JavaScript | Language::TypeScript => registries.for_javascript(),
+                    // #3666: a Python request carries both Python mirrors
+                    // or no `registries` at all.
+                    Language::Python if registries.has_python() => registries.for_python(),
                     Language::Python => return Err(InvalidRequest),
                 };
                 if scoped != registries || !registries.valid() {
@@ -468,6 +492,54 @@ impl PreparationJob {
         fingerprint.copy_from_slice(hash.finish().as_ref());
         Ok(fingerprint)
     }
+}
+
+/// The supervisor failure code of a preparation the preparer refused
+/// because a package is outside the Code package allowlist (#3667).
+pub const PREPARATION_PACKAGE_NOT_ALLOWED: &str = "sandbox.preparation_package_not_allowed";
+/// The supervisor failure code of a preparation the preparer refused
+/// because a resolved package differs from the node author's lock (#3667).
+pub const PREPARATION_LOCK_MISMATCH: &str = "sandbox.preparation_lock_mismatch";
+
+/// The longest failure marker line a preparer writes.
+const MAX_FAILURE_MARKER_BYTES: usize = 512;
+
+/// The typed refusal a failed preparer reported, as a supervisor failure
+/// code, or `None` (#3667). The image-owned preparers end a failed job with
+/// one JSON failure marker as the last line of their output: the Deno jobs
+/// on stderr (`{"revision":..,"status":"failed","error":"<code>"}`), the
+/// Cargo preparer on stdout (`{"revision":1,"status":"failed","code":"<code>",..}`).
+/// Only the closed set `package_not_allowed` and `author_lock_mismatch`
+/// passes through; any other text, code or shape is `None`, so the job
+/// keeps the generic `sandbox.preparation_failed`. `receipt` is the
+/// runner envelope, the same bytes from Docker and Kubernetes.
+#[must_use]
+pub fn preparer_failure(receipt: &[u8]) -> Option<&'static str> {
+    let envelope: serde_json::Value = serde_json::from_slice(receipt).ok()?;
+    if envelope.get("status")?.as_str()? != "failed" {
+        return None;
+    }
+    ["stderr", "stdout"].into_iter().find_map(|stream| {
+        let text = envelope.get(stream)?.as_str()?;
+        let line = text.trim_end_matches(['\n', '\r']).rsplit('\n').next()?;
+        if line.len() > MAX_FAILURE_MARKER_BYTES {
+            return None;
+        }
+        let marker: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(line).ok()?;
+        if marker.get("status")?.as_str()? != "failed" {
+            return None;
+        }
+        let code = marker
+            .get("error")
+            .or_else(|| marker.get("code"))?
+            .as_str()?;
+        match code {
+            "package_not_allowed" => Some(PREPARATION_PACKAGE_NOT_ALLOWED),
+            "author_lock_mismatch" => Some(PREPARATION_LOCK_MISMATCH),
+            _ => None,
+        }
+    })
 }
 
 /// Derive stable preparation identity from the original graph Code activation.
@@ -951,8 +1023,121 @@ mod tests {
             npm_registry: npm.into(),
             jsr_registry: jsr.into(),
             crates_registry: crates.into(),
+            ..Default::default()
         }))
         .unwrap()
+    }
+
+    fn python_mirror(
+        pyodide: &str,
+        pypi: &str,
+        entries: &[&str],
+    ) -> crate::sandbox::code_packages::CodePackagePolicy {
+        use crate::protocol::elitea::runtime::v1::{
+            WorkerCodePackagesModeV1, WorkerCodePackagesV1,
+        };
+        crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
+            mode: WorkerCodePackagesModeV1::Mirror.into(),
+            allow: entries.iter().map(|e| (*e).to_owned()).collect(),
+            npm_registry: "https://npm.mirror.example/".into(),
+            pyodide_registry: pyodide.into(),
+            pypi_registry: pypi.into(),
+            ..Default::default()
+        }))
+        .unwrap()
+    }
+
+    /// #3666: `mirror` mode replaces the Python registry hosts in the
+    /// argv: the Pyodide distribution and PyPI mirror hosts, and only them.
+    #[cfg(feature = "sandbox-supervisor")]
+    #[test]
+    fn mirror_mode_replaces_the_python_registry_hosts_in_the_argv() {
+        let public = runner_argv(&job_python());
+        assert!(
+            public.contains(&"--allow-net=cdn.jsdelivr.net,pypi.org,files.pythonhosted.org".to_owned()),
+            "{public:?}"
+        );
+        let policy = python_mirror(
+            "https://pyodide.mirror.example/pyodide/v0.29.0/full/",
+            "https://pypi.mirror.example/simple/",
+            &["pypi:humanize"],
+        );
+        let job = job_python()
+            .with_packages(&policy)
+            .and_then(|job| job.with_registries(&policy))
+            .unwrap();
+        let argv = runner_argv(&job);
+        let network: Vec<&String> = argv.iter().filter(|a| a.contains("-net")).collect();
+        assert_eq!(
+            network,
+            [&"--allow-net=pyodide.mirror.example,pypi.mirror.example".to_owned()]
+        );
+        for public_host in ["cdn.jsdelivr.net", "pypi.org", "files.pythonhosted.org", "npm.mirror.example"] {
+            assert!(!argv.iter().any(|a| a.contains(public_host)), "{argv:?}");
+        }
+        // One mirror host for both: named once.
+        let shared = python_mirror(
+            "https://mirror.example/pyodide/",
+            "https://mirror.example/pypi/simple/",
+            &[],
+        );
+        let job = job_python().with_registries(&shared).unwrap();
+        assert!(runner_argv(&job).contains(&"--allow-net=mirror.example".to_owned()));
+    }
+
+    /// #3666: the Python mirrors bind the fingerprint, follow `packages`,
+    /// round trip, and are the only registries of a Python request.
+    #[test]
+    fn python_mirrors_bind_the_fingerprint_and_round_trip() {
+        let policy = python_mirror(
+            "https://pyodide.mirror.example/",
+            "https://pypi.mirror.example/simple/",
+            &["pypi:humanize"],
+        );
+        let open = job_python().fingerprint().unwrap();
+        let mirrored = job_python()
+            .with_packages(&policy)
+            .and_then(|job| job.with_registries(&policy))
+            .unwrap();
+        assert_ne!(mirrored.fingerprint().unwrap(), open);
+        let bytes = mirrored.to_transport().unwrap();
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        assert!(
+            text.ends_with(
+                r#","packages":["pypi:humanize"],"registries":{"pyodide":"https://pyodide.mirror.example/","pypi":"https://pypi.mirror.example/simple/"}}"#
+            ),
+            "{text}"
+        );
+        let decoded = PreparationJob::from_transport(&bytes).unwrap();
+        assert_eq!(decoded.fingerprint().unwrap(), mirrored.fingerprint().unwrap());
+        // A JavaScript request of the same run carries only its own mirrors.
+        let js = native(Language::JavaScript, "export default 1;")
+            .with_registries(&policy)
+            .unwrap();
+        let text = String::from_utf8(js.to_transport().unwrap()).unwrap();
+        assert!(
+            text.ends_with(r#","registries":{"npm":"https://npm.mirror.example/"}}"#),
+            "{text}"
+        );
+        for registries in [
+            serde_json::json!({}),
+            serde_json::json!({"pypi":"https://pypi.mirror.example/simple/"}),
+            serde_json::json!({"pyodide":"https://pyodide.mirror.example/"}),
+            serde_json::json!({"pyodide":"https://pyodide.mirror.example/","pypi":"http://pypi.mirror.example/"}),
+            serde_json::json!({"pyodide":"https://pyodide.mirror.example/","pypi":"https://pypi.mirror.example/simple/","npm":"https://npm.mirror.example/"}),
+        ] {
+            let mut wire: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            wire["registries"] = registries.clone();
+            assert!(
+                PreparationJob::from_transport(&serde_json::to_vec(&wire).unwrap()).is_err(),
+                "{registries}"
+            );
+        }
+        // Mirror mode without the Python mirrors leaves a Python request
+        // unchanged: the worker refuses a source that can name a package.
+        let npm_only = mirror("https://npm.mirror.example/", "", "", &[]);
+        let unchanged = job_python().with_registries(&npm_only).unwrap();
+        assert_eq!(unchanged.fingerprint().unwrap(), open);
     }
 
     #[cfg(feature = "sandbox-supervisor")]
@@ -1086,8 +1271,16 @@ mod tests {
                 "{registries}"
             );
         }
-        // Python has no mirror yet: fail closed.
-        assert!(job_python().with_registries(&policy).is_err());
+        // No Python mirror in this policy: a Python request is unchanged.
+        let python = job_python().fingerprint().unwrap();
+        assert_eq!(
+            job_python()
+                .with_registries(&policy)
+                .unwrap()
+                .fingerprint()
+                .unwrap(),
+            python
+        );
         // Any other mode leaves the request unchanged.
         let before = native(Language::Rust, "[dependencies]\n");
         let fingerprint = before.fingerprint().unwrap();
@@ -1095,6 +1288,91 @@ mod tests {
             .with_registries(&allowlist(&["crates:itoa"]))
             .unwrap();
         assert_eq!(after.fingerprint().unwrap(), fingerprint);
+    }
+
+    /// The runner envelope a preparation container leaves: on Docker the
+    /// container log line, on Kubernetes the `code` container's log.
+    fn envelope(status: &str, stdout: &str, stderr: &str) -> Vec<u8> {
+        serde_json::to_vec(&serde_json::json!({
+            "revision": 1, "status": status, "exit_code": 1,
+            "stdout": stdout, "stderr": stderr,
+        }))
+        .unwrap()
+    }
+
+    /// #3667: the closed set of preparer refusals passes through the
+    /// supervisor from each preparer's failure marker (the Deno jobs on
+    /// stderr, the Cargo preparer on stdout); any other text does not.
+    #[test]
+    fn preparer_refusals_pass_through_as_a_closed_set() {
+        let python = |code: &str| {
+            format!("{{\"revision\":1,\"status\":\"failed\",\"error\":\"{code}\"}}\n")
+        };
+        let javascript = |code: &str| {
+            format!("{{\"revision\":2,\"status\":\"failed\",\"error\":\"{code}\"}}\n")
+        };
+        let cargo = |code: &str| {
+            format!(
+                "{{\"revision\":1,\"status\":\"failed\",\"code\":\"{code}\",\"diagnostic\":\"x\",\"record_sha256\":null,\"archive_sha256\":null}}\n"
+            )
+        };
+        for (code, expected) in [
+            ("package_not_allowed", PREPARATION_PACKAGE_NOT_ALLOWED),
+            ("author_lock_mismatch", PREPARATION_LOCK_MISMATCH),
+        ] {
+            assert_eq!(preparer_failure(&envelope("failed", "", &python(code))), Some(expected));
+            assert_eq!(
+                preparer_failure(&envelope("failed", "", &format!("warning\n{}", javascript(code)))),
+                Some(expected)
+            );
+            assert_eq!(preparer_failure(&envelope("failed", &cargo(code), "")), Some(expected));
+        }
+        for (stdout, stderr) in [
+            // Codes outside the set, and other text.
+            (String::new(), python("preparation_failed")),
+            (String::new(), javascript("native_preparation_failed")),
+            (cargo("integrity_mismatch"), String::new()),
+            (cargo("invalid_declaration"), String::new()),
+            (String::new(), "package_not_allowed\n".to_owned()),
+            (String::new(), "A declared package is outside the Code package allowlist".to_owned()),
+            // The marker is the last line only.
+            (String::new(), format!("{}trailing text\n", python("package_not_allowed"))),
+            // A marker that does not say failed.
+            (
+                String::new(),
+                "{\"revision\":1,\"status\":\"resolved\",\"error\":\"package_not_allowed\"}".to_owned(),
+            ),
+            // A code with any other spelling.
+            (String::new(), python("Package_Not_Allowed")),
+            (String::new(), python("package_not_allowed ")),
+            // An overlong line.
+            (
+                String::new(),
+                format!(
+                    "{{\"revision\":1,\"status\":\"failed\",\"error\":\"package_not_allowed\",\"pad\":\"{}\"}}",
+                    "x".repeat(MAX_FAILURE_MARKER_BYTES)
+                ),
+            ),
+        ] {
+            assert_eq!(
+                preparer_failure(&envelope("failed", &stdout, &stderr)),
+                None,
+                "{stdout:?} {stderr:?}"
+            );
+        }
+        // Only a failed program's envelope: not a completed, timed-out or
+        // memory-limited one, and not a malformed envelope.
+        for status in ["completed", "timeout", "memory_limit", "output_limit"] {
+            assert_eq!(
+                preparer_failure(&envelope(status, "", &python("package_not_allowed"))),
+                None
+            );
+        }
+        assert_eq!(preparer_failure(b"not-json"), None);
+        // Kubernetes synthesizes a receipt from Pod state when the runner
+        // never wrote one: no preparer output, so no typed code.
+        let synthesized = crate::sandbox::runtime_loss::envelope("failed", Some(1)).unwrap();
+        assert_eq!(preparer_failure(&synthesized), None);
     }
 
     #[test]

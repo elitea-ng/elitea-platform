@@ -157,6 +157,16 @@ pub struct Registries {
     /// `sparse+https://<host>/<path>/`: replaces crates.io for preparation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crates: Option<String>,
+    /// `https://<host>/<path>/` (#3666): replaces the Pyodide package
+    /// distribution (`cdn.jsdelivr.net/pyodide/v<version>/full/`). Set with
+    /// `pypi` or not at all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pyodide: Option<String>,
+    /// `https://<host>/<path>/` (#3666): replaces the PyPI simple index
+    /// (`pypi.org/simple/`); its wheel files come from the same host,
+    /// never `files.pythonhosted.org`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pypi: Option<String>,
 }
 
 impl Registries {
@@ -176,8 +186,24 @@ impl Registries {
         Self {
             npm: self.npm.clone(),
             jsr: self.jsr.clone(),
-            crates: None,
+            ..Self::default()
         }
+    }
+
+    /// The Pyodide and PyPI mirrors, for a Python request (#3666).
+    #[must_use]
+    pub fn for_python(&self) -> Self {
+        Self {
+            pyodide: self.pyodide.clone(),
+            pypi: self.pypi.clone(),
+            ..Self::default()
+        }
+    }
+
+    /// Whether no registry is set.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
     }
 
     /// Whether every set URL has its ecosystem's form.
@@ -194,6 +220,13 @@ impl Registries {
                 .crates
                 .as_deref()
                 .is_none_or(|url| registry_host(url, true).is_some())
+            // #3666: Python preparation needs both, the Pyodide distribution
+            // for its own tooling and the index for the packages.
+            && self.pyodide.is_some() == self.pypi.is_some()
+            && [self.pyodide.as_deref(), self.pypi.as_deref()]
+                .into_iter()
+                .flatten()
+                .all(|url| registry_host(url, false).is_some())
     }
 
     fn names(&self, ecosystem: Ecosystem) -> bool {
@@ -201,9 +234,28 @@ impl Registries {
             Ecosystem::Npm => self.npm.is_some(),
             Ecosystem::Jsr => self.jsr.is_some(),
             Ecosystem::Crates => self.crates.is_some(),
-            // No PyPI mirror yet (#3492): mirror mode admits no Python package.
-            Ecosystem::Pypi => false,
+            // #3666: the Pyodide distribution and the PyPI index together.
+            Ecosystem::Pypi => self.pyodide.is_some() && self.pypi.is_some(),
         }
+    }
+
+    /// Whether mirror mode names the Python mirrors (#3666).
+    #[must_use]
+    pub fn has_python(&self) -> bool {
+        self.names(Ecosystem::Pypi)
+    }
+
+    /// The hosts Python preparation may reach (#3666): the Pyodide and PyPI
+    /// mirror hosts, sorted, without duplicates. Empty when neither is set.
+    #[must_use]
+    pub fn python_hosts(&self) -> Vec<String> {
+        let hosts: BTreeSet<String> = [self.pyodide.as_deref(), self.pypi.as_deref()]
+            .into_iter()
+            .flatten()
+            .filter_map(|url| registry_host(url, false))
+            .map(str::to_owned)
+            .collect();
+        hosts.into_iter().collect()
     }
 
     /// The hosts JavaScript preparation may reach: the npm and JSR mirror
@@ -350,6 +402,8 @@ impl CodePackagePolicy {
                     npm: registry(&policy.npm_registry),
                     jsr: registry(&policy.jsr_registry),
                     crates: registry(&policy.crates_registry),
+                    pyodide: registry(&policy.pyodide_registry),
+                    pypi: registry(&policy.pypi_registry),
                 };
                 if !has_registry(policy) || !mirrors.valid() {
                     return Err(InvalidPolicy);
@@ -460,6 +514,8 @@ fn has_registry(policy: &WorkerCodePackagesV1) -> bool {
     !policy.npm_registry.is_empty()
         || !policy.jsr_registry.is_empty()
         || !policy.crates_registry.is_empty()
+        || !policy.pyodide_registry.is_empty()
+        || !policy.pypi_registry.is_empty()
 }
 
 fn parse_entries(allow: &[String]) -> Result<BTreeSet<Entry>, InvalidPolicy> {

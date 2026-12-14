@@ -121,8 +121,12 @@ pub enum RuntimeFailureKind {
     CodePreparationCancelled,
     CodePreparationUnconfirmed,
     /// #2969: the Code node declares a package outside the platform's Code
-    /// package allowlist; refused before any preparation job started.
+    /// package allowlist; refused before any preparation job started, or by
+    /// the preparer (#3667).
     CodePackageNotAllowed,
+    /// #3667: a package the Code node resolves differs from the integrity
+    /// its author's package lock pins; preparation refused it.
+    CodePackageLockMismatch,
     /// W3-1: a fresh Code attempt refused before dispatch, because the run's
     /// remaining time is shorter than the Code timeout plus the observation
     /// margin. Nothing started; not retryable (the same deadline gives the
@@ -985,6 +989,11 @@ pub(crate) fn model_failure(upstream_code: Option<&str>) -> RuntimeFailureKind {
         Some(code) if code == elitea_faults::codes::PIPELINE_CODE_PACKAGE_NOT_ALLOWED.as_str() => {
             RuntimeFailureKind::CodePackageNotAllowed
         }
+        Some(code)
+            if code == elitea_faults::codes::PIPELINE_CODE_PACKAGE_LOCK_MISMATCH.as_str() =>
+        {
+            RuntimeFailureKind::CodePackageLockMismatch
+        }
         Some(CODE_DEADLINE_INSUFFICIENT_UPSTREAM_CODE) => {
             RuntimeFailureKind::CodeDeadlineInsufficient
         }
@@ -1077,9 +1086,9 @@ impl RuntimeFailureKind {
     pub(crate) const fn older_main_fallback(self) -> Option<Self> {
         match self {
             // ---- added after the FU-299 baseline: a baseline fallback each.
-            Self::CodeDeadlineInsufficient | Self::CodePackageNotAllowed => {
-                Some(Self::PipelineCodeFailed)
-            }
+            Self::CodeDeadlineInsufficient
+            | Self::CodePackageNotAllowed
+            | Self::CodePackageLockMismatch => Some(Self::PipelineCodeFailed),
             Self::FanoutDeadlineInsufficient => Some(Self::PipelineToolFailed),
             Self::FanoutAgentToolPipelineUnsupported => Some(Self::FanoutAgentCallsPipeline),
             Self::RecoveryFrontierAgentStep => Some(Self::RecoveryFrontierUnsupported),
@@ -1148,6 +1157,10 @@ pub(crate) const FANOUT_DEADLINE_INSUFFICIENT_UPSTREAM_CODE: &str =
 /// Registered text of [`RuntimeFailureKind::CodePackageNotAllowed`] (#2969); Main holds the
 /// same text.
 pub(crate) const CODE_PACKAGE_NOT_ALLOWED_MESSAGE: &str = "The Code node did not run because it declares a package that the platform's Code package allowlist does not name.";
+
+/// Registered text of [`RuntimeFailureKind::CodePackageLockMismatch`] (#3667); Main holds the
+/// same text.
+pub(crate) const CODE_PACKAGE_LOCK_MISMATCH_MESSAGE: &str = "The Code node did not run because a package it resolves differs from the integrity its package lock pins.";
 
 /// Registered text of [`RuntimeFailureKind::CodeDeadlineInsufficient`]; Main holds the same text.
 pub(crate) const CODE_DEADLINE_INSUFFICIENT_MESSAGE: &str =
@@ -1338,6 +1351,11 @@ pub(crate) fn runtime_error_policy(
         RuntimeFailureKind::CodePackageNotAllowed => (
             RuntimeErrorCodeV1::PipelineCodeFailed,
             CODE_PACKAGE_NOT_ALLOWED_MESSAGE,
+            false,
+        ),
+        RuntimeFailureKind::CodePackageLockMismatch => (
+            RuntimeErrorCodeV1::PipelineCodeFailed,
+            CODE_PACKAGE_LOCK_MISMATCH_MESSAGE,
             false,
         ),
         RuntimeFailureKind::CodePreparationUnconfirmed => (
@@ -1548,6 +1566,7 @@ const REGISTERED_RUNTIME_FAILURES: &[RuntimeFailureKind] = &[
     RuntimeFailureKind::CodePreparationCancelled,
     RuntimeFailureKind::CodePreparationUnconfirmed,
     RuntimeFailureKind::CodePackageNotAllowed,
+    RuntimeFailureKind::CodePackageLockMismatch,
     RuntimeFailureKind::CodeDeadlineInsufficient,
     RuntimeFailureKind::DependencyUnavailable,
     RuntimeFailureKind::DeadlineExceeded,
@@ -2785,6 +2804,31 @@ mod deadline_admission_failure_tests {
         }
     }
 
+    /// #3667: both package refusals keep their readable registered text
+    /// under PIPELINE_CODE_FAILED.
+    #[test]
+    fn code_package_refusals_keep_their_readable_registered_text() {
+        for (upstream, kind, message) in [
+            (
+                elitea_faults::codes::PIPELINE_CODE_PACKAGE_NOT_ALLOWED.as_str(),
+                RuntimeFailureKind::CodePackageNotAllowed,
+                CODE_PACKAGE_NOT_ALLOWED_MESSAGE,
+            ),
+            (
+                elitea_faults::codes::PIPELINE_CODE_PACKAGE_LOCK_MISMATCH.as_str(),
+                RuntimeFailureKind::CodePackageLockMismatch,
+                CODE_PACKAGE_LOCK_MISMATCH_MESSAGE,
+            ),
+        ] {
+            assert_eq!(model_failure(Some(upstream)), kind);
+            let error = runtime_error(kind);
+            assert_eq!(error.code, RuntimeErrorCodeV1::PipelineCodeFailed as i32);
+            assert_eq!(error.safe_message, message);
+            assert!(!error.retryable, "{kind:?} is not retryable");
+            assert_eq!(canonical_runtime_failure(&error), Some(kind));
+        }
+    }
+
     #[test]
     fn deadline_refusals_keep_their_readable_registered_text() {
         for (upstream, kind, wire, message) in [
@@ -2891,6 +2935,10 @@ mod deadline_admission_failure_tests {
                 RuntimeFailureKind::CodePackageNotAllowed,
                 RuntimeFailureKind::PipelineCodeFailed,
             ),
+            (
+                RuntimeFailureKind::CodePackageLockMismatch,
+                RuntimeFailureKind::PipelineCodeFailed,
+            ),
         ] {
             assert_eq!(refused_terminal_replacement(&terminal(kind)), Some(older));
             assert_eq!(
@@ -2908,6 +2956,7 @@ mod deadline_admission_failure_tests {
                     | RuntimeFailureKind::FanoutAgentToolPipelineUnsupported
                     | RuntimeFailureKind::RecoveryFrontierAgentStep
                     | RuntimeFailureKind::CodePackageNotAllowed
+                    | RuntimeFailureKind::CodePackageLockMismatch
             ) {
                 assert_eq!(
                     refused_terminal_replacement(&terminal(*kind)),
