@@ -161,6 +161,21 @@ describe('AnswerGuardrails', () => {
     expect(asked).toBe(1);
   });
 
+  // ADR-0058 E6.9 (issue 3510): a start an active suspension refused (409)
+  // never ran, so the answer has no run to ask about: the body's notice is
+  // shown instead of its error text, and nothing of the scope.
+  it("shows a refused start's 409 notice in place of its error text", () => {
+    const blockedNotice = parseBlockedNotice({ kind: 'suspended', reported: true, scope: 'agent', scope_key: '31' });
+    const answer = { exception: 'An administrator stopped this agent.', blockedNotice };
+    renderWithTheme(<AnswerGuardrails answer={answer} projectId="3" settled><p>An administrator stopped this agent.</p></AnswerGuardrails>);
+    const shown = screen.getByTestId('blocked-notice');
+    expect(shown).toHaveTextContent('This agent is suspended.');
+    expect(shown).toHaveTextContent('Refusals are reported to your administrators.');
+    expect(shown).not.toHaveTextContent('31');
+    expect(screen.queryByText('An administrator stopped this agent.')).not.toBeInTheDocument();
+    expect(asked).toBe(0);
+  });
+
   it('keeps the generic error when the failure was not a guardrail', async () => {
     serve([]);
     renderWithTheme(<AnswerGuardrails answer={failedBlock} projectId="3" settled><p>generic runtime error</p></AnswerGuardrails>);
