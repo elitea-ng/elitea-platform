@@ -2739,3 +2739,85 @@ class Worker:
         );
     }
 }
+
+#[test]
+fn python_receiver_type_source_rejects_n5_in_repo_known_name_staticmethod_decorators() {
+    let res = parse_with_rebind_libs(&[
+        (
+            "sdecs.py",
+            "\
+def retry(fn):
+    return staticmethod(fn)
+def fixture(fn):
+    return staticmethod(fn)
+cache = staticmethod
+def wraps(fn):
+    return staticmethod(fn)
+def backoff(n):
+    return staticmethod
+",
+        ),
+        ("ok_decs.py", "def retry(fn):\n    return fn\n"),
+        (
+            "n5_caller.py",
+            "\
+import sdecs
+from sdecs import backoff, cache, fixture, retry, wraps
+
+class Holder:
+    cache = staticmethod
+
+class A:
+    rt = backoff(3)
+    art = sdecs.backoff(3)
+    def step(self):
+        return 1
+    @retry
+    def m1(self): c1 = self; c1.step()
+    @fixture
+    def m2(self): c2 = self; c2.step()
+    @cache
+    def m3(self): c3 = self; c3.step()
+    @wraps
+    def m4(self): c4 = self; c4.step()
+    @sdecs.retry
+    def m5(self): c5 = self; c5.step()
+    @sdecs.cache
+    def m6(self): c6 = self; c6.step()
+    @rt
+    def m7(self): c7 = self; c7.step()
+    @art
+    def m8(self): c8 = self; c8.step()
+    @Holder.cache
+    def m9(self): c9 = self; c9.step()
+",
+        ),
+        (
+            "n5_ok.py",
+            "\
+import ok_decs
+from ok_decs import retry as ok_retry
+
+class B:
+    def step(self):
+        return 1
+    @ok_retry
+    def g1(self): k1 = self; k1.step()
+    @ok_decs.retry
+    def g2(self): k2 = self; k2.step()
+",
+        ),
+    ]);
+    for bad in [
+        "c1.step", "c2.step", "c3.step", "c4.step", "c5.step", "c6.step", "c7.step", "c8.step",
+        "c9.step",
+    ] {
+        assert_untrusted_or_absent_in_file(&res, "n5_caller.py", bad);
+    }
+    for (m, recv) in [("g1", "k1.step"), ("g2", "k2.step")] {
+        assert_eq!(
+            py_call_source(&res, "n5_ok.py", m, recv),
+            (Some("B"), Some("self"))
+        );
+    }
+}

@@ -441,11 +441,20 @@ impl TypeScopeFrame {
         tables: &ModuleTypeInputs<'_>,
     ) -> Self {
         let mut steps = 0usize;
+        Self::module_for_with_steps(stmts, file_idx, tables, &mut steps)
+    }
+
+    fn module_for_with_steps(
+        stmts: &[Stmt],
+        file_idx: usize,
+        tables: &ModuleTypeInputs<'_>,
+        steps: &mut usize,
+    ) -> Self {
         let mut bindings =
-            build_scope_type_bindings_if_needed(stmts, file_idx, tables, false, None, &mut steps);
+            build_scope_type_bindings_if_needed(stmts, file_idx, tables, false, None, steps);
         if !bindings.is_empty() {
             let mut declared = HashSet::new();
-            collect_scope_declared_names(stmts, &mut declared);
+            collect_scope_declared_names_counted(stmts, &mut declared, steps);
             let mut global_rebound = HashSet::new();
             collect_global_rebound_names(stmts, &mut global_rebound);
             mark_rebound_names(
@@ -453,7 +462,7 @@ impl TypeScopeFrame {
                 &declared,
                 None,
                 &mut bindings,
-                &mut steps,
+                steps,
             );
         }
         Self {
@@ -885,9 +894,14 @@ fn import_bound_head(alias: &ast::Alias, is_from: bool) -> &str {
     })
 }
 
-fn collect_scope_declared_names(stmts: &[Stmt], out: &mut HashSet<String>) {
+fn collect_scope_declared_names_counted(
+    stmts: &[Stmt],
+    out: &mut HashSet<String>,
+    steps: &mut usize,
+) {
     let mut stack: Vec<&Stmt> = stmts.iter().collect();
     while let Some(stmt) = stack.pop() {
+        *steps += 1;
         match &stmt.kind {
             StmtKind::ClassDef(cls) => {
                 if !cls.name.is_empty() {
@@ -1497,7 +1511,7 @@ fn build_scope_type_bindings_if_needed(
         return HashMap::new();
     }
     let mut declared = HashSet::new();
-    collect_scope_declared_names(stmts, &mut declared);
+    collect_scope_declared_names_counted(stmts, &mut declared, steps);
     let mut map = HashMap::new();
     let ctx = TypeBindingCtx {
         file_idx,
@@ -2654,6 +2668,23 @@ fn fn_returns_staticmethod(
     let mut stack: Vec<&Stmt> = stmts.iter().rev().collect();
     while let Some(stmt) = stack.pop() {
         match &stmt.kind {
+            StmtKind::ImportFrom { names, .. } => {
+                for alias in names {
+                    if alias.name == "*" {
+                        continue;
+                    }
+                    let local = import_bound_head(alias, true);
+                    if !local.is_empty() {
+                        if matches!(alias.name.as_str(), "staticmethod" | "abstractstaticmethod") {
+                            local_non_sm.remove(local);
+                            local_sm.insert(local.to_owned());
+                        } else {
+                            local_sm.remove(local);
+                            local_non_sm.insert(local.to_owned());
+                        }
+                    }
+                }
+            }
             StmtKind::Return(Some(expr)) => {
                 let matches_local = matches!(&expr.kind, ExprKind::Name { id, .. } if local_outer_sm.contains(id.as_str()) && !local_non_sm.contains(id.as_str()));
                 if matches_local
@@ -2774,6 +2805,44 @@ fn class_needs_decorator_scope(stmts: &[Stmt], steps: &mut usize) -> bool {
     false
 }
 
+#[derive(Clone, Copy)]
+struct DecoratorEvalEnv<'a> {
+    type_scopes: &'a [TypeScopeFrame],
+    file_idx: usize,
+    tables: &'a ModuleTypeInputs<'a>,
+}
+
+fn is_external_module_expr(
+    value: &Expr,
+    cur: Option<&DecoratorScopeInfo>,
+    dec_scopes: &[DecoratorScopeInfo],
+    type_scopes: &[TypeScopeFrame],
+) -> bool {
+    let Some(root) = root_expr_name(value) else {
+        return false;
+    };
+    if cur.is_some_and(|c| {
+        c.sm_callables.contains(root)
+            || c.tainted_rebinds.contains(root)
+            || c.local_defs.contains(root)
+            || c.method_dec_aliases.contains(root)
+    }) || lookup_local_dec_name(root, dec_scopes).is_some()
+    {
+        return false;
+    }
+    match lookup_type_binding(type_scopes, root) {
+        Some(ScopeTypeBinding::Import(imp)) => {
+            !imp.is_ambiguous
+                && imp.module_file.is_none()
+                && imp.symbol_origin_file.is_none()
+                && imp.container_module_file.is_none()
+        }
+        Some(ScopeTypeBinding::PlainPkgHead(_)) => true,
+        None => root == "builtins",
+        Some(_) => false,
+    }
+}
+
 fn dec_root_blocked(
     expr: &Expr,
     cur: &DecoratorScopeInfo,
@@ -2793,10 +2862,58 @@ fn dec_root_blocked(
     })
 }
 
+fn expr_is_resolved_sm_value(
+    expr: &Expr,
+    cur: &DecoratorScopeInfo,
+    visible_sm: &HashSet<String>,
+    parent_scopes: &[DecoratorScopeInfo],
+    env: Option<DecoratorEvalEnv<'_>>,
+) -> bool {
+    let empty_non_sm = HashSet::new();
+    if expr_is_staticmethod_ref(expr, visible_sm, &empty_non_sm, parent_scopes) {
+        return true;
+    }
+    let Some(env) = env else {
+        return false;
+    };
+    match &expr.kind {
+        ExprKind::Name { id, .. } => {
+            !cur.local_defs.contains(id.as_str())
+                && !cur.method_dec_aliases.contains(id.as_str())
+                && lookup_local_dec_name(id.as_str(), parent_scopes).is_none()
+                && is_imported_sm_callable(id.as_str(), env)
+        }
+        ExprKind::Attribute { value, attr, .. } => {
+            matches!(attr.as_str(), "staticmethod" | "abstractstaticmethod")
+                || (!dec_root_blocked(value, cur, parent_scopes)
+                    && matches!(
+                        resolve_module_attr_file(
+                            value,
+                            env.file_idx,
+                            false,
+                            env.type_scopes,
+                            env.tables,
+                        ),
+                        ModuleAttrPick::Unique(orig)
+                            if env.tables.file_sm_callables[orig].contains(attr.as_str())
+                    ))
+        }
+        ExprKind::Call { func, .. } => {
+            let shadowed_local = matches!(&func.kind, ExprKind::Name { id, .. }
+                if cur.tainted_rebinds.contains(id.as_str())
+                    || cur.method_dec_aliases.contains(id.as_str())
+                    || cur.local_defs.contains(id.as_str()));
+            !shadowed_local && callee_produces_staticmethod(func, parent_scopes, env)
+        }
+        _ => false,
+    }
+}
+
 fn expr_is_transparent_decorator_value(
     expr: &Expr,
     cur: &DecoratorScopeInfo,
     parent_scopes: &[DecoratorScopeInfo],
+    env: Option<DecoratorEvalEnv<'_>>,
 ) -> bool {
     match &expr.kind {
         ExprKind::Name { id, .. } => {
@@ -2810,39 +2927,71 @@ fn expr_is_transparent_decorator_value(
             {
                 return true;
             }
-            match lookup_local_dec_name(id.as_str(), parent_scopes) {
-                Some(LocalDecStatus::ValidDef) => true,
-                Some(LocalDecStatus::Blocked) => false,
-                None => KNOWN_METHOD_DECORATORS.contains(&id.as_str()),
+            if let Some(env) = env {
+                decorator_allows_method_self(expr, parent_scopes, env)
+            } else {
+                !cur.from_imports.iter().any(|(_, _, local)| local == id)
+                    && matches!(id.as_str(), "classmethod" | "property")
             }
         }
         ExprKind::Attribute { value, attr, .. } => {
             !matches!(attr.as_str(), "staticmethod" | "abstractstaticmethod")
-                && KNOWN_METHOD_DECORATORS.contains(&attr.as_str())
                 && !dec_root_blocked(value, cur, parent_scopes)
+                && env.is_some_and(|e| decorator_allows_method_self(expr, parent_scopes, e))
         }
-        ExprKind::Call { func, .. } => match &func.kind {
-            ExprKind::Name { id, .. } => {
-                KNOWN_METHOD_DECORATORS.contains(&id.as_str())
-                    && !dec_root_blocked(func, cur, parent_scopes)
+        ExprKind::Call { func, .. } => {
+            let Some(env) = env else {
+                return false;
+            };
+            match &func.kind {
+                ExprKind::Name { id, .. } => {
+                    if cur.sm_callables.contains(id.as_str())
+                        || cur.tainted_rebinds.contains(id.as_str())
+                        || cur.local_defs.contains(id.as_str())
+                        || cur.method_dec_aliases.contains(id.as_str())
+                        || lookup_local_dec_name(id.as_str(), parent_scopes).is_some()
+                    {
+                        return false;
+                    }
+                    matches!(
+                        lookup_type_binding(env.type_scopes, id.as_str()),
+                        Some(ScopeTypeBinding::Import(imp))
+                            if !imp.is_ambiguous
+                                && imp.module_file.is_none()
+                                && imp.symbol_origin_file.is_none()
+                                && imp.container_module_file.is_none()
+                                && KNOWN_METHOD_DECORATORS.contains(&imp.terminal_name.as_str())
+                    )
+                }
+                ExprKind::Attribute { value, attr, .. } => {
+                    !matches!(attr.as_str(), "staticmethod" | "abstractstaticmethod")
+                        && matches!(
+                            resolve_module_attr_file(
+                                value,
+                                env.file_idx,
+                                false,
+                                env.type_scopes,
+                                env.tables,
+                            ),
+                            ModuleAttrPick::None
+                        )
+                        && is_external_module_expr(value, Some(cur), parent_scopes, env.type_scopes)
+                        && (KNOWN_METHOD_DECORATORS.contains(&attr.as_str())
+                            || matches!(
+                                attr.as_str(),
+                                "parametrize"
+                                    | "skip"
+                                    | "skipif"
+                                    | "xfail"
+                                    | "usefixtures"
+                                    | "filterwarnings"
+                                    | "timeout"
+                                    | "patch"
+                            ))
+                }
+                _ => false,
             }
-            ExprKind::Attribute { value, attr, .. } => {
-                (KNOWN_METHOD_DECORATORS.contains(&attr.as_str())
-                    || matches!(
-                        attr.as_str(),
-                        "parametrize"
-                            | "skip"
-                            | "skipif"
-                            | "xfail"
-                            | "usefixtures"
-                            | "filterwarnings"
-                            | "timeout"
-                            | "patch"
-                    ))
-                    && !dec_root_blocked(value, cur, parent_scopes)
-            }
-            _ => false,
-        },
+        }
         _ => false,
     }
 }
@@ -2875,13 +3024,13 @@ impl DecoratorScopeInfo {
         value: &'s Expr,
         visible_sm: &mut HashSet<String>,
         parent_scopes: &[Self],
+        env: Option<DecoratorEvalEnv<'_>>,
         post_calls: &mut Vec<(String, &'s Expr)>,
     ) {
         self.mark_tainted_walrus(value);
-        let empty_non_sm = HashSet::new();
-        let is_sm = expr_is_staticmethod_ref(value, visible_sm, &empty_non_sm, parent_scopes);
+        let is_sm = expr_is_resolved_sm_value(value, self, visible_sm, parent_scopes, env);
         let is_transparent =
-            !is_sm && expr_is_transparent_decorator_value(value, self, parent_scopes);
+            !is_sm && expr_is_transparent_decorator_value(value, self, parent_scopes, env);
         for t in targets {
             let mut names = Vec::new();
             collect_target_names(t, &mut names);
@@ -2976,10 +3125,35 @@ impl DecoratorScopeInfo {
         }
     }
 
+    fn record_import_from(
+        &mut self,
+        stmt: &Stmt,
+        names: &[ast::Alias],
+        visible_sm: &mut HashSet<String>,
+    ) {
+        for alias in names {
+            if alias.name == "*" {
+                continue;
+            }
+            let local = import_bound_head(alias, true);
+            if local.is_empty() {
+                continue;
+            }
+            if matches!(alias.name.as_str(), "staticmethod" | "abstractstaticmethod") {
+                self.sm_callables.insert(local.to_owned());
+                visible_sm.insert(local.to_owned());
+                self.mark_tainted(local.to_owned());
+            }
+            self.from_imports
+                .push((stmt.loc.line, stmt.loc.col, local.to_owned()));
+        }
+    }
+
     fn collect_raw<'s>(
         stmts: &'s [Stmt],
         is_class: bool,
         parent_scopes: &[Self],
+        env: Option<DecoratorEvalEnv<'_>>,
         steps: &mut usize,
     ) -> (Self, Vec<(String, &'s Expr)>) {
         let mut info = Self {
@@ -3001,18 +3175,7 @@ impl DecoratorScopeInfo {
                     }
                 }
                 StmtKind::ImportFrom { names, .. } => {
-                    for alias in names {
-                        if alias.name != "*" {
-                            let local = import_bound_head(alias, true);
-                            if !local.is_empty() {
-                                info.from_imports.push((
-                                    stmt.loc.line,
-                                    stmt.loc.col,
-                                    local.to_owned(),
-                                ));
-                            }
-                        }
-                    }
+                    info.record_import_from(stmt, names, &mut visible_sm);
                 }
                 StmtKind::ClassDef(cls) if !cls.name.is_empty() => {
                     info.mark_tainted(cls.name.clone());
@@ -3023,6 +3186,7 @@ impl DecoratorScopeInfo {
                         value,
                         &mut visible_sm,
                         parent_scopes,
+                        env,
                         &mut post_calls,
                     );
                 }
@@ -3038,6 +3202,7 @@ impl DecoratorScopeInfo {
                             val,
                             &mut visible_sm,
                             parent_scopes,
+                            env,
                             &mut post_calls,
                         );
                     }
@@ -3078,9 +3243,7 @@ impl DecoratorScopeInfo {
     fn push_for_class(
         stmts: &[Stmt],
         dec_scopes: &mut Vec<Self>,
-        type_scopes: &[TypeScopeFrame],
-        file_idx: usize,
-        tables: &ModuleTypeInputs<'_>,
+        env: DecoratorEvalEnv<'_>,
         steps: &mut usize,
     ) {
         if !class_needs_decorator_scope(stmts, steps) {
@@ -3090,14 +3253,13 @@ impl DecoratorScopeInfo {
             });
             return;
         }
-        let (info, post_calls) = Self::collect_raw(stmts, true, dec_scopes, steps);
+        let (info, post_calls) = Self::collect_raw(stmts, true, dec_scopes, Some(env), steps);
         dec_scopes.push(info);
         if !post_calls.is_empty() {
             let bad_methods: Vec<String> = post_calls
                 .into_iter()
                 .filter_map(|(method_name, func)| {
-                    (!decorator_allows_method_self(func, dec_scopes, type_scopes, file_idx, tables))
-                        .then_some(method_name)
+                    (!decorator_allows_method_self(func, dec_scopes, env)).then_some(method_name)
                 })
                 .collect();
             if let Some(top) = dec_scopes.last_mut() {
@@ -3124,7 +3286,7 @@ impl DecoratorScopeInfo {
 
 pub(super) fn collect_module_decorator_summary(module: &[Stmt]) -> ModuleDecoratorSummary {
     let mut steps = 0usize;
-    let (info, _) = DecoratorScopeInfo::collect_raw(module, false, &[], &mut steps);
+    let (info, _) = DecoratorScopeInfo::collect_raw(module, false, &[], None, &mut steps);
     let mut valid_defs: HashSet<String> = info
         .local_defs
         .into_iter()
@@ -3161,12 +3323,8 @@ fn lookup_local_dec_name(name: &str, dec_scopes: &[DecoratorScopeInfo]) -> Optio
     None
 }
 
-fn is_imported_sm_callable(
-    name: &str,
-    type_scopes: &[TypeScopeFrame],
-    tables: &ModuleTypeInputs<'_>,
-) -> bool {
-    if let Some(ScopeTypeBinding::Import(imp)) = lookup_type_binding(type_scopes, name) {
+fn is_imported_sm_callable(name: &str, env: DecoratorEvalEnv<'_>) -> bool {
+    if let Some(ScopeTypeBinding::Import(imp)) = lookup_type_binding(env.type_scopes, name) {
         return matches!(
             imp.terminal_name.as_str(),
             "staticmethod" | "abstractstaticmethod"
@@ -3174,7 +3332,7 @@ fn is_imported_sm_callable(
             .symbol_origin_file
             .or(imp.container_module_file)
             .is_some_and(|orig| {
-                tables.file_sm_callables[orig].contains(imp.terminal_name.as_str())
+                env.tables.file_sm_callables[orig].contains(imp.terminal_name.as_str())
             });
     }
     false
@@ -3183,9 +3341,7 @@ fn is_imported_sm_callable(
 fn callee_produces_staticmethod(
     func: &Expr,
     dec_scopes: &[DecoratorScopeInfo],
-    type_scopes: &[TypeScopeFrame],
-    file_idx: usize,
-    tables: &ModuleTypeInputs<'_>,
+    env: DecoratorEvalEnv<'_>,
 ) -> bool {
     let innermost_idx = dec_scopes.len().saturating_sub(1);
     match &func.kind {
@@ -3207,21 +3363,19 @@ fn callee_produces_staticmethod(
                     return false;
                 }
             }
-            is_imported_sm_callable(id.as_str(), type_scopes, tables)
+            is_imported_sm_callable(id.as_str(), env)
         }
         ExprKind::Attribute { value, attr, .. } => {
             if matches!(attr.as_str(), "staticmethod" | "abstractstaticmethod") {
                 return true;
             }
             matches!(
-                resolve_module_attr_file(value, file_idx, false, type_scopes, tables),
+                resolve_module_attr_file(value, env.file_idx, false, env.type_scopes, env.tables),
                 ModuleAttrPick::Unique(orig)
-                    if tables.file_sm_callables[orig].contains(attr.as_str())
+                    if env.tables.file_sm_callables[orig].contains(attr.as_str())
             )
         }
-        ExprKind::Call { func: inner, .. } => {
-            callee_produces_staticmethod(inner, dec_scopes, type_scopes, file_idx, tables)
-        }
+        ExprKind::Call { func: inner, .. } => callee_produces_staticmethod(inner, dec_scopes, env),
         ExprKind::Lambda { body, .. } => {
             let empty_sm = HashSet::new();
             let empty_non_sm = HashSet::new();
@@ -3234,9 +3388,7 @@ fn callee_produces_staticmethod(
 fn decorator_allows_method_self(
     dec: &Expr,
     dec_scopes: &[DecoratorScopeInfo],
-    type_scopes: &[TypeScopeFrame],
-    file_idx: usize,
-    tables: &ModuleTypeInputs<'_>,
+    env: DecoratorEvalEnv<'_>,
 ) -> bool {
     match &dec.kind {
         ExprKind::Name { id, .. } => {
@@ -3246,10 +3398,11 @@ fn decorator_allows_method_self(
             if let Some(status) = lookup_local_dec_name(id.as_str(), dec_scopes) {
                 return matches!(status, LocalDecStatus::ValidDef);
             }
-            if let Some(binding) = lookup_type_binding(type_scopes, id.as_str()) {
+            if let Some(binding) = lookup_type_binding(env.type_scopes, id.as_str()) {
                 return match binding {
                     ScopeTypeBinding::Import(imp) => {
                         if imp.is_ambiguous
+                            || imp.module_file.is_some()
                             || matches!(
                                 imp.terminal_name.as_str(),
                                 "staticmethod" | "abstractstaticmethod"
@@ -3257,17 +3410,16 @@ fn decorator_allows_method_self(
                         {
                             return false;
                         }
-                        KNOWN_METHOD_DECORATORS.contains(&imp.terminal_name.as_str())
-                            || imp
-                                .symbol_origin_file
-                                .or(imp.container_module_file)
-                                .is_some_and(|orig| {
-                                    tables.file_decorator_defs[orig]
-                                        .contains(imp.terminal_name.as_str())
-                                })
+                        if let Some(orig) = imp.symbol_origin_file.or(imp.container_module_file) {
+                            !env.tables.file_sm_callables[orig].contains(imp.terminal_name.as_str())
+                                && env.tables.file_decorator_defs[orig]
+                                    .contains(imp.terminal_name.as_str())
+                        } else {
+                            KNOWN_METHOD_DECORATORS.contains(&imp.terminal_name.as_str())
+                        }
                     }
                     ScopeTypeBinding::LocalFunc => {
-                        !tables.file_sm_callables[file_idx].contains(id.as_str())
+                        !env.tables.file_sm_callables[env.file_idx].contains(id.as_str())
                     }
                     _ => false,
                 };
@@ -3281,23 +3433,20 @@ fn decorator_allows_method_self(
             if matches!(attr.as_str(), "setter" | "deleter" | "getter") {
                 return !matches!(&value.kind, ExprKind::Name { id, .. } if id == "staticmethod");
             }
-            if KNOWN_METHOD_DECORATORS.contains(&attr.as_str()) {
-                return !root_expr_name(value).is_some_and(|root| {
-                    matches!(
-                        lookup_local_dec_name(root, dec_scopes),
-                        Some(LocalDecStatus::Blocked)
-                    )
-                });
+            match resolve_module_attr_file(value, env.file_idx, false, env.type_scopes, env.tables)
+            {
+                ModuleAttrPick::Unique(orig) => {
+                    !env.tables.file_sm_callables[orig].contains(attr.as_str())
+                        && env.tables.file_decorator_defs[orig].contains(attr.as_str())
+                }
+                ModuleAttrPick::Ambiguous(_) => false,
+                ModuleAttrPick::None => {
+                    KNOWN_METHOD_DECORATORS.contains(&attr.as_str())
+                        && is_external_module_expr(value, None, dec_scopes, env.type_scopes)
+                }
             }
-            matches!(
-                resolve_module_attr_file(value, file_idx, false, type_scopes, tables),
-                ModuleAttrPick::Unique(orig)
-                    if tables.file_decorator_defs[orig].contains(attr.as_str())
-            )
         }
-        ExprKind::Call { func, .. } => {
-            !callee_produces_staticmethod(func, dec_scopes, type_scopes, file_idx, tables)
-        }
+        ExprKind::Call { func, .. } => !callee_produces_staticmethod(func, dec_scopes, env),
         _ => false,
     }
 }
@@ -3305,9 +3454,7 @@ fn decorator_allows_method_self(
 fn can_seed_method_self_cls(
     def: &ast::FunctionDef,
     dec_scopes: &[DecoratorScopeInfo],
-    type_scopes: &[TypeScopeFrame],
-    file_idx: usize,
-    tables: &ModuleTypeInputs<'_>,
+    env: DecoratorEvalEnv<'_>,
 ) -> bool {
     if dec_scopes
         .last()
@@ -3317,7 +3464,7 @@ fn can_seed_method_self_cls(
     }
     def.decorators
         .iter()
-        .all(|dec| decorator_allows_method_self(dec, dec_scopes, type_scopes, file_idx, tables))
+        .all(|dec| decorator_allows_method_self(dec, dec_scopes, env))
 }
 
 fn root_expr_name(expr: &Expr) -> Option<&str> {
@@ -3801,9 +3948,11 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 DecoratorScopeInfo::push_for_class(
                     &def.body,
                     &mut self.decorator_scopes,
-                    &self.type_scopes,
-                    self.ctx.file_index,
-                    self.ctx.tables,
+                    DecoratorEvalEnv {
+                        type_scopes: &self.type_scopes,
+                        file_idx: self.ctx.file_index,
+                        tables: self.ctx.tables,
+                    },
                     &mut self.class_scope_steps,
                 );
                 self.scopes.push(PyScope {
@@ -3897,9 +4046,11 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     && can_seed_method_self_cls(
                         def,
                         &self.decorator_scopes,
-                        &self.type_scopes,
-                        self.ctx.file_index,
-                        self.ctx.tables,
+                        DecoratorEvalEnv {
+                            type_scopes: &self.type_scopes,
+                            file_idx: self.ctx.file_index,
+                            tables: self.ctx.tables,
+                        },
                     )
                     && let Some(first_arg) = first_positional_param(&def.args)
                     && matches!(first_arg.name.as_str(), "self" | "cls")
@@ -3933,6 +4084,11 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                         &def.body,
                         false,
                         &self.decorator_scopes,
+                        Some(DecoratorEvalEnv {
+                            type_scopes: &self.type_scopes,
+                            file_idx: self.ctx.file_index,
+                            tables: self.ctx.tables,
+                        }),
                         &mut self.class_scope_steps,
                     );
                     fn_dec_scope.seed_param_rebinds(&def.args);
@@ -4531,17 +4687,41 @@ fn finalize_return_source(ty: PyType, tables: &ModuleTypeInputs<'_>) -> PyType {
 
 /// Extract module-level function returns, class method returns, and class field
 /// types for Pass-2 cross-file Python receiver inference (`PB6`).
-#[allow(clippy::too_many_lines)]
 pub(super) fn collect_file_return_and_field_facts(
     module: &[Stmt],
     file_idx: usize,
     tables: &ModuleTypeInputs<'_>,
     out: &mut CollectedReturnFieldOutputs<'_>,
 ) {
+    let _ = collect_file_return_and_field_facts_with_stats(module, file_idx, tables, out);
+}
+
+#[allow(clippy::too_many_lines)]
+fn collect_file_return_and_field_facts_with_stats(
+    module: &[Stmt],
+    file_idx: usize,
+    tables: &ModuleTypeInputs<'_>,
+    out: &mut CollectedReturnFieldOutputs<'_>,
+) -> usize {
     let src_is_test = crate::linkers::tests::is_test_path(&tables.files[file_idx]);
-    let mut type_scopes = vec![TypeScopeFrame::module_for(module, file_idx, tables)];
     let mut pass2_steps = 0usize;
-    let (mod_dec_scope, _) = DecoratorScopeInfo::collect_raw(module, false, &[], &mut pass2_steps);
+    let mut type_scopes = vec![TypeScopeFrame::module_for_with_steps(
+        module,
+        file_idx,
+        tables,
+        &mut pass2_steps,
+    )];
+    let (mod_dec_scope, _) = DecoratorScopeInfo::collect_raw(
+        module,
+        false,
+        &[],
+        Some(DecoratorEvalEnv {
+            type_scopes: &type_scopes,
+            file_idx,
+            tables,
+        }),
+        &mut pass2_steps,
+    );
     let mut dec_scopes = vec![mod_dec_scope];
     for stmt in module {
         match &stmt.kind {
@@ -4589,9 +4769,11 @@ pub(super) fn collect_file_return_and_field_facts(
                 DecoratorScopeInfo::push_for_class(
                     &cls.body,
                     &mut dec_scopes,
-                    &type_scopes,
-                    file_idx,
-                    tables,
+                    DecoratorEvalEnv {
+                        type_scopes: &type_scopes,
+                        file_idx,
+                        tables,
+                    },
                     &mut pass2_steps,
                 );
                 for inner in &cls.body {
@@ -4664,9 +4846,11 @@ pub(super) fn collect_file_return_and_field_facts(
                             let tracks_self_fields = can_seed_method_self_cls(
                                 m,
                                 &dec_scopes,
-                                &type_scopes,
-                                file_idx,
-                                tables,
+                                DecoratorEvalEnv {
+                                    type_scopes: &type_scopes,
+                                    file_idx,
+                                    tables,
+                                },
                             ) && first_positional_param(&m.args)
                                 .is_some_and(|a| a.name == "self");
                             if tracks_self_fields {
@@ -4770,6 +4954,7 @@ pub(super) fn collect_file_return_and_field_facts(
             out.unique_func_returns.remove(name.as_str());
         }
     }
+    pass2_steps
 }
 
 /// Add receiver, `receiver_type` (`PB6`), and function/type-param local flags
@@ -4790,14 +4975,24 @@ fn run_enhanced_walker(
 ) -> (usize, usize) {
     let mut global_masked = HashSet::new();
     collect_all_global_decls(module, &mut global_masked);
-    let type_scopes = vec![TypeScopeFrame::module_for(
+    let mut class_scope_steps = 0usize;
+    let type_scopes = vec![TypeScopeFrame::module_for_with_steps(
         module,
         ctx.file_index,
         ctx.tables,
+        &mut class_scope_steps,
     )];
-    let mut class_scope_steps = 0usize;
-    let (mod_dec_scope, _) =
-        DecoratorScopeInfo::collect_raw(module, false, &[], &mut class_scope_steps);
+    let (mod_dec_scope, _) = DecoratorScopeInfo::collect_raw(
+        module,
+        false,
+        &[],
+        Some(DecoratorEvalEnv {
+            type_scopes: &type_scopes,
+            file_idx: ctx.file_index,
+            tables: ctx.tables,
+        }),
+        &mut class_scope_steps,
+    );
     let decorator_scopes = vec![mod_dec_scope];
     let mut walker = EnhancedFactsWalker {
         ctx,
@@ -5300,7 +5495,25 @@ def outer(flag):
             all_file_class_field_types: &empty_pair_rets,
             all_file_class_bases: &empty_bases,
         };
-        super::run_enhanced_walker(&module, &mut res, &ctx)
+        let mut pass2_file_func_returns = HashMap::new();
+        let mut pass2_unique_func_returns = HashMap::new();
+        let mut pass2_method_returns = HashMap::new();
+        let mut pass2_field_types = HashMap::new();
+        let mut pass2_out = super::CollectedReturnFieldOutputs {
+            file_func_returns: &mut pass2_file_func_returns,
+            unique_func_returns: &mut pass2_unique_func_returns,
+            file_class_method_returns: &mut pass2_method_returns,
+            file_class_field_types: &mut pass2_field_types,
+        };
+        let pass2_steps = super::collect_file_return_and_field_facts_with_stats(
+            &module,
+            0,
+            &tables,
+            &mut pass2_out,
+        );
+        let (assigned_steps, pass3_class_steps) =
+            super::run_enhanced_walker(&module, &mut res, &ctx);
+        (assigned_steps, pass2_steps + pass3_class_steps)
     }
 
     fn measure_add_enhanced_steps(path: &str, src: &str) -> usize {
@@ -5313,15 +5526,20 @@ def outer(flag):
         use std::fmt::Write as _;
 
         let make_classes = |count: usize| {
-            let mut src = String::with_capacity(count * 96);
+            let mut src = String::with_capacity(count * 120);
             src.push_str("def dec(fn):\n    return fn\n\n");
             let mut names = HashSet::with_capacity(count);
             for i in 0..count {
                 let name = format!("Model{i}");
                 let dec = if i % 2 == 0 { "@dec\n    " } else { "" };
+                let inner_cls = if i % 4 == 0 {
+                    "    class Meta:\n        pass\n"
+                } else {
+                    ""
+                };
                 let _ = writeln!(
                     src,
-                    "class {name}:\n    attr = 1\n    {dec}def run(self):\n        me = self\n        return me.step()\n    def step(self):\n        return 1\n"
+                    "class {name}:\n{inner_cls}    attr = 1\n    {dec}def run(self):\n        me = self\n        return me.step()\n    def step(self):\n        return 1\n"
                 );
                 names.insert(name);
             }

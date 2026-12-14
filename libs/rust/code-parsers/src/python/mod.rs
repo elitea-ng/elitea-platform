@@ -1072,10 +1072,15 @@ pub(crate) fn link(
                         } else if !imp.is_ambiguous
                             && !summary.value_rebinds.contains(local.as_str())
                             && !sm_calls[f].contains(local.as_str())
-                            && (facts::is_known_method_decorator(imp.terminal_name.as_str())
-                                || orig_opt.is_some_and(|orig| {
-                                    defs[orig].contains(imp.terminal_name.as_str())
-                                }))
+                            && match orig_opt {
+                                Some(orig) => defs[orig].contains(imp.terminal_name.as_str()),
+                                None => {
+                                    imp.module_file.is_none()
+                                        && facts::is_known_method_decorator(
+                                            imp.terminal_name.as_str(),
+                                        )
+                                }
+                            }
                         {
                             defs[f].insert(local.clone());
                         }

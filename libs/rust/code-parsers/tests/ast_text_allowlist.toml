@@ -4660,10 +4660,19 @@ test = "python_receiver_type_source_preserves_p3a_transparent_decorators_and_ali
 file = "python/facts.rs"
 fn = "decorator_allows_method_self"
 pattern = "contains"
-max_hits = 2
+max_hits = 5
 class = "A-ident"
 reason = "Verifies in-repo decorator function membership across file summaries in `python/facts.rs::decorator_allows_method_self` via `contains`."
 test = "python_receiver_type_source_preserves_r3_valid_method_decorators"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "expr_is_resolved_sm_value"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Checks local definition shadowing before resolving external staticmethod aliases in `python/facts.rs::expr_is_resolved_sm_value` via `contains`."
+test = "python_receiver_type_source_rejects_n5_in_repo_known_name_staticmethod_decorators"
 
 [[allow]]
 file = "python/facts.rs"
@@ -4678,7 +4687,7 @@ test = "python_receiver_type_source_rejects_r3_staticmethod_aliases_and_unknown_
 file = "python/facts.rs"
 fn = "expr_is_transparent_decorator_value"
 pattern = "contains"
-max_hits = 4
+max_hits = 8
 class = "A-ident"
 reason = "Checks decorator alias and taint sets when tracking transparent decorator rebindings in `python/facts.rs::expr_is_transparent_decorator_value` via `contains`."
 test = "python_receiver_type_source_preserves_p3a_transparent_decorators_and_aliases"
@@ -4718,6 +4727,15 @@ max_hits = 1
 class = "A-ident"
 reason = "Checks same-file class set membership for class/super attribute calls in `python/facts.rs::infer_class_or_super_attr_return` via `contains`."
 test = "python_receiver_type_source_covers_all_six_classifications"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "is_external_module_expr"
+pattern = "contains"
+max_hits = 4
+class = "A-ident"
+reason = "Checks local definition and import shadowing to confirm external module expressions in `python/facts.rs::is_external_module_expr` via `contains`."
+test = "python_receiver_type_source_preserves_p3a_transparent_decorators_and_aliases"
 
 [[allow]]
 file = "python/facts.rs"
