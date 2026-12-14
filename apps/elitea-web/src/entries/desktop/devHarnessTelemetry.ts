@@ -16,13 +16,19 @@
  *
  * The report route is answered by the harness's API stub (`telemetryAnswer`,
  * called from `installApiStub` like the other fake endpoints), which records
- * each body, parsed and as sent. `window.__harness.telemetry` exposes the
- * lists, and every host command called, to the desktop journeys.
+ * each body, parsed and as sent. The stub replaces `window.fetch`, so a report
+ * never becomes a browser request and the page's network log never sees one:
+ * `sent` and `rawSent` ARE the network boundary, since every request the page
+ * makes (the reporter's and the host's send) goes through that stub.
+ * `window.__harness.telemetry` exposes the lists, and every host command
+ * called, to the desktop journeys; `window.__harness.setTelemetryLevel` makes the change Settings ›
+ * Privacy makes (`telemetry_set_level`, then `applyClientTelemetryLevel`), so
+ * a journey can turn reports on in the same page as a positive control.
  */
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { getReportClientErrorUrl } from '@/shared/api/generated/tracing/tracing';
 import type { HostInvoke } from '@/shared/desktop/hostBridge';
-import { configureClientTelemetry, installGlobalErrorReporting, setTelemetryHost } from '@/shared/telemetry';
+import { applyClientTelemetryLevel, configureClientTelemetry, installGlobalErrorReporting, setTelemetryHost } from '@/shared/telemetry';
 
 interface HarnessTelemetry {
   readonly webviewErrors: unknown[];
@@ -121,11 +127,22 @@ function createHarnessHost(params: URLSearchParams): HostInvoke {
   };
 }
 
-export function harnessTelemetry(params: URLSearchParams): HarnessTelemetry {
+interface HarnessTelemetryHandle {
+  /** What left the page, for `window.__harness.telemetry`. */
+  readonly record: HarnessTelemetry;
+  /** The person's choice in Settings › Privacy, made from a journey: resolves once the new level applies. */
+  readonly setLevel: (level: 'off' | 'errors') => Promise<void>;
+}
+
+export function harnessTelemetry(params: URLSearchParams): HarnessTelemetryHandle {
   const invoke = createHarnessHost(params);
   // Settings › Privacy, the first-run notice and "Send report" find the fake host here.
   setTelemetryHost(invoke);
   configureClientTelemetry({ invoke, platform: 'macos' });
   installGlobalErrorReporting();
-  return record;
+  const setLevel = async (level: 'off' | 'errors'): Promise<void> => {
+    const answer = await invoke<{ level: 'off' | 'errors' }>('telemetry_set_level', { level });
+    applyClientTelemetryLevel(answer.level);
+  };
+  return { record, setLevel };
 }

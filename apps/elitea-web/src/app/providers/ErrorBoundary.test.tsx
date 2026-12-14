@@ -227,4 +227,57 @@ describe('AppErrorBoundary', () => {
     expect(body).not.toContain('private-text');
     expect(body).not.toContain('alice');
   });
+
+  it('sends no report of a render error at level off; the same setup at errors sends one (ADR-0058 E9.3, issue 3660)', async () => {
+    Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
+    let policy: { policy: string; level: string } = { policy: 'forbidden', level: 'errors' };
+    let settingsReads = 0;
+    const posted: unknown[] = [];
+    server.use(
+      mswHttp.get('*/api/v2/elitea_core/platform_settings/prompt_lib', () => {
+        settingsReads += 1;
+        return HttpResponse.json({ client_telemetry: policy });
+      }),
+      mswHttp.post('*/api/v2/telemetry/client', async ({ request }) => {
+        posted.push(await request.json());
+        return HttpResponse.json({ accepted: true }, { status: 202 });
+      }),
+    );
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+
+    // Level off: the policy forbids reports.
+    configureClientTelemetry();
+    await waitFor(() => expect(settingsReads).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    function AtOff(): never {
+      throw new RangeError('render failed at level off');
+    }
+    const off = render(
+      <AppErrorBoundary>
+        <AtOff />
+      </AppErrorBoundary>,
+    );
+    expect(screen.getByRole('heading', { name: 'Something went wrong' })).toBeTruthy();
+    off.unmount();
+
+    // The positive control: the same handlers and boundary, the policy now on at errors.
+    policy = { policy: 'default_on', level: 'errors' };
+    configureClientTelemetry();
+    await waitFor(() => expect(settingsReads).toBe(2));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    function AtErrors(): never {
+      throw new SyntaxError('render failed at level errors');
+    }
+    render(
+      <AppErrorBoundary>
+        <AtErrors />
+      </AppErrorBoundary>,
+    );
+    await waitFor(() => expect(posted).toHaveLength(1));
+    // The render error at off was handled before the one at errors, and it was never sent.
+    const body = JSON.stringify(posted);
+    expect(body).toContain('SyntaxError');
+    expect(body).not.toContain('RangeError');
+    expect(body).not.toContain('level off');
+  });
 });
