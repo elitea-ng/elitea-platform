@@ -18,7 +18,6 @@ import { server } from '@/test/setup';
 
 import { setActions } from './__tests__/accessHarness';
 import { renderAdminRoute } from './__tests__/testRouter';
-import type { AdminConsoleAction } from './api/adminConsoleApi';
 import { SecuritySignalEvidence } from './SecuritySignalEvidence';
 import { SIGNAL_ACTION } from './securitySignalAccess';
 
@@ -90,7 +89,7 @@ async function openLink(): Promise<void> {
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: 'https://elitea.example' });
-  setActions([SIGNAL_ACTION.evidenceRead] as unknown as AdminConsoleAction[]);
+  setActions([SIGNAL_ACTION.evidenceRead]);
   servePermissions([]);
 });
 

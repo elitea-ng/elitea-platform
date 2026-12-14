@@ -16,14 +16,15 @@
  */
 import { t } from '@/shared/i18n';
 
-import { useAdminConsole, type AdminConsoleAction } from './api/adminConsoleApi';
+import { ADMIN_ACTION } from './adminItemIds';
+import { useAdminConsole } from './api/adminConsoleApi';
 
 /** The drawer's console action ids (`internal/adminaccess/console_actions.go`). */
 export const SIGNAL_ACTION = {
-  review: 'security_signals_review',
-  suspend: 'safety_suspend',
-  evidenceRead: 'runs_evidence_read',
-  reidentify: 'security_signals_reidentify',
+  review: ADMIN_ACTION.securitySignalsReview,
+  suspend: ADMIN_ACTION.safetySuspend,
+  evidenceRead: ADMIN_ACTION.runsEvidenceRead,
+  reidentify: ADMIN_ACTION.securitySignalsReidentify,
 } as const;
 
 type SignalActionId = (typeof SIGNAL_ACTION)[keyof typeof SIGNAL_ACTION];
@@ -33,7 +34,7 @@ export type HoldsSignalAction = (action: SignalActionId) => boolean;
 
 export function useSignalActions(): HoldsSignalAction {
   const adminConsole = useAdminConsole();
-  return (action) => adminConsole.holdsAction(action as AdminConsoleAction) !== false;
+  return (action) => adminConsole.holdsAction(action) !== false;
 }
 
 /** Why one action is disabled, for its tooltip and helper text; undefined when enabled. */

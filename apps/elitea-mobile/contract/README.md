@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.122
+
+| Area | What |
+|---|---|
+| Security signal drawer (ADR-0058 E5.4b issue 2669, E5.5b issue 2670) | Admin console only: four `AdminConsoleDocument.actions` (`security_signals_review`, `safety_suspend`, `runs_evidence_read`, `security_signals_reidentify`) and the description of `SecuritySignalEvidence.ref`. No operation the app uses changes; the generated header and that description move. |
+
 ## Client contract 1.121
 
 | Area | What |

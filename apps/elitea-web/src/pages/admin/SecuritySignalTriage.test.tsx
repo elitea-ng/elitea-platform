@@ -15,11 +15,10 @@ import { server } from '@/test/setup';
 
 import { setActions } from './__tests__/accessHarness';
 import { renderAdminRoute } from './__tests__/testRouter';
-import type { AdminConsoleAction } from './api/adminConsoleApi';
 import { SecuritySignalTriage } from './SecuritySignalTriage';
 import { SIGNAL_ACTION } from './securitySignalAccess';
 
-const ALL = [SIGNAL_ACTION.review, SIGNAL_ACTION.suspend, SIGNAL_ACTION.reidentify] as unknown as AdminConsoleAction[];
+const ALL = [SIGNAL_ACTION.review, SIGNAL_ACTION.suspend, SIGNAL_ACTION.reidentify];
 
 /** A signal about a person, whose target is agent 31. */
 const SIGNAL: SecuritySignalDetail = {
@@ -175,7 +174,7 @@ describe('the actions', () => {
   });
 
   it('suspend_agent is disabled without safety.suspend', async () => {
-    setActions([SIGNAL_ACTION.review, SIGNAL_ACTION.reidentify] as unknown as AdminConsoleAction[]);
+    setActions([SIGNAL_ACTION.review, SIGNAL_ACTION.reidentify]);
     render();
     await waitFor(() => expect(screen.getByTestId('security-signal-action-suspend_agent')).toBeDisabled());
     expect(screen.getByTestId('security-signal-action-suspend_agent-reason')).toHaveTextContent('kill switch permission');
@@ -189,7 +188,7 @@ describe('the actions', () => {
   });
 
   it('open user is disabled without security.signals.reidentify', async () => {
-    setActions([SIGNAL_ACTION.review, SIGNAL_ACTION.suspend] as unknown as AdminConsoleAction[]);
+    setActions([SIGNAL_ACTION.review, SIGNAL_ACTION.suspend]);
     render();
     await waitFor(() => expect(screen.getByTestId('security-signal-action-open_user')).toBeDisabled());
     expect(screen.getByTestId('security-signal-action-open_user-reason')).toHaveTextContent('re-identification permission');

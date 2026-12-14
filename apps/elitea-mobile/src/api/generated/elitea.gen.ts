@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.121
+ * client contract:    1.122
  * operations sha256:  d2abab2f9673b3c3fc4fa4a55cbf8adaa9061bbfefb470b2ed00cbcbfad19d93
  */
 export interface paths {
@@ -5888,6 +5888,7 @@ export interface components {
         };
         SecuritySignalEvidence: {
             digest?: string;
+            /** @description An evidence reference to the signal's run step, a signed token that expires. On a signal detail (the central and the project route) it is set only when the caller holds runs.evidence.read on that route's surface (the administration mode on the central route, the signal's project on the project route) and the signal names a run step with content stored or expired; otherwise it is absent, and a stored one is never passed through. It is read with the evidence reference resolve route of the same surface, which also requires runs.evidence.read (and, centrally, a reason). It is a capability: a client sends it in a request body only, and never shows, logs or puts it in an address. Client contract 1.122 (ADR-0058 E5.4b, issue 2669). */
             ref?: string;
         };
         /** @description The content-free locator of a matched span. */

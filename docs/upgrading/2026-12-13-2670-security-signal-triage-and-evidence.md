@@ -22,6 +22,13 @@ mode centrally, in the project for the project route). A view-only caller
 gets no reference. The field was already in the contract; it was always
 absent from the detail before.
 
+Client contract 1.122 adds the console actions `security_signals_review`,
+`safety_suspend`, `runs_evidence_read` and `security_signals_reidentify` to
+`GET /api/v2/admin/console`, and the console disables each control whose
+action the caller lacks. The actions are presentation only: every route
+keeps its own gate. The contract also documents when the detail carries the
+reference.
+
 **Who is affected.** Holders of `security.signals.review` can triage from the
 console; Suspend agent also needs `safety.suspend`, and Open user needs
 `security.signals.reidentify`, which no built-in role holds. Holders of
