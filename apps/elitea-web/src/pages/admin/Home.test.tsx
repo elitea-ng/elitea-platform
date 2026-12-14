@@ -149,15 +149,18 @@ beforeEach(() => {
 afterEach(async () => {
   const router = mounted;
   mounted = undefined;
-  if (router) {
-    await waitFor(() => {
-      expect(router.state.status).toBe('idle');
-      expect(router.state.isLoading).toBe(false);
-    });
+  try {
+    if (router) {
+      await waitFor(() => {
+        expect(router.state.status).toBe('idle');
+        expect(router.state.isLoading).toBe(false);
+      });
+    }
+  } finally {
+    cleanup();
+    resetGeneratedClient();
+    window.localStorage.clear();
   }
-  cleanup();
-  resetGeneratedClient();
-  window.localStorage.clear();
 });
 
 describe('Admin › Home', () => {

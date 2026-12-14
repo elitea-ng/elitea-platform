@@ -32,6 +32,13 @@ export function skillsGuardBeforeLoad({ context }: { context: RouterContext }): 
  */
 export function skillsLegacyIdRedirect(tab: string): void {
   if (/^\d+$/.test(tab)) {
-    redirect({ to: '/skills/$tab/$skillId', params: { tab: 'all', skillId: tab }, replace: true, throw: true });
+    // `search: true` keeps the link's query (`return_url`, `view`, ...).
+    redirect({
+      to: '/skills/$tab/$skillId',
+      params: { tab: 'all', skillId: tab },
+      search: true,
+      replace: true,
+      throw: true,
+    });
   }
 }

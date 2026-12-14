@@ -98,3 +98,58 @@ func TestTranscriptArgsBoundsAndEdges(t *testing.T) {
 		t.Error("no tool calls render as text")
 	}
 }
+
+// Review of #3728: numbers keep their literal form, JSON sent as one string
+// is redacted by key, and a credential the output echoes is replaced.
+func TestTranscriptToolsKeepNumbersAndRedactEmbeddedJSONAndOutput(t *testing.T) {
+	token := "ghp_" + strings.Repeat("B", 36)
+	steps := []map[string]any{
+		{
+			"name":   "update_ticket",
+			"args":   json.RawMessage(`{"ticket_id": 9007199254740993, "ratio": 0.25}`),
+			"output": "Updated.",
+		},
+		{
+			"name":   "call_api",
+			"args":   `{"password": "hunter2-not-a-shape", "path": "/v1/items"}`,
+			"output": "ok",
+		},
+		{
+			"name":   "create_or_update_skill",
+			"args":   map[string]any{"name": "Deploy"},
+			"output": `Created Skill: [Deploy](/app/skills/all/7). Saved instructions: "Use token ` + token + ` when calling".`,
+		},
+	}
+	raw, err := json.Marshal(steps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := transcriptTools(raw)
+	for _, want := range []string{
+		`"ticket_id":9007199254740993`,
+		`"ratio":0.25`,
+		`"password":"[redacted]"`,
+		`"path":"/v1/items"`,
+		"[Deploy](/app/skills/all/7)",
+		"Use token [redacted] when calling",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("transcript lacks %q:\n%s", want, text)
+		}
+	}
+	for _, leak := range []string{"hunter2", token} {
+		if strings.Contains(text, leak) {
+			t.Errorf("transcript leaks %q:\n%s", leak, text)
+		}
+	}
+}
+
+func TestKeepEndUTF8(t *testing.T) {
+	got := keepEndUTF8(strings.Repeat("ж", 100)+"END", 41)
+	if len(got) > 41 || !utf8.ValidString(got) || !strings.HasSuffix(got, "END") || !strings.HasPrefix(got, "...") {
+		t.Errorf("keepEndUTF8 = %q (%d bytes)", got, len(got))
+	}
+	if keepEndUTF8("short", 41) != "short" {
+		t.Error("a short text is cut")
+	}
+}

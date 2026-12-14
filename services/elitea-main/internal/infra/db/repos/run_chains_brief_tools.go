@@ -21,9 +21,18 @@ package repos
 //   - the query reads at most transcriptArgKeys top-level keys and the first
 //     transcriptArgReadRunes characters of each string; a non-string value
 //     longer than that is omitted;
+//   - a string that holds JSON (an object or an array, as a tool that takes
+//     its arguments as one encoded string sends them) is parsed and
+//     redacted as JSON, so its secret-named keys are found too;
+//   - numbers keep their literal form (a 19-digit id is not rounded);
 //   - here each string is cut to transcriptArgRunes characters, nesting past
 //     transcriptArgDepth and arrays past transcriptArgItems are cut, and the
 //     encoded arguments of one call are cut to transcriptArgsBytes.
+//
+// The output is the tool's answer, which can echo what it saved (the Skills
+// Builder echoes the description and the head of the instructions). Each
+// word of it that looks like a credential is replaced, so a value the
+// arguments redact does not come back through the output.
 
 import (
 	"bytes"
@@ -52,6 +61,12 @@ const (
 	transcriptArgsBytes = 1500
 	// transcriptSecret stands in for a redacted value.
 	transcriptSecret = "[redacted]"
+	// transcriptGroupToolsBytes bounds the tool calls of one answer.
+	transcriptGroupToolsBytes = 8 << 10
+	// transcriptRootReserve is the room kept for the root question.
+	transcriptRootReserve = 2 << 10
+	// transcriptTokenMin is the shortest output word judged as a credential.
+	transcriptTokenMin = 12
 )
 
 type transcriptToolStep struct {
@@ -77,7 +92,7 @@ func transcriptTools(raw []byte) string {
 			b.WriteString(" arguments: ")
 			b.WriteString(args)
 		}
-		if output := strings.TrimSpace(step.Output); output != "" {
+		if output := redactTranscriptOutput(strings.TrimSpace(step.Output)); output != "" {
 			b.WriteString("\n")
 			b.WriteString(output)
 		}
@@ -91,8 +106,8 @@ func transcriptArgs(raw json.RawMessage) string {
 	if len(raw) == 0 || string(raw) == "null" {
 		return ""
 	}
-	var value any
-	if json.Unmarshal(raw, &value) != nil {
+	value, ok := decodeTranscriptJSON(raw)
+	if !ok {
 		return ""
 	}
 	if object, ok := value.(map[string]any); ok && len(object) == 0 {
@@ -116,6 +131,9 @@ func redactTranscriptArg(key string, value any, depth int) any {
 	}
 	switch typed := value.(type) {
 	case string:
+		if parsed, ok := embeddedJSON(typed); ok {
+			return redactTranscriptArg(key, parsed, depth)
+		}
 		if credentialshape.CredentialValue(typed) {
 			return transcriptSecret
 		}
@@ -170,4 +188,61 @@ func cutUTF8(text string, limit int) string {
 		cut = cut[:len(cut)-1]
 	}
 	return cut + "..."
+}
+
+// decodeTranscriptJSON decodes raw keeping each number's literal form.
+func decodeTranscriptJSON(raw []byte) (any, bool) {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var value any
+	if decoder.Decode(&value) != nil || decoder.More() {
+		return nil, false
+	}
+	return value, true
+}
+
+// embeddedJSON is text parsed as JSON when it holds an object or an array.
+func embeddedJSON(text string) (any, bool) {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" || (trimmed[0] != '{' && trimmed[0] != '[') {
+		return nil, false
+	}
+	value, ok := decodeTranscriptJSON([]byte(trimmed))
+	if !ok {
+		return nil, false
+	}
+	switch value.(type) {
+	case map[string]any, []any:
+		return value, true
+	}
+	return nil, false
+}
+
+// redactTranscriptOutput replaces each word of a tool output that looks like
+// a credential (credentialshape.CredentialValue), keeping the rest.
+func redactTranscriptOutput(output string) string {
+	if output == "" {
+		return output
+	}
+	for _, word := range strings.Fields(output) {
+		core := strings.Trim(word, "\"'`.,;:()[]{}<>")
+		if len(core) < transcriptTokenMin || !credentialshape.CredentialValue(core) {
+			continue
+		}
+		output = strings.Replace(output, core, transcriptSecret, 1)
+	}
+	return output
+}
+
+// keepEndUTF8 keeps at most limit bytes of the end of text on a rune
+// boundary, marking a cut.
+func keepEndUTF8(text string, limit int) string {
+	if len(text) <= limit {
+		return text
+	}
+	cut := text[len(text)-limit+3:]
+	for !utf8.ValidString(cut) && cut != "" {
+		cut = cut[1:]
+	}
+	return "..." + cut
 }

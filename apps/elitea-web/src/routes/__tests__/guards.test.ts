@@ -91,10 +91,13 @@ describe('guards > Skills legacy id link (#3695)', () => {
       thrown = error;
     }
     expect(thrown).toBeInstanceOf(Response);
-    const options = (thrown as Response & { options?: { to?: string; params?: unknown; replace?: boolean } }).options;
+    const options = (
+      thrown as Response & { options?: { to?: string; params?: unknown; search?: unknown; replace?: boolean } }
+    ).options;
     expect(options?.to).toBe('/skills/$tab/$skillId');
     expect(options?.params).toEqual({ tab: 'all', skillId: '58' });
     expect(options?.replace).toBe(true);
+    expect(options?.search).toBe(true);
   });
 
   it.each(['all', 'latest', '58a', ''])('leaves the tab %j alone', (tab) => {

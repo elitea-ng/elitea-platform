@@ -309,4 +309,19 @@ VALUES ($1, $1, 0, 'root', $2)`, root, answerUUID)
 	if len(transcript) > 4096 {
 		t.Errorf("transcript is not bounded: %d bytes", len(transcript))
 	}
+
+	// Newer groups that fill the budget never push out the root question.
+	for index := 0; index < 40; index++ {
+		group(&question, "Progress "+strings.Repeat("words ", 400))
+	}
+	transcript, err = NewRunChainsRepository(pool).Transcript(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(transcript, "User:\nCreate a skill called qa5-chlog-1.") {
+		t.Errorf("the root question is lost: %.200q", transcript)
+	}
+	if len(transcript) > runbrief.MaxTranscriptBytes {
+		t.Errorf("transcript is %d bytes, over %d", len(transcript), runbrief.MaxTranscriptBytes)
+	}
 }

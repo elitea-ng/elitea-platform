@@ -327,7 +327,8 @@ WHERE answer.uuid = $1::uuid`, schema), response).Scan(&text)
 // oldest first: each question's text, and each answer's tool calls (name,
 // redacted and bounded arguments, bounded output; see transcriptTools) and
 // text. It reads at most transcriptGroups groups, newest first, and stops
-// once it holds runbrief.MaxTranscriptBytes.
+// before it passes runbrief.MaxTranscriptBytes; the root question is always
+// kept, in a reserved transcriptRootReserve bytes.
 func (r *RunChainsRepository) Transcript(ctx context.Context, root string) (string, error) {
 	project, response, err := r.rootAnswer(ctx, root)
 	if err != nil || response == "" {
@@ -342,7 +343,7 @@ WITH anchor AS (
     SELECT conversation_id, COALESCE(reply_to_id, id) AS first_id
     FROM %[1]s.chat_message_group WHERE uuid = $1::uuid
 )
-SELECT g.reply_to_id IS NULL,
+SELECT g.reply_to_id IS NULL, g.id = anchor.first_id,
        COALESCE((SELECT jsonb_agg(jsonb_build_object(
                             'name', s.tool_name,
                             'args', CASE
@@ -373,28 +374,50 @@ LIMIT $2`, schema), response, transcriptGroups, transcriptToolOutputRunes,
 		return "", fmt.Errorf("goal check: read the transcript: %w", err)
 	}
 	defer rows.Close()
+	// The root question is kept whatever the budget: without it the check
+	// cannot tell what was asked. Its room is reserved, and the newest
+	// groups fill the rest.
+	budget := runbrief.MaxTranscriptBytes - transcriptRootReserve
 	var (
-		parts []string
-		size  int
+		parts   []string
+		size    int
+		sawRoot bool
 	)
-	for rows.Next() && size < runbrief.MaxTranscriptBytes {
+	for rows.Next() {
 		var (
-			question bool
-			steps    []byte
-			text     string
+			question, isRoot bool
+			steps            []byte
+			text             string
 		)
-		if err := rows.Scan(&question, &steps, &text); err != nil {
+		if err := rows.Scan(&question, &isRoot, &steps, &text); err != nil {
 			return "", fmt.Errorf("goal check: read the transcript: %w", err)
 		}
-		part := transcriptPart(question, transcriptTools(steps), text)
+		part := transcriptPart(question, cutUTF8(transcriptTools(steps), transcriptGroupToolsBytes), text)
 		if part == "" {
 			continue
 		}
+		if size+len(part)+2 > budget {
+			if len(parts) == 0 {
+				parts = append(parts, keepEndUTF8(part, budget))
+			}
+			break
+		}
 		parts = append(parts, part)
 		size += len(part) + 2
+		sawRoot = sawRoot || isRoot
 	}
+	rows.Close()
 	if err := rows.Err(); err != nil {
 		return "", fmt.Errorf("goal check: read the transcript: %w", err)
+	}
+	if !sawRoot {
+		request, err := r.RootRequest(ctx, root)
+		if err != nil {
+			return "", err
+		}
+		if request = strings.TrimSpace(request); request != "" {
+			parts = append(parts, "User:\n"+cutUTF8(request, transcriptRootReserve-16))
+		}
 	}
 	slices.Reverse(parts)
 	return strings.Join(parts, "\n\n"), nil

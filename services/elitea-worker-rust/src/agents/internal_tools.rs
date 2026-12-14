@@ -770,10 +770,29 @@ impl Tool for SkillsBuilderTool {
     }
 }
 
-/// How many characters of the saved instructions the builder's answer
-/// echoes. The whole text can be 48 KiB; the head is enough to show what was
-/// saved.
-const SKILL_INSTRUCTIONS_ECHO_CHARS: usize = 300;
+/// How many characters of a saved free-text field (the description, the
+/// instructions) the builder's answer echoes. The instructions can be
+/// 48 KiB; the head is enough to show what was saved, and the answer stays
+/// short enough for the run check's view of a tool output.
+const SKILL_FIELD_ECHO_CHARS: usize = 300;
+
+/// One saved field for the builder's answer: JSON-quoted (plain escapes a
+/// model reads as the original text), cut to SKILL_FIELD_ECHO_CHARS with the
+/// total length named when it is longer.
+fn echo_skill_field(text: &str) -> String {
+    if text.is_empty() {
+        return "(none)".to_owned();
+    }
+    let total = text.chars().count();
+    if total <= SKILL_FIELD_ECHO_CHARS {
+        return Value::String(text.to_owned()).to_string();
+    }
+    let head: String = text.chars().take(SKILL_FIELD_ECHO_CHARS).collect();
+    format!(
+        "{} (first {SKILL_FIELD_ECHO_CHARS} of {total} characters)",
+        Value::String(head)
+    )
+}
 
 /// The builder's answer after a save: the skill's name and link, then the
 /// fields as saved, so the transcript itself shows what the skill holds
@@ -788,26 +807,13 @@ fn skill_saved_text(
     } else {
         "Updated"
     };
-    let description = if request.description.is_empty() {
-        "(none)".to_owned()
-    } else {
-        format!("{:?}", request.description)
-    };
-    let total = request.instructions.chars().count();
-    let instructions = if total > SKILL_INSTRUCTIONS_ECHO_CHARS {
-        let head: String = request
-            .instructions
-            .chars()
-            .take(SKILL_INSTRUCTIONS_ECHO_CHARS)
-            .collect();
-        format!("{head:?} (first {SKILL_INSTRUCTIONS_ECHO_CHARS} of {total} characters)")
-    } else {
-        format!("{:?}", request.instructions)
-    };
     format!(
-        "{verb} Skill: [{}](/app/skills/all/{}). Saved description: {description}. \
-         Saved instructions: {instructions}. Tell the user by that name and link.",
-        outcome.name, outcome.skill_id
+        "{verb} Skill: [{}](/app/skills/all/{}). Saved description: {}. \
+         Saved instructions: {}. Tell the user by that name and link.",
+        outcome.name,
+        outcome.skill_id,
+        echo_skill_field(&request.description),
+        echo_skill_field(&request.instructions)
     )
 }
 
@@ -1811,7 +1817,7 @@ mod tests {
         let skill = SkillsBuilderTool {
             authority: BuilderToolAuthority::new(writer),
         };
-        let long = "x".repeat(SKILL_INSTRUCTIONS_ECHO_CHARS + 50);
+        let long = "x".repeat(SKILL_FIELD_ECHO_CHARS + 50);
         let Value::String(text) = run_builder(
             &skill,
             json!({"name": "Changelog", "instructions": long.as_str()}),
@@ -1823,10 +1829,26 @@ mod tests {
         assert!(text.contains("[Changelog](/app/skills/all/41)"), "{text}");
         assert!(!text.contains("/app/skills/41)"), "{text}");
         assert!(text.contains("Saved description: (none)."), "{text}");
+        let Value::String(described) = run_builder(
+            &skill,
+            json!({"name": "Notes", "instructions": "Line one.\nLine \u{e9}.", "description": long.as_str()}),
+        )
+        .await
+        else {
+            panic!("the builder answers with text");
+        };
+        assert!(
+            described.contains(r#"Saved instructions: "Line one.\nLine é.". "#),
+            "{described}"
+        );
+        assert!(
+            !described.contains(&long),
+            "the whole description is not echoed"
+        );
         assert!(
             text.contains(&format!(
-                "(first {SKILL_INSTRUCTIONS_ECHO_CHARS} of {} characters)",
-                SKILL_INSTRUCTIONS_ECHO_CHARS + 50
+                "(first {SKILL_FIELD_ECHO_CHARS} of {} characters)",
+                SKILL_FIELD_ECHO_CHARS + 50
             )),
             "{text}"
         );
