@@ -13,10 +13,19 @@
  * journey runs twice, with the route answering with and without `policy`, and the control's name shows only in the
  * first.
  *
+ * Every refusal code a local turn can fail with gets a journey too: the codes of the `notice_kinds` table of
+ * `conformance/llm-caller/contract.json`, read here, so a code added to the table without a text below fails. Those
+ * are the only kinds a local turn can show (guardrail, rate_limited, budget_exceeded, access_denied): the other five
+ * have no source on a local turn. The route answers nothing, so the kind, the reference and the wait shown are the
+ * host's own.
+ *
  * Each journey asserts the kind's text, the reference and that its copy button writes it to the clipboard (a stub of
  * `navigator.clipboard`, the path the desktop webview takes), and that nothing of the failure text or of the old
  * notice fields (the guardrail entry, the detector, the labels) reaches the page.
  */
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
 import { expect, test, type Page } from '@playwright/test';
 
 import { BLOCKED_NOTICE_EXAMPLES } from '../fixtures/blockedNoticeExamples';
@@ -28,6 +37,7 @@ interface HarnessWindow {
     /** Resolves once the frames reached the turn's stream (it waits for the send to open it). */
     playCloudRefusal: (notice: Record<string, unknown>, content?: string) => Promise<void>;
     playLocalRefusal: (payload: Record<string, unknown>) => void;
+    ipc: { calls: { started: unknown[] } };
   };
   __copied: string[];
 }
@@ -49,6 +59,26 @@ const JOURNEYS: readonly { readonly example: string; readonly text: string }[] =
   { example: 'BlockedNoticeAccessDenied', text: 'You do not have access to this.' },
 ];
 
+/** The kinds' headlines, by kind. */
+const KIND_TEXT: Readonly<Record<string, string>> = Object.fromEntries(
+  JOURNEYS.map(({ example, text }) => [String(BLOCKED_NOTICE_EXAMPLES[example]?.['kind']), text]),
+);
+
+const CONTRACT_PATH = fileURLToPath(new URL('../../../../conformance/llm-caller/contract.json', import.meta.url));
+
+/**
+ * The caller contract's `notice_kinds` table: each gateway refusal code a local turn fails with, and its kind. A
+ * contract without the table (renamed, moved) yields none, and the journey "the contract's notice_kinds table has
+ * codes" fails naming it, instead of the whole file failing to load.
+ */
+function noticeKindCodes(): Readonly<Record<string, string>> {
+  const contract: unknown = JSON.parse(readFileSync(CONTRACT_PATH, 'utf8'));
+  const table: unknown = (contract as { notice_kinds?: { codes?: unknown } } | null)?.notice_kinds?.codes;
+  if (typeof table !== 'object' || table === null || Array.isArray(table)) return {};
+  return Object.fromEntries(Object.entries(table).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+}
+const NOTICE_KIND_CODES = noticeKindCodes();
+
 /** The notices route: the typed notice with its reference, and an old notice holding the markers. */
 function noticesAnswer(runId: string, notices: readonly Readonly<Record<string, unknown>>[]) {
   return {
@@ -68,6 +98,7 @@ const harness = (page: Page) => ({
     page.evaluate(([value, text]) => (window as unknown as HarnessWindow).__harness.playCloudRefusal(value, text), [notice, FAILURE_TEXT] as const),
   playLocalRefusal: (payload: Record<string, unknown>) => page.evaluate((value) => { (window as unknown as HarnessWindow).__harness.playLocalRefusal(value); }, payload),
   copied: () => page.evaluate(() => (window as unknown as HarnessWindow).__copied),
+  started: () => page.evaluate(() => (window as unknown as HarnessWindow).__harness.ipc.calls.started.length),
 });
 
 /** The desktop webview's clipboard, stubbed: what the copy button wrote. */
@@ -149,6 +180,8 @@ test.describe('blocked notice on a local turn (E6.5)', () => {
 
       await page.getByRole('textbox').fill('Do the thing');
       await page.getByTestId('workspace-send-button').click();
+      // The send reached the host: the refusal below is the started turn's (`turn-1`), not a turn nobody follows.
+      await expect.poll(() => h.started()).toBe(1);
       // The host's `error` event: the code, the gateway's stage and reference, a neutral line, the execution id.
       await h.playLocalRefusal({
         code: 'model_gateway.guardrail_blocked', message: 'the model gateway refused the request',
@@ -167,6 +200,49 @@ test.describe('blocked notice on a local turn (E6.5)', () => {
         await expect(card).toContainText('Refusals are reported to your administrators.');
         await expect(card).not.toContainText('Control:');
       }
+      await expect(page.getByTestId('blocked-notice')).toHaveCount(1);
+      await expect(page.getByText('the model gateway refused the request')).toHaveCount(0);
+      await expectNoMarkers(page);
+    });
+  }
+
+  test("the contract's notice_kinds table has codes", () => {
+    expect(Object.keys(NOTICE_KIND_CODES).length, `no notice_kinds.codes in ${CONTRACT_PATH}`).toBeGreaterThan(0);
+  });
+
+  // One journey per code of the contract's table; the route answers nothing, so all the notice shows is the host's.
+  for (const [code, kind] of Object.entries(NOTICE_KIND_CODES)) {
+    test(`${code}: the ${kind} notice from the host's code, reference and wait alone`, async ({ page }) => {
+      const text = KIND_TEXT[kind];
+      expect(text, `no headline for the kind ${kind} of ${code}`).toBeDefined();
+      const kindReference = Object.values(BLOCKED_NOTICE_EXAMPLES).find((notice) => notice['kind'] === kind)?.['reference'];
+      if (typeof kindReference !== 'string') throw new Error(`no BlockedNotice example of the kind ${kind} (of ${code}) with a reference`);
+      const retryAfter = kind === 'rate_limited' ? 30 : undefined;
+      const h = harness(page);
+      await stubClipboard(page);
+      await page.goto('/?harness&at=/workspaces/w1');
+      await expect(page.getByTestId('agent-chip')).toContainText('Coder', { timeout: 150_000 });
+      await h.setNotices({ run_id: EXECUTION_ID, notices: [], blocked_notices: [] });
+
+      await page.getByRole('textbox').fill('Do the thing');
+      await page.getByTestId('workspace-send-button').click();
+      await expect.poll(() => h.started()).toBe(1);
+      await h.playLocalRefusal({
+        code, message: 'the model gateway refused the request', reference: kindReference, execution_id: EXECUTION_ID,
+        ...(kind === 'guardrail' ? { stage: 'input' } : {}),
+        ...(retryAfter === undefined ? {} : { retry_after: retryAfter }),
+      });
+
+      const card = page.getByTestId('blocked-notice').first();
+      await expect(card).toHaveAttribute('data-kind', kind);
+      await expect(card).toContainText(String(text));
+      await expectReferenceCopied(page, kindReference);
+      if (retryAfter === undefined) await expect(card).not.toContainText('Try again in');
+      else await expect(card).toContainText(`Try again in ${String(retryAfter)} seconds.`);
+      // The host's refusal is not a reported one (`gatewayRefusalNotice`: `reported: false`), and the route said nothing.
+      await expect(card).not.toContainText('Refusals are reported to your administrators.');
+      await expect(card).not.toContainText('Control:');
+      await expect.poll(() => h.reads()).toContain(EXECUTION_ID);
       await expect(page.getByTestId('blocked-notice')).toHaveCount(1);
       await expect(page.getByText('the model gateway refused the request')).toHaveCount(0);
       await expectNoMarkers(page);
