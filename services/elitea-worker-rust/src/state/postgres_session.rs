@@ -1257,17 +1257,19 @@ WHERE tenant_id = $1
         result.map_err(session_read_error)
     }
 
+    /// Asked in chunks of at most `max_events` ids, all in one transaction,
+    /// so a long history is looked up whole: the cap stays on what is
+    /// appended, where its own error names it.
     async fn read_stored_event_ids(
         &self,
         ids: Vec<String>,
     ) -> Result<BTreeSet<String>, PostgresSessionError> {
-        if ids.len() > self.limits.max_events {
-            return Err(PostgresSessionError::ResourceExhausted);
-        }
         let mut transaction = begin_bounded(&self.pool, self.limits).await?;
         self.lock_current_writer(&mut transaction, false).await?;
-        let stored = sqlx::query_scalar::<_, String>(
-            r"
+        let mut stored = BTreeSet::new();
+        for chunk in ids.chunks(self.limits.max_events.max(1)) {
+            let rows = sqlx::query_scalar::<_, String>(
+                r"
 SELECT event_id
 FROM elitea_runtime.agent_session_events
 WHERE tenant_id = $1
@@ -1281,24 +1283,26 @@ WHERE tenant_id = $1
   AND user_id = $9
   AND session_id = $10
   AND event_id = ANY($11)
-            ",
-        )
-        .bind(&self.authority.tenant_id)
-        .bind(self.authority.resource_project_id)
-        .bind(self.authority.projection_project_id)
-        .bind(self.authority.capability_id)
-        .bind(SESSION_FAMILY)
-        .bind(self.authority.definition_digest.as_slice())
-        .bind(&self.authority.thread_id)
-        .bind(&self.authority.app_name)
-        .bind(&self.authority.user_id)
-        .bind(&self.authority.session_id)
-        .bind(ids)
-        .fetch_all(&mut *transaction)
-        .await
-        .map_err(storage_error)?;
+                ",
+            )
+            .bind(&self.authority.tenant_id)
+            .bind(self.authority.resource_project_id)
+            .bind(self.authority.projection_project_id)
+            .bind(self.authority.capability_id)
+            .bind(SESSION_FAMILY)
+            .bind(self.authority.definition_digest.as_slice())
+            .bind(&self.authority.thread_id)
+            .bind(&self.authority.app_name)
+            .bind(&self.authority.user_id)
+            .bind(&self.authority.session_id)
+            .bind(chunk)
+            .fetch_all(&mut *transaction)
+            .await
+            .map_err(storage_error)?;
+            stored.extend(rows);
+        }
         self.commit_current(transaction).await?;
-        Ok(stored.into_iter().collect())
+        Ok(stored)
     }
 
     /// FU-287: the active view with its classification, the head, and the

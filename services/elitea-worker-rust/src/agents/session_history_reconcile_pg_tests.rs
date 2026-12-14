@@ -274,3 +274,30 @@ async fn a_message_the_session_never_stored_is_still_appended_and_a_changed_one_
     );
     fixture.db.pool.close().await;
 }
+
+/// Review of #3692: a lookup of more ids than the session's event cap is
+/// asked in chunks, not refused; the cap stays on what is appended.
+#[tokio::test]
+async fn a_lookup_past_the_event_cap_is_answered_whole() {
+    let limits = SessionLimits {
+        max_events: 2,
+        ..SessionLimits::default()
+    };
+    let Some(fixture) = Fixture::new(limits).await else {
+        return;
+    };
+    fixture
+        .append(event("stored", "user"))
+        .await
+        .expect("stored");
+    let ids = ["missing-1", "missing-2", "stored", "missing-3", "missing-4"]
+        .map(str::to_owned)
+        .to_vec();
+    let found = fixture
+        .service
+        .stored_event_ids(ids)
+        .await
+        .expect("a lookup past the cap");
+    assert_eq!(found.into_iter().collect::<Vec<_>>(), ["stored"]);
+    fixture.db.pool.close().await;
+}
