@@ -33,7 +33,7 @@ function settleCodeRun(message: string): RunStateDialogData {
   );
   const data = result.current.pipelineRunNodes[0]?.data;
   if (!data) throw new Error('The run did not settle');
-  return { ...data, label: 'Run #1' } as RunStateDialogData;
+  return { ...data, label: 'Run #1' };
 }
 
 describe('Code package refusals in the run details', () => {
