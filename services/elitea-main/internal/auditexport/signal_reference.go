@@ -165,7 +165,7 @@ func (r SignalReferencer) Apply(ctx context.Context, ceiling, sink string, event
 // whatever its locator holds (ADR-0058 E7, issue 3661). Both the reference
 // and the excerpt steps pick their candidates here.
 func candidateOf(index int, e Event) (referenceCandidate, bool) {
-	if clientOrigin(e.Signal.Origin) {
+	if e.Signal == nil || clientOrigin(e.Signal.Origin) {
 		return referenceCandidate{}, false
 	}
 	id, ok := signalRowID(e)

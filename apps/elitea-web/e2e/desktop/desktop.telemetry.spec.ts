@@ -50,12 +50,20 @@ async function throwTwo(page: Page, marker: string): Promise<void> {
       throw new RangeError('second');
     }, 0);
   });
+  await settle(page);
+}
+
+/** Let the 0 ms timers and effects of the errors just raised run before the next step changes the level. */
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 50)));
 }
 
 /** A render error inside a route: the route's error screen catches and reports it. */
 async function crashRoute(page: Page): Promise<void> {
   await page.evaluate(() => (window as unknown as { __harness: Harness }).__harness.crash('route'));
   await expect(page.getByRole('alert').first()).toContainText('the harness route failed to render');
+  // RouteError reports from an effect: let it run before the next step changes the level.
+  await settle(page);
 }
 
 /**

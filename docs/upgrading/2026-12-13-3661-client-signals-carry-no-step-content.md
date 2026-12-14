@@ -7,13 +7,13 @@
   desktop signed) never gets `signal.evidence.ref` or
   `signal.evidence.excerpt`, whatever its locator names. It is sent with the
   existing label `content_unavailable:no_step_content`.
-- Before, the export picked a reference for such a signal when its locator
-  named a step that was stored for its run. In practice no such step was
-  stored, so the exported payloads do not change today; the rule now holds by
-  code, not by data.
+- Before, the export would have picked a reference for such a signal when
+  its locator named a step stored for its run. No producer stores a step for
+  a client-assembled or desktop-attested request, so no deployment's exported
+  payloads change: such a signal already went with
+  `content_unavailable:no_step_content`, and no reference token was ever
+  issued for one. The rule now holds by code, not by the absence of data.
 - The rule is applied at export time. Nothing in the signal ledger or its
   chain changes, and the label value already exists in the schema.
 
-**What you do.** Nothing. A SIEM rule that keys on
-`content_unavailable:no_step_content` now also sees it on client-origin
-signals at the `reference` and `excerpt` levels.
+**What you do.** Nothing. No SIEM rule needs to change.
