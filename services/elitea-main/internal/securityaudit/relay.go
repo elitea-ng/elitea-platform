@@ -66,6 +66,10 @@ type Relay struct {
 	alertGauge   metric.Int64Gauge
 	errorCounter metric.Int64Counter
 	alerting     bool
+
+	// The sessions of the session-level stage locks (stage_session.go).
+	exportStage  stageSession
+	catchUpStage stageSession
 }
 
 // NewRelay builds the relay. elitea-main runs it on every install (#1499):
@@ -99,6 +103,7 @@ func NewRelay(db TxStarter, cfg RelayConfig) (*Relay, error) {
 	r := &Relay{
 		db: db, exporter: cfg.Exporter, threshold: cfg.BacklogAlertThreshold,
 		interval: cfg.Interval, batch: cfg.BatchSize, timeout: cfg.ExportTimeout, logger: cfg.Logger,
+		exportStage: stageSession{stage: "export"}, catchUpStage: stageSession{stage: "catch_up"},
 	}
 	var err error
 	if r.backlogGauge, err = cfg.Meter.Int64Gauge("security_audit.backlog",
@@ -123,8 +128,12 @@ func NewRelay(db TxStarter, cfg RelayConfig) (*Relay, error) {
 // loop, so a slow catch-up never delays the outbox.
 func (r *Relay) Run(ctx context.Context) {
 	if _, ok := r.exporter.(CatchUpExporter); ok {
-		go r.runCatchUp(ctx)
+		go func() {
+			defer r.catchUpStage.close()
+			r.runCatchUp(ctx)
+		}()
 	}
+	defer r.exportStage.close()
 	ticker := time.NewTicker(r.interval)
 	defer ticker.Stop()
 	for {
@@ -168,21 +177,11 @@ func (r *Relay) CatchUp(ctx context.Context) error {
 		return nil
 	}
 	if pool, ok := r.db.(connAcquirer); ok {
-		conn, err := pool.Acquire(ctx)
-		if err != nil {
-			return fmt.Errorf("security audit catch-up: acquire: %w", err)
+		_, end, locked, err := r.catchUpStage.begin(ctx, pool)
+		if err != nil || !locked {
+			return err
 		}
-		defer conn.Release()
-		var locked bool
-		if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, stageLockKey("catch_up")).Scan(&locked); err != nil {
-			return fmt.Errorf("security audit catch-up: advisory lock: %w", err)
-		}
-		if !locked {
-			return nil
-		}
-		defer func() {
-			unlockStage(ctx, conn, "catch_up")
-		}()
+		defer end()
 	}
 	if err := exporter.CatchUp(ctx); err != nil {
 		return fmt.Errorf("security audit catch-up: exporter %s: %w", r.exporter.Name(), err)
@@ -378,7 +377,8 @@ SELECT seq, partition_key, partition_seq, event_id::text, event_type, event::tex
  LIMIT $1`
 
 // connAcquirer is the slice of *pgxpool.Pool that lets ExportBatch hold a
-// session-level stage lock on one connection without an open transaction.
+// session-level stage lock without an open transaction, on a session taken
+// out of the pool (stageSession).
 type connAcquirer interface {
 	Acquire(ctx context.Context) (*pgxpool.Conn, error)
 }
@@ -404,22 +404,11 @@ func (r *Relay) ExportBatch(ctx context.Context) (int, error) {
 }
 
 func (r *Relay) exportBatchOnConn(ctx context.Context, pool connAcquirer) (int, error) {
-	conn, err := pool.Acquire(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("security audit export: acquire: %w", err)
+	conn, end, locked, err := r.exportStage.begin(ctx, pool)
+	if err != nil || !locked {
+		return 0, err
 	}
-	defer conn.Release()
-	var locked bool
-	if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, stageLockKey("export")).Scan(&locked); err != nil {
-		return 0, fmt.Errorf("security audit export: advisory lock: %w", err)
-	}
-	if !locked {
-		return 0, nil
-	}
-	defer func() {
-		// A failed unlock (a dead connection) releases the lock with the session.
-		unlockStage(ctx, conn, "export")
-	}()
+	defer end()
 	rows, err := conn.Query(ctx, exportBatchUnlockedSQL, r.batch)
 	if err != nil {
 		return 0, fmt.Errorf("security audit export: %w", err)
@@ -520,18 +509,6 @@ func scanRecords(rows pgx.Rows) ([]Record, error) {
 		records = append(records, record)
 	}
 	return records, rows.Err()
-}
-
-// unlockStage releases a session-level stage lock. When the unlock fails
-// (a dead or broken connection) the session is closed instead of going
-// back to the pool, so a lock it may still hold dies with it and never
-// keeps every replica out of the stage.
-func unlockStage(ctx context.Context, conn *pgxpool.Conn, stage string) {
-	unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	if _, err := conn.Exec(unlockCtx, `SELECT pg_advisory_unlock($1)`, stageLockKey(stage)); err != nil {
-		_ = conn.Hijack().Close(unlockCtx)
-	}
 }
 
 // tryStageLock takes the stage's transaction-scoped advisory lock. false

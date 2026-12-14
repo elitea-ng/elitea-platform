@@ -171,11 +171,19 @@ type AuditEventsRelay struct {
 	pass     sync.Mutex
 	mu       sync.Mutex
 	lockConn *pgx.Conn
+	// sinkConn is the session of the sink locks the relay holds, and
+	// sinkHeld the keys taken on it and not yet released (sink_lock.go):
+	// the session would grant one key twice.
+	sinkConn *pgx.Conn
+	sinkHeld map[int64]bool
 
 	// lastCheckpoint is when Run last ran Checkpoint; dropped the current
 	// missing-key episode (checkpoint.go).
 	lastCheckpoint time.Time
-	dropped        checkpointDropped
+	// checkpointRetry names the sinks the last checkpoint pass skipped as
+	// busy: the next tick runs their checkpoint again (retryCheckpoints).
+	checkpointRetry map[string]bool
+	dropped         checkpointDropped
 }
 
 // streamSpec is what differs between the tables a relay tails: the stream
@@ -380,6 +388,8 @@ func (r *AuditEventsRelay) Run(ctx context.Context) {
 			if _, err := r.Checkpoint(ctx); err != nil && ctx.Err() == nil {
 				r.cfg.Logger.Warn("auditexport: chain checkpoint pass failed; retried next interval", "stream", r.spec.stream, "err", err)
 			}
+		} else if _, err := r.retryCheckpoints(ctx); err != nil && ctx.Err() == nil {
+			r.cfg.Logger.Warn("auditexport: chain checkpoint of a sink that was busy failed; retried next interval", "stream", r.spec.stream, "err", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -394,6 +404,7 @@ func (r *AuditEventsRelay) Close() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.dropLockLocked()
+	r.dropSinkSessionLocked()
 }
 
 func (r *AuditEventsRelay) dropLockLocked() {
@@ -436,6 +447,10 @@ func (r *AuditEventsRelay) holdLock(ctx context.Context) (bool, error) {
 	}
 	if !ok {
 		conn.Release() // holds no lock: safe to return to the pool
+		if len(r.sinkHeld) == 0 {
+			// Not the leader: keep no sink session either.
+			r.dropSinkSessionLocked()
+		}
 		return false, nil
 	}
 	// Take the connection out of the pool: it must never be handed to other
@@ -685,6 +700,12 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 		}
 	}
 	if _, err := r.db.Exec(ctx, ensure, r.spec.stream, names, r.cfg.FromBeginning); err != nil {
+		if sinkWentAway(err) {
+			// A sink was deleted after this pass read the set: the next
+			// pass reads it again.
+			r.cfg.Logger.Debug("auditexport: a sink was deleted during the pass; the next pass reads the sink set again", "stream", r.spec.stream)
+			return 0, nil
+		}
 		return 0, fmt.Errorf("audit events export: ensure cursors: %w", err)
 	}
 	if r.cfg.Provider == nil {
@@ -703,12 +724,12 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 	var errs []error
 	for _, sink := range sinks {
 		// Re-driven dead letters go first (E4.16).
-		if _, err := r.redriveSink(ctx, sink); err != nil {
+		if _, err := r.redriveSink(ctx, sink); err != nil && !sinkBusy(err) && !sinkWentAway(err) {
 			errs = append(errs, fmt.Errorf("sink %s: re-drive: %w", sink.Name(), err))
 		}
 		n, err := r.drainSink(ctx, sink)
 		total += n
-		if err != nil {
+		if err != nil && !sinkWentAway(err) {
 			errs = append(errs, fmt.Errorf("sink %s: %w", sink.Name(), err))
 		}
 	}
@@ -790,6 +811,14 @@ func (r *AuditEventsRelay) drainSink(ctx context.Context, sink Sink) (int, error
 			}
 			n, full, err := r.exportPartitionBatch(ctx, sink, partition)
 			total += n
+			if sinkBusy(err) {
+				// Another pass holds the sink (the lock is the sink's, not
+				// the partition's): the sink goes on next tick, from the
+				// positions it has.
+				r.cfg.Logger.Debug("auditexport: sink busy; it goes on next pass",
+					"stream", r.spec.stream, "sink", sink.Name())
+				return total, errors.Join(errs...)
+			}
 			if err != nil {
 				if r.spec.partitioned {
 					err = fmt.Errorf("partition %q: %w", partition, err)
@@ -861,33 +890,6 @@ func (r *AuditEventsRelay) exportPartitionBatch(ctx context.Context, sink Sink, 
 // sinkLockKey is the session advisory lock that serialises the batches of
 // one sink across streams and replicas.
 func sinkLockKey(sink string) int64 { return lockKey("sink:" + sink) }
-
-// lockSink takes the sink lock on a pooled connection it keeps until unlock.
-// The session holds no transaction while the batch is sent. Waiting is
-// bounded: a holder's send ends within its own timeout.
-func (r *AuditEventsRelay) lockSink(ctx context.Context, sink string) (func(), error) {
-	conn, err := r.db.Acquire(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("sink lock: acquire: %w", err)
-	}
-	waitCtx, cancel := context.WithTimeout(ctx, 2*r.cfg.Timeout+30*time.Second)
-	defer cancel()
-	if _, err := conn.Exec(waitCtx, `SELECT pg_advisory_lock($1)`, sinkLockKey(sink)); err != nil {
-		// The session may hold the lock if only the reply was lost: drop it
-		// rather than return it to the pool.
-		_ = conn.Hijack().Close(context.WithoutCancel(ctx))
-		return nil, fmt.Errorf("sink lock: %w", err)
-	}
-	return func() {
-		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		if _, err := conn.Exec(unlockCtx, `SELECT pg_advisory_unlock($1)`, sinkLockKey(sink)); err != nil {
-			_ = conn.Hijack().Close(unlockCtx) // ending the session releases the lock
-			return
-		}
-		conn.Release()
-	}, nil
-}
 
 // sendPartitionBatch is one attempt of exportPartitionBatch. The chain links
 // the position has not settled (re-anchors, E4.15a) go first, ahead of the
