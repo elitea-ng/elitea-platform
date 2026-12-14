@@ -29,9 +29,10 @@ import { AdapterDateFns } from '@mui/x-date-pickers/AdapterDateFns';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 
 import { DateRangeField } from '@/features/analytics';
+import type { AuditEventTypeEntry } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 
-import { eventTypesOfTab } from './api/adminAuditApi';
+import { eventTypesOfTab, useAuditEventTypes } from './api/auditEventTypesApi';
 import { DATE_PRESETS } from './auditFormat';
 import type { AuditDraftFilters, AuditTab } from './useAdminAuditTrailPage';
 
@@ -56,6 +57,12 @@ export function eventTypeLabel(eventType: string): string {
     admin_task: t('pages.admin.audit.type.adminTask', 'Admin Task'),
   };
   return labels[eventType] ?? eventType;
+}
+
+/** A filter option's text: the server's label key, a legacy type marked. */
+function eventTypeOptionLabel(entry: AuditEventTypeEntry): string {
+  const label = t(entry.label_key, eventTypeLabel(entry.event_type));
+  return entry.legacy ? t('pages.admin.audit.filter.legacyType', '{{label}} (legacy)', { label }) : label;
 }
 
 export interface AuditTrailFiltersProps {
@@ -84,10 +91,10 @@ export const AuditTrailFilters = memo(function AuditTrailFilters({
   // caller's to hold.
   const [openPicker, setOpenPicker] = useState<'from' | 'to' | null>(null);
 
-  // The types the server's vocabulary files on this tab. Legacy types no
-  // writer emits (socketio, rpc, llm) are not offered; their stored rows
-  // still show under "All" on the user tab.
-  const typeOptions = eventTypesOfTab(tab);
+  // The types the server answers for this tab (listAuditEventTypes, ADR-0058
+  // E10.8), legacy types last and marked: the reads refuse any other value.
+  // Until the list arrives, or if it fails, only "All" is offered.
+  const typeOptions = eventTypesOfTab(useAuditEventTypes().data ?? [], tab);
 
   return (
     <Box
@@ -161,9 +168,9 @@ export const AuditTrailFilters = memo(function AuditTrailFilters({
           sx={{ minWidth: '9rem' }}
         >
           <MenuItem value="">{t('pages.admin.audit.filter.allTypes', 'All')}</MenuItem>
-          {typeOptions.map((eventType) => (
-            <MenuItem key={eventType} value={eventType}>
-              {eventTypeLabel(eventType)}
+          {typeOptions.map((entry) => (
+            <MenuItem key={entry.event_type} value={entry.event_type}>
+              {eventTypeOptionLabel(entry)}
             </MenuItem>
           ))}
         </TextField>
