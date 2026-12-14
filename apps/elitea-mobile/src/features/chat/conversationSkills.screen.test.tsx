@@ -131,3 +131,15 @@ it('says a pin is not applied for the caller who cannot read the skill', async (
   await render(withQueries(sheet()));
   expect(await screen.findByText(/Not applied for you/)).toBeTruthy();
 });
+
+// ADR-0050 amendment 3, decision 3: "Let the model use project skills", on by default, in the Skills section.
+it('shows "Let the model use project skills" and turns it off', async () => {
+  server.on('GET', PINS, { status: 200, body: { rows: [], total: 0, max: 5, model_skills: true } }, { status: 200, body: { rows: [], total: 0, max: 5, model_skills: false } });
+  server.on('PUT', '/elitea_core/conversation_skill_settings/prompt_lib/7/3', { status: 200, body: { model_skills: false } });
+  await render(withQueries(sheet()));
+  const toggle = await screen.findByLabelText('Let the model use project skills');
+  expect(toggle.props.value).toBe(true);
+  await fireEvent(toggle, 'valueChange', false);
+  await waitFor(() => expect(server.requests.some((r) => r.method === 'PUT' && r.url.pathname.endsWith('/conversation_skill_settings/prompt_lib/7/3'))).toBe(true));
+  await waitFor(() => expect(screen.getByLabelText('Let the model use project skills').props.value).toBe(false));
+});

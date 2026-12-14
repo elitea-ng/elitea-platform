@@ -4,8 +4,8 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.120
- * operations sha256:  3b16d463604c39d25805f34d22ddeb65bc46eb4214b85a3795bf38ed7bc981b6
+ * client contract:    1.121
+ * operations sha256:  d2abab2f9673b3c3fc4fa4a55cbf8adaa9061bbfefb470b2ed00cbcbfad19d93
  */
 export interface paths {
     "/.well-known/elitea-client": {
@@ -973,6 +973,41 @@ export interface paths {
          *     markers. A fork starts read for the member who forked it.
          */
         put: operations["markConversationRead"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/elitea_core/conversation_skill_settings/prompt_lib/{project_id}/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The conversation's numeric id or its UUID; both resolve. */
+                conversation_id: string;
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set whether the model may use project skills in a conversation
+         * @description Client contract 1.121 (ADR-0050 amendment 3, decisions 3 and 8). Sets
+         *     the conversation's "Let the model use project skills", on by default.
+         *     Off means every later turn of the conversation gets its pins and picks
+         *     only, whichever agent or model answers, the Orchestrator included. On
+         *     lets an agent whose version has "Use project skills" on, a model chat
+         *     and the Orchestrator get the skill catalogue. The current value is
+         *     `model_skills` on listConversationSkills. Needs
+         *     `models.chat.conversation.update` and the right to write to the
+         *     conversation (a participant), as a pin does. Every change is audited
+         *     with the new value. NOTE(W2):
+         *     internal/api/v2/conversationskills/settings.go:27 (`UpdateSettings`).
+         */
+        put: operations["updateConversationSkillSettings"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4220,6 +4255,8 @@ export interface components {
                 /** @description Client contract 1.60 (ADR-0044 Amendment 1). On an answer whose agent had a delegation refused or narrowed: one notice per call, as its `delegation_refused` and `delegation_narrowed` frames left them, with `can_review` and `editors` derived for the viewer. Show each at the callee's tool-call row (`id` is its `tool_run_id`). Absent when none. */
                 delegation_notices_v1?: components["schemas"]["DelegationNotice"][];
                 grounding?: components["schemas"]["GroundingIndicator"];
+                /** @description On an answer: the skills the run applied, each once. Client contract 1.121 (ADR-0050 amendment 3, decision 7) adds the skills the model loaded from the skill catalogue, marked `loaded_by_model` with the skill version it read. Absent when the run applied none. */
+                invoked_skills?: components["schemas"]["MessageInvokedSkill"][];
                 /** @description Client contract 1.14. On a user's message: the user ids the sender tagged (the send's `user_ids`), deduplicated, in the order sent, at most 64. Absent when the message tags nobody and on messages sent before 1.14. These are who was TAGGED, not who was notified: notification only reaches project members other than the sender. */
                 mentioned_user_ids?: number[];
                 /** @description Client contract 1.14. On a user's message: true when it tagged `@everyone` (the send's `sending_to_everyone`); absent otherwise. */
@@ -4360,6 +4397,8 @@ export interface components {
         ConversationSkillList: {
             /** @description How many skills a conversation may hold (five, shared with the skills one message invokes). */
             max: number;
+            /** @description Client contract 1.121 (ADR-0050 amendment 3, decision 3). The conversation's "Let the model use project skills": true unless the conversation turned it off. Off means pins and picks only, for every agent and model of the conversation, the Orchestrator included. Changed with updateConversationSkillSettings. */
+            model_skills: boolean;
             rows: components["schemas"]["ConversationSkillPin"][];
             total: number;
         };
@@ -4399,6 +4438,16 @@ export interface components {
             trust: components["schemas"]["ConversationSkillTrust"];
             /** @description The listing version's name, for kind `listing`. */
             version_name?: string;
+        };
+        /**
+         * @description Client contract 1.121 (ADR-0050 amendment 3, decision 3). A conversation's skill setting.
+         * @example {
+         *       "model_skills": false
+         *     }
+         */
+        ConversationSkillSettings: {
+            /** @description "Let the model use project skills". Off means the conversation's turns get their pins and picks only. */
+            model_skills: boolean;
         };
         /** @description The state of a pinned skill's text (ADR-0051 amendment 1, A1.6). */
         ConversationSkillTrust: {
@@ -5220,6 +5269,31 @@ export interface components {
             dislikes: number;
             likes: number;
             mine?: components["schemas"]["MessageFeedback"] | null;
+        };
+        /**
+         * @description One skill a run applied (`metadata.invoked_skills`). NOTE(W2): internal/infra/db/repos/agent_skills.go:19 (`currentAgentInvokedSkill`).
+         * @example {
+         *       "skill_id": 7,
+         *       "name": "DeployCheck",
+         *       "icon_meta": null,
+         *       "loaded_by_model": true,
+         *       "skill_version_id": 107
+         *     }
+         */
+        MessageInvokedSkill: {
+            icon_meta?: {
+                [key: string]: unknown;
+            } | null;
+            /** @description Client contract 1.121 (ADR-0050 amendment 3, decision 7). The model loaded this skill from the skill catalogue: show "Skill: name, used by the model". Absent for a skill the person or the agent applied. */
+            loaded_by_model?: boolean;
+            name: string;
+            /** Format: int64 */
+            skill_id: number;
+            /**
+             * Format: int64
+             * @description Client contract 1.121. The skill version the model read; set with `loaded_by_model`.
+             */
+            skill_version_id?: number;
         };
         MessageTraceListing: {
             rows: components["schemas"]["MessageTraceStep"][];
@@ -6369,6 +6443,8 @@ export interface components {
             step_limit?: number | null;
             /** @description The agent's tool envelope (ADR-0050 decision 3): per-tool call limits, the tools it may use unattended, and the tools its sub-agents may get. Main freezes it, with the platform's agents ceilings, into each run; nested agents follow the root agent's. A save with an invalid block is refused with 422 tool_envelope_invalid. */
             tool_envelope?: components["schemas"]["AgentToolEnvelope"] | null;
+            /** @description Client contract 1.121 (ADR-0050 amendment 3, decision 3). "Use project skills": with it on, an agent chat turn of this version may get the skill catalogue, the project skills the person the turn runs for can read, which the model lists with list_skills and loads with load_skill. The conversation's "Let the model use project skills" must be on too. A new agent's first draft has it on; a version without the key has it off, and a new version made from one stays off. Part of the version, so a change request shows it. A change is audited. Only true or false; any other value answers 400. The MCP builder's version write keeps the stored value. */
+            use_project_skills?: boolean;
             /** @description Written into meta on create when the request carries variables (applications/handler.go:430, 747-752). */
             variables?: components["schemas"]["VersionVariable"][];
         } & {
@@ -8084,6 +8160,52 @@ export interface operations {
                 };
             };
             /** @description A body that is not a JSON object, a `message_id` that is not a string or a number, or a native client version that does not parse (invalid_client_version). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"] | components["schemas"]["InvalidClientVersionError"];
+                };
+            };
+            401: components["responses"]["401"];
+            403: components["responses"]["403"];
+            404: components["responses"]["404"];
+            426: components["responses"]["ClientUpgradeRequired"];
+            500: components["responses"]["500"];
+        };
+    };
+    updateConversationSkillSettings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
+                "X-Client-Version"?: components["parameters"]["XClientVersion"];
+            };
+            path: {
+                /** @description The conversation's numeric id or its UUID; both resolve. */
+                conversation_id: string;
+                /** @description Project identifier (extracted from URL path) */
+                project_id: components["parameters"]["ProjectId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConversationSkillSettings"];
+            };
+        };
+        responses: {
+            /** @description The setting as stored. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationSkillSettings"];
+                };
+            };
+            /** @description A body that is not exactly {"model_skills": true|false}, or a native client version that does not parse (invalid_client_version). */
             400: {
                 headers: {
                     [name: string]: unknown;

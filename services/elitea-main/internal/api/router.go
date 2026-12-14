@@ -4737,7 +4737,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					reasoningModels, _ := dbrepos.NewCurrentModelsRepository(cfg.Pool)
 					appHandler := v2apps.NewHandler(cfg.AppsRepo, cfg.Pool).
 						WithRunCapsChecker(runCaps.checker).
-						WithReasoningModels(chatDefaults{models: reasoningModels})
+						WithReasoningModels(chatDefaults{models: reasoningModels}).
+						WithAuditRecorder(auditRecorder)
 					// A nil gate stays out of the interface: a typed nil would
 					// read as a gate.
 					if gate := newMemoryAutoGate(cfg.Pool); gate != nil {
@@ -5389,6 +5390,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 							Post("/conversation_skills/prompt_lib/{projectID}/{conversationID}", skillPins.Pin)
 						r.With(projectPermission("models.chat.conversation.update")).
 							Delete("/conversation_skill/prompt_lib/{projectID}/{conversationID}/{pinID}", skillPins.Unpin)
+						r.With(projectPermission("models.chat.conversation.update")).
+							Put(v2conversationskills.SettingsPath, skillPins.UpdateSettings)
 					}
 					r.With(projectPermission("models.chat.conversations.delete")).
 						Delete("/conversation/prompt_lib/{projectID}/{conversationID}", convHandler.Delete)

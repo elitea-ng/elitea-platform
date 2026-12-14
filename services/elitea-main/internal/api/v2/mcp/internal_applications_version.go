@@ -19,6 +19,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/outputcontract"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/proactivity"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/projectskills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolenvelope"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -440,6 +441,10 @@ func parseInternalVersionUpdate(
 		}
 	}
 	if metaChanged {
+		// ADR-0050 amendment 3, decision 8: "Use project skills" changes only
+		// in the agent editor's audited save, so this write keeps the stored
+		// value whatever its meta says.
+		keepProjectSkillsSetting(meta, state.meta)
 		if problem := appendJSON("meta", meta); problem != nil {
 			return internalVersionUpdate{}, problem
 		}
@@ -924,4 +929,15 @@ func cloneMap(source map[string]any) map[string]any {
 		clone[key] = value
 	}
 	return clone
+}
+
+// keepProjectSkillsSetting puts the stored "Use project skills" back into a
+// meta this path writes whole: the stored value, or no key when the version
+// had none.
+func keepProjectSkillsSetting(meta, stored map[string]any) {
+	if value, present := stored[projectskills.MetaKey]; present {
+		meta[projectskills.MetaKey] = value
+		return
+	}
+	delete(meta, projectskills.MetaKey)
 }
