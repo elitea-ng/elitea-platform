@@ -35,8 +35,8 @@ struct FakeState {
     renew_requests: Mutex<Vec<RenewLeaseRequestV1>>,
     clock_after_observe: Mutex<Option<(Arc<AtomicI64>, i64)>>,
     stall_renew: AtomicBool,
-    /// An older Main replica: a renewal naming the egress proxy token's
-    /// expiry (field 16) is refused as malformed.
+    /// An older Main replica: its strict codec refuses a renewal naming the
+    /// egress proxy token's expiry (field 16) as an unknown field.
     refuse_renewal_field_16: AtomicBool,
     renew_started: Notify,
     renew_active: AtomicBool,
@@ -191,17 +191,10 @@ impl ControlRpc for FakeRpc {
             .expect("renew requests")
             .push(request);
         if names_field_16 && self.0.refuse_renewal_field_16.load(Ordering::SeqCst) {
-            return Ok(Response::new(RenewLeaseResponseV1 {
-                workspace_wrap_up: false,
-                egress_proxy: None,
-                lease_expires_at_unix_millis: 0,
-                desired_state: DesiredExecutionStateV1::Unspecified as i32,
-                rejection: Some(RuntimeErrorV1 {
-                    code: RuntimeErrorCodeV1::ProtocolViolation as i32,
-                    safe_message: "The lease renewal request is malformed.".to_owned(),
-                    retryable: false,
-                }),
-            }));
+            // What an older Main's strict codec answers, before any handler.
+            return Err(Status::internal(
+                "grpc: error unmarshalling request: strict protobuf contract violation: unknown field 16 in elitea.runtime.v1.RenewLeaseRequestV1",
+            ));
         }
         if self.0.stall_renew.load(Ordering::SeqCst) {
             self.0.renew_active.store(true, Ordering::SeqCst);
@@ -1375,8 +1368,9 @@ async fn lease_renewal_leaves_the_token_alone_when_it_must() {
 }
 
 /// A rolling upgrade: a newer Main replica took the claim (and said it
-/// re-issues tokens), an older one gets the renewal and refuses field 16 as
-/// malformed. The worker renews once more without it, so the lease holds.
+/// re-issues tokens), an older one gets the renewal and its strict codec
+/// refuses field 16 as an unknown field. The worker renews once more
+/// without it, so the lease holds.
 #[tokio::test(flavor = "current_thread")]
 async fn lease_renewal_falls_back_for_an_older_main_replica() {
     let state = Arc::new(FakeState::default());

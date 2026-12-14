@@ -329,3 +329,27 @@ func TestEgressTokenRenewalWindowAndLifetime(t *testing.T) {
 		t.Fatalf("ttl = %s, want the 24 h cap", got)
 	}
 }
+
+// Review: a held token that is due but would outlive the token a renewal
+// can issue (a first token living to a far deadline under a long lease)
+// gets nothing, and the claimed command is not read: the worker would
+// ignore the shorter token.
+func TestRenewLeaseMintsNoTokenShorterThanTheHeldOne(t *testing.T) {
+	issued := time.Unix(1_700_000_000, 0)
+	proxy := &WorkerEgressProxy{DefaultTTL: time.Hour}
+	lease := issued.Add(30 * time.Minute) // window 90 m, renewed TTL 60 m
+	if proxy.renewalWanted(issued.Add(80*time.Minute), issued, lease) {
+		t.Fatal("a token due in 80 m was replaced by a 60 m one")
+	}
+	if !proxy.renewalWanted(issued.Add(59*time.Minute), issued, lease) {
+		t.Fatal("a token due in 59 m was not replaced by a 60 m one")
+	}
+
+	f := newRenewalFixture(t, nil, runtimedomain.DesiredRunning, nil)
+	f.server.config.WorkerEgressProxy.DefaultTTL = time.Minute
+	// Lease 1 m, window 3 m; a 2-minute token outlives a 1-minute renewal.
+	response := f.renew(t, f.clock.Add(2*time.Minute).UnixMilli())
+	if response.GetEgressProxy() != nil || slices.Contains(*f.calls, "read-claimed-command") || len(f.mints()) != 0 {
+		t.Fatalf("response = %v, calls = %v", response, *f.calls)
+	}
+}

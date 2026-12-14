@@ -151,6 +151,17 @@ func renewalDue(held, issued, leaseExpiresAt time.Time) bool {
 	return held.Sub(issued) <= window
 }
 
+// renewalWanted: the held token is due (renewalDue) AND a token issued now
+// would outlive it. A held token that is due but still outlives the
+// renewed lifetime (a first token that lives to a far deadline, under a
+// long lease or a short DefaultTTL) gets nothing: the worker would ignore
+// a shorter token, and minting it would cost a read and a signature on
+// every renewal.
+func (p *WorkerEgressProxy) renewalWanted(held, issued, leaseExpiresAt time.Time) bool {
+	return renewalDue(held, issued, leaseExpiresAt) &&
+		issued.Truncate(time.Second).Add(p.renewedTTL(issued, leaseExpiresAt).Truncate(time.Second)).After(held)
+}
+
 // renewedTTL is the lifetime of a token re-issued on lease renewal:
 // DefaultTTL, never less than the renewed lease and never more than
 // runtoken.MaxLifetime. It no longer follows the command's first deadline,
@@ -170,7 +181,7 @@ func (p *WorkerEgressProxy) renewedRoute(command *runtimev1.WorkerCommandV1, hel
 		return nil, nil
 	}
 	issued := p.clock()
-	if !renewalDue(time.UnixMilli(heldExpiresAtUnixMillis), issued, leaseExpiresAt) {
+	if !p.renewalWanted(time.UnixMilli(heldExpiresAtUnixMillis), issued, leaseExpiresAt) {
 		return nil, nil
 	}
 	return p.mint(command, issued, p.renewedTTL(issued, leaseExpiresAt))
@@ -247,7 +258,7 @@ func (s *Server) renewEgressProxy(ctx context.Context, fence runtimedomain.Fence
 	if heldExpiresAtUnixMillis <= 0 || !proxy.renews() {
 		return nil
 	}
-	if !renewalDue(time.UnixMilli(heldExpiresAtUnixMillis), proxy.clock(), leaseExpiresAt) {
+	if !proxy.renewalWanted(time.UnixMilli(heldExpiresAtUnixMillis), proxy.clock(), leaseExpiresAt) {
 		return nil
 	}
 	command, err := s.claimedCommand(ctx, fence)

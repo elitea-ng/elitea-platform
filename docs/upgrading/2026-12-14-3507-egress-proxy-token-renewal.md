@@ -14,7 +14,11 @@
 - The new token is built from the claim's own signed command, read back and
   verified: the same run, project and egress policy as the first token. A
   run that is cancelled, draining, suspended, settled or no longer claimed
-  gets no new token.
+  gets no new token. A token already issued is not revoked: it stays valid
+  until it expires (at most `egressProxy.defaultTurnWall`, or the lease if
+  longer, after its last renewal), for the run's own policy only. The first token behaves the same
+  way, up to the command's deadline. Keep `egressProxy.defaultTurnWall`
+  short if that window matters.
 - Contract, additive only: `RenewLeaseRequestV1.egress_proxy_expires_at_unix_millis`
   (field 16), `RenewLeaseResponseV1.egress_proxy` (field 16), and the server
   capability `runtime.worker_egress_proxy_renewal.v1` on the claim receipt.
