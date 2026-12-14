@@ -66,6 +66,15 @@ describe('Throttle user in the signal drawer', () => {
     expect(button).toHaveAttribute('data-disabled-reason', expect.stringContaining('affected'));
   });
 
+  it('is disabled, with its reason, for a signal that names no person', async () => {
+    setActions([SIGNAL_ACTION.review, SIGNAL_ACTION.throttle]);
+    renderAdminRoute(<SecuritySignalTriage detail={{ ...SIGNAL, actor: { type: 'agent', id: '31', role: 'subject' } }} />);
+    const button = await screen.findByTestId('security-signal-action-throttle_user');
+    await waitFor(() => expect(button).toBeDisabled());
+    expect(button).toHaveAttribute('data-disabled-reason', 'The signal names no person.');
+    expect(screen.getByTestId('security-signal-action-throttle_user-reason')).toHaveTextContent('The signal names no person.');
+  });
+
   it('is disabled without llm.policy.manage', async () => {
     setActions([SIGNAL_ACTION.review]);
     renderAdminRoute(<SecuritySignalTriage detail={SIGNAL} />);
