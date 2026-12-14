@@ -28,9 +28,12 @@ import (
 //     run that changed nothing reports the same totals again. A run's own
 //     counts are in its report and history entry only.
 //   - `updated`, `failed_chunks` and `skipped` are the LAST run's counts.
-//   - every `history` entry carries its own run's counts (`indexed` is the
-//     documents that run wrote, `indexed_chunks` its chunks), and so does the
-//     run's notification.
+//   - every `history` entry of a run carries that run's counts in its
+//     `report` (`report.totals.indexed` is the documents that run wrote) and
+//     `total`; snapshot drops the flat `indexed`, `indexed_chunks`,
+//     `failed_chunks` and `skipped`, because at the top level they are the
+//     index's totals, not the run's (issue 3703). The run's notification
+//     carries its counts too.
 func Metadata(row Row) map[string]any { return metadata(row, false) }
 
 // MetadataExact is Metadata with every history entry carrying its full

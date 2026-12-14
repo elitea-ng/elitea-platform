@@ -28,7 +28,7 @@ describe('IndexHistory', () => {
    * contract, not about re-deriving "latest" from timestamps client-side. */
   it('selects the last history item on mount and clears selection on unmount', () => {
     const { unmount } = renderWithTheme(<IndexHistory history={history} />);
-    expect(useIndexesStore.getState().selectedHistoryItem).toEqual(history[2]);
+    expect(useIndexesStore.getState().selectedHistoryItem).toMatchObject({ state: 'partly_indexed', updated_on: 1_700_050_000, conversation_id: 'c3' });
     unmount();
     expect(useIndexesStore.getState().selectedHistoryItem).toBeNull();
   });
@@ -57,7 +57,7 @@ describe('IndexHistory', () => {
     const user = userEvent.setup();
     const { getByText } = renderWithTheme(<IndexHistory history={history} />);
     await user.click(getByText('Failed'));
-    expect(useIndexesStore.getState().selectedHistoryItem).toEqual(history[1]);
+    expect(useIndexesStore.getState().selectedHistoryItem).toMatchObject({ state: 'failed', updated_on: 1_700_100_000, conversation_id: 'c2' });
   });
 });
 

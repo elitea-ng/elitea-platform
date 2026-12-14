@@ -87,7 +87,7 @@ describe('IndexActions — Index data turned off (issue 3474)', () => {
   });
 
   it('disables Save & Reindex but keeps Save', async () => {
-    const configSave = { isDirty: true, isSaving: false, onSave: vi.fn(), onSaveAndReindex: vi.fn() };
+    const configSave = { isDirty: true, isSaving: false, onSave: vi.fn(), onSaveAndReindex: vi.fn(), checkCanSave: () => true };
     renderActions({ activeView: 'configuration', configSave, buildBlockedReason: INDEX_DATA_OFF });
     expect(await screen.findByRole('button', { name: 'Save' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Save & Reindex' })).toBeDisabled();

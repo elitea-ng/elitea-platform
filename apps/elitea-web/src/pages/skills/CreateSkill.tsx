@@ -18,11 +18,11 @@ import {
 } from '@/features/skills';
 import { hasBackendCapability } from '@/shared/config';
 import { t } from '@/shared/i18n';
+import { safeReturnHref, withNewSkillId } from '@/shared/lib/returnUrl';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
 import { PageToolbar, pageSx } from '@/widgets/page-header';
 
-import { safeReturnHref, withNewSkillId } from './lib/returnUrl';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 
 const EMPTY_SKILL: SkillWriteInput = { name: '', description: '', instructions: '', tags: [] };
