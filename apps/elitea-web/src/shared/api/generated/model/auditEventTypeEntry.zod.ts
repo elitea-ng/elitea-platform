@@ -49,7 +49,10 @@ export const AuditEventTypeEntry = zod.object({
       "The stored `event_type` value, as the trail's reads filter on it.",
     ),
   tab: zod
-    .string()
+    .enum({
+      AuditEventTypeTabUser: "user",
+      AuditEventTypeTabSystem: "system",
+    })
     .describe(
       "The Audit Trail tab that shows the type: `user` or `system`. A legacy type is on `user`.",
     ),

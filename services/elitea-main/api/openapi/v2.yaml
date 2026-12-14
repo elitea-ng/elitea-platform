@@ -10438,6 +10438,8 @@ components:
           description: The stored `event_type` value, as the trail's reads filter on it.
         tab:
           type: string
+          enum: [user, system]
+          x-enum-varnames: [AuditEventTypeTabUser, AuditEventTypeTabSystem]
           description: >-
             The Audit Trail tab that shows the type: `user` or `system`. A
             legacy type is on `user`.
@@ -53328,8 +53330,9 @@ paths:
           description: >-
             date_from or date_to is missing, date_to is not after date_from
             (`invalid_date_range` when it is earlier), the window is too
-            wide to chart, or `tz` is not an IANA time zone, or an `event_type` value is not a type
-            `listAuditEventTypes` answers (`audit.event_type_unknown`)
+            wide to chart, `tz` is not an IANA time zone, or an
+            `event_type` value is not a type `listAuditEventTypes` answers
+            (`audit.event_type_unknown`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -53391,8 +53394,9 @@ paths:
           description: >-
             date_from or date_to is missing, date_to is not after date_from
             (`invalid_date_range` when it is earlier), the window is too
-            wide to chart, or `tz` is not an IANA time zone, or an `event_type` value is not a type
-            `listAuditEventTypes` answers (`audit.event_type_unknown`)
+            wide to chart, `tz` is not an IANA time zone, or an
+            `event_type` value is not a type `listAuditEventTypes` answers
+            (`audit.event_type_unknown`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

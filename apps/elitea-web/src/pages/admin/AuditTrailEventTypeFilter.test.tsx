@@ -13,6 +13,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { HttpResponse, http } from 'msw';
 
 import {
   getGetAuditSpanHeatmapMockHandler,
@@ -30,10 +31,14 @@ import { server } from '@/test/setup';
 import auditPalette from './auditPalette.json';
 import { AdminAuditTrail } from './AuditTrail';
 import { eventTypeLabel } from './AuditTrailFilters';
+import { eventTypesOfTab } from './api/auditEventTypesApi';
 import { renderAdminRoute } from './__tests__/testRouter';
 
 /** The contract example of the event-type read. */
 const VOCABULARY = getListAuditEventTypesResponseMock().event_types;
+
+/** The server's answer to a read that failed (ErrorResponse). */
+const FAILED_READ: { readonly error: string } = { error: 'failed to read the event types' };
 
 let traceRequests: URL[] = [];
 let vocabularyReads = 0;
@@ -125,5 +130,23 @@ describe('Admin › Audit Trail › event-type filter', () => {
 
     await waitFor(() => expect(traceRequests.at(-1)?.searchParams.get('event_type')).toBe('retention'));
     expect(traceRequests.at(-1)?.searchParams.get('tab')).toBe('user');
+  });
+
+  it('keeps a chosen type an option while the list does not hold it', () => {
+    const system = eventTypesOfTab(VOCABULARY, 'system', 'schedule');
+    expect(system.map((entry) => entry.event_type)).toEqual(['schedule', 'admin_task']);
+    const loading = eventTypesOfTab([], 'user', 'retention');
+    expect(loading.map((entry) => entry.event_type)).toEqual(['retention']);
+    expect(eventTypesOfTab([], 'user')).toEqual([]);
+  });
+
+  it('says so under the field when the type list cannot be read, and still offers All', async () => {
+    server.use(http.get('*/admin/audit/event_types', () => HttpResponse.json(FAILED_READ, { status: 500 })));
+    const user = userEvent.setup();
+    renderAdminRoute(<AdminAuditTrail />);
+    await screen.findByText('legal_hold.create');
+
+    expect(await screen.findByText('The type list could not be loaded.')).toBeInTheDocument();
+    expect(await typeOptions(user)).toEqual(['All']);
   });
 });

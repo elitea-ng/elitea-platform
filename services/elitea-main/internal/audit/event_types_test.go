@@ -77,7 +77,7 @@ func TestEveryEventTypeIsInTheVocabulary(t *testing.T) {
 	sort.Strings(problems)
 	if len(problems) > 0 {
 		t.Fatalf("audit event types outside the vocabulary (add the type to audit.EventTypes with its tab, "+
-			"and a label for it in the web's eventTypeLabel):\n%s", strings.Join(problems, "\n"))
+			"and its label, colour and en.json key on the web: TestEveryAnsweredTypeHasAWebLabelAndColour):\n%s", strings.Join(problems, "\n"))
 	}
 	// Not vacuous: the types the Go writers are known to emit must be found.
 	for _, name := range []string{EventTypeAPI, EventTypeAgent, EventTypeTool, EventTypeChat,

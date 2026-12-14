@@ -16,6 +16,15 @@
 - The web Audit Trail's **Type** filter lists the types from that read, the
   legacy types included and marked.
 
+**Who is affected.** Only a caller that filters on a type outside that list.
+That includes a type an earlier runtime stored other than `socketio`, `rpc`
+and `llm`: such rows still show on the User tab under **All**, in the
+unfiltered reads and in an export without `event_type`, but can no longer be
+selected by type. To see whether your table holds any, run
+`SELECT DISTINCT event_type FROM centry.audit_events` and compare it with the
+list.
+
 **What you do.** Check scripts or SIEM pulls that call the Audit Trail reads
 with `event_type`: a value outside the list now answers `400`. Use the values
-`GET /api/v2/admin/audit/event_types` answers. Nothing else; no migration.
+`GET /api/v2/admin/audit/event_types` answers, or drop `event_type` and filter
+the rows yourself for a type outside it. No migration.

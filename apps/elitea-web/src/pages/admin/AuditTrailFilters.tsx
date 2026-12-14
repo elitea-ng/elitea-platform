@@ -65,6 +65,11 @@ function eventTypeOptionLabel(entry: AuditEventTypeEntry): string {
   return entry.legacy ? t('pages.admin.audit.filter.legacyType', '{{label}} (legacy)', { label }) : label;
 }
 
+/** Under the Type field when the type list could not be read. */
+function typesUnavailableText(failed: boolean): string | undefined {
+  return failed ? t('pages.admin.audit.filter.typesUnavailable', 'The type list could not be loaded.') : undefined;
+}
+
 export interface AuditTrailFiltersProps {
   readonly filters: AuditDraftFilters;
   readonly tab: AuditTab;
@@ -93,8 +98,10 @@ export const AuditTrailFilters = memo(function AuditTrailFilters({
 
   // The types the server answers for this tab (listAuditEventTypes, ADR-0058
   // E10.8), legacy types last and marked: the reads refuse any other value.
-  // Until the list arrives, or if it fails, only "All" is offered.
-  const typeOptions = eventTypesOfTab(useAuditEventTypes().data ?? [], tab);
+  // Until the list arrives only "All" (and a type already chosen) is offered;
+  // a failed read says so under the field.
+  const eventTypes = useAuditEventTypes();
+  const typeOptions = eventTypesOfTab(eventTypes.data ?? [], tab, filters.eventType);
 
   return (
     <Box
@@ -165,6 +172,8 @@ export const AuditTrailFilters = memo(function AuditTrailFilters({
           label={t('pages.admin.audit.filter.type', 'Type')}
           value={filters.eventType}
           onChange={(event) => onChange('eventType', event.target.value)}
+          error={eventTypes.isError}
+          helperText={typesUnavailableText(eventTypes.isError)}
           sx={{ minWidth: '9rem' }}
         >
           <MenuItem value="">{t('pages.admin.audit.filter.allTypes', 'All')}</MenuItem>

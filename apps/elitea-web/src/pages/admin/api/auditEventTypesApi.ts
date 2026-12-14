@@ -8,8 +8,7 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 
 import { useListAuditEventTypes } from '@/shared/api/generated/admin/admin';
-import type { AuditEventTypeEntry, AuditEventTypeList } from '@/shared/api/generated/model';
-import { unwrapBody } from '@/shared/api/unwrap';
+import type { AuditEventTypeEntry } from '@/shared/api/generated/model';
 
 /** The vocabulary does not change while a release runs: read it once a session. */
 const AUDIT_EVENT_TYPES_STALE_MS = 60 * 60 * 1000;
@@ -25,16 +24,25 @@ export function useAuditEventTypes(): UseQueryResult<readonly AuditEventTypeEntr
   return useListAuditEventTypes({
     query: {
       staleTime: AUDIT_EVENT_TYPES_STALE_MS,
-      select: (response) => (unwrapBody(response) as Partial<AuditEventTypeList> | undefined)?.event_types ?? [],
+      // A non-200 answer is an error of the query (the mutator rejects it),
+      // so the filter can say the list is unavailable rather than look empty.
+      select: (response) => (response.status === 200 ? response.data.event_types : []),
     },
   });
 }
 
-/** The types the type dropdown offers on `tab`, in the server's order. */
+/**
+ * The types the type dropdown offers on `tab`, in the server's order. A
+ * chosen type the list does not hold (it is still loading, or failed) stays
+ * an option, so the controlled select never holds a value it cannot show.
+ */
 export function eventTypesOfTab(
   entries: readonly AuditEventTypeEntry[],
   tab: 'user' | 'system',
+  selected = '',
 ): readonly AuditEventTypeEntry[] {
-  return entries.filter((entry) => entry.tab === tab);
+  const options = entries.filter((entry) => entry.tab === tab);
+  if (selected === '' || options.some((entry) => entry.event_type === selected)) return options;
+  return [...options, { event_type: selected, tab, label_key: `pages.admin.audit.type.${selected}`, legacy: false }];
 }
 

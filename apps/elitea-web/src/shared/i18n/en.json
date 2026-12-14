@@ -9242,5 +9242,6 @@
   "settings.siemExport.test": "Send test event",
   "settings.siemExport.testError": "The test event could not be sent.",
   "settings.siemExport.testResult": "{{outcome}}: the receiver answered {{status}}. {{message}}",
-  "pages.admin.audit.filter.legacyType": "{{label}} (legacy)"
+  "pages.admin.audit.filter.legacyType": "{{label}} (legacy)",
+  "pages.admin.audit.filter.typesUnavailable": "The type list could not be loaded."
 }
