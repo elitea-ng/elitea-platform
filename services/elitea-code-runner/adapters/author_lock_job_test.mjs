@@ -36,7 +36,7 @@ function job(authorLock) {
     execution_image_digest: "sha256:" + "b".repeat(64),
     execution_policy_revision: "js-offline-v2",
     packages: ["npm:is-number"],
-    ...(authorLock ? { author_lock: authorLock } : {}),
+    ...(authorLock === undefined ? {} : { author_lock: authorLock }),
   };
 }
 
@@ -133,7 +133,7 @@ Deno.test("a hash mismatch in the request's author lock fails preparation (#3493
   }
 
   // No lock in the request: the preparer gets none.
-  const none = await prepareFrom(JSON.stringify(job(null)));
+  const none = await prepareFrom(JSON.stringify(job()));
   assert(none.seen.length === 1 && !("authorLock" in none.seen[0]));
 });
 
