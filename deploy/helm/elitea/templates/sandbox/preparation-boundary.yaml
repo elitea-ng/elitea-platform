@@ -6,9 +6,21 @@
 {{- if or (eq $p.namespace .Release.Namespace) (eq $p.namespace $s.executionNamespace) (hasPrefix "kube-" $p.namespace) (eq $p.namespace "default") }}{{ fail "sandboxKubernetes.preparation.namespace must be separate from platform and execution" }}{{ end }}
 {{- if or (not (regexMatch "^[0-9]+$" (toString $p.maxPods))) (lt (int $p.maxPods) 1) (gt (int $p.maxPods) 4096) }}{{ fail "sandboxKubernetes.preparation.maxPods must be between 1 and 4096" }}{{ end }}
 {{- if or (not $p.dnsNamespaceLabels) (not $p.dnsPodLabels) }}{{ fail "Kubernetes preparation requires explicit DNS namespace and Pod labels" }}{{ end }}
+{{- /* #3490, #3491: in mirror mode preparation reaches only the operator's
+       package mirrors (mirrorCidrs), never the public resolvers. */}}
+{{- $mode := $p.registryMode | default "public" }}
+{{- if not (has $mode (list "public" "mirror")) }}{{ fail "sandboxKubernetes.preparation.registryMode must be public or mirror" }}{{ end }}
+{{- $egress := $p.resolverCidrs }}
+{{- if eq $mode "mirror" }}
+{{- if $p.resolverCidrs }}{{ fail "Kubernetes preparation in mirror mode admits mirrorCidrs only; leave resolverCidrs empty" }}{{ end }}
+{{- if or (not $p.mirrorCidrs) (gt (len $p.mirrorCidrs) 64) }}{{ fail "Kubernetes preparation in mirror mode requires one to 64 mirror CIDRs" }}{{ end }}
+{{- $egress = $p.mirrorCidrs }}
+{{- else }}
+{{- if $p.mirrorCidrs }}{{ fail "Kubernetes preparation mirrorCidrs require registryMode mirror" }}{{ end }}
 {{- if or (not $p.resolverCidrs) (gt (len $p.resolverCidrs) 64) }}{{ fail "Kubernetes preparation requires one to 64 resolver CIDRs" }}{{ end }}
+{{- end }}
 {{- $cidrs := dict }}
-{{- range $p.resolverCidrs }}
+{{- range $egress }}
 {{- if not (regexMatch "^[a-fA-F0-9.:]+/[0-9]+$" .) }}{{ fail "Kubernetes preparation resolver CIDRs must be explicit IP networks" }}{{ end }}
 {{- $parts := splitList "/" . }}{{- $prefix := int (index $parts 1) }}
 {{- $maximum := 32 }}{{- if contains ":" (index $parts 0) }}{{- $maximum = 128 }}{{- end }}
@@ -49,7 +61,7 @@ spec:
         - {protocol: UDP, port: 53}
         - {protocol: TCP, port: 53}
     - to:
-        {{- range $p.resolverCidrs }}
+        {{- range $egress }}
         - ipBlock:
             cidr: {{ . | quote }}
         {{- end }}

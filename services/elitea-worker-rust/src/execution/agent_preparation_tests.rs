@@ -110,6 +110,7 @@ impl Default for TestControlState {
             authorize_unavailable: AtomicBool::new(false),
             renew: Mutex::new(RenewLeaseResponseV1 {
                 workspace_wrap_up: false,
+                egress_proxy: None,
                 lease_expires_at_unix_millis: NOW + 60_000,
                 desired_state: DesiredExecutionStateV1::Running as i32,
                 rejection: None,

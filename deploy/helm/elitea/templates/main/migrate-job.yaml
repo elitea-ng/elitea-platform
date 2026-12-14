@@ -61,6 +61,12 @@
 {{- with include "elitea.databaseRoles.gatewayRef" . }}
 {{- $secrets = merge (omit $secrets "ELITEA_GATEWAY_DATABASE_URL") (dict "ELITEA_GATEWAY_DATABASE_URL" (fromJson .)) }}
 {{- end }}
+{{- /* elitea-scheduler's role (issue 3579): the Job reads only the user of
+       its DSN, grants it the app role's rights and alone the audit retention
+       sweep (shared 0389). */ -}}
+{{- with include "elitea.databaseRoles.schedulerRef" . }}
+{{- $secrets = merge (omit $secrets "ELITEA_SCHEDULER_DATABASE_URL") (dict "ELITEA_SCHEDULER_DATABASE_URL" (fromJson .)) }}
+{{- end }}
 {{- if .Values.main.migrations.enabled }}
 apiVersion: batch/v1
 kind: Job

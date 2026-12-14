@@ -274,6 +274,40 @@ for invalid in 'sandboxKubernetes.preparation.resolverCidrs=[]' \
   fi
   grep -Fq 'Kubernetes' "$work/invalid"
 done
+# #3490, #3491: in mirror mode preparation egress is the mirror CIDRs only;
+# the public resolver CIDRs are refused beside them.
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" -f "$work/preparation-values.yaml" \
+  --set-json 'sandboxKubernetes.preparation.resolverCidrs=[]' \
+  --set sandboxKubernetes.preparation.registryMode=mirror \
+  --set-json 'sandboxKubernetes.preparation.mirrorCidrs=["198.51.100.16/28","2001:db8:1::/64"]' \
+  --show-only templates/sandbox/preparation-boundary.yaml > "$work/preparation-mirror.yaml"
+python3 - "$work/preparation-mirror.yaml" <<'PYTEST'
+import sys, yaml
+docs = list(filter(None, yaml.safe_load_all(open(sys.argv[1]))))
+network = next(d for d in docs if d['kind'] == 'NetworkPolicy')['spec']
+assert network['egress'][1] == dict(
+    to=[dict(ipBlock=dict(cidr='198.51.100.16/28')), dict(ipBlock=dict(cidr='2001:db8:1::/64'))],
+    ports=[dict(protocol='TCP', port=443)])
+assert len(network['egress']) == 2
+cidrs = [b['ipBlock']['cidr'] for rule in network['egress'] for b in rule['to'] if 'ipBlock' in b]
+assert '203.0.113.0/24' not in cidrs and '2001:db8::/64' not in cidrs, cidrs
+PYTEST
+for invalid in \
+    'sandboxKubernetes.preparation.registryMode="mirror"|sandboxKubernetes.preparation.mirrorCidrs=["198.51.100.16/28"]' \
+    'sandboxKubernetes.preparation.registryMode="mirror"|sandboxKubernetes.preparation.resolverCidrs=[]' \
+    'sandboxKubernetes.preparation.registryMode="mirror"|sandboxKubernetes.preparation.resolverCidrs=[]|sandboxKubernetes.preparation.mirrorCidrs=["0.0.0.0/0"]' \
+    'sandboxKubernetes.preparation.registryMode="mirror"|sandboxKubernetes.preparation.resolverCidrs=[]|sandboxKubernetes.preparation.mirrorCidrs=["mirror.example"]' \
+    'sandboxKubernetes.preparation.mirrorCidrs=["198.51.100.16/28"]' \
+    'sandboxKubernetes.preparation.registryMode="proxy"'; do
+  args=()
+  IFS='|' read -ra parts <<< "$invalid"
+  for part in "${parts[@]}"; do args+=(--set-json "$part"); done
+  if helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" -f "$work/preparation-values.yaml" \
+      "${args[@]}" > "$work/invalid" 2>&1; then
+    echo "Unsafe preparation mirror configuration accepted: $invalid" >&2; exit 1
+  fi
+  grep -Eq 'Kubernetes|sandboxKubernetes' "$work/invalid"
+done
 python3 - "$work" <<'PYTEST'
 import pathlib, sys, yaml
 work = pathlib.Path(sys.argv[1])

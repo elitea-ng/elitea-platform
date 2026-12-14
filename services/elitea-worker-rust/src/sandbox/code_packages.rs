@@ -1,4 +1,4 @@
-//! The Code-node package allowlist (#2969).
+//! The Code-node package allowlist (#2969) and mirror mode (#3490, #3491).
 //!
 //! Main puts `WorkerCommandV1.code_packages` (field 73) on a signed agent
 //! command once an administrator saved the platform section
@@ -133,6 +133,144 @@ pub struct InvalidPolicy;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CodePackagePolicy {
     allowlist: Option<BTreeSet<Entry>>,
+    /// The operator mirror registries; `Some` only in `mirror` mode
+    /// (#3490, #3491).
+    mirrors: Option<Registries>,
+}
+
+/// The longest mirror registry URL.
+pub const MAX_REGISTRY_BYTES: usize = 256;
+
+/// The operator mirror registries of `mirror` mode (#3490, #3491). An
+/// ecosystem without one resolves no package in that mode. Serialized, in
+/// this field order, into the fingerprinted preparation request
+/// (`registries`), each key only when set.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Registries {
+    /// `https://<host>/<path>/`: replaces `registry.npmjs.org`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub npm: Option<String>,
+    /// `https://<host>/<path>/`: replaces `jsr.io`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jsr: Option<String>,
+    /// `sparse+https://<host>/<path>/`: replaces crates.io for preparation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub crates: Option<String>,
+}
+
+impl Registries {
+    /// Only the registries a language's preparation uses, so a mirror of
+    /// another ecosystem does not change its request (or its fingerprint).
+    #[must_use]
+    pub fn for_rust(&self) -> Self {
+        Self {
+            crates: self.crates.clone(),
+            ..Self::default()
+        }
+    }
+
+    /// The npm and JSR mirrors, for a JavaScript or TypeScript request.
+    #[must_use]
+    pub fn for_javascript(&self) -> Self {
+        Self {
+            npm: self.npm.clone(),
+            jsr: self.jsr.clone(),
+            crates: None,
+        }
+    }
+
+    /// Whether every set URL has its ecosystem's form.
+    #[must_use]
+    pub fn valid(&self) -> bool {
+        self.npm
+            .as_deref()
+            .is_none_or(|url| registry_host(url, false).is_some())
+            && self
+                .jsr
+                .as_deref()
+                .is_none_or(|url| registry_host(url, false).is_some())
+            && self
+                .crates
+                .as_deref()
+                .is_none_or(|url| registry_host(url, true).is_some())
+    }
+
+    fn names(&self, ecosystem: Ecosystem) -> bool {
+        match ecosystem {
+            Ecosystem::Npm => self.npm.is_some(),
+            Ecosystem::Jsr => self.jsr.is_some(),
+            Ecosystem::Crates => self.crates.is_some(),
+            // No PyPI mirror yet (#3492): mirror mode admits no Python package.
+            Ecosystem::Pypi => false,
+        }
+    }
+
+    /// The hosts JavaScript preparation may reach: the npm and JSR mirror
+    /// hosts, sorted, without duplicates. Empty when neither is set.
+    #[must_use]
+    pub fn javascript_hosts(&self) -> Vec<String> {
+        let hosts: BTreeSet<String> = [self.npm.as_deref(), self.jsr.as_deref()]
+            .into_iter()
+            .flatten()
+            .filter_map(|url| registry_host(url, false))
+            .map(str::to_owned)
+            .collect();
+        hosts.into_iter().collect()
+    }
+}
+
+/// Whether `host` is a registry host as preparation and the Deno cache
+/// layout name it (`deno-cache/npm/<host>/`, `deno-cache/remote/https/<host>/`):
+/// a lower-case DNS name, not an IP literal, with no port.
+#[must_use]
+pub fn registry_dns_host(host: &str) -> bool {
+    let labels: Vec<&str> = host.split('.').collect();
+    !host.is_empty()
+        && host.len() <= 253
+        && labels.iter().all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+        })
+        && labels
+            .last()
+            .is_some_and(|last| !last.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The host of a mirror registry URL, or `None` when the URL is not
+/// `https://<host>/<path>/` (`sparse+https://...` for crates). The host is
+/// a lower-case DNS name (not an IP literal) served on the default port;
+/// no user information, query, fragment, empty, `.` or `..` path segment.
+#[must_use]
+pub fn registry_host(url: &str, sparse: bool) -> Option<&str> {
+    if url.len() > MAX_REGISTRY_BYTES || !url.ends_with('/') {
+        return None;
+    }
+    let scheme = if sparse {
+        "sparse+https://"
+    } else {
+        "https://"
+    };
+    let rest = url.strip_prefix(scheme)?;
+    let (host, path) = rest.split_once('/')?;
+    let dns = registry_dns_host(host);
+    let path_ok = path.is_empty()
+        || path.strip_suffix('/').is_some_and(|segments| {
+            segments.split('/').all(|segment| {
+                !segment.is_empty()
+                    && segment != "."
+                    && segment != ".."
+                    && segment
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-._~".contains(&b))
+            })
+        });
+    (dns && path_ok).then_some(host)
 }
 
 /// A declared package outside the allowlist. It names the package so the
@@ -189,26 +327,49 @@ impl CodePackagePolicy {
         };
         match WorkerCodePackagesModeV1::try_from(policy.mode).map_err(|_| InvalidPolicy)? {
             WorkerCodePackagesModeV1::Unspecified | WorkerCodePackagesModeV1::Open => {
-                if policy.allow.is_empty() {
+                if policy.allow.is_empty() && !has_registry(policy) {
                     Ok(Self::default())
                 } else {
                     Err(InvalidPolicy)
                 }
             }
             WorkerCodePackagesModeV1::Allowlist => {
-                if policy.allow.len() > MAX_ENTRIES {
+                if has_registry(policy) {
                     return Err(InvalidPolicy);
                 }
-                let entries = policy
-                    .allow
-                    .iter()
-                    .map(|raw| parse_entry(raw))
-                    .collect::<Result<BTreeSet<_>, _>>()?;
                 Ok(Self {
-                    allowlist: Some(entries),
+                    allowlist: Some(parse_entries(&policy.allow)?),
+                    mirrors: None,
+                })
+            }
+            // #3490, #3491: the mirror registries replace the public ones.
+            // A non-empty list narrows them further; an empty one does not.
+            WorkerCodePackagesModeV1::Mirror => {
+                let registry = |url: &str| (!url.is_empty()).then(|| url.to_owned());
+                let mirrors = Registries {
+                    npm: registry(&policy.npm_registry),
+                    jsr: registry(&policy.jsr_registry),
+                    crates: registry(&policy.crates_registry),
+                };
+                if !has_registry(policy) || !mirrors.valid() {
+                    return Err(InvalidPolicy);
+                }
+                Ok(Self {
+                    allowlist: if policy.allow.is_empty() {
+                        None
+                    } else {
+                        Some(parse_entries(&policy.allow)?)
+                    },
+                    mirrors: Some(mirrors),
                 })
             }
         }
+    }
+
+    /// The mirror registries of `mirror` mode, `None` in every other mode.
+    #[must_use]
+    pub fn mirrors(&self) -> Option<&Registries> {
+        self.mirrors.as_ref()
     }
 
     /// The policy of a verified signed command's bytes.
@@ -226,7 +387,7 @@ impl CodePackagePolicy {
     /// Whether this policy restricts packages at all.
     #[must_use]
     pub fn restricts(&self) -> bool {
-        self.allowlist.is_some()
+        self.allowlist.is_some() || self.mirrors.is_some()
     }
 
     /// The allowlist as canonical entry text, sorted, for the fingerprinted
@@ -252,6 +413,16 @@ impl CodePackagePolicy {
     /// # Errors
     /// Returns the first package outside the allowlist.
     pub fn admit(&self, declared: &[Declared]) -> Result<(), NotAllowed> {
+        if let Some(mirrors) = &self.mirrors
+            && let Some(package) = declared
+                .iter()
+                .find(|package| !mirrors.names(package.ecosystem))
+        {
+            // Mirror mode: an ecosystem without a mirror resolves nothing.
+            return Err(NotAllowed {
+                package: package.label(),
+            });
+        }
         let Some(entries) = &self.allowlist else {
             return Ok(());
         };
@@ -266,17 +437,36 @@ impl CodePackagePolicy {
                         .is_none_or(|spec| package.spec.as_deref() == Some(spec.as_str()))
             });
             if !admitted {
-                let label = package.ecosystem.label();
                 return Err(NotAllowed {
-                    package: match &package.spec {
-                        Some(spec) => format!("{label}:{}@{spec}", package.name),
-                        None => format!("{label}:{}", package.name),
-                    },
+                    package: package.label(),
                 });
             }
         }
         Ok(())
     }
+}
+
+impl Declared {
+    fn label(&self) -> String {
+        let label = self.ecosystem.label();
+        match &self.spec {
+            Some(spec) => format!("{label}:{}@{spec}", self.name),
+            None => format!("{label}:{}", self.name),
+        }
+    }
+}
+
+fn has_registry(policy: &WorkerCodePackagesV1) -> bool {
+    !policy.npm_registry.is_empty()
+        || !policy.jsr_registry.is_empty()
+        || !policy.crates_registry.is_empty()
+}
+
+fn parse_entries(allow: &[String]) -> Result<BTreeSet<Entry>, InvalidPolicy> {
+    if allow.len() > MAX_ENTRIES {
+        return Err(InvalidPolicy);
+    }
+    allow.iter().map(|raw| parse_entry(raw)).collect()
 }
 
 /// The packages a Cargo declaration (`[dependencies]` table) names. A

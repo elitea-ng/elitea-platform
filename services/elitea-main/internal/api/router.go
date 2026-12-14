@@ -240,6 +240,8 @@ type RouterConfig struct {
 	// TenantOwnerPool connects as the database OWNER role (DATABASE_OWNER_URL,
 	// issue 2965). Only the project provisioner takes it, for the tenant
 	// schema DDL; TestOnlyTheProvisionerReachesTheOwnerPool keeps it there.
+	// (cmd/elitea-main also hands the same pool to the retention store for
+	// the admin_audit policy row, issue 3579; the gate lists that too.)
 	// Nil runs that DDL on Pool, as a single-role install does.
 	TenantOwnerPool *pgxpool.Pool
 	// MaintenanceState reads the maintenance window in place of the
@@ -4041,6 +4043,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// behind security.signals.review.
 					v2security.NewResponsesHandler(securitySignalResponses(cfg)).
 						MountAdmin(r, central(v2security.PermissionReview))
+					// Re-identification of a pseudonym with a stated reason
+					// (ADR-0058 E7.3, issue 2431): security.signals.reidentify
+					// in the administration mode, which no built-in role
+					// holds; `deny` under an elevation (the action table).
+					// The handler audits each attempt before it answers.
+					r.With(central(v2security.PermissionReidentify)).
+						Post(v2security.AdminReidentifyPath, securitySignalReidentify(cfg).Reidentify)
 				}
 
 				// The audit export chains (ADR-0058 section 6, E4.15a, issue
@@ -7398,6 +7407,16 @@ func evidenceReferenceSigner(keys securitysignal.ReferenceKeySource) securitysig
 		return nil
 	}
 	return signer
+}
+
+// securitySignalReidentify is the re-identification route's handler over
+// cfg.Pool; without a pool it answers 503.
+func securitySignalReidentify(cfg RouterConfig) *v2security.ReidentifyHandler {
+	store, err := v2security.NewReidentifyPostgresStore(cfg.Pool, nil)
+	if err != nil {
+		slog.Error("security signal re-identification: no audit appender; the route answers 503", "err", err)
+	}
+	return v2security.NewReidentifyHandler(store)
 }
 
 // securitySignalReviewStore is the triage store: the configured signal
