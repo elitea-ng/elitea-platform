@@ -354,7 +354,7 @@ func (r *AuditEventsRelay) Redrive(ctx context.Context) (int, error) {
 	for _, sink := range sinks {
 		n, err := r.redriveSink(ctx, sink)
 		total += n
-		if err != nil {
+		if err != nil && !sinkBusy(err) && !sinkWentAway(err) {
 			errs = append(errs, fmt.Errorf("sink %s: %w", sink.Name(), err))
 		}
 	}

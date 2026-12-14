@@ -282,7 +282,7 @@ func (r *AuditEventsRelay) checkpointDue(now time.Time) bool {
 	if r.cfg.CheckpointInterval < 0 || r.cfg.Chain.Signer == nil && r.cfg.Chain.Dropped == nil {
 		return false
 	}
-	return r.lastCheckpoint.IsZero() || now.Sub(r.lastCheckpoint) >= r.cfg.CheckpointInterval
+	return r.checkpointRetry || r.lastCheckpoint.IsZero() || now.Sub(r.lastCheckpoint) >= r.cfg.CheckpointInterval
 }
 
 // Checkpoint sends each sink a signed chain.checkpoint for every partition of
@@ -307,13 +307,21 @@ func (r *AuditEventsRelay) Checkpoint(ctx context.Context) (int, error) {
 	}
 	sent := 0
 	var firstErr error
+	retry := false
 	for _, sink := range sinks {
 		n, err := r.checkpointSink(ctx, sink, source)
 		sent += n
-		if err != nil && firstErr == nil {
+		switch {
+		case sinkBusy(err):
+			// Another pass holds the sink: its checkpoint is due again on
+			// the next tick, not after a whole interval.
+			retry = true
+		case sinkWentAway(err):
+		case err != nil && firstErr == nil:
 			firstErr = fmt.Errorf("sink %s: %w", sink.Name(), err)
 		}
 	}
+	r.checkpointRetry = retry
 	return sent, firstErr
 }
 

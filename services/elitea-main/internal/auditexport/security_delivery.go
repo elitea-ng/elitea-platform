@@ -208,6 +208,11 @@ func (d securityDelivery) send(ctx context.Context, sinks []Sink, managed bool, 
 		}
 	}
 	if _, err := d.db.Exec(ctx, ensureSecurityCursorsSQL, names, partitions); err != nil {
+		if sinkWentAway(err) {
+			// A sink was deleted after the sink set was read: held, so the
+			// rows stay pending and the next pass reads the set again.
+			return fmt.Errorf("%w: a sink was deleted during the pass", securityaudit.ErrExportHeld)
+		}
 		return fmt.Errorf("security audit export: ensure positions: %w", err)
 	}
 	behind, err := d.behindSinks(ctx, names, events)
@@ -225,8 +230,10 @@ func (d securityDelivery) send(ctx context.Context, sinks []Sink, managed bool, 
 			continue
 		}
 		switch err := d.deliverTo(ctx, s, events, skip); {
-		case err == nil, errors.Is(err, errSinkBehind):
-		case isHeld(err):
+		case err == nil, errors.Is(err, errSinkBehind), sinkWentAway(err):
+		case isHeld(err), sinkBusy(err):
+			// Busy: another pass holds the sink; the rows stay pending and
+			// the next pass sends them.
 			// Held for an indexer acknowledgement or a back-off, not failed.
 			held = append(held, fmt.Errorf("sink %s: %w", s.Name(), err))
 		default:
@@ -265,7 +272,7 @@ func checkSecurityChains(events []Event) error {
 
 // deliverTo sends one sink what it has not settled, under the sink lock.
 func (d securityDelivery) deliverTo(ctx context.Context, sink Sink, events []Event, skip map[string]bool) error {
-	unlock, err := lockSinkSession(ctx, d.db, sink.Name(), 2*d.timeout+30*time.Second)
+	unlock, err := lockSinkFor(ctx, d.db, sink.Name(), "security_audit:deliver")
 	if err != nil {
 		return err
 	}
@@ -561,28 +568,4 @@ func (d securityDelivery) record(ctx context.Context, sinkID string, seq, last i
 		_, err := tx.Exec(ctx, advanceCounterSQL, sinkID, last)
 		return err
 	})
-}
-
-// lockSinkSession takes the sink lock (sinkLockKey) on a pooled connection
-// kept until unlock; see AuditEventsRelay.lockSink.
-func lockSinkSession(ctx context.Context, db DB, sink string, wait time.Duration) (func(), error) {
-	conn, err := db.Acquire(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("sink lock: acquire: %w", err)
-	}
-	waitCtx, cancel := context.WithTimeout(ctx, wait)
-	defer cancel()
-	if _, err := conn.Exec(waitCtx, `SELECT pg_advisory_lock($1)`, sinkLockKey(sink)); err != nil {
-		_ = conn.Hijack().Close(context.WithoutCancel(ctx))
-		return nil, fmt.Errorf("sink lock: %w", err)
-	}
-	return func() {
-		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		if _, err := conn.Exec(unlockCtx, `SELECT pg_advisory_unlock($1)`, sinkLockKey(sink)); err != nil {
-			_ = conn.Hijack().Close(unlockCtx)
-			return
-		}
-		conn.Release()
-	}, nil
 }
