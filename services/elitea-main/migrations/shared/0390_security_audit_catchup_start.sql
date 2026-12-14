@@ -1,4 +1,4 @@
--- 0389_security_audit_catchup_start.sql — where an existing security_audit
+-- 0390_security_audit_catchup_start.sql — where an existing security_audit
 -- export position that never settled anything starts, now that a sink
 -- catches up from the durable store (ADR-0058 section 6 "Export sinks",
 -- issue 3628).

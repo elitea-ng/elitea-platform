@@ -17,7 +17,7 @@
 - History older than a sink is never sent: a new security audit position
   starts after the partition's last event written before the sink was
   created.
-- New shared migration `0389_security_audit_catchup_start.sql`, data only:
+- New shared migration `0390_security_audit_catchup_start.sql`, data only:
   an existing security audit position still at 0 (it never settled
   anything) moves to that same start, so the catch-up does not send it the
   partition's earlier history. It creates nothing.

@@ -1838,13 +1838,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// section 3). 0387 is claimed by an open pull request; a gap costs
 	// nothing (see 383). No permission.
 	//
-	// 389: shared/0389_security_audit_catchup_start.sql, data only: an
+	// 390: shared/0390_security_audit_catchup_start.sql, data only: an
 	// existing security_audit export position still at 0 moves to the start
 	// a new one takes (after the partition's rows older than its sink, never
 	// after a row still pending in the outbox), now that a sink behind the
 	// outbox catches up from the durable store (issue 3628, ADR-0058
-	// section 6). No table, no permission.
-	require.EqualValues(t, 389, Head(shared))
+	// section 6). 0389 is claimed by an open pull request (#3670, the
+	// scheduler retention role); a gap costs nothing (see 383). No table, no
+	// permission.
+	require.EqualValues(t, 390, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
