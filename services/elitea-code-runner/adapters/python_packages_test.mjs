@@ -140,15 +140,14 @@ Deno.test("Python mirror registries parse as a pair and name their hosts", async
     pypi: "https://pypi.mirror.example/simple/",
   });
   assert(
-    JSON.stringify(mirror.hosts) ===
-      '["mirror.example","pypi.mirror.example"]',
+    JSON.stringify(mirror) ===
+      '{"pyodide":"https://mirror.example/pyodide/v0.29.0/full/","pypi":"https://pypi.mirror.example/simple/","wheelHosts":["pypi.mirror.example"]}',
   );
-  assert(JSON.stringify(mirror.wheelHosts) === '["pypi.mirror.example"]');
   const shared = parsePythonRegistries({
     pyodide: "https://mirror.example/pyodide/",
     pypi: "https://mirror.example/pypi/simple/",
   });
-  assert(JSON.stringify(shared.hosts) === '["mirror.example"]');
+  assert(JSON.stringify(shared.wheelHosts) === '["mirror.example"]');
   for (
     const bad of [
       null,

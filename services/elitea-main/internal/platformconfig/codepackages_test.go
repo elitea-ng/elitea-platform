@@ -140,6 +140,14 @@ func TestCodePackagePythonMirrorSettings(t *testing.T) {
 	if reason := ValidateCodePackageMirrorResult(python, map[string]any{"pyodide_registry": "", "pypi_registry": "", "npm_registry": "https://npm.mirror.example/"}); reason != "" {
 		t.Fatalf("clearing the pair beside another mirror was refused: %s", reason)
 	}
+	// A half pair already stored does not block a save that leaves it alone.
+	half := map[string]any{"mode": "allowlist", "pypi_registry": "https://pypi.mirror.example/simple/"}
+	if reason := ValidateCodePackageMirrorResult(half, map[string]any{"allow": []any{"pypi:humanize"}}); reason != "" {
+		t.Fatalf("an unrelated save over a stored half pair was refused: %s", reason)
+	}
+	if ValidateCodePackageMirrorResult(half, map[string]any{"pypi_registry": "https://pypi2.mirror.example/simple/"}) == "" {
+		t.Fatal("a save that writes half a pair was accepted")
+	}
 }
 
 // #3490: a save is judged with the stored values it leaves in place.

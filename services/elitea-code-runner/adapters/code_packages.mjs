@@ -209,16 +209,16 @@ export function parseRegistries(registries) {
 export const PUBLIC_PYTHON_REGISTRIES = Object.freeze({
   pyodide: null,
   pypi: null,
-  hosts: Object.freeze(["cdn.jsdelivr.net", "pypi.org", "files.pythonhosted.org"]),
   wheelHosts: Object.freeze(["files.pythonhosted.org"]),
 });
 
 /**
  * The registries one Python preparation uses: the public ones when the
  * request carries none, else the Pyodide and PyPI mirrors. `pyodide` is
- * Pyodide's `packageBaseUrl`, `pypi` micropip's index URL, `hosts` every
- * host the preparation may reach and `wheelHosts` the hosts a frozen wheel
- * may come from: the PyPI mirror host only, never files.pythonhosted.org.
+ * Pyodide's `packageBaseUrl`, `pypi` micropip's index URL and `wheelHosts`
+ * the hosts a frozen wheel may come from: the PyPI mirror host only, never
+ * files.pythonhosted.org. The network grant itself is the worker's argv
+ * (`python_network`), not this module's.
  */
 export function parsePythonRegistries(registries) {
   if (registries === undefined) return PUBLIC_PYTHON_REGISTRIES;
@@ -235,7 +235,6 @@ export function parsePythonRegistries(registries) {
   return {
     pyodide: registries.pyodide,
     pypi: registries.pypi,
-    hosts: [...new Set([pyodide, pypi])].sort(),
     wheelHosts: [pypi],
   };
 }

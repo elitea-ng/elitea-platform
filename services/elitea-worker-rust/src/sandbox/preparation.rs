@@ -515,6 +515,12 @@ const MAX_FAILURE_MARKER_BYTES: usize = 512;
 /// passes through; any other text, code or shape is `None`, so the job
 /// keeps the generic `sandbox.preparation_failed`. `receipt` is the
 /// runner envelope, the same bytes from Docker and Kubernetes.
+///
+/// The marker is read from the job's output, not from a separate channel:
+/// output that ends in a well-formed marker line could choose between the
+/// two refusal messages instead of the generic one. Preparation runs no
+/// package or user code, and the result is at most one of two fixed,
+/// registered sentences, never output text, so this is accepted.
 #[must_use]
 pub fn preparer_failure(receipt: &[u8]) -> Option<&'static str> {
     let envelope: serde_json::Value = serde_json::from_slice(receipt).ok()?;

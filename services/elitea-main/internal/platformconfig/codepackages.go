@@ -260,10 +260,14 @@ func ValidateCodePackageMirrorResult(stored, save map[string]any) string {
 		merged[key] = value
 	}
 	// #3666: the Python mirrors are a pair in every mode, so a later switch
-	// to `mirror` cannot find half of one.
+	// to `mirror` cannot find half of one. Only a save that writes a pair key
+	// is judged on it: a half pair already stored (applied as no Python
+	// mirror) does not block an unrelated save.
+	_, savesPyodide := save[KeyCodePackagesPyodideRegistry]
+	_, savesPypi := save[KeyCodePackagesPypiRegistry]
 	pyodide, _ := merged[KeyCodePackagesPyodideRegistry].(string)
 	pypi, _ := merged[KeyCodePackagesPypiRegistry].(string)
-	if (pyodide == "") != (pypi == "") {
+	if (savesPyodide || savesPypi) && (pyodide == "") != (pypi == "") {
 		return fmt.Sprintf("%q and %q are set together or not at all", KeyCodePackagesPyodideRegistry,
 			KeyCodePackagesPypiRegistry)
 	}

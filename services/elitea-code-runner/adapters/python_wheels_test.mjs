@@ -89,6 +89,23 @@ Deno.test("a wheel URL outside the mirror host is refused in mirror mode", () =>
     }
     if (!rejected) throw new Error(`Wheel outside the mirror admitted: ${url}`);
   }
+  // An HTML simple index names the digest in the fragment: only the locked
+  // digest is accepted there.
+  const fragment = (hash) => ({
+    ...wheel(),
+    file_name:
+      `https://pypi.mirror.example/packages/demo-1-py3-none-any.whl#${hash}`,
+  });
+  wheelSource(fragment(`sha256=${wheel().sha256}`), mirror);
+  for (const hash of [`sha256=${"0".repeat(64)}`, "md5=00", "egg=demo"]) {
+    let refused = false;
+    try {
+      wheelSource(fragment(hash), mirror);
+    } catch {
+      refused = true;
+    }
+    if (!refused) throw new Error(`Wheel fragment admitted: ${hash}`);
+  }
   // The default stays PyPI's file host; the mirror host is not admitted.
   let rejected = false;
   try {

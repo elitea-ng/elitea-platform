@@ -199,6 +199,7 @@ export async function preparePythonCodePackages(
     requireExactVersions: false,
     interpreter: python,
     ...(registries.pypi ? { indexUrls: [registries.pypi] } : {}),
+    ...(registries.pyodide ? { packageBaseUrl: registries.pyodide } : {}),
     wheelHosts: registries.wheelHosts,
   });
   // Every resolved package, transitive ones too, before the bundle is

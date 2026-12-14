@@ -13,6 +13,9 @@ export async function preparePythonPackages(
     // from.
     indexUrls,
     wheelHosts,
+    // #3666: the Pyodide distribution mirror, for the verification
+    // interpreter too (absent for the public distribution).
+    packageBaseUrl,
   } = {},
 ) {
   if (
@@ -70,7 +73,11 @@ micropip.freeze()
   );
   await materializeWheels(lock, packageCacheDir, wheelHosts);
   await Deno.writeTextFile(lockPath, JSON.stringify(lock));
-  const cached = await loadPyodide({ packageCacheDir, lockFileURL: lockPath });
+  const cached = await loadPyodide({
+    packageCacheDir,
+    lockFileURL: lockPath,
+    ...(packageBaseUrl ? { packageBaseUrl } : {}),
+  });
   await cached.loadPackage(packages);
   if (packages.some((name) => !Object.hasOwn(cached.loadedPackages, name))) {
     throw new Error("Prepared Python package set is incomplete");

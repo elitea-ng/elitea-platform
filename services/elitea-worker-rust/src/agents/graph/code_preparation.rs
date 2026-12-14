@@ -178,7 +178,7 @@ impl RemoteCodeRuntime {
         .and_then(|job| job.with_packages(&packages))
         .and_then(|job| job.with_registries(&packages))
         .and_then(|job| job.with_author_lock(invocation.package_lock))
-        .map_err(|_| CodePreparationFailure::Failed)?;
+        .map_err(|_| unbound_failure(&packages, invocation))?;
         let digest = job
             .fingerprint()
             .map_err(|_| CodePreparationFailure::Failed)?;
@@ -671,6 +671,26 @@ pub(super) fn retryable(error: &SandboxCallError) -> bool {
 /// (`sandbox::preparation::preparer_failure`); any other code is
 /// bounded owner text, not an approved public reason, and stays the generic
 /// preparation failure.
+/// The failure of a preparation request that could not be built: the
+/// typed allowlist refusal for a Python node under a mirror policy without
+/// the Python mirrors (#3666), which `with_registries` refuses (the worker
+/// refuses it earlier, in `admit_declared_packages`, on every current
+/// path), else the generic preparation failure.
+fn unbound_failure(
+    policy: &crate::sandbox::code_packages::CodePackagePolicy,
+    invocation: &CodeInvocation<'_>,
+) -> CodePreparationFailure {
+    if invocation.language == CodeLanguage::Python
+        && policy
+            .mirrors()
+            .is_some_and(|mirrors| !mirrors.has_python())
+    {
+        CodePreparationFailure::NotAllowed
+    } else {
+        CodePreparationFailure::Failed
+    }
+}
+
 fn preparation_failed(code: &str) -> CodePreparationFailure {
     use crate::sandbox::preparation::{PREPARATION_LOCK_MISMATCH, PREPARATION_PACKAGE_NOT_ALLOWED};
     match code {
@@ -941,6 +961,36 @@ mod tests {
 
     /// #3667: each preparer-side refusal code maps to its typed failure;
     /// any other supervisor code stays the generic preparation failure.
+    #[test]
+    fn an_unbound_python_request_under_a_mirror_without_python_is_the_typed_refusal() {
+        use crate::protocol::elitea::runtime::v1::{
+            WorkerCodePackagesModeV1, WorkerCodePackagesV1,
+        };
+        let npm_only = crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(
+            &WorkerCodePackagesV1 {
+                mode: WorkerCodePackagesModeV1::Mirror.into(),
+                npm_registry: "https://npm.mirror.example/".into(),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let python = invocation(CodeLanguage::Python, "print(1)", None);
+        let javascript = invocation(CodeLanguage::JavaScript, "", None);
+        assert_eq!(
+            unbound_failure(&npm_only, &python),
+            CodePreparationFailure::NotAllowed
+        );
+        assert_eq!(
+            unbound_failure(&npm_only, &javascript),
+            CodePreparationFailure::Failed
+        );
+        let open = crate::sandbox::code_packages::CodePackagePolicy::default();
+        assert_eq!(
+            unbound_failure(&open, &python),
+            CodePreparationFailure::Failed
+        );
+    }
+
     #[test]
     fn preparer_refusals_map_to_their_typed_failures() {
         use crate::sandbox::preparation::{

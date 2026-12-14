@@ -11,7 +11,10 @@ export function wheelSource(entry, hosts = PYPI_WHEEL_HOSTS) {
   const filename = url.pathname.split("/").at(-1);
   if (
     url.protocol !== "https:" || !hosts.includes(url.hostname) ||
-    url.port || url.username || url.password || url.search || url.hash ||
+    url.port || url.username || url.password || url.search ||
+    // An HTML simple index (PEP 503) names the digest in the fragment; only
+    // the locked digest itself is accepted there (fetch never sends it).
+    (url.hash !== "" && url.hash !== `#sha256=${entry.sha256}`) ||
     !/^[A-Za-z0-9_.+-]+\.whl$/.test(filename) ||
     !/^[a-f0-9]{64}$/.test(entry.sha256)
   ) {
