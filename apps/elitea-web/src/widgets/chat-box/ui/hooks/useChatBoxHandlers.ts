@@ -135,7 +135,7 @@ export function useChatBoxHandlers(
       });
       if (outcome.started) return;
       if (outcome.reason === "rejected") {
-        revertContinuation(setChatHistory, message, outcome.message);
+        revertContinuation(setChatHistory, message, outcome.message, outcome.blockedNotice);
         return;
       }
     }

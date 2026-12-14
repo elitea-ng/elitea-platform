@@ -8,6 +8,8 @@
  */
 import type { Dispatch, SetStateAction } from 'react';
 
+import type { BlockedNotice } from '@elitea/client-core/stream';
+
 import type { conversationApi } from '@/entities/conversation';
 import type { ChatMessage } from '@/features/chat-messages';
 import type { SocketClient } from '@/shared/api/socket/client';
@@ -164,7 +166,7 @@ export type StreamStartOutcome =
   | { readonly started: false; readonly reason: 'no-transport' | 'retry-later' }
   | { readonly started: false; readonly reason: 'posted'; readonly ignored?: readonly string[] }
   | { readonly started: false; readonly reason: 'already-resolved'; readonly code: 'agent_hitl_already_resolved' | 'agent_authorization_already_resolved' }
-  | { readonly started: false; readonly reason: 'rejected'; readonly message: string; readonly grantsOff?: true };
+  | { readonly started: false; readonly reason: 'rejected'; readonly message: string; readonly grantsOff?: true; readonly blockedNotice?: BlockedNotice };
 /** No REST start happened; the socket emit is the fallback. */
 export const NO_STREAM_TRANSPORT: StreamStartOutcome = { started: false, reason: 'no-transport' };
 /**
@@ -191,7 +193,7 @@ export function tryEmit(emit: () => boolean, label: string): boolean {
  * settle pass therefore does not rewrite it. `ApplicationAnswer` renders
  * `ErrorTrace` only for an assistant answer that has an `exception`.
  */
-export function buildFailedTurnMessage(questionId: string, message: string): ChatMessage {
+export function buildFailedTurnMessage(questionId: string, message: string, blockedNotice?: BlockedNotice): ChatMessage {
   return {
     id: `${questionId}-error`,
     role: ROLES.Assistant,
@@ -200,6 +202,7 @@ export function buildFailedTurnMessage(questionId: string, message: string): Cha
     createdAt: new Date().toISOString(),
     questionId,
     exception: message,
+    ...noticeOf(blockedNotice),
   };
 }
 /**
@@ -211,10 +214,14 @@ export function buildFailedTurnMessage(questionId: string, message: string): Cha
  * no transport left the approval card gone and the bubble spinning for the
  * rest of the session.
  */
-export function revertContinuation(setChatHistory: ChatBoxHandlerDeps['setChatHistory'], original: ChatMessage, message: string): void {
+export function revertContinuation(setChatHistory: ChatBoxHandlerDeps['setChatHistory'], original: ChatMessage, message: string, blockedNotice?: BlockedNotice): void {
   setChatHistory((prev) =>
-    prev.map((item) => (item.id !== original.id ? item : { ...original, isLoading: false, isStreaming: false, exception: message })),
+    prev.map((item) => (item.id !== original.id ? item : { ...original, isLoading: false, isStreaming: false, exception: message, ...noticeOf(blockedNotice) })),
   );
+}
+/** The refusal body's blocked notice as answer fields (client contract 1.123), or nothing. */
+export function noticeOf(blockedNotice: BlockedNotice | undefined): Pick<ChatMessage, 'blockedNotice'> {
+  return blockedNotice === undefined ? {} : { blockedNotice };
 }
 /** Result of the handlers hook. `regenerateAnswer`: baseline never emits a separate socket event — the REST call's `sid` links it to the live stream. */
 export interface UseChatBoxHandlersResult {
