@@ -1069,7 +1069,7 @@ pub fn free_fn() {}
     );
 }
 
-fn measure_multi_module_parse_us(module_count: usize, fns_per_module: usize) -> u128 {
+fn measure_multi_module_parse(module_count: usize, fns_per_module: usize) -> (u128, usize) {
     let mut owned: Vec<(String, String)> = Vec::with_capacity(module_count + 3);
     owned.push((
         "Cargo.toml".to_owned(),
@@ -1102,15 +1102,21 @@ fn measure_multi_module_parse_us(module_count: usize, fns_per_module: usize) -> 
         .iter()
         .map(|(p, s)| (p.as_str(), s.as_str()))
         .collect();
-    let start = Instant::now();
-    let out = parse_rust_repo(&refs, ParseOptions::ekg_v2());
-    let elapsed_us = start.elapsed().as_micros();
-    assert!(out.contains_key("src/b.rs"));
-    assert_eq!(out.len(), module_count + 3);
-    elapsed_us
+    let mut best_us = u128::MAX;
+    let mut steps = 0usize;
+    for _ in 0..3 {
+        let start = Instant::now();
+        let out = parse_rust_repo(&refs, ParseOptions::ekg_v2());
+        let elapsed_us = start.elapsed().as_micros();
+        best_us = best_us.min(elapsed_us);
+        steps = elitea_code_parsers::rust_lang::last_link_work_steps();
+        assert!(out.contains_key("src/b.rs"));
+        assert_eq!(out.len(), module_count + 3);
+    }
+    (best_us, steps)
 }
 
-fn measure_single_body_calls_us(call_count: usize) -> u128 {
+fn measure_single_body_calls(call_count: usize) -> (u128, usize) {
     let mut body = String::from("pub fn mega() {\n");
     for i in 0..call_count {
         match i % 4 {
@@ -1133,51 +1139,1029 @@ fn measure_single_body_calls_us(call_count: usize) -> u128 {
             "pub struct S;\nimpl S { pub fn new() -> Self { Self } }\npub enum E { V(i32) }\n",
         ),
     ];
-    let start = Instant::now();
-    let out = parse_rust_repo(entries, ParseOptions::ekg_v2());
-    let elapsed_us = start.elapsed().as_micros();
-    assert_ne!(out["src/lib.rs"].relationships.len(), 0);
-    elapsed_us
+    let mut best_us = u128::MAX;
+    let mut steps = 0usize;
+    for _ in 0..3 {
+        let start = Instant::now();
+        let out = parse_rust_repo(entries, ParseOptions::ekg_v2());
+        let elapsed_us = start.elapsed().as_micros();
+        best_us = best_us.min(elapsed_us);
+        steps = elitea_code_parsers::rust_lang::last_link_work_steps();
+        assert_ne!(out["src/lib.rs"].relationships.len(), 0);
+    }
+    (best_us, steps)
+}
+
+fn measure_glob_facade_reexports(mod_count: usize) -> (u128, usize) {
+    let mut owned: Vec<(String, String)> = Vec::with_capacity(mod_count + 4);
+    owned.push((
+        "Cargo.toml".to_owned(),
+        "[package]\nname = \"glob_scale\"\nversion = \"0.1.0\"\nedition = \"2021\"\n".to_owned(),
+    ));
+    let mut lib_src = String::from("pub mod facade;\npub mod caller;\n");
+    let mut facade_src = String::new();
+    let mut caller_src = String::from("pub fn run_all() {\n");
+    for i in 0..mod_count {
+        let _ = writeln!(lib_src, "pub mod m_{i};");
+        let _ = writeln!(facade_src, "pub use crate::m_{i}::*;");
+        let _ = writeln!(caller_src, "    let _ = crate::facade::S_{i}::new();");
+        owned.push((
+            format!("src/m_{i}.rs"),
+            format!("pub struct S_{i};\nimpl S_{i} {{ pub fn new() -> Self {{ Self }} }}\n"),
+        ));
+    }
+    caller_src.push_str("}\n");
+    owned.push(("src/lib.rs".to_owned(), lib_src));
+    owned.push(("src/facade.rs".to_owned(), facade_src));
+    owned.push(("src/caller.rs".to_owned(), caller_src));
+
+    let refs: Vec<(&str, &str)> = owned
+        .iter()
+        .map(|(p, s)| (p.as_str(), s.as_str()))
+        .collect();
+    let mut best_us = u128::MAX;
+    let mut steps = 0usize;
+    for _ in 0..3 {
+        let start = Instant::now();
+        let out = parse_rust_repo(&refs, ParseOptions::ekg_v2());
+        let elapsed_us = start.elapsed().as_micros();
+        best_us = best_us.min(elapsed_us);
+        steps = elitea_code_parsers::rust_lang::last_link_work_steps();
+        let caller = &out["src/caller.rs"];
+        assert_eq!(caller.relationships.len(), mod_count);
+        assert_eq!(
+            caller.relationships[mod_count - 1].target_file.as_deref(),
+            Some(format!("src/m_{}.rs", mod_count - 1).as_str())
+        );
+    }
+    (best_us, steps)
 }
 
 #[test]
 fn rust_large_file_path_calls_scale_linearly() {
     // Warm up allocator / tree-sitter grammar state once before timing.
-    let _ = measure_multi_module_parse_us(2, 20);
-    let _ = measure_single_body_calls_us(100);
+    let _ = measure_multi_module_parse(2, 20);
+    let _ = measure_single_body_calls(100);
 
-    let t_mod_5k = measure_multi_module_parse_us(25, 200).max(1);
-    let t_mod_20k = measure_multi_module_parse_us(100, 200);
-    let mod_ratio_x100 = (t_mod_20k.saturating_mul(100)) / t_mod_5k;
+    let (t_mod_1k, s_mod_1k) = measure_multi_module_parse(1_000, 2);
+    let (t_mod_4k, s_mod_4k) = measure_multi_module_parse(4_000, 2);
+    let mod_step_ratio_x100 = (s_mod_4k.saturating_mul(100)) / s_mod_1k.max(1);
+    let mod_time_ratio_x100 = (t_mod_4k.saturating_mul(100)) / t_mod_1k.max(1);
 
-    let t_body_10k = measure_single_body_calls_us(10_000).max(1);
-    let t_body_40k = measure_single_body_calls_us(40_000);
-    let body_ratio_x100 = (t_body_40k.saturating_mul(100)) / t_body_10k;
+    let (t_body_10k, s_body_10k) = measure_single_body_calls(10_000);
+    let (t_body_40k, s_body_40k) = measure_single_body_calls(40_000);
+    let body_step_ratio_x100 = (s_body_40k.saturating_mul(100)) / s_body_10k.max(1);
+    let body_time_ratio_x100 = (t_body_40k.saturating_mul(100)) / t_body_10k.max(1);
 
-    let (max_ratio_x100, max_20k_us): (u128, u128) = if cfg!(debug_assertions) {
-        (600, 15_000_000)
+    let (max_time_ratio_x100, max_40k_us): (u128, u128) = if cfg!(debug_assertions) {
+        (900, 20_000_000)
     } else {
-        (500, 4_000_000)
+        (750, 5_000_000)
     };
 
     eprintln!(
-        "rust_path_call_types scaling: modules 5k={t_mod_5k}us 20k={t_mod_20k}us ratio={mod_ratio_x100}x100; body 10k={t_body_10k}us 40k={t_body_40k}us ratio={body_ratio_x100}x100"
+        "rust_path_call_types scaling: modules 1k=({t_mod_1k}us,{s_mod_1k} steps) 4k=({t_mod_4k}us,{s_mod_4k} steps) step_ratio={mod_step_ratio_x100}x100 time_ratio={mod_time_ratio_x100}x100; body 10k=({t_body_10k}us,{s_body_10k} steps) 40k=({t_body_40k}us,{s_body_40k} steps) step_ratio={body_step_ratio_x100}x100 time_ratio={body_time_ratio_x100}x100"
     );
 
     assert!(
-        mod_ratio_x100 <= max_ratio_x100,
-        "multi-module path resolution superlinear: 5k={t_mod_5k}us, 20k={t_mod_20k}us, ratio_x100={mod_ratio_x100} > {max_ratio_x100}"
+        mod_step_ratio_x100 <= 460,
+        "multi-module path resolution step count superlinear: 1k={s_mod_1k}, 4k={s_mod_4k}, ratio_x100={mod_step_ratio_x100} > 460"
     );
     assert!(
-        t_mod_20k <= max_20k_us,
-        "20k multi-module parse exceeded time budget: {t_mod_20k}us > {max_20k_us}us"
+        mod_time_ratio_x100 <= max_time_ratio_x100,
+        "multi-module wall-clock superlinear: 1k={t_mod_1k}us, 4k={t_mod_4k}us, ratio_x100={mod_time_ratio_x100} > {max_time_ratio_x100}"
     );
     assert!(
-        body_ratio_x100 <= max_ratio_x100,
-        "single-body path resolution superlinear: 10k={t_body_10k}us, 40k={t_body_40k}us, ratio_x100={body_ratio_x100} > {max_ratio_x100}"
+        t_mod_4k <= max_40k_us,
+        "4k multi-module parse exceeded time budget: {t_mod_4k}us > {max_40k_us}us"
     );
     assert!(
-        t_body_40k <= max_20k_us,
-        "40k single-body parse exceeded time budget: {t_body_40k}us > {max_20k_us}us"
+        body_step_ratio_x100 <= 460,
+        "single-body path resolution step count superlinear: 10k={s_body_10k}, 40k={s_body_40k}, ratio_x100={body_step_ratio_x100} > 460"
     );
+    assert!(
+        body_time_ratio_x100 <= max_time_ratio_x100,
+        "single-body wall-clock superlinear: 10k={t_body_10k}us, 40k={t_body_40k}us, ratio_x100={body_time_ratio_x100} > {max_time_ratio_x100}"
+    );
+    assert!(
+        t_body_40k <= max_40k_us,
+        "40k single-body parse exceeded time budget: {t_body_40k}us > {max_40k_us}us"
+    );
+}
+
+#[test]
+fn rust_glob_facade_reexports_scale_linearly() {
+    let _ = measure_glob_facade_reexports(50);
+
+    let (t_1k, s_1k) = measure_glob_facade_reexports(1_000);
+    let (t_4k, s_4k) = measure_glob_facade_reexports(4_000);
+    let step_ratio_x100 = (s_4k.saturating_mul(100)) / s_1k.max(1);
+    let time_ratio_x100 = (t_4k.saturating_mul(100)) / t_1k.max(1);
+
+    let (max_time_ratio_x100, max_4k_us): (u128, u128) = if cfg!(debug_assertions) {
+        (900, 15_000_000)
+    } else {
+        (750, 4_000_000)
+    };
+
+    eprintln!(
+        "rust_glob_facade_reexports scaling: 1k=({t_1k}us,{s_1k} steps) 4k=({t_4k}us,{s_4k} steps) step_ratio={step_ratio_x100}x100 time_ratio={time_ratio_x100}x100"
+    );
+
+    assert!(
+        step_ratio_x100 <= 460,
+        "glob-facade resolution step count superlinear: 1k={s_1k}, 4k={s_4k}, ratio_x100={step_ratio_x100} > 460"
+    );
+    assert!(
+        time_ratio_x100 <= max_time_ratio_x100,
+        "glob-facade wall-clock superlinear: 1k={t_1k}us, 4k={t_4k}us, ratio_x100={time_ratio_x100} > {max_time_ratio_x100}"
+    );
+    assert!(
+        t_4k <= max_4k_us,
+        "4k glob-facade parse exceeded time budget: {t_4k}us > {max_4k_us}us"
+    );
+}
+
+fn find_call<'a>(
+    res: &'a ParseResult,
+    source_symbol: &str,
+    target_symbol: &str,
+) -> &'a Relationship {
+    find_rel(res, source_symbol, target_symbol, RelationshipType::Calls)
+}
+
+#[test]
+fn neg_01_derive_default_does_not_steal_other_mod_default() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"neg01\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod a;\npub mod b;\npub fn go() { let _ = b::S::default(); }\n",
+            ),
+            (
+                "src/a.rs",
+                "pub struct S;\nimpl Default for S { fn default() -> Self { Self } }\n",
+            ),
+            ("src/b.rs", "#[derive(Default)]\npub struct S;\n"),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    let r = find_call(&out["src/lib.rs"], "go", "S.default");
+    assert_eq!(
+        r.target_file, None,
+        "derive(Default) must not bind to a.rs: {r:?}"
+    );
+    assert!(
+        r.annotations.get("receiver_type").is_none(),
+        "derive(Default) must not set receiver_type from another mod: {r:?}"
+    );
+}
+
+#[test]
+fn neg_02_unoverridden_trait_default_does_not_steal_other_mod_inherent() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"neg02\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                r"
+pub mod a;
+pub mod b;
+pub trait Make { fn make() {} }
+impl Make for b::S {}
+pub fn go() { b::S::make(); }
+",
+            ),
+            ("src/a.rs", "pub struct S;\nimpl S { pub fn make() {} }\n"),
+            ("src/b.rs", "pub struct S;\n"),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    let r = find_call(&out["src/lib.rs"], "go", "S.make");
+    assert_eq!(
+        r.target_file, None,
+        "trait default call on b::S must not bind to a::S::make: {r:?}"
+    );
+    assert!(r.annotations.get("receiver_type").is_none(), "{r:?}");
+}
+
+#[test]
+fn neg_03_macro_defined_type_does_not_steal_other_mod_type() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"neg03\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod a;\npub mod b;\npub fn go() { let _ = crate::b::S::new(); }\n",
+            ),
+            (
+                "src/a.rs",
+                "pub struct S;\nimpl S { pub fn new() -> Self { Self } }\n",
+            ),
+            (
+                "src/b.rs",
+                "macro_rules! mk_s { () => { pub struct S; impl S { pub fn new() -> Self { Self } } }; }\nmk_s!();\n",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    let r = find_call(&out["src/lib.rs"], "go", "S.new");
+    assert_eq!(
+        r.target_file, None,
+        "macro-generated type in b must not steal a::S: {r:?}"
+    );
+    assert!(r.annotations.get("receiver_type").is_none(), "{r:?}");
+}
+
+#[test]
+fn neg_04_type_alias_does_not_steal_unrelated_trait_method() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"neg04\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod a;\npub mod b;\npub mod t;\npub fn go() { let _ = crate::b::S::new(); }\n",
+            ),
+            ("src/a.rs", "pub struct Other;\n"),
+            ("src/b.rs", "pub type S = crate::a::Other;\n"),
+            ("src/t.rs", "pub trait S { fn new(); }\n"),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    let r = find_call(&out["src/lib.rs"], "go", "S.new");
+    assert_eq!(
+        r.target_file, None,
+        "alias S must not bind to unrelated trait t::S: {r:?}"
+    );
+    assert!(r.annotations.get("receiver_type").is_none(), "{r:?}");
+}
+
+#[test]
+fn neg_05_external_reexport_does_not_steal_other_mod_type() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"neg05\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod a;\npub mod b;\npub fn go() { let _ = crate::b::S::new(); }\n",
+            ),
+            (
+                "src/a.rs",
+                "pub struct S;\nimpl S { pub fn new() -> Self { Self } }\n",
+            ),
+            ("src/b.rs", "pub use extcrate::S;\n"),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    let r = find_call(&out["src/lib.rs"], "go", "S.new");
+    assert_eq!(
+        r.target_file, None,
+        "pub use extcrate::S must not steal a::S: {r:?}"
+    );
+    assert!(r.annotations.get("receiver_type").is_none(), "{r:?}");
+}
+
+#[test]
+fn neg_06_cross_file_qualified_impl_and_overloads_and_self_new() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"neg06\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                r"
+pub mod a;
+pub mod b;
+pub mod b_impl;
+pub mod carrier;
+pub mod desktop;
+pub mod sqlx_types;
+pub fn go() { let _ = crate::b::S::new(); }
+",
+            ),
+            (
+                "src/a.rs",
+                "pub struct S;\nimpl S { pub fn new() -> Self { Self } }\n",
+            ),
+            ("src/b.rs", "pub struct S;\n"),
+            (
+                "src/b_impl.rs",
+                "impl crate::b::S { pub fn new() -> Self { Self } }\n",
+            ),
+            (
+                "src/desktop/mod.rs",
+                r#"
+pub mod linux;
+pub mod windows;
+pub mod engine {
+    #[cfg(target_os = "linux")]
+    pub use super::linux::NativeDriver;
+    #[cfg(target_os = "windows")]
+    pub use super::windows::NativeDriver;
+}
+"#,
+            ),
+            (
+                "src/desktop/linux.rs",
+                r"
+use super::engine::NativeDriver;
+pub struct NativeDriver;
+impl NativeDriver { pub fn new() -> Self { Self } }
+impl Default for NativeDriver { fn default() -> Self { Self::new() } }
+",
+            ),
+            (
+                "src/desktop/windows.rs",
+                "pub struct NativeDriver;\nimpl NativeDriver { pub fn new() -> Self { Self } }\n",
+            ),
+            (
+                "src/carrier/mod.rs",
+                "pub mod tools;\npub mod reports;\npub struct ToolFailure;\n",
+            ),
+            (
+                "src/carrier/tools.rs",
+                "use super::ToolFailure;\npub struct CarrierErr;\nimpl From<CarrierErr> for ToolFailure { fn from(_: CarrierErr) -> Self { Self } }\n",
+            ),
+            (
+                "src/carrier/reports.rs",
+                r"
+use super::ToolFailure;
+pub struct PerfError;
+impl From<PerfError> for ToolFailure { fn from(_: PerfError) -> Self { Self } }
+pub fn fail(e: PerfError) -> ToolFailure { ToolFailure::from(e) }
+",
+            ),
+            (
+                "src/sqlx_types/mod.rs",
+                "pub mod void;\npub mod array;\npub trait Decode { fn decode(); }\n",
+            ),
+            (
+                "src/sqlx_types/void.rs",
+                "use super::Decode;\nimpl Decode for () { fn decode() {} }\n",
+            ),
+            (
+                "src/sqlx_types/array.rs",
+                "use super::Decode;\npub fn dec() { Decode::<Postgres>::decode(); }\n",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let r_b = find_call(&out["src/lib.rs"], "go", "S.new");
+    assert_eq!(r_b.target_file.as_deref(), Some("src/b_impl.rs"), "{r_b:?}");
+    assert!(
+        out["src/b_impl.rs"]
+            .symbols
+            .iter()
+            .any(|s| s.full_name.as_deref() == Some("S.new")),
+        "impl crate::b::S must normalize full_name to S.new"
+    );
+
+    let r_self = find_call(
+        &out["src/desktop/linux.rs"],
+        "NativeDriver.default",
+        "NativeDriver.new",
+    );
+    assert_eq!(
+        r_self.target_file.as_deref(),
+        Some("src/desktop/linux.rs"),
+        "{r_self:?}"
+    );
+
+    let r_from = find_call(&out["src/carrier/reports.rs"], "fail", "ToolFailure.from");
+    assert_ne!(
+        r_from.target_file.as_deref(),
+        Some("src/carrier/tools.rs"),
+        "ToolFailure::from must never resolve to wrong From overload in tools.rs: {r_from:?}"
+    );
+    assert!(
+        r_from.target_file.is_none()
+            || r_from.target_file.as_deref() == Some("src/carrier/reports.rs"),
+        "{r_from:?}"
+    );
+
+    let r_dec = find_call(&out["src/sqlx_types/array.rs"], "dec", "Decode.decode");
+    assert_ne!(
+        r_dec.target_file.as_deref(),
+        Some("src/sqlx_types/void.rs"),
+        "Decode::<Postgres>::decode must never bind to impl Decode for (): {r_dec:?}"
+    );
+}
+
+#[test]
+fn neg_07_pub_use_cycle_does_not_fall_back_crate_wide() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"neg07\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod x;\npub mod y;\npub mod other;\npub fn go() { let _ = crate::x::S::new(); }\n",
+            ),
+            ("src/x.rs", "pub use crate::y::S;\n"),
+            ("src/y.rs", "pub use crate::x::S;\n"),
+            (
+                "src/other.rs",
+                "pub struct S;\nimpl S { pub fn new() -> Self { Self } }\n",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    let r = find_call(&out["src/lib.rs"], "go", "S.new");
+    assert_eq!(
+        r.target_file, None,
+        "pub use cycle must stay unresolved: {r:?}"
+    );
+    assert!(r.annotations.get("receiver_type").is_none(), "{r:?}");
+}
+
+#[test]
+fn neg_08_inline_mod_type_alias_does_not_steal_other_mod_type() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"neg08\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                r"
+pub mod b;
+pub mod other { pub struct T; impl T { pub fn new() -> Self { Self } } }
+pub mod b2 { pub type S = crate::other::T; }
+pub fn go() { let _ = b2::S::new(); }
+",
+            ),
+            (
+                "src/b.rs",
+                "pub struct S;\nimpl S { pub fn new() -> Self { Self } }\n",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    let r = find_call(&out["src/lib.rs"], "go", "S.new");
+    assert_eq!(
+        r.target_file, None,
+        "inline mod type alias must not steal b::S: {r:?}"
+    );
+    assert!(r.annotations.get("receiver_type").is_none(), "{r:?}");
+}
+
+#[test]
+fn neg_09_10_non_root_external_crate_does_not_hit_crate_root_mod() {
+    for toml in [
+        "[package]\nname = \"neg09\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\nconfig = \"0.14\"\n",
+        "[package]\nname = \"neg10\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    ] {
+        let out = parse_rust_repo(
+            &[
+                ("Cargo.toml", toml),
+                ("src/lib.rs", "pub mod app;\npub mod config;\n"),
+                (
+                    "src/config.rs",
+                    "pub struct Config;\nimpl Config { pub fn builder() -> Self { Self } }\n",
+                ),
+                ("src/app/mod.rs", "pub mod run;\n"),
+                (
+                    "src/app/run.rs",
+                    "pub fn go() { let _ = config::Config::builder(); }\n",
+                ),
+            ],
+            ParseOptions::ekg_v2(),
+        );
+        let run_res = &out["src/app/run.rs"];
+        let r = run_res
+            .relationships
+            .iter()
+            .find(|rel| {
+                rel.source_symbol == "go" && rel.relationship_type == RelationshipType::Calls
+            })
+            .expect("call present");
+        assert_eq!(
+            r.target_file, None,
+            "non-root external config:: must not hit src/config.rs: {r:?}"
+        );
+        assert!(r.annotations.get("receiver_type").is_none(), "{r:?}");
+        assert!(r.annotations.get("module_path").is_none(), "{r:?}");
+    }
+}
+
+#[test]
+fn neg_11_12_13_external_crate_and_std_never_guess_unique_leaf_mod() {
+    for toml in [
+        "[package]\nname = \"neg11\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\nredis = \"0.25\"\nserde = \"1.0\"\n",
+        "[package]\nname = \"neg12\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+    ] {
+        let out = parse_rust_repo(
+            &[
+                ("Cargo.toml", toml),
+                (
+                    "src/lib.rs",
+                    "pub mod storage;\npub mod util;\npub mod sys;\npub mod worker;\n",
+                ),
+                ("src/storage/mod.rs", "pub mod redis;\n"),
+                (
+                    "src/storage/redis.rs",
+                    "pub struct Client;\nimpl Client { pub fn open() -> Self { Self } }\n",
+                ),
+                ("src/util/mod.rs", "pub mod serde;\n"),
+                (
+                    "src/util/serde.rs",
+                    "pub trait Deserialize { fn deserialize(); }\n",
+                ),
+                ("src/sys/mod.rs", "pub mod windows;\n"),
+                (
+                    "src/sys/windows.rs",
+                    "pub mod fs { pub struct File; impl File { pub fn from(_fd: i32) -> Self { Self } } }\n",
+                ),
+                (
+                    "src/worker.rs",
+                    r"
+use std::fs;
+pub fn go(fd: i32) {
+    let _ = redis::Client::open();
+    serde::Deserialize::deserialize();
+    let _ = fs::File::from(fd);
+}
+",
+                ),
+            ],
+            ParseOptions::ekg_v2(),
+        );
+        let w = &out["src/worker.rs"];
+        for rel in w
+            .relationships
+            .iter()
+            .filter(|r| r.source_symbol == "go" && r.relationship_type == RelationshipType::Calls)
+        {
+            assert_eq!(
+                rel.target_file, None,
+                "external/std must stay unresolved: {rel:?}"
+            );
+            assert!(rel.annotations.get("receiver_type").is_none(), "{rel:?}");
+            assert!(rel.annotations.get("module_path").is_none(), "{rel:?}");
+        }
+    }
+}
+
+#[test]
+fn neg_14_15_22_block_scoped_mod_and_use_shadow_outer_bindings() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"neg14\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                r"
+pub mod b;
+pub mod other;
+use crate::b::S;
+
+pub fn fn_local_mod() {
+    mod b {
+        pub struct S;
+        impl S { pub fn new() -> Self { Self } }
+    }
+    let _ = b::S::new();
+}
+
+pub fn block_use_mod_alias() {
+    use crate::other as b;
+    let _ = b::T::new();
+}
+
+pub fn block_use_item_shadow() {
+    {
+        use crate::other::S;
+        let _ = S::new();
+    }
+}
+",
+            ),
+            (
+                "src/b.rs",
+                "pub struct S;\nimpl S { pub fn new() -> Self { Self } }\npub struct T;\nimpl T { pub fn new() -> Self { Self } }\n",
+            ),
+            (
+                "src/other.rs",
+                "pub struct S;\nimpl S { pub fn new() -> Self { Self } }\npub struct T;\nimpl T { pub fn new() -> Self { Self } }\n",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let lib = &out["src/lib.rs"];
+    let r14 = lib
+        .relationships
+        .iter()
+        .find(|r| {
+            r.source_symbol == "fn_local_mod" && r.relationship_type == RelationshipType::Calls
+        })
+        .expect("fn_local_mod call");
+    assert_ne!(
+        r14.target_file.as_deref(),
+        Some("src/b.rs"),
+        "fn-local `mod b` must shadow `crate::b`: {r14:?}"
+    );
+    assert!(r14.annotations.get("module_path").is_none(), "{r14:?}");
+
+    let r15 = find_call(lib, "block_use_mod_alias", "T.new");
+    assert_eq!(
+        r15.target_file.as_deref(),
+        Some("src/other.rs"),
+        "block `use crate::other as b;` must bind T.new to other.rs: {r15:?}"
+    );
+
+    let r22 = find_call(lib, "block_use_item_shadow", "S.new");
+    assert_eq!(
+        r22.target_file.as_deref(),
+        Some("src/other.rs"),
+        "block `use crate::other::S;` must shadow top-level `use crate::b::S`: {r22:?}"
+    );
+}
+
+#[test]
+fn neg_16_17_18_19_20_21_globs_aliases_type_params_and_enum_globs() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"neg16\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                r"
+pub mod a;
+pub mod b;
+pub mod c;
+pub mod parent;
+pub mod q;
+pub mod user;
+",
+            ),
+            (
+                "src/q.rs",
+                "pub struct S;\nimpl S { pub fn new() -> Self { Self } }\n",
+            ),
+            (
+                "src/parent/mod.rs",
+                "pub struct S;\nimpl S { pub fn new() -> Self { Self } }\npub mod child;\n",
+            ),
+            (
+                "src/parent/child.rs",
+                "use super::*;\npub fn go16() { let _ = S::new(); }\n",
+            ),
+            ("src/other.rs", "pub struct T;\n"),
+            (
+                "src/b.rs",
+                r"
+pub struct S;
+impl S { pub fn new() -> Self { Self } pub fn default() -> Self { Self } }
+pub enum E { V(i32) }
+pub enum Node { Leaf(u32) }
+",
+            ),
+            (
+                "src/c.rs",
+                "pub struct V(pub i32);\npub struct UnimportedTuple(pub i32);\n",
+            ),
+            ("src/a.rs", "pub struct Leaf(pub u32);\n"),
+            (
+                "src/user.rs",
+                r"
+pub type S = crate::other::T;
+pub fn go17() { let _ = S::new(); }
+pub trait Mk { fn new() -> Self; }
+pub fn go18<TParam: Default>() { let _ = TParam::default(); }
+pub fn go18_same_name<S: Default>() { let _ = S::default(); }
+pub fn go19<S: Mk>() { let _ = S::new(); }
+pub fn go20() {
+    use crate::b::E::*;
+    let _ = V(1);
+}
+pub fn go21() {
+    use crate::b::Node::*;
+    let _ = Leaf(1);
+}
+pub fn go_unimported_tuple() {
+    let _ = UnimportedTuple(1);
+}
+",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let r16 = find_call(&out["src/parent/child.rs"], "go16", "S.new");
+    assert_eq!(
+        r16.target_file.as_deref(),
+        Some("src/parent/mod.rs"),
+        "use super::* S::new must resolve to parent/mod.rs, not q.rs: {r16:?}"
+    );
+
+    let u = &out["src/user.rs"];
+    let r17 = find_call(u, "go17", "S.new");
+    assert_eq!(
+        r17.target_file, None,
+        "type alias S::new must stay unresolved: {r17:?}"
+    );
+    assert!(r17.annotations.get("receiver_type").is_none(), "{r17:?}");
+
+    let r18 = find_call(u, "go18_same_name", "S.default");
+    assert_eq!(
+        r18.target_file, None,
+        "type parameter S::default must not bind to struct S: {r18:?}"
+    );
+    assert!(r18.annotations.get("receiver_type").is_none(), "{r18:?}");
+
+    let r19 = find_call(u, "go19", "S.new");
+    assert_eq!(
+        r19.target_file, None,
+        "type parameter S::new must not bind to struct S: {r19:?}"
+    );
+    assert!(r19.annotations.get("receiver_type").is_none(), "{r19:?}");
+
+    let r20 = find_call(u, "go20", "E.V");
+    assert_eq!(r20.target_file.as_deref(), Some("src/b.rs"), "{r20:?}");
+    assert_eq!(
+        r20.annotations.get("variant_of").and_then(Value::as_str),
+        Some("E")
+    );
+
+    let r21 = find_call(u, "go21", "Node.Leaf");
+    assert_eq!(r21.target_file.as_deref(), Some("src/b.rs"), "{r21:?}");
+    assert_eq!(
+        r21.annotations.get("variant_of").and_then(Value::as_str),
+        Some("Node")
+    );
+
+    let r_unimp = find_call(u, "go_unimported_tuple", "UnimportedTuple");
+    assert_eq!(r_unimp.target_file, None, "{r_unimp:?}");
+    assert!(
+        r_unimp.annotations.get("is_constructor").is_none(),
+        "{r_unimp:?}"
+    );
+}
+
+#[test]
+fn p1_1_path_attr_modules_bin_roots_and_integration_tests_isolation() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"demo_pkg\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                r#"
+pub mod handoff;
+#[path = "type.rs"]
+pub mod r#type;
+pub fn lib_fn() {}
+pub fn raw_call() { let _ = crate::r#type::RawS::new(); }
+"#,
+            ),
+            (
+                "src/type.rs",
+                "pub struct RawS;\nimpl RawS { pub fn new() -> Self { Self } }\n",
+            ),
+            (
+                "src/handoff.rs",
+                r#"
+pub struct HandoffHost;
+impl HandoffHost { pub fn run() {} }
+#[cfg(test)]
+#[path = "handoff_tests.rs"]
+mod tests;
+"#,
+            ),
+            (
+                "src/handoff_tests.rs",
+                r"
+use super::HandoffHost;
+#[test]
+fn t() { HandoffHost::run(); }
+",
+            ),
+            (
+                "src/main.rs",
+                r"
+mod main_only;
+fn main() {
+    demo_pkg::lib_fn();
+    crate::main_only::run_bin();
+    delete::check_listing_fresh();
+}
+",
+            ),
+            ("src/main_only.rs", "pub fn run_bin() {}\n"),
+            ("tests/delete.rs", "pub fn check_listing_fresh() {}\n"),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let r_raw = find_call(&out["src/lib.rs"], "raw_call", "RawS.new");
+    assert_eq!(
+        r_raw.target_file.as_deref(),
+        Some("src/type.rs"),
+        "{r_raw:?}"
+    );
+    assert_eq!(
+        r_raw.annotations.get("module_path").and_then(Value::as_str),
+        Some("crate.type")
+    );
+
+    let r_path = find_call(&out["src/handoff_tests.rs"], "t", "HandoffHost.run");
+    assert_eq!(
+        r_path.target_file.as_deref(),
+        Some("src/handoff.rs"),
+        "#[path] sibling test mod super:: must target src/handoff.rs: {r_path:?}"
+    );
+
+    let main_res = &out["src/main.rs"];
+    let r_lib = find_call(main_res, "main", "lib_fn");
+    assert_eq!(
+        r_lib.target_file.as_deref(),
+        Some("src/lib.rs"),
+        "{r_lib:?}"
+    );
+
+    let r_bin_mod = find_call(main_res, "main", "run_bin");
+    assert_eq!(
+        r_bin_mod.target_file.as_deref(),
+        Some("src/main_only.rs"),
+        "{r_bin_mod:?}"
+    );
+
+    let r_it = main_res
+        .relationships
+        .iter()
+        .find(|r| {
+            r.source_symbol == "main"
+                && r.relationship_type == RelationshipType::Calls
+                && r.target_symbol.contains("check_listing_fresh")
+        })
+        .expect("check_listing_fresh call");
+    assert_eq!(
+        r_it.target_file, None,
+        "tests/delete.rs must never resolve as crate root module of main.rs: {r_it:?}"
+    );
+}
+
+#[test]
+fn recall_pub_crate_reexport_path_test_super_glob_and_dep_receiver_methods() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"demo_recall\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                r"
+pub mod caret_mark;
+pub mod surface_host;
+pub mod defs;
+pub mod comp;
+pub mod worksheet;
+pub mod workbook;
+pub use workbook::Workbook;
+pub use worksheet::Worksheet;
+",
+            ),
+            (
+                "src/caret_mark.rs",
+                r"
+pub(crate) use imp::CaretMark;
+mod imp {
+    pub(crate) struct CaretMark;
+    impl CaretMark { pub(crate) fn hide(&self) {} }
+}
+",
+            ),
+            (
+                "src/surface_host.rs",
+                r"
+use crate::caret_mark::CaretMark;
+pub struct SurfaceHost { caret: CaretMark }
+impl SurfaceHost {
+    pub fn clear(&self) { self.caret.hide(); }
+}
+",
+            ),
+            (
+                "src/defs.rs",
+                "pub struct PipelineDef;\nimpl PipelineDef { pub fn from_yaml() {} }\n",
+            ),
+            (
+                "src/comp.rs",
+                r#"
+use crate::defs::PipelineDef;
+#[cfg(test)]
+#[path = "comp_tests.rs"]
+mod tests;
+"#,
+            ),
+            (
+                "src/comp_tests.rs",
+                "use super::*;\n#[test]\nfn t() { PipelineDef::from_yaml(); }\n",
+            ),
+            (
+                "src/worksheet.rs",
+                "pub struct Worksheet;\nimpl Worksheet { pub fn write(&self) {} }\n",
+            ),
+            (
+                "src/workbook.rs",
+                r"
+use crate::worksheet::Worksheet;
+pub struct Workbook;
+impl Workbook {
+    pub fn new() -> Self { Self }
+    pub fn worksheet(&self) -> Option<Worksheet> { None }
+}
+",
+            ),
+            (
+                "tests/it.rs",
+                r"
+use demo_recall::Workbook;
+#[test]
+fn check_it() {
+    let wb = Workbook::new();
+    let ws = wb.worksheet().unwrap();
+    ws.write();
+}
+",
+            ),
+            (
+                "other_undeclared/Cargo.toml",
+                "[package]\nname = \"other_undeclared\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "other_undeclared/src/lib.rs",
+                "pub struct Secret;\nimpl Secret { pub fn leak(&self) {} }\npub fn make() -> Secret { Secret }\n",
+            ),
+            (
+                "tests/undeclared.rs",
+                "fn run() { let s = other_undeclared::make(); s.leak(); }\n",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let r_hide = find_call(
+        &out["src/surface_host.rs"],
+        "SurfaceHost.clear",
+        "CaretMark.hide",
+    );
+    assert_eq!(
+        r_hide.target_file.as_deref(),
+        Some("src/caret_mark.rs"),
+        "pub(crate) use imp::CaretMark must resolve CaretMark.hide: {r_hide:?}"
+    );
+
+    let r_comp = find_call(&out["src/comp_tests.rs"], "t", "PipelineDef.from_yaml");
+    assert_eq!(
+        r_comp.target_file.as_deref(),
+        Some("src/defs.rs"),
+        "out-of-file #[path] test use super::* must resolve PipelineDef: {r_comp:?}"
+    );
+
+    let r_ws = find_call(&out["tests/it.rs"], "check_it", "Worksheet.write");
+    assert_eq!(
+        r_ws.target_file.as_deref(),
+        Some("src/worksheet.rs"),
+        "integration test return-inferred Worksheet.write must resolve to [lib] worksheet.rs: {r_ws:?}"
+    );
+
+    for rel in &out["tests/undeclared.rs"].relationships {
+        if rel.relationship_type == RelationshipType::Calls {
+            assert_eq!(
+                rel.target_file, None,
+                "undeclared sibling crate call must stay unresolved: {rel:?}"
+            );
+        }
+    }
 }

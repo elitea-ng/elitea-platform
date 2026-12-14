@@ -6014,24 +6014,6 @@ test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]
 file = "rust_lang/mod.rs"
-fn = "build_use_binding_tables"
-pattern = "contains"
-max_hits = 1
-class = "A-ident"
-reason = "Checks deduplication of glob reexport file indices in `rust_lang/mod.rs::build_use_binding_tables`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "dep_crate_for_ident"
-pattern = "contains"
-max_hits = 1
-class = "A-path"
-reason = "Checks Cargo dependency crate membership in `rust_lang/mod.rs::dep_crate_for_ident` via `contains`."
-test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
-
-[[allow]]
-file = "rust_lang/mod.rs"
 fn = "discover"
 pattern = "replace"
 max_hits = 1
@@ -6230,29 +6212,20 @@ test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
 
 [[allow]]
 file = "rust_lang/mod.rs"
-fn = "resolve_scoped_via_local_or_crate"
-pattern = "contains"
-max_hits = 1
-class = "A-path"
-reason = "Checks Cargo dependency crate membership in `rust_lang/mod.rs::resolve_scoped_via_local_or_crate` via `contains`."
-test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "resolve_unfactored_rel"
-pattern = "contains"
-max_hits = 1
-class = "A-path"
-reason = "Checks Cargo dependency crate membership in `rust_lang/mod.rs::resolve_unfactored_rel` via `contains`."
-test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
-
-[[allow]]
-file = "rust_lang/mod.rs"
 fn = "resolve_unfactored_rel"
 pattern = "split_once"
-max_hits = 3
+max_hits = 1
 class = "A-ident"
 reason = "Splits dotted fallback target names in `rust_lang/mod.rs::resolve_unfactored_rel` via `split_once`."
+test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "strip_raw_ident"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Normalizes Rust raw identifier prefix `r#` on AST identifier tokens via `strip_prefix`."
 test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
 
 [[allow]]
