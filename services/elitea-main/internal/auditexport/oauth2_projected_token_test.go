@@ -48,13 +48,17 @@ func projectTokenVolume(t *testing.T, dir, generation, token string) string {
 // logs nor a dead letter, on success or on a refusal.
 func TestOAuth2ReadsTheAzureProjectedTokenAndNeverLogsIt(t *testing.T) {
 	options := map[string]any{
-		OptionOAuth2TokenURL:      "https://login.microsoftonline.com/tenant/oauth2/v2.0/token",
+		OptionOAuth2TokenURL:      "https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/oauth2/v2.0/token",
 		OptionOAuth2ClientID:      testOAuthClientID,
 		OptionOAuth2Scope:         "https://monitor.azure.com//.default",
 		OptionOAuth2ClientAuth:    OAuth2ClientAssertionFile,
 		OptionOAuth2AssertionFile: azureProjectedTokenPath,
+		// A Logs Ingestion API target needs both ids (logs_ingestion.go).
+		OptionDataCollectionRuleID: "dcr-0123456789abcdef0123456789abcdef",
+		OptionEntraTenantID:        "00000000-0000-0000-0000-000000000000",
 	}
-	def := SinkDefinition{Name: "sentinel", Type: SinkTypeWebhook, Target: "https://dce.westeurope.ingest.monitor.azure.com/in",
+	def := SinkDefinition{Name: "sentinel", Type: SinkTypeWebhook,
+		Target:   "https://acme-dce-1a2b.westeurope-1.ingest.monitor.azure.com/dataCollectionRules/dcr-0123456789abcdef0123456789abcdef/streams/Custom-EliteaAudit",
 		AuthMode: AuthModeOAuth2, Options: options}
 	if err := checkDefinitionFor(SinkOriginOperator, &def); err != nil {
 		t.Fatalf("the Azure projected token path on an operator sink = %v", err)

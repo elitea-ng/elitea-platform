@@ -108,7 +108,8 @@ class EditorLifecycleGateTests(unittest.TestCase):
             # where native-services starts the same PostgreSQL 18 on the same port.
             "&& 'postgres:18' || '' }}", "POSTGRES_DB: elitea_it_editor_lifecycle_20261002",
             'postgres-port: "15444"', "postgres-db: elitea_it_editor_lifecycle_20261002",
-            "127.0.0.1:15444:5432", "timeout-minutes: 10", 'ELITEA_REQUIRE_EDITOR_POSTGRES_TEST: "true"',
+            # 30, not 10: sized for a cold -race build after a Go toolchain bump (#3567).
+            "127.0.0.1:15444:5432", "timeout-minutes: 30", 'ELITEA_REQUIRE_EDITOR_POSTGRES_TEST: "true"',
             "@127.0.0.1:15444/elitea_it_editor_lifecycle_20261002?sslmode=disable",
             "bash scripts/go/editor-lifecycle-postgres.sh",
         ):
