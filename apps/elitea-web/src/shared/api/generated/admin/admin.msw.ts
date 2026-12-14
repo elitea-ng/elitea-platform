@@ -153,6 +153,7 @@ import type {
   SecuritySignalList,
   SecuritySignalPosture,
   SecuritySignalReferenceResolution,
+  SecuritySignalReidentification,
   SecuritySignalResponse,
   SecuritySignalResponseList,
   SecuritySignalReview,
@@ -3184,6 +3185,18 @@ export const getResolveCentralEvidenceReferenceResponseMock =
     content: '{"tool_result":"..."}',
     expired_at: null,
     policy: null,
+  });
+
+export const getReidentifySecuritySignalSubjectResponseMock =
+  (): SecuritySignalReidentification => ({
+    signal_id: "0b9f3c52-4c1e-4f7a-9d55-2f1c8a6e7b10",
+    role: "actor",
+    outcome: "resolved",
+    person: {
+      user_id: 42,
+      display_name: "Ada Lovelace",
+      email: "ada@example.com",
+    },
   });
 
 export const getListAuditChainStateResponseMock =
@@ -8661,6 +8674,34 @@ export const getResolveCentralEvidenceReferenceMockHandler = (
   );
 };
 
+export const getReidentifySecuritySignalSubjectMockHandler = (
+  overrideResponse?:
+    | SecuritySignalReidentification
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) =>
+        | Promise<SecuritySignalReidentification>
+        | SecuritySignalReidentification),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/security_signals/administration/reidentify",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReidentifySecuritySignalSubjectResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListAuditChainStateMockHandler = (
   overrideResponse?:
     | AuditExportChainState
@@ -11406,6 +11447,7 @@ export const getAdminMock = () => [
   getGetClientHealthMockHandler(),
   getResolveSecuritySignalReferenceMockHandler(),
   getResolveCentralEvidenceReferenceMockHandler(),
+  getReidentifySecuritySignalSubjectMockHandler(),
   getListAuditChainStateMockHandler(),
   getReanchorAuditChainMockHandler(),
   getListAuditExportSinksMockHandler(),
