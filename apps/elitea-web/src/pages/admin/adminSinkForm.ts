@@ -276,51 +276,91 @@ function secretErrors(form: SinkForm, ctx: SinkFormContext): Record<string, stri
   return errors;
 }
 
+const INVALID = 'invalid_sink_definition';
+
+/** The target parsed as a URL, or undefined when it is not one. */
+function parsedTarget(target: string): URL | undefined {
+  try {
+    return new URL(target);
+  } catch {
+    return undefined;
+  }
+}
+
+/** An OTLP gRPC target given as host:port, without a scheme. */
+function bareTargetError(target: string): string | undefined {
+  return /[\s@]/.test(target) ? INVALID : undefined;
+}
+
+/** Whether the URL holds credentials, a query or a fragment, which the route refuses. */
+function urlCarriesExtras(url: URL, target: string): boolean {
+  return url.username !== '' || url.password !== '' || target.includes('?') || target.includes('#');
+}
+
 /** The target as the route reads it: an http(s) URL without credentials, a query or a fragment. */
 function targetError(form: SinkForm): string | undefined {
   const target = form.target.trim();
-  if (target === '') return 'invalid_sink_definition';
-  if (form.type === 'otlp' && !target.includes('://'))
-    return /[\s@]/.test(target) ? 'invalid_sink_definition' : undefined;
-  let url: URL;
-  try {
-    url = new URL(target);
-  } catch {
-    return 'invalid_sink_definition';
-  }
+  if (target === '') return INVALID;
+  if (form.type === 'otlp' && !target.includes('://')) return bareTargetError(target);
+  const url = parsedTarget(target);
+  if (url === undefined || urlCarriesExtras(url, target)) return INVALID;
   const scheme = url.protocol.replace(':', '');
   const schemes = form.type === 'syslog' ? ['syslog+tls'] : ['http', 'https'];
-  if (!schemes.includes(scheme) || url.username !== '' || url.password !== '') return 'invalid_sink_definition';
-  if (target.includes('?') || target.includes('#')) return 'invalid_sink_definition';
-  if (scheme === 'http' && takesEgressAllowlist(form.type) && splitWords(form.egressAllowlist).length === 0)
-    return 'sink_http_needs_allowlist';
-  return undefined;
+  if (!schemes.includes(scheme)) return INVALID;
+  const needsAllowlist = scheme === 'http' && takesEgressAllowlist(form.type);
+  return needsAllowlist && splitWords(form.egressAllowlist).length === 0 ? 'sink_http_needs_allowlist' : undefined;
+}
+
+function nameError(form: SinkForm, ctx: SinkFormContext): string | undefined {
+  if (ctx.editing !== undefined) return undefined;
+  return new RegExp(`^[a-z0-9_]{1,${ctx.profile.maxNameLength}}$`).test(form.name) ? undefined : 'sink_name_invalid';
+}
+
+/** The batch limit: only on create, only for a type that takes it, within the route's bounds. */
+function batchBytesError(form: SinkForm, ctx: SinkFormContext): string | undefined {
+  const bytes = form.maxBatchBytes.trim();
+  if (bytes === '' || ctx.editing !== undefined) return undefined;
+  const value = Number(bytes);
+  const inRange = Number.isInteger(value) && value >= MIN_BATCH_BYTES && value <= MAX_BATCH_BYTES;
+  return takesBatchBytes(form.type) && inRange ? undefined : INVALID;
+}
+
+function hecAckError(form: SinkForm): string | undefined {
+  const chosen = form.hecAck === 'required' || form.hecAck === 'off';
+  return form.format === SPLUNK_HEC && !chosen ? 'hec_ack_required' : undefined;
+}
+
+function oauthError(form: SinkForm): string | undefined {
+  if (form.authMode !== OAUTH2) return undefined;
+  return form.oauthTokenUrl.trim() === '' || form.oauthClientId.trim() === '' ? INVALID : undefined;
+}
+
+/** The type's catalogue: a format, framing and auth mode the type (and format) takes. */
+function catalogueErrors(form: SinkForm, ctx: SinkFormContext): Record<string, string | undefined> {
+  return {
+    format: ctx.profile.formats(form.type).includes(form.format) ? undefined : INVALID,
+    framing: framingsFor(form.type, form.format).includes(form.framing) ? undefined : INVALID,
+    authMode: authModesFor(form.type, form.format).includes(form.authMode) ? undefined : INVALID,
+  };
+}
+
+/** Drops the fields without an error. */
+function defined(errors: Record<string, string | undefined>): Record<string, string> {
+  const kept: Record<string, string> = {};
+  for (const [field, code] of Object.entries(errors)) if (code !== undefined) kept[field] = code;
+  return kept;
 }
 
 function definitionErrors(form: SinkForm, ctx: SinkFormContext): Record<string, string> {
-  const errors: Record<string, string> = {};
-  if (ctx.editing === undefined && !new RegExp(`^[a-z0-9_]{1,${ctx.profile.maxNameLength}}$`).test(form.name)) {
-    errors.name = 'sink_name_invalid';
-  }
-  const target = targetError(form);
-  if (target !== undefined) errors.target = target;
-  if (!ctx.profile.formats(form.type).includes(form.format)) errors.format = 'invalid_sink_definition';
-  if (!framingsFor(form.type, form.format).includes(form.framing)) errors.framing = 'invalid_sink_definition';
-  if (!authModesFor(form.type, form.format).includes(form.authMode)) errors.authMode = 'invalid_sink_definition';
-  if (form.format === SPLUNK_HEC && form.hecAck !== 'required' && form.hecAck !== 'off')
-    errors.hecAck = 'hec_ack_required';
-  if (form.authMode === OAUTH2 && (form.oauthTokenUrl.trim() === '' || form.oauthClientId.trim() === '')) {
-    errors.oauth = 'invalid_sink_definition';
-  }
-  const bytes = form.maxBatchBytes.trim();
-  if (bytes !== '' && ctx.editing === undefined) {
-    const value = Number(bytes);
-    if (!takesBatchBytes(form.type) || !Number.isInteger(value) || value < MIN_BATCH_BYTES || value > MAX_BATCH_BYTES) {
-      errors.maxBatchBytes = 'invalid_sink_definition';
-    }
-  }
-  if (parseProjectIds(form.projects) === undefined) errors.projects = 'invalid_request';
-  return errors;
+  return defined({
+    name: nameError(form, ctx),
+    target: targetError(form),
+    ...catalogueErrors(form, ctx),
+    hecAck: hecAckError(form),
+    oauth: oauthError(form),
+    maxBatchBytes: batchBytesError(form, ctx),
+    projects: parseProjectIds(form.projects) === undefined ? 'invalid_request' : undefined,
+  });
 }
 
 /** Whether the change names `identified` where the deployment default is pseudonymous: it needs a reason. */

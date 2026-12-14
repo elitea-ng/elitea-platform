@@ -61,7 +61,7 @@ function serveSettings(patch: Partial<ProjectAuditExportSettings> = {}): void {
 
 function record(method: string) {
   return async ({ request }: { request: Request }) => {
-    const body = method === 'DELETE' ? undefined : await request.json().catch(() => undefined);
+    const body: unknown = method === 'DELETE' ? undefined : await request.json().catch(() => undefined);
     writes.push({ method, path: new URL(request.url).pathname, body });
   };
 }

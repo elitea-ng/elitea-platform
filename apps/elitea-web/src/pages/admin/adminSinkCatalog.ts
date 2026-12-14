@@ -32,7 +32,7 @@ export type SinkSecretName =
   | 'client_key';
 
 export const SPLUNK_HEC = 'splunk_hec';
-export const HEC_TOKEN = 'hec_token';
+const HEC_TOKEN = 'hec_token';
 export const OAUTH2 = 'oauth2_client_credentials';
 
 /** The most static headers one sink sends (`static_headers`: one to four). */
@@ -43,8 +43,8 @@ export const MAX_BATCH_BYTES = 4_194_304;
 export const MAX_REASON_LENGTH = 500;
 
 export const SEVERITIES = ['info', 'low', 'medium', 'high', 'critical'] as const;
-export const CONTENT_LEVELS: readonly ContentLevel[] = ['metadata', 'reference', 'excerpt'];
-export const IDENTITY_MODES: readonly IdentityMode[] = ['identified', 'pseudonymous'];
+const CONTENT_LEVELS: readonly ContentLevel[] = ['metadata', 'reference', 'excerpt'];
+const IDENTITY_MODES: readonly IdentityMode[] = ['identified', 'pseudonymous'];
 
 interface TypeSpec {
   readonly formats: readonly string[];
@@ -87,12 +87,12 @@ export const ADMIN_SINK_PROFILE: SinkProfile = {
 };
 
 /** The identity modes at or below a ceiling: `pseudonymous` is below `identified`. */
-export function identityModesUpTo(ceiling: IdentityMode): IdentityMode[] {
+function identityModesUpTo(ceiling: IdentityMode): IdentityMode[] {
   return ceiling === 'identified' ? ['pseudonymous', 'identified'] : ['pseudonymous'];
 }
 
 /** The content levels at or below a ceiling. */
-export function contentLevelsUpTo(ceiling: ContentLevel): ContentLevel[] {
+function contentLevelsUpTo(ceiling: ContentLevel): ContentLevel[] {
   return CONTENT_LEVELS.slice(0, CONTENT_LEVELS.indexOf(ceiling) + 1);
 }
 

@@ -165,7 +165,7 @@ export const ProjectSiemExport = memo(function ProjectSiemExport({ projectId, ca
       data-testid="siem-export-section"
       showMode={AccordionConstants.AccordionShowMode.LeftMode}
       defaultExpanded
-      slotSx={{ details: { padding: '0 0 0 2.25rem' } }}
+      slotSx={{ details: { p: 0, pl: 4 } }}
       items={[
         {
           title: t('settings.siemExport.section', 'SIEM export'),

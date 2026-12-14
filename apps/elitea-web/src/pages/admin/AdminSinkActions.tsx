@@ -98,28 +98,33 @@ export interface AdminSinkRowActionsProps {
   readonly sinks: readonly AuditExportSink[];
 }
 
+/** The row's actions, in order: the dialog each opens and its label. */
+const ROW_ACTIONS: readonly { readonly dialog: Exclude<OpenDialog, undefined>; readonly label: () => string }[] = [
+  { dialog: 'edit', label: () => t('pages.admin.sinkForm.edit', 'Edit') },
+  { dialog: 'backfill', label: () => t('pages.admin.sinkForm.backfill.action', 'Backfill') },
+  { dialog: 'delete', label: () => t('pages.admin.sinkForm.delete.action', 'Delete') },
+];
+
 /** Edit, Backfill and Delete of one administrator sink; nothing for an operator sink. */
 export function AdminSinkRowActions({ sink, sinks }: AdminSinkRowActionsProps): ReactNode {
   const access = useExportWriteAccess();
   const [open, setOpen] = useState<OpenDialog>(undefined);
   if (sink.origin !== 'administrator') return null;
   const close = () => setOpen(undefined);
-  const action = (dialog: Exclude<OpenDialog, undefined>, label: string) => (
-    <Button
-      variant="outlined"
-      size="small"
-      disabled={!access.writable}
-      onClick={() => setOpen(dialog)}
-      data-testid={`security-export-${dialog}`}
-    >
-      {label}
-    </Button>
-  );
   return (
     <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-      {action('edit', t('pages.admin.sinkForm.edit', 'Edit'))}
-      {action('backfill', t('pages.admin.sinkForm.backfill.action', 'Backfill'))}
-      {action('delete', t('pages.admin.sinkForm.delete.action', 'Delete'))}
+      {ROW_ACTIONS.map(({ dialog, label }) => (
+        <Button
+          key={dialog}
+          variant="outlined"
+          size="small"
+          disabled={!access.writable}
+          onClick={() => setOpen(dialog)}
+          data-testid={`security-export-${dialog}`}
+        >
+          {label()}
+        </Button>
+      ))}
       {open === 'edit' ? <AdminSinkDialog editing={sink} sinks={sinks} onClose={close} /> : null}
       {open === 'backfill' ? <AdminSinkBackfillDialog sink={sink} onClose={close} /> : null}
       {open === 'delete' ? <DeleteDialog sink={sink} onClose={close} /> : null}
