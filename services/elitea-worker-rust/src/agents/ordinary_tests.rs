@@ -2088,7 +2088,7 @@ fn assert_distinct_names_and_folded_rename_note(
     for name in &names {
         assert!(
             !name.is_empty()
-                && name.len() <= 64
+                && name.len() <= elitea_agent_runtime::toolkits::MAX_PROVIDER_TOOL_NAME_LENGTH
                 && name
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')),

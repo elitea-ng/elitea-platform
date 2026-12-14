@@ -1051,14 +1051,26 @@ pub(super) fn validate_llm_request<'a>(
         .config
         .as_ref()
         .ok_or_else(|| refused_locally("no_generation_config", None))?;
-    if !stream
-        || request.model != invocation.model_name
-        || request.tools.len() > MAX_TOOL_DECLARATIONS
-        || request.previous_response_id.is_some()
-        || request.contents.is_empty()
-        || !generation_config_matches(config, invocation)
-    {
-        return Err(refused_locally("request_outside_profile", None));
+    for (outside, reason) in [
+        (!stream, "not_streaming"),
+        (request.model != invocation.model_name, "model_mismatch"),
+        (
+            request.tools.len() > MAX_TOOL_DECLARATIONS,
+            "too_many_tool_declarations",
+        ),
+        (
+            request.previous_response_id.is_some(),
+            "previous_response_id",
+        ),
+        (request.contents.is_empty(), "no_contents"),
+        (
+            !generation_config_matches(config, invocation),
+            "generation_config_mismatch",
+        ),
+    ] {
+        if outside {
+            return Err(refused_locally(reason, None));
+        }
     }
     let Some(current) = request.contents.last() else {
         return Err(refused_locally("no_contents", None));
@@ -1252,6 +1264,20 @@ pub(super) fn without_thinking(content: &Content) -> Option<std::borrow::Cow<'_,
 fn validate_tool_declaration(name: &str, declaration: &serde_json::Value) -> Result<(), AdkError> {
     if !valid_tool_name(name) {
         return Err(invalid_llm_request());
+    }
+    // #3694: the toolkit binding bounds every name it gives a configured
+    // tool, so a longer one comes from a path that does not bind (a direct
+    // pipeline node). OpenAI, Anthropic, Bedrock and Gemini refuse it with a
+    // bare 400; a self-hosted server may accept it, so it is not refused
+    // here, but the line names it before the provider answers.
+    if name.len() > elitea_agent_runtime::toolkits::MAX_PROVIDER_TOOL_NAME_LENGTH {
+        tracing::warn!(
+            event = "model_request_tool_name_over_provider_limit",
+            length = name.len(),
+            limit = elitea_agent_runtime::toolkits::MAX_PROVIDER_TOOL_NAME_LENGTH,
+            tool = %name.chars().take(128).collect::<String>(),
+            "a declared tool name is longer than most model providers accept"
+        );
     }
     let object = declaration.as_object().ok_or_else(invalid_llm_request)?;
     if object.len() > 4

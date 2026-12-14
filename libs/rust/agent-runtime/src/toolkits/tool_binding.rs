@@ -18,10 +18,16 @@ use serde_json::Value;
 
 /// The longest function name every provider family accepts: `OpenAI` (the
 /// `chat/completions` and `responses` APIs), `Anthropic`, `Bedrock` `Converse`
-/// and `Gemini` all refuse a longer one with HTTP 400 (#3694). A refused name fails every turn
-/// of the agent, not only a call of that tool, so a qualified name is bounded
-/// here, where it is made.
-const MAX_PROVIDER_TOOL_NAME_LENGTH: usize = 64;
+/// and `Gemini` all refuse a longer one with HTTP 400 (#3694). A refused name
+/// fails every turn of the agent, not only a call of that tool, so every name
+/// this binding gives a configured tool is bounded here: a qualified name for
+/// a collision, and a shortened one for a unique name that is too long. The
+/// model facades refuse a longer declaration locally, with a log line.
+pub const MAX_PROVIDER_TOOL_NAME_LENGTH: usize = 64;
+
+/// The most of a tool's own (sanitized) name a shortened provider name keeps,
+/// so the model can still tell a toolkit's tools apart by name.
+const MAX_SHORTENED_TOOL_PART: usize = 32;
 const MAX_TOOLSETS: usize = 1_024;
 const MAX_TOOLS: usize = 4_096;
 const TOOL_ENUMERATION_TIMEOUT: Duration = Duration::from_secs(1);
@@ -283,14 +289,21 @@ fn build_aliases(
         .iter()
         .map(|(identity, _)| {
             let count = name_counts.get(&identity.tool_name).copied().unwrap_or(0);
-            let name = if count == 1 || reserved_toolsets.contains(&identity.toolset_name) {
-                Ok(identity.tool_name.clone())
+            let name = if reserved_toolsets.contains(&identity.toolset_name) {
+                identity.tool_name.clone()
+            } else if count == 1 {
+                // A unique name is kept unless no provider accepts it.
+                if identity.tool_name.len() <= MAX_PROVIDER_TOOL_NAME_LENGTH {
+                    identity.tool_name.clone()
+                } else {
+                    shortened_unique_name(identity)
+                }
             } else {
                 collision_alias(identity, false)
-            }?;
-            Ok((identity.clone(), name))
+            };
+            (identity.clone(), name)
         })
-        .collect::<Result<BTreeMap<_, _>, ToolBindingError>>()?;
+        .collect::<BTreeMap<_, _>>();
     let mut alias_counts = BTreeMap::<String, usize>::new();
     for alias in aliases.values() {
         *alias_counts.entry(alias.clone()).or_default() += 1;
@@ -304,7 +317,7 @@ fn build_aliases(
         if alias_counts.get(provider_name).copied().unwrap_or(0) > 1
             || reserved_names.contains(provider_name)
         {
-            *provider_name = collision_alias(identity, true)?;
+            *provider_name = collision_alias(identity, true);
         }
     }
     if aliases.values().collect::<BTreeSet<_>>().len() != aliases.len() {
@@ -313,25 +326,55 @@ fn build_aliases(
     Ok(aliases)
 }
 
-fn collision_alias(identity: &ToolIdentity, force_hash: bool) -> Result<String, ToolBindingError> {
+/// `<toolkit>__<tool>` for a tool whose name another toolkit also uses. When
+/// that is too long (or `force_hash` asks for a second form after a clash), the
+/// shortened form `<toolkit>__<tool>__<digest>`: the tool part keeps up to
+/// [`MAX_SHORTENED_TOOL_PART`] characters and the toolkit part fills the rest.
+/// A toolkit or tool name with no ASCII letter or digit (Cyrillic, CJK) is
+/// `toolkit` or `tool` there, and the digest keeps it unique.
+fn collision_alias(identity: &ToolIdentity, force_hash: bool) -> String {
     let qualifier = sanitize_name(&identity.toolset_name);
     let logical = sanitize_name(&identity.tool_name);
-    if qualifier.is_empty() || logical.is_empty() {
-        return Err(ToolBindingError::InvalidConfiguration);
+    if !force_hash && !qualifier.is_empty() && !logical.is_empty() {
+        let name = format!("{qualifier}__{logical}");
+        if name.len() <= MAX_PROVIDER_TOOL_NAME_LENGTH {
+            return name;
+        }
     }
-    let name = format!("{qualifier}__{logical}");
-    if !force_hash && name.len() <= MAX_PROVIDER_TOOL_NAME_LENGTH {
-        return Ok(name);
-    }
+    let suffix = digest_suffix(identity);
+    let logical = non_empty_or(logical, "tool");
+    let qualifier = non_empty_or(qualifier, "toolkit");
+    let logical = &logical[..logical.len().min(MAX_SHORTENED_TOOL_PART)];
+    let room = MAX_PROVIDER_TOOL_NAME_LENGTH - suffix.len() - logical.len() - 4;
+    let qualifier = &qualifier[..qualifier.len().min(room)];
+    format!("{qualifier}__{logical}__{suffix}")
+}
+
+/// A unique tool name longer than every provider accepts: its first
+/// characters and the digest.
+fn shortened_unique_name(identity: &ToolIdentity) -> String {
+    let suffix = digest_suffix(identity);
+    let logical = non_empty_or(sanitize_name(&identity.tool_name), "tool");
+    let room = MAX_PROVIDER_TOOL_NAME_LENGTH - suffix.len() - 2;
+    format!("{}__{suffix}", &logical[..logical.len().min(room)])
+}
+
+fn digest_suffix(identity: &ToolIdentity) -> String {
     let digest_input = format!("{}\u{1f}{}", identity.toolset_name, identity.tool_name);
     let digest = digest::digest(&digest::SHA256, digest_input.as_bytes());
     let bytes = digest.as_ref();
-    let suffix = format!(
+    format!(
         "{:02x}{:02x}{:02x}{:02x}",
         bytes[0], bytes[1], bytes[2], bytes[3]
-    );
-    let prefix_len = MAX_PROVIDER_TOOL_NAME_LENGTH - suffix.len() - 2;
-    Ok(format!("{}__{suffix}", &name[..name.len().min(prefix_len)]))
+    )
+}
+
+fn non_empty_or(value: String, fallback: &str) -> String {
+    if value.is_empty() {
+        fallback.to_owned()
+    } else {
+        value
+    }
 }
 
 fn sanitize_name(value: &str) -> String {
@@ -603,7 +646,7 @@ mod tests {
         assert_eq!(provider_names.len(), forward_bindings.len());
         assert!(provider_names.iter().all(|name| {
             !name.is_empty()
-                && name.len() <= 64
+                && name.len() <= super::MAX_PROVIDER_TOOL_NAME_LENGTH
                 && name
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
@@ -661,7 +704,7 @@ mod tests {
             for name in [&github_name, &artifact_name] {
                 assert!(
                     !name.is_empty()
-                        && name.len() <= 64
+                        && name.len() <= super::MAX_PROVIDER_TOOL_NAME_LENGTH
                         && name
                             .bytes()
                             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')),
@@ -681,6 +724,86 @@ mod tests {
             }
             assert!(served.contains(&(github_name.clone(), json!("github file"))));
             assert!(served.contains(&(artifact_name.clone(), json!("bucket file"))));
+            // A shortened name still says which tool it is.
+            assert!(github_name.contains("__read_file"), "{github_name}");
         }
+    }
+
+    /// A shortened name keeps the tool part, so two tools of one long-named
+    /// toolkit stay apart by name and not only by digest.
+    #[test]
+    fn shortened_collision_names_keep_the_tool_part() {
+        let long = "Engineering knowledge base repository for the payments platform team";
+        let plan = bind_frozen_toolsets(
+            &[
+                FrozenToolset {
+                    name: long.to_owned(),
+                    tools: vec![tool("read_file", "read"), tool("write_file", "write")],
+                },
+                FrozenToolset {
+                    name: "Files".to_owned(),
+                    tools: vec![tool("read_file", "read"), tool("write_file", "write")],
+                },
+            ],
+            &BTreeSet::default(),
+        )
+        .expect("binding plan");
+        let read = plan.provider_name(long, "read_file").expect("read");
+        let write = plan.provider_name(long, "write_file").expect("write");
+        assert!(read.contains("__read_file__"), "{read}");
+        assert!(write.contains("__write_file__"), "{write}");
+        for name in [read, write] {
+            assert!(name.len() <= super::MAX_PROVIDER_TOOL_NAME_LENGTH, "{name}");
+        }
+    }
+
+    /// A toolkit name with no ASCII letter or digit still binds when its tool
+    /// name clashes; it was a configuration error before.
+    #[test]
+    fn non_latin_toolkit_names_bind_on_a_collision() {
+        let plan = bind_frozen_toolsets(
+            &[
+                FrozenToolset {
+                    name: "Документы".to_owned(),
+                    tools: vec![tool("read_file", "cyrillic")],
+                },
+                FrozenToolset {
+                    name: "文件".to_owned(),
+                    tools: vec![tool("read_file", "cjk")],
+                },
+                FrozenToolset {
+                    name: "Files".to_owned(),
+                    tools: vec![tool("read_file", "latin")],
+                },
+            ],
+            &BTreeSet::default(),
+        )
+        .expect("binding plan");
+        let names = ["Документы", "文件", "Files"]
+            .map(|toolkit| plan.provider_name(toolkit, "read_file").expect("bound"));
+        assert_eq!(names.iter().collect::<BTreeSet<_>>().len(), 3, "{names:?}");
+        assert_eq!(names[2], "Files__read_file");
+        for name in names {
+            assert!(name.starts_with("toolkit__read_file__") || name == "Files__read_file");
+        }
+    }
+
+    /// A tool name no provider accepts (one MCP server's 90-character tool)
+    /// is shortened even when no other toolkit has it.
+    #[test]
+    fn an_over_long_unique_name_is_shortened() {
+        let long_tool = "x".repeat(90);
+        let plan = bind_frozen_toolsets(
+            &[FrozenToolset {
+                name: "mcp".to_owned(),
+                tools: vec![tool(&long_tool, "long"), tool("lookup", "short")],
+            }],
+            &BTreeSet::default(),
+        )
+        .expect("binding plan");
+        let name = plan.provider_name("mcp", &long_tool).expect("bound");
+        assert!(name.len() <= super::MAX_PROVIDER_TOOL_NAME_LENGTH, "{name}");
+        assert!(name.starts_with("xxxx"), "{name}");
+        assert_eq!(plan.provider_name("mcp", "lookup"), Some("lookup"));
     }
 }
