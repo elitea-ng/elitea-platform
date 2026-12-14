@@ -257,13 +257,14 @@ impl PreparationJob {
 
     /// Bind the run's mirror registries (#3490, #3491, #3666): only those
     /// this language's preparation uses. Any other mode leaves the request
-    /// unchanged, and so does a Python request in a `mirror` mode that names
-    /// no Python mirror: the worker refuses such a source when it can name
-    /// a package, and the preparation step's own tooling keeps its source.
+    /// unchanged.
     ///
     /// # Errors
-    /// Returns `InvalidRequest` for registries that are already bound, or a
-    /// request over the transport limit.
+    /// Returns `InvalidRequest` for registries that are already bound, a
+    /// request over the transport limit, or a Python request in a `mirror`
+    /// mode that names no Python mirror (#3666): its preparation would need
+    /// the public Pyodide distribution, so it fails closed (the worker
+    /// refuses such a node before this, with the typed refusal).
     pub fn with_registries(
         mut self,
         policy: &super::code_packages::CodePackagePolicy,
@@ -278,7 +279,7 @@ impl PreparationJob {
             Language::Rust => mirrors.for_rust(),
             Language::JavaScript | Language::TypeScript => mirrors.for_javascript(),
             Language::Python if mirrors.has_python() => mirrors.for_python(),
-            Language::Python => return Ok(self),
+            Language::Python => return Err(InvalidRequest),
         };
         self.registries = Some(registries);
         self.to_transport()?;
@@ -1143,11 +1144,10 @@ mod tests {
                 "{registries}"
             );
         }
-        // Mirror mode without the Python mirrors leaves a Python request
-        // unchanged: the worker refuses a source that can name a package.
+        // Mirror mode without the Python mirrors refuses a Python request:
+        // no public grant is left for the mirror NetworkPolicy to block.
         let npm_only = mirror("https://npm.mirror.example/", "", "", &[]);
-        let unchanged = job_python().with_registries(&npm_only).unwrap();
-        assert_eq!(unchanged.fingerprint().unwrap(), open);
+        assert!(job_python().with_registries(&npm_only).is_err());
     }
 
     #[cfg(feature = "sandbox-supervisor")]
@@ -1281,16 +1281,8 @@ mod tests {
                 "{registries}"
             );
         }
-        // No Python mirror in this policy: a Python request is unchanged.
-        let python = job_python().fingerprint().unwrap();
-        assert_eq!(
-            job_python()
-                .with_registries(&policy)
-                .unwrap()
-                .fingerprint()
-                .unwrap(),
-            python
-        );
+        // No Python mirror in this policy: a Python request is refused.
+        assert!(job_python().with_registries(&policy).is_err());
         // Any other mode leaves the request unchanged.
         let before = native(Language::Rust, "[dependencies]\n");
         let fingerprint = before.fingerprint().unwrap();

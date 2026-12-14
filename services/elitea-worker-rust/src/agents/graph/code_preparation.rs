@@ -717,15 +717,17 @@ fn admit_declared_packages(
     if !policy.restricts() {
         return Ok(());
     }
-    // Mirror mode without the Python mirrors (#3666): a Python source that
-    // could name a package fails closed, as a package of any ecosystem
-    // without a mirror does. With them, the Python preparer resolves from
-    // the mirrors and applies the list (#3492).
+    // Mirror mode without the Python mirrors (#3666): every Python
+    // preparation fails closed, import or not, as a package of any
+    // ecosystem without a mirror does. Python preparation always loads its
+    // own tooling (micropip, packaging) from the Pyodide distribution, which
+    // only the Pyodide mirror may serve in this mode; a public grant would
+    // be one the mirror NetworkPolicy blocks. With both mirrors, the Python
+    // preparer resolves from them and applies the list (#3492).
     if policy
         .mirrors()
         .is_some_and(|mirrors| !mirrors.has_python())
         && invocation.language == CodeLanguage::Python
-        && invocation.source.contains("import")
     {
         package_refusal("python_mirror_not_set", "");
         return Err(CodePreparationFailure::NotAllowed);
@@ -887,19 +889,16 @@ mod tests {
             ),
             Err(CodePreparationFailure::NotAllowed)
         );
-        // No Python mirror in this policy: an import is refused (fail
-        // closed); a source without one goes on to preparation.
-        assert_eq!(
-            admit_declared_packages(
-                &policy,
-                &invocation(CodeLanguage::Python, "import numpy", None)
-            ),
-            Err(CodePreparationFailure::NotAllowed)
-        );
-        assert_eq!(
-            admit_declared_packages(&policy, &invocation(CodeLanguage::Python, "print(1)", None)),
-            Ok(())
-        );
+        // No Python mirror in this policy: every Python preparation is
+        // refused before any job, import or not (its tooling would need the
+        // public Pyodide distribution).
+        for source in ["import numpy", "print(1)"] {
+            assert_eq!(
+                admit_declared_packages(&policy, &invocation(CodeLanguage::Python, source, None)),
+                Err(CodePreparationFailure::NotAllowed),
+                "{source}"
+            );
+        }
     }
 
     /// #3666: with the Pyodide and PyPI mirrors, a Python source that

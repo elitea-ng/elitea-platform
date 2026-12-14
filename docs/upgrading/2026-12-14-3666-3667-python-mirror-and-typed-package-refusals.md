@@ -12,9 +12,15 @@
   the rules of the other mirror fields. With both set, Python Code nodes in
   `mirror` mode prepare from the mirrors only: the Python preparation job may
   reach only the two mirror hosts, and a wheel from any other host
-  (`files.pythonhosted.org` included) fails preparation. Without them, a
-  Python Code node whose source contains `import` is still refused in
-  `mirror` mode. A save that leaves only one of the two is refused.
+  (`files.pythonhosted.org` included) fails preparation. Without them,
+  `mirror` mode now refuses **every** Python Code node that prepares
+  packages (`runtime.code_package_not_allowed`, worker log
+  `reason=python_mirror_not_set`), with or without `import`: Python
+  preparation always loads its own tooling (`micropip`, `packaging`) from
+  the Pyodide distribution, which in `mirror` mode only a mirror may serve.
+  Earlier, a Python node without `import` was sent to the public Pyodide
+  CDN, which the `mirror` NetworkPolicy blocks. A save that leaves only one
+  of the two is refused.
 - **Typed refusals from preparation (#3667).** A package refused inside a
   preparation job (a Python requirement or resolved package, a transitive
   JavaScript package or a transitive crate outside the allowlist) now stops
@@ -36,6 +42,8 @@
 
 - Nothing, unless you want Python mirrors or rely on the old codes: the
   default mode stays `open`.
+- If you run `mirror` mode with Python Code nodes, set both Python mirrors
+  before you upgrade the worker: without them those nodes stop running.
 - Roll out in this order: the code-runner and preparer images, then the
   worker and sandbox supervisor, then Main. An earlier worker refuses a
   command whose only mirrors are the Python ones; an earlier Python

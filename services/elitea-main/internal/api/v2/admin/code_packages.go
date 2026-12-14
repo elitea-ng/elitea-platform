@@ -24,8 +24,8 @@ func codePackagesSection() map[string]any {
 			"be listed too. Mirror resolves packages only from your mirror registries below (an ecosystem without " +
 			"one admits no package); a non-empty package list narrows it further. Runs under the governed " +
 			"credential profile always use the allowlist, or the mirror when that is the saved mode. Python " +
-			"needs both the Pyodide and the PyPI mirror in mirror mode; without them a Python Code node that " +
-			"imports modules does not run. " +
+			"needs both the Pyodide and the PyPI mirror in mirror mode (one host serves the PyPI index and its " +
+			"files); without them no Python Code node runs. " +
 			"A save reaches new runs within a few seconds.",
 		"order":          7,
 		"icon":           "inventory_2",
