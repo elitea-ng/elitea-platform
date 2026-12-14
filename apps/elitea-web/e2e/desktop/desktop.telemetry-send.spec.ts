@@ -7,7 +7,11 @@
  * report", both the app-wide one (`crash()`) and a route's (`crash('route')`); the dialog shows the report's text; Send posts that text, once, to
  * the report route, byte for byte the text shown. A send that fails can be
  * tried again (`&sendFails`), and the text is still posted once. Under the
- * policy `forbidden` the button is absent and the reason is shown.
+ * policy `forbidden` the button is absent and the reason is shown. While the
+ * preview is shown and Send is not pressed, nothing has reached the report
+ * route (`rawSent`, the harness API stub's record: the harness replaces
+ * `window.fetch`, so every request the page makes goes through it) and the
+ * host was not asked to send; after Send the same record holds the text.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -30,6 +34,13 @@ async function openAndCrash(page: Page, query: string, site: 'app' | 'route' = '
   await expect(page.getByRole('alert').first()).toContainText(site === 'app' ? 'Something went wrong' : 'the harness route failed to render');
 }
 
+/** Before Send: nothing reached the report route and the host was not asked to send. */
+async function expectNothingSent(page: Page): Promise<void> {
+  const { rawSent, hostCalls } = await recorded(page);
+  expect(rawSent).toEqual([]);
+  expect(hostCalls).not.toContain('telemetry_send_dump');
+}
+
 test('with a dump, the error screen sends exactly the previewed text, once', async ({ page }) => {
   await openAndCrash(page, '&dump');
   await page.getByTestId('error-boundary-send-report').click();
@@ -39,6 +50,7 @@ test('with a dump, the error screen sends exactly the previewed text, once', asy
   await expect(page.getByTestId('send-report-destination')).toContainText('Nothing else is sent');
   const shown = await preview.evaluate((element) => element.textContent ?? '');
   expect(shown).toContain('"error_class": "panic"');
+  await expectNothingSent(page);
 
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByTestId('send-report-sent')).toBeVisible();
@@ -74,6 +86,7 @@ test('a crash inside a route: its error screen sends the previewed text, once', 
   const preview = page.getByTestId('send-report-preview');
   await expect(preview).toBeVisible();
   const shown = await preview.evaluate((element) => element.textContent ?? '');
+  await expectNothingSent(page);
   await page.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(page.getByTestId('send-report-sent')).toBeVisible();
   const { rawSent, hostCalls } = await recorded(page);

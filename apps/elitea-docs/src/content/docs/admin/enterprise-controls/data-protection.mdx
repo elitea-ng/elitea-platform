@@ -123,6 +123,7 @@ The `excerpt` content level lets a signal carry a short excerpt (at most 256 cha
 
 - **Built at export, kept nowhere.** The export reads the stored step side the signal points to, checks it against its recorded digest, builds the excerpt, and sends it in that batch only. The excerpt is never written to the signal ledger, its chain, the coalescing windows, the export dead letters, a log line or a metric. A batch that is sent again builds it again.
 - **Around the finding, not the start.** The excerpt is centred on the byte range the control reported, with text on both sides, never just the first 256 characters of the part.
+- **Never on client or desktop signals.** A signal that a client assembled or that a desktop attested (`origin` `client` or `client_attested`) never carries a reference or an excerpt, whatever its locator holds. It is sent with `content_unavailable:no_step_content`. See [Content levels](/admin/enterprise-controls/audit-evidence-and-retention#content-levels).
 - **No guessing.** When there is no excerpt, the signal says why with a `content_unavailable:` label (see the [schema reference](/reference/audit-event-schema)), and never carries an excerpt of some other part of the content.
 
 ### The risk this control addresses
