@@ -22,11 +22,19 @@ import (
 // elitea_runtime.legal_holds (shared 0195, issue #1495).
 type RetentionPolicyRepo struct {
 	pool *pgxpool.Pool
-	// auditPolicyOwner connects as the database OWNER (issue 3579): the
-	// platform admin_audit row is written on it, because shared 0389 refuses
+	// auditPolicyOwner writes as the database OWNER (issue 3579): the
+	// platform admin_audit row goes through it, because shared 0389 refuses
 	// that row to every other role. nil: the row is written on pool, which
 	// works when pool is the owner (one role for everything).
-	auditPolicyOwner *pgxpool.Pool
+	auditPolicyOwner AuditPolicyOwner
+}
+
+// AuditPolicyOwner is the one capability the store needs from the database
+// owner (issue 3579): a transaction in which it writes the platform
+// admin_audit retention row. The composition root hands in its owner pool;
+// the store never opens one, and names no owner DSN.
+type AuditPolicyOwner interface {
+	Begin(ctx context.Context) (pgx.Tx, error)
 }
 
 // NewRetentionPolicyRepo builds the store.
@@ -34,19 +42,18 @@ func NewRetentionPolicyRepo(pool *pgxpool.Pool) *RetentionPolicyRepo {
 	return &RetentionPolicyRepo{pool: pool}
 }
 
-// WithAuditPolicyOwner writes the platform admin_audit row on owner, the
-// pool that connects as the database owner (DATABASE_OWNER_URL). Shared 0389
-// lets only the owner write that row, so the app role cannot shorten the
-// window the audit retention sweep keeps (issue 3579). A nil owner leaves
-// the row on the app pool. TestOnlyTheProvisionerReachesTheOwnerPool
+// WithAuditPolicyOwner writes the platform admin_audit row through owner.
+// Shared 0389 lets only the owner write that row, so the app role cannot
+// shorten the window the audit retention sweep keeps (issue 3579). Pass a
+// non-nil owner only. TestOnlyTheProvisionerReachesTheOwnerPool
 // (internal/api) lists the callers.
-func (r *RetentionPolicyRepo) WithAuditPolicyOwner(owner *pgxpool.Pool) *RetentionPolicyRepo {
+func (r *RetentionPolicyRepo) WithAuditPolicyOwner(owner AuditPolicyOwner) *RetentionPolicyRepo {
 	r.auditPolicyOwner = owner
 	return r
 }
 
-// platformWriter is the pool a platform write of class runs on.
-func (r *RetentionPolicyRepo) platformWriter(class retention.DataClass) *pgxpool.Pool {
+// platformWriter begins the transaction a platform write of class runs in.
+func (r *RetentionPolicyRepo) platformWriter(class retention.DataClass) AuditPolicyOwner {
 	if class == retention.ClassAdminAudit && r.auditPolicyOwner != nil {
 		return r.auditPolicyOwner
 	}
@@ -56,7 +63,7 @@ func (r *RetentionPolicyRepo) platformWriter(class retention.DataClass) *pgxpool
 // errAuditPolicyOwnerOnly is the answer when the database refused the
 // admin_audit row to the app role: this replica has no owner pool.
 var errAuditPolicyOwnerOnly = apierr.Conflict("the admin audit retention policy is saved by the database owner role, " +
-	"and this deployment gives elitea-main no owner connection (DATABASE_OWNER_URL). Configure it, " +
+	"and this deployment gives elitea-main no owner connection. Configure it, " +
 	"or save the policy as the owner in SQL")
 
 // auditPolicyRefused maps the database's refusal of the admin_audit row

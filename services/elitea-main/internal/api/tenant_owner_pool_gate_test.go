@@ -53,7 +53,10 @@ func TestOnlyTheProvisionerReachesTheOwnerPool(t *testing.T) {
 			// The declaration itself.
 			"internal/application/projectprovisioning/tenant_owner.go": true,
 		},
-		// The platform admin_audit retention row (issue 3579).
+		// The platform admin_audit retention row (issue 3579): the single
+		// injection site in cmd/elitea-main hands the owner pool to the
+		// retention store as a narrow AuditPolicyOwner (one transaction to
+		// write that row); the store itself never names the owner DSN.
 		"WithAuditPolicyOwner": {
 			"cmd/elitea-main/main.go": true,
 			// The declaration itself.
