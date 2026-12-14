@@ -165,7 +165,7 @@ type createRequest struct {
 	Versions     []skillVersionInput `json:"versions,omitempty"`
 }
 
-func (r createRequest) toSkill() (Skill, error) {
+func (r createRequest) toSkill(opts liftOptions) (Skill, error) {
 	sk := Skill{Name: r.Name, Description: r.Description, Instructions: r.Instructions, Tags: r.Tags}
 	fm := r.Frontmatter
 	rs := r.RunSettings
@@ -182,6 +182,12 @@ func (r createRequest) toSkill() (Skill, error) {
 		if rs == nil && r.Versions[0].RunSettings != nil {
 			rs = r.Versions[0].RunSettings
 		}
+	}
+	// #3698: a SKILL.md header at the start of the instructions is lifted
+	// into the write; the request's and the stored values win over the header's.
+	fm, rs, err := liftInstructionsHeader(&sk, fm, rs, opts)
+	if err != nil {
+		return Skill{}, err
 	}
 	if fm != nil || rs != nil {
 		cleanedFM, err := ValidateAndCleanFrontmatter(fm)
@@ -554,7 +560,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.Unauthorized("authenticated skill author is required"))
 		return
 	}
-	skill, err := req.toSkill()
+	skill, err := req.toSkill(liftOptions{identity: true})
 	if err != nil {
 		apierr.Write(w, err)
 		return
@@ -629,6 +635,21 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest(`"base" is reserved and cannot be used as a version name`))
 		return
 	}
+	// #3698: a version shares the skill's name and description, so a SKILL.md
+	// header here only contributes tags, frontmatter and run settings.
+	lifted := Skill{Instructions: req.Instructions, Tags: req.Tags}
+	liftedFM, liftedRS, err := liftInstructionsHeader(&lifted, req.Frontmatter, req.RunSettings, liftOptions{})
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	// Empty instructions mean "clone the source version" to the repository;
+	// a header with no body after it must not silently become that clone.
+	if req.Instructions != "" && lifted.Instructions == "" {
+		apierr.Write(w, apierr.BadRequest("instructions hold only a SKILL.md header: the body after it is empty"))
+		return
+	}
+	req.Instructions, req.Tags, req.Frontmatter, req.RunSettings = lifted.Instructions, lifted.Tags, liftedFM, liftedRS
 	if err := checkInstructionsLength(req.Instructions); err != nil {
 		apierr.Write(w, err)
 		return
@@ -768,7 +789,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("invalid request body"))
 		return
 	}
-	skill, err := req.toSkill()
+	skill, err := req.toSkill(liftOptions{
+		stored:   h.storedVersion(r.Context(), projectID, skillID, versionID),
+		identity: versionID == "",
+	})
 	if err != nil {
 		apierr.Write(w, err)
 		return
@@ -802,6 +826,32 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, updated)
+}
+
+// storedVersion reads the version an update writes: versionID, or `base`
+// when the update is not version-scoped (#3698: a lifted SKILL.md header
+// fills around its stored frontmatter and run settings instead of replacing
+// them). Called only when a header needs it.
+func (h *Handler) storedVersion(ctx context.Context, projectID, skillID, versionID string) storedVersionLoader {
+	return func() (*SkillVersion, error) {
+		if versionID != "" {
+			sk, err := h.repo.GetVersion(ctx, projectID, skillID, versionID)
+			if err != nil {
+				return nil, err
+			}
+			return sk.VersionDetails, nil
+		}
+		sk, err := h.repo.Get(ctx, projectID, skillID)
+		if err != nil {
+			return nil, err
+		}
+		for i := range sk.Versions {
+			if sk.Versions[i].Name == "base" {
+				return &sk.Versions[i], nil
+			}
+		}
+		return nil, nil
+	}
 }
 
 // maxUpdateBytes bounds the body Update reads into memory before it can tell
