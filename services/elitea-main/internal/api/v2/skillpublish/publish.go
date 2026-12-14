@@ -513,7 +513,7 @@ func deletePublicVersion(ctx context.Context, tx queryExecer, schema string, pub
 		// the skill resolve no version at all.
 		var replacement *int
 		_ = tx.QueryRow(ctx, fmt.Sprintf(
-			`SELECT id FROM %s.skill_versions WHERE skill_id = $1 ORDER BY id DESC LIMIT 1`, schema),
+			`SELECT id FROM %s.skill_versions WHERE skill_id = $1 AND status <> 'embedded' ORDER BY id DESC LIMIT 1`, schema),
 			skillID).Scan(&replacement) // no surviving version leaves nil, handled below
 		if replacement != nil {
 			if _, err := tx.Exec(ctx, fmt.Sprintf(`

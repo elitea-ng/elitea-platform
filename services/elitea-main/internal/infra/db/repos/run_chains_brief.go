@@ -324,9 +324,11 @@ WHERE answer.uuid = $1::uuid`, schema), response).Scan(&text)
 }
 
 // Transcript is a cloud chain's transcript from the root's question on,
-// oldest first: each question's text, and each answer's tool calls and
+// oldest first: each question's text, and each answer's tool calls (name,
+// redacted and bounded arguments, bounded output; see transcriptTools) and
 // text. It reads at most transcriptGroups groups, newest first, and stops
-// once it holds runbrief.MaxTranscriptBytes.
+// before it passes runbrief.MaxTranscriptBytes; the root question is always
+// kept, in a reserved transcriptRootReserve bytes.
 func (r *RunChainsRepository) Transcript(ctx context.Context, root string) (string, error) {
 	project, response, err := r.rootAnswer(ctx, root)
 	if err != nil || response == "" {
@@ -341,11 +343,24 @@ WITH anchor AS (
     SELECT conversation_id, COALESCE(reply_to_id, id) AS first_id
     FROM %[1]s.chat_message_group WHERE uuid = $1::uuid
 )
-SELECT g.reply_to_id IS NULL,
-       COALESCE((SELECT string_agg('[tool ' || s.tool_name || '] ' || left(COALESCE(s.tool_output, ''), $3),
-                                   E'\n' ORDER BY s.id)
+SELECT g.reply_to_id IS NULL, g.id = anchor.first_id,
+       COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                            'name', s.tool_name,
+                            'args', CASE
+                                WHEN s.tool_inputs IS NULL THEN NULL
+                                WHEN jsonb_typeof(s.tool_inputs) = 'object' THEN
+                                    (SELECT jsonb_object_agg(a.key, CASE
+                                                WHEN jsonb_typeof(a.value) = 'string'
+                                                    THEN to_jsonb(left(a.value #>> '{}', $4))
+                                                WHEN octet_length(a.value::text) <= $4 THEN a.value
+                                                ELSE to_jsonb($5::text) END)
+                                     FROM (SELECT e.key, e.value FROM jsonb_each(s.tool_inputs) AS e
+                                           ORDER BY e.key LIMIT $6) AS a)
+                                WHEN octet_length(s.tool_inputs::text) <= $4 THEN s.tool_inputs
+                                ELSE to_jsonb($5::text) END,
+                            'output', left(COALESCE(s.tool_output, ''), $3)) ORDER BY s.id)
                  FROM %[1]s.chat_message_trace_step AS s
-                 WHERE s.message_group_id = g.id AND s.tool_name IS NOT NULL), ''),
+                 WHERE s.message_group_id = g.id AND s.tool_name IS NOT NULL), '[]'::jsonb),
        COALESCE((SELECT string_agg(t.content, E'\n' ORDER BY i.order_index)
                  FROM %[1]s.chat_message_items AS i
                  JOIN %[1]s.chat_messages_text AS t ON t.id = i.id
@@ -353,32 +368,56 @@ SELECT g.reply_to_id IS NULL,
 FROM %[1]s.chat_message_group AS g, anchor
 WHERE g.conversation_id = anchor.conversation_id AND g.id >= anchor.first_id
 ORDER BY g.id DESC
-LIMIT $2`, schema), response, transcriptGroups, transcriptToolOutputRunes)
+LIMIT $2`, schema), response, transcriptGroups, transcriptToolOutputRunes,
+		transcriptArgReadRunes, transcriptArgOmitted, transcriptArgKeys)
 	if err != nil {
 		return "", fmt.Errorf("goal check: read the transcript: %w", err)
 	}
 	defer rows.Close()
+	// The root question is kept whatever the budget: without it the check
+	// cannot tell what was asked. Its room is reserved, and the newest
+	// groups fill the rest.
+	budget := runbrief.MaxTranscriptBytes - transcriptRootReserve
 	var (
-		parts []string
-		size  int
+		parts   []string
+		size    int
+		sawRoot bool
 	)
-	for rows.Next() && size < runbrief.MaxTranscriptBytes {
+	for rows.Next() {
 		var (
-			question    bool
-			tools, text string
+			question, isRoot bool
+			steps            []byte
+			text             string
 		)
-		if err := rows.Scan(&question, &tools, &text); err != nil {
+		if err := rows.Scan(&question, &isRoot, &steps, &text); err != nil {
 			return "", fmt.Errorf("goal check: read the transcript: %w", err)
 		}
-		part := transcriptPart(question, tools, text)
+		part := transcriptPart(question, cutUTF8(transcriptTools(steps), transcriptGroupToolsBytes), text)
 		if part == "" {
 			continue
 		}
+		if size+len(part)+2 > budget {
+			if len(parts) == 0 {
+				parts = append(parts, keepEndUTF8(part, budget))
+			}
+			break
+		}
 		parts = append(parts, part)
 		size += len(part) + 2
+		sawRoot = sawRoot || isRoot
 	}
+	rows.Close()
 	if err := rows.Err(); err != nil {
 		return "", fmt.Errorf("goal check: read the transcript: %w", err)
+	}
+	if !sawRoot {
+		request, err := r.RootRequest(ctx, root)
+		if err != nil {
+			return "", err
+		}
+		if request = strings.TrimSpace(request); request != "" {
+			parts = append(parts, "User:\n"+cutUTF8(request, transcriptRootReserve-16))
+		}
 	}
 	slices.Reverse(parts)
 	return strings.Join(parts, "\n\n"), nil

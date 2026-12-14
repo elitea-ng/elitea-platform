@@ -267,46 +267,9 @@ func validateSkillDocument(rawFM map[string]any, body string) (ParsedSkillDocume
 		return ParsedSkillDocument{}, err
 	}
 
-	var metaMap map[string]any
-	if rawMeta, ok := rawFM["metadata"]; ok && rawMeta != nil {
-		m, ok := rawMeta.(map[string]any)
-		if !ok {
-			return ParsedSkillDocument{}, apierr.BadRequest(`field "metadata" must be a mapping`)
-		}
-		metaMap = m
-	}
-
-	tags, runSettings, err := decodeEliteaMetadata(metaMap)
+	tags, runSettings, err := decodeHeaderTagsAndRunSettings(rawFM)
 	if err != nil {
 		return ParsedSkillDocument{}, err
-	}
-	if rawTags, ok := rawFM["tags"]; ok && rawTags != nil {
-		parsedTags, err := parseStringList(rawTags, "tags")
-		if err != nil {
-			return ParsedSkillDocument{}, err
-		}
-		tags = parsedTags
-	}
-	if rawVersion, ok := rawFM[LegacyVersionKey]; ok && rawVersion != nil {
-		v, ok := rawVersion.(string)
-		if !ok || strings.TrimSpace(v) == "" {
-			return ParsedSkillDocument{}, apierr.BadRequest(`"elitea_version" must be a non-empty string`)
-		}
-	}
-	if rawRS, ok := rawFM[LegacyRunSettingsKey]; ok && rawRS != nil {
-		rsMap, ok := rawRS.(map[string]any)
-		if !ok {
-			return ParsedSkillDocument{}, apierr.BadRequest(fmt.Sprintf(`"%s" must be a YAML mapping`, LegacyRunSettingsKey))
-		}
-		if err := validateLegacyRunSettingsKeys(rsMap); err != nil {
-			return ParsedSkillDocument{}, err
-		}
-		runSettings = normalizeLegacyRunSettings(rsMap)
-	}
-	if runSettings != nil {
-		if _, err := ValidateRunSettings(runSettings); err != nil {
-			return ParsedSkillDocument{}, err
-		}
 	}
 
 	return ParsedSkillDocument{
@@ -318,6 +281,55 @@ func validateSkillDocument(rawFM map[string]any, body string) (ParsedSkillDocume
 		RunSettings: runSettings,
 		UnusedKeys:  ListUnusedFrontmatterKeys(passthrough),
 	}, nil
+}
+
+// decodeHeaderTagsAndRunSettings reads the tags and run settings a SKILL.md
+// header carries: metadata.elitea-*, a top-level `tags` list, and the legacy
+// elitea_run_settings block.
+func decodeHeaderTagsAndRunSettings(rawFM map[string]any) ([]string, map[string]any, error) {
+	var metaMap map[string]any
+	if rawMeta, ok := rawFM["metadata"]; ok && rawMeta != nil {
+		m, ok := rawMeta.(map[string]any)
+		if !ok {
+			return nil, nil, apierr.BadRequest(`field "metadata" must be a mapping`)
+		}
+		metaMap = m
+	}
+
+	tags, runSettings, err := decodeEliteaMetadata(metaMap)
+	if err != nil {
+		return nil, nil, err
+	}
+	if rawTags, ok := rawFM["tags"]; ok && rawTags != nil {
+		parsedTags, err := parseStringList(rawTags, "tags")
+		if err != nil {
+			return nil, nil, err
+		}
+		tags = parsedTags
+	}
+	if rawVersion, ok := rawFM[LegacyVersionKey]; ok && rawVersion != nil {
+		v, ok := rawVersion.(string)
+		if !ok || strings.TrimSpace(v) == "" {
+			return nil, nil, apierr.BadRequest(`"elitea_version" must be a non-empty string`)
+		}
+	}
+	if rawRS, ok := rawFM[LegacyRunSettingsKey]; ok && rawRS != nil {
+		rsMap, ok := rawRS.(map[string]any)
+		if !ok {
+			return nil, nil, apierr.BadRequest(fmt.Sprintf(`"%s" must be a YAML mapping`, LegacyRunSettingsKey))
+		}
+		if err := validateLegacyRunSettingsKeys(rsMap); err != nil {
+			return nil, nil, err
+		}
+		runSettings = normalizeLegacyRunSettings(rsMap)
+	}
+	if runSettings != nil {
+		if _, err := ValidateRunSettings(runSettings); err != nil {
+			return nil, nil, err
+		}
+	}
+
+	return tags, runSettings, nil
 }
 
 // ValidateAndCleanFrontmatter validates Agent Skills Spec frontmatter fields
@@ -752,6 +764,7 @@ func composeExportYAML(sk Skill) (string, error) {
 		passthrough = sk.VersionDetails.Frontmatter
 		runSettings = sk.VersionDetails.RunSettings
 	}
+	instructions, tags, passthrough, runSettings = dropStoredInstructionsHeader(instructions, tags, passthrough, runSettings)
 	eliteaMeta := encodeEliteaMetadata(versionName, tags, runSettings)
 
 	remaining := make(map[string]any)

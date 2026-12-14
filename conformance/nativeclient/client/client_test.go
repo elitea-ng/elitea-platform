@@ -142,7 +142,7 @@ func TestSyncDrainsPagesAndUpsertsByID(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	api := New(server.URL)
+	api := newTestClient(server)
 	result, err := api.Sync(context.Background(), "/list?x=1", "0", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -169,7 +169,7 @@ func TestSyncRefusesACursorThatDoesNotMove(t *testing.T) {
 		_, _ = io.WriteString(w, `{"total":0,"rows":[],"next_cursor":"same","has_more":true}`)
 	}))
 	defer server.Close()
-	if _, err := New(server.URL).Sync(context.Background(), "/list", "same", 0); err == nil {
+	if _, err := newTestClient(server).Sync(context.Background(), "/list", "same", 0); err == nil {
 		t.Fatal("an endless has_more was accepted")
 	}
 }
@@ -197,7 +197,7 @@ func TestRequestsCarryVersionAndBearer(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
-	api := New(server.URL).WithVersion("1.2.3").WithToken("tok")
+	api := newTestClient(server).WithVersion("1.2.3").WithToken("tok")
 	if _, err := api.Get(context.Background(), "/x"); err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestOpenStreamHonoursRetryAfterOnA429(t *testing.T) {
 		_, _ = io.WriteString(w, "id: 1\ndata: hello\n\n")
 	}))
 	defer server.Close()
-	stream, err := New(server.URL).OpenStream(context.Background(), "/events", "")
+	stream, err := newTestClient(server).OpenStream(context.Background(), "/events", "")
 	if err != nil {
 		t.Fatalf("a 429 with Retry-After must be retried: %v", err)
 	}
@@ -253,7 +253,7 @@ func TestOpenStreamDoesNotRetryWithoutRetryAfterOrOnOtherRefusals(t *testing.T) 
 				w.WriteHeader(status)
 			}))
 			defer server.Close()
-			_, err := New(server.URL).OpenStream(context.Background(), "/events", "")
+			_, err := newTestClient(server).OpenStream(context.Background(), "/events", "")
 			var refused *StreamError
 			if !errors.As(err, &refused) || refused.Response.Status != status {
 				t.Fatalf("err = %v, want a StreamError with %d", err, status)
@@ -274,7 +274,7 @@ func TestOpenStreamGivesUpAfterThreeBusyAnswersAndStopsOnContext(t *testing.T) {
 		w.WriteHeader(http.StatusTooManyRequests)
 	}))
 	defer server.Close()
-	if _, err := New(server.URL).OpenStream(context.Background(), "/events", ""); err == nil || calls != streamOpenAttempts {
+	if _, err := newTestClient(server).OpenStream(context.Background(), "/events", ""); err == nil || calls != streamOpenAttempts {
 		t.Fatalf("err = %v, calls = %d, want a refusal after %d tries", err, calls, streamOpenAttempts)
 	}
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -284,7 +284,19 @@ func TestOpenStreamGivesUpAfterThreeBusyAnswersAndStopsOnContext(t *testing.T) {
 	defer slow.Close()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := New(slow.URL).OpenStream(ctx, "/events", ""); !errors.Is(err, context.Canceled) {
+	if _, err := newTestClient(slow).OpenStream(ctx, "/events", ""); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want the context's", err)
 	}
+}
+
+// newTestClient is New bound to server's own transport. New leaves the
+// transport nil, so every client shares http.DefaultTransport, and each
+// httptest.Server.Close calls CloseIdleConnections on it: a parallel test's
+// Close then broke another test's request mid-flight ("connection broken:
+// http: CloseIdleConnections called"). server.Client()'s transport belongs
+// to that server alone and is only closed by its own Close.
+func newTestClient(server *httptest.Server) *Client {
+	api := New(server.URL)
+	api.HTTP.Transport = server.Client().Transport
+	return api
 }

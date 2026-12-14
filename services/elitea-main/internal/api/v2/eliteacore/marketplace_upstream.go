@@ -14,6 +14,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentrelease"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 )
 
@@ -564,6 +565,11 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 	}
 	if err := copyVersionLinks(ctx, tx, req.Schema, req.Ours.id, draftID); err != nil {
 		slog.ErrorContext(ctx, "marketplace upstream: copy the links failed", "application_id", req.ApplicationID, "error", err)
+		return internal()
+	}
+	// The draft follows the live skills, not copies a publish froze (#3714).
+	if err := repos.ThawSkillAttachmentsTx(ctx, tx, req.Schema, draftID); err != nil {
+		slog.ErrorContext(ctx, "marketplace upstream: thaw the skill links failed", "application_id", req.ApplicationID, "error", err)
 		return internal()
 	}
 	payload, err := json.Marshal(marketplace.MergePayload{DraftVersionID: draftID, Resolutions: req.Resolutions})

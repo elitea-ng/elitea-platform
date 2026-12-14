@@ -14,7 +14,7 @@ The Skills page has two modes, switched at the top of the **List** tab in the si
 <Steps>
   <Step title="Open the form">Select **+ New skill** in the **List** tab (or in the bar above the list when the side panel is closed), or the **+** next to **Skills** in the sidebar.</Step>
   <Step title="Fill in General">Give it a **Name** (lowercase letters, digits, and hyphens only, no leading/trailing hyphen, 64 characters max, and it must not contain "claude" or "anthropic"), a **Description** (up to 512 characters), and optional tags. A description of any length saves, but [publishing](#export-import-fork-and-publish) needs at least 50 characters; below that the editor shows **At least 50 characters to publish (currently N)** under the field.</Step>
-  <Step title="Write Instructions">Enter the skill's instructions in the Markdown editor, up to 50,000 characters. Toggle Edit/Preview to check formatting. Publishing needs at least 100 characters of instructions, and the editor shows the same kind of hint until they are long enough.</Step>
+  <Step title="Write Instructions">Enter the skill's instructions in the Markdown editor, up to 50,000 characters. Toggle Edit/Preview to check formatting. Publishing needs at least 100 characters of instructions, and the editor shows the same kind of hint until they are long enough. You can paste a whole `SKILL.md` here. The editor moves its YAML header out of Instructions, so the instructions keep only the body: the header's `name` and `description` fill an empty **Name** and **Description**, its `tags` fill empty tags, and its other keys (`license`, `compatibility`, `allowed-tools`, `metadata` and the rest) are kept with the version. A **Name** or **Description** you already typed is never replaced: when the header has a different value, a notice offers **Use header values** or **Keep mine**. A block counts as a header only when it is YAML with a `name` or `description` key, so Markdown that starts with a `---` rule stays as written. **Preview** never shows a header.</Step>
   <Step title="Save">Select **Test skill** to open a chat with the skill pinned and check its behavior before attaching it to any agent.</Step>
 </Steps>
 
@@ -62,6 +62,7 @@ Use the version dropdown next to the skill's name to switch versions. Saving alw
 ## Export, import, fork, and publish
 
 - **Export** downloads the current version as a `.md` file; **Import** in the **List** tab uploads one back (always as a new `base` version, regardless of the version it was exported from).
+  The `.md` file is a `SKILL.md`: one YAML header (`name`, `description`, then `license`, `compatibility`, `allowed-tools`, `metadata` and any other keys the version keeps) and the instructions after it. A skill whose saved instructions still start with a header of their own (saved before this was handled) exports one header, not two: the skill's own name, description and fields win, and the old header's other keys are added to the export header.
 - **Fork** copies a skill version into a project you choose.
 - **Publish** submits a version to the [Marketplace](/menus/marketplace); **Unpublish** removes it. See [Skill publishing](/how-tos/agents-pipelines/publishing). The publish check blocks a version whose **Description** has fewer than 50 characters or whose **Instructions** have fewer than 100, counted in characters after leading and trailing spaces are removed, and its report names the field, the minimum and the current count. Saving does not apply these minimums: a short draft is fine until you publish it.
 
@@ -77,6 +78,8 @@ The **⋮** menu at the end of the skill page's toolbar has two link actions. Bo
 Open the agent, scroll to its **Skills** section, and select **+ Skill** to search and attach — up to 50 skills per agent version. Each attachment uses the skill's `base` version by default; select the version name on the card to switch. Attaching requires the agent to be saved first.
 
 The counter under the list shows how many skills the version has, for example **12/50 skills added.** At 50, **+ Skill** is disabled, and pointing at it shows **Maximum number of skills reached**. The limit holds however a skill is added: **Use this skill in an agent** on a public skill refuses a full agent with **Skill limit reached: an agent version can have at most 50 skills.** and still adds the skill to the other agents you picked, and an import links at most 50 skills to a version. With more than eight skills attached, a **Search attached skills** box above the list filters it by name and description, case ignored; when nothing matches it says **No attached skills match your search.** The counter keeps counting every attached skill.
+
+An edit of the skill reaches the agent's draft versions at once. A published agent version keeps the text the skill had when the version was published, until you publish a new version; see [Publish agents and skills](/how-tos/agents-pipelines/publishing).
 
 ## Use a skill in chat
 

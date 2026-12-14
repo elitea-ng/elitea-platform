@@ -857,6 +857,10 @@ func (r *ApplicationsRepo) Delete(ctx context.Context, projectID, applicationID 
 	if err := r.deleteApplicationRows(ctx, tx, s, projectID, applicationID); err != nil {
 		return err
 	}
+	// The skill versions the agent's publishes froze go with it (#3714).
+	if err := PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, s, projectID); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
@@ -889,6 +893,21 @@ func (r *ApplicationsRepo) deleteApplicationRows(ctx context.Context, tx pgx.Tx,
 	}
 	if err := deleteSubAgentReferencesOf(ctx, tx, s, applicationID); err != nil {
 		return err
+	}
+	// The skill attachments of the versions. The table has no version foreign
+	// key, so they outlived the agent, and the frozen skill versions a publish
+	// pinned through them could never be purged (#3714).
+	var skillMapping *string
+	if err := tx.QueryRow(ctx, `SELECT to_regclass($1)::text`,
+		"p_"+projectID+".entity_skill_mapping").Scan(&skillMapping); err != nil {
+		return fmt.Errorf("applications: delete: probe entity_skill_mapping: %w", err)
+	}
+	if skillMapping != nil {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(
+			`DELETE FROM %[1]s.entity_skill_mapping WHERE entity_version_id IN (SELECT id FROM %[1]s.application_versions WHERE application_id = $1)`, s),
+			applicationID); err != nil {
+			return fmt.Errorf("applications: delete skill attachments: %w", err)
+		}
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.application_versions WHERE application_id = $1`, s), applicationID); err != nil {
 		return fmt.Errorf("applications: delete versions: %w", err)
@@ -1116,6 +1135,15 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 				SourceVersionID: v.CopySkillsFromVersionID,
 				TargetVersionID: created.ID,
 			}); err != nil {
+				return err
+			}
+			// A version made from a PUBLISHED one is a draft: it follows the
+			// live skills, not the copies frozen at the publish (#3714).
+			targetID, convErr := strconv.ParseInt(created.ID, 10, 64)
+			if convErr != nil {
+				return fmt.Errorf("applications: create version: id %q: %w", created.ID, convErr)
+			}
+			if err := ThawSkillAttachmentsTx(ctx, tx, s, targetID); err != nil {
 				return err
 			}
 		}
