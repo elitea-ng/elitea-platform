@@ -4023,6 +4023,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// A nil service answers 503.
 					v2security.NewRulesHandler(cfg.SecuritySignalRules).
 						MountAdmin(r, view, central(v2security.PermissionManage))
+					// The notification routes (ADR-0058 E5.6d, issue 2673):
+					// the reads behind security.signals.view, the writes
+					// behind security.signals.manage (`deny` under an
+					// elevation). No pool answers 503.
+					v2security.NewRoutesHandler(securitySignalRoutes(cfg)).
+						MountAdmin(r, view, central(v2security.PermissionManage))
 					// The triage (ADR-0058 E5.5a, issue 2407): the review
 					// and the response actions behind security.signals.review
 					// (`flag` under an elevation, the action table);
@@ -7407,6 +7413,15 @@ func securitySignalReviewStore(cfg RouterConfig) v2security.ReviewStore {
 		return store
 	}
 	return v2security.NewPostgresStore(cfg.Pool)
+}
+
+// securitySignalRoutes is the notification routes' service, or nil (503)
+// without a pool.
+func securitySignalRoutes(cfg RouterConfig) v2security.RouteService {
+	if cfg.Pool == nil {
+		return nil
+	}
+	return notify.NewRouteManager(cfg.Pool)
 }
 
 // securitySignalResponses is the responses' store, or nil (503) without an

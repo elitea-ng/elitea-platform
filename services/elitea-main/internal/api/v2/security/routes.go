@@ -1,0 +1,351 @@
+package security
+
+// The notification routes API (ADR-0058 decision 8 and decision 9, story
+// E5.6d, issue 2673): who is told about which signals, on which channels.
+//
+//	GET    /api/v2/admin/security_signal_routes              security.signals.view
+//	POST   /api/v2/admin/security_signal_routes              security.signals.manage
+//	GET    /api/v2/admin/security_signal_routes/{route_id}   security.signals.view
+//	PUT    /api/v2/admin/security_signal_routes/{route_id}   security.signals.manage
+//	DELETE /api/v2/admin/security_signal_routes/{route_id}   security.signals.manage
+//
+// The writes are `deny` under a break-glass elevation (decision 8 rule 7;
+// the administration action table). Each write commits with a
+// config.changed security audit event, and a change that deletes, empties
+// or narrows a route raises platform.control_disabled (route_removed,
+// route_narrowed) in the same transaction (notify.RouteManager). The
+// default route cannot be deleted, and cannot be narrowed below the floor
+// types (securitysignal.ValidateFloorRoute). The admin audit row of a write
+// names the route and the fields that changed, never a recipient.
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
+)
+
+// The routes paths, relative to /api/v2/admin.
+const (
+	AdminRoutesPath = "/security_signal_routes"
+	AdminRoutePath  = "/security_signal_routes/{route_id}"
+)
+
+// RouteService is what the routes API needs (notify.RouteManager).
+type RouteService interface {
+	List(ctx context.Context) ([]notify.Route, error)
+	Get(ctx context.Context, id int64) (notify.Route, error)
+	Create(ctx context.Context, r notify.Route, authorID int64) (notify.Route, error)
+	Update(ctx context.Context, r notify.Route, authorID int64) (notify.Route, error)
+	Delete(ctx context.Context, id, authorID int64) error
+}
+
+// RoutesHandler serves the routes API.
+type RoutesHandler struct{ service RouteService }
+
+// NewRoutesHandler builds the handler. A nil service answers 503.
+func NewRoutesHandler(service RouteService) *RoutesHandler {
+	if m, ok := service.(*notify.RouteManager); ok && m == nil {
+		service = nil
+	}
+	return &RoutesHandler{service: service}
+}
+
+// MountAdmin registers the five routes: the reads behind view, the writes
+// behind manage.
+func (h *RoutesHandler) MountAdmin(r chi.Router, view, manage func(http.Handler) http.Handler) {
+	r.With(view).Get(AdminRoutesPath, h.List)
+	r.With(manage).Post(AdminRoutesPath, h.Create)
+	r.With(view).Get(AdminRoutePath, h.Get)
+	r.With(manage).Put(AdminRoutePath, h.Update)
+	r.With(manage).Delete(AdminRoutePath, h.Delete)
+}
+
+// RouteRecipients is who a route reaches (v2.yaml
+// SecuritySignalRouteRecipients): exactly one of the three kinds. Named
+// users are user ids; the editor shows their names through the user lookup
+// and never stores them.
+type RouteRecipients struct {
+	Kind       string   `json:"kind"`
+	Permission *string  `json:"permission"`
+	Roles      []string `json:"roles"`
+	UserIDs    []int64  `json:"user_ids"`
+}
+
+// RouteView is one route (v2.yaml SecuritySignalRoute).
+type RouteView struct {
+	ID                int64           `json:"id"`
+	Name              string          `json:"name"`
+	Enabled           bool            `json:"enabled"`
+	IsDefault         bool            `json:"is_default"`
+	MinSeverity       string          `json:"min_severity"`
+	MinConfidence     string          `json:"min_confidence"`
+	Categories        []string        `json:"categories"`
+	ProjectIDs        []int64         `json:"project_ids"`
+	IncludeFloorTypes bool            `json:"include_floor_types"`
+	IncludeDerived    bool            `json:"include_derived"`
+	Recipients        RouteRecipients `json:"recipients"`
+	Channels          []string        `json:"channels"`
+	RateCapPerHour    int             `json:"rate_cap_per_hour"`
+	DigestHourUTC     int             `json:"digest_hour_utc"`
+	CreatedAt         time.Time       `json:"created_at"`
+	UpdatedAt         time.Time       `json:"updated_at"`
+}
+
+// RouteList is the list (v2.yaml SecuritySignalRouteList).
+type RouteList struct {
+	Routes []RouteView `json:"routes"`
+	// FloorTypes are the floor types the default route must keep sending.
+	FloorTypes []string `json:"floor_types"`
+}
+
+func orNone[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+func routeView(r notify.Route) RouteView {
+	v := RouteView{
+		ID: r.ID, Name: r.Name, Enabled: r.Enabled, IsDefault: r.IsDefault,
+		MinSeverity: string(r.MinSeverity), MinConfidence: string(r.MinConfidence),
+		Categories: orNone(r.Categories), ProjectIDs: orNone(r.ProjectIDs),
+		IncludeFloorTypes: r.IncludeFloorTypes, IncludeDerived: r.IncludeDerived,
+		Recipients: RouteRecipients{
+			Kind: string(r.Recipients.Kind), Roles: orNone(r.Recipients.Roles), UserIDs: orNone(r.Recipients.UserIDs),
+		},
+		Channels: make([]string, 0, len(r.Channels)), RateCapPerHour: r.RateCapPerHour, DigestHourUTC: r.DigestHour(),
+		CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC(),
+	}
+	if r.Recipients.Permission != "" {
+		p := r.Recipients.Permission
+		v.Recipients.Permission = &p
+	}
+	for _, c := range r.Channels {
+		v.Channels = append(v.Channels, string(c))
+	}
+	return v
+}
+
+// routeBody is the create and update body (v2.yaml SecuritySignalRouteWrite):
+// the whole route but its id and whether it is the default.
+type routeBody struct {
+	Name              *string          `json:"name"`
+	Enabled           *bool            `json:"enabled"`
+	MinSeverity       string           `json:"min_severity"`
+	MinConfidence     string           `json:"min_confidence"`
+	Categories        []string         `json:"categories"`
+	ProjectIDs        []int64          `json:"project_ids"`
+	IncludeFloorTypes bool             `json:"include_floor_types"`
+	IncludeDerived    bool             `json:"include_derived"`
+	Recipients        *RouteRecipients `json:"recipients"`
+	Channels          []string         `json:"channels"`
+	RateCapPerHour    *int             `json:"rate_cap_per_hour"`
+	DigestHourUTC     *int             `json:"digest_hour_utc"`
+}
+
+// route is the body as the store takes it; a missing required field is a
+// 400 naming it.
+func (b routeBody) route() (notify.Route, string) {
+	switch {
+	case b.Name == nil:
+		return notify.Route{}, "name is required"
+	case b.Enabled == nil:
+		return notify.Route{}, "enabled is required"
+	case b.Recipients == nil:
+		return notify.Route{}, "recipients is required"
+	}
+	r := notify.Route{
+		Name: strings.TrimSpace(*b.Name), Enabled: *b.Enabled,
+		MinSeverity: securitysignal.Severity(b.MinSeverity), MinConfidence: securitysignal.Confidence(b.MinConfidence),
+		Categories: orNone(b.Categories), ProjectIDs: orNone(b.ProjectIDs),
+		IncludeFloorTypes: b.IncludeFloorTypes, IncludeDerived: b.IncludeDerived,
+		Recipients: notify.Recipients{
+			Kind: notify.RecipientKind(b.Recipients.Kind), Roles: orNone(b.Recipients.Roles), UserIDs: orNone(b.Recipients.UserIDs),
+		},
+		RateCapPerHour: notify.DefaultRateCapPerHour, DigestHourUTC: b.DigestHourUTC,
+	}
+	if b.Recipients.Permission != nil {
+		r.Recipients.Permission = *b.Recipients.Permission
+	}
+	if b.RateCapPerHour != nil {
+		r.RateCapPerHour = *b.RateCapPerHour
+	}
+	for _, c := range b.Channels {
+		r.Channels = append(r.Channels, notify.Channel(c))
+	}
+	return r, ""
+}
+
+// List answers every route, the default first.
+func (h *RoutesHandler) List(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w) {
+		return
+	}
+	routes, err := h.service.List(r.Context())
+	if err != nil {
+		slog.ErrorContext(r.Context(), "security signal routes list failed", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "could not read the security signal notification routes")
+		return
+	}
+	out := RouteList{Routes: make([]RouteView, 0, len(routes)), FloorTypes: orNone(securitysignal.FloorTypes(securitysignal.Builtin()))}
+	for _, route := range routes {
+		out.Routes = append(out.Routes, routeView(route))
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// Get answers one route.
+func (h *RoutesHandler) Get(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w) {
+		return
+	}
+	id, ok := routeID(w, r)
+	if !ok {
+		return
+	}
+	route, err := h.service.Get(r.Context(), id)
+	if err != nil {
+		writeRouteError(r.Context(), w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, routeView(route))
+}
+
+// Create writes a new route.
+func (h *RoutesHandler) Create(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w) {
+		return
+	}
+	author, ok := ruleAuthor(w, r)
+	if !ok {
+		return
+	}
+	in, ok := decodeRoute(w, r)
+	if !ok {
+		return
+	}
+	created, err := h.service.Create(r.Context(), in, author)
+	if err != nil {
+		writeRouteError(r.Context(), w, err)
+		return
+	}
+	annotateRoute(r.Context(), "security_signal_route.created", created.ID, "created")
+	writeJSON(w, http.StatusCreated, routeView(created))
+}
+
+// Update replaces one route.
+func (h *RoutesHandler) Update(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w) {
+		return
+	}
+	author, ok := ruleAuthor(w, r)
+	if !ok {
+		return
+	}
+	id, ok := routeID(w, r)
+	if !ok {
+		return
+	}
+	in, ok := decodeRoute(w, r)
+	if !ok {
+		return
+	}
+	in.ID = id
+	updated, err := h.service.Update(r.Context(), in, author)
+	if err != nil {
+		writeRouteError(r.Context(), w, err)
+		return
+	}
+	annotateRoute(r.Context(), "security_signal_route.updated", id, "updated")
+	writeJSON(w, http.StatusOK, routeView(updated))
+}
+
+// Delete deletes one route; never the default.
+func (h *RoutesHandler) Delete(w http.ResponseWriter, r *http.Request) {
+	if !h.ready(w) {
+		return
+	}
+	author, ok := ruleAuthor(w, r)
+	if !ok {
+		return
+	}
+	id, ok := routeID(w, r)
+	if !ok {
+		return
+	}
+	if err := h.service.Delete(r.Context(), id, author); err != nil {
+		writeRouteError(r.Context(), w, err)
+		return
+	}
+	annotateRoute(r.Context(), "security_signal_route.deleted", id, "deleted")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *RoutesHandler) ready(w http.ResponseWriter) bool {
+	if h == nil || h.service == nil {
+		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the security signal notification routes are not available")
+		return false
+	}
+	return true
+}
+
+func routeID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(chi.URLParam(r, "route_id"), 10, 64)
+	if err != nil || id <= 0 {
+		apierr.WriteStatus(w, http.StatusNotFound, "security signal notification route not found")
+		return 0, false
+	}
+	return id, true
+}
+
+func decodeRoute(w http.ResponseWriter, r *http.Request) (notify.Route, bool) {
+	var body routeBody
+	decoder := json.NewDecoder(io.LimitReader(r.Body, 32<<10))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil {
+		apierr.WriteStatus(w, http.StatusBadRequest, "invalid request body")
+		return notify.Route{}, false
+	}
+	route, problem := body.route()
+	if problem != "" {
+		apierr.WriteStatus(w, http.StatusBadRequest, problem)
+		return notify.Route{}, false
+	}
+	return route, true
+}
+
+func writeRouteError(ctx context.Context, w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, notify.ErrRouteNotFound):
+		apierr.WriteStatus(w, http.StatusNotFound, "security signal notification route not found")
+	case errors.Is(err, notify.ErrInvalidRoute):
+		apierr.WriteStatus(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, securitysignal.ErrFloorRoute), errors.Is(err, notify.ErrDefaultRoute):
+		apierr.WriteStatus(w, http.StatusConflict, err.Error())
+	default:
+		slog.ErrorContext(ctx, "security signal route change failed", "err", err)
+		apierr.WriteStatus(w, http.StatusInternalServerError, "could not change the security signal notification route")
+	}
+}
+
+// annotateRoute names the route and the change in the admin audit row of
+// the request; never a recipient.
+func annotateRoute(ctx context.Context, action string, id int64, change string) {
+	audit.Annotate(ctx, audit.Annotation{
+		Action: action, EntityType: notify.RouteResource, EntityID: &id, EntityName: change,
+	})
+}

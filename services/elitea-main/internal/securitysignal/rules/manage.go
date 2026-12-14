@@ -99,6 +99,9 @@ type Manager struct {
 	evaluator *Evaluator
 	cache     *OverrideCache
 	logger    *slog.Logger
+	// dryRun bounds a dry run's read (SetDryRunBounds); zero is the
+	// default.
+	dryRun DryRunBounds
 }
 
 // NewManager builds the manager over the evaluator's rules and the cache it

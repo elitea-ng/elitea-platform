@@ -51,6 +51,9 @@ var consoleActions = []ConsoleAction{
 	// A guardrail row of LLM Governance; the legacy name is its alternative.
 	consoleAction("guardrails_manage", LLMGuardrailsManage, ConfigurationGovernance),
 	consoleAction("legal_hold_manage", LegalHoldManage),
+	// Throttle user from a security signal drawer (ADR-0058 E5.14c): the
+	// throttle route needs llm.policy.manage beside the review action.
+	consoleAction("llm_policy_manage", LLMPolicyManage),
 	consoleAction("mcp_catalogue_manage", MCPCatalogueManage),
 	consoleAction("microsoft_apps_manage", ConfigurationMicrosoftApps),
 	consoleAction("native_clients_manage", ConfigurationNativeClients),
