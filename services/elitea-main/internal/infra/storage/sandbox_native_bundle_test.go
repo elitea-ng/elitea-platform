@@ -232,3 +232,30 @@ func TestNativeCargoBundleFromAnotherToolchainIsStaleNotRejected(t *testing.T) {
 	_, err = ParseNativeSandboxBundle(changed, root)
 	require.ErrorIs(t, err, ErrContentRejected, "the digest still covers rust_revision")
 }
+
+// #3490: Deno caches per registry host, so a mirror host's cache
+// directories pass the same layout check as the public registries'.
+func TestNativeDenoPathAdmitsMirrorRegistryHosts(t *testing.T) {
+	digest := strings.Repeat("0a", 32)
+	for _, admitted := range []string{
+		"elitea-javascript-lock.json",
+		"deno-cache/npm/registry.npmjs.org/lodash/registry.json",
+		"deno-cache/npm/npm.mirror.example/api/npm/lodash/4.17.21/package.json",
+		"deno-cache/remote/https/jsr.io/" + digest,
+		"deno-cache/remote/https/jsr.mirror.example/" + digest,
+	} {
+		require.True(t, nativeDenoPath(admitted), admitted)
+	}
+	for _, refused := range []string{
+		"deno-cache/npm/npm.mirror.example",
+		"deno-cache/npm/npm.mirror.example/",
+		"deno-cache/npm/npm.mirror.example_8443/lodash/registry.json",
+		"deno-cache/npm/10.0.0.1/lodash/registry.json",
+		"deno-cache/remote/https/Mirror.example/" + digest,
+		"deno-cache/remote/https/jsr.mirror.example/abc",
+		"deno-cache/remote/http/jsr.mirror.example/" + digest,
+		"deno-cache/gen/file/x.js",
+	} {
+		require.False(t, nativeDenoPath(refused), refused)
+	}
+}

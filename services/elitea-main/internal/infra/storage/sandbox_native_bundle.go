@@ -95,8 +95,45 @@ func nativePath(v string) bool {
 	}
 	return true
 }
+
+// nativeDenoPath admits the Deno cache layout, which is per registry host
+// (deno-cache/npm/<host>/, deno-cache/remote/https/<host>/<digest>): the
+// public registries' or, in Code package mirror mode, the operator mirror's
+// (#3490). The preparation network grant decides which hosts were reachable.
 func nativeDenoPath(v string) bool {
-	return v == "elitea-javascript-lock.json" || v == "elitea-javascript-dependencies.mjs" || strings.HasPrefix(v, "deno-cache/npm/registry.npmjs.org/") || strings.HasPrefix(v, "deno-cache/remote/https/jsr.io/") && sandboxDigest(strings.TrimPrefix(v, "deno-cache/remote/https/jsr.io/"))
+	if v == "elitea-javascript-lock.json" || v == "elitea-javascript-dependencies.mjs" {
+		return true
+	}
+	if rest, ok := strings.CutPrefix(v, "deno-cache/npm/"); ok {
+		host, tail, found := strings.Cut(rest, "/")
+		return found && tail != "" && registryDNSHost(host)
+	}
+	if rest, ok := strings.CutPrefix(v, "deno-cache/remote/https/"); ok {
+		host, digest, found := strings.Cut(rest, "/")
+		return found && registryDNSHost(host) && sandboxDigest(digest)
+	}
+	return false
+}
+
+// registryDNSHost is a lower-case DNS name that is not an IP literal and
+// carries no port, as the worker's registry_dns_host.
+func registryDNSHost(host string) bool {
+	if host == "" || len(host) > 253 {
+		return false
+	}
+	labels := strings.Split(host, ".")
+	for _, label := range labels {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, b := range []byte(label) {
+			if (b < 'a' || b > 'z') && (b < '0' || b > '9') && b != '-' {
+				return false
+			}
+		}
+	}
+	last := labels[len(labels)-1]
+	return strings.Trim(last, "0123456789") != ""
 }
 func ParseNativeSandboxBundle(raw []byte, root string) (*NativeSandboxBundle, error) {
 	if len(raw) > sandboxBundleMetadataLimit || !utf8.Valid(raw) || !sandboxDigest(root) {
