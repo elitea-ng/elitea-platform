@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
-import { DOWNLOAD_ATTEMPTS, GATEWAY, MINIMUM_MODULES, allowlistProblems, coverage, download, findings, main, workModules } from "./govulncheck.mjs";
+import { DOWNLOAD_ATTEMPTS, GATEWAY, MINIMUM_MODULES, SCAN_ATTEMPTS, allowlistProblems, coverage, databaseFetchFailed, download, findings, main, scan, workModules } from "./govulncheck.mjs";
 
 const root = path.resolve(import.meta.dirname, "..", "..");
 const goWork = (dirs) => `go 1.26.9\n\nuse (\n${dirs.map((d) => `\t./${d}`).join("\n")}\n)\n`;
@@ -125,4 +125,43 @@ test("a module whose download fails is not scanned and fails the run", () => {
   const quiet = () => {};
   assert.equal(main({ root, run, out: quiet, err: quiet, env: { GOVULN_SCOPE: "gateway" }, sleep: () => {} }), 1);
   assert.equal(scans, 0);
+});
+
+const outage = "govulncheck: fetching vulnerabilities: HTTP GET https://vuln.go.dev/ID/GO-2023-2186.json.gz returned unexpected status: 502 Bad Gateway\n";
+
+test("a vulnerability database fetch failure is told apart from a finding and from other errors", () => {
+  assert.equal(databaseFetchFailed(outage), true);
+  assert.equal(databaseFetchFailed("govulncheck: loading packages: boom"), false);
+  assert.equal(databaseFetchFailed("Vulnerability #1: GO-2099-0001\n"), false);
+});
+
+test("a database fetch failure is retried with a 10/20/30 s backoff; a finding and other errors are not", () => {
+  const quiet = () => {};
+  const waits = [];
+  let n = 0;
+  const flaky = () => (n += 1, n < 3 ? { status: 1, stderr: outage } : { status: 0, stdout: "No vulnerabilities found." });
+  assert.equal(scan({ dir: GATEWAY, workOff: true }, { root, run: flaky, out: quiet, sleep: (s) => waits.push(s) }).result.status, 0);
+  assert.deepEqual(waits, [10, 20]);
+
+  let tries = 0;
+  const down = () => (tries += 1, { status: 1, stderr: outage });
+  assert.equal(scan({ dir: GATEWAY, workOff: true }, { root, run: down, out: quiet, sleep: () => {} }).result.status, 1);
+  assert.equal(tries, SCAN_ATTEMPTS);
+
+  for (const once of [{ status: 3, stdout: `Vulnerability #1: GO-2099-0001\n${outage}` }, { status: 1, stderr: "boom" }]) {
+    let calls = 0;
+    scan({ dir: GATEWAY, workOff: true }, { root, run: () => (calls += 1, once), out: quiet, sleep: () => {} });
+    assert.equal(calls, 1);
+  }
+});
+
+test("main passes a module whose database fetch recovers and fails one whose outage lasts", () => {
+  const mods = workModules(fs.readFileSync(path.join(root, "go.work"), "utf8"));
+  const git = { stdout: [...mods.map((d) => `${d}/go.mod`), `${GATEWAY}/go.mod`, "libs/rust/local-tools/tests/fixtures/projects/go/go.mod", "scripts/eval/a/go.mod"].join("\n") };
+  const quiet = () => {};
+  let n = 0;
+  const recovers = (cmd) => (cmd === "git" ? git : cmd === "go" ? { status: 0 } : (n += 1, n === 1 ? { status: 1, stderr: outage } : { status: 0, stdout: "" }));
+  assert.equal(main({ root, run: recovers, out: quiet, err: quiet, env: { GOVULN_SCOPE: "gateway" }, sleep: () => {} }), 0);
+  const lasts = (cmd) => (cmd === "git" ? git : cmd === "go" ? { status: 0 } : { status: 1, stderr: outage });
+  assert.equal(main({ root, run: lasts, out: quiet, err: quiet, env: { GOVULN_SCOPE: "gateway" }, sleep: () => {} }), 1);
 });

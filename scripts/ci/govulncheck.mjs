@@ -24,6 +24,13 @@
 // so govulncheck never fetches a module itself. The gateway leg has no module
 // cache, and one proxy.golang.org stream error inside govulncheck failed
 // Dependency scanning as "no finding parsed" (#3460, job 149052200837).
+//
+// DATABASE FETCH RETRIED. govulncheck reads the vulnerability database from
+// vuln.go.dev while it runs. A 5xx or a network error there is an outage, not a
+// finding: one 502 failed Dependency scanning on a PR that changed no Go
+// dependency (job 151879154140). A run that exits non-zero, names no finding and
+// reports a database fetch failure is retried with the same 10/20/30 s backoff;
+// a fourth failure still fails the check, so a lasting outage is not hidden.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -87,6 +94,12 @@ export function allowlistProblems(entries, today = new Date()) {
 }
 
 export const DOWNLOAD_ATTEMPTS = 4;
+export const SCAN_ATTEMPTS = 4;
+
+/** True when a govulncheck report failed on fetching the vulnerability database. */
+export function databaseFetchFailed(report) {
+  return /fetching vulnerabilities|vuln\.go\.dev\S* returned unexpected status: 5\d\d|vuln\.go\.dev\S*: (?:dial tcp|read tcp|EOF|net\/http)/.test(String(report));
+}
 
 function pause(seconds) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, seconds * 1000);
@@ -114,6 +127,26 @@ export function download({ dir, workOff }, { root = ROOT, run = spawnSync, out =
   return false;
 }
 
+// govulncheck in one module; a database fetch failure is retried (see the header).
+export function scan({ dir, workOff }, { root = ROOT, run = spawnSync, out = console.log, sleep = pause } = {}) {
+  for (let attempt = 1; ; attempt += 1) {
+    out(`::group::govulncheck ${dir}${workOff ? " (GOWORK=off)" : ""}`);
+    const result = run("govulncheck", ["./..."], {
+      cwd: path.join(root, dir),
+      encoding: "utf8",
+      maxBuffer: 1 << 27,
+      env: { ...process.env, ...(workOff ? { GOWORK: "off" } : {}) },
+    });
+    const report = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+    out(report);
+    out("::endgroup::");
+    const outage = result.status !== 0 && findings(report).length === 0 && databaseFetchFailed(report);
+    if (!outage || attempt === SCAN_ATTEMPTS) return { result, report };
+    out(`::warning::govulncheck could not fetch the vulnerability database for ${dir} (attempt ${attempt}); retrying`);
+    sleep(attempt * 10);
+  }
+}
+
 export function main({ root = ROOT, run = spawnSync, out = console.log, err = console.error, today = new Date(), env = process.env, sleep = pause } = {}) {
   const listing = run("git", ["ls-files"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 26 });
   const { modules, problems } = coverage(String(listing.stdout).split("\n").filter(Boolean), fs.readFileSync(path.join(root, "go.work"), "utf8"));
@@ -133,16 +166,7 @@ export function main({ root = ROOT, run = spawnSync, out = console.log, err = co
       failed += 1;
       continue;
     }
-    out(`::group::govulncheck ${dir}${workOff ? " (GOWORK=off)" : ""}`);
-    const result = run("govulncheck", ["./..."], {
-      cwd: path.join(root, dir),
-      encoding: "utf8",
-      maxBuffer: 1 << 27,
-      env: { ...process.env, ...(workOff ? { GOWORK: "off" } : {}) },
-    });
-    const report = `${result.stdout ?? ""}${result.stderr ?? ""}`;
-    out(report);
-    out("::endgroup::");
+    const { result, report } = scan({ dir, workOff }, { root, run, out, sleep });
     if (result.status === 0) continue;
     const ids = findings(report);
     const open = ids.filter((id) => !allowed.has(id));
