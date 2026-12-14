@@ -21,6 +21,10 @@
  *                               signal export (ADR-0058 decision 7); for the
  *                               project admin only, because both of its
  *                               routes need models.project_settings.edit
+ *   SIEM EXPORT               — the project's own export sinks (ADR-0058
+ *                               section 6, E4.13b); for the project admin,
+ *                               and only while the platform allows project
+ *                               sinks (`./ProjectSiemExport`)
  *
  * The measured column on a live deployment is 750px wide inside a 24px
  * gutter with 24px between panels, which is `body`'s `46.875rem` /
@@ -42,6 +46,8 @@ import { t } from '@/shared/i18n';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 import { DrawerPageHeader } from '@/shared/ui/settings/DrawerPageHeader';
 import { usePermissionSet } from '@/widgets/sidebar';
+
+import { ProjectSiemExport } from './ProjectSiemExport';
 
 const { ProjectParamsHeader } = projectContextFeature;
 const { AgentPipelineBuilder, ProjectAIConfigurationSection } = projectGeneralFeature;
@@ -183,6 +189,7 @@ export const ProjectGeneral = memo(function ProjectGeneral({
             ]}
           />
         ) : null}
+        <ProjectSiemExport projectId={projectId} canEdit={canEditCloudExecutor} />
       </Box>
     </Box>
   );
