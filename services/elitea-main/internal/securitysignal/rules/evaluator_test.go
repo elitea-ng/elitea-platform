@@ -152,6 +152,7 @@ func testRegistry(t *testing.T, derived ...string) *securitysignal.Registry {
 func fixture(id string) rules.Rule {
 	return rules.Rule{
 		ID: id, Title: "fixture", Types: []string{"content.prompt_injection"},
+		GroupBy: rules.GroupByUser,
 		Groups: func(e securitysignal.Entry) []rules.Group {
 			k, ok := rules.BySubject(e)
 			if !ok {
@@ -181,6 +182,8 @@ func TestRegistrationChecksTheRuleAndHasNoUnregister(t *testing.T) {
 		"no confidence":      func(r *rules.Rule) { r.MinConfidence = "" },
 		"no member":          func(r *rules.Rule) { r.Member = nil },
 		"no title":           func(r *rules.Rule) { r.Title = " " },
+		"no group key":       func(r *rules.Rule) { r.GroupBy = "" },
+		"unknown group key":  func(r *rules.Rule) { r.GroupBy = "person" },
 	}
 	for name, mutate := range bad {
 		r := fixture("derived.fixture_bad")
@@ -374,6 +377,34 @@ func TestOnlySummariesAndDerivedSignalsAreKeptOutOfTheCounts(t *testing.T) {
 		_ = ev.ObserveSignal(context.Background(), tx, e, nil)
 		if got := len(tx.statements) > 0; got != c.counts {
 			t.Errorf("%s: reached the counters %v, want %v", c.name, got, c.counts)
+		}
+	}
+}
+
+// TestEveryRuleNamesItsGroupKeyAndRegistrySeverity holds the rules listing's
+// group key and severity (ADR-0058 E5.13c) to their sources: every
+// registered rule names a known group key (checkRule refuses one that does
+// not, so a new rule cannot omit it), and its severity is the registry's
+// default of its derived type, never a copy kept with the rule.
+func TestEveryRuleNamesItsGroupKeyAndRegistrySeverity(t *testing.T) {
+	ev, err := rules.New(rules.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := ev.Rules()
+	if len(listed) != len(rules.Default().Rules()) || len(listed) == 0 {
+		t.Fatalf("listed %d rules, registered %d", len(listed), len(rules.Default().Rules()))
+	}
+	for _, l := range listed {
+		if !l.GroupBy.Valid() {
+			t.Errorf("%s: group key %q", l.ID, l.GroupBy)
+		}
+		want, err := securitysignal.Builtin().DefaultSeverity(l.ID, securitysignal.DispositionObserved, securitysignal.AnyValue)
+		if err != nil {
+			t.Fatalf("%s: %v", l.ID, err)
+		}
+		if l.Severity != want {
+			t.Errorf("%s: severity %q, the registry says %q", l.ID, l.Severity, want)
 		}
 	}
 }

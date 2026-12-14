@@ -77,6 +77,7 @@ const (
 func AuthnBurst() Rule {
 	return Rule{
 		ID:            securitysignal.TypeAuthnBurst,
+		GroupBy:       GroupByAccountOrClient,
 		Title:         "Repeated failed sign-ins for one account, or a client throttled minute after minute",
 		Types:         []string{securitysignal.TypeAuthnFailed, securitysignal.TypeAuthnThrottled},
 		Groups:        authnBurstGroups,
@@ -129,6 +130,7 @@ func authnBurstGroups(e securitysignal.Entry) []Group {
 func AuthnSpray() Rule {
 	return Rule{
 		ID:            securitysignal.TypeAuthnSpray,
+		GroupBy:       GroupByDeployment,
 		Title:         "Failed sign-ins for unusually many distinct accounts",
 		Types:         []string{securitysignal.TypeAuthnFailed},
 		Groups:        authnSprayGroups,
@@ -150,8 +152,9 @@ func authnSprayGroups(e securitysignal.Entry) []Group {
 // AuthzProbe is the rule as registered on Default.
 func AuthzProbe() Rule {
 	return Rule{
-		ID:    securitysignal.TypeAuthzProbe,
-		Title: "One principal probing other projects, routes or roles",
+		ID:      securitysignal.TypeAuthzProbe,
+		GroupBy: GroupByPrincipal,
+		Title:   "One principal probing other projects, routes or roles",
 		Types: []string{securitysignal.TypeCrossTenant, securitysignal.TypeAuthzDenied,
 			securitysignal.TypeEscalationRefused},
 		Groups:        authzProbeGroups,

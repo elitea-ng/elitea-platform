@@ -2,6 +2,8 @@ package agentexecution
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -128,4 +130,64 @@ func decodeCurrentSkillList(t *testing.T, source json.RawMessage) []map[string]a
 		t.Fatalf("decode skill list %s: %v", source, err)
 	}
 	return result
+}
+
+// TestProjectCurrentApplicationSkillsRefusesSixMentions is #3711. Six distinct
+// `~name` skills in one message used to stop silently at the fifth while the
+// model could still load the sixth itself. The whole message is refused now,
+// before dispatch; five pass, and a skill named twice counts once.
+func TestProjectCurrentApplicationSkillsRefusesSixMentions(t *testing.T) {
+	skills := make([]string, 0, 6)
+	for index := 1; index <= 6; index++ {
+		skills = append(skills, fmt.Sprintf(
+			`{"skill_id":%d,"skill_version_id":%d,"name":"s-%02d","version_name":"base","icon_meta":null,"instructions":"Add MARK-%02d."}`,
+			index, index+100, index, index))
+	}
+	version := json.RawMessage(`{"agent_type":"agent","instructions":"","skills":[` + strings.Join(skills, ",") + `]}`)
+
+	_, err := projectCurrentApplicationSkills("Use ~s-01 ~s-02 ~s-03 ~s-04 ~s-05 ~s-06 now.", version, nil)
+	var limit *SkillInvocationLimitError
+	if !errors.As(err, &limit) || limit.Count != 6 || !errors.Is(err, ErrProjectSkillsTooMany) {
+		t.Fatalf("six mentions: error = %v, want a SkillInvocationLimitError of 6", err)
+	}
+
+	projected, err := projectCurrentApplicationSkills("Use ~s-01 ~s-02 ~s-03 ~s-04 ~s-05 and ~s-05 again.", version, nil)
+	if err != nil {
+		t.Fatalf("five distinct mentions: error = %v", err)
+	}
+	if invoked := decodeCurrentSkillList(t, projected.invoked); len(invoked) != 5 {
+		t.Fatalf("five distinct mentions invoked %d skills", len(invoked))
+	}
+
+	// A regenerate or continuation replays a stored message the person can
+	// no longer edit: it keeps the first five, as before, and is not refused.
+	replayed, err := projectApplicationSkills("Use ~s-01 ~s-02 ~s-03 ~s-04 ~s-05 ~s-06 now.", version, nil, true)
+	if err != nil {
+		t.Fatalf("replayed six mentions: error = %v", err)
+	}
+	if invoked := decodeCurrentSkillList(t, replayed.invoked); len(invoked) != 5 || invoked[4]["name"] != "s-05" {
+		t.Fatalf("replayed six mentions invoked %#v", invoked)
+	}
+
+	// The agent's own instructions are the author's text, not a turn: six
+	// references there are not refused.
+	instructed := json.RawMessage(`{"agent_type":"agent","instructions":"Use ~s-01 ~s-02 ~s-03 ~s-04 ~s-05 ~s-06.","skills":[` + strings.Join(skills, ",") + `]}`)
+	if _, err := projectCurrentApplicationSkills("hello", instructed, nil); err != nil {
+		t.Fatalf("six references in the instructions: error = %v", err)
+	}
+}
+
+// TestWithForcedSkillsRefusesSixWithoutPicks: the limit holds when the
+// request picks no project skill, which is where it used to be skipped.
+func TestWithForcedSkillsRefusesSixWithoutPicks(t *testing.T) {
+	invoked := make([]map[string]any, 0, 6)
+	for index := range 6 {
+		invoked = append(invoked, map[string]any{"id": index, "instructions": "x"})
+	}
+	if _, err := withForcedSkills(invoked, nil); !errors.Is(err, ErrProjectSkillsTooMany) {
+		t.Fatalf("error = %v, want ErrProjectSkillsTooMany", err)
+	}
+	if got, err := withForcedSkills(invoked[:5], nil); err != nil || len(got) != 5 {
+		t.Fatalf("five: got %d, error = %v", len(got), err)
+	}
 }

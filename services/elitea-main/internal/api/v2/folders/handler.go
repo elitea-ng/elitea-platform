@@ -48,7 +48,16 @@ type Folder struct {
 	// A pointer, so an absent `position` in a PUT body is distinguishable
 	// from an explicit `0`: a rename PUT (`{"name": …}`, which is all
 	// useFolderUpdateMutation sends) must leave the stored order alone.
-	Position  *int      `json:"position,omitempty"`
+	Position *int `json:"position,omitempty"`
+	// Meta is the folder's `meta` JSONB column. The sidebar reads its pin from
+	// `meta.is_pinned` (entities/folder/api/foldersApi.ts), the key the legacy
+	// runtime's PATCH wrote. Server-owned: a create or update body's value is
+	// never stored. Always on the wire (an unpinned folder answers `{}`), in
+	// every folder answer alike.
+	Meta map[string]any `json:"meta"`
+	// IsPinned is the PATCH body's `is_pinned`, the one write the folder's
+	// meta takes: nil leaves the stored pin alone (issue 3701).
+	IsPinned  *bool     `json:"-"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
@@ -702,6 +711,11 @@ func (h *Handler) listGrouped(w http.ResponseWriter, r *http.Request, projectID 
 		if f.Position != nil {
 			row["position"] = *f.Position
 		}
+		meta := f.Meta
+		if meta == nil {
+			meta = map[string]any{}
+		}
+		row["meta"] = meta
 		foldersResponse = append(foldersResponse, row)
 	}
 
@@ -860,6 +874,17 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		}
 		if parentID, ok := patch["parent_id"].(string); ok {
 			existing.ParentID = parentID
+		}
+		// The folder's ⋯ Pin / Unpin (`folderPinUpdate` sends `{is_pinned}`
+		// alone). Before issue 3701 the key was ignored and the answer was a
+		// 200 with nothing stored, so the pin was gone after a reload.
+		if raw, ok := patch["is_pinned"]; ok {
+			pinned, isBool := raw.(bool)
+			if !isBool {
+				apierr.Write(w, apierr.BadRequest("is_pinned must be a boolean"))
+				return
+			}
+			existing.IsPinned = &pinned
 		}
 
 		updated, err := h.repo.Update(r.Context(), projectID, folderID, *existing)
