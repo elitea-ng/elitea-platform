@@ -107,6 +107,7 @@ func TestTheOriginRuleAloneKeepsAnUnauthenticatedClientSignalOut(t *testing.T) {
 	s := rules.NewSet()
 	r := rules.Rule{
 		ID: "derived.fixture_csp", Title: "fixture", Types: []string{typeCSP},
+		GroupBy: rules.GroupByDeployment,
 		Groups: func(securitysignal.Entry) []rules.Group {
 			return []rules.Group{{Key: rules.Deployment(), Signals: true}}
 		},

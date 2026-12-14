@@ -19,7 +19,9 @@
  * E5.4b (issue 2669) and E5.5b (issue 2670): the evidence link and the
  * triage, at the end of this file. E7.3 (issue 2431): Resolve, after them.
  *
- * The Rules tab (E5.13c, issue 2675) adds its journey to this file.
+ * E5.13c (issue 2675): the Rules tab, at the end of this file. An
+ * administrator turns a rule off and the change is a row of the Audit Trail;
+ * the rule is turned back on (a reset) so the stack's rules stay as seeded.
  */
 import { test, expect } from '@playwright/test';
 
@@ -281,6 +283,66 @@ test('marking a signal a false positive removes it from the overview count and s
   await expect(page.getByTestId('security-count-open-high')).toHaveAttribute('data-count', String(before - 1), { timeout: 20_000 });
 });
 
+/** The rule the Rules journey turns off and back on: on its defaults on a fresh stack. */
+const TUNED_RULE = 'derived.egress_probe';
+
+test('an administrator turns a rule off on the Rules tab and the change shows in the Audit Trail', async ({ page }) => {
+  const listed = page.waitForResponse(
+    (r) => new URL(r.url()).pathname.endsWith('/api/v2/admin/security_signal_rules') && r.request().method() === 'GET',
+  );
+  await page.goto(`${BASE_URL}/admin/app/security/signals`, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('admin-security-signals-tab-rules').click();
+  await expect(page).toHaveURL(/\/admin\/app\/security\/signals\/rules$/);
+  const read = await listed;
+  expect(read.status(), await read.text()).toBe(200);
+  await expect(page.getByTestId('security-rules')).toHaveAttribute('data-writable', 'true');
+
+  const row = page.getByTestId(`security-rule-row-${TUNED_RULE}`);
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await row.click();
+  const drawer = page.getByTestId('security-rule-drawer');
+  await expect(drawer).toHaveAttribute('data-rule-id', TUNED_RULE);
+  const enabled = drawer.getByTestId('security-rule-enabled');
+  // A rerun of a journey that stopped half-way finds the rule off: reset it first.
+  if (!(await enabled.isChecked())) {
+    const reset = page.waitForResponse((r) => r.url().includes(`/security_signal_rules/${TUNED_RULE}/reset`));
+    await drawer.getByTestId('security-rule-reset').click();
+    expect((await reset).status()).toBe(200);
+    await expect(enabled).toBeChecked({ timeout: 10_000 });
+  }
+  await enabled.click();
+  await expect(drawer.getByTestId('security-rule-weakening').locator('[data-kind="rule_disabled"]')).toBeVisible();
+  const changedAt = Date.now() - 60_000;
+  const [saved] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes(`/security_signal_rules/${TUNED_RULE}`) && r.request().method() === 'PUT'),
+    drawer.getByTestId('security-rule-save').click(),
+  ]);
+  expect(saved.status(), await saved.text()).toBe(200);
+  expect(((await saved.json()) as { effective: { enabled: boolean } }).effective.enabled).toBe(false);
+  await expect(row.getByTestId('security-rule-state')).toHaveAttribute('data-enabled', 'false');
+
+  // The recorder writes within a quarter second; reload until the row is in.
+  await expect(async () => {
+    const listing = page.waitForResponse((r) => r.url().includes('/elitea_core/audit_traces/administration'));
+    await page.goto(`${BASE_URL}/admin/app/audit`, { waitUntil: 'domcontentloaded' });
+    const body = (await (await listing).json()) as { rows?: { root_action?: string; start_time?: string }[] };
+    const fresh = (body.rows ?? []).filter(
+      (entry) => entry.root_action === 'security_signal_rule.updated' && new Date(String(entry.start_time)).getTime() >= changedAt,
+    );
+    expect(fresh.length, 'the Audit Trail carries the rule change').toBeGreaterThan(0);
+  }).toPass({ timeout: 20_000 });
+  await expect(page.getByTestId('audit-trace-row').filter({ hasText: 'security_signal_rule.updated' }).first()).toBeVisible();
+
+  // Leave the rule as seeded: Reset to default from its drawer.
+  await page.goto(`${BASE_URL}/admin/app/security/signals/rules`, { waitUntil: 'domcontentloaded' });
+  await page.getByTestId(`security-rule-row-${TUNED_RULE}`).click({ timeout: 20_000 });
+  const [restored] = await Promise.all([
+    page.waitForResponse((r) => r.url().includes(`/security_signal_rules/${TUNED_RULE}/reset`)),
+    page.getByTestId('security-rule-drawer').getByTestId('security-rule-reset').click(),
+  ]);
+  expect(restored.status(), await restored.text()).toBe(200);
+});
+
 /*
  * E7.3 (issue 2431): Resolve a pseudonym with a stated reason. No built-in
  * role holds security.signals.reidentify, so the administrator's own console
@@ -335,4 +397,3 @@ test('resolving a pseudonym needs the action and a reason, and shows the person 
   await expect(drawer.getByTestId('security-signal-reidentify-answer')).toContainText('ada@example.com');
   await expect(page).not.toHaveURL(/ada/);
 });
-

@@ -85,6 +85,7 @@ export const AdminConsoleDocument = zod
           "secrets_edit",
           "secrets_reveal",
           "security_export_manage",
+          "security_signals_manage",
           "security_signals_reidentify",
           "security_signals_review",
           "toolkit_type_manage",

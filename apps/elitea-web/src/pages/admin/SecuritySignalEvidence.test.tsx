@@ -202,10 +202,13 @@ describe('the evidence link', () => {
     expect(await screen.findByTestId('security-signal-step-1')).toBeInTheDocument();
   });
 
-  it('uses the project route with no dialog in the project view', async () => {
+  it('uses the project route with no dialog in the project view, and never reads the console document', async () => {
     let selfReads = 0;
     server.use(http.get('*/auth/permissions/prompt_lib/7', () => { selfReads += 1; return HttpResponse.json([]); }));
     setActions([]);
+    // The project view (E5.11, issue 2413) calls no central route.
+    let consoleReads = 0;
+    server.use(http.get('*/admin/console', () => { consoleReads += 1; return HttpResponse.json({}); }));
     serveSteps(null);
     const reads = serveResolve();
     render(SIGNAL, true);
@@ -216,6 +219,7 @@ describe('the evidence link', () => {
     expect(reads[0]?.url).toBe('/elitea_core/evidence_references/prompt_lib/7/resolve');
     expect(screen.queryByTestId('security-signal-evidence-dialog')).not.toBeInTheDocument();
     expect(selfReads).toBe(0);
+    expect(consoleReads).toBe(0);
   });
 
   it('says when the run has more steps than the first page', async () => {

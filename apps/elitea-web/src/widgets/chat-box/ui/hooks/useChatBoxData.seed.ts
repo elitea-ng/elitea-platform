@@ -135,3 +135,55 @@ export function resolveSeededChatHistory(
   if (hasUnsettledTurn(live) && !seedSettlesLiveTurn(live, seed, wasSeeded)) return live;
   return keepStreamSettledTurn(live, seed, wasSeeded) ?? seed;
 }
+
+/**
+ * The fields of a message that `convertMessagesToChatHistory` derives from
+ * the conversation's participants rather than from the message itself.
+ */
+const PARTICIPANT_DERIVED_FIELDS = [
+  'name',
+  'avatar',
+  'sentTo',
+  'authorName',
+  'authorRole',
+  'authorIconUrl',
+  'authorAvatarPack',
+  'authorApplicationId',
+  'addresseeNames',
+  'messageClass',
+] as const;
+
+/**
+ * The live transcript with the participant-derived fields refreshed from the
+ * seed, when only the participants changed (issue 3691). The history itself
+ * stays the live one: the seed's message page may be older than the turns on
+ * screen. A message the seed also holds takes the seed's author fields, so a
+ * renamed participant or a new persona after a version switch shows on the
+ * earlier messages too; a message the seed does not hold is left as it is.
+ */
+export function refreshParticipantFields(
+  live: readonly ChatMessage[],
+  seed: readonly ChatMessage[],
+): readonly ChatMessage[] {
+  if (live.length === 0 || seed.length === 0) return live;
+  const byId = new Map(seed.map((message) => [message.id, message]));
+  let changed = false;
+  const next = live.map((message) => {
+    const fresh = byId.get(message.id);
+    if (fresh === undefined) return message;
+    const source = fresh as unknown as Readonly<Record<string, unknown>>;
+    const current = message as unknown as Readonly<Record<string, unknown>>;
+    const updated: Record<string, unknown> = { ...current };
+    let differs = false;
+    for (const key of PARTICIPANT_DERIVED_FIELDS) {
+      if (current[key] === source[key]) continue;
+      differs = true;
+      if (source[key] === undefined) delete updated[key];
+      else updated[key] = source[key];
+    }
+    if (!differs) return message;
+    changed = true;
+    return updated as unknown as ChatMessage;
+  });
+  return changed ? next : live;
+}

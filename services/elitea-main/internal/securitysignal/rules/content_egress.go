@@ -57,6 +57,7 @@ const outputStageLabel = "stage:output"
 func EgressProbe() Rule {
 	return Rule{
 		ID:            securitysignal.TypeEgressProbe,
+		GroupBy:       GroupByRun,
 		Title:         "One run refused on many distinct outbound hosts",
 		Types:         []string{securitysignal.TypeEgressHostRefused},
 		Groups:        egressProbeGroups,
@@ -89,6 +90,7 @@ func memberRefusedHost(e securitysignal.Entry) (string, bool) {
 func GuardrailFailOpen() Rule {
 	return Rule{
 		ID:            securitysignal.TypeGuardrailFailOpen,
+		GroupBy:       GroupByDetector,
 		Title:         "One guardrail detector failing open minute after minute",
 		Types:         []string{securitysignal.TypeGuardrailUnavailable},
 		Groups:        guardrailFailOpenGroups,
@@ -122,6 +124,7 @@ func memberMinute(e securitysignal.Entry) (string, bool) {
 func SecretExposure() Rule {
 	return Rule{
 		ID:            securitysignal.TypeSecretExposure,
+		GroupBy:       GroupByAgent,
 		Title:         "A credential in the output of several runs of one agent",
 		Types:         []string{securitysignal.TypeContentSecret},
 		Groups:        secretExposureGroups,
