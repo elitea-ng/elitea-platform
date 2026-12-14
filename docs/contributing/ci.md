@@ -158,6 +158,12 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
   `test-support` and with it switches off its panic guard, so the `libs/rust` leg also lints the agent runtime
   with the worker's exact feature list (`toolkit-sql`, `toolkit-office`, `toolkit-data-analysis`,
   `toolkit-delta-lake`) and with none (the desktop host).
+- **Code runner adapters.** `ci-code-runner-adapters.yml` runs every `services/elitea-code-runner/adapters/*_test.mjs`
+  (`deno test`, with the Deno the code-runner Containerfile pins) in the fast tier, on every change under
+  `services/elitea-code-runner/` and nightly. `scripts/ci/code-runner-adapter-tests.mjs` prepares the fixtures the
+  image build prepares (wheel caches, the test package profiles, a prepared Python bundle), then runs each file
+  with the network denied, except the native preparation tests. A new test file needs an entry in its `TESTS`;
+  an ignored test fails the job. Skipped by the path filter, it counts as passed in `fast-gate` and `ci-gate`.
 - **The shared crates' tests.** `ci-rust-shared.yml` tests `libs/rust` in four parallel legs, split along the
   dependency graph, each on its own pool pod: `agent hosts` (the agent runtime with every feature, and the local
   tools, workspace runner and local index built on it), `agent runtime (worker features)` (the runtime as the
@@ -436,6 +442,7 @@ These jobs are routed (when `ENG_RUNNER` is on, on our own pull requests):
 | `ci-doc-extractor.yml` | `extractor` |
 | `ci-deepwiki-engine.yml` | `serde-order`, `engine` (with the Go host against the binary) |
 | `ci-mock-llm.yml` | `unit` |
+| `ci-code-runner-adapters.yml` | `adapters` (Deno from `denoland/setup-deno`) |
 | `ci-deepwiki-conformance.yml` | `fixtures` |
 | `ci-web.yml` | `storybook`, `desktop-journeys` (Chromium from the image's `/ms-playwright`; a hosted run installs it) |
 | `ci-governed-scale.yml` | `scale` (PostgreSQL and NATS as processes) |

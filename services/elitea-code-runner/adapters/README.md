@@ -1,5 +1,10 @@
 # Code language adapters
 
+Every `*_test.mjs` here runs in CI (`ci-code-runner-adapters.yml`) through
+`node scripts/ci/code-runner-adapter-tests.mjs`, which prepares the fixtures the
+commands below name and needs the pinned Deno on PATH (or in `DENO`). A new test
+file needs an entry in that script's `TESTS`.
+
 `python.mjs` executes the prepared Python request through pinned Pyodide 0.29.0
 and Deno. It is an image component, not a host execution service. The runner and
 outer container must enforce CPU, memory, PID, output and time limits during
