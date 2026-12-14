@@ -9241,5 +9241,8 @@
   "settings.siemExport.state.paused": "Paused: the receiver refused the credential",
   "settings.siemExport.test": "Send test event",
   "settings.siemExport.testError": "The test event could not be sent.",
-  "settings.siemExport.testResult": "{{outcome}}: the receiver answered {{status}}. {{message}}"
+  "settings.siemExport.testResult": "{{outcome}}: the receiver answered {{status}}. {{message}}",
+  "notifications.mention.anonymous": "You were mentioned",
+  "notifications.mention.bySender": "{{sender}} mentioned you",
+  "notifications.mention.openChat": "Open chat"
 }
