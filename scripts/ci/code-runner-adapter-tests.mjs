@@ -55,7 +55,7 @@ export const TESTS = {
   "prepare_javascript_code_test.mjs": { net: true, args: () => ["--native"] },
   "prepare_javascript_test.mjs": {},
   "python_bundle_test.mjs": { args: (f) => [f.bundle, f.digest], env: (f) => ({ ELITEA_TEST_SCRATCH: f.scratch }) },
-  "python_preparation_job_test.mjs": {},
+  "python_preparation_job_test.mjs": { env: (f) => ({ ELITEA_TEST_SCRATCH: f.scratch }) },
   "python_preparation_policy_test.mjs": { args: (f) => [f.wheels], env: (f) => ({ ELITEA_TEST_SCRATCH: f.scratch }) },
   "python_prepared_execution_test.mjs": { args: (f) => [f.bundle, f.digest] },
   "python_requirements_test.mjs": { args: (f) => [f.wheels] },
