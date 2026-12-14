@@ -6,7 +6,8 @@
   pod template, merged with the chart's own. A key the chart sets
   (`app.kubernetes.io/name`, `app.kubernetes.io/instance`, the selector)
   fails the render with an error naming the key; it is never overridden.
-  Every value renders as a string.
+  A value is a string or a boolean (rendered `"true"`/`"false"`); quote a
+  number, which the schema refuses unquoted.
 - The Microsoft Sentinel recipe recommends `clientAuth: client_assertion_file`
   with the Azure Workload Identity token
   (`/var/run/secrets/azure/tokens/azure-identity-token`). The certificate

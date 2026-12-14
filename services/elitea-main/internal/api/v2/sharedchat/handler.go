@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -75,10 +74,10 @@ type Handler struct {
 	attempts *attemptBudget
 	clients  ClientAddressResolver
 
-	// secureCookie is the platform Secure-cookie policy (COOKIE_SECURE): on
-	// unless the variable is exactly "false", as for every other cookie the
-	// platform sets. It never depends on the request, so a TLS-terminating
-	// proxy that omits X-Forwarded-Proto still yields a Secure grant.
+	// secureCookie is the platform Secure-cookie policy (COOKIE_SECURE, read
+	// at the composition root; WithSecureCookie). On by default, and it never
+	// depends on the request, so a TLS-terminating proxy that omits
+	// X-Forwarded-Proto still yields a Secure grant.
 	secureCookie bool
 }
 
@@ -88,7 +87,7 @@ func NewHandler(store Store, transcript TranscriptStore, grantSecret []byte) *Ha
 		verify:       verifyPassword,
 		gate:         newVerifyGate(currentVerifySlots()),
 		attempts:     newAttemptBudget(unlockAttemptsPerWindow, unlockAttemptWindow, maxTrackedUnlockClients),
-		secureCookie: os.Getenv("COOKIE_SECURE") != "false",
+		secureCookie: true,
 	}
 	h.attempts.now = h.clock
 	return h
@@ -115,6 +114,14 @@ func (h *Handler) grantAccepted(tokenHash []byte, presented string) bool {
 		}
 	}
 	return false
+}
+
+// WithSecureCookie sets the unlock cookie's Secure flag from the platform
+// policy (COOKIE_SECURE != "false", read by the composition root as for every
+// other cookie). Without a call the cookie is Secure.
+func (h *Handler) WithSecureCookie(secure bool) *Handler {
+	h.secureCookie = secure
+	return h
 }
 
 // WithClientAddresses sets how Unlock names the caller for its attempt
@@ -506,7 +513,7 @@ type unlockRequest struct {
 //
 //  4. THE COOKIE IS HttpOnly, SameSite=Lax and Path-scoped to the anonymous
 //     view surface. Secure follows the platform policy (COOKIE_SECURE, on
-//     unless exactly "false"), not the request, so a deployment behind a
+//     unless exactly "false"; WithSecureCookie), not the request, so a deployment behind a
 //     proxy that omits X-Forwarded-Proto never emits a non-Secure grant while
 //     a plain-HTTP development stack (COOKIE_SECURE=false) still works.
 //

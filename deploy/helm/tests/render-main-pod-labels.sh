@@ -6,7 +6,8 @@
 #
 # Holds that:
 #   1. a label set in main.podLabels renders on the elitea-main pod template,
-#      as a string, beside the chart's own labels;
+#      as a string, beside the chart's own labels (a quoted long number
+#      unchanged, a boolean as "true"/"false"; an unquoted number is refused);
 #   2. the Deployment's selector is unchanged by main.podLabels;
 #   3. a key the chart sets (a selector label) cannot be overridden: the
 #      render fails and names the key;
@@ -51,16 +52,22 @@ cat >"$WORK/labels.yaml" <<'YAML'
 main:
   podLabels:
     azure.workload.identity/use: "true"
-    cost-centre: 42
+    cost-centre: "12345678"
+    sidecar-injected: false
 YAML
 if render "$WORK/wi.yaml" -f "$WORK/labels.yaml"; then
   [ "$(deployment '.spec.template.metadata.labels["azure.workload.identity/use"]' "$WORK/wi.yaml")" = "true" ] \
     && [ "$(deployment '.spec.template.metadata.labels["azure.workload.identity/use"] | type' "$WORK/wi.yaml")" = "!!str" ] \
     && pass "azure.workload.identity/use: \"true\" renders on the elitea-main pod as a string" \
     || fail "azure.workload.identity/use is not the string \"true\" on the elitea-main pod"
-  [ "$(deployment '.spec.template.metadata.labels["cost-centre"] | type' "$WORK/wi.yaml")" = "!!str" ] \
-    && pass "a number in main.podLabels renders as a string" \
-    || fail "a number in main.podLabels did not render as a string"
+  [ "$(deployment '.spec.template.metadata.labels["cost-centre"]' "$WORK/wi.yaml")" = "12345678" ] \
+    && [ "$(deployment '.spec.template.metadata.labels["cost-centre"] | type' "$WORK/wi.yaml")" = "!!str" ] \
+    && pass "a quoted 8-digit number renders unchanged, as a string" \
+    || fail "a quoted 8-digit number did not render unchanged as a string"
+  [ "$(deployment '.spec.template.metadata.labels["sidecar-injected"]' "$WORK/wi.yaml")" = "false" ] \
+    && [ "$(deployment '.spec.template.metadata.labels["sidecar-injected"] | type' "$WORK/wi.yaml")" = "!!str" ] \
+    && pass "a boolean renders as the string \"false\"" \
+    || fail "a boolean did not render as a string"
   [ "$(deployment '.spec.template.metadata.labels["app.kubernetes.io/name"]' "$WORK/wi.yaml")" = "elitea-main" ] \
     && [ "$(deployment '.spec.template.metadata.labels["app.kubernetes.io/instance"]' "$WORK/wi.yaml")" = "test-release" ] \
     && pass "the chart's selector labels stay on the pod" \
@@ -70,6 +77,18 @@ if render "$WORK/wi.yaml" -f "$WORK/labels.yaml"; then
     || fail "main.podLabels changed the Deployment's selector"
 else
   fail "the chart refused main.podLabels"
+fi
+
+# 2b. An unquoted number is refused by the schema (YAML reads it as a float,
+# which would print 12345678 as 1.2345678e+07).
+printf 'main:\n  podLabels:\n    build-id: 12345678\n' >"$WORK/number.yaml"
+if helm template --api-versions cert-manager.io/v1 test-release "$CHART" "${ONLY_MAIN[@]}" -f "$WORK/number.yaml" >/dev/null 2>"$WORK/number-err.txt"; then
+  fail "the chart rendered an unquoted number in main.podLabels"
+elif grep -q "podLabels" "$WORK/number-err.txt"; then
+  pass "an unquoted number in main.podLabels is refused"
+else
+  cat "$WORK/number-err.txt" >&2
+  fail "the render failed for an unquoted number, but not on main.podLabels"
 fi
 
 # 3. A selector label cannot be overridden.

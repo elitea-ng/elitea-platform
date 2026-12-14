@@ -228,7 +228,7 @@ Turning off one of these egress policies (`worker.networkPolicy.egressEnabled: f
 
 No pod mounts a Kubernetes service-account token unless it calls the Kubernetes API: the sandbox supervisor, the KEDA uninstall hook and the NATS bootstrap Job's `issue` container (through a projected token of its own). The worker runs as its own `elitea-worker` ServiceAccount (`worker.serviceAccount`). For a mesh or sidecar that reads the automounted token, set `<component>.serviceAccount.automountToken: true` for that component (`main`, `web`, `scheduler`, `llmGateway`, `deepwiki`, `inventory`, `otelCollector`, `worker`). GKE Workload Identity, EKS Pod Identity, IRSA and Azure Workload Identity do not need it: they use their own projected tokens or the metadata server.
 
-`main.podLabels` adds labels to the elitea-main pods, for example `azure.workload.identity/use: "true"`, which Azure Workload Identity needs before it projects the federated token (put the client id in `main.serviceAccount.annotations` as `azure.workload.identity/client-id`). The labels are merged with the chart's own; a key the chart sets (`app.kubernetes.io/name`, `app.kubernetes.io/instance`, the selector) fails the render rather than being overridden.
+`main.podLabels` adds labels to the elitea-main pods, for example `azure.workload.identity/use: "true"`, which Azure Workload Identity needs before it projects the federated token (put the client id in `main.serviceAccount.annotations` as `azure.workload.identity/client-id`). The labels are merged with the chart's own; a key the chart sets (`app.kubernetes.io/name`, `app.kubernetes.io/instance`, the selector) fails the render rather than being overridden. Quote a number (`"12345678"`): the schema refuses one unquoted.
 
 ## Pod security
 

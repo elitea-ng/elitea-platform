@@ -284,6 +284,11 @@ type RouterConfig struct {
 	// NativeSecureCookies selects the `__Host-` binder cookie
 	// (COOKIE_SECURE != "false").
 	NativeSecureCookies bool
+	// SharedChatInsecureCookie drops Secure from the shared conversation
+	// unlock cookie (COOKIE_SECURE == "false", development only; #3597).
+	// Named for the exception so the zero value is the safe one: a router
+	// built without it sets a Secure cookie.
+	SharedChatInsecureCookie bool
 	// NativeTokenDecorator adds fields to every native token response. Nil
 	// uses the native client policy's: `client_policy` (WP4).
 	NativeTokenDecorator nativeapi.TokenResponseDecorator

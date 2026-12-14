@@ -34,8 +34,10 @@ elitea-main.podLabels — the pod template's labels: the selector labels plus
 main.podLabels (#3623, for example azure.workload.identity/use: "true"). The
 chart's labels win: a key of main.podLabels the chart sets fails the render
 rather than being dropped in silence, because a changed selector label would
-orphan the pods from their Deployment, Service, NetworkPolicy and PDB. Every
-value renders as a string (a label value is never a bool or a number).
+orphan the pods from their Deployment, Service, NetworkPolicy and PDB. A value
+is a string or a boolean (values.schema.json refuses a number, which YAML
+reads as a float and toString would print in exponent form); a boolean
+renders as "true" or "false".
 */}}
 {{- define "elitea-main.podLabels" -}}
 {{- $labels := include "elitea-main.selectorLabels" . | fromYaml -}}

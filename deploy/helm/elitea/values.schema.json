@@ -181,10 +181,10 @@
       "type": "object",
       "properties": {
         "podLabels": {
-          "description": "Extra labels on the elitea-main pods (#3623), for example azure.workload.identity/use: \"true\" for Azure Workload Identity. Merged with the chart's labels; a key the chart sets (the selector labels) fails the render. Values render as strings.",
+          "description": "Extra labels on the elitea-main pods (#3623), for example azure.workload.identity/use: \"true\" for Azure Workload Identity. Merged with the chart's labels; a key the chart sets (the selector labels) fails the render. A value is a string (quote a number: YAML would read it as a float and print a large one as 1.2e+07) or a boolean, rendered as \"true\" or \"false\".",
           "type": "object",
           "additionalProperties": {
-            "type": ["string", "boolean", "number"]
+            "type": ["string", "boolean"]
           }
         },
         "secretDefaultMode": {

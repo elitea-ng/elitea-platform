@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -434,33 +433,24 @@ func TestUnlockGrantsAccessAndIsBoundToOneLink(t *testing.T) {
 }
 
 // TestUnlockCookieFollowsThePlatformSecurePolicy pins issue 3597: the grant
-// cookie's Secure flag comes from COOKIE_SECURE (on unless exactly "false"),
-// never from the request. A plain-HTTP request with no X-Forwarded-Proto is
-// what a TLS-terminating proxy that omits the header looks like.
+// cookie's Secure flag comes from the platform policy (COOKIE_SECURE, which
+// the composition root reads and passes as WithSecureCookie), never from the
+// request. A plain-HTTP request with no X-Forwarded-Proto is what a
+// TLS-terminating proxy that omits the header looks like.
 func TestUnlockCookieFollowsThePlatformSecurePolicy(t *testing.T) {
 	cases := []struct {
 		name       string
-		set        bool
-		value      string
+		configure  func(*sharedchat.Handler) *sharedchat.Handler
 		wantSecure bool
 	}{
-		{name: "unset", wantSecure: true},
-		{name: "true", set: true, value: "true", wantSecure: true},
-		{name: "false", set: true, value: "false", wantSecure: false},
+		{name: "default (COOKIE_SECURE unset)", configure: func(h *sharedchat.Handler) *sharedchat.Handler { return h }, wantSecure: true},
+		{name: "secure", configure: func(h *sharedchat.Handler) *sharedchat.Handler { return h.WithSecureCookie(true) }, wantSecure: true},
+		{name: "COOKIE_SECURE=false", configure: func(h *sharedchat.Handler) *sharedchat.Handler { return h.WithSecureCookie(false) }, wantSecure: false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.set {
-				t.Setenv("COOKIE_SECURE", tc.value)
-			} else {
-				// t.Setenv restores the original value; Unsetenv makes it absent.
-				t.Setenv("COOKIE_SECURE", "")
-				if err := os.Unsetenv("COOKIE_SECURE"); err != nil {
-					t.Fatal(err)
-				}
-			}
 			store := newFakeStore()
-			router := newRouter(sharedchat.NewHandler(store, &fakeTranscript{name: "locked"}, []byte("secret")))
+			router := newRouter(tc.configure(sharedchat.NewHandler(store, &fakeTranscript{name: "locked"}, []byte("secret"))))
 			token, _ := createLink(t, router, `{"expiry":"7d","password":"correct horse"}`)
 
 			rec := unlock(router, token, "correct horse")
@@ -472,7 +462,7 @@ func TestUnlockCookieFollowsThePlatformSecurePolicy(t *testing.T) {
 				t.Fatalf("unlock set %d cookies", len(cookies))
 			}
 			if got := cookies[0].Secure; got != tc.wantSecure {
-				t.Fatalf("COOKIE_SECURE %s: grant cookie Secure = %v, want %v", tc.name, got, tc.wantSecure)
+				t.Fatalf("%s: grant cookie Secure = %v, want %v", tc.name, got, tc.wantSecure)
 			}
 		})
 	}
