@@ -1,8 +1,11 @@
+import { load as loadYaml } from 'js-yaml';
 import JSZip from 'jszip';
 
-import type { SkillDraft } from '../model/types';
+import type { SkillDraft, SkillFrontmatter, SkillWriteInput } from '../model/types';
 
 const FRONTMATTER_PATTERN = /^---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$/;
+/** A header for splitFrontmatter: the `---` lines stand alone, as the server reads them. */
+const HEADER_PATTERN = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n([\s\S]*))?$/;
 const ALLOWED_PACKAGE_ROOTS = new Set(['references', 'scripts', 'assets']);
 export const MAX_IMPORT_FILE_BYTES = 32 * 1024 * 1024;
 
@@ -25,6 +28,123 @@ function parseTags(value: string): readonly string[] {
     .split(',')
     .map(unquote)
     .filter(Boolean);
+}
+
+/**
+ * A leading SKILL.md header split off a Markdown text: its YAML mapping and
+ * the body after the closing `---`.
+ */
+export interface SplitFrontmatter {
+  readonly header: Readonly<Record<string, unknown>>;
+  readonly body: string;
+}
+
+/**
+ * Splits a leading SKILL.md header off `content` (#3698-#3700). A block counts
+ * as a header only when it is a YAML mapping with a `name` or `description`
+ * key, so Markdown that merely opens with a `---` rule is left alone. Returns
+ * null when there is no such header. The server applies the same rule
+ * (services/elitea-main/internal/api/v2/skills/frontmatter.go,
+ * splitInstructionsHeader).
+ */
+export function splitFrontmatter(content: string): SplitFrontmatter | null {
+  const match = HEADER_PATTERN.exec(content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n'));
+  if (!match) return null;
+  let parsed: unknown;
+  try {
+    parsed = loadYaml(match[1] ?? '');
+  } catch {
+    return null;
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const header = parsed as Record<string, unknown>;
+  if (!('name' in header) && !('description' in header)) return null;
+  return { header, body: (match[2] ?? '').trim() };
+}
+
+/** Drops a leading SKILL.md header, for showing the body alone (Preview, #3699). */
+export function stripFrontmatter(content: string): string {
+  return splitFrontmatter(content)?.body ?? content;
+}
+
+const HEADER_FORM_KEYS = new Set(['name', 'description', 'tags']);
+
+function headerText(header: Readonly<Record<string, unknown>>, key: string): string {
+  const raw = header[key];
+  return typeof raw === 'string' ? raw.trim() : '';
+}
+
+/** A header field that differs from a value the user already typed. */
+export interface SkillHeaderConflict {
+  readonly field: 'name' | 'description';
+  readonly headerValue: string;
+}
+
+export interface LiftedSkillHeader {
+  readonly value: SkillWriteInput;
+  /** Header values that were NOT applied because the field already held another value. */
+  readonly conflicts: readonly SkillHeaderConflict[];
+}
+
+/**
+ * Moves a SKILL.md header at the start of the Instructions into the form
+ * (#3698). The header only fills: an empty Name or Description takes the
+ * header's value, empty tags take the header's `tags`, and every other key
+ * (license, version, allowed-tools, metadata, ...) is added to the version's
+ * frontmatter unless the frontmatter already has that key. A Name or
+ * Description the user typed is never overwritten; the header's value comes
+ * back as a conflict so the form can offer it. Returns null when the
+ * Instructions do not start with a header.
+ */
+export function liftSkillHeader(value: SkillWriteInput): LiftedSkillHeader | null {
+  const split = splitFrontmatter(value.instructions);
+  if (!split) return null;
+  const { header, body } = split;
+  const conflicts: SkillHeaderConflict[] = [];
+  const frontmatter = mergeHeaderFrontmatter(value.frontmatter_json, header);
+  const lifted: SkillWriteInput = {
+    ...value,
+    name: fillField(value.name, 'name', header, conflicts),
+    description: fillField(value.description, 'description', header, conflicts),
+    instructions: body,
+    tags: value.tags.length === 0 ? headerTags(header) : value.tags,
+    ...(frontmatter ? { frontmatter_json: frontmatter } : {}),
+  };
+  return { value: lifted, conflicts };
+}
+
+function fillField(
+  current: string,
+  field: SkillHeaderConflict['field'],
+  header: Readonly<Record<string, unknown>>,
+  conflicts: SkillHeaderConflict[],
+): string {
+  const fromHeader = headerText(header, field);
+  if (fromHeader === '') return current;
+  if (current.trim() === '') return fromHeader;
+  if (current.trim() !== fromHeader) conflicts.push({ field, headerValue: fromHeader });
+  return current;
+}
+
+function headerTags(header: Readonly<Record<string, unknown>>): readonly string[] {
+  const raw = header['tags'];
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((tag): tag is string => typeof tag === 'string' && tag.trim() !== '');
+}
+
+/** The frontmatter with the header's extra keys added; undefined when nothing was added. */
+function mergeHeaderFrontmatter(
+  current: SkillFrontmatter | undefined,
+  header: Readonly<Record<string, unknown>>,
+): SkillFrontmatter | undefined {
+  const merged: Record<string, unknown> = { ...current };
+  let added = false;
+  for (const [key, raw] of Object.entries(header)) {
+    if (HEADER_FORM_KEYS.has(key) || key in merged) continue;
+    merged[key] = raw;
+    added = true;
+  }
+  return added ? merged : undefined;
 }
 
 export function parseSkillMarkdown(content: string): SkillDraft {

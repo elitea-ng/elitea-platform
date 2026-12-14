@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
@@ -166,5 +166,93 @@ describe('SkillForm', () => {
     );
     expect(screen.queryByTestId('skill-description-publish-minimum')).not.toBeInTheDocument();
     expect(screen.queryByTestId('skill-instructions-publish-minimum')).not.toBeInTheDocument();
+  });
+
+  // #3698-#3699: a whole SKILL.md pasted into Instructions.
+  describe('pasted SKILL.md header', () => {
+    const pasted = [
+      '---',
+      'name: pasted-skill-example',
+      'description: Skill pasted from a full SKILL.md file',
+      'license: MIT',
+      'version: 1.0.0',
+      '---',
+      '',
+      '# Pasted body',
+      '- one',
+    ].join('\n');
+    const empty = { name: '', description: '', instructions: '', tags: [] };
+
+    it('fills empty Name and Description and keeps only the body in Instructions', () => {
+      const onChange = vi.fn();
+      renderWithProviders(
+        <SkillForm
+          value={empty}
+          onChange={onChange}
+        />,
+      );
+      fireEvent.change(screen.getByTestId('skill-instructions-input'), { target: { value: pasted } });
+      expect(onChange).toHaveBeenLastCalledWith({
+        name: 'pasted-skill-example',
+        description: 'Skill pasted from a full SKILL.md file',
+        instructions: '# Pasted body\n- one',
+        tags: [],
+        frontmatter_json: { license: 'MIT', version: '1.0.0' },
+      });
+      expect(screen.queryByTestId('skill-header-notice')).not.toBeInTheDocument();
+    });
+
+    it('keeps a typed Name and Description and offers the header values', async () => {
+      const user = userEvent.setup();
+      const onChange = vi.fn();
+      const typed = { ...empty, name: 'typed-name', description: 'Typed description' };
+      renderWithProviders(
+        <SkillForm
+          value={typed}
+          onChange={onChange}
+        />,
+      );
+      fireEvent.change(screen.getByTestId('skill-instructions-input'), { target: { value: pasted } });
+      expect(onChange).toHaveBeenLastCalledWith(
+        expect.objectContaining({ name: 'typed-name', description: 'Typed description', instructions: '# Pasted body\n- one' }),
+      );
+      expect(screen.getByTestId('skill-header-notice')).toBeInTheDocument();
+      await user.click(screen.getByTestId('skill-header-apply'));
+      expect(onChange).toHaveBeenLastCalledWith({
+        ...typed,
+        name: 'pasted-skill-example',
+        description: 'Skill pasted from a full SKILL.md file',
+      });
+      expect(screen.queryByTestId('skill-header-notice')).not.toBeInTheDocument();
+    });
+
+    it('leaves Markdown that only opens with a rule alone', () => {
+      const onChange = vi.fn();
+      renderWithProviders(
+        <SkillForm
+          value={empty}
+          onChange={onChange}
+        />,
+      );
+      const rule = '---\nIntro paragraph\n---\nBody';
+      fireEvent.change(screen.getByTestId('skill-instructions-input'), { target: { value: rule } });
+      expect(onChange).toHaveBeenLastCalledWith({ ...empty, instructions: rule });
+    });
+
+    it('previews only the body of Instructions that start with a header', async () => {
+      const user = userEvent.setup();
+      renderWithProviders(
+        <SkillForm
+          value={{ ...empty, instructions: pasted }}
+          onChange={vi.fn()}
+        />,
+      );
+      await user.click(screen.getByRole('button', { name: 'Preview' }));
+      const preview = screen.getByTestId('skill-instructions-preview');
+      expect(preview).toHaveTextContent('Pasted body');
+      expect(preview).not.toHaveTextContent('pasted-skill-example');
+      expect(preview).not.toHaveTextContent('license');
+      expect(preview.querySelector('hr')).toBeNull();
+    });
   });
 });

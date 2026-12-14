@@ -182,6 +182,12 @@ func (r createRequest) toSkill() (Skill, error) {
 			rs = r.Versions[0].RunSettings
 		}
 	}
+	// #3698: a SKILL.md header at the start of the instructions is lifted
+	// into the write; the request's own fields win over the header's.
+	fm, rs, err := liftInstructionsHeader(&sk, fm, rs)
+	if err != nil {
+		return Skill{}, err
+	}
 	if fm != nil || rs != nil {
 		cleanedFM, err := ValidateAndCleanFrontmatter(fm)
 		if err != nil {
@@ -625,6 +631,15 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest(`"base" is reserved and cannot be used as a version name`))
 		return
 	}
+	// #3698: a version shares the skill's name and description, so a SKILL.md
+	// header here only contributes tags, frontmatter and run settings.
+	lifted := Skill{Instructions: req.Instructions, Tags: req.Tags}
+	liftedFM, liftedRS, err := liftInstructionsHeader(&lifted, req.Frontmatter, req.RunSettings)
+	if err != nil {
+		apierr.Write(w, err)
+		return
+	}
+	req.Instructions, req.Tags, req.Frontmatter, req.RunSettings = lifted.Instructions, lifted.Tags, liftedFM, liftedRS
 	if err := checkInstructionsLength(req.Instructions); err != nil {
 		apierr.Write(w, err)
 		return

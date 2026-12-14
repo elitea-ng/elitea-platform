@@ -9189,5 +9189,8 @@
   "settings.siemExport.state.paused": "Paused: the receiver refused the credential",
   "settings.siemExport.test": "Send test event",
   "settings.siemExport.testError": "The test event could not be sent.",
-  "settings.siemExport.testResult": "{{outcome}}: the receiver answered {{status}}. {{message}}"
+  "settings.siemExport.testResult": "{{outcome}}: the receiver answered {{status}}. {{message}}",
+  "skills.form.headerApply": "Use header values",
+  "skills.form.headerConflict": "The pasted SKILL.md header was moved out of Instructions. Your {{fields}} was kept; the header has a different value.",
+  "skills.form.headerKeep": "Keep mine"
 }

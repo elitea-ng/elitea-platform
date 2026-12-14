@@ -1,7 +1,14 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
 
-import { inspectSkillImportFile, MAX_IMPORT_FILE_BYTES, parseSkillMarkdown } from './skillImport';
+import {
+  inspectSkillImportFile,
+  liftSkillHeader,
+  MAX_IMPORT_FILE_BYTES,
+  parseSkillMarkdown,
+  splitFrontmatter,
+  stripFrontmatter,
+} from './skillImport';
 
 describe('parseSkillMarkdown', () => {
   it('parses quoted metadata, tags, and the Markdown body', () => {
@@ -71,5 +78,52 @@ describe('inspectSkillImportFile', () => {
     const oversized = new File(['x'], 'huge.zip', { type: 'application/zip' });
     Object.defineProperty(oversized, 'size', { value: MAX_IMPORT_FILE_BYTES + 1 });
     await expect(inspectSkillImportFile(oversized)).rejects.toThrow('32 MB');
+  });
+});
+
+describe('splitFrontmatter', () => {
+  it('splits a SKILL.md header off the body, CRLF and BOM included', () => {
+    expect(splitFrontmatter('\uFEFF---\r\nname: a\r\ndescription: b\r\n---\r\n\r\n# Body')).toEqual({
+      header: { name: 'a', description: 'b' },
+      body: '# Body',
+    });
+  });
+
+  it('ignores a leading block without name or description, and invalid YAML', () => {
+    expect(splitFrontmatter('---\nIntro\n---\nBody')).toBeNull();
+    expect(splitFrontmatter('---\nname: [unclosed\n---\nBody')).toBeNull();
+    expect(stripFrontmatter('# Plain')).toBe('# Plain');
+  });
+});
+
+describe('liftSkillHeader', () => {
+  const base = { name: '', description: '', instructions: '', tags: [] as readonly string[] };
+
+  it('fills empty fields and adds new frontmatter keys without overwriting stored ones', () => {
+    const lifted = liftSkillHeader({
+      ...base,
+      instructions: '---\nname: n\ndescription: d\ntags: [x]\nlicense: MIT\ncompatibility: any\n---\nBody',
+      frontmatter_json: { license: 'Apache-2.0' },
+    });
+    expect(lifted).toEqual({
+      value: {
+        name: 'n',
+        description: 'd',
+        instructions: 'Body',
+        tags: ['x'],
+        frontmatter_json: { license: 'Apache-2.0', compatibility: 'any' },
+      },
+      conflicts: [],
+    });
+  });
+
+  it('reports a differing typed value as a conflict instead of overwriting it', () => {
+    const lifted = liftSkillHeader({ ...base, name: 'mine', instructions: '---\nname: theirs\n---\nBody' });
+    expect(lifted?.value.name).toBe('mine');
+    expect(lifted?.conflicts).toEqual([{ field: 'name', headerValue: 'theirs' }]);
+  });
+
+  it('returns null when Instructions have no header', () => {
+    expect(liftSkillHeader({ ...base, instructions: '# Body' })).toBeNull();
   });
 });
