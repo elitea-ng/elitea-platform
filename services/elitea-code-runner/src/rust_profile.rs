@@ -603,7 +603,7 @@ pub(crate) fn admit_locked_crates(
             continue;
         }
         let (name, _, dependencies, registry) = &index[at];
-        if *registry && !names.contains(&normalize(*name)) {
+        if *registry && !names.contains(&normalize(name)) {
             return Err(refused());
         }
         for entry in dependencies {
