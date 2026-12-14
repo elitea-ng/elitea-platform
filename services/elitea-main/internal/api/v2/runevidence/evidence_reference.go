@@ -62,7 +62,8 @@ const (
 	CentralReferencePath = "/evidence_references/administration/resolve"
 )
 
-// The reason codes a reader states (v2.yaml AccessReasonCode).
+// The reason codes a reader states (v2.yaml AccessReasonCode, but for
+// legal_hold, which names a hold and is taken by re-identification only).
 const (
 	ReasonIncidentInvestigation = "incident_investigation"
 	ReasonUserReport            = "user_report"
