@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
@@ -313,24 +314,31 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 		return publishOutcome{}, refuse(http.StatusInternalServerError, map[string]any{"error": "failed to publish agent tool attachments"})
 	}
 
-	// Clone entity_skill_mapping rows from source version to new published version.
-	// Publish copied tool mappings only, so a published agent carried no skills
-	// (#351). Fork sets the precedent it now matches
-	// (internal/api/oapiserver/publishing.go:149).
+	// The skill attachments, FROZEN (#3714). Each attached skill version is
+	// copied into a hidden frozen skill version and the published version's
+	// attachment pins the copy. The attachment used to be copied as it was, so
+	// the published version pinned the author's editable skill version and ran
+	// every later edit of it: text the publish checks never saw and the trust
+	// review never judged (repos/skill_freeze.go).
 	//
-	// The table has no `entity_id` column (001_initial.sql:422-432): a skill
-	// attachment is keyed by (entity_version_id, skill_id, entity_type) alone.
-	// `entity_type` is carried from the source row rather than defaulted, because
-	// it is part of that key and the chat read matches on it
-	// (internal/db/queries/agent_chat.sql:132). `skill_version_id` rides along
-	// because the same read LEFT JOINs it for the skill instructions — dropping it
-	// publishes a named skill with an empty body.
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`
-		INSERT INTO %s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
-		SELECT $2, entity_type, skill_id, skill_version_id, now() AT TIME ZONE 'UTC'
-		FROM %s.entity_skill_mapping WHERE entity_version_id = $1`, s, s), p.versionID, cloneID); err != nil {
+	// `entity_type` is carried from the source row rather than defaulted,
+	// because it is part of the attachment's key and the chat read matches on it
+	// (internal/db/queries/agent_chat.sql). The table has no `entity_id`
+	// column: a skill attachment is keyed by (entity_version_id, skill_id,
+	// entity_type) alone.
+	sourceVersionID, convErr := strconv.Atoi(p.versionID)
+	if convErr != nil {
+		return publishOutcome{}, refuse(http.StatusNotFound, map[string]any{"error": "version not found"})
+	}
+	frozen, err := repos.FreezeSkillAttachmentsTx(ctx, tx, s, p.projectID, sourceVersionID, cloneID)
+	if refusal := brokenSkillAttachmentRefusal(err); refusal != nil {
+		return publishOutcome{}, refusal
+	}
+	if err != nil {
+		slog.ErrorContext(ctx, "publish: freeze the skill attachments", "schema", s, "version_id", p.versionID, "error", err)
 		return publishOutcome{}, refuse(http.StatusInternalServerError, map[string]any{"error": "failed to publish agent skill attachments"})
 	}
+	frozenFindings := frozenSkillFindings(frozen, "")
 
 	// The catalogue twin, in the SAME transaction as the clone.
 	//
@@ -351,9 +359,40 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 	// Embed sub-agents: clone application_tools of type 'application'
 	// recursively, in the publish transaction. The release below pins the
 	// embedded copies, so they commit with it or not at all.
-	if err := h.embedSubAgents(ctx, tx, s, p.projectID, p.versionID, cloneID); err != nil {
+	embeddedFindings, err := h.embedSubAgents(ctx, tx, s, p.projectID, p.versionID, cloneID)
+	if refusal := brokenSkillAttachmentRefusal(err); refusal != nil {
+		return publishOutcome{}, refusal
+	}
+	if err != nil {
 		slog.ErrorContext(ctx, "publish: embed the sub-agents", "schema", s, "version_id", cloneID, "error", err)
 		return publishOutcome{}, refuse(http.StatusInternalServerError, map[string]any{"error": "failed to publish agent sub-agents"})
+	}
+
+	// The publish checks judge the FROZEN text, in this transaction (#3714).
+	// The validation ran on the skills before the publish; a skill saved in
+	// between would otherwise publish text no check saw. The checks are the
+	// deterministic skill checks of the validation (#3534).
+	findings := make([]map[string]any, 0, len(frozenFindings)+len(embeddedFindings))
+	findings = append(findings, frozenFindings...)
+	findings = append(findings, embeddedFindings...)
+	if len(findings) > 0 {
+		issues := make([]map[string]any, 0, len(findings))
+		for _, finding := range findings {
+			issue := map[string]any{"rule": "skill_content", "field": finding["field"], "issue": finding["issue"], "source": "deterministic"}
+			if where, ok := finding["context"]; ok {
+				issue["context"] = where
+			}
+			issues = append(issues, issue)
+		}
+		// The text is the skill's as it stands now. On a change request's
+		// final approval the validation ran at submit, so the message says
+		// the skill may have changed since, and what to do.
+		return publishOutcome{}, refuse(http.StatusUnprocessableEntity, map[string]any{
+			"error": "validation_failed",
+			"msg": "An attached skill's current text does not pass the publish checks. " +
+				"The skill may have been edited after the validation. Fix the skill, then validate and publish again.",
+			"validation_result": map[string]any{"issues": issues},
+		})
 	}
 
 	// The Marketplace listing of this publish (ADR-0051 decision 2): the
@@ -510,4 +549,30 @@ func (h *Handler) PublishCandidateTx(ctx context.Context, tx pgx.Tx, candidate a
 func (h *Handler) AnnouncePublished(ctx context.Context, projectID int64, published agentlifecycle.PublishedCandidate) {
 	h.announcePublished(ctx, strconv.FormatInt(projectID, 10), int(published.ApplicationID),
 		int(published.PublishedVersionID), strconv.FormatInt(published.SourceVersionID, 10), published.VersionName)
+}
+
+// brokenSkillAttachmentRefusal answers an attachment whose pinned skill version
+// is not a version of its skill (#3714): there is no text to freeze, and the
+// author fixes it by attaching the skill again. Any other error is not a
+// refusal and answers nil.
+func brokenSkillAttachmentRefusal(err error) *agentlifecycle.PublishRefusal {
+	var broken *repos.BrokenSkillAttachmentError
+	if !errors.As(err, &broken) {
+		return nil
+	}
+	name := broken.SkillName
+	if name == "" {
+		name = strconv.Itoa(broken.SkillID)
+	}
+	return refuse(http.StatusUnprocessableEntity, map[string]any{
+		"error": "validation_failed",
+		"validation_result": map[string]any{
+			"issues": []map[string]any{{
+				"rule": "skill_attachment", "field": "skills", "source": "deterministic",
+				"issue":   "The attachment of a skill points at a version that is not one of its own",
+				"context": "skill: " + name,
+				"fix":     "Remove the skill from the agent and attach it again",
+			}},
+		},
+	})
 }

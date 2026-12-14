@@ -779,6 +779,11 @@ JOIN %[1]s.skill_versions AS sv ON sv.skill_id = s.id
 LEFT JOIN %[1]s.skill_version_tag_association AS svta ON svta.version_id = sv.id
 LEFT JOIN %[1]s.tags AS t ON t.id = svta.tag_id
 WHERE LOWER(COALESCE(sv.meta ->> 'disable_model_invocation', sv.meta ->> 'disable-model-invocation', 'false')) <> 'true'`, schema, trustSelect, trustJoin)
+	frozenFilter, err := frozenSkillVersionFilter(ctx, tx, schema, "sv")
+	if err != nil {
+		return nil, err
+	}
+	query += frozenFilter
 	if access.FolderRestrictions {
 		args = append(args, access.ActorID)
 		query += fmt.Sprintf(`
@@ -1031,6 +1036,11 @@ FROM %[1]s.skills AS s
 JOIN %[1]s.skill_versions AS sv ON sv.skill_id = s.id
 WHERE s.id = $1
   AND ($2::bigint = 0 OR sv.id = $2::bigint)`, schema)
+	frozenFilter, err := frozenSkillVersionFilter(ctx, tx, schema, "sv")
+	if err != nil {
+		return agentexecutionapp.DescribeCapabilityOutcome{}, err
+	}
+	query += frozenFilter
 	args := []any{req.ID, req.VersionID}
 	if access.FolderRestrictions {
 		args = append(args, access.ActorID)
@@ -1154,4 +1164,23 @@ WHERE tool.id = $1 AND tool.type <> 'application'`, schema)
 	return agentexecutionapp.DescribeCapabilityOutcome{
 		ID: id, Kind: "toolkit", Name: name, Trust: "not_required", SpecJSON: specJSON,
 	}, nil
+}
+
+// frozenSkillVersionFilter is the predicate that keeps the copies an agent
+// publish froze (#3714, skill_freeze.go) out of the capability catalogue: they
+// are part of a published agent, not skills of the project. A schema whose
+// skill_versions has no status column (one built before tenant/0122) holds no
+// frozen copy, and gets no predicate.
+func frozenSkillVersionFilter(ctx context.Context, tx sqlExecutor, schema, alias string) (string, error) {
+	var hasStatus bool
+	if err := tx.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM pg_attribute
+               WHERE attrelid = to_regclass($1) AND attname = 'status' AND NOT attisdropped)`,
+		schema+".skill_versions").Scan(&hasStatus); err != nil {
+		return "", fmt.Errorf("probe skill_versions.status: %w", err)
+	}
+	if !hasStatus {
+		return "", nil
+	}
+	return fmt.Sprintf("\n  AND %s.status <> '%s'", alias, FrozenSkillVersionStatus), nil
 }

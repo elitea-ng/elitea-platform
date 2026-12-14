@@ -94,14 +94,19 @@ func TestPublishCarriesSkillAttachments(t *testing.T) {
 			t.Errorf("copied attachment %d: entity_type = %q, want %q", index, got.entityType, want.entityType)
 		}
 		// The chat read LEFT JOINs skill_version_id for the skill instructions.
-		// Dropping it publishes a named skill with an empty body.
+		// Dropping it publishes a named skill with an empty body. A pinned
+		// version is pinned through a FROZEN copy (#3714), never the author's
+		// own row: that row stays editable, and the published version must not
+		// follow it.
 		switch {
 		case want.skillVersionID == nil && got.skillVersionID != nil:
 			t.Errorf("copied attachment %d: skill_version_id = %d, want NULL", index, *got.skillVersionID)
 		case want.skillVersionID != nil && got.skillVersionID == nil:
-			t.Errorf("copied attachment %d: skill_version_id = NULL, want %d", index, *want.skillVersionID)
-		case want.skillVersionID != nil && *got.skillVersionID != *want.skillVersionID:
-			t.Errorf("copied attachment %d: skill_version_id = %d, want %d", index, *got.skillVersionID, *want.skillVersionID)
+			t.Errorf("copied attachment %d: skill_version_id = NULL, want a frozen copy of %d", index, *want.skillVersionID)
+		case want.skillVersionID != nil && *got.skillVersionID == *want.skillVersionID:
+			t.Errorf("copied attachment %d: skill_version_id = %d, the author's editable version, want a frozen copy", index, *got.skillVersionID)
+		case want.skillVersionID != nil:
+			assertFrozenSkillCopy(t, ctx, pool, *got.skillVersionID, *want.skillVersionID)
 		}
 	}
 

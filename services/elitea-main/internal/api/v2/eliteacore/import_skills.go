@@ -179,7 +179,7 @@ func (h *Handler) importSkill(
 		// instructions, so nothing an agent attaches to it can run.
 		return importedSkill{}, fmt.Errorf("skill %q carries no version to import", name)
 	}
-	versions = ensureBaseSkillVersion(versions)
+	versions = ensureBaseSkillVersion(liveSkillVersions(versions))
 
 	// THE IMPORT IS REPEATABLE.
 	//
@@ -250,6 +250,14 @@ func (h *Handler) importSkill(
 			return imported, fmt.Errorf("version %q of skill %q: %w", versionName, name, err)
 		}
 
+		// A base promoted from a frozen copy (liveSkillVersions) is the text a
+		// published agent ran, not an edit of the skill: on a re-import into a
+		// project that already holds the skill, it must not overwrite the base
+		// written since, so the conflict keeps the stored text.
+		onConflictInstructions := "EXCLUDED.instructions"
+		if promoted, _ := version[frozenPromotedKey].(bool); promoted {
+			onConflictInstructions = "skill_versions.instructions"
+		}
 		var versionID int
 		// `draft`, always, and never the status the file carries. `published`
 		// means the project holds a twin of this version in the public project,
@@ -266,7 +274,7 @@ func (h *Handler) importSkill(
 			INSERT INTO %s.skill_versions (skill_id, name, instructions, author_id, status, meta, created_at)
 			VALUES ($1, $2, $3, $4, 'draft', $5::jsonb, now() AT TIME ZONE 'UTC')
 			ON CONFLICT ON CONSTRAINT _skill_version_name_uc
-			DO UPDATE SET instructions = EXCLUDED.instructions
+			DO UPDATE SET instructions = `+onConflictInstructions+`
 			RETURNING id`, schema),
 			skillID, versionName, instructions, authorID, versionMetaJSON).Scan(&versionID); err != nil {
 			return imported, fmt.Errorf("version %q of skill %q: %w", versionName, name, err)
@@ -482,4 +490,49 @@ func (h *Handler) attachImportedSkills(
 func versionSkillReferences(version map[string]any) []any {
 	references, _ := version["skills"].([]any)
 	return references
+}
+
+// frozenSkillVersionKey marks an exported skill version that is a copy an
+// agent publish froze (#3714, repos/skill_freeze.go).
+const frozenSkillVersionKey = "frozen"
+
+// frozenPromotedKey marks, inside one import only, the base liveSkillVersions
+// made from a frozen copy. It never reaches a document or a row.
+const frozenPromotedKey = "\x00frozen_promoted"
+
+// liveSkillVersions drops the frozen copies from an imported skill's versions.
+//
+// An import and a fork write every agent version as a draft, and a draft
+// follows the live skill. So a frozen copy is never written as a version of
+// its own (it would be a visible, editable version named `frozen-<uuid>` in
+// the target project): a reference that names it finds no version of that name
+// and resolves to the skill's `base` (importedSkill.versionID). When the file
+// carries only frozen copies, the first one becomes the skill's text, as
+// `base`: it is the only text the file has.
+func liveSkillVersions(versions []any) []any {
+	live := make([]any, 0, len(versions))
+	var firstFrozen map[string]any
+	for _, raw := range versions {
+		version, isMap := raw.(map[string]any)
+		if isMap {
+			if frozen, _ := version[frozenSkillVersionKey].(bool); frozen {
+				if firstFrozen == nil {
+					firstFrozen = version
+				}
+				continue
+			}
+		}
+		live = append(live, raw)
+	}
+	if len(live) == 0 && firstFrozen != nil {
+		base := make(map[string]any, len(firstFrozen))
+		for key, value := range firstFrozen {
+			base[key] = value
+		}
+		delete(base, frozenSkillVersionKey)
+		base["name"] = "base"
+		base[frozenPromotedKey] = true
+		live = append(live, base)
+	}
+	return live
 }
