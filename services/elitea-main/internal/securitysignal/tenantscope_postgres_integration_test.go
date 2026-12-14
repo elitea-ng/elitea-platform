@@ -520,8 +520,76 @@ type tsSurface struct {
 	expect func(f *tsFixture, c tsCall) []string
 	// probe replaces the generic GET for a route that does not end (the
 	// live feed): it returns the calls whose bodies are what the principal
-	// received. nil is the generic GET of every expanded path.
-	probe func(t *testing.T, f *tsFixture, router http.Handler, p tsPrincipal) []tsCall
+	// received. nil is the generic GET of every expanded path. A streaming
+	// route registers with tsStreamProbe (below).
+	probe func(t *testing.T, f *tsFixture, router http.Handler, s *tsSurface, p tsPrincipal) []tsCall
+}
+
+// How a streaming route registers (the live feed of E5.12, or any route
+// that holds the response open): add its entry to tenantScopeSurfaces with
+// probe: tsStreamProbe(window), for example
+//
+//	{route: adminRoute(v2security.AdminStreamPath), central: true, probe: tsStreamProbe(2 * time.Second)},
+//
+// The probe requests every expanded path (and every s.queries query) as
+// the principal, with a context that ends after window, so the handler
+// returns and the recorder holds what was written. A refused or failed
+// request is one call (the gate check applies). An accepted one is one
+// call per server-sent event: each "data:" payload goes through the same
+// token search and project_id check as a read route's body, and an
+// empty stream is reported, so the probe cannot pass vacuously. The
+// fixture is written before the probe runs: a feed that sends only events
+// newer than the connection must be asked for its backlog (a cursor or
+// since query in s.queries) or the fixture must append during the window.
+func tsStreamProbe(window time.Duration) func(t *testing.T, f *tsFixture, router http.Handler, s *tsSurface, p tsPrincipal) []tsCall {
+	return func(t *testing.T, f *tsFixture, router http.Handler, s *tsSurface, p tsPrincipal) []tsCall {
+		t.Helper()
+		reqs, err := f.expand(s.route)
+		if err != nil {
+			t.Fatal(err)
+		}
+		queries := []url.Values{nil}
+		if s.queries != nil {
+			queries = s.queries(f)
+		}
+		var calls []tsCall
+		for _, r := range reqs {
+			for _, q := range queries {
+				target := r.path
+				if len(q) > 0 {
+					target += "?" + q.Encode()
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), window)
+				req := httptest.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+				req.Header.Set("Authorization", "Bearer "+p.token())
+				req.Header.Set("Accept", "text/event-stream")
+				rec := httptest.NewRecorder()
+				router.ServeHTTP(rec, req)
+				cancel()
+				call := tsCall{surface: s, principal: p, target: target, params: r.params, query: q,
+					pathProject: r.pathProject, status: rec.Code, body: rec.Body.Bytes()}
+				if rec.Code != http.StatusOK {
+					calls = append(calls, call)
+					continue
+				}
+				frames := 0
+				for _, line := range strings.Split(rec.Body.String(), "\n") {
+					data, ok := strings.CutPrefix(line, "data:")
+					if !ok {
+						continue
+					}
+					frame := call
+					frame.body = []byte(strings.TrimSpace(data))
+					calls = append(calls, frame)
+					frames++
+				}
+				if frames == 0 && p.central {
+					t.Errorf("%s: the stream sent no event within %v to a principal that sees every partition", call, window)
+				}
+			}
+		}
+		return calls
+	}
 }
 
 func adminRoute(path string) string { return "/api/v2/admin" + path }
@@ -932,7 +1000,7 @@ func checkReadSurfaces(t *testing.T, f *tsFixture, router chi.Router) []string {
 			forbidden := f.forbidden(p)
 			var calls []tsCall
 			if s.probe != nil {
-				calls = s.probe(t, f, router, p)
+				calls = s.probe(t, f, router, s, p)
 			} else {
 				reqs, err := f.expand(s.route)
 				if err != nil {
@@ -1045,5 +1113,31 @@ func TestTenantScopePropertyFailsWhenASurfaceIgnoresTheProject(t *testing.T) {
 	// completeness checks.
 	if !slices.ContainsFunc(violations, func(v string) bool { return strings.Contains(v, "the payload holds an event id of partition") }) {
 		t.Error("the byte search found no event id of another partition over the scope-blind store")
+	}
+}
+
+// tsStreamProbe splits what a stream wrote within its window into one call
+// per server-sent event, and a refusal into one call, so a streaming
+// route's events go through the read routes' checks.
+func TestTenantScopeStreamProbeSplitsEvents(t *testing.T) {
+	const route = "/stream"
+	router := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+tsPrincipals[0].token() {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "id: 1\ndata: {\"project_id\": 1}\n\nid: 2\ndata: {\"project_id\": 2}\n\n")
+		<-r.Context().Done()
+	})
+	s := &tsSurface{route: route, central: true}
+	probe := tsStreamProbe(100 * time.Millisecond)
+	calls := probe(t, &tsFixture{}, router, s, tsPrincipals[0])
+	if len(calls) != 2 || string(calls[0].body) != `{"project_id": 1}` || string(calls[1].body) != `{"project_id": 2}` {
+		t.Fatalf("calls %+v, want one per event", calls)
+	}
+	refused := probe(t, &tsFixture{}, router, s, tsPrincipals[1])
+	if len(refused) != 1 || refused[0].status != http.StatusForbidden {
+		t.Fatalf("a refused stream: %+v, want one 403 call", refused)
 	}
 }
