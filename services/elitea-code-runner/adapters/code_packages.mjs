@@ -17,6 +17,25 @@ export class PackageNotAllowed extends Error {
   }
 }
 
+/** A resolved package differs from the node author's lock (#3493). */
+export class AuthorLockMismatch extends Error {
+  constructor() {
+    super("Resolved package content differs from the author lock");
+    this.code = "author_lock_mismatch";
+  }
+}
+
+/**
+ * The typed refusal code a preparation job reports in its failure marker
+ * (#3667), or null for any other failure. The supervisor passes only these
+ * two codes through; every other failure stays generic.
+ */
+export function preparerFailureCode(error) {
+  if (error instanceof PackageNotAllowed) return "package_not_allowed";
+  if (error instanceof AuthorLockMismatch) return "author_lock_mismatch";
+  return null;
+}
+
 function normalize(ecosystem, name) {
   if (ecosystem === "pypi") {
     return name.toLowerCase().replace(/[-_.]+/g, "-").replace(/^-|-$/g, "");
@@ -182,4 +201,56 @@ export function parseRegistries(registries) {
     jsr: registries.jsr ?? null,
     hosts,
   };
+}
+
+// Python mirror mode (#3666): the Pyodide package distribution and the PyPI
+// simple index the worker binds into a Python preparation request
+// (`registries`, both keys or none). The public ones otherwise.
+export const PUBLIC_PYTHON_REGISTRIES = Object.freeze({
+  pyodide: null,
+  pypi: null,
+  wheelHosts: Object.freeze(["files.pythonhosted.org"]),
+});
+
+/**
+ * The registries one Python preparation uses: the public ones when the
+ * request carries none, else the Pyodide and PyPI mirrors. `pyodide` is
+ * Pyodide's `packageBaseUrl`, `pypi` micropip's index URL and `wheelHosts`
+ * the hosts a frozen wheel may come from: the PyPI mirror host only, never
+ * files.pythonhosted.org. The network grant itself is the worker's argv
+ * (`python_network`), not this module's.
+ */
+export function parsePythonRegistries(registries) {
+  if (registries === undefined) return PUBLIC_PYTHON_REGISTRIES;
+  if (
+    !registries || typeof registries !== "object" ||
+    Array.isArray(registries) ||
+    Object.keys(registries).join(",") !== "pyodide,pypi"
+  ) throw new Error("Python package mirror registries are invalid");
+  const pyodide = registryHost(registries.pyodide);
+  const pypi = registryHost(registries.pypi);
+  if (!pyodide || !pypi) {
+    throw new Error("Python package mirror registries are invalid");
+  }
+  return {
+    pyodide: registries.pyodide,
+    pypi: registries.pypi,
+    wheelHosts: [pypi],
+  };
+}
+
+// The author lock bound (#3493), the worker's author_lock_shape: 1 to 2048
+// entries; a key is `<name>@<version>` or an https module URL of at most 512
+// printable bytes, a value 1 to 256 printable bytes.
+export function authorLockShape(lock) {
+  if (!lock || typeof lock !== "object" || Array.isArray(lock)) return false;
+  const entries = Object.entries(lock);
+  const printable = (v, n) =>
+    typeof v === "string" && v.length >= 1 && v.length <= n &&
+    /^[\x21-\x7e]+$/.test(v);
+  return entries.length >= 1 && entries.length <= 2048 &&
+    entries.every(([key, value]) =>
+      printable(key, 512) && printable(value, 256) &&
+      (key.startsWith("https://") || key.slice(1).includes("@"))
+    );
 }

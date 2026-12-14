@@ -56,6 +56,7 @@ fn invocation(language: CodeLanguage) -> CodeInvocation<'static> {
         platform_client: false,
         source: "fn main() {}",
         dependencies_toml: None,
+        package_lock: None,
         provenance: CodeProvenance::SavedLiteral,
         input_json: b"{}".to_vec(),
         trace: None,

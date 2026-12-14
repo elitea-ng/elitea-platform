@@ -373,7 +373,7 @@ func ReadSavedCodeDeclaration(policy []byte, validatedConfigurationDigest [32]by
 	}
 	for key := range original {
 		switch key {
-		case "id", "type", "language", "dependencies", "code", "input", "output", "structured_output", "debug", "transition", "workspace", "platform_client", "recovery", "failure_handler", "settings":
+		case "id", "type", "language", "dependencies", "package_lock", "code", "input", "output", "structured_output", "debug", "transition", "workspace", "platform_client", "recovery", "failure_handler", "settings":
 		default:
 			// Preserve unknown saved bytes in inspection; never infer an admitted
 			// typed Code declaration from a matching arbitrary JSON object.

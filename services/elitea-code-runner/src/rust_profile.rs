@@ -43,6 +43,13 @@ pub(crate) enum ErrorCode {
     InvalidContent,
     ContentLimit,
     IntegrityMismatch,
+    /// #3667: a resolved crate is outside the Code package allowlist. The
+    /// preparation supervisor carries this code (`package_not_allowed`) to
+    /// the worker as a typed refusal.
+    PackageNotAllowed,
+    /// #3667: a resolved crate differs from the node author's lock
+    /// (`author_lock_mismatch`), carried the same way.
+    AuthorLockMismatch,
 }
 
 /// This error contains no Cargo output, dependency declaration, or host path.
@@ -462,6 +469,9 @@ pub(crate) struct CratePolicy<'a> {
     /// The `sparse+https://<host>/<path>/` mirror that replaces crates.io
     /// while this preparation resolves and vendors.
     pub(crate) mirror: Option<&'a str>,
+    /// The node author's checksum list (#3493), checked against the
+    /// generated lock before any crate is downloaded.
+    pub(crate) author_lock: Option<&'a std::collections::BTreeMap<String, String>>,
 }
 
 /// The preparation-only Cargo configuration of `mirror` mode (#3491): it
@@ -548,7 +558,7 @@ pub(crate) fn admit_locked_crates(
 ) -> Result<()> {
     let refused = || {
         PrepareError::new(
-            ErrorCode::InvalidDeclaration,
+            ErrorCode::PackageNotAllowed,
             "A resolved crate is outside the Code package allowlist",
         )
     };
@@ -648,6 +658,57 @@ pub(crate) async fn prepare_profile(
     .await
 }
 
+/// The node author's checksum list (#3493): `<crate>@<version>` to the
+/// sha256 the registry index records for it (the Cargo.lock `checksum`).
+/// Every pinned crate must be in the generated lock with that checksum (hex,
+/// compared case-insensitively). A crate the author did not pin is not
+/// checked here.
+///
+/// # Errors
+/// Returns `AuthorLockMismatch` for a pinned crate that did not resolve, or
+/// resolved with another checksum, and `InvalidContent` for a lock that does
+/// not parse.
+pub(crate) fn check_author_lock(
+    lock: &[u8],
+    author_lock: &std::collections::BTreeMap<String, String>,
+) -> Result<()> {
+    let invalid =
+        || PrepareError::new(ErrorCode::InvalidContent, "Generated Cargo lock is invalid");
+    let value: toml::Value =
+        toml::from_str(std::str::from_utf8(lock).map_err(|_| invalid())?).map_err(|_| invalid())?;
+    let mut resolved = std::collections::BTreeMap::new();
+    for package in value
+        .get("package")
+        .and_then(toml::Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+    {
+        let field = |name: &str| package.get(name).and_then(toml::Value::as_str);
+        if let (Some(name), Some(version), Some(checksum)) =
+            (field("name"), field("version"), field("checksum"))
+        {
+            resolved.insert(
+                format!("{}@{version}", name.to_ascii_lowercase().replace('-', "_")),
+                checksum,
+            );
+        }
+    }
+    for (key, expected) in author_lock {
+        let pinned = key.rsplit_once('@').map_or_else(
+            || key.clone(),
+            |(name, version)| format!("{}@{version}", name.to_ascii_lowercase().replace('-', "_")),
+        );
+        // Cargo records lowercase hex; a pin copied in uppercase names the
+        // same checksum.
+        if resolved.get(pinned.as_str()).copied() != Some(expected.to_ascii_lowercase().as_str()) {
+            return Err(PrepareError::new(
+                ErrorCode::AuthorLockMismatch,
+                "Resolved crate content differs from the author lock",
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub(crate) async fn prepare_profile_with(
     profile: Profile,
     declaration: &[u8],
@@ -700,6 +761,13 @@ pub(crate) async fn prepare_profile_with(
         std::fs::write(home.join("config.toml"), config).map_err(io_error)?;
     }
     cargo_command(image, &workspace, &home, &["generate-lockfile"], deadline).await?;
+    // #3493: the author's checksums, before any crate is downloaded.
+    if let Some(author_lock) = policy.author_lock {
+        check_author_lock(
+            &read_regular(&workspace.join("Cargo.lock"), 4 * 1024 * 1024)?,
+            author_lock,
+        )?;
+    }
     if let Some(allow) = policy.allow {
         // Before any crate is downloaded or anything is published.
         admit_locked_crates(

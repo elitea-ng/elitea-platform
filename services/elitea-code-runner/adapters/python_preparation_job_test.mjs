@@ -133,6 +133,7 @@ Deno.test("preparation transport rejects unknown, duplicate, and execution field
     const field of [
       "input",
       "packages",
+      "author_lock",
       "grant",
       "endpoint",
       "argv",
@@ -475,4 +476,130 @@ Deno.test("symlink jobs and package directories fail safely", async () => {
     await rejects(() => runPythonPreparation(options), "invalid_reuse");
     equal(calls.prepare, 0);
   });
+});
+
+Deno.test("the allowlist and the author lock reach the preparer only from the request (#3492, #3493)", async () => {
+  const listed = {
+    ...job(),
+    packages: ["pypi:humanize@==4.13.0", "pypi:numpy"],
+    author_lock: { "humanize@4.13.0": "c".repeat(64) },
+  };
+  equal(decode(listed), listed);
+  for (
+    const bad of [
+      { packages: "pypi:numpy" },
+      { packages: ["numpy"] },
+      { packages: [1] },
+      { packages: [null] },
+      { author_lock: {} },
+      { author_lock: ["a@1"] },
+      { author_lock: { "a@1": 1 } },
+      { author_lock: { "left-pad": "x" } },
+      { author_lock: { "b@1": "x", "a@1": "x" } },
+    ]
+  ) {
+    await rejects(() => decode({ ...job(), ...bad }), "invalid_preparation");
+  }
+  await rejects(
+    () =>
+      decode(
+        JSON.stringify(listed).replace(
+          '{"humanize@4.13.0"',
+          '{"humanize@4.13.0":"x","humanize@4.13.0"',
+        ),
+      ),
+    "invalid_preparation",
+  );
+  for (const [request, expected] of [[job(), {}], [listed, {
+    packages: listed.packages,
+    authorLock: listed.author_lock,
+  }]]) {
+    await fixture(async ({ workspace, options }) => {
+      await Deno.writeTextFile(`${workspace}/${jobName}`, JSON.stringify(request));
+      const prepare = options.prepare;
+      let received;
+      options.prepare = async (directory, receivedSource, packageOptions) => {
+        received = packageOptions;
+        return await prepare(directory, receivedSource);
+      };
+      await runPythonPreparation(options);
+      equal(received, expected);
+    });
+  }
+});
+
+// #3666: the Pyodide and PyPI mirrors travel after `packages` and before
+// `author_lock`, both or neither, and reach the preparer.
+Deno.test("the Python job decoder keeps the mirror registries in the worker's order", async () => {
+  const registries = {
+    pyodide: "https://pyodide.mirror.example/pyodide/v0.29.0/full/",
+    pypi: "https://pypi.mirror.example/simple/",
+  };
+  const mirrored = {
+    ...job(),
+    packages: ["pypi:humanize"],
+    registries,
+    author_lock: { "humanize@4.13.0": "d".repeat(64) },
+  };
+  equal(decode(mirrored).registries, registries);
+  for (
+    const bad of [
+      {},
+      { pypi: registries.pypi },
+      { pyodide: registries.pyodide },
+      { pypi: registries.pypi, pyodide: registries.pyodide },
+      { ...registries, npm: "https://npm.mirror.example/" },
+      { ...registries, pypi: "http://pypi.mirror.example/simple/" },
+      { ...registries, pyodide: "https://10.0.0.1/" },
+      { ...registries, pypi: 7 },
+    ]
+  ) {
+    await rejects(() => decode({ ...job(), registries: bad }), "invalid_preparation");
+  }
+  await fixture(async ({ workspace, options }) => {
+    await Deno.writeTextFile(
+      `${workspace}/${jobName}`,
+      JSON.stringify({ ...job(), registries }),
+    );
+    const seen = [];
+    const prepare = options.prepare;
+    await runPythonPreparation({
+      ...options,
+      prepare: (directory, received, prepareOptions) => {
+        seen.push(prepareOptions);
+        return prepare(directory, received, prepareOptions);
+      },
+    });
+    equal(seen, [{ registries }]);
+  });
+});
+
+// #3667: a preparer-side refusal reaches the failure marker as its typed
+// code; any other failure stays preparation_failed.
+Deno.test("typed preparer refusals keep their code in the failure marker", async () => {
+  const { AuthorLockMismatch, PackageNotAllowed } = await import(
+    "./code_packages.mjs"
+  );
+  for (
+    const [thrown, code] of [
+      [new PackageNotAllowed("pypi:requests"), "package_not_allowed"],
+      [new AuthorLockMismatch(), "author_lock_mismatch"],
+      [new Error("Resolved package content differs from the author lock"), "preparation_failed"],
+      [new Error("package_not_allowed"), "preparation_failed"],
+    ]
+  ) {
+    await fixture(async ({ options, calls }) => {
+      await rejects(
+        () =>
+          runPythonPreparation({
+            ...options,
+            prepare: () => {
+              throw thrown;
+            },
+          }),
+        code,
+      );
+      equal(calls.verify, 0);
+    });
+  }
 });

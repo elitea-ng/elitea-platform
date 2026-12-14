@@ -94,6 +94,9 @@ func Policy(settings platformconfig.CodePackageSettings, governed bool) *runtime
 			NpmRegistry:    settings.NpmRegistry,
 			JsrRegistry:    settings.JsrRegistry,
 			CratesRegistry: settings.CratesRegistry,
+			// #3666: the Python mirrors, both or neither.
+			PyodideRegistry: settings.PyodideRegistry,
+			PypiRegistry:    settings.PypiRegistry,
 		}
 	}
 	return &runtimev1.WorkerCodePackagesV1{

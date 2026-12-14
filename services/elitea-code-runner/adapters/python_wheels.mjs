@@ -2,12 +2,19 @@
 const MAX_WHEEL_BYTES = 32 * 1024 * 1024;
 const MAX_EXTERNAL_BYTES = 128 * 1024 * 1024;
 
-export function wheelSource(entry) {
+// The host a frozen wheel comes from by default: PyPI's file host. In mirror
+// mode (#3666) the PyPI mirror's host replaces it, and only it.
+export const PYPI_WHEEL_HOSTS = Object.freeze(["files.pythonhosted.org"]);
+
+export function wheelSource(entry, hosts = PYPI_WHEEL_HOSTS) {
   const url = new URL(entry.file_name);
   const filename = url.pathname.split("/").at(-1);
   if (
-    url.protocol !== "https:" || url.hostname !== "files.pythonhosted.org" ||
-    url.port || url.username || url.password || url.search || url.hash ||
+    url.protocol !== "https:" || !hosts.includes(url.hostname) ||
+    url.port || url.username || url.password || url.search ||
+    // An HTML simple index (PEP 503) names the digest in the fragment; only
+    // the locked digest itself is accepted there (fetch never sends it).
+    (url.hash !== "" && url.hash !== `#sha256=${entry.sha256}`) ||
     !/^[A-Za-z0-9_.+-]+\.whl$/.test(filename) ||
     !/^[a-f0-9]{64}$/.test(entry.sha256)
   ) {
@@ -27,14 +34,18 @@ async function verified(bytes, digest) {
   return bytes;
 }
 
-export async function materializeWheels(lock, directory) {
+export async function materializeWheels(
+  lock,
+  directory,
+  hosts = PYPI_WHEEL_HOSTS,
+) {
   let total = 0;
   for (const entry of Object.values(lock.packages)) {
     const local = entry.file_name.startsWith(`${directory}/`);
     if (!local && !entry.file_name.startsWith("https:")) continue;
     const { url, filename } = local
       ? { url: null, filename: entry.file_name.slice(directory.length + 1) }
-      : wheelSource(entry);
+      : wheelSource(entry, hosts);
     if (
       !/^[A-Za-z0-9_.+-]+\.whl$/.test(filename) ||
       !/^[a-f0-9]{64}$/.test(entry.sha256)

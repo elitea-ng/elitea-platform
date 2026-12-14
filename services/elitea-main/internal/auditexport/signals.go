@@ -107,27 +107,31 @@ SELECT s.epoch, s.partition_seq, s.id, s.canonical, s.prev_hash, s.hash, s.clien
 // row at (0, 0), and each partition with a head at its head, or at (0, 0)
 // when the sink had already started (its start row exists: the partition is
 // new since) or FromBeginning is set for an operator sink (never for an
-// administrator or project sink, which starts at the head).
-const ensureChainCursorsSQL = `
+// administrator or project sink, which starts at the head). The positions
+// are created through the owner function of shared 0391 (positionStartSQL).
+var ensureChainCursorsSQL = `
 WITH heads AS (
     SELECT h.partition AS partition_key, h.epoch AS txid, h.last_seq AS id
       FROM elitea_runtime.security_signal_heads AS h
     UNION ALL
     SELECT '', 0, 0
+), wanted AS MATERIALIZED (
+    SELECT k.id AS sink_id, hd.partition_key,
+           CASE WHEN ($3::boolean AND k.origin = 'operator') OR hd.partition_key = '' OR mark.sink_id IS NOT NULL THEN 0::bigint ELSE hd.txid END AS txid,
+           CASE WHEN ($3::boolean AND k.origin = 'operator') OR hd.partition_key = '' OR mark.sink_id IS NOT NULL THEN 0::bigint ELSE hd.id END AS id
+      FROM elitea_runtime.audit_export_sinks AS k
+     CROSS JOIN heads AS hd
+      LEFT JOIN elitea_runtime.audit_export_cursors AS mark
+             ON mark.stream = $1::text AND mark.sink_id = k.id AND mark.partition_key = ''
+     WHERE k.name = ANY($2::text[])
+       -- A project sink holds positions on its own project's partition only
+       -- (E4.13a): never the platform partition "0" or another project's.
+       AND (k.origin <> 'project' OR hd.partition_key = '' OR hd.partition_key = k.project_id::text)
+       AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_cursors AS c
+                        WHERE c.stream = $1::text AND c.sink_id = k.id AND c.partition_key = hd.partition_key)
 )
-INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, partition_key, last_txid, last_id)
-SELECT $1::text, k.id, hd.partition_key,
-       CASE WHEN ($3::boolean AND k.origin = 'operator') OR hd.partition_key = '' OR mark.sink_id IS NOT NULL THEN 0::bigint ELSE hd.txid END,
-       CASE WHEN ($3::boolean AND k.origin = 'operator') OR hd.partition_key = '' OR mark.sink_id IS NOT NULL THEN 0::bigint ELSE hd.id END
-  FROM elitea_runtime.audit_export_sinks AS k
- CROSS JOIN heads AS hd
-  LEFT JOIN elitea_runtime.audit_export_cursors AS mark
-         ON mark.stream = $1::text AND mark.sink_id = k.id AND mark.partition_key = ''
- WHERE k.name = ANY($2::text[])
-   -- A project sink holds positions on its own project's partition only
-   -- (E4.13a): never the platform partition "0" or another project's.
-   AND (k.origin <> 'project' OR hd.partition_key = '' OR hd.partition_key = k.project_id::text)
-ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
+SELECT 1 FROM wanted AS w
+ WHERE ` + positionStartSQL("$1::text", "w.sink_id", "w.partition_key", "w.txid", "w.id")
 
 // dropGonePartitionsSQL deletes the positions of partitions whose head is
 // gone ($1 stream): the project's partition was deleted (E0.16a), and an id

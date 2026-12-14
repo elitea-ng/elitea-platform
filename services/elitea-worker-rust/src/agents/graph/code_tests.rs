@@ -504,3 +504,52 @@ fn template_native_integer_text_matches_sdk_decimal_values_without_coercion() {
         );
     }
 }
+
+/// #3493: the author's package lock is part of the saved declaration and of
+/// its configuration identity; absent, the bytes are unchanged.
+#[test]
+fn a_package_lock_is_bound_into_the_configuration_identity() {
+    let lock = |value: &str| {
+        format!(
+            "{NODE}language: typescript\npackage_lock:\n  is-number@7.0.0: {value}\n  'https://jsr.io/@std/path/1.0.8/mod.ts': {}\n",
+            "a".repeat(64)
+        )
+    };
+    let node = CodeNodeDefinition::from_yaml(&lock("sha512-one")).expect("package lock");
+    assert_eq!(
+        node.package_lock()
+            .and_then(|lock| lock.get("is-number@7.0.0"))
+            .map(String::as_str),
+        Some("sha512-one")
+    );
+    let changed = CodeNodeDefinition::from_yaml(&lock("sha512-two")).unwrap();
+    let absent = CodeNodeDefinition::from_yaml(&format!("{NODE}language: typescript\n")).unwrap();
+    assert_ne!(node.config_digest(), changed.config_digest());
+    assert_ne!(node.config_digest(), absent.config_digest());
+    assert!(absent.package_lock().is_none());
+    assert!(
+        !serde_json::to_string(&absent)
+            .unwrap()
+            .contains("package_lock")
+    );
+    assert!(
+        CodeNodeDefinition::from_yaml(&format!(
+            "{NODE}language: rust\npackage_lock: {{'itoa@1.0.18': {}}}\n",
+            "a".repeat(64)
+        ))
+        .is_err(),
+        "a Rust lock without dependencies pins nothing"
+    );
+    for invalid in [
+        "package_lock: null\n",
+        "package_lock: {}\n",
+        "package_lock: {left-pad: x}\n",
+        "package_lock: {'a@1': ''}\n",
+        "package_lock: [a]\n",
+    ] {
+        assert!(
+            CodeNodeDefinition::from_yaml(&format!("{NODE}{invalid}")).is_err(),
+            "{invalid}"
+        );
+    }
+}
