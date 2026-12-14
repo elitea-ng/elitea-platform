@@ -73,6 +73,14 @@ export interface IndexConfigSaveResult {
   readonly isSaving: boolean;
   readonly onSave: () => void;
   readonly onSaveAndReindex: () => void;
+  /**
+   * The validation gate on its own, for the "Save & Reindex" confirmation
+   * (issue 3689): the button asks this BEFORE it opens "Reindex confirmation",
+   * so an invalid form is refused with its reason (ELITEA-2882) instead of
+   * first asking the user to confirm a reindex that cannot run. Returns true
+   * when the save may go ahead; on false the refusal has been reported.
+   */
+  readonly checkCanSave: () => boolean;
 }
 
 /** The messages the two notifications carry. Exported so the journeys and the unit tests assert the same strings the app renders. */
@@ -190,18 +198,21 @@ export function useIndexConfigSave(params: IndexConfigSaveParams): IndexConfigSa
     [target, schemaKeys, saveMutation, patchIndexMetadata, onSuccess, onError],
   );
 
+  // The validation gate is the same one the Index/Reindex buttons use, and
+  // it refuses BOTH halves: an invalid configuration must not be stored and
+  // must not start a run (ELITEA-2882).
+  const checkCanSave = useCallback((): boolean => {
+    if (isValidForm) return true;
+    onError?.(INDEX_CONFIG_SAVE_MESSAGES.invalid);
+    return false;
+  }, [isValidForm, onError]);
+
   const run = useCallback(
     (thenReindex: boolean) => {
-      // The validation gate is the same one the Index/Reindex buttons use, and
-      // it refuses BOTH halves: an invalid configuration must not be stored and
-      // must not start a run (ELITEA-2882).
-      if (!isValidForm) {
-        onError?.(INDEX_CONFIG_SAVE_MESSAGES.invalid);
-        return;
-      }
+      if (!checkCanSave()) return;
       void persist(thenReindex);
     },
-    [isValidForm, onError, persist],
+    [checkCanSave, persist],
   );
 
   const onSave = useCallback(() => run(false), [run]);
@@ -224,5 +235,5 @@ export function useIndexConfigSave(params: IndexConfigSaveParams): IndexConfigSa
     return () => onDirtyChange?.(false);
   }, [isDirty, onDirtyChange]);
 
-  return { isDirty, isSaving: saveMutation.isPending, onSave, onSaveAndReindex };
+  return { isDirty, isSaving: saveMutation.isPending, onSave, onSaveAndReindex, checkCanSave };
 }

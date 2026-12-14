@@ -9,7 +9,8 @@ import type { Message } from '@/entities/message';
 import { useIndexHistoryConversationDetailsQuery } from '../../api/indexesApi';
 import type { ConversationDetailsWire } from '../../api/indexesApi';
 import { useIndexesStore } from '../../model/indexesStore';
-import { IndexStatuses } from '../constants/indexDetails.constants';
+import { IndexStatuses, RUNNABLE_INDEX_STATUSES } from '../constants/indexDetails.constants';
+import { resolveIndexingReport } from '../helpers/indexingReport.serialize';
 import { convertConversationToChatHistory } from '../helpers/conversationHistory.local';
 import { useSelectedProjectId } from './useSelectedProjectId';
 
@@ -73,7 +74,7 @@ function countlessHistoryText(state: unknown, indexed: unknown): string | undefi
 }
 
 function getCountlessHistoryMessage(item: Record<string, unknown>, isFailed: boolean): Message[] | undefined {
-  const content = countlessHistoryText(item['state'], item['indexed']);
+  const content = countlessHistoryText(item['state'], runIndexedCount(item));
   const updatedOn = item['updated_on'];
   if (content === undefined || isFailed) return undefined;
   return [
@@ -115,6 +116,54 @@ function failureFields(item: Record<string, unknown>, isFailed: boolean, summary
   return { exception: item['error'] ?? summary, ...(reference !== undefined ? { taskId: reference } : {}) };
 }
 
+/** The selected entry's flag, set by `IndexHistory`, for "the index's first finished run". */
+export const INITIAL_RUN_KEY = 'is_initial_index';
+
+/**
+ * Issue 3703 (v1 parity, `IndexHistory.jsx`'s `isInitialIndex`): the earliest
+ * run that finished is the index's initial build ("Successfully indexed"),
+ * every later one a reindex. A history entry says nothing about who started
+ * a run, so neither message says "by schedule".
+ */
+export function withInitialRunFlag(
+  history: readonly { readonly state?: string; readonly updated_on: number }[],
+  item: Record<string, unknown>,
+): Record<string, unknown> {
+  const finished = history.filter((entry) => RUNNABLE_INDEX_STATUSES.includes(entry.state ?? '')).map((entry) => entry.updated_on);
+  const first = finished.length > 0 ? Math.min(...finished) : null;
+  return { ...item, [INITIAL_RUN_KEY]: RUNNABLE_INDEX_STATUSES.includes(String(item['state'])) && item['updated_on'] === first };
+}
+
+function finiteCount(...candidates: unknown[]): number {
+  const found = candidates.find((value): value is number => typeof value === 'number' && Number.isFinite(value));
+  return found ?? 0;
+}
+
+// The run's own counts: the entry's report totals (main serves them, and
+// `total`, on every run entry; the entry has no `indexed` of its own), else
+// the flat counts an older entry carried. Never `undefined` (issue 3703).
+function runTotals(item: Record<string, unknown>): { readonly indexed: number; readonly total: number } | undefined {
+  const report = resolveIndexingReport(item);
+  return report !== null && !report.isLegacy ? report.totals : undefined;
+}
+
+function runIndexedCount(item: Record<string, unknown>): number {
+  return finiteCount(runTotals(item)?.indexed, item['indexed'], item['updated']);
+}
+
+function runCountsJson(item: Record<string, unknown>): string {
+  const indexed = runIndexedCount(item);
+  const total = finiteCount(item['total'], runTotals(item)?.total, indexed);
+  return `{ "indexed": ${String(indexed)}, "total": ${String(total)} }`;
+}
+
+function finishedRunSummary(isPartlyOk: boolean, isInitial: boolean): string {
+  if (isPartlyOk) return t('features.toolkits.indexHistory.partlyIndexed', 'Partially indexed');
+  return isInitial
+    ? t('features.toolkits.indexHistory.indexed', 'Successfully indexed')
+    : t('features.toolkits.indexHistory.reindexed', 'Successfully reindexed');
+}
+
 function getHistoryMockMessage(
   showMockMessage: boolean,
   indexHistoryItem: Record<string, unknown> | null,
@@ -123,7 +172,6 @@ function getHistoryMockMessage(
 
   const state = indexHistoryItem['state'];
   const isFailed = state === IndexStatuses.fail;
-  const isPartlyOk = state === IndexStatuses.partlyOk;
 
   const countless = getCountlessHistoryMessage(indexHistoryItem, isFailed);
   if (countless) return countless;
@@ -131,18 +179,14 @@ function getHistoryMockMessage(
   const failedSummary = failedRunSummary(indexHistoryItem);
   const executionSummary = isFailed
     ? failedSummary
-    : isPartlyOk
-      ? 'Partially indexed by schedule'
-      : 'Successfully reindexed by schedule';
-
-  const content = `{ "reindexed": ${String(indexHistoryItem['updated'])}, "indexed": ${String(indexHistoryItem['indexed'])} }`;
+    : finishedRunSummary(state === IndexStatuses.partlyOk, indexHistoryItem[INITIAL_RUN_KEY] === true);
   const updatedOn = indexHistoryItem['updated_on'] as number | undefined;
 
   return [
     {
       id: WELCOME_MESSAGE_ID,
       role: ROLES.Assistant,
-      content: isFailed ? executionSummary : `${executionSummary}\n\n\`\`\`json\n${content}\n\`\`\``,
+      content: isFailed ? executionSummary : `${executionSummary}\n\n\`\`\`json\n${runCountsJson(indexHistoryItem)}\n\`\`\``,
       ...(updatedOn !== undefined ? { createdAt: new Date(fromUnixTime(updatedOn)).toISOString() } : {}),
       ...failureFields(indexHistoryItem, isFailed, failedSummary),
     },

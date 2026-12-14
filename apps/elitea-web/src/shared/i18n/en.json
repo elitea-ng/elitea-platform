@@ -9189,5 +9189,11 @@
   "settings.siemExport.state.paused": "Paused: the receiver refused the credential",
   "settings.siemExport.test": "Send test event",
   "settings.siemExport.testError": "The test event could not be sent.",
-  "settings.siemExport.testResult": "{{outcome}}: the receiver answered {{status}}. {{message}}"
+  "settings.siemExport.testResult": "{{outcome}}: the receiver answered {{status}}. {{message}}",
+  "features.toolkits.indexHistory.indexed": "Successfully indexed",
+  "features.toolkits.indexHistory.partlyIndexed": "Partially indexed",
+  "features.toolkits.indexHistory.reindexed": "Successfully reindexed",
+  "features.toolkits.testToolPane.copied": "Text copied to clipboard.",
+  "features.toolkits.testToolPane.copyFailed": "The result could not be copied.",
+  "features.toolkits.testToolPane.copyResult": "Copy result"
 }

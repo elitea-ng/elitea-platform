@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 
 import { ThemeProvider } from '@mui/material/styles';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
@@ -60,6 +61,22 @@ describe('TestToolResultPanel', () => {
     expect(screen.getByTestId('test-tool-result-payload')).toHaveTextContent('plain text answer');
     expect(screen.getByTestId('test-tool-result-payload').textContent).not.toContain('"plain');
     expect(screen.getByTestId('test-tool-result-truncated')).toBeInTheDocument();
+  });
+
+  // Issue 3680: the result had no copy action.
+  it('copies the shown result with one click and says so', async () => {
+    const user = userEvent.setup();
+    renderOutcome({ kind: 'ok', result: { branches: ['main', 'dev'] }, truncated: false });
+
+    await user.click(screen.getByRole('button', { name: 'Copy result' }));
+
+    expect(await screen.findByTestId('test-tool-result-copy-status')).toHaveTextContent('Text copied to clipboard.');
+    await expect(navigator.clipboard.readText()).resolves.toBe(JSON.stringify({ branches: ['main', 'dev'] }, null, 2));
+  });
+
+  it('offers no copy action on a refusal, which has no result to copy', () => {
+    renderOutcome({ kind: 'failure', message: 'The run failed.' });
+    expect(screen.queryByRole('button', { name: 'Copy result' })).not.toBeInTheDocument();
   });
 
   it('keeps the four refusals apart, each with the server’s own sentence', () => {

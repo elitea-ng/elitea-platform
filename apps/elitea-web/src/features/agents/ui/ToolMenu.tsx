@@ -127,13 +127,9 @@ import { EntityAddSection, InstanceAddSection, useEntityAssociationItems } from 
  * a 404 or any fetch error attaches nothing and still clears the params (once;
  * a failed fetch is not retried), matching baseline's "clean up even on
  * failure" behaviour with no toast, since none is threaded through this
- * component. One real, disclosed limit on this, not invented around:
- *  - The RETURN navigation itself (a not-yet-built toolkit-creation page
- *    reading `SearchParams.ReturnUrl`/`SourceApplicationId` and appending
- *    `?newToolkitId=`/`?mcp=` on save) is out of this unit's ownership
- *    fence — this effect only reacts to those params if and when some
- *    future page sets them; it is independently correct and testable
- *    regardless of who sets them.
+ * component. The RETURN navigation is `pages/toolkits/CreateToolkit.tsx`'s
+ * (issue 3684): on Save it goes back to an in-app `SearchParams.ReturnUrl`
+ * with `?newToolkitId=` (toolkit, MCP and application create alike).
  */
 export interface ToolMenuProps {
   readonly applicationId?: number | string | undefined;
