@@ -86,6 +86,7 @@ import (
 
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilllimit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/entitylimits"
 )
 
@@ -392,20 +393,11 @@ func (h *Handler) attachImportedSkills(
 		return messages
 	}
 
-	// THE PRECONDITION THIS COUNTER DEPENDS ON: `entityVersionID` names a version
-	// this same request has just created, so it carries no attachment yet. Both
-	// call sites hold it — the import attaches in phase 3 to a version phase 1
-	// inserted, and the fork attaches to the version it inserted a few lines
-	// above. A caller that attaches to an EXISTING version must read the current
-	// count out of `entity_skill_mapping` first, or the cap below counts only
-	// what this request added.
-	//
-	// The cap is measured over (entity_version_id, entity_type), which is the set
-	// the attach route (internal/infra/db/repos/skills.go:239-241) and the legacy
-	// `validate_agent_skill_limit` both measure. Every row this function writes
-	// carries `entity_type = agent`, because the refusal below admits no other
-	// value, so one counter measures that set exactly.
-	attached := 0
+	// The cap is measured over (entity_version_id, entity_type) by the shared
+	// skilllimit.CheckRoom, the same set the attach route and the legacy
+	// `validate_agent_skill_limit` measure. It reads the version's count from
+	// the table before each insert, so it no longer depends on the version
+	// being new.
 
 	for _, raw := range references {
 		reference, isMap := raw.(map[string]any)
@@ -449,14 +441,22 @@ func (h *Handler) attachImportedSkills(
 				importUUID, v2skills.SkillEntityTypeAgent))
 			continue
 		}
-		// The cap the attach route enforces (v2skills.MaxSkillsPerEntityVersion,
-		// the legacy MAX_SKILLS_PER_AGENT). The read side renders it as "n/5 skills
+		// The cap every live attach path shares (skilllimit, #3710). It reads
+		// the version's current count, so it holds whether or not the version
+		// was created by this request. The read side renders it as "n/50 skills
 		// added", so an import that walked past it would make that counter say
-		// 6/5 and the skill menu would stay disabled.
-		if attached >= v2skills.MaxSkillsPerEntityVersion {
-			messages = append(messages, fmt.Sprintf(
-				"unable to link skill %q: a version carries at most %d skills",
-				importUUID, v2skills.MaxSkillsPerEntityVersion))
+		// 51/50 and the skill menu would stay disabled.
+		if _, err := skilllimit.CheckRoom(ctx, q, schema, entityVersionID, entityType); err != nil {
+			if errors.Is(err, skilllimit.ErrLimitReached) {
+				messages = append(messages, fmt.Sprintf(
+					"unable to link skill %q: a version carries at most %d skills",
+					importUUID, skilllimit.MaxPerEntityVersion))
+			} else {
+				slog.ErrorContext(ctx, "import: skill limit check failed",
+					"schema", schema, "entity_version_id", entityVersionID, "error", err)
+				messages = append(messages, fmt.Sprintf(
+					"unable to link skill %q: the skill limit could not be checked", importUUID))
+			}
 			continue
 		}
 		if _, err := q.Exec(ctx, fmt.Sprintf(`
@@ -470,7 +470,6 @@ func (h *Handler) attachImportedSkills(
 				"unable to link skill %q: %s", importUUID, err.Error()))
 			continue
 		}
-		attached++
 	}
 	return messages
 }

@@ -74,11 +74,13 @@ The **⋮** menu at the end of the skill page's toolbar has two link actions. Bo
 
 ## Attach a skill to an agent
 
-Open the agent, scroll to its **Skills** section, and select **+ Skill** to search and attach — up to five skills per agent version. Each attachment uses the skill's `base` version by default; select the version name on the card to switch. Attaching requires the agent to be saved first.
+Open the agent, scroll to its **Skills** section, and select **+ Skill** to search and attach — up to 50 skills per agent version. Each attachment uses the skill's `base` version by default; select the version name on the card to switch. Attaching requires the agent to be saved first.
+
+The counter under the list shows how many skills the version has, for example **12/50 skills added.** At 50, **+ Skill** is disabled, and pointing at it shows **Maximum number of skills reached**. The limit holds however a skill is added: **Use this skill in an agent** on a public skill refuses a full agent with **Skill limit reached: an agent version can have at most 50 skills.** and still adds the skill to the other agents you picked, and an import links at most 50 skills to a version. With more than eight skills attached, a **Search attached skills** box above the list filters it by name and description, case ignored; when nothing matches it says **No attached skills match your search.** The counter keeps counting every attached skill.
 
 ## Use a skill in chat
 
-In a conversation, type `~` or `/skill` to open a picker of the skills you can use, then select one to invoke its instructions for that turn. The skills pinned to the conversation come first. Both ways write the same `~name` into your message, so `~` stays as it was. A chat with only a model takes project skills too. On an agent chat the picker also lists the agent's own skills. A skill from another project that your project has not trusted carries an **Untrusted** badge, and a pinned one carries **Pinned**. **Pin to this conversation** on a row pins that skill without picking it for the message. The `/` list starts with a **Skills** entry (on the web and desktop apps, and on mobile): choose it, or type `/skill`, and the skills pinned to the conversation come first. The **Untrusted** badge comes with the skills list itself, so it shows at once on every app, mobile included, even for a skill that is not pinned.
+In a conversation, type `~` or `/skill` to open a picker of the skills you can use, then select one to invoke its instructions for that turn. One message can use at most five skills, `~name` mentions and picked skills together. A message with more is not sent to the agent at all: the chat says **A message can use at most five skills. Remove a ~skill mention or a picked skill, then send.** Naming the same skill twice counts once. The skills pinned to the conversation come first. Both ways write the same `~name` into your message, so `~` stays as it was. A chat with only a model takes project skills too. On an agent chat the picker also lists the agent's own skills. A skill from another project that your project has not trusted carries an **Untrusted** badge, and a pinned one carries **Pinned**. **Pin to this conversation** on a row pins that skill without picking it for the message. The `/` list starts with a **Skills** entry (on the web and desktop apps, and on mobile): choose it, or type `/skill`, and the skills pinned to the conversation come first. The **Untrusted** badge comes with the skills list itself, so it shows at once on every app, mobile included, even for a skill that is not pinned.
 
 ### Let the model find project skills
 
@@ -109,7 +111,7 @@ Deleting a skill removes it from every agent it is attached to. Confirm in the d
 <AccordionGroup>
   <Accordion title="Skills menu is missing">You are in the Public project — switch to a team or personal project.</Accordion>
   <Accordion title="Cannot save">Check the character limits and validation rules on Name, Description, and Instructions, and confirm something actually changed since the last save.</Accordion>
-  <Accordion title="+ Skill button is disabled on an agent">Save the agent first, or check whether it already has five skills attached.</Accordion>
+  <Accordion title="+ Skill button is disabled on an agent">Save the agent first, or check whether it already has 50 skills attached: pointing at the button then shows **Maximum number of skills reached**.</Accordion>
   <Accordion title="~ mention shows no skills">The current agent has no skills attached yet — attach one and start a new conversation.</Accordion>
 </AccordionGroup>
 

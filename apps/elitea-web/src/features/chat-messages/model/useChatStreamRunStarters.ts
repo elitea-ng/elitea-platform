@@ -144,15 +144,24 @@ function isRegenerationPending(error: unknown): boolean {
   );
 }
 
+/** Start refusals whose machine code has a sentence of its own in the catalogue. */
+const CODED_START_REFUSALS: Readonly<Record<string, (() => string) | undefined>> = {
+  // ADR-0050 7c: an addressed agent left the conversation (or never was in it).
+  addressee_not_in_conversation: () =>
+    t("chatMessages.floor.addresseeNotInConversation", "One of the agents you addressed is no longer in this conversation. Remove the mention or add the agent again, then send."),
+  // More than five skills in one message, ~skill mentions and picks together (#3711).
+  project_skills_limit: () =>
+    t("chatMessages.skills.invocationLimit", "A message can use at most five skills. Remove a ~skill mention or a picked skill, then send."),
+};
+
 function serverFailureMessage(body: unknown, status: number): string {
   // A refused unattended grant (ADR-0045) names the tool and the reason.
   const refusal = unattendedRefusalText(body);
   if (refusal !== undefined) return refusal;
   if (typeof body === "object" && body !== null) {
     const value = body as Readonly<Record<string, unknown>>;
-    // ADR-0050 7c: an addressed agent left the conversation (or never was in it).
-    if (value["error"] === "addressee_not_in_conversation")
-      return t("chatMessages.floor.addresseeNotInConversation", "One of the agents you addressed is no longer in this conversation. Remove the mention or add the agent again, then send.");
+    const coded = typeof value["error"] === "string" ? CODED_START_REFUSALS[value["error"]]?.() : undefined;
+    if (coded !== undefined) return coded;
     for (const field of ["safe_message", "message", "error"] as const) {
       if (typeof value[field] === "string" && value[field].trim() !== "")
         return value[field];

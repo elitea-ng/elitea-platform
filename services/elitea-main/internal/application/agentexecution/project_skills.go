@@ -43,6 +43,26 @@ var (
 	ErrProjectSkillNameConflict = errors.New("a project skill shares its name with another skill of the agent")
 )
 
+// SkillInvocationLimitError refuses a turn that invokes more skills than one
+// message may: the distinct `~name` mentions of the message and the picked
+// project skills together. It is an ErrProjectSkillsTooMany, so the start
+// route answers it with the same `project_skills_limit` code, and its Count
+// lets the message name how many the turn asked for, as the legacy
+// SKILL_INVOCATION_LIMIT refusal did.
+type SkillInvocationLimitError struct {
+	Count int
+}
+
+func (e *SkillInvocationLimitError) Error() string {
+	return fmt.Sprintf("%s: the message invokes %d skills", ErrProjectSkillsTooMany, e.Count)
+}
+
+// Unwrap makes errors.Is(err, ErrProjectSkillsTooMany) hold.
+func (e *SkillInvocationLimitError) Unwrap() error { return ErrProjectSkillsTooMany }
+
+// MaxInvokedSkillsPerMessage is the number of skills one message may invoke.
+const MaxInvokedSkillsPerMessage = currentMaxInvokedSkills
+
 // CurrentSkillFileManifestEntry is one frozen file entry of a skill package.
 type CurrentSkillFileManifestEntry struct {
 	Path      string `json:"path"`
@@ -881,8 +901,15 @@ func mergeProjectSkills(attached, picks []map[string]any) (candidates, forced []
 // then holds the whole invoked set to the turn's bounds. The bounds are only
 // enforced when a project skill is in play, so a turn with `~name` skills alone
 // keeps its existing behaviour.
+//
+// It is also where a message that invokes more than currentMaxInvokedSkills
+// skills is refused, with or without picks (#3711): a SkillInvocationLimitError,
+// which is an ErrProjectSkillsTooMany, before anything is dispatched.
 func withForcedSkills(invoked, forced []map[string]any) ([]map[string]any, error) {
 	if len(forced) == 0 {
+		if len(invoked) > currentMaxInvokedSkills {
+			return nil, &SkillInvocationLimitError{Count: len(invoked)}
+		}
 		return invoked, nil
 	}
 	have := make(map[string]struct{}, len(invoked))
@@ -897,7 +924,7 @@ func withForcedSkills(invoked, forced []map[string]any) ([]map[string]any, error
 		invoked = append(invoked, currentInvokedSkillProjection(skill))
 	}
 	if len(invoked) > currentMaxInvokedSkills {
-		return nil, ErrProjectSkillsTooMany
+		return nil, &SkillInvocationLimitError{Count: len(invoked)}
 	}
 	total := 0
 	for _, skill := range invoked {

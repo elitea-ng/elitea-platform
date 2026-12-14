@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"math"
@@ -859,9 +860,18 @@ func writeStartRequestError(writer http.ResponseWriter, request *http.Request, e
 			"message": "A project skill you picked is not available. Pick it again from the menu.",
 		})
 	case errors.Is(err, agentexecutionapp.ErrProjectSkillsTooMany):
+		// More than five skills in one message: `~name` mentions and picks
+		// together (#3711). The whole message is refused before dispatch.
+		message := "A message can use at most five skills."
+		var limit *agentexecutionapp.SkillInvocationLimitError
+		if errors.As(err, &limit) {
+			message = fmt.Sprintf(
+				"This message uses %d skills. A message can use at most %d. Remove a ~skill mention or a picked skill, then send.",
+				limit.Count, agentexecutionapp.MaxInvokedSkillsPerMessage)
+		}
 		writeJSON(writer, http.StatusUnprocessableEntity, map[string]string{
 			"error":   "project_skills_limit",
-			"message": "A message can use at most five skills.",
+			"message": message,
 		})
 	case errors.Is(err, agentexecutionapp.ErrProjectSkillsTooLarge):
 		writeJSON(writer, http.StatusUnprocessableEntity, map[string]string{

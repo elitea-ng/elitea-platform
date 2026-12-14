@@ -51,7 +51,7 @@ func projectAdhocSkills(userInput string, picks []map[string]any) (currentSkillP
 	if err != nil {
 		return currentSkillProjection{}, err
 	}
-	cleanedInput, invoked := consumeCurrentInvokedSkills(userInput, candidates)
+	cleanedInput, invoked := consumeSkillMentions(userInput, candidates)
 	invoked, err = withForcedSkills(invoked, forced)
 	if err != nil {
 		return currentSkillProjection{}, err
@@ -102,7 +102,7 @@ func projectCurrentApplicationSkills(
 	if err != nil {
 		return currentSkillProjection{}, err
 	}
-	cleanedInput, invoked := consumeCurrentInvokedSkills(userInput, candidates)
+	cleanedInput, invoked := consumeSkillMentions(userInput, candidates)
 	invoked, err = withForcedSkills(invoked, forced)
 	if err != nil {
 		return currentSkillProjection{}, err
@@ -189,7 +189,29 @@ func currentAttachedSkillObjects(value any) ([]map[string]any, bool) {
 	return result, true
 }
 
+// consumeCurrentInvokedSkills reads the `~name` references of an agent's own
+// instructions: the first currentMaxInvokedSkills distinct ones are the skills
+// the instructions point at. Instructions are the author's text, not a turn,
+// so more references are not refused here; a user message is (see
+// consumeSkillMentions and withForcedSkills).
 func consumeCurrentInvokedSkills(
+	text string,
+	attached []map[string]any,
+) (string, []map[string]any) {
+	cleaned, invoked := consumeSkillMentions(text, attached)
+	if len(invoked) > currentMaxInvokedSkills {
+		invoked = invoked[:currentMaxInvokedSkills]
+	}
+	return cleaned, invoked
+}
+
+// consumeSkillMentions strips the `~` sigils of the attached skills a text
+// names and returns every distinct skill it invokes, uncapped. A user message
+// goes through withForcedSkills next, which refuses the turn when it invokes
+// more than currentMaxInvokedSkills (#3711): stopping at the fifth instead
+// left the model free to load the others itself, so the answer used an
+// unpredictable subset.
+func consumeSkillMentions(
 	text string,
 	attached []map[string]any,
 ) (string, []map[string]any) {
@@ -261,8 +283,8 @@ func consumeCurrentInvokedSkills(
 	for _, candidate := range candidates {
 		byName[candidate.lower] = candidate.skill
 	}
-	invoked := make([]map[string]any, 0, currentMaxInvokedSkills)
-	seenInvoked := make(map[string]struct{}, currentMaxInvokedSkills)
+	invoked := make([]map[string]any, 0, len(mentions))
+	seenInvoked := make(map[string]struct{}, len(mentions))
 	for _, mention := range mentions {
 		key := strings.ToLower(mention.name)
 		if _, exists := seenInvoked[key]; exists {
@@ -275,9 +297,6 @@ func consumeCurrentInvokedSkills(
 			continue
 		}
 		invoked = append(invoked, currentInvokedSkillProjection(skill))
-		if len(invoked) == currentMaxInvokedSkills {
-			break
-		}
 	}
 	return string(cleaned), invoked
 }
