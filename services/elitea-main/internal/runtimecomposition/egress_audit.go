@@ -72,6 +72,9 @@ func newEgressAudit(config Config, dependencies Dependencies) (*egressaudit.Serv
 		if dependencies.EgressSignals != nil {
 			server.WithSignals(dependencies.EgressSignals)
 		}
+		if dependencies.EgressUndelivered != nil {
+			server.WithUndelivered(dependencies.EgressUndelivered)
+		}
 	}
 	merger.Start()
 	return server, merger, nil

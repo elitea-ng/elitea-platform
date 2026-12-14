@@ -2696,7 +2696,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 			EgressAuditStore: dbrepos.NewEgressRunSummaries(pool),
 			// ...and its refusal signals go to the security signal ledger
 			// (ADR-0058 E3.6).
-			EgressSignals:        egressSignalSink(installedSecuritySignals.Load(), pool),
+			EgressSignals: egressSignalSink(installedSecuritySignals.Load(), pool),
+			// ...and the signals it could not deliver raise
+			// platform.signal_dropped (#3648).
+			EgressUndelivered:    egressUndeliveredSink(installedSecuritySignals.Load(), pool),
 			ConversationActivity: conversationActivity,
 			RunBriefs:            runBriefs,
 		})

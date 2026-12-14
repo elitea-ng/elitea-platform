@@ -396,7 +396,9 @@ func triggerRemoteAgentRefusal(ctx context.Context, env Env) ([]string, error) {
 // caller check is covered by its own tests. The fields a sandbox controls (the host it asked
 // for) and every other text field of the request carry marker texts; the
 // stored signals must hold none of them. Two clean signals (one with a run,
-// one with a client key) make sure something is stored.
+// one with a client key) make sure something is stored. The proxy's
+// undelivered count (#3648) goes through the same sink with the secret
+// marker in its process id.
 func triggerEgressProxy(ctx context.Context, env Env) ([]string, error) {
 	m := env.Markers
 	sink, err := egresssink.New(env.Ingester, env.DB)
@@ -441,6 +443,19 @@ func triggerEgressProxy(ctx context.Context, env Env) ([]string, error) {
 	for _, e := range request.Signals {
 		ids = append(ids, e.EventId)
 	}
+	// The undelivered count (ReportUndeliveredSignals, #3648): its process
+	// id carries the secret marker and must never be stored.
+	process := "proxy-" + m.Secret
+	report, err := egresssignal.DecodeUndelivered(&runtimev1.ReportUndeliveredSignalsRequestV1{
+		ProcessId: process, Undelivered: []*runtimev1.EgressUndeliveredSignalsV1{{Type: hostRefused, Count: 4}},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("decode the undelivered report: %w", err)
+	}
+	if err := sink.RecordUndelivered(ctx, report); err != nil {
+		return nil, fmt.Errorf("store the undelivered report: %w", err)
+	}
+	ids = append(ids, egresssink.UndeliveredEventID(process, "egress.host_refused", 4))
 	return storedEventIDs(ctx, env.DB, ids)
 }
 

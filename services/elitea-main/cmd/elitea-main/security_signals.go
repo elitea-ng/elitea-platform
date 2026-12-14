@@ -588,6 +588,21 @@ func egressSignalSink(s *securitySignals, db securitysignal.TxBeginner) egresssi
 	return sink
 }
 
+// egressUndeliveredSink records the egress proxy's undelivered signal
+// counts and raises platform.signal_dropped (ADR-0058 #3648). Nil (the
+// method unimplemented) without an ingester or a database; never a typed
+// nil.
+func egressUndeliveredSink(s *securitySignals, db securitysignal.TxBeginner) egresssignal.UndeliveredStore {
+	if s == nil || s.ingester == nil || nilTxBeginner(db) {
+		return nil
+	}
+	sink, err := egresssink.New(s.ingester, db)
+	if err != nil {
+		return nil
+	}
+	return sink
+}
+
 // securitySignalEraser is the erasure the admin account delete runs in its
 // transaction (ADR-0058 E0.7d1). It needs no key, so it is wired whether or
 // not the signal keys are present: a deleted person is always erased. It

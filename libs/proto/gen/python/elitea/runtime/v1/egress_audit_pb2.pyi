@@ -117,3 +117,25 @@ class ReportSignalsResponseV1(_message.Message):
     accepted: int
     refused: int
     def __init__(self, accepted: _Optional[int] = ..., refused: _Optional[int] = ...) -> None: ...
+
+class EgressUndeliveredSignalsV1(_message.Message):
+    __slots__ = ("type", "count")
+    TYPE_FIELD_NUMBER: _ClassVar[int]
+    COUNT_FIELD_NUMBER: _ClassVar[int]
+    type: EgressSignalTypeV1
+    count: int
+    def __init__(self, type: _Optional[_Union[EgressSignalTypeV1, str]] = ..., count: _Optional[int] = ...) -> None: ...
+
+class ReportUndeliveredSignalsRequestV1(_message.Message):
+    __slots__ = ("process_id", "undelivered", "acknowledged")
+    PROCESS_ID_FIELD_NUMBER: _ClassVar[int]
+    UNDELIVERED_FIELD_NUMBER: _ClassVar[int]
+    ACKNOWLEDGED_FIELD_NUMBER: _ClassVar[int]
+    process_id: str
+    undelivered: _containers.RepeatedCompositeFieldContainer[EgressUndeliveredSignalsV1]
+    acknowledged: _containers.RepeatedCompositeFieldContainer[EgressUndeliveredSignalsV1]
+    def __init__(self, process_id: _Optional[str] = ..., undelivered: _Optional[_Iterable[_Union[EgressUndeliveredSignalsV1, _Mapping]]] = ..., acknowledged: _Optional[_Iterable[_Union[EgressUndeliveredSignalsV1, _Mapping]]] = ...) -> None: ...
+
+class ReportUndeliveredSignalsResponseV1(_message.Message):
+    __slots__ = ()
+    def __init__(self) -> None: ...
