@@ -155,7 +155,8 @@ export function ProjectSinkRow({ projectId, sink, onEdit }: ProjectSinkRowProps)
         <Button variant="outlined" size="small" onClick={() => setDeleting(true)} data-testid="project-siem-delete">
           {t('settings.siemExport.delete', 'Delete')}
         </Button>
-        <TestAction projectId={projectId} sink={sink} />
+        {/* Keyed by the last change, so a result for the sink as it was does not stay beside the edited one. */}
+        <TestAction key={sink.updated_at} projectId={projectId} sink={sink} />
       </Box>
       {deleting ? <DeleteDialog projectId={projectId} sink={sink} onClose={() => setDeleting(false)} /> : null}
     </Box>

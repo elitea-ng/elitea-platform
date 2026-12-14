@@ -15,6 +15,7 @@ import {
   OAUTH2,
   secretsFor,
   SPLUNK_HEC,
+  takesBatchBytes,
   takesEgressAllowlist,
   type IdentityMode,
   type SinkSecretName,
@@ -114,7 +115,7 @@ export function sinkCreateBody(form: SinkForm, ctx: SinkFormContext, now: Date):
     target: form.target.trim(),
     format: form.format,
     framing: form.framing,
-    ...(bytes === '' ? {} : { max_batch_bytes: Number(bytes) }),
+    ...(bytes === '' || !takesBatchBytes(form.type) ? {} : { max_batch_bytes: Number(bytes) }),
     auth_mode: form.authMode,
     options: formOptions(form),
     enabled: form.enabled,
@@ -142,7 +143,9 @@ export function sinkUpdateBody(form: SinkForm, ctx: SinkFormContext, now: Date):
     options: mergedOptions(form, editing?.options),
     enabled: form.enabled,
     filter: filterOf(form, !project),
-    content_level: form.contentLevel,
+    // Sent only when it changed: an unchanged level above a ceiling lowered
+    // since is neither lowered nor re-asserted.
+    ...(editing?.content_level === form.contentLevel ? {} : { content_level: form.contentLevel }),
     ...(editing?.identity_mode === form.identityMode ? {} : { identity_mode: form.identityMode }),
     ...secretsOf(typedSecrets(form, editing, now)),
     ...(needsReidentifyReason(form, ctx) || form.reason.trim() !== '' ? reasonOf(form) : {}),

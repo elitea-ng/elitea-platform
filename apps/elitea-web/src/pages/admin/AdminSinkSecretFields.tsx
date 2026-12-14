@@ -131,6 +131,9 @@ function TextSecret({
         type={pem ? 'text' : 'password'}
         multiline={pem}
         minRows={pem ? 3 : undefined}
+        // A pasted private key is masked like a password field (a textarea
+        // has no password type).
+        sx={pem ? { '& textarea': { WebkitTextSecurity: 'disc' } } : undefined}
         autoComplete="new-password"
         label={secretLabel(name)}
         value={form.secrets[name] ?? ''}

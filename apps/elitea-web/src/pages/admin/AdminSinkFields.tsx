@@ -20,6 +20,7 @@ import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import {
   authModesFor,
   framingsFor,
+  isContentLevel,
   isSinkType,
   OAUTH2,
   SEVERITIES,
@@ -29,7 +30,8 @@ import {
   type SinkProfile,
 } from './adminSinkCatalog';
 import { authModeLabel, contentLevelLabel, refusalSentence } from './adminSinkCopy';
-import { withFormat, withType, type SinkForm, type SinkFormErrors } from './adminSinkForm';
+import type { SinkForm, SinkFormErrors } from './adminSinkForm';
+import { withAuthMode, withFormat, withType } from './adminSinkFormChanges';
 
 export type SinkFormUpdate = (next: (previous: SinkForm) => SinkForm) => void;
 
@@ -310,7 +312,7 @@ export function SinkAuthFields(props: SinkFieldGroupProps): ReactNode {
         label={t('pages.admin.sinkForm.authMode', 'Authentication')}
         value={form.authMode}
         options={modes.map((mode) => ({ value: mode, label: authModeLabel(mode) }))}
-        onChange={(value) => update((previous) => ({ ...previous, authMode: value }))}
+        onChange={(value) => update((previous) => withAuthMode(previous, value))}
         testId="sink-auth-mode"
         error={errorText(errors, 'authMode')}
       />
@@ -318,6 +320,12 @@ export function SinkAuthFields(props: SinkFieldGroupProps): ReactNode {
       {form.authMode === OAUTH2 ? <OAuthOptions {...props} /> : null}
     </Box>
   );
+}
+
+/** The levels the profile offers, and a stored level above them, which stays shown as it is. */
+function levelOptions(levels: readonly string[], stored: string): { value: string; label: string }[] {
+  const shown = levels.includes(stored) ? levels : [...levels, stored];
+  return shown.map((level) => ({ value: level, label: contentLevelLabel(level) }));
 }
 
 export function SinkFilterFields({ form, update, errors, profile }: SinkFieldGroupProps): ReactNode {
@@ -361,10 +369,9 @@ export function SinkFilterFields({ form, update, errors, profile }: SinkFieldGro
       <SinkSelect
         label={t('pages.admin.sinkForm.contentLevel', 'Content level')}
         value={form.contentLevel}
-        options={profile.contentLevels.map((level) => ({ value: level, label: contentLevelLabel(level) }))}
+        options={levelOptions(profile.contentLevels, form.contentLevel)}
         onChange={(value) => {
-          const level = profile.contentLevels.find((candidate) => candidate === value);
-          if (level !== undefined) update((previous) => ({ ...previous, contentLevel: level }));
+          if (isContentLevel(value)) update((previous) => ({ ...previous, contentLevel: value }));
         }}
         testId="sink-content-level"
         error={errorText(errors, 'contentLevel')}

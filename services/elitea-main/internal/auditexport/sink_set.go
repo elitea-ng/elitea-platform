@@ -675,7 +675,10 @@ func (s *SinkSet) Boot(ctx context.Context) error {
 		if !notMigrated(err) {
 			return err
 		}
-		s.logger().Warn("audit export: the sink tables do not exist yet; the operator sink sync waits for the migrations", "err", err)
+		// An error, not a warning: in a deployment that migrates first this
+		// means the migrations did not run. Every pass then fails with the
+		// same cause in its log, and the export backlog alert fires.
+		s.logger().Error("audit export: the sink tables do not exist yet; nothing is delivered until the migrations create them", "err", err)
 		s.mu.Lock()
 		s.bootPending = true
 		s.mu.Unlock()

@@ -18,11 +18,11 @@ import {
   emptySinkForm,
   sinkFormOf,
   validateSinkForm,
-  withFormat,
   type SinkForm,
   type SinkFormContext,
   type SinkRecord,
 } from './adminSinkForm';
+import { withAuthMode, withFormat, withType } from './adminSinkFormChanges';
 
 const NOW = new Date('2026-12-13T12:00:00Z');
 const DAY = 24 * 3600;
@@ -66,7 +66,10 @@ describe('the sink form', () => {
   });
 
   it('refuses a splunk_hec sink without ack, and offers only its own framing and auth mode', () => {
-    const hec = withFormat(webhook({ secrets: { hec_token: 'token-12345678' } }), 'splunk_hec');
+    const switched = withFormat(webhook(), 'splunk_hec');
+    // The HMAC key typed for the previous mode does not follow the switch.
+    expect(switched.secrets).toEqual({});
+    const hec = { ...switched, secrets: { hec_token: 'token-12345678' } };
     expect(hec.authMode).toBe('hec_token');
     expect(hec.framing).toBe('envelope');
     expect(framingsFor('webhook', 'splunk_hec')).toEqual(['envelope']);
@@ -192,6 +195,34 @@ describe('the backfill form', () => {
     expect(backfillBody({ from: '2026-12-12T12:00:00Z', reason: ' Incident 42 ' })).toEqual({
       from: '2026-12-12T12:00:00.000Z',
       reason: 'Incident 42',
+    });
+  });
+
+  it('drops typed credentials, the batch limit and the allowlist when the type changes', () => {
+    const typed = webhook({
+      maxBatchBytes: '100000',
+      egressAllowlist: 'siem.acme.example',
+      authMode: 'static_header',
+      headers: [{ name: 'Authorization', value: 'Bearer typed' }],
+    });
+    const otlp = withType(typed, 'otlp', ADMIN_SINK_PROFILE);
+    expect(otlp.headers).toEqual([{ name: '', value: '' }]);
+    expect(otlp.secrets).toEqual({});
+    expect(otlp.maxBatchBytes).toBe('');
+    expect(otlp.egressAllowlist).toBe('');
+    expect(withAuthMode(typed, 'hmac').headers).toEqual([{ name: '', value: '' }]);
+  });
+
+  it('keeps a stored content level above a lowered ceiling, and sends it only when changed', () => {
+    const profile = projectSinkProfile('pseudonymous', 'metadata');
+    const stored = { ...STORED, content_level: 'excerpt' };
+    const form = sinkFormOf(stored, profile);
+    expect(form.contentLevel).toBe('excerpt');
+    const ctx: SinkFormContext = { profile, deploymentIdentityMode: 'pseudonymous', editing: stored };
+    expect(validateSinkForm(form, ctx)).not.toHaveProperty('contentLevel');
+    expect(sinkUpdateBody(form, ctx, NOW)).not.toHaveProperty('content_level');
+    expect(sinkUpdateBody({ ...form, contentLevel: 'metadata' }, ctx, NOW)).toMatchObject({
+      content_level: 'metadata',
     });
   });
 });

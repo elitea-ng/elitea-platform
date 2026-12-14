@@ -108,6 +108,10 @@ export function projectSinkProfile(identityCeiling: IdentityMode, contentCeiling
   };
 }
 
+export function isContentLevel(value: string): value is ContentLevel {
+  return (CONTENT_LEVELS as readonly string[]).includes(value);
+}
+
 export function isSinkType(value: string): value is SinkType {
   return value === 'webhook' || value === 'otlp' || value === 'syslog';
 }

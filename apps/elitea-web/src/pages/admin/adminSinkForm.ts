@@ -25,6 +25,7 @@ import { parseProjectIds } from './adminMicrosoftAppForm';
 import {
   authModesFor,
   framingsFor,
+  isContentLevel,
   isHeaderSecret,
   MAX_BATCH_BYTES,
   MAX_REASON_LENGTH,
@@ -178,23 +179,10 @@ export function sinkFormOf(sink: SinkRecord, profile: SinkProfile): SinkForm {
     categories: (sink.filter.categories ?? []).join(', '),
     projects: (sink.filter.projects ?? []).join(', '),
     types: (sink.filter.types ?? []).join(', '),
-    contentLevel: profile.contentLevels.find((level) => level === sink.content_level) ?? base.contentLevel,
-  };
-}
-
-/** A type change resets what the new type cannot take; a format change keeps framing and auth valid. */
-export function withType(form: SinkForm, type: SinkType, profile: SinkProfile): SinkForm {
-  return { ...form, type, ...typeDefaults(type, profile) };
-}
-
-export function withFormat(form: SinkForm, format: string): SinkForm {
-  const framings = framingsFor(form.type, format);
-  const authModes = authModesFor(form.type, format);
-  return {
-    ...form,
-    format,
-    framing: framings.includes(form.framing) ? form.framing : (framings[0] ?? 'envelope'),
-    authMode: authModes.includes(form.authMode) ? form.authMode : (authModes[0] ?? 'hmac'),
+    // The stored level as it is, also above the profile's ceiling (a ceiling
+    // lowered after the sink was made): the form then says so and never
+    // lowers it silently.
+    contentLevel: isContentLevel(sink.content_level) ? sink.content_level : base.contentLevel,
   };
 }
 
@@ -319,10 +307,10 @@ function nameError(form: SinkForm, ctx: SinkFormContext): string | undefined {
 /** The batch limit: only on create, only for a type that takes it, within the route's bounds. */
 function batchBytesError(form: SinkForm, ctx: SinkFormContext): string | undefined {
   const bytes = form.maxBatchBytes.trim();
-  if (bytes === '' || ctx.editing !== undefined) return undefined;
+  if (bytes === '' || ctx.editing !== undefined || !takesBatchBytes(form.type)) return undefined;
   const value = Number(bytes);
   const inRange = Number.isInteger(value) && value >= MIN_BATCH_BYTES && value <= MAX_BATCH_BYTES;
-  return takesBatchBytes(form.type) && inRange ? undefined : INVALID;
+  return inRange ? undefined : INVALID;
 }
 
 function hecAckError(form: SinkForm): string | undefined {
@@ -372,7 +360,10 @@ export function needsReidentifyReason(form: SinkForm, ctx: SinkFormContext): boo
 function identityErrors(form: SinkForm, ctx: SinkFormContext): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!ctx.profile.identityModes.includes(form.identityMode)) errors.identityMode = 'sink_above_identity_ceiling';
-  if (!ctx.profile.contentLevels.includes(form.contentLevel)) errors.contentLevel = 'sink_above_content_ceiling';
+  // A stored level above a ceiling lowered later stays as it is until it is changed.
+  const keptLevel = ctx.editing?.content_level === form.contentLevel;
+  if (!keptLevel && !ctx.profile.contentLevels.includes(form.contentLevel))
+    errors.contentLevel = 'sink_above_content_ceiling';
   if (needsReidentifyReason(form, ctx) && form.reason.trim() === '') errors.reason = 'reidentify_reason_required';
   if (form.reason.length > MAX_REASON_LENGTH) errors.reason = 'sink_reason_too_long';
   return errors;

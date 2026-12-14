@@ -47,12 +47,23 @@ export function saveRefusalText(error: unknown): string {
   );
 }
 
-function SettingsPending({ failed, onClose }: { readonly failed: boolean; readonly onClose: () => void }): ReactNode {
+interface SettingsPendingProps {
+  readonly failed: boolean;
+  /** The name of the sink being edited; `undefined` for a new one. */
+  readonly editing: string | undefined;
+  readonly onClose: () => void;
+}
+
+function SettingsPending({ failed, editing, onClose }: SettingsPendingProps): ReactNode {
   return (
     <BaseModal
       open
       data-testid="sink-dialog"
-      title={t('pages.admin.sinkForm.createTitle', 'Add export sink')}
+      title={
+        editing === undefined
+          ? t('pages.admin.sinkForm.createTitle', 'Add export sink')
+          : t('pages.admin.sinkForm.editTitle', 'Edit export sink {{name}}', { name: editing })
+      }
       onClose={onClose}
       content={
         failed ? (
@@ -71,7 +82,8 @@ export function AdminSinkDialog({ editing, sinks, onClose }: AdminSinkDialogProp
   const access = adminWritableWhen('security-signals', exportActionsWritable(useAdminConsole()));
   const settings = useExportSinkSettings(true);
   const save = access.guard(useSaveExportSink());
-  if (!settings.isSuccess) return <SettingsPending failed={settings.isError} onClose={onClose} />;
+  if (!settings.isSuccess)
+    return <SettingsPending failed={settings.isError} editing={editing?.name} onClose={onClose} />;
   const platformModes = sinks.filter((sink) => sink.id !== editing?.id).map((sink) => sink.identity_mode);
   const disabledReason = settings.data.administrator_sinks_enabled
     ? undefined
