@@ -277,7 +277,8 @@ export default function table(ctx) {
       // ── Application services ────────────────────────────────────────────
       {
         // The image's platform-listener material: securefile wants the key owner-only and readable by the
-        // reading uid, here the runner itself.
+        // reading uid, here the runner itself. Also the stack's test-only security signal HMAC key (issue
+        // 3640), generated on the data dir's first start and never printed: see the compose file.
         name: "platform-material",
         init: true,
         cmd: "sh",
@@ -285,7 +286,12 @@ export default function table(ctx) {
           "-ec",
           `install -m 0600 "${cert("platform-server.key")}" "${platform}/platform-server.key" && ` +
             `install -m 0644 "${cert("platform-server.crt")}" "${platform}/platform-server.crt" && ` +
-            `install -m 0644 "${cert("ca.crt")}" "${platform}/ca.crt"`,
+            `install -m 0644 "${cert("ca.crt")}" "${platform}/ca.crt" && ` +
+            `if [ ! -s "${platform}/security-signals-hmac-key.json" ]; then umask 077; ` +
+            `printf '{"keys":[{"id":"e2e-test-only","secret":"%s","created":"%s"}]}\\n' ` +
+            `"$(head -c 32 /dev/urandom | base64 | tr -d '\\n')" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" ` +
+            `> "${platform}/security-signals-hmac-key.json"; fi && ` +
+            `chmod 0600 "${platform}/security-signals-hmac-key.json"`,
         ],
       },
       {
@@ -357,6 +363,8 @@ export default function table(ctx) {
           ELITEA_INVENTORY_GIT_ALLOWLIST: "github.com,*.github.com",
           // The export sink target allowlist (see the compose file): oidc.localhost, loopback here.
           ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE: path.join(repo, "deploy", "e2e-audit-export", "allowed-targets.json"),
+          // The test-only key platform-material generates (issue 3640): see the compose file.
+          ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE: path.join(platform, "security-signals-hmac-key.json"),
           ELITEA_HTTP_ADDRESS: `${ip("elitea-main")}:${e2ePort}`,
         },
         dependsOn: [

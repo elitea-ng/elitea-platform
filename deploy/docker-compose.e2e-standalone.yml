@@ -251,6 +251,12 @@ services:
   # and a bind mount cannot change owner or mode per consumer
   # (deploy/runtime/install-material.sh explains the same split for the
   # standalone stack). The image is nats-health's, already pulled.
+  # Also writes the stack's security signal HMAC key (issue 3640): a
+  # TEST-ONLY key, 32 random bytes generated here on the volume's first start
+  # and kept for the volume's life (so the ledger's keyed digests stay stable
+  # across restarts). It is never in the repository and never printed.
+  # Without it the ledger refuses every signal (key_missing) and the Security
+  # signals journeys have no real row to read.
   platform-material:
     image: docker.io/library/python:3.12.16-slim-trixie
     user: "0:0"
@@ -259,6 +265,13 @@ services:
       - install -o 65532 -g 65532 -m 0600 /src/platform-server.key /dst/platform-server.key
         && install -o 0 -g 0 -m 0644 /src/platform-server.crt /dst/platform-server.crt
         && install -o 0 -g 0 -m 0644 /src/ca.crt /dst/ca.crt
+        && if [ ! -s /dst/security-signals-hmac-key.json ]; then
+        umask 077;
+        printf '{"keys":[{"id":"e2e-test-only","secret":"%s","created":"%s"}]}\n'
+        "$$(head -c 32 /dev/urandom | base64 | tr -d '\n')" "$$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        > /dst/security-signals-hmac-key.json; fi
+        && chown 65532:65532 /dst/security-signals-hmac-key.json
+        && chmod 0600 /dst/security-signals-hmac-key.json
     volumes:
       - ./certs:/src:ro
       - e2e_platform_main:/dst
@@ -489,6 +502,12 @@ services:
       # refuses the send, by design: an administrator or project sink never
       # reaches a private address. The journeys assert that outcome.
       ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE: /etc/elitea/audit-export/allowed-targets.json
+      # ── The security signal ledger's key (ADR-0058, issue 3640) ─────────
+      # The test-only HMAC key platform-material generates at stack start
+      # (owner 65532, 0600). With it the ledger accepts signals, so the
+      # Security signals journeys read real rows: auth.setup.ts seeds a few
+      # through the request path (a member's refused administration reads).
+      ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE: /run/elitea-platform/security-signals-hmac-key.json
     volumes:
       - ./certs:/certs:ro
       - e2e_platform_main:/run/elitea-platform:ro

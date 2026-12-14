@@ -118,7 +118,13 @@ func NewRelay(db TxStarter, cfg RelayConfig) (*Relay, error) {
 
 // Run relays until ctx ends. A failure is logged and retried on the next
 // tick; the rows stay pending.
+//
+// An exporter that catches sinks up (CatchUpExporter) is run on a second
+// loop, so a slow catch-up never delays the outbox.
 func (r *Relay) Run(ctx context.Context) {
+	if _, ok := r.exporter.(CatchUpExporter); ok {
+		go r.runCatchUp(ctx)
+	}
 	ticker := time.NewTicker(r.interval)
 	defer ticker.Stop()
 	for {
@@ -133,6 +139,55 @@ func (r *Relay) Run(ctx context.Context) {
 		case <-ticker.C:
 		}
 	}
+}
+
+// runCatchUp runs CatchUp every interval until ctx ends.
+func (r *Relay) runCatchUp(ctx context.Context) {
+	ticker := time.NewTicker(r.interval)
+	defer ticker.Stop()
+	for {
+		if err := r.CatchUp(ctx); err != nil && ctx.Err() == nil {
+			r.errorCounter.Add(ctx, 1, metric.WithAttributes(attribute.String("stage", "catch_up")))
+			r.logger.Warn("securityaudit: catch-up pass failed; the sinks behind stay where they are", "err", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+}
+
+// CatchUp runs one catch-up pass of a CatchUpExporter (nothing for another
+// exporter), under its own stage lock so one replica runs it at a time; a
+// replica that does not get the lock skips the pass. Exported so a test
+// drives it without a ticker.
+func (r *Relay) CatchUp(ctx context.Context) error {
+	exporter, ok := r.exporter.(CatchUpExporter)
+	if !ok {
+		return nil
+	}
+	if pool, ok := r.db.(connAcquirer); ok {
+		conn, err := pool.Acquire(ctx)
+		if err != nil {
+			return fmt.Errorf("security audit catch-up: acquire: %w", err)
+		}
+		defer conn.Release()
+		var locked bool
+		if err := conn.QueryRow(ctx, `SELECT pg_try_advisory_lock($1)`, stageLockKey("catch_up")).Scan(&locked); err != nil {
+			return fmt.Errorf("security audit catch-up: advisory lock: %w", err)
+		}
+		if !locked {
+			return nil
+		}
+		defer func() {
+			unlockStage(ctx, conn, "catch_up")
+		}()
+	}
+	if err := exporter.CatchUp(ctx); err != nil {
+		return fmt.Errorf("security audit catch-up: exporter %s: %w", r.exporter.Name(), err)
+	}
+	return nil
 }
 
 // DrainStats is what one Drain moved.
@@ -363,7 +418,7 @@ func (r *Relay) exportBatchOnConn(ctx context.Context, pool connAcquirer) (int, 
 	}
 	defer func() {
 		// A failed unlock (a dead connection) releases the lock with the session.
-		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, stageLockKey("export"))
+		unlockStage(ctx, conn, "export")
 	}()
 	rows, err := conn.Query(ctx, exportBatchUnlockedSQL, r.batch)
 	if err != nil {
@@ -436,6 +491,11 @@ func (r *Relay) exportBatchInTx(ctx context.Context) (int, error) {
 	return len(records), nil
 }
 
+// ScanRecords scans rows of (seq, partition_key, partition_seq, event_id,
+// event_type, event, prev_hash, hash, created_at), the outbox's and the
+// durable store's columns, into records. It closes rows.
+func ScanRecords(rows pgx.Rows) ([]Record, error) { return scanRecords(rows) }
+
 func scanRecords(rows pgx.Rows) ([]Record, error) {
 	defer rows.Close()
 	var records []Record
@@ -460,6 +520,18 @@ func scanRecords(rows pgx.Rows) ([]Record, error) {
 		records = append(records, record)
 	}
 	return records, rows.Err()
+}
+
+// unlockStage releases a session-level stage lock. When the unlock fails
+// (a dead or broken connection) the session is closed instead of going
+// back to the pool, so a lock it may still hold dies with it and never
+// keeps every replica out of the stage.
+func unlockStage(ctx context.Context, conn *pgxpool.Conn, stage string) {
+	unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if _, err := conn.Exec(unlockCtx, `SELECT pg_advisory_unlock($1)`, stageLockKey(stage)); err != nil {
+		_ = conn.Hijack().Close(unlockCtx)
+	}
 }
 
 // tryStageLock takes the stage's transaction-scoped advisory lock. false

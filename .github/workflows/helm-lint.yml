@@ -158,6 +158,13 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-main-signing-keys.sh
 
+      # #3623: main.podLabels renders on the elitea-main pod (Azure Workload
+      # Identity's azure.workload.identity/use) and never overrides a
+      # selector label.
+      - name: elitea-main pod labels merge under the chart's own
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/render-main-pod-labels.sh
+
       # ADR-0059 R2.6a (#2520): a sealed break-glass credential is issued in
       # the workload and printed once. The chart never creates one, runs no
       # Job that issues one, and stores none in a Secret.

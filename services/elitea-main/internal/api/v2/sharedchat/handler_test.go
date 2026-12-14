@@ -432,6 +432,42 @@ func TestUnlockGrantsAccessAndIsBoundToOneLink(t *testing.T) {
 	}
 }
 
+// TestUnlockCookieFollowsThePlatformSecurePolicy pins issue 3597: the grant
+// cookie's Secure flag comes from the platform policy (COOKIE_SECURE, which
+// the composition root reads and passes as WithSecureCookie), never from the
+// request. A plain-HTTP request with no X-Forwarded-Proto is what a
+// TLS-terminating proxy that omits the header looks like.
+func TestUnlockCookieFollowsThePlatformSecurePolicy(t *testing.T) {
+	cases := []struct {
+		name       string
+		configure  func(*sharedchat.Handler) *sharedchat.Handler
+		wantSecure bool
+	}{
+		{name: "default (COOKIE_SECURE unset)", configure: func(h *sharedchat.Handler) *sharedchat.Handler { return h }, wantSecure: true},
+		{name: "secure", configure: func(h *sharedchat.Handler) *sharedchat.Handler { return h.WithSecureCookie(true) }, wantSecure: true},
+		{name: "COOKIE_SECURE=false", configure: func(h *sharedchat.Handler) *sharedchat.Handler { return h.WithSecureCookie(false) }, wantSecure: false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newFakeStore()
+			router := newRouter(tc.configure(sharedchat.NewHandler(store, &fakeTranscript{name: "locked"}, []byte("secret"))))
+			token, _ := createLink(t, router, `{"expiry":"7d","password":"correct horse"}`)
+
+			rec := unlock(router, token, "correct horse")
+			if rec.Code != http.StatusNoContent {
+				t.Fatalf("unlock: status = %d, body = %s", rec.Code, rec.Body.String())
+			}
+			cookies := rec.Result().Cookies()
+			if len(cookies) != 1 {
+				t.Fatalf("unlock set %d cookies", len(cookies))
+			}
+			if got := cookies[0].Secure; got != tc.wantSecure {
+				t.Fatalf("%s: grant cookie Secure = %v, want %v", tc.name, got, tc.wantSecure)
+			}
+		})
+	}
+}
+
 func TestUnlockRefusesWithNoSessionSecret(t *testing.T) {
 	store := newFakeStore()
 	router := newRouter(sharedchat.NewHandler(store, &fakeTranscript{name: "locked"}, nil))

@@ -46,7 +46,11 @@ jobs:
   loadgate:
     name: Handoff publish load gate
     runs-on: ${{ (vars.ENG_RUNNER == 'on' && github.repository == 'elitea-ng/elitea-platform' && github.actor != 'dependabot[bot]' && github.triggering_actor != 'dependabot[bot]' && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]') || github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')) && 'eng-runner' || 'ubuntu-latest' }}
-    timeout-minutes: 20
+    # Sized for a COLD Go build cache (#3567): this job restores the nightly
+    # Go key read only, and after a Go toolchain bump the key names a version
+    # no run has written yet, so the first pull requests compile from scratch.
+    # A timeout there is not a product failure; 30 minutes still stops a hang.
+    timeout-minutes: 30
     # eng-runner has no container engine. There every image below is empty, so
     # GitHub creates no service, and .github/actions/native-services runs the
     # same servers as processes at the same ports and credentials

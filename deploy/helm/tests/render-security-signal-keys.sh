@@ -4,8 +4,8 @@
 #
 # Asserts:
 #   1. the script is run by CI (.github/workflows/helm-lint.yml) and Taskfile;
-#   2. no template under templates/securitySignals/ calls `lookup`, and two
-#      renders are byte-identical;
+#   2. no template of the chart calls `lookup` (one exemption, below), and
+#      two renders are byte-identical;
 #   3. the rendered chart holds no key material: no base64 blob of a 32-byte
 #      key, no PEM header, no JSON key file;
 #   4. the Job carries the hook annotations of both dialects (Helm
@@ -70,12 +70,24 @@ grep -q 'render-security-signal-keys.sh' "$REPO/Taskfile.yml" \
   || fail "Taskfile.yml does not run render-security-signal-keys.sh"
 ok "the script is wired into helm-lint.yml and Taskfile.yml"
 
-# 2. No lookup in the key templates; byte-identical renders.
+# 2. No template calls lookup; byte-identical renders.
+# The whole chart, not only templates/securitySignals/ (E0 exit check, #2324):
+# a key or Secret that a lookup reads elsewhere makes the render depend on the
+# cluster just the same. A call is `lookup` followed by its first argument (a
+# quoted API version, a variable or a parenthesis); a mention in a comment or
+# a fail message is not one.
+# The one exemption: templates/_scaling.tpl elitea.scaling.validateClusterAddons
+# looks up the cluster-wide KEDA and custom-metrics objects only to REFUSE an
+# install that would fight one this release does not own. It renders nothing,
+# and under helm template and Argo CD the lookup returns nothing.
 [ -d "$CHART/templates/securitySignals" ] || fail "templates/securitySignals/ is missing"
-if grep -nE '\blookup\b' "$CHART"/templates/securitySignals/*; then
-  fail "a template under templates/securitySignals/ calls lookup: the render must not depend on the cluster"
+LOOKUP_CALL='\blookup[[:space:]]+["$(]'
+grep -rqE "$LOOKUP_CALL" "$CHART/templates/_scaling.tpl" \
+  || fail "the lookup scan found no call in templates/_scaling.tpl, its one known call site: the pattern stopped matching"
+if grep -rnE "$LOOKUP_CALL" "$CHART/templates" | grep -v '^'"$CHART"'/templates/_scaling.tpl:'; then
+  fail "a chart template calls lookup: the render must not depend on the cluster"
 fi
-ok "no template under templates/securitySignals/ calls lookup"
+ok "no chart template calls lookup (besides the cluster add-on refusal in _scaling.tpl)"
 
 SINKS=(--set-string main.securitySignals.keys.sinkNames='siem-a\,archive')
 render >"$TMP/default.yaml" 2>"$TMP/err" || { cat "$TMP/err" >&2; fail "the default render failed"; }

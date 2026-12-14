@@ -57,7 +57,11 @@ jobs:
     env:
       # The pod's cgroup gives 4 CPU while the node reports 8; hosted runners have 4.
       GOMAXPROCS: "4"
-    timeout-minutes: 15
+    # Sized for a COLD Go build cache (#3567): this job restores the nightly
+    # Go key read only, and after a Go toolchain bump the key names a version
+    # no run has written yet, so the first pull requests compile from scratch.
+    # A timeout there is not a product failure; 30 minutes still stops a hang.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       # eng-runner: caches and TMPDIR on the work volume (does nothing on hosted).
