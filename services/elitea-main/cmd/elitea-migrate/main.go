@@ -141,6 +141,26 @@ func main() {
 	if gatewayRole != "" {
 		slog.Info("gateway role granted", "gateway_role", gatewayRole, "objects", gatewayGranted)
 	}
+	// elitea-scheduler's role (issue 3579, shared 0389), after the app role:
+	// the grant takes the audit retention sweep from the app role.
+	schedulerRole, err := migrate.SchedulerRoleFromEnv(os.LookupEnv)
+	if err != nil {
+		exitError(err)
+	}
+	schedulerGranted, err := migrate.GrantSchedulerRole(ctx, pool, schedulerRole, appRole, gatewayRole)
+	if err != nil {
+		exitError(err)
+	}
+	if schedulerRole != "" {
+		slog.Info("scheduler role granted", "scheduler_role", schedulerRole, "objects", schedulerGranted)
+	} else if recorded, err := migrate.RecordedSchedulerRole(ctx, pool); err != nil {
+		exitError(err)
+	} else if recorded != "" {
+		slog.Warn("a scheduler role is recorded but none is configured: only that role may run the audit retention sweep, "+
+			"so a scheduler on the app role deletes nothing. Set ELITEA_SCHEDULER_ROLE or ELITEA_SCHEDULER_DATABASE_URL, "+
+			"or, to hand the sweep back to the app role, run SELECT elitea_runtime.forget_scheduler_role() as the owner and migrate again",
+			"recorded_scheduler_role", recorded)
+	}
 	if appRole == "" {
 		slog.Warn("no app role configured: the services connect as the migrating role, which owns every object; set ELITEA_APP_ROLE or ELITEA_APP_DATABASE_URL to run them with DML rights only")
 	} else {

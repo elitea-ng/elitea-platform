@@ -114,3 +114,18 @@ func Resolve(ctx context.Context, db queryRower, surrogate string, purpose Purpo
 	}
 	return userID, nil
 }
+
+// HoldNamesUser reports whether holdID is an active `user` hold on userID:
+// the test ConsoleForHold applies to an erasure-pending mapping. The console
+// route of E7.3 also applies it to a live person whose stated reason names
+// a hold, so the hold recorded with the resolution is one that names them.
+func HoldNamesUser(ctx context.Context, db queryRower, holdID, userID int64) (bool, error) {
+	if holdID <= 0 || userID <= 0 {
+		return false, nil
+	}
+	var held bool
+	if err := db.QueryRow(ctx, activeUserHoldSQL, holdID, userID).Scan(&held); err != nil {
+		return false, fmt.Errorf("%w: read the hold: %w", ErrSubjectFailed, err)
+	}
+	return held, nil
+}

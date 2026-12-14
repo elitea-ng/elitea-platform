@@ -1,9 +1,9 @@
 ---
 title: "Data protection"
-description: "For privacy officers: how people are told that security events are recorded, every field that can identify a person and what limits it, the identity modes and their limit, erasure and its exceptions, legal holds, and excerpts."
+description: "For privacy officers: how people are told that security events are recorded, every field that can identify a person and what limits it, the identity modes and their limit, erasure and its exceptions, legal holds, re-identification, and excerpts."
 ---
 
-This page is for privacy officers. It says how Elitea tells people that security events are recorded, which fields of an exported event can identify a person and what limits each one, what the identity modes protect and what they do not, how erasure and legal holds work together, and what an excerpt may hold. It follows ADR-0058 section 7.
+This page is for privacy officers. It says how Elitea tells people that security events are recorded, which fields of an exported event can identify a person and what limits each one, what the identity modes protect and what they do not, how erasure and legal holds work together, how a pseudonym is resolved to a person, and what an excerpt may hold. It follows ADR-0058 section 7.
 
 Pseudonymous data is still personal data. The controls on this page lower the risk at a receiver. They do not replace a legal basis for the processing.
 
@@ -98,6 +98,18 @@ Copies that an export sink already received are the controller's to erase. Elite
 A legal hold wins over erasure. While an active `user` hold names a person, deleting their account still removes the account, but the data the hold covers is kept until the hold is released. The person's signal mapping row is kept and marked as pending erasure. It serves the hold and nothing else: no sink, notification or identified export resolves it. On the first pass after the last such hold is released, the erasure finishes. A `project` or `agent` hold does not delay erasure: the held rows stay, and resolve to nobody.
 
 **A `user` hold keeps other people's signals too.** The ledger is kept and deleted by whole epochs. The platform partition holds every user's sign-in signals, so a `user` hold that pins an epoch of the platform partition also keeps the signals of every other person in that weekly epoch. The platform partition's epochs are one week long to bound this. See [Place and release a legal hold](/admin/enterprise-controls/audit-evidence-and-retention#place-and-release-a-legal-hold).
+
+## Re-identification
+
+A signal names a person (its actor, the person it is about, or the author of the content) by a surrogate. Turning a surrogate back into the person is **re-identification**. It is a separate action with its own permission, a stated reason and an audit event for every attempt.
+
+- **Who can do it.** Only a holder of `security.signals.reidentify`. No built-in role holds it, the global administrator included. Only a holder of `super_admin` can add it, and only to a custom administration role (see [Security signal permissions](/admin/users-and-roles#security-signal-permissions)). The route is refused under a break-glass elevation.
+- **Where.** In the admin console, in a signal's drawer: **Resolve** under **Actor**, one button per person the signal names. Without the permission the buttons are not shown. The project view never resolves. The API route is `POST /api/v2/admin/security_signals/administration/reidentify`, with the signal, the role (`actor`, `affected` or `author`) and a reason code.
+- **A reason, from a fixed list.** `incident_investigation`, `user_report`, `legal_request`, `routine_review`, `other`, or `legal_hold` with the number of the hold. There is no free text. A request without a reason is refused and resolves nobody.
+- **A person pending erasure** (deleted while an active `user` hold names them) resolves only with `legal_hold` and the number of an active `user` hold that names that person. Every other reason, a released hold and another person's hold are refused with the same answer. A `legal_hold` reason for a person who is not pending erasure is checked the same way.
+- **An erased person resolves to nobody,** for every reason. The answer says the person was erased.
+- **Every attempt is audited before it is answered.** Each attempt, resolved, erased, refused or a miss (an unknown signal, or no person in the role: HTTP 404), writes one `ai.elitea.security.v1.subject.reidentified` security audit event (action `security.signals.reidentify.resolve`) with the resolver, the signal, the role, the reason code, the hold and the outcome. A refused attempt and a miss are recorded as a deny (outcome `refused` or `not_found`), so probing for which signals name a person leaves a trail. The event holds codes only: no user id, name or e-mail address of the person resolved, and no surrogate. An attempt that cannot be recorded is refused (HTTP 503) and names nobody. The admin audit row of the request names the signal, the role and the reason code.
+- **The person is shown once.** The answer goes to the caller only, with `Cache-Control: no-store`. The console shows it in the drawer, one answer per person, and forgets it when the drawer moves to another signal. It is not put in an address, a notification, a log line, a signal or an export.
 
 ## Two parties, or one person twice
 

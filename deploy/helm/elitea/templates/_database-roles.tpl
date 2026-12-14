@@ -1,6 +1,8 @@
 {{/*
   The narrow database roles of issue 2966: the LLM gateway's role on the
-  platform database and the worker's role on the agent-state database.
+  platform database and the worker's role on the agent-state database; and
+  elitea-scheduler's role of issue 3579, which alone runs the audit retention
+  sweep.
   Issue 2965 (templates/main/_helpers.tpl elitea-main.ownerDatabaseRef) split
   the owner from the app role; these two are narrower than the app role.
 */}}
@@ -46,6 +48,35 @@ gateway role from it (ELITEA_GATEWAY_DATABASE_URL, user only).
 {{- end -}}
 {{- if not ((($.Values.main | default dict).migrations | default dict).enabled) -}}
 {{- fail "postgresql.gatewayExistingSecret is set, but main.migrations.enabled is false: only the elitea-main migrate Job grants the gateway role its rights (shared 0377). Enable it, or grant the role yourself and point llmGateway.secrets.DATABASE_URL at it" -}}
+{{- end -}}
+{{- dict "secretName" . "key" $key | toJson -}}
+{{- end -}}
+{{- end }}
+
+{{/*
+elitea.databaseRoles.schedulerRef — postgresql.schedulerExistingSecret
+checked, as JSON {"secretName", "key"}, or "" when unset (issue 3579). The
+scheduler connects with it, and the migrate Job reads its user
+(ELITEA_SCHEDULER_DATABASE_URL) to grant it the app role's rights and,
+alone, the audit retention sweep (shared 0389). It must be a separate role
+from the app, owner and gateway roles: the render refuses the same Secret
+and key as any of them, and the value without the migrate Job that grants it.
+*/}}
+{{- define "elitea.databaseRoles.schedulerRef" -}}
+{{- $pg := .Values.postgresql | default dict -}}
+{{- with $pg.schedulerExistingSecret -}}
+{{- $key := required "postgresql.schedulerKey is required when postgresql.schedulerExistingSecret is set" $pg.schedulerKey -}}
+{{- if and (eq . ($pg.existingSecret | default "")) (eq $key ($pg.key | default "")) -}}
+{{- fail "postgresql.schedulerExistingSecret and its key name the same DSN as postgresql.existingSecret: elitea-scheduler's role must be a separate role from the app role, or the app role keeps the audit retention sweep (issue 3579). Point schedulerExistingSecret at the scheduler role's DSN, or leave it empty" -}}
+{{- end -}}
+{{- if and (eq . ($pg.ownerExistingSecret | default "")) (eq $key ($pg.ownerKey | default "")) -}}
+{{- fail "postgresql.schedulerExistingSecret names the owner role's DSN (postgresql.ownerExistingSecret): elitea-scheduler would run with every owner right" -}}
+{{- end -}}
+{{- if and (eq . ($pg.gatewayExistingSecret | default "")) (eq $key ($pg.gatewayKey | default "")) -}}
+{{- fail "postgresql.schedulerExistingSecret names the LLM gateway role's DSN (postgresql.gatewayExistingSecret): give elitea-scheduler a role of its own" -}}
+{{- end -}}
+{{- if not ((($.Values.main | default dict).migrations | default dict).enabled) -}}
+{{- fail "postgresql.schedulerExistingSecret is set, but main.migrations.enabled is false: only the elitea-main migrate Job grants the scheduler role its rights (shared 0389). Enable it; or, when you migrate outside the chart, leave schedulerExistingSecret empty, grant the role yourself as the owner (SELECT elitea_runtime.grant_scheduler_role('<scheduler role>', '<app role>')) and set scheduler.secrets.DATABASE_URL to its DSN" -}}
 {{- end -}}
 {{- dict "secretName" . "key" $key | toJson -}}
 {{- end -}}

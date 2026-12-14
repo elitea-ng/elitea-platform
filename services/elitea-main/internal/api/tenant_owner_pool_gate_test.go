@@ -18,6 +18,7 @@ import (
 // elitea-main serves traffic as the database app role, which has DML rights
 // only. It also holds a second, small pool that connects as the OWNER role
 // (DATABASE_OWNER_URL), for the tenant schema DDL of project provisioning and
+// the save of the platform admin_audit retention policy (issue 3579), and
 // nothing else. That pool can CREATE, ALTER and DROP every object. The
 // guarantee is only as narrow as the code that can reach it, so this gate
 // fails when the pool or its DSN leaks to another place:
@@ -27,6 +28,11 @@ import (
 //   - the RouterConfig field TenantOwnerPool is named only where main sets it
 //     and where the router hands it to the provisioner;
 //   - projectprovisioning.WithTenantOwner is called only by the router;
+//   - RetentionPolicyRepo.WithAuditPolicyOwner is called only where main
+//     builds the retention administration handler (issue 3579): shared 0389
+//     lets only the owner write the platform admin_audit retention row, so
+//     the app role cannot shorten the audit retention window, and that one
+//     row is saved on the owner pool;
 //   - Provisioner.ProvisionTenantSchema and Provisioner.DropTenantSchema, which
 //     run one owner operation for any project id without the pipeline's
 //     checks, are called by no production code at all: they exist for the
@@ -46,6 +52,15 @@ func TestOnlyTheProvisionerReachesTheOwnerPool(t *testing.T) {
 			"internal/api/router.go": true,
 			// The declaration itself.
 			"internal/application/projectprovisioning/tenant_owner.go": true,
+		},
+		// The platform admin_audit retention row (issue 3579): the single
+		// injection site in cmd/elitea-main hands the owner pool to the
+		// retention store as a narrow AuditPolicyOwner (one transaction to
+		// write that row); the store itself never names the owner DSN.
+		"WithAuditPolicyOwner": {
+			"cmd/elitea-main/main.go": true,
+			// The declaration itself.
+			"internal/infra/db/repos/retention_policy.go": true,
 		},
 		// Declared, never called outside tests.
 		"ProvisionTenantSchema": {"internal/application/projectprovisioning/tenant_owner.go": true},
@@ -92,7 +107,7 @@ func TestOnlyTheProvisionerReachesTheOwnerPool(t *testing.T) {
 				}
 			case *ast.SelectorExpr:
 				switch n.Sel.Name {
-				case "TenantOwnerPool", "WithTenantOwner", "ProvisionTenantSchema", "DropTenantSchema":
+				case "TenantOwnerPool", "WithTenantOwner", "WithAuditPolicyOwner", "ProvisionTenantSchema", "DropTenantSchema":
 					note(n.Sel.Name)
 				}
 			case *ast.KeyValueExpr:
@@ -101,7 +116,7 @@ func TestOnlyTheProvisionerReachesTheOwnerPool(t *testing.T) {
 				}
 			case *ast.FuncDecl:
 				switch n.Name.Name {
-				case "WithTenantOwner", "ProvisionTenantSchema", "DropTenantSchema":
+				case "WithTenantOwner", "WithAuditPolicyOwner", "ProvisionTenantSchema", "DropTenantSchema":
 					note(n.Name.Name)
 				}
 			case *ast.Field:
