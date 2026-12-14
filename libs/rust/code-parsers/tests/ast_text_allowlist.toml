@@ -4651,7 +4651,7 @@ test = "python_receiver_type_source_covers_all_six_classifications"
 file = "python/facts.rs"
 fn = "dec_root_blocked"
 pattern = "contains"
-max_hits = 4
+max_hits = 5
 class = "A-ident"
 reason = "Checks local and enclosing decorator alias and taint sets in `python/facts.rs::dec_root_blocked` via `contains`."
 test = "python_receiver_type_source_preserves_p3a_transparent_decorators_and_aliases"
@@ -4664,6 +4664,15 @@ max_hits = 5
 class = "A-ident"
 reason = "Verifies in-repo decorator function membership across file summaries in `python/facts.rs::decorator_allows_method_self` via `contains`."
 test = "python_receiver_type_source_preserves_r3_valid_method_decorators"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "decorator_call_allows_method_self"
+pattern = "contains"
+max_hits = 5
+class = "A-ident"
+reason = "Checks in-repo decorator factory function and staticmethod summary sets in `python/facts.rs::decorator_call_allows_method_self` via `contains`."
+test = "python_receiver_type_source_rejects_n6_star_imported_and_unbound_factory_decorators"
 
 [[allow]]
 file = "python/facts.rs"
@@ -4687,7 +4696,7 @@ test = "python_receiver_type_source_rejects_r3_staticmethod_aliases_and_unknown_
 file = "python/facts.rs"
 fn = "expr_is_transparent_decorator_value"
 pattern = "contains"
-max_hits = 8
+max_hits = 10
 class = "A-ident"
 reason = "Checks decorator alias and taint sets when tracking transparent decorator rebindings in `python/facts.rs::expr_is_transparent_decorator_value` via `contains`."
 test = "python_receiver_type_source_preserves_p3a_transparent_decorators_and_aliases"
@@ -4732,7 +4741,7 @@ test = "python_receiver_type_source_covers_all_six_classifications"
 file = "python/facts.rs"
 fn = "is_external_module_expr"
 pattern = "contains"
-max_hits = 4
+max_hits = 5
 class = "A-ident"
 reason = "Checks local definition and import shadowing to confirm external module expressions in `python/facts.rs::is_external_module_expr` via `contains`."
 test = "python_receiver_type_source_preserves_p3a_transparent_decorators_and_aliases"
@@ -4786,7 +4795,7 @@ test = "calls_carry_their_receiver"
 file = "python/facts.rs"
 fn = "lookup_local_dec_name"
 pattern = "contains"
-max_hits = 4
+max_hits = 5
 class = "A-ident"
 reason = "Checks decorator alias, taint, staticmethod callable, and local def sets across enclosing scopes in `python/facts.rs::lookup_local_dec_name` via `contains`."
 test = "python_receiver_type_source_rejects_r3_staticmethod_aliases_and_unknown_decorators"
@@ -4844,6 +4853,15 @@ max_hits = 1
 class = "A-ident"
 reason = "Preserves taint-wins semantics on decorator alias assignments in `python/facts.rs::record_assigned_targets` via `contains`."
 test = "python_receiver_type_source_preserves_p3a_transparent_decorators_and_aliases"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "record_import_from"
+pattern = "contains"
+max_hits = 4
+class = "A-ident"
+reason = "Checks star-imported module decorator and staticmethod summary sets in `python/facts.rs::record_import_from` via `contains`."
+test = "python_receiver_type_source_rejects_n6_star_imported_and_unbound_factory_decorators"
 
 [[allow]]
 file = "python/facts.rs"
@@ -5245,10 +5263,19 @@ test = "the_output_does_not_depend_on_scheduling"
 file = "python/mod.rs"
 fn = "link"
 pattern = "contains"
-max_hits = 4
+max_hits = 10
 class = "A-ident"
 reason = "Propagates verified decorator defs and staticmethod callables across module shims in `python/mod.rs::link` via `contains`."
 test = "python_receiver_type_source_preserves_r3_valid_method_decorators"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "link"
+pattern = "starts_with"
+max_hits = 2
+class = "A-ident"
+reason = "Excludes private underscore-prefixed bindings during Python star-export resolution in `python/mod.rs::link` via `starts_with`."
+test = "python_receiver_type_source_rejects_n6_star_imported_and_unbound_factory_decorators"
 
 [[allow]]
 file = "python/mod.rs"

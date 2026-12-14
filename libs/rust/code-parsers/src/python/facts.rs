@@ -644,6 +644,13 @@ impl PyType {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StarImportTarget {
+    InRepo(usize),
+    Ambiguous,
+    External,
+}
+
 pub(super) struct ModuleTypeInputs<'a> {
     pub(super) files: &'a [String],
     pub(super) file_modules: &'a [String],
@@ -652,6 +659,9 @@ pub(super) struct ModuleTypeInputs<'a> {
     pub(super) abs_mod_to_files: &'a HashMap<String, Vec<usize>>,
     pub(super) file_decorator_defs: &'a [HashSet<String>],
     pub(super) file_sm_callables: &'a [HashSet<String>],
+    pub(super) file_star_imports: &'a [HashMap<(u32, u32), StarImportTarget>],
+    pub(super) file_star_exports: &'a [HashSet<String>],
+    pub(super) file_has_unresolved_star: &'a [bool],
 }
 
 pub(super) struct CollectedReturnFieldOutputs<'a> {
@@ -1521,6 +1531,7 @@ fn build_scope_type_bindings_if_needed(
         enclosing,
     };
     collect_stmts_type_bindings(stmts, &ctx, &mut map, steps);
+    *steps += declared.len() + map.len();
     map
 }
 
@@ -2658,10 +2669,21 @@ fn expr_is_staticmethod_ref(
     }
 }
 
+const MAX_SM_HELPER_DEPTH: usize = 8;
+
 fn fn_returns_staticmethod(
     stmts: &[Stmt],
     local_outer_sm: &HashSet<String>,
     parent_scopes: &[DecoratorScopeInfo],
+) -> bool {
+    fn_returns_staticmethod_bounded(stmts, local_outer_sm, parent_scopes, 0)
+}
+
+fn fn_returns_staticmethod_bounded(
+    stmts: &[Stmt],
+    local_outer_sm: &HashSet<String>,
+    parent_scopes: &[DecoratorScopeInfo],
+    depth: usize,
 ) -> bool {
     let mut local_sm: HashSet<String> = HashSet::new();
     let mut local_non_sm: HashSet<String> = HashSet::new();
@@ -2671,6 +2693,7 @@ fn fn_returns_staticmethod(
             StmtKind::ImportFrom { names, .. } => {
                 for alias in names {
                     if alias.name == "*" {
+                        local_sm.clear();
                         continue;
                     }
                     let local = import_bound_head(alias, true);
@@ -2737,6 +2760,22 @@ fn fn_returns_staticmethod(
                     }
                 }
             }
+            StmtKind::FunctionDef(inner) if !inner.name.is_empty() => {
+                if depth < MAX_SM_HELPER_DEPTH
+                    && fn_returns_staticmethod_bounded(
+                        &inner.body,
+                        local_outer_sm,
+                        parent_scopes,
+                        depth + 1,
+                    )
+                {
+                    local_non_sm.remove(inner.name.as_str());
+                    local_sm.insert(inner.name.clone());
+                } else {
+                    local_sm.remove(inner.name.as_str());
+                    local_non_sm.insert(inner.name.clone());
+                }
+            }
             StmtKind::ClassDef(_) | StmtKind::FunctionDef(_) => {}
             _ => push_control_flow_children(&stmt.kind, &mut stack),
         }
@@ -2750,9 +2789,14 @@ struct DecoratorScopeInfo {
     local_defs: HashSet<String>,
     tainted_rebinds: HashSet<String>,
     method_dec_aliases: HashSet<String>,
+    star_valid_defs: HashSet<String>,
     sm_callables: HashSet<String>,
     post_non_methods: HashSet<String>,
+    seen_imports: HashSet<String>,
     from_imports: Vec<(u32, u32, String)>,
+    star_imports: Vec<(u32, u32)>,
+    has_star_import: bool,
+    has_unresolved_star: bool,
 }
 
 #[derive(Default)]
@@ -2760,7 +2804,11 @@ pub(super) struct ModuleDecoratorSummary {
     pub(super) valid_defs: HashSet<String>,
     pub(super) sm_callables: HashSet<String>,
     pub(super) value_rebinds: HashSet<String>,
+    pub(super) locally_bound: HashSet<String>,
+    pub(super) explicit_all: Option<HashSet<String>>,
+    pub(super) has_dynamic_all: bool,
     pub(super) module_from_imports: Vec<(u32, u32, String)>,
+    pub(super) module_star_imports: Vec<(u32, u32)>,
 }
 
 pub(super) fn is_known_method_decorator(name: &str) -> bool {
@@ -2769,7 +2817,16 @@ pub(super) fn is_known_method_decorator(name: &str) -> bool {
 
 enum LocalDecStatus {
     Blocked,
-    ValidDef,
+    ValidDirect,
+    ValidStar,
+}
+
+fn scopes_have_unresolved_star(dec_scopes: &[DecoratorScopeInfo]) -> bool {
+    let innermost_idx = dec_scopes.len().saturating_sub(1);
+    dec_scopes
+        .iter()
+        .enumerate()
+        .any(|(idx, frame)| (!frame.is_class || idx == innermost_idx) && frame.has_unresolved_star)
 }
 
 fn scope_has_class_def(stmts: &[Stmt]) -> bool {
@@ -2790,6 +2847,9 @@ fn class_needs_decorator_scope(stmts: &[Stmt], steps: &mut usize) -> bool {
         *steps += 1;
         match &stmt.kind {
             StmtKind::ClassDef(_) => return true,
+            StmtKind::ImportFrom { names, .. } if names.iter().any(|a| a.name == "*") => {
+                return true;
+            }
             StmtKind::FunctionDef(def) => {
                 if !def.decorators.is_empty() || scope_has_class_def(&def.body) {
                     return true;
@@ -2826,6 +2886,7 @@ fn is_external_module_expr(
             || c.tainted_rebinds.contains(root)
             || c.local_defs.contains(root)
             || c.method_dec_aliases.contains(root)
+            || c.star_valid_defs.contains(root)
     }) || lookup_local_dec_name(root, dec_scopes).is_some()
     {
         return false;
@@ -2838,7 +2899,11 @@ fn is_external_module_expr(
                 && imp.container_module_file.is_none()
         }
         Some(ScopeTypeBinding::PlainPkgHead(_)) => true,
-        None => root == "builtins",
+        None => {
+            root == "builtins"
+                && !cur.is_some_and(|c| c.has_unresolved_star)
+                && !scopes_have_unresolved_star(dec_scopes)
+        }
         Some(_) => false,
     }
 }
@@ -2852,7 +2917,10 @@ fn dec_root_blocked(
         if cur.sm_callables.contains(root) || cur.tainted_rebinds.contains(root) {
             return true;
         }
-        if cur.method_dec_aliases.contains(root) || cur.local_defs.contains(root) {
+        if cur.method_dec_aliases.contains(root)
+            || cur.star_valid_defs.contains(root)
+            || cur.local_defs.contains(root)
+        {
             return false;
         }
         matches!(
@@ -2902,6 +2970,7 @@ fn expr_is_resolved_sm_value(
             let shadowed_local = matches!(&func.kind, ExprKind::Name { id, .. }
                 if cur.tainted_rebinds.contains(id.as_str())
                     || cur.method_dec_aliases.contains(id.as_str())
+                    || cur.star_valid_defs.contains(id.as_str())
                     || cur.local_defs.contains(id.as_str()));
             !shadowed_local && callee_produces_staticmethod(func, parent_scopes, env)
         }
@@ -2923,14 +2992,19 @@ fn expr_is_transparent_decorator_value(
             {
                 return false;
             }
-            if cur.method_dec_aliases.contains(id.as_str()) || cur.local_defs.contains(id.as_str())
+            if cur.method_dec_aliases.contains(id.as_str())
+                || cur.local_defs.contains(id.as_str())
+                || (!cur.has_unresolved_star
+                    && !scopes_have_unresolved_star(parent_scopes)
+                    && cur.star_valid_defs.contains(id.as_str()))
             {
                 return true;
             }
             if let Some(env) = env {
-                decorator_allows_method_self(expr, parent_scopes, env)
+                !cur.has_unresolved_star && decorator_allows_method_self(expr, parent_scopes, env)
             } else {
-                !cur.from_imports.iter().any(|(_, _, local)| local == id)
+                !cur.has_star_import
+                    && !cur.from_imports.iter().any(|(_, _, local)| local == id)
                     && matches!(id.as_str(), "classmethod" | "property")
             }
         }
@@ -2949,6 +3023,7 @@ fn expr_is_transparent_decorator_value(
                         || cur.tainted_rebinds.contains(id.as_str())
                         || cur.local_defs.contains(id.as_str())
                         || cur.method_dec_aliases.contains(id.as_str())
+                        || cur.star_valid_defs.contains(id.as_str())
                         || lookup_local_dec_name(id.as_str(), parent_scopes).is_some()
                     {
                         return false;
@@ -2999,7 +3074,22 @@ fn expr_is_transparent_decorator_value(
 impl DecoratorScopeInfo {
     fn mark_tainted(&mut self, name: String) {
         self.method_dec_aliases.remove(name.as_str());
+        self.star_valid_defs.remove(name.as_str());
         self.tainted_rebinds.insert(name);
+    }
+
+    fn taint_all_prior_bindings(&mut self) {
+        let names: Vec<String> = self
+            .method_dec_aliases
+            .iter()
+            .chain(&self.star_valid_defs)
+            .chain(&self.local_defs)
+            .chain(&self.seen_imports)
+            .cloned()
+            .collect();
+        for name in names {
+            self.mark_tainted(name);
+        }
     }
 
     fn mark_tainted_walrus(&mut self, expr: &Expr) {
@@ -3130,15 +3220,59 @@ impl DecoratorScopeInfo {
         stmt: &Stmt,
         names: &[ast::Alias],
         visible_sm: &mut HashSet<String>,
+        env: Option<DecoratorEvalEnv<'_>>,
     ) {
         for alias in names {
             if alias.name == "*" {
+                self.has_star_import = true;
+                self.star_imports.push((stmt.loc.line, stmt.loc.col));
+                let Some(env) = env else {
+                    continue;
+                };
+                match env
+                    .tables
+                    .file_star_imports
+                    .get(env.file_idx)
+                    .and_then(|m| m.get(&(stmt.loc.line, stmt.loc.col)))
+                    .copied()
+                {
+                    Some(StarImportTarget::InRepo(orig)) if orig != env.file_idx => {
+                        if env.tables.file_has_unresolved_star[orig] {
+                            self.has_unresolved_star = true;
+                            self.taint_all_prior_bindings();
+                        }
+                        for exported in &env.tables.file_star_exports[orig] {
+                            if env.tables.file_sm_callables[orig].contains(exported.as_str()) {
+                                self.sm_callables.insert(exported.clone());
+                                visible_sm.insert(exported.clone());
+                                self.mark_tainted(exported.clone());
+                            } else if !env.tables.file_has_unresolved_star[orig]
+                                && env.tables.file_decorator_defs[orig].contains(exported.as_str())
+                            {
+                                if !self.tainted_rebinds.contains(exported.as_str())
+                                    && !self.seen_imports.contains(exported.as_str())
+                                {
+                                    self.star_valid_defs.insert(exported.clone());
+                                }
+                            } else {
+                                self.mark_tainted(exported.clone());
+                            }
+                        }
+                    }
+                    Some(StarImportTarget::InRepo(_)) => {}
+                    Some(StarImportTarget::External | StarImportTarget::Ambiguous) | None => {
+                        self.has_unresolved_star = true;
+                        self.taint_all_prior_bindings();
+                    }
+                }
                 continue;
             }
             let local = import_bound_head(alias, true);
             if local.is_empty() {
                 continue;
             }
+            self.star_valid_defs.remove(local);
+            self.seen_imports.insert(local.to_owned());
             if matches!(alias.name.as_str(), "staticmethod" | "abstractstaticmethod") {
                 self.sm_callables.insert(local.to_owned());
                 visible_sm.insert(local.to_owned());
@@ -3167,6 +3301,7 @@ impl DecoratorScopeInfo {
             *steps += 1;
             match &stmt.kind {
                 StmtKind::FunctionDef(def) if !def.name.is_empty() => {
+                    info.star_valid_defs.remove(def.name.as_str());
                     if fn_returns_staticmethod(&def.body, &visible_sm, parent_scopes) {
                         info.sm_callables.insert(def.name.clone());
                         visible_sm.insert(def.name.clone());
@@ -3174,8 +3309,17 @@ impl DecoratorScopeInfo {
                         info.local_defs.insert(def.name.clone());
                     }
                 }
+                StmtKind::Import(names) => {
+                    for alias in names {
+                        let local = import_bound_head(alias, false);
+                        if !local.is_empty() {
+                            info.star_valid_defs.remove(local);
+                            info.seen_imports.insert(local.to_owned());
+                        }
+                    }
+                }
                 StmtKind::ImportFrom { names, .. } => {
-                    info.record_import_from(stmt, names, &mut visible_sm);
+                    info.record_import_from(stmt, names, &mut visible_sm, env);
                 }
                 StmtKind::ClassDef(cls) if !cls.name.is_empty() => {
                     info.mark_tainted(cls.name.clone());
@@ -3237,6 +3381,11 @@ impl DecoratorScopeInfo {
                 other => info.collect_control_flow(other, &mut stack),
             }
         }
+        *steps += info.local_defs.len()
+            + info.tainted_rebinds.len()
+            + info.method_dec_aliases.len()
+            + info.star_valid_defs.len()
+            + info.sm_callables.len();
         (info, post_calls)
     }
 
@@ -3284,9 +3433,112 @@ impl DecoratorScopeInfo {
     }
 }
 
+fn static_str_list(expr: &Expr) -> Option<HashSet<String>> {
+    let (ExprKind::List { elts, .. } | ExprKind::Tuple { elts, .. }) = &expr.kind else {
+        return None;
+    };
+    let mut out = HashSet::with_capacity(elts.len());
+    for elt in elts {
+        let ExprKind::Constant {
+            value: Const::Str(s),
+            ..
+        } = &elt.kind
+        else {
+            return None;
+        };
+        if !s.is_empty() {
+            out.insert(s.clone());
+        }
+    }
+    Some(out)
+}
+
+fn target_has_all(target: &Expr) -> bool {
+    let mut names = Vec::new();
+    collect_target_names(target, &mut names);
+    names.iter().any(|n| n == "__all__")
+}
+
+fn walrus_has_all(expr: &Expr) -> bool {
+    let mut walrus = Vec::new();
+    collect_walrus_targets(expr, &mut walrus);
+    walrus.iter().any(|n| n == "__all__")
+}
+
+fn collect_module_all(module: &[Stmt]) -> (Option<HashSet<String>>, bool) {
+    let mut static_all: Option<HashSet<String>> = None;
+    let mut top_stack: Vec<&Stmt> = module.iter().collect();
+    while let Some(stmt) = top_stack.pop() {
+        let is_top = module.iter().any(|m| std::ptr::eq(m, stmt));
+        match &stmt.kind {
+            StmtKind::Assign { targets, value } => {
+                if walrus_has_all(value) {
+                    return (None, true);
+                }
+                if targets.iter().any(target_has_all) {
+                    if !is_top || targets.len() != 1 || static_all.is_some() {
+                        return (None, true);
+                    }
+                    let Some(set) = static_str_list(value) else {
+                        return (None, true);
+                    };
+                    static_all = Some(set);
+                }
+            }
+            StmtKind::AnnAssign {
+                target,
+                annotation,
+                value,
+            } => {
+                if walrus_has_all(annotation) || value.as_ref().is_some_and(walrus_has_all) {
+                    return (None, true);
+                }
+                if target_has_all(target) {
+                    let Some(v) = value else {
+                        return (None, true);
+                    };
+                    if !is_top || static_all.is_some() {
+                        return (None, true);
+                    }
+                    let Some(set) = static_str_list(v) else {
+                        return (None, true);
+                    };
+                    static_all = Some(set);
+                }
+            }
+            StmtKind::AugAssign { target, .. } if target_has_all(target) => {
+                return (None, true);
+            }
+            StmtKind::Delete(targets) if targets.iter().any(target_has_all) => {
+                return (None, true);
+            }
+            StmtKind::Expr(e) => {
+                if let ExprKind::Call { func, .. } = &e.kind
+                    && let ExprKind::Attribute { value, .. } = &func.kind
+                    && matches!(&value.kind, ExprKind::Name { id, .. } if id == "__all__")
+                {
+                    return (None, true);
+                }
+            }
+            other => push_control_flow_children(other, &mut top_stack),
+        }
+    }
+    (static_all, false)
+}
+
 pub(super) fn collect_module_decorator_summary(module: &[Stmt]) -> ModuleDecoratorSummary {
     let mut steps = 0usize;
+    let (explicit_all, has_dynamic_all) = collect_module_all(module);
     let (info, _) = DecoratorScopeInfo::collect_raw(module, false, &[], None, &mut steps);
+    let locally_bound: HashSet<String> = info
+        .local_defs
+        .iter()
+        .chain(&info.method_dec_aliases)
+        .chain(&info.tainted_rebinds)
+        .chain(&info.sm_callables)
+        .chain(&info.seen_imports)
+        .cloned()
+        .collect();
     let mut valid_defs: HashSet<String> = info
         .local_defs
         .into_iter()
@@ -3303,7 +3555,11 @@ pub(super) fn collect_module_decorator_summary(module: &[Stmt]) -> ModuleDecorat
         valid_defs,
         sm_callables: info.sm_callables,
         value_rebinds: info.tainted_rebinds,
+        locally_bound,
+        explicit_all,
+        has_dynamic_all,
         module_from_imports: info.from_imports,
+        module_star_imports: info.star_imports,
     }
 }
 
@@ -3317,7 +3573,10 @@ fn lookup_local_dec_name(name: &str, dec_scopes: &[DecoratorScopeInfo]) -> Optio
             return Some(LocalDecStatus::Blocked);
         }
         if frame.method_dec_aliases.contains(name) || frame.local_defs.contains(name) {
-            return Some(LocalDecStatus::ValidDef);
+            return Some(LocalDecStatus::ValidDirect);
+        }
+        if frame.star_valid_defs.contains(name) {
+            return Some(LocalDecStatus::ValidStar);
         }
     }
     None
@@ -3385,6 +3644,67 @@ fn callee_produces_staticmethod(
     }
 }
 
+fn decorator_call_allows_method_self(
+    func: &Expr,
+    dec_scopes: &[DecoratorScopeInfo],
+    env: DecoratorEvalEnv<'_>,
+) -> bool {
+    if callee_produces_staticmethod(func, dec_scopes, env) {
+        return false;
+    }
+    match &func.kind {
+        ExprKind::Name { id, .. } => {
+            if matches!(id.as_str(), "staticmethod" | "abstractstaticmethod") {
+                return false;
+            }
+            if let Some(status) = lookup_local_dec_name(id.as_str(), dec_scopes) {
+                return matches!(status, LocalDecStatus::ValidDirect);
+            }
+            match lookup_type_binding(env.type_scopes, id.as_str()) {
+                Some(ScopeTypeBinding::Import(imp)) => {
+                    if imp.is_ambiguous
+                        || imp.module_file.is_some()
+                        || matches!(
+                            imp.terminal_name.as_str(),
+                            "staticmethod" | "abstractstaticmethod"
+                        )
+                    {
+                        false
+                    } else if let Some(orig) = imp.symbol_origin_file.or(imp.container_module_file)
+                    {
+                        !env.tables.file_sm_callables[orig].contains(imp.terminal_name.as_str())
+                            && env.tables.file_decorator_defs[orig]
+                                .contains(imp.terminal_name.as_str())
+                    } else {
+                        true
+                    }
+                }
+                Some(ScopeTypeBinding::LocalFunc) => {
+                    !env.tables.file_sm_callables[env.file_idx].contains(id.as_str())
+                }
+                _ => false,
+            }
+        }
+        ExprKind::Attribute { value, attr, .. } => {
+            if matches!(attr.as_str(), "staticmethod" | "abstractstaticmethod") {
+                return false;
+            }
+            match resolve_module_attr_file(value, env.file_idx, false, env.type_scopes, env.tables)
+            {
+                ModuleAttrPick::Unique(orig) => {
+                    !env.tables.file_sm_callables[orig].contains(attr.as_str())
+                        && env.tables.file_decorator_defs[orig].contains(attr.as_str())
+                }
+                ModuleAttrPick::Ambiguous(_) => false,
+                ModuleAttrPick::None => {
+                    is_external_module_expr(value, None, dec_scopes, env.type_scopes)
+                }
+            }
+        }
+        _ => false,
+    }
+}
+
 fn decorator_allows_method_self(
     dec: &Expr,
     dec_scopes: &[DecoratorScopeInfo],
@@ -3396,7 +3716,11 @@ fn decorator_allows_method_self(
                 return false;
             }
             if let Some(status) = lookup_local_dec_name(id.as_str(), dec_scopes) {
-                return matches!(status, LocalDecStatus::ValidDef);
+                return match status {
+                    LocalDecStatus::ValidDirect => true,
+                    LocalDecStatus::ValidStar => !scopes_have_unresolved_star(dec_scopes),
+                    LocalDecStatus::Blocked => false,
+                };
             }
             if let Some(binding) = lookup_type_binding(env.type_scopes, id.as_str()) {
                 return match binding {
@@ -3424,7 +3748,8 @@ fn decorator_allows_method_self(
                     _ => false,
                 };
             }
-            KNOWN_METHOD_DECORATORS.contains(&id.as_str())
+            !scopes_have_unresolved_star(dec_scopes)
+                && matches!(id.as_str(), "classmethod" | "property")
         }
         ExprKind::Attribute { value, attr, .. } => {
             if matches!(attr.as_str(), "staticmethod" | "abstractstaticmethod") {
@@ -3446,7 +3771,7 @@ fn decorator_allows_method_self(
                 }
             }
         }
-        ExprKind::Call { func, .. } => !callee_produces_staticmethod(func, dec_scopes, env),
+        ExprKind::Call { func, .. } => decorator_call_allows_method_self(func, dec_scopes, env),
         _ => false,
     }
 }
@@ -5469,6 +5794,9 @@ def outer(flag):
         let abs_mod_to_files = HashMap::new();
         let file_decorator_defs = vec![HashSet::new()];
         let file_sm_callables = vec![HashSet::new()];
+        let file_star_imports = vec![HashMap::new()];
+        let file_star_exports = vec![HashSet::new()];
+        let file_has_unresolved_star = vec![false];
         let tables = super::ModuleTypeInputs {
             files: &files,
             file_modules: &file_modules,
@@ -5477,6 +5805,9 @@ def outer(flag):
             abs_mod_to_files: &abs_mod_to_files,
             file_decorator_defs: &file_decorator_defs,
             file_sm_callables: &file_sm_callables,
+            file_star_imports: &file_star_imports,
+            file_star_exports: &file_star_exports,
+            file_has_unresolved_star: &file_has_unresolved_star,
         };
         let empty_imports = HashMap::new();
         let empty_func_rets: Vec<HashMap<String, Option<super::PyType>>> = vec![HashMap::new()];
@@ -5520,6 +5851,68 @@ def outer(flag):
         measure_add_enhanced_steps_with_kind(path, src, std::collections::HashSet::new()).0
     }
 
+    fn measure_classes_scaling_pair(
+        src_4k: &str,
+        src_8k: &str,
+        steps_4k: usize,
+        steps_8k: usize,
+    ) -> (ParseResult, ParseResult) {
+        let parser = parser_for("python").unwrap_or_else(|| unreachable!("python"));
+        let dep = "class Helper:\n    def help(self):\n        return 1\n";
+        let run_full = |src: &str| {
+            let files = BTreeMap::from([
+                ("dep.py".to_owned(), dep.as_bytes()),
+                ("models.py".to_owned(), src.as_bytes()),
+            ]);
+            let paths = vec!["dep.py".to_owned(), "models.py".to_owned()];
+            let t0 = std::time::Instant::now();
+            let parsed = parser.parse_with(&paths, Sources::Memory(&files), ParseOptions::ekg_v2());
+            let ms = u64::try_from(t0.elapsed().as_millis()).unwrap_or(u64::MAX);
+            (parsed, ms)
+        };
+        let mut with_imp_4k = String::from("from dep import Helper\n");
+        with_imp_4k.push_str(src_4k);
+        let mut with_imp_8k = String::from("from dep import Helper\n");
+        with_imp_8k.push_str(src_8k);
+        let (max_runs, ratio_tenths_limit, ceiling_ms, fast_ratio_tenths, fast_ms) =
+            if cfg!(debug_assertions) {
+                (2usize, 35_u64, 25_000_u64, 32_u64, 15_000_u64)
+            } else {
+                (3usize, 30_u64, 10_000_u64, 28_u64, 5_000_u64)
+            };
+        let mut min_4k = u64::MAX;
+        let mut min_8k = u64::MAX;
+        let mut last_parsed_4k = None;
+        let mut last_parsed_8k = None;
+        for _ in 0..max_runs {
+            let (p4, t4) = run_full(&with_imp_4k);
+            let (p8, t8) = run_full(&with_imp_8k);
+            min_4k = min_4k.min(t4);
+            min_8k = min_8k.min(t8);
+            last_parsed_4k = Some(p4);
+            last_parsed_8k = Some(p8);
+            if min_8k * 10 <= min_4k.max(1) * fast_ratio_tenths && min_8k < fast_ms {
+                break;
+            }
+        }
+        let ratio_hundredths = (min_8k * 100) / min_4k.max(1);
+        eprintln!(
+            "many_classes_per_file_scale_linearly: 4k={min_4k} ms (steps={steps_4k}), 8k={min_8k} ms (steps={steps_8k}), ratio={}.{:#02}x",
+            ratio_hundredths / 100,
+            ratio_hundredths % 100
+        );
+        assert!(
+            min_8k < ceiling_ms && min_8k * 10 <= min_4k.max(1) * ratio_tenths_limit,
+            "8k/4k class scaling exceeded bound: 4k={min_4k} ms, 8k={min_8k} ms, ratio_limit={}.{:#01}x, ceiling={ceiling_ms} ms",
+            ratio_tenths_limit / 10,
+            ratio_tenths_limit % 10
+        );
+        (
+            last_parsed_4k.unwrap_or_else(|| unreachable!("parsed_4k"))["models.py"].clone(),
+            last_parsed_8k.unwrap_or_else(|| unreachable!("parsed_8k"))["models.py"].clone(),
+        )
+    }
+
     #[test]
     fn many_classes_per_file_scale_linearly() {
         use std::collections::HashSet;
@@ -5554,33 +5947,12 @@ def outer(flag):
             "8k/4k class-scope scan steps must scale ~2.0x linearly: 4k={steps_4k}, 8k={steps_8k}"
         );
 
-        let parser = parser_for("python").unwrap_or_else(|| unreachable!("python"));
-        let dep = "class Helper:\n    def help(self):\n        return 1\n";
-        let run_full = |src: &str| {
-            let files = BTreeMap::from([
-                ("dep.py".to_owned(), dep.as_bytes()),
-                ("models.py".to_owned(), src.as_bytes()),
-            ]);
-            let paths = vec!["dep.py".to_owned(), "models.py".to_owned()];
-            let t0 = std::time::Instant::now();
-            let parsed = parser.parse_with(&paths, Sources::Memory(&files), ParseOptions::ekg_v2());
-            (parsed, t0.elapsed().as_millis())
-        };
-        let mut with_imp_4k = String::from("from dep import Helper\n");
-        with_imp_4k.push_str(&src_4k);
-        let mut with_imp_8k = String::from("from dep import Helper\n");
-        with_imp_8k.push_str(&src_8k);
-        let (parsed_4k, ms_4k) = run_full(&with_imp_4k);
-        let (parsed_8k, ms_8k) = run_full(&with_imp_8k);
-        eprintln!(
-            "many_classes_per_file_scale_linearly: 4k={ms_4k} ms (steps={steps_4k}), 8k={ms_8k} ms (steps={steps_8k})"
-        );
+        let (parsed_4k, big) = measure_classes_scaling_pair(&src_4k, &src_8k, steps_4k, steps_8k);
         assert!(
-            parsed_4k["models.py"].errors.is_empty(),
+            parsed_4k.errors.is_empty(),
             "4k class errors: {:?}",
-            parsed_4k["models.py"].errors
+            parsed_4k.errors
         );
-        let big = &parsed_8k["models.py"];
         assert!(big.errors.is_empty(), "8k class errors: {:?}", big.errors);
         let self_calls = big
             .relationships

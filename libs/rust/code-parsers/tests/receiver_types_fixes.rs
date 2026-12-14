@@ -2821,3 +2821,64 @@ class B:
         );
     }
 }
+
+fn n6_star_import_fixtures() -> Vec<(&'static str, &'static str)> {
+    vec![
+        (
+            "stardecs.py",
+            "def retry(fn):\n    return staticmethod(fn)\nwraps = staticmethod\ndef backoff(n):\n    return staticmethod\ndef nested_backoff(n):\n    def dec(fn):\n        return staticmethod(fn)\n    return dec\ndef logged(fn):\n    return fn\n",
+        ),
+        (
+            "pkg2/decs.py",
+            "def retry(fn):\n    return staticmethod(fn)\ndef logged(fn):\n    return fn\n",
+        ),
+        ("pkg2/__init__.py", "from .decs import *\n"),
+        (
+            "n6_star.py",
+            "from stardecs import *\n\nclass Worker:\n    r = retry\n    rb = backoff(3)\n    def step(self): return 1\n    @retry\n    def m1(self): s1 = self; s1.step()\n    @wraps\n    def m2(self): s2 = self; s2.step()\n    @r\n    def m3(self): s3 = self; s3.step()\n    @backoff(3)\n    def m4(self): s4 = self; s4.step()\n    @nested_backoff(3)\n    def m5(self): s5 = self; s5.step()\n    @rb\n    def m6(self): s6 = self; s6.step()\n    @logged(3)\n    def m7(self): s7 = self; s7.step()\n    @unbound_factory(3)\n    def m8(self): s8 = self; s8.step()\n    @logged\n    def ok_logged(self): k1 = self; k1.step()\n    @property\n    def ok_prop(self): k2 = self; return k2.step()\n    @classmethod\n    def ok_cls(cls): k3 = cls; k3.step()\n",
+        ),
+        (
+            "n6_shadow.py",
+            "from tenacity import retry\nfrom stardecs import *\nclass S:\n    def step(self): return 1\n    @retry\n    def m1(self): s9 = self; s9.step()\n",
+        ),
+        (
+            "n6_unbound.py",
+            "class U:\n    def step(self): return 1\n    @retry\n    def m1(self): u1 = self; u1.step()\n    @backoff(3)\n    def m2(self): u2 = self; u2.step()\n",
+        ),
+        (
+            "n6_pkg2_star.py",
+            "from pkg2 import *\nclass C:\n    def step(self): return 1\n    @retry\n    def m1(self): p1 = self; p1.step()\n    @logged\n    def ok_p(self): p2 = self; p2.step()\n",
+        ),
+    ]
+}
+
+#[test]
+fn python_receiver_type_source_rejects_n6_star_imported_and_unbound_factory_decorators() {
+    let fixtures = n6_star_import_fixtures();
+    let res = parse_with_rebind_libs(&fixtures);
+    for bad in [
+        "s1.step", "s2.step", "s3.step", "s4.step", "s5.step", "s6.step", "s7.step", "s8.step",
+    ] {
+        assert_untrusted_or_absent_in_file(&res, "n6_star.py", bad);
+    }
+    for (m, recv) in [
+        ("ok_logged", "k1.step"),
+        ("ok_prop", "k2.step"),
+        ("ok_cls", "k3.step"),
+    ] {
+        assert_eq!(
+            py_call_source(&res, "n6_star.py", m, recv),
+            (Some("Worker"), Some("self")),
+            "positive n6 control {m}/{recv} must preserve Worker/self"
+        );
+    }
+    assert_untrusted_or_absent_in_file(&res, "n6_shadow.py", "s9.step");
+    for bad in ["u1.step", "u2.step"] {
+        assert_untrusted_or_absent_in_file(&res, "n6_unbound.py", bad);
+    }
+    assert_untrusted_or_absent_in_file(&res, "n6_pkg2_star.py", "p1.step");
+    assert_eq!(
+        py_call_source(&res, "n6_pkg2_star.py", "ok_p", "p2.step"),
+        (Some("C"), Some("self"))
+    );
+}
