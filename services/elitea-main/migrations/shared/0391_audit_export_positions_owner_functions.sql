@@ -60,6 +60,11 @@
 --               only, and clears its chain values and acknowledgement
 --               state. A position further back holds more rows, never fewer.
 --
+--   A stream other than admin_audit, run_steps, security_signal and
+--   security_audit is refused, except to a session of the owner (a relay
+--   test that tails a table of its own; the owner may write the positions
+--   directly anyway). The four streams are checked for every caller.
+--
 --   audit_tables_append_only (replaced) also revokes INSERT, UPDATE and
 --   TRUNCATE on elitea_runtime.audit_export_cursors from the role it is
 --   given. elitea-migrate runs grant_app_role, and grant_scheduler_role for
@@ -235,6 +240,35 @@ COMMENT ON FUNCTION elitea_runtime.audit_export_position_at_most_head(text, text
 
 REVOKE ALL ON FUNCTION elitea_runtime.audit_export_position_at_most_head(text, text, bigint, bigint) FROM PUBLIC;
 
+-- Whether a stream is one the position functions check: the four product
+-- streams. Any other stream name is refused to every caller but the owner
+-- (a test of the relay may tail a table of its own as the owner, who can
+-- write the positions directly anyway). Owner only.
+CREATE OR REPLACE FUNCTION elitea_runtime.audit_export_position_unchecked(p_stream text)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+BEGIN
+    IF p_stream IN ('admin_audit', 'run_steps', 'security_signal', 'security_audit') THEN
+        RETURN false;
+    END IF;
+    IF NOT pg_has_role(session_user,
+                       (SELECT c.relowner FROM pg_class c WHERE c.oid = 'elitea_runtime.audit_export_cursors'::regclass),
+                       'MEMBER') THEN
+        RAISE EXCEPTION 'audit export position: % is not an export stream (issue 3673)', p_stream
+            USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    RETURN true;
+END
+$fn$;
+
+COMMENT ON FUNCTION elitea_runtime.audit_export_position_unchecked(text) IS
+    'Issue 3673: false for the four export streams, whose positions the functions check; true for another stream when the session is the owner''s; refuses another stream to every other session.';
+
+REVOKE ALL ON FUNCTION elitea_runtime.audit_export_position_unchecked(text) FROM PUBLIC;
+
 CREATE OR REPLACE FUNCTION elitea_runtime.audit_export_position_start(
     p_stream text, p_sink uuid, p_partition text, p_txid bigint, p_id bigint)
 RETURNS boolean
@@ -249,7 +283,8 @@ BEGIN
         RAISE EXCEPTION 'audit export position: stream, sink and partition are required'
             USING ERRCODE = 'invalid_parameter_value';
     END IF;
-    IF NOT elitea_runtime.audit_export_position_at_most_head(p_stream, p_partition, p_txid, p_id) THEN
+    IF NOT elitea_runtime.audit_export_position_unchecked(p_stream)
+       AND NOT elitea_runtime.audit_export_position_at_most_head(p_stream, p_partition, p_txid, p_id) THEN
         RAISE EXCEPTION 'audit export position: % (%, %) on partition "%" is past the stream''s head (issue 3673)',
                 p_stream, p_txid, p_id, p_partition
             USING ERRCODE = 'insufficient_privilege';
@@ -287,6 +322,7 @@ BEGIN
             USING ERRCODE = 'insufficient_privilege';
     END IF;
     IF (p_txid, p_id) > (p_from_txid, p_from_id)
+       AND NOT elitea_runtime.audit_export_position_unchecked(p_stream)
        AND NOT elitea_runtime.audit_export_position_exported(p_stream, p_partition, p_txid, p_id) THEN
         RAISE EXCEPTION 'audit export position: % (%, %) on partition "%" is not a row the export has read (issue 3673)',
                 p_stream, p_txid, p_id, p_partition

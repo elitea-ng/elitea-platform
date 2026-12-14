@@ -80,6 +80,15 @@ func waitReadable(t *testing.T, ctx context.Context, pool *pgxpool.Pool, txid in
 	}
 }
 
+// subtestContext bounds one subtest, so a hang in one does not spend the
+// others' time.
+func subtestContext(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	t.Cleanup(cancel)
+	return ctx
+}
+
 // countingSink settles every event it is sent.
 type countingSink struct {
 	mu     sync.Mutex
@@ -118,6 +127,7 @@ RETURNING id::text`).Scan(&sinkID); err != nil {
 	read := auditRowPosition(t, ctx, d.app, insertAuditAsApp(t, ctx, d, now, "read by the export", nil, nil))
 
 	t.Run("the app and scheduler roles cannot write a position directly", func(t *testing.T) {
+		ctx := subtestContext(t)
 		for name, statement := range map[string]string{
 			"insert": `INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, partition_key, last_txid, last_id)
 			            VALUES ('admin_audit', '` + sinkID + `', '', 9000000000000000000, 0)`,
@@ -134,10 +144,13 @@ RETURNING id::text`).Scan(&sinkID); err != nil {
 	})
 
 	t.Run("a start past the stream's head is refused", func(t *testing.T) {
+		ctx := subtestContext(t)
 		_, err := d.app.Exec(ctx, startPositionStatement, sinkID, int64(9000000000000000000), 0)
 		requireSQLState(t, "a start past the head", err, insufficientPrivilege)
 		_, err = d.app.Exec(ctx, `SELECT elitea_runtime.audit_export_position_start('security_audit', $1::uuid, '0', 0, 5)`, sinkID)
 		requireSQLState(t, "a security_audit start past the partition's head", err, insufficientPrivilege)
+		_, err = d.app.Exec(ctx, `SELECT elitea_runtime.audit_export_position_start('not_a_stream', $1::uuid, '', 9000000000000000000, 0)`, sinkID)
+		requireSQLState(t, "a start on a stream the functions do not know", err, insufficientPrivilege)
 		var created bool
 		if err := d.app.QueryRow(ctx, startPositionStatement, sinkID, 0, 0).Scan(&created); err != nil || !created {
 			t.Fatalf("start at (0, 0) as the app role: %v, %v; want created", created, err)
@@ -151,6 +164,7 @@ RETURNING id::text`).Scan(&sinkID); err != nil {
 	})
 
 	t.Run("the app role advances onto a row the export read", func(t *testing.T) {
+		ctx := subtestContext(t)
 		waitReadable(t, ctx, d.app, read.txid)
 		var moved bool
 		if err := d.app.QueryRow(ctx, advancePositionStatement, sinkID, 0, 0, read.txid, read.id).Scan(&moved); err != nil || !moved {
@@ -163,21 +177,29 @@ RETURNING id::text`).Scan(&sinkID); err != nil {
 	})
 
 	t.Run("the app role cannot move a position past an unexported row", func(t *testing.T) {
-		// A row whose transaction is still open: the export has not read it.
+		ctx := subtestContext(t)
+		// A transaction that started before the next row and is still open.
+		// It does not insert its audit row yet: every audit insert holds the
+		// chain head's row lock (shared 0206) until it commits, so a second
+		// writer would wait for it. It takes its transaction id now, so the
+		// row it appends later sorts before the row committed below, in
+		// export order: the export has not read it, and must not be passed.
 		open, err := d.app.Begin(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer func() { _ = open.Rollback(context.WithoutCancel(ctx)) }()
-		if _, err := open.Exec(ctx, `
-INSERT INTO centry.audit_events (timestamp, event_type, action) VALUES ($1, 'admin_task', 'in flight')`, now); err != nil {
-			t.Fatalf("insert the in-flight row: %v", err)
+		var openTxid int64
+		if err := open.QueryRow(ctx, `SELECT pg_current_xact_id()::text::bigint`).Scan(&openTxid); err != nil {
+			t.Fatalf("start the open transaction: %v", err)
 		}
-		// A row committed after it: past the in-flight row in export order.
 		later := auditRowPosition(t, ctx, d.app, insertAuditAsApp(t, ctx, d, now, "committed after", nil, nil))
+		if later.txid <= openTxid {
+			t.Fatalf("the committed row's transaction %d is not after the open one %d", later.txid, openTxid)
+		}
 
 		_, err = d.app.Exec(ctx, advancePositionStatement, sinkID, read.txid, read.id, later.txid, later.id)
-		requireSQLState(t, "an advance past an in-flight row", err, insufficientPrivilege)
+		requireSQLState(t, "an advance past an open transaction", err, insufficientPrivilege)
 		_, err = d.app.Exec(ctx, advancePositionStatement, sinkID, read.txid, read.id, int64(9000000000000000000), 0)
 		requireSQLState(t, "an advance to a position that names no row", err, insufficientPrivilege)
 		_, err = d.app.Exec(ctx, advancePositionStatement, sinkID, read.txid, read.id, read.txid, read.id+1_000_000)
@@ -188,11 +210,22 @@ INSERT INTO centry.audit_events (timestamp, event_type, action) VALUES ($1, 'adm
 			t.Fatalf("position after the refusals: %+v; want %+v", got, read)
 		}
 
-		// Once the in-flight transaction ended the export reads both rows,
-		// and the position may pass them.
+		// The open transaction now appends its row: it lands behind the
+		// committed one in export order, which is what the refusal kept.
+		var behind int64
+		if err := open.QueryRow(ctx, `
+INSERT INTO centry.audit_events (timestamp, event_type, action) VALUES ($1, 'admin_task', 'appended late')
+RETURNING id`, now).Scan(&behind); err != nil {
+			t.Fatalf("append the late row: %v", err)
+		}
 		if err := open.Commit(ctx); err != nil {
 			t.Fatal(err)
 		}
+		if got := auditRowPosition(t, ctx, d.app, behind); got.txid >= later.txid {
+			t.Fatalf("the late row's transaction %d; want before %d", got.txid, later.txid)
+		}
+		// Once every transaction up to the committed row ended, the export
+		// reads both rows and the position may pass them.
 		waitReadable(t, ctx, d.app, later.txid)
 		var moved bool
 		if err := d.app.QueryRow(ctx, advancePositionStatement, sinkID, read.txid, read.id, later.txid, later.id).Scan(&moved); err != nil || !moved {
@@ -201,6 +234,7 @@ INSERT INTO centry.audit_events (timestamp, event_type, action) VALUES ($1, 'adm
 	})
 
 	t.Run("a rewind moves a position back only", func(t *testing.T) {
+		ctx := subtestContext(t)
 		at := sinkPosition(t, ctx, d.app, sinkID)
 		var moved bool
 		if err := d.app.QueryRow(ctx, rewindPositionStatement, sinkID, int64(9000000000000000000), 0).Scan(&moved); err != nil || moved {
@@ -215,6 +249,7 @@ INSERT INTO centry.audit_events (timestamp, event_type, action) VALUES ($1, 'adm
 	})
 
 	t.Run("the export relay as the app role starts and advances its position", func(t *testing.T) {
+		ctx := subtestContext(t)
 		sink := &countingSink{}
 		relay, err := auditexport.NewAuditEventsRelay(d.app, auditexport.AuditEventsConfig{
 			Sinks:         []auditexport.Sink{sink},
