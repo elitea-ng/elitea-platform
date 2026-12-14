@@ -12,6 +12,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -613,5 +616,107 @@ ON CONFLICT (stream, sink_id, partition_key) DO UPDATE SET chain_status = 'delet
 	var left int
 	if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.audit_export_sinks WHERE id = ANY($1::uuid[])`, []string{live.ID, gone.ID}).Scan(&left); err != nil || left != 1 {
 		t.Fatalf("%d of the two sinks left (%v), want the live one", left, err)
+	}
+}
+
+// Tamper evidence on a project sink (ADR-0058 decision 6, epic 2387): the
+// receiver finds an admin_audit range withheld from a project sink from
+// that sink's own delivery: the delivery_seq of its one counter and the
+// signed delivery checkpoint of the global partition "0" (no head hash: the
+// global chain is not the project's). The receiver's script
+// (tools/audit-export-verify/verify.mjs) passes the intact delivery and
+// exits 1 naming withheld_range once one admin_audit row is dropped.
+func TestAProjectSinkFindsAWithheldAdminAuditRangeFromItsDeliveryCheckpoint(t *testing.T) {
+	signaltest.Install(t)
+	h := newProjectSinkHarness(t)
+	ctx := context.Background()
+	h.setPlatform(t, "project_sinks_enabled", true)
+	rcv := exporttest.NewWebhookReceiver(t, registryKey)
+	if _, err := h.projects.Create(ctx, projectA, projectWebhook("tamper", rcv.URL()), h.actor()); err != nil {
+		t.Fatal(err)
+	}
+	svc, relays := h.exportService(t)
+	exportPass(t, svc, relays, nil, false)
+	// Three admin_audit rows of the project, and one of another project the
+	// sink never receives.
+	for _, p := range []int64{projectA, projectA, projectB, projectA} {
+		if _, err := h.pool.Exec(ctx, `
+INSERT INTO centry.audit_events (timestamp, user_id, project_id, event_type, action, http_method, http_route, status_code, duration_ms, is_error)
+VALUES (clock_timestamp(), 7, $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false)`, p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	awaitExportable(t, h.pool)
+	exportPass(t, svc, relays, nil, false)
+	exportPass(t, svc, relays, nil, true)
+
+	// What the receiver got, as it got it: one envelope body per line.
+	var lines []string
+	var rows []int // indexes of the admin_audit rows
+	var delivery bool
+	for _, e := range received(t, rcv) {
+		if e.Source != SourceAdminAudit {
+			continue
+		}
+		if e.EventType == EventTypeCheckpoint {
+			var d CheckpointDetails
+			if err := json.Unmarshal(e.Details.(json.RawMessage), &d); err != nil {
+				t.Fatal(err)
+			}
+			delivery = d.Partition == "0" && d.HeadHash == "" && d.Length == nil && d.DeliverySeqHigh != nil
+		}
+	}
+	for _, b := range rcv.Batches() {
+		for _, e := range b.Events {
+			var head struct {
+				Source    Source `json:"source"`
+				EventType string `json:"event_type"`
+			}
+			if err := json.Unmarshal([]byte(e.Body), &head); err != nil {
+				t.Fatal(err)
+			}
+			if head.Source == SourceAdminAudit && head.EventType != EventTypeCheckpoint {
+				rows = append(rows, len(lines))
+			}
+			lines = append(lines, e.Body)
+		}
+	}
+	if !delivery {
+		t.Fatal("the project sink received no signed admin_audit delivery checkpoint of partition 0 without a head")
+	}
+	if len(rows) < 3 {
+		t.Fatalf("the project sink received %d admin_audit rows, want its project's 3", len(rows))
+	}
+
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Log("node not on PATH: the receiver script is tested by tools/audit-export-verify/verify.test.mjs")
+		return
+	}
+	dir := t.TempDir()
+	published, _ := testCheckpointSigner().PublicKeys()
+	keyFile := filepath.Join(dir, "keys.json")
+	writeJSON(t, keyFile, map[string]any{"keys": []map[string]string{{
+		"id": testCheckpointSigner().id, "created": "2026-12-01T00:00:00Z", "public_key": publicPEM(t, published[0].Key),
+	}}})
+	script := filepath.Join("..", "..", "..", "..", "tools", "audit-export-verify", "verify.mjs")
+	write := func(name string, lines []string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	if out, err := exec.Command(node, script, "--keys", keyFile, write("intact.ndjson", lines)).CombinedOutput(); err != nil {
+		t.Fatalf("the intact project sink delivery: %v\n%s", err, out)
+	}
+	// Withhold the second admin_audit row: a later event of the sink's
+	// counter follows it, so the receiver sees the gap.
+	drop := rows[1]
+	withheld := append(append([]string(nil), lines[:drop]...), lines[drop+1:]...)
+	out, err := exec.Command(node, script, "--keys", keyFile, write("withheld.ndjson", withheld)).CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || !strings.Contains(string(out), "FINDING withheld_range") {
+		t.Fatalf("one admin_audit row withheld from the project sink: %v\n%s", err, out)
 	}
 }
