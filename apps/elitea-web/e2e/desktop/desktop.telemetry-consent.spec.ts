@@ -7,6 +7,11 @@
  * reports; Settings › Privacy shows `off`; an error then sends nothing, and
  * the host is not handed it either. After the person chooses `errors`, the
  * next error sends one report. After a reload the notice is not shown again.
+ *
+ * `sent` is the network boundary: the harness replaces `window.fetch`, so a
+ * report never becomes a browser request, and its API stub records each one
+ * the report route received. The report after the choice is the positive
+ * control in the same record.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -36,10 +41,6 @@ async function throwTwo(page: Page, marker: string): Promise<void> {
 }
 
 test('first run: the notice, off, nothing sent until the person turns reports on', async ({ page }) => {
-  const network: string[] = [];
-  page.on('request', (request) => {
-    if (request.url().includes('/telemetry/client')) network.push(request.url());
-  });
   // The notice shows over the app, not over Settings: a modal makes the rest of the page inert.
   await page.goto('/?harness&firstRun');
 
@@ -60,7 +61,6 @@ test('first run: the notice, off, nothing sent until the person turns reports on
   expect(before.sent).toHaveLength(0);
   expect(before.webviewErrors).toHaveLength(0);
   expect(before.hostCalls).not.toContain('telemetry_webview_error');
-  expect(network).toHaveLength(0);
 
   // `click`, not `check`: the control shows the host's answer, so it turns checked once `telemetry_set_level` returns.
   await page.getByRole('radio', { name: 'Errors', exact: true }).click();
