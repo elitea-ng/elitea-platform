@@ -74,6 +74,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './lib/test';
 
 import { BASE_URL } from '../../playwright.config';
+import { SECURITY_SIGNAL_LIST_EXAMPLE } from '../fixtures/securitySignalListExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, chatLandmark, selectProject, settle, shellSettled, volatileRegions } from './lib/settle';
 
@@ -364,6 +365,29 @@ const ROUTES: readonly VisualRoute[] = [
     path: '/app/credentials/latest',
     // Loaded YES, stalled no.
     landmark: (page) => page.getByText('No credentials yet'),
+  },
+  {
+    // @covers /settings/security
+    // ADR-0058 E5.11 (issue 2413): the project's security signals, the
+    // console's list bound to the selected project. The persona is the
+    // project's admin, which holds security.signals.project.view (shared
+    // 0327). The project list route answers the `v2.yaml` list example,
+    // so the rows do not follow the journeys that ran before.
+    name: 'settings-security',
+    path: '/app/settings/security',
+    prepare: async (page) => {
+      await page.route(
+        (url) => /\/api\/v2\/elitea_core\/security_signals\/prompt_lib\/\d+$/.test(url.pathname),
+        (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
+      );
+      // `prepare` runs after the page loaded, so the list may have been read
+      // before the route above existed: read it again under the route.
+      await page.reload({ waitUntil: 'domcontentloaded' });
+    },
+    // A ROW of the served list: the table renders only after the project
+    // read answered; the loading state is a bar and an empty list a sentence.
+    landmark: (page) => page.getByTestId(`security-signal-row-${SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id}`),
+    light: true,
   },
   {
     // @covers /settings/secrets

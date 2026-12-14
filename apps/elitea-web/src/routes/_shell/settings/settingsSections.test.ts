@@ -12,6 +12,7 @@ const ALL_OPEN = {
   analyticsVisible: true,
   usageVisible: true,
   workforceManager: true,
+  securityViewer: true,
 };
 
 function projectTabIds(gates: Parameters<typeof buildSettingsSections>[0]): string[] {
@@ -45,6 +46,7 @@ describe('buildSettingsSections — PROJECT', () => {
       'secrets',
       'webhooks',
       'agent-workforce',
+      'security',
       'http-actions',
       'db-actions',
       'analytics',
@@ -85,6 +87,15 @@ describe('buildSettingsSections — PROJECT', () => {
     expect(projectTabIds({ ...ALL_OPEN, workforceManager: false })).not.toContain('agent-workforce');
     expect(isTabHidden('agent-workforce', { ...ALL_OPEN, workforceManager: false })).toBe(true);
     expect(isTabHidden('agent-workforce', ALL_OPEN)).toBe(false);
+  });
+
+  it('shows Security to a holder of security.signals.project.view only (issue 2413)', () => {
+    // The project signal routes are refused to anyone else; a member without
+    // the permission must not see a row that opens a 403.
+    expect(projectTabIds(ALL_OPEN)).toContain('security');
+    expect(projectTabIds({ ...ALL_OPEN, securityViewer: false })).not.toContain('security');
+    expect(isTabHidden('security', { ...ALL_OPEN, securityViewer: false })).toBe(true);
+    expect(isTabHidden('security', ALL_OPEN)).toBe(false);
   });
 
   it('keeps the two platform-flag gates that already worked', () => {

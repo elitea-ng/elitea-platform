@@ -1,0 +1,203 @@
+/**
+ * Admin › Security signals › Rules (ADR-0058 E5.13c, issue 2675) through the
+ * REAL admin router, from the `v2.yaml` examples: the table (with the
+ * `derived.admin_membership_spread` row), an edit and a reset sending the
+ * right request, no delete control anywhere, a view-only caller without an
+ * edit control, and the weakening warning.
+ */
+import { HttpResponse, http } from 'msw';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import {
+  getListSecuritySignalRulesResponseMock,
+  getUpdateSecuritySignalRuleResponseMock,
+} from '@/shared/api/generated/admin/admin.msw';
+import type { SecuritySignalRule } from '@/shared/api/generated/model';
+import { resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { server } from '@/test/setup';
+import { testTimeout } from '@/test/timeouts';
+
+import { SECURITY_RULE_SPREAD_EXAMPLE, SECURITY_RULE_TUNED_EXAMPLE } from '../../../e2e/fixtures/securityRulesExample';
+import { mountAdmin, setActions, setUpAccess } from './__tests__/accessHarness';
+
+const RULES = '*/admin/security_signal_rules';
+const [SPREAD] = getListSecuritySignalRulesResponseMock().rules as [SecuritySignalRule];
+const TUNED = getUpdateSecuritySignalRuleResponseMock();
+
+interface Sent {
+  readonly method: string;
+  readonly path: string;
+  readonly body: unknown;
+}
+
+/** Serves the list and records every write; a write answers the rule as sent. */
+function serveRules(rules: readonly SecuritySignalRule[]): Sent[] {
+  const sent: Sent[] = [];
+  const record = async (request: Request): Promise<void> => {
+    const text = await request.text();
+    sent.push({ method: request.method, path: new URL(request.url).pathname, body: text === '' ? undefined : JSON.parse(text) });
+  };
+  server.use(
+    http.get(RULES, () => HttpResponse.json({ rules })),
+    http.put(`${RULES}/:ruleId`, async ({ request, params }) => {
+      await record(request);
+      return HttpResponse.json(rules.find((rule) => rule.rule_id === params.ruleId));
+    }),
+    http.post(`${RULES}/:ruleId/reset`, async ({ request, params }) => {
+      await record(request);
+      return HttpResponse.json(rules.find((rule) => rule.rule_id === params.ruleId));
+    }),
+    http.delete(`${RULES}/:ruleId`, async ({ request }) => {
+      await record(request);
+      return HttpResponse.json({}, { status: 405 });
+    }),
+  );
+  return sent;
+}
+
+async function openRules(): Promise<void> {
+  await mountAdmin('/security/signals/rules', 0, 'security-rules');
+  await screen.findByTestId('security-rules-table', undefined, { timeout: 15_000 });
+}
+
+async function openRule(ruleId: string): Promise<HTMLElement> {
+  fireEvent.click(screen.getByTestId(`security-rule-row-${ruleId}`));
+  return screen.findByTestId('security-rule-drawer');
+}
+
+beforeEach(() => {
+  setUpAccess();
+});
+
+afterEach(() => {
+  resetGeneratedClient();
+  window.localStorage.clear();
+});
+
+describe('the Security signals rules tab', () => {
+  it('serves the visual spec fixtures that match the contract examples', () => {
+    expect(SECURITY_RULE_SPREAD_EXAMPLE).toEqual(SPREAD);
+    expect(SECURITY_RULE_TUNED_EXAMPLE).toEqual(TUNED);
+  });
+
+  it('lists the rules, the membership spread rule among them', async () => {
+    serveRules([SPREAD, TUNED]);
+    await openRules();
+    expect(screen.getByTestId('admin-security-signals-tab-rules')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('admin-nav-item-security-signals')).toHaveAttribute('aria-current', 'page');
+    const spread = screen.getByTestId('security-rule-row-derived.admin_membership_spread');
+    expect(spread).toHaveTextContent('derived.admin_membership_spread');
+    expect(spread).toHaveTextContent('Actor of the change');
+    expect(spread).toHaveTextContent('access.admin_membership_granted');
+    expect(spread).toHaveTextContent('1 d');
+    expect(spread).toHaveTextContent('High');
+    expect(spread).toHaveTextContent('Not in 7 days');
+    expect(screen.getByTestId('security-rule-row-derived.repeated_prompt_attack')).toHaveTextContent('8');
+  }, testTimeout(30_000));
+
+  it('has no delete control for any rule, in the table or the drawer', async () => {
+    const sent = serveRules([SPREAD, TUNED]);
+    await openRules();
+    const drawer = await openRule(SPREAD.rule_id);
+    expect(within(drawer).getByTestId('security-rule-editor')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /delete|remove/i })).toBeNull();
+    expect(sent.filter((call) => call.method === 'DELETE')).toEqual([]);
+  }, testTimeout(30_000));
+
+  it('saves an edit as the whole override, keeping what the tab does not edit', async () => {
+    const bound: SecuritySignalRule = {
+      ...TUNED,
+      override: { ...TUNED.override!, notify_route_id: 4, responses: { throttle_user: { duration_seconds: 3600, requests_per_min: 5 } } },
+    };
+    const sent = serveRules([SPREAD, bound]);
+    await openRules();
+    const drawer = await openRule(bound.rule_id);
+    fireEvent.change(within(drawer).getByTestId('security-rule-threshold'), { target: { value: '6' } });
+    fireEvent.change(within(drawer).getByTestId('security-rule-window'), { target: { value: '120' } });
+    fireEvent.click(within(drawer).getByTestId('security-rule-save'));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toEqual({
+      method: 'PUT',
+      path: '/admin/security_signal_rules/derived.repeated_prompt_attack',
+      body: {
+        enabled: true,
+        threshold: 6,
+        window_seconds: 7200,
+        min_confidence: null,
+        params: null,
+        notify_route_id: 4,
+        responses: { throttle_user: { duration_seconds: 3600, requests_per_min: 5 } },
+      },
+    });
+  }, testTimeout(30_000));
+
+  it('resets a tuned rule through the reset route, and offers no reset for one on its defaults', async () => {
+    const sent = serveRules([SPREAD, TUNED]);
+    await openRules();
+    let drawer = await openRule(SPREAD.rule_id);
+    expect(within(drawer).getByTestId('security-rule-reset')).toBeDisabled();
+    fireEvent.keyDown(drawer, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('security-rule-drawer')).toBeNull());
+    drawer = await openRule(TUNED.rule_id);
+    fireEvent.click(within(drawer).getByTestId('security-rule-reset'));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ method: 'POST', path: '/admin/security_signal_rules/derived.repeated_prompt_attack/reset' });
+  }, testTimeout(30_000));
+
+  it('warns before a change that weakens detection, and not before one that strengthens it', async () => {
+    serveRules([SPREAD, TUNED]);
+    await openRules();
+    const drawer = await openRule(SPREAD.rule_id);
+    expect(within(drawer).queryByTestId('security-rule-weakening')).toBeNull();
+    fireEvent.change(within(drawer).getByTestId('security-rule-threshold'), { target: { value: '3' } });
+    expect(within(drawer).queryByTestId('security-rule-weakening')).toBeNull();
+
+    fireEvent.change(within(drawer).getByTestId('security-rule-threshold'), { target: { value: '9' } });
+    fireEvent.click(within(drawer).getByTestId('security-rule-enabled'));
+    fireEvent.change(within(drawer).getByTestId('security-rule-confidence'), { target: { value: 'high' } });
+    const warning = within(drawer).getByTestId('security-rule-weakening');
+    expect(warning).toHaveTextContent('platform.control_disabled');
+    expect([...warning.querySelectorAll('li')].map((item) => item.dataset.kind)).toEqual([
+      'rule_disabled',
+      'rule_threshold_raised',
+      'rule_confidence_raised',
+    ]);
+  }, testTimeout(30_000));
+
+  it('warns that a reset weakens detection when the override was stricter than the defaults', async () => {
+    serveRules([{ ...TUNED, effective: { ...TUNED.effective, threshold: 3 }, override: { ...TUNED.override!, threshold: 3 } }]);
+    await openRules();
+    const drawer = await openRule(TUNED.rule_id);
+    expect(within(drawer).getByTestId('security-rule-reset-warning')).toHaveTextContent('platform.control_disabled');
+  }, testTimeout(30_000));
+
+  it('blocks a value outside the rule bounds before sending it', async () => {
+    const sent = serveRules([SPREAD]);
+    await openRules();
+    const drawer = await openRule(SPREAD.rule_id);
+    fireEvent.change(within(drawer).getByTestId('security-rule-threshold'), { target: { value: '20000' } });
+    expect(within(drawer).getByTestId('security-rule-save')).toBeDisabled();
+    fireEvent.submit(within(drawer).getByTestId('security-rule-form'));
+    expect(sent).toEqual([]);
+  }, testTimeout(30_000));
+
+  it('shows a view-only caller the table and the drawer without an edit control', async () => {
+    setActions(['audit_trail_view']);
+    serveRules([SPREAD, TUNED]);
+    await openRules();
+    expect(screen.getByTestId('security-rules')).toHaveAttribute('data-writable', 'false');
+    const drawer = await openRule(TUNED.rule_id);
+    expect(within(drawer).getByTestId('security-rule-view-only')).toBeInTheDocument();
+    expect(within(drawer).queryByTestId('security-rule-editor')).toBeNull();
+    expect(within(drawer).queryByTestId('security-rule-save')).toBeNull();
+    expect(within(drawer).queryByTestId('security-rule-reset')).toBeNull();
+  }, testTimeout(30_000));
+
+  it('says the rules could not be read, never that there are none', async () => {
+    server.use(http.get(RULES, () => HttpResponse.json({ error: 'down' }, { status: 500 })));
+    await mountAdmin('/security/signals/rules', 0, 'security-rules');
+    await waitFor(() => expect(screen.getByTestId('security-rules-error')).toBeInTheDocument(), { timeout: 15_000 });
+    expect(screen.queryByTestId('security-rules-table')).toBeNull();
+  }, testTimeout(30_000));
+});
