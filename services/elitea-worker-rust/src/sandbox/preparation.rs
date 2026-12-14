@@ -35,6 +35,11 @@ pub struct PreparationJob {
     /// and the request and fingerprint of earlier releases.
     #[serde(skip_serializing_if = "Option::is_none")]
     registries: Option<super::code_packages::Registries>,
+    /// The node author's package lock (#3493): resolved package to its
+    /// expected integrity, sorted by key. Absent when the node declares
+    /// none, so such a request and its fingerprint are unchanged.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    author_lock: Option<BTreeMap<String, String>>,
 }
 
 impl PreparationJob {
@@ -178,19 +183,21 @@ impl PreparationJob {
             execution_policy_revision: None,
             packages: None,
             registries: None,
+            author_lock: None,
         };
         job.to_transport()?;
         Ok(job)
     }
 
     /// Bind the run's package allowlist (#2969). Open leaves the request
-    /// unchanged. The JavaScript preparer applies the list to its exact
-    /// import list before it resolves any of them. A Python request is
-    /// refused: its preparer has no allowlist check yet (fail closed).
+    /// unchanged. Each preparer applies the list to the packages it
+    /// discovers before it resolves any of them: the JavaScript preparer to
+    /// its exact import list, the Python preparer (#3492) to its discovered
+    /// requirements and auto-loaded imports.
     ///
     /// # Errors
-    /// Returns `InvalidRequest` for a Python request under an allowlist, a
-    /// policy that is already bound, or a request over the transport limit.
+    /// Returns `InvalidRequest` for a policy that is already bound, or a
+    /// request over the transport limit.
     pub fn with_packages(
         mut self,
         policy: &super::code_packages::CodePackagePolicy,
@@ -198,10 +205,33 @@ impl PreparationJob {
         let Some(entries) = policy.canonical_entries() else {
             return Ok(self);
         };
-        if self.language == Language::Python || self.packages.is_some() {
+        if self.packages.is_some() || self.author_lock.is_some() {
             return Err(InvalidRequest);
         }
         self.packages = Some(entries);
+        self.to_transport()?;
+        Ok(self)
+    }
+
+    /// Bind the node author's package lock (#3493). `None` leaves the
+    /// request unchanged. The lock is part of the request bytes, so it is
+    /// part of the preparation fingerprint: a changed lock prepares again.
+    /// Bind it after the allowlist, which keeps the serialized field order.
+    ///
+    /// # Errors
+    /// Returns `InvalidRequest` for a lock outside its bounds, a lock that is
+    /// already bound, or a request over the transport limit.
+    pub fn with_author_lock(
+        mut self,
+        lock: Option<&BTreeMap<String, String>>,
+    ) -> Result<Self, InvalidRequest> {
+        let Some(lock) = lock else {
+            return Ok(self);
+        };
+        if self.author_lock.is_some() || !author_lock_shape(lock) {
+            return Err(InvalidRequest);
+        }
+        self.author_lock = Some(lock.clone());
         self.to_transport()?;
         Ok(self)
     }
@@ -338,6 +368,8 @@ impl PreparationJob {
             packages: Option<Vec<String>>,
             #[serde(default, deserialize_with = "registries_field")]
             registries: Option<super::code_packages::Registries>,
+            #[serde(default, deserialize_with = "author_lock_field")]
+            author_lock: Option<BTreeMap<String, String>>,
         }
         if bytes.len() > MAX_TRANSPORT_BYTES {
             return Err(InvalidRequest);
@@ -345,6 +377,7 @@ impl PreparationJob {
         let wire: WireJob = serde_json::from_slice(bytes).map_err(|_| InvalidRequest)?;
         let packages = wire.packages;
         let registries = wire.registries;
+        let author_lock = wire.author_lock;
         let job = match (
             wire.revision,
             wire.language,
@@ -389,7 +422,7 @@ impl PreparationJob {
             }
         };
         let Some(entries) = packages else {
-            return Ok(job);
+            return job.with_author_lock(author_lock.as_ref());
         };
         // Reparse, so only a canonical list in its sorted form decodes.
         let policy = super::code_packages::CodePackagePolicy::from_proto(Some(
@@ -404,7 +437,8 @@ impl PreparationJob {
         if policy.canonical_entries().as_ref() != Some(&entries) {
             return Err(InvalidRequest);
         }
-        job.with_packages(&policy)
+        job.with_packages(&policy)?
+            .with_author_lock(author_lock.as_ref())
     }
 
     /// Serialize the bounded preparation request without execution state.
@@ -767,10 +801,102 @@ mod tests {
                 .ends_with(r#","packages":[]}"#)
         );
         assert!(PreparationJob::from_transport(&bytes).is_ok());
-        // A Python request under an allowlist fails closed.
+    }
+
+    /// #3492: a Python request under an allowlist carries its `packages`,
+    /// binds the fingerprint, and round-trips through the transport.
+    #[test]
+    fn a_python_request_under_an_allowlist_round_trips_with_its_packages() {
+        let open = job_python().fingerprint().unwrap();
+        let listed = job_python()
+            .with_packages(&allowlist(&["pypi:NumPy", "pypi:humanize@==4.9.0"]))
+            .unwrap();
+        assert_ne!(listed.fingerprint().unwrap(), open);
+        let bytes = listed.to_transport().unwrap();
+        let text = String::from_utf8(bytes.clone()).unwrap();
         assert!(
-            job_python()
-                .with_packages(&allowlist(&["pypi:numpy"]))
+            text.ends_with(
+                r#","timeout_seconds":30,"packages":["pypi:humanize@==4.9.0","pypi:numpy"]}"#
+            ),
+            "{text}"
+        );
+        let decoded = PreparationJob::from_transport(&bytes).unwrap();
+        assert_eq!(decoded.language(), Language::Python);
+        assert_eq!(
+            decoded.fingerprint().unwrap(),
+            listed.fingerprint().unwrap()
+        );
+        assert_eq!(decoded.to_transport().unwrap(), bytes);
+    }
+
+    /// #3493: the author lock is part of the request bytes, so of the
+    /// preparation fingerprint, and it serializes after `packages`.
+    #[test]
+    fn the_author_lock_is_part_of_the_preparation_fingerprint() {
+        let lock = |value: &str| {
+            BTreeMap::from([
+                ("is-number@7.0.0".to_owned(), value.to_owned()),
+                (
+                    "https://jsr.io/@std/path/1.0.8/mod.ts".to_owned(),
+                    "a".repeat(64),
+                ),
+            ])
+        };
+        let job = native(Language::TypeScript, "export default 1;");
+        let none = job.fingerprint().unwrap();
+        let job = job.with_author_lock(None).unwrap();
+        assert_eq!(job.fingerprint().unwrap(), none);
+        let locked = native(Language::TypeScript, "export default 1;")
+            .with_packages(&allowlist(&["npm:is-number"]))
+            .unwrap()
+            .with_author_lock(Some(&lock("sha512-one")))
+            .unwrap();
+        let other = native(Language::TypeScript, "export default 1;")
+            .with_packages(&allowlist(&["npm:is-number"]))
+            .unwrap()
+            .with_author_lock(Some(&lock("sha512-two")))
+            .unwrap();
+        assert_ne!(locked.fingerprint().unwrap(), none);
+        assert_ne!(locked.fingerprint().unwrap(), other.fingerprint().unwrap());
+        let bytes = locked.to_transport().unwrap();
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        assert!(
+            text.ends_with(&format!(
+                r#","packages":["npm:is-number"],"author_lock":{{"https://jsr.io/@std/path/1.0.8/mod.ts":"{}","is-number@7.0.0":"sha512-one"}}}}"#,
+                "a".repeat(64)
+            )),
+            "{text}"
+        );
+        let decoded = PreparationJob::from_transport(&bytes).unwrap();
+        assert_eq!(
+            decoded.fingerprint().unwrap(),
+            locked.fingerprint().unwrap()
+        );
+        // A Python request carries a lock too.
+        let python = job_python().with_author_lock(Some(&BTreeMap::from([(
+            "numpy@2.2.5".to_owned(),
+            "b".repeat(64),
+        )])));
+        assert!(python.is_ok());
+        // Out-of-bounds locks are refused, at binding and at decoding.
+        for bad in [
+            BTreeMap::new(),
+            BTreeMap::from([("1".to_owned(), "x".to_owned())]),
+            BTreeMap::from([("left-pad".to_owned(), "x".to_owned())]),
+            BTreeMap::from([("a@1".to_owned(), String::new())]),
+            BTreeMap::from([("a@1".to_owned(), "x y".to_owned())]),
+            BTreeMap::from([("a@1".to_owned(), "x".repeat(257))]),
+        ] {
+            assert!(job_python().with_author_lock(Some(&bad)).is_err());
+            let mut wire: serde_json::Value =
+                serde_json::from_slice(&job_python().to_transport().unwrap()).unwrap();
+            wire["author_lock"] = serde_json::to_value(&bad).unwrap();
+            assert!(PreparationJob::from_transport(&serde_json::to_vec(&wire).unwrap()).is_err());
+        }
+        // Binding twice is refused.
+        assert!(
+            locked
+                .with_author_lock(Some(&lock("sha512-three")))
                 .is_err()
         );
     }
@@ -995,6 +1121,31 @@ fn string_field<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>
 }
 fn packages_field<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Vec<String>>, D::Error> {
     Vec::<String>::deserialize(d).map(Some)
+}
+fn author_lock_field<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<BTreeMap<String, String>>, D::Error> {
+    BTreeMap::<String, String>::deserialize(d).map(Some)
+}
+
+/// The author lock bound (#3493), the same as the node declaration's: 1 to
+/// 2048 entries; a key is `<name>@<version>` or an `https://` module URL of
+/// at most 512 bytes, a value an integrity text of 1 to 256 printable ASCII
+/// bytes.
+pub(crate) const MAX_AUTHOR_LOCK_ENTRIES: usize = 2048;
+#[must_use]
+pub(crate) fn author_lock_shape(lock: &BTreeMap<String, String>) -> bool {
+    !lock.is_empty()
+        && lock.len() <= MAX_AUTHOR_LOCK_ENTRIES
+        && lock.iter().all(|(key, value)| {
+            key.len() <= 512
+                && key.bytes().all(|b| b.is_ascii_graphic())
+                && (key.starts_with("https://")
+                    || key.get(1..).is_some_and(|rest| rest.contains('@')))
+                && !value.is_empty()
+                && value.len() <= 256
+                && value.bytes().all(|b| b.is_ascii_graphic())
+        })
 }
 fn registries_field<'de, D: serde::Deserializer<'de>>(
     d: D,

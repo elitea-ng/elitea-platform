@@ -1,4 +1,5 @@
 // Image-owned preparation adapter. Never execute the supplied Python source.
+import { authorLockShape, parsePackages } from "./code_packages.mjs";
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 const MAX_JOB_BYTES = 1024 * 1024;
@@ -16,6 +17,9 @@ const JOB_FIELDS = [
   "policy_revision",
   "timeout_seconds",
 ];
+// Optional, in the worker's order: the run's allowlist (#3492), present only
+// under an allowlist, then the node author's lock (#3493).
+const OPTIONAL_FIELDS = ["packages", "author_lock"];
 const MARKER_FIELDS = [
   "revision",
   "status",
@@ -62,7 +66,9 @@ async function digest(bytes) {
     .map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
-// All job values are scalar. Scan field names before JSON.parse loses duplicates.
+// Scalar values, plus the optional `packages` (an array of strings) and
+// `author_lock` (an object of strings). Scan field names before JSON.parse
+// loses duplicates.
 export function decodePreparationJob(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length > MAX_JOB_BYTES) fail();
   let text;
@@ -73,7 +79,11 @@ export function decodePreparationJob(bytes) {
   } catch {
     fail();
   }
-  if (!exactFields(job, JOB_FIELDS)) fail();
+  const optional = OPTIONAL_FIELDS.filter((key) =>
+    job !== null && typeof job === "object" && Object.hasOwn(job, key)
+  );
+  const fields = [...JOB_FIELDS, ...optional];
+  if (!exactFields(job, fields)) fail();
   // JSON strings cannot contain raw controls.
   const token =
     // deno-lint-ignore no-control-regex
@@ -91,24 +101,64 @@ export function decodePreparationJob(bytes) {
     offset = token.lastIndex;
     return { value: JSON.parse(match[0]), raw: match[0] };
   };
-  whitespace();
-  if (text[offset++] !== "{") fail();
-  for (let index = 0; index < JOB_FIELDS.length; index++) {
+  const expect = (character) => {
+    whitespace();
+    if (text[offset++] !== character) fail();
+  };
+  const closes = (character) => {
+    whitespace();
+    if (text[offset] !== character) return false;
+    offset++;
+    return true;
+  };
+  // An array of strings, or an object of string keys (each once) to strings.
+  const composite = (key) => {
+    const object = key === "author_lock";
+    expect(object ? "{" : "[");
+    const keys = new Set();
+    if (closes(object ? "}" : "]")) return;
+    while (true) {
+      if (object) {
+        const { value: name } = take();
+        if (typeof name !== "string" || keys.has(name)) fail();
+        keys.add(name);
+        expect(":");
+      }
+      if (typeof take().value !== "string") fail();
+      if (closes(object ? "}" : "]")) return;
+      expect(",");
+    }
+  };
+  expect("{");
+  for (let index = 0; index < fields.length; index++) {
     const { value: key } = take();
     if (typeof key !== "string" || seen.has(key)) fail();
     seen.add(key);
-    whitespace();
-    if (text[offset++] !== ":") fail();
-    const scalar = take();
-    if (
-      ["revision", "timeout_seconds"].includes(key) &&
-      !fullMatch(scalar.raw, /^(?:0|[1-9][0-9]*)$/)
-    ) fail();
-    whitespace();
-    if (text[offset++] !== (index === JOB_FIELDS.length - 1 ? "}" : ",")) {
+    expect(":");
+    if (OPTIONAL_FIELDS.includes(key)) {
+      composite(key);
+    } else {
+      const scalar = take();
+      if (
+        ["revision", "timeout_seconds"].includes(key) &&
+        !fullMatch(scalar.raw, /^(?:0|[1-9][0-9]*)$/)
+      ) fail();
+    }
+    expect(index === fields.length - 1 ? "}" : ",");
+  }
+  if (optional.includes("packages")) {
+    try {
+      parsePackages(job.packages);
+    } catch {
       fail();
     }
   }
+  if (
+    optional.includes("author_lock") &&
+    (!authorLockShape(job.author_lock) ||
+      Object.keys(job.author_lock).join("\n") !==
+        Object.keys(job.author_lock).sort().join("\n"))
+  ) fail();
   whitespace();
   if (
     offset !== text.length || job.revision !== 1 || job.language !== "python" ||
@@ -306,8 +356,14 @@ export async function runPythonPreparation({
         fail("invalid_reuse");
       }
       await Deno.mkdir(directory, { mode: 0o700 });
+      // The allowlist (#3492) and the author lock (#3493) reach the
+      // preparer only when the request carries them.
+      const options = {
+        ...(job.packages ? { packages: job.packages } : {}),
+        ...(job.author_lock ? { authorLock: job.author_lock } : {}),
+      };
       const bundle = await beforeDeadline(
-        () => prepare(directory, job.source),
+        () => prepare(directory, job.source, options),
         clock,
         deadline,
       );
