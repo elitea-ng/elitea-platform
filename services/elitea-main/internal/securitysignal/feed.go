@@ -245,8 +245,10 @@ func (f *Feed) Round(ctx context.Context) {
 	f.mu.Unlock()
 }
 
-// feedCommittedSQL reads which of the event ids are stored and visible.
-const feedCommittedSQL = `SELECT event_id::text FROM elitea_runtime.security_signals WHERE event_id = ANY($1::uuid[])`
+// feedCommittedSQL reads which of the event ids are stored and visible. A
+// chain.epoch_link row is never offered, and never confirmed.
+const feedCommittedSQL = `SELECT event_id::text FROM elitea_runtime.security_signals
+ WHERE event_id = ANY($1::uuid[]) AND signal_type <> 'chain.epoch_link'`
 
 // CommittedSignals is the production commit check: one read by the
 // ledger's unique event_id key, on a pool connection (never the writer's

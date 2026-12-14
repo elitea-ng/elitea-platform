@@ -207,10 +207,12 @@ func TestStreamSharesOneSubscriptionAndScopesEachViewer(t *testing.T) {
 	// Both routes on one replica share one Stream in production; here the
 	// project-only viewer and the central viewer are two Streams over one
 	// source so each has its own scope answers.
+	// Cleanups, not defers: a server's Close waits for its open streams, so
+	// the clients (cleaned up after, so closed first) must end them.
 	projectSrv := httptest.NewServer(http.HandlerFunc(stream.Serve))
-	defer projectSrv.Close()
+	t.Cleanup(projectSrv.Close)
 	centralSrv := httptest.NewServer(http.HandlerFunc(centralStream.Serve))
-	defer centralSrv.Close()
+	t.Cleanup(centralSrv.Close)
 
 	first := openStream(t, projectSrv.URL)
 	second := openStream(t, projectSrv.URL)
