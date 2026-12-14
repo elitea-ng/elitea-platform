@@ -36,7 +36,9 @@ export async function seedSecuritySignals(request: APIRequestContext): Promise<v
     const answer = await request.get(`${BASE_URL}${route}`).catch(() => undefined);
     if (answer?.status() !== 403) {
       // eslint-disable-next-line no-console -- the cause next to the Signals journeys' failure, never a setup failure
-      console.warn(`security signal seed: ${route} answered ${answer?.status() ?? 'no response'} for the member persona, not 403`);
+      console.warn(
+        `security signal seed: ${route} answered ${answer?.status() ?? 'no response'} for the member persona, not 403`,
+      );
     }
   }
 }
@@ -114,8 +116,8 @@ export async function settleSeededNotifications(request: APIRequestContext): Pro
   }
   const marked = await request.put(list, { data: { ids: 'all', is_seen: true } }).catch(() => undefined);
   if (!marked?.ok()) {
-    // eslint-disable-next-line no-console -- the cause next to a visual diff of the bell, never a setup failure
     const body = marked ? await marked.text().catch(() => '') : '';
+    // eslint-disable-next-line no-console -- the cause next to a visual diff of the bell, never a setup failure
     console.warn(
       `security signal seed: marking the administrator's notifications read answered ${marked?.status() ?? 'no response'}: ${body.slice(0, 500)}`,
     );
@@ -126,6 +128,6 @@ export async function settleSeededNotifications(request: APIRequestContext): Pro
 async function personalProjectId(request: APIRequestContext): Promise<string | undefined> {
   const answer = await request.get(`${BASE_URL}/api/v2/social/author/`).catch(() => undefined);
   if (!answer?.ok()) return undefined;
-  const id = ((await answer.json()) as { personal_project_id?: string | number }).personal_project_id;
+  const id = ((await answer.json()) as { personal_project_id?: string | number | null }).personal_project_id;
   return id === undefined || id === null || id === '' ? undefined : String(id);
 }
