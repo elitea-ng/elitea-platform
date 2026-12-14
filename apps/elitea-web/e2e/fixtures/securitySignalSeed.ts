@@ -67,3 +67,39 @@ export async function seededSignalId(request: APIRequestContext): Promise<string
     .not.toBe('');
   return id;
 }
+
+interface NotificationPage {
+  readonly data?: { readonly rows?: readonly { readonly event_type: string; readonly is_seen: boolean }[] };
+}
+
+/** How long the seed waits for the notification dispatcher (a pass every 5 s). */
+const NOTIFICATION_WAIT_MS = 30_000;
+
+/**
+ * Marks read the bell notifications the seeded signals give the
+ * administrator (the default notification route notifies every holder of
+ * `security.signals.view`), with the administrator's signed-in request
+ * context, so the seed changes no other journey or screenshot: the shell's
+ * bell shows no unread dot it did not show before. It waits for the signal
+ * and then for the dispatcher's notification, then marks every notification
+ * of the administrator seen through the real route. Best effort, as the
+ * seed: a notification that never comes leaves nothing to mark.
+ */
+export async function settleSeededNotifications(request: APIRequestContext, projectId: string | number): Promise<void> {
+  // No signal (a seed that recorded nothing) is the Signals journeys'
+  // failure to report, not this one's.
+  await seededSignalId(request).catch(() => undefined);
+  const list = `${BASE_URL}/api/v2/notifications/notifications/prompt_lib/${projectId}`;
+  const deadline = Date.now() + NOTIFICATION_WAIT_MS;
+  while (Date.now() < deadline) {
+    const answer = await request.get(list, { params: { only_new: true, limit: 50, offset: 0 } }).catch(() => undefined);
+    const body = answer?.ok() ? ((await answer.json()) as NotificationPage) : undefined;
+    if (body?.data?.rows?.some((row) => row.event_type === 'security_signal' && !row.is_seen)) break;
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  const marked = await request.put(list, { data: { ids: 'all', is_seen: true } }).catch(() => undefined);
+  if (!marked?.ok()) {
+    // eslint-disable-next-line no-console -- the cause next to a visual diff of the bell, never a setup failure
+    console.warn(`security signal seed: marking the administrator's notifications read answered ${marked?.status() ?? 'no response'}`);
+  }
+}
