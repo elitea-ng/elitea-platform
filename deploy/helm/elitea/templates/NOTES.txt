@@ -20,6 +20,13 @@ main.podSecurityContext.fsGroup to the group the policy assigns, or set it to
 null with main.secretDefaultMode and each defaultMode of the main pod at 0444
 (docs/upgrading/2026-12-11-3573-audit-append-only-and-secret-modes.md).
 {{- end }}
+{{- if and .Values.scheduler.enabled .Values.postgresql.ownerExistingSecret (not .Values.postgresql.schedulerExistingSecret) }}
+NOTE: elitea-scheduler connects as the app role, so the app role may still run
+the audit retention sweep. Give the scheduler its own role with
+postgresql.schedulerExistingSecret: the app role then can neither run the
+sweep nor shorten the saved audit retention window (issue 3579,
+docs/upgrading/2026-12-14-3579-scheduler-database-role.md).
+{{- end }}
 {{- if include "elitea.databaseRoles.workerSharesMainDsn" . }}
 WARNING: the worker's agent-state DSN is read from the same Secret and key as
 the platform database DSN (postgresql.existingSecret or ownerExistingSecret).

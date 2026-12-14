@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # render-narrow-database-roles.sh — the LLM gateway's and the worker's own
-# database roles (issue 2966).
+# database roles (issue 2966), and elitea-scheduler's (issue 3579).
 #
 # postgresql.gatewayExistingSecret: the gateway connects with it, and the
 # elitea-main migrate Job reads its user (ELITEA_GATEWAY_DATABASE_URL) to grant
 # it the gateway's tables. agentStateMigrations.ownerDatabaseSecret: the
 # agent-state migrate Job connects as that owner and reads the worker's user
 # (ELITEA_WORKER_DATABASE_URL). dbInit gets both. The release notes warn when
-# the worker's DSN is the platform DSN. Without either value, nothing changes.
+# the worker's DSN is the platform DSN. postgresql.schedulerExistingSecret: the
+# scheduler connects with it, and the migrate Job reads its user
+# (ELITEA_SCHEDULER_DATABASE_URL) to grant it the audit retention sweep alone.
+# Without any of these values, nothing changes.
 #
 # Usage: deploy/helm/tests/render-narrow-database-roles.sh
 # Needs: helm, yq. No cluster, no network.
@@ -20,6 +23,7 @@ BASE=(-f "$FEATURES_OFF" -f "$VALUES"
       --set llmGateway.egressPosture=public-unrestricted
       --set networkPolicies.main.noExternalIngress=true)
 GW=(--set postgresql.ownerExistingSecret=elitea-main-db-owner --set postgresql.gatewayExistingSecret=elitea-llm-gateway-db)
+SCHED=(--set postgresql.ownerExistingSecret=elitea-main-db-owner --set postgresql.schedulerExistingSecret=elitea-scheduler-db)
 STATE=(--set agentStateMigrations.enabled=true
        --set agentStateMigrations.databaseSecret.name=elitea-worker-material
        --set agentStateMigrations.databaseSecret.key=agent-checkpoint-connection)
@@ -67,6 +71,9 @@ expect "$one" Job elitea-main-migrate ELITEA_GATEWAY_DATABASE_URL ""
 expect "$one" Job elitea-main-agentstate-migrate AGENTSTATE_DATABASE_URL elitea-worker-material/agent-checkpoint-connection
 expect "$one" Job elitea-main-agentstate-migrate ELITEA_WORKER_DATABASE_URL ""
 expect "$one" Job elitea-db-init GATEWAY_DSN ""
+expect "$one" Deployment elitea-scheduler DATABASE_URL elitea-main-db/database-url
+expect "$one" Job elitea-main-migrate ELITEA_SCHEDULER_DATABASE_URL ""
+expect "$one" Job elitea-db-init SCHEDULER_DSN ""
 expect "$one" Job elitea-db-init WORKER_ROLE_SEPARATE ""
 
 echo "== gatewayExistingSecret: the gateway's own role =="
@@ -87,7 +94,31 @@ expect "$gw" Job elitea-db-init PLATFORM_CONNECT_ROLES ""
 roles="$(render "${GW[@]}" "${STATE[@]}" "${STATE_OWNER[@]}" --set 'dbInit.platformConnectRoles={monitoring,backup}')"
 expect <(printf '%s\n' "$roles") Job elitea-db-init PLATFORM_CONNECT_ROLES "monitoring backup"
 
-echo "== an explicit llmGateway.secrets.DATABASE_URL still wins =="
+echo "== schedulerExistingSecret: the scheduler's own role (issue 3579) =="
+sched="$(mktemp)"; render "${SCHED[@]}" >"$sched"
+expect "$sched" Deployment elitea-scheduler DATABASE_URL elitea-scheduler-db/database-url
+expect "$sched" Job elitea-main-migrate ELITEA_SCHEDULER_DATABASE_URL elitea-scheduler-db/database-url
+expect "$sched" Job elitea-main-migrate DATABASE_URL elitea-main-db-owner/database-url
+expect "$sched" Deployment elitea-main DATABASE_URL elitea-main-db/database-url
+expect "$sched" Job elitea-db-init SCHEDULER_DSN elitea-scheduler-db/database-url
+schedown="$(mktemp)"; render "${SCHED[@]}" --set scheduler.secrets.DATABASE_URL.secretName=pooler --set scheduler.secrets.DATABASE_URL.key=url >"$schedown"
+expect "$schedown" Deployment elitea-scheduler DATABASE_URL pooler/url
+expect "$schedown" Job elitea-main-migrate ELITEA_SCHEDULER_DATABASE_URL elitea-scheduler-db/database-url
+sched_script="$(yq -r 'select(.kind == "Job" and .metadata.name == "elitea-db-init") | .spec.template.spec.containers[0].command[2]' "$sched")"
+if grep -qF 'scheduler role $scheduler_role may connect' <<<"$sched_script"; then pass "dbInit creates the scheduler role"; else fail "dbInit script lacks the scheduler role"; fi
+if sh -n <<<"$sched_script"; then pass "dbInit script parses with the scheduler role"; else fail "dbInit script with the scheduler role does not parse"; fi
+if grep -q "the app role may still run" <<<"$(notes --set postgresql.ownerExistingSecret=elitea-main-db-owner)"; then
+  pass "the release notes say the app role keeps the sweep without a scheduler role"
+else
+  fail "the release notes do not name the scheduler role when two roles run without it"
+fi
+if grep -q "the app role may still run" <<<"$(notes "${SCHED[@]}")"; then
+  fail "the release notes warn although the scheduler has its own role"
+else
+  pass "no scheduler note with a scheduler role"
+fi
+
+echo "== an explicit llmGateway.secrets.DATABASE_URL still wins ==
 own="$(mktemp)"; render "${GW[@]}" --set llmGateway.secrets.DATABASE_URL.secretName=pooler --set llmGateway.secrets.DATABASE_URL.key=url >"$own"
 expect "$own" Deployment elitea-llm-gateway DATABASE_URL pooler/url
 
@@ -100,6 +131,14 @@ refused "gatewayExistingSecret = ownerExistingSecret" "every owner right" \
 refused "gatewayExistingSecret without the migrate Job" "only the elitea-main migrate Job grants the gateway role" \
   --set postgresql.gatewayExistingSecret=elitea-llm-gateway-db --set main.migrations.enabled=false \
  
+refused "schedulerExistingSecret = existingSecret" "separate role from the app role" \
+  --set postgresql.schedulerExistingSecret=elitea-main-db
+refused "schedulerExistingSecret = ownerExistingSecret" "every owner right" \
+  --set postgresql.ownerExistingSecret=elitea-main-db-owner --set postgresql.schedulerExistingSecret=elitea-main-db-owner
+refused "schedulerExistingSecret = gatewayExistingSecret" "a role of its own" \
+  "${GW[@]}" --set postgresql.schedulerExistingSecret=elitea-llm-gateway-db
+refused "schedulerExistingSecret without the migrate Job" "only the elitea-main migrate Job grants the scheduler role" \
+  --set postgresql.schedulerExistingSecret=elitea-scheduler-db --set main.migrations.enabled=false
 refused "ownerDatabaseSecret without the agent-state Job" "only the agent-state migrate Job grants the worker role" \
   "${STATE_OWNER[@]}"
 refused "ownerDatabaseSecret = databaseSecret" "must be different roles" \
@@ -114,6 +153,15 @@ for gateway in true false; do
     pass "llmGateway.enabled=$gateway: elitea-llm-gateway-db is synced"
   else
     fail "llmGateway.enabled=$gateway: elitea-llm-gateway-db is not in the External Secrets inventory"
+  fi
+done
+
+for scheduler in true false; do
+  names="$(eso "${SCHED[@]}" --set scheduler.enabled="$scheduler")"
+  if grep -qx elitea-scheduler-db <<<"$names"; then
+    pass "scheduler.enabled=$scheduler: elitea-scheduler-db is synced"
+  else
+    fail "scheduler.enabled=$scheduler: elitea-scheduler-db is not in the External Secrets inventory"
   fi
 done
 
@@ -140,7 +188,7 @@ for needle in 'WARNING: the worker'"'"'s agent-checkpoint-connection connects as
 done
 if sh -n <<<"$script"; then pass "dbInit script parses"; else fail "dbInit script does not parse"; fi
 
-rm -f "$one" "$gw" "$own"
+rm -f "$one" "$gw" "$own" "$sched" "$schedown"
 if [ "$failures" -gt 0 ]; then
   echo "render-narrow-database-roles: $failures failure(s)" >&2
   exit 1

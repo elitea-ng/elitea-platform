@@ -365,7 +365,7 @@ export default function table(ctx) {
         init: true,
         cmd: path.join(bin, "elitea-migrate"),
         args: ["-all-tenants"],
-        env: { DATABASE_URL: db, ELITEA_APP_ROLE: "elitea_app" },
+        env: { DATABASE_URL: db, ELITEA_APP_ROLE: "elitea_app", ELITEA_SCHEDULER_ROLE: "elitea_scheduler" },
         dependsOn: [{ name: "db-init", condition: "completed" }],
       },
       {
@@ -640,7 +640,7 @@ export default function table(ctx) {
         hostnames: ["elitea-scheduler"],
         cmd: path.join(bin, "elitea-scheduler"),
         env: {
-          DATABASE_URL: "postgres://elitea_app:elitea_app@postgres:5432/elitea?sslmode=disable",
+          DATABASE_URL: "postgres://elitea_scheduler:elitea_scheduler@postgres:5432/elitea?sslmode=disable",
           HTTP_ADDR: `${ip("elitea-scheduler")}:8081`,
           OTEL_EXPORTER_OTLP_ENDPOINT: "http://otel-collector:4318",
           AUDIT_RETENTION_DAYS: "365",
