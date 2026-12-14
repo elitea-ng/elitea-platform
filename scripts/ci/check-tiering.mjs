@@ -399,6 +399,47 @@ export function checkLoadGateMigrations(tiers, migrations) {
   return errors;
 }
 
+/**
+ * The docs tests (apps/elitea-docs/scripts/*.test.mjs) read files outside the
+ * docs app by a literal '../../../<path>' (the repository root from there).
+ * A change to such a file must start ci-docs, or the test that pins it runs
+ * only when the docs change and a break reaches main green (E0 exit check,
+ * #2324). A path that ends in "/" is a directory: any file in it must reach.
+ * The scan must find at least one read, so a reader that stops matching fails
+ * instead of passing.
+ * @param {{jobs: Record<string, any>}} tiers
+ * @param {Record<string, string>} sources the test files, by name
+ * @returns {string[]}
+ */
+export const DOCS_TEST_READ = /['"]\.\.\/\.\.\/\.\.\/([^'"\s]+)['"]/g;
+export function checkDocsTestReads(tiers, sources) {
+  const paths = tiers.jobs?.["ci-docs"]?.paths;
+  if (!Array.isArray(paths)) return ["ci-docs: tier-paths.json has no path list"];
+  const errors = [];
+  let found = 0;
+  for (const [name, text] of Object.entries(sources)) {
+    for (const match of text.matchAll(DOCS_TEST_READ)) {
+      const target = match[1];
+      found += 1;
+      const probe = target.endsWith("/") ? `${target}any-file` : target;
+      if (!reaches([probe], paths)) {
+        errors.push(`ci-docs: apps/elitea-docs/scripts/${name} reads ${target}, and a change to it does not start ci-docs; add it to the job's paths in tier-paths.json`);
+      }
+    }
+  }
+  if (found === 0) errors.push("ci-docs: found no '../../../' read in apps/elitea-docs/scripts/*.test.mjs: the scan stopped finding them");
+  return errors;
+}
+
+function loadDocsTests(root) {
+  const directory = path.join(root, "apps", "elitea-docs", "scripts");
+  const sources = {};
+  for (const name of fs.readdirSync(directory).filter((n) => n.endsWith(".test.mjs")).sort()) {
+    sources[name] = fs.readFileSync(path.join(directory, name), "utf8");
+  }
+  return sources;
+}
+
 function loadMigrations(root) {
   const directory = path.join(root, LOADGATE_MIGRATIONS);
   const migrations = {};
@@ -418,7 +459,7 @@ export function load(root = ROOT) {
   const ci = workflows["ci.yml"]?.parsed;
   if (!ci) throw new Error("no .github/workflows/ci.yml");
   const tiers = JSON.parse(fs.readFileSync(path.join(root, "scripts", "ci", "tier-paths.json"), "utf8"));
-  return { ci, tiers, workflows, migrations: loadMigrations(root) };
+  return { ci, tiers, workflows, migrations: loadMigrations(root), docsTests: loadDocsTests(root) };
 }
 
 export function main({ root = ROOT, out = console.log, err = console.error } = {}) {
@@ -429,7 +470,7 @@ export function main({ root = ROOT, out = console.log, err = console.error } = {
     err(`::error::${error.message}`);
     return 1;
   }
-  const errors = [...check(model), ...checkDesktopPackage(model), ...checkGovernedConformance(model.tiers), ...checkWebUnitSuite(model.ci, model.workflows), ...checkGoDuplicates(model.ci, model.workflows, model.tiers), ...checkLoadGateMigrations(model.tiers, model.migrations)];
+  const errors = [...check(model), ...checkDesktopPackage(model), ...checkGovernedConformance(model.tiers), ...checkWebUnitSuite(model.ci, model.workflows), ...checkGoDuplicates(model.ci, model.workflows, model.tiers), ...checkLoadGateMigrations(model.tiers, model.migrations), ...checkDocsTestReads(model.tiers, model.docsTests)];
   if (errors.length) {
     for (const e of errors) err(`::error::${e}`);
     return 1;

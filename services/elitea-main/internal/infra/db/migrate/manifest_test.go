@@ -1850,11 +1850,18 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// public.auth_core__user) keeps a deleted account id from coming back.
 	// No permission.
 	//
-	// 390: shared/0390_execution_steering_target_call.sql, adds nullable
+	// 390: shared/0390_security_audit_catchup_start.sql, data only: an
+	// existing security_audit export position still at 0 moves to the start
+	// a new one takes (after the partition's rows older than its sink, never
+	// after a row still pending in the outbox), now that a sink behind the
+	// outbox catches up from the durable store (issue 3628, ADR-0058
+	// section 6). No table, no permission.
+	//
+	// 391: shared/0391_execution_steering_target_call.sql, adds nullable
 	// target_call_id (1..128 safe call/agent id bytes), updates the injected
 	// constraint so child-targeted steering injects without a root chat message
 	// group, and adds the partial claim lookup index.
-	require.EqualValues(t, 390, Head(shared))
+	require.EqualValues(t, 391, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

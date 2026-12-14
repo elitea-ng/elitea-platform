@@ -86,7 +86,14 @@
         ".github/workflows/ci-docs.yml",
         ".github/actions/npm-cache/**",
         "blueprints/**",
-        "scripts/blueprints/**"
+        "scripts/blueprints/**",
+        "libs/jsonschema/audit/v1/event.schema.json",
+        "libs/jsonschema/audit/v1/signal-taxonomy.json",
+        "services/elitea-main/internal/platformconfig/securitysignals.go",
+        "services/elitea-main/internal/application/egressaudit/merger.go",
+        "services/elitea-main/migrations/shared/**",
+        "services/elitea-scheduler/internal/config/config.go",
+        "scripts/ci/check-client-feature-parity.mjs"
       ]
     },
     "ci-go": {
@@ -175,7 +182,11 @@
         "services/elitea-worker-rust/src/execution/signal_publisher.rs",
         "scripts/ci/signal-producer-paths.json",
         "blueprints/**",
-        "scripts/blueprints/**"
+        "scripts/blueprints/**",
+        "apps/elitea-docs/src/content/docs/admin/enterprise-controls/erasure-and-standing-exceptions.mdx",
+        "apps/elitea-docs/src/content/docs/admin/break-glass.mdx",
+        "apps/elitea-docs/src/content/docs/deployment/vault-key-rotation-runbook.mdx",
+        "apps/elitea-docs/src/content/docs/integrations/siem/**"
       ]
     },
     "ci-web": {

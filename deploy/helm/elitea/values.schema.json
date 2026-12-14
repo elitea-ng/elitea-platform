@@ -180,6 +180,13 @@
     "main": {
       "type": "object",
       "properties": {
+        "podLabels": {
+          "description": "Extra labels on the elitea-main pods (#3623), for example azure.workload.identity/use: \"true\" for Azure Workload Identity. Merged with the chart's labels; a key the chart sets (the selector labels) fails the render. A value is a string (quote a number: YAML would read it as a float and print a large one as 1.2e+07) or a boolean, rendered as \"true\" or \"false\".",
+          "type": "object",
+          "additionalProperties": {
+            "type": ["string", "boolean"]
+          }
+        },
         "secretDefaultMode": {
           "description": "The file mode of elitea-main's Secret volumes that have no setting of their own (issue 3463): the egress token signing key, the audit export credentials, the agent assertion keys, the security signal keys and the NATS client certificates. 0440 (288) by default, read through podSecurityContext.fsGroup; 0444 (292) when the pod sets no fsGroup. The template refuses a mode the pod cannot read.",
           "type": "integer",

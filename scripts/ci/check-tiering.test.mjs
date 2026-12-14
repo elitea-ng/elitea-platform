@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { check, checkGateSupersededStep, SUPERSEDED_SCRIPT, checkDesktopPackage, checkGovernedConformance, GOVERNED_MUST_REACH, checkGoDuplicates, checkLoadGateMigrations, LOADGATE_MIGRATIONS, checkWebUnitSuite, GO_RUNS, load, main, DESKTOP_PACKAGE_PATHS, WEB_COVERAGE_RUNS, DRAFT_CONDITION, FAST_GATE_CONDITION, GATE_DRAFT_SKIP, MINIMUM_CALL_JOBS } from "./check-tiering.mjs";
+import { check, checkGateSupersededStep, SUPERSEDED_SCRIPT, checkDesktopPackage, checkGovernedConformance, GOVERNED_MUST_REACH, checkGoDuplicates, checkLoadGateMigrations, LOADGATE_MIGRATIONS, checkDocsTestReads, checkWebUnitSuite, GO_RUNS, load, main, DESKTOP_PACKAGE_PATHS, WEB_COVERAGE_RUNS, DRAFT_CONDITION, FAST_GATE_CONDITION, GATE_DRAFT_SKIP, MINIMUM_CALL_JOBS } from "./check-tiering.mjs";
 
 const call = (id, extra = {}) => ({ needs: ["changes"], if: `fromJSON(needs.changes.outputs.run)['${id}']`, uses: `./.github/workflows/${id}.yml`, ...extra });
 const heavyCall = (id) =>
@@ -352,4 +352,26 @@ test("ci-governed-conformance: the worker's egress, governed and MCP code and th
   assert.match(missed, /egress-guard\/src\/private\.rs/);
   assert.match(missed, /toolkits\/mcp\/governed\.rs/);
   assert.deepEqual(checkGovernedConformance({ jobs: {} }), ["ci-governed-conformance: tier-paths.json has no path list"]);
+});
+
+test("ci-docs starts on every file outside the docs app that a docs test reads (#2324 E0 exit check)", () => {
+  const tiers = (list) => ({ jobs: { "ci-docs": { tier: "fast", paths: list } } });
+  const sources = {
+    "a.test.mjs": "const S = read('../../../libs/jsonschema/audit/v1/event.schema.json');\nconst D = '../../../services/elitea-main/migrations/shared/';",
+    "b.test.mjs": "const R = new URL('../../../', import.meta.url); // a base, not a file",
+  };
+  const covered = ["apps/elitea-docs/**", "libs/jsonschema/audit/v1/event.schema.json", "services/elitea-main/migrations/shared/**"];
+  assert.deepEqual(checkDocsTestReads(tiers(covered), sources), []);
+  // A file read and not filtered is refused, by name.
+  has(checkDocsTestReads(tiers(covered.filter((p) => !p.startsWith("libs/"))), sources), "a.test.mjs reads libs/jsonschema/audit/v1/event.schema.json");
+  // A directory read needs a pattern that reaches the files in it.
+  has(checkDocsTestReads(tiers(covered.filter((p) => !p.includes("migrations"))), sources), "reads services/elitea-main/migrations/shared/");
+  // A scan that finds nothing fails, and so does a missing list.
+  has(checkDocsTestReads(tiers(covered), { "c.test.mjs": "nothing here" }), "the scan stopped finding them");
+  assert.deepEqual(checkDocsTestReads({ jobs: {} }, sources), ["ci-docs: tier-paths.json has no path list"]);
+});
+
+test("the repository's ci-docs filter reaches every docs test read", () => {
+  const model = load();
+  assert.deepEqual(checkDocsTestReads(model.tiers, model.docsTests), []);
 });
