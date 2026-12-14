@@ -398,11 +398,11 @@ func NewHandler(
 	handler.source = postgresToolSource{handler: handler}
 	if pool != nil {
 		handler.registry = mcpregistry.NewStore(pool)
-		handler.internalApplications = newPostgresInternalApplicationExecutor(pool)
+		handler.builderAudit = audit.NewPostgresRecorder(pool, nil)
+		handler.internalApplications = newPostgresInternalApplicationExecutor(pool, handler.builderAudit)
 		handler.internalSkills = newPostgresInternalSkillExecutor(pool)
 		handler.builderChangesets = NewPostgresBuilderChangesetStore(pool)
 		handler.pipelineDrafts = NewPostgresPipelineDraftStore(pool)
-		handler.builderAudit = audit.NewPostgresRecorder(pool, nil)
 	}
 	for _, opt := range opts {
 		opt(handler)

@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.120"
+  x-elitea-client-contract: "1.121"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -4528,7 +4528,7 @@ components:
     ConversationSkillList:
       type: object
       description: The skills pinned to a conversation, oldest first.
-      required: [rows, total, max]
+      required: [rows, total, max, model_skills]
       properties:
         rows:
           type: array
@@ -4539,6 +4539,68 @@ components:
         max:
           type: integer
           description: How many skills a conversation may hold (five, shared with the skills one message invokes).
+        model_skills:
+          type: boolean
+          description: >
+            Client contract 1.121 (ADR-0050 amendment 3, decision 3). The
+            conversation's "Let the model use project skills": true unless the
+            conversation turned it off. Off means pins and picks only, for every
+            agent and model of the conversation, the Orchestrator included.
+            Changed with updateConversationSkillSettings.
+
+    MessageInvokedSkill:
+      type: object
+      description: >
+        One skill a run applied (`metadata.invoked_skills`). NOTE(W2):
+        internal/infra/db/repos/agent_skills.go:19 (`currentAgentInvokedSkill`).
+      required: [skill_id, name]
+      properties:
+        skill_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        icon_meta:
+          type: object
+          nullable: true
+          additionalProperties: true
+          x-elitea-passthrough: >-
+            NOTE(W2): the skill's stored icon metadata, compacted and bounded at
+            persistence (internal/infra/db/repos/agent_skills.go:131).
+        loaded_by_model:
+          type: boolean
+          description: >
+            Client contract 1.121 (ADR-0050 amendment 3, decision 7). The model
+            loaded this skill from the skill catalogue: show "Skill: name, used
+            by the model". Absent for a skill the person or the agent applied.
+        skill_version_id:
+          type: integer
+          format: int64
+          description: >
+            Client contract 1.121. The skill version the model read; set with
+            `loaded_by_model`.
+      example:
+        skill_id: 7
+        name: DeployCheck
+        icon_meta: null
+        loaded_by_model: true
+        skill_version_id: 107
+
+    ConversationSkillSettings:
+      type: object
+      description: >
+        Client contract 1.121 (ADR-0050 amendment 3, decision 3). A
+        conversation's skill setting.
+      additionalProperties: false
+      required: [model_skills]
+      properties:
+        model_skills:
+          type: boolean
+          description: >
+            "Let the model use project skills". Off means the conversation's
+            turns get their pins and picks only.
+      example:
+        model_skills: false
 
     PinConversationSkillRequest:
       type: object
@@ -5754,6 +5816,16 @@ components:
                 otherwise.
             grounding:
               $ref: '#/components/schemas/GroundingIndicator'
+            invoked_skills:
+              type: array
+              items:
+                $ref: '#/components/schemas/MessageInvokedSkill'
+              description: >-
+                On an answer: the skills the run applied, each once. Client
+                contract 1.121 (ADR-0050 amendment 3, decision 7) adds the
+                skills the model loaded from the skill catalogue, marked
+                `loaded_by_model` with the skill version it read. Absent when
+                the run applied none.
             subagents_v1:
               type: array
               maxItems: 24
@@ -17370,6 +17442,20 @@ components:
             deleting it from the read would make an ordinary save of any other
             field erase the notes. Documentation only: never sent to the model,
             to chat, or to execution.
+        use_project_skills:
+          type: boolean
+          description: >
+            Client contract 1.121 (ADR-0050 amendment 3, decision 3). "Use
+            project skills": with it on, an agent chat turn of this version
+            may get the skill catalogue, the project skills the person the
+            turn runs for can read, which the model lists with list_skills
+            and loads with load_skill. The conversation's "Let the model use
+            project skills" must be on too. A new agent's first draft has it
+            on; a version without the key has it off, and a new version made
+            from one stays off. Part of the version, so a change request
+            shows it. A change is audited. Only true or false; any other
+            value answers 400. The MCP builder's version write keeps the
+            stored value.
         internal_tools:
           type: array
           items: { type: string }
@@ -41490,6 +41576,68 @@ paths:
           description: >
             A pin id that is not a positive integer, or a native client version
             that does not parse (invalid_client_version).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/InvalidClientVersionError"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "426":
+          $ref: "#/components/responses/ClientUpgradeRequired"
+        "500":
+          $ref: "#/components/responses/500"
+  /elitea_core/conversation_skill_settings/prompt_lib/{project_id}/{conversation_id}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - name: conversation_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The conversation's numeric id or its UUID; both resolve.
+    put:
+      operationId: updateConversationSkillSettings
+      summary: Set whether the model may use project skills in a conversation
+      description: |
+        Client contract 1.121 (ADR-0050 amendment 3, decisions 3 and 8). Sets
+        the conversation's "Let the model use project skills", on by default.
+        Off means every later turn of the conversation gets its pins and picks
+        only, whichever agent or model answers, the Orchestrator included. On
+        lets an agent whose version has "Use project skills" on, a model chat
+        and the Orchestrator get the skill catalogue. The current value is
+        `model_skills` on listConversationSkills. Needs
+        `models.chat.conversation.update` and the right to write to the
+        conversation (a participant), as a pin does. Every change is audited
+        with the new value. NOTE(W2):
+        internal/api/v2/conversationskills/settings.go:27 (`UpdateSettings`).
+      tags:
+        - chat
+        - client
+      parameters:
+        - $ref: "#/components/parameters/XClientVersion"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationSkillSettings"
+      responses:
+        "200":
+          description: The setting as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationSkillSettings"
+        "400":
+          description: >
+            A body that is not exactly {"model_skills": true|false}, or a native
+            client version that does not parse (invalid_client_version).
           content:
             application/json:
               schema:

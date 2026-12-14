@@ -27,6 +27,16 @@ func Resolve(ctx context.Context, pool *pgxpool.Pool, schema string) (Access, er
 	if !ok {
 		return Access{}, ErrIdentity
 	}
+	return ResolveFor(ctx, pool, schema, actor)
+}
+
+// ResolveFor is Resolve for a named person instead of the caller in ctx: the
+// person a run acts for when nobody is signed in, such as the holder of an
+// unattended run's mandate (ADR-0050 amendment 3, decision 4).
+func ResolveFor(ctx context.Context, pool *pgxpool.Pool, schema string, actor int64) (Access, error) {
+	if actor <= 0 {
+		return Access{}, ErrIdentity
+	}
 	if pool == nil {
 		return Access{}, errors.New("folder visibility database is unavailable")
 	}

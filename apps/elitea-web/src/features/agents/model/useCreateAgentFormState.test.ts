@@ -180,4 +180,23 @@ describe('useCreateAgentFormState', () => {
     });
     expect(onFieldChange).toHaveBeenCalledWith('version_details.meta.step_limit', 42);
   });
+
+  // ADR-0050 amendment 3, decision 3: "Use project skills" is on for a new agent's first draft, off for a stored version without it.
+  it('reads use_project_skills: on for an agent not created yet, off for a stored version without the key, as stored otherwise', () => {
+    const fresh = renderHookWithProviders(() => useCreateAgentFormState({ name: 'a' }, vi.fn()));
+    expect(fresh.result.current.useProjectSkills).toBe(true);
+    const existing = renderHookWithProviders(() => useCreateAgentFormState({ id: 9, name: 'a', version_details: { meta: {} } }, vi.fn()));
+    expect(existing.result.current.useProjectSkills).toBe(false);
+    const stored = renderHookWithProviders(() => useCreateAgentFormState({ id: 9, name: 'a', version_details: { meta: { use_project_skills: true } } }, vi.fn()));
+    expect(stored.result.current.useProjectSkills).toBe(true);
+  });
+
+  it('onUseProjectSkillsChange writes version_details.meta.use_project_skills', () => {
+    const onFieldChange = vi.fn();
+    const { result } = renderHookWithProviders(() => useCreateAgentFormState({ name: 'a' }, onFieldChange));
+    act(() => {
+      result.current.onUseProjectSkillsChange(false);
+    });
+    expect(onFieldChange).toHaveBeenCalledWith('version_details.meta.use_project_skills', false);
+  });
 });
