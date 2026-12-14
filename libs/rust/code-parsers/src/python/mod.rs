@@ -531,25 +531,36 @@ fn resolve_plain_import_binding(
             terminal_name,
             module_file: Some(fidx),
             symbol_origin_file: None,
+            container_module_file: None,
             is_ambiguous: false,
             ambiguous_files: Vec::new(),
         }),
-        FilePick::Ambiguous => facts::ScopeTypeBinding::Import(facts::ImportTypeTarget {
-            qualified: String::new(),
+        FilePick::Ambiguous => ambiguous_import_binding(
             terminal_name,
-            module_file: None,
-            symbol_origin_file: None,
-            is_ambiguous: true,
-            ambiguous_files: allowed_candidates(&submod_files, env.files, src_is_test, |_| true),
-        }),
+            allowed_candidates(&submod_files, env.files, src_is_test, |_| true),
+        ),
         FilePick::None => facts::ScopeTypeBinding::Import(facts::ImportTypeTarget {
             qualified: raw.orig_name.clone(),
             terminal_name,
             module_file: None,
             symbol_origin_file: None,
+            container_module_file: None,
             is_ambiguous: false,
             ambiguous_files: Vec::new(),
         }),
+    }
+}
+
+fn unique_file_pick(
+    src_path: &str,
+    candidates: &[usize],
+    files: &[String],
+    src_is_test: bool,
+    target_mod: Option<&str>,
+) -> Option<usize> {
+    match pick_unique_file_with(src_path, candidates, files, src_is_test, target_mod) {
+        FilePick::Unique(fidx) => Some(fidx),
+        FilePick::None | FilePick::Ambiguous => None,
     }
 }
 
@@ -557,6 +568,7 @@ fn fallback_from_binding(
     src_path: &str,
     raw: &RawImportBinding,
     orig: &str,
+    container_module_file: Option<usize>,
 ) -> facts::ScopeTypeBinding {
     let base_mod = if raw.level == 0 {
         raw.base_mod.clone().unwrap_or_default()
@@ -575,6 +587,7 @@ fn fallback_from_binding(
         terminal_name: orig.to_owned(),
         module_file: None,
         symbol_origin_file: None,
+        container_module_file,
         is_ambiguous: false,
         ambiguous_files: Vec::new(),
     })
@@ -637,6 +650,38 @@ fn resolve_from_reexport_init(
     }
 }
 
+fn ambiguous_import_binding(
+    terminal_name: String,
+    ambiguous_files: Vec<usize>,
+) -> facts::ScopeTypeBinding {
+    facts::ScopeTypeBinding::Import(facts::ImportTypeTarget {
+        qualified: String::new(),
+        terminal_name,
+        module_file: None,
+        symbol_origin_file: None,
+        container_module_file: None,
+        is_ambiguous: true,
+        ambiguous_files,
+    })
+}
+
+fn resolved_import_binding(
+    qualified: String,
+    terminal_name: String,
+    module_file: Option<usize>,
+    symbol_origin_file: Option<usize>,
+) -> facts::ScopeTypeBinding {
+    facts::ScopeTypeBinding::Import(facts::ImportTypeTarget {
+        qualified,
+        terminal_name,
+        module_file,
+        symbol_origin_file,
+        container_module_file: None,
+        is_ambiguous: false,
+        ambiguous_files: Vec::new(),
+    })
+}
+
 fn resolve_from_hop(
     env: &ImportResolveEnv<'_>,
     src_path: &str,
@@ -663,32 +708,17 @@ fn resolve_from_hop(
             } else {
                 mod_str.to_owned()
             };
-            return FromHopOutcome::Done(facts::ScopeTypeBinding::Import(
-                facts::ImportTypeTarget {
-                    qualified,
-                    terminal_name: orig,
-                    module_file: Some(fidx),
-                    symbol_origin_file: None,
-                    is_ambiguous: false,
-                    ambiguous_files: Vec::new(),
-                },
+            return FromHopOutcome::Done(resolved_import_binding(
+                qualified,
+                orig,
+                Some(fidx),
+                None,
             ));
         }
         FilePick::Ambiguous => {
-            return FromHopOutcome::Done(facts::ScopeTypeBinding::Import(
-                facts::ImportTypeTarget {
-                    qualified: String::new(),
-                    terminal_name: orig,
-                    module_file: None,
-                    symbol_origin_file: None,
-                    is_ambiguous: true,
-                    ambiguous_files: allowed_candidates(
-                        &submod_files,
-                        env.files,
-                        src_is_test,
-                        |_| true,
-                    ),
-                },
+            return FromHopOutcome::Done(ambiguous_import_binding(
+                orig,
+                allowed_candidates(&submod_files, env.files, src_is_test, |_| true),
             ));
         }
         FilePick::None => {}
@@ -710,15 +740,11 @@ fn resolve_from_hop(
             } else {
                 format!("{mod_str}.{orig}")
             };
-            return FromHopOutcome::Done(facts::ScopeTypeBinding::Import(
-                facts::ImportTypeTarget {
-                    qualified,
-                    terminal_name: orig,
-                    module_file: None,
-                    symbol_origin_file: Some(orig_file),
-                    is_ambiguous: false,
-                    ambiguous_files: Vec::new(),
-                },
+            return FromHopOutcome::Done(resolved_import_binding(
+                qualified,
+                orig,
+                None,
+                Some(orig_file),
             ));
         }
         FilePick::Ambiguous => {
@@ -744,7 +770,19 @@ fn resolve_from_hop(
     {
         return outcome;
     }
-    FromHopOutcome::Done(fallback_from_binding(&env.files[cur_file], cur_raw, &orig))
+    let container_module_file = unique_file_pick(
+        src_path,
+        &origin_files,
+        env.files,
+        src_is_test,
+        orig_mod.as_deref(),
+    );
+    FromHopOutcome::Done(fallback_from_binding(
+        &env.files[cur_file],
+        cur_raw,
+        &orig,
+        container_module_file,
+    ))
 }
 
 fn resolve_stmt_import_binding(
@@ -780,7 +818,7 @@ fn resolve_stmt_import_binding(
             }
         }
     }
-    fallback_from_binding(&env.files[cur_file], &cur_raw, &cur_raw.orig_name)
+    fallback_from_binding(&env.files[cur_file], &cur_raw, &cur_raw.orig_name, None)
 }
 
 struct PerStmtImports {
@@ -1000,12 +1038,65 @@ pub(crate) fn link(
     let resolved_imports_by_file = import_tables.resolved;
     let file_scope_imports = import_tables.scope_imports;
     let global_classes: HashSet<String> = registries.classes.keys().cloned().collect();
+    let (file_decorator_defs, file_sm_callables): (Vec<HashSet<String>>, Vec<HashSet<String>>) =
+        if options.enhanced_graph {
+            let summaries: Vec<facts::ModuleDecoratorSummary> = parsed
+                .iter()
+                .map(|file| {
+                    file.module
+                        .as_deref()
+                        .map_or_else(Default::default, facts::collect_module_decorator_summary)
+                })
+                .collect();
+            let mut defs: Vec<HashSet<String>> =
+                summaries.iter().map(|s| s.valid_defs.clone()).collect();
+            let mut sm_calls: Vec<HashSet<String>> =
+                summaries.iter().map(|s| s.sm_callables.clone()).collect();
+            for _ in 0..=MAX_REEXPORT_HOPS {
+                for (f, summary) in summaries.iter().enumerate() {
+                    for (line, col, local) in &summary.module_from_imports {
+                        let Some(facts::ScopeTypeBinding::Import(imp)) =
+                            file_scope_imports[f].get(&(*line, *col, local.clone()))
+                        else {
+                            continue;
+                        };
+                        let orig_opt = imp.symbol_origin_file.or(imp.container_module_file);
+                        if matches!(
+                            imp.terminal_name.as_str(),
+                            "staticmethod" | "abstractstaticmethod"
+                        ) || orig_opt
+                            .is_some_and(|orig| sm_calls[orig].contains(imp.terminal_name.as_str()))
+                        {
+                            sm_calls[f].insert(local.clone());
+                            defs[f].remove(local.as_str());
+                        } else if !imp.is_ambiguous
+                            && !summary.value_rebinds.contains(local.as_str())
+                            && !sm_calls[f].contains(local.as_str())
+                            && (facts::is_known_method_decorator(imp.terminal_name.as_str())
+                                || orig_opt.is_some_and(|orig| {
+                                    defs[orig].contains(imp.terminal_name.as_str())
+                                }))
+                        {
+                            defs[f].insert(local.clone());
+                        }
+                    }
+                }
+            }
+            (defs, sm_calls)
+        } else {
+            (
+                vec![HashSet::new(); files.len()],
+                vec![HashSet::new(); files.len()],
+            )
+        };
     let type_inputs = facts::ModuleTypeInputs {
         files,
         file_modules: &file_modules,
         file_classes: &registries.file_classes,
         file_scope_imports: &file_scope_imports,
         abs_mod_to_files: &registries.abs_mod_to_files,
+        file_decorator_defs: &file_decorator_defs,
+        file_sm_callables: &file_sm_callables,
     };
     let mut all_file_func_returns: Vec<HashMap<String, Option<facts::PyType>>> =
         vec![HashMap::new(); files.len()];

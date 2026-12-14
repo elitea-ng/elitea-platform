@@ -4613,6 +4613,24 @@ test = "python_conflicting_branch_imports_and_class_rebind_order"
 
 [[allow]]
 file = "python/facts.rs"
+fn = "callee_produces_staticmethod"
+pattern = "contains"
+max_hits = 3
+class = "A-ident"
+reason = "Checks per-scope and cross-file staticmethod callable set membership in `python/facts.rs::callee_produces_staticmethod` via `contains`."
+test = "python_receiver_type_source_rejects_r3_staticmethod_aliases_and_unknown_decorators"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "can_seed_method_self_cls"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Checks post-definition non-method rebindings in `python/facts.rs::can_seed_method_self_cls` via `contains`."
+test = "python_receiver_type_source_rejects_r3_staticmethod_aliases_and_unknown_decorators"
+
+[[allow]]
+file = "python/facts.rs"
 fn = "collect_assigned_names_in_stmts"
 pattern = "split"
 max_hits = 1
@@ -4622,12 +4640,48 @@ test = "locals_carry_what_they_were_assigned_from"
 
 [[allow]]
 file = "python/facts.rs"
+fn = "collect_module_decorator_summary"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Filters rebound or staticmethod-returning defs from valid module decorator defs in `python/facts.rs::collect_module_decorator_summary` via `contains`."
+test = "python_receiver_type_source_rejects_r3_staticmethod_aliases_and_unknown_decorators"
+
+[[allow]]
+file = "python/facts.rs"
 fn = "collect_single_scope_global_rebinds"
 pattern = "contains"
 max_hits = 1
 class = "A-ident"
 reason = "Checks per-scope bound identifier membership against declared globals in `python/facts.rs::collect_single_scope_global_rebinds` via `contains`."
 test = "python_receiver_type_source_covers_all_six_classifications"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "collect_stmts_type_bindings"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Checks same-file class set membership for class-body None rebindings in `python/facts.rs::collect_stmts_type_bindings` via `contains`."
+test = "python_receiver_type_source_rejects_r1_r2_class_scope_leak_and_rebind"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "decorator_allows_method_self"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Verifies in-repo decorator function membership across file summaries in `python/facts.rs::decorator_allows_method_self` via `contains`."
+test = "python_receiver_type_source_preserves_r3_valid_method_decorators"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "expr_is_staticmethod_ref"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Checks known local staticmethod callable aliases in `python/facts.rs::expr_is_staticmethod_ref` via `contains`."
+test = "python_receiver_type_source_rejects_r3_staticmethod_aliases_and_unknown_decorators"
 
 [[allow]]
 file = "python/facts.rs"
@@ -4667,6 +4721,15 @@ test = "python_receiver_type_source_covers_all_six_classifications"
 
 [[allow]]
 file = "python/facts.rs"
+fn = "is_imported_sm_callable"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Checks imported origin file staticmethod wrapper set membership in `python/facts.rs::is_imported_sm_callable` via `contains`."
+test = "python_receiver_type_source_rejects_r3_staticmethod_aliases_and_unknown_decorators"
+
+[[allow]]
+file = "python/facts.rs"
 fn = "is_local_binding"
 pattern = "contains"
 max_hits = 2
@@ -4691,6 +4754,15 @@ max_hits = 1
 class = "A-ident"
 reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/facts.rs::is_type_param`."
 test = "calls_carry_their_receiver"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "lookup_local_dec_name"
+pattern = "contains"
+max_hits = 3
+class = "A-ident"
+reason = "Checks decorator rebind, staticmethod callable, and local def sets across enclosing scopes in `python/facts.rs::lookup_local_dec_name` via `contains`."
+test = "python_receiver_type_source_rejects_r3_staticmethod_aliases_and_unknown_decorators"
 
 [[allow]]
 file = "python/facts.rs"
@@ -5114,6 +5186,15 @@ max_hits = 1
 class = "A-path"
 reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `python/mod.rs::index_python_module_paths` via `split`."
 test = "the_output_does_not_depend_on_scheduling"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "link"
+pattern = "contains"
+max_hits = 4
+class = "A-ident"
+reason = "Propagates verified decorator defs and staticmethod callables across module shims in `python/mod.rs::link` via `contains`."
+test = "python_receiver_type_source_preserves_r3_valid_method_decorators"
 
 [[allow]]
 file = "python/mod.rs"

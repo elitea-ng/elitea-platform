@@ -187,6 +187,7 @@ pub(super) struct ImportTypeTarget {
     pub(super) terminal_name: String,
     pub(super) module_file: Option<usize>,
     pub(super) symbol_origin_file: Option<usize>,
+    pub(super) container_module_file: Option<usize>,
     pub(super) is_ambiguous: bool,
     pub(super) ambiguous_files: Vec<usize>,
 }
@@ -218,7 +219,8 @@ impl TypeScopeFrame {
         file_idx: usize,
         tables: &ModuleTypeInputs<'_>,
     ) -> Self {
-        let mut bindings = build_scope_type_bindings_if_needed(stmts, file_idx, tables, false);
+        let mut bindings =
+            build_scope_type_bindings_if_needed(stmts, file_idx, tables, false, None);
         if !bindings.is_empty() {
             let mut declared = HashSet::new();
             collect_scope_declared_names(stmts, &mut declared);
@@ -240,10 +242,23 @@ impl TypeScopeFrame {
         stmts: &[Stmt],
         file_idx: usize,
         tables: &ModuleTypeInputs<'_>,
+        enclosing_scopes: &[Self],
     ) -> Self {
+        let mut enclosing_map: HashMap<String, ScopeTypeBinding> = HashMap::new();
+        for frame in enclosing_scopes.iter().filter(|f| !f.is_class) {
+            for (k, v) in &frame.bindings {
+                enclosing_map.insert(k.clone(), v.clone());
+            }
+        }
         Self {
             is_class: true,
-            bindings: build_scope_type_bindings_if_needed(stmts, file_idx, tables, false),
+            bindings: build_scope_type_bindings_if_needed(
+                stmts,
+                file_idx,
+                tables,
+                false,
+                Some(&enclosing_map),
+            ),
         }
     }
 
@@ -254,7 +269,7 @@ impl TypeScopeFrame {
     ) -> Self {
         Self {
             is_class: false,
-            bindings: build_scope_type_bindings_if_needed(stmts, file_idx, tables, true),
+            bindings: build_scope_type_bindings_if_needed(stmts, file_idx, tables, true, None),
         }
     }
 }
@@ -399,6 +414,8 @@ pub(super) struct ModuleTypeInputs<'a> {
     pub(super) file_classes: &'a [HashSet<String>],
     pub(super) file_scope_imports: &'a [HashMap<(u32, u32, String), ScopeTypeBinding>],
     pub(super) abs_mod_to_files: &'a HashMap<String, Vec<usize>>,
+    pub(super) file_decorator_defs: &'a [HashSet<String>],
+    pub(super) file_sm_callables: &'a [HashSet<String>],
 }
 
 pub(super) struct CollectedReturnFieldOutputs<'a> {
@@ -598,6 +615,7 @@ fn merge_two_type_bindings(
 fn merge_branch_type_bindings(
     branches: &[HashMap<String, ScopeTypeBinding>],
     file_classes: &[HashSet<String>],
+    enclosing: Option<&HashMap<String, ScopeTypeBinding>>,
 ) -> HashMap<String, ScopeTypeBinding> {
     let mut keys: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
@@ -612,7 +630,7 @@ fn merge_branch_type_bindings(
     for k in keys {
         let mut acc: Option<ScopeTypeBinding> = None;
         for map in branches {
-            if let Some(b) = map.get(&k) {
+            if let Some(b) = map.get(&k).or_else(|| enclosing.and_then(|e| e.get(&k))) {
                 acc = Some(match acc {
                     None => b.clone(),
                     Some(prev) => merge_two_type_bindings(prev, b, file_classes),
@@ -942,6 +960,7 @@ fn insert_stmt_import_bindings(
     aliases: &[ast::Alias],
     is_from: bool,
     scope_imports: &HashMap<(u32, u32, String), ScopeTypeBinding>,
+    enclosing: Option<&HashMap<String, ScopeTypeBinding>>,
     out: &mut HashMap<String, ScopeTypeBinding>,
 ) {
     for alias in aliases {
@@ -951,7 +970,9 @@ fn insert_stmt_import_bindings(
         let local = import_bound_head(alias, is_from).to_owned();
         if let Some(binding) = scope_imports.get(&(stmt.loc.line, stmt.loc.col, local.clone())) {
             out.insert(local, binding.clone());
-        } else if out.contains_key(local.as_str()) {
+        } else if out.contains_key(local.as_str())
+            || enclosing.is_some_and(|e| e.contains_key(local.as_str()))
+        {
             out.insert(local, ScopeTypeBinding::Rebound);
         }
     }
@@ -964,6 +985,7 @@ fn collect_stmts_type_bindings(
     tables: &ModuleTypeInputs<'_>,
     declared: &HashSet<String>,
     is_fn_scope: bool,
+    enclosing: Option<&HashMap<String, ScopeTypeBinding>>,
     map: &mut HashMap<String, ScopeTypeBinding>,
 ) {
     let scope_imports = &tables.file_scope_imports[file_idx];
@@ -1008,10 +1030,10 @@ fn collect_stmts_type_bindings(
                 }
             }
             StmtKind::Import(aliases) => {
-                insert_stmt_import_bindings(stmt, aliases, false, scope_imports, map);
+                insert_stmt_import_bindings(stmt, aliases, false, scope_imports, enclosing, map);
             }
             StmtKind::ImportFrom { names, .. } => {
-                insert_stmt_import_bindings(stmt, names, true, scope_imports, map);
+                insert_stmt_import_bindings(stmt, names, true, scope_imports, enclosing, map);
             }
             StmtKind::Assign { targets, value } => {
                 mark_walrus_expr_rebound(value, declared, map);
@@ -1021,7 +1043,11 @@ fn collect_stmts_type_bindings(
                     collect_target_names(t, &mut names);
                     if is_none {
                         for n in names {
-                            if map.contains_key(n.as_str()) {
+                            if map.contains_key(n.as_str())
+                                || enclosing.is_some_and(|e| e.contains_key(n.as_str()))
+                                || (enclosing.is_some()
+                                    && tables.file_classes[file_idx].contains(n.as_str()))
+                            {
                                 map.insert(n, ScopeTypeBinding::Rebound);
                             }
                         }
@@ -1042,7 +1068,11 @@ fn collect_stmts_type_bindings(
                     collect_target_names(target, &mut names);
                     if is_py_none_expr(val) {
                         for n in names {
-                            if map.contains_key(n.as_str()) {
+                            if map.contains_key(n.as_str())
+                                || enclosing.is_some_and(|e| e.contains_key(n.as_str()))
+                                || (enclosing.is_some()
+                                    && tables.file_classes[file_idx].contains(n.as_str()))
+                            {
                                 map.insert(n, ScopeTypeBinding::Rebound);
                             }
                         }
@@ -1071,7 +1101,15 @@ fn collect_stmts_type_bindings(
                         mark_target_expr_rebound(vars, declared, map);
                     }
                 }
-                collect_stmts_type_bindings(body, file_idx, tables, declared, is_fn_scope, map);
+                collect_stmts_type_bindings(
+                    body,
+                    file_idx,
+                    tables,
+                    declared,
+                    is_fn_scope,
+                    enclosing,
+                    map,
+                );
             }
             StmtKind::For {
                 target,
@@ -1089,6 +1127,7 @@ fn collect_stmts_type_bindings(
                     tables,
                     declared,
                     is_fn_scope,
+                    enclosing,
                     &mut after_body,
                 );
                 let mut after_orelse = pre;
@@ -1098,9 +1137,14 @@ fn collect_stmts_type_bindings(
                     tables,
                     declared,
                     is_fn_scope,
+                    enclosing,
                     &mut after_orelse,
                 );
-                *map = merge_branch_type_bindings(&[after_body, after_orelse], tables.file_classes);
+                *map = merge_branch_type_bindings(
+                    &[after_body, after_orelse],
+                    tables.file_classes,
+                    enclosing,
+                );
             }
             StmtKind::If { test, body, orelse } | StmtKind::While { test, body, orelse } => {
                 mark_walrus_expr_rebound(test, declared, map);
@@ -1112,6 +1156,7 @@ fn collect_stmts_type_bindings(
                     tables,
                     declared,
                     is_fn_scope,
+                    enclosing,
                     &mut after_body,
                 );
                 let mut after_orelse = pre;
@@ -1121,9 +1166,14 @@ fn collect_stmts_type_bindings(
                     tables,
                     declared,
                     is_fn_scope,
+                    enclosing,
                     &mut after_orelse,
                 );
-                *map = merge_branch_type_bindings(&[after_body, after_orelse], tables.file_classes);
+                *map = merge_branch_type_bindings(
+                    &[after_body, after_orelse],
+                    tables.file_classes,
+                    enclosing,
+                );
             }
             StmtKind::Match { subject, cases } => {
                 mark_walrus_expr_rebound(subject, declared, map);
@@ -1148,6 +1198,7 @@ fn collect_stmts_type_bindings(
                         tables,
                         declared,
                         is_fn_scope,
+                        enclosing,
                         &mut branch,
                     );
                     branches.push(branch);
@@ -1155,7 +1206,7 @@ fn collect_stmts_type_bindings(
                 if !has_irrefutable {
                     branches.push(running_pre);
                 }
-                *map = merge_branch_type_bindings(&branches, tables.file_classes);
+                *map = merge_branch_type_bindings(&branches, tables.file_classes, enclosing);
             }
             StmtKind::Try {
                 body,
@@ -1171,6 +1222,7 @@ fn collect_stmts_type_bindings(
                     tables,
                     declared,
                     is_fn_scope,
+                    enclosing,
                     &mut after_body,
                 );
                 collect_stmts_type_bindings(
@@ -1179,6 +1231,7 @@ fn collect_stmts_type_bindings(
                     tables,
                     declared,
                     is_fn_scope,
+                    enclosing,
                     &mut after_body,
                 );
                 let mut branches = Vec::with_capacity(handlers.len() + 1);
@@ -1199,17 +1252,19 @@ fn collect_stmts_type_bindings(
                         tables,
                         declared,
                         is_fn_scope,
+                        enclosing,
                         &mut branch,
                     );
                     branches.push(branch);
                 }
-                *map = merge_branch_type_bindings(&branches, tables.file_classes);
+                *map = merge_branch_type_bindings(&branches, tables.file_classes, enclosing);
                 collect_stmts_type_bindings(
                     finalbody,
                     file_idx,
                     tables,
                     declared,
                     is_fn_scope,
+                    enclosing,
                     map,
                 );
             }
@@ -1234,14 +1289,29 @@ fn build_scope_type_bindings_if_needed(
     file_idx: usize,
     tables: &ModuleTypeInputs<'_>,
     is_fn_scope: bool,
+    enclosing: Option<&HashMap<String, ScopeTypeBinding>>,
 ) -> HashMap<String, ScopeTypeBinding> {
-    if !scope_has_import_or_class(stmts) {
+    let has_enclosing_or_local_classes =
+        enclosing.is_some_and(|enc| !enc.is_empty() || !tables.file_classes[file_idx].is_empty());
+    if !scope_has_import_or_class(stmts) && !has_enclosing_or_local_classes {
         return HashMap::new();
     }
     let mut declared = HashSet::new();
     collect_scope_declared_names(stmts, &mut declared);
+    if let Some(enc) = enclosing {
+        declared.extend(enc.keys().cloned());
+        declared.extend(tables.file_classes[file_idx].iter().cloned());
+    }
     let mut map = HashMap::new();
-    collect_stmts_type_bindings(stmts, file_idx, tables, &declared, is_fn_scope, &mut map);
+    collect_stmts_type_bindings(
+        stmts,
+        file_idx,
+        tables,
+        &declared,
+        is_fn_scope,
+        enclosing,
+        &mut map,
+    );
     map
 }
 
@@ -2263,6 +2333,7 @@ struct EnhancedFactsWalker<'a, 's> {
     type_params: Vec<HashSet<String>>,
     class_stack: Vec<String>,
     type_scopes: Vec<TypeScopeFrame>,
+    decorator_scopes: Vec<DecoratorScopeInfo>,
     scopes: Vec<PyScope>,
     /// Variables reassigned later in the same block or in an enclosing loop;
     /// nested functions/lambdas/comprehensions must not capture stale types for them.
@@ -2271,6 +2342,561 @@ struct EnhancedFactsWalker<'a, 's> {
     calls: HashMap<(u32, u32, u32, u32, &'s str), RecordedCall>,
     assigned: HashMap<(u32, u32), String>,
     local_refs: HashSet<(u32, u32, String)>,
+}
+
+const KNOWN_METHOD_DECORATORS: &[&str] = &[
+    "classmethod",
+    "property",
+    "cached_property",
+    "abstractmethod",
+    "abstractproperty",
+    "abstractclassmethod",
+    "override",
+    "final",
+    "contextmanager",
+    "asynccontextmanager",
+    "computed_field",
+    "field_validator",
+    "validator",
+    "root_validator",
+    "model_validator",
+    "singledispatchmethod",
+];
+
+fn push_control_flow_children<'a>(kind: &'a StmtKind, stack: &mut Vec<&'a Stmt>) {
+    match kind {
+        StmtKind::If { body, orelse, .. }
+        | StmtKind::For { body, orelse, .. }
+        | StmtKind::While { body, orelse, .. } => {
+            stack.extend(body.iter());
+            stack.extend(orelse.iter());
+        }
+        StmtKind::With { body, .. } => stack.extend(body.iter()),
+        StmtKind::Match { cases, .. } => {
+            for c in cases {
+                stack.extend(c.body.iter());
+            }
+        }
+        StmtKind::Try {
+            body,
+            handlers,
+            orelse,
+            finalbody,
+        } => {
+            stack.extend(body.iter());
+            for h in handlers {
+                stack.extend(h.body.iter());
+            }
+            stack.extend(orelse.iter());
+            stack.extend(finalbody.iter());
+        }
+        _ => {}
+    }
+}
+
+fn expr_is_staticmethod_ref(expr: &Expr, sm_callables: &HashSet<String>) -> bool {
+    match &expr.kind {
+        ExprKind::Name { id, .. } => {
+            matches!(id.as_str(), "staticmethod" | "abstractstaticmethod")
+                || sm_callables.contains(id.as_str())
+        }
+        ExprKind::Attribute { attr, .. } => {
+            matches!(attr.as_str(), "staticmethod" | "abstractstaticmethod")
+        }
+        ExprKind::Call { func, .. } => expr_is_staticmethod_ref(func, sm_callables),
+        ExprKind::Lambda { body, .. } => expr_is_staticmethod_ref(body, sm_callables),
+        _ => false,
+    }
+}
+
+fn fn_returns_staticmethod(stmts: &[Stmt], outer_sm: &HashSet<String>) -> bool {
+    let mut local_sm = outer_sm.clone();
+    let mut stack: Vec<&Stmt> = stmts.iter().rev().collect();
+    while let Some(stmt) = stack.pop() {
+        match &stmt.kind {
+            StmtKind::Return(Some(expr)) if expr_is_staticmethod_ref(expr, &local_sm) => {
+                return true;
+            }
+            StmtKind::Assign { targets, value } => {
+                let is_sm = expr_is_staticmethod_ref(value, &local_sm);
+                for t in targets {
+                    let mut names = Vec::new();
+                    collect_target_names(t, &mut names);
+                    for n in names {
+                        if is_sm && matches!(&t.kind, ExprKind::Name { .. }) {
+                            local_sm.insert(n);
+                        } else {
+                            local_sm.remove(n.as_str());
+                        }
+                    }
+                }
+            }
+            StmtKind::AnnAssign {
+                target,
+                value: Some(value),
+                ..
+            } => {
+                let is_sm = expr_is_staticmethod_ref(value, &local_sm);
+                let mut names = Vec::new();
+                collect_target_names(target, &mut names);
+                for n in names {
+                    if is_sm && matches!(&target.kind, ExprKind::Name { .. }) {
+                        local_sm.insert(n);
+                    } else {
+                        local_sm.remove(n.as_str());
+                    }
+                }
+            }
+            StmtKind::ClassDef(_) | StmtKind::FunctionDef(_) => {}
+            _ => push_control_flow_children(&stmt.kind, &mut stack),
+        }
+    }
+    false
+}
+
+#[derive(Clone, Default)]
+struct DecoratorScopeInfo {
+    is_class: bool,
+    local_defs: HashSet<String>,
+    value_rebinds: HashSet<String>,
+    sm_callables: HashSet<String>,
+    post_non_methods: HashSet<String>,
+    from_imports: Vec<(u32, u32, String)>,
+}
+
+#[derive(Default)]
+pub(super) struct ModuleDecoratorSummary {
+    pub(super) valid_defs: HashSet<String>,
+    pub(super) sm_callables: HashSet<String>,
+    pub(super) value_rebinds: HashSet<String>,
+    pub(super) module_from_imports: Vec<(u32, u32, String)>,
+}
+
+pub(super) fn is_known_method_decorator(name: &str) -> bool {
+    KNOWN_METHOD_DECORATORS.contains(&name)
+}
+
+enum LocalDecStatus {
+    Blocked,
+    ValidDef,
+}
+
+impl DecoratorScopeInfo {
+    fn record_assigned_targets<'s>(
+        &mut self,
+        targets: &[Expr],
+        value: &'s Expr,
+        visible_sm: &mut HashSet<String>,
+        post_calls: &mut Vec<(String, &'s Expr)>,
+    ) {
+        collect_walrus_targets_into(value, &mut self.value_rebinds);
+        let is_sm = expr_is_staticmethod_ref(value, visible_sm);
+        for t in targets {
+            let mut names = Vec::new();
+            collect_target_names(t, &mut names);
+            if self.is_class
+                && let ExprKind::Name { id: m, .. } = &t.kind
+                && let ExprKind::Call { func, args, .. } = &value.kind
+                && let Some(first) = args.first()
+                && matches!(&first.kind, ExprKind::Name { id: arg, .. } if arg == m)
+            {
+                post_calls.push((m.clone(), func));
+            }
+            for n in names {
+                self.value_rebinds.insert(n.clone());
+                if is_sm && matches!(&t.kind, ExprKind::Name { .. }) {
+                    self.sm_callables.insert(n.clone());
+                    visible_sm.insert(n);
+                }
+            }
+        }
+    }
+
+    fn collect_control_flow<'s>(&mut self, kind: &'s StmtKind, stack: &mut Vec<&'s Stmt>) {
+        match kind {
+            StmtKind::With { items, body } => {
+                for item in items {
+                    collect_walrus_targets_into(&item.context_expr, &mut self.value_rebinds);
+                    if let Some(vars) = &item.optional_vars {
+                        collect_target_names_into(vars, &mut self.value_rebinds);
+                    }
+                }
+                stack.extend(body.iter().rev());
+            }
+            StmtKind::For {
+                target,
+                iter,
+                body,
+                orelse,
+            } => {
+                collect_target_names_into(target, &mut self.value_rebinds);
+                collect_walrus_targets_into(iter, &mut self.value_rebinds);
+                stack.extend(orelse.iter().rev());
+                stack.extend(body.iter().rev());
+            }
+            StmtKind::If { test, body, orelse } | StmtKind::While { test, body, orelse } => {
+                collect_walrus_targets_into(test, &mut self.value_rebinds);
+                stack.extend(orelse.iter().rev());
+                stack.extend(body.iter().rev());
+            }
+            StmtKind::Match { subject, cases } => {
+                collect_walrus_targets_into(subject, &mut self.value_rebinds);
+                for c in cases.iter().rev() {
+                    collect_pattern_names_into(&c.pattern, &mut self.value_rebinds);
+                    if let Some(g) = &c.guard {
+                        collect_walrus_targets_into(g, &mut self.value_rebinds);
+                    }
+                    stack.extend(c.body.iter().rev());
+                }
+            }
+            StmtKind::Try {
+                body,
+                handlers,
+                orelse,
+                finalbody,
+            } => {
+                stack.extend(finalbody.iter().rev());
+                stack.extend(orelse.iter().rev());
+                for h in handlers.iter().rev() {
+                    if let Some(t) = &h.type_ {
+                        collect_walrus_targets_into(t, &mut self.value_rebinds);
+                    }
+                    if let Some(name) = &h.name
+                        && !name.is_empty()
+                    {
+                        self.value_rebinds.insert(name.clone());
+                    }
+                    stack.extend(h.body.iter().rev());
+                }
+                stack.extend(body.iter().rev());
+            }
+            _ => {}
+        }
+    }
+
+    fn collect_raw<'s>(
+        stmts: &'s [Stmt],
+        is_class: bool,
+        outer_sm: &HashSet<String>,
+    ) -> (Self, Vec<(String, &'s Expr)>) {
+        let mut info = Self {
+            is_class,
+            ..Self::default()
+        };
+        let mut post_calls: Vec<(String, &'s Expr)> = Vec::new();
+        let mut visible_sm = outer_sm.clone();
+        let mut stack: Vec<&'s Stmt> = stmts.iter().rev().collect();
+        while let Some(stmt) = stack.pop() {
+            match &stmt.kind {
+                StmtKind::FunctionDef(def) if !def.name.is_empty() => {
+                    if fn_returns_staticmethod(&def.body, &visible_sm) {
+                        info.sm_callables.insert(def.name.clone());
+                        visible_sm.insert(def.name.clone());
+                    } else {
+                        info.local_defs.insert(def.name.clone());
+                    }
+                }
+                StmtKind::ImportFrom { names, .. } => {
+                    for alias in names {
+                        if alias.name != "*" {
+                            let local = import_bound_head(alias, true);
+                            if !local.is_empty() {
+                                info.from_imports.push((
+                                    stmt.loc.line,
+                                    stmt.loc.col,
+                                    local.to_owned(),
+                                ));
+                            }
+                        }
+                    }
+                }
+                StmtKind::ClassDef(cls) if !cls.name.is_empty() => {
+                    info.value_rebinds.insert(cls.name.clone());
+                }
+                StmtKind::Assign { targets, value } => {
+                    info.record_assigned_targets(targets, value, &mut visible_sm, &mut post_calls);
+                }
+                StmtKind::AnnAssign {
+                    target,
+                    annotation,
+                    value,
+                } => {
+                    collect_walrus_targets_into(annotation, &mut info.value_rebinds);
+                    if let Some(val) = value {
+                        info.record_assigned_targets(
+                            std::slice::from_ref(target),
+                            val,
+                            &mut visible_sm,
+                            &mut post_calls,
+                        );
+                    }
+                }
+                StmtKind::AugAssign { target, value, .. }
+                | StmtKind::TypeAlias {
+                    name: target,
+                    value,
+                    ..
+                } => {
+                    collect_walrus_targets_into(value, &mut info.value_rebinds);
+                    collect_target_names_into(target, &mut info.value_rebinds);
+                }
+                StmtKind::Delete(targets) => {
+                    for t in targets {
+                        collect_target_names_into(t, &mut info.value_rebinds);
+                    }
+                }
+                StmtKind::Return(Some(e))
+                | StmtKind::Assert { test: e, .. }
+                | StmtKind::Expr(e) => {
+                    collect_walrus_targets_into(e, &mut info.value_rebinds);
+                }
+                StmtKind::Raise { exc, cause } => {
+                    if let Some(e) = exc {
+                        collect_walrus_targets_into(e, &mut info.value_rebinds);
+                    }
+                    if let Some(c) = cause {
+                        collect_walrus_targets_into(c, &mut info.value_rebinds);
+                    }
+                }
+                other => info.collect_control_flow(other, &mut stack),
+            }
+        }
+        (info, post_calls)
+    }
+
+    fn for_stmts(
+        stmts: &[Stmt],
+        is_class: bool,
+        parent_scopes: &[Self],
+        type_scopes: &[TypeScopeFrame],
+        file_idx: usize,
+        tables: &ModuleTypeInputs<'_>,
+    ) -> Self {
+        let mut outer_sm = HashSet::new();
+        for scope in parent_scopes {
+            if !scope.is_class {
+                outer_sm.extend(scope.sm_callables.iter().cloned());
+            }
+        }
+        let (mut info, post_calls) = Self::collect_raw(stmts, is_class, &outer_sm);
+        if is_class && !post_calls.is_empty() {
+            let mut combined = parent_scopes.to_vec();
+            combined.push(info.clone());
+            for (method_name, func) in post_calls {
+                if !decorator_allows_method_self(func, &combined, type_scopes, file_idx, tables) {
+                    info.post_non_methods.insert(method_name);
+                }
+            }
+        }
+        info
+    }
+
+    fn seed_param_rebinds(&mut self, args: &ast::Arguments) {
+        for arg in args
+            .posonlyargs
+            .iter()
+            .chain(&args.args)
+            .chain(&args.vararg)
+            .chain(&args.kwonlyargs)
+            .chain(&args.kwarg)
+        {
+            if !arg.name.is_empty() {
+                self.value_rebinds.insert(arg.name.clone());
+            }
+        }
+    }
+}
+
+pub(super) fn collect_module_decorator_summary(module: &[Stmt]) -> ModuleDecoratorSummary {
+    let empty_sm = HashSet::new();
+    let (info, _) = DecoratorScopeInfo::collect_raw(module, false, &empty_sm);
+    let valid_defs = info
+        .local_defs
+        .into_iter()
+        .filter(|name| {
+            !info.value_rebinds.contains(name.as_str())
+                && !info.sm_callables.contains(name.as_str())
+        })
+        .collect();
+    ModuleDecoratorSummary {
+        valid_defs,
+        sm_callables: info.sm_callables,
+        value_rebinds: info.value_rebinds,
+        module_from_imports: info.from_imports,
+    }
+}
+
+fn lookup_local_dec_name(name: &str, dec_scopes: &[DecoratorScopeInfo]) -> Option<LocalDecStatus> {
+    let innermost_idx = dec_scopes.len().saturating_sub(1);
+    for (idx, frame) in dec_scopes.iter().enumerate().rev() {
+        if frame.is_class && idx != innermost_idx {
+            continue;
+        }
+        if frame.value_rebinds.contains(name) || frame.sm_callables.contains(name) {
+            return Some(LocalDecStatus::Blocked);
+        }
+        if frame.local_defs.contains(name) {
+            return Some(LocalDecStatus::ValidDef);
+        }
+    }
+    None
+}
+
+fn is_imported_sm_callable(
+    name: &str,
+    type_scopes: &[TypeScopeFrame],
+    tables: &ModuleTypeInputs<'_>,
+) -> bool {
+    if let Some(ScopeTypeBinding::Import(imp)) = lookup_type_binding(type_scopes, name) {
+        return matches!(
+            imp.terminal_name.as_str(),
+            "staticmethod" | "abstractstaticmethod"
+        ) || imp
+            .symbol_origin_file
+            .or(imp.container_module_file)
+            .is_some_and(|orig| {
+                tables.file_sm_callables[orig].contains(imp.terminal_name.as_str())
+            });
+    }
+    false
+}
+
+fn callee_produces_staticmethod(
+    func: &Expr,
+    dec_scopes: &[DecoratorScopeInfo],
+    type_scopes: &[TypeScopeFrame],
+    file_idx: usize,
+    tables: &ModuleTypeInputs<'_>,
+) -> bool {
+    let innermost_idx = dec_scopes.len().saturating_sub(1);
+    match &func.kind {
+        ExprKind::Name { id, .. } => {
+            if matches!(id.as_str(), "staticmethod" | "abstractstaticmethod") {
+                return true;
+            }
+            for (idx, frame) in dec_scopes.iter().enumerate().rev() {
+                if frame.is_class && idx != innermost_idx {
+                    continue;
+                }
+                if frame.sm_callables.contains(id.as_str()) {
+                    return true;
+                }
+                if frame.value_rebinds.contains(id.as_str())
+                    || frame.local_defs.contains(id.as_str())
+                {
+                    return false;
+                }
+            }
+            is_imported_sm_callable(id.as_str(), type_scopes, tables)
+        }
+        ExprKind::Attribute { value, attr, .. } => {
+            if matches!(attr.as_str(), "staticmethod" | "abstractstaticmethod") {
+                return true;
+            }
+            matches!(
+                resolve_module_attr_file(value, file_idx, false, type_scopes, tables),
+                ModuleAttrPick::Unique(orig)
+                    if tables.file_sm_callables[orig].contains(attr.as_str())
+            )
+        }
+        ExprKind::Call { func: inner, .. } => {
+            callee_produces_staticmethod(inner, dec_scopes, type_scopes, file_idx, tables)
+        }
+        ExprKind::Lambda { body, .. } => {
+            let empty_sm = HashSet::new();
+            expr_is_staticmethod_ref(body, &empty_sm)
+        }
+        _ => false,
+    }
+}
+
+fn decorator_allows_method_self(
+    dec: &Expr,
+    dec_scopes: &[DecoratorScopeInfo],
+    type_scopes: &[TypeScopeFrame],
+    file_idx: usize,
+    tables: &ModuleTypeInputs<'_>,
+) -> bool {
+    match &dec.kind {
+        ExprKind::Name { id, .. } => {
+            if matches!(id.as_str(), "staticmethod" | "abstractstaticmethod") {
+                return false;
+            }
+            if let Some(status) = lookup_local_dec_name(id.as_str(), dec_scopes) {
+                return matches!(status, LocalDecStatus::ValidDef);
+            }
+            if let Some(binding) = lookup_type_binding(type_scopes, id.as_str()) {
+                return match binding {
+                    ScopeTypeBinding::Import(imp) => {
+                        if imp.is_ambiguous
+                            || matches!(
+                                imp.terminal_name.as_str(),
+                                "staticmethod" | "abstractstaticmethod"
+                            )
+                        {
+                            return false;
+                        }
+                        KNOWN_METHOD_DECORATORS.contains(&imp.terminal_name.as_str())
+                            || imp
+                                .symbol_origin_file
+                                .or(imp.container_module_file)
+                                .is_some_and(|orig| {
+                                    tables.file_decorator_defs[orig]
+                                        .contains(imp.terminal_name.as_str())
+                                })
+                    }
+                    ScopeTypeBinding::LocalFunc => {
+                        !tables.file_sm_callables[file_idx].contains(id.as_str())
+                    }
+                    _ => false,
+                };
+            }
+            KNOWN_METHOD_DECORATORS.contains(&id.as_str())
+        }
+        ExprKind::Attribute { value, attr, .. } => {
+            if matches!(attr.as_str(), "staticmethod" | "abstractstaticmethod") {
+                return false;
+            }
+            if matches!(attr.as_str(), "setter" | "deleter" | "getter") {
+                return !matches!(&value.kind, ExprKind::Name { id, .. } if id == "staticmethod");
+            }
+            if KNOWN_METHOD_DECORATORS.contains(&attr.as_str()) {
+                return !root_expr_name(value).is_some_and(|root| {
+                    matches!(
+                        lookup_local_dec_name(root, dec_scopes),
+                        Some(LocalDecStatus::Blocked)
+                    )
+                });
+            }
+            matches!(
+                resolve_module_attr_file(value, file_idx, false, type_scopes, tables),
+                ModuleAttrPick::Unique(orig)
+                    if tables.file_decorator_defs[orig].contains(attr.as_str())
+            )
+        }
+        ExprKind::Call { func, .. } => {
+            !callee_produces_staticmethod(func, dec_scopes, type_scopes, file_idx, tables)
+        }
+        _ => false,
+    }
+}
+
+fn can_seed_method_self_cls(
+    def: &ast::FunctionDef,
+    dec_scopes: &[DecoratorScopeInfo],
+    type_scopes: &[TypeScopeFrame],
+    file_idx: usize,
+    tables: &ModuleTypeInputs<'_>,
+) -> bool {
+    if dec_scopes
+        .last()
+        .is_some_and(|s| s.is_class && s.post_non_methods.contains(def.name.as_str()))
+    {
+        return false;
+    }
+    def.decorators
+        .iter()
+        .all(|dec| decorator_allows_method_self(dec, dec_scopes, type_scopes, file_idx, tables))
 }
 
 fn root_expr_name(expr: &Expr) -> Option<&str> {
@@ -2282,18 +2908,6 @@ fn root_expr_name(expr: &Expr) -> Option<&str> {
         ExprKind::Name { id, .. } if !id.is_empty() => Some(id.as_str()),
         _ => None,
     }
-}
-
-fn is_staticmethod_decorator(dec: &Expr) -> bool {
-    match &dec.kind {
-        ExprKind::Name { id, .. } => id == "staticmethod",
-        ExprKind::Attribute { attr, .. } => attr == "staticmethod",
-        _ => false,
-    }
-}
-
-fn has_staticmethod_decorator(decorators: &[Expr]) -> bool {
-    decorators.iter().any(is_staticmethod_decorator)
 }
 
 fn first_positional_param(args: &ast::Arguments) -> Option<&ast::Arg> {
@@ -2390,6 +3004,9 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
     fn lookup_var_type(&self, name: &str) -> Option<PyType> {
         let innermost_idx = self.scopes.len().saturating_sub(1);
         for (idx, scope) in self.scopes.iter().enumerate().rev() {
+            if scope.is_class && idx != innermost_idx {
+                continue;
+            }
             if idx < innermost_idx && self.closure_mask_counts.contains_key(name) {
                 return None;
             }
@@ -2752,11 +3369,22 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     self.visit_expr(&kw.value);
                 }
                 self.class_stack.push(def.name.clone());
-                self.type_scopes.push(TypeScopeFrame::class_for(
+                let class_type_scope = TypeScopeFrame::class_for(
                     &def.body,
                     self.ctx.file_index,
                     self.ctx.tables,
-                ));
+                    &self.type_scopes,
+                );
+                self.type_scopes.push(class_type_scope);
+                let class_dec_scope = DecoratorScopeInfo::for_stmts(
+                    &def.body,
+                    true,
+                    &self.decorator_scopes,
+                    &self.type_scopes,
+                    self.ctx.file_index,
+                    self.ctx.tables,
+                );
+                self.decorator_scopes.push(class_dec_scope);
                 self.scopes.push(PyScope {
                     is_function: false,
                     is_class: true,
@@ -2770,6 +3398,7 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                 });
                 self.visit_stmts(&def.body);
                 self.scopes.pop();
+                self.decorator_scopes.pop();
                 self.type_scopes.pop();
                 self.class_stack.pop();
                 if pushed_tp {
@@ -2844,7 +3473,13 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     .filter(|s| s.is_class)
                     .and_then(|_| self.class_stack.last())
                     .cloned()
-                    && !has_staticmethod_decorator(&def.decorators)
+                    && can_seed_method_self_cls(
+                        def,
+                        &self.decorator_scopes,
+                        &self.type_scopes,
+                        self.ctx.file_index,
+                        self.ctx.tables,
+                    )
                     && let Some(first_arg) = first_positional_param(&def.args)
                     && matches!(first_arg.name.as_str(), "self" | "cls")
                     && fn_scope
@@ -2871,9 +3506,20 @@ impl<'s> EnhancedFactsWalker<'_, 's> {
                     self.ctx.file_index,
                     self.ctx.tables,
                 ));
+                let mut fn_dec_scope = DecoratorScopeInfo::for_stmts(
+                    &def.body,
+                    false,
+                    &self.decorator_scopes,
+                    &self.type_scopes,
+                    self.ctx.file_index,
+                    self.ctx.tables,
+                );
+                fn_dec_scope.seed_param_rebinds(&def.args);
+                self.decorator_scopes.push(fn_dec_scope);
                 self.scopes.push(fn_scope);
                 self.visit_stmts(&def.body);
                 self.scopes.pop();
+                self.decorator_scopes.pop();
                 self.type_scopes.pop();
                 if pushed_tp {
                     self.type_params.pop();
@@ -3470,6 +4116,14 @@ pub(super) fn collect_file_return_and_field_facts(
 ) {
     let src_is_test = crate::linkers::tests::is_test_path(&tables.files[file_idx]);
     let mut type_scopes = vec![TypeScopeFrame::module_for(module, file_idx, tables)];
+    let mut dec_scopes = vec![DecoratorScopeInfo::for_stmts(
+        module,
+        false,
+        &[],
+        &type_scopes,
+        file_idx,
+        tables,
+    )];
     for stmt in module {
         match &stmt.kind {
             StmtKind::FunctionDef(def) => {
@@ -3505,7 +4159,18 @@ pub(super) fn collect_file_return_and_field_facts(
                     .map(|p| p.name.clone())
                     .filter(|n| !n.is_empty())
                     .collect();
-                type_scopes.push(TypeScopeFrame::class_for(&cls.body, file_idx, tables));
+                let cls_type_scope =
+                    TypeScopeFrame::class_for(&cls.body, file_idx, tables, &type_scopes);
+                type_scopes.push(cls_type_scope);
+                let cls_dec_scope = DecoratorScopeInfo::for_stmts(
+                    &cls.body,
+                    true,
+                    &dec_scopes,
+                    &type_scopes,
+                    file_idx,
+                    tables,
+                );
+                dec_scopes.push(cls_dec_scope);
                 for inner in &cls.body {
                     match &inner.kind {
                         StmtKind::AnnAssign {
@@ -3573,9 +4238,14 @@ pub(super) fn collect_file_return_and_field_facts(
                                     param_types.insert(arg.name.clone(), ty);
                                 }
                             }
-                            let tracks_self_fields = !has_staticmethod_decorator(&m.decorators)
-                                && first_positional_param(&m.args)
-                                    .is_some_and(|a| a.name == "self");
+                            let tracks_self_fields = can_seed_method_self_cls(
+                                m,
+                                &dec_scopes,
+                                &type_scopes,
+                                file_idx,
+                                tables,
+                            ) && first_positional_param(&m.args)
+                                .is_some_and(|a| a.name == "self");
                             if tracks_self_fields {
                                 type_scopes
                                     .push(TypeScopeFrame::function_for(&m.body, file_idx, tables));
@@ -3666,6 +4336,7 @@ pub(super) fn collect_file_return_and_field_facts(
                     }
                 }
                 type_scopes.pop();
+                dec_scopes.pop();
             }
             _ => {}
         }
@@ -3696,15 +4367,25 @@ pub(super) fn add_enhanced_with_stats(
 ) -> usize {
     let mut global_masked = HashSet::new();
     collect_all_global_decls(module, &mut global_masked);
+    let type_scopes = vec![TypeScopeFrame::module_for(
+        module,
+        ctx.file_index,
+        ctx.tables,
+    )];
+    let decorator_scopes = vec![DecoratorScopeInfo::for_stmts(
+        module,
+        false,
+        &[],
+        &type_scopes,
+        ctx.file_index,
+        ctx.tables,
+    )];
     let mut walker = EnhancedFactsWalker {
         ctx,
         type_params: Vec::new(),
         class_stack: Vec::new(),
-        type_scopes: vec![TypeScopeFrame::module_for(
-            module,
-            ctx.file_index,
-            ctx.tables,
-        )],
+        type_scopes,
+        decorator_scopes,
         scopes: vec![PyScope {
             is_function: false,
             is_class: false,
@@ -4159,12 +4840,16 @@ def outer(flag):
         let file_classes = vec![HashSet::new()];
         let file_scope_imports = vec![HashMap::new()];
         let abs_mod_to_files = HashMap::new();
+        let file_decorator_defs = vec![HashSet::new()];
+        let file_sm_callables = vec![HashSet::new()];
         let tables = super::ModuleTypeInputs {
             files: &files,
             file_modules: &file_modules,
             file_classes: &file_classes,
             file_scope_imports: &file_scope_imports,
             abs_mod_to_files: &abs_mod_to_files,
+            file_decorator_defs: &file_decorator_defs,
+            file_sm_callables: &file_sm_callables,
         };
         let empty_imports = HashMap::new();
         let empty_func_rets: Vec<HashMap<String, Option<super::PyType>>> = vec![HashMap::new()];

@@ -2424,3 +2424,233 @@ class Worker:
         (Some("Worker"), Some("self"))
     );
 }
+
+#[test]
+fn python_receiver_type_source_rejects_r1_r2_class_scope_leak_and_rebind() {
+    let res = parse_with_rebind_libs(&[
+        (
+            "r1_class_scope.py",
+            "\
+from shop.models import Service
+
+def make_client():
+    return object()
+
+client = make_client()
+top = Service()
+
+class A:
+    client = Service()
+    ok_cls = client.step()
+
+    def m(self, items):
+        _ = client.find()
+        return [client.find() for _ in items]
+
+    def ok(self):
+        return top.find()
+
+def keep_cls_ok():
+    return A.ok_cls
+",
+        ),
+        (
+            "r2_class_rebind.py",
+            "\
+from shop import models
+from shop.models import Service
+
+class ReboundAssign:
+    Service = object
+    inst = Service()
+    inst.find()
+
+    def ok_method(self):
+        clean = Service()
+        clean.step()
+
+class ReboundNone:
+    Service = None
+    inst2 = Service()
+    inst2.find()
+
+class ReboundMod:
+    models = object
+    inst3 = models.Service()
+    inst3.find()
+
+class Unrebound:
+    ok_inst = Service()
+    ok_inst.step()
+",
+        ),
+    ]);
+    assert_untrusted_or_absent_in_file(&res, "r1_class_scope.py", "client.find");
+    assert_eq!(
+        py_call_source(&res, "r1_class_scope.py", "A", "client.step"),
+        (Some("shop.models.Service"), Some("constructor"))
+    );
+    assert_eq!(
+        py_call_source(&res, "r1_class_scope.py", "ok", "top.find"),
+        (Some("shop.models.Service"), Some("constructor"))
+    );
+    assert_untrusted_or_absent_in_file(&res, "r2_class_rebind.py", "inst.find");
+    assert_untrusted_or_absent_in_file(&res, "r2_class_rebind.py", "inst2.find");
+    assert_untrusted_or_absent_in_file(&res, "r2_class_rebind.py", "inst3.find");
+    assert_eq!(
+        py_call_source(&res, "r2_class_rebind.py", "ok_method", "clean.step"),
+        (Some("shop.models.Service"), Some("constructor"))
+    );
+    assert_eq!(
+        py_call_source(&res, "r2_class_rebind.py", "Unrebound", "ok_inst.step"),
+        (Some("shop.models.Service"), Some("constructor"))
+    );
+}
+
+#[test]
+fn python_receiver_type_source_rejects_r3_staticmethod_aliases_and_unknown_decorators() {
+    let res = parse_with_rebind_libs(&[
+        (
+            "sm_lib.py",
+            "sm = staticmethod\n\ndef make_sm():\n    return staticmethod\n",
+        ),
+        ("sm_shim.py", "from sm_lib import make_sm, sm\n"),
+        (
+            "r3_decs.py",
+            "\
+from builtins import staticmethod as bsm
+from shop.models import Service
+from sm_shim import make_sm, sm as imp_sm
+
+local_sm = staticmethod
+def make_local_sm():
+    return staticmethod
+def wrap_sm(fn):
+    return staticmethod(fn)
+unknown_attr = object()
+
+class Worker:
+    @local_sm
+    def __init__(self):
+        self.svc = Service()
+    def use_field(self):
+        self.svc.find()
+    @local_sm
+    def f1(self):
+        m1 = self
+        m1.use_field()
+    @bsm
+    def f2(self):
+        m2 = self
+        m2.use_field()
+    @imp_sm
+    def f3(self):
+        m3 = self
+        m3.use_field()
+    @make_sm()
+    def f4(self):
+        m4 = self
+        m4.use_field()
+    @make_local_sm()
+    def f5(self):
+        m5 = self
+        m5.use_field()
+    @wrap_sm
+    def f6(self):
+        m6 = self
+        m6.use_field()
+    @unknown_attr.sm
+    def f7(self):
+        m7 = self
+        m7.use_field()
+    @missing_bare_dec
+    def f8(self):
+        m8 = self
+        m8.use_field()
+    def f_post(self):
+        mp1 = self
+        mp1.use_field()
+    f_post = staticmethod(f_post)
+    def f_post2(self):
+        mp2 = self
+        mp2.use_field()
+    f_post2 = local_sm(f_post2)
+",
+        ),
+    ]);
+    for bad in [
+        "self.svc.find",
+        "m1.use_field",
+        "m2.use_field",
+        "m3.use_field",
+        "m4.use_field",
+        "m5.use_field",
+        "m6.use_field",
+        "m7.use_field",
+        "m8.use_field",
+        "mp1.use_field",
+        "mp2.use_field",
+    ] {
+        assert_untrusted_or_absent_in_file(&res, "r3_decs.py", bad);
+    }
+}
+
+#[test]
+fn python_receiver_type_source_preserves_r3_valid_method_decorators() {
+    let res = parse_with_rebind_libs(&[
+        ("dec_lib.py", "def imported_dec(fn):\n    return fn\n"),
+        ("dec_shim.py", "from dec_lib import imported_dec\n"),
+        (
+            "r3_ok.py",
+            "\
+import functools
+from dec_shim import imported_dec
+
+def local_dec(fn):
+    return fn
+
+class Worker:
+    def step(self):
+        return 1
+    @property
+    def ok_prop(self):
+        p = self
+        return p.step()
+    @ok_prop.setter
+    def ok_prop(self, v):
+        ps = self
+        ps.step()
+    @classmethod
+    def ok_cls(cls):
+        k = cls
+        k.step()
+    @local_dec
+    def ok_local(self):
+        ld = self
+        ld.step()
+    @imported_dec
+    def ok_imp(self):
+        im = self
+        im.step()
+    @functools.wraps(step)
+    def ok_wraps(self):
+        wr = self
+        wr.step()
+",
+        ),
+    ]);
+    for (m, recv) in [
+        ("ok_prop", "p.step"),
+        ("ok_prop", "ps.step"),
+        ("ok_cls", "k.step"),
+        ("ok_local", "ld.step"),
+        ("ok_imp", "im.step"),
+        ("ok_wraps", "wr.step"),
+    ] {
+        assert_eq!(
+            py_call_source(&res, "r3_ok.py", m, recv),
+            (Some("Worker"), Some("self")),
+            "positive decorator control {m}/{recv} must preserve Worker/self"
+        );
+    }
+}
