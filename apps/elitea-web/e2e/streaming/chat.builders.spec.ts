@@ -644,8 +644,8 @@ test('the deployment reports whether the builder modules are served by its worke
  * for is a stronger guarantee than the blob was. ELITEA-3306/3307/3311/3312 ask
  * the same of an "Agent & Pipeline Builder" chat module, which this platform
  * does not have — `internal_mcp` is in the catalogue and is SKIPPED by the
- * native runtime, and the Settings switch of that name is the per-USER
- * `default_internal_mcp_enabled` flag, not a builder.
+ * native runtime, and its row in Settings › General › Default Modules is a
+ * per-USER default for new chats and agents, not a builder.
  *
  * THE SECOND PROJECT is the seeded shared project (`1`). The chat persona holds
  * `models.project_context.view` there (`scripts/e2e-stack.sh`), so it can READ

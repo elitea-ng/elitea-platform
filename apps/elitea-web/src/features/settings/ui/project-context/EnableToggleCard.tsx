@@ -14,11 +14,9 @@ export interface EnableToggleCardProps {
   onToggle: (checked: boolean) => void;
   disabled?: boolean;
   /**
-   * Heading and body copy. Default to Project Context's, which is the only
-   * caller this card had; Settings › General's "Agent & Pipeline Builder"
-   * reuses the same card with its own words, exactly as the reference does
-   * (`project-general/AgentPipelineBuilder.jsx` passes `title`/`description`
-   * into this component).
+   * Heading and body copy. Default to Project Context's. A caller with its
+   * own words passes them, as the reference's `AgentPipelineBuilder.jsx`
+   * did.
    */
   title?: string;
   description?: string;
