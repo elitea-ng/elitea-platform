@@ -293,7 +293,8 @@ async function submitHitlSet(deps: ChatBoxHandlerDeps, submission: HitlSubmissio
   if (outcome?.started) return;
   if (outcome && outcome.reason === 'already-resolved') return settle({}, cardFlags.decided);
   if (outcome && outcome.reason !== 'no-transport') {
-    return settle({ exception: outcome.reason === 'rejected' ? outcome.message : refusedText() });
+    // A refusal's blocked notice (an active suspension, issue 3510) is shown in place of its text.
+    return settle(outcome.reason === 'rejected' ? { exception: outcome.message, blockedNotice: outcome.blockedNotice } : { exception: refusedText() });
   }
   // A set of several cards has no socket shape the backend resumes: say so
   // and give the cards back instead of sending something it cannot apply.
