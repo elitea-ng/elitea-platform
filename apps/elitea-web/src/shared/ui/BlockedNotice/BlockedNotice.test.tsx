@@ -14,7 +14,7 @@ import { BLOCKED_NOTICE_EXAMPLES } from '../../../../e2e/fixtures/blockedNoticeE
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
 
 import { BlockedNotice, blockedNoticeSeverity } from './BlockedNotice';
-import { blockedNoticeLine } from './blockedNoticeLine';
+import { blockedNoticeHeadline, blockedNoticeLine } from './blockedNoticeLine';
 
 const examples = blockedNoticeExamplesByKind();
 
@@ -93,5 +93,12 @@ describe('BlockedNotice', () => {
       );
     }
     expect(blockedNoticeLine({ key: 'blockedNotice.future', source: 'A newer line.', values: {} })).toBe('A newer line.');
+  });
+
+  it('gives the headline alone for a one-line place, never the reference or the detail', () => {
+    for (const kind of BLOCKED_NOTICE_KINDS) {
+      const notice = { kind, reported: true, reference: '0123456789abcdef0123456789abcdef', policy: 'Named control' } as const;
+      expect(blockedNoticeHeadline(notice)).toBe(BLOCKED_NOTICE_HEADLINES[blockedNoticeKey(notice)]);
+    }
   });
 });

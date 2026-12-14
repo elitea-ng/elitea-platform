@@ -27,7 +27,7 @@ import { log } from '@/lib/log';
 import { parseFrame } from '@/features/chat/frames';
 import { TURN_TAKING_COPY } from '@/features/chat/turnTakingCopy';
 import { INITIAL_TURN, isTurnTerminal, reduceTurn, withSteering, type TurnState } from '@/features/chat/turnReducer';
-import { FRAME_TYPE, STEERING_ERROR, STEERING_STATE, isSteeringCarryOver, joinSteeringTexts, leftoverSteering, type SteeringItem } from '@elitea/client-core/stream';
+import { FRAME_TYPE, STEERING_ERROR, STEERING_STATE, isSteeringCarryOver, joinSteeringTexts, leftoverSteering, type BlockedNotice, type SteeringItem } from '@elitea/client-core/stream';
 import { applyAgentStateFrame, type AvatarStates } from '@elitea/client-core/conversation';
 import { registerWipeHook } from '@/security/endSession';
 import { getSession } from '@/state/session';
@@ -722,8 +722,8 @@ export class TurnController {
    * `supportRef`: the server's support reference of the request that failed
    * (ADR-0058 E8.13c), shown with the error; none when no answer named it.
    */
-  private fail(source: TurnFailureSource, message: string, retryable: boolean, supportRef?: string) {
-    const error = supportRef === undefined ? { message, retryable } : { message, retryable, supportRef };
+  private fail(source: TurnFailureSource, message: string, retryable: boolean, supportRef?: string, notice?: BlockedNotice) {
+    const error = { message, retryable, ...(supportRef === undefined ? {} : { supportRef }), ...(notice === undefined ? {} : { notice }) };
     this.update({
       failure: source,
       turn: { ...this.state.turn, phase: 'failed', status: null, error },
@@ -782,7 +782,8 @@ export class TurnController {
               break;
             case 'conflict':
               if (!f.retryable) {
-                this.fail('send', f.message ?? FAILURE_TEXT.rejected, false, ref);
+                // A suspension's 409 carries its typed notice (issue 3510), shown in place of the text.
+                this.fail('send', f.message ?? FAILURE_TEXT.rejected, false, ref, error.blockedNotice);
                 return null;
               }
               retryAfterMs = f.retryAfterMs;
@@ -803,7 +804,7 @@ export class TurnController {
               this.deps.onAlreadyResolved?.();
               return null;
             case 'rejected':
-              this.fail('send', f.message ?? FAILURE_TEXT.rejected, false, ref);
+              this.fail('send', f.message ?? FAILURE_TEXT.rejected, false, ref, error.blockedNotice);
               return null;
             case 'bad_response':
               this.fail('send', FAILURE_TEXT.badResponse, false, ref);
