@@ -9,6 +9,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { seedableDefaultModules, useDefaultModules } from '@/shared/api/defaultModules';
 import { normalizeInternalToolNames, useRuntimeCapabilities } from '@/shared/api/runtimeCapabilities';
 import { conversationApi } from '@/entities/conversation';
 import { agentEditorHooks } from '@/features/agents';
@@ -37,6 +38,27 @@ export interface UseChatBoxInternalToolsResult {
   readonly getInternalToolsForSend: () => Promise<readonly string[]>;
 }
 
+/**
+ * The meta a chat starts from. A NEW chat (no conversation yet, not an agent's test chat, no `internal_tools` of its
+ * own) starts with the person's Default Modules for chats (#3717, Settings › General): the modules they switched on,
+ * that this deployment offers and can run. An existing conversation keeps its own list.
+ */
+function useNewChatSeed(
+  conversationId: string | number | undefined,
+  conversationMeta: Readonly<Record<string, unknown>> | undefined,
+  isAgentsPage: boolean | undefined,
+  offered: readonly { readonly name: string; readonly available: boolean }[],
+): Readonly<Record<string, unknown>> {
+  const isNewChat = conversationId === undefined && !isAgentsPage && !Array.isArray(conversationMeta?.['internal_tools']);
+  const defaults = useDefaultModules('chat', isNewChat);
+  return useMemo(() => {
+    const seed = isNewChat && defaults !== undefined ? seedableDefaultModules(defaults, offered) : [];
+    return seed.length > 0 ? { ...conversationMeta, internal_tools: seed } : (conversationMeta ?? EMPTY_META);
+  }, [isNewChat, defaults, offered, conversationMeta]);
+}
+
+const EMPTY_META: Readonly<Record<string, unknown>> = {};
+
 export function useChatBoxInternalTools({
   conversationId,
   conversationMeta,
@@ -45,16 +67,23 @@ export function useChatBoxInternalTools({
 }: UseChatBoxInternalToolsParams): UseChatBoxInternalToolsResult {
   const { mutateAsync: editConversation } = conversationApi.useEdit();
   const scope = `${String(projectId)}:${String(conversationId)}`;
-  const state = useRef({ scope, meta: conversationMeta ?? {}, persistedMeta: conversationMeta ?? {}, pending: Promise.resolve(), revision: 0 });
-  const [meta, setMeta] = useState(conversationMeta ?? {});
-  const [pendingCount, setPendingCount] = useState(0);
-  useEffect(() => {
-    state.current = { scope, meta: conversationMeta ?? {}, persistedMeta: conversationMeta ?? {}, pending: Promise.resolve(), revision: 0 };
-    setMeta(conversationMeta ?? {});
-    setPendingCount(0);
-  }, [scope, conversationMeta]);
-
   const availableInternalTools = agentEditorHooks.useAvailableInternalTools({ includeAgentOnly: !!isAgentsPage });
+  const initialMeta = useNewChatSeed(conversationId, conversationMeta, isAgentsPage, availableInternalTools);
+  const state = useRef({ scope, meta: initialMeta, persistedMeta: initialMeta, pending: Promise.resolve(), revision: 0 });
+  const [meta, setMeta] = useState(initialMeta);
+  const [pendingCount, setPendingCount] = useState(0);
+  const source = useRef({ scope, conversationMeta });
+  useEffect(() => {
+    const sameSource = source.current.scope === scope && source.current.conversationMeta === conversationMeta;
+    source.current = { scope, conversationMeta };
+    // Only the seed changed (the defaults or the capabilities arrived late): a choice the person already made in this
+    // new chat stands.
+    if (sameSource && state.current.revision > 0) return;
+    state.current = { scope, meta: initialMeta, persistedMeta: initialMeta, pending: Promise.resolve(), revision: 0 };
+    setMeta(initialMeta);
+    setPendingCount(0);
+  }, [scope, conversationMeta, initialMeta]);
+
   const capabilities = useRuntimeCapabilities();
   // Tools this deployment cannot run, once its capabilities are known: never switched on, never sent (issue 3362).
   const unavailable = useRef<ReadonlySet<string>>(new Set());

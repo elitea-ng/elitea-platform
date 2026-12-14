@@ -1,0 +1,122 @@
+/**
+ * Settings › General › Default Modules (#3716). The section reads and writes
+ * the caller's profile, so the only doubles are MSW handlers at that boundary.
+ */
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { getGetCurrentAuthorResponseMock } from '@/shared/api/generated/social/social.msw';
+import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { server } from '@/test/setup';
+
+import { DefaultModules } from './DefaultModules';
+
+const BASE = '/api/v2';
+
+let personalization: Record<string, unknown> = {};
+let written: Record<string, unknown>[] = [];
+
+beforeEach(() => {
+  configureGeneratedClient({ baseUrl: BASE });
+  personalization = { persona: 'concise', default_planner_enabled: true };
+  written = [];
+  server.use(
+    http.get(`${BASE}/social/author`, () => HttpResponse.json({ ...getGetCurrentAuthorResponseMock(), personalization })),
+    http.put(`${BASE}/social/author`, async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      written.push(body);
+      personalization = body['personalization'] as Record<string, unknown>;
+      return HttpResponse.json({ ok: true });
+    }),
+    http.get(`${BASE}/elitea_core/platform_settings/prompt_lib`, () =>
+      HttpResponse.json({ mcp_enabled: true, mcp_in_menu_enabled: true }),
+    ),
+    http.get(`${BASE}/elitea_core/runtime_capabilities`, () =>
+      HttpResponse.json({ worker: 'rust', internal_tools: { image_generation: false, swarm: false }, hidden_toolkit_types: [] }),
+    ),
+  );
+});
+
+afterEach(() => {
+  resetGeneratedClient();
+});
+
+function mount(canEdit = true) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  renderWithTheme(
+    <QueryClientProvider client={client}>
+      <DefaultModules canEdit={canEdit} />
+    </QueryClientProvider>,
+  );
+}
+
+const askUserForChats = () => screen.getByLabelText('Ask User on by default for new chats');
+
+describe('Settings › General › Default Modules (#3716)', () => {
+  it('lists v1’s modules with a Chats and an Agents switch, in v1’s order', async () => {
+    mount();
+    await waitFor(() => expect(screen.getByTestId('default-module-internal_mcp')).toBeInTheDocument());
+    const rows = within(screen.getByTestId('default-modules-table'))
+      .getAllByTestId(/^default-module-[a-z_]+$/)
+      .map((row) => row.getAttribute('data-testid'));
+    expect(rows).toEqual([
+      'default-module-image_generation',
+      'default-module-data_analysis',
+      'default-module-internal_mcp',
+      'default-module-ask_user',
+      'default-module-planner',
+      'default-module-pyodide',
+      'default-module-swarm',
+      'default-module-lazy_tools_mode',
+    ]);
+    expect(screen.getByText('Chats')).toBeInTheDocument();
+    expect(screen.getByText('Agents')).toBeInTheDocument();
+  });
+
+  it('shows the stored defaults: a stored true is on, an absent key is off', async () => {
+    mount();
+    await waitFor(() => expect(screen.getByLabelText('Planner on by default for new chats')).toBeChecked());
+    expect(screen.getByLabelText('Planner on by default for new agents')).not.toBeChecked();
+    expect(askUserForChats()).not.toBeChecked();
+    // The old Agent & Pipeline Builder switch read an absent key as on; nothing applied it, so the row says off.
+    expect(screen.getByLabelText('Agent & Pipeline Builder on by default for new chats')).not.toBeChecked();
+  });
+
+  it('switching Ask User on for chats writes it into the profile and keeps every other key', async () => {
+    mount();
+    await waitFor(() => expect(askUserForChats()).toBeEnabled());
+    fireEvent.click(askUserForChats());
+    await waitFor(() => expect(written).toHaveLength(1));
+    expect(written[0]).toMatchObject({
+      name: 'Example User',
+      personalization: { persona: 'concise', default_planner_enabled: true, default_ask_user_enabled: true },
+    });
+    await waitFor(() => expect(askUserForChats()).toBeChecked());
+  });
+
+  it('writes the agents default under its own key', async () => {
+    mount();
+    const agents = () => screen.getByLabelText('Ask User on by default for new agents');
+    await waitFor(() => expect(agents()).toBeEnabled());
+    fireEvent.click(agents());
+    await waitFor(() => expect(written).toHaveLength(1));
+    expect(written[0]?.['personalization']).toMatchObject({ default_agent_ask_user_enabled: true });
+  });
+
+  it('a module the deployment cannot run is off and disabled, with the reason', async () => {
+    personalization = { default_swarm_enabled: true };
+    mount();
+    await waitFor(() => expect(screen.getByText('No image model is configured for this deployment')).toBeInTheDocument());
+    expect(screen.getByLabelText('Swarm Mode on by default for new chats')).not.toBeChecked();
+    expect(screen.getByLabelText('Swarm Mode on by default for new chats')).toBeDisabled();
+  });
+
+  it('is read-only without projectContext.edit', async () => {
+    mount(false);
+    await waitFor(() => expect(screen.getByLabelText('Planner on by default for new chats')).toBeChecked());
+    expect(askUserForChats()).toBeDisabled();
+  });
+});

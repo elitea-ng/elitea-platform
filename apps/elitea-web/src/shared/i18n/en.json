@@ -3766,9 +3766,6 @@
   "routes.settings.notifications.previousPage": "Previous page",
   "routes.settings.notifications.selectRow": "Select notification",
   "settings.profile.lastLogin": "Last login:",
-  "settings.projectGeneral.agentPipelineBuilder.description": "Create and update agents and pipelines directly from chat.",
-  "settings.projectGeneral.agentPipelineBuilder.section": "Agent & Pipeline Builder",
-  "settings.projectGeneral.agentPipelineBuilder.title": "Agent & Pipeline Builder",
   "settings.projectGeneral.aiConfig.basic": "Basic",
   "settings.projectGeneral.aiConfig.copy": "Copy to clipboard",
   "settings.projectGeneral.aiConfig.openAiTemplate": "OpenAI Template",
@@ -9189,5 +9186,11 @@
   "settings.siemExport.state.paused": "Paused: the receiver refused the credential",
   "settings.siemExport.test": "Send test event",
   "settings.siemExport.testError": "The test event could not be sent.",
-  "settings.siemExport.testResult": "{{outcome}}: the receiver answered {{status}}. {{message}}"
+  "settings.siemExport.testResult": "{{outcome}}: the receiver answered {{status}}. {{message}}",
+  "settings.projectGeneral.defaultModules.agentSwitch": "{{module}} on by default for new agents",
+  "settings.projectGeneral.defaultModules.agents": "Agents",
+  "settings.projectGeneral.defaultModules.chatSwitch": "{{module}} on by default for new chats",
+  "settings.projectGeneral.defaultModules.chats": "Chats",
+  "settings.projectGeneral.defaultModules.module": "Module",
+  "settings.projectGeneral.defaultModules.section": "Default Modules"
 }

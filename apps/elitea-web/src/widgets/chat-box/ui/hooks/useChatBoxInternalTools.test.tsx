@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { http, HttpResponse } from 'msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { getGetCurrentAuthorResponseMock } from '@/shared/api/generated/social/social.msw';
 import { server } from '@/test/setup';
 
 const edit = vi.fn<(body: Record<string, unknown>) => Promise<void>>();
@@ -124,5 +125,48 @@ describe('a tool the deployment cannot run (issue 3362)', () => {
     expect(await result.current.getInternalToolsForSend()).toEqual(['planner']);
     act(() => result.current.handleInternalToolChange('image_generation', true));
     expect(edit).not.toHaveBeenCalled();
+  });
+});
+
+// #3717: a new chat starts with the person's Default Modules for chats (Settings › General); an existing one does not.
+describe('a new chat inherits the Default Modules for chats (#3717)', () => {
+  beforeEach(() => {
+    server.use(http.get('/api/v2/social/author', () => HttpResponse.json({
+      ...getGetCurrentAuthorResponseMock(),
+      personalization: { default_ask_user_enabled: true, default_agent_planner_enabled: true },
+    })));
+  });
+  const enabled = (result: { current: ReturnType<typeof useChatBoxInternalTools> }, key: string) =>
+    result.current.internalToolsButtonTools.find((tool) => tool.key === key)?.enabled;
+  const newChat = { conversationId: undefined, projectId: 7, conversationMeta: undefined, isAgentsPage: false };
+
+  it('starts with Ask User on and sends it with the first message', async () => {
+    const { result } = await mount(newChat);
+    await waitFor(() => expect(enabled(result, 'ask_user')).toBe(true));
+    // The agents default is not a chat default.
+    expect(enabled(result, 'planner')).toBe(false);
+    expect(await result.current.getInternalToolsForSend()).toEqual(['ask_user']);
+    expect(edit).not.toHaveBeenCalled();
+  });
+
+  it('keeps the person’s own choice in the new chat', async () => {
+    const { result } = await mount(newChat);
+    await waitFor(() => expect(enabled(result, 'ask_user')).toBe(true));
+    act(() => result.current.handleInternalToolChange('ask_user', false));
+    act(() => result.current.handleInternalToolChange('planner', true));
+    expect(await result.current.getInternalToolsForSend()).toEqual(['planner']);
+  });
+
+  it('leaves an existing conversation’s modules as they are', async () => {
+    const { result } = await mount(existing);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(enabled(result, 'ask_user')).toBe(false);
+    expect(await result.current.getInternalToolsForSend()).toEqual([]);
+  });
+
+  it('does not seed an agent’s test chat', async () => {
+    const { result } = await mount({ ...newChat, isAgentsPage: true });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(enabled(result, 'ask_user')).toBe(false);
   });
 });
