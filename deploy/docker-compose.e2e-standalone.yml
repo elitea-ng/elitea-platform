@@ -494,6 +494,14 @@ services:
       ELITEA_INVENTORY_CA_FILE: /certs/ca.crt
       ELITEA_INVENTORY_IDENTITY_SECRET: "${ELITEA_INVENTORY_IDENTITY_SECRET:-}"
       ELITEA_INVENTORY_GIT_ALLOWLIST: "github.com,*.github.com"
+      # ── Export sinks (ADR-0058 E4.17, E4.13b) ────────────────────────────
+      # The operator allowlist of administrator and project sink targets
+      # (e2e-audit-export/allowed-targets.json): one host, oidc.localhost,
+      # so the sink journeys can save a sink and send its test event. The
+      # host is inside this network, so the audit export's egress guard
+      # refuses the send, by design: an administrator or project sink never
+      # reaches a private address. The journeys assert that outcome.
+      ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE: /etc/elitea/audit-export/allowed-targets.json
       # ── The security signal ledger's key (ADR-0058, issue 3640) ─────────
       # The test-only HMAC key platform-material generates at stack start
       # (owner 65532, 0600). With it the ledger accepts signals, so the
@@ -503,6 +511,7 @@ services:
     volumes:
       - ./certs:/certs:ro
       - e2e_platform_main:/run/elitea-platform:ro
+      - ./e2e-audit-export/allowed-targets.json:/etc/elitea/audit-export/allowed-targets.json:ro
     depends_on:
       platform-material:
         condition: service_completed_successfully
