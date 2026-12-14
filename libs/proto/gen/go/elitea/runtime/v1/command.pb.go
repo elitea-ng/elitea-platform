@@ -1564,9 +1564,9 @@ type WorkerCodePackagesV1 struct {
 	// host is a DNS name served on port 443, with no user information, query
 	// or fragment, and the URL ends with `/`; at most 256 bytes. MIRROR mode
 	// names at least one of the three.
-	NpmRegistry    string `protobuf:"bytes,3,opt,name=npm_registry,json=npmRegistry,proto3" json:"npm_registry,omitempty"`
-	JsrRegistry    string `protobuf:"bytes,4,opt,name=jsr_registry,json=jsrRegistry,proto3" json:"jsr_registry,omitempty"`
-	CratesRegistry string `protobuf:"bytes,5,opt,name=crates_registry,json=cratesRegistry,proto3" json:"crates_registry,omitempty"`
+	NpmRegistry    string `protobuf:"bytes,11,opt,name=npm_registry,json=npmRegistry,proto3" json:"npm_registry,omitempty"`
+	JsrRegistry    string `protobuf:"bytes,12,opt,name=jsr_registry,json=jsrRegistry,proto3" json:"jsr_registry,omitempty"`
+	CratesRegistry string `protobuf:"bytes,13,opt,name=crates_registry,json=cratesRegistry,proto3" json:"crates_registry,omitempty"`
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -1745,9 +1745,9 @@ const file_elitea_runtime_v1_command_proto_rawDesc = "" +
 	"\x14WorkerCodePackagesV1\x12?\n" +
 	"\x04mode\x18\x01 \x01(\x0e2+.elitea.runtime.v1.WorkerCodePackagesModeV1R\x04mode\x12\x14\n" +
 	"\x05allow\x18\x02 \x03(\tR\x05allow\x12!\n" +
-	"\fnpm_registry\x18\x03 \x01(\tR\vnpmRegistry\x12!\n" +
-	"\fjsr_registry\x18\x04 \x01(\tR\vjsrRegistry\x12'\n" +
-	"\x0fcrates_registry\x18\x05 \x01(\tR\x0ecratesRegistryJ\x04\b\x06\x10\v*\x9f\x04\n" +
+	"\fnpm_registry\x18\v \x01(\tR\vnpmRegistry\x12!\n" +
+	"\fjsr_registry\x18\f \x01(\tR\vjsrRegistry\x12'\n" +
+	"\x0fcrates_registry\x18\r \x01(\tR\x0ecratesRegistryJ\x04\b\x03\x10\v*\x9f\x04\n" +
 	"\x13WorkerCommandTypeV1\x12&\n" +
 	"\"WORKER_COMMAND_TYPE_V1_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cWORKER_COMMAND_TYPE_V1_START\x10\x01\x12!\n" +

@@ -404,9 +404,9 @@ message WorkerCodePackagesV1 {
   // host is a DNS name served on port 443, with no user information, query
   // or fragment, and the URL ends with `/`; at most 256 bytes. MIRROR mode
   // names at least one of the three.
-  string npm_registry = 3;
-  string jsr_registry = 4;
-  string crates_registry = 5;
-  // 6 is kept for the mirror registries; 7 to 10 for the package policy.
-  reserved 6 to 10;
+  string npm_registry = 11;
+  string jsr_registry = 12;
+  string crates_registry = 13;
+  // 3 to 10 stay reserved (kept since #2969).
+  reserved 3 to 10;
 }

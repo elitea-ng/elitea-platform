@@ -488,8 +488,7 @@ async fn a_transitive_crate_outside_the_allowlist_fails_before_publication() {
         },
     )
     .await
-    .err()
-    .expect("an unlisted transitive crate must fail preparation");
+    .expect_err("an unlisted transitive crate must fail preparation");
     assert_eq!(refused.code, ErrorCode::InvalidDeclaration);
     assert!(!output.exists(), "nothing is published");
     let commands = std::fs::read_to_string(workspace.join("commands")).unwrap();
