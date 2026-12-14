@@ -34,6 +34,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilllimit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -408,5 +409,36 @@ func purgeFrozen(t *testing.T, ctx context.Context, pool *pgxpool.Pool, schema s
 		return repos.PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, schema, "1")
 	}); err != nil {
 		t.Fatalf("purge: %v", err)
+	}
+}
+
+// TestFrozenCopiesCountOnlyForTheirOwnVersion: the 50-skill cap (#3710,
+// skilllimit) counts the attachments of the version being checked. A publish
+// gives the published version one attachment to its frozen copy; the draft it
+// came from still counts its own one, not two.
+func TestFrozenCopiesCountOnlyForTheirOwnVersion(t *testing.T) {
+	pool := newPublishCopyPool(t)
+	fixture := seedFreezeFixture(t, pool, freezeTextAtPublish)
+	recorder := publishCopyDo(t, publishCopyRouter(eliteacore.NewHandler(pool)), fixture.versionID, map[string]any{
+		"version_name":     "1.0.0",
+		"validation_token": publishCopyToken(t, pool, fixture.versionID),
+	})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("publish status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	publishedVersionID := publishedVersionIDFrom(t, recorder.Body.Bytes())
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	for _, tc := range []struct {
+		name      string
+		versionID int
+	}{{"draft", fixture.versionID}, {"published", publishedVersionID}} {
+		attached, err := skilllimit.CheckRoom(ctx, pool, `"p_1"`, tc.versionID, "agent")
+		if err != nil {
+			t.Fatalf("%s: check room: %v", tc.name, err)
+		}
+		if attached != 1 {
+			t.Errorf("%s version counts %d skills, want 1", tc.name, attached)
+		}
 	}
 }
