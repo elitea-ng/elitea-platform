@@ -421,8 +421,9 @@ Every refusal a person can be shown is getting one typed object, `blocked_notice
 
 The object travels in three places, each optional, so a client that does not know it behaves as before:
 
-- `response_metadata.blocked_notice` on the frame that ends a failed run (`error`, `llm_error`, `agent_exception`);
+- `response_metadata.blocked_notice` on the frame that ends a failed run (`error`, `llm_error`, `agent_exception`, and the terminal `execution.failed` event);
 - `response_metadata.blocked_notice` on an `agent_tool_error` frame that a control refused;
+- `blocked_notice` in the refusal body of a chat start (`ChatExecutionError`, client contract 1.123): a send, a continue or a regenerate that an active suspension refused (HTTP 409 `execution_suspended`);
 - `blocked_notices`, at most 16, on the guardrail notices route above.
 
 A client that receives a notice of a kind it does not know shows its generic failure text. The existing guardrail notices (`blocked`, `redacted`, `warned`, `unavailable`) stay in the route for older clients; a redaction and a warning are not refusals and get no `blocked_notice`.
@@ -439,8 +440,11 @@ A client that receives a notice of a kind it does not know shows its generic fai
 | `PROJECT_BUDGET_EXHAUSTED`, `MEMBER_BUDGET_EXHAUSTED`, `MODEL_BUDGET_EXHAUSTED` | `budget_exceeded` |
 | `CAP_REACHED` (a run stopped by the worker or by Elitea at a run cap) | `cap_reached`; the cap's name stays in the event's `cap` |
 | `MODEL_ACCESS_DENIED` | `access_denied` |
+| `EXECUTION_SUSPENDED` (a run in flight that a new suspension cancelled) | `suspended` |
 
-`MODEL_REQUEST_REJECTED` and `MODEL_UNAVAILABLE` stay generic in the frame, because a guardrail is not their only cause, and so does `AUTHORIZATION_FAILED`, which is a platform fault rather than a control; the notices route turns them into a `guardrail` notice when a verdict says so. Every other code carries no notice. The frame sends no `retry_after`: the worker's failure does not carry the wait. The kinds `tool_denied`, `approval_rejected`, `suspended` and `egress_refused` are not sent yet (planned: issue 2681).
+`MODEL_REQUEST_REJECTED` and `MODEL_UNAVAILABLE` stay generic in the frame, because a guardrail is not their only cause, and so does `AUTHORIZATION_FAILED`, which is a platform fault rather than a control; the notices route turns them into a `guardrail` notice when a verdict says so. Every other code carries no notice. The frame sends no `retry_after`: the worker's failure does not carry the wait. The tool-level kinds `tool_denied`, `approval_rejected` and `egress_refused` travel on the refused call's `agent_tool_error` frame, and a start that an active suspension refused carries `suspended` in its 409 body ([What a person sees when a control stops their work](/admin/enterprise-controls/runtime-safety#what-a-person-sees-when-a-control-stops-their-work)).
+
+**What the clients read.** The web chat and the mobile app read the notice of the `execution.failed` event with the shared parser, `reported: false` included, and show it as the failure's notice. For a frame without one (a server before client contract 1.72), they derive the notice from the failure code, as before. They read the notice of a refused start's 409 body the same way and show it in place of the body's `error` text.
 
 **The two settings**, in the **Security Signals** section of the Configuration page in platform administration (`security_signals`):
 
@@ -453,7 +457,7 @@ A change reaches the notices route of the replica that saved it at once, and eve
 
 #### The blocked notice on the web
 
-**In this release** Elitea sends `blocked_notice` from the notices route (a guardrail block, with its reference) and from the failure frame (a rate limit, a used-up budget, a run cap, a refused access), as [What Elitea sends](#what-elitea-sends) describes. The tool, approval, suspension and outside-connection kinds are planned (issue 2681).
+Elitea sends `blocked_notice` from the notices route (a guardrail block, with its reference), from the failure frame (a rate limit, a used-up budget, a run cap, a refused access, a run a suspension stopped), from a refused tool call's error frame (a policy refusal, a rejected approval, a refused outside connection) and from the 409 body of a start an active suspension refused, as [What Elitea sends](#what-elitea-sends) describes.
 
 In the web chat, every refusal shows one notice under the answer, the same for every kind: a guardrail block, a refused or unapproved tool call, a rate limit, a used-up budget, a suspended agent, a run cap, a refused outside connection and a refused access. The notice says:
 
@@ -463,7 +467,7 @@ In the web chat, every refusal shows one notice under the answer, the same for e
 - **whether refusals are reported** to the administrators, when the tenant says so;
 - **the support reference**, as "Reference for your administrator: …", with a **Copy reference** button.
 
-The notice of a failed turn appears as soon as the run ends, from the failure frame. When the turn has settled, the chat asks the notices route once, and the route's notice, which adds the support reference, replaces it. A reloaded failed answer asks the route again. When a notice explains the failure, the generic error text is left out. For a run cap and a used-up budget, the action to pass the cap once and the link to the usage page stay beside the notice. A tool call that a policy refused, that a person did not approve, or whose outside connection was refused shows its notice at the call in the run's steps. The older "Details for support" box of a failed answer (an error code and the message id) stays as it is; it is not the support reference.
+The notice of a failed turn appears as soon as the run ends, from the failure frame. A send, a continue or a regenerate that an active suspension refused shows "This agent is suspended." in place of the refusal's text; a refused regenerate keeps the previous answer. When the turn has settled, the chat asks the notices route once, and the route's notice, which adds the support reference, replaces it. A reloaded failed answer asks the route again. When a notice explains the failure, the generic error text is left out. For a run cap and a used-up budget, the action to pass the cap once and the link to the usage page stay beside the notice. A tool call that a policy refused, that a person did not approve, or whose outside connection was refused shows its notice at the call in the run's steps. The older "Details for support" box of a failed answer (an error code and the message id) stays as it is; it is not the support reference.
 
 **The notice never names the detector, a finding label or a score**, and never the guardrail entry. A server before client contract 1.72 still sends the old `blocked` and `unavailable` notices: the web shows them as a guardrail notice of their stage, without the entry, the detector or the labels they carry. The "never names the entry" rule holds for the web chat, the desktop app, the mobile app and API callers.
 
@@ -480,15 +484,16 @@ When a Local work turn has ended, the app asks the notices route once with the t
 
 #### The blocked notice on mobile
 
-**In this release**, as on the web, Elitea sends `blocked_notice` from the notices route and from the failure frame ([What Elitea sends](#what-elitea-sends)); the tool, approval, suspension and outside-connection kinds are planned (issue 2681).
+As on the web, Elitea sends `blocked_notice` from the notices route, from the failure frame, from a refused tool call's error frame and from the 409 body of a start an active suspension refused ([What Elitea sends](#what-elitea-sends)).
 
 The mobile app shows the same notice for every kind, with the same words as the web in English (the app has no translations: it shows the source strings of the shared client package). Under the answer it shows what refused, the control's name when the tenant allows it, when to try again after a rate limit, whether refusals are reported, and the support reference as "Reference for your administrator: …". The reference is selectable text, with a **Copy reference** button.
 
-- **A failed turn.** The notice appears as soon as the run ends, from the failure frame. When the turn has ended, the app asks the notices route once (and once more if the route has nothing yet) for a failure whose code maps to a notice kind, whose failure frame carried a notice, or that has no code (how an older server reports a guardrail block), and the route's notice of the same kind replaces it and adds the reference. A failure with any other code does not ask. When the notice explains the failure, the answer says "Stopped. The notice below says why." instead of the failure text.
+- **A failed turn.** The notice appears as soon as the run ends, from the failure frame: the `execution.failed` event's own notice, or, for a frame without one, the notice its code means. When the turn has ended, the app asks the notices route once (and once more if the route has nothing yet) for a failure whose code maps to a notice kind, whose failure frame carried a notice, or that has no code (how an older server reports a guardrail block), and the route's notice of the same kind replaces it and adds the reference. A failure with any other code does not ask. When the notice explains the failure, the answer says "Stopped. The notice below says why." instead of the failure text.
 - **A stored answer.** An answer that failed with a code that maps to a notice kind (for example after the app restarts) asks the route again for its run, once per run while the person stays signed in. A run cap's notice shows even when the answer does not name its run.
 - **A run cap.** A run stopped at a run cap (`CAP_REACHED`) shows the cap stop notice with the cap's name, for example "Limit: maximum number of tool calls", and "Ask an administrator if this work needs a higher limit." The mobile app has no action to pass the cap once; that stays on the web.
 - **A used-up budget** keeps its own text, which says whose budget ran out, and the **View usage** action.
 - **A refused tool call** shows its notice under the answer, not at the call.
+- **A refused start.** A send, a continue or a regenerate that an active suspension refused shows the 409 body's notice, "This agent is suspended.", instead of the body's text.
 
 The mobile app never shows the guardrail entry, the detector, a finding label or a score in a notice. An old `blocked` or `unavailable` notice from a server before client contract 1.72 is shown as the guardrail notice of its stage, without the entry's name. A redaction and a warning keep their line, as before.
 
