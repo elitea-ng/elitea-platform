@@ -36,6 +36,32 @@ import (
 // FrozenSkillVersionStatus is skill_versions.status of a frozen copy.
 const FrozenSkillVersionStatus = "embedded"
 
+// BrokenSkillAttachmentError is an attachment whose pinned skill version is
+// not a version of the attached skill. Nothing can be frozen for it, and the
+// author can fix it by attaching the skill again.
+type BrokenSkillAttachmentError struct {
+	SkillID   int
+	SkillName string
+}
+
+func (e *BrokenSkillAttachmentError) Error() string {
+	return fmt.Sprintf("skills: freeze: the attachment of skill %d pins a version that is not one of its own", e.SkillID)
+}
+
+// skillVersionsHaveStatus says whether the schema's skill_versions has the
+// status column (tenant/0122). Every migrated tenant has it; a test fixture
+// that builds its own tenant schema may not, and it holds no frozen copy.
+func skillVersionsHaveStatus(ctx context.Context, tx pgx.Tx, schema string) (bool, error) {
+	var hasStatus bool
+	if err := tx.QueryRow(ctx, `
+SELECT EXISTS (SELECT 1 FROM pg_attribute
+               WHERE attrelid = to_regclass($1) AND attname = 'status' AND NOT attisdropped)`,
+		schema+".skill_versions").Scan(&hasStatus); err != nil {
+		return false, fmt.Errorf("skills: probe skill_versions.status: %w", err)
+	}
+	return hasStatus, nil
+}
+
 // FrozenSkill is one skill text a publish froze: the text the published
 // version runs, for the publish checks to judge.
 type FrozenSkill struct {
@@ -59,9 +85,9 @@ func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID 
 		skillName      string
 	}
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
-		SELECT mapping.entity_type, mapping.skill_id, mapping.skill_version_id, skill.name
+		SELECT mapping.entity_type, mapping.skill_id, mapping.skill_version_id, COALESCE(skill.name, '')
 		FROM %[1]s.entity_skill_mapping AS mapping
-		JOIN %[1]s.skills AS skill ON skill.id = mapping.skill_id
+		LEFT JOIN %[1]s.skills AS skill ON skill.id = mapping.skill_id
 		WHERE mapping.entity_version_id = $1
 		ORDER BY mapping.id`, schema), sourceVersionID)
 	if err != nil {
@@ -81,17 +107,23 @@ func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID 
 		return nil, fmt.Errorf("skills: freeze: read the attachments of version %d: %w", sourceVersionID, err)
 	}
 
-	hasFiles := false
+	hasFiles, hasStatus := false, false
 	if len(attachments) > 0 {
 		if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, schema+".skill_version_files").Scan(&hasFiles); err != nil {
 			return nil, fmt.Errorf("skills: freeze: probe skill files: %w", err)
+		}
+		if hasStatus, err = skillVersionsHaveStatus(ctx, tx, schema); err != nil {
+			return nil, err
 		}
 	}
 
 	frozen := make([]FrozenSkill, 0, len(attachments))
 	for _, a := range attachments {
 		pinned := a.skillVersionID
-		if a.skillVersionID != nil {
+		// A schema with no status column cannot mark a copy frozen (a fixture
+		// schema; every migrated tenant has it): the attachment is copied as
+		// it is, as before #3714.
+		if a.skillVersionID != nil && hasStatus {
 			var copyID int
 			var instructions string
 			// FOR SHARE: a concurrent edit of the source version waits for the
@@ -114,7 +146,7 @@ func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID 
 				*a.skillVersionID, a.skillID, FrozenSkillVersionStatus).Scan(&copyID, &instructions)
 			if err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
-					return nil, fmt.Errorf("skills: freeze: skill version %d of skill %d not found", *a.skillVersionID, a.skillID)
+					return nil, &BrokenSkillAttachmentError{SkillID: a.skillID, SkillName: a.skillName}
 				}
 				return nil, fmt.Errorf("skills: freeze: copy skill version %d: %w", *a.skillVersionID, err)
 			}
@@ -143,6 +175,17 @@ func FreezeSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema, projectID 
 // that is (again) a draft: an unpublished version, or a new version copied
 // from a published one.
 func ThawSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema string, versionID int64) error {
+	var present bool
+	if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL AND to_regclass($2) IS NOT NULL`,
+		schema+".skill_versions", schema+".entity_skill_mapping").Scan(&present); err != nil {
+		return fmt.Errorf("skills: thaw: probe: %w", err)
+	}
+	if !present {
+		return nil
+	}
+	if hasStatus, err := skillVersionsHaveStatus(ctx, tx, schema); err != nil || !hasStatus {
+		return err
+	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 		UPDATE %[1]s.entity_skill_mapping AS mapping
 		SET skill_version_id = COALESCE((
@@ -164,16 +207,34 @@ func ThawSkillAttachmentsTx(ctx context.Context, tx pgx.Tx, schema string, versi
 // attachment names any more, with their package file references. It runs after
 // a write that thawed or deleted attachments (unpublish, agent delete).
 //
+// entity_skill_mapping has no version foreign key, so a path that deletes
+// agent versions without their attachments leaves rows that still name a
+// copy. An attachment of a version that no longer exists is no reference: the
+// purge deletes those that name a frozen copy first, so every path that drops
+// versions is cleaned up by the next purge.
+//
 // A schema without the skill tables (a fixture that builds its own tenant
 // schema) has nothing to purge.
 func PurgeUnreferencedFrozenSkillVersionsTx(ctx context.Context, tx pgx.Tx, schema, projectID string) error {
 	var present bool
-	if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL AND to_regclass($2) IS NOT NULL`,
-		schema+".skill_versions", schema+".entity_skill_mapping").Scan(&present); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL AND to_regclass($2) IS NOT NULL AND to_regclass($3) IS NOT NULL`,
+		schema+".skill_versions", schema+".entity_skill_mapping", schema+".application_versions").Scan(&present); err != nil {
 		return fmt.Errorf("skills: purge frozen versions: probe: %w", err)
 	}
 	if !present {
 		return nil
+	}
+	if hasStatus, err := skillVersionsHaveStatus(ctx, tx, schema); err != nil || !hasStatus {
+		return err
+	}
+	if _, err := tx.Exec(ctx, fmt.Sprintf(`
+		DELETE FROM %[1]s.entity_skill_mapping AS mapping
+		USING %[1]s.skill_versions AS frozen
+		WHERE frozen.id = mapping.skill_version_id
+		  AND frozen.status = $1
+		  AND NOT EXISTS (SELECT 1 FROM %[1]s.application_versions AS version WHERE version.id = mapping.entity_version_id)`, schema),
+		FrozenSkillVersionStatus); err != nil {
+		return fmt.Errorf("skills: purge frozen versions: drop the attachments of deleted versions: %w", err)
 	}
 	rows, err := tx.Query(ctx, fmt.Sprintf(`
 		SELECT frozen.id FROM %[1]s.skill_versions AS frozen

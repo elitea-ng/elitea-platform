@@ -158,3 +158,52 @@ func assertExportMarksTheFrozenCopy(t *testing.T, document map[string]any) {
 	}
 	t.Fatalf("the export carries no frozen skill version: %v", skills)
 }
+
+// TestReimportOfAFrozenCopyKeepsTheEditedBase: the frozen text becomes the
+// imported skill's base only when the skill has none. Importing the same
+// published export again, after the base was edited, must not put the old
+// published text back over the edit.
+func TestReimportOfAFrozenCopyKeepsTheEditedBase(t *testing.T) {
+	pool := newImportLinkPool(t)
+	handler := eliteacore.NewHandler(pool)
+	applicationID, sourceSkillID, _ := seedFrozenRoundTripAgent(t, pool, false)
+	document := exportRoundTrip(t, handler, applicationID, http.StatusOK)
+
+	if recorder := importLinkDo(t, importLinkRouter(handler), skillRoundTripImportBody(t, document)); recorder.Code != http.StatusCreated {
+		t.Fatalf("first import status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	const edited = "the base the user wrote after the import"
+	tag, err := pool.Exec(ctx, `
+UPDATE p_1.skill_versions SET instructions = $1
+WHERE name = 'base' AND skill_id IN (SELECT id FROM p_1.skills WHERE name = $2 AND id <> $3)`,
+		edited, frozenRoundTripSkillName, sourceSkillID)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("edit the imported base: rows=%d err=%v", tag.RowsAffected(), err)
+	}
+
+	document = exportRoundTrip(t, handler, applicationID, http.StatusOK)
+	if recorder := importLinkDo(t, importLinkRouter(handler), skillRoundTripImportBody(t, document)); recorder.Code != http.StatusCreated {
+		t.Fatalf("second import status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	var bases []string
+	rows, err := pool.Query(ctx, `
+SELECT version.instructions FROM p_1.skill_versions AS version
+JOIN p_1.skills AS skill ON skill.id = version.skill_id
+WHERE skill.name = $1 AND skill.id <> $2 AND version.name = 'base'`, frozenRoundTripSkillName, sourceSkillID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var text string
+		if err := rows.Scan(&text); err != nil {
+			t.Fatal(err)
+		}
+		bases = append(bases, text)
+	}
+	if len(bases) != 1 || bases[0] != edited {
+		t.Fatalf("imported skill bases after the re-import = %q, want only the edited %q", bases, edited)
+	}
+}

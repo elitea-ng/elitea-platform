@@ -23,10 +23,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
@@ -163,6 +165,11 @@ func TestPublishJudgesTheFrozenSkillText(t *testing.T) {
 		t.Fatalf("publish status = %d, want %d — the frozen text holds a placeholder: %s",
 			recorder.Code, http.StatusUnprocessableEntity, recorder.Body.String())
 	}
+	// The refusal says why, for an approver who did not edit the skill.
+	if !strings.Contains(recorder.Body.String(), "may have been edited after the validation") ||
+		!strings.Contains(recorder.Body.String(), `"skill_content"`) {
+		t.Errorf("the refusal does not name the skill check or its cause: %s", recorder.Body.String())
+	}
 	var published, frozen int
 	if err := pool.QueryRow(ctx, `
 SELECT (SELECT count(*) FROM p_1.application_versions WHERE status = 'published'),
@@ -282,4 +289,124 @@ WHERE frozen.id = $1 AND source.id = $2`, frozenID, sourceID).Scan(&sameSkill, &
 func isConflict(err error) bool {
 	var apiErr *apierr.APIError
 	return errors.As(err, &apiErr) && apiErr.Status == http.StatusConflict
+}
+
+// TestPublishRefusesASkillAttachmentPinnedToAnotherSkillsVersion: an
+// attachment whose pinned version belongs to another skill has no text of its
+// own to freeze. The publish answers a 422 that names the skill and the fix,
+// not an opaque 500, and publishes nothing.
+func TestPublishRefusesASkillAttachmentPinnedToAnotherSkillsVersion(t *testing.T) {
+	pool := newPublishCopyPool(t)
+	fixture := seedFreezeFixture(t, pool, freezeTextAtPublish)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	var otherVersionID int
+	if err := pool.QueryRow(ctx, `
+WITH other AS (
+  INSERT INTO p_1.skills (name, description, owner_id, author_id, created_at)
+  VALUES ('other-skill', 'seeded', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id)
+INSERT INTO p_1.skill_versions (skill_id, name, instructions, author_id, created_at)
+SELECT id, 'base', 'other text', 1, now() AT TIME ZONE 'UTC' FROM other RETURNING id`).Scan(&otherVersionID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE p_1.entity_skill_mapping SET skill_version_id = $1 WHERE entity_version_id = $2`,
+		otherVersionID, fixture.versionID); err != nil {
+		t.Fatal(err)
+	}
+
+	recorder := publishCopyDo(t, publishCopyRouter(eliteacore.NewHandler(pool)), fixture.versionID, map[string]any{
+		"version_name":     "1.0.0",
+		"validation_token": publishCopyToken(t, pool, fixture.versionID),
+	})
+	if recorder.Code != http.StatusUnprocessableEntity ||
+		!strings.Contains(recorder.Body.String(), `"skill_attachment"`) ||
+		!strings.Contains(recorder.Body.String(), "skill: qa5-ship-a") {
+		t.Fatalf("publish = %d %s, want 422 naming the broken attachment", recorder.Code, recorder.Body.String())
+	}
+	var published, frozen int
+	if err := pool.QueryRow(ctx, `
+SELECT (SELECT count(*) FROM p_1.application_versions WHERE status = 'published'),
+       (SELECT count(*) FROM p_1.skill_versions WHERE status = 'embedded')`).Scan(&published, &frozen); err != nil {
+		t.Fatal(err)
+	}
+	if published != 0 || frozen != 0 {
+		t.Fatalf("a refused publish left %d published versions and %d frozen skill versions", published, frozen)
+	}
+}
+
+// TestPurgeDropsFrozenCopiesOfDeletedVersions: a path that deletes agent
+// versions without their skill attachments (the table has no version foreign
+// key) must not pin the frozen copies forever. The next purge drops the
+// attachments of versions that no longer exist, and the copies with them.
+func TestPurgeDropsFrozenCopiesOfDeletedVersions(t *testing.T) {
+	pool := newPublishCopyPool(t)
+	fixture := seedFreezeFixture(t, pool, freezeTextAtPublish)
+	recorder := publishCopyDo(t, publishCopyRouter(eliteacore.NewHandler(pool)), fixture.versionID, map[string]any{
+		"version_name":     "1.0.0",
+		"validation_token": publishCopyToken(t, pool, fixture.versionID),
+	})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("publish status = %d, body = %s", recorder.Code, recorder.Body.String())
+	}
+	publishedVersionID := publishedVersionIDFrom(t, recorder.Body.Bytes())
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	// The version goes, its attachment stays: what a delete path that skips
+	// entity_skill_mapping leaves behind.
+	if _, err := pool.Exec(ctx, `DELETE FROM p_1.application_versions WHERE id = $1`, publishedVersionID); err != nil {
+		t.Fatal(err)
+	}
+	purgeFrozen(t, ctx, pool, `"p_1"`)
+
+	var frozen, dangling, live int
+	if err := pool.QueryRow(ctx, `
+SELECT (SELECT count(*) FROM p_1.skill_versions WHERE status = 'embedded'),
+       (SELECT count(*) FROM p_1.entity_skill_mapping WHERE entity_version_id = $1),
+       (SELECT count(*) FROM p_1.entity_skill_mapping WHERE entity_version_id = $2)`,
+		publishedVersionID, fixture.versionID).Scan(&frozen, &dangling, &live); err != nil {
+		t.Fatal(err)
+	}
+	if frozen != 0 || dangling != 0 {
+		t.Fatalf("purge left %d frozen copies and %d attachments of the deleted version", frozen, dangling)
+	}
+	if live != 1 {
+		t.Fatalf("purge touched the draft's attachment: %d left, want 1", live)
+	}
+}
+
+// TestFreezeHelpersLeaveASchemaWithoutSkillStatusAlone: a tenant schema built
+// before tenant/0122 (here a fixture) has no skill_versions.status. Thaw and
+// purge must not fail there, or every unpublish of such a tenant would 500.
+func TestFreezeHelpersLeaveASchemaWithoutSkillStatusAlone(t *testing.T) {
+	pool := newPublishCopyPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if _, err := pool.Exec(ctx, `
+CREATE SCHEMA p_977;
+CREATE TABLE p_977.skills (id SERIAL PRIMARY KEY, name VARCHAR NOT NULL);
+CREATE TABLE p_977.skill_versions (id SERIAL PRIMARY KEY, skill_id INTEGER NOT NULL REFERENCES p_977.skills(id), name VARCHAR NOT NULL, instructions TEXT NOT NULL);
+CREATE TABLE p_977.entity_skill_mapping (id SERIAL PRIMARY KEY, entity_version_id INTEGER NOT NULL, entity_type VARCHAR NOT NULL, skill_id INTEGER NOT NULL, skill_version_id INTEGER, updated_at TIMESTAMP);
+CREATE TABLE p_977.application_versions (id SERIAL PRIMARY KEY);`); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if err := repos.ThawSkillAttachmentsTx(ctx, tx, `"p_977"`, 1); err != nil {
+		t.Fatalf("thaw: %v", err)
+	}
+	if err := repos.PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, `"p_977"`, "977"); err != nil {
+		t.Fatalf("purge: %v", err)
+	}
+}
+
+func purgeFrozen(t *testing.T, ctx context.Context, pool *pgxpool.Pool, schema string) {
+	t.Helper()
+	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		return repos.PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, schema, "1")
+	}); err != nil {
+		t.Fatalf("purge: %v", err)
+	}
 }

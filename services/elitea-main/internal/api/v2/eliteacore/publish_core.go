@@ -331,6 +331,9 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 		return publishOutcome{}, refuse(http.StatusNotFound, map[string]any{"error": "version not found"})
 	}
 	frozen, err := repos.FreezeSkillAttachmentsTx(ctx, tx, s, p.projectID, sourceVersionID, cloneID)
+	if refusal := brokenSkillAttachmentRefusal(err); refusal != nil {
+		return publishOutcome{}, refusal
+	}
 	if err != nil {
 		slog.ErrorContext(ctx, "publish: freeze the skill attachments", "schema", s, "version_id", p.versionID, "error", err)
 		return publishOutcome{}, refuse(http.StatusInternalServerError, map[string]any{"error": "failed to publish agent skill attachments"})
@@ -357,6 +360,9 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 	// recursively, in the publish transaction. The release below pins the
 	// embedded copies, so they commit with it or not at all.
 	embeddedFindings, err := h.embedSubAgents(ctx, tx, s, p.projectID, p.versionID, cloneID)
+	if refusal := brokenSkillAttachmentRefusal(err); refusal != nil {
+		return publishOutcome{}, refusal
+	}
 	if err != nil {
 		slog.ErrorContext(ctx, "publish: embed the sub-agents", "schema", s, "version_id", cloneID, "error", err)
 		return publishOutcome{}, refuse(http.StatusInternalServerError, map[string]any{"error": "failed to publish agent sub-agents"})
@@ -378,8 +384,13 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 			}
 			issues = append(issues, issue)
 		}
+		// The text is the skill's as it stands now. On a change request's
+		// final approval the validation ran at submit, so the message says
+		// the skill may have changed since, and what to do.
 		return publishOutcome{}, refuse(http.StatusUnprocessableEntity, map[string]any{
-			"error":             "validation_failed",
+			"error": "validation_failed",
+			"msg": "An attached skill's current text does not pass the publish checks. " +
+				"The skill may have been edited after the validation. Fix the skill, then validate and publish again.",
 			"validation_result": map[string]any{"issues": issues},
 		})
 	}
@@ -538,4 +549,30 @@ func (h *Handler) PublishCandidateTx(ctx context.Context, tx pgx.Tx, candidate a
 func (h *Handler) AnnouncePublished(ctx context.Context, projectID int64, published agentlifecycle.PublishedCandidate) {
 	h.announcePublished(ctx, strconv.FormatInt(projectID, 10), int(published.ApplicationID),
 		int(published.PublishedVersionID), strconv.FormatInt(published.SourceVersionID, 10), published.VersionName)
+}
+
+// brokenSkillAttachmentRefusal answers an attachment whose pinned skill version
+// is not a version of its skill (#3714): there is no text to freeze, and the
+// author fixes it by attaching the skill again. Any other error is not a
+// refusal and answers nil.
+func brokenSkillAttachmentRefusal(err error) *agentlifecycle.PublishRefusal {
+	var broken *repos.BrokenSkillAttachmentError
+	if !errors.As(err, &broken) {
+		return nil
+	}
+	name := broken.SkillName
+	if name == "" {
+		name = strconv.Itoa(broken.SkillID)
+	}
+	return refuse(http.StatusUnprocessableEntity, map[string]any{
+		"error": "validation_failed",
+		"validation_result": map[string]any{
+			"issues": []map[string]any{{
+				"rule": "skill_attachment", "field": "skills", "source": "deterministic",
+				"issue":   "The attachment of a skill points at a version that is not one of its own",
+				"context": "skill: " + name,
+				"fix":     "Remove the skill from the agent and attach it again",
+			}},
+		},
+	})
 }

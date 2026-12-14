@@ -249,6 +249,14 @@ func (h *Handler) importSkill(
 			return imported, fmt.Errorf("version %q of skill %q: %w", versionName, name, err)
 		}
 
+		// A base promoted from a frozen copy (liveSkillVersions) is the text a
+		// published agent ran, not an edit of the skill: on a re-import into a
+		// project that already holds the skill, it must not overwrite the base
+		// written since, so the conflict keeps the stored text.
+		onConflictInstructions := "EXCLUDED.instructions"
+		if promoted, _ := version[frozenPromotedKey].(bool); promoted {
+			onConflictInstructions = "skill_versions.instructions"
+		}
 		var versionID int
 		// `draft`, always, and never the status the file carries. `published`
 		// means the project holds a twin of this version in the public project,
@@ -265,7 +273,7 @@ func (h *Handler) importSkill(
 			INSERT INTO %s.skill_versions (skill_id, name, instructions, author_id, status, meta, created_at)
 			VALUES ($1, $2, $3, $4, 'draft', $5::jsonb, now() AT TIME ZONE 'UTC')
 			ON CONFLICT ON CONSTRAINT _skill_version_name_uc
-			DO UPDATE SET instructions = EXCLUDED.instructions
+			DO UPDATE SET instructions = `+onConflictInstructions+`
 			RETURNING id`, schema),
 			skillID, versionName, instructions, authorID, versionMetaJSON).Scan(&versionID); err != nil {
 			return imported, fmt.Errorf("version %q of skill %q: %w", versionName, name, err)
@@ -489,6 +497,10 @@ func versionSkillReferences(version map[string]any) []any {
 // agent publish froze (#3714, repos/skill_freeze.go).
 const frozenSkillVersionKey = "frozen"
 
+// frozenPromotedKey marks, inside one import only, the base liveSkillVersions
+// made from a frozen copy. It never reaches a document or a row.
+const frozenPromotedKey = "\x00frozen_promoted"
+
 // liveSkillVersions drops the frozen copies from an imported skill's versions.
 //
 // An import and a fork write every agent version as a draft, and a draft
@@ -520,6 +532,7 @@ func liveSkillVersions(versions []any) []any {
 		}
 		delete(base, frozenSkillVersionKey)
 		base["name"] = "base"
+		base[frozenPromotedKey] = true
 		live = append(live, base)
 	}
 	return live

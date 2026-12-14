@@ -1453,8 +1453,14 @@ func (h *Handler) deleteEmbeddedSubAgents(ctx context.Context, q relationQuerier
 		// The skill attachments of the embedded versions go with them, so the
 		// frozen skill versions they pin are left unreferenced for the purge
 		// the caller runs (#3714). The table has no version foreign key.
-		_, _ = q.Exec(ctx, fmt.Sprintf(
-			`DELETE FROM %[1]s.entity_skill_mapping WHERE entity_version_id IN (SELECT id FROM %[1]s.application_versions WHERE application_id = $1)`, schema), eAppID)
+		// Probed first: a failed statement would abort the caller's
+		// transaction, and this function's deletes are best effort.
+		var hasSkillMapping bool
+		_ = q.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, schema+".entity_skill_mapping").Scan(&hasSkillMapping) // failure leaves false: skip
+		if hasSkillMapping {
+			_, _ = q.Exec(ctx, fmt.Sprintf(
+				`DELETE FROM %[1]s.entity_skill_mapping WHERE entity_version_id IN (SELECT id FROM %[1]s.application_versions WHERE application_id = $1)`, schema), eAppID)
+		}
 		_, _ = q.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.application_versions WHERE application_id = $1`, schema), eAppID)
 		_, _ = q.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.applications WHERE id = $1`, schema), eAppID)
 	}

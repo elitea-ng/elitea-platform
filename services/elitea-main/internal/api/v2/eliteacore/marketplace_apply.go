@@ -335,6 +335,12 @@ ORDER BY m.id DESC LIMIT 1`, schema), parentVersionID, nested.ToolName).Scan(&ap
 		if appErr != nil {
 			continue
 		}
+		// The skill attachments of the nested versions go with them, so the
+		// frozen skill copies they pin are left for the purge (#3714).
+		if _, err := q.Exec(ctx, fmt.Sprintf(
+			`DELETE FROM %[1]s.entity_skill_mapping WHERE entity_version_id IN (SELECT id FROM %[1]s.application_versions WHERE application_id = $1 AND status = 'embedded')`, schema), childApp); err != nil {
+			return fmt.Errorf("marketplace apply: delete the nested skill attachments: %w", err)
+		}
 		if _, err := q.Exec(ctx, fmt.Sprintf(
 			`DELETE FROM %s.application_versions WHERE application_id = $1 AND status = 'embedded'`, schema), childApp); err != nil {
 			return fmt.Errorf("marketplace apply: delete the nested versions: %w", err)
