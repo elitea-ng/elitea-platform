@@ -216,7 +216,7 @@ func (t *SinkTester) test(ctx context.Context, sinkID string, actor SinkActor, p
 		}}
 	}
 	sink = oneTry(sink)
-	unlock, err := lockSinkSession(ctx, t.DB, record.Name, backfillLockWait)
+	unlock, err := waitSinkLock(ctx, t.DB, record.Name, backfillLockWait)
 	if err != nil {
 		return SinkTestResult{}, err
 	}
