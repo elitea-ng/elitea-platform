@@ -359,9 +359,13 @@ mod merge_contract_tests {
         )
         .unwrap();
         assert_eq!(policy.repeated_field(2).len(), 2);
-        // Field 3 is reserved for the mirror registries: unknown here.
+        // Fields 3 to 5 are the mirror registries (#3490, #3491); 6 is
+        // still reserved: unknown here.
+        for tag in [0x1a, 0x22, 0x2a] {
+            assert!(scan_message(&[tag, 0x00], Schema::WorkerCodePackages).is_ok());
+        }
         assert!(matches!(
-            scan_message(&[0x1a, 0x00], Schema::WorkerCodePackages),
+            scan_message(&[0x32, 0x00], Schema::WorkerCodePackages),
             Err(super::ProtocolError::IncompatibleVersion(_))
         ));
         assert!(matches!(
@@ -806,7 +810,8 @@ const fn root_budget_rule(field: u32) -> Option<FieldRule> {
     }
 }
 
-/// `WorkerCodePackagesV1` (#2969): the mode 1 and the repeated entries 2.
+/// `WorkerCodePackagesV1` (#2969): the mode 1, the repeated entries 2 and
+/// the mirror registries 3 to 5 (#3490, #3491).
 const fn code_packages_rule(field: u32) -> Option<FieldRule> {
     match field {
         1 => Some(varint()),
@@ -815,6 +820,7 @@ const fn code_packages_rule(field: u32) -> Option<FieldRule> {
             oneof: None,
             repeated: true,
         }),
+        3..=5 => Some(length()),
         _ => None,
     }
 }

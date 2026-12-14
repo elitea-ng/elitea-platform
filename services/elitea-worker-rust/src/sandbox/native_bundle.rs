@@ -70,13 +70,23 @@ fn path_safe(name: &str) -> bool {
                     .all(|b| b.is_ascii_alphanumeric() || b"_.+-@".contains(&b))
         })
 }
+/// Deno caches per registry host (`deno-cache/npm/<host>/`,
+/// `deno-cache/remote/https/<host>/<digest>`). The host is the public
+/// registry's or, in `mirror` mode, the operator mirror's (#3490): the
+/// preparation network grant decides which hosts were reachable, so the
+/// layout check admits any registry host name.
 fn deno_path(name: &str) -> bool {
+    use super::code_packages::registry_dns_host;
     name == "elitea-javascript-lock.json"
         || name == "elitea-javascript-dependencies.mjs"
-        || name.starts_with("deno-cache/npm/registry.npmjs.org/")
         || name
-            .strip_prefix("deno-cache/remote/https/jsr.io/")
-            .is_some_and(valid_digest)
+            .strip_prefix("deno-cache/npm/")
+            .and_then(|rest| rest.split_once('/'))
+            .is_some_and(|(host, rest)| registry_dns_host(host) && !rest.is_empty())
+        || name
+            .strip_prefix("deno-cache/remote/https/")
+            .and_then(|rest| rest.split_once('/'))
+            .is_some_and(|(host, digest)| registry_dns_host(host) && valid_digest(digest))
 }
 fn policy(value: &str) -> bool {
     !value.is_empty()
@@ -287,6 +297,27 @@ mod tests {
             "deno-cache/remote/https/jsr.io/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
         ));
         assert!(!deno_path("deno-cache/remote/https/other.invalid/abc"));
+        // #3490: a mirror host's cache directories are the same layout.
+        let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        assert!(deno_path(&format!(
+            "deno-cache/remote/https/jsr.mirror.example/{digest}"
+        )));
+        assert!(deno_path(
+            "deno-cache/npm/npm.mirror.example/api/npm/lodash/4.17.21/package.json"
+        ));
+        assert!(deno_path(
+            "deno-cache/npm/registry.npmjs.org/lodash/registry.json"
+        ));
+        for name in [
+            format!("deno-cache/remote/https/10.0.0.1/{digest}"),
+            format!("deno-cache/remote/https/Mirror.example/{digest}"),
+            format!("deno-cache/remote/http/jsr.mirror.example/{digest}"),
+            "deno-cache/npm/npm.mirror.example".to_owned(),
+            "deno-cache/npm/npm.mirror.example_8443/lodash/registry.json".to_owned(),
+            "deno-cache/gen/file/x.js".to_owned(),
+        ] {
+            assert!(!deno_path(&name), "{name}");
+        }
     }
 }
 
