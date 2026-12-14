@@ -240,6 +240,8 @@ type RouterConfig struct {
 	// TenantOwnerPool connects as the database OWNER role (DATABASE_OWNER_URL,
 	// issue 2965). Only the project provisioner takes it, for the tenant
 	// schema DDL; TestOnlyTheProvisionerReachesTheOwnerPool keeps it there.
+	// (cmd/elitea-main also hands the same pool to the retention store for
+	// the admin_audit policy row, issue 3579; the gate lists that too.)
 	// Nil runs that DDL on Pool, as a single-role install does.
 	TenantOwnerPool *pgxpool.Pool
 	// MaintenanceState reads the maintenance window in place of the
@@ -284,6 +286,11 @@ type RouterConfig struct {
 	// NativeSecureCookies selects the `__Host-` binder cookie
 	// (COOKIE_SECURE != "false").
 	NativeSecureCookies bool
+	// SharedChatInsecureCookie drops Secure from the shared conversation
+	// unlock cookie (COOKIE_SECURE == "false", development only; #3597).
+	// Named for the exception so the zero value is the safe one: a router
+	// built without it sets a Secure cookie.
+	SharedChatInsecureCookie bool
 	// NativeTokenDecorator adds fields to every native token response. Nil
 	// uses the native client policy's: `client_policy` (WP4).
 	NativeTokenDecorator nativeapi.TokenResponseDecorator
