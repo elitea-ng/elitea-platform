@@ -367,9 +367,7 @@ pub struct MatchCase {
     pub body: Vec<Stmt>,
 }
 
-/// `pattern`: capture names are plain strings in `ast`, so only the
-/// expressions a pattern holds (value patterns, class names, mapping keys)
-/// are kept.
+/// `pattern`: capture names are preserved for scope and rebinding tracking.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Pattern {
     Value(Expr),
@@ -378,14 +376,18 @@ pub enum Pattern {
     Mapping {
         keys: Vec<Expr>,
         patterns: Vec<Pattern>,
+        rest: Option<String>,
     },
     Class {
         cls: Expr,
         patterns: Vec<Pattern>,
         kwd_patterns: Vec<Pattern>,
     },
-    Star,
-    As(Option<Box<Pattern>>),
+    Star(Option<String>),
+    As {
+        pattern: Option<Box<Pattern>>,
+        name: Option<String>,
+    },
     Or(Vec<Pattern>),
 }
 
@@ -798,7 +800,9 @@ fn pattern_children<'a>(pattern: &'a Pattern, f: &mut impl FnMut(Node<'a>)) {
     match pattern {
         Pattern::Value(value) => f(Node::Expr(value)),
         Pattern::Sequence(items) | Pattern::Or(items) => patterns(items, f),
-        Pattern::Mapping { keys, patterns: p } => {
+        Pattern::Mapping {
+            keys, patterns: p, ..
+        } => {
             exprs(keys, f);
             patterns(p, f);
         }
@@ -811,12 +815,12 @@ fn pattern_children<'a>(pattern: &'a Pattern, f: &mut impl FnMut(Node<'a>)) {
             patterns(p, f);
             patterns(kwd_patterns, f);
         }
-        Pattern::As(inner) => {
+        Pattern::As { pattern: inner, .. } => {
             if let Some(inner) = inner {
                 f(Node::Pattern(inner));
             }
         }
-        Pattern::Singleton | Pattern::Star => {}
+        Pattern::Singleton | Pattern::Star(_) => {}
     }
 }
 
