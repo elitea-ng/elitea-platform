@@ -39,6 +39,12 @@ export const SECURITY_SIGNAL_TABS: readonly SecuritySignalTab[] = [
     alsoOn: ['/security/signals/$signalId'],
   },
   {
+    key: 'rules',
+    routeId: '/security/signals/rules',
+    to: '/security/signals/rules',
+    label: () => t('pages.admin.securitySignals.tab.rules', 'Rules'),
+  },
+  {
     key: 'export',
     routeId: '/security/signals/export',
     to: '/security/signals/export',

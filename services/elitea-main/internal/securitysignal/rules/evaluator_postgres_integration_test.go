@@ -379,7 +379,8 @@ func TestMembersAcrossProjectsPutTheDerivedSignalInThePlatformPartition(t *testi
 func spreadRule() rules.Rule {
 	return rules.Rule{
 		ID: fixtureSpread, Title: "Fixture: memberships by one actor in many projects",
-		Types: []string{securitysignal.TypeAdminMembershipGranted},
+		GroupBy: rules.GroupByActor,
+		Types:   []string{securitysignal.TypeAdminMembershipGranted},
 		Groups: func(e securitysignal.Entry) []rules.Group {
 			actor, ok := rules.BySubject(e)
 			if !ok {

@@ -100,6 +100,32 @@ export function mcpSessionFromFrame(
   return { serverUrl, sessionId };
 }
 
+/**
+ * The tool meta of an ended call. A paused call that the continued run
+ * finishes under the same run id is answered: it keeps no pause marker, as
+ * the stored trace row it reloads from has none. Kept, the marker hid the
+ * ask_user answers summary until a reload (issue 3718). Only an end that
+ * SETTLES the call with a result answers it: a call still awaiting approval
+ * (the wrapper ending is not the user answering), a non-final output chunk,
+ * or an end with no output keeps its pause.
+ */
+function settledToolMeta(toolMeta: Record<string, unknown>, settlesWithOutput: boolean): Record<string, unknown> {
+  if (!settlesWithOutput || !('pause' in toolMeta)) return toolMeta;
+  const { pause: _pause, ...rest } = toolMeta;
+  return rest;
+}
+
+/** Whether a tool output holds anything: a non-empty string or a non-empty object. */
+function hasToolOutput(output: unknown): boolean {
+  if (typeof output === 'string') return output.trim() !== '';
+  return typeof output === 'object' && output !== null && Object.keys(output).length > 0;
+}
+
+/** Whether an end frame settles its call with a result (see `settledToolMeta`). */
+function endSettlesWithOutput(status: unknown, finalFrame: boolean, isError: boolean, output: unknown): boolean {
+  return status !== ToolActionStatus.actionRequired && finalFrame && !isError && hasToolOutput(output);
+}
+
 /** The processing timeline entry an `agent_tool_start` frame creates. */
 function newToolAction(frame: ChatStreamFrame, runId: string): ToolAction {
   const metadata = toolMetadata(frame);
@@ -286,7 +312,10 @@ export function reduceToolFrame(
             ...(isError ? { isError: true } : {}),
             ended_at: assembled && !assembled.chunk.final ? action['ended_at'] : frame.response_metadata?.timestamp_finish ?? frame.created_at,
             created_at: frame.response_metadata?.timestamp_start ?? action['created_at'],
-            toolMeta: { ...action.toolMeta, ...metadata, ...hierarchy },
+            toolMeta: settledToolMeta(
+              { ...action.toolMeta, ...metadata, ...hierarchy },
+              endSettlesWithOutput(action.status, assembled === undefined || assembled.chunk.final, isError, toolOutputs),
+            ),
           };
         }),
       });

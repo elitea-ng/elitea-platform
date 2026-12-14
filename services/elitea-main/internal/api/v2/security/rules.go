@@ -116,13 +116,17 @@ type RuleBounds struct {
 
 // RuleView is one rule (v2.yaml SecuritySignalRule).
 type RuleView struct {
-	RuleID     string        `json:"rule_id"`
-	Title      string        `json:"title"`
-	Types      []string      `json:"types"`
-	NotifyOnly bool          `json:"notify_only"`
-	Defaults   RuleSettings  `json:"defaults"`
-	Effective  RuleSettings  `json:"effective"`
-	Override   *RuleOverride `json:"override"`
+	RuleID     string   `json:"rule_id"`
+	Title      string   `json:"title"`
+	Types      []string `json:"types"`
+	NotifyOnly bool     `json:"notify_only"`
+	// GroupKey is what the rule groups its counts by (rules.GroupBy).
+	GroupKey string `json:"group_key"`
+	// Severity is the registry's default severity of the derived type.
+	Severity  string        `json:"severity"`
+	Defaults  RuleSettings  `json:"defaults"`
+	Effective RuleSettings  `json:"effective"`
+	Override  *RuleOverride `json:"override"`
 	// LastFiredAt is the newest fire of the last seven days; null when none.
 	LastFiredAt *time.Time `json:"last_fired_at"`
 	Bounds      RuleBounds `json:"bounds"`
@@ -146,6 +150,7 @@ func ruleView(st rules.RuleState) RuleView {
 	baseline := st.Default.Multiple > 0
 	v := RuleView{
 		RuleID: st.ID, Title: st.Title, Types: append([]string{}, st.Types...), NotifyOnly: st.NotifyOnly,
+		GroupKey: string(st.GroupBy), Severity: string(st.Severity),
 		Defaults: settingsView(st.Default, baseline), Effective: settingsView(st.Effective, baseline),
 		LastFiredAt: st.LastFiredAt,
 		Bounds: RuleBounds{
