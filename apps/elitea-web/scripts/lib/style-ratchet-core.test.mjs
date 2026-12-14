@@ -107,6 +107,10 @@ describe('kindOf', () => {
     expect(kindOf({ message: '[empty-state-art] an empty-state picture comes from EmptyState (shared/ui/empty-state)' })).toBe('empty-state-art');
   });
 
+  it('reads the list row kind', () => {
+    expect(kindOf({ message: '[mui-list-row] use ListRow from shared/ui/list-row' })).toBe('mui-list-row');
+  });
+
   it('reads a kind with a digit in its name', () => {
     expect(kindOf({ message: '[page-h1] a page title comes from PageHeader' })).toBe('page-h1');
   });
@@ -227,7 +231,7 @@ describe('totals and formatting', () => {
     expect(formatCounts(counts)).toEqual([
       'src/app: mui-dialog 1',
       'src/features/foo: spacing-rem 1',
-      'total: spacing-rem 1, spacing-px 0, spacing-off-scale 0, mui-dialog 1, mui-switch 0, legacy-palette 0, page-h1 0, mui-table 0, status-chip 0, mui-drawer 0, mui-avatar 0, mui-card 0, search-input 0, empty-state-art 0',
+      'total: spacing-rem 1, spacing-px 0, spacing-off-scale 0, mui-dialog 1, mui-switch 0, legacy-palette 0, page-h1 0, mui-table 0, status-chip 0, mui-drawer 0, mui-avatar 0, mui-card 0, search-input 0, empty-state-art 0, mui-list-row 0',
     ]);
   });
 

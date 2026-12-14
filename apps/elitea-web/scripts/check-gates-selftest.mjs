@@ -249,7 +249,8 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // a hand-written page h1, a raw MUI Table, a coloured Chip and a raw MUI
 // Drawer, three raw MUI Avatar imports (named, Avatar default, AvatarGroup
 // default), a raw MUI Card (named from @mui/material and default from a
-// @mui/material/Card* subpath) and a search field in one folder. Each message
+// @mui/material/Card* subpath), a search field and a raw MUI list row (ListItem
+// named from @mui/material, ListItemButton default from its subpath) in one folder. Each message
 // names the fix.
 // The head also adds alias and relative empty-state picture imports in separate folders.
 // GREEN: the head removes one rem value and
@@ -260,8 +261,9 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
 // shared/ui/status-chip, a type-only Drawer import and a Drawer inside
 // shared/ui/ResizableDrawer, type-only imports of the three restricted Avatar
 // names, Avatar inside shared/ui/avatar, type-only Card imports and Card parts
-// inside shared/ui/card, a search field inside shared/ui/filter-bar, and
-// empty-state pictures inside shared/ui/empty-state.
+// inside shared/ui/card, a search field inside shared/ui/filter-bar,
+// empty-state pictures inside shared/ui/empty-state, type-only ListItem and
+// ListItemButton imports, and both inside shared/ui/list-row.
 {
   const RATCHET = join(FIXTURES, 'theme-gate-ratchet');
   const run = (dir) =>
@@ -299,6 +301,8 @@ for (const [id, mechanism, tag] of OXLINT_CASES) {
     '[mui-card] use Card from shared/ui/card; if it is not enough, extend Card in shared/ui',
     'src/features/foo search-input: 0 → 1',
     '[search-input] a search field comes from SimpleSearchBar (shared/ui); a row of filters goes in FilterBar (shared/ui/filter-bar)',
+    'src/features/foo mui-list-row: 0 → 2',
+    '[mui-list-row] use ListRow from shared/ui/list-row; if it is not enough, extend ListRow in shared/ui',
   ];
   const missing = expected.filter((line) => !badOut.includes(line));
   const greenOk = good.status === 0 && goodOut.includes('theme-gate 10-style-ratchet: PASS');

@@ -54,7 +54,9 @@
     // `@mui/material/Drawer/Drawer` is not listed: MUI 9's package `exports`
     // map has `./Drawer` and no deeper entry, so tsc fails such an import
     // (TS2307) before the ratchet could count it. This also applies to Avatar,
-    // AvatarGroup and Card parts. A namespace import (`import * as M from '@mui/material'`)
+    // AvatarGroup, Card parts, ListItem and ListItemButton. A list row is
+    // ListRow from shared/ui/list-row; ListItemText, ListItemIcon and List stay
+    // free, as menus (MenuItem) use them. A namespace import (`import * as M from '@mui/material'`)
     // is reported once for every kind restricted on that module, used or not;
     // no namespace import of @mui/material exists in src at this baseline.
     "no-restricted-imports": [
@@ -180,6 +182,24 @@
             "importNames": ["default", "CardMedia"],
             "allowTypeImports": true,
             "message": "[mui-card] use Card from shared/ui/card; if it is not enough, extend Card in shared/ui"
+          },
+          {
+            "name": "@mui/material",
+            "importNames": ["ListItem", "ListItemButton"],
+            "allowTypeImports": true,
+            "message": "[mui-list-row] use ListRow from shared/ui/list-row; if it is not enough, extend ListRow in shared/ui"
+          },
+          {
+            "name": "@mui/material/ListItem",
+            "importNames": ["default", "ListItem"],
+            "allowTypeImports": true,
+            "message": "[mui-list-row] use ListRow from shared/ui/list-row; if it is not enough, extend ListRow in shared/ui"
+          },
+          {
+            "name": "@mui/material/ListItemButton",
+            "importNames": ["default", "ListItemButton"],
+            "allowTypeImports": true,
+            "message": "[mui-list-row] use ListRow from shared/ui/list-row; if it is not enough, extend ListRow in shared/ui"
           }
         ],
         // The source pattern includes alias, relative, and deeper asset paths.
