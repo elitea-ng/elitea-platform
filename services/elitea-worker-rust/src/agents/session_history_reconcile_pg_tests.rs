@@ -81,32 +81,39 @@ async fn stored_rows(fixture: &Fixture) -> Vec<String> {
     .collect()
 }
 
-#[tokio::test]
-async fn a_seeded_model_reply_hidden_by_a_snapshot_is_not_appended_again() {
-    let Some(fixture) = Fixture::new(SessionLimits::default()).await else {
-        return;
-    };
-    let sessions = fixture.service.as_ref();
-    let identity = fixture.identity.clone();
-    // Turn 1 of the agent: the chat began with a question to a model and its
-    // reply, both seeded as history named by message.
-    let model_question = reference(1, false);
-    let model_reply = reference(2, false);
-    let first = vec![
+/// The ids of the session's active view.
+async fn active_ids(fixture: &Fixture) -> Vec<String> {
+    restored(fixture)
+        .await
+        .events()
+        .all()
+        .into_iter()
+        .map(|event| event.id)
+        .collect()
+}
+
+/// The agent's first turn in a chat that began with a question to a model
+/// and its reply: both seeded as history named by message, then the turn's
+/// question, the snapshot its model call wrote, and its answer. Returns the
+/// two seeded messages and their event ids.
+async fn first_turn_after_a_model_reply(
+    fixture: &Fixture,
+) -> ([ChatHistoryRef; 2], Vec<Content>, [String; 2]) {
+    let seeded = [reference(1, false), reference(2, false)];
+    let history = vec![
         Content::new("user").with_text("Who made you?"),
         Content::new("model").with_text("Anthropic"),
     ];
     seed_frozen_history(
-        sessions,
-        &identity,
-        first.clone(),
-        &[model_question.clone(), model_reply.clone()],
+        fixture.service.as_ref(),
+        &fixture.identity,
+        history.clone(),
+        &seeded,
         DIGEST,
         &binding(),
     )
     .await
     .expect("seed the first turn");
-    // The turn's question, the snapshot its model call wrote, its answer.
     fixture
         .append(event("turn-1-question", "user"))
         .await
@@ -119,22 +126,28 @@ async fn a_seeded_model_reply_hidden_by_a_snapshot_is_not_appended_again() {
         .append(event("turn-1-answer", ROOT_AGENT_NAME))
         .await
         .expect("answer");
-    let seeded = [&model_question, &model_reply]
+    let ids = [&seeded[0], &seeded[1]]
         .map(|reference| history_message_event_id(DIGEST, &reference.message_id));
-    let session = restored(&fixture).await;
-    let active = session
-        .events()
-        .all()
-        .into_iter()
-        .map(|event| event.id)
-        .collect::<Vec<_>>();
+    (seeded, history, ids)
+}
+
+#[tokio::test]
+async fn a_seeded_model_reply_hidden_by_a_snapshot_is_not_appended_again() {
+    let Some(fixture) = Fixture::new(SessionLimits::default()).await else {
+        return;
+    };
+    let sessions = fixture.service.as_ref();
+    let identity = fixture.identity.clone();
+    let ([model_question, model_reply], first, seeded) =
+        first_turn_after_a_model_reply(&fixture).await;
+    let active = active_ids(&fixture).await;
     for id in &seeded {
         assert!(!active.contains(id), "the snapshot hides {id}: {active:?}");
     }
     let before = stored_rows(&fixture).await;
 
     // Turn 2: the same history plus the agent's own first turn.
-    let mut second = first.clone();
+    let mut second = first;
     second.push(Content::new("user").with_text("Say your seal"));
     second.push(Content::new("model").with_text("Seal"));
     let refs = [
@@ -143,6 +156,7 @@ async fn a_seeded_model_reply_hidden_by_a_snapshot_is_not_appended_again() {
         reference(3, true),
         reference(4, true),
     ];
+    let session = restored(&fixture).await;
 
     // Without the stored-id lookup the active view alone is reconciled: the
     // hidden messages look missing, and their second append conflicts.
@@ -184,13 +198,7 @@ async fn a_seeded_model_reply_hidden_by_a_snapshot_is_not_appended_again() {
         "nothing is appended again"
     );
     // The view the second turn reads is unchanged too: still no seeded rows.
-    let active = restored(&fixture)
-        .await
-        .events()
-        .all()
-        .into_iter()
-        .map(|event| event.id)
-        .collect::<Vec<_>>();
+    let active = active_ids(&fixture).await;
     for id in &seeded {
         assert!(!active.contains(id), "{id} is not brought back: {active:?}");
     }
