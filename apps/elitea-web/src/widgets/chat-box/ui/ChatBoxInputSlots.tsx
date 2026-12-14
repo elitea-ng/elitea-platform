@@ -17,7 +17,7 @@ import type { ComponentProps, ReactNode, RefObject } from 'react';
 
 import { Box } from '@mui/material';
 import { AttachmentButton, ChatInternalToolsConfigButton, ClearChatButton, PlusChatButton, SendButton, VoiceButton } from '@/widgets/chat';
-import type { AttachmentButtonHandle, PlusChatButtonEntitySubmenus, VoiceButtonHandle, VoiceButtonInputHandle } from '@/widgets/chat';
+import type { AttachmentButtonHandle, PlusChatButtonEntitySubmenus, PlusChatButtonSkills, VoiceButtonHandle, VoiceButtonInputHandle } from '@/widgets/chat';
 import { FileList, HighlightedText } from '@/features/chat-messages';
 import { NewChatInput, VoiceControlButton } from '@/features/chat-input';
 import { LLMModelSelector, OrchestratorModeBadge } from '@/widgets/llm-model-selector';
@@ -151,8 +151,8 @@ export interface ChatBoxInputSlotsProps {
   readonly onCreateAgent?: (() => void) | undefined;
   readonly onCreatePipeline?: (() => void) | undefined;
   readonly onCreateToolkit?: ((isMcp?: boolean) => void) | undefined;
-  /** The "+" menu's "Skills" row (#2017): inserts `~` and opens the skill picker. Absent: no row. */
-  readonly onPickSkill?: (() => void) | undefined;
+  /** The "+" menu's Skills submenu (ADR-0050 amendment 3, decision 9): a pick pins the skill to the conversation. Absent: no row. */
+  readonly skills?: PlusChatButtonSkills | undefined;
   /** The desktop composer row; defaults to the build (`NATIVE`), a test sets it. */
   readonly native?: boolean;
   /** "Run to completion" (ADR-0045), on by default; it sits after the voice controls, before Send. None when it is not offered. */
@@ -266,7 +266,7 @@ export function buildChatBoxInputSlots({
   onCreateAgent,
   onCreatePipeline,
   onCreateToolkit,
-  onPickSkill,
+  skills,
   voice,
   voiceInput,
   native = NATIVE,
@@ -325,7 +325,7 @@ export function buildChatBoxInputSlots({
     ...optField('onCreateAgent', onCreateAgent),
     ...optField('onCreatePipeline', onCreatePipeline),
     ...optField('onCreateToolkit', onCreateToolkit),
-    ...optField('onPickSkill', onPickSkill),
+    ...optField('skills', skills),
   };
   const webSlots: ChatBoxInputSlotsResult = {
     sendControl: (props: SendControlSlotProps) => <SendButton {...buildSendButtonProps(props)} />,

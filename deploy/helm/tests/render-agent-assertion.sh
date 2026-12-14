@@ -23,12 +23,12 @@ fail() { printf 'FAIL: %s\n' "$1" >&2; failures=$((failures + 1)); }
 main_pod='select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec'
 
 echo "== off (the default)"
-helm template t "$chart" "${base[@]}" > "$work/off.yaml"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" > "$work/off.yaml"
 [ "$(yq "$main_pod | .volumes[] | select(.name == \"agent-assertion-keys\") | .name" "$work/off.yaml")" = "" ] \
   || fail "a keys volume renders with keysSecret empty"
 
 echo "== on"
-helm template t "$chart" "${base[@]}" --set main.agentAssertion.keysSecret=agent-keys > "$work/on.yaml"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" --set main.agentAssertion.keysSecret=agent-keys > "$work/on.yaml"
 volume="$main_pod | .volumes[] | select(.name == \"agent-assertion-keys\")"
 [ "$(yq "$volume | .secret.secretName" "$work/on.yaml")" = "agent-keys" ] || fail "the volume does not name the Secret"
 [ "$(yq "$volume | .secret.defaultMode" "$work/on.yaml")" = "288" ] || [ "$(yq "$volume | .secret.defaultMode" "$work/on.yaml")" = "0440" ] \

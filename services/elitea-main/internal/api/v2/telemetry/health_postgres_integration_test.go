@@ -31,11 +31,11 @@ func TestClientHealthReadsTheSeededWindow(t *testing.T) {
 	window := repos.NewClientTelemetryRecent(pool)
 	older, newer := strings.Repeat("a1", 16), strings.Repeat("b2", 16)
 	seed := []repos.ClientTelemetryRecentEntry{
-		{ReceivedAt: now.Add(-3 * time.Hour), ClientKind: "web", AppVersion: "1.2.3", Platform: "web", ErrorClass: "TypeError", Route: "/agents/:id", SupportReference: older, UserID: 41},
-		{ReceivedAt: now.Add(-2 * time.Hour), ClientKind: "web", AppVersion: "1.2.3", Platform: "web", ErrorClass: "TypeError", Route: "/agents/:id", SupportReference: newer, UserID: 42},
-		{ReceivedAt: now.Add(-1 * time.Hour), ClientKind: "web", AppVersion: "1.2.3", Platform: "web", ErrorClass: "TypeError", Route: "/agents/:id", UserID: 41},
-		{ReceivedAt: now.Add(-30 * time.Hour), ClientKind: "web", AppVersion: "1.2.2", Platform: "web", ErrorClass: "RangeError", UserID: 41},
-		{ReceivedAt: now.Add(-10 * time.Minute), ClientKind: "mobile", AppVersion: "1.0.0", Platform: "ios", ErrorClass: "NetworkError", Route: "/chat", SupportReference: older, UserID: 43},
+		{ReceivedAt: now.Add(-3 * time.Hour), ClientKind: "web", AppVersion: "1.2.3", Platform: "web", ErrorClass: "TypeError", Route: "/agents/:id", SupportReference: older, UserID: 9100041},
+		{ReceivedAt: now.Add(-2 * time.Hour), ClientKind: "web", AppVersion: "1.2.3", Platform: "web", ErrorClass: "TypeError", Route: "/agents/:id", SupportReference: newer, UserID: 9100042},
+		{ReceivedAt: now.Add(-1 * time.Hour), ClientKind: "web", AppVersion: "1.2.3", Platform: "web", ErrorClass: "TypeError", Route: "/agents/:id", UserID: 9100041},
+		{ReceivedAt: now.Add(-30 * time.Hour), ClientKind: "web", AppVersion: "1.2.2", Platform: "web", ErrorClass: "RangeError", UserID: 9100041},
+		{ReceivedAt: now.Add(-10 * time.Minute), ClientKind: "mobile", AppVersion: "1.0.0", Platform: "ios", ErrorClass: "NetworkError", Route: "/chat", SupportReference: older, UserID: 9100043},
 	}
 	for i := range seed {
 		seed[i].Message = healthMessageMarker + " sent by user@example.com"
@@ -52,7 +52,9 @@ func TestClientHealthReadsTheSeededWindow(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("status %d %s", code, body)
 	}
-	for _, leak := range []string{healthMessageMarker, "user@example.com", `"41"`, ":41", ":42", ":43"} {
+	// The seeded user ids are 7 digits so no timestamp in the answer can carry
+	// them: ":43" was in "20:37:43" on a run whose clock read 43 seconds.
+	for _, leak := range []string{healthMessageMarker, "user@example.com", "9100041", "9100042", "9100043"} {
 		if strings.Contains(body, leak) {
 			t.Fatalf("the answer carries %q: %s", leak, body)
 		}

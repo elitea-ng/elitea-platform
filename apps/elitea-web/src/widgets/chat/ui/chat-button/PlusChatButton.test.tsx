@@ -37,6 +37,7 @@ import { ATTACHMENT_LIMITS } from '@/shared/lib/attachments';
 import { server } from '@/test/setup';
 
 import { PlusChatButton } from './PlusChatButton';
+import type { PlusChatButtonSkills } from './PlusChatButton';
 import type { AttachmentButtonHandle } from './AttachmentButton';
 
 const BASE = '/api/v2';
@@ -49,7 +50,7 @@ afterEach(() => {
 async function renderPlusButton(props: {
   readonly attachmentButtonRef: RefObject<AttachmentButtonHandle | null>;
   readonly onAttachFiles: (files: readonly File[]) => void;
-  readonly onPickSkill?: () => void;
+  readonly skills?: PlusChatButtonSkills;
   readonly onError?: (message: string) => void;
 }): Promise<{ readonly container: HTMLElement }> {
   configureGeneratedClient({ baseUrl: BASE });
@@ -61,7 +62,7 @@ async function renderPlusButton(props: {
     return (
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
         <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-          <PlusChatButton attachmentButtonRef={props.attachmentButtonRef} onAttachFiles={props.onAttachFiles} onError={props.onError} {...(props.onPickSkill ? { onPickSkill: props.onPickSkill } : {})} />
+          <PlusChatButton attachmentButtonRef={props.attachmentButtonRef} onAttachFiles={props.onAttachFiles} onError={props.onError} {...(props.skills ? { skills: props.skills } : {})} />
         </ThemeProvider>
       </QueryClientProvider>
     );
@@ -181,26 +182,93 @@ describe('PlusChatButton — submenu position and size (#6629)', () => {
   });
 });
 
-/** #2017: the menu lists Skills beside Modules, Agents, Pipelines, Toolkits and MCPs; choosing it hands over to the composer's `~` picker. */
-describe('PlusChatButton — Skills row (#2017)', () => {
-  it('shows a Skills row that calls onPickSkill once and closes the menu', async () => {
-    const onPickSkill = vi.fn();
-    await renderPlusButton({ attachmentButtonRef: createRef<AttachmentButtonHandle | null>(), onAttachFiles: vi.fn(), onPickSkill });
+/**
+ * ADR-0050 amendment 3, decision 9: + -> Skills is a submenu like its
+ * neighbours, with a search, Create Skill and the project skills. A switch
+ * pins or unpins the skill; the menu stays open, as it does for a toolkit.
+ */
+describe('PlusChatButton — Skills submenu (ADR-0050 amendment 3)', () => {
+  function skillsBundle(overrides: Partial<PlusChatButtonSkills> = {}): PlusChatButtonSkills {
+    return {
+      items: [
+        { id: '7', name: 'DeployCheck', pinned: false },
+        { id: '8', name: 'Release notes', pinned: true },
+      ],
+      onToggle: vi.fn(),
+      onCreate: vi.fn(),
+      ...overrides,
+    };
+  }
+
+  async function openSkills(skills: PlusChatButtonSkills): Promise<void> {
+    await renderPlusButton({ attachmentButtonRef: createRef<AttachmentButtonHandle | null>(), onAttachFiles: vi.fn(), skills });
     act(() => {
       screen.getByTestId('plus-menu-button').click();
     });
     await waitFor(() => expect(screen.getByTestId('plus-menu-skills')).toBeInTheDocument());
-    expect(screen.getByTestId('plus-menu-skills')).toHaveTextContent('Skills');
-
     act(() => {
       screen.getByTestId('plus-menu-skills').click();
     });
+    await waitFor(() => expect(screen.getByTestId('plus-submenu-paper')).toBeInTheDocument());
+  }
 
-    expect(onPickSkill).toHaveBeenCalledTimes(1);
+  function skillRow(id: string): HTMLElement {
+    const row = document.querySelector<HTMLElement>(`[data-item-key="skill-${id}"]`);
+    if (row === null) throw new Error(`no row for skill ${id}`);
+    return row;
+  }
+
+  it('opens a submenu with search, Create Skill and the skills, each switched on when it is pinned', async () => {
+    await openSkills(skillsBundle());
+
+    expect(screen.getByRole('textbox', { name: 'Search...' })).toBeInTheDocument();
+    expect(screen.getByTestId('plus-submenu-create-new')).toHaveTextContent('Create Skill');
+    expect(skillRow('7')).toHaveTextContent('DeployCheck');
+    expect(skillRow('7').querySelector('input[type="checkbox"]')).not.toBeChecked();
+    expect(skillRow('8').querySelector('input[type="checkbox"]')).toBeChecked();
+  });
+
+  it('pins a skill with one click and keeps the menu open', async () => {
+    const skills = skillsBundle();
+    await openSkills(skills);
+
+    act(() => {
+      skillRow('7').click();
+    });
+
+    expect(skills.onToggle).toHaveBeenCalledTimes(1);
+    expect(skills.onToggle).toHaveBeenCalledWith(expect.objectContaining({ id: '7', pinned: false }));
+    expect(screen.getByTestId('plus-submenu-paper')).toBeInTheDocument();
+  });
+
+  it('filters the skills by the search', async () => {
+    await openSkills(skillsBundle());
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search...' }), { target: { value: 'deploy' } });
+
+    expect(skillRow('7')).toBeInTheDocument();
+    expect(document.querySelector('[data-item-key="skill-8"]')).toBeNull();
+  });
+
+  it('Create Skill calls onCreate and closes the menu', async () => {
+    const skills = skillsBundle();
+    await openSkills(skills);
+
+    act(() => {
+      screen.getByTestId('plus-submenu-create-new').click();
+    });
+
+    expect(skills.onCreate).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.queryByTestId('plus-menu-skills')).toBeNull());
   });
 
-  it('shows no Skills row when the composer offers no skill picker', async () => {
+  it('has no create row without onCreate, and no Skills row without skills', async () => {
+    const { onCreate: _omitted, ...withoutCreate } = skillsBundle();
+    await openSkills(withoutCreate);
+    expect(screen.queryByTestId('plus-submenu-create-new')).toBeNull();
+  });
+
+  it('shows no Skills row when the composer offers no skills', async () => {
     await renderPlusButton({ attachmentButtonRef: createRef<AttachmentButtonHandle | null>(), onAttachFiles: vi.fn() });
     act(() => {
       screen.getByTestId('plus-menu-button').click();
@@ -209,44 +277,56 @@ describe('PlusChatButton — Skills row (#2017)', () => {
     expect(screen.queryByTestId('plus-menu-skills')).toBeNull();
   });
 
-  it('closes active submenu on Escape before closing main menu, and closes open submenu on hovering Skills', async () => {
-    await renderPlusButton({
-      attachmentButtonRef: createRef<AttachmentButtonHandle | null>(),
-      onAttachFiles: vi.fn(),
-      onPickSkill: vi.fn(),
+  it('closes the Skills submenu on Escape before the main menu', async () => {
+    await openSkills(skillsBundle());
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
+    await waitFor(() => expect(screen.queryByTestId('plus-submenu-paper')).toBeNull());
+    expect(screen.getByTestId('plus-menu-skills')).toBeInTheDocument();
+
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await waitFor(() => expect(screen.queryByTestId('plus-menu-skills')).toBeNull());
+  });
+});
+
+/**
+ * e2e J12 (WebKit): the "+" button's own tooltip sat over the button and took
+ * the click meant for it. The tooltip must never take the pointer, and must
+ * not stay open while the menu is open.
+ */
+describe('PlusChatButton — the tooltip never covers the button', () => {
+  const TOOLTIP = 'Add files, agents, toolkits and more...';
+
+  async function showTooltip(): Promise<HTMLElement> {
+    await renderPlusButton({ attachmentButtonRef: createRef<AttachmentButtonHandle | null>(), onAttachFiles: vi.fn() });
+    fireEvent.mouseOver(screen.getByTestId('plus-menu-button'));
+    const tooltip = await screen.findByRole('tooltip', { name: TOOLTIP });
+    return tooltip;
+  }
+
+  it('takes no pointer events while it is open', async () => {
+    const tooltip = await showTooltip();
+    expect(tooltip).toHaveStyle({ pointerEvents: 'none' });
+  });
+
+  it('lets the button be clicked with the tooltip open, and closes the tooltip while the menu is open', async () => {
+    await showTooltip();
+
     act(() => {
       screen.getByTestId('plus-menu-button').click();
     });
+
     await waitFor(() => expect(screen.getByTestId('plus-menu-agents')).toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('tooltip', { name: TOOLTIP })).toBeNull());
 
-    act(() => {
-      screen.getByTestId('plus-menu-agents').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-    });
-    await waitFor(() => expect(screen.getByTestId('plus-submenu-paper')).toBeInTheDocument());
-
-    // Hovering Skills closes the stale Agents submenu
-    act(() => {
-      screen.getByTestId('plus-menu-skills').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-    });
-    await waitFor(() => expect(screen.queryByTestId('plus-submenu-paper')).toBeNull());
-
-    // Re-open Agents submenu, then verify Escape closes submenu first, main menu second
-    act(() => {
-      screen.getByTestId('plus-menu-agents').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-    });
-    await waitFor(() => expect(screen.getByTestId('plus-submenu-paper')).toBeInTheDocument());
-
-    act(() => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    });
-    await waitFor(() => expect(screen.queryByTestId('plus-submenu-paper')).toBeNull());
-    expect(screen.getByTestId('plus-menu-agents')).toBeInTheDocument();
-
-    act(() => {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    });
-    await waitFor(() => expect(screen.queryByTestId('plus-menu-agents')).toBeNull());
+    // Hovering the button again while the menu is open does not bring it back.
+    fireEvent.mouseOver(screen.getByTestId('plus-menu-button'));
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(screen.queryByRole('tooltip', { name: TOOLTIP })).toBeNull();
   });
 });
 

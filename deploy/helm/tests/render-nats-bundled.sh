@@ -85,10 +85,10 @@ if [ -n "$(git -C "$DIR" ls-files -- helm/elitea/charts)" ]; then
 fi
 
 # ── on / off renders ────────────────────────────────────────────────────────
-"$HELM" template elitea "$CHART" "${COMMON[@]}" > "$TMP/on.yaml"
-"$HELM" template elitea "$CHART" "${COMMON[@]}" --set nats.enabled=false \
+"$HELM" template --api-versions cert-manager.io/v1 elitea "$CHART" "${COMMON[@]}" > "$TMP/on.yaml"
+"$HELM" template --api-versions cert-manager.io/v1 elitea "$CHART" "${COMMON[@]}" --set nats.enabled=false \
   --set-string natsClient.service=my-nats > "$TMP/off-bootstrap.yaml"
-"$HELM" template elitea "$CHART" "${COMMON[@]}" --set nats.enabled=false \
+"$HELM" template --api-versions cert-manager.io/v1 elitea "$CHART" "${COMMON[@]}" --set nats.enabled=false \
   --set natsBootstrap.enabled=false --set-string natsClient.service=my-nats > "$TMP/off.yaml"
 
 python3 - "$TMP" <<'PY' || fails=$((fails + 1))
@@ -155,7 +155,7 @@ PY
 refuse() {  # refuse "<what>" "<expected message fragment>" helm-args...
   local what="$1" want="$2"; shift 2
   local out
-  if out="$("$HELM" template elitea "$CHART" "${COMMON[@]}" "$@" 2>&1)"; then
+  if out="$("$HELM" template --api-versions cert-manager.io/v1 elitea "$CHART" "${COMMON[@]}" "$@" 2>&1)"; then
     fail "rendered: $what"
   elif ! grep -qF -- "$want" <<<"$out"; then
     fail "$what: refused, but not with \"$want\": $(tail -1 <<<"$out")"
@@ -186,8 +186,8 @@ PY
 while read -r want; do
   grep -qx "$want" "$TMP/pkg-files.txt" || fail "the packaged chart does not carry ${want#elitea/}"
 done < "$TMP/dep-archives.txt"
-"$HELM" template elitea "${tgz[0]}" "${COMMON[@]}" > "$TMP/pkg-on.yaml"
-"$HELM" template elitea "${tgz[0]}" "${COMMON[@]}" --set nats.enabled=false \
+"$HELM" template --api-versions cert-manager.io/v1 elitea "${tgz[0]}" "${COMMON[@]}" > "$TMP/pkg-on.yaml"
+"$HELM" template --api-versions cert-manager.io/v1 elitea "${tgz[0]}" "${COMMON[@]}" --set nats.enabled=false \
   --set natsBootstrap.enabled=false --set-string natsClient.service=my-nats > "$TMP/pkg-off.yaml"
 if diff -q "$TMP/on.yaml" "$TMP/pkg-on.yaml" >/dev/null && diff -q "$TMP/off.yaml" "$TMP/pkg-off.yaml" >/dev/null; then
   echo "ok:   the packaged chart renders what the directory renders (on and off)"

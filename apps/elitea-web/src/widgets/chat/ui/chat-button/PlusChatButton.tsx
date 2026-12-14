@@ -16,10 +16,11 @@ import { AttachmentButton } from './AttachmentButton';
 import type { AttachmentButtonHandle } from './AttachmentButton';
 import { AttachmentsPanel, MainMenuList, MenuPaper } from './PlusChatButton.parts';
 import {
-  MENU_ITEMS,
   createRowLabel,
   resolveActiveSubmenuView,
+  visibleMenuItems,
   type PlusChatButtonEntitySubmenus,
+  type PlusChatButtonSkills,
   type SubmenuKey,
 } from './PlusChatButton.helpers';
 import { PlusChatSubmenu } from './PlusChatSubmenu';
@@ -72,7 +73,7 @@ import { PlusChatSubmenu } from './PlusChatSubmenu';
  *     hidden mount `useNewChatInputAttachmentBridge` (features/chat-input) finds `ref.current === null`
  *     and silently discards every file dropped or pasted onto the chat surface.
  */
-export type { PlusChatButtonEntitySubmenus } from './PlusChatButton.helpers';
+export type { PlusChatButtonEntitySubmenus, PlusChatButtonSkills } from './PlusChatButton.helpers';
 
 export interface PlusChatButtonProps {
   onAttachFiles?: (files: readonly File[]) => void;
@@ -91,12 +92,30 @@ export interface PlusChatButtonProps {
   attachmentButtonRef?: RefObject<AttachmentButtonHandle | null>;
   /** The desktop composer's look: the trigger is a plain `ComposerIconButton`; the menu is the same. */
   native?: boolean;
-  /** Shows a "Skills" row that calls this (#2017): the composer inserts `~` and opens its skill picker. Absent: no row. */
-  onPickSkill?: () => void;
+  /** The "Skills" submenu (ADR-0050 amendment 3, decision 9): a pick pins the skill to the conversation. Absent: no row. */
+  skills?: PlusChatButtonSkills | undefined;
+}
+
+/**
+ * The tooltip never takes the pointer: its popper sits over the button's top
+ * edge, and an interactive tooltip there swallowed the click meant for the
+ * button (WebKit, e2e J12). `disableInteractive` stops it keeping itself open
+ * under the pointer; the popper's own `pointer-events: none` stops it catching
+ * a click while it is shown.
+ */
+const TOOLTIP_SLOT_PROPS = { popper: { style: { pointerEvents: 'none' as const } } };
+
+interface PlusTriggerProps {
+  readonly native: boolean;
+  readonly anchorRef: RefObject<HTMLButtonElement | null>;
+  readonly onClick: () => void;
+  /** The menu is open: the tooltip stays closed, so it never covers the menu or the button. */
+  readonly menuOpen: boolean;
 }
 
 /** The "+" trigger, in the web's or the desktop composer's look; the same id, name and handler either way. */
-function PlusTrigger({ native, anchorRef, onClick }: { readonly native: boolean; readonly anchorRef: RefObject<HTMLButtonElement | null>; readonly onClick: () => void }) {
+function PlusTrigger({ native, anchorRef, onClick, menuOpen }: PlusTriggerProps) {
+  const [hinting, setHinting] = useState(false);
   const tooltip = t('widgets.chat.plusChatButton.tooltip', 'Add files, agents, toolkits and more...');
   if (native) {
     return (
@@ -106,7 +125,15 @@ function PlusTrigger({ native, anchorRef, onClick }: { readonly native: boolean;
     );
   }
   return (
-    <Tooltip title={tooltip} placement="top">
+    <Tooltip
+      title={tooltip}
+      placement="top"
+      disableInteractive
+      open={hinting && !menuOpen}
+      onOpen={() => setHinting(true)}
+      onClose={() => setHinting(false)}
+      slotProps={TOOLTIP_SLOT_PROPS}
+    >
       <IconButton
         ref={anchorRef}
         color="secondary"
@@ -137,7 +164,7 @@ export const PlusChatButton = memo(
     entitySubmenus,
     attachmentButtonRef,
     native = false,
-    onPickSkill,
+    skills,
   }: PlusChatButtonProps) => {
     const [menuOpen, setMenuOpen] = useState(false);
     const [activeSubmenu, setActiveSubmenu] = useState<SubmenuKey | null>(null);
@@ -226,10 +253,10 @@ export const PlusChatButton = memo(
       closeMenu();
     }, [onCreateToolkit, closeMenu]);
 
-    const handlePickSkill = useCallback(() => {
+    const handleCreateSkill = useCallback(() => {
+      skills?.onCreate?.();
       closeMenu();
-      onPickSkill?.();
-    }, [closeMenu, onPickSkill]);
+    }, [skills, closeMenu]);
 
     const handleSelectParticipant = useCallback(
       (participant: unknown) => {
@@ -259,10 +286,10 @@ export const PlusChatButton = memo(
         pipelines: handleCreatePipeline,
         toolkits: handleCreateToolkit,
         mcps: handleCreateMcp,
+        skills: handleCreateSkill,
       },
+      skills,
     });
-
-    const visibleMenuItems = MENU_ITEMS.filter((item) => item.key !== 'mcps' || isMcpVisible);
 
     return (
       <>
@@ -285,7 +312,7 @@ export const PlusChatButton = memo(
           onError={onError}
         />
 
-        <PlusTrigger native={native} anchorRef={anchorRef} onClick={toggleMenu} />
+        <PlusTrigger native={native} anchorRef={anchorRef} onClick={toggleMenu} menuOpen={menuOpen} />
 
         <Popper
           open={menuOpen}
@@ -305,10 +332,8 @@ export const PlusChatButton = memo(
               <Box ref={mainPaperRef}>
               <MenuPaper>
                 <MainMenuList
-                  items={visibleMenuItems}
+                  items={visibleMenuItems(isMcpVisible, skills)}
                   onSelectSubmenu={handleSubmenuOpen}
-                  onCloseSubmenu={closeSubmenu}
-                  onPickSkill={whenOffered(onPickSkill, handlePickSkill)}
                   attachRow={
                     <Box onMouseEnter={closeSubmenu}>
                       <AttachmentButton
@@ -366,8 +391,3 @@ export const PlusChatButton = memo(
 );
 
 PlusChatButton.displayName = 'PlusChatButton';
-
-/** The menu row's handler only when the composer offers the action (kept out of the component's complexity). */
-function whenOffered(offered: (() => void) | undefined, handler: () => void): (() => void) | undefined {
-  return offered === undefined ? undefined : handler;
-}

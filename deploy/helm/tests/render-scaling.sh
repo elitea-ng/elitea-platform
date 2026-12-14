@@ -76,7 +76,7 @@ ok() { echo "ok:   $*"; }
 # below sets its own server.
 render() {
   local name="$1"; shift
-  "$HELM" template elitea "$CHART" -n elitea -f "$OPERATOR" --set postgresql.maxConnections=2000 "$@" \
+  "$HELM" template --api-versions cert-manager.io/v1 elitea "$CHART" -n elitea -f "$OPERATOR" --set postgresql.maxConnections=2000 "$@" \
     > "$TMP/$name.yaml" 2> "$TMP/$name.err"
 }
 

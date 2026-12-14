@@ -86,7 +86,7 @@ GUARDS_OK=(
 renders() {
   local description="$1" chart="$2"
   shift 2
-  if helm template $(narrow_for "$@") test-release "$chart" "$@" >"$WORK/render.yaml" 2>"$WORK/err.txt"; then
+  if helm template --api-versions cert-manager.io/v1 $(narrow_for "$@") test-release "$chart" "$@" >"$WORK/render.yaml" 2>"$WORK/err.txt"; then
     pass "the chart renders $description"
   else
     fail "the chart refuses $description, and it must not:
@@ -102,7 +102,7 @@ refuses() {
   local description="$1" expected="$2" chart="$3"
   shift 3
   local output
-  if output="$(helm template $(narrow_for "$@") test-release "$chart" "$@" 2>&1)"; then
+  if output="$(helm template --api-versions cert-manager.io/v1 $(narrow_for "$@") test-release "$chart" "$@" 2>&1)"; then
     fail "the chart rendered $description, and the deployment would then be wrong at run time"
     return
   fi
@@ -181,7 +181,7 @@ echo "=== #463 — LLM_GATEWAY_URL, the public /llm path =======================
 
 # The OFF posture is coherent: with no URL there is no material either, so the
 # chart never renders a half-configured pod.
-helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$MAIN" >"$WORK/main-default.yaml"
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$MAIN" >"$WORK/main-default.yaml"
 for key in LLM_GATEWAY_URL LLM_GATEWAY_CLIENT_CERT LLM_GATEWAY_CLIENT_KEY LLM_GATEWAY_CA_FILE; do
   actual="$(configValue "$key" "$WORK/main-default.yaml")"
   if [ "$actual" = "__NO_ENVFROM_LINK__" ]; then
@@ -257,7 +257,7 @@ refuses "a gateway URL on the infra HTTP port" \
 
 # The ON posture reaches the container environment. This is the direction the
 # refusals above would otherwise never let anyone test.
-helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$MAIN" -f "$MAIN/values-standalone.yaml" >"$WORK/main-standalone.yaml"
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$MAIN" -f "$MAIN/values-standalone.yaml" >"$WORK/main-standalone.yaml"
 url="$(configValue LLM_GATEWAY_URL "$WORK/main-standalone.yaml")"
 if [ -n "$url" ] && [ "$url" != "__NO_ENVFROM_LINK__" ]; then
   pass "values-standalone.yaml renders LLM_GATEWAY_URL=\"$url\" into the consumed ConfigMap"
@@ -305,7 +305,7 @@ renders "the Configurations plane with only ELITEA_SELF_LLM_ORIGINS set" "$MAIN"
   --set-string main.env.ELITEA_SELF_LLM_ORIGINS="https://elitea.example.com/llm/v1"
 
 # And the value reaches the container, not only the values file.
-helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$MAIN" -f "$MAIN/values-standalone.yaml" \
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$MAIN" -f "$MAIN/values-standalone.yaml" \
   --set-string main.env.DEPLOYMENT_URL="" \
   --set-string main.env.ELITEA_SELF_LLM_ORIGINS="https://elitea.example.com/llm/v1" \
   >"$WORK/main-selforigins.yaml"
@@ -377,7 +377,7 @@ renders "the strict startup posture" "$GATEWAY" \
   --set-string llmGateway.env.LLM_BUDGET_REQUIRE_ENFORCEMENT=on
 
 # The setting has to REACH the container, not only survive the guard.
-helm template ${ONLY_GATEWAY} test-release "$GATEWAY" \
+helm template --api-versions cert-manager.io/v1 ${ONLY_GATEWAY} test-release "$GATEWAY" \
   --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS="https://elitea.example.com/llm/v1" \
   --set-string llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true \
   --set-string llmGateway.env.LLM_BUDGET_REQUIRE_ENFORCEMENT=on >"$WORK/gw-require.yaml"
@@ -394,7 +394,7 @@ fi
 
 # Both valid postures render, and both reach the container. A guard that
 # refuses everything also passes a test that only checks refusal.
-helm template ${ONLY_GATEWAY} test-release "$GATEWAY" "${GUARDS_OK[@]}" >"$WORK/gw-allowlist.yaml"
+helm template --api-versions cert-manager.io/v1 ${ONLY_GATEWAY} test-release "$GATEWAY" "${GUARDS_OK[@]}" >"$WORK/gw-allowlist.yaml"
 if [ "$(deployEnv GATEWAY_EGRESS_ALLOWLIST "$WORK/gw-allowlist.yaml")" = "vllm.ml.svc.cluster.local:8000" ]; then
   pass "the allowlist posture puts the private model host in the container environment"
 else
@@ -406,7 +406,7 @@ else
   fail "GATEWAY_SELF_LLM_ORIGINS does not reach the container environment"
 fi
 
-helm template ${ONLY_GATEWAY} test-release "$GATEWAY" \
+helm template --api-versions cert-manager.io/v1 ${ONLY_GATEWAY} test-release "$GATEWAY" \
   --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS="https://elitea.example.com/llm/v1" \
   --set-string llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true >"$WORK/gw-public.yaml"
 if [ -z "$(deployEnv GATEWAY_EGRESS_ALLOWLIST "$WORK/gw-public.yaml")" ]; then
@@ -443,7 +443,7 @@ FULL_RENDER=(
 )
 
 # One value, set once, reaches every copy in the render.
-helm template test-release "$MAIN" "${FULL_RENDER[@]}" \
+helm template --api-versions cert-manager.io/v1 test-release "$MAIN" "${FULL_RENDER[@]}" \
   --set-string platform.aiProjectId=7 >"$WORK/single-value.yaml"
 copies="$(projectIdCopies "$WORK/single-value.yaml" | grep -c .)"
 distinct="$(distinctProjectIds "$WORK/single-value.yaml")"
@@ -459,7 +459,7 @@ fi
 # Configurations plane off, elitea-main refuses to start when the variable is
 # present at all, so a chart that invented a value here would stop every default
 # install.
-helm template test-release "$MAIN" "${FULL_RENDER[@]}" >"$WORK/no-value.yaml"
+helm template --api-versions cert-manager.io/v1 test-release "$MAIN" "${FULL_RENDER[@]}" >"$WORK/no-value.yaml"
 main_default="$(configValue ELITEA_AI_PROJECT_ID "$WORK/no-value.yaml")"
 if [ -z "$main_default" ] || [ "$main_default" = "__NO_ENVFROM_LINK__" ]; then
   pass "a default install still leaves ELITEA_AI_PROJECT_ID empty, so it boots with the Configurations plane off"
@@ -504,7 +504,7 @@ refuses "a public project id that is not a project id" \
 # the same value, must keep rendering — every values file in this repository is
 # that shape, and breaking them to fix a naming problem would be the wrong
 # trade.
-helm template test-release "$MAIN" "${FULL_RENDER[@]}" \
+helm template --api-versions cert-manager.io/v1 test-release "$MAIN" "${FULL_RENDER[@]}" \
   --set-string main.env.ELITEA_AI_PROJECT_ID=1 \
   --set-string llmGateway.env.ELITEA_AI_PROJECT_ID=1 \
   --set-string web.env.VITE_PUBLIC_PROJECT_ID=1 >"$WORK/legacy-values.yaml" 2>"$WORK/legacy-err.txt"
@@ -519,7 +519,7 @@ fi
 echo
 echo "=== #464 — the budget accumulator writers ==============================="
 
-helm template ${ONLY_SCHEDULER} test-release "$SCHEDULER" >"$WORK/scheduler.yaml"
+helm template --api-versions cert-manager.io/v1 ${ONLY_SCHEDULER} test-release "$SCHEDULER" >"$WORK/scheduler.yaml"
 while read -r key expected; do
   [ -z "$key" ] && continue
   actual="$(configValue "$key" "$WORK/scheduler.yaml")"
@@ -556,7 +556,7 @@ fi
 renders "a deliberate collection-off scheduler install" "$SCHEDULER" \
   --set-string scheduler.env.BUDGET_WRITEBACK_ENABLED=false \
   --set-string scheduler.env.PRICE_SYNC_ENABLED=false
-helm template ${ONLY_SCHEDULER} test-release "$SCHEDULER" \
+helm template --api-versions cert-manager.io/v1 ${ONLY_SCHEDULER} test-release "$SCHEDULER" \
   --set-string scheduler.env.BUDGET_WRITEBACK_ENABLED=false >"$WORK/scheduler-off.yaml"
 if [ "$(configValue BUDGET_WRITEBACK_ENABLED "$WORK/scheduler-off.yaml")" = "false" ]; then
   pass "collection can be turned off deliberately, and the rendered value says so"
@@ -567,7 +567,7 @@ fi
 # Issue #2974: the gateway resolves provider secrets through elitea-main's
 # platform listener. Its Deployment must name the listener and mount a client
 # certificate from the RUNTIME CA, with the one SAN Main admits.
-helm template test-release "$MAIN" "${FULL_RENDER[@]}" >"$WORK/credential-client.yaml"
+helm template --api-versions cert-manager.io/v1 test-release "$MAIN" "${FULL_RENDER[@]}" >"$WORK/credential-client.yaml"
 gw_env() {
   yq eval-all "select(.kind == \"Deployment\" and .metadata.name == \"elitea-llm-gateway\") | .spec.template.spec.containers[0].env[] | select(.name == \"$1\") | .value" "$2"
 }
@@ -601,14 +601,14 @@ if [ "$cert_issuer" = "elitea-runtime-ca" ] && [ "$cert_sans" = "elitea-llm-gate
 else
   fail "the credential client Certificate has issuer \"$cert_issuer\", SANs \"$cert_sans\", usages \"$cert_usage\"; expected elitea-runtime-ca, elitea-llm-gateway, client auth"
 fi
-helm template test-release "$MAIN" "${FULL_RENDER[@]}" --set-string llmGateway.credentialClientIdentity=spiffe://elitea.internal/ns/elitea/sa/elitea-llm-gateway >"$WORK/credential-spiffe.yaml"
+helm template --api-versions cert-manager.io/v1 test-release "$MAIN" "${FULL_RENDER[@]}" --set-string llmGateway.credentialClientIdentity=spiffe://elitea.internal/ns/elitea/sa/elitea-llm-gateway >"$WORK/credential-spiffe.yaml"
 spiffe_sans="$(yq eval-all 'select(.kind == "Certificate" and .metadata.name == "elitea-llm-gateway-credential-client") | [(.spec.dnsNames // [])[], (.spec.uris // [])[]] | join(",")' "$WORK/credential-spiffe.yaml")"
 if [ "$spiffe_sans" = "spiffe://elitea.internal/ns/elitea/sa/elitea-llm-gateway" ]; then
   pass "a spiffe:// credential client identity becomes the one URI SAN"
 else
   fail "a spiffe:// credential client identity renders SANs \"$spiffe_sans\""
 fi
-if out="$(helm template test-release "$MAIN" "${FULL_RENDER[@]}" --set-string llmGateway.credentialClientIdentity= 2>&1)"; then
+if out="$(helm template --api-versions cert-manager.io/v1 test-release "$MAIN" "${FULL_RENDER[@]}" --set-string llmGateway.credentialClientIdentity= 2>&1)"; then
   fail "credentialClientIdentity \"\" renders; the gateway would start with no secret source"
 elif grep -q "llmGateway.credentialClientIdentity is empty" <<<"$out"; then
   pass "credentialClientIdentity \"\" is refused while elitea-main is enabled"
@@ -616,7 +616,7 @@ else
   fail "credentialClientIdentity \"\" is refused for another reason: $(tail -1 <<<"$out")"
 fi
 for owned in GATEWAY_CREDENTIAL_SERVICE_ADDR GATEWAY_CREDENTIAL_TLS_CERT_FILE GATEWAY_CREDENTIAL_TLS_KEY_FILE GATEWAY_CREDENTIAL_TLS_CA_FILE; do
-  if out="$(helm template test-release "$MAIN" "${FULL_RENDER[@]}" --set-string "llmGateway.env.$owned=x" 2>&1)"; then
+  if out="$(helm template --api-versions cert-manager.io/v1 test-release "$MAIN" "${FULL_RENDER[@]}" --set-string "llmGateway.env.$owned=x" 2>&1)"; then
     fail "llmGateway.env.$owned renders; the chart owns it"
   elif grep -q "llmGateway.env.$owned is owned by the chart" <<<"$out"; then
     pass "llmGateway.env.$owned is refused"

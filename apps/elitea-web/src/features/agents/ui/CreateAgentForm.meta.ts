@@ -21,12 +21,18 @@ export interface CreateAgentMetaControls {
 }
 
 /** The Advanced panel's meta controls: shown only when the page gave `metaControls`. */
-export function advanceMetaProps(state: ReturnType<typeof useCreateAgentFormState>, metaControls: CreateAgentMetaControls | undefined) {
+export function advanceMetaProps(
+  state: ReturnType<typeof useCreateAgentFormState>,
+  metaControls: CreateAgentMetaControls | undefined,
+  entityType: 'application' | 'pipeline',
+) {
   return {
     showOutputContract: metaControls !== undefined,
     contentControls: {
       citations: { value: state.citations, onChange: state.onCitationsChange },
       contextHistory: { value: state.contextHistory, onChange: state.onContextHistoryChange, error: metaControls?.contextHistoryError },
+      // A pipeline never gets the skill catalogue (ADR-0050 amendment 3): no switch for it.
+      ...(entityType === 'application' ? { projectSkills: { value: state.useProjectSkills, onChange: state.onUseProjectSkillsChange } } : {}),
     },
   };
 }

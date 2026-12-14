@@ -77,7 +77,7 @@ path_covers() {
 # ---------------------------------------------------------------------------
 # 1. The HTTPRoute shape (main.ingress.gatewayApi: true).
 # ---------------------------------------------------------------------------
-helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   --set main.ingress.enabled=true \
   --set main.ingress.gatewayApi=true \
   --set-string main.ingress.gateway.name=elitea \
@@ -123,7 +123,7 @@ fi
 # ---------------------------------------------------------------------------
 # 2. The Ingress shape (main.ingress.gatewayApi: false).
 # ---------------------------------------------------------------------------
-helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   --set main.ingress.enabled=true \
   --set main.ingress.gatewayApi=false \
   --set 'main.ingress.hosts[0]=elitea.example.invalid' \

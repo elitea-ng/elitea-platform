@@ -31,10 +31,10 @@ base=(--namespace platform -f deploy/helm/tests/fixtures/operator-values.yaml
   --set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1
   --set llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true)
 
-helm template test "$chart" "${base[@]}" > "$work/defaults.yaml"
+helm template --api-versions cert-manager.io/v1 test "$chart" "${base[@]}" > "$work/defaults.yaml"
 # The optional first-party workloads with a fixture: PgBouncer, the egress
 # proxy and the Kubernetes code sandbox (supervisor, image warm-up).
-helm template test "$chart" "${base[@]}" \
+helm template --api-versions cert-manager.io/v1 test "$chart" "${base[@]}" \
   -f deploy/helm/tests/fixtures/egress-proxy-values.yaml \
   --set pgbouncer.enabled=true --set pgbouncer.postgresHost=db.invalid \
   --set pgbouncer.database=elitea --set pgbouncer.credentialsSecretName=pgbouncer-credentials \

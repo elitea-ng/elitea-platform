@@ -177,7 +177,8 @@ export const PlusChatSubmenu = memo(
               <ButtonBase
                 onClick={onCreateNew}
                 data-testid="plus-submenu-create-new"
-                sx={(theme: Theme) => ({ ...menuRowSx(theme), width: '100%', justifyContent: 'flex-start' })}
+                // `textAlign: 'start'`: a button centres its text, which put the label mid-row unlike every other row.
+                sx={(theme: Theme) => ({ ...menuRowSx(theme), width: '100%', justifyContent: 'flex-start', textAlign: 'start' })}
               >
                 <MenuRowIcon>
                   <AddIcon aria-hidden data-testid="plus-submenu-create-icon" sx={submenuIconSx} />

@@ -33,7 +33,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 render() {
-  "$HELM_BIN" template elitea "$DIR/helm/elitea" -n elitea -f "$FEATURES_OFF" \
+  "$HELM_BIN" template --api-versions cert-manager.io/v1 elitea "$DIR/helm/elitea" -n elitea -f "$FEATURES_OFF" \
     --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://render-only.example.invalid/llm/v1 \
     --set-string llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true \
     "$@" --show-only templates/main/break-glass-monitoring.yaml 2>/dev/null || true

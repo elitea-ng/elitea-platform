@@ -50,6 +50,13 @@ export interface CreateAgentFormState {
   /** ADR-0050 decision 9 — `meta.context` as stored, and its writer; `null` clears it. */
   readonly contextHistory: unknown;
   readonly onContextHistoryChange: (next: ContextBlock | null) => void;
+  /**
+   * ADR-0050 amendment 3, decision 3 — `meta.use_project_skills` ("Use project
+   * skills"). A new agent's first draft has it on (the server sets it when the
+   * create states nothing); a stored version without the key has it off.
+   */
+  readonly useProjectSkills: boolean;
+  readonly onUseProjectSkillsChange: (next: boolean) => void;
   /** #307 — replaces the baseline's `setFieldValue('version_details.conversation_starters', ...)` inside `ConversationStarters.jsx` itself. */
   readonly onConversationStartersChange: (next: readonly string[]) => void;
 }
@@ -112,6 +119,12 @@ function storedCitations(values: AgentDraftValues): unknown {
 
 function storedContextHistory(values: AgentDraftValues): unknown {
   return values.version_details?.meta?.['context'];
+}
+
+/** `meta.use_project_skills`: as stored; absent is on only for an agent not created yet (the server's first-draft default). */
+function storedUseProjectSkills(values: AgentDraftValues): boolean {
+  const stored = values.version_details?.meta?.['use_project_skills'];
+  return typeof stored === 'boolean' ? stored : values.id === undefined;
 }
 
 /**
@@ -229,6 +242,11 @@ export function useCreateAgentFormState(values: AgentDraftValues, onFieldChange:
     [onFieldChange],
   );
 
+  const onUseProjectSkillsChange = useCallback(
+    (next: boolean) => onFieldChange('version_details.meta.use_project_skills', next),
+    [onFieldChange],
+  );
+
   const onConversationStartersChange = useCallback(
     (next: readonly string[]) => onFieldChange('version_details.conversation_starters', next),
     [onFieldChange],
@@ -257,6 +275,8 @@ export function useCreateAgentFormState(values: AgentDraftValues, onFieldChange:
     onCitationsChange,
     contextHistory: storedContextHistory(values),
     onContextHistoryChange,
+    useProjectSkills: storedUseProjectSkills(values),
+    onUseProjectSkillsChange,
     onConversationStartersChange,
   };
 }

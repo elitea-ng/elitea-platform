@@ -57,14 +57,14 @@ done
 render() {
   local out="$1"
   shift
-  helm template test-release "$CHART" "${ONLY_GATEWAY[@]}" "$@" >"$out" 2>"$WORK/err.txt"
+  helm template --api-versions cert-manager.io/v1 test-release "$CHART" "${ONLY_GATEWAY[@]}" "$@" >"$out" 2>"$WORK/err.txt"
 }
 
 refuses() {
   local description="$1" expected="$2"
   shift 2
   local output
-  if output="$(helm template test-release "$CHART" "${ONLY_GATEWAY[@]}" "$@" 2>&1)"; then
+  if output="$(helm template --api-versions cert-manager.io/v1 test-release "$CHART" "${ONLY_GATEWAY[@]}" "$@" 2>&1)"; then
     fail "the chart rendered $description, and the gateway would then hold a vault key"
   elif grep -qE "$expected" <<<"$output"; then
     pass "the chart refuses $description while it renders"
@@ -125,7 +125,7 @@ refuses "the gateway development opt-out" 'ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS is
   --set-string llmGateway.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=true
 
 # 4. elitea-main still gets its key, from vault.masterKey.
-if helm template test-release "$CHART" --set llmGateway.enabled=false --set web.enabled=false \
+if helm template --api-versions cert-manager.io/v1 test-release "$CHART" --set llmGateway.enabled=false --set web.enabled=false \
   --set scheduler.enabled=false --set otelCollector.enabled=false --set worker.enabled=false \
   --set networkPolicies.main.noExternalIngress=true >"$WORK/main.yaml" 2>"$WORK/err.txt"; then
   [ "$(yq 'select(.kind == "Deployment" and .metadata.name == "elitea-main") | .spec.template.spec.containers[0].env[] | select(.name == "SECRETS_MASTER_KEY") | .valueFrom.secretKeyRef.key' "$WORK/main.yaml")" = "secrets-master-key" ] \

@@ -174,6 +174,11 @@ var auditedSurfaces = []string{
 	// the skill's name.
 	"/api/v2/elitea_core/conversation_skills/",
 	"/api/v2/elitea_core/conversation_skill/",
+	// A conversation's "Let the model use project skills" (ADR-0050
+	// amendment 3, decision 8): it decides whether the model may bring
+	// project skills into every later turn, so each change is recorded with
+	// the new value.
+	"/api/v2/elitea_core/conversation_skill_settings/",
 	// A project's trust in the text of a skill from another project (ADR-0051
 	// amendment 1, A1.6): granting or revoking changes how that text reaches the
 	// model, so each change is recorded. The read is a GET.

@@ -40,7 +40,7 @@ def render(extra):
         # reserved).
         override.write_text(yaml.safe_dump({"postgresql": {"maxConnections": 440}, **extra}))
         return subprocess.run(
-            ["helm", "template", "code", "deploy/helm/elitea", "-f",
+            ["helm", "template", "--api-versions", "cert-manager.io/v1", "code", "deploy/helm/elitea", "-f",
              "deploy/helm/elitea/values-standalone.yaml",
              "-f", "deploy/helm/tests/fixtures/network-peers.yaml", "-f", str(override),
              "--set", "llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1",

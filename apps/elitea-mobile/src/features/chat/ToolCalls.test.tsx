@@ -153,3 +153,16 @@ describe('toolLabel', () => {
     expect(toolLabel({ name: 'read_file', displayName: null, toolkit: null })).toBe('read_file');
   });
 });
+
+// ADR-0050 amendment 3, decision 7: a skill the model loaded from the catalogue says so.
+describe('toolLabel — a skill used by the model', () => {
+  it('names a catalogue load as used by the model', () => {
+    expect(
+      toolLabel({ name: 'load_skill', displayName: null, toolkit: null, inputs: '{"skill":"DeployCheck"}', output: '{"loaded_by_model":true,"skill_version_id":107}' }),
+    ).toBe('Skill: DeployCheck, used by the model');
+  });
+
+  it('keeps the plain label for a skill a person or the agent applied', () => {
+    expect(toolLabel({ name: 'load_skill', displayName: null, toolkit: null, inputs: '{"skill":"DeployCheck"}', output: '{"id":"skill:7:version:107"}' })).toBe('load_skill');
+  });
+});

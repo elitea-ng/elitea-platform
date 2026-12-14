@@ -2196,7 +2196,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// the import and the fork wrote) to the one type a run reads; a row that
 	// would collide with an existing `agent` row is deleted (#3349). No table,
 	// no permission, so no shared sibling.
-	require.EqualValues(t, 259, Head(tenant))
+	//
+	// 260: tenant/0260_conversation_skill_settings.sql,
+	// conversation_skill_settings: a conversation's "Let the model use project
+	// skills", one row per conversation that changed it, no row being on
+	// (ADR-0050 amendment 3, issue 3642). No permission.
+	require.EqualValues(t, 260, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

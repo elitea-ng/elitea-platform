@@ -103,7 +103,7 @@ expect() {
 # ---------------------------------------------------------------------------
 # 1. The platform listener, standalone + worker.
 # ---------------------------------------------------------------------------
-helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${WORKER[@]}" t "$CHART" >"$WORK/worker.yaml"
+helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${WORKER[@]}" t "$CHART" >"$WORK/worker.yaml"
 pass "the chart renders the worker against the platform listener"
 
 cm() { yq eval-all "select(.kind == \"ConfigMap\" and .metadata.name == \"elitea-main-config\") | .data.$1" "$WORK/worker.yaml"; }
@@ -139,13 +139,13 @@ expect "no platform-edge resource renders" "$edge" ""
 peers="$(yq eval-all 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-main-netpol") | .spec.ingress[] | select(.ports[].port == 9446) | .from[].podSelector.matchLabels["app.kubernetes.io/name"]' "$WORK/worker.yaml" | sort -u | tr '\n' ' ')"
 expect "only the worker and the LLM gateway may reach 9446" "$peers" "elitea-llm-gateway elitea-worker-python "
 
-helm template "${GATEWAY_RENDER_POSTURE[@]}" t "$CHART" >"$WORK/default.yaml"
+helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" t "$CHART" >"$WORK/default.yaml"
 expect "the default render names no platform client identity" \
   "$(grep -c 'ELITEA_RUNTIME_PLATFORM_CLIENT_' "$WORK/default.yaml" || true)" "0"
 
 retired() {
   local label="$1" text="$2"; shift 2
-  if helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${WORKER[@]}" t "$CHART" "$@" >/dev/null 2>"$WORK/err.txt"; then
+  if helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${WORKER[@]}" t "$CHART" "$@" >/dev/null 2>"$WORK/err.txt"; then
     fail "$label: the chart rendered, but must refuse"
   elif grep -q -- "$text" "$WORK/err.txt"; then
     pass "$label: refused with the migration message"
@@ -166,7 +166,7 @@ retired "main.env.ELITEA_RUNTIME_CURRENT_MAIN_BASE_URL" "ELITEA_RUNTIME_CURRENT_
 # 3. The HTTPRoute rendered from main.ingress.
 # ---------------------------------------------------------------------------
 ONLY_MAIN=(--set web.enabled=false --set scheduler.enabled=false --set llmGateway.enabled=false --set otelCollector.enabled=false --set worker.enabled=false)
-helm template "${GATEWAY_RENDER_POSTURE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
   --set main.ingress.enabled=true --set main.ingress.gatewayApi=true \
   --set-string main.ingress.gateway.name=elitea >"$WORK/httproute.yaml"
 pass "the chart renders the HTTPRoute edge"
@@ -192,7 +192,7 @@ done
 # refuses NAME EXPECTED_TEXT ARGS... — render must fail and say EXPECTED_TEXT.
 refuses() {
   local label="$1" text="$2"; shift 2
-  if helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" "$@" >"$WORK/out.yaml" 2>"$WORK/err.txt"; then
+  if helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" "$@" >"$WORK/out.yaml" 2>"$WORK/err.txt"; then
     fail "$label: the chart rendered, but must refuse"
   elif grep -q -- "$text" "$WORK/err.txt"; then
     pass "$label: the chart refuses with the expected message"
@@ -202,7 +202,7 @@ refuses() {
 }
 renders() {
   local label="$1"; shift
-  if helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" "$@" >"$WORK/out.yaml" 2>"$WORK/err.txt"; then
+  if helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" "$@" >"$WORK/out.yaml" 2>"$WORK/err.txt"; then
     pass "$label: the chart renders"
   else
     fail "$label: the chart refused: $(tail -1 "$WORK/err.txt")"
@@ -215,7 +215,7 @@ renders() {
 renders "plain Ingress with Form sign-in" \
   --set main.ingress.enabled=true --set main.ingress.gatewayApi=false
 # Chart defaults carry no Form sign-in (the standalone values file turns it on).
-if helm template "${GATEWAY_RENDER_POSTURE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+if helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
   --set main.ingress.enabled=true --set main.ingress.gatewayApi=false >"$WORK/out.yaml" 2>"$WORK/err.txt"; then
   pass "plain Ingress without Form sign-in: the chart renders"
 else
@@ -246,7 +246,7 @@ renders "Gateway API list in a different case" \
 expect "ModelService admits the worker" "$(cm ELITEA_MODEL_SERVICE_CLIENTS)" "spiffe://elitea.standalone/ns/default/sa/agent-worker"
 expect "the default render (runtime off) names no ModelService client" \
   "$(grep -c 'ELITEA_MODEL_SERVICE_CLIENTS' "$WORK/default.yaml" || true)" "0"
-helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
   --set-json 'main.runtime.modelService.extraClients=["dns:elitea-subapp-callback","spiffe://x.test/ns/a/sa/worker","dns:elitea-subapp-callback"]' >"$WORK/extra.yaml"
 expect "extraClients render as given, without repeats" \
   "$(yq eval-all 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config") | .data.ELITEA_MODEL_SERVICE_CLIENTS' "$WORK/extra.yaml")" \
@@ -260,7 +260,7 @@ expect "assembler: no worker peer without the worker (extraClients alone map nob
   "$(yq eval-all 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config") | .data.ELITEA_MODEL_SERVICE_WORKER_IDENTITY' "$WORK/extra.yaml")" ""
 expect "assembler: no engine peer from extraClients alone" \
   "$(yq eval-all 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config") | .data.ELITEA_MODEL_SERVICE_ENGINE_IDENTITY' "$WORK/extra.yaml")" ""
-helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
   --set-json 'main.runtime.modelService.extraClients=["dns:callback.example","spiffe://x.test/ns/a/sa/fleet"]' \
   --set-string main.runtime.modelService.engineIdentity=dns:callback.example \
   --set-string main.runtime.modelService.workerIdentity=spiffe://x.test/ns/a/sa/fleet >"$WORK/assembler.yaml"
@@ -281,11 +281,11 @@ refuses "an explicit worker identity the model service does not admit" "main.run
 # off when set to false (an explicit false must not fall back to the
 # default), on again when unset to null, and only a boolean.
 expect "assembler signing is on by default" "$(cm ELITEA_GATEWAY_SIGN_ASSEMBLER)" "true"
-helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
   --set main.runtime.modelService.signAssembler=false >"$WORK/sign.yaml"
 expect "assembler signing off passes through to the env var" \
   "$(yq eval-all 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config") | .data.ELITEA_GATEWAY_SIGN_ASSEMBLER' "$WORK/sign.yaml")" "false"
-helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
   --set main.runtime.modelService.signAssembler=null >"$WORK/sign-null.yaml"
 expect "a null signAssembler is the default, on" \
   "$(yq eval-all 'select(.kind == "ConfigMap" and .metadata.name == "elitea-main-config") | .data.ELITEA_GATEWAY_SIGN_ASSEMBLER' "$WORK/sign-null.yaml")" "true"
@@ -304,7 +304,7 @@ refuses "ELITEA_MODEL_SERVICE_CLIENTS set by hand" "main.env.ELITEA_MODEL_SERVIC
   --set-string main.env.ELITEA_MODEL_SERVICE_CLIENTS=dns:someone
 refuses "an extra client that is not a workload identity" "is not a workload identity" \
   --set-json 'main.runtime.modelService.extraClients=["agent-worker"]'
-if helm template "${GATEWAY_RENDER_POSTURE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+if helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
   --set-json 'main.runtime.modelService.extraClients=["dns:someone"]' >/dev/null 2>"$WORK/err.txt"; then
   fail "extraClients with the runtime off: the chart rendered, but must refuse"
 elif grep -q "main.runtime.enabled is false, so elitea-main opens no platform listener" "$WORK/err.txt"; then
@@ -326,28 +326,28 @@ expect "the default render (runtime off) names no artifact, internal-tool or sec
 # The derivation alone (no extraClients): the worker from its runtime session,
 # nothing else, and an EMPTY list when nothing calls (the service is then
 # left unregistered, which elitea-main accepts).
-helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${WORKER[@]}" t "$CHART" \
+helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${WORKER[@]}" t "$CHART" \
   --set-json 'main.runtime.artifactService.extraClients=[]' --set-json 'main.runtime.internalToolService.extraClients=[]' >"$WORK/derived.yaml"
 dcm() { yq eval-all "select(.kind == \"ConfigMap\" and .metadata.name == \"elitea-main-config\") | .data.$2" "$1"; }
 expect "derived: ArtifactObjectService = the worker" "$(dcm "$WORK/derived.yaml" ELITEA_ARTIFACT_SERVICE_CLIENTS)" "$WORKER_ID"
 expect "derived: InternalToolService = the worker" "$(dcm "$WORK/derived.yaml" ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS)" "$WORKER_ID"
-helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
   --set-json 'main.runtime.artifactService.extraClients=[]' --set-json 'main.runtime.internalToolService.extraClients=[]' >"$WORK/nobody.yaml"
 expect "nothing calls: ArtifactObjectService is left unregistered (empty)" "$(dcm "$WORK/nobody.yaml" ELITEA_ARTIFACT_SERVICE_CLIENTS)" ""
 expect "nothing calls: InternalToolService is left unregistered (empty)" "$(dcm "$WORK/nobody.yaml" ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS)" ""
 expect "no provider runs: SecuritySignalService is left unregistered (empty)" "$(dcm "$WORK/nobody.yaml" ELITEA_SECURITY_SIGNAL_CLIENTS)" ""
 expect "with the worker and no provider: SecuritySignalService names nobody (the worker reports through its own frame)" \
   "$(dcm "$WORK/derived.yaml" ELITEA_SECURITY_SIGNAL_CLIENTS)" ""
-helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
   --set-json 'main.runtime.artifactService.extraClients=["dns:a.test","spiffe://x.test/ns/a/sa/b","dns:a.test"]' \
   --set-json 'main.runtime.internalToolService.extraClients=["spiffe://x.test/ns/a/sa/b"]' \
   --set-json 'main.runtime.securitySignalService.extraClients=["spiffe://x.test/ns/a/sa/scheduler","spiffe://x.test/ns/a/sa/scheduler"]' >"$WORK/extra-u5.yaml"
 expect "artifact extraClients render as given, without repeats" "$(dcm "$WORK/extra-u5.yaml" ELITEA_ARTIFACT_SERVICE_CLIENTS)" "dns:a.test,spiffe://x.test/ns/a/sa/b"
 expect "internal-tool extraClients render as given" "$(dcm "$WORK/extra-u5.yaml" ELITEA_INTERNAL_TOOL_SERVICE_CLIENTS)" "spiffe://x.test/ns/a/sa/b"
 expect "security-signal extraClients render as given, without repeats" "$(dcm "$WORK/extra-u5.yaml" ELITEA_SECURITY_SIGNAL_CLIENTS)" "spiffe://x.test/ns/a/sa/scheduler"
-helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
   --set-json 'main.runtime.securitySignalService.extraClients=["spiffe://x.test/ns/a/sa/scheduler"]' >"$WORK/signal-again.yaml"
-helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
   --set-json 'main.runtime.securitySignalService.extraClients=["spiffe://x.test/ns/a/sa/scheduler"]' >"$WORK/signal-again-2.yaml"
 if cmp -s "$WORK/signal-again.yaml" "$WORK/signal-again-2.yaml"; then
   pass "the security-signal render is byte-identical twice"
@@ -356,7 +356,7 @@ else
 fi
 # The hand-set refusal names where each list really comes from: the
 # security-signal list never names the worker.
-if helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+if helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
   --set-string main.env.ELITEA_SECURITY_SIGNAL_CLIENTS=dns:someone >/dev/null 2>"$WORK/err.txt"; then
   fail "ELITEA_SECURITY_SIGNAL_CLIENTS set by hand rendered"
 elif grep -q "renders it from the sub-application callback identity (when DeepWiki or Inventory runs), the sandbox supervisor's identity (sandboxKubernetes.supervisor.signalReport) and main.runtime.securitySignalService.extraClients" "$WORK/err.txt" \
@@ -372,7 +372,7 @@ for pair in ELITEA_ARTIFACT_SERVICE_CLIENTS:artifactService ELITEA_INTERNAL_TOOL
     --set-json "main.runtime.$key.extraClients=[\"agent-worker\"]"
   refuses "$key extraClients that are not a list" "main.runtime.$key.extraClients must be a list" \
     --set-string "main.runtime.$key.extraClients=dns:someone"
-  if helm template "${GATEWAY_RENDER_POSTURE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
+  if helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${ONLY_MAIN[@]}" t "$CHART" \
     --set-json "main.runtime.$key.extraClients=[\"dns:someone\"]" >/dev/null 2>"$WORK/err.txt"; then
     fail "$key extraClients with the runtime off: the chart rendered, but must refuse"
   elif grep -q "main.runtime.$key.extraClients is set but main.runtime.enabled is false" "$WORK/err.txt"; then
@@ -385,7 +385,7 @@ done
 # ---------------------------------------------------------------------------
 # 8. The provider credential service (issue #2973), runtime off.
 # ---------------------------------------------------------------------------
-helm template "${GATEWAY_RENDER_POSTURE[@]}" t "$CHART" >"$WORK/gateway-only.yaml"
+helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" t "$CHART" >"$WORK/gateway-only.yaml"
 expect "runtime off, gateway on: Main's ConfigMap names the platform address" \
   "$(dcm "$WORK/gateway-only.yaml" ELITEA_RUNTIME_PLATFORM_ADDRESS)" ":9446"
 expect "runtime off, gateway on: the listener client CA is the runtime CA" \
@@ -411,19 +411,19 @@ expect "runtime off, gateway on: only the gateway pods may reach 9446" \
 expect "runtime off, gateway on: the gateway's egress policy admits Main's 9446" \
   "$(yq eval-all 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-llm-gateway-egress") | .spec.egress[] | select(.ports[].port == 9446) | .to[].podSelector.matchLabels["app.kubernetes.io/name"]' "$WORK/gateway-only.yaml")" "elitea-main"
 
-helm template "${GATEWAY_RENDER_POSTURE[@]}" "${ONLY_MAIN[@]}" t "$CHART" >"$WORK/no-gateway.yaml"
+helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${ONLY_MAIN[@]}" t "$CHART" >"$WORK/no-gateway.yaml"
 expect "the gateway off: no provider credential clients and no listener" \
   "$(grep -c 'ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS\|ELITEA_RUNTIME_PLATFORM_ADDRESS' "$WORK/no-gateway.yaml" || true)" "0"
 expect "runtime on: ProviderCredentialService admits the gateway" \
   "$(cm ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS)" "dns:elitea-llm-gateway"
-helm template "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${WORKER[@]}" t "$CHART" \
+helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" "${STANDALONE[@]}" "${WORKER[@]}" t "$CHART" \
   --set-string llmGateway.credentialClientIdentity=spiffe://elitea.test/ns/default/sa/llm-gateway >"$WORK/gateway-spiffe.yaml"
 expect "a SPIFFE gateway identity renders as given" \
   "$(dcm "$WORK/gateway-spiffe.yaml" ELITEA_PROVIDER_CREDENTIAL_SERVICE_CLIENTS)" "spiffe://elitea.test/ns/default/sa/llm-gateway"
 
 gateway_refuses() {
   local label="$1" text="$2"; shift 2
-  if helm template "${GATEWAY_RENDER_POSTURE[@]}" t "$CHART" "$@" >/dev/null 2>"$WORK/err.txt"; then
+  if helm template --api-versions cert-manager.io/v1 "${GATEWAY_RENDER_POSTURE[@]}" t "$CHART" "$@" >/dev/null 2>"$WORK/err.txt"; then
     fail "$label: the chart rendered, but must refuse"
   elif grep -q -- "$text" "$WORK/err.txt"; then
     pass "$label: refused"

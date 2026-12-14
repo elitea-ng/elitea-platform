@@ -48,22 +48,22 @@ EL=(elitea "$DIR/helm/elitea" -n "$NS"
     --set-string llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true)
 # The server, the bootstrap and the platform are one render now; the files
 # below keep their names so each section reads the render it always did.
-"$HELM" template "${EL[@]}" > "$TMP/elitea.yaml"
+"$HELM" template --api-versions cert-manager.io/v1 "${EL[@]}" > "$TMP/elitea.yaml"
 cp "$TMP/elitea.yaml" "$TMP/nats-scale1.yaml"
 cp "$TMP/elitea.yaml" "$TMP/bootstrap.yaml"
-"$HELM" template "${EL[@]}" -f "$DIR/helm/elitea/values-nats-ha.yaml" > "$TMP/nats-ha.yaml"
+"$HELM" template --api-versions cert-manager.io/v1 "${EL[@]}" -f "$DIR/helm/elitea/values-nats-ha.yaml" > "$TMP/nats-ha.yaml"
 # The same HA render on a cluster that serves approver-policy (#1076 F3).
-"$HELM" template "${EL[@]}" -f "$DIR/helm/elitea/values-nats-ha.yaml" \
+"$HELM" template --api-versions cert-manager.io/v1 "${EL[@]}" -f "$DIR/helm/elitea/values-nats-ha.yaml" \
   --api-versions policy.cert-manager.io/v1alpha1/CertificateRequestPolicy > "$TMP/nats-ha-ap.yaml"
 # The command-bus alerts (#1081 review G3): with the Prometheus Operator
 # served, the rule renders together with the exporter whose series it reads.
-"$HELM" template "${EL[@]}" --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' > "$TMP/nats-base-prom.yaml"
+"$HELM" template --api-versions cert-manager.io/v1 "${EL[@]}" --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' > "$TMP/nats-base-prom.yaml"
 # The sub-application hosts on (#1359): their cancellation fan-out identities.
 # On the standalone profile's runtime plane: their engines make model calls
 # over ModelService on elitea-main's platform listener (#1359 U2), so the
 # chart refuses them without it. Their native engines keep their vectors in
 # elitea-vector (ADR-0031), so vector is on too (3 replicas: render-vector.sh).
-"$HELM" template elitea "$DIR/helm/elitea" -n "$NS" -f "$DIR/helm/elitea/values-standalone.yaml" \
+"$HELM" template --api-versions cert-manager.io/v1 elitea "$DIR/helm/elitea" -n "$NS" -f "$DIR/helm/elitea/values-standalone.yaml" \
   --set deepwiki.enabled=true --set deepwiki.env.ELITEA_DEEPWIKI_GIT_ALLOWLIST=github.com \
   --set inventory.enabled=true --set inventory.env.ELITEA_INVENTORY_GIT_ALLOWLIST=github.com \
   --set inventory.secrets.ELITEA_INVENTORY_DATABASE_URL.secretName=elitea-inventory-db --set inventory.secrets.ELITEA_INVENTORY_DATABASE_URL.key=url \
@@ -72,7 +72,7 @@ cp "$TMP/elitea.yaml" "$TMP/bootstrap.yaml"
   --set-string llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true > "$TMP/elitea-subapp.yaml"
 # The standalone profile: the runtime plane on, so the command bus's
 # identities (elitea-main-runtime, elitea-worker) render too.
-"$HELM" template elitea "$DIR/helm/elitea" -n "$NS" -f "$DIR/helm/elitea/values-standalone.yaml" --set worker.enabled=true --set main.runtime.indexIngestDispatch.enabled=false --set-string main.runtime.indexIngestDispatch.commandStream= \
+"$HELM" template --api-versions cert-manager.io/v1 elitea "$DIR/helm/elitea" -n "$NS" -f "$DIR/helm/elitea/values-standalone.yaml" --set worker.enabled=true --set main.runtime.indexIngestDispatch.enabled=false --set-string main.runtime.indexIngestDispatch.commandStream= \
   --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://render-only.example.invalid/llm/v1 \
   --set-string llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true > "$TMP/elitea-runtime.yaml"
 
@@ -106,7 +106,7 @@ fi
 # Refusals: each render below MUST fail, with the reason named.
 refuse() {
   local name="$1" want="$2"; shift 2
-  if "$HELM" template "$@" > /dev/null 2> "$TMP/refusal.err"; then
+  if "$HELM" template --api-versions cert-manager.io/v1 "$@" > /dev/null 2> "$TMP/refusal.err"; then
     echo "REFUSAL-NOT-RAISED	$name" >> "$TMP/refusals"
   elif grep -qF -- "$want" "$TMP/refusal.err"; then
     echo "ok	$name" >> "$TMP/refusals"
@@ -297,7 +297,7 @@ refuse "elitea: a non-integer maxAckPending in the rule" "scheduler.metrics.prom
 monitoring_case() {
   local name="$1" want_rule="$2" want_scrape="$3"; shift 3
   local out
-  if ! out="$("$HELM" template "${EL[@]}" --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' "$@" 2>&1)"; then
+  if ! out="$("$HELM" template --api-versions cert-manager.io/v1 "${EL[@]}" --api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' "$@" 2>&1)"; then
     echo "RENDER-FAILED	$name	$(echo "$out" | tail -1)" >> "$TMP/refusals"; return
   fi
   local rule=no scrape=no
@@ -336,19 +336,19 @@ refuse "elitea: NATS in another namespace, namespaced Issuer" "is a namespaced I
 refuse "elitea: renamed NATS client, policy not updated" "would be dropped at the NATS port" "${EL[@]}" --set scheduler.nameOverride=sched
 refuse "elitea: tls:// with TLS off"          "tls:// but natsClient.tls.enabled is false" "${EL[@]}" --set nats.enabled=false --set natsBootstrap.enabled=false --set natsClient.tls.enabled=false --set natsClient.tls.allowPlaintext=true --set-string llmGateway.env.GATEWAY_NATS_URL=tls://elitea-nats:4222
 # A renamed client renders once the operator states the policy matches.
-if "$HELM" template "${EL[@]}" --set scheduler.nameOverride=sched --set natsClient.networkPolicyClientNamesManaged=true > /dev/null 2> "$TMP/rn.err"; then
+if "$HELM" template --api-versions cert-manager.io/v1 "${EL[@]}" --set scheduler.nameOverride=sched --set natsClient.networkPolicyClientNamesManaged=true > /dev/null 2> "$TMP/rn.err"; then
   echo "ok	elitea: a renamed client with the policy managed renders" >> "$TMP/refusals"
 else
   echo "REFUSED-A-VALID-TOPOLOGY	elitea: renamed client, managed	$(tail -1 "$TMP/rn.err")" >> "$TMP/refusals"
 fi
 # NATS in another namespace renders with a ClusterIssuer.
-if "$HELM" template "${EL[@]}" --set nats.enabled=false --set natsClient.namespace=nats-elsewhere --set natsClient.tls.issuerRef.kind=ClusterIssuer --set natsClient.tls.issuerRef.name=nats-ca > /dev/null 2> "$TMP/ci.err"; then
+if "$HELM" template --api-versions cert-manager.io/v1 "${EL[@]}" --set nats.enabled=false --set natsClient.namespace=nats-elsewhere --set natsClient.tls.issuerRef.kind=ClusterIssuer --set natsClient.tls.issuerRef.name=nats-ca > /dev/null 2> "$TMP/ci.err"; then
   echo "ok	elitea: NATS elsewhere with a ClusterIssuer renders" >> "$TMP/refusals"
 else
   echo "REFUSED-A-VALID-TOPOLOGY	elitea: NATS elsewhere with a ClusterIssuer	$(tail -1 "$TMP/ci.err")" >> "$TMP/refusals"
 fi
 # And the one acknowledged way out renders.
-if "$HELM" template "${EL[@]}" --set nats.enabled=false --set natsBootstrap.enabled=false --set natsClient.tls.enabled=false --set natsClient.tls.allowPlaintext=true > "$TMP/plain.yaml" 2> "$TMP/plain.err"; then
+if "$HELM" template --api-versions cert-manager.io/v1 "${EL[@]}" --set nats.enabled=false --set natsBootstrap.enabled=false --set natsClient.tls.enabled=false --set natsClient.tls.allowPlaintext=true > "$TMP/plain.yaml" 2> "$TMP/plain.err"; then
   echo "ok	elitea: acknowledged plaintext renders" >> "$TMP/refusals"
 else
   echo "REFUSED-THE-ESCAPE-HATCH	elitea: acknowledged plaintext	$(tail -1 "$TMP/plain.err")" >> "$TMP/refusals"
@@ -356,7 +356,7 @@ fi
 # The issuer deletes only Secrets the chart's own Certificates write (#1370).
 # With certificate.create=false the Secrets are yours, and nothing renders
 # that could delete them.
-if "$HELM" template "${EL[@]}" --set natsBootstrap.tls.certificate.create=false \
+if "$HELM" template --api-versions cert-manager.io/v1 "${EL[@]}" --set natsBootstrap.tls.certificate.create=false \
     --set natsBootstrap.tls.secretNames.main=m --set natsBootstrap.tls.secretNames.gateway=g \
     --set natsBootstrap.tls.secretNames.runtime=r --set natsBootstrap.tls.secretNames.worker=w > "$TMP/own-certs.yaml" 2> "$TMP/own-certs.err"; then
   if grep -q "nats-bootstrap-issuer" "$TMP/own-certs.yaml"; then
@@ -388,16 +388,16 @@ refuse "bootstrap: egress policy, natsUrl elsewhere, no rule for it" "Add a rule
   --set natsBootstrap.networkPolicy.enabled=true --set 'natsBootstrap.networkPolicy.apiServer.cidrs={10.0.0.2/32}'
 refuse "bootstrap: egress policy, an address without a prefix" "is not a CIDR" "${EL[@]}" --set natsBootstrap.networkPolicy.enabled=true \
   --set 'natsBootstrap.networkPolicy.apiServer.cidrs={10.0.0.2}'
-"$HELM" template "${EL[@]}" --set natsBootstrap.networkPolicy.enabled=true \
+"$HELM" template --api-versions cert-manager.io/v1 "${EL[@]}" --set natsBootstrap.networkPolicy.enabled=true \
   --set 'natsBootstrap.networkPolicy.apiServer.cidrs={10.0.0.2/32}' --set natsBootstrap.natsUrl=tls://nats.example.invalid:4222 \
   --set 'natsBootstrap.networkPolicy.extraEgress[0].ports[0].port=4222' \
   --set 'natsBootstrap.networkPolicy.dnsEgress[0].ports[0].port=5353' > "$TMP/bootstrap-egress-own.yaml"
-"$HELM" template "${EL[@]}" --set natsBootstrap.networkPolicy.enabled=true \
+"$HELM" template --api-versions cert-manager.io/v1 "${EL[@]}" --set natsBootstrap.networkPolicy.enabled=true \
   --set 'natsBootstrap.networkPolicy.apiServer.cidrs={10.0.0.2/32,10.0.0.3/32}' > "$TMP/bootstrap-egress.yaml"
 # The admission policy that pins what the issuer may create: opt-in.
-"$HELM" template "${EL[@]}" --set natsBootstrap.tls.certificate.admissionPolicy=auto \
+"$HELM" template --api-versions cert-manager.io/v1 "${EL[@]}" --set natsBootstrap.tls.certificate.admissionPolicy=auto \
   --api-versions admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy > "$TMP/issuer-policy.yaml"
-"$HELM" template "${EL[@]}" --set natsBootstrap.tls.certificate.admissionPolicy=auto > "$TMP/issuer-policy-unserved.yaml"
+"$HELM" template --api-versions cert-manager.io/v1 "${EL[@]}" --set natsBootstrap.tls.certificate.admissionPolicy=auto > "$TMP/issuer-policy-unserved.yaml"
 
 python3 - "$TMP" "$NS" "$DIR/argocd/applications" <<'PY'
 import json, pathlib, re, sys, yaml

@@ -18,6 +18,9 @@
 #     chart's templates except the opt-in ones (the audit export alerts need
 #     main.auditExport, the sandbox supervisor's alert sandboxKubernetes, the
 #     certificate alert cert-manager's metrics);
+#   - the DeepWiki and Inventory PodMonitors scrape both the host's admin
+#     port and the engine sidecar's engine-metrics port at /metrics, each
+#     once, ports their pods declare (#3649);
 #   - every rendered PodMonitor and PrometheusRule carries the file's
 #     selector label (release: kube-prometheus-stack), so a default
 #     kube-prometheus-stack selects all of them;
@@ -46,7 +49,7 @@ grep -q 'render-monitoring-example.sh' "$REPO/.github/workflows/helm-lint.yml" \
 
 render() { # render <out> <extra args...>
   local out="$1"; shift
-  if ! "$HELM_BIN" template elitea "$CHART" -n elitea -f "$OPERATOR" -f "$EXAMPLE" \
+  if ! "$HELM_BIN" template --api-versions cert-manager.io/v1 elitea "$CHART" -n elitea -f "$OPERATOR" -f "$EXAMPLE" \
       --api-versions monitoring.coreos.com/v1 "$@" > "$out" 2> "$TMP/err"; then
     fail "the chart does not render with the example $*: $(tail -3 "$TMP/err" | tr '\n' ' ')"
   fi
@@ -101,6 +104,20 @@ for want in ("elitea-scheduler", "elitea-llm-gateway", "elitea-worker", "elitea-
              "elitea-deepwiki", "elitea-inventory", "elitea-nats"):
     if want not in monitors:
         fail(f"no PodMonitor {want}; rendered {sorted(monitors)}")
+for want in ("elitea-deepwiki", "elitea-inventory"):
+    pm = next(d for d in docs if d.get("kind") == "PodMonitor" and d["metadata"]["name"] == want)
+    eps = [(e["port"], e["path"]) for e in pm["spec"]["podMetricsEndpoints"]]
+    if eps != [("admin", "/metrics"), ("engine-metrics", "/metrics")]:
+        fail(f"{want}: PodMonitor endpoints {eps}, want admin and engine-metrics at /metrics")
+    dep = next(d for d in docs if d.get("kind") == "Deployment" and d["metadata"]["name"] == want)
+    sel = pm["spec"]["selector"]["matchLabels"]
+    labels = dep["spec"]["template"]["metadata"].get("labels") or {}
+    if not all(labels.get(k) == v for k, v in sel.items()):
+        fail(f"{want}: the PodMonitor selector {sel} does not match the pods {labels}")
+    pod = dep["spec"]["template"]["spec"]
+    declared = {p["name"] for c in pod["containers"] + (pod.get("initContainers") or []) for p in c.get("ports") or []}
+    if not {"admin", "engine-metrics"} <= declared:
+        fail(f"{want}: the pods do not declare admin and engine-metrics: {sorted(declared)}")
 if not any(m.startswith("elitea-main") for m in monitors):
     fail(f"no PodMonitor of elitea-main's metrics listener; rendered {sorted(monitors)}")
 

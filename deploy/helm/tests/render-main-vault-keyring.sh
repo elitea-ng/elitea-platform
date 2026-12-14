@@ -43,7 +43,7 @@ done
 render() {
   local out="$1"
   shift
-  if ! helm template test-release "$CHART" "${ONLY_MAIN[@]}" "$@" >"$out" 2>"$WORK/err.txt"; then
+  if ! helm template --api-versions cert-manager.io/v1 test-release "$CHART" "${ONLY_MAIN[@]}" "$@" >"$out" 2>"$WORK/err.txt"; then
     cat "$WORK/err.txt" >&2
     return 1
   fi
@@ -109,7 +109,7 @@ else
 fi
 
 # 3. A second copy of the key in the environment is refused.
-if output="$(helm template test-release "$CHART" "${ONLY_MAIN[@]}" "${RING[@]}" \
+if output="$(helm template --api-versions cert-manager.io/v1 test-release "$CHART" "${ONLY_MAIN[@]}" "${RING[@]}" \
   --set main.secrets.SECRETS_MASTER_KEY.secretName=x --set main.secrets.SECRETS_MASTER_KEY.key=y 2>&1)"; then
   fail "the chart rendered main.secrets.SECRETS_MASTER_KEY beside the key ring"
 elif grep -q 'vault.keyring.existingSecret' <<<"$output"; then
@@ -122,7 +122,7 @@ fi
 # 3b. The env-map refusals hold in key-ring mode too: main.env is rendered
 # into the ConfigMap and into the migrate Job's plain env, so a key there
 # would land in both.
-if output="$(helm template test-release "$CHART" "${ONLY_MAIN[@]}" "${RING[@]}" \
+if output="$(helm template --api-versions cert-manager.io/v1 test-release "$CHART" "${ONLY_MAIN[@]}" "${RING[@]}" \
   --set main.env.SECRETS_MASTER_KEY=leakme 2>&1)"; then
   fail "the chart rendered main.env.SECRETS_MASTER_KEY beside the key ring"
 elif grep -q 'main.env.SECRETS_MASTER_KEY is refused' <<<"$output" && ! grep -q leakme <<<"$output"; then
@@ -131,7 +131,7 @@ else
   fail "the main.env.SECRETS_MASTER_KEY refusal is missing or repeats the value:
 $output"
 fi
-if output="$(helm template test-release "$CHART" "${ONLY_MAIN[@]}" "${RING[@]}" \
+if output="$(helm template --api-versions cert-manager.io/v1 test-release "$CHART" "${ONLY_MAIN[@]}" "${RING[@]}" \
   --set main.env.ELITEA_DEV_ALLOW_UNWRAPPED_SECRETS=true \
   --set main.env.OIDC_ISSUER_URL=https://idp.invalid 2>&1)"; then
   fail "the chart rendered the development opt-out beside a sign-in configuration in key-ring mode"
@@ -156,7 +156,10 @@ else
   fail "the chart refused its defaults"
 fi
 notes() {
-  helm install --dry-run=client test-release "$CHART" "${ONLY_MAIN[@]}" "$@" 2>/dev/null | sed -n '/^NOTES:/,$p'
+# `helm install --dry-run` takes no --api-versions, so the cert-manager API
+# the default otelCollector.mtls.enabled=true needs is absent: plaintext
+# OTLP here, which these NOTES checks do not read (#3649).
+  helm install --dry-run=client --set otelCollector.mtls.enabled=false test-release "$CHART" "${ONLY_MAIN[@]}" "$@" 2>/dev/null | sed -n '/^NOTES:/,$p'
 }
 grep -q '^WARNING: elitea-main reads the vault master key from the SECRETS_MASTER_KEY' <<<"$(notes)" \
   && pass "the release notes warn when the key is in the environment" \
@@ -166,7 +169,7 @@ grep -q 'SECRETS_MASTER_KEY' <<<"$(notes "${RING[@]}")" \
   || pass "the release notes do not warn with the key ring mounted"
 
 # 5. The gateway holds no vault key at all (#2974, #2975), ring or not.
-if helm template test-release "$CHART" -f "$REPO/deploy/helm/tests/fixtures/features-off.yaml" \
+if helm template --api-versions cert-manager.io/v1 test-release "$CHART" -f "$REPO/deploy/helm/tests/fixtures/features-off.yaml" \
   --set networkPolicies.main.noExternalIngress=true \
   --set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1 \
   --set llmGateway.egressPosture=public-unrestricted "${RING[@]}" >"$WORK/gateway.yaml" 2>"$WORK/err.txt"; then
