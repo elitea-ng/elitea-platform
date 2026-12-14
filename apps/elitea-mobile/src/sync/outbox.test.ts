@@ -165,6 +165,19 @@ describe('OutboxDrainer', () => {
     expect((await listOutbox(db, 7, UUID))[0]).toMatchObject({ state: 'failed', lastError: 'conflict' });
   });
 
+  it('a suspension refusal fails as suspended and says so (issue 3510)', async () => {
+    const { db, server, drainer } = await setup();
+    await enqueue(db, turn(Q1), '42');
+    server.on('POST', SEND, {
+      status: 409,
+      body: { error: 'An administrator stopped this agent.', code: 'execution_suspended', message: 'An administrator stopped this agent.', blocked_notice: { kind: 'suspended', reported: true } },
+    });
+    expect(await drainer.drain()).toMatchObject({ failed: 1 });
+    const [item] = await listOutbox(db, 7, UUID);
+    expect(item).toMatchObject({ state: 'failed', lastError: 'suspended' });
+    expect(outboxStatus(item)).toEqual({ text: 'Not sent: This agent is suspended.', error: true });
+  });
+
   it('keeps the written order: a later message waits while an earlier one backs off', async () => {
     const { db, server, drainer, now, wakes } = await setup();
     await enqueue(db, turn(Q1, 'first'), '42', 1);

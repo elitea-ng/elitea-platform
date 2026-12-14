@@ -1,6 +1,7 @@
 /** Explicit static actions use durable REST only; observer attachment remains read-only. */
 import { useCallback, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
+import type { BlockedNotice } from "@elitea/client-core/stream";
 import {
   currentStaticPause,
   staticPauseKey,
@@ -10,6 +11,7 @@ import {
   type ChatMessage,
 } from "@/features/chat-messages";
 import type { EditorTestRun } from "@/shared/api/generated/model";
+import { blockedNoticeHeadline } from "@/shared/ui/BlockedNotice";
 import type { UseChatBoxSendResult } from "./useChatBoxSend";
 export interface StaticContinuationParams {
   readonly messages: readonly ChatMessage[];
@@ -47,6 +49,15 @@ function submissionIdentity(
   if (!Number.isSafeInteger(projectId) || projectId < 1) return;
   return { pause, projectId, conversationUuid: params.conversationUuid };
 }
+/**
+ * The text of a refused static continuation: the refusal body's blocked
+ * notice in its words when it carried one (an active suspension, issue
+ * 3510), else the server's message. The controls show one line of text.
+ */
+function refusalText(message: string, blockedNotice: BlockedNotice | undefined): string {
+  return blockedNotice === undefined ? message : blockedNoticeHeadline(blockedNotice);
+}
+
 export function useStaticPipelineContinuation(
   params: StaticContinuationParams,
 ) {
@@ -107,7 +118,7 @@ export function useStaticPipelineContinuation(
         } else {
           setError(
             result.reason === "rejected"
-              ? result.message
+              ? refusalText(result.message, result.blockedNotice)
               : "Durable static continuation is unavailable.",
           );
           if (result.reason === "rejected")

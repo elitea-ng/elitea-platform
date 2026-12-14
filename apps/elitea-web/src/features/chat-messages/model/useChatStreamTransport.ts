@@ -23,7 +23,7 @@ import type { ExecutionEventData } from "@/shared/api/sse";
 import { EliteaApiError } from "@/shared/api/generated/mutator";
 import { t } from "@/shared/i18n";
 
-import { recordStreamFailure, runtimeFailureReason } from "../lib/chatStreamSettle";
+import { executionFailureDetail, recordStreamFailure, runtimeFailureReason, type StreamFailureDetail } from "../lib/chatStreamSettle";
 import { applyChatStreamFrame, type ChatStreamContext } from "../lib/chatStreamReducer";
 import { isRootContextFrame } from "../lib/chatStreamContextFrames";
 import { isChatStreamFrame } from "../lib/chatStreamFrame";
@@ -208,14 +208,14 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
    * the question it answers.
    */
   const failWith = useCallback(
-    (reason: string, failureCode?: string, failureCap?: string) => {
+    (reason: string, failure?: StreamFailureDetail) => {
       flushPendingBatch();
       const streamContext = contextRef.current;
       const questionId = questionIdRef.current;
       const responseMessageId = cancelRef.current?.messageGroupUuid;
       detach();
       setChatHistory((prev) =>
-        recordStreamFailure(prev, reason, streamContext, questionId, responseMessageId, failureCode, failureCap),
+        recordStreamFailure(prev, reason, streamContext, questionId, responseMessageId, failure),
       );
       onStreamErrorRef.current?.(reason);
     },
@@ -236,11 +236,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
       refreshContext();
       const replayInto = takePendingReplay();
       if (replayInto !== undefined) setChatHistory((prev) => resetTurnForReplay(prev, replayInto));
-      failWith(
-        reason,
-        typeof frame['code'] === 'string' ? frame['code'] : undefined,
-        typeof frame['cap'] === 'string' && frame['cap'] !== '' ? frame['cap'] : undefined,
-      );
+      failWith(reason, executionFailureDetail(frame));
     },
     [failWith, flushPendingBatch, refreshContext, setChatHistory, takePendingReplay, ownsRun],
   );

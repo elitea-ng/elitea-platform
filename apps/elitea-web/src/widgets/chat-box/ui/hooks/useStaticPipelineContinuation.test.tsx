@@ -297,6 +297,20 @@ describe("static Continue controls", () => {
       message.hitlInterrupt,
     );
   });
+  it("words a suspension's refusal by its blocked notice (issue 3510)", async () => {
+    const { result } = renderHook(() => {
+      const [messages, setChatHistory] = useState<readonly ChatMessage[]>([message]);
+      return useStaticPipelineContinuation({
+        ...base(() =>
+          Promise.resolve({ started: false, reason: "rejected", message: "An administrator stopped this agent.", blockedNotice: { kind: "suspended", reported: false } }),
+        ),
+        messages,
+        setChatHistory,
+      });
+    });
+    await act(async () => result.current.submit("Continue", [leaf("one", "a").proof.pause_id]));
+    expect(result.current.error).toBe("This agent is suspended.");
+  });
   it.each(["before", "after"] as const)(
     "continues a %s root pause with the fixed text and no selection",
     async (kind) => {

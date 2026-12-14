@@ -1,5 +1,6 @@
 import { isApiError } from '@/api/errors';
 import { TurnStartError, startTurn, type PreparedTurn } from '@/api/queries/sendMessage';
+import { blockedNoticeHeadline } from '@/features/chat/blockedNotice';
 import { log } from '@/lib/log';
 import { handOffToOutbox } from '@/sync/appOutbox';
 
@@ -28,6 +29,8 @@ export async function sendPeopleMessage(
         const queued = await handOffToOutbox(prepared, deps.conversationRef, { retryAfterMs: failure.retryAfterMs });
         return queued ? null : COULD_NOT_SEND;
       }
+      // A refusal's blocked notice (an active suspension, issue 3510) is worded in place of its text.
+      if (error.blockedNotice !== undefined && (failure.kind === 'rejected' || failure.kind === 'conflict')) return blockedNoticeHeadline(error.blockedNotice);
       if (failure.kind === 'rejected' && failure.message !== null && failure.message !== '') return failure.message;
       log.warn('people-only message refused', { kind: failure.kind });
       return COULD_NOT_SEND;
