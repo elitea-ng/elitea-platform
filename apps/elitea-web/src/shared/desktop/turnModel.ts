@@ -15,12 +15,11 @@ import { tauriInvoke } from './hostBridge';
  * The canonical reasoning setting (ADR-0038 decision 1): what
  * `llm_settings.reasoning_effort` stores and the host accepts.
  */
-export type ReasoningEffort = 'auto' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export type ReasoningEffort = 'auto' | 'off' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
 export const REASONING_EFFORTS: readonly ReasoningEffort[] = [
   'auto',
   'off',
-  'minimal',
   'low',
   'medium',
   'high',

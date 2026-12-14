@@ -16489,7 +16489,7 @@ components:
           type: string
           example: auto
           description: >
-            The thinking setting (ADR-0038 decision 1): auto, off, minimal,
+            The thinking setting (ADR-0038 decision 1): auto, off,
             low, medium, high, xhigh or max. A stored none reads as off. Not an enum in this
             schema, because the field was a free string in client contract 1
             and an enum would narrow it. The model's catalogue reasoning_control translates it:
@@ -16590,7 +16590,7 @@ components:
           type: string
           example: auto
           description: >
-            The thinking setting (ADR-0038 decision 1): auto, off, minimal,
+            The thinking setting (ADR-0038 decision 1): auto, off,
             low, medium, high, xhigh or max. A stored none reads as off. Not an enum in this
             schema, because the field was a free string in client contract 1
             and an enum would narrow it. The model's catalogue reasoning_control translates it:
@@ -17015,7 +17015,7 @@ components:
             max_tokens: { type: integer, minimum: 1 }
             reasoning_effort:
               type: string
-              enum: [auto, high, low, max, medium, minimal, off, xhigh]
+              enum: [auto, high, low, max, medium, off, xhigh]
               description: >
                 ADR-0038 decision 1. auto lets the runtime choose per step;
                 off asks for no thinking. Absent means auto on a model whose
@@ -17351,7 +17351,7 @@ components:
         reasoning_effort:
           type: string
           description: >
-            One of auto, off, minimal, low, medium, high, xhigh or max
+            One of auto, off, low, medium, high, xhigh or max
             (ADR-0038 decision 1). A stored none reads as off. auto lets the runtime choose per step
             from the model's reasoning_control. A save refuses off on a
             fixed_on model and a level on a fixed_off model. A model whose
@@ -25854,7 +25854,7 @@ components:
           properties:
             temperature: { type: number, minimum: 0, maximum: 2 }
             max_tokens: { type: integer, minimum: -1, maximum: 1048576 }
-            reasoning_effort: { type: string, enum: [auto, off, none, minimal, low, medium, high, xhigh, max] }
+            reasoning_effort: { type: string, enum: [auto, off, none, low, medium, high, xhigh, max] }
         tool_name:
           type: string
           description: >

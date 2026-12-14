@@ -152,8 +152,8 @@ describe('toAgentLlmSettings', () => {
     expect(settings?.reasoning_effort).toBe('off');
   });
 
-  it('accepts minimal, xhigh, and max and excludes temperature for them', () => {
-    for (const effort of ['minimal', 'xhigh', 'max'] as const) {
+  it('accepts xhigh and max and excludes temperature for them, while dropping minimal', () => {
+    for (const effort of ['xhigh', 'max'] as const) {
       const settings = toAgentLlmSettings({
         model_name: 'gpt-5.4',
         model_project_id: 17,
@@ -164,6 +164,14 @@ describe('toAgentLlmSettings', () => {
       expect(Object.hasOwn(settings ?? {}, 'temperature')).toBe(false);
       expect(settings ? toLlmSettingsBody(settings).reasoning_effort : undefined).toBe(effort);
     }
+    const rejected = toAgentLlmSettings({
+      model_name: 'gpt-5.4',
+      model_project_id: 17,
+      temperature: 0.6,
+      reasoning_effort: 'minimal',
+    });
+    expect(rejected?.reasoning_effort).toBeUndefined();
+    expect(rejected?.temperature).toBe(0.6);
   });
 });
 

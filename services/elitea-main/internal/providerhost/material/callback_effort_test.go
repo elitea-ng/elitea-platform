@@ -56,7 +56,7 @@ func TestUnacceptedReasoningEffortIgnored(t *testing.T) {
 			t.Fatalf("%s accepted: %v", value, block)
 		}
 	}
-	for _, level := range []string{"minimal", "xhigh", "max"} {
+	for _, level := range []string{"xhigh", "max"} {
 		block := liftedBlock(t, `{"configuration":{"parameters":{"reasoning_effort":"`+level+`"}},"parameters":{}}`)
 		if block["reasoning_effort"] != level {
 			t.Fatalf("got %v, want %s", block, level)

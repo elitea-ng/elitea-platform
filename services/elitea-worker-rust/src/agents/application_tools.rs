@@ -6836,7 +6836,6 @@ impl State for ApplicationToolSession {
 
 const fn model_reasoning_effort(effort: ReasoningEffort) -> ModelReasoningEffort {
     match effort {
-        ReasoningEffort::Minimal => ModelReasoningEffort::Minimal,
         ReasoningEffort::Low => ModelReasoningEffort::Low,
         ReasoningEffort::Medium => ModelReasoningEffort::Medium,
         ReasoningEffort::High => ModelReasoningEffort::High,

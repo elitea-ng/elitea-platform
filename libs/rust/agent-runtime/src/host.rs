@@ -206,7 +206,6 @@ pub trait DefinitionSource: Send + Sync {
 /// canonical setting of ADR-0038 decision 1. `None` is `off`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ReasoningEffort {
-    Minimal,
     Low,
     Medium,
     High,
@@ -222,7 +221,6 @@ impl ReasoningEffort {
     #[must_use]
     pub const fn thinking(self) -> crate::thinking::Thinking {
         match self {
-            Self::Minimal => crate::thinking::Thinking::Minimal,
             Self::Low => crate::thinking::Thinking::Low,
             Self::Medium => crate::thinking::Thinking::Medium,
             Self::High => crate::thinking::Thinking::High,

@@ -51,7 +51,7 @@
   },
   "reasoning": {
     "request_field": "reasoning_effort",
-    "efforts": ["none", "minimal", "low", "medium", "high", "xhigh"],
+    "efforts": ["none", "low", "medium", "high", "xhigh"],
     "message_fields": ["reasoning_content", "reasoning"],
     "usage": {
       "reasoning_tokens": "completion_tokens_details.reasoning_tokens",
@@ -72,7 +72,6 @@
       "auto": "auto",
       "off": "off",
       "none": "off",
-      "minimal": "minimal",
       "low": "low",
       "medium": "medium",
       "high": "high",
@@ -82,6 +81,7 @@
     "refused_settings": [
       "extreme",
       "ultra",
+      "minimal",
       "OFF",
       ""
     ],
@@ -96,12 +96,6 @@
         "control": "effort",
         "step": "high",
         "reasoning_effort": "high",
-        "enable_thinking": null
-      },
-      {
-        "control": "effort",
-        "step": "minimal",
-        "reasoning_effort": "minimal",
         "enable_thinking": null
       },
       {
@@ -163,10 +157,6 @@
       {
         "control": "fixed_on",
         "setting": "off"
-      },
-      {
-        "control": "fixed_off",
-        "setting": "minimal"
       },
       {
         "control": "fixed_off",

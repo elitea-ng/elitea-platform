@@ -26,6 +26,7 @@ export interface ModelOption {
   name: string;
   description?: string | undefined;
   supportsReasoning: boolean;
+  reasoningControl?: 'effort' | 'budget' | 'toggle' | 'fixed_on' | 'fixed_off' | undefined;
 }
 
 export interface ModelChipProps {
@@ -46,8 +47,6 @@ function effortLabel(effort: ReasoningEffort): string {
       return t('workspace.model.effort.auto', 'Auto');
     case 'off':
       return t('workspace.model.effort.none', 'No reasoning');
-    case 'minimal':
-      return t('workspace.model.effort.minimal', 'Minimal');
     case 'low':
       return t('workspace.model.effort.low', 'Low');
     case 'medium':
@@ -67,9 +66,57 @@ export function modelChipLabel(current: string | null, effort: ReasoningEffort |
   return effort === undefined ? name : `${name} · ${effortLabel(effort)}`;
 }
 
+function effortMenuRows(
+  current: string,
+  effort: ReasoningEffort | undefined,
+  control: ModelOption['reasoningControl'],
+  choose: (choice: TurnModelChoice) => void,
+): React.JSX.Element[] {
+  const header: React.JSX.Element[] = [
+    <MenuDivider key="divider" />,
+    <MenuHeader key="effort">{t('workspace.model.effort', 'Reasoning effort')}</MenuHeader>,
+  ];
+  if (control === 'fixed_on') {
+    header.push(
+      <MenuRow key="fixed_on" disabled data-testid="model-effort-fixed-on">
+        <MenuRowIcon><CheckOutlinedIcon /></MenuRowIcon>
+        <MenuRowText>{t('workspace.model.effort.alwaysOn', 'Always on')}</MenuRowText>
+      </MenuRow>,
+    );
+    return header;
+  }
+  if (control === 'toggle') {
+    const isExplicitLevel = effort !== undefined && effort !== 'auto' && effort !== 'off';
+    const toggleItems: Array<{ value: ReasoningEffort; label: string; selected: boolean }> = [
+      { value: 'auto', label: effortLabel('auto'), selected: effort === 'auto' },
+      { value: 'off', label: effortLabel('off'), selected: effort === 'off' },
+      { value: 'medium', label: t('workspace.model.effort.on', 'On'), selected: isExplicitLevel },
+    ];
+    for (const item of toggleItems) {
+      header.push(
+        <MenuRow key={item.value} selected={item.selected} data-testid={`model-effort-${item.value}`} onClick={() => choose({ name: current, reasoning_effort: item.value })}>
+          <MenuRowIcon>{item.selected && <CheckOutlinedIcon />}</MenuRowIcon>
+          <MenuRowText>{item.label}</MenuRowText>
+        </MenuRow>,
+      );
+    }
+    return header;
+  }
+  for (const level of REASONING_EFFORTS) {
+    header.push(
+      <MenuRow key={level} selected={level === effort} data-testid={`model-effort-${level}`} onClick={() => choose({ name: current, reasoning_effort: level })}>
+        <MenuRowIcon>{level === effort && <CheckOutlinedIcon />}</MenuRowIcon>
+        <MenuRowText>{effortLabel(level)}</MenuRowText>
+      </MenuRow>,
+    );
+  }
+  return header;
+}
+
 /** The model menu's rows: the project's chat models, then, for one that reasons, its effort. */
 function modelRows({ current, effort, models, own }: Omit<ModelChipProps, 'onChoose' | 'chipRef'>, choose: (choice: TurnModelChoice) => void): React.JSX.Element[] {
-  const reasoning = models.find((model) => model.name === current)?.supportsReasoning === true;
+  const activeModel = models.find((model) => model.name === current);
+  const reasoning = activeModel?.supportsReasoning === true && activeModel.reasoningControl !== 'fixed_off';
   const rows: React.JSX.Element[] = [<MenuHeader key="header">{t('workspace.model', 'Model')}</MenuHeader>];
   if (own !== undefined && own !== null) {
     rows.push(
@@ -103,15 +150,7 @@ function modelRows({ current, effort, models, own }: Omit<ModelChipProps, 'onCho
     );
   }
   if (!reasoning || current === null) return rows;
-  rows.push(<MenuDivider key="divider" />, <MenuHeader key="effort">{t('workspace.model.effort', 'Reasoning effort')}</MenuHeader>);
-  for (const level of REASONING_EFFORTS) {
-    rows.push(
-      <MenuRow key={level} selected={level === effort} data-testid={`model-effort-${level}`} onClick={() => choose({ name: current, reasoning_effort: level })}>
-        <MenuRowIcon>{level === effort && <CheckOutlinedIcon />}</MenuRowIcon>
-        <MenuRowText>{effortLabel(level)}</MenuRowText>
-      </MenuRow>,
-    );
-  }
+  rows.push(...effortMenuRows(current, effort, activeModel?.reasoningControl, choose));
   return rows;
 }
 

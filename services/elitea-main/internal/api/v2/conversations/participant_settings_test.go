@@ -28,7 +28,7 @@ func TestParticipantSettingsRejectMalformedIdentityAndReasoningConflict(t *testi
 func TestParticipantSettingsTakeTheCanonicalThinkingValues(t *testing.T) {
 	for input, want := range map[string]string{
 		"auto": "auto", "off": "off", "none": "off",
-		"minimal": "minimal", "low": "low", "medium": "medium",
+		"low": "low", "medium": "medium",
 		"high": "high", "xhigh": "xhigh", "max": "max",
 	} {
 		got, err := normalizeParticipantLLM(map[string]any{"reasoning_effort": input}, false)

@@ -977,7 +977,7 @@ fn native_generation(
 
 const fn anthropic_effort(level: Level) -> EffortLevel {
     match level {
-        Level::Minimal | Level::Low => EffortLevel::Low,
+        Level::Low => EffortLevel::Low,
         Level::Medium => EffortLevel::Medium,
         Level::High => EffortLevel::High,
         Level::XHigh => EffortLevel::XHigh,

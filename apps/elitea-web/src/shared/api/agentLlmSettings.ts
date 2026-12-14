@@ -90,7 +90,7 @@ export interface AgentLlmSettings {
 }
 
 /** Exactly the strings `parse_reasoning_effort` accepts (`assembly.rs`); anything else is `invalid_profile`. */
-const AGENT_REASONING_EFFORTS = ['auto', 'off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
+const AGENT_REASONING_EFFORTS = ['auto', 'off', 'none', 'low', 'medium', 'high', 'xhigh', 'max'] as const;
 
 export type AgentReasoningEffort = (typeof AGENT_REASONING_EFFORTS)[number];
 

@@ -29,7 +29,6 @@ pub(crate) const MAX_AGENT_STEP_LIMIT: u32 = 1_024;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ReasoningEffort {
-    Minimal,
     Low,
     Medium,
     High,
@@ -1855,7 +1854,6 @@ fn normalized_max_tokens(value: Option<&Value>) -> Result<Option<u32>, NativeAge
 fn parse_reasoning_effort(value: &Value) -> Result<ReasoningEffort, NativeAgentAssemblyError> {
     use elitea_agent_runtime::thinking::Thinking;
     match value.as_str().and_then(Thinking::parse) {
-        Some(Thinking::Minimal) => Ok(ReasoningEffort::Minimal),
         Some(Thinking::Low) => Ok(ReasoningEffort::Low),
         Some(Thinking::Medium) => Ok(ReasoningEffort::Medium),
         Some(Thinking::High) => Ok(ReasoningEffort::High),

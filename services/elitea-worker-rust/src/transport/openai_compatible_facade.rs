@@ -179,7 +179,6 @@ impl ModelFacadeInvocation {
 /// The frozen thinking setting (ADR-0038 decision 1). `None` is `off`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum ModelReasoningEffort {
-    Minimal,
     Low,
     Medium,
     High,
@@ -194,7 +193,6 @@ impl ModelReasoningEffort {
     /// The canonical setting.
     pub(crate) const fn thinking(self) -> Thinking {
         match self {
-            Self::Minimal => Thinking::Minimal,
             Self::Low => Thinking::Low,
             Self::Medium => Thinking::Medium,
             Self::High => Thinking::High,

@@ -231,7 +231,6 @@ fn the_thinking_table() {
     }
     let step = |name: &str| match name {
         "off" => StepThinking::Off,
-        "minimal" => StepThinking::On(Level::Minimal),
         "low" => StepThinking::On(Level::Low),
         "medium" => StepThinking::On(Level::Medium),
         "high" => StepThinking::On(Level::High),
@@ -243,7 +242,7 @@ fn the_thinking_table() {
         .as_array()
         .cloned()
         .unwrap_or_default();
-    assert_eq!(rows.len(), 12);
+    assert_eq!(rows.len(), 11);
     for row in rows {
         let control = ReasoningControl::parse(row["control"].as_str().unwrap_or_default())
             .unwrap_or_else(|| panic!("control {row}"));
@@ -331,7 +330,6 @@ fn the_auto_policy() {
         );
         let want = row["expect"].as_str().map(|name| match name {
             "off" => StepThinking::Off,
-            "minimal" => StepThinking::On(Level::Minimal),
             "low" => StepThinking::On(Level::Low),
             "medium" => StepThinking::On(Level::Medium),
             "high" => StepThinking::On(Level::High),

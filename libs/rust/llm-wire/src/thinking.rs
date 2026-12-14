@@ -45,7 +45,6 @@ pub enum Thinking {
     /// The runtime decides per step (ADR-0038 decision 4).
     Auto,
     Off,
-    Minimal,
     Low,
     Medium,
     High,
@@ -56,7 +55,6 @@ pub enum Thinking {
 /// A thinking level: the value of an explicit setting other than `off`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Level {
-    Minimal,
     Low,
     Medium,
     High,
@@ -69,7 +67,6 @@ impl Level {
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::Minimal => "minimal",
             Self::Low => "low",
             Self::Medium => "medium",
             Self::High => "high",
@@ -78,11 +75,10 @@ impl Level {
         }
     }
 
-    /// `OpenAI` wire value (`minimal|low|medium|high|xhigh`; `max` caps to `xhigh`).
+    /// `OpenAI` wire value (`low|medium|high|xhigh`; `max` caps to `xhigh`).
     #[must_use]
     pub const fn openai_effort(self) -> &'static str {
         match self {
-            Self::Minimal => "minimal",
             Self::Low => "low",
             Self::Medium => "medium",
             Self::High => "high",
@@ -94,7 +90,6 @@ impl Level {
     #[must_use]
     pub const fn budget_effort(self) -> &'static str {
         match self {
-            Self::Minimal => "minimal",
             Self::Low => "low",
             Self::Medium => "medium",
             Self::High | Self::XHigh | Self::Max => "high",
@@ -121,7 +116,6 @@ impl Thinking {
         match value {
             "auto" => Some(Self::Auto),
             "off" | "none" => Some(Self::Off),
-            "minimal" => Some(Self::Minimal),
             "low" => Some(Self::Low),
             "medium" => Some(Self::Medium),
             "high" => Some(Self::High),
@@ -137,7 +131,6 @@ impl Thinking {
         match self {
             Self::Auto => "auto",
             Self::Off => "off",
-            Self::Minimal => "minimal",
             Self::Low => "low",
             Self::Medium => "medium",
             Self::High => "high",
@@ -153,7 +146,6 @@ impl Thinking {
         match self {
             Self::Auto => None,
             Self::Off => Some(StepThinking::Off),
-            Self::Minimal => Some(StepThinking::On(Level::Minimal)),
             Self::Low => Some(StepThinking::On(Level::Low)),
             Self::Medium => Some(StepThinking::On(Level::Medium)),
             Self::High => Some(StepThinking::On(Level::High)),
@@ -318,12 +310,7 @@ pub const fn step(
         && !matches!(
             setting,
             Some(
-                Thinking::Minimal
-                    | Thinking::Low
-                    | Thinking::Medium
-                    | Thinking::High
-                    | Thinking::XHigh
-                    | Thinking::Max
+                Thinking::Low | Thinking::Medium | Thinking::High | Thinking::XHigh | Thinking::Max
             )
         )
     {
@@ -386,7 +373,6 @@ pub const fn continuation_setting(
 ) -> Thinking {
     match setting {
         Thinking::Off => Thinking::Off,
-        Thinking::Minimal => Thinking::Minimal,
         Thinking::Low | Thinking::Medium | Thinking::High | Thinking::XHigh | Thinking::Max => {
             Thinking::Low
         }
@@ -433,7 +419,7 @@ impl Conflict {
     pub const fn message(self) -> &'static str {
         match self {
             Self::OffOnFixedOn => {
-                "this model always thinks: set reasoning_effort to auto, minimal, low, medium, high, xhigh or max, not off"
+                "this model always thinks: set reasoning_effort to auto, low, medium, high, xhigh or max, not off"
             }
             Self::LevelOnFixedOff => {
                 "this model cannot think: set reasoning_effort to auto or off, not a level"
@@ -496,12 +482,7 @@ impl ReasoningControl {
             (Self::FixedOn, Thinking::Off) => Some(Conflict::OffOnFixedOn),
             (
                 Self::FixedOff,
-                Thinking::Minimal
-                | Thinking::Low
-                | Thinking::Medium
-                | Thinking::High
-                | Thinking::XHigh
-                | Thinking::Max,
+                Thinking::Low | Thinking::Medium | Thinking::High | Thinking::XHigh | Thinking::Max,
             ) => Some(Conflict::LevelOnFixedOff),
             _ => None,
         }
@@ -592,7 +573,6 @@ pub enum AnthropicThinking {
 #[must_use]
 pub const fn budget_tokens(level: Level) -> u32 {
     match level {
-        Level::Minimal => 1_024,
         Level::Low => 2_048,
         Level::Medium => 4_096,
         Level::High => 8_192,
@@ -683,11 +663,11 @@ mod tests {
         assert_eq!(Thinking::parse("off"), Some(Thinking::Off));
         assert_eq!(Thinking::parse("auto"), Some(Thinking::Auto));
         assert_eq!(Thinking::parse("extreme"), None);
+        assert_eq!(Thinking::parse("minimal"), None);
         assert_eq!(Thinking::parse("Off"), None);
         for setting in [
             Thinking::Auto,
             Thinking::Off,
-            Thinking::Minimal,
             Thinking::Low,
             Thinking::Medium,
             Thinking::High,
@@ -739,10 +719,6 @@ mod tests {
         assert_eq!(
             openai_form(Budget, StepThinking::On(Level::Low)),
             OpenAiThinking::ReasoningEffort("low")
-        );
-        assert_eq!(
-            openai_form(Effort, StepThinking::On(Level::Minimal)),
-            OpenAiThinking::ReasoningEffort("minimal")
         );
         assert_eq!(
             openai_form(Effort, StepThinking::On(Level::XHigh)),
@@ -809,10 +785,6 @@ mod tests {
         assert_eq!(
             anthropic_form(Budget, StepThinking::On(Level::High), false),
             AnthropicThinking::Budget(8_192)
-        );
-        assert_eq!(
-            anthropic_form(Budget, StepThinking::On(Level::Minimal), false),
-            AnthropicThinking::Budget(1_024)
         );
         assert_eq!(
             anthropic_form(Budget, StepThinking::On(Level::XHigh), false),

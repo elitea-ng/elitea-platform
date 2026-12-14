@@ -2040,7 +2040,6 @@ async fn claude_opus_4_6_adaptive_thinking_defaults_display_summarized() {
 async fn expanded_efforts_map_cleanly_for_adaptive_and_bounded_budget_models() {
     let adaptive_raw = native_sse("claude-opus-4-6");
     for (effort, expected_wire) in [
-        (ModelReasoningEffort::Minimal, "low"),
         (ModelReasoningEffort::Low, "low"),
         (ModelReasoningEffort::Medium, "medium"),
         (ModelReasoningEffort::High, "high"),
@@ -2079,7 +2078,6 @@ async fn expanded_efforts_map_cleanly_for_adaptive_and_bounded_budget_models() {
     let sonnet_raw = native_sse("claude-3-7-sonnet");
     let mut budgets = Vec::new();
     for effort in [
-        ModelReasoningEffort::Minimal,
         ModelReasoningEffort::Low,
         ModelReasoningEffort::Medium,
         ModelReasoningEffort::High,

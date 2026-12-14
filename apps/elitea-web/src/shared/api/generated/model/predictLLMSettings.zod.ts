@@ -56,7 +56,7 @@ export const PredictLLMSettings = zod
       .string()
       .optional()
       .describe(
-        "The thinking setting (ADR-0038 decision 1): auto, off, minimal, low, medium, high, xhigh or max. A stored none reads as off. Not an enum in this schema, because the field was a free string in client contract 1 and an enum would narrow it. The model's catalogue reasoning_control translates it: reasoning_effort for effort and budget, chat_template_kwargs.enable_thinking for toggle, nothing for a fixed form. auto thinks at the medium level, as one call has no steps. 400 for any other value, for off on a model that always thinks, and for a level on a model that cannot think (internal/api/v2/predict/reasoning.go). Absent sends nothing.\n",
+        "The thinking setting (ADR-0038 decision 1): auto, off, low, medium, high, xhigh or max. A stored none reads as off. Not an enum in this schema, because the field was a free string in client contract 1 and an enum would narrow it. The model's catalogue reasoning_control translates it: reasoning_effort for effort and budget, chat_template_kwargs.enable_thinking for toggle, nothing for a fixed form. auto thinks at the medium level, as one call has no steps. 400 for any other value, for off on a model that always thinks, and for a level on a model that cannot think (internal/api/v2/predict/reasoning.go). Absent sends nothing.\n",
       ),
     model_project_id: zod
       .int()

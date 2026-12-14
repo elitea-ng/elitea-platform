@@ -78,7 +78,6 @@ pub const MODEL_CHOICE_KEY: &str = "elitea.model.v1";
 #[must_use]
 pub const fn effort_name(effort: ReasoningEffort) -> &'static str {
     match effort {
-        ReasoningEffort::Minimal => "minimal",
         ReasoningEffort::Low => "low",
         ReasoningEffort::Medium => "medium",
         ReasoningEffort::High => "high",
@@ -90,13 +89,12 @@ pub const fn effort_name(effort: ReasoningEffort) -> &'static str {
 }
 
 /// A reasoning effort from its wire name: the canonical setting of ADR-0038
-/// decision 1 (`auto`, `off`, `minimal`, `low`, `medium`, `high`, `xhigh`,
-/// `max`) or the `none` an older agent stores, which is `off`.
+/// decision 1 (`auto`, `off`, `low`, `medium`, `high`, `xhigh`, `max`) or
+/// the `none` an older agent stores, which is `off`.
 #[must_use]
 pub fn parse_effort(name: &str) -> Option<ReasoningEffort> {
     match name {
         "auto" => Some(ReasoningEffort::Auto),
-        "minimal" => Some(ReasoningEffort::Minimal),
         "low" => Some(ReasoningEffort::Low),
         "medium" => Some(ReasoningEffort::Medium),
         "high" => Some(ReasoningEffort::High),
@@ -113,8 +111,8 @@ impl ModelChoice {
     /// # Errors
     ///
     /// `invalid_request`: a name no gateway header could carry, or an
-    /// effort other than `auto`, `off` (or `none`), `minimal`, `low`,
-    /// `medium`, `high`, `xhigh`, `max`.
+    /// effort other than `auto`, `off` (or `none`), `low`, `medium`, `high`,
+    /// `xhigh`, `max`.
     pub fn parse(name: &str, reasoning_effort: Option<&str>) -> Result<Self, Refusal> {
         if !elitea_llm_wire::headers::bounded_header_text(name, 256) {
             return Err(Refusal::new(
@@ -127,7 +125,7 @@ impl ModelChoice {
             Some(effort) => Some(parse_effort(effort).ok_or_else(|| {
                 Refusal::new(
                     "invalid_request",
-                    "The reasoning effort must be auto, off, minimal, low, medium, high, xhigh or max.",
+                    "The reasoning effort must be auto, off, low, medium, high, xhigh or max.",
                 )
             })?),
         };
@@ -741,7 +739,7 @@ mod tests {
         assert_eq!(parse_effort("auto"), Some(ReasoningEffort::Auto));
         assert_eq!(parse_effort("off"), Some(ReasoningEffort::None));
         assert_eq!(parse_effort("none"), Some(ReasoningEffort::None));
-        assert_eq!(parse_effort("minimal"), Some(ReasoningEffort::Minimal));
+        assert_eq!(parse_effort("minimal"), None);
         assert_eq!(parse_effort("low"), Some(ReasoningEffort::Low));
         assert_eq!(parse_effort("medium"), Some(ReasoningEffort::Medium));
         assert_eq!(parse_effort("high"), Some(ReasoningEffort::High));
@@ -751,7 +749,6 @@ mod tests {
         for (expected, name) in [
             (ReasoningEffort::Auto, "auto"),
             (ReasoningEffort::None, "off"),
-            (ReasoningEffort::Minimal, "minimal"),
             (ReasoningEffort::Low, "low"),
             (ReasoningEffort::Medium, "medium"),
             (ReasoningEffort::High, "high"),

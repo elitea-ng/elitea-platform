@@ -35,14 +35,14 @@ func TestReasoningSettingIsCanonicalAtSave(t *testing.T) {
 	if ok, _ := checkReasoning(h, llm, false); !ok || llm["reasoning_effort"] != "off" {
 		t.Fatalf("none must be stored as off: %v", llm)
 	}
-	for _, level := range []string{"minimal", "xhigh", "max"} {
+	for _, level := range []string{"xhigh", "max"} {
 		llmLevel := map[string]any{"reasoning_effort": level}
 		if ok, w := checkReasoning(h, llmLevel, false); !ok || llmLevel["reasoning_effort"] != level {
 			t.Fatalf("%s must be accepted: %d %s", level, w.Code, w.Body.String())
 		}
 	}
 	ok, w := checkReasoning(h, map[string]any{"reasoning_effort": "extreme"}, false)
-	if ok || w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "auto, off, minimal, low, medium, high, xhigh, max") {
+	if ok || w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "auto, off, low, medium, high, xhigh, max") {
 		t.Fatalf("a value that is not canonical must be refused: %d %s", w.Code, w.Body.String())
 	}
 }

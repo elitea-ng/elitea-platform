@@ -3742,7 +3742,6 @@ async fn gpt5_responses_thinking_before_and_after_tool_calls_across_levels_and_a
 
     // 1) Explicit levels (low..max, with max -> xhigh): thinking emitted before & after tool call.
     for (effort, wire_effort) in [
-        (ModelReasoningEffort::Minimal, "minimal"),
         (ModelReasoningEffort::Low, "low"),
         (ModelReasoningEffort::Medium, "medium"),
         (ModelReasoningEffort::High, "high"),

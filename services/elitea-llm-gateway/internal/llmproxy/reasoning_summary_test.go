@@ -197,12 +197,11 @@ func TestThinkingSummaryDefaults_UnsetReasoningOnOpenAIResponsesModels(t *testin
 		t.Fatalf("responses reasoning.summary = %v, want auto", got)
 	}
 
-	// 3) minimal, xhigh, max pass through cleanly on /v1/responses with summary="auto", while none skips summary.
+	// 3) xhigh, max pass through cleanly on /v1/responses with summary="auto", while none skips summary.
 	for _, tc := range []struct {
 		effort      string
 		wantSummary bool
 	}{
-		{"minimal", true},
 		{"xhigh", true},
 		{"max", true},
 		{"none", false},
