@@ -61,6 +61,7 @@ fn prep() -> NativePreparation {
         execution_image_digest: format!("sha256:{}", "b".repeat(64)),
         execution_policy_revision: "cargo-execute-v1".into(),
         packages: None,
+        author_lock: None,
     }
 }
 

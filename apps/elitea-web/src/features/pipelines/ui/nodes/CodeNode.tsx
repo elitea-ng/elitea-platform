@@ -56,6 +56,8 @@ interface CodeNodeYamlState {
   readonly disabled: boolean | undefined;
   readonly entryPoint: string | undefined;
   readonly yamlNode: YamlPipelineNode | undefined;
+  /** Every field is read-only while the pipeline runs or the editor is disabled. */
+  readonly locked: boolean;
 }
 
 /** Groups every `FlowEditorContext`-derived read this component needs -- split out purely to keep `CodeNode` under the §3.5 complexity ceiling (matching `BaseToolNode.tsx`'s own `useBaseToolNodeYamlState`). */
@@ -69,6 +71,7 @@ function useCodeNodeYamlState(id: string): CodeNodeYamlState {
     disabled: flowEditorContext?.disabled,
     entryPoint: yamlJsonObject?.entry_point,
     yamlNode,
+    locked: Boolean(flowEditorContext?.isRunningPipeline || flowEditorContext?.disabled),
   };
 }
 
@@ -109,7 +112,7 @@ function CodeNodeHandles({ id, isRunningPipeline, disabled, isSourceConnectable,
 }
 
 export const CodeNode = memo(function CodeNode({ id, data, selected, llmSettings }: CodeNodeProps): ReactNode {
-  const { isRunningPipeline, disabled, entryPoint, yamlNode } = useCodeNodeYamlState(id);
+  const { isRunningPipeline, disabled, entryPoint, yamlNode, locked } = useCodeNodeYamlState(id);
   const pipelineLLMConfig = useNodeAiAssistantConfig(llmSettings);
 
   const flowEdges = useEdges();
@@ -152,12 +155,12 @@ export const CodeNode = memo(function CodeNode({ id, data, selected, llmSettings
           values={codeValues}
           onChangeMapping={onChangeMapping as never}
           defaultValues={defaultValues}
-          disabled={isRunningPipeline || disabled}
+          disabled={locked}
           modelConfig={pipelineLLMConfig as never}
           codeLanguage={typeof yamlNode?.language === 'string' ? yamlNode.language : undefined}
         />
-        <CodeLanguageSelect id={id} disabled={Boolean(isRunningPipeline || disabled)} />
-        <CodeDebugSettings id={id} disabled={Boolean(isRunningPipeline || disabled)} />
+        <CodeLanguageSelect id={id} disabled={locked} />
+        <CodeDebugSettings id={id} disabled={locked} />
       </NodeConfigSection>
       <NodeConfigSection section="advanced" defaultExpanded={false}>
         <NodeFieldHeading
@@ -168,7 +171,7 @@ export const CodeNode = memo(function CodeNode({ id, data, selected, llmSettings
         <InputSelect
           id={id}
           label={t('pipelines.flowEditor.codeNode.inputLabel', 'Input')}
-          disabled={Boolean(isRunningPipeline || disabled)}
+          disabled={locked}
           inputFieldName="input"
         />
         <NodeFieldHeading
@@ -180,18 +183,18 @@ export const CodeNode = memo(function CodeNode({ id, data, selected, llmSettings
           id={id}
           label={t('pipelines.flowEditor.codeNode.outputLabel', 'Output')}
           outputFieldName="output"
-          disabled={Boolean(isRunningPipeline || disabled)}
+          disabled={locked}
         />
-        <CodePackageLockField id={id} disabled={Boolean(isRunningPipeline || disabled)} />
+        <CodePackageLockField id={id} disabled={locked} />
         <CommonInterruptSettings
           id={id}
           type={PipelineNodeTypes.Code}
-          disabled={Boolean(isRunningPipeline || disabled)}
+          disabled={locked}
         />
         <NodeSettings
           id={id}
           type={PipelineNodeTypes.Code}
-          disabled={Boolean(isRunningPipeline || disabled)}
+          disabled={locked}
         />
       </NodeConfigSection>
     </NodeCard>
