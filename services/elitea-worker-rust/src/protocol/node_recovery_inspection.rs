@@ -919,6 +919,7 @@ mod tests {
                     .expiry_ms
                     .load(std::sync::atomic::Ordering::SeqCst),
                 workspace_wrap_up: false,
+                egress_proxy: None,
                 rejection: None,
             }))
         }

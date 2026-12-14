@@ -65,6 +65,8 @@ pub struct EgressProxyRoute {
     token: Zeroizing<String>,
     /// When the token expires; `None` when the receipt named no expiry.
     expires_at: Option<std::time::SystemTime>,
+    /// Main re-issues the token on lease renewal (issue 3507).
+    renewable: bool,
 }
 
 impl fmt::Debug for EgressProxyRoute {
@@ -92,7 +94,48 @@ impl EgressProxyRoute {
             address,
             token,
             expires_at: None,
+            renewable: false,
         })
+    }
+
+    /// Main re-issues this route's token on lease renewal (issue 3507): the
+    /// host names [`Self::expires_at_unix_millis`] on each renewal and swaps
+    /// the new token in with [`RunEgress::renew_proxy_token`].
+    #[must_use]
+    pub fn renewable(mut self) -> Self {
+        self.renewable = true;
+        self
+    }
+
+    /// Whether Main re-issues this route's token on lease renewal.
+    #[must_use]
+    pub const fn is_renewable(&self) -> bool {
+        self.renewable
+    }
+
+    /// When the token expires, in Unix milliseconds; `None` when the
+    /// receipt named no expiry.
+    #[must_use]
+    pub fn expires_at_unix_millis(&self) -> Option<i64> {
+        self.expires_at
+            .and_then(|expires_at| expires_at.duration_since(std::time::UNIX_EPOCH).ok())
+            .and_then(|elapsed| i64::try_from(elapsed.as_millis()).ok())
+    }
+
+    /// This route with a re-issued token: the same proxy address (resolved
+    /// once, at the claim) and the same renewal opt-in.
+    ///
+    /// # Errors
+    ///
+    /// [`EgressProxyRouteError::MalformedToken`] as [`Self::new`].
+    pub fn with_token(
+        &self,
+        token: String,
+        expires_at_unix_millis: i64,
+    ) -> Result<Self, EgressProxyRouteError> {
+        let mut renewed = Self::new(self.address, token)?.expiring_at(expires_at_unix_millis);
+        renewed.renewable = self.renewable;
+        Ok(renewed)
     }
 
     /// The token expires at `unix_millis` (a non-positive value: never
