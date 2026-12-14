@@ -12,9 +12,8 @@
  *
  * ABSENT IS OFF. A user who never opened the section gets no module switched
  * on, which is what a new chat and a new agent did before the section
- * existed. That includes `default_internal_mcp_enabled`, which the old
- * Agent & Pipeline Builder switch wrote and showed as on when absent, though
- * nothing applied it to a chat.
+ * existed. The old Agent & Pipeline Builder switch's
+ * `default_internal_mcp_enabled` is not read (see `defaultModuleKey`).
  *
  * WHY THE WHOLE BLOB IS SENT. The PUT replaces `personalization` outright,
  * so {@link buildDefaultModuleUpdate} spreads the fetched blob under the one
@@ -44,9 +43,20 @@ export const DEFAULT_MODULE_ORDER: readonly string[] = [
 
 export type DefaultModuleSurface = 'chat' | 'agent';
 
+/**
+ * Agent & Pipeline Builder (`internal_mcp`) is stored under v1's current name
+ * for the same module, `elitea_builder`. NOT under
+ * `default_internal_mcp_enabled`, which the old standalone switch wrote: that
+ * switch read ON when absent and applied to nothing, so many stored values
+ * are not a choice anyone made for new chats. A fresh key starts everyone
+ * off, as the rest of the table does.
+ */
+const STORED_NAME: Readonly<Record<string, string>> = { internal_mcp: 'elitea_builder' };
+
 /** The `personalization` key holding one module's default on one surface. */
 export function defaultModuleKey(toolName: string, surface: DefaultModuleSurface): string {
-  return surface === 'chat' ? `default_${toolName}_enabled` : `default_agent_${toolName}_enabled`;
+  const stored = STORED_NAME[toolName] ?? toolName;
+  return surface === 'chat' ? `default_${stored}_enabled` : `default_agent_${stored}_enabled`;
 }
 
 interface AuthorWithPersonalization {

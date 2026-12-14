@@ -90,21 +90,22 @@ function resolveLlmSettings(
  * person toggles a module the form holds its own list and the defaults no longer apply. Only modules this deployment
  * offers and can run are seeded.
  */
-function useSeededValues(values: AgentDraftValues): AgentDraftValues {
-  const defaults = useDefaultModules('agent');
+function useSeededValues(values: AgentDraftValues, enabled: boolean): AgentDraftValues {
+  const defaults = useDefaultModules('agent', enabled);
   const offered = useAvailableInternalTools({ includeAgentOnly: true });
   return useMemo(() => {
     const meta = values.version_details?.meta;
-    if (meta?.['internal_tools'] !== undefined || defaults === undefined) return values;
+    if (!enabled || meta?.['internal_tools'] !== undefined || defaults === undefined) return values;
     const seed = seedableDefaultModules(defaults, offered);
     if (seed.length === 0) return values;
     return { ...values, version_details: { ...values.version_details, meta: { ...meta, internal_tools: seed } } };
-  }, [values, defaults, offered]);
+  }, [values, enabled, defaults, offered]);
 }
 
-export function useAgentEditorCreate(projectId: string | undefined) {
+/** `seedDefaults`: false outside create mode, where the defaults are never used and need not be read. */
+export function useAgentEditorCreate(projectId: string | undefined, seedDefaults = true) {
   const [rawValues, setValues] = useState<AgentDraftValues>(EMPTY_CREATE_VALUES);
-  const values = useSeededValues(rawValues);
+  const values = useSeededValues(rawValues, seedDefaults);
   const [isDirty, setIsDirty] = useState(false);
   const { create, isCreating, error } = useCreateApplicationDraft(projectId);
 

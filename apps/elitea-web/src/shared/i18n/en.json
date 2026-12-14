@@ -3771,6 +3771,13 @@
   "settings.projectGeneral.aiConfig.openAiTemplate": "OpenAI Template",
   "settings.projectGeneral.aiConfig.toggle": "AI configuration view",
   "settings.projectGeneral.aiConfigurations": "AI Configurations",
+  "settings.projectGeneral.defaultModules.agentSwitch": "{{module}} on by default for new agents",
+  "settings.projectGeneral.defaultModules.agents": "Agents",
+  "settings.projectGeneral.defaultModules.chatSwitch": "{{module}} on by default for new chats",
+  "settings.projectGeneral.defaultModules.chats": "Chats",
+  "settings.projectGeneral.defaultModules.module": "Module",
+  "settings.projectGeneral.defaultModules.saveFailed": "The default was not saved. Try again.",
+  "settings.projectGeneral.defaultModules.section": "Default Modules",
   "settings.projectGeneral.general": "General",
   "settings.projectGeneral.title": "General",
   "deepwiki.source.bucket": "Bucket",
@@ -9186,11 +9193,5 @@
   "settings.siemExport.state.paused": "Paused: the receiver refused the credential",
   "settings.siemExport.test": "Send test event",
   "settings.siemExport.testError": "The test event could not be sent.",
-  "settings.siemExport.testResult": "{{outcome}}: the receiver answered {{status}}. {{message}}",
-  "settings.projectGeneral.defaultModules.agentSwitch": "{{module}} on by default for new agents",
-  "settings.projectGeneral.defaultModules.agents": "Agents",
-  "settings.projectGeneral.defaultModules.chatSwitch": "{{module}} on by default for new chats",
-  "settings.projectGeneral.defaultModules.chats": "Chats",
-  "settings.projectGeneral.defaultModules.module": "Module",
-  "settings.projectGeneral.defaultModules.section": "Default Modules"
+  "settings.siemExport.testResult": "{{outcome}}: the receiver answered {{status}}. {{message}}"
 }

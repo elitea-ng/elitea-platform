@@ -17,6 +17,7 @@
  */
 import { memo, useCallback, useMemo, useState } from 'react';
 
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import type { SxProps, Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
@@ -48,6 +49,7 @@ export const DefaultModules = memo(function DefaultModules({ canEdit }: DefaultM
   const queryClient = useQueryClient();
   const author = useAuthorPersonalization();
   const [isSaving, setIsSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const offered = agentEditorHooks.useAvailableInternalTools({ includeAgentOnly: false });
   const rows = useMemo(
     () => DEFAULT_MODULE_ORDER.flatMap((name) => offered.filter((tool) => tool.name === name)),
@@ -60,9 +62,13 @@ export const DefaultModules = memo(function DefaultModules({ canEdit }: DefaultM
       if (!canEdit || isSaving || author === undefined) return;
       const write = async () => {
         setIsSaving(true);
+        setSaveFailed(false);
         try {
           await updateCurrentAuthor(buildDefaultModuleUpdate(author, defaultModuleKey(toolName, surface), checked));
           await queryClient.invalidateQueries({ queryKey: getGetCurrentAuthorQueryKey() });
+        } catch {
+          // The switch reads the stored profile, so it is back where it was; say the change was not saved.
+          setSaveFailed(true);
         } finally {
           setIsSaving(false);
         }
@@ -75,6 +81,11 @@ export const DefaultModules = memo(function DefaultModules({ canEdit }: DefaultM
   const locked = !canEdit || isSaving || author === undefined;
   return (
     <Box sx={bodySx} data-testid="default-modules-table">
+      {saveFailed ? (
+        <Alert severity="error" data-testid="default-modules-save-error">
+          {t('settings.projectGeneral.defaultModules.saveFailed', 'The default was not saved. Try again.')}
+        </Alert>
+      ) : null}
       <Box sx={headerRowSx}>
         <Typography variant="bodySmall" sx={headerLeftSx}>{t('settings.projectGeneral.defaultModules.module', 'Module')}</Typography>
         <Typography variant="bodySmall" sx={headerCellSx}>{t('settings.projectGeneral.defaultModules.chats', 'Chats')}</Typography>

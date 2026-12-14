@@ -21,7 +21,7 @@ let written: Record<string, unknown>[] = [];
 
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: BASE });
-  personalization = { persona: 'concise', default_planner_enabled: true };
+  personalization = { persona: 'concise', default_planner_enabled: true, default_internal_mcp_enabled: true };
   written = [];
   server.use(
     http.get(`${BASE}/social/author`, () => HttpResponse.json({ ...getGetCurrentAuthorResponseMock(), personalization })),
@@ -81,7 +81,7 @@ describe('Settings › General › Default Modules (#3716)', () => {
     await waitFor(() => expect(screen.getByLabelText('Planner on by default for new chats')).toBeChecked());
     expect(screen.getByLabelText('Planner on by default for new agents')).not.toBeChecked();
     expect(askUserForChats()).not.toBeChecked();
-    // The old Agent & Pipeline Builder switch read an absent key as on; nothing applied it, so the row says off.
+    // The old Agent & Pipeline Builder switch's value is not carried over (it read on when absent and applied to nothing).
     expect(screen.getByLabelText('Agent & Pipeline Builder on by default for new chats')).not.toBeChecked();
   });
 
@@ -118,5 +118,17 @@ describe('Settings › General › Default Modules (#3716)', () => {
     mount(false);
     await waitFor(() => expect(screen.getByLabelText('Planner on by default for new chats')).toBeChecked());
     expect(askUserForChats()).toBeDisabled();
+  });
+});
+
+describe('a failed save', () => {
+  it('says the default was not saved and leaves the switch where it was', async () => {
+    server.use(http.put(`${BASE}/social/author`, () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
+    mount();
+    await waitFor(() => expect(askUserForChats()).toBeEnabled());
+    fireEvent.click(askUserForChats());
+    expect(await screen.findByText('The default was not saved. Try again.')).toBeInTheDocument();
+    await waitFor(() => expect(askUserForChats()).toBeEnabled());
+    expect(askUserForChats()).not.toBeChecked();
   });
 });

@@ -13,8 +13,9 @@ describe('Default Modules keys (#3716)', () => {
   it('uses v1’s personalization keys: default_<tool>_enabled for chats, default_agent_<tool>_enabled for agents', () => {
     expect(defaultModuleKey('ask_user', 'chat')).toBe('default_ask_user_enabled');
     expect(defaultModuleKey('ask_user', 'agent')).toBe('default_agent_ask_user_enabled');
-    // The old Agent & Pipeline Builder switch wrote this key: its choice carries over to the module row.
-    expect(defaultModuleKey('internal_mcp', 'chat')).toBe('default_internal_mcp_enabled');
+    // Agent & Pipeline Builder is stored under v1's current name, not the old switch's key, which applied to nothing.
+    expect(defaultModuleKey('internal_mcp', 'chat')).toBe('default_elitea_builder_enabled');
+    expect(defaultModuleKey('internal_mcp', 'agent')).toBe('default_agent_elitea_builder_enabled');
   });
 
   it('lists v1’s modules in v1’s order, without the ones this platform has no module for', () => {
@@ -40,6 +41,8 @@ describe('reading the defaults', () => {
     expect(isDefaultModuleOn(author, 'ask_user', 'agent')).toBe(false);
     expect(isDefaultModuleOn(author, 'pyodide', 'chat')).toBe(false);
     expect(isDefaultModuleOn({}, 'internal_mcp', 'chat')).toBe(false);
+    // A value the old standalone switch stored does not switch the module on for new chats.
+    expect(isDefaultModuleOn({ personalization: { default_internal_mcp_enabled: true } }, 'internal_mcp', 'chat')).toBe(false);
     expect(isDefaultModuleOn(undefined, 'ask_user', 'chat')).toBe(false);
     expect(isDefaultModuleOn({ personalization: [] }, 'ask_user', 'chat')).toBe(false);
   });

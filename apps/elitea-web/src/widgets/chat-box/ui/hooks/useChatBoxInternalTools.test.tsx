@@ -19,7 +19,7 @@ async function mount(params: Parameters<typeof useChatBoxInternalTools>[0]) {
   const router = createRouter({ routeTree: route, history: createMemoryHistory({ initialEntries: ['/'] }) });
   const rendered = render(<QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider>);
   await waitFor(() => expect(result.current?.internalToolsButtonTools.some(tool => tool.key === 'internal_mcp')).toBe(true));
-  return { result: result as { current: ReturnType<typeof useChatBoxInternalTools> }, unmount: rendered.unmount };
+  return { result: result as { current: ReturnType<typeof useChatBoxInternalTools> }, unmount: rendered.unmount, client };
 }
 
 const existing = { conversationId: 17, projectId: 7, conversationMeta: { other: true, internal_tools: [] }, isAgentsPage: false };
@@ -130,11 +130,10 @@ describe('a tool the deployment cannot run (issue 3362)', () => {
 
 // #3717: a new chat starts with the person's Default Modules for chats (Settings › General); an existing one does not.
 describe('a new chat inherits the Default Modules for chats (#3717)', () => {
+  let personalization: Record<string, unknown> = {};
   beforeEach(() => {
-    server.use(http.get('/api/v2/social/author', () => HttpResponse.json({
-      ...getGetCurrentAuthorResponseMock(),
-      personalization: { default_ask_user_enabled: true, default_agent_planner_enabled: true },
-    })));
+    personalization = { default_ask_user_enabled: true, default_agent_planner_enabled: true };
+    server.use(http.get('/api/v2/social/author', () => HttpResponse.json({ ...getGetCurrentAuthorResponseMock(), personalization })));
   });
   const enabled = (result: { current: ReturnType<typeof useChatBoxInternalTools> }, key: string) =>
     result.current.internalToolsButtonTools.find((tool) => tool.key === key)?.enabled;
@@ -155,6 +154,16 @@ describe('a new chat inherits the Default Modules for chats (#3717)', () => {
     act(() => result.current.handleInternalToolChange('ask_user', false));
     act(() => result.current.handleInternalToolChange('planner', true));
     expect(await result.current.getInternalToolsForSend()).toEqual(['planner']);
+  });
+
+  it('re-seeds a mounted new chat when the defaults change in Settings', async () => {
+    const { result, client } = await mount(newChat);
+    await waitFor(() => expect(enabled(result, 'ask_user')).toBe(true));
+    act(() => result.current.handleInternalToolChange('ask_user', false));
+    personalization = { default_planner_enabled: true };
+    await act(async () => { await client.invalidateQueries(); });
+    await waitFor(() => expect(enabled(result, 'planner')).toBe(true));
+    expect(enabled(result, 'ask_user')).toBe(false);
   });
 
   it('leaves an existing conversation’s modules as they are', async () => {

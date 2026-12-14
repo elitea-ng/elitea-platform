@@ -239,6 +239,12 @@ describe('useAgentEditorCreate — Default Modules for agents (#3716)', () => {
     expect(result.current.isDirty).toBe(false);
   });
 
+  it('reads no defaults outside create mode', async () => {
+    const { result } = renderHookWithProviders(() => useAgentEditorCreate('p1', false));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(result.current.values.version_details?.meta?.['internal_tools']).toBeUndefined();
+  });
+
   it('keeps the person’s own list once they toggle a module', async () => {
     const { result } = renderHookWithProviders(() => useAgentEditorCreate('p1'));
     await waitFor(() => expect(result.current.values.version_details?.meta?.['internal_tools']).toEqual(['ask_user']));
