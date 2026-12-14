@@ -9037,5 +9037,9 @@
   "pages.admin.securitySignals.evidence.base64": "Binary content, shown base64-encoded as stored.",
   "pages.admin.securitySignals.evidence.filtered": "Filtered at capture: parts of the side were removed.",
   "pages.admin.securitySignals.evidence.truncated": "Truncated at capture: this is not the whole side.",
-  "pages.admin.securitySignals.evidence.noRefPrepared": "There is no evidence link for this step: your roles may not read run evidence, the step content may not be stored, or the link could not be prepared. Reopen the signal to try again."
+  "pages.admin.securitySignals.evidence.noRefPrepared": "There is no evidence link for this step: your roles may not read run evidence, the step content may not be stored, or the link could not be prepared. Reopen the signal to try again.",
+  "pipelines.flowEditor.codeNode.packageLock": "Package lock",
+  "pipelines.flowEditor.codeNode.packageLockHelp": "Optional. Preparation fails when a resolved package differs from a pinned integrity.",
+  "pipelines.flowEditor.codeNode.packageLockInvalid": "Use one \"<package>@<version> <integrity>\" pair per line.",
+  "pipelines.flowEditor.codeNode.packageLockPlaceholder": "is-number@7.0.0 sha512-…"
 }

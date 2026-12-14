@@ -125,7 +125,7 @@ async fn imported_job(
 ) -> (NativeExecution, Vec<u8>, PreparationRecord) {
     let image = fixture_image(workspace);
     let output = workspace.join("component");
-    let record = prepare_profile(
+    let record = crate::rust_profile::prepare_profile(
         job.profile().unwrap(),
         job.source.as_bytes(),
         &output,

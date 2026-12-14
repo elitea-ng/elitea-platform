@@ -11,6 +11,7 @@ fn invocation(source: &str) -> CodeInvocation<'_> {
         language: CodeLanguage::Python,
         source,
         dependencies_toml: None,
+        package_lock: None,
         provenance: CodeProvenance::StateVariable,
         input_json: br#"{"nested":[1,null,{"unknown":"value"}],"large":9007199254740993}"#.to_vec(),
         trace: None,

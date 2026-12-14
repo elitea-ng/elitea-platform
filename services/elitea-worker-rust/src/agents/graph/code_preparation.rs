@@ -167,15 +167,11 @@ impl RemoteCodeRuntime {
                 config.timeout_seconds,
             )
         }
-        // A Python job admitted above names no package; its request decoder
-        // takes no list (#3492), so it goes without one.
-        .and_then(|job| {
-            if invocation.language == CodeLanguage::Python {
-                Ok(job)
-            } else {
-                job.with_packages(&packages)
-            }
-        })
+        // Every preparer applies the list itself (#3492: Python too), and the
+        // author lock (#3493) is bound after it, so both are part of the
+        // preparation fingerprint.
+        .and_then(|job| job.with_packages(&packages))
+        .and_then(|job| job.with_author_lock(invocation.package_lock))
         .map_err(|_| CodePreparationFailure::Failed)?;
         let digest = job
             .fingerprint()
@@ -668,9 +664,10 @@ fn package_refusal(reason: &'static str, package: &str) {
 /// Refuse a declared package outside the run's allowlist (#2969). The
 /// worker reads Cargo declarations exactly and JavaScript specifiers by a
 /// scan that can only over-refuse; the JavaScript preparer checks its exact
-/// import list again. Python discovery needs the interpreter, and the
-/// Python preparer has no allowlist check yet: under an allowlist a Python
-/// node that needs dependency preparation is refused (fail closed).
+/// import list again. Python discovery needs the interpreter, so the worker
+/// declares nothing for Python: the Python preparer applies the list to its
+/// discovered requirements and auto-loaded imports before it resolves any
+/// of them (#3492).
 fn admit_declared_packages(
     policy: &crate::sandbox::code_packages::CodePackagePolicy,
     invocation: &CodeInvocation<'_>,
@@ -687,16 +684,8 @@ fn admit_declared_packages(
         CodeLanguage::JavaScript | CodeLanguage::TypeScript => {
             declared_javascript(invocation.source)
         }
-        // The Python preparer cannot apply the list yet (#3492), so a source
-        // that could name a package is refused. Every requirement the
-        // preparer discovers comes from an import or a `micropip` call, and
-        // both need the word `import` (as does `__import__`): a source
-        // without it resolves no package, and prepares as before.
-        CodeLanguage::Python if !invocation.source.contains("import") => return Ok(()),
-        CodeLanguage::Python => {
-            package_refusal("python_not_supported", "");
-            return Err(CodePreparationFailure::NotAllowed);
-        }
+        // The preparer carries the list and refuses there (#3492).
+        CodeLanguage::Python => return Ok(()),
     };
     policy.admit(&declared).map_err(|refused| {
         package_refusal("not_listed", &refused.package);
@@ -732,6 +721,7 @@ mod tests {
             platform_client: false,
             source,
             dependencies_toml,
+            package_lock: None,
             provenance: crate::agents::graph::code::CodeProvenance::SavedLiteral,
             input_json: b"{}".to_vec(),
             trace: None,
@@ -784,20 +774,14 @@ mod tests {
             admit_declared_packages(&policy, &js("import p from 'npm:left-pad';")),
             Err(CodePreparationFailure::NotAllowed)
         );
-        // A Python source without an import resolves no package: admitted.
-        assert_eq!(
-            admit_declared_packages(&policy, &invocation(CodeLanguage::Python, "print(1)", None)),
-            Ok(())
-        );
-        // Python has no preparer-side check yet: an import is refused (fail
-        // closed), even a standard-library one.
-        assert_eq!(
-            admit_declared_packages(
-                &policy,
-                &invocation(CodeLanguage::Python, "import numpy", None)
-            ),
-            Err(CodePreparationFailure::NotAllowed)
-        );
+        // #3492: the worker declares nothing for Python; the preparation
+        // request carries the list and the Python preparer applies it.
+        for source in ["print(1)", "import numpy"] {
+            assert_eq!(
+                admit_declared_packages(&policy, &invocation(CodeLanguage::Python, source, None)),
+                Ok(())
+            );
+        }
         // Open admits everything.
         let open = crate::sandbox::code_packages::CodePackagePolicy::default();
         assert_eq!(
@@ -821,6 +805,7 @@ mod tests {
             platform_client: false,
             source: "pub fn run() { panic!(\"never acquire this source\"); }",
             dependencies_toml: Some("[dependencies]\nnumber={package='itoa',version='=1.0.18'}\n"),
+            package_lock: None,
             provenance: crate::agents::graph::code::CodeProvenance::SavedLiteral,
             input_json: br#"{"private_state":"must not enter acquisition"}"#.to_vec(),
             trace: None,

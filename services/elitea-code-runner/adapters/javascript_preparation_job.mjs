@@ -50,6 +50,7 @@ export async function runJavaScriptPreparation({
     timeoutSeconds: Math.max(1, Math.min(120, Math.ceil(remaining() / 1000))),
     scratchRoot: workspace,
     ...(job.packages ? { packages: job.packages } : {}),
+    ...(job.author_lock ? { authorLock: job.author_lock } : {}),
   });
   if (marker) {
     if (

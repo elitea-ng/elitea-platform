@@ -40,6 +40,7 @@ import { CommonInterruptSettings } from '../settings/CommonInterruptSettings';
 import { NodeSettings } from '../settings/NodeSettings';
 import { SimpleLLMInputs } from '../settings/SimpleLLMInputs';
 import { CodeDebugSettings } from '../settings/CodeDebugSettings';
+import { CodePackageLockField } from '../settings/CodePackageLockField';
 import { t } from '@/shared/i18n';
 
 export interface CodeNodeProps {
@@ -181,6 +182,7 @@ export const CodeNode = memo(function CodeNode({ id, data, selected, llmSettings
           outputFieldName="output"
           disabled={Boolean(isRunningPipeline || disabled)}
         />
+        <CodePackageLockField id={id} disabled={Boolean(isRunningPipeline || disabled)} />
         <CommonInterruptSettings
           id={id}
           type={PipelineNodeTypes.Code}

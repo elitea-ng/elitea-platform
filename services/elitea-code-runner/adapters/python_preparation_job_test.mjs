@@ -129,6 +129,7 @@ Deno.test("preparation transport rejects unknown, duplicate, and execution field
     const field of [
       "input",
       "packages",
+      "author_lock",
       "grant",
       "endpoint",
       "argv",
@@ -471,4 +472,54 @@ Deno.test("symlink jobs and package directories fail safely", async () => {
     await rejects(() => runPythonPreparation(options), "invalid_reuse");
     equal(calls.prepare, 0);
   });
+});
+
+Deno.test("the allowlist and the author lock reach the preparer only from the request (#3492, #3493)", async () => {
+  const listed = {
+    ...job(),
+    packages: ["pypi:humanize@==4.13.0", "pypi:numpy"],
+    author_lock: { "humanize@4.13.0": "c".repeat(64) },
+  };
+  equal(decode(listed), listed);
+  for (
+    const bad of [
+      { packages: "pypi:numpy" },
+      { packages: ["numpy"] },
+      { packages: [1] },
+      { packages: [null] },
+      { author_lock: {} },
+      { author_lock: ["a@1"] },
+      { author_lock: { "a@1": 1 } },
+      { author_lock: { "left-pad": "x" } },
+      { author_lock: { "b@1": "x", "a@1": "x" } },
+    ]
+  ) {
+    await rejects(() => decode({ ...job(), ...bad }), "invalid_preparation");
+  }
+  await rejects(
+    () =>
+      decode(
+        JSON.stringify(listed).replace(
+          '{"humanize@4.13.0"',
+          '{"humanize@4.13.0":"x","humanize@4.13.0"',
+        ),
+      ),
+    "invalid_preparation",
+  );
+  for (const [request, expected] of [[job(), {}], [listed, {
+    packages: listed.packages,
+    authorLock: listed.author_lock,
+  }]]) {
+    await fixture(async ({ workspace, options }) => {
+      await Deno.writeTextFile(`${workspace}/${jobName}`, JSON.stringify(request));
+      const prepare = options.prepare;
+      let received;
+      options.prepare = async (directory, receivedSource, packageOptions) => {
+        received = packageOptions;
+        return await prepare(directory, receivedSource);
+      };
+      await runPythonPreparation(options);
+      equal(received, expected);
+    });
+  }
 });

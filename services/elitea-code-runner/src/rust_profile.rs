@@ -458,6 +458,68 @@ pub(crate) async fn prepare_profile(
     timeout: Duration,
     image: &CargoImage,
 ) -> Result<PreparationRecord> {
+    prepare_profile_locked(profile, declaration, None, output, timeout, image).await
+}
+
+/// The node author's checksum list (#3493): `<crate>@<version>` to the
+/// sha256 the registry index records for it (the Cargo.lock `checksum`).
+/// Every pinned crate must be in the generated lock with exactly that
+/// checksum. A crate the author did not pin is not checked here.
+///
+/// # Errors
+/// Returns `IntegrityMismatch` for a pinned crate that did not resolve, or
+/// resolved with another checksum, and `InvalidContent` for a lock that does
+/// not parse.
+pub(crate) fn check_author_lock(
+    lock: &[u8],
+    author_lock: &std::collections::BTreeMap<String, String>,
+) -> Result<()> {
+    let invalid =
+        || PrepareError::new(ErrorCode::InvalidContent, "Generated Cargo lock is invalid");
+    let value: toml::Value =
+        toml::from_str(std::str::from_utf8(lock).map_err(|_| invalid())?).map_err(|_| invalid())?;
+    let mut resolved = std::collections::BTreeMap::new();
+    for package in value
+        .get("package")
+        .and_then(toml::Value::as_array)
+        .map_or(&[][..], Vec::as_slice)
+    {
+        let field = |name: &str| package.get(name).and_then(toml::Value::as_str);
+        if let (Some(name), Some(version), Some(checksum)) =
+            (field("name"), field("version"), field("checksum"))
+        {
+            resolved.insert(
+                format!("{}@{version}", name.to_ascii_lowercase().replace('-', "_")),
+                checksum,
+            );
+        }
+    }
+    for (key, expected) in author_lock {
+        let pinned = key.rsplit_once('@').map_or_else(
+            || key.clone(),
+            |(name, version)| format!("{}@{version}", name.to_ascii_lowercase().replace('-', "_")),
+        );
+        if resolved.get(pinned.as_str()) != Some(&expected.as_str()) {
+            return Err(PrepareError::new(
+                ErrorCode::IntegrityMismatch,
+                "Resolved crate content differs from the author lock",
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// [`prepare_profile`] with the node author's checksum list (#3493),
+/// checked against the generated lock BEFORE `cargo vendor` downloads any
+/// crate.
+pub(crate) async fn prepare_profile_locked(
+    profile: Profile,
+    declaration: &[u8],
+    author_lock: Option<&std::collections::BTreeMap<String, String>>,
+    output: &Path,
+    timeout: Duration,
+    image: &CargoImage,
+) -> Result<PreparationRecord> {
     let deadline = Instant::now() + timeout;
     // Select and validate all image assets before workspace creation, Cargo, or network access.
     let manifest = compose_manifest_profile(profile, parse_dependencies(declaration)?)?;
@@ -495,6 +557,12 @@ pub(crate) async fn prepare_profile(
     }
     std::fs::write(workspace.join("src/user.rs"), PLACEHOLDER).map_err(io_error)?;
     cargo_command(image, &workspace, &home, &["generate-lockfile"], deadline).await?;
+    if let Some(author_lock) = author_lock {
+        check_author_lock(
+            &read_regular(&workspace.join("Cargo.lock"), 4 * 1024 * 1024)?,
+            author_lock,
+        )?;
+    }
     let config = cargo_command(
         image,
         &workspace,

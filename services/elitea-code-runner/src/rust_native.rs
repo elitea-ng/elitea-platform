@@ -6,7 +6,7 @@ use crate::rust_profile::rust_prepare_archive::{
 };
 use crate::rust_profile::{
     CargoImage, ErrorCode, PreparationRecord, PrepareError, Profile, Result, check_vendor_config,
-    deadline_check, io_error, parse_dependencies, prepare_profile, read_regular,
+    deadline_check, io_error, parse_dependencies, prepare_profile_locked, read_regular,
     verify_record_profile,
 };
 use serde::{Deserialize, Serialize};
@@ -104,6 +104,29 @@ struct NativePreparation {
     /// here because the fingerprint covers the exact request bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     packages: Option<Vec<String>>,
+    /// The node author's checksum list (#3493), `<crate>@<version>` to its
+    /// registry checksum, in the worker's key order. Checked against the
+    /// generated lock before any crate is downloaded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    author_lock: Option<BTreeMap<String, String>>,
+}
+/// The worker's author-lock bound (#3493): 1 to 2048 entries; a key is
+/// `<name>@<version>` or an `https://` URL of at most 512 printable bytes,
+/// a value 1 to 256 printable bytes.
+fn author_lock_shape(lock: Option<&BTreeMap<String, String>>) -> bool {
+    lock.is_none_or(|lock| {
+        !lock.is_empty()
+            && lock.len() <= 2048
+            && lock.iter().all(|(key, value)| {
+                key.len() <= 512
+                    && key.bytes().all(|b| b.is_ascii_graphic())
+                    && (key.starts_with("https://")
+                        || key.get(1..).is_some_and(|rest| rest.contains('@')))
+                    && !value.is_empty()
+                    && value.len() <= 256
+                    && value.bytes().all(|b| b.is_ascii_graphic())
+            })
+    })
 }
 /// The worker's allowlist bound (#2969): absent (open), or at most 256
 /// entries of 1 to 256 bytes. An empty list admits no package.
@@ -125,6 +148,7 @@ impl NativePreparation {
             || !policy_shape(&self.execution_policy_revision)
             || !(1..=600).contains(&self.timeout_seconds)
             || !packages_shape(self.packages.as_deref())
+            || !author_lock_shape(self.author_lock.as_ref())
         {
             return Err(invalid());
         }
@@ -567,9 +591,10 @@ async fn retain_in(workspace: &Path, image: &CargoImage) -> Result<PreparationRe
             {
                 return Err(invalid());
             }
-            let record = prepare_profile(
+            let record = prepare_profile_locked(
                 profile,
                 job.source.as_bytes(),
+                job.author_lock.as_ref(),
                 &output,
                 deadline.saturating_duration_since(Instant::now()),
                 image,
@@ -863,6 +888,7 @@ mod packages_tests {
             execution_image_digest: format!("sha256:{}", "b".repeat(64)),
             execution_policy_revision: "cargo-execute-v1".into(),
             packages: None,
+            author_lock: None,
         }
     }
 
@@ -894,6 +920,87 @@ mod packages_tests {
             assert!(!super::packages_shape(Some(&bad)));
             listed.packages = Some(bad);
             assert!(listed.validate().is_err());
+        }
+    }
+}
+
+// #3493: the author's checksum list, host independent.
+#[cfg(test)]
+mod author_lock_tests {
+    use super::{BTreeMap, NativePreparation, Platform};
+    use crate::rust_profile::{ErrorCode, check_author_lock};
+
+    const LOCK: &str = "version = 4\n\n[[package]]\nname = \"elitea-code-job\"\nversion = \"0.1.0\"\ndependencies = [\"itoa\"]\n\n[[package]]\nname = \"itoa\"\nversion = \"1.0.18\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"8e6b2a4f1c3d5e7f9a0b2c4d6e8f0a1b3c5d7e9f1a2b4c6d8e0f2a4b6c8d0e2f\"\n";
+    const SUM: &str = "8e6b2a4f1c3d5e7f9a0b2c4d6e8f0a1b3c5d7e9f1a2b4c6d8e0f2a4b6c8d0e2f";
+
+    fn lock(key: &str, value: &str) -> BTreeMap<String, String> {
+        BTreeMap::from([(key.to_owned(), value.to_owned())])
+    }
+
+    #[test]
+    fn a_checksum_mismatch_in_the_author_lock_fails_preparation() {
+        assert!(check_author_lock(LOCK.as_bytes(), &lock("itoa@1.0.18", SUM)).is_ok());
+        for (key, value) in [
+            ("itoa@1.0.18", &"0".repeat(64)[..]),
+            ("itoa@1.0.17", SUM),
+            ("ryu@1.0.20", SUM),
+        ] {
+            let refused = check_author_lock(LOCK.as_bytes(), &lock(key, value)).unwrap_err();
+            assert!(
+                matches!(refused.code, ErrorCode::IntegrityMismatch),
+                "{key}"
+            );
+        }
+        assert!(matches!(
+            check_author_lock(b"not = [toml", &lock("itoa@1.0.18", SUM))
+                .unwrap_err()
+                .code,
+            ErrorCode::InvalidContent
+        ));
+    }
+
+    #[test]
+    fn the_author_lock_round_trips_after_packages_and_binds_the_fingerprint() {
+        let prep = || NativePreparation {
+            revision: 2,
+            language: "rust".into(),
+            source: "[dependencies]\nitoa='=1.0.18'\n".into(),
+            preparer_image_digest: format!("sha256:{}", "a".repeat(64)),
+            policy_revision: "cargo-acquire-v1".into(),
+            timeout_seconds: 30,
+            platform: Platform {
+                os: "linux".into(),
+                arch: "amd64".into(),
+                abi: "gnu".into(),
+            },
+            execution_image_digest: format!("sha256:{}", "b".repeat(64)),
+            execution_policy_revision: "cargo-execute-v1".into(),
+            packages: Some(vec!["crates:itoa".into()]),
+            author_lock: None,
+        };
+        let mut locked = prep();
+        locked.author_lock = Some(lock("itoa@1.0.18", SUM));
+        let bytes = serde_json::to_vec(&locked).unwrap();
+        assert!(
+            bytes.ends_with(
+                format!(r#","packages":["crates:itoa"],"author_lock":{{"itoa@1.0.18":"{SUM}"}}}}"#)
+                    .as_bytes()
+            )
+        );
+        let decoded: NativePreparation = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(serde_json::to_vec(&decoded).unwrap(), bytes);
+        assert_ne!(
+            decoded.fingerprint().unwrap(),
+            prep().fingerprint().unwrap()
+        );
+        assert!(super::author_lock_shape(locked.author_lock.as_ref()));
+        for bad in [
+            BTreeMap::new(),
+            lock("itoa", SUM),
+            lock("itoa@1", ""),
+            lock("itoa@1", "a b"),
+        ] {
+            assert!(!super::author_lock_shape(Some(&bad)));
         }
     }
 }
