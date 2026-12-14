@@ -85,7 +85,7 @@ func TestSignalCommittedOnOneReplicaReachesAStreamOnAnother(t *testing.T) {
 	// A frame of B first: replica 2 drops it for a viewer of A only.
 	one.feed.Offer(projectFrame(idB, ptr(projectB)), projectFrame(idA, ptr(projectA)))
 	one.feed.Round(context.Background())
-	if published, _, _ := one.feed.Stats(); published != 2 {
+	if published := one.feed.Stats().Published; published != 2 {
 		t.Fatalf("replica 1 published %d frames, want 2", published)
 	}
 	viewer.expect(t, idA)
