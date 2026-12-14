@@ -16,9 +16,9 @@ use async_trait::async_trait;
 use ring::digest;
 use serde_json::Value;
 
-/// The longest function name every provider family accepts: OpenAI (Chat
-/// Completions and Responses), Anthropic, Bedrock Converse and Gemini all
-/// refuse a longer one with HTTP 400 (#3694). A refused name fails every turn
+/// The longest function name every provider family accepts: `OpenAI` (the
+/// `chat/completions` and `responses` APIs), `Anthropic`, `Bedrock` `Converse`
+/// and `Gemini` all refuse a longer one with HTTP 400 (#3694). A refused name fails every turn
 /// of the agent, not only a call of that tool, so a qualified name is bounded
 /// here, where it is made.
 const MAX_PROVIDER_TOOL_NAME_LENGTH: usize = 64;
