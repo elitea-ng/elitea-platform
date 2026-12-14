@@ -50,8 +50,8 @@ export const RULE_DRAWER_SECTIONS: readonly RuleDrawerSection[] = [
   {
     key: 'responses',
     title: () => t('pages.admin.securityResponses.bindingsTitle', 'Automatic responses'),
-    // Keyed on the rule's last change, so the form starts from what the server holds.
-    render: (rule, writable) =>
-      createElement(SecurityRuleResponses, { key: `${rule.rule_id}:${rule.override?.updated_at ?? ''}`, rule, writable }),
+    // Keyed on the rule only: the refetch after a save must not remount it
+    // (and drop its Saved line); the form resets from the saved rule instead.
+    render: (rule, writable) => createElement(SecurityRuleResponses, { key: rule.rule_id, rule, writable }),
   },
 ];

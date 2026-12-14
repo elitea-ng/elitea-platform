@@ -9219,5 +9219,6 @@
   "pages.admin.securitySignals.respond.throttleDone": "Throttled. The Responses tab lists it and can end it early.",
   "pages.admin.securitySignals.respond.throttleError": "The person could not be throttled.",
   "pages.admin.securitySignals.respond.throttleTitle": "Throttle the person?",
-  "pages.admin.securitySignals.tab.responses": "Responses"
+  "pages.admin.securitySignals.tab.responses": "Responses",
+  "pages.admin.securityResponses.saved": "Saved. Every replica applies the change within 15 seconds."
 }

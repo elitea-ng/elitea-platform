@@ -13,7 +13,12 @@ import {
   getListSecuritySignalResponsesResponseMock,
   getUpdateSecuritySignalRuleResponseMock,
 } from '@/shared/api/generated/admin/admin.msw';
-import type { SecuritySignalDetail, SecuritySignalResponse, SecuritySignalRule } from '@/shared/api/generated/model';
+import type {
+  SecuritySignalDetail,
+  SecuritySignalResponse,
+  SecuritySignalResponseBindings,
+  SecuritySignalRule,
+} from '@/shared/api/generated/model';
 import { resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 import { testTimeout } from '@/test/timeouts';
@@ -122,6 +127,36 @@ describe('a rule’s response bindings', () => {
         responses: { ...stored.responses, require_approval: { duration_seconds: 43200 } },
       },
     });
+  }, testTimeout(30_000));
+});
+
+describe('a rule’s response bindings after a save', () => {
+  it('keeps the Saved line through the refetch and shows the saved bindings', async () => {
+    let rule: SecuritySignalRule = TUNED;
+    let reads = 0;
+    server.use(
+      http.get('*/admin/security_signal_rules', () => {
+        reads += 1;
+        return HttpResponse.json({ rules: [rule] });
+      }),
+      http.put('*/admin/security_signal_rules/:ruleId', async ({ request }) => {
+        const body = (await request.json()) as { responses: SecuritySignalResponseBindings | null };
+        rule = { ...TUNED, override: { ...TUNED.override!, responses: body.responses ?? {}, updated_at: '2026-12-14T09:00:00Z' } };
+        return HttpResponse.json(rule);
+      }),
+    );
+    await mountAdmin('/security/signals/rules', 0, 'security-rules');
+    fireEvent.click(await screen.findByTestId(`security-rule-row-${TUNED.rule_id}`, undefined, { timeout: 15_000 }));
+    const drawer = await screen.findByTestId('security-rule-drawer');
+    fireEvent.click(within(drawer).getByTestId('security-rule-response-throttle_user-on'));
+    fireEvent.click(within(drawer).getByTestId('security-rule-responses-save'));
+    expect(await within(drawer).findByTestId('security-rule-responses-saved')).toBeInTheDocument();
+    // The save refreshes the rules list; the section must survive it.
+    await waitFor(() => expect(reads).toBeGreaterThan(1));
+    await waitFor(() => expect(screen.getByTestId('security-rule-drawer')).toBeInTheDocument());
+    const after = screen.getByTestId('security-rule-drawer');
+    expect(within(after).getByTestId('security-rule-responses-saved')).toBeInTheDocument();
+    expect(within(after).getByTestId('security-rule-response-throttle_user-on')).toBeChecked();
   }, testTimeout(30_000));
 });
 

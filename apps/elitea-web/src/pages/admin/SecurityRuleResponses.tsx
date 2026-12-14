@@ -9,6 +9,10 @@
  * person the signal names as affected, and starts only when server-origin
  * signals alone meet the threshold. A notify-only rule takes no response.
  * A caller who may only read sees the bindings without a control.
+ *
+ * The section is keyed on the rule id only, so the rules refetch after a
+ * save does not remount it: the Saved line stays, and the form resets from
+ * the rule the server answered.
  */
 import { useState, type ReactNode } from 'react';
 
@@ -124,10 +128,17 @@ export function SecurityRuleResponses({ rule, writable }: { readonly rule: Secur
           {serverErrorMessage(update.error, t('pages.admin.securityResponses.saveError', 'The responses could not be saved.'))}
         </Alert>
       ) : null}
+      {update.isSuccess ? (
+        <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} data-testid="security-rule-responses-saved">
+          {t('pages.admin.securityResponses.saved', 'Saved. Every replica applies the change within 15 seconds.')}
+        </Typography>
+      ) : null}
       {writable ? (
         <Box>
           <Button size="small" variant="secondary" disabled={responses === undefined || update.isPending} data-testid="security-rule-responses-save"
-            onClick={() => { if (responses !== undefined) update.mutate({ rule, responses }); }}>
+            onClick={() => {
+              if (responses !== undefined) update.mutate({ rule, responses }, { onSuccess: (saved) => setBindings(bindingsOf(saved)) });
+            }}>
             {t('pages.admin.securityResponses.save', 'Save responses')}
           </Button>
         </Box>
