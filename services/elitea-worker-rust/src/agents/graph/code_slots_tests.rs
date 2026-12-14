@@ -85,6 +85,7 @@ fn invocation() -> CodeInvocation<'static> {
         platform_client: false,
         source: "secret_source_marker = 41",
         dependencies_toml: None,
+        package_lock: None,
         provenance: CodeProvenance::SavedLiteral,
         input_json: br#"{"count":"secret_input_marker"}"#.to_vec(),
         trace: None,

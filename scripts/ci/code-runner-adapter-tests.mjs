@@ -35,7 +35,7 @@ const SELF = fileURLToPath(import.meta.url);
 export const ROOT = path.resolve(path.dirname(SELF), "..", "..");
 export const ADAPTERS = path.join(ROOT, "services", "elitea-code-runner", "adapters");
 export const CONTAINERFILE = path.join(ROOT, "services", "elitea-code-runner", "Containerfile");
-export const MINIMUM_TEST_FILES = 13;
+export const MINIMUM_TEST_FILES = 15;
 
 /** The approved Python profile python_test.mjs expects (README: "The package tests use a separate profile"). */
 export const PYTHON_TEST_PROFILE = ["idna==3.10", "python-slugify==8.0.4"];
@@ -52,6 +52,7 @@ export const BUNDLE_SOURCE = "import micropip\nawait micropip.install('humanize=
  * tests, which resolve packages absent from every profile.
  */
 export const TESTS = {
+  "author_lock_job_test.mjs": {},
   "javascript_packages_test.mjs": { lock: (f) => f.javascriptLock },
   "javascript_test.mjs": {},
   "native_dependency_test.mjs": {},
@@ -59,6 +60,7 @@ export const TESTS = {
   "prepare_javascript_code_test.mjs": { net: true, args: () => ["--native"] },
   "prepare_javascript_test.mjs": {},
   "python_bundle_test.mjs": { args: (f) => [f.bundle, f.digest], env: (f) => ({ ELITEA_TEST_SCRATCH: f.scratch }) },
+  "python_packages_test.mjs": {},
   "python_preparation_job_test.mjs": { env: (f) => ({ ELITEA_TEST_SCRATCH: f.scratch }) },
   "python_preparation_policy_test.mjs": { args: (f) => [f.wheels], env: (f) => ({ ELITEA_TEST_SCRATCH: f.scratch }) },
   "python_prepared_execution_test.mjs": { args: (f) => [f.bundle, f.digest] },

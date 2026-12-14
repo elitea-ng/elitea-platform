@@ -1849,7 +1849,14 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// elitea_runtime.audit_deleted_accounts (written by an owner trigger on
 	// public.auth_core__user) keeps a deleted account id from coming back.
 	// No permission.
-	require.EqualValues(t, 389, Head(shared))
+	//
+	// 390: shared/0390_security_audit_catchup_start.sql, data only: an
+	// existing security_audit export position still at 0 moves to the start
+	// a new one takes (after the partition's rows older than its sink, never
+	// after a row still pending in the outbox), now that a sink behind the
+	// outbox catches up from the durable store (issue 3628, ADR-0058
+	// section 6). No table, no permission.
+	require.EqualValues(t, 390, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

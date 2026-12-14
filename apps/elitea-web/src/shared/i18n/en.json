@@ -9059,5 +9059,9 @@
   "features.chatMessages.hitl.scriptSha256": "Script SHA-256",
   "features.chatMessages.hitl.skillName": "Skill",
   "features.chatMessages.hitl.unknownSkill": "Unknown skill",
-  "features.chatMessages.hitl.untrustedSkillTitle": "Untrusted cross-project skill execution"
+  "features.chatMessages.hitl.untrustedSkillTitle": "Untrusted cross-project skill execution",
+  "pipelines.flowEditor.codeNode.packageLock": "Package lock",
+  "pipelines.flowEditor.codeNode.packageLockHelp": "Optional. Preparation fails when a resolved package differs from a pinned integrity.",
+  "pipelines.flowEditor.codeNode.packageLockInvalid": "Use one \"<package>@<version> <integrity>\" pair per line.",
+  "pipelines.flowEditor.codeNode.packageLockPlaceholder": "is-number@7.0.0 sha512-…"
 }

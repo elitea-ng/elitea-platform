@@ -1,5 +1,6 @@
 import {preparedCapabilities} from "./platform_prepared.mjs";
-import { parseRegistries } from "./code_packages.mjs";
+import { authorLockShape, parseRegistries } from "./code_packages.mjs";
+export { authorLockShape };
 // Image-owned native identity. Callers supply identities, never commands or paths.
 const encoder = new TextEncoder();
 export const METADATA = "elitea-native-bundle-v2.json";
@@ -118,6 +119,12 @@ const JOB_FIELDS = [
   "execution_image_digest",
   "execution_policy_revision",
 ];
+// The worker serializes the lock as a BTreeMap: keys in byte order.
+function sortedLock(lock) {
+  return Object.fromEntries(
+    Object.keys(lock).sort().map((key) => [key, lock[key]]),
+  );
+}
 export function decodeJob(raw) {
   if (raw.length > 1024 * 1024) fail();
   const job = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
@@ -136,9 +143,13 @@ export function decodeJob(raw) {
       fail();
     }
   }
+  // `author_lock` (#3493) is present only when the node declares one.
+  const authorLock = Object.hasOwn(job, "author_lock");
+  if (authorLock && !authorLockShape(job.author_lock)) fail();
   const optional = [
     ...(packages ? ["packages"] : []),
     ...(registries ? ["registries"] : []),
+    ...(authorLock ? ["author_lock"] : []),
   ];
   if (
     !fields(job, [...JOB_FIELDS, ...optional]) ||
@@ -194,6 +205,7 @@ export function decodeJob(raw) {
         },
       }
       : {}),
+    ...(authorLock ? { author_lock: sortedLock(job.author_lock) } : {}),
   };
   if (JSON.stringify(ordered) !== new TextDecoder().decode(raw)) fail();
   return ordered;

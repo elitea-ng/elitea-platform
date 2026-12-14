@@ -73,6 +73,10 @@ The seed step creates exactly two accounts through oidc-mock: `e2e-member@autote
 
 Individual specs and the docs screenshot tooling then create their own throwaway fixtures inside that seeded state, all prefixed `autotest_` (`apps/elitea-web/e2e/fixtures/api.ts`) — an agent, a toolkit, a pipeline, and so on — and a fixtures-sweep project removes every `autotest_`-named entity left over at the end of a run.
 
+### Security signals
+
+The stack's elitea-main has a security signal key, so its signal ledger records signals and the Security signals journeys read real rows. The key is a test-only HMAC key: the `platform-material` one-shot generates it at stack start (32 random bytes) on the stack's own volume, keeps it for the volume's life, and never prints it. It is never in the repository. `auth.setup.ts` then seeds a few `access.authz_denied` signals through the request path, not with SQL: the member persona's reads of administration routes are refused, and each refusal is a signal (`apps/elitea-web/e2e/fixtures/securitySignalSeed.ts`). The signals notify the administrator persona through the default notification route, so its setup step marks its notifications read in its personal project, the project the bell reads (project 1's per-project roles do not grant marking read): the seed changes no other journey's screen.
+
 ## SAML identity provider mock
 
 The stack's OIDC identity provider is `oidc-provider-mock`. The SAML journeys (`e2e/journeys/admin/saml/`) use a second mock, `saml-idp`. It is the conformance suite's `conformance/nativeclient/samlidp`, run as a service (`samlidp/cmd/saml-idp`, built from `samlidp/Containerfile`; natively the binary `build-native-bin.sh` builds). It serves:
