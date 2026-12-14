@@ -3,6 +3,8 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 
 import * as runner from "./code-runner-adapter-tests.mjs";
@@ -63,4 +65,45 @@ test("offline files run cached-only with the network denied; native preparation 
   assert.ok(!native.includes("--deny-net") && native.at(-1) === "--native");
   const reaching = Object.entries(runner.TESTS).filter(([, entry]) => entry.net).map(([name]) => name);
   assert.deepEqual(reaching, ["prepare_javascript_code_test.mjs"]);
+});
+
+/** A spawnSync stand-in that answers each call from `results` in turn and records the calls. */
+function fakeSpawn(results) {
+  const calls = [];
+  const spawn = (cmd, args, options) => {
+    calls.push({ cmd, args, options });
+    return results[Math.min(calls.length, results.length) - 1];
+  };
+  return { spawn, calls };
+}
+const quiet = () => {};
+
+test("a deno process that runs past the timeout is reported as timed out, killed with SIGKILL", () => {
+  const { spawn, calls } = fakeSpawn([{ status: null, signal: "SIGKILL", stdout: "", stderr: "", error: Object.assign(new Error("t"), { code: "ETIMEDOUT" }) }]);
+  const result = runner.run("deno", ["test", "x"], {}, quiet, spawn, 1000);
+  assert.deepEqual([result.status, result.timedOut], [1, true]);
+  assert.deepEqual([calls[0].options.timeout, calls[0].options.killSignal], [1000, "SIGKILL"]);
+});
+
+test("the command is logged before the process runs", () => {
+  const order = [];
+  const spawn = () => (order.push("spawn"), { status: 0, stdout: "", stderr: "" });
+  runner.run("deno", ["test", "x"], {}, (line) => order.push(line), spawn);
+  assert.deepEqual(order, ["$ deno test x", "spawn"]);
+});
+
+test("a preparation step is retried into an emptied directory, and fails naming the step after the last attempt", () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "adapter-must-"));
+  try {
+    fs.writeFileSync(path.join(out, "partial.whl"), "x");
+    const seen = [];
+    const spawn = () => (seen.push(fs.readdirSync(out).length), { status: 1, stdout: "", stderr: "registry 503" });
+    assert.throws(() => runner.must("deno", ["run"], {}, quiet, "preload into w", { attempts: 3, output: out, spawn }), /preload into w failed after 3 attempt\(s\)/);
+    assert.deepEqual(seen, [0, 0, 0]);
+    const ok = fakeSpawn([{ status: 1, stdout: "", stderr: "" }, { status: 0, stdout: "done", stderr: "" }]);
+    assert.equal(runner.must("deno", ["run"], {}, quiet, "step", { attempts: 3, spawn: ok.spawn }), "done");
+    assert.equal(ok.calls.length, 2);
+  } finally {
+    fs.rmSync(out, { recursive: true, force: true });
+  }
 });

@@ -17,7 +17,11 @@
 // It fails, rather than passes, when:
 //   * a test file has no entry in TESTS (a new file would otherwise never run), or an entry has no file;
 //   * a file fails, reports no passed test, or reports an ignored one (an ignored test is not a pass);
-//   * it found fewer files than MINIMUM_TEST_FILES ("found nothing, therefore clean").
+//   * it found fewer files than MINIMUM_TEST_FILES ("found nothing, therefore clean");
+//   * one deno process runs past PROCESS_TIMEOUT_MS (named, not the job's timeout), or a fixture preparation
+//     step still fails after PREPARE_ATTEMPTS (it reaches public registries). Test files are never retried.
+//
+// The scratch directory is removed at the end; KEEP_ADAPTER_FIXTURES=1 keeps it.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -112,24 +116,46 @@ export function testArgs(name, entry, fixtures, lock) {
   ];
 }
 
-function run(deno, args, env, log) {
+/** One deno process may take this long; a stalled registry fetch then fails naming its command, not the job's timeout. */
+export const PROCESS_TIMEOUT_MS = 6 * 60 * 1000;
+/** Fixture preparation reaches public registries: a transient error there is retried, a lasting one fails. */
+export const PREPARE_ATTEMPTS = 3;
+
+/** Runs deno to completion or to PROCESS_TIMEOUT_MS. The command is logged before it starts. */
+export function run(deno, args, env, log, spawn = spawnSync, timeout = PROCESS_TIMEOUT_MS) {
   log(`$ deno ${args.join(" ")}`);
-  const result = spawnSync(deno, args, { encoding: "utf8", env, maxBuffer: 1 << 28 });
+  const result = spawn(deno, args, { encoding: "utf8", env, maxBuffer: 1 << 28, timeout, killSignal: "SIGKILL" });
+  const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+  if (result.error?.code === "ETIMEDOUT" || (result.signal === "SIGKILL" && result.status === null)) {
+    return { status: 1, output, timedOut: true };
+  }
   if (result.error) throw result.error;
-  return { status: result.status ?? 1, output: `${result.stdout}${result.stderr}` };
+  return { status: result.status ?? 1, output, timedOut: false };
 }
 
-function must(deno, args, env, log, what) {
-  const { status, output } = run(deno, args, env, log);
-  if (status !== 0) {
-    log(output);
-    throw new Error(`${what} failed (exit ${status})`);
+/**
+ * Runs a preparation step, up to `attempts` times; throws naming the step when the last attempt fails.
+ * `output`, when given, is the directory the step writes: emptied before each attempt, so a retry never
+ * starts from a partial download.
+ */
+export function must(deno, args, env, log, what, { attempts = 1, output, spawn = spawnSync, timeout = PROCESS_TIMEOUT_MS } = {}) {
+  let last;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    if (output) {
+      fs.rmSync(output, { recursive: true, force: true });
+      fs.mkdirSync(output, { recursive: true });
+    }
+    last = run(deno, args, env, log, spawn, timeout);
+    if (last.status === 0) return last.output;
+    log(last.output);
+    if (attempt < attempts) log(`${what}: attempt ${attempt} of ${attempts} failed, retrying`);
   }
-  return output;
+  throw new Error(`${what} failed${last.timedOut ? ` (timed out after ${timeout / 60000} min)` : ""} after ${attempts} attempt(s)`);
 }
 
 /** The image build's preparation, into `root`: what /opt/deno-cache and /opt/elitea-wheels hold, and the test profiles. */
 export function prepare(deno, root, env, log) {
+  const retry = { attempts: PREPARE_ATTEMPTS };
   const lock = path.join(ADAPTERS, "deno.lock");
   const f = {
     wheels: path.join(root, "wheels"),
@@ -141,9 +167,9 @@ export function prepare(deno, root, env, log) {
   for (const dir of [f.wheels, f.profileWheels, f.bundle, f.scratch, path.dirname(f.javascriptLock)]) fs.mkdirSync(dir, { recursive: true });
   const net = "--allow-net=cdn.jsdelivr.net,pypi.org,files.pythonhosted.org";
   const files = fs.readdirSync(ADAPTERS).filter((name) => name.endsWith(".mjs")).map((name) => path.join(ADAPTERS, name));
-  must(deno, ["cache", "--no-config", "--frozen", `--lock=${lock}`, ...files], env, log, "deno cache of the adapters");
+  must(deno, ["cache", "--no-config", "--frozen", `--lock=${lock}`, ...files], env, log, "deno cache of the adapters", retry);
   const preload = (cache, profile) =>
-    must(deno, ["run", "--no-config", "--frozen", `--lock=${lock}`, "--no-prompt", "--allow-read", `--allow-write=${cache}`, "--allow-env=NODE_DEBUG", net, path.join(ADAPTERS, "preload.mjs"), cache, profile], env, log, `preload into ${cache}`);
+    must(deno, ["run", "--no-config", "--frozen", `--lock=${lock}`, "--no-prompt", "--allow-read", `--allow-write=${cache}`, "--allow-env=NODE_DEBUG", net, path.join(ADAPTERS, "preload.mjs"), cache, profile], env, log, `preload into ${cache}`, { ...retry, output: cache });
   // The base cache from the image's own profile, and the approved test profile.
   preload(f.wheels, path.join(ADAPTERS, "python-packages.json"));
   const profile = path.join(root, "python-test-profile.json");
@@ -153,7 +179,7 @@ export function prepare(deno, root, env, log) {
   const source = path.join(root, "bundle-source.py");
   fs.writeFileSync(source, BUNDLE_SOURCE);
   const bundle = JSON.parse(
-    must(deno, ["run", "--no-config", "--frozen", `--lock=${lock}`, "--no-prompt", "--allow-read", `--allow-write=${f.bundle}`, "--allow-env=NODE_DEBUG", net, path.join(ADAPTERS, "prepare_python_code.mjs"), f.bundle, source], env, log, "Python bundle preparation")
+    must(deno, ["run", "--no-config", "--frozen", `--lock=${lock}`, "--no-prompt", "--allow-read", `--allow-write=${f.bundle}`, "--allow-env=NODE_DEBUG", net, path.join(ADAPTERS, "prepare_python_code.mjs"), f.bundle, source], env, log, "Python bundle preparation", { ...retry, output: f.bundle })
       .trim().split("\n").at(-1),
   );
   f.digest = bundle.digest;
@@ -164,7 +190,7 @@ export function prepare(deno, root, env, log) {
   fs.writeFileSync(profileFile, JSON.stringify(JAVASCRIPT_TEST_PROFILE));
   const dependencies = path.join(js, "javascript-dependencies.mjs");
   must(deno, ["run", "--no-config", "--no-prompt", "--deny-net", `--allow-read=${js}`, `--allow-write=${js}`, path.join(ADAPTERS, "prepare_javascript.mjs"), profileFile, dependencies], env, log, "npm test profile module");
-  must(deno, ["cache", "--no-config", "--node-modules-dir=none", "--frozen=false", `--lock=${f.javascriptLock}`, dependencies, ...files], env, log, "npm test profile cache");
+  must(deno, ["cache", "--no-config", "--node-modules-dir=none", "--frozen=false", `--lock=${f.javascriptLock}`, dependencies, ...files], env, log, "npm test profile cache", retry);
   return f;
 }
 
@@ -187,16 +213,29 @@ export function main(argv = process.argv.slice(2), env = process.env, log = cons
     return 1;
   }
   const root = fs.mkdtempSync(path.join(env.RUNNER_TEMP || os.tmpdir(), "code-runner-adapters-"));
+  try {
+    return runAll(deno, root, env, log, err);
+  } catch (error) {
+    err(`::error::${error.message}`);
+    return 1;
+  } finally {
+    // The fixtures hold a full Deno cache and wheel caches; KEEP_ADAPTER_FIXTURES keeps them to debug a run.
+    if (env.KEEP_ADAPTER_FIXTURES) log(`fixtures kept in ${root}`);
+    else fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+function runAll(deno, root, env, log, err) {
   const childEnv = { ...env, DENO_DIR: path.join(root, "deno-cache"), NO_COLOR: "1" };
   const fixtures = prepare(deno, root, childEnv, log);
   const lock = path.join(ADAPTERS, "deno.lock");
   const failures = [];
   for (const [name, entry] of Object.entries(TESTS)) {
     log(`::group::${name}`);
-    const { status, output } = run(deno, testArgs(name, entry, fixtures, lock), { ...childEnv, ...(entry.env ? entry.env(fixtures) : {}) }, log);
+    const { status, output, timedOut } = run(deno, testArgs(name, entry, fixtures, lock), { ...childEnv, ...(entry.env ? entry.env(fixtures) : {}) }, log);
     log(output);
     log("::endgroup::");
-    const why = verdict(name, status, output);
+    const why = timedOut ? `${name}: timed out after ${PROCESS_TIMEOUT_MS / 60000} min` : verdict(name, status, output);
     if (why) failures.push(why);
   }
   for (const f of failures) err(`::error::${f}`);

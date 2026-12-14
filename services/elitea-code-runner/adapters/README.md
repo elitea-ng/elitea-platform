@@ -1,9 +1,18 @@
 # Code language adapters
 
-Every `*_test.mjs` here runs in CI (`ci-code-runner-adapters.yml`) through
-`node scripts/ci/code-runner-adapter-tests.mjs`, which prepares the fixtures the
-commands below name and needs the pinned Deno on PATH (or in `DENO`). A new test
-file needs an entry in that script's `TESTS`.
+To run the tests, use the script CI runs (`ci-code-runner-adapters.yml`). From
+the repository root, with the pinned Deno on PATH (or named in `DENO`):
+
+```sh
+node scripts/ci/code-runner-adapter-tests.mjs
+```
+
+It prepares the fixtures (wheel caches, test package profiles, a prepared
+Python bundle) in a temporary directory, runs every `*_test.mjs` with the same
+lock and permissions as CI, and removes the directory (`KEEP_ADAPTER_FIXTURES=1`
+keeps it). A new test file needs an entry in that script's `TESTS`. The
+per-file commands below are the image-layout equivalents (`/workspace`,
+`/opt/elitea-wheels`); a CI failure reproduces with the script, not with them.
 
 `python.mjs` executes the prepared Python request through pinned Pyodide 0.29.0
 and Deno. It is an image component, not a host execution service. The runner and
