@@ -557,3 +557,34 @@ func TestFolderDelete_Conflict(t *testing.T) {
 		t.Fatalf("expected 409, got %d; body: %s", rec.Code, rec.Body.String())
 	}
 }
+
+// Every folder of the grouped listing carries `meta`, `{}` when it has none
+// (review of #3729: the wire shape must not differ by folder).
+func TestFolderListGrouped_EmptyMetaIsAnObject(t *testing.T) {
+	repo := &mockFolderRepo{folders: []handler.Folder{{ID: "1", ProjectID: "proj-1", Name: "Plain"}}}
+	r := setupFoldersRouter(repo)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/projects/proj-1/folders/?grouped=true", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	var body struct {
+		Folders []map[string]json.RawMessage `json:"folders"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Folders) != 1 || string(body.Folders[0]["meta"]) != "{}" {
+		t.Fatalf("grouped folders = %v, want meta {}", body.Folders)
+	}
+}
+
+func TestFolderMeta_IsNeverOmitted(t *testing.T) {
+	encoded, err := json.Marshal(handler.Folder{ID: "1", Meta: map[string]any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(encoded, []byte(`"meta":{}`)) {
+		t.Fatalf("folder JSON %s has no meta", encoded)
+	}
+}

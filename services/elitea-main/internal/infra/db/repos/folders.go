@@ -30,6 +30,12 @@ func NewFoldersRepo(pool *pgxpool.Pool) *FoldersRepo {
 // rebalance in Rebalance below.
 const listOrder = `ORDER BY position DESC, created_at ASC, id ASC`
 
+// folderMeta reads the folder's `meta` as a JSON object. The column is jsonb
+// with no shape check, and a row written elsewhere may hold an array, a
+// scalar or NULL. Read as `{}`, one such row cannot fail the scan of every
+// folder in the project.
+const folderMeta = `CASE WHEN jsonb_typeof(meta) = 'object' THEN meta ELSE '{}'::jsonb END`
+
 func (r *FoldersRepo) List(ctx context.Context, projectID string) ([]folders.Folder, error) {
 	s, err := tenantSchema(projectID)
 	if err != nil {
@@ -41,8 +47,8 @@ func (r *FoldersRepo) List(ctx context.Context, projectID string) ([]folders.Fol
 	}
 	visible, args := access.Predicate(s, "c", 1, chatauthority.FolderListing)
 	q := fmt.Sprintf(`
-		SELECT id::text, name, COALESCE(uuid::text, ''), owner_id, position, COALESCE(meta, '{}'::jsonb), created_at, COALESCE(updated_at, created_at)
-		FROM %s.chat_conversation_folders f WHERE f.owner_id::text=$1 OR EXISTS (SELECT 1 FROM %s.chat_conversations c WHERE c.folder_id=f.id AND %s) %s`, s, s, visible, listOrder)
+		SELECT id::text, name, COALESCE(uuid::text, ''), owner_id, position, %s, created_at, COALESCE(updated_at, created_at)
+		FROM %s.chat_conversation_folders f WHERE f.owner_id::text=$1 OR EXISTS (SELECT 1 FROM %s.chat_conversations c WHERE c.folder_id=f.id AND %s) %s`, folderMeta, s, s, visible, listOrder)
 
 	rows, err := r.pool.Query(ctx, q, args...)
 	if err != nil {
@@ -90,8 +96,8 @@ func (r *FoldersRepo) Create(ctx context.Context, projectID string, folder folde
 		VALUES ($1, $3,
 			COALESCE($2::int, (SELECT COALESCE(MAX(position), 0) + %d FROM %s.chat_conversation_folders WHERE owner_id=$3)),
 			gen_random_uuid(), '{}'::jsonb, now() AT TIME ZONE 'UTC')
-		RETURNING id::text, name, position, meta, created_at, COALESCE(updated_at, created_at)`,
-		s, folders.PositionGap, s)
+		RETURNING id::text, name, position, %s, created_at, COALESCE(updated_at, created_at)`,
+		s, folders.PositionGap, s, folderMeta)
 
 	var f folders.Folder
 	var position int
@@ -120,14 +126,14 @@ func (r *FoldersRepo) Update(ctx context.Context, projectID, folderID string, fo
 	// only a PATCH that carried `is_pinned` writes `meta.is_pinned`, and the
 	// rest of the meta object is kept.
 	q := fmt.Sprintf(`
-		UPDATE %s.chat_conversation_folders
+		UPDATE %[1]s.chat_conversation_folders
 		SET name = COALESCE(NULLIF($1, ''), name),
 		    position = COALESCE($2::int, position),
 		    meta = CASE WHEN $5::boolean IS NULL THEN meta
-		                ELSE jsonb_set(COALESCE(meta, '{}'::jsonb), '{is_pinned}', to_jsonb($5::boolean)) END,
+		                ELSE jsonb_set(%[2]s, '{is_pinned}', to_jsonb($5::boolean)) END,
 		    updated_at = (now() AT TIME ZONE 'UTC')
 		WHERE id = $3 AND owner_id=$4
-		RETURNING id::text, name, position, COALESCE(meta, '{}'::jsonb), created_at, COALESCE(updated_at, created_at)`, s)
+		RETURNING id::text, name, position, %[2]s, created_at, COALESCE(updated_at, created_at)`, s, folderMeta)
 
 	var f folders.Folder
 	var position int
@@ -184,10 +190,17 @@ func (r *FoldersRepo) Rebalance(ctx context.Context, projectID string) ([]folder
 // One transaction. The folder row is locked first (owner guard included), so
 // a conversation moved into the folder meanwhile waits for the commit and
 // then fails its own foreign key check rather than this delete. Only the
-// rows that name this folder are changed, and only their folder_id: the
-// folder is the caller's, and every one of those rows is filed under it.
-// Their updated_at is left alone, so an unfiled chat lands in the date group
-// of its own last activity, not in Today.
+// rows that name this folder are changed, and only their folder_id. Every
+// one of them was filed there by the caller (ConversationsRepo.Update files
+// a conversation only into the actor's own folder), though a shared
+// conversation filed by its editor may have another author; leaving those
+// rows out would keep the foreign key refusing the delete. Their updated_at
+// is left alone, so an unfiled chat lands in the date group of its own last
+// activity, not in Today. The statement is bounded by the folder's size, one
+// person's sidebar folder, and runs under the folder's row lock only.
+//
+// A foreign key refusal of the DELETE itself (23503) means a row of another
+// table still names the folder; it answers 409, not 500.
 func (r *FoldersRepo) Delete(ctx context.Context, projectID, folderID string) error {
 	s, err := tenantSchema(projectID)
 	if err != nil {

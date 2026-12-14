@@ -52,8 +52,9 @@ type Folder struct {
 	// Meta is the folder's `meta` JSONB column. The sidebar reads its pin from
 	// `meta.is_pinned` (entities/folder/api/foldersApi.ts), the key the legacy
 	// runtime's PATCH wrote. Server-owned: a create or update body's value is
-	// never stored.
-	Meta map[string]any `json:"meta,omitempty"`
+	// never stored. Always on the wire (an unpinned folder answers `{}`), in
+	// every folder answer alike.
+	Meta map[string]any `json:"meta"`
 	// IsPinned is the PATCH body's `is_pinned`, the one write the folder's
 	// meta takes: nil leaves the stored pin alone (issue 3701).
 	IsPinned  *bool     `json:"-"`
@@ -710,9 +711,11 @@ func (h *Handler) listGrouped(w http.ResponseWriter, r *http.Request, projectID 
 		if f.Position != nil {
 			row["position"] = *f.Position
 		}
-		if f.Meta != nil {
-			row["meta"] = f.Meta
+		meta := f.Meta
+		if meta == nil {
+			meta = map[string]any{}
 		}
+		row["meta"] = meta
 		foldersResponse = append(foldersResponse, row)
 	}
 
