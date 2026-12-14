@@ -23,7 +23,7 @@ prototype shortcuts into new code merely to preserve current behavior.
 | Path | Ownership |
 | --- | --- |
 | `services/elitea-main/` | Go API, auth, control plane, persistence, and browser streaming |
-| `apps/elitea-web/` | The web UI (React SPA); also builds the admin console, maintenance page and embedded docs. `npm run lint` (the `elitea/*` rules) and `npm run theme-gate` (checks 1–10) hold its style. Check 10 is the ADR-0062 style ratchet: per folder and kind, a PR must not raise the count |
+| `apps/elitea-web/` | The web UI (React SPA); also builds the admin console, maintenance page and embedded docs. `npm run lint` runs the `elitea/*` style rules of `.oxlintrc.json`. `npm run theme-gate` runs checks 1–10. Check 10 is the ADR-0062 style ratchet: per folder and kind, a PR must not raise the count. It also counts rules that lint does not run, for example `elitea/page-h1`. Without `--base <tree>` (CI writes it with `scripts/style-ratchet-base.mjs`), check 10 only prints the counts |
 | `apps/elitea-mobile/` | Mobile app "Elitea AI" (Expo / React Native): a standalone npm project with its own `AGENTS.md`; its API client is generated from `services/elitea-main/api/openapi/v2.yaml`, and `ci-mobile.yml` fails when it is stale |
 | `brand/` | The Elitea AI brand guide (static site + `BRAND.md` for agents), published to GitHub Pages at `/brand/`; read `brand/BRAND.md` before any work that touches colour, type, the logo or UI copy. Its own `AGENTS.md` says how to edit it |
 | `libs/go/` | Shared Go libraries; keep dependencies narrow and consumer-driven |
