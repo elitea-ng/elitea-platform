@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.121"
+  x-elitea-client-contract: "1.123"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -8782,6 +8782,45 @@ components:
         tool:
           type: string
           description: Client contract 1.30. With `unattended_grant_refused`, the refused `toolkit_name/tool_name`.
+        code:
+          type: string
+          description: >-
+            Client contract 1.123. The typed code of a refusal that has one,
+            for example `execution_suspended` (HTTP 409) when an active
+            suspension covers the run (ADR-0041 decision 1;
+            internal/application/safety/suspension.go `SuspendedError.Body`).
+        scope:
+          type: string
+          description: >-
+            Client contract 1.123. With `execution_suspended`, the scope of
+            the suspension that refused the start: `platform`, `project`,
+            `agent` or `toolkit_type`. Administrators read it; a client shows
+            `blocked_notice` instead.
+        scope_key:
+          type: string
+          description: >-
+            Client contract 1.123. With `execution_suspended`, the key of the
+            scope (the project or agent id, or the toolkit type); absent for
+            the platform scope.
+        suspension_id:
+          type: integer
+          format: int64
+          description: Client contract 1.123. With `execution_suspended`, the id of the suspension.
+        blocked_notice:
+          # Client contract 1.123 (ADR-0058 decision 10, E6.9 issue 3510): on
+          # a send, continue or regenerate that an active suspension refused,
+          # kind `suspended` and `reported` only. It names no scope, key,
+          # reason or suspension. Parse it with client-core's
+          # parseBlockedNotice; show it with blockedNoticeText.
+          $ref: '#/components/schemas/BlockedNotice'
+      example:
+        error: An administrator stopped this agent.
+        code: execution_suspended
+        message: An administrator stopped this agent.
+        scope: agent
+        scope_key: '31'
+        suspension_id: 12
+        blocked_notice: { kind: suspended, reported: true }
 
     # Wave 1 per-interrupt HITL API (libs/proto/contracts/fanout-interrupt-decisions-v1.md section 6;
     # JSON schemas libs/jsonschema/runtime/v1/fanout-interrupt-*.schema.json).

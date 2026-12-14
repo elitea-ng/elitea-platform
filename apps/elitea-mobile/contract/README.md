@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.123
+
+| Area | What |
+|---|---|
+| Suspension refusal notice (ADR-0058 E6.9, issue 3510) | `ChatExecutionError`, the refusal body of `sendChatMessage`, `continueChatExecution` and `regenerateChatMessage`, adds the optional `code`, `scope`, `scope_key`, `suspension_id` and `blocked_notice` (`BlockedNotice`). A start an active suspension refused (409 `execution_suspended`) carries `blocked_notice` with kind `suspended`; the app shows it as the turn's blocked notice instead of the body's `error` text. The app also reads `response_metadata.blocked_notice` of an `execution.failed` frame (issue 3504), and keeps the code-derived notice for a frame without one. |
+
 ## Client contract 1.121
 
 | Area | What |
