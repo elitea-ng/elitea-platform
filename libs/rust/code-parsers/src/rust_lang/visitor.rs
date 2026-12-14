@@ -77,6 +77,11 @@ pub(super) struct ParsedRustFile {
     pub fn_returns: HashMap<String, super::FnReturnPair>,
     pub struct_fields: HashMap<(String, String), String>,
     pub fn_sig_types: Vec<(String, String, crate::model::Range)>,
+    pub rel_facts: Vec<Option<super::AstRelFact>>,
+    pub use_facts: Vec<super::AstUseFact>,
+    pub inline_modules: Vec<Vec<String>>,
+    pub enum_variants: HashMap<(String, String), bool>,
+    pub tuple_structs: HashMap<String, bool>,
 }
 
 /// Parse one Rust source (already decoded as Python decodes it) into the
@@ -107,6 +112,11 @@ pub(super) fn parse_source_with_facts(
         fn_returns: HashMap::new(),
         struct_fields: HashMap::new(),
         fn_sig_types: Vec::new(),
+        rel_facts: Vec::new(),
+        use_facts: Vec::new(),
+        inline_modules: Vec::new(),
+        enum_variants: HashMap::new(),
+        tuple_structs: HashMap::new(),
     };
     let mut parser = tree_sitter::Parser::new();
     let language: tree_sitter::Language = tree_sitter_rust::LANGUAGE.into();
@@ -129,18 +139,27 @@ pub(super) fn parse_source_with_facts(
     }
     visitor.visit_top_level(tree.root_node());
     if enhanced_graph {
-        let mut seen = std::collections::HashSet::new();
-        visitor.relationships.retain(|r| {
+        let mut seen = HashSet::new();
+        let mut kept_rels = Vec::with_capacity(visitor.relationships.len());
+        let mut kept_facts = Vec::with_capacity(visitor.rel_facts.len());
+        let mut facts_iter = visitor.rel_facts.into_iter();
+        for r in visitor.relationships {
+            let fact = facts_iter.next().flatten();
             let line = r.source_range.map_or(0, |rng| rng.start.line);
             let col = r.source_range.map_or(0, |rng| rng.start.column);
-            seen.insert((
+            if seen.insert((
                 r.source_symbol.clone(),
                 r.target_symbol.clone(),
                 r.relationship_type,
                 line,
                 col,
-            ))
-        });
+            )) {
+                kept_rels.push(r);
+                kept_facts.push(fact);
+            }
+        }
+        visitor.relationships = kept_rels;
+        visitor.rel_facts = kept_facts;
     }
     let result = ParseResult {
         imports: visitor.imports.values().cloned().collect(),
@@ -158,6 +177,11 @@ pub(super) fn parse_source_with_facts(
         fn_returns,
         struct_fields: visitor.file_struct_fields,
         fn_sig_types: visitor.fn_sig_types,
+        rel_facts: visitor.rel_facts,
+        use_facts: visitor.use_facts,
+        inline_modules: visitor.inline_modules,
+        enum_variants: visitor.file_enum_variants,
+        tuple_structs: visitor.file_tuple_structs,
     }
 }
 
@@ -192,6 +216,7 @@ pub(super) struct Visitor<'s> {
     pub(super) imports: IndexMap<String, String>,
     /// The impl block being visited, for `Self` resolution.
     pub(super) impl_target: Option<String>,
+    pub(super) impl_target_segs: Option<Vec<super::AstPathSeg>>,
     /// Python quirk: pending derives and attributes live on the parser, so
     /// an attribute that no item consumes (one before a `use`, or the last
     /// member of an impl) is applied to the next item that consumes them.
@@ -212,7 +237,12 @@ pub(super) struct Visitor<'s> {
     pub(super) macro_reparse_depth: usize,
     pub(super) macro_row_offset: Option<usize>,
     pub(super) fn_sig_types: Vec<(String, String, crate::model::Range)>,
-    inline_mod_stack: Vec<String>,
+    pub(super) inline_mod_stack: Vec<String>,
+    pub(super) rel_facts: Vec<Option<super::AstRelFact>>,
+    pub(super) use_facts: Vec<super::AstUseFact>,
+    pub(super) inline_modules: Vec<Vec<String>>,
+    pub(super) file_enum_variants: HashMap<(String, String), bool>,
+    pub(super) file_tuple_structs: HashMap<String, bool>,
 }
 
 impl<'s> Visitor<'s> {
@@ -229,6 +259,7 @@ impl<'s> Visitor<'s> {
             relationships: Vec::new(),
             imports: IndexMap::new(),
             impl_target: None,
+            impl_target_segs: None,
             pending_derives: Vec::new(),
             pending_attributes: Vec::new(),
             extern_crate_aliases: HashMap::new(),
@@ -246,6 +277,11 @@ impl<'s> Visitor<'s> {
             macro_row_offset: None,
             fn_sig_types: Vec::new(),
             inline_mod_stack: Vec::new(),
+            rel_facts: Vec::new(),
+            use_facts: Vec::new(),
+            inline_modules: Vec::new(),
+            file_enum_variants: HashMap::new(),
+            file_tuple_structs: HashMap::new(),
         }
     }
 
@@ -286,6 +322,30 @@ impl<'s> Visitor<'s> {
         node: Node<'_>,
         annotations: Map<String, Value>,
     ) {
+        self.relate_inner(source, target, rel_type, node, annotations, None);
+    }
+
+    pub(super) fn relate_with_fact(
+        &mut self,
+        source: &str,
+        target: &str,
+        rel_type: RelationshipType,
+        node: Node<'_>,
+        annotations: Map<String, Value>,
+        fact: Option<super::AstRelFact>,
+    ) {
+        self.relate_inner(source, target, rel_type, node, annotations, fact);
+    }
+
+    fn relate_inner(
+        &mut self,
+        source: &str,
+        target: &str,
+        rel_type: RelationshipType,
+        node: Node<'_>,
+        annotations: Map<String, Value>,
+        fact: Option<super::AstRelFact>,
+    ) {
         let mut relationship = Relationship::new(source, target, rel_type, self.file);
         relationship.target_file = Some(self.file.to_owned());
         relationship.source_range = Some(self.node_range(node));
@@ -300,6 +360,7 @@ impl<'s> Visitor<'s> {
             );
         }
         self.relationships.push(relationship);
+        self.rel_facts.push(fact);
     }
 
     pub(super) fn node_range(&self, node: Node<'_>) -> Range {
@@ -695,6 +756,9 @@ impl<'s> Visitor<'s> {
             self.struct_fields(name, list);
         }
         if let Some(list) = child_of_kind(node, "ordered_field_declaration_list") {
+            if self.enhanced_graph {
+                self.file_tuple_structs.insert(name.to_owned(), true);
+            }
             self.tuple_struct_fields(name, list);
         }
         self.pop_cfgs(cfg_pushed);
@@ -875,6 +939,10 @@ impl<'s> Visitor<'s> {
             "unit"
         };
         let full_name = format!("{enum_name}.{variant_name}");
+        if self.enhanced_graph {
+            self.file_enum_variants
+                .insert((enum_name.to_owned(), variant_name.to_owned()), true);
+        }
         let mut symbol = self.symbol(variant_name, SymbolType::Field, Scope::Class, node);
         symbol.full_name = Some(full_name.clone());
         symbol.parent_symbol = Some(enum_name.to_owned());
@@ -959,12 +1027,25 @@ impl<'s> Visitor<'s> {
                     let supertrait = self.text(bound);
                     if !supertrait.is_empty() && !is_builtin_type(supertrait) {
                         let annotations = object([("supertrait", Value::Bool(true))]);
-                        self.relate(
+                        let fact = if self.enhanced_graph {
+                            let mut segs = Vec::new();
+                            let mut dummy = false;
+                            self.collect_ast_path_segs(bound, &mut segs, &mut dummy);
+                            (!segs.is_empty()).then(|| super::AstRelFact::ScopedPath {
+                                segs,
+                                inline_scope: self.inline_mod_stack.clone(),
+                                via_self: false,
+                            })
+                        } else {
+                            None
+                        };
+                        self.relate_with_fact(
                             name,
                             supertrait,
                             RelationshipType::Inheritance,
                             bound,
                             annotations,
+                            fact,
                         );
                     }
                 }
@@ -1085,21 +1166,11 @@ impl<'s> Visitor<'s> {
         let trait_name = trait_name.filter(|t| !t.is_empty());
 
         let saved = self.impl_target.replace(target.clone());
+        let saved_segs = self.push_impl_target_segs(node, &target);
         let impl_cfg_attrs = self.take_pending_cfg_attributes();
         let cfg_pushed = self.push_cfgs(&impl_cfg_attrs);
         if let Some(trait_name) = trait_name.as_deref() {
-            let annotations = object([
-                ("trait_name", Value::String(trait_name.to_owned())),
-                ("target", Value::String(target.clone())),
-                ("impl_kind", Value::String("trait".to_owned())),
-            ]);
-            self.relate(
-                &target,
-                trait_name,
-                RelationshipType::Implementation,
-                node,
-                annotations,
-            );
+            self.emit_impl_trait_edge(node, &target, trait_name);
         }
         if let Some(list) = child_of_kind(node, "declaration_list") {
             for child in children(list) {
@@ -1126,6 +1197,59 @@ impl<'s> Visitor<'s> {
         }
         self.pop_cfgs(cfg_pushed);
         self.impl_target = saved;
+        self.impl_target_segs = saved_segs;
+    }
+
+    fn push_impl_target_segs(
+        &mut self,
+        node: Node<'_>,
+        target: &str,
+    ) -> Option<Vec<super::AstPathSeg>> {
+        if !self.enhanced_graph {
+            return None;
+        }
+        let mut segs = Vec::new();
+        if let Some(ty_node) = node.child_by_field_name("type") {
+            let mut dummy = false;
+            self.collect_ast_path_segs(ty_node, &mut segs, &mut dummy);
+        }
+        if segs.is_empty() {
+            segs.push(super::AstPathSeg::Ident {
+                name: target.to_owned(),
+                has_generics: false,
+            });
+        }
+        self.impl_target_segs.replace(segs)
+    }
+
+    fn emit_impl_trait_edge(&mut self, node: Node<'_>, target: &str, trait_name: &str) {
+        let annotations = object([
+            ("trait_name", Value::String(trait_name.to_owned())),
+            ("target", Value::String(target.to_owned())),
+            ("impl_kind", Value::String("trait".to_owned())),
+        ]);
+        let fact = if self.enhanced_graph {
+            node.child_by_field_name("trait").and_then(|tr_node| {
+                let mut segs = Vec::new();
+                let mut dummy = false;
+                self.collect_ast_path_segs(tr_node, &mut segs, &mut dummy);
+                (!segs.is_empty()).then(|| super::AstRelFact::ScopedPath {
+                    segs,
+                    inline_scope: self.inline_mod_stack.clone(),
+                    via_self: false,
+                })
+            })
+        } else {
+            None
+        };
+        self.relate_with_fact(
+            target,
+            trait_name,
+            RelationshipType::Implementation,
+            node,
+            annotations,
+            fact,
+        );
     }
 
     /// `_handle_function_item`: a free function, or a method when it has a
@@ -1468,6 +1592,7 @@ impl<'s> Visitor<'s> {
         };
         if self.enhanced_graph {
             self.inline_mod_stack.push(name.to_owned());
+            self.inline_modules.push(self.inline_mod_stack.clone());
         }
         if self.enhanced_graph && is_cfg_test {
             self.in_test_depth += 1;
@@ -1595,7 +1720,17 @@ impl<'s> Visitor<'s> {
         let is_pub = self.visibility(node) == "public";
         let use_cfg_attrs = self.take_pending_cfg_attributes();
         let cfg_pushed = self.push_cfgs(&use_cfg_attrs);
-        self.use_paths(node, "", is_pub);
+        if self.enhanced_graph {
+            for child in children(node) {
+                if !child.is_named()
+                    || matches!(child.kind(), "attribute_item" | "visibility_modifier")
+                {
+                    continue;
+                }
+                self.collect_use_tree_ast(child, &[], is_pub);
+            }
+        }
+        self.use_paths(node, "", &[], is_pub);
         self.pop_cfgs(cfg_pushed);
     }
 
@@ -1606,19 +1741,208 @@ impl<'s> Visitor<'s> {
         extra: &[(&str, Value)],
         is_pub: bool,
     ) {
+        self.import_edge_with_segs(full_path, node, extra, is_pub, None);
+    }
+
+    fn import_edge_with_segs(
+        &mut self,
+        full_path: &str,
+        node: Node<'_>,
+        extra: &[(&str, Value)],
+        is_pub: bool,
+        segs: Option<Vec<super::AstPathSeg>>,
+    ) {
         let mut annotations = object([("path", Value::String(full_path.to_owned()))]);
         for (key, value) in extra {
             annotations.insert((*key).to_owned(), value.clone());
         }
         annotations.insert("re_export".to_owned(), Value::Bool(is_pub));
         let stem = self.stem.clone();
-        self.relate(
+        let fact = if self.enhanced_graph {
+            segs.filter(|s| !s.is_empty())
+                .map(|s| super::AstRelFact::ScopedPath {
+                    segs: s,
+                    inline_scope: self.inline_mod_stack.clone(),
+                    via_self: false,
+                })
+        } else {
+            None
+        };
+        self.relate_with_fact(
             &stem,
             full_path,
             RelationshipType::Imports,
             node,
             annotations,
+            fact,
         );
+    }
+
+    fn collect_use_tree_ast(&mut self, node: Node<'_>, prefix: &[super::AstPathSeg], is_pub: bool) {
+        if prefix.len() >= super::MAX_RUST_PATH_SEGMENTS {
+            return;
+        }
+        match node.kind() {
+            "identifier" | "crate" | "super" | "self" | "scoped_identifier" => {
+                self.push_simple_use_fact(node, prefix, is_pub);
+            }
+            "use_as_clause" => {
+                if let (Some(path_node), Some(alias_node)) = (
+                    node.child_by_field_name("path"),
+                    node.child_by_field_name("alias"),
+                ) {
+                    let alias = crate::visit_support::ident(self.source, alias_node)
+                        .unwrap_or("")
+                        .to_owned();
+                    let segs = self.ast_use_segs(path_node, prefix);
+                    if !alias.is_empty() && !segs.is_empty() {
+                        self.push_use_fact(segs, Some(alias), is_pub, false);
+                    }
+                }
+            }
+            "scoped_use_list" => {
+                let mut next_prefix = prefix.to_vec();
+                if let Some(path_node) = node.child_by_field_name("path") {
+                    let mut dummy = false;
+                    self.collect_ast_path_segs(path_node, &mut next_prefix, &mut dummy);
+                }
+                if let Some(list_node) = node.child_by_field_name("list") {
+                    for child in children(list_node) {
+                        if child.is_named() {
+                            self.collect_use_tree_ast(child, &next_prefix, is_pub);
+                        }
+                    }
+                }
+            }
+            "use_list" => {
+                for child in children(node) {
+                    if child.is_named() {
+                        self.collect_use_tree_ast(child, prefix, is_pub);
+                    }
+                }
+            }
+            "use_wildcard" => {
+                let mut segs = prefix.to_vec();
+                for child in children(node) {
+                    if child.is_named() {
+                        let mut dummy = false;
+                        self.collect_ast_path_segs(child, &mut segs, &mut dummy);
+                        break;
+                    }
+                }
+                if !segs.is_empty() {
+                    self.push_use_fact(segs, None, is_pub, true);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn push_simple_use_fact(&mut self, node: Node<'_>, prefix: &[super::AstPathSeg], is_pub: bool) {
+        let mut segs = prefix.to_vec();
+        if node.kind() != "self" || segs.is_empty() {
+            let mut dummy = false;
+            self.collect_ast_path_segs(node, &mut segs, &mut dummy);
+        }
+        if segs.is_empty() {
+            return;
+        }
+        let local_name = segs
+            .last()
+            .and_then(super::AstPathSeg::is_ident_without_generics)
+            .map(str::to_owned);
+        self.push_use_fact(segs, local_name, is_pub, false);
+    }
+
+    fn push_use_fact(
+        &mut self,
+        segs: Vec<super::AstPathSeg>,
+        local_name: Option<String>,
+        is_pub: bool,
+        is_glob: bool,
+    ) {
+        self.use_facts.push(super::AstUseFact {
+            segs,
+            local_name,
+            inline_scope: self.inline_mod_stack.clone(),
+            is_pub,
+            is_glob,
+        });
+    }
+
+    fn ast_use_segs(
+        &self,
+        node: Node<'_>,
+        prefix_segs: &[super::AstPathSeg],
+    ) -> Vec<super::AstPathSeg> {
+        let mut segs = prefix_segs.to_vec();
+        if node.kind() != "self" || segs.is_empty() {
+            let mut dummy = false;
+            self.collect_ast_path_segs(node, &mut segs, &mut dummy);
+        }
+        segs
+    }
+
+    fn opt_use_segs(
+        &self,
+        node: Node<'_>,
+        prefix_segs: &[super::AstPathSeg],
+    ) -> Option<Vec<super::AstPathSeg>> {
+        self.enhanced_graph
+            .then(|| self.ast_use_segs(node, prefix_segs))
+    }
+
+    fn ast_use_wildcard_segs(
+        &self,
+        wildcard_node: Node<'_>,
+        prefix_segs: &[super::AstPathSeg],
+        initial: Option<Vec<super::AstPathSeg>>,
+    ) -> Option<Vec<super::AstPathSeg>> {
+        if !self.enhanced_graph {
+            return None;
+        }
+        let mut s = initial.unwrap_or_else(|| prefix_segs.to_vec());
+        if s.len() == prefix_segs.len() {
+            for wc_child in children(wildcard_node) {
+                if wc_child.is_named() {
+                    s = self.ast_use_segs(wc_child, prefix_segs);
+                    break;
+                }
+            }
+        }
+        Some(s)
+    }
+
+    fn use_as_clause_enhanced(
+        &mut self,
+        child: Node<'_>,
+        prefix: &str,
+        prefix_segs: &[super::AstPathSeg],
+        is_pub: bool,
+    ) -> bool {
+        let (Some(path_node), Some(alias_node)) = (
+            child.child_by_field_name("path"),
+            child.child_by_field_name("alias"),
+        ) else {
+            return false;
+        };
+        let segs = self.ast_use_segs(path_node, prefix_segs);
+        let full_path = if segs.is_empty() {
+            format!("{prefix}{}", self.text(path_node))
+        } else {
+            super::segs_join_colon(&segs)
+        };
+        let alias = crate::visit_support::ident(self.source, alias_node)
+            .unwrap_or_else(|| self.text(alias_node));
+        self.imports.insert(alias.to_owned(), full_path.clone());
+        self.import_edge_with_segs(
+            &full_path,
+            child,
+            &[("alias", Value::String(alias.to_owned()))],
+            is_pub,
+            Some(segs),
+        );
+        true
     }
 
     /// `_extract_use_paths`, also called on a `use_as_clause` inside a
@@ -1629,7 +1953,13 @@ impl<'s> Visitor<'s> {
     /// * in `{a::b as c}` the recursion records `…a::b` (short name `b`)
     ///   and then `…c`, the alias as if it were a path;
     /// * a bare top-level `use {…}` list skips `a::b` and nested lists.
-    fn use_paths(&mut self, node: Node<'_>, prefix: &str, is_pub: bool) {
+    fn use_paths(
+        &mut self,
+        node: Node<'_>,
+        prefix: &str,
+        prefix_segs: &[super::AstPathSeg],
+        is_pub: bool,
+    ) {
         let all = children(node);
         for (position, &child) in all.iter().enumerate() {
             match child.kind() {
@@ -1638,9 +1968,15 @@ impl<'s> Visitor<'s> {
                     let full_path = format!("{prefix}{path}");
                     let short = path.rsplit_once("::").map_or(path, |(_, r)| r);
                     self.imports.insert(short.to_owned(), full_path.clone());
-                    self.import_edge(&full_path, child, &[], is_pub);
+                    let segs = self.opt_use_segs(child, prefix_segs);
+                    self.import_edge_with_segs(&full_path, child, &[], is_pub, segs);
                 }
                 "use_as_clause" => {
+                    if self.enhanced_graph
+                        && self.use_as_clause_enhanced(child, prefix, prefix_segs, is_pub)
+                    {
+                        continue;
+                    }
                     let path_node = child_of_kind(child, "scoped_identifier")
                         .or_else(|| child_of_kind(child, "identifier"));
                     let identifiers = children_of_kind(child, "identifier");
@@ -1648,55 +1984,62 @@ impl<'s> Visitor<'s> {
                         let full_path = format!("{prefix}{}", self.text(path_node));
                         let alias = self.text(*alias_node);
                         self.imports.insert(alias.to_owned(), full_path.clone());
-                        self.import_edge(
-                            &full_path,
-                            child,
-                            &[("alias", Value::String(alias.to_owned()))],
-                            is_pub,
-                        );
+                        let extra = [("alias", Value::String(alias.to_owned()))];
+                        self.import_edge(&full_path, child, &extra, is_pub);
                     }
                 }
                 "use_list" => {
                     let mut scope_path = String::new();
+                    let mut scope_segs = prefix_segs.to_vec();
                     for sibling in &all[..position] {
                         if matches!(sibling.kind(), "scoped_identifier" | "identifier") {
                             scope_path = format!("{}::", self.text(*sibling));
+                            if self.enhanced_graph {
+                                scope_segs = self.ast_use_segs(*sibling, prefix_segs);
+                            }
                         }
                     }
                     for item in children(child) {
                         match item.kind() {
                             "identifier" => {
-                                let item_name = self.text(item);
-                                let full_path = format!("{prefix}{scope_path}{item_name}");
-                                self.imports.insert(item_name.to_owned(), full_path.clone());
-                                self.import_edge(&full_path, item, &[], is_pub);
+                                let full = format!("{prefix}{scope_path}{}", self.text(item));
+                                self.imports
+                                    .insert(self.text(item).to_owned(), full.clone());
+                                let segs = self.opt_use_segs(item, &scope_segs);
+                                self.import_edge_with_segs(&full, item, &[], is_pub, segs);
                             }
                             "self" => self.import_self(prefix, &scope_path),
                             "use_as_clause" => {
-                                self.use_paths(item, &format!("{prefix}{scope_path}"), is_pub);
+                                let pfx = format!("{prefix}{scope_path}");
+                                self.use_paths(item, &pfx, &scope_segs, is_pub);
                             }
                             _ => {}
                         }
                     }
                 }
-                "scoped_use_list" => self.scoped_use_list(child, prefix, is_pub),
+                "scoped_use_list" => self.scoped_use_list(child, prefix, prefix_segs, is_pub),
                 "use_wildcard" => {
                     let mut path = prefix.trim_end_matches(':');
+                    let mut wc_segs = None;
                     for sibling in &all[..position] {
                         if matches!(sibling.kind(), "scoped_identifier" | "identifier") {
                             path = self.text(*sibling);
+                            wc_segs = self.opt_use_segs(*sibling, prefix_segs);
                         }
                     }
+                    let segs = self.ast_use_wildcard_segs(child, prefix_segs, wc_segs);
                     let glob = format!("{path}::*");
                     self.imports.insert(glob.clone(), glob.clone());
-                    self.import_edge(&glob, child, &[("glob", Value::Bool(true))], is_pub);
+                    let extra = [("glob", Value::Bool(true))];
+                    self.import_edge_with_segs(&glob, child, &extra, is_pub, segs);
                 }
                 "identifier" if position + 1 == all.len() => {
                     let name = self.text(child);
                     if name != "use" && name != "pub" {
                         let full_path = format!("{prefix}{name}");
                         self.imports.insert(name.to_owned(), full_path.clone());
-                        self.import_edge(&full_path, child, &[], is_pub);
+                        let segs = self.opt_use_segs(child, prefix_segs);
+                        self.import_edge_with_segs(&full_path, child, &[], is_pub, segs);
                     }
                 }
                 _ => {}
@@ -1718,14 +2061,25 @@ impl<'s> Visitor<'s> {
     /// `_handle_scoped_use_list`: `a::b::{…}`. Python quirk: inside the
     /// braces only plain names, nested lists, `self` and `*` count — an
     /// `x::Y` or `x as y` item is dropped.
-    fn scoped_use_list(&mut self, node: Node<'_>, prefix: &str, is_pub: bool) {
+    fn scoped_use_list(
+        &mut self,
+        node: Node<'_>,
+        prefix: &str,
+        prefix_segs: &[super::AstPathSeg],
+        is_pub: bool,
+    ) {
         let mut parts = Vec::new();
+        let mut full_segs = prefix_segs.to_vec();
         let mut use_list = None;
         for child in children(node) {
             match child.kind() {
                 "use_list" => use_list = Some(child),
                 "identifier" | "scoped_identifier" | "self" | "crate" | "super" => {
                     parts.push(self.text(child));
+                    if self.enhanced_graph {
+                        let mut dummy = false;
+                        self.collect_ast_path_segs(child, &mut full_segs, &mut dummy);
+                    }
                 }
                 _ => {}
             }
@@ -1745,17 +2099,29 @@ impl<'s> Visitor<'s> {
                     let item_name = self.text(item);
                     let full_path = format!("{full_prefix}{item_name}");
                     self.imports.insert(item_name.to_owned(), full_path.clone());
-                    self.import_edge(&full_path, item, &[], is_pub);
+                    let segs = self
+                        .enhanced_graph
+                        .then(|| self.ast_use_segs(item, &full_segs));
+                    self.import_edge_with_segs(&full_path, item, &[], is_pub, segs);
                 }
-                "scoped_use_list" => self.scoped_use_list(item, &full_prefix, is_pub),
+                "scoped_use_list" => {
+                    self.scoped_use_list(item, &full_prefix, &full_segs, is_pub);
+                }
                 "use_as_clause" if self.enhanced_graph => {
-                    self.use_paths(item, &full_prefix, is_pub);
+                    self.use_paths(item, &full_prefix, &full_segs, is_pub);
                 }
                 "self" => self.import_self(prefix, &scope_path),
                 "use_wildcard" => {
                     let glob = format!("{}::*", full_prefix.trim_end_matches(':'));
                     self.imports.insert(glob.clone(), glob.clone());
-                    self.import_edge(&glob, item, &[("glob", Value::Bool(true))], is_pub);
+                    let segs = self.enhanced_graph.then(|| full_segs.clone());
+                    self.import_edge_with_segs(
+                        &glob,
+                        item,
+                        &[("glob", Value::Bool(true))],
+                        is_pub,
+                        segs,
+                    );
                 }
                 _ => {}
             }

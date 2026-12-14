@@ -101,6 +101,9 @@ fn type_short_name<'a>(src: &'a str, node: Node<'_>) -> &'a str {
         "generic_type" => node
             .child_by_field_name("type")
             .map_or("", |t| type_short_name(src, t)),
+        "qualified_type" => node
+            .child_by_field_name("type")
+            .map_or("", |t| type_short_name(src, t)),
         "bracketed_type" => children(node)
             .into_iter()
             .find(Node::is_named)
@@ -195,6 +198,15 @@ fn clean_rust_type_node(src: &str, node: Node<'_>, impl_target: Option<&str>) ->
                 short.to_owned()
             }
         }
+        "bracketed_type" => children(node)
+            .into_iter()
+            .find(Node::is_named)
+            .map(|inner| clean_rust_type_node(src, inner, impl_target))
+            .unwrap_or_default(),
+        "qualified_type" => node
+            .child_by_field_name("type")
+            .map(|inner| clean_rust_type_node(src, inner, impl_target))
+            .unwrap_or_default(),
         _ => String::new(),
     }
 }
@@ -661,34 +673,8 @@ impl Visitor<'_> {
                         }
                     }
                 }
-                "struct_item" => {
-                    if let Some(name_n) = child_of_kind(child, "type_identifier") {
-                        let sname = self.text(name_n).to_owned();
-                        if let Some(list) = child_of_kind(child, "field_declaration_list") {
-                            for decl in children_of_kind(list, "field_declaration") {
-                                if let (Some(fn_n), Some(ft_n)) = (
-                                    child_of_kind(decl, "field_identifier"),
-                                    children(decl)
-                                        .into_iter()
-                                        .rev()
-                                        .find(|c| PARAMETER_TYPE_KINDS.contains(&c.kind())),
-                                ) {
-                                    let ft = clean_rust_type_node(
-                                        self.source_text(),
-                                        ft_n,
-                                        Some(&sname),
-                                    );
-                                    if !ft.is_empty() && !is_builtin_type(&ft) {
-                                        self.file_struct_fields.insert(
-                                            (sname.clone(), self.text(fn_n).to_owned()),
-                                            ft,
-                                        );
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                "struct_item" => self.precollect_struct_item(child),
+                "enum_item" => self.precollect_enum_item(child),
                 "impl_item" => {
                     let target = child
                         .child_by_field_name("type")
@@ -740,6 +726,52 @@ impl Visitor<'_> {
                     }
                 }
                 _ => {}
+            }
+        }
+    }
+
+    fn precollect_struct_item(&mut self, node: Node<'_>) {
+        let Some(name_n) = child_of_kind(node, "type_identifier") else {
+            return;
+        };
+        let sname = self.text(name_n).to_owned();
+        if child_of_kind(node, "ordered_field_declaration_list").is_some() && !sname.is_empty() {
+            self.file_tuple_structs.insert(sname.clone(), true);
+        }
+        let Some(list) = child_of_kind(node, "field_declaration_list") else {
+            return;
+        };
+        for decl in children_of_kind(list, "field_declaration") {
+            if let (Some(fn_n), Some(ft_n)) = (
+                child_of_kind(decl, "field_identifier"),
+                children(decl)
+                    .into_iter()
+                    .rev()
+                    .find(|c| PARAMETER_TYPE_KINDS.contains(&c.kind())),
+            ) {
+                let ft = clean_rust_type_node(self.source_text(), ft_n, Some(&sname));
+                if !ft.is_empty() && !is_builtin_type(&ft) {
+                    self.file_struct_fields
+                        .insert((sname.clone(), self.text(fn_n).to_owned()), ft);
+                }
+            }
+        }
+    }
+
+    fn precollect_enum_item(&mut self, node: Node<'_>) {
+        let Some(name_n) = child_of_kind(node, "type_identifier") else {
+            return;
+        };
+        let ename = self.text(name_n).to_owned();
+        let Some(list) = child_of_kind(node, "enum_variant_list") else {
+            return;
+        };
+        for variant in children_of_kind(list, "enum_variant") {
+            if let Some(v_n) = child_of_kind(variant, "identifier") {
+                let vname = self.text(v_n).to_owned();
+                if !ename.is_empty() && !vname.is_empty() {
+                    self.file_enum_variants.insert((ename.clone(), vname), true);
+                }
             }
         }
     }
@@ -957,7 +989,7 @@ impl Visitor<'_> {
                     self.collect_rust_scope_segments(n, segs);
                 }
             }
-            "generic_type" => {
+            "generic_type" | "qualified_type" => {
                 if let Some(t) = node.child_by_field_name("type") {
                     self.collect_rust_scope_segments(t, segs);
                 }
@@ -990,6 +1022,111 @@ impl Visitor<'_> {
             }
             _ => {}
         }
+    }
+
+    pub(super) fn collect_ast_path_segs(
+        &self,
+        node: Node<'_>,
+        segs: &mut Vec<super::AstPathSeg>,
+        saw_turbofish: &mut bool,
+    ) {
+        if segs.len() >= super::MAX_RUST_PATH_SEGMENTS {
+            return;
+        }
+        match node.kind() {
+            "crate" => segs.push(super::AstPathSeg::Crate),
+            "self" => segs.push(super::AstPathSeg::SelfKw),
+            "super" => segs.push(super::AstPathSeg::SuperKw),
+            "identifier" | "type_identifier" | "primitive_type" => {
+                let s = crate::visit_support::ident(self.source_text(), node)
+                    .unwrap_or_else(|| self.text(node));
+                if !s.is_empty() {
+                    segs.push(super::AstPathSeg::Ident {
+                        name: s.to_owned(),
+                        has_generics: false,
+                    });
+                }
+            }
+            "scoped_identifier" | "scoped_type_identifier" => {
+                if let Some(p) = node.child_by_field_name("path") {
+                    self.collect_ast_path_segs(p, segs, saw_turbofish);
+                }
+                if let Some(n) = node.child_by_field_name("name") {
+                    self.collect_ast_path_segs(n, segs, saw_turbofish);
+                }
+            }
+            "generic_type" | "generic_type_with_turbofish" => {
+                *saw_turbofish = true;
+                if let Some(t) = node.child_by_field_name("type") {
+                    self.collect_ast_path_segs(t, segs, saw_turbofish);
+                }
+                if let Some(super::AstPathSeg::Ident { has_generics, .. }) = segs.last_mut() {
+                    *has_generics = true;
+                }
+            }
+            "generic_function" => {
+                *saw_turbofish = true;
+                if let Some(f) = node.child_by_field_name("function") {
+                    self.collect_ast_path_segs(f, segs, saw_turbofish);
+                } else {
+                    for c in children(node) {
+                        if matches!(
+                            c.kind(),
+                            "identifier"
+                                | "scoped_identifier"
+                                | "generic_type"
+                                | "field_expression"
+                        ) {
+                            self.collect_ast_path_segs(c, segs, saw_turbofish);
+                            break;
+                        }
+                    }
+                }
+                if let Some(super::AstPathSeg::Ident { has_generics, .. }) = segs.last_mut() {
+                    *has_generics = true;
+                }
+            }
+            "reference_type" | "pointer_type" => {
+                if let Some(t) = node.child_by_field_name("type") {
+                    self.collect_ast_path_segs(t, segs, saw_turbofish);
+                }
+            }
+            "bounded_type" | "parenthesized_type" => {
+                if let Some(inner) = children(node)
+                    .into_iter()
+                    .find(|c| c.is_named() && !is_non_type_arg_kind(c.kind()))
+                {
+                    self.collect_ast_path_segs(inner, segs, saw_turbofish);
+                }
+            }
+            "bracketed_type" => {
+                if let Some(inner) = node
+                    .child_by_field_name("type")
+                    .or_else(|| children(node).into_iter().find(Node::is_named))
+                    && inner.kind() != "qualified_type"
+                {
+                    self.collect_ast_path_segs(inner, segs, saw_turbofish);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn expand_leading_self(&self, segs: &mut Vec<super::AstPathSeg>) -> bool {
+        let is_self_ty = matches!(
+            segs.first(),
+            Some(super::AstPathSeg::Ident { name, .. }) if name == "Self"
+        );
+        if !is_self_ty {
+            return false;
+        }
+        let Some(impl_segs) = self.impl_target_segs.as_ref().filter(|s| !s.is_empty()) else {
+            return false;
+        };
+        let mut expanded = impl_segs.clone();
+        expanded.extend(segs.iter().skip(1).cloned());
+        *segs = expanded;
+        true
     }
 
     fn scoped_call_path_ast(&self, node: Node<'_>) -> Option<(Option<String>, String)> {
@@ -1101,10 +1238,19 @@ impl Visitor<'_> {
                         || method.starts_with("open_")
                         || method.starts_with("from_")
                         || method.starts_with("parse_")
-                        || prefix == self.impl_target.as_deref().unwrap_or(""))
+                        || prefix == self.impl_target.as_deref().unwrap_or("")
+                        || self
+                            .file_enum_variants
+                            .contains_key(&(prefix.clone(), method.clone())))
                     && !is_builtin_type(&prefix)
                 {
                     return Some(prefix);
+                }
+                if prefix.is_empty()
+                    && self.file_tuple_structs.contains_key(&method)
+                    && !is_builtin_type(&method)
+                {
+                    return Some(method);
                 }
                 None
             }
@@ -1540,58 +1686,33 @@ impl Visitor<'_> {
         let Some(function) = node.child(0) else {
             return;
         };
+        if self.enhanced_graph {
+            self.call_expression_enhanced(node, function, source);
+            return;
+        }
         let mut annotations = Map::new();
         let mut target: Option<String> = None;
-        let callable = if self.enhanced_graph && function.kind() == "generic_function" {
-            annotations.insert("is_turbofish".to_owned(), Value::Bool(true));
-            function
-                .child_by_field_name("function")
-                .or_else(|| child_of_kind(function, "identifier"))
-                .or_else(|| child_of_kind(function, "scoped_identifier"))
-                .or_else(|| child_of_kind(function, "field_expression"))
-                .unwrap_or(function)
-        } else {
-            function
-        };
-        match callable.kind() {
+        match function.kind() {
             "identifier" => {
-                let ident = self.text(callable);
-                if self.enhanced_graph && self.local_bindings.contains(ident) {
-                    return;
-                }
-                target = Some(ident.to_owned());
+                target = Some(self.text(function).to_owned());
             }
             "field_expression" => {
-                target = self.field_call_target(callable, &mut annotations);
+                target = self.field_call_target(function, &mut annotations);
             }
             "scoped_identifier" => {
-                if self.enhanced_graph {
-                    if let Some((head, path)) = self.scoped_call_path_ast(callable) {
-                        if let Some(head_str) = head
-                            && let Some(resolved) = self.extern_crate_aliases.get(&head_str)
-                        {
-                            annotations.insert(
-                                "resolved_crate".to_owned(),
-                                Value::String(resolved.clone()),
-                            );
-                        }
-                        target = Some(path);
-                    }
-                } else {
-                    let text = self.text(callable);
-                    if let Some((head, _)) = text.split_once("::")
-                        && let Some(resolved) = self.extern_crate_aliases.get(head)
-                    {
-                        annotations
-                            .insert("resolved_crate".to_owned(), Value::String(resolved.clone()));
-                    }
-                    target = Some(text.to_owned());
+                let text = self.text(function);
+                if let Some((head, _)) = text.split_once("::")
+                    && let Some(resolved) = self.extern_crate_aliases.get(head)
+                {
+                    annotations
+                        .insert("resolved_crate".to_owned(), Value::String(resolved.clone()));
                 }
+                target = Some(text.to_owned());
             }
             "generic_function" => {
-                let inner = child_of_kind(callable, "identifier")
-                    .or_else(|| child_of_kind(callable, "scoped_identifier"))
-                    .or_else(|| child_of_kind(callable, "field_expression"));
+                let inner = child_of_kind(function, "identifier")
+                    .or_else(|| child_of_kind(function, "scoped_identifier"))
+                    .or_else(|| child_of_kind(function, "field_expression"));
                 if let Some(inner) = inner {
                     target = Some(self.text(inner).to_owned());
                     annotations.insert("is_turbofish".to_owned(), Value::Bool(true));
@@ -1618,6 +1739,168 @@ impl Visitor<'_> {
         };
         if keep {
             self.relate(source, &target, RelationshipType::Calls, node, annotations);
+        }
+    }
+
+    fn call_expression_enhanced(&mut self, node: Node<'_>, function: Node<'_>, source: &str) {
+        let mut annotations = Map::new();
+        let (callable, outer_turbofish) = if function.kind() == "generic_function" {
+            annotations.insert("is_turbofish".to_owned(), Value::Bool(true));
+            (
+                function
+                    .child_by_field_name("function")
+                    .or_else(|| child_of_kind(function, "identifier"))
+                    .or_else(|| child_of_kind(function, "scoped_identifier"))
+                    .or_else(|| child_of_kind(function, "field_expression"))
+                    .unwrap_or(function),
+                true,
+            )
+        } else {
+            (function, false)
+        };
+        match callable.kind() {
+            "identifier" => {
+                let ident = crate::visit_support::ident(self.source_text(), callable)
+                    .unwrap_or_else(|| self.text(callable));
+                if ident.is_empty() || self.local_bindings.contains(ident) || is_builtin_type(ident)
+                {
+                    return;
+                }
+                let fact = super::AstRelFact::ScopedPath {
+                    segs: vec![super::AstPathSeg::Ident {
+                        name: ident.to_owned(),
+                        has_generics: outer_turbofish,
+                    }],
+                    inline_scope: self.inline_mod_stack.clone(),
+                    via_self: false,
+                };
+                self.relate_with_fact(
+                    source,
+                    ident,
+                    RelationshipType::Calls,
+                    node,
+                    annotations,
+                    Some(fact),
+                );
+            }
+            "field_expression" => {
+                if let Some(target) = self.field_call_target(callable, &mut annotations)
+                    && !target.is_empty()
+                {
+                    self.relate(source, &target, RelationshipType::Calls, node, annotations);
+                }
+            }
+            "scoped_identifier" => {
+                self.scoped_call_enhanced(node, callable, outer_turbofish, annotations, source);
+            }
+            _ => {}
+        }
+    }
+
+    fn scoped_call_enhanced(
+        &mut self,
+        node: Node<'_>,
+        callable: Node<'_>,
+        outer_turbofish: bool,
+        mut annotations: Map<String, Value>,
+        source: &str,
+    ) {
+        if let Some(path_node) = callable.child_by_field_name("path")
+            && path_node.kind() == "bracketed_type"
+            && let Some(qual_node) = children(path_node)
+                .into_iter()
+                .find(|c| c.is_named() && c.kind() == "qualified_type")
+        {
+            let mut type_segs = Vec::new();
+            let mut type_turbofish = false;
+            if let Some(ty) = qual_node.child_by_field_name("type") {
+                self.collect_ast_path_segs(ty, &mut type_segs, &mut type_turbofish);
+            }
+            let via_self = self.expand_leading_self(&mut type_segs);
+            let mut trait_segs = Vec::new();
+            let mut trait_turbofish = false;
+            if let Some(tr) = qual_node.child_by_field_name("alias") {
+                self.collect_ast_path_segs(tr, &mut trait_segs, &mut trait_turbofish);
+            }
+            let Some(member_node) = callable.child_by_field_name("name") else {
+                return;
+            };
+            let member = crate::visit_support::ident(self.source_text(), member_node)
+                .unwrap_or_else(|| self.text(member_node));
+            if member.is_empty() || is_builtin_type(member) {
+                return;
+            }
+            if outer_turbofish || type_turbofish || trait_turbofish {
+                annotations.insert("is_turbofish".to_owned(), Value::Bool(true));
+            }
+            if via_self {
+                annotations.insert("via_self".to_owned(), Value::Bool(true));
+            }
+            let type_last = type_segs.last().map_or("", super::AstPathSeg::as_str);
+            let trait_last = trait_segs.last().map_or("", super::AstPathSeg::as_str);
+            let target = if !type_last.is_empty() && !is_builtin_type(type_last) {
+                format!("{type_last}::{member}")
+            } else if !trait_last.is_empty() {
+                format!("{trait_last}::{member}")
+            } else {
+                member.to_owned()
+            };
+            let fact = super::AstRelFact::TraitQualified {
+                type_segs,
+                trait_segs,
+                member: member.to_owned(),
+                inline_scope: self.inline_mod_stack.clone(),
+                via_self,
+            };
+            self.relate_with_fact(
+                source,
+                &target,
+                RelationshipType::Calls,
+                node,
+                annotations,
+                Some(fact),
+            );
+            return;
+        }
+
+        let mut segs = Vec::new();
+        let mut path_turbofish = false;
+        self.collect_ast_path_segs(callable, &mut segs, &mut path_turbofish);
+        let via_self = self.expand_leading_self(&mut segs);
+        if outer_turbofish
+            && let Some(super::AstPathSeg::Ident { has_generics, .. }) = segs.last_mut()
+        {
+            *has_generics = true;
+        }
+        if path_turbofish || outer_turbofish {
+            annotations.insert("is_turbofish".to_owned(), Value::Bool(true));
+        }
+        if via_self {
+            annotations.insert("via_self".to_owned(), Value::Bool(true));
+        }
+        if let Some(head_name) = segs
+            .first()
+            .and_then(super::AstPathSeg::is_ident_without_generics)
+            && let Some(resolved) = self.extern_crate_aliases.get(head_name)
+        {
+            annotations.insert("resolved_crate".to_owned(), Value::String(resolved.clone()));
+        }
+        let last_seg = segs.last().map_or("", super::AstPathSeg::as_str);
+        if !segs.is_empty() && !is_builtin_type(last_seg) {
+            let target = super::segs_join_colon(&segs);
+            let fact = super::AstRelFact::ScopedPath {
+                segs,
+                inline_scope: self.inline_mod_stack.clone(),
+                via_self,
+            };
+            self.relate_with_fact(
+                source,
+                &target,
+                RelationshipType::Calls,
+                node,
+                annotations,
+                Some(fact),
+            );
         }
     }
 
@@ -1687,6 +1970,47 @@ impl Visitor<'_> {
         let Some(type_node) = node.child(0) else {
             return;
         };
+        if self.enhanced_graph {
+            if matches!(
+                type_node.kind(),
+                "type_identifier"
+                    | "scoped_type_identifier"
+                    | "generic_type_with_turbofish"
+                    | "generic_type"
+            ) {
+                let mut segs = Vec::new();
+                let mut saw_turbofish = false;
+                self.collect_ast_path_segs(type_node, &mut segs, &mut saw_turbofish);
+                let via_self = self.expand_leading_self(&mut segs);
+                let mut annotations = Map::new();
+                if via_self {
+                    annotations.insert("via_self".to_owned(), Value::Bool(true));
+                }
+                if saw_turbofish {
+                    annotations.insert("is_turbofish".to_owned(), Value::Bool(true));
+                }
+                let last_seg = segs.last().map_or("", super::AstPathSeg::as_str);
+                if !segs.is_empty() && !is_builtin_type(last_seg) {
+                    let target = super::segs_join_colon(&segs);
+                    let fact = super::AstRelFact::ScopedPath {
+                        segs,
+                        inline_scope: self.inline_mod_stack.clone(),
+                        via_self,
+                    };
+                    self.relate_with_fact(
+                        source,
+                        &target,
+                        RelationshipType::Creates,
+                        node,
+                        annotations,
+                        Some(fact),
+                    );
+                }
+            }
+            // `walk_body` recurses over `children(node)`, so do not walk
+            // field initializers a second time.
+            return;
+        }
         if matches!(
             type_node.kind(),
             "type_identifier" | "scoped_type_identifier"
@@ -1708,11 +2032,6 @@ impl Visitor<'_> {
                     annotations,
                 );
             }
-        }
-        if self.enhanced_graph {
-            // `walk_body` recurses over `children(node)`, so do not walk
-            // field initializers a second time.
-            return;
         }
         let Some(list) = child_of_kind(node, "field_initializer_list") else {
             return;
@@ -1816,6 +2135,7 @@ impl Visitor<'_> {
         let mut sub = Visitor::new(self.file, &wrapped);
         sub.enhanced_graph = true;
         sub.impl_target.clone_from(&self.impl_target);
+        sub.impl_target_segs.clone_from(&self.impl_target_segs);
         sub.extern_crate_aliases
             .clone_from(&self.extern_crate_aliases);
         sub.local_vars.clone_from(&self.local_vars);
@@ -1824,6 +2144,9 @@ impl Visitor<'_> {
         sub.fn_return_types.clone_from(&self.fn_return_types);
         sub.file_struct_fields.clone_from(&self.file_struct_fields);
         sub.file_type_aliases.clone_from(&self.file_type_aliases);
+        sub.file_enum_variants.clone_from(&self.file_enum_variants);
+        sub.file_tuple_structs.clone_from(&self.file_tuple_structs);
+        sub.inline_mod_stack.clone_from(&self.inline_mod_stack);
         sub.current_fn_err_type
             .clone_from(&self.current_fn_err_type);
         sub.macro_reparse_depth = self.macro_reparse_depth + 1;
@@ -1834,6 +2157,7 @@ impl Visitor<'_> {
             sub.walk_body(block, source);
         }
         self.relationships.extend(sub.relationships);
+        self.rel_facts.extend(sub.rel_facts);
     }
 
     /// `_handle_type_cast`: `x as T` references `T`'s core name.

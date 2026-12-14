@@ -46,6 +46,83 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 const MAX_CARGO_TOML_BYTES: usize = 262_144;
 const MAX_REEXPORT_HOPS: usize = 4;
+pub(super) const MAX_RUST_PATH_SEGMENTS: usize = 32;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum AstPathSeg {
+    Crate,
+    SelfKw,
+    SuperKw,
+    Ident { name: String, has_generics: bool },
+}
+
+impl AstPathSeg {
+    pub(super) fn as_str(&self) -> &str {
+        match self {
+            Self::Crate => "crate",
+            Self::SelfKw => "self",
+            Self::SuperKw => "super",
+            Self::Ident { name, .. } => name.as_str(),
+        }
+    }
+
+    pub(super) fn is_ident_without_generics(&self) -> Option<&str> {
+        match self {
+            Self::Ident {
+                name,
+                has_generics: false,
+            } => Some(name.as_str()),
+            _ => None,
+        }
+    }
+}
+
+pub(super) fn segs_join_colon(segs: &[AstPathSeg]) -> String {
+    let mut out = String::new();
+    for (idx, seg) in segs.iter().enumerate() {
+        if idx > 0 {
+            out.push_str("::");
+        }
+        out.push_str(seg.as_str());
+    }
+    out
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum AstRelFact {
+    ScopedPath {
+        segs: Vec<AstPathSeg>,
+        inline_scope: Vec<String>,
+        via_self: bool,
+    },
+    TraitQualified {
+        type_segs: Vec<AstPathSeg>,
+        trait_segs: Vec<AstPathSeg>,
+        member: String,
+        inline_scope: Vec<String>,
+        via_self: bool,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct AstUseFact {
+    pub segs: Vec<AstPathSeg>,
+    pub local_name: Option<String>,
+    pub inline_scope: Vec<String>,
+    pub is_pub: bool,
+    pub is_glob: bool,
+}
+
+pub(super) struct RustFileSidecar {
+    pub fn_returns: HashMap<String, FnReturnPair>,
+    pub struct_fields: HashMap<(String, String), String>,
+    pub fn_sig_types: Vec<(String, String, crate::model::Range)>,
+    pub rel_facts: Vec<Option<AstRelFact>>,
+    pub use_facts: Vec<AstUseFact>,
+    pub inline_modules: Vec<Vec<String>>,
+    pub enum_variants: HashMap<(String, String), bool>,
+    pub tuple_structs: HashMap<String, bool>,
+}
 
 /// The Rust [`LanguageParser`].
 #[derive(Debug, Default, Clone, Copy)]
@@ -90,24 +167,21 @@ impl LanguageParser for RustParser {
             }
         };
         let mut results = Vec::with_capacity(parsed_files.len());
-        let mut ast_fn_returns = Vec::with_capacity(parsed_files.len());
-        let mut ast_struct_fields = Vec::with_capacity(parsed_files.len());
-        let mut ast_fn_sig_types = Vec::with_capacity(parsed_files.len());
+        let mut sidecars = Vec::with_capacity(parsed_files.len());
         for pf in parsed_files {
             results.push(pf.result);
-            ast_fn_returns.push(pf.fn_returns);
-            ast_struct_fields.push(pf.struct_fields);
-            ast_fn_sig_types.push(pf.fn_sig_types);
+            sidecars.push(RustFileSidecar {
+                fn_returns: pf.fn_returns,
+                struct_fields: pf.struct_fields,
+                fn_sig_types: pf.fn_sig_types,
+                rel_facts: pf.rel_facts,
+                use_facts: pf.use_facts,
+                inline_modules: pf.inline_modules,
+                enum_variants: pf.enum_variants,
+                tuple_structs: pf.tuple_structs,
+            });
         }
-        link(
-            files,
-            results,
-            sources,
-            options,
-            &ast_fn_returns,
-            &ast_struct_fields,
-            &ast_fn_sig_types,
-        )
+        link(files, results, sources, options, &sidecars)
     }
 }
 
@@ -125,6 +199,11 @@ fn parse_path_facts(
         fn_returns: HashMap::new(),
         struct_fields: HashMap::new(),
         fn_sig_types: Vec::new(),
+        rel_facts: Vec::new(),
+        use_facts: Vec::new(),
+        inline_modules: Vec::new(),
+        enum_variants: HashMap::new(),
+        tuple_structs: HashMap::new(),
     };
     match super::go::read_python_text(path, sources) {
         Ok(source) => limits::with_output_budget(|| {
@@ -265,19 +344,10 @@ pub(crate) fn link(
     mut results: Vec<ParseResult>,
     sources: Sources<'_>,
     options: ParseOptions,
-    ast_fn_returns: &[HashMap<String, FnReturnPair>],
-    ast_struct_fields: &[HashMap<(String, String), String>],
-    ast_fn_sig_types: &[Vec<(String, String, crate::model::Range)>],
+    sidecars: &[RustFileSidecar],
 ) -> BTreeMap<String, ParseResult> {
     if options.enhanced_graph {
-        link_enhanced(
-            files,
-            &mut results,
-            sources,
-            ast_fn_returns,
-            ast_struct_fields,
-            ast_fn_sig_types,
-        );
+        link_enhanced(files, &mut results, sources, sidecars);
         return files.iter().cloned().zip(results).collect();
     }
     let registries = Registries::build(&results);
@@ -444,8 +514,9 @@ struct CrateMeta {
 struct CargoLayout {
     file_crate: Vec<usize>,
     crates: Vec<CrateMeta>,
-    crate_mod_to_file: HashMap<(usize, String), usize>,
-    extern_mod_to_file: HashMap<String, usize>,
+    file_mod_path: Vec<Vec<String>>,
+    exact_crate_mods: HashMap<(usize, Vec<String>), usize>,
+    unique_mod_suffix: HashMap<(usize, String), Option<usize>>,
     by_ident: HashMap<String, usize>,
 }
 
@@ -460,6 +531,38 @@ fn clean_crate_prefix_and_rel(path: &str) -> (String, String) {
         return (String::new(), rest.to_owned());
     }
     (String::new(), clean)
+}
+
+fn rel_path_to_mod_segs(rel: &str) -> Vec<String> {
+    let mut segs: Vec<String> = std::path::Path::new(rel)
+        .components()
+        .filter_map(|c| match c {
+            std::path::Component::Normal(os) => os.to_str().map(str::to_owned),
+            _ => None,
+        })
+        .collect();
+    if let Some(last) = segs.last_mut()
+        && let Some(stem) = last.strip_suffix(".rs")
+    {
+        *last = stem.to_owned();
+    }
+    if segs.first().is_some_and(|s| s == "src") {
+        segs.remove(0);
+    }
+    if segs.len() == 1 && matches!(segs[0].as_str(), "lib" | "main") {
+        return Vec::new();
+    }
+    if segs.last().is_some_and(|s| s == "mod") {
+        segs.pop();
+    }
+    segs
+}
+
+fn is_lib_rs_rel(rel: &str) -> bool {
+    std::path::Path::new(rel)
+        .file_name()
+        .and_then(|n| n.to_str())
+        == Some("lib.rs")
 }
 
 fn parse_cargo_toml_meta(
@@ -522,7 +625,12 @@ fn parse_cargo_toml_meta(
 }
 
 impl CargoLayout {
-    fn discover(files: &[String], sources: Sources<'_>) -> Self {
+    fn discover(
+        files: &[String],
+        sources: Sources<'_>,
+        sidecars: &[RustFileSidecar],
+        declared_mod_links: &[DeclaredModLink],
+    ) -> Self {
         let mut prefix_to_id: HashMap<String, usize> = HashMap::new();
         let mut crates: Vec<CrateMeta> = Vec::new();
         let mut file_crate: Vec<usize> = Vec::with_capacity(files.len());
@@ -572,149 +680,249 @@ impl CargoLayout {
             by_ident.insert(meta.crate_ident.clone(), cid);
         }
 
-        let mut crate_mod_to_file: HashMap<(usize, String), usize> = HashMap::new();
-        let mut extern_mod_to_file: HashMap<String, usize> = HashMap::new();
+        let file_mod_path: Vec<Vec<String>> =
+            rel_paths.iter().map(|r| rel_path_to_mod_segs(r)).collect();
+        let mut exact_crate_mods: HashMap<(usize, Vec<String>), usize> = HashMap::new();
+        let mut unique_mod_suffix: HashMap<(usize, String), Option<usize>> = HashMap::new();
+
         for (idx, rel) in rel_paths.iter().enumerate() {
             let cid = file_crate[idx];
-            let crate_ident = &crates[cid].crate_ident;
-            let no_ext = rel.strip_suffix(".rs").unwrap_or(rel);
-            let trimmed = no_ext.strip_prefix("src/").unwrap_or(no_ext);
-            if trimmed == "lib" || trimmed == "main" {
-                if trimmed == "lib" || !crate_mod_to_file.contains_key(&(cid, "crate".to_owned())) {
-                    crate_mod_to_file.insert((cid, "crate".to_owned()), idx);
-                }
-                if trimmed == "lib" || !extern_mod_to_file.contains_key(crate_ident) {
-                    extern_mod_to_file.insert(crate_ident.clone(), idx);
+            let mod_segs = &file_mod_path[idx];
+            let is_root = mod_segs.is_empty();
+            if is_root {
+                if is_lib_rs_rel(rel) || !exact_crate_mods.contains_key(&(cid, Vec::new())) {
+                    exact_crate_mods.insert((cid, Vec::new()), idx);
                 }
             } else {
-                let dot = trimmed
-                    .strip_suffix("/mod")
-                    .unwrap_or(trimmed)
-                    .replace('/', ".");
-                crate_mod_to_file.entry((cid, dot.clone())).or_insert(idx);
-                crate_mod_to_file
-                    .entry((cid, format!("crate.{dot}")))
+                exact_crate_mods
+                    .entry((cid, mod_segs.clone()))
                     .or_insert(idx);
-                if let Some(last) = dot.rsplit('.').next() {
-                    crate_mod_to_file
-                        .entry((cid, last.to_owned()))
-                        .or_insert(idx);
-                }
-                extern_mod_to_file
-                    .entry(format!("{crate_ident}.{dot}"))
-                    .or_insert(idx);
+            }
+            for inline in &sidecars[idx].inline_modules {
+                let mut full = mod_segs.clone();
+                full.extend(inline.iter().cloned());
+                exact_crate_mods.entry((cid, full)).or_insert(idx);
+            }
+        }
+
+        for link in declared_mod_links {
+            let cid = file_crate[link.parent_idx];
+            let mut full = file_mod_path[link.parent_idx].clone();
+            full.extend(link.inline_parents.iter().cloned());
+            full.push(link.mod_name.clone());
+            exact_crate_mods
+                .entry((cid, full))
+                .or_insert(link.child_idx);
+        }
+
+        for (&(cid, ref mod_path), &fidx) in &exact_crate_mods {
+            if let Some(leaf) = mod_path.last() {
+                unique_mod_suffix
+                    .entry((cid, leaf.clone()))
+                    .and_modify(|slot| {
+                        if slot.is_some_and(|prev| prev != fidx) {
+                            *slot = None;
+                        }
+                    })
+                    .or_insert(Some(fidx));
             }
         }
 
         Self {
             file_crate,
             crates,
-            crate_mod_to_file,
-            extern_mod_to_file,
+            file_mod_path,
+            exact_crate_mods,
+            unique_mod_suffix,
             by_ident,
         }
     }
 
-    fn resolve_module_path(&self, src_idx: usize, clean_mod: &str) -> Option<(usize, String)> {
-        let src_cid = self.file_crate[src_idx];
-        let mut candidates: Vec<(Option<usize>, String)> = Vec::new();
+    fn dep_crate_for_ident(&self, src_cid: usize, ident: &str) -> Option<usize> {
+        let resolved_ident = self.crates[src_cid]
+            .dep_aliases
+            .get(ident)
+            .map_or(ident, String::as_str);
+        let &dep_cid = self.by_ident.get(resolved_ident)?;
+        let allowed = self.crates[src_cid].dep_crates.is_empty()
+            || self.crates[src_cid].dep_crates.contains(resolved_ident)
+            || self.crates[src_cid].crate_ident == resolved_ident;
+        allowed.then_some(dep_cid)
+    }
 
-        // 1. Explicit `crate::` / `self::` inside `src_cid`
-        if clean_mod == "crate" || clean_mod.starts_with("crate.") {
-            candidates.push((Some(src_cid), clean_mod.to_owned()));
-        } else {
-            // 2. External crate prefix or `[dependencies]` package rename (`alias::foo` -> `pkg::foo`)
-            let (head, rest) = clean_mod
-                .split_once('.')
-                .map_or((clean_mod, ""), |(h, r)| (h, r));
-            let resolved_ident = self.crates[src_cid]
-                .dep_aliases
-                .get(head)
-                .map_or(head, String::as_str);
-            if self.by_ident.contains_key(resolved_ident)
-                && (self.crates[src_cid].dep_crates.is_empty()
-                    || self.crates[src_cid].dep_crates.contains(resolved_ident)
-                    || self.crates[src_cid].crate_ident == resolved_ident)
+    fn longest_mod_match(
+        &self,
+        start_cid: usize,
+        base: &[String],
+        segs: &[AstPathSeg],
+        start_at: usize,
+        max_consume: usize,
+        reexports: &[HashMap<String, UseBinding>],
+    ) -> Option<(usize, usize, Vec<String>, usize)> {
+        let mut cur_cid = start_cid;
+        let mut cur_mod = base.to_vec();
+        let mut cur_file = self
+            .exact_crate_mods
+            .get(&(cur_cid, cur_mod.clone()))
+            .copied();
+        let mut best: Option<(usize, usize, Vec<String>, usize)> = None;
+
+        for (offset, seg) in segs.iter().skip(start_at).take(max_consume).enumerate() {
+            let Some(name) = seg.is_ident_without_generics() else {
+                break;
+            };
+            let mut next_mod = cur_mod.clone();
+            next_mod.push(name.to_owned());
+            if let Some(&fidx) = self.exact_crate_mods.get(&(cur_cid, next_mod.clone())) {
+                cur_mod = next_mod;
+                cur_file = Some(fidx);
+                best = Some((cur_cid, fidx, cur_mod.clone(), offset + 1));
+                continue;
+            }
+            if let Some(pf) = cur_file
+                && let Some(UseBinding::Module {
+                    cid,
+                    mod_path,
+                    file_idx,
+                }) = reexports[pf].get(name)
             {
-                let normalized = if rest.is_empty() {
-                    resolved_ident.to_owned()
-                } else {
-                    format!("{resolved_ident}.{rest}")
-                };
-                candidates.push((None, normalized));
+                cur_cid = *cid;
+                cur_mod.clone_from(mod_path);
+                cur_file = Some(*file_idx);
+                best = Some((cur_cid, *file_idx, cur_mod.clone(), offset + 1));
+                continue;
             }
-            // 3. Same-crate relative module (`mod_name.item`)
-            candidates.push((Some(src_cid), clean_mod.to_owned()));
+            break;
         }
-
-        for (maybe_cid, expr) in candidates {
-            let mut prefix = expr.as_str();
-            loop {
-                let hit = if let Some(cid) = maybe_cid {
-                    self.crate_mod_to_file
-                        .get(&(cid, prefix.to_owned()))
-                        .copied()
-                } else {
-                    self.extern_mod_to_file.get(prefix).copied()
-                };
-                if let Some(mod_idx) = hit {
-                    let tail = expr
-                        .strip_prefix(prefix)
-                        .unwrap_or("")
-                        .trim_start_matches('.');
-                    return Some((mod_idx, tail.to_owned()));
-                }
-                let Some((head, _)) = prefix.rsplit_once('.') else {
-                    break;
-                };
-                prefix = head;
-            }
-        }
-        None
+        best
     }
 }
 
 type FnReturnPair = (Option<String>, Option<String>);
 
-fn follow_reexport(
+#[derive(Debug, Clone)]
+enum UseBinding {
+    Module {
+        cid: usize,
+        mod_path: Vec<String>,
+        file_idx: usize,
+    },
+    Item {
+        file_idx: usize,
+        item_segs: Vec<String>,
+        mod_path: Vec<String>,
+    },
+}
+
+struct ModResolution {
+    file_idx: usize,
+    tail: Vec<String>,
+    module_path: Option<String>,
+}
+
+struct DeclaredModLink {
+    parent_idx: usize,
+    child_idx: usize,
+    mod_name: String,
+    inline_parents: Vec<String>,
+}
+
+struct LinkTables<'a> {
+    layout: &'a CargoLayout,
+    crate_types: &'a HashMap<(usize, String), usize>,
+    crate_functions: &'a HashMap<(usize, String), usize>,
+    crate_methods: &'a HashMap<(usize, String, String), usize>,
+    file_methods: &'a HashMap<(usize, String, String), bool>,
+    crate_enum_variants: &'a HashMap<(usize, String, String), bool>,
+    crate_tuple_structs: &'a HashMap<(usize, String), bool>,
+    type_crate_owners: &'a HashMap<String, Vec<usize>>,
+    file_symbols: &'a [HashMap<String, String>],
+    scoped_use_bindings: &'a [HashMap<(Vec<String>, String), UseBinding>],
+    reexports: &'a [HashMap<String, UseBinding>],
+    glob_reexports: &'a [Vec<usize>],
+}
+
+fn segs_to_strings<'a>(iter: impl Iterator<Item = &'a AstPathSeg>) -> Vec<String> {
+    iter.map(|s| s.as_str().to_owned()).collect()
+}
+
+fn lookup_use_binding<'a>(
+    scoped_bindings: &'a [HashMap<(Vec<String>, String), UseBinding>],
+    file_idx: usize,
+    inline_scope: &[String],
+    name: &str,
+) -> Option<&'a UseBinding> {
+    let map = &scoped_bindings[file_idx];
+    if !inline_scope.is_empty() {
+        let mut scope = inline_scope.to_vec();
+        loop {
+            if let Some(hit) = map.get(&(scope.clone(), name.to_owned())) {
+                return Some(hit);
+            }
+            if scope.pop().is_none() {
+                break;
+            }
+        }
+    }
+    map.get(&(Vec::new(), name.to_owned()))
+}
+
+fn follow_reexport_segs(
     start_file: usize,
-    item_path: &str,
-    reexports: &[HashMap<String, (usize, String)>],
+    item_segs: &[String],
+    reexports: &[HashMap<String, UseBinding>],
     glob_reexports: &[Vec<usize>],
     file_symbols: &[HashMap<String, String>],
-) -> (usize, String) {
-    if item_path.is_empty() || file_symbols[start_file].contains_key(item_path) {
-        return (start_file, item_path.to_owned());
+) -> (usize, Vec<String>) {
+    let Some(first) = item_segs.first() else {
+        return (start_file, Vec::new());
+    };
+    if item_segs.len() == 1 && file_symbols[start_file].contains_key(first) {
+        return (start_file, item_segs.to_vec());
     }
-    let first = item_path.split('.').next().unwrap_or(item_path);
-    let rest = item_path
-        .strip_prefix(first)
-        .unwrap_or("")
-        .trim_start_matches('.');
+    if item_segs.len() >= 2 && file_symbols[start_file].contains_key(first) {
+        return (start_file, item_segs.to_vec());
+    }
     let mut cur_file = start_file;
-    let mut cur_item = first.to_owned();
-    let mut seen = HashSet::new();
+    let mut cur_head = vec![first.clone()];
+    let mut seen: HashSet<(usize, Vec<String>)> = HashSet::new();
 
     for _ in 0..MAX_REEXPORT_HOPS {
-        if !seen.insert((cur_file, cur_item.clone())) {
+        if !seen.insert((cur_file, cur_head.clone())) {
             break;
         }
-        if file_symbols[cur_file].contains_key(&cur_item) {
-            let final_item = if rest.is_empty() {
-                cur_item
-            } else {
-                format!("{cur_item}.{rest}")
-            };
-            return (cur_file, final_item);
+        let Some(head_name) = cur_head.first() else {
+            break;
+        };
+        if file_symbols[cur_file].contains_key(head_name) {
+            let mut final_segs = cur_head;
+            final_segs.extend(item_segs.iter().skip(1).cloned());
+            return (cur_file, final_segs);
         }
-        if let Some((next_file, next_item)) = reexports[cur_file].get(&cur_item) {
-            cur_file = *next_file;
-            if !next_item.is_empty() {
-                cur_item.clone_from(next_item);
+        if let Some(binding) = reexports[cur_file].get(head_name) {
+            match binding {
+                UseBinding::Item {
+                    file_idx,
+                    item_segs: target_segs,
+                    ..
+                } => {
+                    cur_file = *file_idx;
+                    if !target_segs.is_empty() {
+                        cur_head.clone_from(target_segs);
+                    }
+                    continue;
+                }
+                UseBinding::Module { file_idx, .. } => {
+                    if cur_head.len() == 1 {
+                        let mut final_segs = Vec::new();
+                        final_segs.extend(item_segs.iter().skip(1).cloned());
+                        return (*file_idx, final_segs);
+                    }
+                    cur_file = *file_idx;
+                    continue;
+                }
             }
-            continue;
         }
-        // Check bounded BFS across `pub use sub::*;` glob re-exports
         let mut q = VecDeque::new();
         let mut vglob = HashSet::new();
         vglob.insert(cur_file);
@@ -725,7 +933,7 @@ fn follow_reexport(
         }
         let mut found_glob: Option<usize> = None;
         while let Some((gf, depth)) = q.pop_front() {
-            if file_symbols[gf].contains_key(&cur_item) || reexports[gf].contains_key(&cur_item) {
+            if file_symbols[gf].contains_key(head_name) || reexports[gf].contains_key(head_name) {
                 found_glob = Some(gf);
                 break;
             }
@@ -744,7 +952,273 @@ fn follow_reexport(
         break;
     }
 
-    (start_file, item_path.to_owned())
+    (start_file, item_segs.to_vec())
+}
+
+fn follow_use_binding_chain(
+    binding: UseBinding,
+    reexports: &[HashMap<String, UseBinding>],
+    glob_reexports: &[Vec<usize>],
+    file_symbols: &[HashMap<String, String>],
+) -> UseBinding {
+    match binding {
+        UseBinding::Module {
+            mut cid,
+            mut mod_path,
+            mut file_idx,
+        } => {
+            let mut seen = HashSet::new();
+            for _ in 0..MAX_REEXPORT_HOPS {
+                let Some(leaf) = mod_path.last() else {
+                    break;
+                };
+                if !seen.insert((file_idx, leaf.clone())) {
+                    break;
+                }
+                if let Some(UseBinding::Module {
+                    cid: nc,
+                    mod_path: nm,
+                    file_idx: nf,
+                }) = reexports[file_idx].get(leaf)
+                    && *nf != file_idx
+                {
+                    cid = *nc;
+                    mod_path.clone_from(nm);
+                    file_idx = *nf;
+                    continue;
+                }
+                break;
+            }
+            UseBinding::Module {
+                cid,
+                mod_path,
+                file_idx,
+            }
+        }
+        UseBinding::Item {
+            file_idx,
+            item_segs,
+            mod_path,
+        } => {
+            let (final_file, final_segs) = follow_reexport_segs(
+                file_idx,
+                &item_segs,
+                reexports,
+                glob_reexports,
+                file_symbols,
+            );
+            UseBinding::Item {
+                file_idx: final_file,
+                item_segs: final_segs,
+                mod_path,
+            }
+        }
+    }
+}
+
+fn resolve_crate_prefix_segs(
+    layout: &CargoLayout,
+    src_cid: usize,
+    segs: &[AstPathSeg],
+    max_mod_end: usize,
+    reexports: &[HashMap<String, UseBinding>],
+) -> Option<ModResolution> {
+    if let Some((_, mod_idx, _, extra)) =
+        layout.longest_mod_match(src_cid, &[], segs, 1, max_mod_end - 1, reexports)
+    {
+        let consumed = 1 + extra;
+        return Some(ModResolution {
+            file_idx: mod_idx,
+            tail: segs_to_strings(segs.iter().skip(consumed)),
+            module_path: Some(segs_join_dot_prefix(segs, consumed)),
+        });
+    }
+    layout
+        .exact_crate_mods
+        .get(&(src_cid, Vec::new()))
+        .copied()
+        .map(|root_idx| ModResolution {
+            file_idx: root_idx,
+            tail: segs_to_strings(segs.iter().skip(1)),
+            module_path: Some("crate".to_owned()),
+        })
+}
+
+fn resolve_self_super_prefix_segs(
+    layout: &CargoLayout,
+    src_idx: usize,
+    inline_scope: &[String],
+    segs: &[AstPathSeg],
+    max_mod_end: usize,
+    reexports: &[HashMap<String, UseBinding>],
+) -> Option<ModResolution> {
+    let src_cid = layout.file_crate[src_idx];
+    let mut cur_mod = layout.file_mod_path[src_idx].clone();
+    cur_mod.extend(inline_scope.iter().cloned());
+    let mut kw_end = 0usize;
+    for seg in segs.iter().take(max_mod_end) {
+        match seg {
+            AstPathSeg::SelfKw => kw_end += 1,
+            AstPathSeg::SuperKw => {
+                cur_mod.pop()?;
+                kw_end += 1;
+            }
+            _ => break,
+        }
+    }
+    if kw_end == 0 {
+        return None;
+    }
+    if let Some((_, mod_idx, _, extra)) = layout.longest_mod_match(
+        src_cid,
+        &cur_mod,
+        segs,
+        kw_end,
+        max_mod_end - kw_end,
+        reexports,
+    ) {
+        let consumed = kw_end + extra;
+        return Some(ModResolution {
+            file_idx: mod_idx,
+            tail: segs_to_strings(segs.iter().skip(consumed)),
+            module_path: Some(segs_join_dot_prefix(segs, consumed)),
+        });
+    }
+    layout
+        .exact_crate_mods
+        .get(&(src_cid, cur_mod))
+        .copied()
+        .map(|mod_idx| ModResolution {
+            file_idx: mod_idx,
+            tail: segs_to_strings(segs.iter().skip(kw_end)),
+            module_path: Some(segs_join_dot_prefix(segs, kw_end)),
+        })
+}
+
+fn resolve_ident_prefix_segs(
+    layout: &CargoLayout,
+    src_idx: usize,
+    inline_scope: &[String],
+    segs: &[AstPathSeg],
+    max_mod_end: usize,
+    reexports: &[HashMap<String, UseBinding>],
+    file_symbols: &[HashMap<String, String>],
+) -> Option<ModResolution> {
+    let head = segs.first().map_or("", AstPathSeg::as_str);
+    let src_cid = layout.file_crate[src_idx];
+    let mut rel_base = layout.file_mod_path[src_idx].clone();
+    rel_base.extend(inline_scope.iter().cloned());
+    if !rel_base.is_empty()
+        && let Some((_, mod_idx, _, consumed)) =
+            layout.longest_mod_match(src_cid, &rel_base, segs, 0, max_mod_end, reexports)
+    {
+        return Some(ModResolution {
+            file_idx: mod_idx,
+            tail: segs_to_strings(segs.iter().skip(consumed)),
+            module_path: Some(segs_join_dot_prefix(segs, consumed)),
+        });
+    }
+    if let Some(dep_cid) = layout.dep_crate_for_ident(src_cid, head) {
+        if let Some((_, mod_idx, _, extra)) =
+            layout.longest_mod_match(dep_cid, &[], segs, 1, max_mod_end - 1, reexports)
+        {
+            let consumed = 1 + extra;
+            return Some(ModResolution {
+                file_idx: mod_idx,
+                tail: segs_to_strings(segs.iter().skip(consumed)),
+                module_path: Some(segs_join_dot_prefix(segs, consumed)),
+            });
+        }
+        if let Some(&dep_root) = layout.exact_crate_mods.get(&(dep_cid, Vec::new())) {
+            return Some(ModResolution {
+                file_idx: dep_root,
+                tail: segs_to_strings(segs.iter().skip(1)),
+                module_path: Some(head.to_owned()),
+            });
+        }
+    }
+    if let Some((_, mod_idx, _, consumed)) =
+        layout.longest_mod_match(src_cid, &[], segs, 0, max_mod_end, reexports)
+    {
+        return Some(ModResolution {
+            file_idx: mod_idx,
+            tail: segs_to_strings(segs.iter().skip(consumed)),
+            module_path: Some(segs_join_dot_prefix(segs, consumed)),
+        });
+    }
+    if !file_symbols[src_idx].contains_key(head)
+        && let Some(&Some(mod_idx)) = layout.unique_mod_suffix.get(&(src_cid, head.to_owned()))
+    {
+        return Some(ModResolution {
+            file_idx: mod_idx,
+            tail: segs_to_strings(segs.iter().skip(1)),
+            module_path: Some(head.to_owned()),
+        });
+    }
+    None
+}
+
+fn resolve_module_segs(
+    layout: &CargoLayout,
+    src_idx: usize,
+    inline_scope: &[String],
+    segs: &[AstPathSeg],
+    require_item_tail: bool,
+    reexports: &[HashMap<String, UseBinding>],
+    file_symbols: &[HashMap<String, String>],
+) -> Option<ModResolution> {
+    if segs.is_empty() {
+        return None;
+    }
+    let src_cid = layout.file_crate[src_idx];
+    let max_mod_end = if require_item_tail {
+        segs.len().saturating_sub(1).min(MAX_RUST_PATH_SEGMENTS)
+    } else {
+        segs.len().min(MAX_RUST_PATH_SEGMENTS)
+    };
+    if max_mod_end == 0 {
+        return None;
+    }
+
+    match segs.first()? {
+        AstPathSeg::Crate => {
+            resolve_crate_prefix_segs(layout, src_cid, segs, max_mod_end, reexports)
+        }
+        AstPathSeg::SelfKw | AstPathSeg::SuperKw => resolve_self_super_prefix_segs(
+            layout,
+            src_idx,
+            inline_scope,
+            segs,
+            max_mod_end,
+            reexports,
+        ),
+        AstPathSeg::Ident {
+            has_generics: false,
+            ..
+        } => resolve_ident_prefix_segs(
+            layout,
+            src_idx,
+            inline_scope,
+            segs,
+            max_mod_end,
+            reexports,
+            file_symbols,
+        ),
+        AstPathSeg::Ident {
+            has_generics: true, ..
+        } => None,
+    }
+}
+
+fn segs_join_dot_prefix(segs: &[AstPathSeg], count: usize) -> String {
+    let mut out = String::new();
+    for (idx, seg) in segs.iter().take(count).enumerate() {
+        if idx > 0 {
+            out.push('.');
+        }
+        out.push_str(seg.as_str());
+    }
+    out
 }
 
 fn combine_cfg_predicates(outer: Option<&str>, inner: Option<&str>) -> Option<String> {
@@ -782,10 +1256,16 @@ fn join_norm_rel(base: &str, rel: &str) -> String {
     parts.join("/")
 }
 
-fn collect_module_cfg_edges(
-    files: &[String],
-    results: &[ParseResult],
-) -> Vec<(usize, usize, Option<String>, bool)> {
+struct ModCfgEdge {
+    parent_idx: usize,
+    child_idx: usize,
+    edge_cfg: Option<String>,
+    edge_test: bool,
+    mod_name: String,
+    inline_parents: Vec<String>,
+}
+
+fn collect_module_cfg_edges(files: &[String], results: &[ParseResult]) -> Vec<ModCfgEdge> {
     let norm_files: Vec<String> = files.iter().map(|f| f.replace('\\', "/")).collect();
     let path_to_idx: HashMap<&str, usize> = norm_files
         .iter()
@@ -793,7 +1273,7 @@ fn collect_module_cfg_edges(
         .map(|(i, p)| (p.as_str(), i))
         .collect();
 
-    let mut edges: Vec<(usize, usize, Option<String>, bool)> = Vec::new();
+    let mut edges: Vec<ModCfgEdge> = Vec::new();
     for (parent_idx, result) in results.iter().enumerate() {
         let norm = norm_files[parent_idx].as_str();
         let (parent_dir, parent_file) = norm.rsplit_once('/').unwrap_or(("", norm));
@@ -819,6 +1299,7 @@ fn collect_module_cfg_edges(
                 continue;
             }
             let mut mod_dir = base_dir.clone();
+            let mut inline_parents = Vec::new();
             if let Some(parents) = sym
                 .metadata
                 .get("inline_mod_parents")
@@ -826,6 +1307,7 @@ fn collect_module_cfg_edges(
             {
                 for p in parents.iter().filter_map(Value::as_str) {
                     if !p.is_empty() {
+                        inline_parents.push(p.to_owned());
                         mod_dir = join_norm_rel(&mod_dir, p);
                     }
                 }
@@ -856,7 +1338,14 @@ fn collect_module_cfg_edges(
                 .filter(|s| !s.is_empty())
                 .map(str::to_owned);
             let edge_test = sym.metadata.get("is_test") == Some(&Value::Bool(true));
-            edges.push((parent_idx, child_idx, edge_cfg, edge_test));
+            edges.push(ModCfgEdge {
+                parent_idx,
+                child_idx,
+                edge_cfg,
+                edge_test,
+                mod_name: sym.name.clone(),
+                inline_parents,
+            });
         }
     }
     edges
@@ -898,23 +1387,26 @@ fn stamp_file_cfg_metadata(result: &mut ParseResult, outer_cfg: Option<&str>, is
 fn propagate_out_of_file_module_cfgs(
     files: &[String],
     results: &mut [ParseResult],
-) -> (Vec<Option<String>>, Vec<bool>) {
+) -> (Vec<Option<String>>, Vec<bool>, Vec<DeclaredModLink>) {
     let edges = collect_module_cfg_edges(files, results);
     let mut file_cfgs: Vec<Option<String>> = vec![None; files.len()];
     let mut file_is_test: Vec<bool> = vec![false; files.len()];
     for _ in 0..=files.len() {
         let mut changed = false;
-        for (p, c, edge_cfg, edge_test) in &edges {
-            if let Some(eff) = combine_cfg_predicates(file_cfgs[*p].as_deref(), edge_cfg.as_deref())
-            {
-                let updated = combine_cfg_predicates(Some(&eff), file_cfgs[*c].as_deref());
-                if file_cfgs[*c] != updated {
-                    file_cfgs[*c] = updated;
+        for edge in &edges {
+            if let Some(eff) = combine_cfg_predicates(
+                file_cfgs[edge.parent_idx].as_deref(),
+                edge.edge_cfg.as_deref(),
+            ) {
+                let updated =
+                    combine_cfg_predicates(Some(&eff), file_cfgs[edge.child_idx].as_deref());
+                if file_cfgs[edge.child_idx] != updated {
+                    file_cfgs[edge.child_idx] = updated;
                     changed = true;
                 }
             }
-            if (file_is_test[*p] || *edge_test) && !file_is_test[*c] {
-                file_is_test[*c] = true;
+            if (file_is_test[edge.parent_idx] || edge.edge_test) && !file_is_test[edge.child_idx] {
+                file_is_test[edge.child_idx] = true;
                 changed = true;
             }
         }
@@ -931,50 +1423,77 @@ fn propagate_out_of_file_module_cfgs(
         }
     }
 
-    (file_cfgs, file_is_test)
+    let declared_links = edges
+        .into_iter()
+        .map(|e| DeclaredModLink {
+            parent_idx: e.parent_idx,
+            child_idx: e.child_idx,
+            mod_name: e.mod_name,
+            inline_parents: e.inline_parents,
+        })
+        .collect();
+    (file_cfgs, file_is_test, declared_links)
 }
 
-#[allow(clippy::too_many_lines)]
-fn link_enhanced(
-    files: &[String],
-    results: &mut [ParseResult],
-    sources: Sources<'_>,
-    ast_fn_returns: &[HashMap<String, FnReturnPair>],
-    ast_struct_fields: &[HashMap<(String, String), String>],
-    ast_fn_sig_types: &[Vec<(String, String, crate::model::Range)>],
-) {
-    let (file_cfgs, file_is_test) = propagate_out_of_file_module_cfgs(files, results);
-    let layout = CargoLayout::discover(files, sources);
+struct BuiltRegistries {
+    crate_types: HashMap<(usize, String), usize>,
+    crate_functions: HashMap<(usize, String), usize>,
+    crate_methods: HashMap<(usize, String, String), usize>,
+    file_methods: HashMap<(usize, String, String), bool>,
+    crate_enum_variants: HashMap<(usize, String, String), bool>,
+    crate_tuple_structs: HashMap<(usize, String), bool>,
+    type_crate_owners: HashMap<String, Vec<usize>>,
+    fn_returns: HashMap<(usize, String), FnReturnPair>,
+    struct_fields: HashMap<(String, String), String>,
+    file_symbols: Vec<HashMap<String, String>>,
+    impl_method_files: Vec<(usize, String, String, String, crate::model::Range)>,
+}
 
-    // Crate-scoped symbol registries + cross-file struct fields / return types
-    let mut crate_types: HashMap<(usize, String), usize> = HashMap::new();
-    let mut crate_functions: HashMap<(usize, String), usize> = HashMap::new();
-    let mut crate_methods: HashMap<(usize, String, String), usize> = HashMap::new();
-    let mut type_crate_owners: HashMap<String, Vec<usize>> = HashMap::new();
-    let mut fn_returns: HashMap<(usize, String), (Option<String>, Option<String>)> = HashMap::new();
-    let mut struct_fields: HashMap<(String, String), String> = HashMap::new();
-    let mut file_symbols: Vec<HashMap<String, String>> = vec![HashMap::new(); files.len()];
-    let mut impl_method_files: Vec<(usize, String, String, String, crate::model::Range)> =
-        Vec::new();
+fn build_crate_registries(
+    files: &[String],
+    results: &[ParseResult],
+    layout: &CargoLayout,
+    sidecars: &[RustFileSidecar],
+) -> BuiltRegistries {
+    let mut reg = BuiltRegistries {
+        crate_types: HashMap::new(),
+        crate_functions: HashMap::new(),
+        crate_methods: HashMap::new(),
+        file_methods: HashMap::new(),
+        crate_enum_variants: HashMap::new(),
+        crate_tuple_structs: HashMap::new(),
+        type_crate_owners: HashMap::new(),
+        fn_returns: HashMap::new(),
+        struct_fields: HashMap::new(),
+        file_symbols: vec![HashMap::new(); files.len()],
+        impl_method_files: Vec::new(),
+    };
 
     for (idx, result) in results.iter().enumerate() {
         let cid = layout.file_crate[idx];
-        for (k, pair) in &ast_fn_returns[idx] {
-            fn_returns
+        for (k, pair) in &sidecars[idx].fn_returns {
+            reg.fn_returns
                 .entry((cid, k.clone()))
                 .or_insert_with(|| pair.clone());
         }
-        for (k, v) in &ast_struct_fields[idx] {
-            struct_fields.insert(k.clone(), v.clone());
+        for (k, v) in &sidecars[idx].struct_fields {
+            reg.struct_fields.insert(k.clone(), v.clone());
+        }
+        for (ename, vname) in sidecars[idx].enum_variants.keys() {
+            reg.crate_enum_variants
+                .insert((cid, ename.clone(), vname.clone()), true);
+        }
+        for tname in sidecars[idx].tuple_structs.keys() {
+            reg.crate_tuple_structs.insert((cid, tname.clone()), true);
         }
         for sym in &result.symbols {
             if let Some(full) = sym.full_name.as_deref().filter(|f| !f.is_empty()) {
-                file_symbols[idx]
+                reg.file_symbols[idx]
                     .entry(full.to_owned())
                     .or_insert_with(|| full.to_owned());
             }
             if !matches!(sym.symbol_type, SymbolType::Method | SymbolType::Field) {
-                file_symbols[idx]
+                reg.file_symbols[idx]
                     .entry(sym.name.clone())
                     .or_insert_with(|| sym.qualified_name());
             }
@@ -983,25 +1502,28 @@ fn link_enhanced(
                 | SymbolType::Enum
                 | SymbolType::Trait
                 | SymbolType::TypeAlias => {
-                    crate_types.insert((cid, sym.name.clone()), idx);
-                    type_crate_owners
+                    reg.crate_types.insert((cid, sym.name.clone()), idx);
+                    reg.type_crate_owners
                         .entry(sym.name.clone())
                         .or_default()
                         .push(idx);
                 }
                 SymbolType::Function => {
-                    crate_functions.insert((cid, sym.name.clone()), idx);
+                    reg.crate_functions.insert((cid, sym.name.clone()), idx);
                 }
                 SymbolType::Method => {
                     if let Some(parent) = sym.parent_symbol.as_deref().filter(|p| !p.is_empty()) {
-                        crate_methods.insert((cid, parent.to_owned(), sym.name.clone()), idx);
+                        reg.crate_methods
+                            .insert((cid, parent.to_owned(), sym.name.clone()), idx);
+                        reg.file_methods
+                            .insert((idx, parent.to_owned(), sym.name.clone()), true);
                         let impl_kind = sym
                             .metadata
                             .get("impl_kind")
                             .and_then(Value::as_str)
                             .unwrap_or("inherent")
                             .to_owned();
-                        impl_method_files.push((
+                        reg.impl_method_files.push((
                             idx,
                             parent.to_owned(),
                             sym.name.clone(),
@@ -1014,14 +1536,23 @@ fn link_enhanced(
             }
         }
     }
+    reg
+}
 
-    // Crate-local cross-file `impl Type { fn m }` defines edges (matching same crate first)
-    for (idx, parent, mname, impl_kind, range) in impl_method_files {
-        let cid = layout.file_crate[idx];
-        let Some(&type_file) = crate_types.get(&(cid, parent.clone())) else {
+fn emit_cross_file_impl_defines(
+    files: &[String],
+    results: &mut [ParseResult],
+    layout: &CargoLayout,
+    reg: &BuiltRegistries,
+    file_cfgs: &[Option<String>],
+    file_is_test: &[bool],
+) {
+    for (idx, parent, mname, impl_kind, range) in &reg.impl_method_files {
+        let cid = layout.file_crate[*idx];
+        let Some(&type_file) = reg.crate_types.get(&(cid, parent.clone())) else {
             continue;
         };
-        if type_file == idx {
+        if type_file == *idx {
             continue;
         }
         let mut rel = Relationship::new(
@@ -1030,139 +1561,992 @@ fn link_enhanced(
             RelationshipType::Defines,
             files[type_file].clone(),
         );
-        rel.target_file = Some(files[idx].clone());
-        rel.source_range = Some(range);
+        rel.target_file = Some(files[*idx].clone());
+        rel.source_range = Some(*range);
         let mut ann = Map::new();
         ann.insert("member_type".to_owned(), Value::String("method".to_owned()));
         ann.insert("cross_file".to_owned(), Value::Bool(true));
-        ann.insert("impl_kind".to_owned(), Value::String(impl_kind));
+        ann.insert("impl_kind".to_owned(), Value::String(impl_kind.clone()));
         if let Some(cfg) =
-            combine_cfg_predicates(file_cfgs[type_file].as_deref(), file_cfgs[idx].as_deref())
+            combine_cfg_predicates(file_cfgs[type_file].as_deref(), file_cfgs[*idx].as_deref())
         {
             ann.insert("cfg_gated".to_owned(), Value::Bool(true));
             ann.insert("cfg".to_owned(), Value::String(cfg));
         }
-        if file_is_test[type_file] || file_is_test[idx] {
+        if file_is_test[type_file] || file_is_test[*idx] {
             ann.insert("is_test".to_owned(), Value::Bool(true));
         }
         rel.annotations = ann;
-        results[idx].relationships.push(rel);
+        results[*idx].relationships.push(rel);
+    }
+}
+
+type UseBindingTables = (
+    Vec<HashMap<(Vec<String>, String), UseBinding>>,
+    Vec<HashMap<String, UseBinding>>,
+    Vec<Vec<usize>>,
+);
+
+fn build_use_binding_tables(
+    files: &[String],
+    results: &mut [ParseResult],
+    layout: &CargoLayout,
+    sidecars: &[RustFileSidecar],
+    file_symbols: &[HashMap<String, String>],
+) -> UseBindingTables {
+    let n = files.len();
+    let mut scoped_use_bindings: Vec<HashMap<(Vec<String>, String), UseBinding>> =
+        vec![HashMap::new(); n];
+    let mut reexports: Vec<HashMap<String, UseBinding>> = vec![HashMap::new(); n];
+    let mut glob_reexports: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let empty_reexports: Vec<HashMap<String, UseBinding>> = vec![HashMap::new(); n];
+
+    // Pass A: populate direct `use` bindings and `pub use` re-exports from AST `use_facts`
+    for idx in 0..n {
+        for uf in &sidecars[idx].use_facts {
+            let Some(res) = resolve_module_segs(
+                layout,
+                idx,
+                &uf.inline_scope,
+                &uf.segs,
+                false,
+                &empty_reexports,
+                file_symbols,
+            ) else {
+                continue;
+            };
+            if uf.is_glob {
+                if uf.is_pub && !glob_reexports[idx].contains(&res.file_idx) {
+                    glob_reexports[idx].push(res.file_idx);
+                }
+                continue;
+            }
+            let Some(local) = uf.local_name.as_ref().filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            let binding = if res.tail.is_empty() {
+                let mut mod_path = layout.file_mod_path[res.file_idx].clone();
+                if mod_path.is_empty()
+                    && let Some(mp) = res.module_path
+                {
+                    let cid = layout.file_crate[res.file_idx];
+                    if cid != layout.file_crate[idx] && mp == layout.crates[cid].crate_ident {
+                        mod_path = Vec::new();
+                    }
+                }
+                UseBinding::Module {
+                    cid: layout.file_crate[res.file_idx],
+                    mod_path,
+                    file_idx: res.file_idx,
+                }
+            } else {
+                UseBinding::Item {
+                    file_idx: res.file_idx,
+                    item_segs: res.tail,
+                    mod_path: layout.file_mod_path[res.file_idx].clone(),
+                }
+            };
+            if uf.is_pub && uf.inline_scope.is_empty() {
+                reexports[idx].insert(local.clone(), binding.clone());
+            }
+            scoped_use_bindings[idx].insert((uf.inline_scope.clone(), local.clone()), binding);
+        }
     }
 
-    // Per-file `use` bindings and `pub use` re-exports
-    let mut file_use_bindings: Vec<HashMap<String, (usize, String)>> =
-        vec![HashMap::new(); files.len()];
-    let mut reexports: Vec<HashMap<String, (usize, String)>> = vec![HashMap::new(); files.len()];
-    let mut glob_reexports: Vec<Vec<usize>> = vec![Vec::new(); files.len()];
+    update_import_edge_targets(
+        files,
+        results,
+        layout,
+        sidecars,
+        file_symbols,
+        &reexports,
+        &glob_reexports,
+    );
 
+    // Pass C: transitively follow `pub use` chains on every `scoped_use_bindings` entry
+    for bindings in &mut scoped_use_bindings {
+        for binding in bindings.values_mut() {
+            let next = follow_use_binding_chain(
+                binding.clone(),
+                &reexports,
+                &glob_reexports,
+                file_symbols,
+            );
+            *binding = next;
+        }
+    }
+
+    (scoped_use_bindings, reexports, glob_reexports)
+}
+
+fn update_import_edge_targets(
+    files: &[String],
+    results: &mut [ParseResult],
+    layout: &CargoLayout,
+    sidecars: &[RustFileSidecar],
+    file_symbols: &[HashMap<String, String>],
+    reexports: &[HashMap<String, UseBinding>],
+    glob_reexports: &[Vec<usize>],
+) {
     for (idx, result) in results.iter_mut().enumerate() {
-        for rel in &mut result.relationships {
+        for (rel_idx, rel) in result.relationships.iter_mut().enumerate() {
             if rel.relationship_type != RelationshipType::Imports {
                 continue;
             }
-            let dot_path = rel.target_symbol.replace("::", ".");
-            let is_reexport = rel
-                .annotations
-                .get("re_export")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            let is_glob = rel
-                .annotations
-                .get("glob")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            let local_name = rel
-                .annotations
-                .get("alias")
-                .and_then(Value::as_str)
-                .map_or_else(
-                    || {
-                        dot_path
-                            .rsplit_once('.')
-                            .map_or_else(|| dot_path.clone(), |(_, r)| r.to_owned())
-                    },
-                    str::to_owned,
-                );
-            let clean_mod = dot_path
-                .trim_start_matches("super.")
-                .trim_start_matches("self.");
-            if let Some((tgt_idx, rest)) = layout.resolve_module_path(idx, clean_mod) {
-                if tgt_idx != idx {
-                    rel.target_file = Some(files[tgt_idx].clone());
-                }
-                if is_reexport {
-                    if is_glob {
-                        glob_reexports[idx].push(tgt_idx);
-                    } else {
-                        reexports[idx].insert(local_name.clone(), (tgt_idx, rest.clone()));
-                    }
-                }
-                file_use_bindings[idx].insert(local_name, (tgt_idx, rest));
-            }
             rel.source_symbol = rel.source_symbol.replace("::", ".");
-            rel.target_symbol = dot_path;
+            rel.target_symbol = rel.target_symbol.replace("::", ".");
+            let fact = sidecars[idx]
+                .rel_facts
+                .get(rel_idx)
+                .and_then(Option::as_ref);
+            if let Some(AstRelFact::ScopedPath {
+                segs, inline_scope, ..
+            }) = fact
+                && let Some(res) = resolve_module_segs(
+                    layout,
+                    idx,
+                    inline_scope,
+                    segs,
+                    false,
+                    reexports,
+                    file_symbols,
+                )
+            {
+                let (final_file, _) = if res.tail.is_empty() {
+                    (res.file_idx, Vec::new())
+                } else {
+                    follow_reexport_segs(
+                        res.file_idx,
+                        &res.tail,
+                        reexports,
+                        glob_reexports,
+                        file_symbols,
+                    )
+                };
+                if final_file != idx {
+                    rel.target_file = Some(files[final_file].clone());
+                }
+            }
+        }
+    }
+}
+
+fn apply_receiver_field_or_init_hints(
+    rel: &mut Relationship,
+    src_cid: usize,
+    struct_fields: &HashMap<(String, String), String>,
+    fn_returns: &HashMap<(usize, String), FnReturnPair>,
+    crate_enum_variants: &HashMap<(usize, String, String), bool>,
+) {
+    if let (Some(self_ty), Some(self_fld)) = (
+        rel.annotations
+            .get("self_type")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        rel.annotations
+            .get("self_field")
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+    ) && let Some(field_ty) = struct_fields.get(&(self_ty, self_fld))
+    {
+        let method = rel
+            .target_symbol
+            .rsplit_once('.')
+            .map_or(rel.target_symbol.as_str(), |(_, m)| m)
+            .to_owned();
+        rel.annotations
+            .insert("receiver_type".to_owned(), Value::String(field_ty.clone()));
+        rel.target_symbol = format!("{field_ty}.{method}");
+    } else if let Some(init) = rel
+        .annotations
+        .get("receiver_init")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        && let Some(recv_ty) = resolve_init_type(
+            src_cid,
+            &init,
+            struct_fields,
+            fn_returns,
+            crate_enum_variants,
+        )
+    {
+        let method = rel
+            .target_symbol
+            .rsplit_once('.')
+            .map_or(rel.target_symbol.as_str(), |(_, m)| m)
+            .to_owned();
+        rel.annotations
+            .insert("receiver_type".to_owned(), Value::String(recv_ty.clone()));
+        rel.target_symbol = format!("{recv_ty}.{method}");
+    }
+}
+
+fn finalize_resolved_tail(
+    tables: &LinkTables<'_>,
+    rel: &mut Relationship,
+    final_file: usize,
+    final_tail: &[String],
+    module_path: Option<&str>,
+    mark_type_receiver: bool,
+) -> Option<usize> {
+    if final_tail.is_empty() {
+        return Some(final_file);
+    }
+    let final_cid = tables.layout.file_crate[final_file];
+    if let Some(mp) = module_path.filter(|s| !s.is_empty()) {
+        rel.annotations
+            .insert("module_path".to_owned(), Value::String(mp.to_owned()));
+    }
+    if final_tail.len() >= 2 {
+        let member = &final_tail[final_tail.len() - 1];
+        let type_name = &final_tail[final_tail.len() - 2];
+        rel.target_symbol = format!("{type_name}.{member}");
+        if tables
+            .crate_enum_variants
+            .contains_key(&(final_cid, type_name.clone(), member.clone()))
+        {
+            if rel.relationship_type == RelationshipType::Calls {
+                rel.annotations
+                    .insert("is_constructor".to_owned(), Value::Bool(true));
+                rel.annotations
+                    .insert("variant_of".to_owned(), Value::String(type_name.clone()));
+                rel.annotations
+                    .insert("receiver_type".to_owned(), Value::String(type_name.clone()));
+            }
+            if tables.file_symbols[final_file].contains_key(type_name) {
+                return Some(final_file);
+            }
+            return tables
+                .crate_types
+                .get(&(final_cid, type_name.clone()))
+                .copied()
+                .or(Some(final_file));
+        }
+        if mark_type_receiver && !is_builtin_type(type_name) {
+            rel.annotations
+                .insert("receiver_type".to_owned(), Value::String(type_name.clone()));
+        }
+        if tables
+            .file_methods
+            .contains_key(&(final_file, type_name.clone(), member.clone()))
+        {
+            return Some(final_file);
+        }
+        if let Some(&mfile) =
+            tables
+                .crate_methods
+                .get(&(final_cid, type_name.clone(), member.clone()))
+        {
+            return Some(mfile);
+        }
+        if tables.file_symbols[final_file].contains_key(type_name) {
+            return Some(final_file);
+        }
+        return tables
+            .crate_types
+            .get(&(final_cid, type_name.clone()))
+            .copied()
+            .or(Some(final_file));
+    }
+
+    let single = &final_tail[0];
+    rel.target_symbol.clone_from(single);
+    if rel.relationship_type == RelationshipType::Calls
+        && tables
+            .crate_tuple_structs
+            .contains_key(&(final_cid, single.clone()))
+    {
+        rel.annotations
+            .insert("is_constructor".to_owned(), Value::Bool(true));
+        rel.annotations
+            .insert("receiver_type".to_owned(), Value::String(single.clone()));
+    }
+    Some(final_file)
+}
+
+enum ScopedUseOutcome {
+    Matched(Option<usize>),
+    Unmatched,
+}
+
+fn resolve_scoped_via_use_binding(
+    tables: &LinkTables<'_>,
+    src_idx: usize,
+    inline_scope: &[String],
+    segs: &[AstPathSeg],
+    rel: &mut Relationship,
+) -> ScopedUseOutcome {
+    let Some(head_name) = segs.first().and_then(AstPathSeg::is_ident_without_generics) else {
+        return ScopedUseOutcome::Unmatched;
+    };
+    let Some(binding) =
+        lookup_use_binding(tables.scoped_use_bindings, src_idx, inline_scope, head_name)
+    else {
+        return ScopedUseOutcome::Unmatched;
+    };
+    match binding {
+        UseBinding::Module {
+            cid,
+            mod_path,
+            file_idx,
+        } if segs.len() >= 2 => {
+            let (mod_file, tail_start, full_mod_path) = if let Some((_, sub_file, sub_mod, k)) =
+                tables.layout.longest_mod_match(
+                    *cid,
+                    mod_path,
+                    segs,
+                    1,
+                    segs.len() - 2,
+                    tables.reexports,
+                ) {
+                (sub_file, 1 + k, sub_mod)
+            } else {
+                (*file_idx, 1, mod_path.clone())
+            };
+            let tail = segs_to_strings(segs.iter().skip(tail_start));
+            let (final_file, final_tail) = follow_reexport_segs(
+                mod_file,
+                &tail,
+                tables.reexports,
+                tables.glob_reexports,
+                tables.file_symbols,
+            );
+            let mod_label = if full_mod_path.is_empty() {
+                tables.layout.file_mod_path[final_file].join(".")
+            } else {
+                full_mod_path.join(".")
+            };
+            ScopedUseOutcome::Matched(finalize_resolved_tail(
+                tables,
+                rel,
+                final_file,
+                &final_tail,
+                (!mod_label.is_empty()).then_some(mod_label.as_str()),
+                true,
+            ))
+        }
+        UseBinding::Item {
+            file_idx,
+            item_segs,
+            ..
+        } => {
+            let mut combined = item_segs.clone();
+            combined.extend(segs.iter().skip(1).map(|s| s.as_str().to_owned()));
+            let (final_file, final_tail) = follow_reexport_segs(
+                *file_idx,
+                &combined,
+                tables.reexports,
+                tables.glob_reexports,
+                tables.file_symbols,
+            );
+            ScopedUseOutcome::Matched(finalize_resolved_tail(
+                tables,
+                rel,
+                final_file,
+                &final_tail,
+                None,
+                true,
+            ))
+        }
+        UseBinding::Module { .. } => ScopedUseOutcome::Unmatched,
+    }
+}
+
+fn resolve_two_seg_in_src_crate(
+    tables: &LinkTables<'_>,
+    src_idx: usize,
+    left: &str,
+    right: &str,
+    rel: &mut Relationship,
+) -> Option<usize> {
+    let src_cid = tables.layout.file_crate[src_idx];
+    if tables
+        .crate_enum_variants
+        .contains_key(&(src_cid, left.to_owned(), right.to_owned()))
+    {
+        if rel.relationship_type == RelationshipType::Calls {
+            rel.annotations
+                .insert("is_constructor".to_owned(), Value::Bool(true));
+            rel.annotations
+                .insert("variant_of".to_owned(), Value::String(left.to_owned()));
+            rel.annotations
+                .insert("receiver_type".to_owned(), Value::String(left.to_owned()));
+        }
+        if tables.file_symbols[src_idx].contains_key(left) {
+            return Some(src_idx);
+        }
+        return tables
+            .crate_types
+            .get(&(src_cid, left.to_owned()))
+            .copied()
+            .or(Some(src_idx));
+    }
+    if tables
+        .file_methods
+        .contains_key(&(src_idx, left.to_owned(), right.to_owned()))
+    {
+        if !is_builtin_type(left) {
+            rel.annotations
+                .insert("receiver_type".to_owned(), Value::String(left.to_owned()));
+        }
+        return Some(src_idx);
+    }
+    if let Some(&mfile) = tables
+        .crate_methods
+        .get(&(src_cid, left.to_owned(), right.to_owned()))
+    {
+        if !is_builtin_type(left) {
+            rel.annotations
+                .insert("receiver_type".to_owned(), Value::String(left.to_owned()));
+        }
+        return Some(mfile);
+    }
+    if tables.file_symbols[src_idx].contains_key(left) {
+        return Some(src_idx);
+    }
+    if let Some(&tfile) = tables.crate_types.get(&(src_cid, left.to_owned())) {
+        if !is_builtin_type(left) {
+            rel.annotations
+                .insert("receiver_type".to_owned(), Value::String(left.to_owned()));
+        }
+        return Some(tfile);
+    }
+    None
+}
+
+fn resolve_scoped_via_local_or_crate(
+    tables: &LinkTables<'_>,
+    src_idx: usize,
+    segs: &[AstPathSeg],
+    any_generics: bool,
+    rel: &mut Relationship,
+) -> Option<usize> {
+    let src_cid = tables.layout.file_crate[src_idx];
+    let seg_names = segs_to_strings(segs.iter());
+    rel.target_symbol = seg_names.join(".");
+    if seg_names.len() == 2 {
+        let left = &seg_names[0];
+        let right = &seg_names[1];
+        if any_generics && !is_builtin_type(left) {
+            rel.annotations
+                .insert("receiver_type".to_owned(), Value::String(left.clone()));
+        }
+        if let Some(found) = resolve_two_seg_in_src_crate(tables, src_idx, left, right, rel) {
+            return Some(found);
+        }
+        if let Some(owners) = tables.type_crate_owners.get(left)
+            && let Some(&fidx) = owners.iter().find(|&&f| {
+                let cid = tables.layout.file_crate[f];
+                let ident = &tables.layout.crates[cid].crate_ident;
+                cid == src_cid
+                    || tables.layout.crates[src_cid].dep_crates.is_empty()
+                    || tables.layout.crates[src_cid].dep_crates.contains(ident)
+            })
+        {
+            let dep_cid = tables.layout.file_crate[fidx];
+            return tables
+                .crate_methods
+                .get(&(dep_cid, left.clone(), right.clone()))
+                .copied()
+                .or(Some(fidx));
+        }
+        return None;
+    }
+
+    if seg_names.len() == 1 {
+        let single = &seg_names[0];
+        if rel.relationship_type == RelationshipType::Calls
+            && tables
+                .crate_tuple_structs
+                .contains_key(&(src_cid, single.clone()))
+        {
+            rel.annotations
+                .insert("is_constructor".to_owned(), Value::Bool(true));
+            rel.annotations
+                .insert("receiver_type".to_owned(), Value::String(single.clone()));
+        }
+        if tables.file_symbols[src_idx].contains_key(single) {
+            return Some(src_idx);
+        }
+        if let Some(&ffile) = tables.crate_functions.get(&(src_cid, single.clone())) {
+            return Some(ffile);
+        }
+        if let Some(&tfile) = tables.crate_types.get(&(src_cid, single.clone())) {
+            return Some(tfile);
         }
     }
 
-    // Resolve `pub use` chains on every `file_use_bindings` entry once globally
-    for bindings in &mut file_use_bindings {
-        for (tgt_idx, rest) in bindings.values_mut() {
-            let (final_file, final_item) =
-                follow_reexport(*tgt_idx, rest, &reexports, &glob_reexports, &file_symbols);
-            *tgt_idx = final_file;
-            *rest = final_item;
+    None
+}
+
+fn resolve_scoped_rel_fact(
+    tables: &LinkTables<'_>,
+    src_idx: usize,
+    inline_scope: &[String],
+    segs: &[AstPathSeg],
+    rel: &mut Relationship,
+) -> Option<usize> {
+    if segs.is_empty() {
+        return None;
+    }
+    let any_generics = segs.iter().any(|s| {
+        matches!(
+            s,
+            AstPathSeg::Ident {
+                has_generics: true,
+                ..
+            }
+        )
+    });
+
+    if let ScopedUseOutcome::Matched(found) =
+        resolve_scoped_via_use_binding(tables, src_idx, inline_scope, segs, rel)
+    {
+        return found;
+    }
+
+    if let Some(res) = resolve_module_segs(
+        tables.layout,
+        src_idx,
+        inline_scope,
+        segs,
+        true,
+        tables.reexports,
+        tables.file_symbols,
+    ) {
+        let (final_file, final_tail) = follow_reexport_segs(
+            res.file_idx,
+            &res.tail,
+            tables.reexports,
+            tables.glob_reexports,
+            tables.file_symbols,
+        );
+        return finalize_resolved_tail(
+            tables,
+            rel,
+            final_file,
+            &final_tail,
+            res.module_path.as_deref(),
+            true,
+        );
+    }
+
+    if let Some(crate_ident) = rel
+        .annotations
+        .get("resolved_crate")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        && segs.len() >= 2
+        && let Some(&dep_cid) = tables.layout.by_ident.get(&crate_ident)
+    {
+        let (mod_file, consumed_extra, mod_label) = if let Some((_, f, mpath, k)) = tables
+            .layout
+            .longest_mod_match(dep_cid, &[], segs, 1, segs.len() - 2, tables.reexports)
+        {
+            (f, 1 + k, format!("{crate_ident}.{}", mpath.join(".")))
+        } else if let Some(&root_f) = tables.layout.exact_crate_mods.get(&(dep_cid, Vec::new())) {
+            (root_f, 1, crate_ident)
+        } else {
+            return None;
+        };
+        let tail = segs_to_strings(segs.iter().skip(consumed_extra));
+        let (final_file, final_tail) = follow_reexport_segs(
+            mod_file,
+            &tail,
+            tables.reexports,
+            tables.glob_reexports,
+            tables.file_symbols,
+        );
+        return finalize_resolved_tail(
+            tables,
+            rel,
+            final_file,
+            &final_tail,
+            Some(mod_label.as_str()),
+            true,
+        );
+    }
+
+    resolve_scoped_via_local_or_crate(tables, src_idx, segs, any_generics, rel)
+}
+
+fn resolve_type_or_trait_path(
+    tables: &LinkTables<'_>,
+    src_idx: usize,
+    inline_scope: &[String],
+    segs: &[AstPathSeg],
+) -> (Option<usize>, String, Option<String>) {
+    if segs.is_empty() {
+        return (None, String::new(), None);
+    }
+    let src_cid = tables.layout.file_crate[src_idx];
+    if let Some(head_name) = segs.first().and_then(AstPathSeg::is_ident_without_generics)
+        && let Some(binding) =
+            lookup_use_binding(tables.scoped_use_bindings, src_idx, inline_scope, head_name)
+    {
+        match binding {
+            UseBinding::Module {
+                cid,
+                mod_path,
+                file_idx,
+            } if segs.len() >= 2 => {
+                let (mod_file, tail_start, full_mod_path) = if let Some((_, sub_file, sub_mod, k)) =
+                    tables.layout.longest_mod_match(
+                        *cid,
+                        mod_path,
+                        segs,
+                        1,
+                        segs.len() - 2,
+                        tables.reexports,
+                    ) {
+                    (sub_file, 1 + k, sub_mod)
+                } else {
+                    (*file_idx, 1, mod_path.clone())
+                };
+                let tail = segs_to_strings(segs.iter().skip(tail_start));
+                let (final_file, final_tail) = follow_reexport_segs(
+                    mod_file,
+                    &tail,
+                    tables.reexports,
+                    tables.glob_reexports,
+                    tables.file_symbols,
+                );
+                let ty_name = final_tail.last().cloned().unwrap_or_default();
+                let mod_label = if full_mod_path.is_empty() {
+                    tables.layout.file_mod_path[final_file].join(".")
+                } else {
+                    full_mod_path.join(".")
+                };
+                return (
+                    Some(final_file),
+                    ty_name,
+                    (!mod_label.is_empty()).then_some(mod_label),
+                );
+            }
+            UseBinding::Item {
+                file_idx,
+                item_segs,
+                ..
+            } => {
+                let mut combined = item_segs.clone();
+                combined.extend(segs.iter().skip(1).map(|s| s.as_str().to_owned()));
+                let (final_file, final_tail) = follow_reexport_segs(
+                    *file_idx,
+                    &combined,
+                    tables.reexports,
+                    tables.glob_reexports,
+                    tables.file_symbols,
+                );
+                let ty_name = final_tail.last().cloned().unwrap_or_default();
+                return (Some(final_file), ty_name, None);
+            }
+            UseBinding::Module { .. } => {}
+        }
+    }
+    if let Some(res) = resolve_module_segs(
+        tables.layout,
+        src_idx,
+        inline_scope,
+        segs,
+        true,
+        tables.reexports,
+        tables.file_symbols,
+    ) {
+        let (final_file, final_tail) = follow_reexport_segs(
+            res.file_idx,
+            &res.tail,
+            tables.reexports,
+            tables.glob_reexports,
+            tables.file_symbols,
+        );
+        let ty_name = final_tail.last().cloned().unwrap_or_default();
+        return (Some(final_file), ty_name, res.module_path);
+    }
+
+    let last = segs.last().map_or("", AstPathSeg::as_str).to_owned();
+    if segs.len() == 1 {
+        if tables.file_symbols[src_idx].contains_key(&last) {
+            return (Some(src_idx), last, None);
+        }
+        if let Some(&f) = tables.crate_types.get(&(src_cid, last.clone())) {
+            return (Some(f), last, None);
+        }
+    }
+    (None, last, None)
+}
+
+fn lookup_trait_or_impl_method(
+    tables: &LinkTables<'_>,
+    file_idx: usize,
+    owner: &str,
+    member: &str,
+    mod_opt: Option<&str>,
+    rel: &mut Relationship,
+) -> Option<usize> {
+    let resolved = tables
+        .file_methods
+        .contains_key(&(file_idx, owner.to_owned(), member.to_owned()))
+        .then_some(file_idx)
+        .or_else(|| {
+            tables
+                .crate_methods
+                .get(&(
+                    tables.layout.file_crate[file_idx],
+                    owner.to_owned(),
+                    member.to_owned(),
+                ))
+                .copied()
+        })?;
+    rel.target_symbol = format!("{owner}.{member}");
+    if !is_builtin_type(owner) {
+        rel.annotations
+            .insert("receiver_type".to_owned(), Value::String(owner.to_owned()));
+    }
+    if let Some(mp) = mod_opt {
+        rel.annotations
+            .insert("module_path".to_owned(), Value::String(mp.to_owned()));
+    }
+    Some(resolved)
+}
+
+fn resolve_trait_qualified_rel_fact(
+    tables: &LinkTables<'_>,
+    src_idx: usize,
+    fact: &AstRelFact,
+    rel: &mut Relationship,
+) -> Option<usize> {
+    let AstRelFact::TraitQualified {
+        type_segs,
+        trait_segs,
+        member,
+        inline_scope,
+        ..
+    } = fact
+    else {
+        return None;
+    };
+    let (type_file_opt, type_name, type_mod_opt) =
+        resolve_type_or_trait_path(tables, src_idx, inline_scope, type_segs);
+    let (trait_file_opt, trait_name, trait_mod_opt) =
+        resolve_type_or_trait_path(tables, src_idx, inline_scope, trait_segs);
+
+    if !trait_name.is_empty() {
+        rel.annotations
+            .insert("trait_name".to_owned(), Value::String(trait_name.clone()));
+    }
+
+    if let Some(tf) = type_file_opt
+        && let Some(impl_file) = lookup_trait_or_impl_method(
+            tables,
+            tf,
+            &type_name,
+            member,
+            type_mod_opt.as_deref(),
+            rel,
+        )
+    {
+        return Some(impl_file);
+    }
+
+    if let Some(trf) = trait_file_opt
+        && let Some(tr_method_file) = lookup_trait_or_impl_method(
+            tables,
+            trf,
+            &trait_name,
+            member,
+            trait_mod_opt.as_deref(),
+            rel,
+        )
+    {
+        return Some(tr_method_file);
+    }
+
+    if !type_name.is_empty()
+        && !is_builtin_type(&type_name)
+        && (type_file_opt.is_some() || trait_file_opt.is_none())
+    {
+        rel.target_symbol = format!("{type_name}.{member}");
+        rel.annotations
+            .insert("receiver_type".to_owned(), Value::String(type_name));
+        if let Some(mp) = type_mod_opt {
+            rel.annotations
+                .insert("module_path".to_owned(), Value::String(mp));
+        }
+        return type_file_opt;
+    }
+
+    rel.target_symbol = if trait_name.is_empty() {
+        member.clone()
+    } else {
+        format!("{trait_name}.{member}")
+    };
+    if !trait_name.is_empty() && !is_builtin_type(&trait_name) {
+        rel.annotations
+            .insert("receiver_type".to_owned(), Value::String(trait_name));
+    }
+    if let Some(mp) = trait_mod_opt {
+        rel.annotations
+            .insert("module_path".to_owned(), Value::String(mp));
+    }
+    trait_file_opt
+}
+
+fn resolve_unfactored_rel(
+    tables: &LinkTables<'_>,
+    src_idx: usize,
+    rel: &mut Relationship,
+) -> Option<usize> {
+    let src_cid = tables.layout.file_crate[src_idx];
+    let tgt = rel.target_symbol.as_str();
+    let mut normalized: Option<String> = None;
+    let mut resolved_file: Option<usize> = None;
+
+    if let Some((left, right)) = tgt.split_once('.')
+        && let Some(binding) = lookup_use_binding(tables.scoped_use_bindings, src_idx, &[], left)
+    {
+        let (use_file, combined) = match binding {
+            UseBinding::Module { file_idx, .. } => (*file_idx, vec![right.to_owned()]),
+            UseBinding::Item {
+                file_idx,
+                item_segs,
+                ..
+            } => {
+                let mut v = item_segs.clone();
+                v.push(right.to_owned());
+                (*file_idx, v)
+            }
+        };
+        let (final_file, final_segs) = follow_reexport_segs(
+            use_file,
+            &combined,
+            tables.reexports,
+            tables.glob_reexports,
+            tables.file_symbols,
+        );
+        resolved_file = Some(final_file);
+        let joined = final_segs.join(".");
+        if !joined.is_empty() && joined != tgt {
+            normalized = Some(joined);
         }
     }
 
-    // Resolve `self.field`, `receiver_init`, `::` -> `.`, and crate-scoped cross-file targets
+    if resolved_file.is_none()
+        && let Some(binding) = lookup_use_binding(tables.scoped_use_bindings, src_idx, &[], tgt)
+        && let UseBinding::Item {
+            file_idx,
+            item_segs,
+            ..
+        } = binding
+    {
+        let (final_file, final_segs) = follow_reexport_segs(
+            *file_idx,
+            item_segs,
+            tables.reexports,
+            tables.glob_reexports,
+            tables.file_symbols,
+        );
+        resolved_file = Some(final_file);
+        let joined = final_segs.join(".");
+        if !joined.is_empty() && joined != tgt {
+            normalized = Some(joined);
+        }
+    }
+
+    let cur_tgt = normalized.as_deref().unwrap_or(tgt);
+    if resolved_file.is_none() && tables.file_symbols[src_idx].contains_key(cur_tgt) {
+        resolved_file = Some(src_idx);
+    }
+
+    if resolved_file.is_none() {
+        if let Some((left, right)) = cur_tgt.split_once('.') {
+            if let Some(&file) =
+                tables
+                    .crate_methods
+                    .get(&(src_cid, left.to_owned(), right.to_owned()))
+            {
+                resolved_file = Some(file);
+            } else if let Some(&file) = tables.crate_types.get(&(src_cid, left.to_owned())) {
+                resolved_file = Some(file);
+            }
+        } else if let Some(&file) = tables.crate_functions.get(&(src_cid, cur_tgt.to_owned())) {
+            resolved_file = Some(file);
+        } else if let Some(&file) = tables.crate_types.get(&(src_cid, cur_tgt.to_owned())) {
+            resolved_file = Some(file);
+        }
+    }
+
+    if resolved_file.is_none()
+        && let Some((left, right)) = cur_tgt.split_once('.')
+        && let Some(owners) = tables.type_crate_owners.get(left)
+        && let Some(&fidx) = owners.iter().find(|&&f| {
+            let cid = tables.layout.file_crate[f];
+            let ident = &tables.layout.crates[cid].crate_ident;
+            cid == src_cid
+                || tables.layout.crates[src_cid].dep_crates.is_empty()
+                || tables.layout.crates[src_cid].dep_crates.contains(ident)
+        })
+    {
+        let dep_cid = tables.layout.file_crate[fidx];
+        resolved_file = tables
+            .crate_methods
+            .get(&(dep_cid, left.to_owned(), right.to_owned()))
+            .copied()
+            .or(Some(fidx));
+    }
+
+    if let Some(norm) = normalized {
+        rel.target_symbol = norm;
+    }
+    resolved_file
+}
+
+fn link_enhanced(
+    files: &[String],
+    results: &mut [ParseResult],
+    sources: Sources<'_>,
+    sidecars: &[RustFileSidecar],
+) {
+    let (file_cfgs, file_is_test, declared_links) =
+        propagate_out_of_file_module_cfgs(files, results);
+    let layout = CargoLayout::discover(files, sources, sidecars, &declared_links);
+    let reg = build_crate_registries(files, results, &layout, sidecars);
+    emit_cross_file_impl_defines(files, results, &layout, &reg, &file_cfgs, &file_is_test);
+
+    let (scoped_use_bindings, reexports, glob_reexports) =
+        build_use_binding_tables(files, results, &layout, sidecars, &reg.file_symbols);
+
+    let tables = LinkTables {
+        layout: &layout,
+        crate_types: &reg.crate_types,
+        crate_functions: &reg.crate_functions,
+        crate_methods: &reg.crate_methods,
+        file_methods: &reg.file_methods,
+        crate_enum_variants: &reg.crate_enum_variants,
+        crate_tuple_structs: &reg.crate_tuple_structs,
+        type_crate_owners: &reg.type_crate_owners,
+        file_symbols: &reg.file_symbols,
+        scoped_use_bindings: &scoped_use_bindings,
+        reexports: &reexports,
+        glob_reexports: &glob_reexports,
+    };
+
     for (idx, result) in results.iter_mut().enumerate() {
         let src_path = &files[idx];
         let src_cid = layout.file_crate[idx];
-        for rel in &mut result.relationships {
+        for (rel_idx, rel) in result.relationships.iter_mut().enumerate() {
             rel.source_symbol = rel.source_symbol.replace("::", ".");
             if rel.relationship_type == RelationshipType::Imports {
                 continue;
             }
-
-            if let (Some(self_ty), Some(self_fld)) = (
-                rel.annotations
-                    .get("self_type")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-                rel.annotations
-                    .get("self_field")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned),
-            ) && let Some(field_ty) = struct_fields.get(&(self_ty, self_fld))
-            {
-                let method = rel
-                    .target_symbol
-                    .rsplit_once('.')
-                    .map_or(rel.target_symbol.as_str(), |(_, m)| m)
-                    .to_owned();
-                rel.annotations
-                    .insert("receiver_type".to_owned(), Value::String(field_ty.clone()));
-                rel.target_symbol = format!("{field_ty}.{method}");
-            } else if let Some(init) = rel
-                .annotations
-                .get("receiver_init")
-                .and_then(Value::as_str)
-                .map(str::to_owned)
-                && let Some(recv_ty) =
-                    resolve_init_type(src_cid, &init, &struct_fields, &fn_returns)
-            {
-                let method = rel
-                    .target_symbol
-                    .rsplit_once('.')
-                    .map_or(rel.target_symbol.as_str(), |(_, m)| m)
-                    .to_owned();
-                rel.annotations
-                    .insert("receiver_type".to_owned(), Value::String(recv_ty.clone()));
-                rel.target_symbol = format!("{recv_ty}.{method}");
-            }
-
-            let dot_target = rel.target_symbol.replace("::", ".");
-            rel.target_symbol = dot_target;
+            apply_receiver_field_or_init_hints(
+                rel,
+                src_cid,
+                &reg.struct_fields,
+                &reg.fn_returns,
+                &reg.crate_enum_variants,
+            );
+            rel.target_symbol = rel.target_symbol.replace("::", ".");
 
             if matches!(
                 rel.relationship_type,
@@ -1173,120 +2557,21 @@ fn link_enhanced(
                     | RelationshipType::Composition
                     | RelationshipType::Aggregation
             ) {
-                let tgt = rel.target_symbol.as_str();
-                let mut resolved_file: Option<usize> = None;
-                let mut normalized_tgt: Option<String> = None;
-
-                // 1. Explicit module prefix (`crate.foo.Bar`, `dep_crate.Mod.Fn`)
-                let segments: Vec<&str> = tgt.split('.').collect();
-                if segments.len() >= 2 {
-                    for split_at in (1..segments.len()).rev() {
-                        let mod_cand = segments[..split_at].join(".");
-                        if let Some((mod_idx, _)) = layout.resolve_module_path(idx, &mod_cand) {
-                            let item_tail = segments[split_at..].join(".");
-                            let (final_file, final_item) = follow_reexport(
-                                mod_idx,
-                                &item_tail,
-                                &reexports,
-                                &glob_reexports,
-                                &file_symbols,
-                            );
-                            resolved_file = Some(final_file);
-                            normalized_tgt = Some(final_item);
-                            break;
-                        }
+                let fact = sidecars[idx]
+                    .rel_facts
+                    .get(rel_idx)
+                    .and_then(Option::as_ref);
+                let resolved_file = match fact {
+                    Some(AstRelFact::ScopedPath {
+                        segs, inline_scope, ..
+                    }) => resolve_scoped_rel_fact(&tables, idx, inline_scope, segs, rel),
+                    Some(AstRelFact::TraitQualified { .. }) => {
+                        let Some(f) = fact else { continue };
+                        resolve_trait_qualified_rel_fact(&tables, idx, f, rel)
                     }
-                }
+                    None => resolve_unfactored_rel(&tables, idx, rel),
+                };
 
-                // 2. `use` bindings (for `Alias::method`, `Type::method`, or `func`)
-                if resolved_file.is_none()
-                    && let Some((left, right)) = tgt.split_once('.')
-                    && let Some((use_file, use_item)) = file_use_bindings[idx].get(left)
-                {
-                    let combined = if use_item.is_empty() {
-                        right.to_owned()
-                    } else if use_item != left {
-                        format!("{use_item}.{right}")
-                    } else {
-                        format!("{left}.{right}")
-                    };
-                    let (final_file, final_item) = follow_reexport(
-                        *use_file,
-                        &combined,
-                        &reexports,
-                        &glob_reexports,
-                        &file_symbols,
-                    );
-                    resolved_file = Some(final_file);
-                    if final_item != tgt {
-                        normalized_tgt = Some(final_item);
-                    }
-                }
-                if resolved_file.is_none()
-                    && let Some((use_file, use_item)) = file_use_bindings[idx].get(tgt)
-                {
-                    let (final_file, final_item) = follow_reexport(
-                        *use_file,
-                        use_item,
-                        &reexports,
-                        &glob_reexports,
-                        &file_symbols,
-                    );
-                    resolved_file = Some(final_file);
-                    if !final_item.is_empty() && final_item != tgt {
-                        normalized_tgt = Some(final_item);
-                    }
-                }
-
-                // 3. Same-file definitions BEFORE any crate-wide lookup
-                let cur_tgt = normalized_tgt.as_deref().unwrap_or(tgt);
-                if resolved_file.is_none() && file_symbols[idx].contains_key(cur_tgt) {
-                    resolved_file = Some(idx);
-                }
-
-                // 4. Same-crate registries `(src_cid, Type.method)` / `(src_cid, Type)` / `(src_cid, fn)`
-                if resolved_file.is_none() {
-                    if let Some((left, right)) = cur_tgt.split_once('.') {
-                        if let Some(&file) =
-                            crate_methods.get(&(src_cid, left.to_owned(), right.to_owned()))
-                        {
-                            resolved_file = Some(file);
-                        } else if let Some(&file) = crate_types.get(&(src_cid, left.to_owned())) {
-                            resolved_file = Some(file);
-                        }
-                    } else if let Some(&file) = crate_functions.get(&(src_cid, cur_tgt.to_owned()))
-                    {
-                        resolved_file = Some(file);
-                    } else if let Some(&file) = crate_types.get(&(src_cid, cur_tgt.to_owned())) {
-                        resolved_file = Some(file);
-                    }
-                }
-
-                // 5. Cross-crate typed method/type lookup ONLY when target is in a declared dependency crate
-                // (never guess untyped `vec.push()` across files!)
-                if resolved_file.is_none()
-                    && let Some((left, right)) = cur_tgt.split_once('.')
-                    && let Some(owners) = type_crate_owners.get(left)
-                {
-                    let is_dep_file = |fidx: usize| -> bool {
-                        let cid = layout.file_crate[fidx];
-                        let ident = &layout.crates[cid].crate_ident;
-                        cid == src_cid
-                            || layout.crates[src_cid].dep_crates.is_empty()
-                            || layout.crates[src_cid].dep_crates.contains(ident)
-                    };
-                    if let Some(&fidx) = owners.iter().find(|&&f| is_dep_file(f)) {
-                        let dep_cid = layout.file_crate[fidx];
-                        resolved_file = crate_methods
-                            .get(&(dep_cid, left.to_owned(), right.to_owned()))
-                            .copied()
-                            .or(Some(fidx));
-                    }
-                }
-
-                if let Some(norm) = normalized_tgt {
-                    rel.target_symbol = norm;
-                }
                 if let Some(fidx) = resolved_file {
                     rel.target_file = Some(files[fidx].clone());
                 } else if matches!(
@@ -1298,13 +2583,15 @@ fn link_enhanced(
             }
         }
 
-        // Emit `References` for corpus type names collected from AST signature nodes.
         let mut sig_refs = Vec::new();
-        for (src_qual, bare, sym_range) in &ast_fn_sig_types[idx] {
-            let target_fidx = file_use_bindings[idx]
-                .get(bare.as_str())
-                .map(|(f, _)| *f)
-                .or_else(|| crate_types.get(&(src_cid, bare.clone())).copied());
+        for (src_qual, bare, sym_range) in &sidecars[idx].fn_sig_types {
+            let target_fidx = lookup_use_binding(&scoped_use_bindings, idx, &[], bare.as_str())
+                .map(|b| match b {
+                    UseBinding::Module { file_idx, .. } | UseBinding::Item { file_idx, .. } => {
+                        *file_idx
+                    }
+                })
+                .or_else(|| reg.crate_types.get(&(src_cid, bare.clone())).copied());
             if let Some(fidx) = target_fidx {
                 let mut rel = Relationship::new(
                     src_qual.clone(),
@@ -1326,6 +2613,7 @@ fn resolve_init_type(
     init: &str,
     struct_fields: &HashMap<(String, String), String>,
     fn_returns: &HashMap<(usize, String), FnReturnPair>,
+    crate_enum_variants: &HashMap<(usize, String, String), bool>,
 ) -> Option<String> {
     if let Some(rest) = init.strip_prefix("iter:") {
         let key = rest.strip_prefix("call:").unwrap_or(rest);
@@ -1341,9 +2629,14 @@ fn resolve_init_type(
             .cloned();
     }
     if let Some(call) = init.strip_prefix("call:") {
-        return fn_returns
-            .get(&(cid, call.to_owned()))
-            .and_then(|(val, _)| val.clone());
+        if let Some((val, _)) = fn_returns.get(&(cid, call.to_owned())) {
+            return val.clone();
+        }
+        if let Some((ename, vname)) = call.split_once('.')
+            && crate_enum_variants.contains_key(&(cid, ename.to_owned(), vname.to_owned()))
+        {
+            return Some(ename.to_owned());
+        }
     }
     None
 }
