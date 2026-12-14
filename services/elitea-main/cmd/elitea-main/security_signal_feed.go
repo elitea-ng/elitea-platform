@@ -32,6 +32,7 @@ func startSecuritySignalFeed(ctx context.Context, s *securitySignals, pool *pgxp
 		return func() {}
 	}
 	s.ingester.SetFeed(feed)
+	s.ingester.Metrics().SetFeedStats(feed.Stats)
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
@@ -40,6 +41,7 @@ func startSecuritySignalFeed(ctx context.Context, s *securitySignals, pool *pgxp
 	}()
 	return func() {
 		s.ingester.SetFeed(nil)
+		s.ingester.Metrics().SetFeedStats(nil)
 		cancel()
 		<-done
 	}

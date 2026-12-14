@@ -75,3 +75,57 @@ func derefCount(v *int64) any {
 	}
 	return *v
 }
+
+// A row whose transaction is still open, or that committed after the oldest
+// open transaction began, is not yet exportable (the relays' xmin bound): it
+// is neither waiting nor the head, so a sink at the head reports 0 until the
+// bound passes it (review of PR 3759).
+func TestSinkBacklogCountsOnlyRowsTheRelayMayExport(t *testing.T) {
+	h := newSinkStoreHarness(t, nil)
+	ctx := context.Background()
+	insertAudit(t, h.pool, 2, time.Minute)
+	sink := &flakySink{name: "otlp"}
+	relay := newRelay(t, h.pool, sink, func(c *AuditEventsConfig) { c.FromBeginning = true })
+	_, _ = relay.Drain(ctx)
+
+	// Hold the bound back: a transaction with a txid, left open.
+	hold, err := h.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = hold.Rollback(ctx) }()
+	if _, err := hold.Exec(ctx, `SELECT txid_current()`); err != nil {
+		t.Fatal(err)
+	}
+	insertAuditRows(t, h.pool, 3, 0)
+
+	h.svc.backlogs = nil // read the database on every read
+	held := sinkByName(t, h, "otlp")
+	if held.Backlog == nil || *held.Backlog != 0 || held.LagSeconds == nil || *held.LagSeconds != 0 {
+		t.Fatalf("rows behind the bound: backlog %v lag %v, want 0 and 0", derefCount(held.Backlog), derefCount(held.LagSeconds))
+	}
+
+	if err := hold.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	awaitExportable(t, h.pool)
+	freed := sinkByName(t, h, "otlp")
+	if freed.Backlog == nil || *freed.Backlog < 3 {
+		t.Fatalf("rows past the bound: backlog %v, want at least 3", derefCount(freed.Backlog))
+	}
+}
+
+func sinkByName(t *testing.T, h *sinkStoreHarness, name string) AdminSink {
+	t.Helper()
+	sinks, err := h.svc.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range sinks {
+		if s.Name == name {
+			return s
+		}
+	}
+	t.Fatalf("no sink %q in %d", name, len(sinks))
+	return AdminSink{}
+}

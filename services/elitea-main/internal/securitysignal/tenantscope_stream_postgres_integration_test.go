@@ -179,7 +179,7 @@ func tsStreamSignals(t *testing.T, f *tsFixture) map[string]int64 {
 		}
 	}
 	feed.Round(ctx)
-	if published, _, _ := feed.Stats(); published != int64(len(out)) {
+	if published := feed.Stats().Published; published != int64(len(out)) {
 		t.Fatalf("seed %d: the feed published %d frames for the %d new ledger rows", f.seed, published, len(out))
 	}
 	return out

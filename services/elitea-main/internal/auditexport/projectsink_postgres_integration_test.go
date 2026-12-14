@@ -665,7 +665,7 @@ VALUES (clock_timestamp(), 7, $1, 'api', 'GET /x', 'GET', '/x', 200, 1.5, false)
 			if err := json.Unmarshal(e.Details.(json.RawMessage), &d); err != nil {
 				t.Fatal(err)
 			}
-			delivery = d.Partition == "0" && d.HeadHash == "" && d.Length == nil && d.DeliverySeqHigh != nil
+			delivery = delivery || d.Partition == "0" && d.HeadHash == "" && d.Length == nil && d.DeliverySeqHigh != nil
 		}
 	}
 	for _, b := range rcv.Batches() {

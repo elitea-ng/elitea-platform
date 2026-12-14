@@ -31,8 +31,15 @@ package securitysignal
 //
 // Core NATS, at most once: a frame lost to a full queue, a NATS outage or a
 // replica stopping only delays the viewer's refresh, which also reads the
-// list again when its stream reconnects and on a timer. Nothing here is
-// evidence: the ledger is the authority.
+// list again when its stream reconnects. Nothing here is evidence: the
+// ledger is the authority. What happened to each frame is counted in
+// elitea_security_signal_feed_frames_total{outcome} (FeedStats).
+//
+// # Fairness
+//
+// A round reads at most feedBatch frames. The frames of a round that are
+// still waiting go to the back of the queue, so a long-open transaction's
+// frames never hold back the frames behind them.
 
 import (
 	"context"
@@ -107,11 +114,30 @@ type Feed struct {
 	cfg     FeedConfig
 	mu      sync.Mutex
 	pending []pendingFrame
-	wake    chan struct{}
+	// queued holds the signal ids in pending: an id offered again while it
+	// waits is not queued twice.
+	queued map[string]struct{}
+	wake   chan struct{}
 	// dropped counts frames dropped for a full queue; expired counts frames
-	// whose row never became visible; published counts what reached the bus.
-	dropped, expired, published atomic.Int64
+	// whose row never became visible; published counts what reached the bus;
+	// failed counts the frames the bus refused.
+	dropped, expired, published, failed atomic.Int64
+	// warnedAt rate-limits the warnings of a failing commit check or bus
+	// (unix nanoseconds of the last one).
+	warnedAt atomic.Int64
 }
+
+// FeedStats is what happened to the frames offered to a Feed, by outcome.
+type FeedStats struct {
+	// Published reached the bus; PublishFailed were refused by it (not
+	// retried); Dropped did not fit the queue; Expired never became visible
+	// before the deadline (a rolled-back write, or a transaction open too
+	// long).
+	Published, PublishFailed, Dropped, Expired int64
+}
+
+// feedWarnEvery is the least time between two warnings of the feed.
+const feedWarnEvery = time.Minute
 
 type pendingFrame struct {
 	frame FeedFrame
@@ -141,11 +167,12 @@ func NewFeed(cfg FeedConfig) (*Feed, error) {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
-	return &Feed{cfg: cfg, wake: make(chan struct{}, 1)}, nil
+	return &Feed{cfg: cfg, queued: map[string]struct{}{}, wake: make(chan struct{}, 1)}, nil
 }
 
 // Offer queues the frames of rows a transaction wrote. It never blocks and
-// never fails: a frame that does not fit is dropped and counted.
+// never fails: a frame that does not fit is dropped and counted, and a frame
+// whose signal is already waiting is not queued again.
 func (f *Feed) Offer(frames ...FeedFrame) {
 	if f == nil || len(frames) == 0 {
 		return
@@ -153,10 +180,14 @@ func (f *Feed) Offer(frames ...FeedFrame) {
 	now := f.cfg.Now()
 	f.mu.Lock()
 	for _, frame := range frames {
+		if _, ok := f.queued[frame.SignalID]; ok {
+			continue
+		}
 		if len(f.pending) >= f.cfg.Capacity {
 			f.dropped.Add(1)
 			continue
 		}
+		f.queued[frame.SignalID] = struct{}{}
 		f.pending = append(f.pending, pendingFrame{frame: frame, at: now})
 	}
 	f.mu.Unlock()
@@ -166,10 +197,28 @@ func (f *Feed) Offer(frames ...FeedFrame) {
 	}
 }
 
-// Stats answers how many frames were published, dropped for a full queue,
-// and expired without a commit.
-func (f *Feed) Stats() (published, dropped, expired int64) {
-	return f.published.Load(), f.dropped.Load(), f.expired.Load()
+// Stats answers what happened to the frames so far (SignalMetrics
+// exports it).
+func (f *Feed) Stats() FeedStats {
+	if f == nil {
+		return FeedStats{}
+	}
+	return FeedStats{
+		Published: f.published.Load(), PublishFailed: f.failed.Load(),
+		Dropped: f.dropped.Load(), Expired: f.expired.Load(),
+	}
+}
+
+// warn logs a failure of the commit check or the bus at most once per
+// feedWarnEvery; the others go to the debug log.
+func (f *Feed) warn(ctx context.Context, msg string, err error) {
+	now := f.cfg.Now().UnixNano()
+	last := f.warnedAt.Load()
+	if now-last >= int64(feedWarnEvery) && f.warnedAt.CompareAndSwap(last, now) {
+		f.cfg.Logger.WarnContext(ctx, msg, "err", err)
+		return
+	}
+	f.cfg.Logger.DebugContext(ctx, msg, "err", err)
 }
 
 // Run confirms and publishes pending frames until ctx ends.
@@ -194,8 +243,9 @@ func (f *Feed) Run(ctx context.Context) {
 	}
 }
 
-// Round confirms the pending frames once: a frame whose row is visible is
-// published, one past its deadline is dropped, the others wait.
+// Round confirms the frames at the front of the queue once: a frame whose
+// row is visible is published, one past its deadline is dropped, and the
+// others go to the back of the queue to wait.
 func (f *Feed) Round(ctx context.Context) {
 	f.mu.Lock()
 	if len(f.pending) == 0 {
@@ -213,7 +263,7 @@ func (f *Feed) Round(ctx context.Context) {
 	visible, err := f.cfg.Committed(ctx, ids)
 	if err != nil {
 		// The frames wait for the next round (or their deadline).
-		f.cfg.Logger.DebugContext(ctx, "security signal feed: commit check failed", "err", err)
+		f.warn(ctx, "security signal feed: commit check failed", err)
 		visible = nil
 	}
 	now := f.cfg.Now()
@@ -224,7 +274,8 @@ func (f *Feed) Round(ctx context.Context) {
 			done[p.frame.SignalID] = true
 			if err := f.cfg.Publish(ctx, p.frame); err != nil {
 				// At most once: a frame the bus refused is not retried.
-				f.cfg.Logger.DebugContext(ctx, "security signal feed: publish failed", "err", err)
+				f.failed.Add(1)
+				f.warn(ctx, "security signal feed: publish failed", err)
 				continue
 			}
 			f.published.Add(1)
@@ -233,10 +284,15 @@ func (f *Feed) Round(ctx context.Context) {
 			f.expired.Add(1)
 		}
 	}
+	// The batch is still the front of the queue (Offer only appends): what
+	// waits of it goes behind the frames offered since.
 	f.mu.Lock()
-	kept := f.pending[:0]
-	for i, p := range f.pending {
-		if i < len(batch) && done[p.frame.SignalID] {
+	rest := f.pending[len(batch):]
+	kept := make([]pendingFrame, 0, len(f.pending))
+	kept = append(kept, rest...)
+	for _, p := range batch {
+		if done[p.frame.SignalID] {
+			delete(f.queued, p.frame.SignalID)
 			continue
 		}
 		kept = append(kept, p)

@@ -154,7 +154,7 @@ export function SecuritySignalList({
         </Alert>
       ) : (
         <>
-          <SecuritySignalLiveBar projectId={projectId} />
+          <SecuritySignalLiveBar projectId={projectId} filters={applied} readAt={list.dataUpdatedAt} />
           <Results list={list} filtered={securitySignalsFiltered(applied)} onOpen={onSelect} />
         </>
       )}

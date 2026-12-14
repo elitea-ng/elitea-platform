@@ -7439,8 +7439,6 @@ func securitySignalReidentify(cfg RouterConfig) *v2security.ReidentifyHandler {
 	return v2security.NewReidentifyHandler(store)
 }
 
-// securitySignalReviewStore is the triage store: the configured signal
-// store when it is one, else the ledger in cfg.Pool.
 // securitySignalStream composes the security signal live feed route
 // (ADR-0058 E5.12): central viewers by security.signals.view in the
 // administration mode, project-only viewers by
@@ -7458,6 +7456,8 @@ func securitySignalStream(cfg RouterConfig, central RouterPermissionResolver, pr
 	})
 }
 
+// securitySignalReviewStore is the triage store: the configured signal
+// store when it is one, else the ledger in cfg.Pool.
 func securitySignalReviewStore(cfg RouterConfig) v2security.ReviewStore {
 	if store, ok := cfg.SecuritySignalStore.(v2security.ReviewStore); ok && store != nil {
 		return store

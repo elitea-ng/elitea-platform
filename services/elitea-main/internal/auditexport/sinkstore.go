@@ -141,6 +141,10 @@ type SinkService struct {
 	Appender auditAppender
 	// Now is the clock of a generated pseudonym key (tests).
 	Now func() time.Time
+
+	// backlogs keeps each sink's lag and backlog for a few seconds
+	// (sink_backlog.go); nil reads them on every read.
+	backlogs *backlogCache
 }
 
 // ErrSinkServiceIncomplete refuses a service without its database or an
@@ -154,6 +158,7 @@ func NewSinkService(svc SinkService) (*SinkService, error) {
 	if err := svc.complete(); err != nil {
 		return nil, err
 	}
+	svc.backlogs = newBacklogCache(nil)
 	return &svc, nil
 }
 
@@ -420,10 +425,7 @@ SELECT sink_id::text, name, updated_at FROM elitea_runtime.audit_export_sink_sec
 	if err != nil {
 		return nil, fmt.Errorf("read the export sink secrets: %w", err)
 	}
-	backlogs, err := readSinkBacklogs(ctx, s.DB, ids)
-	if err != nil {
-		return nil, err
-	}
+	backlogs := sinkBacklogs(ctx, s.DB, s.backlogs, ids)
 	enabled := s.enabled()
 	out := make([]AdminSink, len(records))
 	projectSinks := false

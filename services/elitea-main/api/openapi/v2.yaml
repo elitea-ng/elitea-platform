@@ -14456,10 +14456,11 @@ components:
           nullable: true
           description: >
             The events waiting across the sink's stream positions, summed over
-            backlog_streams (issue 3634); read with the record, so it is as
-            fresh as the read. Null while no relay has given the sink a
-            position. The security audit outbox is not counted: its own
-            deliverer sends it.
+            backlog_streams (issue 3634); read with the record and kept for
+            up to 5 seconds. Null while no relay has given the sink a
+            position, or when the figures could not be read in time (the
+            sink is listed without them). The security audit outbox is not
+            counted: its own deliverer sends it.
         lag_seconds:
           type: integer
           format: int64
@@ -14529,6 +14530,9 @@ components:
             over the partitions (an upper bound: an epoch link is counted and
             never exported); on admin_audit and run_steps it is estimated
             from the row ids, and at least 1 whenever the sink is behind.
+            Only events the relay may send now are counted: a row whose
+            writing transaction has not ended before the oldest one still
+            running is neither waiting nor the head until it has.
         lag_seconds: { type: integer, format: int64, description: 'The age of the oldest event not yet delivered, in seconds; 0 at the head.' }
     SecuritySignalStreamFrame:
       type: object

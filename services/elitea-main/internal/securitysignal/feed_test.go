@@ -1,8 +1,12 @@
 package securitysignal
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -103,7 +107,7 @@ func TestFeedDropsAFrameWhoseRowNeverCommits(t *testing.T) {
 	if got := h.publishedIDs(); len(got) != 1 || got[0] != "late" {
 		t.Fatalf("published %v, want [late]", got)
 	}
-	if _, _, expired := h.feed.Stats(); expired != 1 {
+	if expired := h.feed.Stats().Expired; expired != 1 {
 		t.Fatalf("expired = %d, want 1", expired)
 	}
 	// The rolled-back row is gone from the queue: committing its id later
@@ -118,7 +122,7 @@ func TestFeedDropsAFrameWhoseRowNeverCommits(t *testing.T) {
 func TestFeedOfferNeverBlocksAndCountsWhatDoesNotFit(t *testing.T) {
 	h := newFeedHarness(t, 2)
 	h.feed.Offer(FeedFrame{SignalID: "1"}, FeedFrame{SignalID: "2"}, FeedFrame{SignalID: "3"})
-	if _, dropped, _ := h.feed.Stats(); dropped != 1 {
+	if dropped := h.feed.Stats().Dropped; dropped != 1 {
 		t.Fatalf("dropped = %d, want 1", dropped)
 	}
 	h.commit("1")
@@ -189,5 +193,100 @@ func TestFeedFrameOfCarriesIDsAndEnumsOnly(t *testing.T) {
 		if got := newRow(Row{EventID: "x"}, tc.out); got != tc.want {
 			t.Errorf("%s: newRow = %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// A frame offered again while its signal waits is queued once (review of
+// PR 3759).
+func TestFeedQueuesASignalOnce(t *testing.T) {
+	h := newFeedHarness(t, 0)
+	h.feed.Offer(FeedFrame{SignalID: "a"}, FeedFrame{SignalID: "a"})
+	h.feed.Offer(FeedFrame{SignalID: "a"})
+	h.commit("a")
+	h.feed.Round(context.Background())
+	if got := h.publishedIDs(); len(got) != 1 {
+		t.Fatalf("published %v, want one frame", got)
+	}
+	// Once published it may be offered again (a new write of the id is
+	// not this package's case, but the queue must not remember it).
+	h.feed.Offer(FeedFrame{SignalID: "a"})
+	h.feed.Round(context.Background())
+	if got := h.publishedIDs(); len(got) != 2 {
+		t.Fatalf("published %v after a second offer, want two", got)
+	}
+}
+
+// The frames of a long-open transaction at the front of the queue do not
+// hold back the frames behind them: a round's waiting frames go to the back
+// (review of PR 3759).
+func TestFeedWaitingFramesDoNotHoldBackTheRest(t *testing.T) {
+	h := newFeedHarness(t, 0)
+	for i := range feedBatch {
+		h.feed.Offer(FeedFrame{SignalID: fmt.Sprintf("open-%d", i)})
+	}
+	h.feed.Offer(FeedFrame{SignalID: "behind"})
+	h.commit("behind")
+	h.feed.Round(context.Background()) // reads the open ones; they wait
+	h.feed.Round(context.Background()) // reads "behind" first
+	if got := h.publishedIDs(); len(got) != 1 || got[0] != "behind" {
+		t.Fatalf("published %v, want [behind]", got)
+	}
+	h.feed.mu.Lock()
+	waiting, queued := len(h.feed.pending), len(h.feed.queued)
+	h.feed.mu.Unlock()
+	if waiting != feedBatch || queued != feedBatch {
+		t.Fatalf("waiting %d queued %d, want %d", waiting, queued, feedBatch)
+	}
+}
+
+// A failing bus or commit check warns at most once a minute and is
+// counted (review of PR 3759).
+func TestFeedWarnsOncePerMinuteAndCountsRefusedFrames(t *testing.T) {
+	var logs bytes.Buffer
+	now := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	feed, err := NewFeed(FeedConfig{
+		Committed: func(_ context.Context, ids []string) (map[string]bool, error) {
+			out := map[string]bool{}
+			for _, id := range ids {
+				out[id] = true
+			}
+			return out, nil
+		},
+		Publish: func(context.Context, FeedFrame) error { return errors.New("bus down") },
+		Logger:  slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})),
+		Now:     func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	feed.Offer(FeedFrame{SignalID: "a"}, FeedFrame{SignalID: "b"})
+	feed.Round(context.Background())
+	if n := strings.Count(logs.String(), "publish failed"); n != 1 {
+		t.Fatalf("%d warnings for two refused frames, want 1:\n%s", n, logs.String())
+	}
+	now = now.Add(feedWarnEvery)
+	feed.Offer(FeedFrame{SignalID: "c"})
+	feed.Round(context.Background())
+	if n := strings.Count(logs.String(), "publish failed"); n != 2 {
+		t.Fatalf("%d warnings a minute later, want 2", n)
+	}
+	if got := feed.Stats(); got.PublishFailed != 3 || got.Published != 0 {
+		t.Fatalf("stats = %+v, want 3 refused", got)
+	}
+}
+
+// The feed's outcomes are exported, at zero before a feed is installed.
+func TestSignalMetricsExportTheFeedOutcomes(t *testing.T) {
+	m := NewSignalMetrics(nil)
+	series := scrapeSeries(t, writeText(t, m))[MetricFeedFrames]
+	for _, o := range FeedOutcomes {
+		if v, ok := series[`outcome="`+o+`"`]; !ok || v != 0 {
+			t.Fatalf("outcome %s = %v (present %v), want 0", o, v, ok)
+		}
+	}
+	m.SetFeedStats(func() FeedStats { return FeedStats{Published: 5, Expired: 2} })
+	series = scrapeSeries(t, writeText(t, m))[MetricFeedFrames]
+	if series[`outcome="published"`] != 5 || series[`outcome="expired"`] != 2 {
+		t.Fatalf("series = %v", series)
 	}
 }

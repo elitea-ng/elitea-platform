@@ -2,13 +2,15 @@
  * The live feed of the signal list (ADR-0058 E5.12, issue 2414): a frame on
  * `GET /admin/security_signals/stream` counts towards the "New signals" bar,
  * and showing them reads the list again. The project view counts only its
- * project's frames; a reconnect reads the list again.
+ * project's frames, every view only the frames its filters would list; a
+ * reconnect reads the list again, and the list is read on a timer only while
+ * the stream is closed for good.
  */
 import { useState } from 'react';
 
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getListSecuritySignalsResponseMock } from '@/shared/api/generated/admin/admin.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
@@ -19,6 +21,8 @@ import { testTimeout } from '@/test/timeouts';
 
 import { mountAdmin, setUpAccess } from './__tests__/accessHarness';
 import { renderAdminRoute } from './__tests__/testRouter';
+import { frameMatchesFilters } from './api/securitySignalLiveApi';
+import { NO_SECURITY_SIGNAL_FILTERS } from './api/securitySignalListApi';
 import { SecuritySignalList } from './SecuritySignalList';
 
 const globals = globalThis as unknown as Record<string, unknown>;
@@ -110,4 +114,51 @@ describe('the security signal live feed', () => {
     registry.emit('security_signal.recorded', frame(NEW_ID, 7));
     expect(await screen.findByTestId('security-signals-new')).toHaveAttribute('data-count', '1');
   }, testTimeout(30_000));
+
+  it('reads the list on a timer only while the stream is closed for good', async () => {
+    const interval = vi.spyOn(window, 'setInterval');
+    const timers = () => interval.mock.calls.filter(([, ms]) => ms === 120_000).length;
+    try {
+      countReads('*/admin/security_signals');
+      await mountAdmin('/security/signals/list');
+      await screen.findByTestId('security-signals-table', undefined, { timeout: 15_000 });
+      registry.emit('open');
+      registry.drop();
+      registry.emit('open');
+      expect(timers()).toBe(0);
+      registry.fail();
+      await waitFor(() => expect(timers()).toBe(1));
+    } finally {
+      interval.mockRestore();
+    }
+  }, testTimeout(30_000));
+});
+
+describe('frameMatchesFilters', () => {
+  const frameOf = (projectId: number | null) =>
+    ({ signal_id: NEW_ID, project_id: projectId, type: 'prompt.injection', severity: 'high' }) as const;
+  const now = new Date(2026, 11, 14, 12, 0, 0);
+  const none = NO_SECURITY_SIGNAL_FILTERS;
+
+  it('counts a frame the filters would list', () => {
+    expect(frameMatchesFilters(frameOf(7), undefined, true, now)).toBe(true);
+    expect(frameMatchesFilters(frameOf(7), none, true, now)).toBe(true);
+    expect(frameMatchesFilters(frameOf(7), { ...none, type: ' prompt.injection ', severity: 'high', project: '7' }, true, now)).toBe(true);
+    expect(frameMatchesFilters(frameOf(null), { ...none, project: '0' }, true, now)).toBe(true);
+    expect(frameMatchesFilters(frameOf(7), { ...none, to: '2026-12-14' }, true, now)).toBe(true);
+    // Filters a frame cannot answer count it.
+    expect(frameMatchesFilters(frameOf(7), { ...none, category: 'access', triage: 'dismissed', agent: '3' }, true, now)).toBe(true);
+  });
+
+  it('leaves out a frame the filters would not list', () => {
+    expect(frameMatchesFilters(frameOf(7), { ...none, severity: 'critical' }, true, now)).toBe(false);
+    expect(frameMatchesFilters(frameOf(7), { ...none, type: 'access.authz_denied' }, true, now)).toBe(false);
+    expect(frameMatchesFilters(frameOf(7), { ...none, project: '8' }, true, now)).toBe(false);
+    expect(frameMatchesFilters(frameOf(7), { ...none, project: '0' }, true, now)).toBe(false);
+    expect(frameMatchesFilters(frameOf(7), { ...none, to: '2026-12-13' }, true, now)).toBe(false);
+  });
+
+  it('ignores the project filter in a project view', () => {
+    expect(frameMatchesFilters(frameOf(7), { ...none, project: '8' }, false, now)).toBe(true);
+  });
 });
