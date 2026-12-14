@@ -133,12 +133,12 @@ Chaining serialises audit inserts: one transaction writes an audit row at a time
 
 ### Erasure of a deleted person's e-mail
 
-Deleting a user account (the admin **Users** page, or `POST /api/v2/admin/auth_users/administration` with `action: delete`) removes the person's e-mail address from the admin audit trail in the same transaction. Elitea reads the account's address before the account goes, then clears:
+Deleting a user account (the admin **Users** page, or `POST /api/v2/admin/auth_users/administration` with `action: delete`) removes the person's e-mail address from the admin audit trail in the same transaction. Elitea reads the account's address before the account goes, deletes the account, then clears:
 
 - `user_email` on every row the person wrote, and on any row that stores the address;
 - `entity_name` where it holds the address, and where the row targets the person (entity type `user`, the person's id) and holds an address.
 
-The match ignores case and takes whole addresses only: deleting `al@x.io` leaves `val@x.io` and `al@x.io.uk` alone. An address that another living account holds now is not matched by value, so a person who registers an old address again keeps their trail; the deleted person's own rows and target rows are still erased by id. A bulk delete erases all its accounts in one pass over the table. The rows themselves stay, with the user id: the trail shows "Deleted user" with the id. Other text columns (the action, the route) are not rewritten; Elitea writes no address into them.
+The match ignores case and takes whole addresses only: deleting `al@x.io` leaves `val@x.io` and `al@x.io.uk` alone. An address that another living account holds now is not matched by value, so a person who registers an old address again keeps their trail; the deleted person's own rows and target rows are still erased by id. A bulk delete erases all its accounts in one pass over the table. The rows themselves stay, with the user id: the trail shows "Deleted user" with the id. Other text columns (the action, the route) are not rewritten; Elitea writes no address into them. The database erases only a person whose account no longer exists, so the erasure cannot clear a living person's address.
 
 **A recorded chain exception.** Rows chained in forms v1 and v2 hash `user_email`, and every form hashes `entity_name`, so clearing them changes what the row's hash covers. The append-only trigger allows this one change, and only this one: those two columns turning empty, under a setting that only the erasure path uses, with every other covered column unchanged. Each such row gets an erasure record (`elitea_runtime.audit_events_chain_erasures`: the row, the cleared columns, a hash of the row's content after the erasure, and the time). Only the trigger can write it: a session that sets the setting and inserts a record directly is refused. The record goes with the row's chain link when retention deletes it.
 
@@ -1079,6 +1079,8 @@ The defaults keep today's behaviour. An upgrade deletes nothing that was not alr
 A conversation's age is the time of its **last message** (its creation time when it has no messages). A conversation in use is not old because it was created long ago.
 
 For `admin_audit` and `security_audit`, the deployment settings `AUDIT_RETENTION_DAYS` and `SECURITY_AUDIT_OUTBOX_RETENTION_DAYS` apply until an administrator saves the row on the Data retention page. After that, the saved row applies.
+
+The `admin_audit` row is saved through elitea-main's database owner connection: with separate database roles, the database refuses that row to the app role, so a compromised app role cannot shorten how long the audit trail is kept. A deployment that gives elitea-main no owner connection answers 409 to the save; the operator then saves the row as the owner. See [The scheduler's role](/deployment/from-scratch#the-schedulers-role).
 
 `security_signal` has no deployment setting: its row applies whether or not an administrator saved it. An upgrade moves the row to 400 days only when nobody saved it and it still kept forever.
 
