@@ -386,17 +386,20 @@ func TestAFlaggedActionIsAdmittedAndMarkedForTheReview(t *testing.T) {
 
 // A session whose STANDING set admits a denied action is not refused by the
 // restriction when it holds no elevation, nor when it holds one that adds
-// nothing the action needs.
+// nothing the action needs. The standing set is super_admin's plus the
+// entry's permission: security.signals.reidentify is held by no built-in
+// role (ADR-0058 decision 8 rule 4), only by a custom role beside it.
 func TestTheStandingSetIsNotRestricted(t *testing.T) {
 	router := newElevationRouter(t)
 	role, _ := adminaccess.LookupBuiltInRole(adminaccess.RoleSuperAdmin)
-	standingOnly := elevationScenario{standing: role.Set()}
-	standingAndElevated := elevationScenario{standing: role.Set(), level: adminaccess.ElevationLevelAdmin,
-		path: adminaccess.ElevationPathApproved}
 	for _, entry := range adminaccess.ActionTable().Entries() {
 		if entry.Elevation != adminaccess.ElevationDeny || entry.Classifier != "" {
 			continue
 		}
+		standing := append(role.Set(), entry.Permission)
+		standingOnly := elevationScenario{standing: standing}
+		standingAndElevated := elevationScenario{standing: standing, level: adminaccess.ElevationLevelAdmin,
+			path: adminaccess.ElevationPathApproved}
 		path, body := entryRequest(entry)
 		for name, scenario := range map[string]elevationScenario{"no elevation": standingOnly, "elevated": standingAndElevated} {
 			if answer := router.send(t, scenario, entry.Method, path, body); answer.restricted() || answer.flagged {

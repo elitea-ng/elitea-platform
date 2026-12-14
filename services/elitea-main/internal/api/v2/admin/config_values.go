@@ -275,6 +275,20 @@ func (h *Handler) AdministrationPluginConfigValuesSave(w http.ResponseWriter, r 
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
 			return
 		}
+		// A save is a per-key upsert: judge mirror mode on the stored
+		// values the save leaves in place too (#3490), so it cannot end in
+		// `mirror` with no usable registry.
+		stored, err := h.loadSectionValues(r, section.id)
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{
+				"error": "could not read the platform configuration store",
+			})
+			return
+		}
+		if reason := platformconfig.ValidateCodePackageMirrorResult(stored, body.Values); reason != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": reason})
+			return
+		}
 	}
 
 	// The cloud browser policy's modes and ranges (ADR-0049, #1596).

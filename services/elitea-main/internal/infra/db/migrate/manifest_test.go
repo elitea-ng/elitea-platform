@@ -1838,11 +1838,23 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// section 3). 0387 is claimed by an open pull request; a gap costs
 	// nothing (see 383). No permission.
 	//
-	// 389: shared/0389_execution_steering_target_call.sql, adds nullable
+	// 389: shared/0389_audit_retention_scheduler_role.sql, elitea-scheduler's
+	// own database role (issue 3579): elitea_runtime.scheduler_role() records
+	// it, grant_scheduler_role grants it the app role's rights and alone
+	// EXECUTE on audit_events_retention_batch (taken from the app role;
+	// audit_tables_append_only now follows the record), forget_scheduler_role
+	// clears the record; a trigger on elitea_runtime.retention_policy refuses
+	// a write of the platform admin_audit row to every role but the owner; the
+	// erasure functions of 0345 refuse an account that still exists, and
+	// elitea_runtime.audit_deleted_accounts (written by an owner trigger on
+	// public.auth_core__user) keeps a deleted account id from coming back.
+	// No permission.
+	//
+	// 390: shared/0390_execution_steering_target_call.sql, adds nullable
 	// target_call_id (1..128 safe call/agent id bytes), updates the injected
 	// constraint so child-targeted steering injects without a root chat message
 	// group, and adds the partial claim lookup index.
-	require.EqualValues(t, 389, Head(shared))
+	require.EqualValues(t, 390, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

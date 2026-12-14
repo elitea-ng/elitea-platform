@@ -95,8 +95,60 @@ func nativePath(v string) bool {
 	}
 	return true
 }
-func nativeDenoPath(v string) bool {
-	return v == "elitea-javascript-lock.json" || v == "elitea-javascript-dependencies.mjs" || strings.HasPrefix(v, "deno-cache/npm/registry.npmjs.org/") || strings.HasPrefix(v, "deno-cache/remote/https/jsr.io/") && sandboxDigest(strings.TrimPrefix(v, "deno-cache/remote/https/jsr.io/"))
+
+// nativeDenoRegistries is the registries record of a bundle prepared in
+// Code package mirror mode (#3490).
+const nativeDenoRegistries = "elitea-javascript-registries.json"
+
+// nativeDenoPath admits the Deno cache layout, which is per registry host
+// (deno-cache/npm/<host>/, deno-cache/remote/https/<host>/<digest>). A
+// bundle without a registries record admits only the public hosts. One with
+// it was prepared in mirror mode (#3490): the record names the mirrors,
+// which this metadata check cannot read, so any registry host name passes;
+// the adapter checks the hosts against the record.
+func nativeDenoPath(v string, mirrored bool) bool {
+	if v == "elitea-javascript-lock.json" || v == "elitea-javascript-dependencies.mjs" {
+		return true
+	}
+	if v == nativeDenoRegistries {
+		return mirrored
+	}
+	hostOK := func(host string) bool {
+		if mirrored {
+			return registryDNSHost(host)
+		}
+		return host == "registry.npmjs.org" || host == "jsr.io"
+	}
+	if rest, ok := strings.CutPrefix(v, "deno-cache/npm/"); ok {
+		host, tail, found := strings.Cut(rest, "/")
+		return found && tail != "" && host != "jsr.io" && hostOK(host)
+	}
+	if rest, ok := strings.CutPrefix(v, "deno-cache/remote/https/"); ok {
+		host, digest, found := strings.Cut(rest, "/")
+		return found && host != "registry.npmjs.org" && hostOK(host) && sandboxDigest(digest)
+	}
+	return false
+}
+
+// registryDNSHost is a lower-case DNS name that is not an IP literal and
+// carries no port, as the worker's registry_dns_host.
+func registryDNSHost(host string) bool {
+	if host == "" || len(host) > 253 {
+		return false
+	}
+	labels := strings.Split(host, ".")
+	for _, label := range labels {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, b := range []byte(label) {
+			if (b < 'a' || b > 'z') && (b < '0' || b > '9') && b != '-' {
+				return false
+			}
+		}
+	}
+	last := labels[len(labels)-1]
+	return strings.Trim(last, "0123456789") != ""
 }
 func ParseNativeSandboxBundle(raw []byte, root string) (*NativeSandboxBundle, error) {
 	if len(raw) > sandboxBundleMetadataLimit || !utf8.Valid(raw) || !sandboxDigest(root) {
@@ -153,9 +205,16 @@ func nativeDenoFiles(raw []byte) ([]sandboxBundleFile, error) {
 	}
 	var total int64
 	lock, module := false, false
+	mirrored := false
+	for _, f := range r.Files {
+		mirrored = mirrored || f.Name == nativeDenoRegistries
+	}
 	files := make([]sandboxBundleFile, len(r.Files))
 	for i, f := range r.Files {
-		if !nativePath(f.Name) || !nativeDenoPath(f.Name) || !sandboxDigest(f.SHA256) || f.Bytes < 0 || f.Bytes > sandboxBundleFileLimit || i > 0 && f.Name <= r.Files[i-1].Name {
+		if f.Name == nativeDenoRegistries && f.Bytes > 2048 {
+			return nil, ErrContentRejected
+		}
+		if !nativePath(f.Name) || !nativeDenoPath(f.Name, mirrored) || !sandboxDigest(f.SHA256) || f.Bytes < 0 || f.Bytes > sandboxBundleFileLimit || i > 0 && f.Name <= r.Files[i-1].Name {
 			return nil, ErrContentRejected
 		}
 		if f.Name == "elitea-javascript-lock.json" {
