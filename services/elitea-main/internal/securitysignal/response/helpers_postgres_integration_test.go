@@ -179,7 +179,8 @@ func newFixture(t *testing.T) *fixture {
 	set := rules.NewSet()
 	if err := set.Register(rules.Rule{
 		ID: fixtureRule, Title: "Fixture: one person denied on many routes",
-		Types: []string{securitysignal.TypeAuthzDenied},
+		GroupBy: rules.GroupByPrincipal,
+		Types:   []string{securitysignal.TypeAuthzDenied},
 		Groups: func(e securitysignal.Entry) []rules.Group {
 			k, ok := rules.BySubject(e)
 			if !ok {

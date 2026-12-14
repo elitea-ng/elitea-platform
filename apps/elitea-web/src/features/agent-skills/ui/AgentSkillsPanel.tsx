@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import AddIcon from '@mui/icons-material/Add';
 import Box from '@mui/material/Box';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
@@ -12,7 +13,7 @@ import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 
 import { useAgentSkills, useSkillPicker } from '../model/useAgentSkills';
 import { useReturnedSkill, type ReturnedSkillProblem } from '../model/useReturnedSkill';
-import { AttachedSkillRow } from './AttachedSkillRow';
+import { AttachedSkillList } from './AttachedSkillList';
 import { SkillPickerMenu } from './SkillPickerMenu';
 
 /**
@@ -76,6 +77,43 @@ function ReturnedSkillNotice({ problem }: { readonly problem: ReturnedSkillProbl
   );
 }
 
+/**
+ * + Skill. At the cap it is disabled, and a disabled button fires no pointer
+ * events, so the tooltip that says why sits on a span around it (#3713).
+ */
+function AddSkillButton({
+  isFull,
+  disabled,
+  onOpen,
+}: {
+  readonly isFull: boolean;
+  readonly disabled: boolean;
+  readonly onOpen: (anchor: HTMLElement) => void;
+}): ReactNode {
+  return (
+    <Tooltip title={isFull ? t('features.agentSkills.full', 'Maximum number of skills reached') : ''}>
+      <Box
+        component="span"
+        sx={addButtonWrapSx}
+        data-testid="agent-add-skill-wrap"
+        // A disabled button takes no focus: at the cap the wrapper does, so the
+        // reason reaches keyboard and screen-reader users too.
+        {...(isFull ? { tabIndex: 0, 'aria-label': t('features.agentSkills.full', 'Maximum number of skills reached') } : {})}
+      >
+        <BaseBtn
+          variant="secondary"
+          startIcon={<AddIcon />}
+          disabled={disabled}
+          data-testid="agent-add-skill-button"
+          onClick={(event) => onOpen(event.currentTarget)}
+        >
+          {t('features.agentSkills.add', 'Skill')}
+        </BaseBtn>
+      </Box>
+    </Tooltip>
+  );
+}
+
 /** Split out of `AgentSkillsPanel` for its complexity budget. */
 function canAttachSkill(disabled: boolean, versionId: number | undefined, isFull: boolean): boolean {
   return !disabled && versionId !== undefined && !isFull;
@@ -125,25 +163,19 @@ export function AgentSkillsPanel({
               ) : (
                 <>
                   {!disabled && (
-                    <BaseBtn
-                      variant="secondary"
-                      startIcon={<AddIcon />}
+                    <AddSkillButton
+                      isFull={skills.isFull}
                       disabled={!canAttach || skills.attach.isPending}
-                      data-testid="agent-add-skill-button"
-                      onClick={(event) => setAnchorEl(event.currentTarget)}
-                    >
-                      {t('features.agentSkills.add', 'Skill')}
-                    </BaseBtn>
-                  )}
-                  {skills.attached.map((skill) => (
-                    <AttachedSkillRow
-                      key={skill.id}
-                      skill={skill}
-                      onOpen={onOpenSkill === undefined ? undefined : () => onOpenSkill(skill.id)}
-                      onDetach={disabled ? undefined : () => skills.detach.mutate(skill.id)}
-                      isDetaching={skills.detach.isPending}
+                      onOpen={setAnchorEl}
                     />
-                  ))}
+                  )}
+                  <AttachedSkillList
+                    skills={skills.attached}
+                    readOnly={disabled}
+                    isDetaching={skills.detach.isPending}
+                    onDetach={(skillId) => skills.detach.mutate(skillId)}
+                    onOpenSkill={onOpenSkill}
+                  />
                   <Typography
                     variant="bodySmall"
                     data-testid="agent-skills-counter"
@@ -194,3 +226,4 @@ export function AgentSkillsPanel({
 }
 
 const containerSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem' };
+const addButtonWrapSx: SxProps<Theme> = { display: 'inline-flex', alignSelf: 'flex-start' };

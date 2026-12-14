@@ -629,6 +629,7 @@ export const getGetAdminConsoleDocumentResponseMock =
       "secrets_edit",
       "secrets_reveal",
       "security_export_manage",
+      "security_signals_manage",
       "security_signals_review",
       "toolkit_type_manage",
       "users_manage",
@@ -3459,6 +3460,8 @@ export const getListSecuritySignalRulesResponseMock =
           "One actor writes central memberships into many projects, or gives one account many",
         types: ["access.admin_membership_granted"],
         notify_only: false,
+        group_key: "actor",
+        severity: "high",
         defaults: {
           enabled: true,
           threshold: 6,
@@ -3494,6 +3497,8 @@ export const getUpdateSecuritySignalRuleResponseMock =
     title: "One person attempts a jailbreak in many runs",
     types: ["content.jailbreak"],
     notify_only: false,
+    group_key: "user",
+    severity: "high",
     defaults: {
       enabled: true,
       threshold: 5,
@@ -3536,6 +3541,8 @@ export const getResetSecuritySignalRuleResponseMock =
     title: "One person attempts a jailbreak in many runs",
     types: ["content.jailbreak"],
     notify_only: false,
+    group_key: "user",
+    severity: "high",
     defaults: {
       enabled: true,
       threshold: 5,
