@@ -87,7 +87,7 @@ When **Check the goal before finishing** is on, a small model reads your message
 - The brief is written in the language of your message. If the brief is plainly in another language (another alphabet, or English, Spanish, French or German when you wrote in one of the others), the platform asks once more. If the second brief is in another language too, no card shows, the brief is not used, and the run ends as before.
 - A model wrote the brief from your message. When they do not agree, your message wins. The brief never adds a tool, an approval or a grant.
 - A message with nothing to check, such as a greeting or a short question, gets a goal and no checks. The card then shows the goal only, and the run ends as before.
-- Before the run ends, the model compares the run's transcript with the checks. The answer that the model checked shows the result:
+- Before the run ends, the model compares the run's transcript with the checks. The transcript holds the messages and each tool call with its arguments and output. Values that look like secrets are hidden from the model. The answer that the model checked shows the result:
   - **Done · 3 of 3 checks · model-reviewed**: all checks are met. The run ends as completed.
   - **Not done yet: …**: a check is not met. The platform starts a new turn with the reason. This continuation counts against the chain limits.
   - **Blocked on: …**: a check cannot be met, or the same check is not met three times in a row. The run ends as failed.

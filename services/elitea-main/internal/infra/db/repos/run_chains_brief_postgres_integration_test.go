@@ -228,3 +228,85 @@ SELECT COALESCE(meta->'run_brief'->>'state', '') FROM p_1.chat_message_group WHE
 		t.Fatalf("meta after a replay = %q, want ready", got)
 	}
 }
+
+// TestPostgresRunBriefTranscriptCarriesRedactedToolArguments (#3696): the
+// check's transcript holds each tool call's arguments, read by the real
+// query, redacted and bounded.
+func TestPostgresRunBriefTranscriptCarriesRedactedToolArguments(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	ctx := t.Context()
+	const user int64 = 4705
+	const root = "cccccccccccccccccccccccccccccccc"
+	conversation := seedLocalTurnConversation(t, pool, user)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, query, args...); err != nil {
+			t.Fatalf("%s: %v", query, err)
+		}
+	}
+	group := func(reply *int, text string) (int, string) {
+		t.Helper()
+		var (
+			id   int
+			uuid string
+		)
+		if err := pool.QueryRow(ctx, `
+INSERT INTO p_1.chat_message_group (uuid, author_participant_id, conversation_id, reply_to_id, is_streaming, created_at)
+SELECT gen_random_uuid(), m.participant_id, c.id, $2, FALSE, now() AT TIME ZONE 'UTC'
+FROM p_1.chat_conversations AS c JOIN p_1.chat_participant_mapping AS m ON m.conversation_id = c.id
+WHERE c.uuid = $1::uuid LIMIT 1
+RETURNING id, uuid::text`, conversation, reply).Scan(&id, &uuid); err != nil {
+			t.Fatal(err)
+		}
+		var item int
+		if err := pool.QueryRow(ctx, `
+INSERT INTO p_1.chat_message_items (uuid, item_type, order_index, meta, message_group_id, created_at)
+VALUES (gen_random_uuid(), 'text_message', 0, '{}'::jsonb, $1, now() AT TIME ZONE 'UTC') RETURNING id`, id).
+			Scan(&item); err != nil {
+			t.Fatal(err)
+		}
+		exec(`INSERT INTO p_1.chat_messages_text (id, content) VALUES ($1, $2)`, item, text)
+		return id, uuid
+	}
+	question, _ := group(nil, "Create a skill called qa5-chlog-1.")
+	answer, answerUUID := group(&question, "Created the skill qa5-chlog-1.")
+	instructions := strings.Repeat("Group commits into Added, Changed and Fixed. ", 400)
+	exec(`INSERT INTO p_1.chat_message_trace_step (message_group_id, kind, tool_name, tool_inputs, tool_output)
+VALUES ($1, 'tool', 'create_or_update_skill', jsonb_build_object('name', 'qa5-chlog-1',
+        'description', 'Turns git commit messages into a changelog.', 'instructions', $2::text,
+        'api_token', 'plain-value'), 'Created Skill: [qa5-chlog-1](/app/skills/all/58).'),
+       ($1, 'tool', 'list_files', NULL, 'a.txt')`, answer, instructions)
+	exec(`
+INSERT INTO elitea_runtime.run_chains (root_execution_id, project_id, owner_user_id, conversation_uuid, origin,
+  grant_id, grant_json, max_continuations, deadline, last_execution_id)
+VALUES ($1, 1, $2, $3::uuid, 'cloud', gen_random_uuid(), '{}', 1, now() + interval '1 hour', $1)`,
+		root, user, conversation)
+	exec(`
+INSERT INTO elitea_runtime.run_chain_links (execution_id, root_execution_id, continuation_index, kind, response_message_id)
+VALUES ($1, $1, 0, 'root', $2)`, root, answerUUID)
+
+	transcript, err := NewRunChainsRepository(pool).Transcript(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"User:\nCreate a skill called qa5-chlog-1.",
+		"[tool create_or_update_skill] arguments: {",
+		`"description":"Turns git commit messages into a changelog."`,
+		`"name":"qa5-chlog-1"`,
+		`"api_token":"[redacted]"`,
+		"Created Skill: [qa5-chlog-1](/app/skills/all/58).",
+		"[tool list_files]\na.txt",
+		"Created the skill qa5-chlog-1.",
+	} {
+		if !strings.Contains(transcript, want) {
+			t.Errorf("transcript lacks %q:\n%s", want, transcript)
+		}
+	}
+	if strings.Contains(transcript, "plain-value") || strings.Contains(transcript, instructions) {
+		t.Errorf("transcript leaks a secret or the whole instructions:\n%s", transcript)
+	}
+	if len(transcript) > 4096 {
+		t.Errorf("transcript is not bounded: %d bytes", len(transcript))
+	}
+}
