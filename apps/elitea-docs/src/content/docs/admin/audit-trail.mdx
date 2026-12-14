@@ -236,7 +236,7 @@ A new sink, of any origin, starts at the head of every stream and never receives
 - a start no older than the bound `main.auditExport.backfillMaxAge` (`ELITEA_AUDIT_EXPORT_BACKFILL_MAX_AGE`, 720 hours (30 days) by default, from 1 hour to 8760 hours), read at the time of the request;
 - a stated reason, which is kept in the Audit Trail.
 
-An accepted backfill writes one `config.changed` security audit event (action `audit_export.sink.backfill_requested`) and raises `platform.sink_changed` with `change:backfill_requested`, in the same transaction. It moves the sink's audit trail, step record and signal positions back to the first event at or after the start. The `delivery_seq` counter is never reset: a re-sent event keeps its `event_id` and takes a new, higher `delivery_seq`, so deduplicate on `event_id`. The security audit stream is delivered once per row from its outbox and is not backfilled. A refusal (no reason, a start older than the bound or in the future) changes nothing and raises nothing.
+An accepted backfill writes one `config.changed` security audit event (action `audit_export.sink.backfill_requested`) and raises `platform.sink_changed` with `change:backfill_requested`, in the same transaction. It moves the sink's audit trail, step record and signal positions back to the first event at or after the start. The `delivery_seq` counter is never reset: a re-sent event keeps its `event_id` and takes a new, higher `delivery_seq`, so deduplicate on `event_id`. The security audit stream is not backfilled: it is delivered from its outbox, and a sink that missed rows while it was not served catches up from the durable store (see [Security audit catch-up](#security-audit-catch-up)). A refusal (no reason, a start older than the bound or in the future) changes nothing and raises nothing.
 
 ### What a sink change raises
 
@@ -309,6 +309,8 @@ main:
           clientAuth: client_assertion_file
           clientAssertionFile: /var/run/secrets/azure/tokens/azure-identity-token
 ```
+
+On Azure, the Workload Identity webhook projects that token only into a pod labelled `azure.workload.identity/use: "true"`: set it with `main.podLabels`, and the application's client id with `main.serviceAccount.annotations` (`azure.workload.identity/client-id`). The [Microsoft Sentinel recipe](/integrations/siem/microsoft-sentinel) shows both.
 
 #### Azure Monitor Logs Ingestion API targets
 
@@ -495,7 +497,18 @@ The type of a sink does not change. To change it, create a new sink.
 - The export does not deliver to the existing administrator sinks, and a read shows them as `administrator_sinks_disabled`. Their records, positions and secrets are kept.
 - Operator sinks are not affected.
 
-Set it to `true` again, and each sink continues from its own position. A change of the switch raises `platform.sink_changed` at the next start, through the boot digest.
+Set it to `true` again, and each sink continues from its own position, on every stream. Security audit events written while the switch was off are caught up from the durable store (see [Security audit catch-up](#security-audit-catch-up)). A change of the switch raises `platform.sink_changed` at the next start, through the boot digest.
+
+#### Security audit catch-up
+
+The security audit stream is sent from its outbox, and a row is marked exported once the sinks served at the time have it. A sink that is not served then misses the row in the outbox: a project sink while `project_sinks_enabled` is off, an administrator sink while the operator switch is off, or a disabled sink record. The sink keeps its positions, and every row stays in the durable store, which is never deleted from. When the sink is served again, the export sends it what it missed from the durable store:
+
+- Only the rows above the sink's own position on each chain partition, in chain order, stamped from the sink's `delivery_seq` counter, then the newer rows from the outbox. A project sink gets its own project's partition only, with its project filter applied as on every send.
+- History from before the sink was created is never sent. A new position starts after the partition's last row written before the sink was created. An operator sink that you remove and configure again starts at the newest row, like a new sink.
+- A security audit record that cannot be decoded is dead-lettered as before and takes its place in every sink's chain positions, so it never makes the other sinks wait for the catch-up.
+- A sink that is catching up is left out of the outbox pass, so it never holds the outbox for the other sinks. Its catch-up runs on a loop of its own, under the sink's lock. If the receiver fails or is slow, only that sink waits: the export logs a warning, its positions stay where they are, and the next pass starts again from them.
+
+A receiver should still deduplicate on `event_id`, as for every stream.
 
 #### The API of administrator sinks
 
@@ -560,7 +573,7 @@ Every event, checkpoint and link it receives names its project as the tenant. It
 **While project sinks are off.** With `project_sinks_enabled` `false`, a create, a test and a change that widens a sink are refused with `project_sinks_disabled` (403). A read, a delete and a narrowing change still work: a project administrator can disable a sink, tighten its filter, lower its content level, set it to `pseudonymous` or clear its secrets, so it stays that way when the setting is turned on again. Changing where or how a sink sends, or enabling it, waits for the setting. A read shows `delivery` `project_sinks_disabled`. The export delivers nothing to any project sink, and its positions stay where they were:
 
 - **Admin audit, run steps and security signals** resume from the sink's own positions when you turn the setting on again. Nothing written in between is lost.
-- **Security audit events written while the setting is off are not delivered to project sinks.** The security audit stream is sent from its outbox to the sinks that are served at the time, and each row is settled when they have it. A project sink is not served while the setting is off, so it misses those events. Its next security audit checkpoint shows the jump in the chain sequence. The platform's own sinks receive them as usual. Catching up from the durable store is tracked in [#3628](https://github.com/elitea-ng/elitea-platform/issues/3628).
+- **Security audit events** written while the setting is off are caught up from the durable store when you turn it on again. The sink receives every event of its own project that it missed, once and in chain order, before the newer ones, with no gap in its `delivery_seq`. See [Security audit catch-up](#security-audit-catch-up).
 
 **A deleted project.** When a project is deleted, its sinks are deleted once their final `deleted` checkpoint is out, or at once when there is nothing to wait for, including while project sinks are off (no final checkpoint can be sent then). Their positions, checkpoints, secrets and dead letters go with them, and each removal writes a `config.changed` event by `system:project_deletion`, which raises `platform.control_disabled` with `change:sink_disabled`.
 

@@ -26,6 +26,7 @@ import {
   ensureProjectSelected,
   shellChoseAProject,
 } from './fixtures/project';
+import { seedSecuritySignals, settleSeededNotifications } from './fixtures/securitySignalSeed';
 
 /**
  * One sign-in's budget.
@@ -48,12 +49,16 @@ setup.describe('Auth setup', () => {
   setup('authenticate as member persona', async ({ page }) => {
     setup.setTimeout(PERSONA_TIMEOUT_MS);
     await performOidcLogin(page, 'e2e-member@autotest.local', STORAGE_STATE.member, 'seeded');
+    // The Signals journeys' rows, through the real request path (issue 3640).
+    await seedSecuritySignals(page.request);
   });
 
   setup('authenticate as admin persona', async ({ page }) => {
     setup.setTimeout(PERSONA_TIMEOUT_MS);
     await performOidcLogin(page, 'e2e-admin@autotest.local', STORAGE_STATE.admin, 'seeded');
     await assertRuntimeSecretHeader(page);
+    // The seeded signals notify the administrator: read, so no screenshot changes (issue 3640).
+    await settleSeededNotifications(page.request);
   });
 
   // The #284 chat driver. Its personal project is what the /llm hop resolves
