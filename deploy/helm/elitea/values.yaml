@@ -9787,6 +9787,12 @@ sandboxKubernetes:
     # Required public registry or controlled egress gateway CIDRs, TCP 443 only.
     # NetworkPolicy cannot enforce registry hostnames. Verify the operator egress policy.
     resolverCidrs: []
+    # public (default): preparation reaches resolverCidrs. mirror (#3490,
+    # #3491): preparation reaches only mirrorCidrs, the addresses of the
+    # package mirrors named in Configuration > Code Packages (mode mirror);
+    # resolverCidrs must then be empty. One to 64 explicit networks, TCP 443.
+    registryMode: public
+    mirrorCidrs: []
   supervisor:
     enabled: false
     image: ""
