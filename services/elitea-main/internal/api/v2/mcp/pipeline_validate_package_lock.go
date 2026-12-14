@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -28,13 +29,40 @@ func validateCodePackageLock(nodeID string, node map[string]any, report *Pipelin
 		report.addError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: package_lock must be a mapping of 1 to %d entries", nodeID, maxCodePackageLockEntries), suggestion)
 		return
 	}
-	for key, value := range lock {
-		text, isString := value.(string)
-		if !codePackageLockKey(key) || !isString || !codePackageLockText(text, maxCodePackageLockValueLen) {
-			report.addError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: package_lock has an invalid entry", nodeID), suggestion)
+	if language, _ := node["language"].(string); language == "rust" {
+		if _, declared := node["dependencies"]; !declared {
+			report.addError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: a Rust package_lock requires Cargo dependencies", nodeID), "Add the [dependencies] the lock pins, or remove package_lock.")
 			return
 		}
 	}
+	keys := make([]string, 0, len(lock))
+	for key := range lock {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		if !codePackageLockKey(key) {
+			report.addError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: package_lock key %q is not `<name>@<version>` or an https module URL", nodeID, codePackageLockShown(key)), suggestion)
+			return
+		}
+		text, isString := lock[key].(string)
+		if !isString {
+			report.addError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: package_lock value of %q is not text", nodeID, key), "Quote the integrity value: a value that looks like a number (all digits, or digits with an e) is read as a number.")
+			return
+		}
+		if !codePackageLockText(text, maxCodePackageLockValueLen) {
+			report.addError("R_CODE_PACKAGE_LOCK", nodeID, "package_lock", fmt.Sprintf("code node %q: package_lock value of %q must be 1 to %d characters without spaces", nodeID, key, maxCodePackageLockValueLen), suggestion)
+			return
+		}
+	}
+}
+
+// codePackageLockShown bounds a refused key in the report.
+func codePackageLockShown(key string) string {
+	if len(key) > 80 {
+		return key[:80] + "..."
+	}
+	return key
 }
 
 func codePackageLockKey(key string) bool {

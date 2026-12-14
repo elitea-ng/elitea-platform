@@ -499,7 +499,9 @@ pub(crate) fn check_author_lock(
             || key.clone(),
             |(name, version)| format!("{}@{version}", name.to_ascii_lowercase().replace('-', "_")),
         );
-        if resolved.get(pinned.as_str()) != Some(&expected.as_str()) {
+        // Cargo records lowercase hex; a pin copied in uppercase names the
+        // same checksum.
+        if resolved.get(pinned.as_str()).copied() != Some(expected.to_ascii_lowercase().as_str()) {
             return Err(PrepareError::new(
                 ErrorCode::IntegrityMismatch,
                 "Resolved crate content differs from the author lock",

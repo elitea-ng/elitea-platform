@@ -940,6 +940,14 @@ mod author_lock_tests {
     #[test]
     fn a_checksum_mismatch_in_the_author_lock_fails_preparation() {
         assert!(check_author_lock(LOCK.as_bytes(), &lock("itoa@1.0.18", SUM)).is_ok());
+        // Hex is compared case-insensitively.
+        assert!(
+            check_author_lock(
+                LOCK.as_bytes(),
+                &lock("itoa@1.0.18", &SUM.to_ascii_uppercase())
+            )
+            .is_ok()
+        );
         for (key, value) in [
             ("itoa@1.0.18", &"0".repeat(64)[..]),
             ("itoa@1.0.17", SUM),

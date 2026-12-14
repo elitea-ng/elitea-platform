@@ -15,7 +15,10 @@
   fingerprint, and each preparer (JavaScript/TypeScript, Python, Rust)
   fails when a pinned package resolves differently. Main's pipeline
   validation (`R_CODE_PACKAGE_LOCK`) and the worker refuse a lock outside
-  its bounds (1 to 2048 entries).
+  its bounds (1 to 2048 entries), and a Rust lock without
+  `dependencies`. A node with a lock fails where no preparation job would
+  run (a worker without a preparation profile), instead of running
+  unchecked.
 
 **Who is affected.**
 
@@ -23,7 +26,9 @@
   were refused now prepare, and are refused only when a requirement or a
   resolved dependency is outside the list. Add the Python packages your
   pipelines use, and the packages they depend on, as `pypi:<name>`
-  entries before you rely on them. A Python refusal surfaces as the Code
+  entries before you rely on them. An entry with a version admits only a
+  `micropip.install` requirement with exactly that text, never a plain
+  `import`. A Python refusal surfaces as the Code
   node's preparation failure, not as the allowlist message.
 - Python preparation requests under an allowlist have a new fingerprint,
   so a Python node prepared under `open` prepares again once under the

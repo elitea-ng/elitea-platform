@@ -274,6 +274,14 @@ impl CodeNodeDefinition {
             }
             validate_dependencies(dependencies)?;
         }
+        // A Rust node prepares only its `dependencies` table: a lock without
+        // one would pin nothing (#3493).
+        if node.package_lock.is_some()
+            && node.language == CodeLanguage::Rust
+            && node.dependencies.is_none()
+        {
+            return Err("a Rust Code package lock requires Cargo dependencies");
+        }
         if node
             .package_lock
             .as_ref()

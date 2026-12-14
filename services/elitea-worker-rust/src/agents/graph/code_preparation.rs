@@ -46,6 +46,10 @@ impl RemoteCodeRuntime {
         self.admit_preparation_mode(invocation, profile)
             .await
             .map_err(|_| CodePreparationFailure::Failed)?;
+        refuse_unenforced_lock(
+            invocation.package_lock.is_some(),
+            requires_dependency_preparation(invocation, profile),
+        )?;
         let mut job =
             super::prepare_job(invocation, profile).map_err(|_| CodePreparationFailure::Failed)?;
         let bundle = if requires_dependency_preparation(invocation, profile) {
@@ -556,6 +560,22 @@ where
     reconcile_or_prepare().await
 }
 
+/// #3493: a package lock is enforced only by a preparation job. A node that
+/// declares one where no preparation runs (no preparation profile on this
+/// worker) fails instead of running with a pin nobody checks.
+fn refuse_unenforced_lock(has_lock: bool, prepares: bool) -> Result<(), CodePreparationFailure> {
+    if has_lock && !prepares {
+        elitea_faults::fault!(
+            tracing::Level::WARN,
+            code = elitea_faults::codes::SANDBOX_PREPARATION_FAILED,
+            event = "code_package_lock_unenforced",
+            reason = "no_preparation"
+        );
+        return Err(CodePreparationFailure::Failed);
+    }
+    Ok(())
+}
+
 fn requires_dependency_preparation(
     invocation: &CodeInvocation<'_>,
     profile: &CodeRuntimeProfile,
@@ -795,6 +815,18 @@ mod tests {
             CodePreparationFailure::NotAllowed.code(),
             "pipeline.code_package_not_allowed"
         );
+    }
+
+    /// #3493: a lock where no preparation runs fails; without a lock, or
+    /// with preparation, the node proceeds.
+    #[test]
+    fn a_package_lock_without_preparation_is_refused() {
+        assert_eq!(
+            refuse_unenforced_lock(true, false),
+            Err(CodePreparationFailure::Failed)
+        );
+        assert_eq!(refuse_unenforced_lock(true, true), Ok(()));
+        assert_eq!(refuse_unenforced_lock(false, false), Ok(()));
     }
 
     #[test]

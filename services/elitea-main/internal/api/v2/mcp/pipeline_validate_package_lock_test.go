@@ -26,15 +26,16 @@ nodes:
     transition: END
 `
 	}
-	hasLockError := func(lock string) bool {
-		report := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "lock", "chat", pipeline(lock))
+	lockError := func(document string) string {
+		report := ValidatePipelineYAML(context.Background(), nil, 7, nil, nil, "lock", "chat", document)
 		for _, issue := range report.Errors {
 			if issue.Rule == "R_CODE_PACKAGE_LOCK" {
-				return true
+				return issue.Message + " " + issue.Suggestion
 			}
 		}
-		return false
+		return ""
 	}
+	hasLockError := func(lock string) bool { return lockError(pipeline(lock)) != "" }
 	for _, valid := range []string{
 		"",
 		"    package_lock:\n      is-number@7.0.0: sha512-abc\n",
@@ -56,5 +57,15 @@ nodes:
 		if !hasLockError(invalid) {
 			t.Fatalf("invalid lock admitted: %q", invalid)
 		}
+	}
+	// The report names the entry and says how to fix a numeric-looking value.
+	message := lockError(pipeline("    package_lock:\n      a@1.0.0: sha512-ok\n      left-pad@1.0.0: 1234567890e1\n"))
+	if !strings.Contains(message, "left-pad@1.0.0") || !strings.Contains(message, "Quote") {
+		t.Fatalf("the refusal must name the key and suggest quoting, got %q", message)
+	}
+	// A Rust lock without dependencies pins nothing.
+	rust := strings.Replace(pipeline("    package_lock:\n      itoa@1.0.18: abc\n"), "language: typescript", "language: rust", 1)
+	if !strings.Contains(lockError(rust), "requires Cargo dependencies") {
+		t.Fatalf("a Rust lock without dependencies must be refused")
 	}
 }

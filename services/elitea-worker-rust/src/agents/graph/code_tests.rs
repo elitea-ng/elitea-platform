@@ -532,6 +532,14 @@ fn a_package_lock_is_bound_into_the_configuration_identity() {
             .unwrap()
             .contains("package_lock")
     );
+    assert!(
+        CodeNodeDefinition::from_yaml(&format!(
+            "{NODE}language: rust\npackage_lock: {{'itoa@1.0.18': {}}}\n",
+            "a".repeat(64)
+        ))
+        .is_err(),
+        "a Rust lock without dependencies pins nothing"
+    );
     for invalid in [
         "package_lock: null\n",
         "package_lock: {}\n",

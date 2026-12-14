@@ -125,7 +125,8 @@ function pythonName(name) {
 /**
  * An author lock (#3493) pins resolved wheels: an object of
  * `<name>@<version>` to the wheel's sha256 (the Pyodide lock's `sha256`).
- * Every pinned entry must be in the resolved lock with exactly that digest;
+ * Every pinned entry must be in the resolved lock with that digest (hex,
+ * compared case-insensitively);
  * preparation fails otherwise. A package the author did not pin is not
  * checked here.
  */
@@ -148,7 +149,12 @@ export function checkPythonAuthorLock(lock, authorLock) {
     const pinned = at > 0
       ? `${pythonName(key.slice(0, at))}@${key.slice(at + 1)}`
       : key;
-    if (typeof expected !== "string" || resolved.get(pinned) !== expected) {
+    // The Pyodide lock records lowercase hex; a pin copied in uppercase
+    // names the same digest.
+    if (
+      typeof expected !== "string" ||
+      resolved.get(pinned) !== expected.toLowerCase()
+    ) {
       throw new Error("Resolved package content differs from the author lock");
     }
   }

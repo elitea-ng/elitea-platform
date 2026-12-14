@@ -10,20 +10,40 @@ interface Props { readonly id: string; readonly disabled: boolean; }
 /**
  * #3493 — the author's package lock. Preparation fails when a resolved
  * package's integrity differs from a pinned one. Only a parsed edit writes
- * the YAML; clearing the text removes the key (null is not a lock).
+ * the YAML; clearing the text removes the key (null is not a lock). The
+ * text is keyed by the saved lock, so a change made elsewhere (the YAML
+ * view, undo, an import) replaces the draft instead of being overwritten
+ * by it on the next blur.
  */
 export function CodePackageLockField({ id, disabled }: Props): ReactNode {
   const context = useContext(FlowEditorContext);
   const node = context?.yamlJsonObject.nodes?.find(candidate => candidate.id === id);
-  const saved = formatCodePackageLock(node?.['package_lock']);
+  if (!context || !node) return null;
+  const saved = formatCodePackageLock(node['package_lock']);
+  return (
+    <CodePackageLockText
+      key={saved}
+      saved={saved}
+      disabled={disabled}
+      onCommit={lock => batchUpdateYamlNode(id, { package_lock: lock }, context.yamlJsonObject, context.setYamlJsonObject)}
+    />
+  );
+}
+
+interface TextProps {
+  readonly saved: string;
+  readonly disabled: boolean;
+  readonly onCommit: (lock: Readonly<Record<string, string>> | undefined) => void;
+}
+
+function CodePackageLockText({ saved, disabled, onCommit }: TextProps): ReactNode {
   const [text, setText] = useState(saved);
   const [invalid, setInvalid] = useState(false);
-  if (!context || !node) return null;
   const commit = (): void => {
     const lock = parseCodePackageLock(text);
     setInvalid(lock === null);
     if (lock === null || disabled || formatCodePackageLock(lock) === saved) return;
-    batchUpdateYamlNode(id, { package_lock: lock }, context.yamlJsonObject, context.setYamlJsonObject);
+    onCommit(lock);
   };
   return (
     <TextField
