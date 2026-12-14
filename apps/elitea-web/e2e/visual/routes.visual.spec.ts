@@ -74,7 +74,6 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './lib/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
-import { DEFAULT_PROJECT_ID } from '../fixtures/project';
 import { PROJECT_SIEM_SETTINGS_EXAMPLE, PROJECT_SIEM_SINK_EXAMPLE } from '../fixtures/projectSiemExportExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, chatLandmark, selectProject, settle, shellSettled, volatileRegions } from './lib/settle';
@@ -615,7 +614,8 @@ for (const route of ROUTES) {
  * security signals of the stack, for one), so the shell's bell would show
  * an unread dot or not depending on the run. The case marks the
  * administrator's notifications seen through the real notifications route
- * first, so the bell is always in its read state.
+ * first, in the administrator's personal project as the bell reads them, so
+ * the bell is always in its read state.
  */
 test.describe('project administrator', () => {
   test.use({ storageState: STORAGE_STATE.admin });
@@ -623,10 +623,22 @@ test.describe('project administrator', () => {
   test('@visual settings-project-siem-export', async ({ page }) => {
     // @covers /settings/project-general
     const projectName = await selectProject(page, undefined);
-    const seen = await page.request.put(`${BASE_URL}/api/v2/notifications/notifications/prompt_lib/${DEFAULT_PROJECT_ID}`, {
+    // The bell reads the caller's personal project (NotificationButton reads
+    // personal_project_id): the inbox is the caller's whatever the project,
+    // but the route checks its permission in the project it names, and
+    // project 1's seeded roles grant only the list there.
+    const author = await page.request.get(`${BASE_URL}/api/v2/social/author/`);
+    const authorBody = await author.text();
+    expect(author.ok(), `reading the administrator's author record answered ${String(author.status())}: ${authorBody}`).toBe(true);
+    const personal = (JSON.parse(authorBody) as { personal_project_id?: string | number | null }).personal_project_id;
+    expect(personal, `the administrator has no personal project: ${authorBody}`).toBeTruthy();
+    const seen = await page.request.put(`${BASE_URL}/api/v2/notifications/notifications/prompt_lib/${String(personal)}`, {
       data: { ids: 'all', is_seen: true },
     });
-    expect(seen.ok(), `marking the administrator's notifications seen answered ${String(seen.status())}`).toBe(true);
+    expect(
+      seen.ok(),
+      `marking the administrator's notifications seen answered ${String(seen.status())}: ${await seen.text()}`,
+    ).toBe(true);
     await page.route(
       (url) => /\/api\/v2\/projects\/[^/]+\/audit_export\/settings$/.test(url.pathname),
       (route) => route.fulfill({ json: PROJECT_SIEM_SETTINGS_EXAMPLE }),
