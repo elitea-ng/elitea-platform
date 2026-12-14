@@ -5,7 +5,15 @@ import { materializeWheels } from "./python_wheels.mjs";
 export async function preparePythonPackages(
   packageCacheDir,
   requirements = [],
-  { requireExactVersions = true, interpreter } = {},
+  {
+    requireExactVersions = true,
+    interpreter,
+    // #3666: micropip's index URLs (the PyPI mirror in mirror mode; absent
+    // for micropip's default, PyPI), and the hosts a frozen wheel may come
+    // from.
+    indexUrls,
+    wheelHosts,
+  } = {},
 ) {
   if (
     !Array.isArray(requirements) || requirements.length > 128 ||
@@ -23,6 +31,10 @@ export async function preparePythonPackages(
   await python.loadPackage(["micropip", "packaging"]);
   python.globals.set("_elitea_requirements_json", JSON.stringify(requirements));
   python.globals.set("_elitea_require_exact_versions", requireExactVersions);
+  python.globals.set(
+    "_elitea_index_urls_json",
+    JSON.stringify(indexUrls ?? null),
+  );
   const frozen = await python.runPythonAsync(`
 import json
 import micropip
@@ -36,7 +48,11 @@ for raw in requirements:
     if (_elitea_require_exact_versions and (len(pins) != 1
         or pins[0].operator != '==' or '*' in pins[0].version)):
         raise ValueError('Package profiles require exact versions without URLs or markers')
-await micropip.install(requirements)
+index_urls = json.loads(_elitea_index_urls_json)
+if index_urls is None:
+    await micropip.install(requirements)
+else:
+    await micropip.install(requirements, index_urls=index_urls)
 micropip.freeze()
 `);
   // Reuse the native lock format, including resolved transitive dependencies.
@@ -52,7 +68,7 @@ micropip.freeze()
   lock.packages = Object.fromEntries(
     packages.map((name) => [name, lock.packages[name]]),
   );
-  await materializeWheels(lock, packageCacheDir);
+  await materializeWheels(lock, packageCacheDir, wheelHosts);
   await Deno.writeTextFile(lockPath, JSON.stringify(lock));
   const cached = await loadPyodide({ packageCacheDir, lockFileURL: lockPath });
   await cached.loadPackage(packages);

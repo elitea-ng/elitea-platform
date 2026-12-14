@@ -56,3 +56,69 @@ Deno.test("cached wheels are reused offline and tampering is rejected", async ()
     await Deno.remove(directory, { recursive: true });
   }
 });
+
+// #3666: in mirror mode a frozen wheel comes from the PyPI mirror's host
+// only; PyPI's own file host and any other host are refused.
+Deno.test("a wheel URL outside the mirror host is refused in mirror mode", () => {
+  const mirror = ["pypi.mirror.example"];
+  const admitted = wheelSource(
+    {
+      ...wheel(),
+      file_name:
+        "https://pypi.mirror.example/packages/demo-1-py3-none-any.whl",
+    },
+    mirror,
+  );
+  if (admitted.url.hostname !== "pypi.mirror.example") {
+    throw new Error("The mirror wheel was not admitted");
+  }
+  for (
+    const url of [
+      "https://files.pythonhosted.org/packages/demo-1-py3-none-any.whl",
+      "https://other.mirror.example/packages/demo-1-py3-none-any.whl",
+      "https://pypi.mirror.example.attacker.example/demo-1-py3-none-any.whl",
+      "https://pypi.mirror.example:8443/demo-1-py3-none-any.whl",
+      "http://pypi.mirror.example/demo-1-py3-none-any.whl",
+    ]
+  ) {
+    let rejected = false;
+    try {
+      wheelSource({ ...wheel(), file_name: url }, mirror);
+    } catch {
+      rejected = true;
+    }
+    if (!rejected) throw new Error(`Wheel outside the mirror admitted: ${url}`);
+  }
+  // The default stays PyPI's file host; the mirror host is not admitted.
+  let rejected = false;
+  try {
+    wheelSource({
+      ...wheel(),
+      file_name: "https://pypi.mirror.example/demo-1-py3-none-any.whl",
+    });
+  } catch {
+    rejected = true;
+  }
+  if (!rejected) throw new Error("A mirror wheel was admitted without mirror mode");
+});
+
+Deno.test("materialization refuses a frozen wheel outside the mirror before any download", async () => {
+  const directory = await Deno.makeTempDir();
+  try {
+    let rejected = false;
+    try {
+      // PyPI's own host, with the mirror's host the only one admitted: no
+      // cached file exists, so an admitted URL would be fetched.
+      await materializeWheels(
+        { packages: { demo: wheel() } },
+        directory,
+        ["pypi.mirror.example"],
+      );
+    } catch (error) {
+      rejected = String(error).includes("requires a PyPI source");
+    }
+    if (!rejected) throw new Error("A wheel outside the mirror was materialized");
+  } finally {
+    await Deno.remove(directory, { recursive: true });
+  }
+});
