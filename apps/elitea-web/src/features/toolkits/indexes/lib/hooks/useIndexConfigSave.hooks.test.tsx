@@ -10,6 +10,8 @@
  * Every request below goes through MSW at the REAL path, so a change to the
  * URL the client builds fails here rather than at run time.
  */
+import { useState } from 'react';
+
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory, createRootRoute, createRouter } from '@tanstack/react-router';
 import { render, screen, waitFor } from '@testing-library/react';
@@ -54,6 +56,7 @@ function Probe(props: { readonly params: Partial<IndexConfigSaveParams> }): Reac
     onReindex: () => {},
     ...props.params,
   });
+  const [check, setCheck] = useState('');
   return (
     <div>
       <span data-testid="dirty">{String(result.isDirty)}</span>
@@ -70,6 +73,13 @@ function Probe(props: { readonly params: Partial<IndexConfigSaveParams> }): Reac
       >
         save-reindex
       </button>
+      <button
+        type="button"
+        onClick={() => setCheck(String(result.checkCanSave()))}
+      >
+        check
+      </button>
+      <span data-testid="check">{check}</span>
     </div>
   );
 }
@@ -231,5 +241,25 @@ describe('useIndexConfigSave — Save & Reindex (ELITEA-2881, ELITEA-2882)', () 
     expect(onReindex).not.toHaveBeenCalled();
     // The edits survive the refusal.
     expect(screen.getByTestId('dirty')).toHaveTextContent('true');
+  });
+});
+
+describe('useIndexConfigSave — checkCanSave (issue 3689)', () => {
+  it('passes a valid form without saving or reporting anything', async () => {
+    const user = userEvent.setup();
+    const onError = vi.fn();
+    renderHookProbe({ current: { ...STORED, progress_step: 75 }, onError });
+    await user.click(await screen.findByRole('button', { name: 'check' }));
+    expect(screen.getByTestId('check')).toHaveTextContent('true');
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('refuses an invalid form and says why, so the confirmation never opens on it', async () => {
+    const user = userEvent.setup();
+    const onError = vi.fn();
+    renderHookProbe({ current: { ...STORED, progress_step: 75 }, isValidForm: false, onError });
+    await user.click(await screen.findByRole('button', { name: 'check' }));
+    expect(screen.getByTestId('check')).toHaveTextContent('false');
+    expect(onError).toHaveBeenCalledWith(INDEX_CONFIG_SAVE_MESSAGES.invalid);
   });
 });
