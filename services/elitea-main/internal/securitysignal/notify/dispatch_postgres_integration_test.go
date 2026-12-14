@@ -265,7 +265,11 @@ JOIN public.auth_core__role r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.m
 		rows[0].meta["link"] != "/security/signals/"+project+"?scope=project&project=9" {
 		t.Fatalf("the project user's row: %+v", rows)
 	}
-	for name, id := range map[string]string{"the earlier project 9": unseen, "project 11": other,
+	// The earlier signal of 9 may now arrive too: the pass re-reads its
+	// overlap window and the scope is decided at delivery, when the member
+	// holds the view. The platform and project 11 never do.
+	_ = unseen
+	for name, id := range map[string]string{"project 11": other,
 		"a platform": platform2, "a later platform": platform3} {
 		if rows := bellRows(t, pool, `meta->>'signal_id' = $1 AND user_id = $2`, id, member); len(rows) != 0 {
 			t.Fatalf("%s signal reached the project user: %+v", name, rows)

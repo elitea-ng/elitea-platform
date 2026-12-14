@@ -274,13 +274,13 @@ func grantProjectView(t *testing.T, pool *pgxpool.Pool, user, project int64) {
 	t.Helper()
 	ctx := context.Background()
 	if _, err := pool.Exec(ctx, `
-INSERT INTO centry.project (id, name, owner_id) VALUES ($1, 'signal-scope-' || $1::text, $2)
+INSERT INTO centry.project (id, name, owner_id) VALUES ($1::bigint, 'signal-scope-' || $1::bigint::text, $2::bigint)
 ON CONFLICT (id) DO NOTHING`, project, user); err != nil {
 		t.Fatalf("create project %d: %v", project, err)
 	}
 	var role int64
 	if err := pool.QueryRow(ctx, `
-INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1, 'signal_viewer_' || $2::text) RETURNING id`,
+INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1::bigint, 'signal_viewer_' || $2::bigint::text) RETURNING id`,
 		project, user).Scan(&role); err != nil {
 		t.Fatalf("create the viewer role of %d in %d: %v", user, project, err)
 	}

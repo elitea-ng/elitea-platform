@@ -297,6 +297,7 @@ func TestLedgerReadersKnowEpochLinks(t *testing.T) {
 		"api/v2/security/store.go":                 "the signal read API filters signal_type <> chain.epoch_link",
 		"api/v2/security/aggregate_store.go":       "the aggregates filter signal_type <> chain.epoch_link",
 		"securitysignal/notify/dispatch.go":        "the notification poll filters signal_type <> chain.epoch_link",
+		"securitysignal/notify/digest.go":          "the digest scope re-check filters signal_type <> chain.epoch_link",
 		"securitysignal/response/engine.go":        "every response engine read filters signal_type <> chain.epoch_link",
 		"infra/db/repos/guardrail_verdicts.go":     "the chat notice reference lookup by event id; filters signal_type <> chain.epoch_link",
 		"securitysignal/reference_resolve.go":      "the evidence reference resolve reads one row by id; filters signal_type <> chain.epoch_link",
