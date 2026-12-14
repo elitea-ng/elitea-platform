@@ -55,6 +55,11 @@ function lists(overrides = {}) {
   };
 }
 
+test('a newer migration that only tests a row class is not the CHECK', () => {
+  const sql = [...SQL, { name: '0391_z.sql', text: "v := NEW.scope = 'platform' AND NEW.data_class IN ('admin_audit', 'security_audit');" }];
+  assert.deepEqual(sqlClasses(sql), ['conversation', 'security_signal']);
+});
+
 test('the parsers read the newest CHECK, the Go list, the label switch and the map', () => {
   assert.deepEqual(lists(), {
     sql: ['conversation', 'security_signal'],
