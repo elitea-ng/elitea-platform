@@ -359,6 +359,38 @@ describe('the signal drawer', () => {
     expect(within(drawer).queryByTestId('security-signal-field-evidenceRef')).toBeNull();
   }, testTimeout(30_000));
 
+  it('closes the action dialog on a recorded false positive and keeps the drawer until it is closed', async () => {
+    let marked = false;
+    serveList(() => ({ signals: [summary(DERIVED.signal_id, { type: DERIVED.type, derived: true, triage_state: marked ? 'false_positive' : 'new' })], next_cursor: null }));
+    server.use(
+      http.get(`${LIST}/:signalId`, () => HttpResponse.json({ ...DERIVED, triage_state: marked ? 'false_positive' : 'new' })),
+      http.post(`${LIST}/:signalId/actions/false_positive`, () => {
+        marked = true;
+        return HttpResponse.json({
+          signal_id: DERIVED.signal_id, state: 'false_positive', reason_code: 'test_traffic', note: null,
+          action: 'false_positive', suspension_id: null, response_id: null, created_at: '2026-12-13T10:00:00Z',
+        });
+      }),
+    );
+    await openSignals();
+    fireEvent.click(await screen.findByTestId(`security-signal-open-${DERIVED.signal_id}`));
+    const drawer = await screen.findByTestId('security-signal-drawer');
+    const mark = await within(drawer).findByTestId('security-signal-action-false_positive');
+    await waitFor(() => expect(mark).toBeEnabled());
+    fireEvent.click(mark);
+    const dialog = await screen.findByTestId('security-signal-action-dialog');
+    fireEvent.change(screen.getByTestId('security-signal-action-dialog-reason'), { target: { value: 'test_traffic' } });
+    const confirm = within(dialog).getByRole('button', { name: 'Mark as false positive' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(confirm);
+    await waitFor(() => expect(screen.queryByTestId('security-signal-action-dialog')).not.toBeInTheDocument());
+    // The drawer stays open on the new state; its own Close button closes it.
+    await waitFor(() => expect(within(drawer).getByTestId('security-signal-triage-state')).toHaveAttribute('data-state', 'false_positive'));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Security signal' })).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByTestId('security-signal-drawer')).not.toBeInTheDocument());
+    expect(within(row(DERIVED.signal_id)).getByTestId('security-signal-triage-chip')).toHaveAttribute('data-state', 'false_positive');
+  }, testTimeout(30_000));
+
   it('opens a signal from its notification address', async () => {
     serveList(() => getListSecuritySignalsResponseMock());
     serveDetail(DERIVED);

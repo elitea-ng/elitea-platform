@@ -70,7 +70,7 @@ export interface ReviewInput {
   readonly note: string;
 }
 
-/** `PUT .../review`: set the state with a reason; the reads are refreshed. */
+/** `PUT .../review`: set the state with a reason; the reads are refreshed (started, not awaited). */
 export function useReviewSignal(signalId: string): UseMutationResult<SecuritySignalReview, Error, ReviewInput> {
   const queryClient = useQueryClient();
   return useMutation({
@@ -78,7 +78,7 @@ export function useReviewSignal(signalId: string): UseMutationResult<SecuritySig
       const body: SecuritySignalReviewRequest = { state: input.state, reason_code: input.reasonCode, ...noteOf(input.note) };
       return unwrapBody(await reviewSecuritySignal(signalId, body)) as SecuritySignalReview;
     },
-    onSuccess: () => refreshSignals(queryClient),
+    onSuccess: () => { void refreshSignals(queryClient); },
   });
 }
 
@@ -88,7 +88,12 @@ export interface ActionInput {
   readonly note: string;
 }
 
-/** `POST .../actions/{action}`: one response; the reads are refreshed. */
+/**
+ * `POST .../actions/{action}`: one response; the reads are refreshed. The
+ * refresh is started, not awaited: the caller's confirm dialog closes when
+ * the server has recorded the action, not after the list, the detail and
+ * the overview have all been read again.
+ */
 export function useSignalAction(signalId: string): UseMutationResult<SecuritySignalReview, Error, ActionInput> {
   const queryClient = useQueryClient();
   return useMutation({
@@ -96,7 +101,7 @@ export function useSignalAction(signalId: string): UseMutationResult<SecuritySig
       unwrapBody(
         await actOnSecuritySignal(signalId, input.action, { reason_code: input.reasonCode, ...noteOf(input.note) }),
       ) as SecuritySignalReview,
-    onSuccess: () => refreshSignals(queryClient),
+    onSuccess: () => { void refreshSignals(queryClient); },
   });
 }
 

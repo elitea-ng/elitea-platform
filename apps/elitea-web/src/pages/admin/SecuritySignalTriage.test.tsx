@@ -5,6 +5,8 @@
  * (presentation only: the server stays the gate, and its refusal is shown).
  */
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useQuery } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -159,6 +161,29 @@ describe('the actions', () => {
     await confirmAction(action, reason);
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0]).toEqual({ url: `/admin/security_signals/${SIGNAL.signal_id}/actions/${action}`, body: { reason_code: reason } });
+  });
+
+  it('closes the dialog when the server records the action, while the signal reads still refresh', async () => {
+    const calls = serveTriage();
+    // An active signal read whose refetch does not settle: the dialog must
+    // not wait for the list, the detail and the overview to be read again.
+    let reads = 0;
+    function SignalRead(): ReactNode {
+      useQuery({
+        queryKey: ['/admin/security_signals/aggregates'],
+        queryFn: () => {
+          reads += 1;
+          return reads === 1 ? Promise.resolve({}) : new Promise<never>(() => undefined);
+        },
+      });
+      return null;
+    }
+    renderAdminRoute(<><SignalRead /><SecuritySignalTriage detail={SIGNAL} /></>);
+    await waitFor(() => expect(reads).toBe(1));
+    await confirmAction('false_positive', 'test_traffic');
+    await waitFor(() => expect(calls).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByTestId('security-signal-action-dialog')).not.toBeInTheDocument());
+    expect(reads).toBe(2);
   });
 
   it('asks for the reason again on the next action', async () => {

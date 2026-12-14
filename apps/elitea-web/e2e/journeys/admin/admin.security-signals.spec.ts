@@ -262,9 +262,12 @@ test('marking a signal a false positive removes it from the overview count and s
   await page.getByRole('option', { name: 'Test traffic' }).click();
   await dialog.getByRole('button', { name: 'Mark as false positive' }).click();
   expect((await acted).postDataJSON()).toEqual({ reason_code: 'test_traffic' });
-
+  // The dialog closes once the action is recorded; the drawer stays open on
+  // the signal's new state, and the person closes it to go on.
+  await expect(dialog).toBeHidden();
   await expect(drawer.getByTestId('security-signal-triage-state')).toHaveAttribute('data-state', 'false_positive', { timeout: 20_000 });
-  await page.keyboard.press('Escape');
+  await page.getByRole('dialog', { name: 'Security signal' }).getByRole('button', { name: 'Close' }).click();
+  await expect(drawer).toBeHidden();
   await expect(page.getByTestId(`security-signal-row-${first.signal_id}`).getByTestId('security-signal-triage-chip')).toHaveAttribute(
     'data-state',
     'false_positive',
