@@ -23,8 +23,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/legacyrbac"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/testpg"
@@ -263,6 +265,40 @@ ON CONFLICT (user_id, role_id) DO NOTHING`, user, role, mode)
 	if err != nil || tag.RowsAffected() != 1 {
 		t.Fatalf("assign %s/%s to %d: %v (rows %d)", role, mode, user, err, tag.RowsAffected())
 	}
+}
+
+// grantProjectView gives user a project role holding
+// security.signals.project.view in project (created when missing), the
+// grant the recipient scope (scope.go) asks the resolver about.
+func grantProjectView(t *testing.T, pool *pgxpool.Pool, user, project int64) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `
+INSERT INTO centry.project (id, name, owner_id) VALUES ($1::bigint, 'signal-scope-' || $1::bigint::text, $2::bigint)
+ON CONFLICT (id) DO NOTHING`, project, user); err != nil {
+		t.Fatalf("create project %d: %v", project, err)
+	}
+	var role int64
+	if err := pool.QueryRow(ctx, `
+INSERT INTO public.auth_core__project_role (project_id, name) VALUES ($1::bigint, 'signal_viewer_' || $2::bigint::text) RETURNING id`,
+		project, user).Scan(&role); err != nil {
+		t.Fatalf("create the viewer role of %d in %d: %v", user, project, err)
+	}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO public.auth_core__project_role_permission (project_id, role_id, permission) VALUES ($1, $2, $3)`,
+		project, role, adminaccess.SecuritySignalsProjectView); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id) VALUES ($1, $2, $3)`,
+		project, user, role); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// projectViews is the production recipient scope over the test database.
+func projectViews(pool *pgxpool.Pool) notify.ProjectViews {
+	return notify.ResolverProjectViews{Resolver: legacyrbac.NewPostgresResolver(pool)}
 }
 
 // administrationHolders are the users who hold any administration-mode role,
