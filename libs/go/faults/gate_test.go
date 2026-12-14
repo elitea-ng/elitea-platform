@@ -176,7 +176,9 @@ func TestEveryRegisteredCodeIsUsed(t *testing.T) {
 // Old-style codes (Rust `fn code(&self) -> &'static str` and `as_str`
 // literals, Go "reason" literals in error bodies) are frozen in
 // legacy-codes.txt. A new one fails: register it instead. The sweep deletes
-// lines as it migrates codes; the file can only shrink.
+// lines as it migrates codes; the file can only shrink. ci-go runs this test
+// only when its path filter matches, so scripts/ci/check-legacy-fault-codes.mjs
+// runs the same gate over the same lists on every pull request (no-binaries.yml).
 func TestLegacyCodesOnlyShrink(t *testing.T) {
 	root := repositoryRoot(t)
 	pairs := legacyCodes(t, root)
@@ -207,8 +209,19 @@ func TestLegacyCodesOnlyShrink(t *testing.T) {
 	}
 	baseline := readBaseline(t)
 	if os.Getenv("FAULTS_WRITE_LEGACY_BASELINE") == "1" {
-		writeBaseline(t, found)
-		t.Skip("legacy-codes.txt rewritten from the tree; review the diff: it must not grow")
+		// Shrink only, as check-legacy-fault-codes.mjs --write: keep the old
+		// lines a source still raises; a new code is refused below, not frozen.
+		if fresh := newUnregisteredCodes(found, baseline, registered); len(fresh) > 0 {
+			t.Fatalf("register %v first: the baseline write only drops lines", fresh)
+		}
+		kept := map[string]string{}
+		for code := range baseline {
+			if where, ok := found[code]; ok {
+				kept[code] = where
+			}
+		}
+		writeBaseline(t, kept)
+		t.Skip("legacy-codes.txt shrunk to the codes a source still raises; review the diff")
 	}
 	for _, unregistered := range newUnregisteredCodes(found, baseline, registered) {
 		t.Errorf("%s: %q is a new unregistered code; add it to libs/go/faults/registry and use the generated constant", found[unregistered], unregistered)
@@ -320,43 +333,144 @@ var (
 )
 
 // legacyCodes answers every old-style code literal as "path:code", the path
-// relative to the repository root.
+// relative to the repository root. scripts/ci/check-legacy-fault-codes.mjs
+// runs the same scan on every pull request (the always tier), so a Rust-only
+// change that this package's ci-go filter does not see is still gated;
+// TestLegacyScanFixture holds the two scanners to the same answers.
 func legacyCodes(t *testing.T, root string) map[string]bool {
 	t.Helper()
+	var files []scanFile
+	read := func(paths []string) {
+		for _, file := range paths {
+			raw, err := os.ReadFile(file)
+			if err != nil {
+				continue
+			}
+			rel, _ := filepath.Rel(root, file)
+			files = append(files, scanFile{rel: filepath.ToSlash(rel), text: string(raw)})
+		}
+	}
+	read(sourceFiles(t, root, ".rs"))
+	read(sourceFiles(t, filepath.Join(root, filepath.FromSlash(goReasonDir)), ".go"))
+	return legacyPairs(files)
+}
+
+// goReasonDir holds the Go handlers whose "reason" literals are old-style codes.
+const goReasonDir = "services/elitea-main/internal/api"
+
+// scanFile is one source file: its slash path relative to the repository
+// root, and its text.
+type scanFile struct{ rel, text string }
+
+// legacyPairs answers the old-style code literals of files as "path:code": a
+// dotted or underscored literal in a Rust `fn code`/`fn as_str` body (test,
+// vendored and build output files excluded), and a Go "reason" literal in a
+// non-test file under goReasonDir.
+func legacyPairs(files []scanFile) map[string]bool {
 	found := map[string]bool{}
-	for _, file := range sourceFiles(t, root, ".rs") {
-		if strings.Contains(file, "_tests.rs") || strings.Contains(file, "/tests/") || strings.Contains(file, "/vendor/") || strings.Contains(file, "/target/") {
-			continue
-		}
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			continue
-		}
-		text := string(raw)
-		for _, loc := range rustCodeFn.FindAllStringIndex(text, -1) {
-			body := braceBody(text, loc[1]-1)
-			for _, m := range stringLit.FindAllStringSubmatch(body, -1) {
-				if legacyCodeOK.MatchString(m[1]) && strings.ContainsAny(m[1], "._") {
-					rel, _ := filepath.Rel(root, file)
-					found[filepath.ToSlash(rel)+":"+m[1]] = true
+	for _, file := range files {
+		slashed := "/" + file.rel
+		switch {
+		case strings.HasSuffix(file.rel, ".rs"):
+			if excludedRust(slashed) {
+				continue
+			}
+			for _, loc := range rustCodeFn.FindAllStringIndex(file.text, -1) {
+				body := braceBody(file.text, loc[1]-1)
+				for _, m := range stringLit.FindAllStringSubmatch(body, -1) {
+					if legacyCodeOK.MatchString(m[1]) && strings.ContainsAny(m[1], "._") {
+						found[file.rel+":"+m[1]] = true
+					}
 				}
+			}
+		case strings.HasSuffix(file.rel, ".go"):
+			if !strings.HasPrefix(file.rel, goReasonDir+"/") || strings.HasSuffix(file.rel, "_test.go") {
+				continue
+			}
+			for _, m := range goReasonLit.FindAllStringSubmatch(file.text, -1) {
+				found[file.rel+":"+m[1]] = true
 			}
 		}
 	}
-	for _, file := range sourceFiles(t, filepath.Join(root, "services", "elitea-main", "internal", "api"), ".go") {
-		if strings.HasSuffix(file, "_test.go") {
-			continue
-		}
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			continue
-		}
-		for _, m := range goReasonLit.FindAllStringSubmatch(string(raw), -1) {
-			rel, _ := filepath.Rel(root, file)
-			found[filepath.ToSlash(rel)+":"+m[1]] = true
+	return found
+}
+
+// rustExcluded are the path parts of a Rust file the scan does not read: test
+// files, and the directories sourceFiles skips, so the rule holds for a file
+// list that did not come from the walk (the shared fixture covers each).
+var rustExcluded = []string{"_tests.rs", "/tests/", "/vendor/", "/target/", "/node_modules/", "/dist/", "/.worktrees/", "/.git/"}
+
+func excludedRust(slashed string) bool {
+	for _, part := range rustExcluded {
+		if strings.Contains(slashed, part) {
+			return true
 		}
 	}
-	return found
+	return false
+}
+
+// TestLegacyScanFixture runs the scan over testdata/legacy-scan-fixture.txt
+// and requires its "--- want" pairs. scripts/ci/check-legacy-fault-codes.test.mjs
+// runs the JavaScript scanner over the same file against the same pairs, so
+// the always-tier gate and this one cannot drift apart unseen.
+func TestLegacyScanFixture(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "legacy-scan-fixture.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, want := parseScanFixture(string(raw))
+	if len(files) == 0 || len(want) == 0 {
+		t.Fatal("the fixture holds no files or no wanted pairs")
+	}
+	got := legacyPairs(files)
+	for pair := range want {
+		if !got[pair] {
+			t.Errorf("the scan misses %q", pair)
+		}
+	}
+	for pair := range got {
+		if !want[pair] {
+			t.Errorf("the scan finds %q, which the fixture does not want", pair)
+		}
+	}
+}
+
+// parseScanFixture reads the fixture format: a "--- file: <path>" line starts
+// a file whose text runs to the next marker line, and the lines after
+// "--- want" are the wanted pairs. Lines before the first marker are comments.
+func parseScanFixture(text string) ([]scanFile, map[string]bool) {
+	var files []scanFile
+	want := map[string]bool{}
+	var current *scanFile
+	var lines []string
+	inWant := false
+	flush := func() {
+		if current != nil {
+			current.text = strings.Join(lines, "\n")
+			files = append(files, *current)
+			current = nil
+		}
+		lines = nil
+	}
+	for _, line := range strings.Split(text, "\n") {
+		switch {
+		case strings.HasPrefix(line, "--- file: "):
+			flush()
+			inWant = false
+			current = &scanFile{rel: strings.TrimSpace(strings.TrimPrefix(line, "--- file: "))}
+		case strings.TrimSpace(line) == "--- want":
+			flush()
+			inWant = true
+		case inWant:
+			if pair := strings.TrimSpace(line); pair != "" {
+				want[pair] = true
+			}
+		case current != nil:
+			lines = append(lines, line)
+		}
+	}
+	flush()
+	return files, want
 }
 
 // braceBody is the text between the brace at open and its match.
