@@ -1447,6 +1447,7 @@ export * from "./versionRevisionList.zod";
 export * from "./versionRunCaps.zod";
 export * from "./versionTag.zod";
 export * from "./versionToolRef.zod";
+export * from "./versionToolkitError.zod";
 export * from "./versionValidatorResponse.zod";
 export * from "./versionVariable.zod";
 export * from "./versionWriteRequest.zod";
