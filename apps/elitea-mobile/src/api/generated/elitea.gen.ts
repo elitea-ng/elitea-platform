@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.122
+ * client contract:    1.124
  * operations sha256:  d2abab2f9673b3c3fc4fa4a55cbf8adaa9061bbfefb470b2ed00cbcbfad19d93
  */
 export interface paths {
@@ -3597,8 +3597,25 @@ export interface components {
             user_declined_mcp_servers?: string[];
             user_input?: string;
         };
-        /** @description A refused send, regenerate or continue. NOTE(W2): internal/api/v2/agentexecution/route.go:558 (`writeStartError`) and :601 (`writeUnsupported`). `error` is a machine code for 409 and 422 (`agent_regeneration_pending`, `agent_hitl_already_resolved`, `project_skills_limit`, `project_skills_too_large`, `project_skill_name_conflict`, `project_skill_unknown`, `project_skills_forbidden`, `agent_authorization_already_resolved`, `agent_output_limit_already_resolved`, `unsupported_agent_execution`, `agent_target_required`) and a message otherwise; the idempotency conflict is a 409 whose `error` is the message "Agent execution request conflicts with an existing turn". */
+        /**
+         * @description A refused send, regenerate or continue. NOTE(W2): internal/api/v2/agentexecution/route.go:558 (`writeStartError`) and :601 (`writeUnsupported`). `error` is a machine code for 409 and 422 (`agent_regeneration_pending`, `agent_hitl_already_resolved`, `project_skills_limit`, `project_skills_too_large`, `project_skill_name_conflict`, `project_skill_unknown`, `project_skills_forbidden`, `agent_authorization_already_resolved`, `agent_output_limit_already_resolved`, `unsupported_agent_execution`, `agent_target_required`) and a message otherwise; the idempotency conflict is a 409 whose `error` is the message "Agent execution request conflicts with an existing turn". A start an active suspension refuses is a 409 whose `error` equals `message` (a sentence for the person) and whose machine code is `code: execution_suspended` (client contract 1.123, internal/application/safety/suspension.go `SuspendedError.Body`); read `code`, never `error`, to recognise it.
+         * @example {
+         *       "error": "An administrator stopped this agent.",
+         *       "code": "execution_suspended",
+         *       "message": "An administrator stopped this agent.",
+         *       "scope": "agent",
+         *       "scope_key": "31",
+         *       "suspension_id": 12,
+         *       "blocked_notice": {
+         *         "kind": "suspended",
+         *         "reported": true
+         *       }
+         *     }
+         */
         ChatExecutionError: {
+            blocked_notice?: components["schemas"]["BlockedNotice"];
+            /** @description Client contract 1.123. The typed code of a refusal that has one, for example `execution_suspended` (HTTP 409) when an active suspension covers the run (ADR-0041 decision 1; internal/application/safety/suspension.go `SuspendedError.Body`). */
+            code?: string;
             error: string;
             /** @description Client contract 1.30. With `unattended_grant_refused`, the refused request field. */
             field?: string;
@@ -3606,6 +3623,15 @@ export interface components {
             /** @description Client contract 1.30. With `unattended_grant_refused`, why (see LocalTurnError). */
             reason?: string;
             retryable?: boolean;
+            /** @description Client contract 1.123. With `execution_suspended`, the scope of the suspension that refused the start: `platform`, `project`, `agent` or `toolkit_type`. Administrators read it; a client shows `blocked_notice` instead. */
+            scope?: string;
+            /** @description Client contract 1.123. With `execution_suspended`, the key of the scope (the project or agent id, or the toolkit type); absent for the platform scope. */
+            scope_key?: string;
+            /**
+             * Format: int64
+             * @description Client contract 1.123. With `execution_suspended`, the id of the suspension.
+             */
+            suspension_id?: number;
             /** @description Client contract 1.30. With `unattended_grant_refused`, the refused `toolkit_name/tool_name`. */
             tool?: string;
         };

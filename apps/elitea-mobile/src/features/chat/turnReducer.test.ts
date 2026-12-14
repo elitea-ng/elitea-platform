@@ -117,6 +117,53 @@ describe('turnReducer over fixtures', () => {
     expect(reduceTurn(INITIAL_TURN, { kind: 'failed', failure: { code: 'MODEL_TIMEOUT', safe_message: 'late' } }).error).toEqual({ message: 'late', retryable: false, code: 'MODEL_TIMEOUT' });
   });
 
+  // Issue 3504: execution.failed carries response_metadata.blocked_notice since E6.1b; the
+  // reducer prefers it, and keeps the code-derived notice for a frame without one.
+  it('reads the blocked notice of an execution.failed frame, reported false included', () => {
+    const frame = parseFrame({
+      id: '9',
+      event: 'execution.failed',
+      data: JSON.stringify({
+        code: 'EXECUTION_SUSPENDED',
+        safe_message: 'An administrator stopped this run. The task may be incomplete.',
+        retryable: false,
+        response_metadata: { blocked_notice: { kind: 'suspended', reported: false, scope: 'agent' } },
+      }),
+    });
+    expect(reduceTurn(INITIAL_TURN, frame).error).toEqual({
+      message: 'An administrator stopped this run. The task may be incomplete.',
+      retryable: false,
+      code: 'EXECUTION_SUSPENDED',
+      notice: { kind: 'suspended', reported: false },
+    });
+    const budget = parseFrame({
+      id: '10',
+      event: 'execution.failed',
+      data: JSON.stringify({ code: 'MEMBER_BUDGET_EXHAUSTED', response_metadata: { blocked_notice: { kind: 'budget_exceeded', reported: true } } }),
+    });
+    expect(reduceTurn(INITIAL_TURN, budget).error).toMatchObject({ budget: 'member', notice: { kind: 'budget_exceeded', reported: true } });
+    const cap = parseFrame({
+      id: '11',
+      event: 'execution.failed',
+      data: JSON.stringify({ code: 'CAP_REACHED', cap: 'max_tool_calls', response_metadata: { blocked_notice: { kind: 'cap_reached', reported: true } } }),
+    });
+    expect(reduceTurn(INITIAL_TURN, cap).error).toMatchObject({ code: 'CAP_REACHED', cap: 'max_tool_calls', notice: { kind: 'cap_reached', reported: true } });
+  });
+
+  it('keeps the code-derived notice for an execution.failed frame without one', () => {
+    for (const metadata of [undefined, {}, { blocked_notice: { kind: 'a_future_kind', reported: true } }]) {
+      const frame = parseFrame({
+        id: '9',
+        event: 'execution.failed',
+        data: JSON.stringify({ code: 'CAP_REACHED', safe_message: 'x', ...(metadata === undefined ? {} : { response_metadata: metadata }) }),
+      });
+      expect(frame.kind).toBe('failed');
+      expect(reduceTurn(INITIAL_TURN, frame).error?.notice).toEqual({ kind: 'cap_reached', reported: false });
+    }
+    const plain = parseFrame({ id: '9', event: 'execution.failed', data: '{"code":"MODEL_TIMEOUT","safe_message":"late"}' });
+    expect(reduceTurn(INITIAL_TURN, plain).error?.notice).toBeUndefined();
+  });
+
   it('ends on llm_error', () => {
     const { state, consumed, total } = play('llm-error');
     expect(state.phase).toBe('failed');
