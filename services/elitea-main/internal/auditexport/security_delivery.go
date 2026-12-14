@@ -154,7 +154,8 @@ SELECT c.sink_id::text, c.partition_key, c.last_id, k.delivery_seq_next,
 // $2 partition, $3 last partition sequence settled or NULL for links only,
 // $4 its hash, $5 the partition's last delivery_seq, $6 last link id).
 // The owner function of shared 0391 writes it (issue 3673): forward only,
-// onto a stored partition sequence.
+// onto a stored partition sequence. It is false when the sink holds no
+// position on the partition, which the record skips.
 const advanceSecurityCursorSQL = `
 SELECT elitea_runtime.audit_export_security_position_advance(
     $1::uuid, $2::text, $3::bigint, $4::bytea, $5::bigint, $6::bigint)`
@@ -550,6 +551,9 @@ func (d securityDelivery) record(ctx context.Context, sinkID string, seq, last i
 		}
 		for _, p := range partitions {
 			sp := parts[p]
+			// The result is false for a partition the sink holds no
+			// position on (a project sink and another project's partition,
+			// whose events its scope dropped): nothing to record there.
 			if _, err := tx.Exec(ctx, advanceSecurityCursorSQL, sinkID, p, sp.seq, sp.hash, sp.delivery, sp.link); err != nil {
 				return err
 			}

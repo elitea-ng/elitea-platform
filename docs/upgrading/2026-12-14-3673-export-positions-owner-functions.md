@@ -10,10 +10,11 @@ closes two writes the app role could still make:
   owner functions (`elitea_runtime.audit_export_position_start`,
   `_advance`, `_ack_state`, `_rewind` and
   `audit_export_security_position_advance`). A position only moves forward,
-  and only onto a row the export has already read. A backfill moves a
-  position back only. The app role keeps `SELECT` and `DELETE`: a removed
+  and only onto a row the export can read (never past a transaction that
+  is still open). A backfill moves a position back only. The app role keeps `SELECT` and `DELETE`: a removed
   sink or a deleted partition still releases its positions. The scheduler
-  role reads positions and cannot move them.
+  role reads positions and cannot move them. Deleting positions and
+  disabling sink records stay with the app role (follow-up #3683).
 - **The saved `security_audit` window.** The platform `security_audit` row of
   `elitea_runtime.retention_policy` (Admin › **Data retention**, the security
   audit outbox) is now refused to every role but the owner, like the

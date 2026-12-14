@@ -35,14 +35,15 @@ const quoted = (text, quote) => [...text.matchAll(new RegExp(`${quote}([a-z0-9_]
 
 // sqlClasses reads the classes of the newest CHECK among the migration
 // files ({name, text}), in file name order (the number decides). Only the
-// constraint form `CHECK (data_class IN (...))` counts: a trigger or a
+// constraint form `CHECK (data_class IN (...))` counts (any case, the column
+// optionally in parentheses): a trigger or a
 // function that tests a row's class (`NEW.data_class IN (...)`) is not the
 // list of classes.
 export function sqlClasses(files) {
   let found = null;
   for (const { name, text } of [...files].sort((a, b) => a.name.localeCompare(b.name))) {
     const stripped = text.replace(/--[^\n]*/g, '');
-    const matches = [...stripped.matchAll(/CHECK\s*\(\s*data_class\s+IN\s*\(([^)]*)\)/g)];
+    const matches = [...stripped.matchAll(/CHECK\s*\(\s*\(?\s*data_class\s*\)?\s+IN\s*\(([^)]*)\)/gi)];
     if (matches.length > 0) found = { name, classes: quoted(matches[matches.length - 1][1], "'") };
   }
   if (found === null) throw new Error(`no data_class CHECK in ${PATHS.migrations}`);

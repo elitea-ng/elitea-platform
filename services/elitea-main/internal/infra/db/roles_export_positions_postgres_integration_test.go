@@ -60,11 +60,16 @@ SELECT last_txid, last_id FROM elitea_runtime.audit_export_cursors
 }
 
 // waitReadable waits until every transaction up to txid has ended anywhere
-// in the cluster: the export reads a row only then, and other tests'
-// transactions share the cluster.
+// in the cluster: the export reads a row only then. The bound is the
+// cluster's (transaction ids are), so another test's open transaction holds
+// it back too; the wait therefore lasts until a few seconds before the
+// subtest's own deadline, not a fixed time.
 func waitReadable(t *testing.T, ctx context.Context, pool *pgxpool.Pool, txid int64) {
 	t.Helper()
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(60 * time.Second)
+	if until, ok := ctx.Deadline(); ok {
+		deadline = until.Add(-5 * time.Second)
+	}
 	for {
 		var readable bool
 		if err := pool.QueryRow(ctx, `SELECT pg_snapshot_xmin(pg_current_snapshot())::text::bigint > $1`, txid).Scan(&readable); err != nil {
@@ -143,15 +148,23 @@ RETURNING id::text`).Scan(&sinkID); err != nil {
 		requireSQLState(t, "scheduler role, the start function", err, insufficientPrivilege)
 	})
 
-	t.Run("a start past the stream's head is refused", func(t *testing.T) {
+	t.Run("a start past the stream's head creates nothing", func(t *testing.T) {
 		ctx := subtestContext(t)
-		_, err := d.app.Exec(ctx, startPositionStatement, sinkID, int64(9000000000000000000), 0)
-		requireSQLState(t, "a start past the head", err, insufficientPrivilege)
-		_, err = d.app.Exec(ctx, `SELECT elitea_runtime.audit_export_position_start('security_audit', $1::uuid, '0', 0, 5)`, sinkID)
-		requireSQLState(t, "a security_audit start past the partition's head", err, insufficientPrivilege)
-		_, err = d.app.Exec(ctx, `SELECT elitea_runtime.audit_export_position_start('not_a_stream', $1::uuid, '', 9000000000000000000, 0)`, sinkID)
-		requireSQLState(t, "a start on a stream the functions do not know", err, insufficientPrivilege)
 		var created bool
+		// Refused by returning false, not by an error: one refused start
+		// must not stop the ensure statement for every other position.
+		if err := d.app.QueryRow(ctx, startPositionStatement, sinkID, int64(9000000000000000000), 0).Scan(&created); err != nil || created {
+			t.Fatalf("a start past the head: %v, %v; want nothing created", created, err)
+		}
+		if err := d.app.QueryRow(ctx, `SELECT elitea_runtime.audit_export_position_start('security_audit', $1::uuid, '0', 0, 5)`, sinkID).Scan(&created); err != nil || created {
+			t.Fatalf("a security_audit start past the partition's head: %v, %v; want nothing created", created, err)
+		}
+		var positions int
+		if err := d.app.QueryRow(ctx, `SELECT count(*) FROM elitea_runtime.audit_export_cursors WHERE sink_id = $1::uuid`, sinkID).Scan(&positions); err != nil || positions != 0 {
+			t.Fatalf("positions after the refused starts: %d (err %v); want none", positions, err)
+		}
+		_, err := d.app.Exec(ctx, `SELECT elitea_runtime.audit_export_position_start('not_a_stream', $1::uuid, '', 9000000000000000000, 0)`, sinkID)
+		requireSQLState(t, "a start on a stream the functions do not know", err, insufficientPrivilege)
 		if err := d.app.QueryRow(ctx, startPositionStatement, sinkID, 0, 0).Scan(&created); err != nil || !created {
 			t.Fatalf("start at (0, 0) as the app role: %v, %v; want created", created, err)
 		}
@@ -245,6 +258,14 @@ RETURNING id`, now).Scan(&behind); err != nil {
 		}
 		if err := d.app.QueryRow(ctx, rewindPositionStatement, sinkID, read.txid, read.id).Scan(&moved); err != nil || !moved {
 			t.Fatalf("a rewind back: %v, %v; want moved", moved, err)
+		}
+		// security_audit has no backfill, so nothing rewinds it.
+		_, err := d.app.Exec(ctx, `SELECT elitea_runtime.audit_export_position_rewind('security_audit', $1::uuid, '0', 0, 0)`, sinkID)
+		requireSQLState(t, "a rewind of a security_audit position", err, insufficientPrivilege)
+		// A partition the sink holds no position on records nothing.
+		var found bool
+		if err := d.app.QueryRow(ctx, `SELECT elitea_runtime.audit_export_security_position_advance($1::uuid, '0', 1, NULL, 1, 0)`, sinkID).Scan(&found); err != nil || found {
+			t.Fatalf("a security_audit record without a position: %v, %v; want false", found, err)
 		}
 	})
 

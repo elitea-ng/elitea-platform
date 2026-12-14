@@ -29,7 +29,8 @@
 --   elitea_runtime.audit_export_position_start(stream, sink, partition, txid, id)
 --               creates a position that does not exist yet (ON CONFLICT DO
 --               NOTHING; an existing position is never changed). The start
---               is (0, 0), or at most the stream's head (audit_export_position_
+--               is (0, 0), or at most the stream's head; a start past it
+--               creates nothing and returns false (audit_export_position_
 --               at_most_head): the newest row, or the snapshot's xmin for a
 --               table stream. Returns whether it created the row.
 --   elitea_runtime.audit_export_position_advance(stream, sink, partition,
@@ -39,7 +40,7 @@
 --               moves the position from (from_txid, from_id) to (txid, id)
 --               and records the delivery and chain values. The target must
 --               not be behind the old position, and a move must land on a
---               row of the stream that the export reads (audit_export_
+--               row of the stream that the export can read (audit_export_
 --               position_exported): for admin_audit and run_steps a row whose
 --               inserting transaction ended before every transaction still
 --               running (the relay's own bound, so no row can still appear
@@ -56,9 +57,14 @@
 --               the HEC acknowledgement state of a position, guarded by the
 --               position (relay.go saveAckStateSQL). It moves no position.
 --   elitea_runtime.audit_export_position_rewind(stream, sink, partition, txid, id)
---               the audited backfill (backfill.go): moves a position BACK
---               only, and clears its chain values and acknowledgement
---               state. A position further back holds more rows, never fewer.
+--               the backfill (backfill.go, which appends the audit event of
+--               the request in the same transaction): moves a position BACK
+--               only, on admin_audit, run_steps or security_signal, and
+--               clears its chain values and acknowledgement state. A
+--               position further back holds more rows, never fewer. The
+--               function writes no audit event itself: a rewind, like the
+--               DELETE of a position the app role keeps, re-sends rows and
+--               restarts the chain baseline; neither releases a hold.
 --
 --   A stream other than admin_audit, run_steps, security_signal and
 --   security_audit is refused, except to a session of the owner (a relay
@@ -73,10 +79,14 @@
 --   sink or a deleted partition is the sink lifecycle, which the app role
 --   already controls through elitea_runtime.audit_export_sinks.
 --
---   What the database cannot see is the receiver: a compromised app role can
---   still move a position to a row the export reads before the sink really
---   received it. It can no longer move a position past a row the export has
---   not read yet, or to a position that names no row.
+--   WHAT IS NOT HERE. What the database cannot see is the receiver: a
+--   compromised app role can still move a position to any row the export
+--   can read, before the sink really received it. It can also still release
+--   a hold without moving a position: DELETE a position, or disable or
+--   delete the sink record (audit_export_sinks), which the sweeps then skip
+--   (issue 3683 moves those behind owner functions). What it can no longer
+--   do is move a position past a row the export cannot read yet (a
+--   transaction still open), or to a position that names no row.
 --
 -- 2. THE SAVED SECURITY AUDIT RETENTION WINDOW IS THE OWNER'S.
 --
@@ -283,11 +293,13 @@ BEGIN
         RAISE EXCEPTION 'audit export position: stream, sink and partition are required'
             USING ERRCODE = 'invalid_parameter_value';
     END IF;
+    -- A start past the head creates nothing and is not an error: the
+    -- ensure statements create every sink's and partition's positions in
+    -- one statement, and one start that is refused must not stop the rest
+    -- (the position is created on a later pass, from a head that moved).
     IF NOT elitea_runtime.audit_export_position_unchecked(p_stream)
        AND NOT elitea_runtime.audit_export_position_at_most_head(p_stream, p_partition, p_txid, p_id) THEN
-        RAISE EXCEPTION 'audit export position: % (%, %) on partition "%" is past the stream''s head (issue 3673)',
-                p_stream, p_txid, p_id, p_partition
-            USING ERRCODE = 'insufficient_privilege';
+        RETURN false;
     END IF;
     INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, partition_key, last_txid, last_id)
     VALUES (p_stream, p_sink, p_partition, p_txid, p_id)
@@ -298,7 +310,7 @@ END
 $fn$;
 
 COMMENT ON FUNCTION elitea_runtime.audit_export_position_start(text, uuid, text, bigint, bigint) IS
-    'Issue 3673: creates an export position that does not exist yet, at (0, 0) or at most the stream''s head; never changes an existing one. Returns whether it created it.';
+    'Issue 3673: creates an export position that does not exist yet, at (0, 0) or at most the stream''s head; never changes an existing one. Returns whether it created it (false for a start past the head).';
 
 CREATE OR REPLACE FUNCTION elitea_runtime.audit_export_position_advance(
     p_stream text, p_sink uuid, p_partition text,
@@ -324,7 +336,7 @@ BEGIN
     IF (p_txid, p_id) > (p_from_txid, p_from_id)
        AND NOT elitea_runtime.audit_export_position_unchecked(p_stream)
        AND NOT elitea_runtime.audit_export_position_exported(p_stream, p_partition, p_txid, p_id) THEN
-        RAISE EXCEPTION 'audit export position: % (%, %) on partition "%" is not a row the export has read (issue 3673)',
+        RAISE EXCEPTION 'audit export position: % (%, %) on partition "%" is not a row the export can read (issue 3673)',
                 p_stream, p_txid, p_id, p_partition
             USING ERRCODE = 'insufficient_privilege';
     END IF;
@@ -344,7 +356,7 @@ END
 $fn$;
 
 COMMENT ON FUNCTION elitea_runtime.audit_export_position_advance(text, uuid, text, bigint, bigint, bigint, bigint, bigint, bigint, bytea, bigint) IS
-    'Issue 3673: the table relays'' compare-and-set: moves a position forward only, onto a row the export has read, and records the delivery and chain values. Returns whether the compare-and-set matched.';
+    'Issue 3673: the table relays'' compare-and-set: moves a position forward only, onto a row the export can read, and records the delivery and chain values. Returns whether the compare-and-set matched.';
 
 CREATE OR REPLACE FUNCTION elitea_runtime.audit_export_security_position_advance(
     p_sink uuid, p_partition text, p_sequence bigint, p_hash bytea, p_delivery_seq bigint, p_link_id bigint)
@@ -422,6 +434,13 @@ BEGIN
         RAISE EXCEPTION 'audit export position: a rewind needs a position'
             USING ERRCODE = 'invalid_parameter_value';
     END IF;
+    -- The streams the backfill repositions (backfill.go backfillStatements
+    -- and backfillSignalsSQL); security_audit has no backfill.
+    IF p_stream NOT IN ('admin_audit', 'run_steps', 'security_signal')
+       AND elitea_runtime.audit_export_position_unchecked(p_stream) IS NOT TRUE THEN
+        RAISE EXCEPTION 'audit export position: % has no backfill (issue 3673)', p_stream
+            USING ERRCODE = 'insufficient_privilege';
+    END IF;
     UPDATE elitea_runtime.audit_export_cursors AS c
        SET last_txid = p_txid, last_id = p_id, last_chain_sequence = NULL, last_chain_hash = NULL,
            ack_state = NULL, updated_at = clock_timestamp()
@@ -433,7 +452,7 @@ END
 $fn$;
 
 COMMENT ON FUNCTION elitea_runtime.audit_export_position_rewind(text, uuid, text, bigint, bigint) IS
-    'Issue 3673: moves an export position back only (the audited backfill) and clears its chain values and acknowledgement state. Returns whether it moved.';
+    'Issue 3673: moves an export position back only (the backfill; admin_audit, run_steps and security_signal) and clears its chain values and acknowledgement state. Returns whether it moved.';
 
 DO $$
 DECLARE
