@@ -120,7 +120,52 @@ describe('liftSkillHeader', () => {
   it('reports a differing typed value as a conflict instead of overwriting it', () => {
     const lifted = liftSkillHeader({ ...base, name: 'mine', instructions: '---\nname: theirs\n---\nBody' });
     expect(lifted?.value.name).toBe('mine');
-    expect(lifted?.conflicts).toEqual([{ field: 'name', headerValue: 'theirs' }]);
+    expect(lifted?.conflicts).toEqual([{ field: 'name', headerValue: 'theirs', keptValue: 'mine' }]);
+  });
+
+  it('reads tags and run settings from an exported header instead of dropping them', () => {
+    const lifted = liftSkillHeader({
+      ...base,
+      instructions: [
+        '---',
+        'name: n',
+        'description: d',
+        'metadata:',
+        '  elitea-tags: \'["a","b"]\'',
+        '  elitea-model: gpt-x',
+        '  elitea-temperature: "0.5"',
+        '  owner: team',
+        '---',
+        'Body',
+      ].join('\n'),
+    });
+    expect(lifted?.value.tags).toEqual(['a', 'b']);
+    expect(lifted?.value.run_settings).toEqual({
+      ignore_project_context: false,
+      llm_settings: { model_name: 'gpt-x', temperature: 0.5, max_tokens: -1 },
+    });
+  });
+
+  it('keeps stored run settings over the header', () => {
+    const stored = { ignore_project_context: true };
+    const lifted = liftSkillHeader({
+      ...base,
+      run_settings: stored,
+      instructions: '---\nname: n\nelitea_run_settings:\n  model_name: m\n---\nBody',
+    });
+    expect(lifted?.value.run_settings).toBe(stored);
+    expect(lifted?.value.frontmatter_json).toBeUndefined();
+  });
+
+  it('copies inherited-looking keys as own keys and never touches the prototype', () => {
+    const lifted = liftSkillHeader({
+      ...base,
+      instructions: '---\nname: n\nconstructor: c\ntoString: t\n__proto__:\n  polluted: true\n---\nBody',
+    });
+    const fm = lifted?.value.frontmatter_json ?? {};
+    expect(fm).toEqual({ constructor: 'c', toString: 't' });
+    expect(Object.getPrototypeOf(fm)).toBe(Object.prototype);
+    expect(JSON.stringify(fm)).toBe('{"constructor":"c","toString":"t"}');
   });
 
   it('returns null when Instructions have no header', () => {

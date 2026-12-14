@@ -164,7 +164,7 @@ type createRequest struct {
 	Versions     []skillVersionInput `json:"versions,omitempty"`
 }
 
-func (r createRequest) toSkill(stored storedVersionLoader) (Skill, error) {
+func (r createRequest) toSkill(opts liftOptions) (Skill, error) {
 	sk := Skill{Name: r.Name, Description: r.Description, Instructions: r.Instructions, Tags: r.Tags}
 	fm := r.Frontmatter
 	rs := r.RunSettings
@@ -184,7 +184,7 @@ func (r createRequest) toSkill(stored storedVersionLoader) (Skill, error) {
 	}
 	// #3698: a SKILL.md header at the start of the instructions is lifted
 	// into the write; the request's and the stored values win over the header's.
-	fm, rs, err := liftInstructionsHeader(&sk, fm, rs, stored)
+	fm, rs, err := liftInstructionsHeader(&sk, fm, rs, opts)
 	if err != nil {
 		return Skill{}, err
 	}
@@ -556,7 +556,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.Unauthorized("authenticated skill author is required"))
 		return
 	}
-	skill, err := req.toSkill(nil)
+	skill, err := req.toSkill(liftOptions{identity: true})
 	if err != nil {
 		apierr.Write(w, err)
 		return
@@ -634,9 +634,15 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	// #3698: a version shares the skill's name and description, so a SKILL.md
 	// header here only contributes tags, frontmatter and run settings.
 	lifted := Skill{Instructions: req.Instructions, Tags: req.Tags}
-	liftedFM, liftedRS, err := liftInstructionsHeader(&lifted, req.Frontmatter, req.RunSettings, nil)
+	liftedFM, liftedRS, err := liftInstructionsHeader(&lifted, req.Frontmatter, req.RunSettings, liftOptions{})
 	if err != nil {
 		apierr.Write(w, err)
+		return
+	}
+	// Empty instructions mean "clone the source version" to the repository;
+	// a header with no body after it must not silently become that clone.
+	if req.Instructions != "" && lifted.Instructions == "" {
+		apierr.Write(w, apierr.BadRequest("instructions hold only a SKILL.md header: the body after it is empty"))
 		return
 	}
 	req.Instructions, req.Tags, req.Frontmatter, req.RunSettings = lifted.Instructions, lifted.Tags, liftedFM, liftedRS
@@ -779,7 +785,10 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, apierr.BadRequest("invalid request body"))
 		return
 	}
-	skill, err := req.toSkill(h.storedVersion(r.Context(), projectID, skillID, versionID))
+	skill, err := req.toSkill(liftOptions{
+		stored:   h.storedVersion(r.Context(), projectID, skillID, versionID),
+		identity: versionID == "",
+	})
 	if err != nil {
 		apierr.Write(w, err)
 		return

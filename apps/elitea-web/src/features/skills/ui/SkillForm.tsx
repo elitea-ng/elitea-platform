@@ -215,9 +215,13 @@ export function SkillForm({
     onChange(lifted.value);
   };
 
+  // A conflict is offered only while its field still holds the value that was
+  // kept: editing the field, or the form moving to another record, retires it.
+  const activeConflicts = headerConflicts.filter((conflict) => value[conflict.field] === conflict.keptValue);
+
   const applyHeaderConflicts = (): void => {
     let next = value;
-    for (const conflict of headerConflicts) next = { ...next, [conflict.field]: conflict.headerValue };
+    for (const conflict of activeConflicts) next = { ...next, [conflict.field]: conflict.headerValue };
     setHeaderConflicts([]);
     onChange(next);
   };
@@ -323,7 +327,7 @@ export function SkillForm({
             }}
           />
           <SkillHeaderNotice
-            conflicts={headerConflicts}
+            conflicts={activeConflicts}
             onApply={applyHeaderConflicts}
             onDismiss={() => {
               setHeaderConflicts([]);

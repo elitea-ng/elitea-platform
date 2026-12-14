@@ -2,6 +2,7 @@ import { load as loadYaml } from 'js-yaml';
 import JSZip from 'jszip';
 
 import type { SkillDraft, SkillFrontmatter, SkillWriteInput } from '../model/types';
+import { headerRunSettings, headerTags } from './skillHeaderMetadata';
 
 const FRONTMATTER_PATTERN = /^---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$/;
 /** A header for splitFrontmatter: the `---` lines stand alone, as the server reads them. */
@@ -67,7 +68,8 @@ export function stripFrontmatter(content: string): string {
   return splitFrontmatter(content)?.body ?? content;
 }
 
-const HEADER_FORM_KEYS = new Set(['name', 'description', 'tags']);
+/** Header keys the form or run settings take; never copied into frontmatter_json. */
+const HEADER_FORM_KEYS = new Set(['name', 'description', 'tags', 'elitea_run_settings', 'elitea_version', '__proto__']);
 
 function headerText(header: Readonly<Record<string, unknown>>, key: string): string {
   const raw = header[key];
@@ -78,6 +80,8 @@ function headerText(header: Readonly<Record<string, unknown>>, key: string): str
 export interface SkillHeaderConflict {
   readonly field: 'name' | 'description';
   readonly headerValue: string;
+  /** The value that was kept; the conflict is stale once the field holds anything else. */
+  readonly keptValue: string;
 }
 
 export interface LiftedSkillHeader {
@@ -89,8 +93,10 @@ export interface LiftedSkillHeader {
 /**
  * Moves a SKILL.md header at the start of the Instructions into the form
  * (#3698). The header only fills: an empty Name or Description takes the
- * header's value, empty tags take the header's `tags`, and every other key
- * (license, version, allowed-tools, metadata, ...) is added to the version's
+ * header's value, empty tags take the header's tags (`tags` or
+ * `metadata.elitea-tags`), a version without run settings takes the header's
+ * (`metadata.elitea-*`, `elitea_run_settings`), and every other key (license,
+ * version, allowed-tools, metadata, ...) is added to the version's
  * frontmatter unless the frontmatter already has that key. A Name or
  * Description the user typed is never overwritten; the header's value comes
  * back as a conflict so the form can offer it. Returns null when the
@@ -102,6 +108,9 @@ export function liftSkillHeader(value: SkillWriteInput): LiftedSkillHeader | nul
   const { header, body } = split;
   const conflicts: SkillHeaderConflict[] = [];
   const frontmatter = mergeHeaderFrontmatter(value.frontmatter_json, header);
+  // Stored run settings win; the header only fills a version that has none.
+  const hasRunSettings = value.run_settings !== undefined && Object.keys(value.run_settings).length > 0;
+  const runSettings = hasRunSettings ? undefined : headerRunSettings(header);
   const lifted: SkillWriteInput = {
     ...value,
     name: fillField(value.name, 'name', header, conflicts),
@@ -109,6 +118,7 @@ export function liftSkillHeader(value: SkillWriteInput): LiftedSkillHeader | nul
     instructions: body,
     tags: value.tags.length === 0 ? headerTags(header) : value.tags,
     ...(frontmatter ? { frontmatter_json: frontmatter } : {}),
+    ...(runSettings ? { run_settings: runSettings } : {}),
   };
   return { value: lifted, conflicts };
 }
@@ -122,14 +132,8 @@ function fillField(
   const fromHeader = headerText(header, field);
   if (fromHeader === '') return current;
   if (current.trim() === '') return fromHeader;
-  if (current.trim() !== fromHeader) conflicts.push({ field, headerValue: fromHeader });
+  if (current.trim() !== fromHeader) conflicts.push({ field, headerValue: fromHeader, keptValue: current });
   return current;
-}
-
-function headerTags(header: Readonly<Record<string, unknown>>): readonly string[] {
-  const raw = header['tags'];
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((tag): tag is string => typeof tag === 'string' && tag.trim() !== '');
 }
 
 /** The frontmatter with the header's extra keys added; undefined when nothing was added. */
@@ -140,7 +144,7 @@ function mergeHeaderFrontmatter(
   const merged: Record<string, unknown> = { ...current };
   let added = false;
   for (const [key, raw] of Object.entries(header)) {
-    if (HEADER_FORM_KEYS.has(key) || key in merged) continue;
+    if (HEADER_FORM_KEYS.has(key) || Object.hasOwn(merged, key)) continue;
     merged[key] = raw;
     added = true;
   }

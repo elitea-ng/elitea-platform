@@ -232,3 +232,88 @@ func TestSkillExport_StoredInstructionsHeaderIsMergedNotDuplicated(t *testing.T)
 		t.Errorf("re-import = %+v", doc)
 	}
 }
+
+// Review of #3727: a new version whose instructions are only a header is
+// refused; empty instructions would otherwise clone base.
+func TestSkillCreateVersion_RefusesHeaderOnlyInstructions(t *testing.T) {
+	repo := &mockSkillRepo{skills: []handler.Skill{{ID: "s-1", Name: "reviewer"}}}
+	rec := serveJSON(t, repo, http.MethodPost, "/api/v2/projects/proj-1/skills/s-1/versions", map[string]any{
+		"name": "v2", "instructions": "---\nname: x\nlicense: MIT\n---",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body: %s", rec.Code, rec.Body.String())
+	}
+	if repo.createVersionCalls != 0 {
+		t.Errorf("CreateVersion reached the repository %d times, want 0", repo.createVersionCalls)
+	}
+}
+
+// A header name taken into an empty Name must pass the SKILL.md name rule.
+func TestSkillCreate_RefusesInvalidHeaderName(t *testing.T) {
+	repo := &mockSkillRepo{}
+	rec := serveJSON(t, repo, http.MethodPost, "/api/v2/projects/proj-1/skills/", map[string]any{
+		"name": "", "description": "d", "instructions": "---\nname: Anthropic Helper\n---\nbody",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body: %s", rec.Code, rec.Body.String())
+	}
+}
+
+// An explicit tags: [] clears tags; a header's tags only fill tags not sent.
+func TestSkillUpdate_ExplicitEmptyTagsAreNotRefilledFromHeader(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body map[string]any
+		want int
+	}{
+		{"explicit empty", map[string]any{"name": "a-skill", "description": "d", "tags": []string{}, "frontmatter_json": map[string]any{}}, 0},
+		{"omitted", map[string]any{"name": "a-skill", "description": "d", "frontmatter_json": map[string]any{}}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &mockSkillRepo{}
+			tc.body["instructions"] = "---\nname: a-skill\ntags: [x]\n---\nBody"
+			rec := serveJSON(t, repo, http.MethodPut, "/api/v2/projects/proj-1/skills/s-1", tc.body)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, body: %s", rec.Code, rec.Body.String())
+			}
+			var got handler.Skill
+			if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if len(got.Tags) != tc.want {
+				t.Errorf("tags = %v, want %d", got.Tags, tc.want)
+			}
+		})
+	}
+}
+
+// A version-scoped update never takes the skill's name from a header.
+func TestSkillUpdate_VersionScopedHeaderDoesNotRenameSkill(t *testing.T) {
+	repo := &mockSkillRepo{skills: []handler.Skill{{
+		ID: "s-1", Name: "reviewer", Description: "d",
+		Versions: []handler.SkillVersion{{ID: "v-2", Name: "v2"}},
+	}}}
+	rec := serveJSON(t, repo, http.MethodPut, "/api/v2/projects/proj-1/skills/s-1/v-2", map[string]any{
+		"name": "", "description": "d", "instructions": "---\nname: renamed\n---\nBody", "frontmatter_json": map[string]any{},
+	})
+	if repo.skills[0].Name == "renamed" {
+		t.Fatalf("skill renamed from a version-scoped header (status %d)", rec.Code)
+	}
+}
+
+// Export keeps header-only stored instructions as the body: an empty body
+// would make a file import refuses.
+func TestSkillExport_HeaderOnlyInstructionsStayTheBody(t *testing.T) {
+	repo := &mockSkillRepo{skills: []handler.Skill{{
+		ID: "s-1", Name: "a-skill", Description: "d", Instructions: "---\nname: old\n---",
+	}}}
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/projects/proj-1/skills/export/s-1", nil)
+	rec := httptest.NewRecorder()
+	setupSkillsRouter(repo).ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body: %s", rec.Code, rec.Body.String())
+	}
+	if _, err := handler.ParseAndValidateSkillMarkdown(rec.Body.String()); err != nil {
+		t.Fatalf("export does not re-import: %v\n%s", err, rec.Body.String())
+	}
+}

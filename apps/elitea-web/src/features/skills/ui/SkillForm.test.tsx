@@ -226,6 +226,26 @@ describe('SkillForm', () => {
       expect(screen.queryByTestId('skill-header-notice')).not.toBeInTheDocument();
     });
 
+    it('drops the offer once the field is edited after the paste', () => {
+      const onChange = vi.fn();
+      const typed = { ...empty, name: 'typed-name' };
+      const { rerender } = renderWithProviders(
+        <SkillForm
+          value={typed}
+          onChange={onChange}
+        />,
+      );
+      fireEvent.change(screen.getByTestId('skill-instructions-input'), { target: { value: pasted } });
+      expect(screen.getByTestId('skill-header-notice')).toBeInTheDocument();
+      rerender(
+        <SkillForm
+          value={{ ...typed, name: 'final-name' }}
+          onChange={onChange}
+        />,
+      );
+      expect(screen.queryByTestId('skill-header-notice')).not.toBeInTheDocument();
+    });
+
     it('leaves Markdown that only opens with a rule alone', () => {
       const onChange = vi.fn();
       renderWithProviders(
