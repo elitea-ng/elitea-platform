@@ -246,6 +246,16 @@
         ".github/workflows/ci-mock-llm.yml"
       ]
     },
+    "ci-code-runner-adapters": {
+      "tier": "fast",
+      "paths": [
+        "services/elitea-code-runner/**",
+        ".github/workflows/ci-code-runner-adapters.yml",
+        "scripts/ci/code-runner-adapter-tests.mjs",
+        "scripts/ci/code-runner-adapter-tests.test.mjs",
+        "scripts/ci/py-compat.mjs"
+      ]
+    },
     "ci-mobile": {
       "tier": "fast",
       "paths": [

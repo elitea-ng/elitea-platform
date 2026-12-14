@@ -791,6 +791,60 @@ describe("useChatStreamTransport", () => {
     expect(failure?.id).toBe(RESPONSE_MESSAGE_ID);
   });
 
+  // ADR-0058 E6 (issue 3504): Main puts the typed notice on execution.failed
+  // (E6.1b); the transport hands it to the chat model as sent, `reported:
+  // false` included, instead of dropping it with the frame's metadata.
+  it.each([
+    ["the streaming answer", [pendingAssistant()], 0],
+    ["a refusal that beat the first frame", [userQuestion()], 1],
+  ])("carries execution.failed's blocked_notice to %s", async (_label, initial, index) => {
+    okStart();
+    const { api, history, Probe } = harness(initial);
+    render(<Probe />);
+    await started(api);
+
+    act(() => {
+      registry.emit(
+        "execution.failed",
+        JSON.stringify({
+          code: "EXECUTION_SUSPENDED",
+          safe_message: "An administrator stopped this run. The task may be incomplete.",
+          retryable: false,
+          response_metadata: { blocked_notice: { kind: "suspended", reported: false, scope: "agent" } },
+        }),
+      );
+    });
+
+    const answer = history.current[index];
+    expect(answer?.blockedNotice).toEqual({ kind: "suspended", reported: false });
+    expect(answer?.failureCode).toBe("EXECUTION_SUSPENDED");
+    expect(answer?.isStreaming).toBe(false);
+  });
+
+  it("keeps the code-derived path for an execution.failed without a notice", async () => {
+    okStart();
+    const { api, history, Probe } = harness();
+    render(<Probe />);
+    await started(api);
+
+    act(() => {
+      registry.emit(
+        "execution.failed",
+        JSON.stringify({
+          code: "CAP_REACHED",
+          cap: "max_tool_calls",
+          safe_message: "The run stopped at its limit.",
+          response_metadata: { blocked_notice: { kind: "a_future_kind", reported: true } },
+        }),
+      );
+    });
+
+    const answer = history.current[0];
+    expect(answer?.blockedNotice).toBeUndefined();
+    expect(answer?.failureCode).toBe("CAP_REACHED");
+    expect(answer?.failureCap).toBe("max_tool_calls");
+  });
+
   it("FU-360: preserves an assembly-time pipeline_node delegation_refused notice when execution.failed settles the turn live", async () => {
     okStart();
     const { api, history, Probe } = harness([userQuestion()]);
@@ -1736,6 +1790,38 @@ describe("the regeneration path owns its replacement stream", () => {
           body: { message_id: RESPONSE_MESSAGE_ID },
         }),
       ).resolves.toEqual({ started: false, reason: "no-transport" });
+    });
+  });
+
+  // Issue 3510: only a suspension's 409 stops the fallback; a notice of
+  // another kind or on another status keeps the fallback it always had.
+  it.each([
+    ["a suspension's 409", 409, "suspended", { started: false, reason: "rejected", message: "An administrator stopped this agent.", blockedNotice: { kind: "suspended", reported: true } }],
+    ["a 409 with another notice kind", 409, "guardrail", { started: false, reason: "no-transport" }],
+    ["a 422 with a suspended notice", 422, "suspended", { started: false, reason: "no-transport" }],
+  ] as const)("reads %s on the regenerate route", async (_label, status, kind, expected) => {
+    server.use(
+      http.post(
+        `${BASE}/elitea_core/regenerate/prompt_lib/7/${RESPONSE_MESSAGE_ID}`,
+        () =>
+          HttpResponse.json(
+            { error: "An administrator stopped this agent.", code: "execution_suspended", message: "An administrator stopped this agent.", blocked_notice: { kind, reported: true } },
+            { status },
+          ),
+      ),
+    );
+    const { api, Probe } = harness();
+    render(<Probe />);
+
+    await act(async () => {
+      await expect(
+        api.current?.regenerateDetailed({
+          projectId: 7,
+          conversationUuid: "uuid-1",
+          responseMessageId: RESPONSE_MESSAGE_ID,
+          body: { message_id: RESPONSE_MESSAGE_ID },
+        }),
+      ).resolves.toEqual(expected);
     });
   });
 });
