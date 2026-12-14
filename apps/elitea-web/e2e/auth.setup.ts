@@ -26,6 +26,7 @@ import {
   ensureProjectSelected,
   shellChoseAProject,
 } from './fixtures/project';
+import { seedSecuritySignals } from './fixtures/securitySignalSeed';
 
 /**
  * One sign-in's budget.
@@ -48,6 +49,8 @@ setup.describe('Auth setup', () => {
   setup('authenticate as member persona', async ({ page }) => {
     setup.setTimeout(PERSONA_TIMEOUT_MS);
     await performOidcLogin(page, 'e2e-member@autotest.local', STORAGE_STATE.member, 'seeded');
+    // The Signals journeys' rows, through the real request path (issue 3640).
+    await seedSecuritySignals(page.request);
   });
 
   setup('authenticate as admin persona', async ({ page }) => {
