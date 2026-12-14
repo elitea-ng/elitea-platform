@@ -231,4 +231,39 @@ describe('the evidence link', () => {
     render();
     expect(await screen.findByTestId('security-signal-steps-more')).toHaveTextContent('the referenced step is among them');
   });
+
+  it('labels base64, truncated and filtered content', async () => {
+    serveResolve({ ...getResolveCentralEvidenceReferenceResponseMock(), status: 'stored', encoding: 'base64', truncated: true, filtered: true, content: 'AAEC' });
+    render();
+    await openLink();
+    fireEvent.change(await screen.findByTestId('security-signal-evidence-dialog-reason'), { target: { value: 'routine_review' } });
+    const dialog = screen.getByTestId('security-signal-evidence-dialog');
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Read the step' })).toBeEnabled());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Read the step' }));
+    const notes = await screen.findByTestId('security-signal-evidence-notes');
+    expect(notes).toHaveTextContent('base64-encoded');
+    expect(notes).toHaveTextContent('Truncated at capture');
+    expect(notes).toHaveTextContent('Filtered at capture');
+  });
+
+  it('shows no notes for whole utf-8 content', async () => {
+    serveResolve({ ...getResolveCentralEvidenceReferenceResponseMock(), status: 'stored', encoding: 'utf-8', truncated: false, filtered: false });
+    render();
+    await openLink();
+    fireEvent.change(await screen.findByTestId('security-signal-evidence-dialog-reason'), { target: { value: 'routine_review' } });
+    const dialog = screen.getByTestId('security-signal-evidence-dialog');
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Read the step' })).toBeEnabled());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Read the step' }));
+    await screen.findByTestId('security-signal-evidence-content');
+    expect(screen.queryByTestId('security-signal-evidence-notes')).not.toBeInTheDocument();
+  });
+
+  it('asks nothing about membership for a signal with no reference', async () => {
+    let selfReads = 0;
+    server.use(http.get('*/auth/permissions/prompt_lib/7', () => { selfReads += 1; return HttpResponse.json([]); }));
+    render({ ...SIGNAL, signal: { ...SIGNAL.signal, evidence: { digest: 'sha256:abc' } } });
+    expect(await screen.findByTestId('security-signal-evidence-none')).toHaveTextContent('could not be prepared');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(selfReads).toBe(0);
+  });
 });

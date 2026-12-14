@@ -8959,7 +8959,6 @@
   "pages.admin.securitySignals.evidence.kind.output": "Output",
   "pages.admin.securitySignals.evidence.kind.retrieval": "Retrieval",
   "pages.admin.securitySignals.evidence.kind.toolCall": "Tool call",
-  "pages.admin.securitySignals.evidence.noRef": "You cannot open this run’s evidence: your roles do not read run evidence, or the step content is not stored.",
   "pages.admin.securitySignals.evidence.noStep": "This signal names no run step (a direct /llm call or a desktop local turn), so there is no evidence to open.",
   "pages.admin.securitySignals.evidence.open": "Open the referenced step",
   "pages.admin.securitySignals.evidence.read": "Read the step",
@@ -9034,5 +9033,9 @@
   "chat.skills.modelSkillsHint": "The model can find and load skills it is allowed to read. Off: pinned and picked skills only.",
   "features.agents.applicationAdvanceSettings.useProjectSkills.label": "Use project skills",
   "features.agents.applicationAdvanceSettings.useProjectSkills.tooltip": "The model can find and load the project skills that the person it runs for can read. Part of the version: a published version changes only when a new version is published with it.",
-  "widgets.chat.plusChatButton.createSkill": "Create Skill"
+  "widgets.chat.plusChatButton.createSkill": "Create Skill",
+  "pages.admin.securitySignals.evidence.base64": "Binary content, shown base64-encoded as stored.",
+  "pages.admin.securitySignals.evidence.filtered": "Filtered at capture: parts of the side were removed.",
+  "pages.admin.securitySignals.evidence.truncated": "Truncated at capture: this is not the whole side.",
+  "pages.admin.securitySignals.evidence.noRefPrepared": "There is no evidence link for this step: your roles may not read run evidence, the step content may not be stored, or the link could not be prepared. Reopen the signal to try again."
 }

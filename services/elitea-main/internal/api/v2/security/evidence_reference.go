@@ -67,6 +67,11 @@ func (h *Handler) WithEvidenceReferences(refs EvidenceReferences) *Handler {
 
 // evidenceReference sets or clears out.Signal.Evidence.Ref for the caller.
 // projectID is the path project of the project surface, nil centrally.
+// Its cost on a detail read is bounded: nothing for a signal that names no
+// run step; else one permission check, and only for a holder one status
+// read of one step by its key and one signature. The console reads the
+// detail on opening the drawer and after a triage change (its queries stay
+// fresh for 30 s), so the reference is not minted per keystroke or poll.
 func (h *Handler) evidenceReference(r *http.Request, out *SignalDetail, rowID int64, projectID *int64) {
 	clearReference(&out.Signal)
 	if h.refs == nil || h.refs.Steps == nil {

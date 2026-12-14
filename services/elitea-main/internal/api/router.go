@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -7374,11 +7375,29 @@ func securitySignalHandler(cfg RouterConfig, centralRead v2security.HoldsCentral
 		handler = v2security.NewHandler(v2security.NewPostgresStore(cfg.Pool))
 	}
 	refs := v2security.EvidenceReferences{CentralRead: centralRead, ProjectRead: projectRead}
-	refs.Signer, _ = cfg.EvidenceReferenceKeys.(securitysignal.ReferenceSigner)
+	refs.Signer = evidenceReferenceSigner(cfg.EvidenceReferenceKeys)
 	if cfg.Pool != nil {
 		refs.Steps = securitysignal.PostgresStepStatus{DB: cfg.Pool}
 	}
 	return handler.WithEvidenceReferences(refs)
+}
+
+// evidenceReferenceSigner is the signer of the signal detail's evidence
+// reference: the key source itself when it signs. A source that verifies
+// but cannot sign leaves every detail without a reference, so it is logged
+// once here, at composition, instead of each drawer silently lacking its
+// link.
+func evidenceReferenceSigner(keys securitysignal.ReferenceKeySource) securitysignal.ReferenceSigner {
+	if keys == nil {
+		return nil
+	}
+	signer, ok := keys.(securitysignal.ReferenceSigner)
+	if !ok {
+		slog.Warn("security signal detail: the evidence reference key source cannot sign; no detail carries an evidence reference",
+			"key_source", reflect.TypeOf(keys).String())
+		return nil
+	}
+	return signer
 }
 
 // securitySignalReviewStore is the triage store: the configured signal

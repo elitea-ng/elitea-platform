@@ -55,9 +55,14 @@ const EVIDENCE_READ = 'runs.evidence.read';
 
 /**
  * Whether the caller reads evidence in `projectId` as a member (the
- * self-read; a non-member gets []); undefined while that is not known
- * (pending or failed). An unknown answer is never taken as "not a member":
- * the link waits, so a member is never sent down the central route.
+ * self-read; a non-member gets []); undefined while the answer is pending,
+ * and the link waits. The self-read cannot report a failure: the server
+ * answers [] when it cannot resolve the caller's permissions, the same as
+ * for a non-member. Such a member is sent down the central route, which
+ * still holds them to runs.evidence.read and a stated reason, and records
+ * the read: a noisier audit, never a wider one. A project-route probe would
+ * be worse (a refusal raises an access.authz_denied signal about the
+ * viewer), so the self-read stays the only question asked.
  */
 function useMemberReadsEvidence(projectId: number, skip: boolean): boolean | undefined {
   const query = usePermissionList(String(projectId), { query: { enabled: !skip && projectId > 0 } });
@@ -79,6 +84,27 @@ const CONTENT_SX = {
   typography: 'bodySmall',
 } as const;
 
+/** What the shown side is not: decoded text, the whole side, the unfiltered side. */
+function ServedNotes({ answer }: { readonly answer: EvidenceReferenceContent }): ReactNode {
+  const notes = [
+    answer.encoding === 'base64'
+      ? t('pages.admin.securitySignals.evidence.base64', 'Binary content, shown base64-encoded as stored.')
+      : undefined,
+    answer.truncated ? t('pages.admin.securitySignals.evidence.truncated', 'Truncated at capture: this is not the whole side.') : undefined,
+    answer.filtered ? t('pages.admin.securitySignals.evidence.filtered', 'Filtered at capture: parts of the side were removed.') : undefined,
+  ].filter((note): note is string => note !== undefined);
+  if (notes.length === 0) return null;
+  return (
+    <Box component="ul" sx={{ m: 0, pl: 2 }} data-testid="security-signal-evidence-notes">
+      {notes.map((note) => (
+        <Typography key={note} component="li" variant="bodySmall" sx={{ color: 'role.textMuted' }}>
+          {note}
+        </Typography>
+      ))}
+    </Box>
+  );
+}
+
 function Served({ answer }: { readonly answer: EvidenceReferenceContent }): ReactNode {
   if (answer.status !== 'stored' || answer.content === null) {
     const expiry =
@@ -97,6 +123,7 @@ function Served({ answer }: { readonly answer: EvidenceReferenceContent }): Reac
       <Typography variant="labelSmall" component="p" sx={{ color: 'role.textMuted' }}>
         {t('pages.admin.securitySignals.evidence.served', 'Step {{step}}, {{side}} ({{media}}), as served', { step: answer.step_id, side: answer.side, media: answer.media_type })}
       </Typography>
+      <ServedNotes answer={answer} />
       <Box component="pre" sx={CONTENT_SX}>
         {answer.content}
       </Box>
@@ -106,7 +133,7 @@ function Served({ answer }: { readonly answer: EvidenceReferenceContent }): Reac
 
 function noLinkReason(detail: SecuritySignalDetail): string {
   return detail.signal.locator?.step_ref
-    ? t('pages.admin.securitySignals.evidence.noRef', 'You cannot open this run’s evidence: your roles do not read run evidence, or the step content is not stored.')
+    ? t('pages.admin.securitySignals.evidence.noRefPrepared', 'There is no evidence link for this step: your roles may not read run evidence, the step content may not be stored, or the link could not be prepared. Reopen the signal to try again.')
     : t('pages.admin.securitySignals.evidence.noStep', 'This signal names no run step (a direct /llm call or a desktop local turn), so there is no evidence to open.');
 }
 
@@ -176,13 +203,18 @@ export interface SecuritySignalEvidenceProps {
   readonly projectView?: boolean | undefined;
 }
 
-export function SecuritySignalEvidence({ detail, projectView }: SecuritySignalEvidenceProps): ReactNode {
+/** The link of a detail that carries a reference: membership is asked only here. */
+function ReferencedEvidence({ detail, reference, projectView }: SecuritySignalEvidenceProps & { readonly reference: string }): ReactNode {
   const member = useMemberReadsEvidence(detail.project_id, projectView === true);
+  return <EvidenceRead detail={detail} reference={reference} member={member} />;
+}
+
+export function SecuritySignalEvidence({ detail, projectView }: SecuritySignalEvidenceProps): ReactNode {
   const reference = detail.signal.evidence?.ref;
   return (
     <Box data-testid="security-signal-evidence">
       {reference ? (
-        <EvidenceRead detail={detail} reference={reference} member={member} />
+        <ReferencedEvidence detail={detail} reference={reference} projectView={projectView} />
       ) : (
         <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} data-testid="security-signal-evidence-none">
           {noLinkReason(detail)}
