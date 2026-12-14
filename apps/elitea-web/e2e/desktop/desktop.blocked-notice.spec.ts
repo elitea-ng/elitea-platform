@@ -64,10 +64,20 @@ const KIND_TEXT: Readonly<Record<string, string>> = Object.fromEntries(
   JOURNEYS.map(({ example, text }) => [String(BLOCKED_NOTICE_EXAMPLES[example]?.['kind']), text]),
 );
 
-/** The caller contract's `notice_kinds` table: each gateway refusal code a local turn fails with, and its kind. */
-const NOTICE_KIND_CODES = (JSON.parse(
-  readFileSync(fileURLToPath(new URL('../../../../conformance/llm-caller/contract.json', import.meta.url)), 'utf8'),
-) as { notice_kinds: { codes: Record<string, string> } }).notice_kinds.codes;
+const CONTRACT_PATH = fileURLToPath(new URL('../../../../conformance/llm-caller/contract.json', import.meta.url));
+
+/**
+ * The caller contract's `notice_kinds` table: each gateway refusal code a local turn fails with, and its kind. A
+ * contract without the table (renamed, moved) yields none, and the journey "the contract's notice_kinds table has
+ * codes" fails naming it, instead of the whole file failing to load.
+ */
+function noticeKindCodes(): Readonly<Record<string, string>> {
+  const contract: unknown = JSON.parse(readFileSync(CONTRACT_PATH, 'utf8'));
+  const table: unknown = (contract as { notice_kinds?: { codes?: unknown } } | null)?.notice_kinds?.codes;
+  if (typeof table !== 'object' || table === null || Array.isArray(table)) return {};
+  return Object.fromEntries(Object.entries(table).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+}
+const NOTICE_KIND_CODES = noticeKindCodes();
 
 /** The notices route: the typed notice with its reference, and an old notice holding the markers. */
 function noticesAnswer(runId: string, notices: readonly Readonly<Record<string, unknown>>[]) {
@@ -196,13 +206,17 @@ test.describe('blocked notice on a local turn (E6.5)', () => {
     });
   }
 
+  test("the contract's notice_kinds table has codes", () => {
+    expect(Object.keys(NOTICE_KIND_CODES).length, `no notice_kinds.codes in ${CONTRACT_PATH}`).toBeGreaterThan(0);
+  });
+
   // One journey per code of the contract's table; the route answers nothing, so all the notice shows is the host's.
   for (const [code, kind] of Object.entries(NOTICE_KIND_CODES)) {
     test(`${code}: the ${kind} notice from the host's code, reference and wait alone`, async ({ page }) => {
       const text = KIND_TEXT[kind];
       expect(text, `no headline for the kind ${kind} of ${code}`).toBeDefined();
-      const example = Object.values(BLOCKED_NOTICE_EXAMPLES).find((notice) => notice['kind'] === kind) ?? {};
-      const kindReference = String(example['reference']);
+      const kindReference = Object.values(BLOCKED_NOTICE_EXAMPLES).find((notice) => notice['kind'] === kind)?.['reference'];
+      if (typeof kindReference !== 'string') throw new Error(`no BlockedNotice example of the kind ${kind} (of ${code}) with a reference`);
       const retryAfter = kind === 'rate_limited' ? 30 : undefined;
       const h = harness(page);
       await stubClipboard(page);
@@ -225,6 +239,9 @@ test.describe('blocked notice on a local turn (E6.5)', () => {
       await expectReferenceCopied(page, kindReference);
       if (retryAfter === undefined) await expect(card).not.toContainText('Try again in');
       else await expect(card).toContainText(`Try again in ${String(retryAfter)} seconds.`);
+      // The host's refusal is not a reported one (`gatewayRefusalNotice`: `reported: false`), and the route said nothing.
+      await expect(card).not.toContainText('Refusals are reported to your administrators.');
+      await expect(card).not.toContainText('Control:');
       await expect.poll(() => h.reads()).toContain(EXECUTION_ID);
       await expect(page.getByTestId('blocked-notice')).toHaveCount(1);
       await expect(page.getByText('the model gateway refused the request')).toHaveCount(0);
