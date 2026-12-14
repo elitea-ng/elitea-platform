@@ -1,6 +1,7 @@
 package agentexecution
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,8 @@ import (
 	"strings"
 
 	runtimev1 "github.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/projectskills"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/runtime/securitycontext"
 )
 
 const (
@@ -120,10 +123,14 @@ type CurrentProjectSkillResolver interface {
 	ResolveCurrentProjectSkills(ctx context.Context, projectID int64, skillIDs []int64) ([]CurrentProjectSkill, error)
 }
 
-// CurrentVisibleProjectSkillLister reads actor-visible disclosable project
-// skills (excluding disable_model_invocation) for unpinned Orchestrator turns.
+// CurrentVisibleProjectSkillLister reads the project skills one person can
+// read that the model may load (excluding disable_model_invocation), for the
+// skill catalogue of a turn (ADR-0050 amendment 3). personUserID is the person
+// the turn runs for (decision 4): the caller, or the holder of an unattended
+// run's mandate. It is never read from ctx, because an unattended turn has no
+// signed-in caller there.
 type CurrentVisibleProjectSkillLister interface {
-	ListActorVisibleProjectSkills(ctx context.Context, projectID int64, limit int) ([]CurrentProjectSkill, error)
+	ListActorVisibleProjectSkills(ctx context.Context, projectID, personUserID int64, limit int) ([]CurrentProjectSkill, error)
 }
 
 // CurrentSkillPackageResolver enriches application-attached skill versions with
@@ -154,6 +161,11 @@ type ConversationSkills struct {
 	ProjectSkillIDs []int64
 	// Listing are the pinned listing versions, already read.
 	Listing []CurrentListingSkill
+	// CatalogueOff is the conversation's "Let the model use project skills"
+	// set to off (ADR-0050 amendment 3, decision 3): the turn gets its pins
+	// and picks only, whichever agent or model answers, the Orchestrator
+	// included (decision 6). Absent in the conversation is on.
+	CatalogueOff bool
 }
 
 // CurrentConversationSkillResolver reads what a conversation has pinned. It
@@ -191,7 +203,8 @@ func (service *CurrentApplicationStartService) resolveProjectSkills(
 	ctx context.Context,
 	request CurrentApplicationStartRequest,
 ) ([]map[string]any, error) {
-	return service.resolveTurnSkills(ctx, request.ProjectID, request.ActorUserID, request.ConversationUUID, request.ProjectSkillIDs)
+	snapshots, _, err := service.resolveTurnSkills(ctx, request.ProjectID, request.ActorUserID, request.ConversationUUID, request.ProjectSkillIDs)
+	return snapshots, err
 }
 
 // resolveTurnSkills freezes the skills of one turn: the conversation's pins
@@ -209,20 +222,35 @@ func (service *CurrentApplicationStartService) resolveProjectSkills(
 // caller lost the right to read a picked skill, is refused like a pick of that
 // skill is, instead of replaying the first answer. The client sends the message
 // again with the pin in place, or without it. Documented in menus/skills.
+//
+// catalogueAllowed is the conversation's "Let the model use project skills"
+// (ADR-0050 amendment 3, decision 3): true unless the conversation turned it
+// off. It is only one of the gates; skillCatalogueGate applies the others.
 func (service *CurrentApplicationStartService) resolveTurnSkills(
 	ctx context.Context,
 	projectID int64,
 	actorUserID int64,
 	conversationUUID string,
 	picks []int64,
-) ([]map[string]any, error) {
+) (snapshots []map[string]any, catalogueAllowed bool, err error) {
 	var pinned ConversationSkills
 	if service.conversationSkills != nil && conversationUUID != "" {
-		var err error
 		if pinned, err = service.conversationSkills.ResolveConversationSkills(ctx, projectID, conversationUUID); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 	}
+	snapshots, err = service.resolvePinsAndPicks(ctx, projectID, actorUserID, pinned, picks)
+	return snapshots, !pinned.CatalogueOff, err
+}
+
+// resolvePinsAndPicks is resolveTurnSkills once the pins are read.
+func (service *CurrentApplicationStartService) resolvePinsAndPicks(
+	ctx context.Context,
+	projectID int64,
+	actorUserID int64,
+	pinned ConversationSkills,
+	picks []int64,
+) ([]map[string]any, error) {
 	if len(pinned.ProjectSkillIDs) == 0 && len(pinned.Listing) == 0 {
 		return service.resolveProjectSkillIDs(ctx, projectID, actorUserID, picks)
 	}
@@ -353,33 +381,92 @@ func (service *CurrentApplicationStartService) resolveProjectSkillIDs(
 }
 
 const (
-	currentOrchestratorMaxSkills     = 64
-	currentOrchestratorMaxSkillBytes = 512 * 1024
+	// currentCatalogueMaxSkills and currentCatalogueMaxSkillBytes bound what a
+	// turn's skill catalogue can load (ADR-0050 amendment 3, decision 2). The
+	// skill items of one input hold at most 64 entries in all, so the
+	// catalogue also yields to the turn's own skills (catalogueBudget).
+	currentCatalogueMaxSkills = 64
+	// currentCatalogueReadWindow is how many visible skills one turn reads to
+	// fill the catalogue's 64.
+	currentCatalogueReadWindow    = 4 * currentCatalogueMaxSkills
+	currentCatalogueMaxSkillBytes = 512 * 1024
+	// currentInstructionCatalogueBytes is the worker's bound on the text of
+	// every frozen source of one turn (instruction_authority MAX_TOTAL_BYTES).
+	currentInstructionCatalogueBytes = 1024 * 1024
 )
 
-// resolveOrchestratorProjectSkills resolves actor-visible project skills for
-// an unpinned Orchestrator turn without exceeding instruction-catalog bounds,
-// deduping against skills already invoked on the turn.
-func (service *CurrentApplicationStartService) resolveOrchestratorProjectSkills(
+// skillCatalogueSnapshotKey marks a snapshot that only the skill catalogue
+// brought: the worker leaves it out of the instructions, lists it through
+// list_skills, holds a load of it to the turn's five-skill and 64 KiB bounds,
+// and records a load as "used by the model".
+const skillCatalogueSnapshotKey = "catalogue"
+
+// catalogueBudget is what the catalogue may still add to a turn whose own
+// skills (the version's, the pins, the picks) are already frozen.
+type catalogueBudget struct {
+	skills int
+	bytes  int
+}
+
+// newCatalogueBudget bounds the catalogue by its own limits and by what the
+// turn's sources leave of the input's 64 skill items and of the worker's
+// instruction bytes. held are the turn's skill snapshots, otherBytes the text
+// of its other frozen sources (the Project Context).
+func newCatalogueBudget(held []map[string]any, otherBytes int) catalogueBudget {
+	used := otherBytes
+	for _, skill := range held {
+		text, _ := skill["instructions"].(string)
+		used += len(text)
+	}
+	return catalogueBudget{
+		skills: max(0, min(currentCatalogueMaxSkills, currentCatalogueMaxSkills-len(held))),
+		bytes:  max(0, min(currentCatalogueMaxSkillBytes, currentInstructionCatalogueBytes-used)),
+	}
+}
+
+// cataloguePerson is the person whose read access a turn's skill catalogue
+// uses (ADR-0050 amendment 3, decision 4): the holder of the run's mandate on
+// an unattended or heartbeat turn, else the caller. A mandate with no subject
+// (an autonomous one) acts for nobody, so its run gets no catalogue. It is
+// never the agent owner's access unless the owner is that person.
+func cataloguePerson(ctx context.Context, actorUserID int64) (int64, bool) {
+	if authority, mandated := securitycontext.RunAuthorityFrom(ctx); mandated {
+		return authority.SubjectUserID, authority.SubjectUserID > 0
+	}
+	return actorUserID, actorUserID > 0
+}
+
+// resolveSkillCatalogue reads the skill catalogue of one turn (ADR-0050
+// amendment 3): the project skills the person of decision 4 can read, minus
+// every skill the turn already holds by id or by name (the version's own,
+// the pins, the picks), within budget. Decision 5 is applied here, for every
+// catalogue, the Orchestrator's included: a skill marked
+// disable_model_invocation, one the person cannot read (the lister's folder
+// predicate) and one the project has not trusted are never offered, and a
+// Marketplace listing version never is (the catalogue reads project skills
+// only; a pinned listing applies as a pin).
+func (service *CurrentApplicationStartService) resolveSkillCatalogue(
 	ctx context.Context,
 	projectID int64,
 	actorUserID int64,
-	alreadyInvoked []map[string]any,
+	held []map[string]any,
+	budget catalogueBudget,
 ) ([]map[string]any, error) {
 	lister, ok := service.projectSkills.(CurrentVisibleProjectSkillLister)
-	if !ok || projectID <= 0 {
+	person, hasPerson := cataloguePerson(ctx, actorUserID)
+	if !ok || !hasPerson || projectID <= 0 || budget.skills <= 0 {
 		return nil, nil
 	}
-	visible, err := lister.ListActorVisibleProjectSkills(ctx, projectID, currentOrchestratorMaxSkills)
+	// A wider window than the catalogue holds: the skills left out below
+	// (untrusted, held by the turn, a repeated name, too large) must not use
+	// up its slots.
+	visible, err := lister.ListActorVisibleProjectSkills(ctx, projectID, person, currentCatalogueReadWindow)
 	if err != nil {
 		return nil, err
 	}
-	if len(visible) == 0 {
-		return nil, nil
-	}
-	seenIDs := make(map[string]struct{}, len(alreadyInvoked))
-	seenNames := make(map[string]struct{}, len(alreadyInvoked))
-	for _, s := range alreadyInvoked {
+	seenIDs := make(map[string]struct{}, len(held))
+	seenNames := make(map[string]struct{}, len(held))
+	for _, s := range held {
 		if id, _ := s["id"].(string); id != "" {
 			seenIDs[id] = struct{}{}
 		}
@@ -388,13 +475,16 @@ func (service *CurrentApplicationStartService) resolveOrchestratorProjectSkills(
 		}
 	}
 	scope := fmt.Sprintf("project:%d", projectID)
-	out := make([]map[string]any, 0, len(visible))
+	out := make([]map[string]any, 0, min(len(visible), budget.skills))
 	totalBytes := 0
 	for _, skill := range visible {
-		if skill.DisableModelInvocation {
+		if len(out) >= budget.skills {
+			break
+		}
+		if skill.DisableModelInvocation || skill.Untrusted {
 			continue
 		}
-		snapshot, err := buildCurrentProjectSkillSnapshot(scope, actorUserID, skill)
+		snapshot, err := buildCurrentProjectSkillSnapshot(scope, person, skill)
 		if err != nil {
 			continue
 		}
@@ -406,15 +496,84 @@ func (service *CurrentApplicationStartService) resolveOrchestratorProjectSkills(
 		if _, dup := seenNames[lowerName]; dup {
 			continue
 		}
-		if totalBytes+len(skill.Instructions) > currentOrchestratorMaxSkillBytes {
-			break
+		if totalBytes+len(skill.Instructions) > budget.bytes {
+			// Too large for what is left; a smaller one after it may fit.
+			continue
 		}
 		totalBytes += len(skill.Instructions)
 		seenIDs[id] = struct{}{}
 		seenNames[lowerName] = struct{}{}
+		snapshot[skillCatalogueSnapshotKey] = true
 		out = append(out, snapshot)
 	}
 	return out, nil
+}
+
+// addSkillCatalogue adds the turn's skill catalogue to an input whose own
+// skills are frozen: the catalogue joins the disclosable set the model lists
+// and loads from, and the turn's skills (the version's, the pins, the picks)
+// stay as they are, ahead of it. The caller has applied the gates of
+// decision 3.
+func (service *CurrentApplicationStartService) addSkillCatalogue(
+	ctx context.Context,
+	projectID int64,
+	actorUserID int64,
+	input *runtimev1.AgentExecutionInputV1,
+) error {
+	attached, err := decodeSkillSnapshots(input.GetAttachedSkills())
+	if err != nil {
+		return err
+	}
+	invoked, err := decodeSkillSnapshots(input.GetInvokedSkills())
+	if err != nil {
+		return err
+	}
+	held := append(append(make([]map[string]any, 0, len(attached)+len(invoked)), attached...), invoked...)
+	budget := newCatalogueBudget(held, len(input.GetProjectContext().GetContent()))
+	budget.skills = min(budget.skills, currentCatalogueMaxSkills-len(input.GetSkillItems()))
+	catalogue, err := service.resolveSkillCatalogue(ctx, projectID, actorUserID, held, budget)
+	if err != nil {
+		return fmt.Errorf("resolve the skill catalogue: %w", err)
+	}
+	if len(catalogue) == 0 {
+		return nil
+	}
+	encoded, err := json.Marshal(append(attached, catalogue...))
+	if err != nil {
+		return ErrUnsupportedCurrentAgentStart
+	}
+	input.AttachedSkills = encoded
+	input.SkillItems = append(input.SkillItems, buildSkillExecutionItems(catalogue, nil, nil)...)
+	return nil
+}
+
+// decodeSkillSnapshots reads an input's frozen skill snapshots: empty bytes
+// are none, and numbers keep their digits (json.Number), so re-encoding the
+// list with the catalogue appended changes no id.
+func decodeSkillSnapshots(raw []byte) ([]map[string]any, error) {
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil, nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var snapshots []map[string]any
+	if err := decoder.Decode(&snapshots); err != nil {
+		return nil, ErrUnsupportedCurrentAgentStart
+	}
+	return snapshots, nil
+}
+
+// versionUsesProjectSkills reads the frozen agent version's "Use project
+// skills" (ADR-0050 amendment 3, decision 3; domain/projectskills). Absent is
+// off, which is every version saved before the amendment. A pipeline gets no
+// catalogue: it has no disclosable skills.
+func versionUsesProjectSkills(versionDetails json.RawMessage) bool {
+	version, err := decodeCurrentApplicationVersion(versionDetails)
+	if err != nil || version["agent_type"] == "pipeline" {
+		return false
+	}
+	meta, _ := version["meta"].(map[string]any)
+	return projectskills.Enabled(meta)
 }
 
 func buildCurrentProjectSkillSnapshot(

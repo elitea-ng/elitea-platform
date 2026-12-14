@@ -1003,11 +1003,13 @@ A content level sets how much of the step content a security signal on a sink ca
 
 The level of a signal on a sink is the lowest of the platform ceiling (`content_level_ceiling`) and the sink's `contentLevel`. An `excerpt` also needs the project's own excerpt switch (see [Two parties, or one person twice](/admin/enterprise-controls/data-protection#two-parties-or-one-person-twice)). A signal of the platform partition never gets an excerpt.
 
+**Client and desktop signals carry no content.** A signal that a client assembled (`origin` `client`) or that a registered desktop attested (`origin` `client_attested`, such as a prompt injection the gateway found in the parts a desktop signed) never carries a reference token or an excerpt, at any level and whatever its locator names. The export sends it with `content_unavailable:no_step_content`. Elitea did not record that content as a trusted step, so it does not point to it.
+
 **The reference token.** The token is signed with the deployment's signing key (the key of the checkpoints and the epoch links), so nobody can make or change one. It names the signal's ledger row, the run, the step and the side (inputs or outputs). It expires after 7 days. The token does not hold the content, and it does not give access to the content: only the [resolve routes](/admin/enterprise-controls/reconstruct-a-run#follow-an-evidence-reference-from-your-siem), with their own permission checks and an audit of every read, open the content it points to. Each sink gets its own copy of the token. A `reference` sink drops any reference a producer set and sends only a token that the export made.
 
 **When there is no token.** A signal gets a label instead of a token:
 
-- `content_unavailable:no_step_content`: the signal names no step, the step stores no content on that side, or the signal is in the platform partition.
+- `content_unavailable:no_step_content`: the signal names no step, the step stores no content on that side, the signal is in the platform partition, or the signal's `origin` is `client` or `client_attested`.
 - `content_unavailable:expired`: the step content was deleted by its retention.
 - `content_unavailable:no_key`: the deployment has no signing key, or signing failed. The signal is sent without a token.
 - `content_unavailable:status_unavailable`: the step status could not be read for this batch.

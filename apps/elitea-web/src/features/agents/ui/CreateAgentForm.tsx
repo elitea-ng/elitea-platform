@@ -376,7 +376,7 @@ export function CreateAgentForm({
           onStepLimitChange={state.onStepLimitChange}
           modelSettingsSlot={modelSettingsSlot}
           outputContract={state.outputContract} onOutputContractChange={state.onOutputContractChange}
-          {...advanceMetaProps(state, metaControls)}
+          {...advanceMetaProps(state, metaControls, entityType)}
         />
       </Box>
     </Box>

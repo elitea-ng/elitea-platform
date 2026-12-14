@@ -110,6 +110,27 @@ afterEach(() => {
 });
 
 describe('Admin › Audit Trail', () => {
+  // ADR-0058 E5.4a (issue 2406): the signal drawer links here by trace id,
+  // or by project and window; the page starts with those filters.
+  it('starts with the trace id, project and window a link carries', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/admin/app/audit?trace_id=4bf92f3577b34da6a3ce929d0e0e4736&project_id=7&date_from=2026-12-07T08:45:00.000Z&date_to=2026-12-07T10:45:00.000Z',
+    );
+    try {
+      renderAdminRoute(<AdminAuditTrail />);
+      await waitFor(() => expect(lastRequestTo('audit_traces')).toBeDefined());
+      const query = lastRequestTo('audit_traces')!.url.searchParams;
+      expect(query.get('trace_id')).toBe('4bf92f3577b34da6a3ce929d0e0e4736');
+      expect(query.get('project_id')).toBe('7');
+      expect(query.get('date_from')).toBe('2026-12-07T08:45:00.000Z');
+      expect(query.get('date_to')).toBe('2026-12-07T10:45:00.000Z');
+    } finally {
+      window.history.replaceState(null, '', '/');
+    }
+  });
+
   it('renders one row per trace from the {rows,total} body, with the aggregate the server computed', async () => {
     renderAdminRoute(<AdminAuditTrail />);
 

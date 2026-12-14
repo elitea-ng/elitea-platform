@@ -35,7 +35,8 @@
         "successComment": false,
         "failComment": false,
         "addReleases": "top",
-        "releasedLabels": false
+        "releasedLabels": false,
+        "releaseBodyTemplate": "<% const budget = 100000; const text = String(nextRelease.notes || \"\"); const env = (typeof process === \"undefined\" ? {} : process.env); const repo = env.GITHUB_SERVER_URL && env.GITHUB_REPOSITORY ? env.GITHUB_SERVER_URL + \"/\" + env.GITHUB_REPOSITORY : \"\"; let link = repo && lastRelease && lastRelease.gitTag ? repo + \"/compare/\" + lastRelease.gitTag + \"...\" + nextRelease.gitTag : \"\"; const tail = (omitted, l) => \"\\n\\n_…and \" + omitted + \" more line(s), left out to keep these notes under GitHub's release size limit; \" + (l ? \"the full list: \" + l : \"the full list is the compare view between this release and the last one\") + \"_\\n\"; let out = text; if (text.length > budget) {   const lines = text.split(\"\\n\");   if (tail(lines.length, link).length > budget / 2) link = \"\";   const reserve = tail(lines.length, link).length;   if (reserve > budget) { out = Array.from(text.slice(0, budget)).slice(0, -1).join(\"\"); } else {     let used = 0; let kept = 0;     for (const line of lines) { const next = used + line.length + (kept > 0 ? 1 : 0); if (next + reserve > budget) break; used = next; kept += 1; }     while (kept > 0 && (lines[kept - 1].trim() === \"\" || lines[kept - 1].startsWith(\"#\"))) kept -= 1;     const omitted = lines.slice(kept).filter((l) => l.trim() !== \"\").length;     out = lines.slice(0, kept).join(\"\\n\").replace(/\\s+$/, \"\") + tail(omitted, link);   } } %><%= out %>"
       }
     ]
   ]

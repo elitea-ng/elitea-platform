@@ -194,20 +194,27 @@ function noticeCode(code: string | null | undefined): Pick<TurnError, 'code'> {
   return typeof code === 'string' && code !== '' ? { code } : {};
 }
 
-/** The error of an `execution.failed` frame (not a stop). */
+/**
+ * The error of an `execution.failed` frame (not a stop). The frame's own
+ * notice (`response_metadata.blocked_notice`, issue 3504) is preferred; the
+ * notice derived from the code (the cap stop) is the fallback for a server
+ * before client contract 1.72.
+ */
 function executionFailure(failure: ExecutionFailed): TurnError {
+  const framed = blockedNoticeOf(failure.response_metadata);
+  const notice = framed === undefined ? {} : { notice: framed };
   const budget = budgetScopeOf(failure.code);
   if (budget !== null) {
     // A policy outcome, not a fault: a plain message, and retrying cannot help. `budget` marks it for the notices route.
-    return { message: budgetRefusalText(budget), retryable: false, budget };
+    return { message: budgetRefusalText(budget), retryable: false, budget, ...notice };
   }
   const message = failure.safe_message?.trim() || GENERIC_FAILURE;
   if (failure.code === CAP_REACHED_CODE) {
     // A cap an administrator set: retrying cannot help; the notice names the cap.
     const cap = failure.cap?.trim();
-    return { message, retryable: false, code: CAP_REACHED_CODE, notice: capReachedNotice(), ...(cap ? { cap } : {}) };
+    return { message, retryable: false, code: CAP_REACHED_CODE, notice: framed ?? capReachedNotice(), ...(cap ? { cap } : {}) };
   }
-  return { message, retryable: failure.retryable === true, ...noticeCode(failure.code) };
+  return { message, retryable: failure.retryable === true, ...noticeCode(failure.code), ...notice };
 }
 
 export function reduceTurn(state: TurnState, frame: Frame): TurnState {

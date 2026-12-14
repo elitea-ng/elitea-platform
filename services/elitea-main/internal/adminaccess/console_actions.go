@@ -64,6 +64,12 @@ var consoleActions = []ConsoleAction{
 	consoleAction("role_permissions_edit", ConfigurationRolesPermissionsEdit),
 	consoleAction("role_permissions_view", ConfigurationRolesPermissionsView),
 	consoleAction("role_rename", ConfigurationRolesRolesEdit),
+	// A security signal drawer's central evidence read of a non-member
+	// (ADR-0058 E5.4b): the administration resolve route's gate.
+	consoleAction("runs_evidence_read", RunsEvidenceRead),
+	// Suspend agent from a security signal drawer (ADR-0058 E5.5b), with
+	// security_signals_review; the Kill switch item carries the same name.
+	consoleAction("safety_suspend", SafetySuspend),
 	consoleAction("schedules_edit", ConfigurationSchedulingSchedulesEdit),
 	consoleAction("secrets_create", ConfigurationSecretsSecretCreate),
 	consoleAction("secrets_delete", ConfigurationSecretsSecretDelete),
@@ -73,6 +79,12 @@ var consoleActions = []ConsoleAction{
 	// The Export tab of Security signals (ADR-0058 E5.10): the sink read,
 	// test and re-drive routes; no console item carries it.
 	consoleAction("security_export_manage", SecurityExportManage),
+	// Open user from a security signal drawer (ADR-0058 E5.5b): no built-in
+	// role holds it and no console item carries it.
+	consoleAction("security_signals_reidentify", SecuritySignalsReidentify),
+	// A security signal's triage state and responses (ADR-0058 E5.5b); the
+	// Security signals item is read-level, so it cannot say this.
+	consoleAction("security_signals_review", SecuritySignalsReview),
 	consoleAction("toolkit_type_manage", ToolkitCatalogueTypeManage),
 	consoleAction("users_manage", AdminAuthUsers),
 }

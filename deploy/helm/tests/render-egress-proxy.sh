@@ -54,7 +54,7 @@ note() { printf '  %s\n' "$1"; }
 fail() { printf 'FAIL: %s\n' "$1" >&2; failures=$((failures + 1)); }
 
 echo "== egressProxy off (the default)"
-helm template t "$chart" "${base[@]}" > "$work/off.yaml"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" > "$work/off.yaml"
 if grep -v '^[[:space:]]*#' "$work/off.yaml" | grep -q 'elitea-egress-proxy\|ELITEA_EGRESS_PROXY_'; then
   fail "egressProxy is off, but something of it rendered"
 else
@@ -62,8 +62,8 @@ else
 fi
 
 echo "== egressProxy on"
-helm template t "$chart" "${base[@]}" -f "$fixture" > "$work/on.yaml"
-helm template t "$chart" "${base[@]}" -f "$fixture" \
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" > "$work/on.yaml"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" \
   --set egressProxy.publicKeys.keys=null --set egressProxy.publicKeys.existingSecret=operator-keys > "$work/existing.yaml"
 
 if python3 - "$work/on.yaml" "$work/existing.yaml" <<'PY'
@@ -162,7 +162,11 @@ assert proxy_in["from"] == [{
 }], proxy_in["from"]
 assert admin_in["ports"] == [{"port": 9090, "protocol": "TCP"}]
 assert admin_in["from"] == [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "monitoring"}}}]
-main_rule, dns, internet = nps["egress"]
+# With otelCollector.mtls.enabled (true by default, #3649) the proxy exports
+# to the bundled collector's gRPC port: one rule, that port only.
+main_rule, otel, dns, internet = nps["egress"]
+assert otel["ports"] == [{"protocol": "TCP", "port": 4317}], otel
+assert otel["to"][0]["podSelector"]["matchLabels"]["app.kubernetes.io/name"] == "otel-collector", otel
 # The run summaries: elitea-main's pods, on the control port only.
 assert main_rule["ports"] == [{"port": 9443, "protocol": "TCP"}], main_rule
 assert main_rule["to"][0]["podSelector"]["matchLabels"]["app.kubernetes.io/name"] == "elitea-main", main_rule
@@ -243,7 +247,7 @@ else
 fi
 
 echo "== the proxy reports run summaries to elitea-main over mTLS"
-helm template t "$chart" "${base[@]}" -f "$fixture" --set egressProxy.audit.enabled=false > "$work/noaudit.yaml"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" --set egressProxy.audit.enabled=false > "$work/noaudit.yaml"
 if python3 - "$work/on.yaml" "$work/noaudit.yaml" <<'PY'
 import json
 import sys
@@ -300,7 +304,7 @@ expect_refusal() {
   local description="$1" fragment="$2"
   shift 2
   local out
-  if out="$(helm template t "$chart" "${base[@]}" -f "$fixture" "$@" 2>&1)"; then
+  if out="$(helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" "$@" 2>&1)"; then
     fail "$description: rendered, expected a refusal"
   elif ! printf '%s' "$out" | grep -qF "$fragment"; then
     fail "$description: refused for the wrong reason: $(printf '%s' "$out" | tail -1)"
@@ -310,7 +314,7 @@ expect_refusal() {
 }
 
 echo "== a quoted integer override renders as itself"
-if helm template t "$chart" "${base[@]}" -f "$fixture" --set-string egressProxy.limits.runMaxBytes=3000000000 \
+if helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" --set-string egressProxy.limits.runMaxBytes=3000000000 \
     | grep -A1 'name: ELITEA_EGRESS_PROXY_RUN_MAX_BYTES' | grep -qF 'value: "3000000000"'; then
   note "runMaxBytes \"3000000000\" reaches the proxy unchanged"
 else
@@ -339,12 +343,12 @@ expect_refusal "an autoscaler floor of one" "egressProxy.autoscaling.minReplicas
   --set egressProxy.autoscaling.minReplicas=1
 expect_refusal "one replica with autoscaling off" "egressProxy.replicaCount must be at least 2" \
   --set egressProxy.autoscaling.enabled=false --set egressProxy.replicaCount=1
-if helm template t "$chart" "${base[@]}" -f "$fixture" --set egressProxy.replicaCount=1 >/dev/null 2>&1; then
+if helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" --set egressProxy.replicaCount=1 >/dev/null 2>&1; then
   note "replicaCount 1 renders while the HPA (floor 2) owns the count"
 else
   fail "replicaCount 1 is refused while autoscaling.minReplicas is 2; the HPA, not replicaCount, sets the floor"
 fi
-fixed="$(helm template t "$chart" "${base[@]}" -f "$fixture" --set egressProxy.autoscaling.enabled=false)" \
+fixed="$(helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" --set egressProxy.autoscaling.enabled=false)" \
   || fail "egressProxy with autoscaling off does not render"
 fixed_replicas="$(printf '%s' "$fixed" | yq eval-all 'select(.kind == "Deployment" and .metadata.name == "elitea-egress-proxy") | .spec.replicas' -)"
 fixed_hpa="$(printf '%s' "$fixed" | yq eval-all 'select(.kind == "HorizontalPodAutoscaler" and .metadata.name == "elitea-egress-proxy") | .metadata.name' -)"
@@ -374,7 +378,7 @@ expect_refusal "the audit identity is elitea-vector's" "must differ from vector.
   --set vector.enabled=true --set qdrant.enabled=true --set postgresql.maxConnections=1000 \
   --set egressProxy.audit.clientDnsName=elitea-vector
 # The default values keep elitea-main's runtime plane off.
-if out="$(helm template t "$chart" --namespace platform -f "$fixture" \
+if out="$(helm template --api-versions cert-manager.io/v1 t "$chart" --namespace platform -f "$fixture" \
     --set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1 \
     --set llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true 2>&1)"; then
   fail "the audit without elitea-main's runtime rendered"
@@ -390,7 +394,7 @@ expect_refusal "the signing key Secret is the public key Secret" "must not be eg
   --set egressProxy.publicKeys.keys=null --set egressProxy.publicKeys.existingSecret=elitea-egress-token-signing
 
 echo "== a signing key without the proxy is refused"
-if out="$(helm template t "$chart" "${base[@]}" --set egressProxy.signingKey.existingSecret=x 2>&1)"; then
+if out="$(helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" --set egressProxy.signingKey.existingSecret=x 2>&1)"; then
   fail "a signing key with egressProxy off rendered"
 elif printf '%s' "$out" | grep -qF "egressProxy.enabled is false"; then
   note "refused: a signing key with the proxy off"
@@ -400,10 +404,10 @@ fi
 
 echo "== a proxy-mode workspace run reaches only the proxy port"
 runs=(-f deploy/helm/tests/fixtures/cloud-executor-values.yaml --set sandboxKubernetes.enabled=true --set sandboxKubernetes.workspaceRuns.enabled=true --set sandboxKubernetes.executionNamespace=code-execution)
-helm template t "$chart" "${base[@]}" -f "$fixture" "${runs[@]}" > "$work/runs.yaml"
-helm template t "$chart" "${base[@]}" "${runs[@]}" > "$work/runs-noproxy.yaml"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" "${runs[@]}" > "$work/runs.yaml"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" "${runs[@]}" > "$work/runs-noproxy.yaml"
 # Direct mode alongside: both policies, each selecting its own label.
-helm template t "$chart" "${base[@]}" -f "$fixture" "${runs[@]}" \
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" "${runs[@]}" \
   --set sandboxKubernetes.workspaceRuns.egress.enabled=true \
   --set egressProxy.networkPolicy.podCidrs=null --set egressProxy.networkPolicy.serviceCidrs=null \
   --set 'sandboxKubernetes.workspaceRuns.egress.podCidrs[0]=10.244.0.0/16' \
@@ -459,7 +463,7 @@ expect_refusal "different cluster ranges in the two places" "name different clus
   --set 'sandboxKubernetes.workspaceRuns.egress.podCidrs[0]=10.0.0.0/16'
 
 echo "== clientNamespace overrides the execution namespace"
-helm template t "$chart" "${base[@]}" -f "$fixture" --set egressProxy.networkPolicy.clientNamespace=workspaces \
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" --set egressProxy.networkPolicy.clientNamespace=workspaces \
   --show-only templates/egressProxy/networkpolicy.yaml > "$work/ns.yaml"
 if grep -q 'kubernetes.io/metadata.name: workspaces' "$work/ns.yaml"; then
   note "the proxy port admits the named namespace"
@@ -469,9 +473,9 @@ fi
 
 echo "== the PodMonitor scrapes the admin port (ADR-0058 E3.6)"
 api=(--api-versions monitoring.coreos.com/v1 --set-json 'monitoring.scraper=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]')
-helm template t "$chart" "${base[@]}" -f "$fixture" "${api[@]}" \
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" "${api[@]}" \
   --set egressProxy.metrics.podMonitor.labels.release=prom --set egressProxy.metrics.podMonitor.interval=15s > "$work/monitor.yaml"
-helm template t "$chart" "${base[@]}" -f "$fixture" "${api[@]}" \
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" "${api[@]}" \
   --set egressProxy.metrics.podMonitor.labels.release=prom --set egressProxy.metrics.podMonitor.interval=15s > "$work/monitor-again.yaml"
 if python3 - "$work/monitor.yaml" <<'PY'
 import sys
@@ -499,15 +503,15 @@ else
 fi
 monitors() { grep -c '^kind: PodMonitor' "$1" || true; }
 egress_monitor() { grep -A3 '^kind: PodMonitor' "$1" | grep -c 'name: elitea-egress-proxy$' || true; }
-helm template t "$chart" "${base[@]}" -f "$fixture" > "$work/no-api.yaml"
-helm template t "$chart" "${base[@]}" "${api[@]}" > "$work/proxy-off.yaml"
-helm template t "$chart" "${base[@]}" -f "$fixture" "${api[@]}" --set egressProxy.metrics.podMonitor.enabled=false > "$work/monitor-off.yaml"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" > "$work/no-api.yaml"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" "${api[@]}" > "$work/proxy-off.yaml"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" "${api[@]}" --set egressProxy.metrics.podMonitor.enabled=false > "$work/monitor-off.yaml"
 # The policy on and no admin peer: every scrape would be refused, so no
 # PodMonitor (a target that is always down would page for nothing). No
 # monitoring.scraper either (it is an admin peer, ADR-0058 E8.14);
 # networkPolicies.metricsFrom names the scraper of the other components, so
 # the monitoring guard admits the render.
-helm template t "$chart" "${base[@]}" -f "$fixture" "${api[@]}" --set-json 'egressProxy.networkPolicy.adminFrom=[]' \
+helm template --api-versions cert-manager.io/v1 t "$chart" "${base[@]}" -f "$fixture" "${api[@]}" --set-json 'egressProxy.networkPolicy.adminFrom=[]' \
   --set-json 'networkPolicies.probeFrom=[]' --set-json 'monitoring.scraper=[]' \
   --set-json 'networkPolicies.metricsFrom=[{"podSelector":{"matchLabels":{"app.kubernetes.io/name":"prometheus"}}}]' > "$work/no-peer.yaml"
 for case in no-api proxy-off monitor-off no-peer; do

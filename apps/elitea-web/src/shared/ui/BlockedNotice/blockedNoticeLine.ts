@@ -9,7 +9,7 @@
  * its English source. The fallbacks are the client-core sources:
  * `blockedNoticeLine.test.ts` fails when one drifts.
  */
-import { fillBlockedNoticeMessage, type BlockedNoticeMessage } from '@elitea/client-core/stream';
+import { blockedNoticeText, fillBlockedNoticeMessage, type BlockedNotice, type BlockedNoticeMessage } from '@elitea/client-core/stream';
 
 import { t } from '@/shared/i18n';
 
@@ -44,4 +44,10 @@ function detail(key: string): string | undefined {
 /** The translated text of one line, its placeholders filled. Plain text: render it as a string, never as markup. */
 export function blockedNoticeLine(message: BlockedNoticeMessage): string {
   return fillBlockedNoticeMessage(message, headline(message.key) ?? detail(message.key) ?? message.source);
+}
+
+/** The translated headline of a notice, for a place that shows one line of text (no reference, no detail). */
+export function blockedNoticeHeadline(notice: BlockedNotice): string {
+  const [first] = blockedNoticeText(notice);
+  return first === undefined ? '' : blockedNoticeLine(first);
 }

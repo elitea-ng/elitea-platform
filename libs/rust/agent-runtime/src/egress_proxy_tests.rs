@@ -357,3 +357,105 @@ async fn an_expired_token_refuses_public_requests_before_sending() {
         .expiring_at(0);
     assert!(!unset.expired());
 }
+
+fn unix_millis_in(from_now: std::time::Duration) -> i64 {
+    let at = std::time::SystemTime::now() + from_now;
+    i64::try_from(
+        at.duration_since(std::time::UNIX_EPOCH)
+            .expect("after the epoch")
+            .as_millis(),
+    )
+    .expect("millis")
+}
+
+/// Issue 3507: a run that outlives its first token keeps reaching public
+/// hosts once the lease renewal swaps a re-issued token in. A client built
+/// before the swap sends the NEW token on its next connection, to the same
+/// proxy address; the expired token is refused before anything is sent.
+#[tokio::test]
+async fn a_renewed_token_restores_proxied_egress_for_existing_clients() {
+    const RENEWED: &str = "ert1.cmVuZXdlZA.c2ln";
+    let (address, heads) = fake_proxy(OK).await;
+    let egress = run(PublicPolicy::Open);
+    egress.bind_proxy(Some(Arc::new(
+        EgressProxyRoute::new(address, TOKEN.to_owned())
+            .expect("route")
+            .renewable()
+            .expiring_at(1),
+    )));
+    let client = crate::egress::scope(Arc::clone(&egress), async {
+        crate::egress::client_builder()
+            .build_for_run()
+            .expect("client")
+    })
+    .await;
+    let send = || {
+        client.execute(reqwest::Request::new(
+            reqwest::Method::GET,
+            reqwest::Url::parse("http://api.example/v1").expect("url"),
+        ))
+    };
+    assert!(crate::egress::is_refusal(
+        &send().await.expect_err("expired")
+    ));
+    assert!(heads.lock().expect("heads").is_empty());
+
+    // A short-lived re-issued token, as a renewal under a short TTL gives.
+    let expires = unix_millis_in(std::time::Duration::from_secs(5));
+    assert!(
+        egress
+            .renew_proxy_token(RENEWED.to_owned(), expires)
+            .expect("renewed")
+    );
+    let bound = egress.proxy_route().expect("bound");
+    assert!(bound.is_renewable(), "the renewal opt-in is kept");
+    assert_eq!(bound.address(), address, "the proxy address is kept");
+    assert_eq!(bound.expires_at_unix_millis(), Some(expires));
+
+    let response = send().await.expect("sent");
+    assert_eq!(response.status(), reqwest::StatusCode::OK);
+    let head = heads.lock().expect("heads")[0].to_ascii_lowercase();
+    let renewed = format!(
+        "proxy-authorization: basic {}",
+        base64::engine::general_purpose::STANDARD.encode(format!("run:{RENEWED}"))
+    )
+    .to_ascii_lowercase();
+    assert!(head.contains(&renewed), "{head}");
+    assert!(!head.contains(&expected_authorization()), "{head}");
+}
+
+/// A renewal binds nothing where no route was, keeps the bound route on a
+/// malformed token, and never shortens it (a late or replayed response).
+#[test]
+fn a_token_renewal_never_binds_widens_or_shortens() {
+    let address: SocketAddr = "10.0.0.5:3128".parse().expect("address");
+    let egress = run(PublicPolicy::Open);
+    assert!(
+        !egress
+            .renew_proxy_token(TOKEN.to_owned(), i64::MAX / 2)
+            .expect("no route")
+    );
+    assert!(egress.proxy_route().is_none(), "nothing was bound");
+
+    let later = unix_millis_in(std::time::Duration::from_secs(3_600));
+    egress.bind_proxy(Some(Arc::new(
+        EgressProxyRoute::new(address, TOKEN.to_owned())
+            .expect("route")
+            .expiring_at(later),
+    )));
+    assert_eq!(
+        egress
+            .renew_proxy_token("bad token".to_owned(), later + 1)
+            .expect_err("malformed"),
+        EgressProxyRouteError::MalformedToken
+    );
+    assert!(
+        !egress
+            .renew_proxy_token("ert1.b.c".to_owned(), later - 1_000)
+            .expect("ignored")
+    );
+    let bound = egress.proxy_route().expect("bound");
+    assert_eq!(bound.token(), TOKEN);
+    assert_eq!(bound.expires_at_unix_millis(), Some(later));
+    assert!(!bound.is_renewable());
+}

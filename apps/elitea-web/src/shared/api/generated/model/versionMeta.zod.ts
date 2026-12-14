@@ -77,6 +77,12 @@ export const VersionMeta = zod.object({
     .describe(
       'NOTE(#898): the editor\'s free-text "Editor Notes". It has no column of its own on `application_versions` and is not meant to: the legacy runtime stores it inside this same jsonb (elitea_issues issue 5410 chose the blob over a per-tenant schema migration), folding the top-level `notes` write field in (legacy/plugins/elitea_core/utils/application_utils.py:191-211) and lifting it back out on read (models/pd/version.py:297-307). This service does the same, and additionally leaves the key in place here — the agent editor round-trips `meta` wholesale, so deleting it from the read would make an ordinary save of any other field erase the notes. Documentation only: never sent to the model, to chat, or to execution.\n',
     ),
+  use_project_skills: zod
+    .boolean()
+    .optional()
+    .describe(
+      'Client contract 1.121 (ADR-0050 amendment 3, decision 3). "Use project skills": with it on, an agent chat turn of this version may get the skill catalogue, the project skills the person the turn runs for can read, which the model lists with list_skills and loads with load_skill. The conversation\'s "Let the model use project skills" must be on too. A new agent\'s first draft has it on; a version without the key has it off, and a new version made from one stays off. Part of the version, so a change request shows it. A change is audited. Only true or false; any other value answers 400. The MCP builder\'s version write keeps the stored value.\n',
+    ),
   internal_tools: zod
     .array(zod.string())
     .optional()

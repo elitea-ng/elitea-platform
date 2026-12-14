@@ -101,7 +101,7 @@ func run() (code int) {
 		srv.Runs().SetSink(reporter.Submit)
 		signals.SetSink(reporter.SubmitSignals)
 		metrics.Gauge("egress_proxy_signals_delivered", "Refusal signals elitea-main stored since start.", reporter.SignalsDelivered)
-		metrics.Gauge("egress_proxy_signals_dropped", "Refusal signals that could not be delivered or that elitea-main refused since start.", reporter.SignalsDropped)
+		metrics.Gauge("egress_proxy_signals_dropped", "Refusal signals that could not be delivered (reported to elitea-main as platform.signal_dropped) or that elitea-main refused, since start.", reporter.SignalsDropped)
 		metrics.Gauge("egress_proxy_audit_reports_delivered", "Run summaries delivered to elitea-main since start.", reporter.Delivered)
 		metrics.Gauge("egress_proxy_audit_reports_dropped", "Run summaries that could not be delivered to elitea-main since start (they stay in this log).", reporter.Dropped)
 		reporter.Start()

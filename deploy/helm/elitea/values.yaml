@@ -9406,14 +9406,19 @@ otelCollector:
 
   # OTLP over gRPC with mTLS (ADR-0058 §11). Every exporter, Go and Rust,
   # speaks it (E8.6b3). `enabled` takes three values:
-  #   "auto"  the default: on where mTLS is known to work (the cluster
-  #           serves the cert-manager.io/v1 API, and the chart creates the
+  #   true    the default (#3649): on, so the collector REQUIRES a client
+  #           certificate wherever it runs. The render FAILS without the
+  #           cert-manager.io/v1 API (`helm template` without a cluster:
+  #           pass --api-versions cert-manager.io/v1) or without any issuer
+  #           name, never falling back to plaintext. The issuer is
+  #           issuerRef below, else certManager.issuers.internal: create it
+  #           with certManager.issuers.create=true, or bring the
+  #           elitea-internal-ca issuer the provider hops already use;
+  #   "auto"  the E8.6b3 default, still accepted: on where mTLS is known to
+  #           work (the cert-manager API is served, and the chart creates the
   #           issuer with certManager.issuers.create or issuerRef.name below
   #           names one), else plaintext OTLP/HTTP and the install NOTES say
-  #           why. An issuer certManager.issuers.internal.name you bring
-  #           yourself needs true;
-  #   true    on, as before; the render FAILS without the cert-manager API or
-  #           without any issuer name, never falling back to plaintext;
+  #           why;
   #   false   off (plaintext OTLP/HTTP): the rollback.
   # On, the chart:
   #   * issues the collector's server certificate and one client certificate
@@ -9434,7 +9439,7 @@ otelCollector:
   # the Go exporters read a renewed pair on their next connection, and a Rust
   # exporter at its next restart (renewBefore leaves a month for one).
   mtls:
-    enabled: auto
+    enabled: true
     # Empty: certManager.issuers.internal. {name, kind} to name another issuer.
     issuerRef: {}
     duration: 2160h     # 90d

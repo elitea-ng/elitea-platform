@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -25,10 +26,12 @@ type Ingester interface {
 }
 
 // Sink stores one ReportSignals batch in one transaction. A signal ingest
-// refuses is refused alone; the others are stored.
+// refuses is refused alone; the others are stored. It also records the
+// proxy's undelivered counts (RecordUndelivered, undelivered.go).
 type Sink struct {
 	ingester Ingester
 	db       securitysignal.TxBeginner
+	now      func() time.Time
 }
 
 var _ egresssignal.Store = (*Sink)(nil)
@@ -38,7 +41,7 @@ func New(ingester Ingester, db securitysignal.TxBeginner) (*Sink, error) {
 	if ingester == nil || db == nil {
 		return nil, errors.New("egress signal sink requires an ingester and a database")
 	}
-	return &Sink{ingester: ingester, db: db}, nil
+	return &Sink{ingester: ingester, db: db, now: time.Now}, nil
 }
 
 // IngestEgressSignals implements egresssignal.Store. Redelivery of

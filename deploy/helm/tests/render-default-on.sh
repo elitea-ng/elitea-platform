@@ -41,7 +41,7 @@ ok() { echo "ok:   $*"; }
 
 render() {  # render <name> helm-args... -> $TMP/<name>.yaml, or $TMP/<name>.err
   local name="$1"; shift
-  "$HELM" template elitea "$CHART" -n elitea "$@" > "$TMP/$name.yaml" 2> "$TMP/$name.err"
+  "$HELM" template --api-versions cert-manager.io/v1 elitea "$CHART" -n elitea "$@" > "$TMP/$name.yaml" 2> "$TMP/$name.err"
 }
 
 # ── default ─────────────────────────────────────────────────────────────────

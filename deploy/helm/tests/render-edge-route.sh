@@ -60,7 +60,7 @@ expect() { # expect LABEL GOT WANT
 }
 render() { # render NAME ARGS... -> $WORK/NAME.yaml
   local name="$1"; shift
-  helm template t "$CHART" "${POSTURE[@]}" "$@" >"$WORK/$name.yaml" 2>"$WORK/$name.err" \
+  helm template --api-versions cert-manager.io/v1 t "$CHART" "${POSTURE[@]}" "$@" >"$WORK/$name.yaml" 2>"$WORK/$name.err" \
     || { fail "$name does not render: $(tail -1 "$WORK/$name.err")"; return 1; }
 }
 main_container() { # main_container FILE EXPR
@@ -117,14 +117,14 @@ if render edge-off "${HTTPROUTE[@]}" --set web.enabled=false; then
 fi
 
 # ── 5. A probe path -healthcheck cannot read ─────────────────────────────────
-if helm template t "$CHART" "${POSTURE[@]}" --set main.probes.readiness.path=/custom >/dev/null 2>"$WORK/probe.err"; then
+if helm template --api-versions cert-manager.io/v1 t "$CHART" "${POSTURE[@]}" --set main.probes.readiness.path=/custom >/dev/null 2>"$WORK/probe.err"; then
   fail "a readiness path -healthcheck cannot read rendered with the edge on"
 elif grep -q "main.probes.readiness.path" "$WORK/probe.err"; then
   pass "a readiness path -healthcheck cannot read is refused"
 else
   fail "the custom probe path was refused for another reason: $(tail -1 "$WORK/probe.err")"
 fi
-if helm template t "$CHART" "${POSTURE[@]}" --set web.enabled=false --set main.probes.readiness.path=/custom >/dev/null 2>"$WORK/probe-no-edge.err"; then
+if helm template --api-versions cert-manager.io/v1 t "$CHART" "${POSTURE[@]}" --set web.enabled=false --set main.probes.readiness.path=/custom >/dev/null 2>"$WORK/probe-no-edge.err"; then
   fail "a readiness path -healthcheck cannot read rendered with the edge off"
 elif grep -q "main.probes.readiness.path" "$WORK/probe-no-edge.err"; then
   pass "a readiness path -healthcheck cannot read is refused with the edge off too"
@@ -135,7 +135,7 @@ fi
 # ── 6. A plain Ingress needs no identity-header acknowledgement ──────────────
 # values-standalone.yaml turns Form sign-in on, which is what the old guard
 # keyed on.
-if helm template t "$CHART" "${POSTURE[@]}" -f "$CHART/values-standalone.yaml" "${INGRESS[@]}" \
+if helm template --api-versions cert-manager.io/v1 t "$CHART" "${POSTURE[@]}" -f "$CHART/values-standalone.yaml" "${INGRESS[@]}" \
     --set networkPolicies.main.noExternalIngress=false >/dev/null 2>"$WORK/plain-form.err"; then
   pass "a plain Ingress with Form sign-in renders with no identity-header acknowledgement"
 else

@@ -30,10 +30,10 @@ on=(-f deploy/helm/tests/fixtures/cloud-executor-values.yaml --set sandboxKubern
   --set 'sandboxKubernetes.workspaceRuns.egress.serviceCidrs[0]=10.96.0.0/12')
 
 # Network off (the default, and egress disabled with runs enabled): no policy.
-helm template sandbox "$chart" "${base[@]}" > "$work/off.yaml"
-helm template sandbox "$chart" "${base[@]}" -f deploy/helm/tests/fixtures/cloud-executor-values.yaml > "$work/off-runs.yaml"
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" > "$work/off.yaml"
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" -f deploy/helm/tests/fixtures/cloud-executor-values.yaml > "$work/off-runs.yaml"
 # Network on.
-helm template sandbox "$chart" "${base[@]}" "${on[@]}" > "$work/on.yaml"
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${on[@]}" > "$work/on.yaml"
 python3 - "$work/off.yaml" "$work/off-runs.yaml" "$work/on.yaml" <<'PY'
 import sys, yaml
 def docs(path):
@@ -69,7 +69,7 @@ for cidr in ['fc00::/7', 'fe80::/10', '::1/128']:
 assert 'ports' not in internet, 'any port on the public internet'
 PY
 # Missing cluster ranges are refused, not rendered open.
-if helm template sandbox "$chart" "${base[@]}" -f deploy/helm/tests/fixtures/cloud-executor-values.yaml \
+if helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" -f deploy/helm/tests/fixtures/cloud-executor-values.yaml \
     --set sandboxKubernetes.workspaceRuns.egress.enabled=true > "$work/invalid" 2>&1; then
   echo "workspace egress without the cluster ranges was accepted" >&2; exit 1
 fi
@@ -97,7 +97,7 @@ worker=(-f "$chart/values-standalone.yaml" -f "$work/runs.yaml"
   --set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1
   --set llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true
   --set vector.enabled=true --set qdrant.enabled=true)
-helm template test "$chart" "${worker[@]}" --show-only templates/worker/configmap-runtime.yaml > "$work/runs-config.yaml"
+helm template --api-versions cert-manager.io/v1 test "$chart" "${worker[@]}" --show-only templates/worker/configmap-runtime.yaml > "$work/runs-config.yaml"
 python3 - "$work/runs-config.yaml" <<'PY'
 import json, sys, yaml
 config = json.loads(yaml.safe_load(open(sys.argv[1]))['data']['runtime.json'])
@@ -108,20 +108,20 @@ assert runs == {'target': 'elitea-sandbox-workspace:9470', 'audience': 'dns:elit
                 'turn_wall_seconds': 3600}, runs
 PY
 # Absent by default.
-helm template test "$chart" -f "$chart/values-standalone.yaml" \
+helm template --api-versions cert-manager.io/v1 test "$chart" -f "$chart/values-standalone.yaml" \
   --set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1 \
   --set llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true \
   --set worker.enabled=true --set worker.implementation=rust --set vector.enabled=true --set qdrant.enabled=true \
   --show-only templates/worker/configmap-runtime.yaml > "$work/default-config.yaml"
 ! grep -q workspace_runs "$work/default-config.yaml"
 # An audience Main does not sign for is refused.
-if helm template test "$chart" "${worker[@]}" --set 'main.runtime.sandboxAudiences[0]=dns:other' \
+if helm template --api-versions cert-manager.io/v1 test "$chart" "${worker[@]}" --set 'main.runtime.sandboxAudiences[0]=dns:other' \
     --show-only templates/worker/configmap-runtime.yaml > "$work/bad" 2>&1; then
   echo "a workspace-run audience Main does not sign for was accepted" >&2; exit 1
 fi
 grep -Fq 'must be in main.runtime.sandboxAudiences' "$work/bad"
 # The supervisor may list Pods (the workspace-run sweep).
-helm template sandbox "$chart" "${base[@]}" "${on[@]}" > "$work/rbac.yaml"
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${on[@]}" > "$work/rbac.yaml"
 python3 - "$work/rbac.yaml" <<'PY'
 import sys, yaml
 roles = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d and d['kind'] == 'Role'

@@ -179,6 +179,24 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.123
+
+| Area | What |
+|---|---|
+| Suspension refusal notice (ADR-0058 E6.9, issue 3510) | `ChatExecutionError`, the refusal body of `sendChatMessage`, `continueChatExecution` and `regenerateChatMessage`, adds the optional `code`, `scope`, `scope_key`, `suspension_id` and `blocked_notice` (`BlockedNotice`). A start an active suspension refused (409 `execution_suspended`) carries `blocked_notice` with kind `suspended`; the app shows it as the turn's blocked notice instead of the body's `error` text. The app also reads `response_metadata.blocked_notice` of an `execution.failed` frame (issue 3504), and keeps the code-derived notice for a frame without one. |
+
+## Client contract 1.122
+
+| Area | What |
+|---|---|
+| Security signal drawer (ADR-0058 E5.4b issue 2669, E5.5b issue 2670) | Admin console only: four `AdminConsoleDocument.actions` (`security_signals_review`, `safety_suspend`, `runs_evidence_read`, `security_signals_reidentify`) and the description of `SecuritySignalEvidence.ref`. No operation the app uses changes; the generated header and that description move. |
+
+## Client contract 1.121
+
+| Area | What |
+|---|---|
+| Model-loaded project skills (ADR-0050 amendment 3, issue 3642) | `listConversationSkills` (`ConversationSkillList`) adds the required `model_skills`, the conversation's "Let the model use project skills"; the new `client` operation `updateConversationSkillSettings` (`PUT /elitea_core/conversation_skill_settings/prompt_lib/{project_id}/{conversation_id}`, `ConversationSkillSettings`) sets it. `ConversationMessage.metadata.invoked_skills` (`MessageInvokedSkill`) adds `loaded_by_model` and `skill_version_id` for a skill the model loaded from the skill catalogue. `VersionMeta.use_project_skills` is the agent version's "Use project skills". The app shows the setting in the Skills section of the participants sheet and labels a model-loaded skill's step "Skill used by the model". |
+
 ## Client contract 1.120
 
 | Area | What |

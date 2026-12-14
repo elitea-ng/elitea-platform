@@ -52,6 +52,11 @@ export const ConversationSkillList = zod
       .describe(
         "How many skills a conversation may hold (five, shared with the skills one message invokes).",
       ),
+    model_skills: zod
+      .boolean()
+      .describe(
+        'Client contract 1.121 (ADR-0050 amendment 3, decision 3). The conversation\'s "Let the model use project skills": true unless the conversation turned it off. Off means pins and picks only, for every agent and model of the conversation, the Orchestrator included. Changed with updateConversationSkillSettings.\n',
+      ),
   })
   .describe("The skills pinned to a conversation, oldest first.");
 

@@ -149,24 +149,28 @@ ORDER BY sk.id ASC
 LIMIT $1`, schema, predicate)
 }
 
-// ListActorVisibleProjectSkills lists actor-visible disclosable project skills
-// (excluding disable_model_invocation) with frozen package manifests and trust metadata.
+// ListActorVisibleProjectSkills lists the project skills personUserID can
+// read that the model may load (excluding disable_model_invocation), with
+// frozen package manifests and trust metadata, for a turn's skill catalogue
+// (ADR-0050 amendment 3). The folder predicate is the person's, never the
+// caller in ctx: an unattended turn's catalogue is its mandate holder's.
 func (r *ProjectSkillsRepo) ListActorVisibleProjectSkills(
 	ctx context.Context,
 	projectID int64,
+	personUserID int64,
 	limit int,
 ) ([]agentexecutionapp.CurrentProjectSkill, error) {
 	if r == nil || r.pool == nil {
 		return nil, errors.New("project skills: no pool")
 	}
-	if projectID <= 0 || limit <= 0 {
+	if projectID <= 0 || personUserID <= 0 || limit <= 0 {
 		return nil, nil
 	}
 	schema, err := tenantSchema(fmt.Sprintf("%d", projectID))
 	if err != nil {
 		return nil, err
 	}
-	access, err := foldervisibility.Resolve(ctx, r.pool, schema)
+	access, err := foldervisibility.ResolveFor(ctx, r.pool, schema, personUserID)
 	if err != nil {
 		return nil, fmt.Errorf("project skills list: folder visibility: %w", err)
 	}

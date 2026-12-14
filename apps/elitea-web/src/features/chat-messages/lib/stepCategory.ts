@@ -231,12 +231,17 @@ export function resolveSemanticStepPresentation(
     };
   }
   if (lower === 'load_skill' || rawName.toLowerCase() === 'load_skill') {
+    // ADR-0050 amendment 3, decision 7: a skill the model loaded from the
+    // project's catalogue says so.
+    const byModel = !isRunning && outputs?.['loaded_by_model'] === true;
     return {
       category: 'skill',
       labelKey: isRunning
         ? 'features.chatMessages.stepCategory.skillLoading'
-        : 'features.chatMessages.stepCategory.skill',
-      labelDefault: isRunning ? 'Loading skill:' : 'Loaded skill:',
+        : byModel
+          ? 'features.chatMessages.stepCategory.skillUsedByModel'
+          : 'features.chatMessages.stepCategory.skill',
+      labelDefault: isRunning ? 'Loading skill:' : byModel ? 'Skill used by the model:' : 'Loaded skill:',
       target: firstText(inputs, ['skill', 'skill_name', 'name']) || firstText(outputs, ['skill', 'skill_name', 'name']) || metaTarget || loadedSkill || rawArgText || 'Skill',
     };
   }

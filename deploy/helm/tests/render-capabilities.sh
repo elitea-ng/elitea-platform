@@ -66,10 +66,10 @@ done
 # ---------------------------------------------------------------------------
 # 1. The chart renders with its shipped values files.
 # ---------------------------------------------------------------------------
-helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" >"$WORK/default.yaml"
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" >"$WORK/default.yaml"
 pass "the chart renders with default values"
 
-helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   -f "$CHART/values-standalone.yaml" >"$WORK/standalone.yaml"
 pass "the chart renders with values-standalone.yaml"
 
@@ -84,7 +84,7 @@ main:
       enabled: true
       instanceId: elitea-main-0
 YAML
-helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   -f "$CHART/values-standalone.yaml" -f "$WORK/all-planes.yaml" \
   >"$WORK/all-planes-render.yaml"
 pass "the chart renders with every runtime dispatch plane and sandbox grants on"
@@ -142,7 +142,7 @@ if [ "$form_standalone" = "" ]; then
 else
   fail "values-standalone.yaml renders ELITEA_FORM_LOGIN_ENABLED='$form_standalone'; it signs in through OIDC"
 fi
-helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   -f "$CHART/values-auth-minimal.yaml" >"$WORK/auth-minimal.yaml"
 form_minimal="$(data ELITEA_FORM_LOGIN_ENABLED "$WORK/auth-minimal.yaml")"
 if [ "$form_minimal" = "true" ]; then
@@ -216,7 +216,7 @@ done
 # The assertion reads the RENDERED ConfigMap, not values.yaml, because the
 # value is derived in the template. Nothing else in this suite renders an
 # install that authenticates without the Form document.
-helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   --set-string main.env.OIDC_ISSUER_URL=https://sso.render-only.example.invalid \
   --set-string main.env.ELITEA_AI_PROJECT_ID=1 \
   --set-string main.env.DEPLOYMENT_URL=https://render-only.example.invalid \
@@ -248,7 +248,7 @@ done
 # The operator's stated value still wins over the derivation, for these two as
 # well. A capability that cannot be turned off is not configurable.
 for key in ELITEA_INDEX_TYPES_ENABLED ELITEA_APPLICATION_SKILLS_ENABLED; do
-  helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
+  helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
     --set-string main.env.OIDC_ISSUER_URL=https://sso.render-only.example.invalid \
     --set-string main.env.ELITEA_AI_PROJECT_ID=1 \
     --set-string main.env.DEPLOYMENT_URL=https://render-only.example.invalid \
@@ -264,7 +264,7 @@ done
 
 # The operator's stated value still wins over the derivation, in BOTH
 # directions. Without this, "derived" would quietly mean "not configurable".
-stated_off="$(helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
+stated_off="$(helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   --set-string main.env.OIDC_ISSUER_URL=https://sso.render-only.example.invalid \
   --set-string main.env.ELITEA_AI_PROJECT_ID=1 \
   --set-string main.env.ELITEA_CONFIGURATIONS_ENABLED=false \
@@ -319,7 +319,7 @@ esac
 main_events_nats() {
   yq eval-all 'select(.kind == "ConfigMap") | select(.metadata.name == "elitea-main-config") | .data.ELITEA_EVENTS_NATS_URL // ""' "$1"
 }
-helm template ${GATEWAY_RENDER_POSTURE} test-release "$CHART" \
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} test-release "$CHART" \
   --set-string llmGateway.env.GATEWAY_NATS_URL=tls://nats.elitea-gateway.svc.cluster.local:4222 \
   >"$WORK/gateway-nats.yaml"
 if [ "$(main_events_nats "$WORK/gateway-nats.yaml")" = "tls://nats.elitea-gateway.svc.cluster.local:4222" ]; then
@@ -327,7 +327,7 @@ if [ "$(main_events_nats "$WORK/gateway-nats.yaml")" = "tls://nats.elitea-gatewa
 else
   fail "ELITEA_EVENTS_NATS_URL renders \"$(main_events_nats "$WORK/gateway-nats.yaml")\" while the gateway names tls://nats.elitea-gateway.svc.cluster.local:4222"
 fi
-helm template ${GATEWAY_RENDER_POSTURE} test-release "$CHART" \
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} test-release "$CHART" \
   --set-string llmGateway.env.GATEWAY_NATS_URL=tls://nats.elitea-gateway.svc.cluster.local:4222 \
   --set-string main.env.ELITEA_EVENTS_NATS_URL=tls://main-own.example.invalid:4222 \
   >"$WORK/main-explicit-nats.yaml"
@@ -338,7 +338,7 @@ else
 fi
 # A gateway URL from a Secret is invisible to the chart: the render must
 # refuse rather than guess main's URL from the `nats` block.
-if helm template ${GATEWAY_RENDER_POSTURE} test-release "$CHART" \
+if helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} test-release "$CHART" \
   --set llmGateway.secrets.GATEWAY_NATS_URL.secretName=gw-nats --set llmGateway.secrets.GATEWAY_NATS_URL.key=url \
   >"$WORK/gateway-secret-nats.yaml" 2>"$WORK/gateway-secret-nats.err"; then
   fail "the chart rendered with GATEWAY_NATS_URL from a Secret and no ELITEA_EVENTS_NATS_URL for elitea-main"
@@ -350,7 +350,7 @@ fi
 # The Secret-backed path for main itself (credentials never in a ConfigMap):
 # a main.secrets entry renders as secretKeyRef and the ConfigMap carries no
 # ELITEA_EVENTS_NATS_URL at all.
-helm template ${GATEWAY_RENDER_POSTURE} test-release "$CHART" \
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} test-release "$CHART" \
   --set llmGateway.secrets.GATEWAY_NATS_URL.secretName=gw-nats --set llmGateway.secrets.GATEWAY_NATS_URL.key=url \
   --set main.secrets.ELITEA_EVENTS_NATS_URL.secretName=gw-nats --set main.secrets.ELITEA_EVENTS_NATS_URL.key=url \
   >"$WORK/main-secret-nats.yaml"
@@ -633,7 +633,7 @@ if [ "$(data ELITEA_RUNTIME_TOOLKIT_DISCOVERY_ENABLED "$WORK/standalone.yaml")" 
 else
   fail "toolkit discovery is not on by default with the runtime plane"
 fi
-helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   -f "$CHART/values-standalone.yaml" --set main.runtime.toolkitDiscovery.enabled=false >"$WORK/discovery.yaml"
 if [ "$(data ELITEA_RUNTIME_TOOLKIT_DISCOVERY_ENABLED "$WORK/discovery.yaml")" = "false" ]; then
   pass "turning toolkit discovery off reaches the rendered environment"
@@ -655,7 +655,7 @@ main:
           volumeAttributes:
             secretProviderClass: elitea-runtime-material
 YAML
-helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   -f "$CHART/values-standalone.yaml" -f "$WORK/csi-material.yaml" >"$WORK/csi-render.yaml"
 if [ "$(yq eval-all 'select(.kind == "Deployment") | .spec.template.spec.volumes[] | select(.name == "runtime-material") | has("csi")' "$WORK/csi-render.yaml")" = "true" ]; then
   pass "runtime.material.volume still mounts the volume the operator supplies"
@@ -881,7 +881,7 @@ agentStateMigrations:
     name: elitea-agentstate-database
     key: connection-url
 YAML
-helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   -f "$CHART/values-standalone.yaml" \
   -f "$WORK/agentstate-migration.yaml" >"$WORK/agentstate-migration-render.yaml"
 agentstate_job='select(.kind == "Job") | select(.metadata.name | test("agentstate-migrate$"))'
@@ -916,7 +916,7 @@ main:
             volumeAttributes:
               secretProviderClass: elitea-main-auth-material
 YAML
-helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
+helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" \
   -f "$CHART/values-standalone.yaml" -f "$WORK/auth-csi-material.yaml" >"$WORK/auth-csi-render.yaml"
 if [ "$(yq eval-all 'select(.kind == "Deployment") | .spec.template.spec.volumes[] | select(.name == "auth-material") | has("csi")' "$WORK/auth-csi-render.yaml")" = "true" ]; then
   pass "fileConfig.authConfig.material.volume still mounts the volume the operator supplies"
@@ -946,7 +946,7 @@ refuses() {
   local description="$1" expected="$2"
   shift 2
   local output
-  if output="$(helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" "$@" 2>&1)"; then
+  if output="$(helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" "$@" 2>&1)"; then
     fail "the chart rendered $description, and the pod would then fail at boot"
     return
   fi
@@ -983,7 +983,7 @@ refuses "a Secret mode the init container cannot read" \
 runtime_off_stays_dark() {
   local description="$1" out
   shift
-  if ! out="$(helm template ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" "$@" 2>&1)"; then
+  if ! out="$(helm template --api-versions cert-manager.io/v1 ${GATEWAY_RENDER_POSTURE} ${ONLY_MAIN} test-release "$CHART" "$@" 2>&1)"; then
     fail "the chart refused $description, though main.runtime.enabled=false is the one switch:
 $out"
   elif grep -qE 'ELITEA_RUNTIME_ENABLED: "true"|ELITEA_RUNTIME_COMMAND_STREAM|runtime-plat' <<<"$out"; then

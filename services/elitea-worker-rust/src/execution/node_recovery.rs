@@ -683,6 +683,7 @@ mod tests {
                 desired_state: state as i32,
                 lease_expires_at_unix_millis: self.now + 30_000,
                 workspace_wrap_up: false,
+                egress_proxy: None,
                 rejection: None,
             }))
         }

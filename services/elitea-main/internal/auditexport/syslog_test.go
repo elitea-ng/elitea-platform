@@ -127,6 +127,29 @@ func TestSyslogStructuredDataID(t *testing.T) {
 	}
 }
 
+// The message a sink sends carries the registered publisher number (issue
+// 3613) when structured_data_id is unset, and the operator's SD-ID, as it is,
+// when it is set: the RFC 5612 documentation number is never the default.
+func TestSyslogMessageCarriesTheStructuredDataID(t *testing.T) {
+	for _, tc := range []struct {
+		options map[string]any
+		want    string
+	}{
+		{nil, "[elitea@44984 event_id="},
+		{map[string]any{OptionStructuredDataID: "elitea@32473"}, "[elitea@32473 event_id="},
+		{map[string]any{OptionStructuredDataID: "acme@99999"}, "[acme@99999 event_id="},
+	} {
+		s := testSyslogSink(t, FormatJSON, tc.options)
+		msg, err := s.message(testEvents(1, 1)[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(msg), tc.want) {
+			t.Errorf("options %v: the message does not carry %q: %s", tc.options, tc.want, msg)
+		}
+	}
+}
+
 // Octet counting counts the octets of the UTF-8 message, not characters.
 func TestSyslogOctetCountingCountsBytesOfMultibyteValues(t *testing.T) {
 	for _, msg := range []string{"plain", "Grüße", "日本語のテキスト", "emoji 🔐 done", ""} {

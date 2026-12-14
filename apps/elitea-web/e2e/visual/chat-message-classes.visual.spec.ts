@@ -142,13 +142,55 @@ async function serveConversation(page: Page): Promise<void> {
       ],
       total: 2,
       max: 5,
+      // ADR-0050 amendment 3, decision 3: the section's "Let the model use project skills", on by default.
+      model_skills: true,
     })),
   );
   await page.route(`**${ICON_PATH}`, (route) => route.fulfill({ status: 200, contentType: 'image/png', body: ICON_PNG }));
 }
 
-async function openConversation(page: Page): Promise<void> {
+/**
+ * ADR-0050 amendment 3, decision 9: + -> Skills pins a project skill. The pin
+ * routes take the conversation's uuid, so this shot serves the conversation
+ * with one, its pins under it, and the project's skills. Registered after
+ * `serveConversation`, so these answer first.
+ */
+const CONVERSATION_UUID = '00000000-0000-4000-8000-000000990101';
+
+async function serveSkillsMenu(page: Page): Promise<void> {
+  const json = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  await page.route(routeFor('conversation'), (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill(json({ id: Number(CONVERSATION_ID), uuid: CONVERSATION_UUID, name: CONVERSATION_NAME, is_private: true, participants: PARTICIPANTS, meta: {} }))
+      : route.fallback(),
+  );
+  await page.route(new RegExp(`/api/v2/elitea_core/conversation_skills/prompt_lib/[^/?#]+/${CONVERSATION_UUID}(?:[/?#]|$)`), (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill(json({
+          rows: [{ id: 1, kind: 'project', skill_id: 11, name: 'Release checklist', description: '', trust: { state: 'trusted' }, available: true, pinned_by: 1, pinned_at: '2026-11-16T10:00:00Z' }],
+          total: 1,
+          max: 5,
+          model_skills: true,
+        }))
+      : route.fallback(),
+  );
+  await page.route(/\/api\/v2\/elitea_core\/skills\/prompt_lib\/[^/?#]+(?:\?|$)/, (route) =>
+    route.request().method() === 'GET'
+      ? route.fulfill(json({
+          rows: [
+            { id: '11', name: 'Release checklist', description: 'The steps of a release.' },
+            { id: '13', name: 'Deploy check', description: 'Checks a deployment before it rolls.' },
+            { id: '14', name: 'Incident summary', description: 'Writes the summary of an incident.' },
+          ],
+          total: 3,
+        }))
+      : route.fallback(),
+  );
+}
+
+async function openConversation(page: Page, extraRoutes?: (page: Page) => Promise<void>): Promise<void> {
   await serveConversation(page);
+  await extraRoutes?.(page);
   await page.goto(`${BASE_URL}/app/chat/${CONVERSATION_ID}`, { waitUntil: 'domcontentloaded' });
   await shellSettled(page);
   // Landmarks that exist only once the served transcript rendered: the
@@ -202,6 +244,28 @@ test('@visual chat-message-classes-light', async ({ page }) => {
   await settle(page);
 
   await expect(page).toHaveScreenshot('chat-message-classes-light.png', {
+    fullPage: false,
+    mask: volatileRegions(page),
+    ...SNAPSHOT_TOLERANCE,
+  });
+});
+
+/**
+ * ADR-0050 amendment 3, decision 9: + -> Skills is a submenu like its
+ * neighbours: a search, Create Skill and the project's skills, the pinned one
+ * switched on.
+ */
+test('@visual chat-plus-skills-submenu', async ({ page }) => {
+  // @covers /chat/:conversationId
+  await openConversation(page, serveSkillsMenu);
+  await page.getByTestId('plus-menu-button').click();
+  await page.getByTestId('plus-menu-skills').click();
+  await expect(page.getByTestId('plus-submenu-create-new')).toHaveText('Create Skill');
+  await expect(page.locator('[data-item-key="skill-11"] input[type="checkbox"]')).toBeChecked();
+  await expect(page.locator('[data-item-key="skill-13"]')).toBeVisible();
+  await settle(page);
+
+  await expect(page).toHaveScreenshot('chat-plus-skills-submenu.png', {
     fullPage: false,
     mask: volatileRegions(page),
     ...SNAPSHOT_TOLERANCE,

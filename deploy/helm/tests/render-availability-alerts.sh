@@ -57,7 +57,7 @@ grep -q 'AVAILABILITY_ALERTS_REQUIRE_PROMTOOL: "1"' "$REPO/.github/workflows/hel
 
 # The shipped defaults with every component on (fixtures/operator-values.yaml).
 chart() {
-  "$HELM_BIN" template elitea "$DIR/helm/elitea" -n elitea -f "$FIX/operator-values.yaml" "$@"
+  "$HELM_BIN" template --api-versions cert-manager.io/v1 elitea "$DIR/helm/elitea" -n elitea -f "$FIX/operator-values.yaml" "$@"
 }
 # The template's documents of a full render (--show-only fails on a template
 # that renders nothing, and a render failure must not read as "nothing").

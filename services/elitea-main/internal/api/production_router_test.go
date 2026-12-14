@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,6 +31,7 @@ import (
 	v2projects "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/projects"
 	promptcontextreadsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/promptcontextreads"
 	v2security "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/security"
+	v2telemetry "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/telemetry"
 	v2social "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/social"
 	socialapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/social"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -1936,6 +1938,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/admin/security_signal_rules",
 		"GET /api/v2/admin/security_signals",
 		"GET /api/v2/admin/security_signals/aggregates",
+		"GET /api/v2/admin/security_signals/client_health",
 		"GET /api/v2/admin/security_signals/posture",
 		"GET /api/v2/admin/security_signals/references/{reference}",
 		"GET /api/v2/admin/security_signals/{signal_id}",
@@ -2528,6 +2531,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"PUT /api/v2/elitea_core/conversation/prompt_lib/{projectID}/{conversationID}",
 		"PUT /api/v2/elitea_core/conversation_archive/prompt_lib/{projectID}/{conversationID}",
 		"PUT /api/v2/elitea_core/conversation_read/prompt_lib/{projectID}/{conversationID}",
+		"PUT /api/v2/elitea_core/conversation_skill_settings/prompt_lib/{projectID}/{conversationID}",
 		"PUT /api/v2/elitea_core/entity_folders/prompt_lib/{projectID}/{kind}/items/{entityID}",
 		"PUT /api/v2/elitea_core/entity_folders/prompt_lib/{projectID}/{kind}/{folderID}",
 		"PUT /api/v2/elitea_core/entity_pins/prompt_lib/{projectID}/{kind}/{entityID}",
@@ -3134,6 +3138,47 @@ func TestSecuritySignalPostureRouteAnswersItsGate(t *testing.T) {
 			t.Fatalf("without security.signals.view: %d, want 403", got)
 		}
 	}
+}
+
+// The Client health route's gate (ADR-0058 E9.12, issue 2704) through the
+// production router: security.signals.view passes (and answers the
+// aggregates of the composed window; with no window and no pool, 503);
+// security.signals.project.view alone, and no grant, are refused 403. The
+// static segment is not read as a signal id.
+func TestClientHealthRouteAnswersItsGate(t *testing.T) {
+	routerFor := func(store v2telemetry.HealthStore, granted ...string) chi.Router {
+		return NewRouter(RouterConfig{
+			AuthValidator:       testTokenValidator{user: authenticatedTestUser()},
+			PrincipalValidator:  testPrincipalValidator{},
+			PermissionResolver:  platformGateResolver{granted: granted},
+			SecuritySignalStore: emptySignalStore{},
+			ClientHealth:        store,
+		})
+	}
+	serve := func(router http.Handler) (int, string) {
+		req := testAuthHeader(httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v2/admin/security_signals/client_health", nil))
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	store := clientHealthStub{health: dbrepos.ClientHealth{Reports: 3, Users: 1}}
+	if got, body := serve(routerFor(store, adminaccess.SecuritySignalsView)); got != http.StatusOK || !strings.Contains(body, `"reports":3`) {
+		t.Fatalf("security.signals.view: %d %s, want 200 with the aggregates", got, body)
+	}
+	if got, _ := serve(routerFor(nil, adminaccess.SecuritySignalsView)); got != http.StatusServiceUnavailable {
+		t.Fatalf("security.signals.view, no window: %d, want 503", got)
+	}
+	for _, router := range []chi.Router{routerFor(store, v2security.PermissionProjectView), routerFor(store)} {
+		if got, body := serve(router); got != http.StatusForbidden || strings.Contains(body, `"reports"`) {
+			t.Fatalf("without security.signals.view: %d %s, want 403", got, body)
+		}
+	}
+}
+
+type clientHealthStub struct{ health dbrepos.ClientHealth }
+
+func (s clientHealthStub) Read(context.Context, time.Time) (dbrepos.ClientHealth, error) {
+	return s.health, nil
 }
 
 // The audit export chain routes' gate (ADR-0058 E4.15a, issue 2571) through

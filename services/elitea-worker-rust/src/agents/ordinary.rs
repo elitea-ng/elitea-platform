@@ -1096,13 +1096,6 @@ impl OrdinaryNativeAgentAssembler {
         } else {
             let bearer = elitea_platform_rpc::Bearer::new(&context.model_facade_token());
             let channel = self.model_facade.platform_channel();
-            let capability_client = match (channel.as_ref(), bearer.as_ref()) {
-                (Some(ch), Some(b)) => Some((
-                    elitea_platform_rpc::internal_tools::InternalToolClient::new(ch.clone()),
-                    b.clone(),
-                )),
-                _ => None,
-            };
             let reader: Arc<dyn super::skills_runtime::SkillFileReader> =
                 match (channel.as_ref(), bearer.as_ref()) {
                     (Some(ch), Some(b)) => {
@@ -1172,7 +1165,6 @@ impl OrdinaryNativeAgentAssembler {
                 executor: skill_executor,
                 receipt_cache: super::skills_runtime::SkillScriptReceiptCache::new(),
                 orchestrator_enabled,
-                capability_client,
             };
             if let Some((skill_toolset, untrusted_catalog)) =
                 super::skills_runtime::build_skill_runtime_toolset(skill_ctx)

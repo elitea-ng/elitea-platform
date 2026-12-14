@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.120"
+  x-elitea-client-contract: "1.123"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -4528,7 +4528,7 @@ components:
     ConversationSkillList:
       type: object
       description: The skills pinned to a conversation, oldest first.
-      required: [rows, total, max]
+      required: [rows, total, max, model_skills]
       properties:
         rows:
           type: array
@@ -4539,6 +4539,68 @@ components:
         max:
           type: integer
           description: How many skills a conversation may hold (five, shared with the skills one message invokes).
+        model_skills:
+          type: boolean
+          description: >
+            Client contract 1.121 (ADR-0050 amendment 3, decision 3). The
+            conversation's "Let the model use project skills": true unless the
+            conversation turned it off. Off means pins and picks only, for every
+            agent and model of the conversation, the Orchestrator included.
+            Changed with updateConversationSkillSettings.
+
+    MessageInvokedSkill:
+      type: object
+      description: >
+        One skill a run applied (`metadata.invoked_skills`). NOTE(W2):
+        internal/infra/db/repos/agent_skills.go:19 (`currentAgentInvokedSkill`).
+      required: [skill_id, name]
+      properties:
+        skill_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        icon_meta:
+          type: object
+          nullable: true
+          additionalProperties: true
+          x-elitea-passthrough: >-
+            NOTE(W2): the skill's stored icon metadata, compacted and bounded at
+            persistence (internal/infra/db/repos/agent_skills.go:131).
+        loaded_by_model:
+          type: boolean
+          description: >
+            Client contract 1.121 (ADR-0050 amendment 3, decision 7). The model
+            loaded this skill from the skill catalogue: show "Skill: name, used
+            by the model". Absent for a skill the person or the agent applied.
+        skill_version_id:
+          type: integer
+          format: int64
+          description: >
+            Client contract 1.121. The skill version the model read; set with
+            `loaded_by_model`.
+      example:
+        skill_id: 7
+        name: DeployCheck
+        icon_meta: null
+        loaded_by_model: true
+        skill_version_id: 107
+
+    ConversationSkillSettings:
+      type: object
+      description: >
+        Client contract 1.121 (ADR-0050 amendment 3, decision 3). A
+        conversation's skill setting.
+      additionalProperties: false
+      required: [model_skills]
+      properties:
+        model_skills:
+          type: boolean
+          description: >
+            "Let the model use project skills". Off means the conversation's
+            turns get their pins and picks only.
+      example:
+        model_skills: false
 
     PinConversationSkillRequest:
       type: object
@@ -5754,6 +5816,16 @@ components:
                 otherwise.
             grounding:
               $ref: '#/components/schemas/GroundingIndicator'
+            invoked_skills:
+              type: array
+              items:
+                $ref: '#/components/schemas/MessageInvokedSkill'
+              description: >-
+                On an answer: the skills the run applied, each once. Client
+                contract 1.121 (ADR-0050 amendment 3, decision 7) adds the
+                skills the model loaded from the skill catalogue, marked
+                `loaded_by_model` with the skill version it read. Absent when
+                the run applied none.
             subagents_v1:
               type: array
               maxItems: 24
@@ -8695,7 +8767,11 @@ components:
         `agent_target_required`)
         and a message otherwise; the idempotency conflict is a 409 whose
         `error` is the message "Agent execution request conflicts with an
-        existing turn".
+        existing turn". A start an active suspension refuses is a 409 whose
+        `error` equals `message` (a sentence for the person) and whose
+        machine code is `code: execution_suspended` (client contract 1.123,
+        internal/application/safety/suspension.go `SuspendedError.Body`);
+        read `code`, never `error`, to recognise it.
       required: [error]
       properties:
         error: { type: string }
@@ -8710,6 +8786,45 @@ components:
         tool:
           type: string
           description: Client contract 1.30. With `unattended_grant_refused`, the refused `toolkit_name/tool_name`.
+        code:
+          type: string
+          description: >-
+            Client contract 1.123. The typed code of a refusal that has one,
+            for example `execution_suspended` (HTTP 409) when an active
+            suspension covers the run (ADR-0041 decision 1;
+            internal/application/safety/suspension.go `SuspendedError.Body`).
+        scope:
+          type: string
+          description: >-
+            Client contract 1.123. With `execution_suspended`, the scope of
+            the suspension that refused the start: `platform`, `project`,
+            `agent` or `toolkit_type`. Administrators read it; a client shows
+            `blocked_notice` instead.
+        scope_key:
+          type: string
+          description: >-
+            Client contract 1.123. With `execution_suspended`, the key of the
+            scope (the project or agent id, or the toolkit type); absent for
+            the platform scope.
+        suspension_id:
+          type: integer
+          format: int64
+          description: Client contract 1.123. With `execution_suspended`, the id of the suspension.
+        blocked_notice:
+          # Client contract 1.123 (ADR-0058 decision 10, E6.9 issue 3510): on
+          # a send, continue or regenerate that an active suspension refused,
+          # kind `suspended` and `reported` only. It names no scope, key,
+          # reason or suspension. Parse it with client-core's
+          # parseBlockedNotice; show it with blockedNoticeText.
+          $ref: '#/components/schemas/BlockedNotice'
+      example:
+        error: An administrator stopped this agent.
+        code: execution_suspended
+        message: An administrator stopped this agent.
+        scope: agent
+        scope_key: '31'
+        suspension_id: 12
+        blocked_notice: { kind: suspended, reported: true }
 
     # Wave 1 per-interrupt HITL API (libs/proto/contracts/fanout-interrupt-decisions-v1.md section 6;
     # JSON schemas libs/jsonschema/runtime/v1/fanout-interrupt-*.schema.json).
@@ -13680,7 +13795,21 @@ components:
       type: object
       properties:
         digest: { type: string }
-        ref: { type: string }
+        ref:
+          type: string
+          description: >
+            An evidence reference to the signal's run step, a signed token
+            that expires. On a signal detail (the central and the project
+            route) it is set only when the caller holds runs.evidence.read
+            on that route's surface (the administration mode on the central
+            route, the signal's project on the project route) and the signal
+            names a run step with content stored or expired; otherwise it
+            is absent, and a stored one is never passed through. It is read
+            with the evidence reference resolve route of the same surface,
+            which also requires runs.evidence.read (and, centrally, a
+            reason). It is a capability: a client sends it in a request body
+            only, and never shows, logs or puts it in an address. Client
+            contract 1.122 (ADR-0058 E5.4b, issue 2669).
 
     SecuritySignalEndpoint:
       type: object
@@ -15077,6 +15206,140 @@ components:
             message_key: admin.security_signals.posture.no_dedicated_security_recipient
             message: 'only the super_admin and admin roles hold security.signals.view: no one has security review as a separate duty; assign the Security auditor role (or a custom role with security.signals.view) to a person'
             labels: []
+    ClientHealth:
+      type: object
+      description: >
+        Aggregates over the recent window of client error reports (ADR-0058
+        section 12, story E9.12). No field carries a user id, an email or the
+        text of a report; reporting_users is a count of distinct people. A
+        small count is still a small group: where one person reported, the
+        counts and the support reference of that kind are that person's
+        errors, as the reference the person quotes to support already is.
+        The route is for holders of security.signals.view.
+      required: [generated_at, oldest_at, newest_at, reports, reporting_users, level, kinds, versions, hours, top_errors]
+      properties:
+        generated_at: { type: string, format: date-time, description: When the answer was computed; the series ends with the hour that holds it. }
+        oldest_at: { type: string, format: date-time, nullable: true, description: The oldest report in the window; null when the window is empty. }
+        newest_at: { type: string, format: date-time, nullable: true, description: The newest report in the window; null when the window is empty. }
+        reports: { type: integer, format: int64, description: The reports in the window. }
+        reporting_users: { type: integer, format: int64, description: The distinct people who sent them. }
+        level:
+          type: string
+          description: The level of every kind whose policy turns reporting on (errors or errors_and_performance), or unknown while the section cannot be read.
+        kinds:
+          type: array
+          description: Every client kind once, in the order web, desktop, mobile, also one with no report.
+          items: { $ref: '#/components/schemas/ClientHealthKind' }
+        versions:
+          type: array
+          description: At most 20 entries, the reports per kind, platform and app version, most reports first.
+          items:
+            type: object
+            required: [kind, platform, app_version, reports]
+            properties:
+              kind: { type: string }
+              platform: { type: string }
+              app_version: { type: string }
+              reports: { type: integer, format: int64 }
+        hours:
+          type: array
+          description: The 24 hours before now, oldest first, one entry per hour (aligned on UTC hours) with the reports of each kind; an hour with no report counts 0.
+          items:
+            type: object
+            required: [start, web, desktop, mobile]
+            properties:
+              start: { type: string, format: date-time }
+              web: { type: integer, format: int64 }
+              desktop: { type: integer, format: int64 }
+              mobile: { type: integer, format: int64 }
+        top_errors:
+          type: array
+          description: At most 10 error classes per kind and route template, by report count, the newest first among equal counts.
+          items:
+            type: object
+            required: [kind, error_class, route_template, reports, latest_at, latest_support_reference]
+            properties:
+              kind: { type: string }
+              error_class: { type: string }
+              route_template: { type: string, nullable: true, description: The route template the reports named; null when they named none. }
+              reports: { type: integer, format: int64 }
+              latest_at: { type: string, format: date-time }
+              latest_support_reference:
+                type: string
+                nullable: true
+                description: The support reference of the newest report of the entry, 32 hexadecimal characters; null when that report carried none.
+      example:
+        generated_at: '2026-12-13T10:25:00Z'
+        oldest_at: '2026-12-12T08:10:00Z'
+        newest_at: '2026-12-13T10:15:00Z'
+        reports: 6
+        reporting_users: 3
+        level: errors
+        kinds:
+          - { kind: web, policy: default_on, reports: 5, reporting_users: 2 }
+          - { kind: desktop, policy: forbidden, reports: 0, reporting_users: 0 }
+          - { kind: mobile, policy: default_off, reports: 1, reporting_users: 1 }
+        versions:
+          - { kind: web, platform: web, app_version: 1.42.0, reports: 5 }
+          - { kind: mobile, platform: ios, app_version: 1.8.1, reports: 1 }
+        hours:
+          - { start: '2026-12-12T11:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T12:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T13:00:00Z', web: 1, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T14:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T15:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T16:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T17:00:00Z', web: 0, desktop: 0, mobile: 1 }
+          - { start: '2026-12-12T18:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T19:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T20:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T21:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T22:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-12T23:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T00:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T01:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T02:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T03:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T04:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T05:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T06:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T07:00:00Z', web: 0, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T08:00:00Z', web: 1, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T09:00:00Z', web: 2, desktop: 0, mobile: 0 }
+          - { start: '2026-12-13T10:00:00Z', web: 1, desktop: 0, mobile: 0 }
+        top_errors:
+          - kind: web
+            error_class: TypeError
+            route_template: /agents/:id
+            reports: 3
+            latest_at: '2026-12-13T10:15:00Z'
+            latest_support_reference: 4f1c9a2e7b3d4c5e8f9a0b1c2d3e4f5a
+          - kind: web
+            error_class: ChunkLoadError
+            route_template: null
+            reports: 2
+            latest_at: '2026-12-13T09:40:00Z'
+            latest_support_reference: null
+          - kind: mobile
+            error_class: NetworkError
+            route_template: /chat
+            reports: 1
+            latest_at: '2026-12-12T17:20:00Z'
+            latest_support_reference: 0a1b2c3d4e5f60718293a4b5c6d7e8f9
+    ClientHealthKind:
+      type: object
+      required: [kind, policy, reports, reporting_users]
+      properties:
+        kind: { type: string, description: 'web, desktop or mobile.' }
+        policy:
+          type: string
+          description: >
+            The kind's client_telemetry policy: forbidden, default_off,
+            default_on or required; unknown while the section cannot be read.
+            With no report, it tells a forbidden kind, a kind that is off by
+            default, and a quiet kind apart.
+        reports: { type: integer, format: int64 }
+        reporting_users: { type: integer, format: int64, description: The distinct people of this kind who reported. }
     SecuritySignalPostureEntry:
       type: object
       required: [id, source, reason, severity, message_key, message, labels]
@@ -17236,6 +17499,20 @@ components:
             deleting it from the read would make an ordinary save of any other
             field erase the notes. Documentation only: never sent to the model,
             to chat, or to execution.
+        use_project_skills:
+          type: boolean
+          description: >
+            Client contract 1.121 (ADR-0050 amendment 3, decision 3). "Use
+            project skills": with it on, an agent chat turn of this version
+            may get the skill catalogue, the project skills the person the
+            turn runs for can read, which the model lists with list_skills
+            and loads with load_skill. The conversation's "Let the model use
+            project skills" must be on too. A new agent's first draft has it
+            on; a version without the key has it off, and a new version made
+            from one stays off. Part of the version, so a change request
+            shows it. A change is audited. Only true or false; any other
+            value answers 400. The MCP builder's version write keeps the
+            stored value.
         internal_tools:
           type: array
           items: { type: string }
@@ -26337,7 +26614,7 @@ components:
             caller holds no administration permission.
           items:
             type: string
-            enum: [access_read, access_review_export, audit_trail_view, break_glass_approve, break_glass_manage, break_glass_request, break_glass_review, descriptor_activate, entitlements_export, guardrails_manage, legal_hold_manage, mcp_catalogue_manage, microsoft_apps_manage, native_clients_manage, operations_manage, project_create, project_delete, projects_edit, retention_manage, role_create, role_delete, role_permissions_edit, role_permissions_view, role_rename, schedules_edit, secrets_create, secrets_delete, secrets_edit, secrets_reveal, security_export_manage, toolkit_type_manage, users_manage]
+            enum: [access_read, access_review_export, audit_trail_view, break_glass_approve, break_glass_manage, break_glass_request, break_glass_review, descriptor_activate, entitlements_export, guardrails_manage, legal_hold_manage, mcp_catalogue_manage, microsoft_apps_manage, native_clients_manage, operations_manage, project_create, project_delete, projects_edit, retention_manage, role_create, role_delete, role_permissions_edit, role_permissions_view, role_rename, runs_evidence_read, safety_suspend, schedules_edit, secrets_create, secrets_delete, secrets_edit, secrets_reveal, security_export_manage, security_signals_reidentify, security_signals_review, toolkit_type_manage, users_manage]
         roles:
           type: array
           description: The caller's administration roles, built-in roles first.
@@ -31524,10 +31801,10 @@ paths:
               examples:
                 super_admin:
                   summary: Global administrator
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "identity-trust", "label_key": "pages.admin.console.item.identity-trust", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "toolkit_type_manage", "users_manage"], "roles": [{"name": "super_admin", "display_name": "Global administrator", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "identity-trust", "label_key": "pages.admin.console.item.identity-trust", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "super_admin", "display_name": "Global administrator", "built_in": true}], "elevation": null}
                 admin:
                   summary: Platform administrator
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "toolkit_type_manage", "users_manage"], "roles": [{"name": "admin", "display_name": "Platform administrator", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "users", "label_key": "pages.admin.console.item.users", "level": "write"}, {"id": "access", "label_key": "pages.admin.console.item.access", "level": "write"}, {"id": "identity-providers", "label_key": "pages.admin.console.item.identity-providers", "level": "write"}, {"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "write"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "write"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "write"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}, {"id": "agents_governance", "label_key": "pages.admin.console.area.agents_governance", "items": [{"id": "agent-registry", "label_key": "pages.admin.console.item.agent-registry", "level": "write"}, {"id": "connector-requests", "label_key": "pages.admin.console.item.connector-requests", "level": "write"}, {"id": "delegation-review", "label_key": "pages.admin.console.item.delegation-review", "level": "write"}, {"id": "toolkits", "label_key": "pages.admin.console.item.toolkits", "level": "write"}, {"id": "credential-inventory", "label_key": "pages.admin.console.item.credential-inventory", "level": "write"}, {"id": "permission-trimming", "label_key": "pages.admin.console.item.permission-trimming", "level": "write"}, {"id": "kill-switch", "label_key": "pages.admin.console.item.kill-switch", "level": "write"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "write"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}, {"id": "data-retention", "label_key": "pages.admin.console.item.data-retention", "level": "write"}]}, {"id": "platform", "label_key": "pages.admin.console.area.platform", "items": [{"id": "configuration", "label_key": "pages.admin.console.item.configuration", "level": "write"}, {"id": "features", "label_key": "pages.admin.console.item.features", "level": "write"}, {"id": "branding", "label_key": "pages.admin.console.item.branding", "level": "write"}, {"id": "email", "label_key": "pages.admin.console.item.email", "level": "write"}, {"id": "schedules-tasks", "label_key": "pages.admin.console.item.schedules-tasks", "level": "write"}, {"id": "service-descriptors", "label_key": "pages.admin.console.item.service-descriptors", "level": "write"}, {"id": "secrets", "label_key": "pages.admin.console.item.secrets", "level": "write"}, {"id": "client-applications", "label_key": "pages.admin.console.item.client-applications", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_approve", "break_glass_manage", "break_glass_request", "break_glass_review", "descriptor_activate", "entitlements_export", "guardrails_manage", "legal_hold_manage", "mcp_catalogue_manage", "microsoft_apps_manage", "native_clients_manage", "operations_manage", "project_create", "project_delete", "projects_edit", "retention_manage", "role_create", "role_delete", "role_permissions_edit", "role_permissions_view", "role_rename", "runs_evidence_read", "safety_suspend", "schedules_edit", "secrets_create", "secrets_delete", "secrets_edit", "secrets_reveal", "security_export_manage", "security_signals_review", "toolkit_type_manage", "users_manage"], "roles": [{"name": "admin", "display_name": "Platform administrator", "built_in": true}], "elevation": null}
                 llm_manager:
                   summary: LLM manager
                   value: {"areas": [{"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "read"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "providers-models", "label_key": "pages.admin.console.item.providers-models", "level": "write"}, {"id": "models-pricing", "label_key": "pages.admin.console.item.models-pricing", "level": "write"}, {"id": "tool-prices", "label_key": "pages.admin.console.item.tool-prices", "level": "write"}, {"id": "usage", "label_key": "pages.admin.console.item.usage", "level": "read"}, {"id": "logs", "label_key": "pages.admin.console.item.logs", "level": "read"}, {"id": "llm-governance", "label_key": "pages.admin.console.item.llm-governance", "level": "write"}, {"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "write"}]}], "actions": [], "roles": [{"name": "llm_manager", "display_name": "LLM manager", "built_in": true}], "elevation": null}
@@ -31536,7 +31813,7 @@ paths:
                   value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "scim", "label_key": "pages.admin.console.item.scim", "level": "read"}]}, {"id": "projects", "label_key": "pages.admin.console.area.projects", "items": [{"id": "projects", "label_key": "pages.admin.console.item.projects", "level": "write"}, {"id": "app-requests", "label_key": "pages.admin.console.item.app-requests", "level": "write"}]}, {"id": "models_spend", "label_key": "pages.admin.console.area.models_spend", "items": [{"id": "budgets-alerts", "label_key": "pages.admin.console.item.budgets-alerts", "level": "read"}]}], "actions": ["project_create", "project_delete", "projects_edit"], "roles": [{"name": "project_administrator", "display_name": "Project administrator (all projects)", "built_in": true}], "elevation": null}
                 security_auditor:
                   summary: Security auditor
-                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "access", "label_key": "pages.admin.console.item.access", "level": "read"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "read"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_review"], "roles": [{"name": "security_auditor", "display_name": "Security auditor", "built_in": true}], "elevation": null}
+                  value: {"areas": [{"id": "people_access", "label_key": "pages.admin.console.area.people_access", "items": [{"id": "access", "label_key": "pages.admin.console.item.access", "level": "read"}]}, {"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "security-signals", "label_key": "pages.admin.console.item.security-signals", "level": "read"}, {"id": "audit-trail", "label_key": "pages.admin.console.item.audit-trail", "level": "read"}, {"id": "access-history", "label_key": "pages.admin.console.item.access-history", "level": "read"}, {"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}]}], "actions": ["access_read", "access_review_export", "audit_trail_view", "break_glass_review", "runs_evidence_read"], "roles": [{"name": "security_auditor", "display_name": "Security auditor", "built_in": true}], "elevation": null}
                 emergency_access:
                   summary: Emergency access
                   value: {"areas": [{"id": "security", "label_key": "pages.admin.console.area.security", "items": [{"id": "break-glass", "label_key": "pages.admin.console.item.break-glass", "level": "write"}]}], "actions": ["break_glass_request"], "roles": [{"name": "emergency_access", "display_name": "Emergency access", "built_in": true}], "elevation": null}
@@ -35466,6 +35743,37 @@ paths:
         '403': { $ref: '#/components/responses/403' }
         '503':
           description: The posture reader is not composed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /admin/security_signals/client_health:
+    get:
+      operationId: getClientHealth
+      summary: Read the client error report aggregates
+      description: >
+        The Client health card's aggregates (ADR-0058 section 12, story
+        E9.12) over the recent window of accepted client error reports (at
+        most 5 000 reports and 7 days): reports per client kind with its
+        telemetry policy, per platform and app version, per hour over the 24
+        hours before now, the 10 most frequent error classes with their
+        route template and the support reference of their newest report,
+        the number of people who reported, and the time of the oldest and
+        newest report. Aggregates only: no user id, email or message text.
+        A kind's policy is `unknown` while the client_telemetry section
+        cannot be read. Gated on `security.signals.view` in the
+        administration mode.
+      tags: [admin]
+      responses:
+        '200':
+          description: The aggregates
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ClientHealth' }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '503':
+          description: The window is not available (no database) or could not be read; a later read may answer
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -41325,6 +41633,68 @@ paths:
           description: >
             A pin id that is not a positive integer, or a native client version
             that does not parse (invalid_client_version).
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ErrorResponse"
+                  - $ref: "#/components/schemas/InvalidClientVersionError"
+        "401":
+          $ref: "#/components/responses/401"
+        "403":
+          $ref: "#/components/responses/403"
+        "404":
+          $ref: "#/components/responses/404"
+        "426":
+          $ref: "#/components/responses/ClientUpgradeRequired"
+        "500":
+          $ref: "#/components/responses/500"
+  /elitea_core/conversation_skill_settings/prompt_lib/{project_id}/{conversation_id}:
+    parameters:
+      - $ref: "#/components/parameters/ProjectId"
+      - name: conversation_id
+        in: path
+        required: true
+        schema:
+          type: string
+        description: The conversation's numeric id or its UUID; both resolve.
+    put:
+      operationId: updateConversationSkillSettings
+      summary: Set whether the model may use project skills in a conversation
+      description: |
+        Client contract 1.121 (ADR-0050 amendment 3, decisions 3 and 8). Sets
+        the conversation's "Let the model use project skills", on by default.
+        Off means every later turn of the conversation gets its pins and picks
+        only, whichever agent or model answers, the Orchestrator included. On
+        lets an agent whose version has "Use project skills" on, a model chat
+        and the Orchestrator get the skill catalogue. The current value is
+        `model_skills` on listConversationSkills. Needs
+        `models.chat.conversation.update` and the right to write to the
+        conversation (a participant), as a pin does. Every change is audited
+        with the new value. NOTE(W2):
+        internal/api/v2/conversationskills/settings.go:27 (`UpdateSettings`).
+      tags:
+        - chat
+        - client
+      parameters:
+        - $ref: "#/components/parameters/XClientVersion"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConversationSkillSettings"
+      responses:
+        "200":
+          description: The setting as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConversationSkillSettings"
+        "400":
+          description: >
+            A body that is not exactly {"model_skills": true|false}, or a native
+            client version that does not parse (invalid_client_version).
           content:
             application/json:
               schema:
