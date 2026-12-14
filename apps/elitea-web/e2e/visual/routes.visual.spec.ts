@@ -760,9 +760,11 @@ test('@visual chat-empty-rail-collapsed', async ({ page }) => {
  * loads, so the rows do not follow the journeys that ran before.
  *
  * The ADMIN persona, not this file's member: the page is for
- * `security.signals.project.view`, which shared 0327 grants to the central
- * default-mode admin role and project admin roles; the member is project 1's
- * editor, so the drawer has no Security row and the page is never reached.
+ * `security.signals.project.view`. Project 1 carries per-project rows, which
+ * suppress the central grant of shared 0327, so the e2e seed
+ * (`scripts/e2e-stack.sh`) lists it for project 1's admin role only; the
+ * member is project 1's editor, so its drawer has no Security row and a
+ * direct link redirects to General.
  *
  * The administrator's notifications are marked seen once, in auth.setup, for
  * every administrator test: a per-test clear would change the other admin
