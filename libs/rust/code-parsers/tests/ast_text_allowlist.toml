@@ -4595,15 +4595,6 @@ test = "fields_come_from_init_and_class_annotations"
 
 [[allow]]
 file = "python/facts.rs"
-fn = "add_enhanced_with_stats"
-pattern = "contains"
-max_hits = 1
-class = "A-ident"
-reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/facts.rs::add_enhanced_with_stats`."
-test = "off_by_default_adds_nothing"
-
-[[allow]]
-file = "python/facts.rs"
 fn = "binding_has_class_candidate"
 pattern = "contains"
 max_hits = 1
@@ -4615,7 +4606,7 @@ test = "python_conflicting_branch_imports_and_class_rebind_order"
 file = "python/facts.rs"
 fn = "callee_produces_staticmethod"
 pattern = "contains"
-max_hits = 3
+max_hits = 4
 class = "A-ident"
 reason = "Checks per-scope and cross-file staticmethod callable set membership in `python/facts.rs::callee_produces_staticmethod` via `contains`."
 test = "python_receiver_type_source_rejects_r3_staticmethod_aliases_and_unknown_decorators"
@@ -4658,12 +4649,12 @@ test = "python_receiver_type_source_covers_all_six_classifications"
 
 [[allow]]
 file = "python/facts.rs"
-fn = "collect_stmts_type_bindings"
+fn = "dec_root_blocked"
 pattern = "contains"
-max_hits = 2
+max_hits = 4
 class = "A-ident"
-reason = "Checks same-file class set membership for class-body None rebindings in `python/facts.rs::collect_stmts_type_bindings` via `contains`."
-test = "python_receiver_type_source_rejects_r1_r2_class_scope_leak_and_rebind"
+reason = "Checks local and enclosing decorator alias and taint sets in `python/facts.rs::dec_root_blocked` via `contains`."
+test = "python_receiver_type_source_preserves_p3a_transparent_decorators_and_aliases"
 
 [[allow]]
 file = "python/facts.rs"
@@ -4678,10 +4669,19 @@ test = "python_receiver_type_source_preserves_r3_valid_method_decorators"
 file = "python/facts.rs"
 fn = "expr_is_staticmethod_ref"
 pattern = "contains"
-max_hits = 1
+max_hits = 2
 class = "A-ident"
-reason = "Checks known local staticmethod callable aliases in `python/facts.rs::expr_is_staticmethod_ref` via `contains`."
+reason = "Checks known local staticmethod callable and non-staticmethod alias sets in `python/facts.rs::expr_is_staticmethod_ref` via `contains`."
 test = "python_receiver_type_source_rejects_r3_staticmethod_aliases_and_unknown_decorators"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "expr_is_transparent_decorator_value"
+pattern = "contains"
+max_hits = 4
+class = "A-ident"
+reason = "Checks decorator alias and taint sets when tracking transparent decorator rebindings in `python/facts.rs::expr_is_transparent_decorator_value` via `contains`."
+test = "python_receiver_type_source_preserves_p3a_transparent_decorators_and_aliases"
 
 [[allow]]
 file = "python/facts.rs"
@@ -4739,6 +4739,15 @@ test = "off_by_default_adds_nothing"
 
 [[allow]]
 file = "python/facts.rs"
+fn = "is_rebindable"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Checks same-file class set membership when probing class-body rebinds by reference in `python/facts.rs::is_rebindable` via `contains`."
+test = "python_receiver_type_source_rejects_r1_r2_class_scope_leak_and_rebind"
+
+[[allow]]
+file = "python/facts.rs"
 fn = "is_shadowed_by_nested_def"
 pattern = "contains"
 max_hits = 2
@@ -4759,9 +4768,9 @@ test = "calls_carry_their_receiver"
 file = "python/facts.rs"
 fn = "lookup_local_dec_name"
 pattern = "contains"
-max_hits = 3
+max_hits = 4
 class = "A-ident"
-reason = "Checks decorator rebind, staticmethod callable, and local def sets across enclosing scopes in `python/facts.rs::lookup_local_dec_name` via `contains`."
+reason = "Checks decorator alias, taint, staticmethod callable, and local def sets across enclosing scopes in `python/facts.rs::lookup_local_dec_name` via `contains`."
 test = "python_receiver_type_source_rejects_r3_staticmethod_aliases_and_unknown_decorators"
 
 [[allow]]
@@ -4793,6 +4802,15 @@ test = "locals_carry_what_they_were_assigned_from"
 
 [[allow]]
 file = "python/facts.rs"
+fn = "parent_has_sm_callable"
+pattern = "contains"
+max_hits = 4
+class = "A-ident"
+reason = "Checks enclosing decorator scope sets without cloning in `python/facts.rs::parent_has_sm_callable` via `contains`."
+test = "python_receiver_type_source_rejects_r3_staticmethod_aliases_and_unknown_decorators"
+
+[[allow]]
+file = "python/facts.rs"
 fn = "py_single_type_expr"
 pattern = "contains"
 max_hits = 3
@@ -4802,12 +4820,30 @@ test = "off_by_default_adds_nothing"
 
 [[allow]]
 file = "python/facts.rs"
+fn = "record_assigned_targets"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Preserves taint-wins semantics on decorator alias assignments in `python/facts.rs::record_assigned_targets` via `contains`."
+test = "python_receiver_type_source_preserves_p3a_transparent_decorators_and_aliases"
+
+[[allow]]
+file = "python/facts.rs"
 fn = "resolve_ctor_type"
 pattern = "contains"
 max_hits = 4
 class = "A-ident"
 reason = "Checks per-file class set membership in `python/facts.rs::resolve_ctor_type` via `contains`."
 test = "python_duplicate_module_key_prefers_caller_root_and_flags_ties"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "run_enhanced_walker"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/facts.rs::run_enhanced_walker`."
+test = "off_by_default_adds_nothing"
 
 [[allow]]
 file = "python/facts.rs"

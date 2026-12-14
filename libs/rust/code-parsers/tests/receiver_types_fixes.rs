@@ -2654,3 +2654,88 @@ class Worker:
         );
     }
 }
+
+#[test]
+fn python_receiver_type_source_preserves_p3a_transparent_decorators_and_aliases() {
+    let res = parse_with_rebind_libs(&[(
+        "p3a_decs.py",
+        "\
+import functools, pytest, typing
+from functools import lru_cache
+from shop.models import Service
+from tenacity import retry
+
+cm = classmethod
+cm_tainted = classmethod
+cm_tainted = staticmethod
+
+class Worker:
+    params = pytest.mark.parametrize('k', [1])
+
+    def step(self):
+        return 1
+
+    @params
+    def __init__(self):
+        self.svc = Service()
+
+    @params
+    def use_field(self):
+        return self.svc.find()
+
+    @cm
+    def ok_cm_alias(cls):
+        k = cls
+        k.step()
+
+    @cm_tainted
+    def bad_tainted(self):
+        bt = self
+        bt.step()
+
+    @lru_cache
+    def ok_lru(self):
+        lr = self
+        lr.step()
+
+    @functools.cache
+    def ok_cache(self):
+        ca = self
+        ca.step()
+
+    @pytest.fixture
+    def ok_fix(self):
+        fx = self
+        fx.step()
+
+    @retry
+    def ok_retry(self):
+        rt = self
+        rt.step()
+
+    @typing.overload
+    def ok_ov(self):
+        ov = self
+        ov.step()
+",
+    )]);
+    assert_untrusted_or_absent_in_file(&res, "p3a_decs.py", "bt.step");
+    assert_eq!(
+        py_call_source(&res, "p3a_decs.py", "use_field", "self.svc.find"),
+        (Some("shop.models.Service"), Some("constructor"))
+    );
+    for (m, recv) in [
+        ("ok_cm_alias", "k.step"),
+        ("ok_lru", "lr.step"),
+        ("ok_cache", "ca.step"),
+        ("ok_fix", "fx.step"),
+        ("ok_retry", "rt.step"),
+        ("ok_ov", "ov.step"),
+    ] {
+        assert_eq!(
+            py_call_source(&res, "p3a_decs.py", m, recv),
+            (Some("Worker"), Some("self")),
+            "transparent decorator {m}/{recv} must preserve Worker/self"
+        );
+    }
+}
