@@ -118,7 +118,7 @@ else
   pass "no scheduler note with a scheduler role"
 fi
 
-echo "== an explicit llmGateway.secrets.DATABASE_URL still wins ==
+echo "== an explicit llmGateway.secrets.DATABASE_URL still wins =="
 own="$(mktemp)"; render "${GW[@]}" --set llmGateway.secrets.DATABASE_URL.secretName=pooler --set llmGateway.secrets.DATABASE_URL.key=url >"$own"
 expect "$own" Deployment elitea-llm-gateway DATABASE_URL pooler/url
 
