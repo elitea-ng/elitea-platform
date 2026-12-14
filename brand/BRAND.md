@@ -164,7 +164,7 @@ This guide is built to be read by machines as well as people. If you are an agen
 2. Take colours, type and radii from [`tokens.json`](tokens.json) (W3C design-token format) or [`tokens.css`](tokens.css) (`--elitea-*` custom properties, light by default, dark under `[data-theme="dark"]` or the system preference). Never sample colours from screenshots.
 3. Use the logo files under `assets/` as they are. The coloured mark needs Ink, Paper or white behind it.
 4. Check your output against section 08: one primary, at most two brand hues, orange once, no gradients, no kill-list colours, sentence case, AA contrast.
-5. In the Elitea platform repository the canonical sources are `libs/ts/client-core/src/brand/` (`tokens.json`, `logo-mark.svg`, `logo-full.svg`). Edit there and run `node libs/ts/client-core/scripts/gen-brand.mjs`. Never edit a generated copy.
+5. In the Elitea platform repository the canonical sources are `libs/ts/client-core/src/brand/` (`tokens.json`, `logo-mark.svg`, `logo-full.svg`). Edit there and run `node libs/ts/client-core/scripts/gen-brand.mjs`. Never edit a generated copy. Take colours in `apps/elitea-web` code from the colour roles, `theme.vars.palette.role.*`. Write spacing in that code as a step of the scale: `theme.spacing(n)` or a unitless `sx` number. Take a part that more than one module needs from `shared/ui`. The message of a lint or `theme-gate` error names the fix.
 
 ## 10 Changes from v2
 
