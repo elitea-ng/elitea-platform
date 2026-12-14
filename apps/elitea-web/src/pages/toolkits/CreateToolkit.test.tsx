@@ -232,7 +232,7 @@ describe('CreateToolkit', () => {
   });
 
   it('an application create keeps its own destination even with a return_url (issue 3684 review)', async () => {
-    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })));
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub', application: true } } })));
     const user = userEvent.setup();
     const createToolkit = vi.fn().mockResolvedValue({ id: 12, type: 'github', name: 'GitHub' });
 
