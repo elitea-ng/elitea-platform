@@ -311,6 +311,12 @@ A change to `ci.yml`, to `tier-paths.json` or to the gate scripts runs every job
 
   The workspace Go key has one writer, `ci-go.yml` `test-checks`. Its nightly run compiles every `go.work`
   module with `go test -race -run '^$' -exec true`.
+
+  The key names the Go toolchain, so after a toolchain bump merges, pull requests restore no Go build cache
+  until the next nightly run (or a dispatched `ci-go` on main) writes the new key. Jobs that restore the key
+  and set `timeout-minutes` are sized for that cold `-race` build (30 minutes; about 3 warm), so the first
+  pull requests after a bump pass without anyone dispatching a warm-up (#3567). Dispatching `ci-go` on main
+  after a bump still makes those pull requests faster, and is optional.
 - **Path parity.** A cache entry has a key and a version, and a restore matches only when both match. The
   version is a hash of the `path:` lines exactly as written. So `~/.npm` and `/home/runner/.npm` are two
   versions, and a reader with one never restores what a writer with the other saved. Until 2026-11-20 no pull
