@@ -245,6 +245,74 @@ describe('useChatModelSettings', () => {
     expect(result.current.settings['temperature']).toBeNull();
   });
 
+  it('sends temperature null when the dialog applies a reasoning effort over a seeded temperature (issue 3690)', async () => {
+    let catalogueServed = false;
+    let participantBody: { llm_settings?: Record<string, unknown> } | undefined;
+    server.use(
+      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/77/5/p-user`, async ({ request }) => {
+        participantBody = await request.json() as typeof participantBody;
+        return HttpResponse.json({ entity_settings: participantBody });
+      }),
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/77/5`, () => HttpResponse.json({ id: '5' })),
+      http.get(`${BASE}/configurations/models/77`, () => {
+        catalogueServed = true;
+        return HttpResponse.json({ items: [{ name: 'global.openai.gpt-5.6-terra', project_id: 1, default: true }], default_model_name: '' });
+      }),
+    );
+    const activeConversation = {
+      id: '5',
+      participants: [{
+        id: 'p-user',
+        entity_name: 'user',
+        entity_meta: { id: 9 },
+        entity_settings: { llm_settings: { model_name: 'global.openai.gpt-5.6-terra', model_project_id: 1, temperature: 0.6 } },
+      }],
+    };
+    const { result } = renderHook(
+      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      { wrapper },
+    );
+
+    // The catalogue arriving re-seeds the settings; apply after it, as a person would.
+    await waitFor(() => expect(catalogueServed).toBe(true));
+    await act(async () => { await Promise.resolve(); });
+    // The dialog applies its whole form: the seeded temperature AND the new effort.
+    act(() => {
+      result.current.onSetSettings({ ...result.current.settings, reasoning_effort: 'high' });
+    });
+
+    await waitFor(() => expect(participantBody).toBeDefined());
+    expect(participantBody?.llm_settings).toMatchObject({ reasoning_effort: 'high', temperature: null });
+    expect(result.current.settings).toMatchObject({ reasoning_effort: 'high', temperature: null });
+    expect(result.current.error).toBeUndefined();
+  });
+
+  it('keeps the temperature beside reasoning effort off', async () => {
+    let participantBody: { llm_settings?: Record<string, unknown> } | undefined;
+    server.use(
+      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/77/5/p-user`, async ({ request }) => {
+        participantBody = await request.json() as typeof participantBody;
+        return HttpResponse.json({ entity_settings: participantBody });
+      }),
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/77/5`, () => HttpResponse.json({ id: '5' })),
+    );
+    const activeConversation = {
+      id: '5',
+      participants: [{ id: 'p-user', entity_name: 'user', entity_meta: { id: 9 }, entity_settings: { llm_settings: { temperature: 0.6 } } }],
+    };
+    const { result } = renderHook(
+      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9' }),
+      { wrapper },
+    );
+
+    act(() => {
+      result.current.onSetSettings({ temperature: 0.3, reasoning_effort: 'off' });
+    });
+
+    await waitFor(() => expect(participantBody).toBeDefined());
+    expect(participantBody?.llm_settings).toMatchObject({ reasoning_effort: 'off', temperature: 0.3 });
+  });
+
   it('surfaces HTTP 400 errors and reconciles local state instead of silently swallowing failures', async () => {
     server.use(
       http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/77/5/p-user`, () =>

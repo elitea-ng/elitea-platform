@@ -174,6 +174,20 @@ function initialSettings(
   };
 }
 
+/**
+ * The server refuses a temperature beside any reasoning effort but `off` (or the older `none`)
+ * (participant_settings.go: "temperature is not allowed together with
+ * reasoning_effort"). The settings dialog sends its whole form, and a chat
+ * seeded before the switch still carries the default temperature, so a merge
+ * kept both and every Apply failed with 400 (issue 3690). The effort is what
+ * the person just chose: it wins and the temperature goes out as null.
+ */
+function withoutConflictingTemperature(settings: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
+  const effort = settings['reasoning_effort'];
+  if (!hasNonEmptyReasoningEffort(settings) || effort === 'off' || effort === 'none' || settings['temperature'] == null) return settings;
+  return { ...settings, temperature: null };
+}
+
 function modelSettingsOnly(settings: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
   const { steps_limit: _stepsLimit, ...modelSettings } = settings;
   return modelSettings;
@@ -247,7 +261,7 @@ export function useChatModelSettings({
   const onSetSettings = useCallback(
     (updated: Readonly<Record<string, unknown>>) => {
       const previous = settings;
-      const next = { ...previous, ...updated };
+      const next = withoutConflictingTemperature({ ...previous, ...updated });
       setError(undefined);
       setSettings(next);
       void persist(next).catch((err: unknown) => {

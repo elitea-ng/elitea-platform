@@ -137,6 +137,18 @@ function newToolAction(frame: ChatStreamFrame, runId: string): ToolAction {
  * carries the same identity fields as the start, so the entry is built from
  * it, and the end then settles it like any other.
  */
+/**
+ * The tool meta of a call that has now ENDED. A paused call that the continued
+ * run finishes under the same run id is answered: it keeps no pause marker,
+ * as the stored trace row it reloads from has none. Kept, the marker hid the
+ * ask_user answers summary until a reload (issue 3718).
+ */
+function withoutPause(toolMeta: Record<string, unknown>): Record<string, unknown> {
+  if (!('pause' in toolMeta)) return toolMeta;
+  const { pause: _pause, ...rest } = toolMeta;
+  return rest;
+}
+
 function withToolAction(message: ChatMessage, frame: ChatStreamFrame, runId: string): ChatMessage {
   if (findToolAction(message, runId)) return message;
   return { ...message, toolActions: [...((message.toolActions ?? []) as readonly ToolAction[]), newToolAction(frame, runId)] };
@@ -286,7 +298,7 @@ export function reduceToolFrame(
             ...(isError ? { isError: true } : {}),
             ended_at: assembled && !assembled.chunk.final ? action['ended_at'] : frame.response_metadata?.timestamp_finish ?? frame.created_at,
             created_at: frame.response_metadata?.timestamp_start ?? action['created_at'],
-            toolMeta: { ...action.toolMeta, ...metadata, ...hierarchy },
+            toolMeta: withoutPause({ ...action.toolMeta, ...metadata, ...hierarchy }),
           };
         }),
       });
