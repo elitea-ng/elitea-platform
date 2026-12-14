@@ -36,6 +36,14 @@ func (h *hangingClient) ReportSignals(ctx context.Context, _ *runtimev1.ReportSi
 	return nil, status.Error(codes.Unavailable, "released")
 }
 
+func (h *hangingClient) ReportUndeliveredSignals(ctx context.Context, _ *runtimev1.ReportUndeliveredSignalsRequestV1, _ ...grpc.CallOption) (*runtimev1.ReportUndeliveredSignalsResponseV1, error) {
+	select {
+	case <-h.release:
+	case <-ctx.Done():
+	}
+	return nil, status.Error(codes.Unavailable, "released")
+}
+
 func refusalSignal(n int) proxy.Signal {
 	at := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	return proxy.Signal{
@@ -128,6 +136,10 @@ type unimplementedClient struct{ calls int }
 
 func (u *unimplementedClient) ReportRunSummary(context.Context, *runtimev1.ReportRunSummaryRequestV1, ...grpc.CallOption) (*runtimev1.ReportRunSummaryResponseV1, error) {
 	return &runtimev1.ReportRunSummaryResponseV1{}, nil
+}
+
+func (u *unimplementedClient) ReportUndeliveredSignals(context.Context, *runtimev1.ReportUndeliveredSignalsRequestV1, ...grpc.CallOption) (*runtimev1.ReportUndeliveredSignalsResponseV1, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReportUndeliveredSignals not implemented")
 }
 
 func (u *unimplementedClient) ReportSignals(context.Context, *runtimev1.ReportSignalsRequestV1, ...grpc.CallOption) (*runtimev1.ReportSignalsResponseV1, error) {

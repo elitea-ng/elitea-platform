@@ -18,7 +18,7 @@ Every metrics endpoint is plain HTTP `GET /metrics` in the Prometheus text forma
 | Scheduler | 8081 (`health`) | The budget write-back, HTTP server series, pool statistics | [Server series of the other services](/deployment/configuration#server-series-of-the-other-services) |
 | elitea-vector | 9471 (`health`) | gRPC server series, Qdrant request latency and errors, readiness | [Vector service and engine metrics](/deployment/configuration#vector-service-and-engine-metrics) |
 | DeepWiki and Inventory | host 9090 (`admin`); engine 9464 (`engine-metrics`) | The host's server and slot series; the engine's gRPC, model call and memory series | [Vector service and engine metrics](/deployment/configuration#vector-service-and-engine-metrics) |
-| Egress proxy | 9090 (`admin`) | Proxied connections by outcome and refusal reason | [Server series of the other services](/deployment/configuration#server-series-of-the-other-services) |
+| Egress proxy | 9090 (`admin`) | Proxied connections by outcome and refusal reason; refusal signals delivered and dropped | [Server series of the other services](/deployment/configuration#server-series-of-the-other-services) |
 | NATS (exporter sidecar) | 7777 (`prom-metrics`), `nats.promExporter` | Stream, consumer and server series of the bundled NATS (`nats_consumer_num_pending`, `nats_stream_total_messages`) | [Grafana dashboards](/deployment/operations#grafana-dashboards) |
 
 The PostgreSQL pool statistics (`db_pool_total_connections` and the rest) come from elitea-main, the scheduler, the gateway and the worker: see [Database pool metrics](/deployment/configuration#database-pool-metrics).
@@ -111,6 +111,15 @@ Every alert of the chart, where it comes from and its runbook. Each rule renders
 | `EliteaAuditExportBacklog` | warning | `elitea-main-audit-export` | [Watch it](/admin/audit-trail#watch-it) |
 | `EliteaAuditExportDeadLettered` | critical | `elitea-main-audit-export` | [Watch it](/admin/audit-trail#watch-it) |
 | `EliteaAuditExportExpiredUnexported` | critical | `elitea-main-audit-export` | [Watch it](/admin/audit-trail#watch-it) |
+
+### Lost security signals
+
+Two places show a lost security signal, depending on where it was lost:
+
+- **In your SIEM, as `platform.signal_dropped`.** Raised for signals the Worker, the gateway (types with no table backstop) or the egress proxy could not deliver, and for signals refused while the deployment key is missing. Each names the lost type in a label and the number lost as its count ([the type](/reference/security-signal-types#platform-platform)).
+- **On `elitea_security_signals_dropped_total` and `EliteaSecuritySignalsDropped` only.** Signals elitea-main lost on its own request path (`buffer_full_authed`, `buffer_full_preauth`, `ingest_error`). These raise no signal: it would go through the same full buffer. Route `EliteaSecuritySignalsDropped` to your security team too.
+
+The egress proxy's dropped-signals gauge counts the same losses its `platform.signal_dropped` signals add up to, per process since its start ([Step 6: verify](/deployment/cloud-executor-kubernetes#step-6-verify)). No chart alert reads it: the signal is the surface.
 
 ## Following one request
 

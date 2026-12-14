@@ -14,9 +14,10 @@
     },
     {
       "name": "worker-signal-frame",
-      "note": "The worker's SecuritySignalV1 frame on the output plane (ADR-0058 E3.1 #2369): the wire type and Main's handler; the journey runs the handler's mapping (signaltest/worker_signal.go). The worker-side publisher (E3.14 #2659) appends its paths here.",
+      "note": "The worker's SecuritySignalV1 frame on the output plane (ADR-0058 E3.1 #2369): the wire type and Main's handler; the journey runs the handler's mapping (signaltest/worker_signal.go). The worker-side publisher (E3.14 #2659, signal_publisher.rs) builds every frame.",
       "paths": [
         "libs/proto/elitea/runtime/v1/output.proto",
+        "services/elitea-worker-rust/src/execution/signal_publisher.rs",
         "services/elitea-main/internal/transport/runtimegrpc/output/security_signal.go",
         "services/elitea-main/internal/securitysignal/worker_signals.go"
       ]

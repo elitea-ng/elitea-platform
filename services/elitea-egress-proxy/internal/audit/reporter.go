@@ -19,17 +19,30 @@
 // and counts them (Dropped, SignalsDropped), a failed delivery too. A signal
 // is never retried past its attempts: each carries an event id, so a retry
 // that did reach Main stores nothing twice.
+//
+// A signal that never reached Main (a full queue, a delivery that failed
+// every attempt, a queue that shutdown could not drain) is also counted per
+// signal type, and reported to Main over ReportUndeliveredSignals (ADR-0058
+// section 3, issue #3648), which raises platform.signal_dropped once per
+// increase. That report has its own timer and never rides the queue it
+// counts, so a full queue cannot drop it; Main stores it idempotently, so a
+// retry raises nothing twice. A signal Main received and refused is not in
+// it: Main counts its own refusals.
 package audit
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -57,10 +70,19 @@ const (
 	retryDelay = 500 * time.Millisecond
 )
 
+// Undelivered-count reporting: the period of the report loop, and the
+// longest a process with a count leaves it unreported, far below Main's
+// one-day stale bound.
+const (
+	undeliveredInterval = 15 * time.Second
+	undeliveredRefresh  = time.Hour
+)
+
 // Client is the calls the reporter makes (runtimev1.EgressAuditServiceClient).
 type Client interface {
 	ReportRunSummary(ctx context.Context, in *runtimev1.ReportRunSummaryRequestV1, opts ...grpc.CallOption) (*runtimev1.ReportRunSummaryResponseV1, error)
 	ReportSignals(ctx context.Context, in *runtimev1.ReportSignalsRequestV1, opts ...grpc.CallOption) (*runtimev1.ReportSignalsResponseV1, error)
+	ReportUndeliveredSignals(ctx context.Context, in *runtimev1.ReportUndeliveredSignalsRequestV1, opts ...grpc.CallOption) (*runtimev1.ReportUndeliveredSignalsResponseV1, error)
 }
 
 // item is one queued report: a run summary or a batch of signals.
@@ -85,6 +107,18 @@ type Reporter struct {
 	wg               sync.WaitGroup
 	closeOnce        sync.Once
 	stop             chan struct{}
+
+	// processID names this process in ReportUndeliveredSignals.
+	processID string
+	// interval is the undelivered report period (undeliveredInterval).
+	interval time.Duration
+	// undeliveredMu guards the undelivered counts by type, what Main last
+	// acknowledged of them, and when.
+	undeliveredMu  sync.Mutex
+	undelivered    map[runtimev1.EgressSignalTypeV1]int64
+	acknowledged   map[runtimev1.EgressSignalTypeV1]int64
+	acknowledgedAt time.Time
+	lastReportLog  time.Time
 }
 
 // Dial builds a reporter over an mTLS connection to cfg.Target. The client
@@ -146,12 +180,38 @@ func New(client Client, replicaID string, timeout time.Duration, logger *slog.Lo
 	return &Reporter{
 		client: client, replicaID: replicaID, timeout: timeout, logger: logger,
 		queue: make(chan item, queueSize), stop: make(chan struct{}),
+		processID: processID(replicaID), interval: undeliveredInterval,
+		undelivered: map[runtimev1.EgressSignalTypeV1]int64{}, acknowledged: map[runtimev1.EgressSignalTypeV1]int64{},
 	}
 }
 
-// Start runs the delivery loop until Close.
+// processID is the replica id (at most 100 bytes) and a random suffix
+// minted per process, so a restarted container reports in a new row.
+func processID(replicaID string) string {
+	if len(replicaID) > 100 {
+		replicaID = replicaID[:100]
+	}
+	var b [6]byte
+	_, _ = rand.Read(b[:])
+	return replicaID + "-" + hex.EncodeToString(b[:])
+}
+
+// Start runs the delivery loop and the undelivered report loop until Close.
 func (r *Reporter) Start() {
-	r.wg.Add(1)
+	r.wg.Add(2)
+	go func() {
+		defer r.wg.Done()
+		ticker := time.NewTicker(r.interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				r.reportUndelivered(context.Background())
+			case <-r.stop:
+				return
+			}
+		}
+	}()
 	go func() {
 		defer r.wg.Done()
 		for {
@@ -185,7 +245,7 @@ func (r *Reporter) Close(ctx context.Context) {
 		case queued := <-r.queue:
 			if ctx.Err() != nil {
 				if queued.signals != nil {
-					r.signalsDropped.Add(int64(len(queued.signals.GetSignals())))
+					r.dropSignals(queued.signals.GetSignals())
 				} else {
 					r.dropped.Add(1)
 				}
@@ -193,6 +253,10 @@ func (r *Reporter) Close(ctx context.Context) {
 			}
 			r.deliverItem(queued)
 		default:
+			// The drops of the drain, too, reach Main if it answers.
+			if ctx.Err() == nil {
+				r.reportUndelivered(ctx)
+			}
 			if r.conn != nil {
 				_ = r.conn.Close()
 			}
@@ -226,7 +290,7 @@ func (r *Reporter) SubmitSignals(signals []proxy.Signal) {
 		select {
 		case r.queue <- item{signals: request}:
 		default:
-			r.signalsDropped.Add(int64(len(request.GetSignals())))
+			r.dropSignals(request.GetSignals())
 			r.logger.Warn("egress_proxy.signals_dropped", "signals", len(request.GetSignals()), "reason", "queue-full")
 		}
 	}
@@ -306,7 +370,7 @@ func (r *Reporter) deliverSignals(request *runtimev1.ReportSignalsRequestV1) {
 			break
 		}
 	}
-	r.signalsDropped.Add(int64(len(request.GetSignals())))
+	r.dropSignals(request.GetSignals())
 	r.logger.Warn("egress_proxy.signals_dropped", "signals", len(request.GetSignals()), "reason", "delivery-failed",
 		"code", status.Code(err).String())
 }
@@ -372,6 +436,60 @@ func fit(request *runtimev1.ReportRunSummaryRequestV1) {
 		}
 		request.OtherHosts++
 	}
+}
+
+// dropSignals counts signals that never reached Main: on the gauge and by
+// type for ReportUndeliveredSignals.
+func (r *Reporter) dropSignals(signals []*runtimev1.EgressSignalV1) {
+	r.signalsDropped.Add(int64(len(signals)))
+	r.undeliveredMu.Lock()
+	defer r.undeliveredMu.Unlock()
+	for _, s := range signals {
+		r.undelivered[s.GetType()]++
+	}
+}
+
+// Undelivered is the count of signals of a type that never reached Main.
+func (r *Reporter) Undelivered(t refusalsignal.Type) int64 {
+	r.undeliveredMu.Lock()
+	defer r.undeliveredMu.Unlock()
+	return r.undelivered[signalType(t)]
+}
+
+// reportUndelivered sends the undelivered counts when one changed since
+// Main last acknowledged them, or when the last acknowledgement is
+// undeliveredRefresh old. A failed report is logged at most once a minute
+// and sent again at the next tick; an older Main (Unimplemented) leaves the
+// count on the gauge.
+func (r *Reporter) reportUndelivered(parent context.Context) {
+	r.undeliveredMu.Lock()
+	counts, acknowledged := maps.Clone(r.undelivered), maps.Clone(r.acknowledged)
+	due := len(counts) > 0 && (!maps.Equal(counts, acknowledged) || time.Since(r.acknowledgedAt) >= undeliveredRefresh)
+	r.undeliveredMu.Unlock()
+	if !due {
+		return
+	}
+	request := &runtimev1.ReportUndeliveredSignalsRequestV1{ProcessId: r.processID}
+	for _, t := range slices.Sorted(maps.Keys(counts)) {
+		request.Undelivered = append(request.Undelivered, &runtimev1.EgressUndeliveredSignalsV1{Type: t, Count: counts[t]})
+		if n, ok := acknowledged[t]; ok {
+			request.Acknowledged = append(request.Acknowledged, &runtimev1.EgressUndeliveredSignalsV1{Type: t, Count: n})
+		}
+	}
+	ctx, cancel := context.WithTimeout(parent, r.timeout)
+	_, err := r.client.ReportUndeliveredSignals(ctx, request)
+	cancel()
+	r.undeliveredMu.Lock()
+	defer r.undeliveredMu.Unlock()
+	if err != nil {
+		if time.Since(r.lastReportLog) >= time.Minute {
+			r.lastReportLog = time.Now()
+			r.logger.Warn("egress_proxy.undelivered_report_failed", "code", status.Code(err).String(),
+				"note", "the undelivered signal counts are reported again at the next tick (one line a minute)")
+		}
+		return
+	}
+	r.acknowledged, r.acknowledgedAt = counts, time.Now()
 }
 
 // final reports an answer that no retry changes.

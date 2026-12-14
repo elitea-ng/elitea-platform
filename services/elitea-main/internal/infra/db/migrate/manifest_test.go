@@ -1829,7 +1829,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// pauses a sink and dead letters can be re-driven (issue 2572,
 	// ADR-0058 E4.16). No permission: the re-drive route uses
 	// security.export.manage.
-	require.EqualValues(t, 386, Head(shared))
+	//
+	// 388: shared/0388_egress_proxy_undelivered_signals.sql, the egress
+	// proxy's per-process count of refusal signals it could not deliver
+	// (elitea_runtime.egress_proxy_undelivered_signals: one row per process
+	// and signal type, with Main's observation), from which Main raises
+	// platform.signal_dropped once per increase (issue 3648, ADR-0058
+	// section 3). 0387 is claimed by an open pull request; a gap costs
+	// nothing (see 383). No permission.
+	require.EqualValues(t, 388, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

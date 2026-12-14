@@ -26,6 +26,14 @@ service EgressAuditService {
   // minted when the window closed, so a retried request stores nothing
   // twice.
   rpc ReportSignals(ReportSignalsRequestV1) returns (ReportSignalsResponseV1);
+  // ReportUndeliveredSignals reports, per signal type, how many signals one
+  // proxy process could not deliver to Main (ADR-0058 section 3, issue
+  // #3648): a full queue, a ReportSignals call that failed every attempt,
+  // or a queue that shutdown could not drain. Main raises one
+  // platform.signal_dropped per type for each increase it observes. Same
+  // listener, same client identity allowlist. The proxy sends it on its own
+  // timer, never through the signal queue, so a full queue cannot drop it.
+  rpc ReportUndeliveredSignals(ReportUndeliveredSignalsRequestV1) returns (ReportUndeliveredSignalsResponseV1);
 }
 
 message EgressHostReachedV1 {
@@ -125,4 +133,32 @@ message ReportSignalsResponseV1 {
   int32 accepted = 1;
   int32 refused = 2;
   reserved 3 to 10;
+}
+
+// The signals of one type one proxy process could not deliver.
+message EgressUndeliveredSignalsV1 {
+  EgressSignalTypeV1 type = 1;
+  // At least 0; one entry per type.
+  int64 count = 2;
+  reserved 3 to 10;
+}
+
+message ReportUndeliveredSignalsRequestV1 {
+  // The reporting process: the pod name and a random suffix minted when the
+  // process started, so a restarted container counts in a new row. Main
+  // never puts it in a signal.
+  string process_id = 1;
+  // CUMULATIVE counts since the process started: they never go down within
+  // one process, so a repeated, retried or late report raises nothing twice.
+  repeated EgressUndeliveredSignalsV1 undelivered = 2;
+  // The counts of this process's last report that Main answered OK: what
+  // Main has already raised. Main starts a row it no longer holds (it
+  // deletes the row of a process not heard from for a day) at these counts,
+  // so nothing is raised a second time.
+  repeated EgressUndeliveredSignalsV1 acknowledged = 3;
+  reserved 4 to 10;
+}
+
+message ReportUndeliveredSignalsResponseV1 {
+  reserved 1 to 5;
 }

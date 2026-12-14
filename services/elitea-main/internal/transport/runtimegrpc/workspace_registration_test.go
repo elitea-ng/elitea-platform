@@ -89,7 +89,7 @@ func TestEgressAuditIsRegisteredOnTheControlListenerOnlyWhenComposed(t *testing.
 		methods = append(methods, method.Name)
 	}
 	slices.Sort(methods)
-	if !slices.Equal(methods, []string{"ReportRunSummary", "ReportSignals"}) {
+	if !slices.Equal(methods, []string{"ReportRunSummary", "ReportSignals", "ReportUndeliveredSignals"}) {
 		t.Fatalf("the control listener serves %v", methods)
 	}
 	if _, ok := with.outputServer.GetServiceInfo()[name]; ok {
