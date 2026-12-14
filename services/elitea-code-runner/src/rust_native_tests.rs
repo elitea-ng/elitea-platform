@@ -75,6 +75,7 @@ fn prep() -> NativePreparation {
         execution_policy_revision: "cargo-execute-v1".into(),
         packages: None,
         registries: None,
+        author_lock: None,
     }
 }
 
@@ -487,6 +488,7 @@ async fn a_transitive_crate_outside_the_allowlist_fails_before_publication() {
         crate::rust_profile::CratePolicy {
             allow: Some(&declared_only),
             mirror: None,
+            author_lock: None,
         },
     )
     .await
@@ -509,6 +511,7 @@ async fn a_transitive_crate_outside_the_allowlist_fails_before_publication() {
         crate::rust_profile::CratePolicy {
             allow: Some(&both),
             mirror: None,
+            author_lock: None,
         },
     )
     .await
@@ -538,6 +541,7 @@ async fn mirror_mode_names_the_mirror_for_preparation_and_keeps_the_lock_source(
         crate::rust_profile::CratePolicy {
             allow: None,
             mirror: Some(mirror),
+            author_lock: None,
         },
     )
     .await
@@ -581,6 +585,7 @@ async fn mirror_mode_names_the_mirror_for_preparation_and_keeps_the_lock_source(
             crate::rust_profile::CratePolicy {
                 allow: None,
                 mirror: Some("https://crates.mirror.example/"),
+                author_lock: None,
             },
         )
         .await

@@ -87,6 +87,7 @@ fn invocation(source: &str, provenance: CodeProvenance) -> CodeInvocation<'_> {
         platform_client: false,
         source,
         dependencies_toml: None,
+        package_lock: None,
         provenance,
         input_json: br#"{"count":2,"text":"line\\nexact"}"#.to_vec(),
         trace: None,
