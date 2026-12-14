@@ -541,6 +541,12 @@ func (e SecurityExporter) Name() string {
 // (it stays in the outbox and the durable store) and the rest are sent.
 func (e SecurityExporter) Export(ctx context.Context, records []securityaudit.Record) error {
 	events := make([]Event, 0, len(records))
+	// ordered is the batch in chain order with a placeholder for each
+	// dead-lettered record (settled, never sent): per-sink delivery needs
+	// every chain position, or the hole would read as a sink behind the
+	// batch (issue 3628) and defer every sink to the catch-up.
+	ordered := make([]Event, 0, len(records))
+	var skip map[string]bool
 	var broken []Event
 	var reasons []string
 	for _, record := range records {
@@ -549,11 +555,18 @@ func (e SecurityExporter) Export(ctx context.Context, records []securityaudit.Re
 			if e.DeadLetters == nil {
 				return err
 			}
-			broken = append(broken, undecodableEvent(record))
+			dead := undecodableEvent(record)
+			broken = append(broken, dead)
 			reasons = append(reasons, err.Error())
+			ordered = append(ordered, undecodablePlaceholder(record))
+			if skip == nil {
+				skip = map[string]bool{}
+			}
+			skip[record.EventID] = true
 			continue
 		}
 		events = append(events, event)
+		ordered = append(ordered, event)
 	}
 	for i, event := range broken {
 		if err := e.DeadLetters.RecordDeadLetters(ctx, DecodeSinkName, []Event{event}, reasons[i], 1); err != nil {
@@ -569,17 +582,20 @@ func (e SecurityExporter) Export(ctx context.Context, records []securityaudit.Re
 		logger.Error("auditexport: security audit record cannot be decoded; dead-lettered, the rest of the batch is exported",
 			"ref", event.Ref(), "event_id", event.EventID, "reason", reasons[i])
 	}
-	if len(events) == 0 {
+	if len(events) == 0 && (e.delivery == nil || len(ordered) == 0) {
 		return nil
 	}
-	if e.chain != nil {
+	if e.chain != nil && len(events) > 0 {
 		if err := e.chain.Check(ctx, events, nil, chainAnchor{}); err != nil {
 			return err
 		}
 	}
 	if e.Provider == nil {
 		if e.delivery != nil {
-			return e.delivery.send(ctx, sinksOf(e.Sink), false, events)
+			return e.delivery.send(ctx, sinksOf(e.Sink), false, ordered, skip)
+		}
+		if len(events) == 0 {
+			return nil
 		}
 		return e.Sink.Send(ctx, events)
 	}
@@ -588,12 +604,18 @@ func (e SecurityExporter) Export(ctx context.Context, records []securityaudit.Re
 		return err
 	}
 	if len(sinks) == 0 {
+		if len(events) == 0 {
+			return nil // only dead-lettered records: nothing to keep pending
+		}
 		// No sink is enabled: nothing receives the rows, and they stay
 		// pending until one is (the backlog alert shows it).
 		return errNoEnabledSink
 	}
 	if e.delivery != nil {
-		return e.delivery.send(ctx, sinks, true, events)
+		return e.delivery.send(ctx, sinks, true, ordered, skip)
+	}
+	if len(events) == 0 {
+		return nil
 	}
 	return Fanout(sinks).Send(ctx, events)
 }
@@ -644,6 +666,14 @@ func undecodableEvent(record securityaudit.Record) Event {
 		Details:   map[string]any{"undecodable": true, "stored_event": raw},
 		ref:       string(SourceSecurityAudit) + ":" + strconv.FormatInt(record.Seq, 10),
 	}
+}
+
+// undecodablePlaceholder holds a dead-lettered record's chain position in
+// a per-sink delivery: it is settled with the batch and never sent.
+func undecodablePlaceholder(record securityaudit.Record) Event {
+	e := undecodableEvent(record)
+	e.Chain = &Chain{Partition: record.PartitionKey, Sequence: record.PartitionSeq, Hash: hex.EncodeToString(record.Hash[:])}
+	return e
 }
 
 var _ securityaudit.Exporter = SecurityExporter{}

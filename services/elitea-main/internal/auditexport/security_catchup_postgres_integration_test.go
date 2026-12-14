@@ -288,3 +288,57 @@ func TestProjectSinkWithoutAPositionCatchesUpWithNoNewEvent(t *testing.T) {
 	assertSecurityAuditChainOrder(t, "late", events)
 	assertSeqsGapFree(t, "late", events)
 }
+
+// An operator sink the operator removed (its record kept for its dead
+// letters, disabled, its positions deleted, as pruneSinksSQL does) and
+// configured again starts at the newest row, as a new sink: the catch-up
+// never sends it what was written while it was removed, nor its history.
+func TestAReconfiguredOperatorSinkReplaysNothing(t *testing.T) {
+	pool := newExportPool(t)
+	ctx := context.Background()
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	one := &downableSink{keepingSink: keepingSink{name: "one"}}
+	back := &downableSink{keepingSink: keepingSink{name: "back"}}
+	relayFor := func(sinks ...Sink) *securityaudit.Relay {
+		r, err := securityaudit.NewRelay(pool, securityaudit.RelayConfig{
+			BacklogAlertThreshold: 100, BatchSize: 3, Logger: logger,
+			Exporter: SecurityExporter{Sink: Fanout(sinks), DeadLetters: DeadLetterRecorder{DB: pool},
+				delivery: &securityDelivery{db: pool, timeout: 30 * time.Second, logger: logger, state: &catchUpState{}}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	both, onlyOne := relayFor(one, back), relayFor(one)
+	appendSecurityEvents(t, pool, 42, 2)
+	if _, err := both.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// The operator removes it.
+	if _, err := pool.Exec(ctx, `
+UPDATE elitea_runtime.audit_export_sinks SET enabled = false, updated_at = clock_timestamp() WHERE name = 'back'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+DELETE FROM elitea_runtime.audit_export_cursors c USING elitea_runtime.audit_export_sinks k
+ WHERE c.sink_id = k.id AND k.name = 'back'`); err != nil {
+		t.Fatal(err)
+	}
+	appendSecurityEvents(t, pool, 42, 3)
+	appendSecurityEvents(t, pool, 43, 1)
+	if _, err := onlyOne.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Configured again: the next send re-enables the record (ensureSinksSQL).
+	appendSecurityEvents(t, pool, 42, 1)
+	if _, err := both.Drain(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := both.CatchUp(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(securityAuditIDs(back.all())); got != 3 {
+		t.Fatalf("the reconfigured sink received %d security_audit events, want its 2 before removal and the 1 after", got)
+	}
+}

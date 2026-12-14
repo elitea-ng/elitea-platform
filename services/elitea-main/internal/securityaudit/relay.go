@@ -181,7 +181,7 @@ func (r *Relay) CatchUp(ctx context.Context) error {
 			return nil
 		}
 		defer func() {
-			_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, stageLockKey("catch_up"))
+			unlockStage(ctx, conn, "catch_up")
 		}()
 	}
 	if err := exporter.CatchUp(ctx); err != nil {
@@ -418,7 +418,7 @@ func (r *Relay) exportBatchOnConn(ctx context.Context, pool connAcquirer) (int, 
 	}
 	defer func() {
 		// A failed unlock (a dead connection) releases the lock with the session.
-		_, _ = conn.Exec(context.WithoutCancel(ctx), `SELECT pg_advisory_unlock($1)`, stageLockKey("export"))
+		unlockStage(ctx, conn, "export")
 	}()
 	rows, err := conn.Query(ctx, exportBatchUnlockedSQL, r.batch)
 	if err != nil {
@@ -520,6 +520,18 @@ func scanRecords(rows pgx.Rows) ([]Record, error) {
 		records = append(records, record)
 	}
 	return records, rows.Err()
+}
+
+// unlockStage releases a session-level stage lock. When the unlock fails
+// (a dead or broken connection) the session is closed instead of going
+// back to the pool, so a lock it may still hold dies with it and never
+// keeps every replica out of the stage.
+func unlockStage(ctx context.Context, conn *pgxpool.Conn, stage string) {
+	unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if _, err := conn.Exec(unlockCtx, `SELECT pg_advisory_unlock($1)`, stageLockKey(stage)); err != nil {
+		_ = conn.Hijack().Close(unlockCtx)
+	}
 }
 
 // tryStageLock takes the stage's transaction-scoped advisory lock. false

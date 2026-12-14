@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 )
 
 func chained(partition string, seq int64) Event {
@@ -38,6 +40,28 @@ func TestAfterPositionsDefersASinkBehindTheBatch(t *testing.T) {
 	}
 }
 
+// A dead-lettered record keeps its chain position in the per-sink batch
+// (undecodablePlaceholder), so the hole it leaves is not read as a sink
+// behind the batch, which would defer every sink to the catch-up.
+func TestADeadLetteredRecordKeepsItsChainPosition(t *testing.T) {
+	record := securityaudit.Record{Seq: 99, PartitionKey: "7", PartitionSeq: 12, EventID: "dead", Event: []byte("{")}
+	placeholder := undecodablePlaceholder(record)
+	if placeholder.Chain == nil || placeholder.Chain.Partition != "7" || placeholder.Chain.Sequence != 12 {
+		t.Fatalf("placeholder chain %+v", placeholder.Chain)
+	}
+	if err := checkSecurityChains([]Event{placeholder}); err != nil {
+		t.Fatalf("the placeholder's chain position: %v", err)
+	}
+	pos := map[string]securityPosition{"7": {lastID: 10}}
+	got, err := afterPositions(pos, []Event{chained("7", 11), placeholder, chained("7", 13)})
+	if err != nil || len(got) != 3 {
+		t.Fatalf("a batch with a dead-lettered record: %d events, %v", len(got), err)
+	}
+	if _, err := afterPositions(pos, []Event{chained("7", 11), chained("7", 13)}); !errors.Is(err, errSinkBehind) {
+		t.Fatalf("without the placeholder the hole reads as behind: %v", err)
+	}
+}
+
 // A sink served for the first time on a replica is given its partitions at
 // once; after that, once per catchUpEnsureInterval.
 func TestCatchUpEnsureIsDuePerSink(t *testing.T) {
@@ -46,9 +70,15 @@ func TestCatchUpEnsureIsDuePerSink(t *testing.T) {
 	if due := s.ensureDue([]string{"a"}, now); !slices.Equal(due, []string{"a"}) {
 		t.Fatalf("first pass: %v", due)
 	}
+	// A pass that failed claimed nothing: it is due again at once.
+	if due := s.ensureDue([]string{"a"}, now.Add(time.Second)); !slices.Equal(due, []string{"a"}) {
+		t.Fatalf("after a failed pass: %v, want a again", due)
+	}
+	s.markEnsured([]string{"a"}, now)
 	if due := s.ensureDue([]string{"a", "b"}, now.Add(time.Second)); !slices.Equal(due, []string{"b"}) {
 		t.Fatalf("a newly served sink: %v, want b only", due)
 	}
+	s.markEnsured([]string{"b"}, now.Add(time.Second))
 	if due := s.ensureDue([]string{"a", "b"}, now.Add(catchUpEnsureInterval)); !slices.Equal(due, []string{"a"}) {
 		t.Fatalf("after the interval: %v, want a", due)
 	}

@@ -28,8 +28,8 @@ package auditexport
 //     sink's position reaches the outbox, the outbox delivers to it again.
 //
 // History older than a sink's position is never replayed: a new position
-// starts after the partition's last row written before the sink was created
-// (securityCursorStartSQL).
+// starts after the partition's last row written before the sink started
+// (securityCursorStartSQL, securitySinkStartSQL).
 
 import (
 	"context"
@@ -54,7 +54,7 @@ const (
 )
 
 // ensureSinkPartitionsSQL gives the sinks ($1 names) a position on every
-// partition written to since the sink was created that they have none on
+// partition written to since the sink started that they have none on
 // (a project sink: its own project's only), starting at
 // securityCursorStartSQL. Without it a sink that never had a position on a
 // partition would miss the rows written there while it was not served
@@ -64,7 +64,7 @@ INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, partition_key,
 SELECT 'security_audit', k.id, p.partition_key, 0, ` + securityCursorStartSQL + `
   FROM elitea_runtime.audit_export_sinks k
   JOIN elitea_runtime.security_audit_heads p
-    ON p.updated_at >= k.created_at AND (k.origin <> 'project' OR p.partition_key = k.project_id::text)
+    ON p.updated_at >= ` + securitySinkStartSQL + ` AND (k.origin <> 'project' OR p.partition_key = k.project_id::text)
  WHERE k.name = ANY($1::text[])
    AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_cursors c
                     WHERE c.stream = 'security_audit' AND c.sink_id = k.id AND c.partition_key = p.partition_key)
@@ -115,25 +115,38 @@ type catchUpState struct {
 }
 
 // ensureDue answers the names whose partitions pass is due (a sink served
-// for the first time on this replica is due at once), and claims them.
+// for the first time on this replica is due at once). It claims nothing:
+// ensured records the pass once it succeeded, so a failed pass is tried
+// again on the next tick.
 func (s *catchUpState) ensureDue(names []string, now time.Time) []string {
 	if s == nil {
 		return names
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.ensured == nil {
-		s.ensured = map[string]time.Time{}
-	}
 	var due []string
 	for _, n := range names {
 		if at, ok := s.ensured[n]; ok && now.Sub(at) < catchUpEnsureInterval {
 			continue
 		}
-		s.ensured[n] = now
 		due = append(due, n)
 	}
 	return due
+}
+
+// markEnsured records a successful partitions pass for names at now.
+func (s *catchUpState) markEnsured(names []string, now time.Time) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ensured == nil {
+		s.ensured = map[string]time.Time{}
+	}
+	for _, n := range names {
+		s.ensured[n] = now
+	}
 }
 
 // catchUp delivers to every behind sink of sinks what it missed. A sink's
@@ -144,10 +157,12 @@ func (d securityDelivery) catchUp(ctx context.Context, sinks []Sink) error {
 		return nil
 	}
 	names := sinkNames(sinks)
-	if due := d.state.ensureDue(names, time.Now()); len(due) > 0 {
+	now := time.Now()
+	if due := d.state.ensureDue(names, now); len(due) > 0 {
 		if _, err := d.db.Exec(ctx, ensureSinkPartitionsSQL, due); err != nil {
 			return fmt.Errorf("security audit catch-up: ensure positions: %w", err)
 		}
+		d.state.markEnsured(due, now)
 	}
 	rows, err := d.db.Query(ctx, behindSinksSQL, names)
 	if err != nil {

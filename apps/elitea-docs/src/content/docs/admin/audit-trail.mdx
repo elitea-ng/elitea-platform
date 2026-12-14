@@ -502,7 +502,8 @@ Set it to `true` again, and each sink continues from its own position, on every 
 The security audit stream is sent from its outbox, and a row is marked exported once the sinks served at the time have it. A sink that is not served then misses the row in the outbox: a project sink while `project_sinks_enabled` is off, an administrator sink while the operator switch is off, or a disabled sink record. The sink keeps its positions, and every row stays in the durable store, which is never deleted from. When the sink is served again, the export sends it what it missed from the durable store:
 
 - Only the rows above the sink's own position on each chain partition, in chain order, stamped from the sink's `delivery_seq` counter, then the newer rows from the outbox. A project sink gets its own project's partition only, with its project filter applied as on every send.
-- History from before the sink was created is never sent. A new position starts after the partition's last row written before the sink was created.
+- History from before the sink was created is never sent. A new position starts after the partition's last row written before the sink was created. An operator sink that you remove and configure again starts at the newest row, like a new sink.
+- A security audit record that cannot be decoded is dead-lettered as before and takes its place in every sink's chain positions, so it never makes the other sinks wait for the catch-up.
 - A sink that is catching up is left out of the outbox pass, so it never holds the outbox for the other sinks. Its catch-up runs on a loop of its own, under the sink's lock. If the receiver fails or is slow, only that sink waits: the export logs a warning, its positions stay where they are, and the next pass starts again from them.
 
 A receiver should still deduplicate on `event_id`, as for every stream.

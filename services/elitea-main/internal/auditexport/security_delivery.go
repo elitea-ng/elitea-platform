@@ -52,18 +52,27 @@ var securityAuditCheckpointSpec = streamSpec{
 
 // securityCursorStartSQL is where a sink's new position on a partition
 // starts (alias k the sink record, p.partition_key the partition): after
-// the partition's last row written before the sink was created, so its
-// history is never replayed, and never after a row still pending in the
-// outbox, which the outbox delivers. Rows written after the sink was
-// created and exported before it had a position (it was not served:
-// project_sinks_enabled or the administrator sink switch off, issue 3628)
-// are above the start, and the catch-up delivers them.
+// the partition's last row written before the sink started
+// (securitySinkStartSQL), so its history is never replayed, and never
+// after a row still pending in the outbox, which the outbox delivers. Rows
+// written after the sink started and exported before it had a position (it
+// was not served: project_sinks_enabled or the administrator sink switch
+// off, issue 3628) are above the start, and the catch-up delivers them.
 const securityCursorStartSQL = `least(
          coalesce((SELECT d.partition_seq FROM elitea_identity.security_audit_events d
-                    WHERE d.partition_key = p.partition_key AND d.created_at < k.created_at
+                    WHERE d.partition_key = p.partition_key AND d.created_at < ` + securitySinkStartSQL + `
                     ORDER BY d.partition_seq DESC LIMIT 1), 0),
          coalesce((SELECT min(o.partition_seq) - 1 FROM elitea_runtime.security_audit_outbox o
                     WHERE o.partition_key = p.partition_key AND o.exported_at IS NULL), 9223372036854775807))`
+
+// securitySinkStartSQL is when a sink record (alias k) started receiving:
+// its creation, or for an operator sink its last change. An operator sink
+// is served whenever it is configured, so it lacks a position only on a
+// partition with nothing since it last changed, or after the operator
+// removed it (its record kept for its dead letters, disabled, its
+// positions deleted) and configured it again, which starts it at the
+// newest row as a new sink, never at its first creation.
+const securitySinkStartSQL = `(CASE WHEN k.origin = 'operator' THEN greatest(k.created_at, k.updated_at) ELSE k.created_at END)`
 
 // ensureSecurityCursorsSQL gives each sink a position on every partition of
 // a batch ($1 sink names, $2 partitions), starting at securityCursorStartSQL.
@@ -171,8 +180,9 @@ func sinksOf(s Sink) []Sink {
 // error when any sink did not settle all of them.
 //
 // managed reports that the records belong to a provider (the dynamic sink
-// set): the delivery then does not make them.
-func (d securityDelivery) send(ctx context.Context, sinks []Sink, managed bool, events []Event) error {
+// set): the delivery then does not make them. skip names (by EventID) the
+// placeholders of dead-lettered records: settled, never sent.
+func (d securityDelivery) send(ctx context.Context, sinks []Sink, managed bool, events []Event, skip map[string]bool) error {
 	names := make([]string, len(sinks))
 	types := make([]string, len(sinks))
 	for i, s := range sinks {
@@ -212,7 +222,7 @@ func (d securityDelivery) send(ctx context.Context, sinks []Sink, managed bool, 
 				"sink", s.Name())
 			continue
 		}
-		switch err := d.deliverTo(ctx, s, events); {
+		switch err := d.deliverTo(ctx, s, events, skip); {
 		case err == nil, errors.Is(err, errSinkBehind):
 		case isHeld(err):
 			// Held for an indexer acknowledgement or a back-off, not failed.
@@ -252,14 +262,14 @@ func checkSecurityChains(events []Event) error {
 }
 
 // deliverTo sends one sink what it has not settled, under the sink lock.
-func (d securityDelivery) deliverTo(ctx context.Context, sink Sink, events []Event) error {
+func (d securityDelivery) deliverTo(ctx context.Context, sink Sink, events []Event, skip map[string]bool) error {
 	unlock, err := lockSinkSession(ctx, d.db, sink.Name(), 2*d.timeout+30*time.Second)
 	if err != nil {
 		return err
 	}
 	defer unlock()
 	for attempt := 1; ; attempt++ {
-		err := d.attempt(ctx, sink, events)
+		err := d.attempt(ctx, sink, events, skip)
 		if !errors.Is(err, errSeqMoved) {
 			return err
 		}
@@ -364,7 +374,7 @@ func afterPositions(pos map[string]securityPosition, events []Event) ([]Event, e
 	return out, nil
 }
 
-func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event) error {
+func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event, skip map[string]bool) error {
 	st, err := d.readSecurityState(ctx, sink.Name())
 	if err != nil {
 		return err
@@ -376,7 +386,7 @@ func (d securityDelivery) attempt(ctx context.Context, sink Sink, events []Event
 	if err != nil {
 		return err
 	}
-	return d.deliver(ctx, sink, st, pending, nil)
+	return d.deliver(ctx, sink, st, pending, skip)
 }
 
 // deliver sends a sink its pending links and then events (already above

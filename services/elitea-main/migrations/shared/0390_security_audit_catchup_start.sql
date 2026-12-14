@@ -10,7 +10,8 @@
 -- rows) is now sent the durable store's rows above its position
 -- (elitea_identity.security_audit_events). A position still at 0 would
 -- therefore replay the partition's whole history. New positions start after
--- the partition's last row written before the sink was created, and never
+-- the partition's last row written before the sink started (its creation,
+-- or an operator sink's last change), and never
 -- after a row still pending in the outbox (the export's
 -- securityCursorStartSQL); this moves every existing position still at 0 to
 -- the same start. A position that settled anything is not touched: what
@@ -34,7 +35,8 @@ BEGIN
     UPDATE elitea_runtime.audit_export_cursors AS c
        SET last_id = least(
                coalesce((SELECT d.partition_seq FROM elitea_identity.security_audit_events d
-                          WHERE d.partition_key = c.partition_key AND d.created_at < k.created_at
+                          WHERE d.partition_key = c.partition_key
+                            AND d.created_at < (CASE WHEN k.origin = 'operator' THEN greatest(k.created_at, k.updated_at) ELSE k.created_at END)
                           ORDER BY d.partition_seq DESC LIMIT 1), 0),
                coalesce((SELECT min(o.partition_seq) - 1 FROM elitea_runtime.security_audit_outbox o
                           WHERE o.partition_key = c.partition_key AND o.exported_at IS NULL), 9223372036854775807)),

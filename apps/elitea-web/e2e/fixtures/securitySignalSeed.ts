@@ -25,11 +25,19 @@ const REFUSED_READS = [
   '/api/v2/admin/security_signals/posture',
 ] as const;
 
-/** Seeds the signals with the member persona's signed-in request context. */
+/**
+ * Seeds the signals with the member persona's signed-in request context.
+ * Best effort: the persona's sign-in, which every journey depends on, never
+ * fails on it. A seed that recorded nothing fails only the Signals journeys
+ * (`seededSignalId`), with the statuses logged here.
+ */
 export async function seedSecuritySignals(request: APIRequestContext): Promise<void> {
   for (const route of REFUSED_READS) {
-    const answer = await request.get(`${BASE_URL}${route}`);
-    expect(answer.status(), `${route} must be refused for the member persona`).toBe(403);
+    const answer = await request.get(`${BASE_URL}${route}`).catch(() => undefined);
+    if (answer?.status() !== 403) {
+      // eslint-disable-next-line no-console -- the cause next to the Signals journeys' failure, never a setup failure
+      console.warn(`security signal seed: ${route} answered ${answer?.status() ?? 'no response'} for the member persona, not 403`);
+    }
   }
 }
 
@@ -51,7 +59,10 @@ export async function seededSignalId(request: APIRequestContext): Promise<string
         id = body.signals[0]?.signal_id ?? '';
         return id;
       },
-      { message: 'the seeded access.authz_denied signal is in the ledger', timeout: 30_000 },
+      {
+        message: 'the seeded access.authz_denied signal is in the ledger (see the setup log for the seed statuses)',
+        timeout: 30_000,
+      },
     )
     .not.toBe('');
   return id;
