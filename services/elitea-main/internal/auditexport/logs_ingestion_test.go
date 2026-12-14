@@ -40,8 +40,8 @@ func logsIngestionDef(tweak func(*SinkDefinition)) SinkDefinition {
 func TestLogsIngestionTargetIsOneHelper(t *testing.T) {
 	for target, want := range map[string]bool{
 		testDCRURL: true,
-		"https://ingest.monitor.azure.com/dataCollectionRules/x/streams/y":            true,
-		"https://" + strings.ToUpper(testDCE) + "/dataCollectionRules/x/streams/y":    true,
+		"https://ingest.monitor.azure.com/dataCollectionRules/x/streams/y":             true,
+		"https://" + strings.ToUpper(testDCE) + "/dataCollectionRules/x/streams/y":     true,
 		"https://ingest.monitor.azure.com.example.com/dataCollectionRules/x/streams/y": false,
 		"https://notingest.monitor.azure.com/x":                                        false,
 		"https://siem.example.com/in":                                                  false,
