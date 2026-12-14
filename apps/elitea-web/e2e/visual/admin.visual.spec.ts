@@ -1189,6 +1189,46 @@ for (const scheme of ['dark', 'light'] as const) {
 }
 
 /*
+ * The administrator sink form (ADR-0058 E4.17, issue 2666): "Add sink" on
+ * the Export tab over the same sink examples, with the settings route
+ * answering a pseudonymous deployment default, so the form opens at
+ * Pseudonymous beside two identified sinks and shows the mixed-mode
+ * warning. Nothing is typed: no secret is ever on a baseline.
+ */
+test('@visual admin-security-export-sink-dialog', async ({ page }) => {
+  // @covers /admin/app/security/signals/export
+  await serveSecuritySignalExamples(page);
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/audit_export/sinks'),
+    (route) => route.fulfill({ json: SECURITY_EXPORT_SINKS_EXAMPLE }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/audit_export/settings'),
+    (route) =>
+      route.fulfill({
+        json: {
+          administrator_sinks_enabled: true,
+          deployment_identity_mode: 'pseudonymous',
+          allowed_target_hosts: ['siem.acme.example'],
+          backfill_max_age_seconds: 2592000,
+        },
+      }),
+  );
+  await page.goto(BASE_URL + '/admin/app/security/signals/export', { waitUntil: 'domcontentloaded' });
+  await adminShellSettled(page);
+  await page.getByTestId('security-export-add').click({ timeout: 20_000 });
+  await expect(page.getByTestId('sink-identity-mixed')).toBeVisible({ timeout: 20_000 });
+  await noProgressBar(page);
+  await settle(page);
+  await expect(page).toHaveScreenshot('admin-security-export-sink-dialog.png', {
+    fullPage: false,
+    mask: adminVolatileRegions(page),
+    stylePath: ADMIN_SCREENSHOT_STYLE,
+    ...SNAPSHOT_TOLERANCE,
+  });
+});
+
+/*
  * Home of the emergency persona (ADR-0059 R3.3b, issue 2612): `emergency_access`
  * opens Break-glass alone, so Home is the request form with the sealed
  * sign-in runbook. The persona's own request follows the break-glass journeys,

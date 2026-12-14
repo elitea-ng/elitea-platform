@@ -203,7 +203,7 @@ Every export sink is a record of the database (`elitea_runtime.audit_export_sink
 
 - **The two environment sinks.** `ELITEA_AUDIT_EXPORT_OTLP_ENDPOINT` defines the sink `otlp` and `ELITEA_AUDIT_EXPORT_WEBHOOK_URL` the sink `webhook`, exactly as before. Their targets and secrets stay in the environment; their records hold no target. An upgrade keeps their records and positions: nothing is sent again and nothing is skipped.
 - **Operator sinks.** The Helm list `main.auditExport.sinks[]` adds more sinks, each a `webhook`, an `otlp` or a `syslog` sink with its own name, target and secret files. The chart renders the list, without any secret value, to a file that `ELITEA_AUDIT_EXPORT_SINKS_FILE` names, and mounts it. A secret stays in the Secret `main.auditExport.secretName`: an entry names a file of it (`keysFile` for the webhook signing keys, `headersFile` for the OTLP headers or the webhook's static headers, `hecTokenFile` for a Splunk HEC token, `clientSecretFile` for an OAuth2 client secret, `clientKeyFile` for an OAuth2 signing key or a syslog client certificate). Every key of an entry is described in the chart's `values.yaml`.
-- **At start**, elitea-main checks the file and every secret file it names, then makes the operator records match: it adds a record for a new entry, updates a changed one, and deletes the record of an entry no longer listed, with its positions, so the retention sweeps stop waiting for it. A record that dead letters name is kept, disabled, so the dead letters keep naming a sink. A changed list rolls the pods.
+- **At start**, elitea-main checks the file and every secret file it names, then makes the operator records match: it adds a record for a new entry, updates a changed one, and deletes the record of an entry no longer listed, with its positions, so the retention sweeps stop waiting for it. A record that dead letters name is kept, disabled, so the dead letters keep naming a sink. A changed list rolls the pods. A start against a database the migrations have not reached yet (no sink tables) is not refused: the sync runs again at every pass until the tables exist, and until then nothing is delivered and the backlog grows.
 - **What refuses the start.** An entry with a name that is not 1 to 64 of `a`-`z`, `0`-`9` and `_`, a name used twice, the names `otlp`, `webhook` and `decode`, a name another sink record holds, an unknown type, format, framing or authentication mode, format `ocsf` on an OTLP sink or with framing `envelope`, a `maxBatchBytes` outside 16 KiB to 4 MiB, a secret file that the authentication mode needs and the entry does not name (or one it names and the mode does not read), a URL with credentials, a query string or a fragment (a token there would be stored in clear: put it in a secret file), plain `http` without an egress allowlist entry, a syslog target that is not `syslog+tls://` (plain TCP and UDP are refused), a syslog `replay_window` shorter than its `user_timeout`, an OAuth2 token URL that is not `https` or holds credentials, a query string or a fragment, a secret file that is missing or does not parse, a static header set that breaks the rules below, or a pseudonymous sink (stated, or by the deployment default) whose name is not a valid pseudonym key name. The message names the entry and holds no value from it.
 - **A new operator sink starts at the newest event.** It does not receive the history (see [A new sink starts at the newest event](#a-new-sink-starts-at-the-newest-event)).
 - **The signal switch of an operator sink** is its record's: `signalsEnabled` in the entry sets it, and `ELITEA_AUDIT_EXPORT_SIGNALS_ENABLED` applies to the two environment sinks only. Unset, a new operator sink receives no security signal until an operator turns it on, on a fresh install too.
@@ -451,7 +451,7 @@ Syslog sinks and OAuth2 token requests dial through the same egress guard as the
 
 ### Administrator sinks
 
-An administrator sink is a sink record that a platform administrator creates at run time, not through Helm. The API routes are below ([The API of administrator sinks](#the-api-of-administrator-sinks)). The console form comes in a later release.
+An administrator sink is a sink record that a platform administrator creates at run time, not through Helm. Create and change one in the console ([In the console](#administrator-sinks-in-the-console)) or through the API ([The API of administrator sinks](#the-api-of-administrator-sinks)).
 
 **Who may create one.** A user with the central permission `security.export.manage` (the `super_admin` and `admin` roles have it). The target must be one that [Allowed sink targets](#allowed-sink-targets) admits. With the default empty list, no administrator sink can be created.
 
@@ -509,6 +509,19 @@ The security audit stream is sent from its outbox, and a row is marked exported 
 - A sink that is catching up is left out of the outbox pass, so it never holds the outbox for the other sinks. Its catch-up runs on a loop of its own, under the sink's lock. If the receiver fails or is slow, only that sink waits: the export logs a warning, its positions stay where they are, and the next pass starts again from them.
 
 A receiver should still deduplicate on `event_id`, as for every stream.
+
+#### Administrator sinks in the console
+
+**Admin › Security signals › Export** lists every sink. **Add sink** opens the sink form, and an administrator sink's row has **Edit**, **Backfill** and **Delete**. An operator sink or a project sink has none of the three: an operator sink changes through Helm, and a project sink in its project's settings. The page and the form need `security.export.manage`; without it, the page says that the permission is missing and lists no sink.
+
+- **Definition.** Name, type (`webhook`, `otlp` or `syslog`), target, format, framing, batch size and egress allowlist. The form shows only the formats, framings and authentication modes the chosen type takes, so a Splunk HEC sink gets the `envelope` framing, the `hec_token` mode and the acknowledgement option. The name and the type are fixed once the sink exists.
+- **Secrets.** The form asks for the secrets the authentication mode reads: the signing key, one to four static headers, the HEC token, the OAuth2 client secret or key. Each value is masked as you type, the PEM keys too. A stored secret shows **Set** and a **Replace** button; the form never fills a stored value in, and a secret you do not replace stays as it is. A save sends only the secrets you typed.
+- **Identity mode.** Always shown, and it starts at the deployment default. Choosing `identified` under a pseudonymous default names the `security.signals.reidentify` permission and asks for a reason; the save is refused without either. When the platform's sinks would hold both modes, the form warns what the pseudonymous mode does not protect: `event_id`, `chain.hash`, the correlation ids and the folded ids are the same on every sink, so a receiver that also gets the identified events can join the two and put the names back. The pseudonymous mode protects only against a receiver with no identified source of this deployment.
+- **Filter.** Sources, minimum severity, categories, projects, signal types and content level ([Sink filters](#sink-filters)).
+- **Refusals.** A refusal is shown with its sentence and its code, for example `sink_target_not_allowed` or `reidentify_forbidden`. The form checks the rules it can before sending (a missing secret, more than four static headers, a Splunk HEC sink without acknowledgement, plain `http` without an egress allowlist), and the server checks everything again.
+- **Operator switch off.** With `main.auditExport.administratorSinks.enabled` `false`, the form is disabled and says why.
+
+**Backfill** asks for the start and a reason, and says what will happen: the sink receives again every event from the start, with new `delivery_seq` values, so the receiver should deduplicate on `event_id`. The start may not be in the future or older than the deployment's backfill bound, which the form shows.
 
 #### The API of administrator sinks
 
@@ -578,6 +591,14 @@ Every event, checkpoint and link it receives names its project as the tenant. It
 **A deleted project.** When a project is deleted, its sinks are deleted once their final `deleted` checkpoint is out, or at once when there is nothing to wait for, including while project sinks are off (no final checkpoint can be sent then). Their positions, checkpoints, secrets and dead letters go with them, and each removal writes a `config.changed` event by `system:project_deletion`, which raises `platform.control_disabled` with `change:sink_disabled`.
 
 **Posture.** The security signal posture reads a project sink only while project sinks are on. A project sink receives only its own project's checkpoints, so it never counts as the platform's checkpoint receiver: with no operator or administrator sink, the posture still shows `no_checkpoint_receiver`.
+
+#### Project sinks in project settings
+
+While project sinks are allowed, a project administrator (`models.project_settings.edit`) sees **SIEM export** in **Settings › General**. Without the permission, or while `project_sinks_enabled` is `false`, the section is not shown and the page does not read the project's sinks.
+
+- The section says first that a project sink sends the project's events to a receiver outside the platform administrator's control, and that pseudonymous data is still personal data.
+- **Add sink** opens the same form as the console, narrowed to a project sink: a webhook in the `elitea` or `ocsf` format, no `projects` filter, and only the identity modes and content levels under the platform ceilings. The identity mode starts at `pseudonymous`.
+- Each sink's row shows its format, identity mode and delivery state, with **Edit**, **Delete** and **Send test event**, whose result names the receiver's answer.
 
 #### The API of project sinks
 
