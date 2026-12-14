@@ -985,6 +985,7 @@ func validateSingleNodeSemantics(
 		if msg := validateCodeSyntax(lang, codeSrc); msg != "" {
 			report.addError("R_CODE_SYNTAX", nodeID, "code", fmt.Sprintf("node %q: %s", nodeID, msg), "Fix code syntax or delimiters.")
 		}
+		validateCodePackageLock(nodeID, node, report)
 		if structured, _ := node["structured_output"].(bool); !structured {
 			if rawOut, ok := node["output"].([]any); ok {
 				nonMsgOutputs := 0

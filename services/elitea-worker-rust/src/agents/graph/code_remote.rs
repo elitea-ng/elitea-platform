@@ -1680,6 +1680,7 @@ impl CodeRuntimeFactory {
             platform_client: false,
             source: "return 41",
             dependencies_toml: None,
+            package_lock: None,
             provenance: super::code::CodeProvenance::SavedLiteral,
             input_json: b"{}".to_vec(),
             trace: None,

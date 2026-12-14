@@ -62,6 +62,15 @@ pub(super) struct CodeNodeDefinition {
         skip_serializing_if = "Option::is_none"
     )]
     dependencies: Option<String>,
+    /// The author's package lock (#3493): a resolved package
+    /// (`<name>@<version>`, or a JSR module URL) to its expected integrity.
+    /// Preparation fails when a resolved package differs from it.
+    #[serde(
+        default,
+        deserialize_with = "deserialize_package_lock",
+        skip_serializing_if = "Option::is_none"
+    )]
+    package_lock: Option<BTreeMap<String, String>>,
     #[serde(deserialize_with = "deserialize_code_source")]
     code: CodeSource,
     #[serde(
@@ -108,6 +117,16 @@ where
 {
     // Only omission means no declaration. Null cannot discard saved dependencies.
     String::deserialize(deserializer).map(Some)
+}
+
+fn deserialize_package_lock<'de, D>(
+    deserializer: D,
+) -> Result<Option<BTreeMap<String, String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    // Only omission means no lock. Null cannot discard a saved lock.
+    BTreeMap::<String, String>::deserialize(deserializer).map(Some)
 }
 
 fn deserialize_code_source<'de, D>(deserializer: D) -> Result<CodeSource, D::Error>
@@ -255,6 +274,23 @@ impl CodeNodeDefinition {
             }
             validate_dependencies(dependencies)?;
         }
+        // A Rust node prepares only its `dependencies` table: a lock without
+        // one would pin nothing (#3493).
+        if node.package_lock.is_some()
+            && node.language == CodeLanguage::Rust
+            && node.dependencies.is_none()
+        {
+            return Err("a Rust Code package lock requires Cargo dependencies");
+        }
+        if node
+            .package_lock
+            .as_ref()
+            .is_some_and(|lock| !crate::sandbox::preparation::author_lock_shape(lock))
+        {
+            return Err(
+                "the Code package lock is invalid: 1 to 2048 entries of `<name>@<version>` or an https module URL, each to an integrity text",
+            );
+        }
         if node
             .transition
             .as_deref()
@@ -303,6 +339,10 @@ impl CodeNodeDefinition {
 
     pub(super) fn dependencies_toml(&self) -> Option<&str> {
         self.dependencies.as_deref()
+    }
+
+    pub(super) fn package_lock(&self) -> Option<&BTreeMap<String, String>> {
+        self.package_lock.as_ref()
     }
 
     /// Preserve source provenance when deciding whether an execution needs approval.

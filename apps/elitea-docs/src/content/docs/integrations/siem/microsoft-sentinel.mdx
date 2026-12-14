@@ -118,13 +118,60 @@ Note the rule's **immutable id** (`dcr-` and 32 hex digits, on the rule's JSON v
 
 ### 3. The Entra application
 
-Register an application in Microsoft Entra ID and grant it the role **Monitoring Metrics Publisher** on the data collection rule. The sink asks for a token with the scope `https://monitor.azure.com//.default` (the double slash is part of the scope). The application proves it is the client in one of three ways (see [OAuth2 client credentials](/admin/audit-trail#oauth2-client-credentials)). Prefer the first two to a secret:
+Register an application in Microsoft Entra ID and grant it the role **Monitoring Metrics Publisher** on the data collection rule. The sink asks for a token with the scope `https://monitor.azure.com//.default` (the double slash is part of the scope). The application proves it is the client in one of three ways (see [OAuth2 client credentials](/admin/audit-trail#oauth2-client-credentials)). Use the first; the second where you cannot; avoid the secret:
 
-- **A federated workload token** (`clientAuth: client_assertion_file`): add a federated credential for the Kubernetes service account of elitea-main and project its token into the pod at the path `clientAssertionFile` names. No long-term secret exists. The chart sets the service account annotations (`main.serviceAccount.annotations`), but projecting the token is your cluster's identity setup: the chart cannot yet set the pod label Azure Workload Identity needs ([issue 3623](https://github.com/elitea-ng/elitea-platform/issues/3623)), which is why the block below uses a certificate.
-- **A certificate** (`clientAuth: client_assertion_certificate`, the block below): upload the certificate to the application and put the PEM private key and certificate in a file of the Secret. Only signatures leave the cluster.
+- **A federated workload token** (`clientAuth: client_assertion_file`, recommended): Azure Workload Identity projects a short-lived Kubernetes service account token into the elitea-main pod, and the sink presents it to Entra on every token request. No long-term secret exists. Step 4 sets it up.
+- **A certificate** (`clientAuth: client_assertion_certificate`, the alternative): upload the certificate to the application and put the PEM private key and certificate in a file of the Secret. Only signatures leave the cluster. Use it where the cluster has no Azure Workload Identity (outside AKS without the webhook installed).
 - **A client secret** (`clientAuth: client_secret`): a long-term value that Entra and your Secret both hold. Rotate it.
 
 ### 4. The sink
+
+#### With a federated workload token (recommended)
+
+**The cluster.** Install the [Azure Workload Identity](https://azure.github.io/azure-workload-identity/docs/) webhook on the cluster (on AKS: enable the OIDC issuer and workload identity on the cluster).
+
+**The federated credential.** On the Entra application, add a federated credential with the cluster's OIDC issuer URL, the subject `system:serviceaccount:<namespace>:elitea-main` (the ServiceAccount elitea-main runs as; set `main.serviceAccount.name` if you renamed it) and the audience `api://AzureADTokenExchange`.
+
+**The chart.** Give elitea-main the client id and the pod label the webhook acts on. The label makes the webhook project the token to `/var/run/secrets/azure/tokens/azure-identity-token` (`AZURE_FEDERATED_TOKEN_FILE`) and refresh it before it expires:
+
+```yaml
+main:
+  serviceAccount:
+    annotations:
+      azure.workload.identity/client-id: 11111111-2222-3333-4444-555555555555
+  podLabels:
+    azure.workload.identity/use: "true"
+```
+
+**The sink.** `clientAssertionFile` is the projected path; the sink reads it again at every token request, so a rotated token is used as soon as the kubelet writes it, and the token itself is never logged:
+
+```yaml recipe-config title="values.yaml (Microsoft Sentinel, Logs Ingestion API, federated token)"
+main:
+  auditExport:
+    sinks:
+      - name: sentinel
+        type: webhook
+        url: https://acme-dce-1a2b.westeurope-1.ingest.monitor.azure.com/dataCollectionRules/dcr-0123456789abcdef0123456789abcdef/streams/Custom-EliteaAudit
+        format: elitea
+        framing: json_array
+        maxBatchBytes: 786432
+        authMode: oauth2_client_credentials
+        signalsEnabled: true
+        options:
+          dataCollectionRuleId: dcr-0123456789abcdef0123456789abcdef
+          entraTenantId: 00000000-0000-0000-0000-000000000000
+          tokenUrl: https://login.microsoftonline.com/00000000-0000-0000-0000-000000000000/oauth2/v2.0/token
+          clientId: 11111111-2222-3333-4444-555555555555
+          scope: https://monitor.azure.com//.default
+          clientAuth: client_assertion_file
+          clientAssertionFile: /var/run/secrets/azure/tokens/azure-identity-token
+```
+
+`client_assertion_file` is for operator sinks (this list) only: a sink an administrator adds in the UI cannot read a file on the pod.
+
+#### With a certificate (alternative)
+
+Put the PEM private key and its certificate in the file `sentinel-client.pem` of the Secret `main.auditExport.secretName` names:
 
 ```yaml recipe-config title="values.yaml (Microsoft Sentinel, Logs Ingestion API)"
 main:

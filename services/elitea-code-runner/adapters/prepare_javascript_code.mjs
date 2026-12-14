@@ -426,7 +426,7 @@ export function validateLock(lock, jsrHosts = ["jsr.io"]) {
 // and of a JSR module URL to its sha256. Every pinned entry must be in the
 // resolved lock with exactly that value; preparation fails otherwise. An
 // entry the author did not pin is not checked here.
-function checkAuthorLock(resolved, authorLock) {
+export function checkAuthorLock(resolved, authorLock) {
   if (authorLock === undefined) return;
   if (
     !authorLock || typeof authorLock !== "object" || Array.isArray(authorLock)
