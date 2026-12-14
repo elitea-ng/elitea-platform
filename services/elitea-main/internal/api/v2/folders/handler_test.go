@@ -461,3 +461,99 @@ func TestFolderDelete_Error(t *testing.T) {
 		t.Fatalf("expected 500, got %d; body: %s", rec.Code, rec.Body.String())
 	}
 }
+
+// Issue 3701: the folder's ⋯ Pin sends `{"is_pinned": true}` alone. The
+// handler used to ignore the key and answer 200 with nothing stored.
+func TestFolderPatch_PinIsPassedToTheRepository(t *testing.T) {
+	for _, pinned := range []bool{true, false} {
+		repo := &mockFolderRepo{folders: []handler.Folder{{ID: "f-1", ProjectID: "proj-1", Name: "Kept", Position: pos(7)}}}
+		r := setupFoldersRouter(repo)
+
+		payload, _ := json.Marshal(map[string]any{"is_pinned": pinned})
+		req := httptest.NewRequest(http.MethodPatch, "/api/v2/projects/proj-1/folders/f-1", bytes.NewReader(payload))
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d; body: %s", rec.Code, rec.Body.String())
+		}
+		if repo.updated == nil || repo.updated.IsPinned == nil || *repo.updated.IsPinned != pinned {
+			t.Fatalf("is_pinned=%v did not reach the repository: %+v", pinned, repo.updated)
+		}
+		if repo.updated.Name != "Kept" || repo.updated.Position == nil || *repo.updated.Position != 7 {
+			t.Fatalf("a pin must leave the name and position alone: %+v", repo.updated)
+		}
+	}
+}
+
+func TestFolderPatch_RenameLeavesThePinAlone(t *testing.T) {
+	repo := &mockFolderRepo{folders: []handler.Folder{{ID: "f-1", ProjectID: "proj-1", Name: "Old"}}}
+	r := setupFoldersRouter(repo)
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/v2/projects/proj-1/folders/f-1", bytes.NewReader([]byte(`{"name":"New"}`)))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d; body: %s", rec.Code, rec.Body.String())
+	}
+	if repo.updated == nil || repo.updated.IsPinned != nil {
+		t.Fatalf("a rename must not write the pin: %+v", repo.updated)
+	}
+}
+
+func TestFolderPatch_PinMustBeABoolean(t *testing.T) {
+	repo := &mockFolderRepo{folders: []handler.Folder{{ID: "f-1", ProjectID: "proj-1", Name: "Kept"}}}
+	r := setupFoldersRouter(repo)
+
+	req := httptest.NewRequest(http.MethodPatch, "/api/v2/projects/proj-1/folders/f-1", bytes.NewReader([]byte(`{"is_pinned":"yes"}`)))
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d; body: %s", rec.Code, rec.Body.String())
+	}
+	if repo.updated != nil {
+		t.Fatalf("a refused pin must store nothing: %+v", repo.updated)
+	}
+}
+
+// The sidebar reads a folder's pin from `meta.is_pinned` in the grouped
+// listing (foldersApi.ts normaliseFolder); the row used to carry no meta.
+func TestFolderListGrouped_CarriesTheFolderMeta(t *testing.T) {
+	repo := &mockFolderRepo{folders: []handler.Folder{{ID: "1", ProjectID: "proj-1", Name: "Pinned", Meta: map[string]any{"is_pinned": true}}}}
+	r := setupFoldersRouter(repo)
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/projects/proj-1/folders/?grouped=true", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d; body: %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Folders []struct {
+			Meta map[string]any `json:"meta"`
+		} `json:"folders"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Folders) != 1 || body.Folders[0].Meta["is_pinned"] != true {
+		t.Fatalf("grouped folders = %+v, want meta.is_pinned true", body.Folders)
+	}
+}
+
+// A folder still referenced after the unfiling is a typed 409, not a 500.
+func TestFolderDelete_Conflict(t *testing.T) {
+	repo := &mockFolderRepo{err: apierr.Conflict("the folder is still in use and was not deleted")}
+	r := setupFoldersRouter(repo)
+
+	req := httptest.NewRequest(http.MethodDelete, "/api/v2/projects/proj-1/folders/1", nil)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409, got %d; body: %s", rec.Code, rec.Body.String())
+	}
+}
