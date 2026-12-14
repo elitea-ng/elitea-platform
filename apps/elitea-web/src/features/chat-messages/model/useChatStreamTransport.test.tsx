@@ -1792,6 +1792,38 @@ describe("the regeneration path owns its replacement stream", () => {
       ).resolves.toEqual({ started: false, reason: "no-transport" });
     });
   });
+
+  // Issue 3510: only a suspension's 409 stops the fallback; a notice of
+  // another kind or on another status keeps the fallback it always had.
+  it.each([
+    ["a suspension's 409", 409, "suspended", { started: false, reason: "rejected", message: "An administrator stopped this agent.", blockedNotice: { kind: "suspended", reported: true } }],
+    ["a 409 with another notice kind", 409, "guardrail", { started: false, reason: "no-transport" }],
+    ["a 422 with a suspended notice", 422, "suspended", { started: false, reason: "no-transport" }],
+  ] as const)("reads %s on the regenerate route", async (_label, status, kind, expected) => {
+    server.use(
+      http.post(
+        `${BASE}/elitea_core/regenerate/prompt_lib/7/${RESPONSE_MESSAGE_ID}`,
+        () =>
+          HttpResponse.json(
+            { error: "An administrator stopped this agent.", code: "execution_suspended", message: "An administrator stopped this agent.", blocked_notice: { kind, reported: true } },
+            { status },
+          ),
+      ),
+    );
+    const { api, Probe } = harness();
+    render(<Probe />);
+
+    await act(async () => {
+      await expect(
+        api.current?.regenerateDetailed({
+          projectId: 7,
+          conversationUuid: "uuid-1",
+          responseMessageId: RESPONSE_MESSAGE_ID,
+          body: { message_id: RESPONSE_MESSAGE_ID },
+        }),
+      ).resolves.toEqual(expected);
+    });
+  });
 });
 
 it('refreshes root occupancy on admission, root measurement and terminal failure', async () => {

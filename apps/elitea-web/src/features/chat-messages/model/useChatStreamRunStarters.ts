@@ -162,13 +162,15 @@ function serverFailureMessage(body: unknown, status: number): string {
 }
 
 /**
- * A refusal whose body carries a typed blocked notice (a start an active
- * suspension refused, issue 3510): the server ANSWERED, so it is shown, never
- * retried over another transport. Undefined for every other error.
+ * The regeneration refusal of an active suspension (409 with a `suspended`
+ * blocked notice, issue 3510): the server ANSWERED, and the older regenerate
+ * route would be refused by the same suspension, so it is shown and never
+ * retried over another transport. Undefined for every other error, which
+ * keeps the fallback it always had, even when its body carries a notice.
  */
-function noticedRefusal(error: unknown): AgentStreamStartAttempt | undefined {
-  if (!(error instanceof EliteaApiError) || error.failure.kind !== "http") return undefined;
-  return blockedNoticeOf(error.failure.body) === undefined ? undefined : classifyStartFailure(error);
+function suspendedRefusal(error: unknown): AgentStreamStartAttempt | undefined {
+  if (!(error instanceof EliteaApiError) || error.failure.kind !== "http" || error.failure.status !== 409) return undefined;
+  return blockedNoticeOf(error.failure.body)?.kind === "suspended" ? classifyStartFailure(error) : undefined;
 }
 
 /** @public Exported for its own test: the fallback decision is the contract here. */
@@ -363,7 +365,7 @@ export function useChatStreamRunStarters(
         // back — so nothing but the retry decision changes here. A refusal
         // that carries a blocked notice is the other exception: it is shown.
         if (isRegenerationPending(error)) return REGENERATION_PENDING;
-        return noticedRefusal(error) ?? NO_TRANSPORT;
+        return suspendedRefusal(error) ?? NO_TRANSPORT;
       }
       // The contract was accepted, so the run exists even when an older server
       // omits its replay URL. Never start the same regeneration over a socket.

@@ -19,7 +19,6 @@ import {
   buildRegeneratePayload,
   findQuestionForAnswer,
   maybeSetStreamingInfo,
-  noticeOf,
   regeneratingPatch,
 } from "./useChatBoxHandlers.helpers";
 import type {
@@ -50,7 +49,8 @@ function restoreAnswer(
   blockedNotice?: BlockedNotice,
 ): void {
   if (!answer) return;
-  const restored = reason === undefined ? answer : { ...answer, exception: reason, ...noticeOf(blockedNotice) };
+  // A new reason replaces the answer's notice too: a stale one would explain the wrong failure.
+  const restored = reason === undefined ? answer : { ...answer, exception: reason, blockedNotice };
   deps.setChatHistory((prev) =>
     prev.map((item) => (item.id !== messageId ? item : restored)),
   );
