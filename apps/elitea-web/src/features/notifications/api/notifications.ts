@@ -103,6 +103,8 @@ export interface NotificationMetaWire {
   readonly updated?: number;
   readonly reindex?: boolean;
   readonly initiator?: string;
+  /* chat_user_mentioned (client contract 1.1): who wrote the mention. */
+  readonly sender?: { readonly id?: number | string; readonly name?: unknown } | null;
   /* run_finished (ADR-0045 decision 5, U3 contract §1) — ids and an outcome, never content. */
   readonly outcome?: string;
   readonly limit?: string;
