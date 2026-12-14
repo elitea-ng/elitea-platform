@@ -74,3 +74,37 @@ func TestHoldsResolvedPermission(t *testing.T) {
 		t.Error("nil resolver: want false")
 	}
 }
+
+func TestHoldsMembershipPermission(t *testing.T) {
+	t.Parallel()
+
+	answer := func(perms []string, err error) membershipResolverFunc {
+		return func(_ context.Context, _ auth.User, mode string) (auth.PermissionResolution, error) {
+			if mode != "default" {
+				t.Errorf("resolved mode %q, want default", mode)
+			}
+			return auth.PermissionResolution{UserID: 1, Permissions: perms}, err
+		}
+	}
+	check := func(r membershipResolverFunc) func(*http.Request) (bool, error) {
+		return middleware.HoldsMembershipPermission(r, "default", "x.view")
+	}
+	if held, err := holdsThrough(t, check(answer([]string{"x.view"}, nil)), "/none", true); !held || err != nil {
+		t.Errorf("holder in some project: got %v %v, want true", held, err)
+	}
+	if held, err := holdsThrough(t, check(answer([]string{"y.view"}, nil)), "/none", true); held || err != nil {
+		t.Errorf("other permission: got %v %v, want false", held, err)
+	}
+	if held, err := holdsThrough(t, check(answer(nil, auth.ErrPermissionDenied)), "/none", true); held || err != nil {
+		t.Errorf("denied: got %v %v, want false and no error", held, err)
+	}
+	if _, err := holdsThrough(t, check(answer(nil, errors.New("database down"))), "/none", true); err == nil {
+		t.Error("a failed resolution must be an error, not a no")
+	}
+	if held, _ := holdsThrough(t, check(answer([]string{"x.view"}, nil)), "/none", false); held {
+		t.Error("no principal: want false")
+	}
+	if held, _ := holdsThrough(t, middleware.HoldsMembershipPermission(nil, "default", "x.view"), "/none", true); held {
+		t.Error("nil resolver: want false")
+	}
+}

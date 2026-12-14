@@ -453,6 +453,8 @@ type Ingester struct {
 	contactMail bool
 	// storeDisabled: IngesterConfig.StoreDisabled.
 	storeDisabled bool
+	// feed is the live feed (SetFeed, feed.go): nil offers nothing.
+	feed atomic.Pointer[Feed]
 }
 
 // SetRoutes gives ingest the route table of the router Main serves, built
@@ -575,6 +577,7 @@ func (i *Ingester) IngestWithOutcome(ctx context.Context, tx pgx.Tx, in Input) (
 		return Row{}, Outcome{}, err
 	}
 	i.countOutcome(ctx, p, out)
+	i.offerFeed(p, row, out)
 	return row, out, nil
 }
 
@@ -637,6 +640,7 @@ func (i *Ingester) IngestBatch(ctx context.Context, tx pgx.Tx, inputs []Input) (
 			i.countErrN(ctx, r.Err, weight(inputs[n]))
 		} else {
 			i.countOutcome(ctx, prepared[n], r.Outcome)
+			i.offerFeed(prepared[n], r.Row, r.Outcome)
 		}
 	}
 	return results, nil

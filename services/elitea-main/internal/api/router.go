@@ -1026,6 +1026,11 @@ type RouterConfig struct {
 	// production composition); tests set a fake. With neither, the routes
 	// answer 503.
 	SecuritySignalStore v2security.Store
+	// SecuritySignalFeed is the live-update bus the security signal live
+	// feed reads (ADR-0058 E5.12, issue 2414): the subject
+	// elitea.events.security.signals. Nil (the live-update plane is off)
+	// answers 503 on the stream route; the list still reads.
+	SecuritySignalFeed v2security.FeedSource
 	// SecuritySignalNotifier is the notification delivery engine of the
 	// security signal routes (ADR-0058 E5.6b, issue 2671), for the
 	// operator's run-now. nil answers 503 there.
@@ -3994,6 +3999,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// (E5.2b, issue 2668), on the same gate.
 					r.With(view).Get(v2security.AdminAggregatePath, signals.AdminAggregate)
 					r.With(view).Get(v2security.AdminReferencePath, signals.AdminReference)
+					// The live feed (E5.12, issue 2414): security.signals.view
+					// OR security.signals.project.view in some project, decided
+					// in the handler before the stream starts; each frame is
+					// relayed only to a viewer who may see its project.
+					r.Get(v2security.StreamPath, securitySignalStream(cfg, permissionResolver, coreResolver).Serve)
 					// An evidence reference that a signal carries (ADR-0058
 					// E7.1b): runs.evidence.read in the administration mode,
 					// and the handler checks the caller's view of the
@@ -7402,6 +7412,23 @@ func evidenceReferenceSigner(keys securitysignal.ReferenceKeySource) securitysig
 
 // securitySignalReviewStore is the triage store: the configured signal
 // store when it is one, else the ledger in cfg.Pool.
+// securitySignalStream composes the security signal live feed route
+// (ADR-0058 E5.12): central viewers by security.signals.view in the
+// administration mode, project-only viewers by
+// security.signals.project.view, held in some project to open the stream
+// and in a frame's project to receive it.
+func securitySignalStream(cfg RouterConfig, central RouterPermissionResolver, project platformauth.PermissionResolver) *v2security.Stream {
+	return v2security.NewStream(v2security.StreamConfig{
+		Source: cfg.SecuritySignalFeed,
+		Central: func(r *http.Request) (bool, error) {
+			return apimw.HoldsCentralPermission(r.Context(), central, v2security.PermissionView)
+		},
+		Member: apimw.HoldsMembershipPermission(central, platformauth.PermissionModeDefault, v2security.PermissionProjectView),
+		InProject: v2security.HoldsInProject(apimw.HoldsPermissionIn(project,
+			platformauth.PermissionModeDefault, v2security.PermissionProjectView)),
+	})
+}
+
 func securitySignalReviewStore(cfg RouterConfig) v2security.ReviewStore {
 	if store, ok := cfg.SecuritySignalStore.(v2security.ReviewStore); ok && store != nil {
 		return store

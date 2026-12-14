@@ -160,6 +160,14 @@ type auditSinkFilter struct {
 	Types       []string `json:"types"`
 }
 
+// auditSinkBacklog is a sink's lag and backlog on one stream
+// (v2.yaml AuditExportSinkBacklog).
+type auditSinkBacklog struct {
+	Stream     string `json:"stream"`
+	Backlog    int64  `json:"backlog"`
+	LagSeconds int64  `json:"lag_seconds"`
+}
+
 // auditSinkView is what a read returns (v2.yaml AuditExportSink). It has no
 // field that can hold a secret.
 type auditSinkView struct {
@@ -190,11 +198,16 @@ type auditSinkView struct {
 	LastSuccessAt  *time.Time              `json:"last_success_at"`
 	DeadLetters    int64                   `json:"dead_letters"`
 	Redriving      int64                   `json:"dead_letters_redriving"`
-	Version        int64                   `json:"version"`
-	CreatedBy      *int64                  `json:"created_by"`
-	UpdatedBy      *int64                  `json:"updated_by"`
-	CreatedAt      time.Time               `json:"created_at"`
-	UpdatedAt      time.Time               `json:"updated_at"`
+	// Backlog and LagSeconds (issue 3634): null while the sink has no
+	// position; BacklogStreams is the detail per stream.
+	Backlog        *int64             `json:"backlog"`
+	LagSeconds     *int64             `json:"lag_seconds"`
+	BacklogStreams []auditSinkBacklog `json:"backlog_streams"`
+	Version        int64              `json:"version"`
+	CreatedBy      *int64             `json:"created_by"`
+	UpdatedBy      *int64             `json:"updated_by"`
+	CreatedAt      time.Time          `json:"created_at"`
+	UpdatedAt      time.Time          `json:"updated_at"`
 }
 
 func auditSinkToView(s auditexport.AdminSink) auditSinkView {
@@ -212,10 +225,14 @@ func auditSinkToView(s auditexport.AdminSink) auditSinkView {
 		Health: s.Health, PausedReason: s.PausedReason, PausedSince: utcPtr(s.PausedSince),
 		LastErrorClass: s.LastErrorClass, LastErrorAt: utcPtr(s.LastErrorAt), LastSuccessAt: utcPtr(s.LastSuccessAt),
 		DeadLetters: s.DeadLetters, Redriving: s.Redriving,
+		Backlog: s.Backlog, LagSeconds: s.LagSeconds, BacklogStreams: []auditSinkBacklog{},
 		CreatedBy: s.CreatedBy, UpdatedBy: s.UpdatedBy, CreatedAt: s.CreatedAt.UTC(), UpdatedAt: s.UpdatedAt.UTC(),
 	}
 	if view.Options == nil {
 		view.Options = map[string]any{}
+	}
+	for _, b := range s.BacklogStreams {
+		view.BacklogStreams = append(view.BacklogStreams, auditSinkBacklog{Stream: b.Stream, Backlog: b.Backlog, LagSeconds: b.LagSeconds})
 	}
 	if view.Health == "" {
 		view.Health = auditexport.SinkHealthOK

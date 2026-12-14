@@ -1112,6 +1112,10 @@ nats:
                     # its own family too; the SSE route relays them only to
                     # each frame's audience.
                     - "elitea.events.project.*.conversations"
+                    # The security signal live feed (ADR-0058 E5.12): one
+                    # platform-wide subject, its own; the stream route relays
+                    # each frame only to a viewer who may see its project.
+                    - "elitea.events.security.signals"
                     # Credential change events for the gateway's credential
                     # cache (issue #3515): its own family, exported to
                     # GATEWAY only. Publish only: elitea-main does not read
@@ -1168,6 +1172,9 @@ nats:
                     - "elitea.events.project.*.workspace"
                     - "elitea.events.project.*.conversations"
                     - "gateway.events.project.*.events"
+                    # The security signal live feed (E5.12): the signal
+                    # stream route reads the subject every replica publishes.
+                    - "elitea.events.security.signals"
                     - "_INBOX_elitea-main.>"
 
             # elitea-nats-bootstrap-main: creates and reconciles MAIN's two
