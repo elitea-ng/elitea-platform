@@ -23,8 +23,9 @@ func codePackagesSection() map[string]any {
 			"run, and the pipeline shows why. For JavaScript, TypeScript and Rust the packages they depend on must " +
 			"be listed too. Mirror resolves packages only from your mirror registries below (an ecosystem without " +
 			"one admits no package); a non-empty package list narrows it further. Runs under the governed " +
-			"credential profile always use the allowlist, or the mirror when that is the saved mode. Python Code " +
-			"nodes that import modules do not run under the allowlist or the mirror yet. " +
+			"credential profile always use the allowlist, or the mirror when that is the saved mode. Python " +
+			"needs both the Pyodide and the PyPI mirror in mirror mode; without them a Python Code node that " +
+			"imports modules does not run. " +
 			"A save reaches new runs within a few seconds.",
 		"order":          7,
 		"icon":           "inventory_2",
@@ -49,6 +50,13 @@ func codePackagesSection() map[string]any {
 				"https://jsr.mirror.example/", "jsr.io"),
 			codePackageRegistryField(platformconfig.KeyCodePackagesCratesRegistry, "crates Mirror",
 				"sparse+https://crates.mirror.example/index/", "crates.io"),
+			codePackageRegistryField(platformconfig.KeyCodePackagesPyodideRegistry, "Pyodide Mirror",
+				"https://pyodide.mirror.example/pyodide/v0.29.0/full/",
+				"the Pyodide package distribution (cdn.jsdelivr.net), set with the PyPI mirror"),
+			codePackageRegistryField(platformconfig.KeyCodePackagesPypiRegistry, "PyPI Mirror",
+				"https://pypi.mirror.example/simple/",
+				"the PyPI simple index (pypi.org), whose wheel files it serves from its own host, set with "+
+					"the Pyodide mirror"),
 		},
 	}
 }

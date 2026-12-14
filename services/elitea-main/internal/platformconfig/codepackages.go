@@ -23,6 +23,9 @@ import (
 //     registries of `mirror` mode (`https://<host>/<path>/`, crates
 //     `sparse+https://<host>/<path>/`). An ecosystem without one admits no
 //     package in that mode.
+//   - `pyodide_registry`, `pypi_registry` (#3666): the Python mirrors of
+//     `mirror` mode, set together or not at all: the Pyodide package
+//     distribution and the PyPI simple index (`https://<host>/<path>/`).
 //   - `allow`: entries `<ecosystem>:<name>` or `<ecosystem>:<name>@<spec>`,
 //     the ecosystem one of npm, jsr, pypi and crates. An entry without a spec
 //     admits the package with any declared version. An entry with a spec
@@ -42,7 +45,17 @@ const (
 	KeyCodePackagesNpmRegistry    = "npm_registry"
 	KeyCodePackagesJsrRegistry    = "jsr_registry"
 	KeyCodePackagesCratesRegistry = "crates_registry"
+	// #3666: the Python mirrors, a pair.
+	KeyCodePackagesPyodideRegistry = "pyodide_registry"
+	KeyCodePackagesPypiRegistry    = "pypi_registry"
 )
+
+// codePackageRegistryKeys are the mirror registry keys, in the order the
+// administrator sees them.
+var codePackageRegistryKeys = []string{
+	KeyCodePackagesNpmRegistry, KeyCodePackagesJsrRegistry, KeyCodePackagesCratesRegistry,
+	KeyCodePackagesPyodideRegistry, KeyCodePackagesPypiRegistry,
+}
 
 // MaxCodePackageRegistryBytes bounds a mirror registry URL; the worker
 // refuses a longer one.
@@ -82,6 +95,10 @@ type CodePackageSettings struct {
 	NpmRegistry    string
 	JsrRegistry    string
 	CratesRegistry string
+	// PyodideRegistry and PypiRegistry are the Python mirrors (#3666):
+	// both set, or both empty when either is not set or not valid.
+	PyodideRegistry string
+	PypiRegistry    string
 }
 
 // DefaultCodePackageSettings is a deployment that never saved the section.
@@ -106,6 +123,12 @@ func CodePackageSettingsFromValues(values Values) CodePackageSettings {
 	settings.NpmRegistry = registry(KeyCodePackagesNpmRegistry, false)
 	settings.JsrRegistry = registry(KeyCodePackagesJsrRegistry, false)
 	settings.CratesRegistry = registry(KeyCodePackagesCratesRegistry, true)
+	// Half a Python pair cannot serve Python preparation: neither is used.
+	pyodide := registry(KeyCodePackagesPyodideRegistry, false)
+	pypi := registry(KeyCodePackagesPypiRegistry, false)
+	if pyodide != "" && pypi != "" {
+		settings.PyodideRegistry, settings.PypiRegistry = pyodide, pypi
+	}
 	if raw, present := values[KeyCodePackagesMode]; present {
 		mode, _ := raw.(string)
 		switch CodePackageMode(strings.TrimSpace(mode)) {
@@ -134,7 +157,7 @@ func CodePackageSettingsFromValues(values Values) CodePackageSettings {
 
 // HasRegistry is whether a mirror registry is set.
 func (s CodePackageSettings) HasRegistry() bool {
-	return s.NpmRegistry != "" || s.JsrRegistry != "" || s.CratesRegistry != ""
+	return s.NpmRegistry != "" || s.JsrRegistry != "" || s.CratesRegistry != "" || s.PypiRegistry != ""
 }
 
 // LoadCodePackageSettings reads the section. A database without the table
@@ -168,7 +191,7 @@ func ValidateCodePackageValues(values map[string]any) string {
 			return fmt.Sprintf("%q must be open, allowlist or mirror", KeyCodePackagesMode)
 		}
 	}
-	for _, key := range []string{KeyCodePackagesNpmRegistry, KeyCodePackagesJsrRegistry, KeyCodePackagesCratesRegistry} {
+	for _, key := range codePackageRegistryKeys {
 		raw, present := values[key]
 		if !present {
 			continue
@@ -209,14 +232,19 @@ func ValidateCodePackageValues(values map[string]any) string {
 // registry key out keeps the stored value and is not judged here; the
 // overlay reads `mirror` with no usable registry as `allowlist` (narrows).
 func validateCodePackageMirror(values map[string]any) string {
-	for _, key := range []string{KeyCodePackagesNpmRegistry, KeyCodePackagesJsrRegistry, KeyCodePackagesCratesRegistry} {
+	for _, key := range codePackageRegistryKeys {
 		url, present := values[key].(string)
 		if _, given := values[key]; !given || present && url != "" {
 			return ""
 		}
 	}
-	return fmt.Sprintf("%q mode needs at least one of %q, %q and %q", CodePackagesMirror,
-		KeyCodePackagesNpmRegistry, KeyCodePackagesJsrRegistry, KeyCodePackagesCratesRegistry)
+	return codePackageMirrorNeedsRegistryMessage()
+}
+
+func codePackageMirrorNeedsRegistryMessage() string {
+	return fmt.Sprintf("%q mode needs at least one mirror: %q, %q, %q, or %q with %q", CodePackagesMirror,
+		KeyCodePackagesNpmRegistry, KeyCodePackagesJsrRegistry, KeyCodePackagesCratesRegistry,
+		KeyCodePackagesPyodideRegistry, KeyCodePackagesPypiRegistry)
 }
 
 // ValidateCodePackageMirrorResult checks the section as a save leaves it
@@ -231,6 +259,14 @@ func ValidateCodePackageMirrorResult(stored, save map[string]any) string {
 	for key, value := range save {
 		merged[key] = value
 	}
+	// #3666: the Python mirrors are a pair in every mode, so a later switch
+	// to `mirror` cannot find half of one.
+	pyodide, _ := merged[KeyCodePackagesPyodideRegistry].(string)
+	pypi, _ := merged[KeyCodePackagesPypiRegistry].(string)
+	if (pyodide == "") != (pypi == "") {
+		return fmt.Sprintf("%q and %q are set together or not at all", KeyCodePackagesPyodideRegistry,
+			KeyCodePackagesPypiRegistry)
+	}
 	mode, _ := merged[KeyCodePackagesMode].(string)
 	if CodePackageMode(mode) != CodePackagesMirror {
 		return ""
@@ -238,8 +274,7 @@ func ValidateCodePackageMirrorResult(stored, save map[string]any) string {
 	if CodePackageSettingsFromValues(merged).Mode == CodePackagesMirror {
 		return ""
 	}
-	return fmt.Sprintf("%q mode needs at least one of %q, %q and %q", CodePackagesMirror,
-		KeyCodePackagesNpmRegistry, KeyCodePackagesJsrRegistry, KeyCodePackagesCratesRegistry)
+	return codePackageMirrorNeedsRegistryMessage()
 }
 
 func codePackageRegistryMessage(key string) string {
