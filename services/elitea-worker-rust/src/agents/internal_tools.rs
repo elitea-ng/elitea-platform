@@ -777,7 +777,7 @@ impl Tool for SkillsBuilderTool {
 const SKILL_FIELD_ECHO_CHARS: usize = 300;
 
 /// One saved field for the builder's answer: JSON-quoted (plain escapes a
-/// model reads as the original text), cut to SKILL_FIELD_ECHO_CHARS with the
+/// model reads as the original text), cut to `SKILL_FIELD_ECHO_CHARS` with the
 /// total length named when it is longer.
 fn echo_skill_field(text: &str) -> String {
     if text.is_empty() {
