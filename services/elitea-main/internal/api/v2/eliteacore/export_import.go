@@ -585,7 +585,8 @@ func (h *Handler) exportedSkillVersions(
 	// `status` IS read for one thing and kept out of the document: a frozen
 	// copy an agent publish made (#3714) is exported only when an attachment
 	// in the file names it — that is, for the published version that runs it.
-	// It is never part of the skill's history.
+	// It is never part of the skill's history, and the entry carries
+	// `frozen: true` so the import does not write it as a version.
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
 		SELECT id, skill_id, name, instructions, COALESCE(meta::text, '{}'), author_id,
 		       COALESCE(status, '') = 'embedded'
@@ -613,10 +614,16 @@ func (h *Handler) exportedSkillVersions(
 		if frozen && !selectedVersions[skillID][name] {
 			continue
 		}
-		all[skillID] = append(all[skillID], map[string]any{
+		entry := map[string]any{
 			"id": versionID, "name": name, "instructions": instructions,
 			"author_id": authorID, "meta": meta,
-		})
+		}
+		if frozen {
+			// The import lands it on the target skill's live version, never as
+			// a version of its own (importSkill, liveSkillVersions).
+			entry[frozenSkillVersionKey] = true
+		}
+		all[skillID] = append(all[skillID], entry)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("read the versions of the attached skills of %q: %w", schema, err)

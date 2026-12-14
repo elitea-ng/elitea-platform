@@ -178,7 +178,7 @@ func (h *Handler) importSkill(
 		// instructions, so nothing an agent attaches to it can run.
 		return importedSkill{}, fmt.Errorf("skill %q carries no version to import", name)
 	}
-	versions = ensureBaseSkillVersion(versions)
+	versions = ensureBaseSkillVersion(liveSkillVersions(versions))
 
 	// THE IMPORT IS REPEATABLE.
 	//
@@ -483,4 +483,44 @@ func (h *Handler) attachImportedSkills(
 func versionSkillReferences(version map[string]any) []any {
 	references, _ := version["skills"].([]any)
 	return references
+}
+
+// frozenSkillVersionKey marks an exported skill version that is a copy an
+// agent publish froze (#3714, repos/skill_freeze.go).
+const frozenSkillVersionKey = "frozen"
+
+// liveSkillVersions drops the frozen copies from an imported skill's versions.
+//
+// An import and a fork write every agent version as a draft, and a draft
+// follows the live skill. So a frozen copy is never written as a version of
+// its own (it would be a visible, editable version named `frozen-<uuid>` in
+// the target project): a reference that names it finds no version of that name
+// and resolves to the skill's `base` (importedSkill.versionID). When the file
+// carries only frozen copies, the first one becomes the skill's text, as
+// `base`: it is the only text the file has.
+func liveSkillVersions(versions []any) []any {
+	live := make([]any, 0, len(versions))
+	var firstFrozen map[string]any
+	for _, raw := range versions {
+		version, isMap := raw.(map[string]any)
+		if isMap {
+			if frozen, _ := version[frozenSkillVersionKey].(bool); frozen {
+				if firstFrozen == nil {
+					firstFrozen = version
+				}
+				continue
+			}
+		}
+		live = append(live, raw)
+	}
+	if len(live) == 0 && firstFrozen != nil {
+		base := make(map[string]any, len(firstFrozen))
+		for key, value := range firstFrozen {
+			base[key] = value
+		}
+		delete(base, frozenSkillVersionKey)
+		base["name"] = "base"
+		live = append(live, base)
+	}
+	return live
 }

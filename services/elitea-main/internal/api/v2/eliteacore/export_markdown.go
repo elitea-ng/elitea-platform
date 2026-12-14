@@ -366,6 +366,12 @@ func skillBlocks(references []any, skills []any) []any {
 		block := newOrderedMap()
 		block.setAlways("name", skill["name"])
 		block.setAlways("description", skill["description"])
+		if frozen, _ := version[frozenSkillVersionKey].(bool); frozen {
+			// A frozen copy (#3714) is the published text, not a version the
+			// skill has: the markdown names the skill's base, as the JSON
+			// import resolves it.
+			versionName = "base"
+		}
 		block.setAlways("version", versionName)
 		block.setAlways("instructions", version["instructions"])
 		blocks = append(blocks, block)

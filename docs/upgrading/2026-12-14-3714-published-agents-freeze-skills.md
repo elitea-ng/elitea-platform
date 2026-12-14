@@ -26,8 +26,13 @@ skill versions:
   at the live skill versions; the frozen copies nothing pins any more are
   deleted. A new version made from a published one pins the live versions too.
   Deleting an agent now deletes its skill attachments, and the frozen copies.
-- Exporting a published version ships the frozen text under the frozen
-  version's name; the frozen copies are never exported as skill history.
+- Exporting a published version ships the frozen copy it pins, marked
+  `"frozen": true` in the skill's `versions` entry; frozen copies are never
+  exported as skill history. Import and fork write every agent version as a
+  draft, so they never create a frozen copy or a version named after one in
+  the target project: the attachment resolves to the imported skill's `base`
+  (the frozen text becomes `base` when the file carries no other version of
+  that skill). The markdown export names such a skill's version `base`.
 
 **What to do.** Nothing on upgrade. Versions published before the upgrade keep
 pinning the live skill version until they are published again; to freeze the
