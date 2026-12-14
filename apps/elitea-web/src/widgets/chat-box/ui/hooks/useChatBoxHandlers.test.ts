@@ -207,6 +207,29 @@ describe("sendQuestion — a turn no transport accepted", () => {
     ).toHaveLength(1);
   });
 
+  // ADR-0058 E6.9 (issue 3510): a send an active suspension refused (409
+  // execution_suspended) shows the body's blocked notice, not its error text.
+  it("puts the 409 body's blocked notice on the failed turn", async () => {
+    const history = makeHistory([]);
+    const notice = { kind: "suspended", reported: true } as const;
+    const handlers = useChatBoxHandlers(
+      makeDeps({
+        setChatHistory: history.setChatHistory,
+        startStreamedExecution: () =>
+          Promise.resolve<StreamStartOutcome>({
+            started: false,
+            reason: "rejected",
+            message: "An administrator stopped this agent.",
+            blockedNotice: notice,
+          }),
+      }),
+    );
+
+    await handlers.sendQuestion({ question: "hi" });
+
+    expect(history.read().at(-1)).toMatchObject({ role: ROLES.Assistant, blockedNotice: notice });
+  });
+
   it("does not duplicate a persisted question when a retry is rejected", async () => {
     const persistedQuestion: ChatMessage = {
       id: "persisted-question",
@@ -494,6 +517,22 @@ describe("regenerateAnswer — the streamed 409 is retried, not swallowed", () =
     // THE POINT OF THIS CASE. Falling through to the REST trigger would post
     // the same regeneration with no `execution_contract` and collect a 400 —
     // replacing the real reason with a wrong one.
+    expect(triggerRegenerate).not.toHaveBeenCalled();
+  });
+
+  it("shows a regeneration's 409 blocked notice on the restored answer and never falls back", async () => {
+    const notice = { kind: "suspended", reported: false } as const;
+    const attempt = vi
+      .fn<NonNullable<ChatBoxHandlerDeps["regenerateStreamedExecution"]>>()
+      .mockResolvedValue({ started: false, reason: "rejected", message: "An administrator stopped this agent.", blockedNotice: notice });
+    const triggerRegenerate = vi.fn().mockResolvedValue({});
+
+    const history = makeHistory([question, answer]);
+    const handlers = useChatBoxHandlers(depsFor(history, attempt, triggerRegenerate));
+    await settle(handlers.regenerateAnswer(answer.id));
+
+    expect(attempt).toHaveBeenCalledTimes(1);
+    expect(history.read()[1]).toMatchObject({ id: answer.id, content: answer.content, blockedNotice: notice });
     expect(triggerRegenerate).not.toHaveBeenCalled();
   });
 

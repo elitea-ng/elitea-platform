@@ -8,6 +8,8 @@
  * header. The seam is one family: the regenerate click, the two transports it
  * can reach, and the bounded retry that sits between them.
  */
+import type { BlockedNotice } from "@elitea/client-core/stream";
+
 import { conversationApi } from "@/entities/conversation";
 import type { ChatMessage } from "@/features/chat-messages";
 import { EliteaApiError } from "@/shared/api/generated/mutator";
@@ -17,6 +19,7 @@ import {
   buildRegeneratePayload,
   findQuestionForAnswer,
   maybeSetStreamingInfo,
+  noticeOf,
   regeneratingPatch,
 } from "./useChatBoxHandlers.helpers";
 import type {
@@ -44,9 +47,10 @@ function restoreAnswer(
   messageId: string,
   answer: ChatMessage | undefined,
   reason?: string,
+  blockedNotice?: BlockedNotice,
 ): void {
   if (!answer) return;
-  const restored = reason === undefined ? answer : { ...answer, exception: reason };
+  const restored = reason === undefined ? answer : { ...answer, exception: reason, ...noticeOf(blockedNotice) };
   deps.setChatHistory((prev) =>
     prev.map((item) => (item.id !== messageId ? item : restored)),
   );
@@ -171,6 +175,35 @@ async function triggerRegenerateWithRetry(
   }
 }
 
+/**
+ * Whether the streamed regeneration's outcome ends the click, so the REST
+ * trigger is not tried: it started, or the server answered in a way the
+ * trigger cannot improve on. `restore` puts the answer back with the reason.
+ *
+ * - A refusal that carries a blocked notice (an active suspension, issue
+ *   3510): the notice is shown on the answer; the REST trigger would be
+ *   refused by the same suspension.
+ * - A spent retry budget: the previous run still owns this answer. Falling
+ *   through to the REST trigger would post the same regeneration without an
+ *   `execution_contract` and collect a 400, so the user would be told the
+ *   wrong thing — or, as before, nothing.
+ */
+function settledByStreamedOutcome(
+  outcome: StreamStartOutcome,
+  restore: (reason: string, blockedNotice?: BlockedNotice) => void,
+): boolean {
+  if (outcome.started) return true;
+  if (outcome.reason === "rejected" && outcome.blockedNotice !== undefined) {
+    restore(outcome.message, outcome.blockedNotice);
+    return true;
+  }
+  if (outcome.reason === "retry-later") {
+    restore(regenerationStillFinalizingText());
+    return true;
+  }
+  return false;
+}
+
 export function createRegenerateAnswer(
   deps: ChatBoxHandlerDeps,
 ): (
@@ -206,20 +239,7 @@ export function createRegenerateAnswer(
           ...(questionMessage.participantId !== undefined ? { participantId: questionMessage.participantId } : {}),
         },
       );
-      if (outcome.started) return;
-      if (outcome.reason === "retry-later") {
-        // The retry budget is spent and the previous run still owns this
-        // answer. Falling through to the REST trigger would post the same
-        // regeneration without an `execution_contract` and collect a 400, so
-        // the user would be told the wrong thing — or, as before, nothing.
-        restoreAnswer(
-          deps,
-          messageId,
-          previousAnswer,
-          regenerationStillFinalizingText(),
-        );
-        return;
-      }
+      if (settledByStreamedOutcome(outcome, (reason, notice) => { restoreAnswer(deps, messageId, previousAnswer, reason, notice); })) return;
     }
     if (!deps.triggerRegenerate) {
       restoreAnswer(deps, messageId, previousAnswer);
