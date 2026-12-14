@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -187,11 +188,16 @@ func TestErrorsAreMapped(t *testing.T) {
 		"not found":         {&auditexport.SinkError{Code: auditexport.SinkErrNotFound, Message: "nf"}, http.StatusNotFound, auditexport.SinkErrNotFound},
 		"target not listed": {&auditexport.SinkError{Code: auditexport.SinkErrTargetNotAllowed, Message: "t"}, http.StatusForbidden, auditexport.SinkErrTargetNotAllowed},
 		"store failure":     {errors.New("password=hunter2"), http.StatusServiceUnavailable, ErrStoreUnavailable},
+		"sink busy":         {fmt.Errorf("sink lock: timeout: %w", auditexport.ErrSinkBusy), http.StatusServiceUnavailable, ErrStoreUnavailable},
 	} {
 		rec := serve(NewHandler(&fakeSinks{err: tc.err}), http.MethodPost, "/projects/7/audit_export/sinks",
 			`{"name":"siem","target":"https://r.example/in"}`)
 		if rec.Code != tc.want || code(t, rec) != tc.code || strings.Contains(rec.Body.String(), "hunter2") {
 			t.Errorf("%s: %d %s, want %d %s", name, rec.Code, rec.Body.String(), tc.want, tc.code)
+		}
+		// Only a busy sink says when to come back: nothing changed.
+		if busy := rec.Header().Get("Retry-After") != ""; busy != errors.Is(tc.err, auditexport.ErrSinkBusy) {
+			t.Errorf("%s: Retry-After %q", name, rec.Header().Get("Retry-After"))
 		}
 	}
 }
