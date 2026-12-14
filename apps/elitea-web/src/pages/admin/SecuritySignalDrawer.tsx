@@ -9,7 +9,10 @@
  * and a link to the Audit Trail filtered by the trace id, or by the project
  * and the hour either side.
  *
- * The actor is shown as the API returns it; nothing here resolves a person.
+ * The actor is shown as the API returns it. On the console a holder of the
+ * re-identification action resolves a pseudonym with a stated reason
+ * (E7.3, issue 2431, `./SecuritySignalReidentify`); the answer stays in the
+ * drawer.
  */
 import type { ReactNode } from 'react';
 
@@ -26,6 +29,7 @@ import { ResizableDrawer, ResizableDrawerBody, ResizableDrawerHeader } from '@/s
 
 import { useSecuritySignalDetail, type SecuritySignalDetail } from './api/securitySignalListApi';
 import { SecuritySignalEvidence } from './SecuritySignalEvidence';
+import { SecuritySignalReidentify } from './SecuritySignalReidentify';
 import { SecuritySignalTriage } from './SecuritySignalTriage';
 import { envelopeFields, provenanceFields, signalFields, whereFields, type SignalField } from './securitySignalFields';
 import { actorText, auditTrailHref, signalAboutLabels, triageLabel } from './securitySignalLabels';
@@ -121,6 +125,7 @@ function DetailBody({ detail, central, onOpen }: DetailBodyProps): ReactNode {
         <Typography variant="bodySmall" data-testid="security-signal-actor-id" data-role={detail.actor.role}>
           {actorText(detail.actor)}
         </Typography>
+        {central ? <SecuritySignalReidentify detail={detail} /> : null}
       </Section>
       <Section title={t('pages.admin.securitySignals.drawer.signal', 'Signal')} testId="security-signal-signal">
         <Fields fields={signalFields(detail)} />

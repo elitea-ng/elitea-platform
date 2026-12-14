@@ -96,6 +96,9 @@ const SIGNAL_TRIAGE_ROUTES: Readonly<Record<string, string>> = {
   resolveCentralEvidenceReference: 'POST /api/v2/admin/evidence_references/administration/resolve',
   resolveProjectEvidenceReference: 'POST /api/v2/elitea_core/evidence_references/prompt_lib/{project_id}/resolve',
   listRunSteps: 'GET /api/v2/elitea_core/run_steps/prompt_lib/{project_id}/{run_id}',
+  // Re-identification of a pseudonym (ADR-0058 E7.3): its reason is an
+  // access reason code of the request body, chosen in its own dialog.
+  reidentifySecuritySignalSubject: 'POST /api/v2/admin/security_signals/administration/reidentify',
 };
 
 const SOURCE_RE = /\.(ts|tsx)$/;
