@@ -122,7 +122,11 @@ function OkBody({ outcome }: { readonly outcome: Extract<TestToolkitToolOutcome,
     <>
       <Box sx={okHeaderSx}>
         <Typography variant="bodyMedium">{t('features.toolkits.testToolPane.resultOk', 'The tool ran and returned:')}</Typography>
-        <CopyResultButton text={text} />
+        {/* Keyed on the text: a new result starts without the previous copy's confirmation. */}
+        <CopyResultButton
+          key={text}
+          text={text}
+        />
       </Box>
       <Box
         component="pre"

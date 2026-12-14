@@ -17,8 +17,8 @@ import {
   type SkillWriteInput,
 } from '@/features/skills';
 import { hasBackendCapability } from '@/shared/config';
-import { safeReturnHref, withNewSkillId } from '@/shared/lib/returnUrl';
 import { t } from '@/shared/i18n';
+import { safeReturnHref, withNewSkillId } from '@/shared/lib/returnUrl';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
 import { PageToolbar, pageSx } from '@/widgets/page-header';

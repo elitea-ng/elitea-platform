@@ -74,6 +74,25 @@ describe('TestToolResultPanel', () => {
     await expect(navigator.clipboard.readText()).resolves.toBe(JSON.stringify({ branches: ['main', 'dev'] }, null, 2));
   });
 
+  it('drops the copy confirmation when a new result replaces the copied one', async () => {
+    const user = userEvent.setup();
+    const view = renderOutcome({ kind: 'ok', result: 'first', truncated: false });
+    await user.click(screen.getByRole('button', { name: 'Copy result' }));
+    expect(await screen.findByTestId('test-tool-result-copy-status')).toBeInTheDocument();
+    view.rerender(
+      <ThemeProvider
+        theme={theme}
+        defaultMode={DEFAULT_COLOR_SCHEME}
+      >
+        <TestToolResultPanel
+          outcome={{ kind: 'ok', result: 'second', truncated: false }}
+          isRunning={false}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.queryByTestId('test-tool-result-copy-status')).not.toBeInTheDocument();
+  });
+
   it('offers no copy action on a refusal, which has no result to copy', () => {
     renderOutcome({ kind: 'failure', message: 'The run failed.' });
     expect(screen.queryByRole('button', { name: 'Copy result' })).not.toBeInTheDocument();

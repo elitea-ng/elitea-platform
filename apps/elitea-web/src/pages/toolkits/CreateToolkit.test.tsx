@@ -231,6 +231,28 @@ describe('CreateToolkit', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/toolkits/all/tk-new'));
   });
 
+  it('an application create keeps its own destination even with a return_url (issue 3684 review)', async () => {
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })));
+    const user = userEvent.setup();
+    const createToolkit = vi.fn().mockResolvedValue({ id: 12, type: 'github', name: 'GitHub' });
+
+    const { router } = renderToolkitsRoute(
+      <CreateToolkit
+        isApplication
+        deps={{ createToolkit }}
+      />,
+      `/toolkits/create?return_url=${encodeURIComponent('/agents/all/5')}`,
+      { projectId: 'proj-1' },
+    );
+
+    await user.click(await screen.findByText('GitHub'));
+    const saveButton = await screen.findByRole('button', { name: /save/i });
+    await waitFor(() => expect(saveButton).not.toBeDisabled());
+    await user.click(saveButton);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/apps/all/12'));
+  });
+
   it('a failed Save stays on the create route and shows the error', async () => {
     server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })));
     const user = userEvent.setup();

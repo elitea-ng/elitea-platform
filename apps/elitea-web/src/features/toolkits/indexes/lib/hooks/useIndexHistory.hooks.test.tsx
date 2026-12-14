@@ -116,9 +116,19 @@ describe('useIndexHistory', () => {
   });
 
   it('says how many documents a stopped run had indexed', async () => {
-    useIndexesStore.getState().selectHistoryItem({ conversation_id: null, state: 'cancelled', indexed: 7, updated_on: 1_700_000_000 });
+    useIndexesStore.getState().selectHistoryItem({ conversation_id: null, state: 'cancelled', updated: 7, updated_on: 1_700_000_000 });
     renderProbe();
     await waitFor(() => expect(screen.getByTestId('index-history-first-message')).toHaveTextContent('Documents indexed: 7'));
+  });
+
+  // Issue 3703 review: on an entry without a run record the flat `indexed` is
+  // the INDEX's total (indexregistry.Metadata), never this run's count.
+  it('does not report the index total as a stopped run\'s count', async () => {
+    useIndexesStore.getState().selectHistoryItem({ conversation_id: null, state: 'cancelled', indexed: 500, updated_on: 1_700_000_000 });
+    renderProbe();
+    const message = await screen.findByTestId('index-history-first-message');
+    await waitFor(() => expect(message).toHaveTextContent('Indexing was stopped before it finished.'));
+    expect(message).not.toHaveTextContent('500');
   });
 
   it('shows no messages when a history item is selected with conversation_id simply absent (not null) and no error', async () => {
@@ -171,17 +181,16 @@ describe('useIndexHistory', () => {
   });
 
   it('calls the index\'s first finished run "Successfully indexed" (issue 3703, v1 parity)', async () => {
-    const history = [
-      { state: 'created', updated_on: 1_600_000_000 },
-      { state: 'completed', updated_on: 1_700_000_000 },
-      { state: 'completed', updated_on: 1_800_000_000 },
-    ];
-    useIndexesStore.getState().selectHistoryItem(withInitialRunFlag(history, servedRun({ updated_on: 1_700_000_000 })));
+    const first = servedRun({});
+    // Same second as the first: position, not the timestamp, decides.
+    const sameSecond = servedRun({});
+    const history = [{ state: 'created', updated_on: 1_600_000_000 }, servedRun({ state: 'failed' }), first, sameSecond];
+    useIndexesStore.getState().selectHistoryItem(withInitialRunFlag(history, first));
     renderProbe();
     const message = await screen.findByTestId('index-history-first-message');
     await waitFor(() => expect(message).toHaveTextContent('Successfully indexed'));
     expect(message).not.toHaveTextContent('reindexed');
-    expect(withInitialRunFlag(history, servedRun({ updated_on: 1_800_000_000 }))[INITIAL_RUN_KEY]).toBe(false);
+    expect(withInitialRunFlag(history, sameSecond)[INITIAL_RUN_KEY]).toBe(false);
   });
 
   it('says "Partially indexed", never "by schedule", for a partly indexed run (issue 3703)', async () => {

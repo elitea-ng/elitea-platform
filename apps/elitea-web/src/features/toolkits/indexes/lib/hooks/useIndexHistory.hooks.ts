@@ -120,18 +120,21 @@ function failureFields(item: Record<string, unknown>, isFailed: boolean, summary
 export const INITIAL_RUN_KEY = 'is_initial_index';
 
 /**
- * Issue 3703 (v1 parity, `IndexHistory.jsx`'s `isInitialIndex`): the earliest
+ * Issue 3703 (v1 parity, `IndexHistory.jsx`'s `isInitialIndex`): the first
  * run that finished is the index's initial build ("Successfully indexed"),
- * every later one a reindex. A history entry says nothing about who started
- * a run, so neither message says "by schedule".
+ * every later one a reindex. Found by POSITION in `history`, which main
+ * serves oldest-first, and matched by identity: two runs that finish in the
+ * same second must not both read as the first. A failed or stopped run before
+ * it built nothing, so the first success still is the initial build. A
+ * history entry says nothing about who started a run, so neither message
+ * says "by schedule".
  */
 export function withInitialRunFlag(
   history: readonly { readonly state?: string; readonly updated_on: number }[],
-  item: Record<string, unknown>,
+  item: { readonly state?: string; readonly updated_on: number },
 ): Record<string, unknown> {
-  const finished = history.filter((entry) => RUNNABLE_INDEX_STATUSES.includes(entry.state ?? '')).map((entry) => entry.updated_on);
-  const first = finished.length > 0 ? Math.min(...finished) : null;
-  return { ...item, [INITIAL_RUN_KEY]: RUNNABLE_INDEX_STATUSES.includes(String(item['state'])) && item['updated_on'] === first };
+  const first = history.find((entry) => RUNNABLE_INDEX_STATUSES.includes(entry.state ?? ''));
+  return { ...item, [INITIAL_RUN_KEY]: first !== undefined && first === item };
 }
 
 function finiteCount(...candidates: unknown[]): number {
@@ -140,15 +143,17 @@ function finiteCount(...candidates: unknown[]): number {
 }
 
 // The run's own counts: the entry's report totals (main serves them, and
-// `total`, on every run entry; the entry has no `indexed` of its own), else
-// the flat counts an older entry carried. Never `undefined` (issue 3703).
+// `total`, on every run entry). The flat `indexed` is never read: on an
+// entry without a run record it is the INDEX's total, not the run's
+// (`indexregistry.Metadata`). `updated` is the run's own count. Never
+// `undefined` (issue 3703).
 function runTotals(item: Record<string, unknown>): { readonly indexed: number; readonly total: number } | undefined {
   const report = resolveIndexingReport(item);
   return report !== null && !report.isLegacy ? report.totals : undefined;
 }
 
 function runIndexedCount(item: Record<string, unknown>): number {
-  return finiteCount(runTotals(item)?.indexed, item['indexed'], item['updated']);
+  return finiteCount(runTotals(item)?.indexed, item['updated']);
 }
 
 function runCountsJson(item: Record<string, unknown>): string {

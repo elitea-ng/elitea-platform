@@ -125,8 +125,9 @@ function resolveSearchPlaceholder(isApplication: boolean, isMCP: boolean): strin
  *    replace so Back does not reopen a stale, still-dirty create form).
  *    The exception is the `ReturnUrl`/`SourceApplicationId` round trip
  *    (issue 3684): opened from an agent or pipeline's + Toolkit / + MCP
- *    "Create new", Save goes back to `return_url` with `?newToolkitId=`,
- *    which `features/agents/ui/ToolMenu.tsx` attaches. Only an in-app
+ *    "Create new", Save of a toolkit or MCP goes back to `return_url` with
+ *    `?newToolkitId=`, which `features/agents/ui/ToolMenu.tsx` attaches (an
+ *    application create keeps its own destination). Only an in-app
  *    `return_url` is honoured (`shared/lib/returnUrl`); anything else falls
  *    back to the detail route.
  *  - **The baseline's `CreateToolkitToolTabBar` save button used to fire a
@@ -272,7 +273,8 @@ export function CreateToolkit({ isMCP = false, isApplication = false, deps }: Cr
   const returnHref = safeReturnHref(search[SearchParams.ReturnUrl]);
   const navigateToCreated = useCallback(
     (type: string, id: string) => {
-      if (returnHref !== undefined) {
+      // An application id is not a toolkit id: the agent would attach whatever toolkit shares it.
+      if (returnHref !== undefined && !isApplication) {
         void navigate({ href: withNewToolkitId(returnHref, id), replace: true });
         return;
       }

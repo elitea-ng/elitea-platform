@@ -129,7 +129,8 @@ import { EntityAddSection, InstanceAddSection, useEntityAssociationItems } from 
  * failure" behaviour with no toast, since none is threaded through this
  * component. The RETURN navigation is `pages/toolkits/CreateToolkit.tsx`'s
  * (issue 3684): on Save it goes back to an in-app `SearchParams.ReturnUrl`
- * with `?newToolkitId=` (toolkit, MCP and application create alike).
+ * with `?newToolkitId=` (toolkit and MCP creates; an application create
+ * keeps its own destination).
  */
 export interface ToolMenuProps {
   readonly applicationId?: number | string | undefined;
