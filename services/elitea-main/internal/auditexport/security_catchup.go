@@ -58,17 +58,20 @@ const (
 // (a project sink: its own project's only), starting at
 // securityCursorStartSQL. Without it a sink that never had a position on a
 // partition would miss the rows written there while it was not served
-// until that partition is written to again.
-const ensureSinkPartitionsSQL = `
-INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, partition_key, last_txid, last_id)
-SELECT 'security_audit', k.id, p.partition_key, 0, ` + securityCursorStartSQL + `
-  FROM elitea_runtime.audit_export_sinks k
-  JOIN elitea_runtime.security_audit_heads p
-    ON p.updated_at >= ` + securitySinkStartSQL + ` AND (k.origin <> 'project' OR p.partition_key = k.project_id::text)
- WHERE k.name = ANY($1::text[])
-   AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_cursors c
-                    WHERE c.stream = 'security_audit' AND c.sink_id = k.id AND c.partition_key = p.partition_key)
-ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
+// until that partition is written to again. The positions are created
+// through the owner function of shared 0391 (positionStartSQL, issue 3673).
+var ensureSinkPartitionsSQL = `
+WITH wanted AS MATERIALIZED (
+    SELECT k.id AS sink_id, p.partition_key, ` + securityCursorStartSQL + ` AS start_id
+      FROM elitea_runtime.audit_export_sinks k
+      JOIN elitea_runtime.security_audit_heads p
+        ON p.updated_at >= ` + securitySinkStartSQL + ` AND (k.origin <> 'project' OR p.partition_key = k.project_id::text)
+     WHERE k.name = ANY($1::text[])
+       AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_cursors c
+                        WHERE c.stream = 'security_audit' AND c.sink_id = k.id AND c.partition_key = p.partition_key)
+)
+SELECT 1 FROM wanted AS w
+ WHERE ` + positionStartSQL("'security_audit'", "w.sink_id", "w.partition_key", "0", "w.start_id")
 
 // behindSinksSQL names the sinks ($1 names) with a position the outbox will
 // not move: the next row of the partition is stored and no longer pending.

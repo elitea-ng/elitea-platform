@@ -147,21 +147,20 @@ SELECT count(*) FROM elitea_runtime.audit_export_cursors WHERE sink_id = $1::uui
 // just before the first row, in export order, whose time is at or after the
 // start ($1 stream, $2 sink id, $3 start, and the stream's table and time
 // column in the statement). A position already before it is not moved
-// forward: a backfill never skips.
+// forward: a backfill never skips. The owner function of shared 0391 moves
+// it (issue 3673; it moves a position back only); a row is selected per
+// position moved, so RowsAffected counts them.
 func backfillTableSQL(table, timeColumn string) string {
 	return `
-WITH first AS (
+WITH first AS MATERIALIZED (
     SELECT t.export_txid, t.id FROM ` + table + ` AS t
      WHERE t.` + timeColumn + ` >= $3::timestamptz
      ORDER BY t.export_txid, t.id
      LIMIT 1
 )
-UPDATE elitea_runtime.audit_export_cursors AS c
-   SET last_txid = f.export_txid, last_id = f.id - 1, last_chain_sequence = NULL, last_chain_hash = NULL,
-       ack_state = NULL, updated_at = clock_timestamp()
+SELECT 1
   FROM first AS f
- WHERE c.stream = $1 AND c.sink_id = $2::uuid AND c.partition_key = ''
-   AND (c.last_txid, c.last_id) > (f.export_txid, f.id - 1)`
+ WHERE elitea_runtime.audit_export_position_rewind($1::text, $2::uuid, '', f.export_txid, f.id - 1)`
 }
 
 // backfillSignalsSQL moves each partition position of a sink on the signal
@@ -169,18 +168,15 @@ UPDATE elitea_runtime.audit_export_cursors AS c
 // start ($1 sink id, $2 start). A partition the sink has no position on yet
 // starts from its first row anyway (ensureChainCursorsSQL).
 const backfillSignalsSQL = `
-WITH first AS (
+WITH first AS MATERIALIZED (
     SELECT DISTINCT ON (s.partition) s.partition, s.epoch, s.partition_seq
       FROM elitea_runtime.security_signals AS s
      WHERE s.occurred_at >= $2::timestamptz AND s.signal_type <> 'chain.epoch_link'
      ORDER BY s.partition, s.epoch, s.partition_seq
 )
-UPDATE elitea_runtime.audit_export_cursors AS c
-   SET last_txid = f.epoch, last_id = f.partition_seq - 1, last_chain_sequence = NULL, last_chain_hash = NULL,
-       ack_state = NULL, updated_at = clock_timestamp()
+SELECT 1
   FROM first AS f
- WHERE c.stream = 'security_signal' AND c.sink_id = $1::uuid AND c.partition_key = f.partition
-   AND (c.last_txid, c.last_id) > (f.epoch, f.partition_seq - 1)`
+ WHERE elitea_runtime.audit_export_position_rewind('security_signal', $1::uuid, f.partition, f.epoch, f.partition_seq - 1)`
 
 // backfillStatements are the repositioning statements, per stream.
 var backfillStatements = []struct {

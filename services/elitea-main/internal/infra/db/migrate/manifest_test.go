@@ -1856,7 +1856,16 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// after a row still pending in the outbox), now that a sink behind the
 	// outbox catches up from the durable store (issue 3628, ADR-0058
 	// section 6). No table, no permission.
-	require.EqualValues(t, 390, Head(shared))
+	//
+	// 391: shared/0391_audit_export_positions_owner_functions.sql, export
+	// positions move through owner functions only (issue 3673):
+	// audit_export_position_start, _advance, _ack_state and _rewind, and
+	// audit_export_security_position_advance; audit_tables_append_only now
+	// revokes INSERT, UPDATE and TRUNCATE on audit_export_cursors and grants
+	// the functions to every role but the recorded scheduler role; the
+	// retention_policy trigger of 0389 guards the platform security_audit row
+	// too. No permission.
+	require.EqualValues(t, 391, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

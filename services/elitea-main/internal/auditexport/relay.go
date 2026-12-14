@@ -480,6 +480,16 @@ ON CONFLICT (name) DO UPDATE SET enabled = true, updated_at = clock_timestamp()
  WHERE $3::boolean AND NOT audit_export_sinks.enabled
    AND audit_export_sinks.origin = 'operator' AND audit_export_sinks.type <> 'internal'`
 
+// positionStartSQL is the call that creates one start position through the
+// owner function of shared 0391 (issue 3673): the app role has no INSERT on
+// the positions, and the function refuses a start past the stream's head.
+// It is true when it created the position. The callers evaluate it on the
+// rows of a MATERIALIZED candidate list, so it runs only on rows every other
+// condition admitted, and select one row per position created.
+func positionStartSQL(stream, sink, partition, txid, id string) string {
+	return `elitea_runtime.audit_export_position_start(` + stream + `, ` + sink + `, ` + partition + `, ` + txid + `, ` + id + `)`
+}
+
 // ensureCursorsSQL gives a sink its start positions ($1 stream, $2 sink
 // names, $3 FromBeginning). FromBeginning (the ELITEA_AUDIT_EXPORT_*_FROM
 // variables) applies to operator sinks only: an administrator or project
@@ -517,20 +527,23 @@ WITH bound AS (
            CASE WHEN p.export_txid >= b.xmin THEN p.export_txid ELSE b.xmin END AS txid,
            CASE WHEN p.export_txid >= b.xmin THEN p.id ELSE 0 END AS id
       FROM parts AS p CROSS JOIN bound AS b
+), wanted AS MATERIALIZED (
+    SELECT k.id AS sink_id, st.partition_key,
+           CASE WHEN $3::boolean AND k.origin = 'operator' THEN 0::bigint WHEN mark.sink_id IS NOT NULL THEN mark.last_txid ELSE st.txid END AS txid,
+           CASE WHEN $3::boolean AND k.origin = 'operator' THEN 0::bigint WHEN mark.sink_id IS NOT NULL THEN mark.last_id ELSE st.id END AS id
+      FROM elitea_runtime.audit_export_sinks AS k
+     CROSS JOIN start AS st
+      LEFT JOIN elitea_runtime.audit_export_cursors AS mark
+             ON mark.stream = $1::text AND mark.sink_id = k.id AND mark.partition_key = ''
+     WHERE k.name = ANY($2::text[])
+       -- A project sink holds positions on its own project's partition only
+       -- (E4.13a): never the platform partition "0" or another project's.
+       AND (k.origin <> 'project' OR st.partition_key = '' OR st.partition_key = k.project_id::text)
+       AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_cursors AS c
+                        WHERE c.stream = $1::text AND c.sink_id = k.id AND c.partition_key = st.partition_key)
 )
-INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, partition_key, last_txid, last_id)
-SELECT $1::text, k.id, st.partition_key,
-       CASE WHEN $3::boolean AND k.origin = 'operator' THEN 0::bigint WHEN mark.sink_id IS NOT NULL THEN mark.last_txid ELSE st.txid END,
-       CASE WHEN $3::boolean AND k.origin = 'operator' THEN 0::bigint WHEN mark.sink_id IS NOT NULL THEN mark.last_id ELSE st.id END
-  FROM elitea_runtime.audit_export_sinks AS k
- CROSS JOIN start AS st
-  LEFT JOIN elitea_runtime.audit_export_cursors AS mark
-         ON mark.stream = $1::text AND mark.sink_id = k.id AND mark.partition_key = ''
- WHERE k.name = ANY($2::text[])
-   -- A project sink holds positions on its own project's partition only
-   -- (E4.13a): never the platform partition "0" or another project's.
-   AND (k.origin <> 'project' OR st.partition_key = '' OR st.partition_key = k.project_id::text)
-ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
+SELECT 1 FROM wanted AS w
+ WHERE ` + positionStartSQL("$1::text", "w.sink_id", "w.partition_key", "w.txid", "w.id")
 }
 
 // pruneSinksSQL retires the records of operator sinks no longer configured
@@ -637,15 +650,15 @@ SELECT delivery_seq_next FROM elitea_runtime.audit_export_sinks WHERE id = $1::u
 // values, as after a row from before its chain; $11 the last chain link
 // settled, E4.15a). $6 NULL keeps the partition's delivery_seq: a batch the
 // sink's filter dropped whole moves the position and stamps nothing.
+//
+// The move goes through the owner function of shared 0391 (issue 3673): the
+// app role has no UPDATE on the positions, and the function refuses a move
+// backward or onto a row the export has not read. It selects one row when
+// the compare-and-set matched, so RowsAffected reads as the UPDATE's did.
 const advanceCursorSQL = `
-UPDATE elitea_runtime.audit_export_cursors
-   SET last_txid = $4, last_id = $5, delivery_seq = coalesce($6::bigint, delivery_seq), updated_at = clock_timestamp(),
-       last_chain_sequence = coalesce($9::bigint, last_chain_sequence),
-       last_chain_hash = CASE WHEN $9::bigint IS NULL THEN last_chain_hash ELSE $10::bytea END,
-       last_link_id = greatest(last_link_id, $11::bigint),
-       ack_state = NULL
- WHERE stream = $1 AND sink_id = $2::uuid AND partition_key = $3
-   AND last_txid = $7 AND last_id = $8`
+SELECT 1 WHERE elitea_runtime.audit_export_position_advance(
+    $1::text, $2::uuid, $3::text, $7::bigint, $8::bigint, $4::bigint, $5::bigint,
+    $6::bigint, $9::bigint, $10::bytea, $11::bigint)`
 
 // advanceCounterSQL moves the sink's counter to the last value settled.
 const advanceCounterSQL = `
@@ -1054,11 +1067,11 @@ const ackHeldElsewhereSQL = `(
 // saveAckStateSQL stores a position's HEC acknowledgement state, guarded by
 // the position it was read at ($1 stream, $2 sink id, $3 partition, $4
 // txid, $5 id, $6 state).
+// The owner function of shared 0391 writes it (issue 3673); one row is
+// selected when the position still matched.
 const saveAckStateSQL = `
-UPDATE elitea_runtime.audit_export_cursors
-   SET ack_state = $6::jsonb
- WHERE stream = $1 AND sink_id = $2::uuid AND partition_key = $3
-   AND last_txid = $4 AND last_id = $5`
+SELECT 1 WHERE elitea_runtime.audit_export_position_ack_state(
+    $1::text, $2::uuid, $3::text, $4::bigint, $5::bigint, $6::jsonb)`
 
 // ackSlot is the persisted HEC acknowledgement state of a position. Each
 // save is one statement: no transaction is held while the sink polls.
