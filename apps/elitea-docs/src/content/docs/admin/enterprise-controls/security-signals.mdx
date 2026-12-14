@@ -107,6 +107,16 @@ A field left blank keeps the default, which the field names. A value outside the
 
 **A change that weakens detection says so before you save it.** Turning a rule off, a higher threshold or a shorter window, and a higher minimum confidence each raise a `platform.control_disabled` signal when saved; the drawer names each one before you select **Save**. A reset to defaults that are less strict than the override warns the same way. The server judges the change again when it stores it (see [Detection rules](#detection-rules)), and every change is audited.
 
+**Dry run** in the editor shows what the values in the form would have caught before you save them. Choose a range (the last 7, 14 or 30 days) and select **Dry run**: the drawer shows how many times the rule would have fired and the first ten fires, each with its time, the person or thing it grouped (a person by pseudonym only) and the signals that counted. Nothing is saved and nothing is raised. The drawer says when the read stopped at its limit, and when the count is a lower bound (see [Dry run](#dry-run)). **Dry run** is off while a field holds a value the rule's bounds refuse.
+
+**Automatic responses**, under the editor, bind or unbind the [responses](#responses) of the rule: **Throttle the person** with how long and how many requests a minute, and **Require approval of sensitive tools** with how long. Both are off until you bind them. The section says that a response acts only on the person a signal names as its subject, never on a person named as affected, and starts only when signals the platform recorded itself meet the threshold. **Save responses** stores the rule's override with every other value as stored. A notify-only rule says that it takes no response.
+
+Under the rules table, **Notification routes** lists the [notification routes](#notification-routes) and, for a holder of `security.signals.manage`, edits them (see [Editing routes](#editing-routes)).
+
+### Responses tab
+
+The **Responses** tab (`/admin/app/security/signals/responses`) lists the [responses](#responses) that restrict a person, read from `GET /api/v2/admin/security_signal_responses`: the active ones first, then those that ended in the last 7 days. Each row shows the kind, the person by pseudonym (or **Erased**), whether a rule or an operator started it, the request ceiling of a throttle, when it started, when it ends or ended, and its state. **End now** ends an active response at once (`POST .../{response_id}:end`); it is shown to holders of `security.signals.review`. An end the platform could not finish yet says it is retried every 30 seconds. If the list cannot be read, the tab says so and offers **Retry**.
+
 ### Export
 
 The **Export** tab (`/admin/app/security/signals/export`) shows whether your SIEM is getting its events. It lists every operator sink (from the deployment's environment or sinks file) and every administrator sink, read from `GET /api/v2/admin/audit_export/sinks`. A project's own sinks are not listed here; they belong to the project (see [Project export sinks](/admin/audit-trail#project-export-sinks)). The tab is read-only: you create and change administrator sinks through the sink routes, and no secret is ever shown, only the identity mode as the route returns it.
@@ -256,6 +266,8 @@ Under the form are three actions. Each asks for a reason code in a confirmation,
 - **Open user** is off without `security.signals.reidentify`, which no built-in role holds, or when the signal names no person. It records the action on the signal and links to the **Users** page. It does not yet name the person behind the pseudonym: that is the re-identification, which arrives with its own reason prompt.
 - **Mark as false positive** sets the state; the signal leaves the overview counts.
 
+**Throttle user** caps the LLM requests of the person the signal names. Its confirmation asks for a reason code, how long (15 minutes to 24 hours, the platform maximum) and how many requests a minute, then calls `POST /api/v2/admin/security_signals/{signal_id}/actions/throttle_user`. The throttle ends by itself; the **Responses** tab lists it and can end it early. It is off, with the reason shown, when the signal names its person as affected rather than as the one who acted, when it names no person, or when your roles lack `security.signals.review` or `llm.policy.manage` (the capability document's `llm_policy_manage` action). The server refuses the same requests.
+
 Every control is off when your roles can read signals but not triage them (`security.signals.review`). The controls only reflect your roles: the server decides each request, and a refusal (for example HTTP 403 on Suspend agent, or HTTP 409 for an agent already suspended) is shown in the confirmation, never retried. The note is sent in the request body only, never in an address, a notification or a log line.
 
 **Each review is audited.** The admin audit row of a review or an action names the signal (its ledger id and event id), the state and the reason code. It never holds the note. A review row keeps the reviewer's user id while the account exists; the API does not return it. Under a break-glass elevation both routes are allowed and the audit row is flagged for the elevation review.
@@ -269,6 +281,7 @@ A **detection rule** watches the raw signals and raises a derived signal (type `
 | `GET /api/v2/admin/security_signal_rules` | `security.signals.view` | Lists every rule with its defaults, its stored override, the values in effect, the bounds of each value and when it last fired |
 | `PUT /api/v2/admin/security_signal_rules/{rule_id}` | `security.signals.manage` | Stores an override of the rule |
 | `POST /api/v2/admin/security_signal_rules/{rule_id}/reset` | `security.signals.manage` | Removes the override: the defaults apply again |
+| `POST /api/v2/admin/security_signal_rules/{rule_id}:dry_run` | `security.signals.manage` | Replays a draft of the rule over the stored signals; saves nothing (see [Dry run](#dry-run)) |
 
 There is no delete route. A rule that is turned off is still listed.
 
@@ -296,6 +309,27 @@ A value outside the bounds is refused with HTTP 400 and nothing is stored. The o
 
 A change that makes a rule detect more (a lower threshold, a longer window, a lower confidence, turning the rule on) raises nothing. A reset is judged the same way, from the values before to the defaults. Under a break-glass elevation the update and the reset are refused.
 
+### Dry run
+
+A dry run answers "what would this rule have caught?" before you change it. The body is a draft as an update would send it (`enabled` is required; `threshold`, `window_seconds`, `min_confidence` and `params.multiple` are each the default when left out), and an optional `since` and `until` (the range of signal times; the last 7 days by default, at most 30):
+
+```json
+{"enabled": true, "threshold": 4, "since": "2026-12-06T09:00:00Z", "until": "2026-12-13T09:00:00Z"}
+```
+
+The stored signals of the rule's types in the range are replayed in the order elitea-main recorded them, through the same grouping and counting code the live rule runs, with counters kept in memory. The answer holds `fires` (how many times the draft would have fired), `matches` (the first ten fires: the time, the window, the group by the kinds of its key, a 16-digit pseudonym of the key, the subject or target as the ledger stores it, and up to 20 contributing signal ids), `scanned` and `effective` (the values replayed). Nothing is written: no counter, fire, override, audit event or `platform.control_disabled` signal. It reads central data only and never resolves a pseudonym to a person. A value outside the rule's bounds, or a range that is empty, reversed or longer than 30 days, is refused with HTTP 400.
+
+**The read is bounded.** It reads at most 50,000 signals in a read-only transaction with a 5-second statement limit. When a bound stops it, `truncated` is `true` and `truncated_by` says `rows` or `time`; the answer covers the signals read. Choose a shorter range for a complete answer.
+
+**What a dry run cannot see.**
+
+- Repeated signals that coalescing folded into a summary have no row of their own. `coalesced` is how many signals the summaries in the range stand for; when it is above 0, `lower_bound` is `true` and the rule would have fired at least `fires` times.
+- The counters start empty at `since`, so a group that was already counting before the range starts from nothing.
+- A rule with a baseline uses only the history inside the range as its baseline.
+- The half of a sign-in rule that counts client key prefixes is not replayed: the prefix is computed when a signal arrives and is not stored.
+
+Under a break-glass elevation the dry run is refused, like every route of `security.signals.manage`.
+
 ## Responses
 
 A **response** restricts one person for a bounded time after a detection rule fires, or when a reviewer starts one from a signal. There are two kinds:
@@ -305,7 +339,7 @@ A **response** restricts one person for a bounded time after a detection rule fi
 | `throttle_user` | Writes a user-scoped rate limit entry under LLM Governance, `{"scope":{"user_ids":[<id>]},"rate_limit":{"requests_per_min":<n>}}`, named `security-signal-response-<id>`. The LLM gateway applies it within its 30-second reload, as any other [user throttle](/admin/enterprise-controls/runtime-safety#throttles-per-agent-and-per-user). The end deletes the entry. |
 | `require_approval` | Escalates the [approval policy](/admin/enterprise-controls/runtime-safety#tool-categories-and-approval-policy) of the person's runs: a run admitted while the response is active needs an approval for every tool call of the categories `write`, `delete`, `external_send`, `payment` and `code_execution`, in addition to the categories of its risk tier. `read` is not added. It applies also when the Approval Policy section was never saved. A run admitted before the start, or after the end, keeps the policy it was admitted under: a run in flight never changes its policy. It writes no governance entry. |
 
-**Responses are off by default.** A rule starts a response only when its override binds the kind. The rule override (`PUT /api/v2/admin/security_signal_rules/{rule_id}`, see [Detection rules](#detection-rules)) takes `responses`, an object with the key `throttle_user`, `require_approval` or both:
+**Responses are off by default.** A rule starts a response only when its override binds the kind (in the console, the rule drawer's **Automatic responses**; see [Rules](#rules)). A reviewer starts a throttle from a signal with **Throttle user** and ends any response early on the **Responses** tab (see [Responses tab](#responses-tab)). The rule override (`PUT /api/v2/admin/security_signal_rules/{rule_id}`, see [Detection rules](#detection-rules)) takes `responses`, an object with the key `throttle_user`, `require_approval` or both:
 
 ```json
 {"enabled": true, "responses": {"throttle_user": {"duration_seconds": 1800, "requests_per_min": 5}, "require_approval": {}}}
@@ -406,4 +440,41 @@ To run a delivery pass at once, for example while you investigate a missed notif
 
 elitea-main counts the deliveries in three counters: `elitea_security_signal_notifications_delivered_total` by `channel` (`bell`, `email` or `email_digest`) and `kind` (`signal`, `more_signals` or `digest`); `elitea_security_signal_notifications_suppressed_total` by `channel` and `reason` (`rate_cap`, for e-mail and the digest also `not_configured`, `shadow` and `no_address`, and for the digest `route_changed` and `not_recipient`); and `elitea_security_signal_notification_email_failures_total` by `outcome` (`retried` or `failed`), for e-mails and digests together. They carry no route, recipient, project or signal label. Web push sends are counted by the web push dispatcher, as for every other push.
 
-Mobile push delivery and the route editor in the admin console arrive in later releases.
+Mobile push delivery arrives in a later release.
+
+### Editing routes
+
+The routes are read and changed through these routes, and in the console under **Notification routes** on the **Rules** tab:
+
+| Route | Permission | What it does |
+| --- | --- | --- |
+| `GET /api/v2/admin/security_signal_routes` | `security.signals.view` | Lists every route, the default first, and the floor types the default route must keep sending |
+| `GET /api/v2/admin/security_signal_routes/{route_id}` | `security.signals.view` | Reads one route |
+| `POST /api/v2/admin/security_signal_routes` | `security.signals.manage` | Adds a route (never a default one) |
+| `PUT /api/v2/admin/security_signal_routes/{route_id}` | `security.signals.manage` | Replaces every field of a route |
+| `DELETE /api/v2/admin/security_signal_routes/{route_id}` | `security.signals.manage` | Deletes a route that is not the default, with its deliveries and counters |
+
+A route body names every field:
+
+| Field | Values |
+| --- | --- |
+| `name` | 1 to 128 characters |
+| `enabled` | `true` or `false` |
+| `min_severity` | `low`, `medium`, `high` or `critical` |
+| `min_confidence` | `low`, `medium` or `high` |
+| `categories` | up to 32 categories; empty is every category |
+| `project_ids` | up to 256 project ids (0 is the platform partition); empty is every project |
+| `include_floor_types` | every floor-type signal matches, whatever its severity and confidence |
+| `include_derived` | every derived signal matches, whatever its severity and confidence |
+| `recipients` | `{"kind": "permission", "permission": ...}`, `{"kind": "roles", "roles": [...]}` or `{"kind": "users", "user_ids": [...]}` |
+| `channels` | at least one of `bell`, `email`, `email_digest` and `web_push` |
+| `rate_cap_per_hour` | 1 to 1000; 20 when left out |
+| `digest_hour_utc` | 0 to 23; left out or `null` keeps the stored hour |
+
+Named users are stored by user id only. The console's form finds people by name or e-mail through the Users list and shows their names; it never stores a name or an address in the route. Naming a recipient never widens what they may read: a holder of `security.signals.view` is told about every signal the route matches, anyone else only about signals of projects where they hold `security.signals.project.view`, and never about platform signals; the form says so under the recipients. A value out of bounds is refused with HTTP 400, naming the field.
+
+**What the default route cannot lose.** A change that would leave a floor type without its route is refused with HTTP 409 and nothing is stored. The default route cannot be deleted or switched off; it must send every floor-type signal; it must keep recipients by permission or by named users, and recipients by permission keep their permission; and it cannot be limited to projects or categories. Widening it (a lower threshold, more channels, a higher rate cap) is accepted. The console's form blocks the same changes before you save, and says why for each.
+
+**Narrowing or removing a route raises a signal.** Deleting a route, switching it off or leaving it with nobody to reach raises a `high` [`platform.control_disabled`](/admin/enterprise-controls/audit-evidence-and-retention#detection-weakening-changes-and-floor-types) signal with the change kind `route_removed`. Narrowing it raises one with `route_narrowed`: a higher minimum severity or confidence, fewer categories or projects (or a filter added to a route that had none), floor types or derived signals dropped, recipients that no longer cover the ones before (or of another kind), a channel dropped, or a lower rate cap. Widening raises nothing. The console's form warns before you save such a change, and asks before a delete. The signal is raised in the same transaction as the change.
+
+**Each change is audited.** Every create, update and delete writes one `config.changed` security audit event (actions `config.security_signal_routes.created`, `.updated` and `.deleted`) in the change's transaction, naming the route and the fields that changed, never its recipients, and an admin audit row with the route id. Under a break-glass elevation every write is refused.
