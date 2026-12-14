@@ -227,6 +227,7 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
         alsoOn: [
           `${SECURITY_SIGNALS_CONSOLE.path}/`,
           `${SECURITY_SIGNALS_CONSOLE.path}/list`,
+          `${SECURITY_SIGNALS_CONSOLE.path}/rules`,
           `${SECURITY_SIGNALS_CONSOLE.path}/export`,
           `${SECURITY_SIGNALS_CONSOLE.path}/$signalId`,
         ],
