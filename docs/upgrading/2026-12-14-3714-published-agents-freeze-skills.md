@@ -18,7 +18,8 @@ skill versions:
 - The skill's version list does not include the frozen copies. Updating,
   deleting, restoring from, setting as default, setting an icon on, or
   attaching a frozen copy by its id is refused (409 for update and delete,
-  404 for the others).
+  404 for the others). A caller that reads the version before writing it,
+  such as the internal skills tool, gets 404 for an update too.
 - Publishing answers 422 `validation_failed` (rule `skill_content`) when the
   frozen skill text has placeholder text or a secret-shaped value, even with a
   validation token: the checks now judge the text the publish freezes.
