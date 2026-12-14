@@ -9,6 +9,7 @@ import { format, fromUnixTime } from 'date-fns';
 import { SortArrowsIcon } from '@/shared/ui/icons/sort-arrows-icon';
 
 import { IndexHistoryItemsLabels } from '../../lib/constants/indexDetails.constants';
+import { withInitialRunFlag } from '../../lib/hooks/useIndexHistory.hooks';
 import { useIndexesStore } from '../../model/indexesStore';
 
 import { resolveIndexingReport } from '../../lib/helpers/indexingReport.serialize';
@@ -188,7 +189,8 @@ export function IndexHistory(props: IndexHistoryProps): ReactNode {
   const { sortConfig, handleSortItems, getSortedData } = useLocalHistorySorting('date');
 
   useEffect(() => {
-    selectHistoryItem(history.length > 0 ? { ...history[history.length - 1] } : null);
+    const last = history[history.length - 1];
+    selectHistoryItem(last !== undefined ? withInitialRunFlag(history, last) : null);
     return () => selectHistoryItem(null);
     // Only re-run when the history array identity changes, matching the
     // baseline's mount/unmount-only effect (empty dep array).
@@ -232,7 +234,7 @@ export function IndexHistory(props: IndexHistoryProps): ReactNode {
           return (
             <Box
               key={`${idx}_${String(historyItem.conversation_id)}`}
-              onClick={() => selectHistoryItem({ ...historyItem })}
+              onClick={() => selectHistoryItem(withInitialRunFlag(history, historyItem))}
               sx={{
                 display: 'grid',
                 gridTemplateColumns: '0.5fr 1fr',

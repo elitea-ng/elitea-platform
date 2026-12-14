@@ -20,13 +20,18 @@
  * handle anyone has on it afterwards.
  */
 import type { ReactNode } from 'react';
+import { useCallback, useState } from 'react';
 
+import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
+import { tryCopyToClipboard } from '@/shared/lib/clipboard';
 
 import type { TestToolkitToolOutcome } from '../../api/toolkitTestRun';
 
@@ -69,29 +74,83 @@ function referenceLabel(lookup?: 'request'): string {
   return lookup === 'request' ? t('features.toolkits.testToolPane.resultRequestId', 'Request reference:') : t('features.toolkits.testToolPane.resultJobId', 'Job id:');
 }
 
+/**
+ * Issue 3680 (v1 parity, OneTest ELITEA-4758): one click puts the result on
+ * the clipboard, and the pane says so. The confirmation is inline rather than
+ * a toast — this slice has no toast to reach — and it never claims a copy
+ * that did not happen (`tryCopyToClipboard` reports the outcome).
+ */
+function CopyResultButton({ text }: { readonly text: string }): ReactNode {
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const onCopy = useCallback(() => {
+    void tryCopyToClipboard(text).then((ok) => setCopyState(ok ? 'copied' : 'failed'));
+  }, [text]);
+  const label = t('features.toolkits.testToolPane.copyResult', 'Copy result');
+  return (
+    <Box sx={copyRowSx}>
+      {copyState !== 'idle' && (
+        <Typography
+          variant="bodySmall"
+          component="output"
+          data-testid="test-tool-result-copy-status"
+        >
+          {copyState === 'copied'
+            ? t('features.toolkits.testToolPane.copied', 'Text copied to clipboard.')
+            : t('features.toolkits.testToolPane.copyFailed', 'The result could not be copied.')}
+        </Typography>
+      )}
+      <Tooltip
+        title={label}
+        placement="top"
+      >
+        <IconButton
+          aria-label={label}
+          size="small"
+          onClick={onCopy}
+          data-testid="test-tool-result-copy"
+        >
+          <ContentCopyIcon fontSize="small" />
+        </IconButton>
+      </Tooltip>
+    </Box>
+  );
+}
+
+function OkBody({ outcome }: { readonly outcome: Extract<TestToolkitToolOutcome, { kind: 'ok' }> }): ReactNode {
+  const text = formatToolResult(outcome.result);
+  return (
+    <>
+      <Box sx={okHeaderSx}>
+        <Typography variant="bodyMedium">{t('features.toolkits.testToolPane.resultOk', 'The tool ran and returned:')}</Typography>
+        {/* Keyed on the text: a new result starts without the previous copy's confirmation. */}
+        <CopyResultButton
+          key={text}
+          text={text}
+        />
+      </Box>
+      <Box
+        component="pre"
+        data-testid="test-tool-result-payload"
+        sx={payloadSx}
+      >
+        {text}
+      </Box>
+      {outcome.truncated && (
+        <Typography
+          variant="bodySmall"
+          data-testid="test-tool-result-truncated"
+        >
+          {t('features.toolkits.testToolPane.resultTruncated', 'The result was too large to show in full.')}
+        </Typography>
+      )}
+    </>
+  );
+}
+
 function OutcomeBody({ outcome }: { readonly outcome: Exclude<TestToolkitToolOutcome, { kind: 'indexStarted' | 'indexBusy' }> }): ReactNode {
   switch (outcome.kind) {
     case 'ok':
-      return (
-        <>
-          <Typography variant="bodyMedium">{t('features.toolkits.testToolPane.resultOk', 'The tool ran and returned:')}</Typography>
-          <Box
-            component="pre"
-            data-testid="test-tool-result-payload"
-            sx={payloadSx}
-          >
-            {formatToolResult(outcome.result)}
-          </Box>
-          {outcome.truncated && (
-            <Typography
-              variant="bodySmall"
-              data-testid="test-tool-result-truncated"
-            >
-              {t('features.toolkits.testToolPane.resultTruncated', 'The result was too large to show in full.')}
-            </Typography>
-          )}
-        </>
-      );
+      return <OkBody outcome={outcome} />;
     case 'authorizationRequired':
       return <Typography variant="bodyMedium">{t('features.toolkits.testToolPane.authorizationRequired', 'Authorize this toolkit to run the selected tool.')}</Typography>;
     case 'skipped':
@@ -162,13 +221,16 @@ export function TestToolResultPanel({ outcome, isRunning }: TestToolResultPanelP
 const containerSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   flexDirection: 'column',
-  gap: '0.5rem',
-  marginTop: '1rem',
-  padding: '0.75rem',
+  gap: 1,
+  marginTop: 2,
+  padding: 1.5,
   borderRadius: theme.vars.shape.radiusSm,
   border: `.0625rem solid ${theme.vars.palette.divider}`,
   minWidth: 0,
 });
+
+const okHeaderSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 };
+const copyRowSx: SxProps<Theme> = { display: 'flex', alignItems: 'center', gap: 0.5 };
 
 const payloadSx: SxProps<Theme> = (theme) => ({
   margin: 0,

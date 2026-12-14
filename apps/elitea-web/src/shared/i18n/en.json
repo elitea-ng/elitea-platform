@@ -9249,6 +9249,12 @@
   "notifications.mention.anonymous": "You were mentioned",
   "notifications.mention.bySender": "{{sender}} mentioned you",
   "notifications.mention.openChat": "Open chat",
+  "features.toolkits.indexHistory.indexed": "Successfully indexed",
+  "features.toolkits.indexHistory.partlyIndexed": "Partially indexed",
+  "features.toolkits.indexHistory.reindexed": "Successfully reindexed",
+  "features.toolkits.testToolPane.copied": "Text copied to clipboard.",
+  "features.toolkits.testToolPane.copyFailed": "The result could not be copied.",
+  "features.toolkits.testToolPane.copyResult": "Copy result",
   "skills.form.headerApply": "Use header values",
   "skills.form.headerConflict": "The pasted SKILL.md header was moved out of Instructions. Your {{fields}} was kept; the header has a different value.",
   "skills.form.headerKeep": "Keep mine"

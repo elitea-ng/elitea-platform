@@ -260,7 +260,7 @@ describe('IndexActions — indexing in progress', () => {
  * alone.
  */
 describe('IndexActions — Save / Save & Reindex (ELITEA-2880, ELITEA-2883)', () => {
-  const configSave = { isDirty: false, isSaving: false, onSave: vi.fn(), onSaveAndReindex: vi.fn() };
+  const configSave = { isDirty: false, isSaving: false, onSave: vi.fn(), onSaveAndReindex: vi.fn(), checkCanSave: () => true };
 
   it('offers only Reindex while the form is clean', async () => {
     renderActions({ view: 'edit', activeView: 'configuration', configSave: { ...configSave, isDirty: false } });
@@ -285,7 +285,7 @@ describe('IndexActions — Save / Save & Reindex (ELITEA-2880, ELITEA-2883)', ()
       view: 'edit',
       activeView: 'configuration',
       indexData,
-      configSave: { isDirty: true, isSaving: false, onSave, onSaveAndReindex },
+      configSave: { isDirty: true, isSaving: false, onSave, onSaveAndReindex, checkCanSave: () => true },
     });
     await user.click(await screen.findByRole('button', { name: 'Save' }));
     expect(onSave).toHaveBeenCalledTimes(1);
@@ -293,7 +293,7 @@ describe('IndexActions — Save / Save & Reindex (ELITEA-2880, ELITEA-2883)', ()
     expect(indexData).not.toHaveBeenCalled();
   });
 
-  it('Save & Reindex calls onSaveAndReindex, never `indexData` directly — the reindex has to follow the save', async () => {
+  it('Save & Reindex asks "Reindex confirmation" first, then calls onSaveAndReindex, never `indexData` directly (issue 3689)', async () => {
     const user = userEvent.setup();
     const onSaveAndReindex = vi.fn();
     const indexData = vi.fn();
@@ -301,11 +301,50 @@ describe('IndexActions — Save / Save & Reindex (ELITEA-2880, ELITEA-2883)', ()
       view: 'edit',
       activeView: 'configuration',
       indexData,
-      configSave: { isDirty: true, isSaving: false, onSave: vi.fn(), onSaveAndReindex },
+      configSave: { isDirty: true, isSaving: false, onSave: vi.fn(), onSaveAndReindex, checkCanSave: () => true },
     });
     await user.click(await screen.findByRole('button', { name: 'Save & Reindex' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reindex confirmation' });
+    expect(dialog).toHaveTextContent('Are you sure to reindex the my-index index?');
+    expect(onSaveAndReindex, 'nothing is saved or run before the user confirms').not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Save & Reindex' }));
     expect(onSaveAndReindex).toHaveBeenCalledTimes(1);
     expect(indexData).not.toHaveBeenCalled();
+  });
+
+  it('Cancel in the Save & Reindex confirmation saves nothing and runs nothing (issue 3689)', async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn();
+    const onSaveAndReindex = vi.fn();
+    const indexData = vi.fn();
+    renderActions({
+      view: 'edit',
+      activeView: 'configuration',
+      indexData,
+      configSave: { isDirty: true, isSaving: false, onSave, onSaveAndReindex, checkCanSave: () => true },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Save & Reindex' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reindex confirmation' });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Reindex confirmation' })).not.toBeInTheDocument());
+    expect(onSave).not.toHaveBeenCalled();
+    expect(onSaveAndReindex).not.toHaveBeenCalled();
+    expect(indexData).not.toHaveBeenCalled();
+  });
+
+  it('an invalid form is refused before the confirmation opens (ELITEA-2882 with issue 3689)', async () => {
+    const user = userEvent.setup();
+    const onSaveAndReindex = vi.fn();
+    const checkCanSave = vi.fn(() => false);
+    renderActions({
+      view: 'edit',
+      activeView: 'configuration',
+      configSave: { isDirty: true, isSaving: false, onSave: vi.fn(), onSaveAndReindex, checkCanSave },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Save & Reindex' }));
+    expect(checkCanSave).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('dialog', { name: 'Reindex confirmation' })).not.toBeInTheDocument();
+    expect(onSaveAndReindex).not.toHaveBeenCalled();
   });
 
   it('disables both buttons while the save is in flight', async () => {
