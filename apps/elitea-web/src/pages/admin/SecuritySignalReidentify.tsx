@@ -63,14 +63,14 @@ function Answer({ answer }: { readonly answer: SecuritySignalReidentification })
   const person = answer.person;
   if (answer.outcome !== 'resolved' || person === null) {
     return (
-      <Alert severity="info" data-testid="security-signal-reidentify-answer" data-outcome="erased">
+      <Alert severity="info" data-testid="security-signal-reidentify-answer" data-role={answer.role} data-outcome="erased">
         {t('pages.admin.securitySignals.reidentify.erased', 'This person was erased. Nobody can be named.')}
       </Alert>
     );
   }
   const unknown = t('pages.admin.securitySignals.reidentify.noAccount', 'no account (kept for a legal hold)');
   return (
-    <Alert severity="warning" data-testid="security-signal-reidentify-answer" data-outcome="resolved">
+    <Alert severity="warning" data-testid="security-signal-reidentify-answer" data-role={answer.role} data-outcome="resolved">
       <Typography variant="bodySmall">
         {t('pages.admin.securitySignals.reidentify.person', '{{role}}: user {{id}}, {{name}}, {{email}}', {
           role: roleLabel(answer.role), id: person.user_id, name: person.display_name ?? unknown, email: person.email ?? unknown,
@@ -80,12 +80,15 @@ function Answer({ answer }: { readonly answer: SecuritySignalReidentification })
   );
 }
 
+type Answers = Partial<Record<ReidentifyRole, SecuritySignalReidentification>>;
+
 function Resolver({ detail, roles }: { readonly detail: SecuritySignalDetail; readonly roles: readonly ReidentifyRole[] }): ReactNode {
   // No console item carries the permission; the caller holds the action
   // (SecuritySignalReidentify renders this only then).
   const resolve = adminWritableWhen(ITEM, true).guard(useReidentify(detail.signal_id));
   const [role, setRole] = useState<ReidentifyRole | null>(null);
-  const [answer, setAnswer] = useState<SecuritySignalReidentification | null>(null);
+  // One answer per role: resolving the author keeps the actor's answer.
+  const [answers, setAnswers] = useState<Answers>({});
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }} data-testid="security-signal-reidentify">
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
@@ -97,7 +100,10 @@ function Resolver({ detail, roles }: { readonly detail: SecuritySignalDetail; re
           </Button>
         ))}
       </Box>
-      {answer === null ? null : <Answer answer={answer} />}
+      {roles.map((entry) => {
+        const answer = answers[entry];
+        return answer === undefined ? null : <Answer key={entry} answer={answer} />;
+      })}
       <SecuritySignalReidentifyDialog
         open={role !== null}
         subject={role === null ? '' : roleLabel(role)}
@@ -106,7 +112,7 @@ function Resolver({ detail, roles }: { readonly detail: SecuritySignalDetail; re
         onClose={() => setRole(null)}
         onConfirm={(choice: ReidentifyChoice) => {
           if (role === null) return;
-          resolve.mutate({ role, ...choice }, { onSuccess: (data) => { setAnswer(data); setRole(null); } });
+          resolve.mutate({ role, ...choice }, { onSuccess: (data) => { setAnswers((current) => ({ ...current, [role]: data })); setRole(null); } });
         }}
       />
     </Box>

@@ -46,6 +46,7 @@ import (
 	"math"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -96,6 +97,10 @@ const (
 	// erasure-pending person with a reason that names no active hold on
 	// them, or a hold that does not name them). Answered 403.
 	OutcomeRefused = "refused"
+	// OutcomeNotFound: the signal is unknown or names no person in the
+	// role. Audited only (as a deny); answered 404 like every other miss,
+	// so probing for which signals name a person leaves a trail.
+	OutcomeNotFound = "not_found"
 )
 
 // reidentifyRefused is the one body of every refused reason.
@@ -227,36 +232,58 @@ func (h *ReidentifyHandler) Reidentify(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	signal, surrogate, ok := h.subject(w, r, body)
-	if !ok {
-		return
-	}
 	var holdID int64
 	if body.HoldID != nil {
 		holdID = *body.HoldID
 	}
-	found, err := h.store.ResolveSubject(r.Context(), surrogate, holdID)
+	signal, surrogate, found, ok := h.subject(w, r, body)
+	if !ok {
+		return
+	}
+	if !found {
+		// A miss is an attempt too: it is audited before the one 404.
+		if !h.record(w, r, Reidentification{
+			ResolverID: resolver, Signal: signal, Role: body.Role, ReasonCode: body.ReasonCode, HoldID: holdID, Outcome: OutcomeNotFound,
+		}) {
+			return
+		}
+		annotateReidentify(r.Context(), signal, body)
+		apierr.WriteStatus(w, http.StatusNotFound, noPersonInRole)
+		return
+	}
+	resolved, err := h.store.ResolveSubject(r.Context(), surrogate, holdID)
 	if err != nil {
+		// The store could not be read: nobody is resolved, and the audit
+		// store is the same database, so nothing is recorded either.
 		slog.ErrorContext(r.Context(), "security signal re-identification: resolve failed", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "could not resolve the person")
 		return
 	}
-	if err := h.store.RecordReidentification(r.Context(), Reidentification{
-		ResolverID: resolver, Signal: signal, Role: body.Role, ReasonCode: body.ReasonCode, HoldID: holdID, Outcome: found.Outcome,
-	}); err != nil {
-		slog.ErrorContext(r.Context(), "security signal re-identification not audited, refusing it", "err", err)
-		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the re-identification could not be recorded in the audit trail")
+	if !h.record(w, r, Reidentification{
+		ResolverID: resolver, Signal: signal, Role: body.Role, ReasonCode: body.ReasonCode, HoldID: holdID, Outcome: resolved.Outcome,
+	}) {
 		return
 	}
 	annotateReidentify(r.Context(), signal, body)
-	switch found.Outcome {
+	switch resolved.Outcome {
 	case OutcomeResolved:
-		writeJSON(w, http.StatusOK, ReidentifyAnswer{SignalID: signal.EventID, Role: body.Role, Outcome: OutcomeResolved, Person: found.Person})
+		writeJSON(w, http.StatusOK, ReidentifyAnswer{SignalID: signal.EventID, Role: body.Role, Outcome: OutcomeResolved, Person: resolved.Person})
 	case OutcomeErased:
 		writeJSON(w, http.StatusOK, ReidentifyAnswer{SignalID: signal.EventID, Role: body.Role, Outcome: OutcomeErased})
 	default:
 		apierr.WriteStatus(w, http.StatusForbidden, reidentifyRefused)
 	}
+}
+
+// record audits one attempt. When it cannot, it answers 503 and the
+// attempt is refused.
+func (h *ReidentifyHandler) record(w http.ResponseWriter, r *http.Request, rec Reidentification) bool {
+	if err := h.store.RecordReidentification(r.Context(), rec); err != nil {
+		slog.ErrorContext(r.Context(), "security signal re-identification not audited, refusing it", "err", err)
+		apierr.WriteStatus(w, http.StatusServiceUnavailable, "the re-identification could not be recorded in the audit trail")
+		return false
+	}
+	return true
 }
 
 // readReidentifyRequest decodes and checks the body: a known role, a reason
@@ -282,41 +309,42 @@ func readReidentifyRequest(w http.ResponseWriter, r *http.Request) (ReidentifyRe
 	return ReidentifyRequest{}, false
 }
 
-// subject reads the signal and the surrogate of the role. An unknown signal
-// and a signal with no person in the role answer the same 404.
-func (h *ReidentifyHandler) subject(w http.ResponseWriter, r *http.Request, body ReidentifyRequest) (SignalSubjects, string, bool) {
+// subject reads the signal and the surrogate of the role. found is false
+// for an unknown or malformed signal id and for a signal with no person in
+// the role (the signal is then the one read, or zero). ok is false only
+// when the store could not be read, which it has answered.
+func (h *ReidentifyHandler) subject(w http.ResponseWriter, r *http.Request, body ReidentifyRequest) (signal SignalSubjects, surrogate string, found, ok bool) {
 	id, err := uuid.Parse(body.SignalID)
 	if err != nil {
-		apierr.WriteStatus(w, http.StatusNotFound, noPersonInRole)
-		return SignalSubjects{}, "", false
+		return SignalSubjects{}, "", false, true
 	}
-	signal, err := h.store.SignalSubjects(r.Context(), id.String())
+	signal, err = h.store.SignalSubjects(r.Context(), id.String())
 	if errors.Is(err, ErrNotFound) {
-		apierr.WriteStatus(w, http.StatusNotFound, noPersonInRole)
-		return SignalSubjects{}, "", false
+		return SignalSubjects{}, "", false, true
 	}
 	if err != nil {
 		slog.ErrorContext(r.Context(), "security signal re-identification: read the signal", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "could not read the security signal")
-		return SignalSubjects{}, "", false
+		return SignalSubjects{}, "", false, false
 	}
-	surrogate := signal.surrogate(body.Role)
+	surrogate = signal.surrogate(body.Role)
 	if surrogate == "" {
-		apierr.WriteStatus(w, http.StatusNotFound, noPersonInRole)
-		return SignalSubjects{}, "", false
+		return signal, "", false, true
 	}
-	return signal, surrogate, true
+	return signal, surrogate, true, true
 }
 
 // annotateReidentify names the action, the signal, the role and the reason
 // code in the request's admin audit row. Never the person.
 func annotateReidentify(ctx context.Context, signal SignalSubjects, body ReidentifyRequest) {
-	id := signal.ID
 	annotation := audit.Annotation{
 		Action:     ActionReidentifyResolve,
 		EntityType: "security_signal",
-		EntityID:   &id,
-		EntityName: "reason:" + body.ReasonCode + " role:" + body.Role + " " + signal.EventID,
+		EntityName: strings.TrimSpace("reason:" + body.ReasonCode + " role:" + body.Role + " " + signal.EventID),
+	}
+	if signal.ID > 0 {
+		id := signal.ID
+		annotation.EntityID = &id
 	}
 	if signal.ProjectID > 0 {
 		project := signal.ProjectID

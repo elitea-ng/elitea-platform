@@ -4,7 +4,7 @@ package security_test
 // database built from the whole migration history. A signal is ingested
 // with a person actor and a person target; the route resolves each with a
 // reason and writes one chained ai.elitea.security.v1.subject.reidentified
-// event per attempt, before the answer. An erasure-pending person resolves
+// event per attempt, a miss included, before the answer. An erasure-pending person resolves
 // only with legal_hold naming an active `user` hold on them: any other
 // reason, a released hold and another person's hold are refused with one
 // body. An erased person resolves to nobody for every reason. An attempt
@@ -178,14 +178,14 @@ func TestReidentifyResolvesWithAReasonAndAuditsEachAttempt(t *testing.T) {
 	if rec := reidentify(t, r, reidentifyCase{signal: signal, role: security.RoleAffected, reason: security.ReasonLegalHold, hold: hold}); rec.Code != http.StatusForbidden {
 		t.Fatalf("live person with another person's hold: %d %s", rec.Code, rec.Body.String())
 	}
-	// The signal names no author: 404, nothing audited.
+	// The signal names no author: 404, audited as not_found.
 	if rec := reidentify(t, r, reidentifyCase{signal: signal, role: security.RoleAuthor, reason: "other"}); rec.Code != http.StatusNotFound {
 		t.Fatalf("author: %d", rec.Code)
 	}
 
 	events := reidentifyEvents(t, pool)
-	if len(events) != 4 {
-		t.Fatalf("%d audit events, want one per answered attempt (4)", len(events))
+	if len(events) != 5 {
+		t.Fatalf("%d audit events, want one per attempt (5)", len(events))
 	}
 	first := events[0].Data
 	if first.Action != security.ActionReidentifyResolve || first.Effect != "allow" || first.PrincipalRef != "user:"+reidentifyResolver ||
@@ -199,6 +199,9 @@ func TestReidentifyResolvesWithAReasonAndAuditsEachAttempt(t *testing.T) {
 	if events[3].Data.Effect != "deny" {
 		t.Fatalf("a refused attempt is audited as %s", events[3].Data.Effect)
 	}
+	if last := events[4].Data; last.Effect != "deny" || !strings.HasSuffix(strings.Join(last.Reasons, " "), "outcome:not_found") {
+		t.Fatalf("the miss is audited as %+v", last)
+	}
 	signalsNameNobody(t, pool)
 
 	// An attempt that cannot be audited is refused and names nobody.
@@ -207,7 +210,7 @@ func TestReidentifyResolvesWithAReasonAndAuditsEachAttempt(t *testing.T) {
 		strings.Contains(rec.Body.String(), "reid-actor") {
 		t.Fatalf("unaudited: %d %s", rec.Code, rec.Body.String())
 	}
-	if n := len(reidentifyEvents(t, pool)); n != 4 {
+	if n := len(reidentifyEvents(t, pool)); n != 5 {
 		t.Fatalf("a refused unaudited attempt left an event: %d", n)
 	}
 }

@@ -12,7 +12,8 @@
   `hold_id`; the evidence reference routes refuse it with HTTP 400.
 - A person pending erasure resolves only with `legal_hold` and an active
   `user` hold that names them. An erased person resolves to nobody.
-- Each attempt writes one `ai.elitea.security.v1.subject.reidentified`
+- Each attempt, a 404 miss included, writes one
+  `ai.elitea.security.v1.subject.reidentified`
   security audit event (action `security.signals.reidentify.resolve`), with
   codes only. A sink with the `security_audit` source receives it. An
   attempt that cannot be recorded answers HTTP 503.

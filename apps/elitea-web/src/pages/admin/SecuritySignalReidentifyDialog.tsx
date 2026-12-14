@@ -42,14 +42,16 @@ export interface SecuritySignalReidentifyDialogProps {
 
 const TEST_ID = 'security-signal-reidentify-dialog';
 
-/** A hold number as typed: a positive integer, or undefined. */
+/** A hold number as typed: a positive safe integer, or undefined (never a rounded one). */
 function holdNumber(text: string): number | undefined {
-  return /^[1-9]\d{0,17}$/.test(text) ? Number(text) : undefined;
+  if (!/^[1-9]\d{0,15}$/.test(text)) return undefined;
+  const value = Number(text);
+  return Number.isSafeInteger(value) ? value : undefined;
 }
 
 function HoldField({ value, onChange }: { readonly value: string; readonly onChange: (value: string) => void }): ReactNode {
   const listsHolds = useAdminConsole().holdsAction(ADMIN_ACTION.legalHoldManage) === true;
-  const holds = useLegalHolds(true);
+  const holds = useLegalHolds(true, listsHolds);
   const userHolds = listsHolds ? (holds.data ?? []).filter((hold) => hold.scope === 'user') : [];
   const label = t('pages.admin.securitySignals.reidentify.hold', 'Legal hold');
   if (userHolds.length === 0) {

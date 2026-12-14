@@ -185,8 +185,26 @@ func TestReidentifyNoPersonInRoleIsOneAnswer(t *testing.T) {
 			t.Fatalf("%s: %d %q", name, rec.Code, rec.Body.String())
 		}
 	}
-	if len(store.order) != 0 {
-		t.Fatalf("no person to resolve, yet the store resolved or audited: %v", store.order)
+	// Every miss is an attempt: audited as not_found, never resolved.
+	if strings.Join(store.order, ",") != "audit,audit,audit" || len(store.resolved) != 0 {
+		t.Fatalf("misses: order %v, resolved %v", store.order, store.resolved)
+	}
+	for _, rec := range store.records {
+		if rec.Outcome != OutcomeNotFound || rec.ReasonCode != "other" {
+			t.Fatalf("miss audited as %+v", rec)
+		}
+		if event := ReidentificationEvent(rec); event.Effect != securityaudit.EffectDeny {
+			t.Fatalf("a miss is audited as %s, want deny", event.Effect)
+		}
+	}
+	if store.records[1].Signal.ID != 0 || ReidentificationEvent(store.records[1]).ResourceID != "" {
+		t.Fatalf("an unknown signal names a resource: %+v", store.records[1])
+	}
+	// A miss that cannot be audited is refused like any other attempt.
+	failing := newFakeReidentify(OutcomeResolved)
+	failing.auditErr = errors.New("down")
+	if rec := postReidentify(t, NewReidentifyHandler(failing), `{"signal_id":"not-a-uuid","role":"actor","reason_code":"other"}`); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("unaudited miss: %d", rec.Code)
 	}
 }
 

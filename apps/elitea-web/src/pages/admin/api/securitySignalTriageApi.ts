@@ -174,10 +174,12 @@ export interface ReidentifyInput {
 /**
  * `POST .../administration/reidentify`: the person behind one pseudonym of
  * the signal, with a stated reason. The answer is the caller's only: a
- * mutation result, never put in the query cache.
+ * mutation result, never put in the query cache, and dropped from the
+ * mutation cache as soon as no component observes it (`gcTime: 0`).
  */
 export function useReidentify(signalId: string): UseMutationResult<SecuritySignalReidentification, Error, ReidentifyInput> {
   return useMutation({
+    gcTime: 0,
     mutationFn: async (input: ReidentifyInput): Promise<SecuritySignalReidentification> => {
       const body: SecuritySignalReidentifyRequest = {
         signal_id: signalId,

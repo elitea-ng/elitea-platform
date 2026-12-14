@@ -126,8 +126,13 @@ func ReidentificationEvent(rec Reidentification) securityaudit.SecurityEvent {
 	}
 	reasons = append(reasons, "role:"+rec.Role, "outcome:"+rec.Outcome)
 	effect := securityaudit.EffectAllow
-	if rec.Outcome == OutcomeRefused {
+	if rec.Outcome == OutcomeRefused || rec.Outcome == OutcomeNotFound {
 		effect = securityaudit.EffectDeny
+	}
+	// An unknown signal has no ledger id: the event names no resource.
+	resource := ""
+	if rec.Signal.ID > 0 {
+		resource = strconv.FormatInt(rec.Signal.ID, 10)
 	}
 	return securityaudit.SecurityEvent{
 		Type:            securityaudit.TypeSubjectReidentified,
@@ -137,6 +142,6 @@ func ReidentificationEvent(rec Reidentification) securityaudit.SecurityEvent {
 		Reasons:         reasons,
 		PrincipalRef:    "user:" + strconv.FormatInt(rec.ResolverID, 10),
 		ResourceType:    "security_signal",
-		ResourceID:      strconv.FormatInt(rec.Signal.ID, 10),
+		ResourceID:      resource,
 	}
 }

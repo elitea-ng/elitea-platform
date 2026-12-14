@@ -53,11 +53,13 @@ function serveReidentify(answer: () => Response): Call[] {
   return calls;
 }
 
-/** Records every query key the test's client holds, to prove the answer is not cached. */
+/** What the test's client holds: the query cache, and the data of every mutation it keeps. */
 let cachedKeys: () => string[] = () => [];
+let mutationData: () => string[] = () => [];
 function CacheProbe() {
   const client = useQueryClient();
   cachedKeys = () => client.getQueryCache().getAll().map((query) => JSON.stringify(query.queryKey) + JSON.stringify(query.state.data ?? null));
+  mutationData = () => client.getMutationCache().getAll().map((mutation) => JSON.stringify(mutation.state.data ?? null));
   return null;
 }
 
@@ -134,11 +136,43 @@ describe('Resolve', () => {
     expect(confirmButton(dialog)).toBeDisabled();
     fireEvent.change(hold, { target: { value: 'abc' } });
     expect(confirmButton(dialog)).toBeDisabled();
+    // Past 2^53 a number would be rounded to another hold: refused as typed.
+    fireEvent.change(hold, { target: { value: '900719925474099312' } });
+    expect(confirmButton(dialog)).toBeDisabled();
     fireEvent.change(hold, { target: { value: '17' } });
     await waitFor(() => expect(confirmButton(dialog)).toBeEnabled());
     fireEvent.click(confirmButton(dialog));
     await screen.findByTestId('security-signal-reidentify-answer');
     expect(calls[0]?.body).toEqual({ signal_id: SIGNAL.signal_id, role: 'actor', reason_code: 'legal_hold', hold_id: 17 });
+  });
+
+  it('does not ask for the hold list without the right to read it', async () => {
+    let listed = 0;
+    server.use(http.get('*/admin/legal_holds', () => { listed += 1; return HttpResponse.json({ holds: [] }); }));
+    render();
+    await openDialog();
+    fireEvent.change(screen.getByTestId('security-signal-reidentify-dialog-reason'), { target: { value: 'legal_hold' } });
+    expect(await screen.findByTestId('security-signal-reidentify-dialog-hold')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(listed).toBe(0);
+  });
+
+  it('keeps one answer per person', async () => {
+    serveReidentify(() => HttpResponse.json(PERSON));
+    const author = { ...PERSON, role: 'author', person: { user_id: 43, display_name: 'Grace Hopper', email: 'grace@example.com' } };
+    render({ ...SIGNAL, signal: { ...SIGNAL.signal, provenance: { kind: 'attachment', author: '8b2c3d4e-5f6a-4b7c-9d8e-0f1a2b3c4d5e' } } });
+    let dialog = await openDialog('actor');
+    fireEvent.change(screen.getByTestId('security-signal-reidentify-dialog-reason'), { target: { value: 'other' } });
+    fireEvent.click(confirmButton(dialog));
+    await screen.findByTestId('security-signal-reidentify-answer');
+    await waitFor(() => expect(screen.queryByTestId('security-signal-reidentify-dialog')).not.toBeInTheDocument());
+    serveReidentify(() => HttpResponse.json(author));
+    dialog = await openDialog('author');
+    fireEvent.change(screen.getByTestId('security-signal-reidentify-dialog-reason'), { target: { value: 'other' } });
+    fireEvent.click(confirmButton(dialog));
+    await waitFor(() => expect(screen.getAllByTestId('security-signal-reidentify-answer', { hidden: true })).toHaveLength(2));
+    const answers = screen.getAllByTestId('security-signal-reidentify-answer', { hidden: true });
+    expect(answers.map((answer) => answer.getAttribute('data-role'))).toEqual(['actor', 'author']);
   });
 
   it('lists the active user holds for a caller who manages them', async () => {
@@ -180,6 +214,7 @@ describe('Resolve', () => {
       const [detail, setDetail] = useState(SIGNAL);
       return (
         <>
+          <CacheProbe />
           <button type="button" onClick={() => setDetail({ ...SIGNAL, signal_id: '9c1b7c52-4c1e-4f7a-9d55-2f1c8a6e7b10' })}>next</button>
           <SecuritySignalReidentify detail={detail} />
         </>
@@ -193,5 +228,7 @@ describe('Resolve', () => {
     await waitFor(() => expect(screen.queryByTestId('security-signal-reidentify-dialog')).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'next', hidden: true }));
     await waitFor(() => expect(screen.queryByTestId('security-signal-reidentify-answer')).not.toBeInTheDocument());
+    // Not kept in the mutation cache either once nothing shows it.
+    await waitFor(() => expect(mutationData().join(' ')).not.toContain('ada@example.com'));
   });
 });

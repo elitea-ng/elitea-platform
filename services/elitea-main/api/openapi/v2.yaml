@@ -35965,10 +35965,11 @@ paths:
         hold. An erased person answers outcome erased with no person. A
         person kept only for a legal hold resolves only with `legal_hold`
         and a hold that is active and names them; any other reason answers
-        403, one body for every refused reason. Each attempt is recorded in
-        a chained security audit event with the caller, the signal, the role
-        and the reason codes, before it is answered; an attempt that cannot
-        be recorded is refused (503). The answer carries
+        403, one body for every refused reason. Each attempt, a miss (404)
+        included, is recorded in a chained security audit event with the
+        caller, the signal, the role and the reason codes, before it is
+        answered; an attempt that cannot be recorded is refused (503). The
+        answer carries
         `Cache-Control: no-store`.
       tags: [admin]
       requestBody:
