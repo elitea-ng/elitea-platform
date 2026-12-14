@@ -89,8 +89,8 @@ export function SecurityRuleDrawer({ rule, writable, onClose }: SecurityRuleDraw
                   {t('pages.admin.securityRules.notifyOnly', 'A lead for a person to look at: it notifies and starts no automatic response.')}
                 </Typography>
               ) : null}
-              {/* Keyed on the rule and its last change, so the form starts from what the server holds. */}
-              {writable ? <SecurityRuleEditor key={`${rule.rule_id}:${rule.override?.updated_at ?? ''}`} rule={rule} /> : (
+              {/* Keyed on the rule only: a save's refetch keeps the editor (and its "Saved" line) mounted. */}
+              {writable ? <SecurityRuleEditor key={rule.rule_id} rule={rule} /> : (
                 <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} data-testid="security-rule-view-only">
                   {t('pages.admin.securityRules.viewOnly', 'Your roles can read the rules but not change them.')}
                 </Typography>

@@ -80,6 +80,12 @@
 {{- $gwRef := fromJson . -}}
 {{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $gwRef.secretName "keys" (list $gwRef.key) "consumer" "elitea-main migrate Job (gateway role, issue 2966)") -}}
 {{- end -}}
+{{- /* The scheduler role's DSN (issue 3579): the migrate Job reads its user
+       whether or not the scheduler runs in this release. */ -}}
+{{- with include "elitea.databaseRoles.schedulerRef" . -}}
+{{- $schedRef := fromJson . -}}
+{{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $schedRef.secretName "keys" (list $schedRef.key) "consumer" "elitea-main migrate Job (scheduler role, issue 3579)") -}}
+{{- end -}}
 {{- if and $v.main.migrations.enabled ($v.pgbouncer | default dict).enabled $pgRef -}}
 {{- include "elitea.externalSecrets.add" (dict "inv" $inv "name" $pgRef.secretName "keys" (list $pgRef.key) "consumer" "elitea-main migrate Job") -}}
 {{- end -}}
@@ -152,6 +158,10 @@
 {{- /* ── elitea-scheduler: templates/scheduler/deployment.yaml ── */ -}}
 {{- if $v.scheduler.enabled -}}
 {{- $secrets := $v.scheduler.secrets | default dict -}}
+{{- $schedulerRef := include "elitea.databaseRoles.schedulerRef" . -}}
+{{- if and $schedulerRef (not (hasKey $secrets "DATABASE_URL")) -}}
+{{- $secrets = merge (deepCopy $secrets) (dict "DATABASE_URL" (fromJson $schedulerRef)) -}}
+{{- end -}}
 {{- if and $pgRef (not (hasKey $secrets "DATABASE_URL")) -}}
 {{- $secrets = merge (deepCopy $secrets) (dict "DATABASE_URL" $pgRef) -}}
 {{- end -}}
