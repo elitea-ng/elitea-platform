@@ -182,6 +182,10 @@ func (m *mockSkillRepo) UpdateVersion(_ context.Context, _, skillID, versionID s
 			if v.ID == versionID {
 				m.skills[i].Versions[j].Instructions = skill.Instructions
 				m.skills[i].Versions[j].Tags = skill.Tags
+				// Like the repository's COALESCE: nil keeps the stored value.
+				if skill.VersionDetails != nil && skill.VersionDetails.Frontmatter != nil {
+					m.skills[i].Versions[j].Frontmatter = skill.VersionDetails.Frontmatter
+				}
 				out := m.skills[i]
 				picked := m.skills[i].Versions[j]
 				out.VersionDetails = &picked

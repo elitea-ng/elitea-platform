@@ -17,8 +17,10 @@ When there is a header:
   `name` or `description` from it: the skill's name is shared by its versions.
 - A header whose fields fail the SKILL.md import rules (for example a
   `license` that is not a string) is refused with 400, as import refuses it.
-- An update without `frontmatter_json` whose header carries keys other than
-  name, description and tags writes those keys as the version's frontmatter.
+- An update without `frontmatter_json` (or `run_settings`) keeps every
+  stored key of the version it writes: stored values win, and the header only
+  adds keys the stored version does not have yet. An explicit
+  `frontmatter_json` in the request still wins over the header key by key.
 
 Export (`.md` and the `SKILL.md` in a package) no longer writes a second
 header when stored instructions start with one: the stored header is dropped

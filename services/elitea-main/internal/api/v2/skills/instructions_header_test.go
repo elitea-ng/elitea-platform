@@ -98,6 +98,45 @@ func TestSkillUpdate_LiftsInstructionsHeaderRequestWins(t *testing.T) {
 	}
 }
 
+// #3698: an update that sends no frontmatter_json keeps every stored key; the
+// header only adds keys the stored version lacks (stored values win).
+func TestSkillUpdate_HeaderWithoutFrontmatterKeepsStoredKeys(t *testing.T) {
+	for _, tc := range []struct {
+		name, path, versionName string
+	}{
+		{"base", "/api/v2/projects/proj-1/skills/s-1", "base"},
+		{"named version", "/api/v2/projects/proj-1/skills/s-1/v-2", "v2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stored := map[string]any{"license": "Apache-2.0", "allowed-tools": "Read"}
+			repo := &mockSkillRepo{skills: []handler.Skill{{
+				ID: "s-1", Name: "reviewer", Description: "d",
+				Versions: []handler.SkillVersion{
+					{ID: "v-base", Name: "base", Frontmatter: stored},
+					{ID: "v-2", Name: "v2", Frontmatter: stored},
+				},
+			}}}
+			rec := serveJSON(t, repo, http.MethodPut, tc.path, map[string]any{
+				"name": "reviewer", "description": "d", "instructions": pastedSkillMD, "tags": []string{},
+			})
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, body: %s", rec.Code, rec.Body.String())
+			}
+			var got handler.Skill
+			if err := json.NewDecoder(rec.Body).Decode(&got); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if got.VersionDetails == nil {
+				t.Fatalf("version details = nil, want the merged frontmatter written")
+			}
+			fm := got.VersionDetails.Frontmatter
+			if fm["license"] != "Apache-2.0" || fm["allowed-tools"] != "Read" || fm["version"] != "1.0.0" {
+				t.Errorf("frontmatter = %v, want stored license and allowed-tools kept and the header's version added", fm)
+			}
+		})
+	}
+}
+
 // #3698: Markdown that opens with a rule, and a header that is not YAML, stay
 // in the instructions untouched.
 func TestSkillCreate_LeavesNonHeaderBlocksInInstructions(t *testing.T) {

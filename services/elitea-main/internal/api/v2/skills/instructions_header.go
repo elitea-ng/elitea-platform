@@ -81,13 +81,24 @@ func decodeInstructionsHeader(raw map[string]any) (instructionsHeader, error) {
 	}, nil
 }
 
+// storedVersionLoader reads the version a write replaces, for the header to
+// fill around its stored frontmatter and run settings. nil means the write
+// replaces nothing (a new skill or a new version).
+type storedVersionLoader func() (*SkillVersion, error)
+
 // liftInstructionsHeader moves a header at the start of sk.Instructions into
-// the write (#3698). The request's own fields win; the header only fills what
-// the request left empty: Name, Description, Tags, and frontmatter or run
-// settings keys the request does not set. The returned maps are the request's
-// frontmatter and run settings with the header's keys added; each stays nil
-// when neither side has any, so an update still preserves the stored value.
-func liftInstructionsHeader(sk *Skill, fm, rs map[string]any) (map[string]any, map[string]any, error) {
+// the write (#3698). Values the write already has win, and the header only
+// fills what is empty or unset:
+//
+//   - Name, Description and Tags: the request's own non-empty values win.
+//   - Frontmatter and run settings sent in the request win key by key.
+//   - Not sent (nil): the stored version's values win key by key, so an
+//     update that sends no frontmatter_json never drops stored keys
+//     (license, allowed-tools, ...); the header only adds keys it lacks.
+//
+// Each returned map stays nil when there is nothing to write, so the
+// repository still preserves the stored value.
+func liftInstructionsHeader(sk *Skill, fm, rs map[string]any, stored storedVersionLoader) (map[string]any, map[string]any, error) {
 	raw, body, ok := splitInstructionsHeader(sk.Instructions)
 	if !ok {
 		return fm, rs, nil
@@ -105,6 +116,20 @@ func liftInstructionsHeader(sk *Skill, fm, rs map[string]any) (map[string]any, m
 	}
 	if len(sk.Tags) == 0 && len(hdr.Tags) > 0 {
 		sk.Tags = hdr.Tags
+	}
+	needFM := fm == nil && len(hdr.Frontmatter) > 0
+	needRS := rs == nil && len(hdr.RunSettings) > 0
+	if (needFM || needRS) && stored != nil {
+		current, err := stored()
+		if err != nil {
+			return nil, nil, err
+		}
+		if current != nil && needFM {
+			fm = current.Frontmatter
+		}
+		if current != nil && needRS {
+			rs = current.RunSettings
+		}
 	}
 	return fillMissingKeys(fm, hdr.Frontmatter), fillMissingKeys(rs, hdr.RunSettings), nil
 }
