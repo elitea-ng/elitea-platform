@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
-import { ATTACHED_SKILLS_SEARCH_THRESHOLD, filterAttachedSkills } from '../ui/AttachedSkillList';
+import { ATTACHED_SKILLS_SEARCH_THRESHOLD, AttachedSkillList, filterAttachedSkills } from '../ui/AttachedSkillList';
 import { AgentSkillsPanel } from '../ui/AgentSkillsPanel';
 import { renderWithProviders } from './testUtils';
 
@@ -89,6 +89,21 @@ describe('AgentSkillsPanel search (#3712)', () => {
   });
 });
 
+describe('AttachedSkillList query reset', () => {
+  it('drops the search text when the list falls to the threshold', async () => {
+    const user = userEvent.setup();
+    const props = { readOnly: true, isDetaching: false, onDetach: () => undefined };
+    const { rerender } = renderWithProviders(<AttachedSkillList skills={skills(9)} {...props} />);
+    await user.type(screen.getByTestId('agent-attached-skill-search'), 'skill-09');
+    expect(screen.queryByText('skill-01')).not.toBeInTheDocument();
+
+    rerender(<AttachedSkillList skills={skills(8)} {...props} />);
+    rerender(<AttachedSkillList skills={skills(10)} {...props} />);
+    expect(screen.getByTestId('agent-attached-skill-search')).toHaveValue('');
+    expect(screen.getByText('skill-01')).toBeInTheDocument();
+  });
+});
+
 describe('AgentSkillsPanel + Skill at the cap (#3713)', () => {
   it('says why + Skill is disabled', async () => {
     const user = userEvent.setup();
@@ -99,6 +114,9 @@ describe('AgentSkillsPanel + Skill at the cap (#3713)', () => {
 
     await user.hover(screen.getByTestId('agent-add-skill-wrap'));
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Maximum number of skills reached');
+    // Keyboard and screen readers: the wrapper takes focus and names the reason.
+    expect(screen.getByTestId('agent-add-skill-wrap')).toHaveAttribute('tabindex', '0');
+    expect(screen.getByTestId('agent-add-skill-wrap')).toHaveAccessibleName('Maximum number of skills reached');
   });
 
   it('shows no tooltip while there is room', async () => {
@@ -108,5 +126,6 @@ describe('AgentSkillsPanel + Skill at the cap (#3713)', () => {
     await waitFor(() => expect(screen.getByTestId('agent-skills-counter')).toHaveTextContent('3/50'));
     await user.hover(screen.getByTestId('agent-add-skill-wrap'));
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    expect(screen.getByTestId('agent-add-skill-wrap')).not.toHaveAttribute('tabindex');
   });
 });

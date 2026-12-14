@@ -159,6 +159,16 @@ func TestProjectCurrentApplicationSkillsRefusesSixMentions(t *testing.T) {
 		t.Fatalf("five distinct mentions invoked %d skills", len(invoked))
 	}
 
+	// A regenerate or continuation replays a stored message the person can
+	// no longer edit: it keeps the first five, as before, and is not refused.
+	replayed, err := projectApplicationSkills("Use ~s-01 ~s-02 ~s-03 ~s-04 ~s-05 ~s-06 now.", version, nil, true)
+	if err != nil {
+		t.Fatalf("replayed six mentions: error = %v", err)
+	}
+	if invoked := decodeCurrentSkillList(t, replayed.invoked); len(invoked) != 5 || invoked[4]["name"] != "s-05" {
+		t.Fatalf("replayed six mentions invoked %#v", invoked)
+	}
+
 	// The agent's own instructions are the author's text, not a turn: six
 	// references there are not refused.
 	instructed := json.RawMessage(`{"agent_type":"agent","instructions":"Use ~s-01 ~s-02 ~s-03 ~s-04 ~s-05 ~s-06.","skills":[` + strings.Join(skills, ",") + `]}`)

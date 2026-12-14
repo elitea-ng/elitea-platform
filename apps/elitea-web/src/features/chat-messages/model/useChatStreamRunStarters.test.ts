@@ -131,6 +131,9 @@ describe("classifyStartFailure", () => {
     ).toEqual({
       started: false,
       reason: "rejected",
+      message: "This message uses 6 skills. A message can use at most 5.",
+    });
+    expect(classifyStartFailure(httpError(422, { error: "project_skills_limit" }))).toMatchObject({
       message: "A message can use at most five skills. Remove a ~skill mention or a picked skill, then send.",
     });
   });

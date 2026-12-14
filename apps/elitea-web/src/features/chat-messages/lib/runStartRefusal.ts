@@ -1,7 +1,10 @@
 /**
  * Start refusals whose machine code has a sentence of its own in the
  * catalogue: the run never started, so the chat shows this text in place of
- * the server's English `message`.
+ * the server's English `message`. A code in SERVER_WORDED_CODES keeps the
+ * server's message when it sends one, because that message carries a number
+ * the catalogue cannot (the skill count, #3711); its catalogue sentence is
+ * the fallback.
  */
 import { t } from "@/shared/i18n";
 
@@ -19,7 +22,11 @@ const CODED_START_REFUSALS: ReadonlyMap<string, () => string> = new Map([
   ],
 ]);
 
-/** The catalogue sentence for a start refusal's `error` code, or undefined when the code has none. */
-export function codedStartRefusalText(error: unknown): string | undefined {
-  return typeof error === "string" ? CODED_START_REFUSALS.get(error)?.() : undefined;
+const SERVER_WORDED_CODES: ReadonlySet<string> = new Set(["project_skills_limit"]);
+
+/** The sentence for a start refusal's `error` code, or undefined when the code has none. */
+export function codedStartRefusalText(error: unknown, serverMessage?: unknown): string | undefined {
+  if (typeof error !== "string") return undefined;
+  if (SERVER_WORDED_CODES.has(error) && typeof serverMessage === "string" && serverMessage.trim() !== "") return serverMessage;
+  return CODED_START_REFUSALS.get(error)?.();
 }

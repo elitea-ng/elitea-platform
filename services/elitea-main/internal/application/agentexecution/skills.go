@@ -89,6 +89,20 @@ func projectCurrentApplicationSkills(
 	versionDetails json.RawMessage,
 	projectSkills []map[string]any,
 ) (currentSkillProjection, error) {
+	return projectApplicationSkills(userInput, versionDetails, projectSkills, false)
+}
+
+// projectApplicationSkills is projectCurrentApplicationSkills with the replay
+// rule. A regenerate or a continuation replays a message that is already
+// stored (replayed): it may predate the per-message refusal (#3711), and the
+// person cannot edit it any more, so its `~name` skills are capped at the
+// first five as before instead of refused. A fresh message is refused.
+func projectApplicationSkills(
+	userInput string,
+	versionDetails json.RawMessage,
+	projectSkills []map[string]any,
+	replayed bool,
+) (currentSkillProjection, error) {
 	version, err := decodeCurrentApplicationVersion(versionDetails)
 	if err != nil {
 		return currentSkillProjection{}, ErrUnsupportedCurrentAgentStart
@@ -102,7 +116,11 @@ func projectCurrentApplicationSkills(
 	if err != nil {
 		return currentSkillProjection{}, err
 	}
-	cleanedInput, invoked := consumeSkillMentions(userInput, candidates)
+	consume := consumeSkillMentions
+	if replayed {
+		consume = consumeCurrentInvokedSkills
+	}
+	cleanedInput, invoked := consume(userInput, candidates)
 	invoked, err = withForcedSkills(invoked, forced)
 	if err != nil {
 		return currentSkillProjection{}, err

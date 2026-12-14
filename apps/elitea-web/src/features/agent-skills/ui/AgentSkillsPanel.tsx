@@ -96,6 +96,9 @@ function AddSkillButton({
         component="span"
         sx={addButtonWrapSx}
         data-testid="agent-add-skill-wrap"
+        // A disabled button takes no focus: at the cap the wrapper does, so the
+        // reason reaches keyboard and screen-reader users too.
+        {...(isFull ? { tabIndex: 0, 'aria-label': t('features.agentSkills.full', 'Maximum number of skills reached') } : {})}
       >
         <BaseBtn
           variant="secondary"

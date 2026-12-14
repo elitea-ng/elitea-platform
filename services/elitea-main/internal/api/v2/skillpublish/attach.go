@@ -186,19 +186,32 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 // refused with a per-agent result the dialog shows, and two concurrent attaches
 // cannot both take the 50th place.
 func (h *Handler) insertAttachment(ctx context.Context, schema, entityType string, agentVersionID, localSkillID, localVersionID int) attachResult {
-	failed := attachResult{AgentVersionID: agentVersionID, OK: false, HTTPStatus: http.StatusBadRequest, Error: "attach failed"}
+	failed := func(step string, err error) attachResult {
+		slog.WarnContext(ctx, "attach public skill: "+step+" failed",
+			"schema", schema, "agent_version_id", agentVersionID, "error", err)
+		return attachResult{AgentVersionID: agentVersionID, OK: false, HTTPStatus: http.StatusBadRequest, Error: "attach failed"}
+	}
+	alreadyAttached := attachResult{AgentVersionID: agentVersionID, OK: false, HTTPStatus: http.StatusConflict, Error: "already attached"}
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
-		return failed
+		return failed("begin", err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if _, err := skilllimit.CheckRoom(ctx, tx, schema, agentVersionID, entityType); err != nil {
-		if errors.Is(err, skilllimit.ErrLimitReached) {
-			return attachResult{AgentVersionID: agentVersionID, OK: false, HTTPStatus: http.StatusBadRequest, Error: skilllimit.Message()}
+		if !errors.Is(err, skilllimit.ErrLimitReached) {
+			return failed("the skill limit check", err)
 		}
-		slog.WarnContext(ctx, "attach public skill: the skill limit check failed", "error", err)
-		return failed
+		// A full agent that already carries this copy answers as a repeat
+		// attach does, so a retry is not reported as the limit.
+		var present bool
+		if err := tx.QueryRow(ctx, fmt.Sprintf(`
+			SELECT EXISTS(SELECT 1 FROM %s.entity_skill_mapping
+			WHERE entity_version_id = $1 AND entity_type = $2 AND skill_id = $3)`, schema),
+			agentVersionID, entityType, localSkillID).Scan(&present); err == nil && present {
+			return alreadyAttached
+		}
+		return attachResult{AgentVersionID: agentVersionID, OK: false, HTTPStatus: http.StatusBadRequest, Error: skilllimit.Message()}
 	}
 	tag, err := tx.Exec(ctx, fmt.Sprintf(`
 		INSERT INTO %s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
@@ -206,13 +219,13 @@ func (h *Handler) insertAttachment(ctx context.Context, schema, entityType strin
 		ON CONFLICT ON CONSTRAINT _entity_skill_unique DO NOTHING`, schema),
 		agentVersionID, entityType, localSkillID, localVersionID)
 	if err != nil {
-		return failed
+		return failed("insert", err)
 	}
 	if tag.RowsAffected() == 0 {
-		return attachResult{AgentVersionID: agentVersionID, OK: false, HTTPStatus: http.StatusConflict, Error: "already attached"}
+		return alreadyAttached
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return failed
+		return failed("commit", err)
 	}
 	return attachResult{AgentVersionID: agentVersionID, OK: true}
 }

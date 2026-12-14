@@ -37,6 +37,9 @@ export interface AttachedSkillListProps {
 export function AttachedSkillList({ skills, readOnly, isDetaching, onDetach, onOpenSkill }: AttachedSkillListProps): ReactNode {
   const [query, setQuery] = useState('');
   const searchable = skills.length > ATTACHED_SKILLS_SEARCH_THRESHOLD;
+  // The box goes away at the threshold; so does its text, or it would come
+  // back already filtering when the list grows again.
+  if (!searchable && query !== '') setQuery('');
   const shown = searchable ? filterAttachedSkills(skills, query) : skills;
 
   return (

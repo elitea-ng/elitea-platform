@@ -393,11 +393,20 @@ func (h *Handler) attachImportedSkills(
 		return messages
 	}
 
-	// The cap is measured over (entity_version_id, entity_type) by the shared
-	// skilllimit.CheckRoom, the same set the attach route and the legacy
-	// `validate_agent_skill_limit` measure. It reads the version's count from
-	// the table before each insert, so it no longer depends on the version
-	// being new.
+	// The cap every live attach path shares (skilllimit, #3710), measured over
+	// (entity_version_id, entity_type) as the attach route and the legacy
+	// `validate_agent_skill_limit` measure it. The version's count is read ONCE,
+	// under its row lock, and then counted here: a read per reference would add
+	// two statements to the shared import transaction for each skill, and a
+	// failed one aborts that transaction for every later phase. A failed read
+	// therefore stops the linking of this version. Every row this function
+	// writes carries `entity_type = agent`, so one counter measures the set.
+	attached, err := skilllimit.CheckRoom(ctx, q, schema, entityVersionID, v2skills.SkillEntityTypeAgent)
+	if err != nil && !errors.Is(err, skilllimit.ErrLimitReached) {
+		slog.ErrorContext(ctx, "import: skill limit check failed",
+			"schema", schema, "entity_version_id", entityVersionID, "error", err)
+		return append(messages, "unable to link the skills of this version: the skill limit could not be checked")
+	}
 
 	for _, raw := range references {
 		reference, isMap := raw.(map[string]any)
@@ -441,22 +450,12 @@ func (h *Handler) attachImportedSkills(
 				importUUID, v2skills.SkillEntityTypeAgent))
 			continue
 		}
-		// The cap every live attach path shares (skilllimit, #3710). It reads
-		// the version's current count, so it holds whether or not the version
-		// was created by this request. The read side renders it as "n/50 skills
-		// added", so an import that walked past it would make that counter say
-		// 51/50 and the skill menu would stay disabled.
-		if _, err := skilllimit.CheckRoom(ctx, q, schema, entityVersionID, entityType); err != nil {
-			if errors.Is(err, skilllimit.ErrLimitReached) {
-				messages = append(messages, fmt.Sprintf(
-					"unable to link skill %q: a version carries at most %d skills",
-					importUUID, skilllimit.MaxPerEntityVersion))
-			} else {
-				slog.ErrorContext(ctx, "import: skill limit check failed",
-					"schema", schema, "entity_version_id", entityVersionID, "error", err)
-				messages = append(messages, fmt.Sprintf(
-					"unable to link skill %q: the skill limit could not be checked", importUUID))
-			}
+		// The read side renders the cap as "n/50 skills added", so an import
+		// that walked past it would make that counter say 51/50.
+		if attached >= skilllimit.MaxPerEntityVersion {
+			messages = append(messages, fmt.Sprintf(
+				"unable to link skill %q: a version carries at most %d skills",
+				importUUID, skilllimit.MaxPerEntityVersion))
 			continue
 		}
 		if _, err := q.Exec(ctx, fmt.Sprintf(`
@@ -470,6 +469,7 @@ func (h *Handler) attachImportedSkills(
 				"unable to link skill %q: %s", importUUID, err.Error()))
 			continue
 		}
+		attached++
 	}
 	return messages
 }
