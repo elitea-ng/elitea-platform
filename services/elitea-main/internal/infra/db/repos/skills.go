@@ -14,6 +14,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilllimit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
@@ -252,14 +253,11 @@ func (r *SkillsRepo) AttachSkill(
 		return skills.SkillAttachment{}, err
 	}
 
-	var attached int
-	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-		SELECT COUNT(*) FROM %s.entity_skill_mapping
-		WHERE entity_version_id = $1 AND entity_type = $2`, s),
-		relation.EntityVersionID, relation.EntityType).Scan(&attached); err != nil {
-		return skills.SkillAttachment{}, fmt.Errorf("skills: attach: count: %w", err)
+	attached, err := skilllimit.CheckRoom(ctx, tx, s, relation.EntityVersionID, relation.EntityType)
+	if err != nil && !errors.Is(err, skilllimit.ErrLimitReached) {
+		return skills.SkillAttachment{}, fmt.Errorf("skills: attach: %w", err)
 	}
-	if attached >= skills.MaxSkillsPerEntityVersion {
+	if errors.Is(err, skilllimit.ErrLimitReached) {
 		return skills.SkillAttachment{}, apierr.BadRequest(fmt.Sprintf(
 			"Agent version %s already has %d skills attached. Maximum allowed is %d.",
 			relation.EntityVersionID, attached, skills.MaxSkillsPerEntityVersion))

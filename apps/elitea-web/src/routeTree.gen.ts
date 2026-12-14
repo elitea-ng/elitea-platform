@@ -67,6 +67,7 @@ import { Route as ShellSettingsProjectGeneralRouteImport } from './routes/_shell
 import { Route as ShellSettingsProjectParamsRouteImport } from './routes/_shell/settings/project-params'
 import { Route as ShellSettingsPromptsRouteImport } from './routes/_shell/settings/prompts'
 import { Route as ShellSettingsSecretsRouteImport } from './routes/_shell/settings/secrets'
+import { Route as ShellSettingsSecurityRouteImport } from './routes/_shell/settings/security'
 import { Route as ShellSettingsTokensRouteImport } from './routes/_shell/settings/tokens'
 import { Route as ShellSettingsUsageRouteImport } from './routes/_shell/settings/usage'
 import { Route as ShellSettingsUsersRouteImport } from './routes/_shell/settings/users'
@@ -409,6 +410,11 @@ const ShellSettingsSecretsRoute = ShellSettingsSecretsRouteImport.update({
   path: '/secrets',
   getParentRoute: () => ShellSettingsRouteRoute,
 } as any)
+const ShellSettingsSecurityRoute = ShellSettingsSecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
+  getParentRoute: () => ShellSettingsRouteRoute,
+} as any)
 const ShellSettingsTokensRoute = ShellSettingsTokensRouteImport.update({
   id: '/tokens',
   path: '/tokens',
@@ -667,6 +673,7 @@ export interface FileRoutesByFullPath {
   '/settings/project-params': typeof ShellSettingsProjectParamsRoute
   '/settings/prompts': typeof ShellSettingsPromptsRoute
   '/settings/secrets': typeof ShellSettingsSecretsRoute
+  '/settings/security': typeof ShellSettingsSecurityRoute
   '/settings/tokens': typeof ShellSettingsTokensRoute
   '/settings/usage': typeof ShellSettingsUsageRoute
   '/settings/users': typeof ShellSettingsUsersRoute
@@ -763,6 +770,7 @@ export interface FileRoutesByTo {
   '/settings/project-params': typeof ShellSettingsProjectParamsRoute
   '/settings/prompts': typeof ShellSettingsPromptsRoute
   '/settings/secrets': typeof ShellSettingsSecretsRoute
+  '/settings/security': typeof ShellSettingsSecurityRoute
   '/settings/tokens': typeof ShellSettingsTokensRoute
   '/settings/usage': typeof ShellSettingsUsageRoute
   '/settings/users': typeof ShellSettingsUsersRoute
@@ -862,6 +870,7 @@ export interface FileRoutesById {
   '/_shell/settings/project-params': typeof ShellSettingsProjectParamsRoute
   '/_shell/settings/prompts': typeof ShellSettingsPromptsRoute
   '/_shell/settings/secrets': typeof ShellSettingsSecretsRoute
+  '/_shell/settings/security': typeof ShellSettingsSecurityRoute
   '/_shell/settings/tokens': typeof ShellSettingsTokensRoute
   '/_shell/settings/usage': typeof ShellSettingsUsageRoute
   '/_shell/settings/users': typeof ShellSettingsUsersRoute
@@ -961,6 +970,7 @@ export interface FileRouteTypes {
     | '/settings/project-params'
     | '/settings/prompts'
     | '/settings/secrets'
+    | '/settings/security'
     | '/settings/tokens'
     | '/settings/usage'
     | '/settings/users'
@@ -1057,6 +1067,7 @@ export interface FileRouteTypes {
     | '/settings/project-params'
     | '/settings/prompts'
     | '/settings/secrets'
+    | '/settings/security'
     | '/settings/tokens'
     | '/settings/usage'
     | '/settings/users'
@@ -1155,6 +1166,7 @@ export interface FileRouteTypes {
     | '/_shell/settings/project-params'
     | '/_shell/settings/prompts'
     | '/_shell/settings/secrets'
+    | '/_shell/settings/security'
     | '/_shell/settings/tokens'
     | '/_shell/settings/usage'
     | '/_shell/settings/users'
@@ -1620,6 +1632,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShellSettingsSecretsRouteImport
       parentRoute: typeof ShellSettingsRouteRoute
     }
+    '/_shell/settings/security': {
+      id: '/_shell/settings/security'
+      path: '/security'
+      fullPath: '/settings/security'
+      preLoaderRoute: typeof ShellSettingsSecurityRouteImport
+      parentRoute: typeof ShellSettingsRouteRoute
+    }
     '/_shell/settings/tokens': {
       id: '/_shell/settings/tokens'
       path: '/tokens'
@@ -1926,6 +1945,7 @@ interface ShellSettingsRouteRouteChildren {
   ShellSettingsProjectParamsRoute: typeof ShellSettingsProjectParamsRoute
   ShellSettingsPromptsRoute: typeof ShellSettingsPromptsRoute
   ShellSettingsSecretsRoute: typeof ShellSettingsSecretsRoute
+  ShellSettingsSecurityRoute: typeof ShellSettingsSecurityRoute
   ShellSettingsTokensRoute: typeof ShellSettingsTokensRoute
   ShellSettingsUsageRoute: typeof ShellSettingsUsageRoute
   ShellSettingsUsersRoute: typeof ShellSettingsUsersRoute
@@ -1957,6 +1977,7 @@ const ShellSettingsRouteRouteChildren: ShellSettingsRouteRouteChildren = {
   ShellSettingsProjectParamsRoute: ShellSettingsProjectParamsRoute,
   ShellSettingsPromptsRoute: ShellSettingsPromptsRoute,
   ShellSettingsSecretsRoute: ShellSettingsSecretsRoute,
+  ShellSettingsSecurityRoute: ShellSettingsSecurityRoute,
   ShellSettingsTokensRoute: ShellSettingsTokensRoute,
   ShellSettingsUsageRoute: ShellSettingsUsageRoute,
   ShellSettingsUsersRoute: ShellSettingsUsersRoute,

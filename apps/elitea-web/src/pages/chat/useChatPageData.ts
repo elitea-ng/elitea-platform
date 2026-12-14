@@ -124,6 +124,16 @@ function useActiveConversation(projectId: string | undefined, conversationId: st
     { enabled },
   );
 
+  /*
+   * The rows keep their identity while the message list does: a details-only
+   * refetch (a participant's version switch) must not hand ChatBox a "new"
+   * message page, which re-seeds the transcript from it (issue 3691).
+   */
+  const rows = useMemo(
+    () => adaptCurrentMessageRows(unwrapList<unknown>(messageListQuery.data, 'conversation.messageList')),
+    [messageListQuery.data],
+  );
+
   const activeConversation = useMemo<NonNullable<ChatBoxProps['conversation']>['active']>(() => {
     if (!conversationId) return { isNew: true };
     if (!detailsQuery.data) return undefined;
@@ -141,7 +151,6 @@ function useActiveConversation(projectId: string | undefined, conversationId: st
      * (`shared/api/unwrap.ts`, R-A6) instead of being re-derived here — see
      * issue #132 for why per-call-site unwrapping kept producing this bug.
      */
-    const rows = adaptCurrentMessageRows(unwrapList<unknown>(messageListQuery.data, 'conversation.messageList'));
     return {
       id: detailsQuery.data.id,
       ...(detailsQuery.data.uuid !== undefined ? { uuid: detailsQuery.data.uuid } : {}),
@@ -150,7 +159,7 @@ function useActiveConversation(projectId: string | undefined, conversationId: st
       message_groups: rows,
       ...(detailsQuery.data.meta !== undefined ? { meta: detailsQuery.data.meta } : {}),
     };
-  }, [conversationId, detailsQuery.data, messageListQuery.data]);
+  }, [conversationId, detailsQuery.data, rows]);
 
   const details = conversationId ? detailsQuery.data : undefined;
   const localWork = useMemo(() => (isLocalWorkConversation(details) ? { folderName: localWorkFolderName(details?.meta) } : undefined), [details]);

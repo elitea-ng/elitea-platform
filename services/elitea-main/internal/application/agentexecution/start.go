@@ -292,6 +292,10 @@ type CurrentApplicationStartRequest struct {
 	// this one turn. Unexported so no caller can hand the service skill
 	// content of its own.
 	projectSkills []map[string]any
+	// replayedInput marks a regenerate or a continuation: UserInput is a
+	// stored message, so more than five `~name` skills in it are capped, not
+	// refused (#3711). Unexported: only those two services set it.
+	replayedInput bool
 	// attachedSkillPackages holds immutable skill_versions/skill_version_files
 	// metadata for application-attached skills resolved during admission.
 	attachedSkillPackages map[int64]CurrentSkillPackageMetadata
@@ -710,7 +714,7 @@ func currentApplicationInputWithView(
 	memoryText string,
 	projectContextText string,
 ) (*runtimev1.AgentExecutionInputV1, ReaderView, error) {
-	skills, err := projectCurrentApplicationSkills(request.UserInput, target.VersionDetails, request.projectSkills)
+	skills, err := projectApplicationSkills(request.UserInput, target.VersionDetails, request.projectSkills, request.replayedInput)
 	if err != nil {
 		return nil, ReaderView{}, err
 	}
