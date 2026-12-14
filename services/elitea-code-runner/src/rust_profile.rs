@@ -43,6 +43,13 @@ pub(crate) enum ErrorCode {
     InvalidContent,
     ContentLimit,
     IntegrityMismatch,
+    /// #3667: a resolved crate is outside the Code package allowlist. The
+    /// preparation supervisor carries this code (`package_not_allowed`) to
+    /// the worker as a typed refusal.
+    PackageNotAllowed,
+    /// #3667: a resolved crate differs from the node author's lock
+    /// (`author_lock_mismatch`), carried the same way.
+    AuthorLockMismatch,
 }
 
 /// This error contains no Cargo output, dependency declaration, or host path.
@@ -551,7 +558,7 @@ pub(crate) fn admit_locked_crates(
 ) -> Result<()> {
     let refused = || {
         PrepareError::new(
-            ErrorCode::InvalidDeclaration,
+            ErrorCode::PackageNotAllowed,
             "A resolved crate is outside the Code package allowlist",
         )
     };
@@ -658,7 +665,7 @@ pub(crate) async fn prepare_profile(
 /// checked here.
 ///
 /// # Errors
-/// Returns `IntegrityMismatch` for a pinned crate that did not resolve, or
+/// Returns `AuthorLockMismatch` for a pinned crate that did not resolve, or
 /// resolved with another checksum, and `InvalidContent` for a lock that does
 /// not parse.
 pub(crate) fn check_author_lock(
@@ -694,7 +701,7 @@ pub(crate) fn check_author_lock(
         // same checksum.
         if resolved.get(pinned.as_str()).copied() != Some(expected.to_ascii_lowercase().as_str()) {
             return Err(PrepareError::new(
-                ErrorCode::IntegrityMismatch,
+                ErrorCode::AuthorLockMismatch,
                 "Resolved crate content differs from the author lock",
             ));
         }

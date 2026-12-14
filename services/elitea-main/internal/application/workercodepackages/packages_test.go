@@ -128,3 +128,25 @@ func TestPolicyMirrorMode(t *testing.T) {
 		t.Fatalf("open carried a registry: %+v", open)
 	}
 }
+
+// #3666: the Python mirrors travel together in mirror mode, and only there.
+func TestPolicyCarriesThePythonMirrors(t *testing.T) {
+	saved := platformconfig.CodePackageSettings{
+		Stored:          true,
+		Mode:            platformconfig.CodePackagesMirror,
+		PyodideRegistry: "https://pyodide.mirror.example/",
+		PypiRegistry:    "https://pypi.mirror.example/simple/",
+	}
+	for _, governed := range []bool{false, true} {
+		got := Policy(saved, governed)
+		if got.GetMode() != runtimev1.WorkerCodePackagesModeV1_WORKER_CODE_PACKAGES_MODE_V1_MIRROR ||
+			got.GetPyodideRegistry() != saved.PyodideRegistry || got.GetPypiRegistry() != saved.PypiRegistry ||
+			got.GetNpmRegistry() != "" {
+			t.Fatalf("governed=%v: %+v", governed, got)
+		}
+	}
+	saved.Mode = platformconfig.CodePackagesAllowlist
+	if got := Policy(saved, false); got.GetPyodideRegistry() != "" || got.GetPypiRegistry() != "" {
+		t.Fatalf("allowlist carried a Python mirror: %+v", got)
+	}
+}

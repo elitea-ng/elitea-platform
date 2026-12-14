@@ -14,6 +14,7 @@ import {
   prepareJavaScriptCodePackages,
   verifyJavaScriptCodePackages,
 } from "./prepare_javascript_code.mjs";
+import { preparerFailureCode } from "./code_packages.mjs";
 const encoder = new TextEncoder();
 export async function runJavaScriptPreparation({
   workspace = "/workspace",
@@ -117,6 +118,18 @@ export async function runJavaScriptPreparation({
     await sleep(Math.min(100, ms));
   }
 }
+/**
+ * The failure marker line of a failed JavaScript preparation (#3667): a
+ * typed refusal keeps its code (`package_not_allowed`,
+ * `author_lock_mismatch`), any other failure is `native_preparation_failed`.
+ */
+export function javaScriptPreparationFailure(error) {
+  return JSON.stringify({
+    revision: 2,
+    status: "failed",
+    error: preparerFailureCode(error) ?? "native_preparation_failed",
+  }) + "\n";
+}
 if (import.meta.main) {
   try {
     if (Deno.args.length) fail();
@@ -124,12 +137,8 @@ if (import.meta.main) {
       const method of ["log", "info", "warn", "error", "debug"]
     ) console[method] = () => {};
     await runJavaScriptPreparation();
-  } catch {
-    await Deno.stderr.write(
-      encoder.encode(
-        '{"revision":2,"status":"failed","error":"native_preparation_failed"}\n',
-      ),
-    );
+  } catch (error) {
+    await Deno.stderr.write(encoder.encode(javaScriptPreparationFailure(error)));
     Deno.exit(1);
   }
 }

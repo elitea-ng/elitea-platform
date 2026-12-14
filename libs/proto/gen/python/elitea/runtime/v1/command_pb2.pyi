@@ -274,15 +274,19 @@ class WorkerOutputContractsV1(_message.Message):
     def __init__(self, revision: _Optional[int] = ...) -> None: ...
 
 class WorkerCodePackagesV1(_message.Message):
-    __slots__ = ("mode", "allow", "npm_registry", "jsr_registry", "crates_registry")
+    __slots__ = ("mode", "allow", "npm_registry", "jsr_registry", "crates_registry", "pyodide_registry", "pypi_registry")
     MODE_FIELD_NUMBER: _ClassVar[int]
     ALLOW_FIELD_NUMBER: _ClassVar[int]
     NPM_REGISTRY_FIELD_NUMBER: _ClassVar[int]
     JSR_REGISTRY_FIELD_NUMBER: _ClassVar[int]
     CRATES_REGISTRY_FIELD_NUMBER: _ClassVar[int]
+    PYODIDE_REGISTRY_FIELD_NUMBER: _ClassVar[int]
+    PYPI_REGISTRY_FIELD_NUMBER: _ClassVar[int]
     mode: WorkerCodePackagesModeV1
     allow: _containers.RepeatedScalarFieldContainer[str]
     npm_registry: str
     jsr_registry: str
     crates_registry: str
-    def __init__(self, mode: _Optional[_Union[WorkerCodePackagesModeV1, str]] = ..., allow: _Optional[_Iterable[str]] = ..., npm_registry: _Optional[str] = ..., jsr_registry: _Optional[str] = ..., crates_registry: _Optional[str] = ...) -> None: ...
+    pyodide_registry: str
+    pypi_registry: str
+    def __init__(self, mode: _Optional[_Union[WorkerCodePackagesModeV1, str]] = ..., allow: _Optional[_Iterable[str]] = ..., npm_registry: _Optional[str] = ..., jsr_registry: _Optional[str] = ..., crates_registry: _Optional[str] = ..., pyodide_registry: _Optional[str] = ..., pypi_registry: _Optional[str] = ...) -> None: ...

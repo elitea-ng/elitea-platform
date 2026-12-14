@@ -274,6 +274,9 @@ pub(crate) fn typed_graph_code_in_message(message: &str) -> Option<&'static str>
         code if code == elitea_faults::codes::PIPELINE_CODE_PACKAGE_NOT_ALLOWED.as_str() => {
             Some(elitea_faults::codes::PIPELINE_CODE_PACKAGE_NOT_ALLOWED.as_str())
         }
+        code if code == elitea_faults::codes::PIPELINE_CODE_PACKAGE_LOCK_MISMATCH.as_str() => {
+            Some(elitea_faults::codes::PIPELINE_CODE_PACKAGE_LOCK_MISMATCH.as_str())
+        }
         "pipeline.node_recovery.cancelled" => Some("pipeline.node_recovery.cancelled"),
         "pipeline.node_errors.exhausted" => Some("pipeline.node_errors.exhausted"),
         "pipeline.node_settings.invalid" => Some("pipeline.node_settings.invalid"),
