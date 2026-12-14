@@ -67,7 +67,11 @@ function detectorText(envelope: Envelope): string | undefined {
   return detector === undefined ? undefined : `${detector.component} · ${detector.name} · ${detector.type}`;
 }
 
-/** The envelope's own fields, as the ledger chained them. */
+/**
+ * The envelope's own fields, as the ledger chained them. Never the
+ * evidence reference: it is a capability that only feeds the resolve
+ * call, so it is not displayed, copied, titled or put in an address.
+ */
 export function envelopeFields(envelope: Envelope): SignalField[] {
   return [
     ...field('taxonomy', t('pages.admin.securitySignals.field.taxonomy', 'Taxonomy version'), envelope.taxonomy_version),
@@ -80,7 +84,6 @@ export function envelopeFields(envelope: Envelope): SignalField[] {
     ...field('api', t('pages.admin.securitySignals.field.api', 'Route or operation'), envelope.api),
     ...field('endpoint', t('pages.admin.securitySignals.field.endpoint', 'Reporting service'), envelope.src_endpoint?.svc_name),
     ...field('evidenceDigest', t('pages.admin.securitySignals.field.evidenceDigest', 'Evidence digest'), envelope.evidence?.digest),
-    ...field('evidenceRef', t('pages.admin.securitySignals.field.evidenceRef', 'Evidence reference'), envelope.evidence?.ref),
     ...field('dedup', t('pages.admin.securitySignals.field.dedup', 'Deduplication key'), envelope.dedup_key),
   ];
 }

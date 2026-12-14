@@ -42,7 +42,8 @@
     "access_read",
     "access_review_export",
     "audit_trail_view",
-    "break_glass_review"
+    "break_glass_review",
+    "runs_evidence_read"
   ],
   "roles": [
     {

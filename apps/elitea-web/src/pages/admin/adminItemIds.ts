@@ -37,6 +37,14 @@ export const ADMIN_ACTION = {
   secretsDelete: 'secrets_delete',
   /** The Export tab of Security signals: the sink read, test and re-drive (no item carries it). */
   securityExportManage: 'security_export_manage',
+  /** A security signal's triage state and responses (the Security signals item is read-level). */
+  securitySignalsReview: 'security_signals_review',
+  /** Suspend agent from a signal drawer, with the review action. */
+  safetySuspend: 'safety_suspend',
+  /** The central evidence read of a non-member from a signal drawer. */
+  runsEvidenceRead: 'runs_evidence_read',
+  /** Open user from a signal drawer (no built-in role holds it). */
+  securitySignalsReidentify: 'security_signals_reidentify',
 } as const satisfies Record<string, AdminConsoleAction>;
 
 export const ADMIN_ITEM = {

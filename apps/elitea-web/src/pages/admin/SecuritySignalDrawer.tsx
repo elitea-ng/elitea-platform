@@ -2,12 +2,14 @@
  * One security signal's detail (ADR-0058 decision 9, E5.4a, issue 2406): the
  * labels of what it is about, the actor and its role, the signal, where it
  * happened, the provenance, the envelope as stored, the contributing signals
- * of a derived signal (each opens in this drawer), the triage state
- * (read-only here; the form is E5.5b), and a link to the Audit Trail filtered
- * by the trace id, or by the project and the hour either side.
+ * of a derived signal (each opens in this drawer), the run evidence (E5.4b,
+ * issue 2669, `./SecuritySignalEvidence`), the triage state with its form
+ * and actions in the console (E5.5b, issue 2670, `./SecuritySignalTriage`;
+ * the project view shows the state only, the triage routes are central),
+ * and a link to the Audit Trail filtered by the trace id, or by the project
+ * and the hour either side.
  *
  * The actor is shown as the API returns it; nothing here resolves a person.
- * The run-evidence link is E5.4b (issue 2669) and goes in this drawer.
  */
 import type { ReactNode } from 'react';
 
@@ -23,6 +25,8 @@ import { t } from '@/shared/i18n';
 import { ResizableDrawer, ResizableDrawerBody, ResizableDrawerHeader } from '@/shared/ui/ResizableDrawer';
 
 import { useSecuritySignalDetail, type SecuritySignalDetail } from './api/securitySignalListApi';
+import { SecuritySignalEvidence } from './SecuritySignalEvidence';
+import { SecuritySignalTriage } from './SecuritySignalTriage';
 import { envelopeFields, provenanceFields, signalFields, whereFields, type SignalField } from './securitySignalFields';
 import { actorText, auditTrailHref, signalAboutLabels, triageLabel } from './securitySignalLabels';
 
@@ -91,7 +95,14 @@ function auditLinkText(detail: SecuritySignalDetail): string {
     : t('pages.admin.securitySignals.drawer.auditByWindow', 'Open the Audit Trail around this time');
 }
 
-function DetailBody({ detail, onOpen }: { readonly detail: SecuritySignalDetail; readonly onOpen: (id: string) => void }): ReactNode {
+interface DetailBodyProps {
+  readonly detail: SecuritySignalDetail;
+  /** True on the console: the triage form and actions are shown. */
+  readonly central: boolean;
+  readonly onOpen: (id: string) => void;
+}
+
+function DetailBody({ detail, central, onOpen }: DetailBodyProps): ReactNode {
   const provenance = detail.signal.provenance;
   const labels = signalAboutLabels({
     type: detail.type,
@@ -130,10 +141,17 @@ function DetailBody({ detail, onOpen }: { readonly detail: SecuritySignalDetail;
       <Section title={t('pages.admin.securitySignals.drawer.envelope', 'Envelope')} testId="security-signal-envelope">
         <Fields fields={envelopeFields(detail.signal)} />
       </Section>
+      <Section title={t('pages.admin.securitySignals.drawer.evidence', 'Run evidence')} testId="security-signal-evidence-section">
+        <SecuritySignalEvidence detail={detail} projectView={!central} />
+      </Section>
       <Section title={t('pages.admin.securitySignals.drawer.triage', 'Triage')} testId="security-signal-triage">
-        <Typography variant="bodySmall" data-testid="security-signal-triage-state" data-state={detail.triage_state}>
-          {triageLabel(detail.triage_state)}
-        </Typography>
+        {central ? (
+          <SecuritySignalTriage key={detail.signal_id} detail={detail} />
+        ) : (
+          <Typography variant="bodySmall" data-testid="security-signal-triage-state" data-state={detail.triage_state}>
+            {triageLabel(detail.triage_state)}
+          </Typography>
+        )}
       </Section>
       <Link href={auditTrailHref(detail)} variant="bodyMedium" data-testid="security-signal-audit-link">
         {auditLinkText(detail)}
@@ -167,7 +185,7 @@ function DrawerContent({ signalId, projectId, onOpen, onClose }: SecuritySignalD
               {t('pages.admin.securitySignals.drawer.error', 'This signal could not be read.')}
             </Alert>
           ) : null}
-          {detail.data === undefined ? null : <DetailBody detail={detail.data} onOpen={onOpen} />}
+          {detail.data === undefined ? null : <DetailBody detail={detail.data} central={projectId === undefined} onOpen={onOpen} />}
         </Box>
       </ResizableDrawerBody>
     </>
