@@ -1,7 +1,8 @@
 /**
  * One sink on the Export tab (ADR-0058 section 6, E5.10, issue 2412): its
  * name, origin, type and status; the target, the identity mode as the route
- * returns it, the last delivery, the dead letters and the last error; the
+ * returns it, the last delivery, the lag and backlog (issue 3634), the dead
+ * letters and the last error; the
  * banner of a sink that receives no signals and of a paused one; and the
  * actions (`./SecurityExportActions`). No secret is shown: the route
  * returns none, only the names of the set secrets.
@@ -19,10 +20,12 @@ import type { AuditExportSink } from './api/adminSecurityExportApi';
 import { formatTimestamp } from './auditFormat';
 import { SecurityExportActions } from './SecurityExportActions';
 import {
+  backlogLabel,
   deliveryOffSentence,
   errorClassLabel,
   exportStatusLabel,
   identityModeLabel,
+  lagLabel,
   originLabel,
 } from './securityExportCopy';
 import { exportSinkStatus, type ExportSinkStatus, type SignalsOff } from './securityExportModel';
@@ -73,6 +76,12 @@ function Facts({ sink }: { readonly sink: AuditExportSink }): ReactNode {
         label={t('pages.admin.securityExport.fact.lastDelivered', 'Last delivered')}
         value={formatTimestamp(sink.last_success_at ?? null)}
         testId="security-export-last-delivered"
+      />
+      <Fact label={t('pages.admin.securityExport.fact.lag', 'Lag')} value={lagLabel(sink.lag_seconds)} testId="security-export-lag" />
+      <Fact
+        label={t('pages.admin.securityExport.fact.backlog', 'Backlog')}
+        value={backlogLabel(sink.backlog)}
+        testId="security-export-backlog"
       />
       <Fact
         label={t('pages.admin.securityExport.fact.deadLetters', 'Dead letters')}
