@@ -263,7 +263,14 @@ message RenewLeaseRequestV1 {
   ExecutionIdentityV1 identity = 1;
   ExecutionFenceV1 fence = 2;
   string idempotency_key = 3;
-  reserved 4 to 15;
+  // The expiry (Unix milliseconds) of the egress proxy run token the worker
+  // holds for this claim (issue 3507). Set only by a worker that bound a
+  // route from ClaimReceiptV1.egress_proxy and whose receipt named the
+  // server capability "runtime.worker_egress_proxy_renewal.v1", so an older
+  // Main never sees it. Zero (absent) asks for no token. It only says WHEN
+  // a new token is due; it never names the token's scope.
+  int64 egress_proxy_expires_at_unix_millis = 4;
+  reserved 5 to 15;
 }
 
 message RenewLeaseResponseV1 {
@@ -277,7 +284,17 @@ message RenewLeaseResponseV1 {
   // with a note. The desired state stays RUNNING; Main's 60 s grace and hard
   // cancel remain the fallback. Rides the same lease poll as cancellation.
   bool workspace_wrap_up = 4;
-  reserved 5 to 15;
+  // A re-issued egress proxy run token for this claim (issue 3507). Main
+  // mints it only on a successful renewal whose desired state stays RUNNING,
+  // when the request named the expiry of the token the worker holds and that
+  // token is close to expiring. The new token is minted from the same signed
+  // command as the claim's first token: the same execution, project and
+  // egress policy, never a wider one. Its lifetime follows the lease (at
+  // least the renewed lease, at most 24 h). Absent otherwise; never set on
+  // a rejection. The worker swaps the token into the route it already holds
+  // and keeps the proxy address it resolved at the claim.
+  WorkerEgressProxyV1 egress_proxy = 5;
+  reserved 6 to 15;
 }
 
 message ObserveDesiredStateRequestV1 {

@@ -572,11 +572,17 @@ func (s *Server) RenewLease(ctx context.Context, request *runtimev1.RenewLeaseRe
 	if err != nil {
 		return renewRejection(runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_INTERNAL, "The execution desired state is unavailable.", false), nil
 	}
-	return &runtimev1.RenewLeaseResponseV1{
+	response := &runtimev1.RenewLeaseResponseV1{
 		LeaseExpiresAtUnixMillis: lease.ExpiresAt.UTC().UnixMilli(),
 		DesiredState:             desiredState,
 		WorkspaceWrapUp:          lease.DesiredState == runtimedomain.DesiredRunning && s.wrapUp(ctx, lease.CapabilityID, fence.ExecutionID),
-	}, nil
+	}
+	if lease.DesiredState == runtimedomain.DesiredRunning {
+		// A stopped run (cancelled, draining, suspended, or past its wall
+		// cap on this very call) gets no new token.
+		response.EgressProxy = s.renewEgressProxy(ctx, fence, request.GetEgressProxyExpiresAtUnixMillis(), lease.ExpiresAt)
+	}
+	return response, nil
 }
 
 func (s *Server) ObserveDesiredState(ctx context.Context, request *runtimev1.ObserveDesiredStateRequestV1) (*runtimev1.ObserveDesiredStateResponseV1, error) {
