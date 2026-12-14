@@ -4,7 +4,8 @@ import { NO_RUN_NOTICES, type GuardrailNotice, type RunNotices } from '@/api/que
 import { NOTICE_FAILURE_CODES } from '@/features/chat/blockedNotice';
 import type { ChatMessage } from '@/features/chat/messageModel';
 import { INITIAL_TURN, reduceTurn } from '@/features/chat/turnReducer';
-import { readGuardrailNotices, turnAsksForNotices } from '@/features/chat/useGuardrailNotices';
+import { readGuardrailNotices, turnAsksForNotices, turnNotices } from '@/features/chat/useGuardrailNotices';
+import type { LiveTurn } from '@/features/chat/turnController';
 import { setCredential, setSession } from '@/state/session';
 import { __resetStoredBlockedNoticesForTests, storedNoticeRun, useStoredBlockedNotices } from '@/features/chat/useStoredBlockedNotices';
 
@@ -74,6 +75,24 @@ describe('which ended turns ask the notices route (ADR-0058 E6.6)', () => {
     );
     expect(turnAsksForNotices(framed)).toBe(true);
     expect(turnAsksForNotices({ ...INITIAL_TURN, phase: 'done' })).toBe(true);
+  });
+});
+
+describe('a start an active suspension refused (ADR-0058 E6.9, issue 3510)', () => {
+  it("shows the 409 body's notice as the turn's notice, with no run to ask about", () => {
+    const live = {
+      questionId: 'q-1',
+      userText: 'hi',
+      turn: { ...INITIAL_TURN, phase: 'failed', error: { message: 'An administrator stopped this agent.', retryable: false, notice: { kind: 'suspended', reported: true } } },
+      execution: null,
+      queued: false,
+    } as unknown as LiveTurn;
+    expect(turnNotices(live, NO_RUN_NOTICES)).toEqual({
+      runId: 'question-q-1',
+      blocked: [{ kind: 'suspended', reported: true }],
+      notices: [],
+      explainsFailure: true,
+    });
   });
 });
 

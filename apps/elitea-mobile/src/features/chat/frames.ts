@@ -53,6 +53,12 @@ export const ExecutionFailedSchema = z.looseObject({
    * one. Not bounded here: a cap name that does not fit is dropped by `capLabel`, never the frame.
    */
   cap: z.string().nullish(),
+  /**
+   * The typed blocked notice of a control's refusal (client contract 1.72, sent on this frame
+   * since issue 2679): `blocked_notice` is read with client-core's `blockedNoticeOf`, never
+   * validated here, so a notice of a kind this app does not know costs nothing but the notice.
+   */
+  response_metadata: z.looseObject({}).nullish(),
 });
 export type ExecutionFailed = z.infer<typeof ExecutionFailedSchema>;
 
