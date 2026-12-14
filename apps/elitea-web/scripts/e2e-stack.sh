@@ -1042,6 +1042,20 @@ FROM auth_core__project_role r
 WHERE r.project_id = 1 AND r.name = 'admin'
 ON CONFLICT (project_id, role_id, permission) DO NOTHING;
 
+-- ADR-0058 E5.11 (#2413): Settings › Security reads the selected project's
+-- signals under `security.signals.project.view`. Shared 0327 grants it to the
+-- central default-mode admin role and to the `admin` role of every project
+-- that carried per-project rows WHEN IT RAN; project 1's rows are written by
+-- this seed afterwards, and per-project rows suppress the central fallback,
+-- so the string is listed here for project 1's admin role, as 0327 would have
+-- given it. Without it the settings drawer has no Security row, a direct link
+-- redirects to General, and the project route answers 403.
+INSERT INTO auth_core__project_role_permission (project_id, role_id, permission)
+SELECT 1, r.id, 'security.signals.project.view'
+FROM auth_core__project_role r
+WHERE r.project_id = 1 AND r.name = 'admin'
+ON CONFLICT (project_id, role_id, permission) DO NOTHING;
+
 -- Assign e2e-admin as project admin, e2e-member as project editor.
 INSERT INTO auth_core__project_user_role (project_id, user_id, role_id)
 SELECT 1, u.id, r.id

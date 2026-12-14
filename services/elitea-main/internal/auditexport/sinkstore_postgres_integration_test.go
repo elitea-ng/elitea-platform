@@ -979,3 +979,46 @@ func TestSinkStoreAcceptsTheOCSFFormat(t *testing.T) {
 		t.Fatalf("create ocsf in the envelope framing: %v", err)
 	}
 }
+
+// A disable and an enable of an administrator sink go through the owner
+// functions of shared 0392 (issue 3683): the disable after its event, which
+// carries control_disabled:sink_disabled. The answer is the record as
+// stored, read after the function.
+func TestSinkStoreDisableAndEnableThroughTheOwnerFunctions(t *testing.T) {
+	signaltest.Install(t)
+	h := newSinkStoreHarness(t, nil)
+	ctx := context.Background()
+	created, err := h.svc.Create(ctx, webhookInput("admin_switch", "https://siem.acme.example/in"), h.actor())
+	if err != nil {
+		t.Fatal(err)
+	}
+	off := false
+	disabled, err := h.svc.Update(ctx, created.ID, SinkPatch{Enabled: &off, Reason: "rotation"}, h.actor())
+	if err != nil {
+		t.Fatalf("disable: %v", err)
+	}
+	var stored bool
+	var storedAt time.Time
+	if err := h.pool.QueryRow(ctx, `SELECT enabled, updated_at FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid`, created.ID).Scan(&stored, &storedAt); err != nil {
+		t.Fatal(err)
+	}
+	if disabled.Enabled || stored || !disabled.UpdatedAt.Equal(storedAt) {
+		t.Fatalf("after the disable: answered %v at %v, stored %v at %v; want disabled, as stored", disabled.Enabled, disabled.UpdatedAt, stored, storedAt)
+	}
+	events := sinkEvents(t, h.pool, created.ID)
+	last := events[len(events)-1]
+	if eventAction(last) != ActionSinkUpdated || !slices.Contains(eventReasons(last), "control_disabled:sink_disabled") {
+		t.Fatalf("the disable's event: %s %v", eventAction(last), eventReasons(last))
+	}
+	on := true
+	enabled, err := h.svc.Update(ctx, created.ID, SinkPatch{Enabled: &on, Reason: "rotation done"}, h.actor())
+	if err != nil {
+		t.Fatalf("enable: %v", err)
+	}
+	if err := h.pool.QueryRow(ctx, `SELECT enabled FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid`, created.ID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if !enabled.Enabled || !stored {
+		t.Fatalf("after the enable: answered %v, stored %v; want enabled", enabled.Enabled, stored)
+	}
+}

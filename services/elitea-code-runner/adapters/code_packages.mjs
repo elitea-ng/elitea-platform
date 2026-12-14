@@ -17,6 +17,25 @@ export class PackageNotAllowed extends Error {
   }
 }
 
+/** A resolved package differs from the node author's lock (#3493). */
+export class AuthorLockMismatch extends Error {
+  constructor() {
+    super("Resolved package content differs from the author lock");
+    this.code = "author_lock_mismatch";
+  }
+}
+
+/**
+ * The typed refusal code a preparation job reports in its failure marker
+ * (#3667), or null for any other failure. The supervisor passes only these
+ * two codes through; every other failure stays generic.
+ */
+export function preparerFailureCode(error) {
+  if (error instanceof PackageNotAllowed) return "package_not_allowed";
+  if (error instanceof AuthorLockMismatch) return "author_lock_mismatch";
+  return null;
+}
+
 function normalize(ecosystem, name) {
   if (ecosystem === "pypi") {
     return name.toLowerCase().replace(/[-_.]+/g, "-").replace(/^-|-$/g, "");
@@ -112,4 +131,126 @@ export function declaredPython(requirement) {
   const match = /^([A-Za-z0-9._-]+)\s*(.*)$/.exec(requirement);
   if (!match) return { ecosystem: "pypi", name: requirement, spec: null };
   return { ecosystem: "pypi", name: match[1], spec: match[2] || null };
+}
+
+// Mirror mode (#3490): the operator's npm and JSR mirrors replace the public
+// registries. The worker binds them into the preparation request
+// (`registries`, present only in that mode); its parser (code_packages.rs
+// registry_host) has the same grammar.
+export const PUBLIC_REGISTRIES = Object.freeze({
+  npm: "https://registry.npmjs.org/",
+  jsr: "https://jsr.io/",
+});
+
+/** A registry host: a lower-case DNS name, not an IP literal, no port. */
+export function registryDnsHost(host) {
+  if (typeof host !== "string" || !host || host.length > 253) return false;
+  const labels = host.split(".");
+  return labels.every((label) =>
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label)
+  ) && !/^[0-9]+$/.test(labels[labels.length - 1]);
+}
+
+/** The host of `https://<host>/<path>/`, or null. */
+export function registryHost(url) {
+  if (typeof url !== "string" || url.length > 256 || !url.endsWith("/")) {
+    return null;
+  }
+  if (!url.startsWith("https://")) return null;
+  const rest = url.slice("https://".length);
+  const slash = rest.indexOf("/");
+  const host = rest.slice(0, slash);
+  const path = rest.slice(slash + 1);
+  if (!registryDnsHost(host)) return null;
+  if (
+    path && !path.slice(0, -1).split("/").every((segment) =>
+      segment && segment !== "." && segment !== ".." &&
+      /^[A-Za-z0-9._~-]+$/.test(segment)
+    )
+  ) return null;
+  return host;
+}
+
+/**
+ * The registries one preparation uses: the public ones when the request
+ * carries none, else the mirrors it names. `npm`/`jsr` are the URLs (null
+ * when mirror mode names none for that registry); `hosts` the host of each.
+ */
+export function parseRegistries(registries) {
+  if (registries === undefined) {
+    return {
+      npm: PUBLIC_REGISTRIES.npm,
+      jsr: PUBLIC_REGISTRIES.jsr,
+      hosts: { npm: ["registry.npmjs.org"], jsr: ["jsr.io"] },
+    };
+  }
+  if (
+    !registries || typeof registries !== "object" ||
+    Array.isArray(registries) ||
+    Object.keys(registries).some((key) => !["npm", "jsr"].includes(key))
+  ) throw new Error("Code package mirror registries are invalid");
+  const hosts = { npm: [], jsr: [] };
+  for (const key of ["npm", "jsr"]) {
+    if (!Object.hasOwn(registries, key)) continue;
+    const host = registryHost(registries[key]);
+    if (!host) throw new Error("Code package mirror registries are invalid");
+    hosts[key].push(host);
+  }
+  return {
+    npm: registries.npm ?? null,
+    jsr: registries.jsr ?? null,
+    hosts,
+  };
+}
+
+// Python mirror mode (#3666): the Pyodide package distribution and the PyPI
+// simple index the worker binds into a Python preparation request
+// (`registries`, both keys or none). The public ones otherwise.
+export const PUBLIC_PYTHON_REGISTRIES = Object.freeze({
+  pyodide: null,
+  pypi: null,
+  wheelHosts: Object.freeze(["files.pythonhosted.org"]),
+});
+
+/**
+ * The registries one Python preparation uses: the public ones when the
+ * request carries none, else the Pyodide and PyPI mirrors. `pyodide` is
+ * Pyodide's `packageBaseUrl`, `pypi` micropip's index URL and `wheelHosts`
+ * the hosts a frozen wheel may come from: the PyPI mirror host only, never
+ * files.pythonhosted.org. The network grant itself is the worker's argv
+ * (`python_network`), not this module's.
+ */
+export function parsePythonRegistries(registries) {
+  if (registries === undefined) return PUBLIC_PYTHON_REGISTRIES;
+  if (
+    !registries || typeof registries !== "object" ||
+    Array.isArray(registries) ||
+    Object.keys(registries).join(",") !== "pyodide,pypi"
+  ) throw new Error("Python package mirror registries are invalid");
+  const pyodide = registryHost(registries.pyodide);
+  const pypi = registryHost(registries.pypi);
+  if (!pyodide || !pypi) {
+    throw new Error("Python package mirror registries are invalid");
+  }
+  return {
+    pyodide: registries.pyodide,
+    pypi: registries.pypi,
+    wheelHosts: [pypi],
+  };
+}
+
+// The author lock bound (#3493), the worker's author_lock_shape: 1 to 2048
+// entries; a key is `<name>@<version>` or an https module URL of at most 512
+// printable bytes, a value 1 to 256 printable bytes.
+export function authorLockShape(lock) {
+  if (!lock || typeof lock !== "object" || Array.isArray(lock)) return false;
+  const entries = Object.entries(lock);
+  const printable = (v, n) =>
+    typeof v === "string" && v.length >= 1 && v.length <= n &&
+    /^[\x21-\x7e]+$/.test(v);
+  return entries.length >= 1 && entries.length <= 2048 &&
+    entries.every(([key, value]) =>
+      printable(key, 512) && printable(value, 256) &&
+      (key.startsWith("https://") || key.slice(1).includes("@"))
+    );
 }

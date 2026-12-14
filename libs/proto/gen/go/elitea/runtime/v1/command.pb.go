@@ -223,6 +223,12 @@ const (
 	// Only the packages `allow` names. A declared package outside the list
 	// fails preparation with `pipeline.code_package_not_allowed`.
 	WorkerCodePackagesModeV1_WORKER_CODE_PACKAGES_MODE_V1_ALLOWLIST WorkerCodePackagesModeV1 = 2
+	// Packages resolve only from the operator's mirror registries
+	// (npm_registry, jsr_registry, crates_registry; #3490, #3491;
+	// pyodide_registry and pypi_registry, #3666). An
+	// ecosystem without a mirror admits no package. A non-empty `allow` list
+	// narrows the mirror further, as in ALLOWLIST; an empty one does not.
+	WorkerCodePackagesModeV1_WORKER_CODE_PACKAGES_MODE_V1_MIRROR WorkerCodePackagesModeV1 = 3
 )
 
 // Enum value maps for WorkerCodePackagesModeV1.
@@ -231,11 +237,13 @@ var (
 		0: "WORKER_CODE_PACKAGES_MODE_V1_UNSPECIFIED",
 		1: "WORKER_CODE_PACKAGES_MODE_V1_OPEN",
 		2: "WORKER_CODE_PACKAGES_MODE_V1_ALLOWLIST",
+		3: "WORKER_CODE_PACKAGES_MODE_V1_MIRROR",
 	}
 	WorkerCodePackagesModeV1_value = map[string]int32{
 		"WORKER_CODE_PACKAGES_MODE_V1_UNSPECIFIED": 0,
 		"WORKER_CODE_PACKAGES_MODE_V1_OPEN":        1,
 		"WORKER_CODE_PACKAGES_MODE_V1_ALLOWLIST":   2,
+		"WORKER_CODE_PACKAGES_MODE_V1_MIRROR":      3,
 	}
 )
 
@@ -1550,9 +1558,27 @@ type WorkerCodePackagesV1 struct {
 	// only a declaration whose version text is exactly that spec: no range
 	// is evaluated. At most 256 entries of at most 256 bytes; a malformed
 	// entry fails the command closed.
-	Allow         []string `protobuf:"bytes,2,rep,name=allow,proto3" json:"allow,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Allow []string `protobuf:"bytes,2,rep,name=allow,proto3" json:"allow,omitempty"`
+	// The operator mirror registries, MIRROR mode only (empty in every other
+	// mode; a value there fails the command closed). npm and JSR:
+	// `https://<host>/<path>/`; crates: `sparse+https://<host>/<path>/`. The
+	// host is a DNS name served on port 443, with no user information, query
+	// or fragment, and the URL ends with `/`; at most 256 bytes. MIRROR mode
+	// names at least one of the registries.
+	NpmRegistry    string `protobuf:"bytes,11,opt,name=npm_registry,json=npmRegistry,proto3" json:"npm_registry,omitempty"`
+	JsrRegistry    string `protobuf:"bytes,12,opt,name=jsr_registry,json=jsrRegistry,proto3" json:"jsr_registry,omitempty"`
+	CratesRegistry string `protobuf:"bytes,13,opt,name=crates_registry,json=cratesRegistry,proto3" json:"crates_registry,omitempty"`
+	// The Python mirrors (#3666), set together or not at all:
+	// `pyodide_registry` replaces the Pyodide package distribution
+	// (`https://cdn.jsdelivr.net/pyodide/v<version>/full/`), and
+	// `pypi_registry` the PyPI simple index (`https://pypi.org/simple/`),
+	// whose wheel files the mirror serves from its own host. Both
+	// `https://<host>/<path>/`, with the rules of the fields above. MIRROR
+	// mode without them admits no Python package.
+	PyodideRegistry string `protobuf:"bytes,14,opt,name=pyodide_registry,json=pyodideRegistry,proto3" json:"pyodide_registry,omitempty"`
+	PypiRegistry    string `protobuf:"bytes,15,opt,name=pypi_registry,json=pypiRegistry,proto3" json:"pypi_registry,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *WorkerCodePackagesV1) Reset() {
@@ -1597,6 +1623,41 @@ func (x *WorkerCodePackagesV1) GetAllow() []string {
 		return x.Allow
 	}
 	return nil
+}
+
+func (x *WorkerCodePackagesV1) GetNpmRegistry() string {
+	if x != nil {
+		return x.NpmRegistry
+	}
+	return ""
+}
+
+func (x *WorkerCodePackagesV1) GetJsrRegistry() string {
+	if x != nil {
+		return x.JsrRegistry
+	}
+	return ""
+}
+
+func (x *WorkerCodePackagesV1) GetCratesRegistry() string {
+	if x != nil {
+		return x.CratesRegistry
+	}
+	return ""
+}
+
+func (x *WorkerCodePackagesV1) GetPyodideRegistry() string {
+	if x != nil {
+		return x.PyodideRegistry
+	}
+	return ""
+}
+
+func (x *WorkerCodePackagesV1) GetPypiRegistry() string {
+	if x != nil {
+		return x.PypiRegistry
+	}
+	return ""
 }
 
 var File_elitea_runtime_v1_command_proto protoreflect.FileDescriptor
@@ -1704,10 +1765,15 @@ const file_elitea_runtime_v1_command_proto_rawDesc = "" +
 	"\x0fmax_model_turns\x18\x02 \x01(\rR\rmaxModelTurns\x12(\n" +
 	"\x10max_records_read\x18\x03 \x01(\x04R\x0emaxRecordsReadJ\x04\b\x04\x10\v\";\n" +
 	"\x17WorkerOutputContractsV1\x12\x1a\n" +
-	"\brevision\x18\x01 \x01(\rR\brevisionJ\x04\b\x02\x10\v\"s\n" +
+	"\brevision\x18\x01 \x01(\rR\brevisionJ\x04\b\x02\x10\v\"\xb2\x02\n" +
 	"\x14WorkerCodePackagesV1\x12?\n" +
 	"\x04mode\x18\x01 \x01(\x0e2+.elitea.runtime.v1.WorkerCodePackagesModeV1R\x04mode\x12\x14\n" +
-	"\x05allow\x18\x02 \x03(\tR\x05allowJ\x04\b\x03\x10\v*\x9f\x04\n" +
+	"\x05allow\x18\x02 \x03(\tR\x05allow\x12!\n" +
+	"\fnpm_registry\x18\v \x01(\tR\vnpmRegistry\x12!\n" +
+	"\fjsr_registry\x18\f \x01(\tR\vjsrRegistry\x12'\n" +
+	"\x0fcrates_registry\x18\r \x01(\tR\x0ecratesRegistry\x12)\n" +
+	"\x10pyodide_registry\x18\x0e \x01(\tR\x0fpyodideRegistry\x12#\n" +
+	"\rpypi_registry\x18\x0f \x01(\tR\fpypiRegistryJ\x04\b\x03\x10\v*\x9f\x04\n" +
 	"\x13WorkerCommandTypeV1\x12&\n" +
 	"\"WORKER_COMMAND_TYPE_V1_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cWORKER_COMMAND_TYPE_V1_START\x10\x01\x12!\n" +
@@ -1729,11 +1795,12 @@ const file_elitea_runtime_v1_command_proto_rawDesc = "" +
 	"\x16WorkerDelegationModeV1\x12)\n" +
 	"%WORKER_DELEGATION_MODE_V1_UNSPECIFIED\x10\x00\x12%\n" +
 	"!WORKER_DELEGATION_MODE_V1_ENFORCE\x10\x01\x12$\n" +
-	" WORKER_DELEGATION_MODE_V1_REPORT\x10\x02*\x9b\x01\n" +
+	" WORKER_DELEGATION_MODE_V1_REPORT\x10\x02*\xc4\x01\n" +
 	"\x18WorkerCodePackagesModeV1\x12,\n" +
 	"(WORKER_CODE_PACKAGES_MODE_V1_UNSPECIFIED\x10\x00\x12%\n" +
 	"!WORKER_CODE_PACKAGES_MODE_V1_OPEN\x10\x01\x12*\n" +
-	"&WORKER_CODE_PACKAGES_MODE_V1_ALLOWLIST\x10\x02BTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1b\x06proto3"
+	"&WORKER_CODE_PACKAGES_MODE_V1_ALLOWLIST\x10\x02\x12'\n" +
+	"#WORKER_CODE_PACKAGES_MODE_V1_MIRROR\x10\x03BTZRgithub.com/elitea-ng/elitea-platform/libs/proto/gen/go/elitea/runtime/v1;runtimev1b\x06proto3"
 
 var (
 	file_elitea_runtime_v1_command_proto_rawDescOnce sync.Once

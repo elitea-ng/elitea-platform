@@ -121,6 +121,17 @@ spec:
                   key: {{ $gw.key }}
                   optional: true
             {{- end }}
+            {{- with include "elitea.databaseRoles.schedulerRef" . }}
+            {{- $sched := fromJson . }}
+            # elitea-scheduler's role (issue 3579): created from this DSN when
+            # missing, with CONNECT on the platform database.
+            - name: SCHEDULER_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $sched.secretName }}
+                  key: {{ $sched.key }}
+                  optional: true
+            {{- end }}
             {{- $stateOwner := include "elitea.databaseRoles.agentStateOwnerRef" . }}
             # The worker role (issue 2966): set when the agent-state migration
             # runs as a separate owner, so the worker's DSN names its own
@@ -318,6 +329,22 @@ spec:
                   | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v role="$gateway_role" -v db="$platform_db"
                 echo "gateway role $gateway_role may connect to $platform_db; elitea-migrate grants its tables"
               fi
+              if [ -n "${SCHEDULER_DSN:-}" ]; then
+                scheduler_role="$(dsn_user "$SCHEDULER_DSN")"
+                if [ -z "$scheduler_role" ] || [ -z "$platform_db" ]; then
+                  echo "ERROR: postgresql.schedulerExistingSecret is set, but it or postgresql.existingSecret is not a postgres://user:password@host/database URL." >&2
+                  exit 1
+                fi
+                if [ "$scheduler_role" = "$main_user" ] || [ "$scheduler_role" = "$(dsn_user "${OWNER_DSN:-}")" ] \
+                   || [ "$scheduler_role" = "${gateway_role:-}" ]; then
+                  echo "ERROR: postgresql.schedulerExistingSecret connects as \"$scheduler_role\", the role of the app, owner or gateway DSN. elitea-scheduler's role must be a separate role." >&2
+                  exit 1
+                fi
+                create_role "$scheduler_role" "$(dsn_password "$SCHEDULER_DSN")" "postgresql.schedulerExistingSecret"
+                printf '%s\n' "GRANT CONNECT ON DATABASE :\"db\" TO :\"role\";" \
+                  | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v role="$scheduler_role" -v db="$platform_db"
+                echo "scheduler role $scheduler_role may connect to $platform_db; elitea-migrate grants its rights"
+              fi
               worker_role=""
               if [ -n "${AGENT_DSN:-}" ]; then
                 worker_role="$(dsn_user "$AGENT_DSN")"
@@ -361,7 +388,7 @@ spec:
               #    changes, and an install that never sets
               #    agentStateMigrations.ownerDatabaseSecret keeps the defaults.
               #    The platform database keeps CONNECT, by name, for the app,
-              #    owner, gateway, admin and pooler roles and
+              #    owner, gateway, scheduler, admin and pooler roles and
               #    dbInit.platformConnectRoles.
               if [ "$WORKER_ROLE_SEPARATE" = "true" ]; then
                 if [ -z "$worker_role" ] || [ -z "$platform_db" ] || [ -z "$APP_ROLE" ]; then
@@ -383,10 +410,10 @@ spec:
                 echo "worker role $worker_role may connect to $AGENT_STATE_DB; elitea-migrate -agentstate grants its tables"
                 # PLATFORM_CONNECT_ROLES unquoted on purpose: a space-separated list.
                 grant_connect "$platform_db" "$main_user" "$(dsn_user "${OWNER_DSN:-}")" \
-                  "${gateway_role:-}" "$(dsn_user "$PGURL")" "${PGBOUNCER_USER:-}" $PLATFORM_CONNECT_ROLES
+                  "${gateway_role:-}" "${scheduler_role:-}" "$(dsn_user "$PGURL")" "${PGBOUNCER_USER:-}" $PLATFORM_CONNECT_ROLES
                 printf '%s\n' "REVOKE CONNECT ON DATABASE :\"db\" FROM PUBLIC;" \
                   | psql "$PGURL" -v ON_ERROR_STOP=1 -q -v db="$platform_db"
-                echo "PUBLIC may not connect to $platform_db; kept: ${main_user} $(dsn_user "${OWNER_DSN:-}") ${gateway_role:-} $(dsn_user "$PGURL") ${PGBOUNCER_USER:-} $PLATFORM_CONNECT_ROLES"
+                echo "PUBLIC may not connect to $platform_db; kept: ${main_user} $(dsn_user "${OWNER_DSN:-}") ${gateway_role:-} ${scheduler_role:-} $(dsn_user "$PGURL") ${PGBOUNCER_USER:-} $PLATFORM_CONNECT_ROLES"
               fi
 
               echo "database prepared"

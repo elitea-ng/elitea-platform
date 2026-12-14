@@ -1933,3 +1933,952 @@ fn python_multi_hop_reexport_fallback_uses_hop_file_not_caller_decoy() {
         "3-hop exceeded fallback must base on last hop file pkg/sub/top/a/__init__.py, not pkg/c.py"
     );
 }
+
+fn py_call_source<'a>(
+    res: &'a BTreeMap<String, ParseResult>,
+    file: &str,
+    src_fn: &str,
+    target_sym: &str,
+) -> (Option<&'a str>, Option<&'a str>) {
+    let rel = res[file]
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == src_fn
+                && r.target_symbol == target_sym
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "missing {file}:{src_fn} -> {target_sym}: {:?}",
+                res[file].relationships
+            )
+        });
+    (
+        rel.annotations
+            .get("receiver_type")
+            .and_then(serde_json::Value::as_str),
+        rel.annotations
+            .get("receiver_type_source")
+            .and_then(serde_json::Value::as_str),
+    )
+}
+
+const SIX_SOURCES_FILES: &[(&str, &str)] = &[
+    (
+        "shop/models.py",
+        "class Service:\n    def find(self):\n        return 1\n\nclass Order:\n    svc: Service\n",
+    ),
+    (
+        "shop/factory.py",
+        "from .models import Service\n\nclass Maker:\n    def create(self) -> Service:\n        return Service()\n\ndef build() -> Service:\n    return Service()\n",
+    ),
+    (
+        "app.py",
+        "from shop import factory, models\nfrom shop.factory import Maker, build\nfrom shop.models import Order, Service\n\nclass Worker:\n    def __init__(self):\n        self.built = Service()\n\n    def step(self):\n        me = self\n        me.work()\n        self.built.find()\n\n    @classmethod\n    def boot(cls):\n        klass = cls\n        klass.step()\n\n    def work(self):\n        return 1\n\ndef local_fn() -> Worker:\n    return Worker()\n\ndef bad_ret() -> GhostType:\n    return GhostType()\n\ndef run_cases(s: Service, w: Worker, o: Order, m: models.Service, e: ValueError):\n    s.find()\n    w.work()\n    o.svc.find()\n    m.find()\n    c = Service()\n    c.find()\n    lw = Worker()\n    lw.work()\n    ms = models.Service()\n    ms.find()\n    fb = factory.build()\n    fb.find()\n    a = build()\n    a.find()\n    lf = local_fn()\n    lf.work()\n    mk = Maker()\n    made = mk.create()\n    made.find()\n    e.with_traceback(None)\n    bad = bad_ret()\n    bad.find()\n",
+    ),
+];
+
+const SIX_SOURCES_CASES: &[(&str, &str, Option<&str>, Option<&str>)] = &[
+    ("step", "me.work", Some("Worker"), Some("self")),
+    ("boot", "klass.step", Some("Worker"), Some("self")),
+    (
+        "run_cases",
+        "s.find",
+        Some("shop.models.Service"),
+        Some("annotation"),
+    ),
+    ("run_cases", "w.work", Some("Worker"), Some("annotation")),
+    (
+        "run_cases",
+        "o.svc.find",
+        Some("shop.models.Service"),
+        Some("annotation"),
+    ),
+    (
+        "run_cases",
+        "m.find",
+        Some("shop.models.Service"),
+        Some("annotation"),
+    ),
+    (
+        "step",
+        "self.built.find",
+        Some("shop.models.Service"),
+        Some("constructor"),
+    ),
+    (
+        "run_cases",
+        "c.find",
+        Some("shop.models.Service"),
+        Some("constructor"),
+    ),
+    ("run_cases", "lw.work", Some("Worker"), Some("constructor")),
+    (
+        "run_cases",
+        "mk.create",
+        Some("shop.factory.Maker"),
+        Some("constructor"),
+    ),
+    (
+        "run_cases",
+        "ms.find",
+        Some("shop.models.Service"),
+        Some("module"),
+    ),
+    (
+        "run_cases",
+        "fb.find",
+        Some("shop.models.Service"),
+        Some("module"),
+    ),
+    (
+        "run_cases",
+        "a.find",
+        Some("shop.models.Service"),
+        Some("return_annotation"),
+    ),
+    (
+        "run_cases",
+        "lf.work",
+        Some("Worker"),
+        Some("return_annotation"),
+    ),
+    (
+        "run_cases",
+        "made.find",
+        Some("shop.models.Service"),
+        Some("return_annotation"),
+    ),
+    (
+        "run_cases",
+        "e.with_traceback",
+        Some("ValueError"),
+        Some("guessed"),
+    ),
+    ("run_cases", "bad.find", Some("GhostType"), Some("guessed")),
+];
+
+#[test]
+fn python_receiver_type_source_covers_all_six_classifications() {
+    let res = parse_repo("python", SIX_SOURCES_FILES, ParseOptions::ekg_v2());
+    for &(src_fn, tgt, exp_ty, exp_src) in SIX_SOURCES_CASES {
+        assert_eq!(
+            py_call_source(&res, "app.py", src_fn, tgt),
+            (exp_ty, exp_src),
+            "mismatch for {src_fn} -> {tgt}"
+        );
+    }
+    for rel in res.values().flat_map(|p| p.relationships.iter()) {
+        assert_eq!(
+            rel.annotations.contains_key("receiver_type"),
+            rel.annotations.contains_key("receiver_type_source"),
+            "receiver_type and receiver_type_source must move in lockstep on {rel:?}"
+        );
+    }
+    let default_res = parse_repo("python", SIX_SOURCES_FILES, ParseOptions::default());
+    assert!(
+        default_res
+            .values()
+            .flat_map(|p| p.relationships.iter())
+            .all(|r| !r.annotations.contains_key("receiver_type_source")),
+        "ParseOptions::default() must not emit receiver_type_source"
+    );
+}
+
+#[test]
+fn python_receiver_type_source_marks_required_unbound_shapes_guessed() {
+    let files: &[(&str, &str)] = &[
+        (
+            "other_defs.py",
+            "class Item:\n    def find(self):\n        return 1\n    def read(self):\n        return 1\n    def draw(self):\n        return 1\n\ndef open(p) -> Item:\n    return Item()\n\ndef make() -> Item:\n    return Item()\n\ndef build() -> Item:\n    return Item()\n",
+        ),
+        (
+            "models.py",
+            "class Model:\n    def save(self):\n        return 1\n",
+        ),
+        (
+            "caller.py",
+            "import functools\nfrom models import *\n\ndef check_vars(m: Model):\n    r = open('x')\n    r.read()\n    m.save()\n    x = make()\n    x.find()\n    y = build()\n    y.find()\n\ndef check_chained():\n    open('x').read()\n    Model().save()\n    make().find()\n    build().find()\n\ndef check_partial():\n    g = functools.partial(build)\n    g().draw()\n",
+        ),
+    ];
+    let res = parse_repo("python", files, ParseOptions::ekg_v2());
+    for (src_fn, tgt, exp_ty) in [
+        ("check_vars", "r.read", Some("other_defs.Item")),
+        ("check_vars", "m.save", Some("Model")),
+        ("check_vars", "x.find", Some("other_defs.Item")),
+        ("check_vars", "y.find", Some("other_defs.Item")),
+        ("check_chained", "<expr>.read", Some("other_defs.Item")),
+    ] {
+        assert_eq!(
+            py_call_source(&res, "caller.py", src_fn, tgt),
+            (exp_ty, Some("guessed")),
+            "expected guessed provenance on {src_fn} -> {tgt}"
+        );
+    }
+    for (line, tgt) in [(16, "<expr>.find"), (17, "<expr>.find")] {
+        let rel = res["caller.py"]
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "check_chained"
+                    && r.target_symbol == tgt
+                    && r.source_range.is_some_and(|rng| rng.start.line == line)
+            })
+            .unwrap_or_else(|| panic!("missing check_chained line {line} -> {tgt}"));
+        assert_eq!(
+            (
+                rel.annotations
+                    .get("receiver_type")
+                    .and_then(serde_json::Value::as_str),
+                rel.annotations
+                    .get("receiver_type_source")
+                    .and_then(serde_json::Value::as_str),
+            ),
+            (Some("other_defs.Item"), Some("guessed")),
+            "expected guessed provenance on check_chained line {line}"
+        );
+    }
+    for rel in &res["caller.py"].relationships {
+        if let Some(src) = rel
+            .annotations
+            .get("receiver_type_source")
+            .and_then(serde_json::Value::as_str)
+        {
+            assert_eq!(
+                src, "guessed",
+                "star/builtin/partial/unbound caller must never emit non-guessed source: {rel:?}"
+            );
+        }
+    }
+}
+
+fn assert_untrusted_or_absent_in_file(
+    res: &BTreeMap<String, ParseResult>,
+    file: &str,
+    target_sym: &str,
+) {
+    let dotted_suffix = format!(".{target_sym}");
+    let matching: Vec<_> = res[file]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && (r.target_symbol == target_sym || r.target_symbol.ends_with(&dotted_suffix))
+        })
+        .collect();
+    assert!(
+        !matching.is_empty(),
+        "expected Calls to {target_sym} in {file}: {:?}",
+        res[file].relationships
+    );
+    for rel in matching {
+        let src = rel
+            .annotations
+            .get("receiver_type_source")
+            .and_then(serde_json::Value::as_str);
+        assert!(
+            matches!(src, None | Some("guessed")),
+            "expected no receiver_type or guessed source on {file} -> {target_sym}, got {rel:?}"
+        );
+    }
+}
+
+fn assert_all_lockstep(res: &BTreeMap<String, ParseResult>) {
+    for (file, parsed) in res {
+        for rel in &parsed.relationships {
+            let has_rt = rel.annotations.contains_key("receiver_type");
+            let has_src = rel.annotations.contains_key("receiver_type_source");
+            assert_eq!(
+                has_rt, has_src,
+                "receiver_type and receiver_type_source out of lockstep in {file}: {rel:?}"
+            );
+        }
+    }
+}
+
+fn parse_with_rebind_libs(extra: &[(&str, &str)]) -> BTreeMap<String, ParseResult> {
+    let mut files: Vec<(&str, &str)> = vec![
+        ("shop/__init__.py", ""),
+        (
+            "shop/models.py",
+            "class Service:\n    def find(self):\n        return 1\n    def step(self):\n        return 1\n\nclass Other:\n    def find(self):\n        return 2\n",
+        ),
+        ("lib/__init__.py", ""),
+        (
+            "lib/other.py",
+            "class Item:\n    def find(self):\n        return 1\n\ndef build_item() -> Item:\n    return Item()\n",
+        ),
+    ];
+    files.extend_from_slice(extra);
+    let res = parse_repo("python", &files, ParseOptions::ekg_v2());
+    assert_all_lockstep(&res);
+    res
+}
+
+#[test]
+fn python_receiver_type_source_rejects_f1_local_rebinding() {
+    let res = parse_with_rebind_libs(&[(
+        "f1_rebinds.py",
+        "\
+from shop.models import Service
+
+def ctx():
+    return object()
+
+def pair():
+    return (object(), object())
+
+def pick():
+    return object()
+
+def f1_with(seq):
+    x = Service()
+    with ctx() as x:
+        x.find()
+    x.find()
+
+def f3_tuple_unpack():
+    x = Service()
+    x, y = pair()
+    x.find()
+
+def f4_f5_walrus():
+    x = Service()
+    if (x := pick()):
+        x.find()
+    x.find()
+
+def f6_import_rebind():
+    x = Service()
+    import x
+    x.find()
+
+def f7_starred_unpack(seq):
+    x = Service()
+    *x, = seq
+    x.find()
+
+def f8_nested_def_and_del():
+    x = Service()
+    def x():
+        return 1
+    x.find()
+    y = Service()
+    del y
+    y.find()
+
+def f8_type_alias():
+    w = Service()
+    type w = int
+    w.find()
+
+def f8_nested_class():
+    z = Service()
+    class z:
+        pass
+    def use_z():
+        z.find()
+
+def f9_f10_match_capture(v):
+    x = Service()
+    match v:
+        case [x]:
+            x.find()
+    x.find()
+",
+    )]);
+    assert_untrusted_or_absent_in_file(&res, "f1_rebinds.py", "x.find");
+    assert_untrusted_or_absent_in_file(&res, "f1_rebinds.py", "y.find");
+    assert_untrusted_or_absent_in_file(&res, "f1_rebinds.py", "z.find");
+    assert_untrusted_or_absent_in_file(&res, "f1_rebinds.py", "w.find");
+}
+
+#[test]
+fn python_receiver_type_source_rejects_f2_module_rebinding() {
+    let res = parse_with_rebind_libs(&[
+        (
+            "f2_assign.py",
+            "from shop.models import Service\ndef make_mock():\n    return object()\nService = make_mock()\ndef call_rebound():\n    x = Service()\n    x.find()\ndef ann_rebound(s: Service):\n    s.find()\n",
+        ),
+        (
+            "f2_func.py",
+            "from lib.other import Item\ndef other_build():\n    return object()\ndef build() -> Item:\n    return Item()\nbuild = other_build\ndef use_rebound():\n    y = build()\n    y.find()\n",
+        ),
+        (
+            "f2_for.py",
+            "from shop.models import Service\nfor Service in []:\n    pass\ndef f():\n    x = Service()\n    x.find()\n",
+        ),
+        (
+            "f2_with.py",
+            "from shop.models import Service\ndef ctx():\n    return object()\nwith ctx() as Service:\n    pass\ndef f():\n    x = Service()\n    x.find()\n",
+        ),
+        (
+            "f2_except.py",
+            "from shop.models import Service\ntry:\n    pass\nexcept Exception as Service:\n    pass\ndef f():\n    x = Service()\n    x.find()\n",
+        ),
+        (
+            "f2_walrus.py",
+            "from shop.models import Service\ndef pick():\n    return object()\nif (Service := pick()):\n    pass\ndef f():\n    x = Service()\n    x.find()\n",
+        ),
+        (
+            "f2_global.py",
+            "from shop.models import Service\ndef replacement():\n    return object()\ndef setup():\n    global Service\n    Service = replacement()\ndef f():\n    x = Service()\n    x.find()\n",
+        ),
+        (
+            "f2_optional_ok.py",
+            "try:\n    from shop.models import Other\nexcept ImportError:\n    Other = None\ndef f():\n    y = Other()\n    y.find()\n",
+        ),
+    ]);
+    assert_untrusted_or_absent_in_file(&res, "f2_assign.py", "x.find");
+    assert_eq!(
+        py_call_source(&res, "f2_assign.py", "ann_rebound", "s.find"),
+        (Some("Service"), Some("guessed"))
+    );
+    assert_untrusted_or_absent_in_file(&res, "f2_func.py", "y.find");
+    assert_untrusted_or_absent_in_file(&res, "f2_for.py", "x.find");
+    assert_untrusted_or_absent_in_file(&res, "f2_with.py", "x.find");
+    assert_untrusted_or_absent_in_file(&res, "f2_except.py", "x.find");
+    assert_untrusted_or_absent_in_file(&res, "f2_walrus.py", "x.find");
+    assert_untrusted_or_absent_in_file(&res, "f2_global.py", "x.find");
+    assert_eq!(
+        py_call_source(&res, "f2_optional_ok.py", "f", "y.find"),
+        (Some("shop.models.Other"), Some("constructor"))
+    );
+}
+
+#[test]
+fn python_receiver_type_source_rejects_f3_f4_nested_and_self_cls() {
+    let res = parse_with_rebind_libs(&[
+        (
+            "f3_nested_def.py",
+            "\
+from lib.other import Item, build_item
+
+def build_local() -> Item:
+    return Item()
+
+def g():
+    def build_local():
+        return object()
+    b = build_local()
+    b.find()
+
+def f():
+    def build_item():
+        return object()
+    z = build_item()
+    z.find()
+",
+        ),
+        (
+            "f4_self_cls.py",
+            "\
+from shop.models import Service
+
+class Worker:
+    def create(self) -> Service:
+        return Service()
+
+    def step(self):
+        return 1
+
+    def m20_non_first_cls(self, cls):
+        k = cls
+        k.step()
+
+    def n21_reassigned_self(self, other):
+        self = other
+        me = self
+        me.step()
+
+    @staticmethod
+    def st22_staticmethod_self(self):
+        me = self
+        me.step()
+
+    def register23_non_first_cls_call(self, cls):
+        obj = cls.create()
+        obj.find()
+
+    def loop24_for_cls_call(self, plugins):
+        for cls in plugins:
+            inst = cls.create()
+            inst.find()
+
+    def ok_self_in_comp(self, items):
+        svc = self
+        return [svc.step() for _ in items]
+",
+        ),
+    ]);
+    assert_untrusted_or_absent_in_file(&res, "f3_nested_def.py", "b.find");
+    assert_untrusted_or_absent_in_file(&res, "f3_nested_def.py", "z.find");
+    assert_untrusted_or_absent_in_file(&res, "f4_self_cls.py", "k.step");
+    assert_untrusted_or_absent_in_file(&res, "f4_self_cls.py", "me.step");
+    assert_untrusted_or_absent_in_file(&res, "f4_self_cls.py", "obj.find");
+    assert_untrusted_or_absent_in_file(&res, "f4_self_cls.py", "inst.find");
+    assert_eq!(
+        py_call_source(&res, "f4_self_cls.py", "ok_self_in_comp", "svc.step"),
+        (Some("Worker"), Some("self"))
+    );
+}
+
+#[test]
+fn python_receiver_type_source_rejects_r1_r2_class_scope_leak_and_rebind() {
+    let res = parse_with_rebind_libs(&[
+        (
+            "r1_class_scope.py",
+            "\
+from shop.models import Service
+
+def make_client():
+    return object()
+
+client = make_client()
+top = Service()
+
+class A:
+    client = Service()
+    ok_cls = client.step()
+
+    def m(self, items):
+        _ = client.find()
+        return [client.find() for _ in items]
+
+    def ok(self):
+        return top.find()
+
+def keep_cls_ok():
+    return A.ok_cls
+",
+        ),
+        (
+            "r2_class_rebind.py",
+            "\
+from shop import models
+from shop.models import Service
+
+class ReboundAssign:
+    Service = object
+    inst = Service()
+    inst.find()
+
+    def ok_method(self):
+        clean = Service()
+        clean.step()
+
+class ReboundNone:
+    Service = None
+    inst2 = Service()
+    inst2.find()
+
+class ReboundMod:
+    models = object
+    inst3 = models.Service()
+    inst3.find()
+
+class Unrebound:
+    ok_inst = Service()
+    ok_inst.step()
+",
+        ),
+    ]);
+    assert_untrusted_or_absent_in_file(&res, "r1_class_scope.py", "client.find");
+    assert_eq!(
+        py_call_source(&res, "r1_class_scope.py", "A", "client.step"),
+        (Some("shop.models.Service"), Some("constructor"))
+    );
+    assert_eq!(
+        py_call_source(&res, "r1_class_scope.py", "ok", "top.find"),
+        (Some("shop.models.Service"), Some("constructor"))
+    );
+    assert_untrusted_or_absent_in_file(&res, "r2_class_rebind.py", "inst.find");
+    assert_untrusted_or_absent_in_file(&res, "r2_class_rebind.py", "inst2.find");
+    assert_untrusted_or_absent_in_file(&res, "r2_class_rebind.py", "inst3.find");
+    assert_eq!(
+        py_call_source(&res, "r2_class_rebind.py", "ok_method", "clean.step"),
+        (Some("shop.models.Service"), Some("constructor"))
+    );
+    assert_eq!(
+        py_call_source(&res, "r2_class_rebind.py", "Unrebound", "ok_inst.step"),
+        (Some("shop.models.Service"), Some("constructor"))
+    );
+}
+
+#[test]
+fn python_receiver_type_source_rejects_r3_staticmethod_aliases_and_unknown_decorators() {
+    let res = parse_with_rebind_libs(&[
+        (
+            "sm_lib.py",
+            "sm = staticmethod\n\ndef make_sm():\n    return staticmethod\n",
+        ),
+        ("sm_shim.py", "from sm_lib import make_sm, sm\n"),
+        (
+            "r3_decs.py",
+            "\
+from builtins import staticmethod as bsm
+from shop.models import Service
+from sm_shim import make_sm, sm as imp_sm
+
+local_sm = staticmethod
+def make_local_sm():
+    return staticmethod
+def wrap_sm(fn):
+    return staticmethod(fn)
+unknown_attr = object()
+
+class Worker:
+    @local_sm
+    def __init__(self):
+        self.svc = Service()
+    def use_field(self):
+        self.svc.find()
+    @local_sm
+    def f1(self):
+        m1 = self
+        m1.use_field()
+    @bsm
+    def f2(self):
+        m2 = self
+        m2.use_field()
+    @imp_sm
+    def f3(self):
+        m3 = self
+        m3.use_field()
+    @make_sm()
+    def f4(self):
+        m4 = self
+        m4.use_field()
+    @make_local_sm()
+    def f5(self):
+        m5 = self
+        m5.use_field()
+    @wrap_sm
+    def f6(self):
+        m6 = self
+        m6.use_field()
+    @unknown_attr.sm
+    def f7(self):
+        m7 = self
+        m7.use_field()
+    @missing_bare_dec
+    def f8(self):
+        m8 = self
+        m8.use_field()
+    def f_post(self):
+        mp1 = self
+        mp1.use_field()
+    f_post = staticmethod(f_post)
+    def f_post2(self):
+        mp2 = self
+        mp2.use_field()
+    f_post2 = local_sm(f_post2)
+",
+        ),
+    ]);
+    for bad in [
+        "self.svc.find",
+        "m1.use_field",
+        "m2.use_field",
+        "m3.use_field",
+        "m4.use_field",
+        "m5.use_field",
+        "m6.use_field",
+        "m7.use_field",
+        "m8.use_field",
+        "mp1.use_field",
+        "mp2.use_field",
+    ] {
+        assert_untrusted_or_absent_in_file(&res, "r3_decs.py", bad);
+    }
+}
+
+#[test]
+fn python_receiver_type_source_preserves_r3_valid_method_decorators() {
+    let res = parse_with_rebind_libs(&[
+        ("dec_lib.py", "def imported_dec(fn):\n    return fn\n"),
+        ("dec_shim.py", "from dec_lib import imported_dec\n"),
+        (
+            "r3_ok.py",
+            "\
+import functools
+from dec_shim import imported_dec
+
+def local_dec(fn):
+    return fn
+
+class Worker:
+    def step(self):
+        return 1
+    @property
+    def ok_prop(self):
+        p = self
+        return p.step()
+    @ok_prop.setter
+    def ok_prop(self, v):
+        ps = self
+        ps.step()
+    @classmethod
+    def ok_cls(cls):
+        k = cls
+        k.step()
+    @local_dec
+    def ok_local(self):
+        ld = self
+        ld.step()
+    @imported_dec
+    def ok_imp(self):
+        im = self
+        im.step()
+    @functools.wraps(step)
+    def ok_wraps(self):
+        wr = self
+        wr.step()
+",
+        ),
+    ]);
+    for (m, recv) in [
+        ("ok_prop", "p.step"),
+        ("ok_prop", "ps.step"),
+        ("ok_cls", "k.step"),
+        ("ok_local", "ld.step"),
+        ("ok_imp", "im.step"),
+        ("ok_wraps", "wr.step"),
+    ] {
+        assert_eq!(
+            py_call_source(&res, "r3_ok.py", m, recv),
+            (Some("Worker"), Some("self")),
+            "positive decorator control {m}/{recv} must preserve Worker/self"
+        );
+    }
+}
+
+#[test]
+fn python_receiver_type_source_preserves_p3a_transparent_decorators_and_aliases() {
+    let res = parse_with_rebind_libs(&[(
+        "p3a_decs.py",
+        "\
+import functools, pytest, typing
+from functools import lru_cache
+from shop.models import Service
+from tenacity import retry
+
+cm = classmethod
+cm_tainted = classmethod
+cm_tainted = staticmethod
+
+class Worker:
+    params = pytest.mark.parametrize('k', [1])
+
+    def step(self):
+        return 1
+
+    @params
+    def __init__(self):
+        self.svc = Service()
+
+    @params
+    def use_field(self):
+        return self.svc.find()
+
+    @cm
+    def ok_cm_alias(cls):
+        k = cls
+        k.step()
+
+    @cm_tainted
+    def bad_tainted(self):
+        bt = self
+        bt.step()
+
+    @lru_cache
+    def ok_lru(self):
+        lr = self
+        lr.step()
+
+    @functools.cache
+    def ok_cache(self):
+        ca = self
+        ca.step()
+
+    @pytest.fixture
+    def ok_fix(self):
+        fx = self
+        fx.step()
+
+    @retry
+    def ok_retry(self):
+        rt = self
+        rt.step()
+
+    @typing.overload
+    def ok_ov(self):
+        ov = self
+        ov.step()
+",
+    )]);
+    assert_untrusted_or_absent_in_file(&res, "p3a_decs.py", "bt.step");
+    assert_eq!(
+        py_call_source(&res, "p3a_decs.py", "use_field", "self.svc.find"),
+        (Some("shop.models.Service"), Some("constructor"))
+    );
+    for (m, recv) in [
+        ("ok_cm_alias", "k.step"),
+        ("ok_lru", "lr.step"),
+        ("ok_cache", "ca.step"),
+        ("ok_fix", "fx.step"),
+        ("ok_retry", "rt.step"),
+        ("ok_ov", "ov.step"),
+    ] {
+        assert_eq!(
+            py_call_source(&res, "p3a_decs.py", m, recv),
+            (Some("Worker"), Some("self")),
+            "transparent decorator {m}/{recv} must preserve Worker/self"
+        );
+    }
+}
+
+#[test]
+fn python_receiver_type_source_rejects_n5_in_repo_known_name_staticmethod_decorators() {
+    let res = parse_with_rebind_libs(&[
+        (
+            "sdecs.py",
+            "\
+def retry(fn):
+    return staticmethod(fn)
+def fixture(fn):
+    return staticmethod(fn)
+cache = staticmethod
+def wraps(fn):
+    return staticmethod(fn)
+def backoff(n):
+    return staticmethod
+",
+        ),
+        ("ok_decs.py", "def retry(fn):\n    return fn\n"),
+        (
+            "n5_caller.py",
+            "\
+import sdecs
+from sdecs import backoff, cache, fixture, retry, wraps
+
+class Holder:
+    cache = staticmethod
+
+class A:
+    rt = backoff(3)
+    art = sdecs.backoff(3)
+    def step(self):
+        return 1
+    @retry
+    def m1(self): c1 = self; c1.step()
+    @fixture
+    def m2(self): c2 = self; c2.step()
+    @cache
+    def m3(self): c3 = self; c3.step()
+    @wraps
+    def m4(self): c4 = self; c4.step()
+    @sdecs.retry
+    def m5(self): c5 = self; c5.step()
+    @sdecs.cache
+    def m6(self): c6 = self; c6.step()
+    @rt
+    def m7(self): c7 = self; c7.step()
+    @art
+    def m8(self): c8 = self; c8.step()
+    @Holder.cache
+    def m9(self): c9 = self; c9.step()
+",
+        ),
+        (
+            "n5_ok.py",
+            "\
+import ok_decs
+from ok_decs import retry as ok_retry
+
+class B:
+    def step(self):
+        return 1
+    @ok_retry
+    def g1(self): k1 = self; k1.step()
+    @ok_decs.retry
+    def g2(self): k2 = self; k2.step()
+",
+        ),
+    ]);
+    for bad in [
+        "c1.step", "c2.step", "c3.step", "c4.step", "c5.step", "c6.step", "c7.step", "c8.step",
+        "c9.step",
+    ] {
+        assert_untrusted_or_absent_in_file(&res, "n5_caller.py", bad);
+    }
+    for (m, recv) in [("g1", "k1.step"), ("g2", "k2.step")] {
+        assert_eq!(
+            py_call_source(&res, "n5_ok.py", m, recv),
+            (Some("B"), Some("self"))
+        );
+    }
+}
+
+fn n6_star_import_fixtures() -> Vec<(&'static str, &'static str)> {
+    vec![
+        (
+            "stardecs.py",
+            "def retry(fn):\n    return staticmethod(fn)\nwraps = staticmethod\ndef backoff(n):\n    return staticmethod\ndef nested_backoff(n):\n    def dec(fn):\n        return staticmethod(fn)\n    return dec\ndef logged(fn):\n    return fn\n",
+        ),
+        (
+            "pkg2/decs.py",
+            "def retry(fn):\n    return staticmethod(fn)\ndef logged(fn):\n    return fn\n",
+        ),
+        ("pkg2/__init__.py", "from .decs import *\n"),
+        (
+            "n6_star.py",
+            "from stardecs import *\n\nclass Worker:\n    r = retry\n    rb = backoff(3)\n    def step(self): return 1\n    @retry\n    def m1(self): s1 = self; s1.step()\n    @wraps\n    def m2(self): s2 = self; s2.step()\n    @r\n    def m3(self): s3 = self; s3.step()\n    @backoff(3)\n    def m4(self): s4 = self; s4.step()\n    @nested_backoff(3)\n    def m5(self): s5 = self; s5.step()\n    @rb\n    def m6(self): s6 = self; s6.step()\n    @logged(3)\n    def m7(self): s7 = self; s7.step()\n    @unbound_factory(3)\n    def m8(self): s8 = self; s8.step()\n    @logged\n    def ok_logged(self): k1 = self; k1.step()\n    @property\n    def ok_prop(self): k2 = self; return k2.step()\n    @classmethod\n    def ok_cls(cls): k3 = cls; k3.step()\n",
+        ),
+        (
+            "n6_shadow.py",
+            "from tenacity import retry\nfrom stardecs import *\nclass S:\n    def step(self): return 1\n    @retry\n    def m1(self): s9 = self; s9.step()\n",
+        ),
+        (
+            "n6_unbound.py",
+            "class U:\n    def step(self): return 1\n    @retry\n    def m1(self): u1 = self; u1.step()\n    @backoff(3)\n    def m2(self): u2 = self; u2.step()\n",
+        ),
+        (
+            "n6_pkg2_star.py",
+            "from pkg2 import *\nclass C:\n    def step(self): return 1\n    @retry\n    def m1(self): p1 = self; p1.step()\n    @logged\n    def ok_p(self): p2 = self; p2.step()\n",
+        ),
+    ]
+}
+
+#[test]
+fn python_receiver_type_source_rejects_n6_star_imported_and_unbound_factory_decorators() {
+    let fixtures = n6_star_import_fixtures();
+    let res = parse_with_rebind_libs(&fixtures);
+    for bad in [
+        "s1.step", "s2.step", "s3.step", "s4.step", "s5.step", "s6.step", "s7.step", "s8.step",
+    ] {
+        assert_untrusted_or_absent_in_file(&res, "n6_star.py", bad);
+    }
+    for (m, recv) in [
+        ("ok_logged", "k1.step"),
+        ("ok_prop", "k2.step"),
+        ("ok_cls", "k3.step"),
+    ] {
+        assert_eq!(
+            py_call_source(&res, "n6_star.py", m, recv),
+            (Some("Worker"), Some("self")),
+            "positive n6 control {m}/{recv} must preserve Worker/self"
+        );
+    }
+    assert_untrusted_or_absent_in_file(&res, "n6_shadow.py", "s9.step");
+    for bad in ["u1.step", "u2.step"] {
+        assert_untrusted_or_absent_in_file(&res, "n6_unbound.py", bad);
+    }
+    assert_untrusted_or_absent_in_file(&res, "n6_pkg2_star.py", "p1.step");
+    assert_eq!(
+        py_call_source(&res, "n6_pkg2_star.py", "ok_p", "p2.step"),
+        (Some("C"), Some("self"))
+    );
+}

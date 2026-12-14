@@ -46,6 +46,10 @@ impl RemoteCodeRuntime {
         self.admit_preparation_mode(invocation, profile)
             .await
             .map_err(|_| CodePreparationFailure::Failed)?;
+        refuse_unenforced_lock(
+            invocation.package_lock.is_some(),
+            requires_dependency_preparation(invocation, profile),
+        )?;
         let mut job =
             super::prepare_job(invocation, profile).map_err(|_| CodePreparationFailure::Failed)?;
         let bundle = if requires_dependency_preparation(invocation, profile) {
@@ -167,16 +171,14 @@ impl RemoteCodeRuntime {
                 config.timeout_seconds,
             )
         }
-        // A Python job admitted above names no package; its request decoder
-        // takes no list (#3492), so it goes without one.
-        .and_then(|job| {
-            if invocation.language == CodeLanguage::Python {
-                Ok(job)
-            } else {
-                job.with_packages(&packages)
-            }
-        })
-        .map_err(|_| CodePreparationFailure::Failed)?;
+        // Every preparer applies the list itself (#3492: Python too). Mirror
+        // mode binds the mirror registries (#3490, #3491; Python #3666),
+        // and the author lock (#3493) comes last, so all three are part of
+        // the preparation fingerprint.
+        .and_then(|job| job.with_packages(&packages))
+        .and_then(|job| job.with_registries(&packages))
+        .and_then(|job| job.with_author_lock(invocation.package_lock))
+        .map_err(|_| unbound_failure(&packages, invocation))?;
         let digest = job
             .fingerprint()
             .map_err(|_| CodePreparationFailure::Failed)?;
@@ -560,6 +562,22 @@ where
     reconcile_or_prepare().await
 }
 
+/// #3493: a package lock is enforced only by a preparation job. A node that
+/// declares one where no preparation runs (no preparation profile on this
+/// worker) fails instead of running with a pin nobody checks.
+fn refuse_unenforced_lock(has_lock: bool, prepares: bool) -> Result<(), CodePreparationFailure> {
+    if has_lock && !prepares {
+        elitea_faults::fault!(
+            tracing::Level::WARN,
+            code = elitea_faults::codes::SANDBOX_PREPARATION_FAILED,
+            event = "code_package_lock_unenforced",
+            reason = "no_preparation"
+        );
+        return Err(CodePreparationFailure::Failed);
+    }
+    Ok(())
+}
+
 fn requires_dependency_preparation(
     invocation: &CodeInvocation<'_>,
     profile: &CodeRuntimeProfile,
@@ -648,9 +666,48 @@ pub(super) fn retryable(error: &SandboxCallError) -> bool {
     )
 }
 
-fn preparation_failed(_: &str) -> CodePreparationFailure {
-    // Owner failure codes are bounded text, not an approved public allowlist.
-    CodePreparationFailure::Failed
+/// The typed failure of a failed preparation job (#3667). The supervisor
+/// carries a preparer-side refusal as one of a closed set of failure codes
+/// (`sandbox::preparation::preparer_failure`); any other code is
+/// bounded owner text, not an approved public reason, and stays the generic
+/// preparation failure.
+/// The failure of a preparation request that could not be built: the
+/// typed allowlist refusal for a Python node under a mirror policy without
+/// the Python mirrors (#3666), which `with_registries` refuses (the worker
+/// refuses it earlier, in `admit_declared_packages`, on every current
+/// path), else the generic preparation failure.
+fn unbound_failure(
+    policy: &crate::sandbox::code_packages::CodePackagePolicy,
+    invocation: &CodeInvocation<'_>,
+) -> CodePreparationFailure {
+    if invocation.language == CodeLanguage::Python
+        && policy
+            .mirrors()
+            .is_some_and(|mirrors| !mirrors.has_python())
+    {
+        CodePreparationFailure::NotAllowed
+    } else {
+        CodePreparationFailure::Failed
+    }
+}
+
+fn preparation_failed(code: &str) -> CodePreparationFailure {
+    use crate::sandbox::preparation::{PREPARATION_LOCK_MISMATCH, PREPARATION_PACKAGE_NOT_ALLOWED};
+    match code {
+        PREPARATION_PACKAGE_NOT_ALLOWED => {
+            package_refusal("preparer_refused", "");
+            CodePreparationFailure::NotAllowed
+        }
+        PREPARATION_LOCK_MISMATCH => {
+            elitea_faults::fault!(
+                tracing::Level::WARN,
+                code = elitea_faults::codes::PIPELINE_CODE_PACKAGE_LOCK_MISMATCH,
+                event = "code_package_lock_mismatch"
+            );
+            CodePreparationFailure::LockMismatch
+        }
+        _ => CodePreparationFailure::Failed,
+    }
 }
 
 /// The operator line of a refused package. `package` is the declared
@@ -668,9 +725,10 @@ fn package_refusal(reason: &'static str, package: &str) {
 /// Refuse a declared package outside the run's allowlist (#2969). The
 /// worker reads Cargo declarations exactly and JavaScript specifiers by a
 /// scan that can only over-refuse; the JavaScript preparer checks its exact
-/// import list again. Python discovery needs the interpreter, and the
-/// Python preparer has no allowlist check yet: under an allowlist a Python
-/// node that needs dependency preparation is refused (fail closed).
+/// import list again. Python discovery needs the interpreter, so the worker
+/// declares nothing for Python: the Python preparer applies the list to its
+/// discovered requirements and auto-loaded imports before it resolves any
+/// of them (#3492).
 fn admit_declared_packages(
     policy: &crate::sandbox::code_packages::CodePackagePolicy,
     invocation: &CodeInvocation<'_>,
@@ -678,6 +736,21 @@ fn admit_declared_packages(
     use crate::sandbox::code_packages::{declared_crates, declared_javascript};
     if !policy.restricts() {
         return Ok(());
+    }
+    // Mirror mode without the Python mirrors (#3666): every Python
+    // preparation fails closed, import or not, as a package of any
+    // ecosystem without a mirror does. Python preparation always loads its
+    // own tooling (micropip, packaging) from the Pyodide distribution, which
+    // only the Pyodide mirror may serve in this mode; a public grant would
+    // be one the mirror NetworkPolicy blocks. With both mirrors, the Python
+    // preparer resolves from them and applies the list (#3492).
+    if policy
+        .mirrors()
+        .is_some_and(|mirrors| !mirrors.has_python())
+        && invocation.language == CodeLanguage::Python
+    {
+        package_refusal("python_mirror_not_set", "");
+        return Err(CodePreparationFailure::NotAllowed);
     }
     let declared = match invocation.language {
         CodeLanguage::Rust => invocation
@@ -687,16 +760,8 @@ fn admit_declared_packages(
         CodeLanguage::JavaScript | CodeLanguage::TypeScript => {
             declared_javascript(invocation.source)
         }
-        // The Python preparer cannot apply the list yet (#3492), so a source
-        // that could name a package is refused. Every requirement the
-        // preparer discovers comes from an import or a `micropip` call, and
-        // both need the word `import` (as does `__import__`): a source
-        // without it resolves no package, and prepares as before.
-        CodeLanguage::Python if !invocation.source.contains("import") => return Ok(()),
-        CodeLanguage::Python => {
-            package_refusal("python_not_supported", "");
-            return Err(CodePreparationFailure::NotAllowed);
-        }
+        // The preparer carries the list and refuses there (#3492).
+        CodeLanguage::Python => return Ok(()),
     };
     policy.admit(&declared).map_err(|refused| {
         package_refusal("not_listed", &refused.package);
@@ -732,6 +797,7 @@ mod tests {
             platform_client: false,
             source,
             dependencies_toml,
+            package_lock: None,
             provenance: crate::agents::graph::code::CodeProvenance::SavedLiteral,
             input_json: b"{}".to_vec(),
             trace: None,
@@ -749,6 +815,7 @@ mod tests {
         crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
             mode: WorkerCodePackagesModeV1::Allowlist.into(),
             allow: entries.iter().map(|e| (*e).to_owned()).collect(),
+            ..Default::default()
         }))
         .unwrap()
     }
@@ -784,20 +851,14 @@ mod tests {
             admit_declared_packages(&policy, &js("import p from 'npm:left-pad';")),
             Err(CodePreparationFailure::NotAllowed)
         );
-        // A Python source without an import resolves no package: admitted.
-        assert_eq!(
-            admit_declared_packages(&policy, &invocation(CodeLanguage::Python, "print(1)", None)),
-            Ok(())
-        );
-        // Python has no preparer-side check yet: an import is refused (fail
-        // closed), even a standard-library one.
-        assert_eq!(
-            admit_declared_packages(
-                &policy,
-                &invocation(CodeLanguage::Python, "import numpy", None)
-            ),
-            Err(CodePreparationFailure::NotAllowed)
-        );
+        // #3492: the worker declares nothing for Python; the preparation
+        // request carries the list and the Python preparer applies it.
+        for source in ["print(1)", "import numpy"] {
+            assert_eq!(
+                admit_declared_packages(&policy, &invocation(CodeLanguage::Python, source, None)),
+                Ok(())
+            );
+        }
         // Open admits everything.
         let open = crate::sandbox::code_packages::CodePackagePolicy::default();
         assert_eq!(
@@ -813,6 +874,177 @@ mod tests {
         );
     }
 
+    /// #3490: in mirror mode a package of an ecosystem without a mirror is
+    /// refused before any preparation job, as an unlisted one is.
+    #[test]
+    fn mirror_mode_refuses_an_ecosystem_without_a_mirror_before_any_preparation_job() {
+        use crate::protocol::elitea::runtime::v1::{
+            WorkerCodePackagesModeV1, WorkerCodePackagesV1,
+        };
+        let policy = crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(
+            &WorkerCodePackagesV1 {
+                mode: WorkerCodePackagesModeV1::Mirror.into(),
+                npm_registry: "https://npm.mirror.example/".into(),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let js = |source| invocation(CodeLanguage::JavaScript, source, None);
+        assert_eq!(
+            admit_declared_packages(&policy, &js("import p from 'npm:left-pad';")),
+            Ok(())
+        );
+        assert_eq!(
+            admit_declared_packages(&policy, &js("import p from 'jsr:@std/path';")),
+            Err(CodePreparationFailure::NotAllowed)
+        );
+        assert_eq!(
+            admit_declared_packages(
+                &policy,
+                &invocation(
+                    CodeLanguage::Rust,
+                    "",
+                    Some("[dependencies]\nitoa = \"1\"\n")
+                )
+            ),
+            Err(CodePreparationFailure::NotAllowed)
+        );
+        // No Python mirror in this policy: every Python preparation is
+        // refused before any job, import or not (its tooling would need the
+        // public Pyodide distribution).
+        for source in ["import numpy", "print(1)"] {
+            assert_eq!(
+                admit_declared_packages(&policy, &invocation(CodeLanguage::Python, source, None)),
+                Err(CodePreparationFailure::NotAllowed),
+                "{source}"
+            );
+        }
+    }
+
+    /// #3666: with the Pyodide and `PyPI` mirrors, a Python source that
+    /// imports goes on to preparation, which resolves from the mirrors and
+    /// applies the list there.
+    #[test]
+    fn mirror_mode_with_the_python_mirrors_admits_a_python_import() {
+        use crate::protocol::elitea::runtime::v1::{
+            WorkerCodePackagesModeV1, WorkerCodePackagesV1,
+        };
+        let policy = crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(
+            &WorkerCodePackagesV1 {
+                mode: WorkerCodePackagesModeV1::Mirror.into(),
+                pyodide_registry: "https://pyodide.mirror.example/".into(),
+                pypi_registry: "https://pypi.mirror.example/simple/".into(),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        for source in ["print(1)", "import humanize", "import micropip"] {
+            assert_eq!(
+                admit_declared_packages(&policy, &invocation(CodeLanguage::Python, source, None)),
+                Ok(()),
+                "{source}"
+            );
+        }
+        // JavaScript has no mirror in this policy: refused.
+        assert_eq!(
+            admit_declared_packages(
+                &policy,
+                &invocation(
+                    CodeLanguage::JavaScript,
+                    "import p from 'npm:left-pad';",
+                    None
+                )
+            ),
+            Err(CodePreparationFailure::NotAllowed)
+        );
+    }
+
+    /// #3667: each preparer-side refusal code maps to its typed failure;
+    /// any other supervisor code stays the generic preparation failure.
+    #[test]
+    fn an_unbound_python_request_under_a_mirror_without_python_is_the_typed_refusal() {
+        use crate::protocol::elitea::runtime::v1::{
+            WorkerCodePackagesModeV1, WorkerCodePackagesV1,
+        };
+        let npm_only = crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(
+            &WorkerCodePackagesV1 {
+                mode: WorkerCodePackagesModeV1::Mirror.into(),
+                npm_registry: "https://npm.mirror.example/".into(),
+                ..Default::default()
+            },
+        ))
+        .unwrap();
+        let python = invocation(CodeLanguage::Python, "print(1)", None);
+        let javascript = invocation(CodeLanguage::JavaScript, "", None);
+        assert_eq!(
+            unbound_failure(&npm_only, &python),
+            CodePreparationFailure::NotAllowed
+        );
+        assert_eq!(
+            unbound_failure(&npm_only, &javascript),
+            CodePreparationFailure::Failed
+        );
+        let open = crate::sandbox::code_packages::CodePackagePolicy::default();
+        assert_eq!(
+            unbound_failure(&open, &python),
+            CodePreparationFailure::Failed
+        );
+    }
+
+    #[test]
+    fn preparer_refusals_map_to_their_typed_failures() {
+        use crate::sandbox::preparation::{
+            PREPARATION_LOCK_MISMATCH, PREPARATION_PACKAGE_NOT_ALLOWED,
+        };
+        assert_eq!(
+            preparation_failed(PREPARATION_PACKAGE_NOT_ALLOWED),
+            CodePreparationFailure::NotAllowed
+        );
+        assert_eq!(
+            preparation_failed(PREPARATION_PACKAGE_NOT_ALLOWED).code(),
+            "pipeline.code_package_not_allowed"
+        );
+        assert_eq!(
+            preparation_failed(PREPARATION_LOCK_MISMATCH),
+            CodePreparationFailure::LockMismatch
+        );
+        assert_eq!(
+            preparation_failed(PREPARATION_LOCK_MISMATCH).code(),
+            "pipeline.code_package_lock_mismatch"
+        );
+        for other in [
+            "sandbox.preparation_failed",
+            "sandbox.code_failed",
+            "sandbox.preparation_unpublished",
+            "package_not_allowed",
+            "author_lock_mismatch",
+            "sandbox.preparation_package_not_allowed ",
+            "",
+        ] {
+            assert_eq!(
+                preparation_failed(other),
+                CodePreparationFailure::Failed,
+                "{other:?}"
+            );
+            assert_eq!(
+                preparation_failed(other).code(),
+                "pipeline.code_preparation_failed"
+            );
+        }
+    }
+
+    /// #3493: a lock where no preparation runs fails; without a lock, or
+    /// with preparation, the node proceeds.
+    #[test]
+    fn a_package_lock_without_preparation_is_refused() {
+        assert_eq!(
+            refuse_unenforced_lock(true, false),
+            Err(CodePreparationFailure::Failed)
+        );
+        assert_eq!(refuse_unenforced_lock(true, true), Ok(()));
+        assert_eq!(refuse_unenforced_lock(false, false), Ok(()));
+    }
+
     #[test]
     fn cargo_acquisition_uses_saved_declaration_without_source_or_state() {
         let invocation = CodeInvocation {
@@ -821,6 +1053,7 @@ mod tests {
             platform_client: false,
             source: "pub fn run() { panic!(\"never acquire this source\"); }",
             dependencies_toml: Some("[dependencies]\nnumber={package='itoa',version='=1.0.18'}\n"),
+            package_lock: None,
             provenance: crate::agents::graph::code::CodeProvenance::SavedLiteral,
             input_json: br#"{"private_state":"must not enter acquisition"}"#.to_vec(),
             trace: None,

@@ -38,7 +38,20 @@ func TestValidateCodePackageValues(t *testing.T) {
 		t.Fatalf("valid save refused: %s", reason)
 	}
 	for _, values := range []map[string]any{
-		{"mode": "mirror"},
+		{"mode": "mirrors"},
+		{"mode": "mirror", "npm_registry": "", "jsr_registry": "", "crates_registry": "", "pyodide_registry": "", "pypi_registry": ""},
+		{"pyodide_registry": "http://pyodide.mirror.example/"},
+		{"pypi_registry": "sparse+https://pypi.mirror.example/simple/"},
+		{"pypi_registry": "https://pypi.mirror.example/simple"},
+		{"pyodide_registry": 7},
+		{"npm_registry": "http://npm.mirror.example/"},
+		{"npm_registry": "https://npm.mirror.example"},
+		{"npm_registry": "https://npm.mirror.example:8443/"},
+		{"npm_registry": "https://user:secret@npm.mirror.example/"},
+		{"npm_registry": "https://10.0.0.1/"},
+		{"jsr_registry": "sparse+https://jsr.mirror.example/"},
+		{"crates_registry": "https://crates.mirror.example/"},
+		{"crates_registry": 7},
 		{"allow": "npm:lodash"},
 		{"allow": []any{1}},
 		{"allow": []any{"lodash"}},
@@ -47,5 +60,114 @@ func TestValidateCodePackageValues(t *testing.T) {
 		if ValidateCodePackageValues(values) == "" {
 			t.Errorf("%v was accepted", values)
 		}
+	}
+}
+
+// #3490, #3491: mirror mode and its registries.
+func TestCodePackageMirrorSettings(t *testing.T) {
+	for _, values := range []map[string]any{
+		{"mode": "mirror", "npm_registry": "https://npm.mirror.example/repository/npm/"},
+		{"mode": "mirror", "crates_registry": "sparse+https://crates.mirror.example/index/", "allow": []any{"crates:serde"}},
+		// A per-key save of the mode alone keeps the stored registries.
+		{"mode": "mirror"},
+		{"npm_registry": ""},
+	} {
+		if reason := ValidateCodePackageValues(values); reason != "" {
+			t.Errorf("%v refused: %s", values, reason)
+		}
+	}
+	got := CodePackageSettingsFromValues(Values{
+		"mode":            "mirror",
+		"npm_registry":    "https://npm.mirror.example/",
+		"jsr_registry":    "https://jsr.mirror.example/",
+		"crates_registry": "not a url",
+	})
+	if got.Mode != CodePackagesMirror || got.NpmRegistry != "https://npm.mirror.example/" ||
+		got.JsrRegistry != "https://jsr.mirror.example/" || got.CratesRegistry != "" {
+		t.Fatalf("mirror settings = %+v", got)
+	}
+	// Mirror mode with no usable registry narrows to the allowlist.
+	if got := CodePackageSettingsFromValues(Values{"mode": "mirror", "npm_registry": "http://x.example/"}); got.Mode != CodePackagesAllowlist {
+		t.Fatalf("mirror without a registry = %+v", got)
+	}
+	if host := CodePackageRegistryHost("sparse+https://crates.mirror.example/index/", true); host != "crates.mirror.example" {
+		t.Fatalf("crates host = %q", host)
+	}
+}
+
+// #3666: the Python mirrors are a pair; half a pair serves no Python.
+func TestCodePackagePythonMirrorSettings(t *testing.T) {
+	python := Values{
+		"mode":             "mirror",
+		"pyodide_registry": "https://pyodide.mirror.example/pyodide/v0.29.0/full/",
+		"pypi_registry":    "https://pypi.mirror.example/simple/",
+	}
+	if reason := ValidateCodePackageValues(python); reason != "" {
+		t.Fatalf("Python mirrors refused: %s", reason)
+	}
+	got := CodePackageSettingsFromValues(python)
+	if got.Mode != CodePackagesMirror || !got.HasRegistry() ||
+		got.PyodideRegistry != "https://pyodide.mirror.example/pyodide/v0.29.0/full/" ||
+		got.PypiRegistry != "https://pypi.mirror.example/simple/" {
+		t.Fatalf("Python mirror settings = %+v", got)
+	}
+	// Half a pair, or one that is not valid, is not used: mirror mode with
+	// nothing else narrows to the allowlist.
+	for _, values := range []Values{
+		{"mode": "mirror", "pyodide_registry": "https://pyodide.mirror.example/"},
+		{"mode": "mirror", "pypi_registry": "https://pypi.mirror.example/simple/"},
+		{"mode": "mirror", "pyodide_registry": "https://pyodide.mirror.example/", "pypi_registry": "http://pypi.mirror.example/"},
+	} {
+		got := CodePackageSettingsFromValues(values)
+		if got.Mode != CodePackagesAllowlist || got.PyodideRegistry != "" || got.PypiRegistry != "" {
+			t.Errorf("%v = %+v", values, got)
+		}
+	}
+	// A save whose result leaves half a pair is refused, in any mode.
+	for _, refused := range []struct{ stored, save map[string]any }{
+		{map[string]any{}, map[string]any{"pyodide_registry": "https://pyodide.mirror.example/"}},
+		{map[string]any{"mode": "allowlist"}, map[string]any{"pypi_registry": "https://pypi.mirror.example/simple/"}},
+		{python, map[string]any{"pypi_registry": ""}},
+		{map[string]any{}, map[string]any{"mode": "mirror", "npm_registry": "", "pyodide_registry": "", "pypi_registry": ""}},
+	} {
+		if ValidateCodePackageMirrorResult(refused.stored, refused.save) == "" {
+			t.Errorf("%v over %v was accepted", refused.save, refused.stored)
+		}
+	}
+	if reason := ValidateCodePackageMirrorResult(map[string]any{}, python); reason != "" {
+		t.Fatalf("a complete Python pair was refused: %s", reason)
+	}
+	if reason := ValidateCodePackageMirrorResult(python, map[string]any{"pyodide_registry": "", "pypi_registry": "", "npm_registry": "https://npm.mirror.example/"}); reason != "" {
+		t.Fatalf("clearing the pair beside another mirror was refused: %s", reason)
+	}
+	// A half pair already stored does not block a save that leaves it alone.
+	half := map[string]any{"mode": "allowlist", "pypi_registry": "https://pypi.mirror.example/simple/"}
+	if reason := ValidateCodePackageMirrorResult(half, map[string]any{"allow": []any{"pypi:humanize"}}); reason != "" {
+		t.Fatalf("an unrelated save over a stored half pair was refused: %s", reason)
+	}
+	if ValidateCodePackageMirrorResult(half, map[string]any{"pypi_registry": "https://pypi2.mirror.example/simple/"}) == "" {
+		t.Fatal("a save that writes half a pair was accepted")
+	}
+}
+
+// #3490: a save is judged with the stored values it leaves in place.
+func TestValidateCodePackageMirrorResult(t *testing.T) {
+	stored := map[string]any{"mode": "mirror", "npm_registry": "https://npm.mirror.example/"}
+	if reason := ValidateCodePackageMirrorResult(stored, map[string]any{"jsr_registry": "https://jsr.mirror.example/"}); reason != "" {
+		t.Fatalf("a save that keeps a registry was refused: %s", reason)
+	}
+	if reason := ValidateCodePackageMirrorResult(map[string]any{"npm_registry": "https://npm.mirror.example/"}, map[string]any{"mode": "mirror"}); reason != "" {
+		t.Fatalf("mirror over a stored registry was refused: %s", reason)
+	}
+	for _, refused := range []struct{ stored, save map[string]any }{
+		{stored, map[string]any{"npm_registry": ""}},
+		{map[string]any{}, map[string]any{"mode": "mirror"}},
+	} {
+		if ValidateCodePackageMirrorResult(refused.stored, refused.save) == "" {
+			t.Errorf("%v over %v was accepted", refused.save, refused.stored)
+		}
+	}
+	if reason := ValidateCodePackageMirrorResult(stored, map[string]any{"mode": "allowlist", "npm_registry": ""}); reason != "" {
+		t.Fatalf("leaving mirror mode was refused: %s", reason)
 	}
 }

@@ -20,18 +20,22 @@ func codePackagesSection() map[string]any {
 		"title":  "Code Packages",
 		"description": "Which third-party packages a Code node may declare. Open admits any package from the public " +
 			"registries. Allowlist admits only the packages below; a Code node that declares another one does not " +
-			"run, and the pipeline shows why. For JavaScript and TypeScript the packages they depend on must be " +
-			"listed too; for Rust only the declared crates are checked. Runs under the governed credential profile " +
-			"always use the allowlist. Python Code nodes that import modules do not run under the allowlist yet. " +
+			"run, and the pipeline shows why. For JavaScript, TypeScript and Rust the packages they depend on must " +
+			"be listed too. Mirror resolves packages only from your mirror registries below (an ecosystem without " +
+			"one admits no package); a non-empty package list narrows it further. Runs under the governed " +
+			"credential profile always use the allowlist, or the mirror when that is the saved mode. Python " +
+			"needs both the Pyodide and the PyPI mirror in mirror mode (one host serves the PyPI index and its " +
+			"files); without them no Python Code node runs. " +
 			"A save reaches new runs within a few seconds.",
 		"order":          7,
 		"icon":           "inventory_2",
 		"always_visible": true,
 		"fields": []map[string]any{
 			{"key": platformconfig.KeyCodePackagesMode, "type": "string", "title": "Mode",
-				"description": "open (the default) or allowlist.", "section": section,
+				"description": "open (the default), allowlist or mirror.", "section": section,
 				"default": string(defaults.Mode),
-				"enum":    []string{string(platformconfig.CodePackagesOpen), string(platformconfig.CodePackagesAllowlist)}},
+				"enum": []string{string(platformconfig.CodePackagesOpen), string(platformconfig.CodePackagesAllowlist),
+					string(platformconfig.CodePackagesMirror)}},
 			{"key": platformconfig.KeyCodePackagesAllow, "type": "array", "items": map[string]any{"type": "string"},
 				"title": "Allowed Packages",
 				"description": fmt.Sprintf("Packages Code nodes may declare in allowlist mode: npm:lodash, "+
@@ -40,6 +44,32 @@ func codePackagesSection() map[string]any {
 					"range is evaluated. Without a version, any declared version is admitted. At most %d.",
 					platformconfig.MaxCodePackageEntries),
 				"section": section, "default": []any{}, "maxItems": platformconfig.MaxCodePackageEntries},
+			codePackageRegistryField(platformconfig.KeyCodePackagesNpmRegistry, "npm Mirror",
+				"https://npm.mirror.example/repository/npm/", "registry.npmjs.org"),
+			codePackageRegistryField(platformconfig.KeyCodePackagesJsrRegistry, "JSR Mirror",
+				"https://jsr.mirror.example/", "jsr.io"),
+			codePackageRegistryField(platformconfig.KeyCodePackagesCratesRegistry, "crates Mirror",
+				"sparse+https://crates.mirror.example/index/", "crates.io"),
+			codePackageRegistryField(platformconfig.KeyCodePackagesPyodideRegistry, "Pyodide Mirror",
+				"https://pyodide.mirror.example/pyodide/v0.29.0/full/",
+				"the Pyodide package distribution (cdn.jsdelivr.net), set with the PyPI mirror"),
+			codePackageRegistryField(platformconfig.KeyCodePackagesPypiRegistry, "PyPI Mirror",
+				"https://pypi.mirror.example/simple/",
+				"the PyPI simple index (pypi.org), whose wheel files it serves from its own host, set with "+
+					"the Pyodide mirror"),
 		},
+	}
+}
+
+// codePackageRegistryField is one mirror registry of mirror mode (#3490,
+// #3491).
+func codePackageRegistryField(key, title, example, replaces string) map[string]any {
+	return map[string]any{
+		"key": key, "type": "string", "title": title, "section": platformconfig.SectionCodePackages,
+		"default": "",
+		"description": fmt.Sprintf("Mirror mode only: the registry that replaces %s during preparation, for "+
+			"example %s. A DNS host on port 443, no user name, ending with /, at most %d characters. The "+
+			"preparation network policy must admit its addresses (sandboxKubernetes.preparation.registryMode "+
+			"mirror, mirrorCidrs).", replaces, example, platformconfig.MaxCodePackageRegistryBytes),
 	}
 }

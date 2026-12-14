@@ -19,7 +19,10 @@ async function rejects(operation, reason) {
   throw new Error("Altered package content was accepted");
 }
 async function privateCopy() {
-  const target = await Deno.makeTempDir({ dir: "/workspace" });
+  // The image's writable /workspace; ELITEA_TEST_SCRATCH outside the image (scripts/ci/code-runner-adapter-tests.mjs).
+  const target = await Deno.makeTempDir({
+    dir: Deno.env.get("ELITEA_TEST_SCRATCH") ?? "/workspace",
+  });
   for await (const entry of Deno.readDir(directory)) {
     if (entry.isFile) {
       await Deno.copyFile(

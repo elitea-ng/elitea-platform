@@ -504,7 +504,12 @@ impl DockerSupervisor {
                 // Successful child exit is insufficient without durable shared content.
                 let failure = match (phase, failure) {
                     (Phase::Completed, _) => "sandbox.preparation_unpublished",
-                    (_, Some("sandbox.code_failed")) => "sandbox.preparation_failed",
+                    // #3667: a preparer-side refusal keeps its typed code
+                    // (a closed set; any other output stays generic).
+                    (_, Some("sandbox.code_failed")) => {
+                        crate::sandbox::preparation::preparer_failure(&bytes)
+                            .unwrap_or("sandbox.preparation_failed")
+                    }
                     (_, Some(code)) => code,
                     _ => return Err(SupervisorError::Receipt),
                 };

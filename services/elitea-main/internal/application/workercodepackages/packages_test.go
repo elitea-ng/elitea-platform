@@ -97,3 +97,56 @@ func TestResolverReadsTheRunPin(t *testing.T) {
 		t.Fatal("an unreadable section must refuse the command")
 	}
 }
+
+// #3490, #3491: mirror mode travels with its registries, and the governed
+// profile accepts it as well as the allowlist.
+func TestPolicyMirrorMode(t *testing.T) {
+	saved := platformconfig.CodePackageSettings{
+		Stored:         true,
+		Mode:           platformconfig.CodePackagesMirror,
+		Allow:          []string{"npm:lodash"},
+		NpmRegistry:    "https://npm.mirror.example/",
+		CratesRegistry: "sparse+https://crates.mirror.example/",
+	}
+	for _, governed := range []bool{false, true} {
+		got := Policy(saved, governed)
+		if got.GetMode() != runtimev1.WorkerCodePackagesModeV1_WORKER_CODE_PACKAGES_MODE_V1_MIRROR ||
+			got.GetNpmRegistry() != saved.NpmRegistry || got.GetJsrRegistry() != "" ||
+			got.GetCratesRegistry() != saved.CratesRegistry || len(got.GetAllow()) != 1 {
+			t.Fatalf("governed=%v: %+v", governed, got)
+		}
+	}
+	// No registry: the governed run falls back to the allowlist, never open.
+	saved.NpmRegistry, saved.CratesRegistry = "", ""
+	got := Policy(saved, true)
+	if got.GetMode() != runtimev1.WorkerCodePackagesModeV1_WORKER_CODE_PACKAGES_MODE_V1_ALLOWLIST || got.GetNpmRegistry() != "" {
+		t.Fatalf("mirror without a registry = %+v", got)
+	}
+	// An allowlist or open save never carries a registry.
+	open := Policy(platformconfig.CodePackageSettings{Stored: true, Mode: platformconfig.CodePackagesOpen, NpmRegistry: "https://npm.mirror.example/"}, false)
+	if open.GetNpmRegistry() != "" {
+		t.Fatalf("open carried a registry: %+v", open)
+	}
+}
+
+// #3666: the Python mirrors travel together in mirror mode, and only there.
+func TestPolicyCarriesThePythonMirrors(t *testing.T) {
+	saved := platformconfig.CodePackageSettings{
+		Stored:          true,
+		Mode:            platformconfig.CodePackagesMirror,
+		PyodideRegistry: "https://pyodide.mirror.example/",
+		PypiRegistry:    "https://pypi.mirror.example/simple/",
+	}
+	for _, governed := range []bool{false, true} {
+		got := Policy(saved, governed)
+		if got.GetMode() != runtimev1.WorkerCodePackagesModeV1_WORKER_CODE_PACKAGES_MODE_V1_MIRROR ||
+			got.GetPyodideRegistry() != saved.PyodideRegistry || got.GetPypiRegistry() != saved.PypiRegistry ||
+			got.GetNpmRegistry() != "" {
+			t.Fatalf("governed=%v: %+v", governed, got)
+		}
+	}
+	saved.Mode = platformconfig.CodePackagesAllowlist
+	if got := Policy(saved, false); got.GetPyodideRegistry() != "" || got.GetPypiRegistry() != "" {
+		t.Fatalf("allowlist carried a Python mirror: %+v", got)
+	}
+}

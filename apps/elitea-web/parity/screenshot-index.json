@@ -150,6 +150,15 @@
       "wiringStatusWas": "hybrid-defect"
     },
     {
+      "file": null,
+      "route": "/settings/project-general",
+      "targetComponent": "src/pages/settings/ProjectSiemExport.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Settings › General › SIEM export (ADR-0058 E4.13b): the receiver notice, Add sink and one pseudonymous webhook sink. Served from the v2.yaml project sink examples (e2e/fixtures/projectSiemExportExample.ts); the stack keeps project sinks off.",
+      "baseline": "e2e/snapshots/visual/routes.visual.spec.ts-snapshots/settings-project-siem-export-visual-linux.png"
+    },
+    {
       "file": "settings-project-context.dark.jpeg",
       "route": "/settings/project-params",
       "targetComponent": "src/pages/settings/ProjectContext.tsx",
@@ -261,6 +270,24 @@
       "wiringStatus": "wired",
       "notes": "DataGrid: checkbox column + sortable Name/Email/Last login + Role + Actions; header Search; rows-per-page 20 with '1 - 1 of 1'. Rail primary button becomes 'Invite User'.",
       "wiringStatusWas": "ready"
+    },
+    {
+      "file": null,
+      "route": "/settings/security",
+      "targetComponent": "src/pages/settings/ProjectSecurity.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Settings › Security (ADR-0058 E5.11): the selected project's security signals, the admin console's list and drawer bound to the project routes; shown to a holder of security.signals.project.view. Served from the v2.yaml list example.",
+      "baseline": "e2e/snapshots/visual/routes.visual.spec.ts-snapshots/settings-security-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/settings/security",
+      "targetComponent": "src/pages/settings/ProjectSecurity.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The light half: Settings › Security (ADR-0058 E5.11): the selected project's security signals, the admin console's list and drawer bound to the project routes; shown to a holder of security.signals.project.view. Served from the v2.yaml list example.",
+      "baseline": "e2e/snapshots/visual/routes.visual.spec.ts-snapshots/settings-security-light-visual-linux.png"
     },
     {
       "file": "settings-secrets.dark.jpeg",
@@ -839,6 +866,46 @@
     },
     {
       "file": null,
+      "route": "/admin/app/security/signals/rules",
+      "targetComponent": "src/pages/admin/SecurityRules.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Security signals › Rules (ADR-0058 E5.13c): the correlation rules with group key, counted types, threshold, window, minimum confidence, severity, state and last fire; one rule on its defaults and one tuned. Served from the v2.yaml rule examples (e2e/fixtures/securityRulesExample.ts).",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-rules-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/rules",
+      "targetComponent": "src/pages/admin/SecurityRules.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The light half: Security signals › Rules (ADR-0058 E5.13c): the correlation rules with group key, counted types, threshold, window, minimum confidence, severity, state and last fire; one rule on its defaults and one tuned. Served from the v2.yaml rule examples (e2e/fixtures/securityRulesExample.ts).",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-rules-light-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/$signalId",
+      "targetComponent": "src/pages/admin/SecuritySignalReidentify.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Resolve in the signal drawer (ADR-0058 E7.3): a holder of the re-identification action resolves the actor with a reason, and the person is shown under Actor.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signal-reidentify-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/$signalId",
+      "targetComponent": "src/pages/admin/SecuritySignalReidentify.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The light half: Resolve in the signal drawer (ADR-0058 E7.3): a holder of the re-identification action resolves the actor with a reason, and the person is shown under Actor.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signal-reidentify-light-visual-linux.png"
+    },
+    {
+      "file": null,
       "route": "/admin/app/security/signals/export",
       "targetComponent": "src/pages/admin/SecurityExport.tsx",
       "theme": "dark",
@@ -856,6 +923,16 @@
       "notes": "The light half: Security signals › Export (ADR-0058 E5.10): an operator sink delivering and an administrator sink paused for a refused credential, with its dead letters, re-drive and Send test event. Served from the v2.yaml sink examples (e2e/fixtures/securityExportExample.ts).",
       "surface": "admin",
       "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-export-light-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/export",
+      "targetComponent": "src/pages/admin/SinkFormDialog.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The administrator sink form (ADR-0058 E4.17): Add sink on the Export tab, opening at the pseudonymous deployment default beside two identified sinks, with the mixed-mode warning. Served from the v2.yaml sink examples (e2e/fixtures/securityExportExample.ts) and an audit export settings answer.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-export-sink-dialog-visual-linux.png"
     },
     {
       "file": null,

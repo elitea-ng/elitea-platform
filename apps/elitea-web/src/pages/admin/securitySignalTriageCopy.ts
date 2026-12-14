@@ -39,6 +39,8 @@ export function accessReasonLabel(code: string): string {
       return t('pages.admin.securitySignals.evidence.reason.routine', 'Routine review');
     case 'other':
       return t('pages.admin.securitySignals.evidence.reason.other', 'Other');
+    case 'legal_hold':
+      return t('pages.admin.securitySignals.reidentify.reason.legalHold', 'A legal hold');
     default:
       return unknown(code);
   }

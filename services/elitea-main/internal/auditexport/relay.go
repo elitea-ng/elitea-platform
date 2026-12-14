@@ -171,11 +171,19 @@ type AuditEventsRelay struct {
 	pass     sync.Mutex
 	mu       sync.Mutex
 	lockConn *pgx.Conn
+	// sinkConn is the session of the sink locks the relay holds, and
+	// sinkHeld the keys taken on it and not yet released (sink_lock.go):
+	// the session would grant one key twice.
+	sinkConn *pgx.Conn
+	sinkHeld map[int64]bool
 
 	// lastCheckpoint is when Run last ran Checkpoint; dropped the current
 	// missing-key episode (checkpoint.go).
 	lastCheckpoint time.Time
-	dropped        checkpointDropped
+	// checkpointRetry names the sinks the last checkpoint pass skipped as
+	// busy: the next tick runs their checkpoint again (retryCheckpoints).
+	checkpointRetry map[string]bool
+	dropped         checkpointDropped
 }
 
 // streamSpec is what differs between the tables a relay tails: the stream
@@ -380,6 +388,8 @@ func (r *AuditEventsRelay) Run(ctx context.Context) {
 			if _, err := r.Checkpoint(ctx); err != nil && ctx.Err() == nil {
 				r.cfg.Logger.Warn("auditexport: chain checkpoint pass failed; retried next interval", "stream", r.spec.stream, "err", err)
 			}
+		} else if _, err := r.retryCheckpoints(ctx); err != nil && ctx.Err() == nil {
+			r.cfg.Logger.Warn("auditexport: chain checkpoint of a sink that was busy failed; retried next interval", "stream", r.spec.stream, "err", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -394,6 +404,7 @@ func (r *AuditEventsRelay) Close() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.dropLockLocked()
+	r.dropSinkSessionLocked()
 }
 
 func (r *AuditEventsRelay) dropLockLocked() {
@@ -436,6 +447,10 @@ func (r *AuditEventsRelay) holdLock(ctx context.Context) (bool, error) {
 	}
 	if !ok {
 		conn.Release() // holds no lock: safe to return to the pool
+		if len(r.sinkHeld) == 0 {
+			// Not the leader: keep no sink session either.
+			r.dropSinkSessionLocked()
+		}
 		return false, nil
 	}
 	// Take the connection out of the pool: it must never be handed to other
@@ -468,17 +483,27 @@ func sinkType(name string) string {
 // install fact migration 0305 recorded (elitea_runtime.audit_export_install),
 // never from the database as it is now: by the time the relay starts, the
 // bootstrap administrator has signed in. A configured sink whose record the
-// prune disabled (it had dead letters) is enabled again; an "internal" row is
-// never enabled. Only a relay pass, which has the sink configured, runs this
-// statement; the dead-letter path only inserts (ensureDeadLetterSinkSQL).
+// prune disabled (it had dead letters) is enabled again by enableSinksSQL,
+// which the caller runs next (the app role has no UPDATE of enabled, shared
+// 0392); an "internal" row is never enabled. Only a relay pass, which has
+// the sink configured, runs these statements; the dead-letter path only
+// inserts (ensureDeadLetterSinkSQL).
 const ensureSinksSQL = `
 INSERT INTO elitea_runtime.audit_export_sinks (name, type, origin, enabled, seeded_fresh)
 SELECT s.name, s.type, 'operator', $3::boolean,
        coalesce((SELECT fresh FROM elitea_runtime.audit_export_install), false)
   FROM unnest($1::text[], $2::text[]) AS s(name, type)
-ON CONFLICT (name) DO UPDATE SET enabled = true, updated_at = clock_timestamp()
- WHERE $3::boolean AND NOT audit_export_sinks.enabled
-   AND audit_export_sinks.origin = 'operator' AND audit_export_sinks.type <> 'internal'`
+ON CONFLICT (name) DO NOTHING`
+
+// positionStartSQL is the call that creates one start position through the
+// owner function of shared 0391 (issue 3673): the app role has no INSERT on
+// the positions, and the function refuses a start past the stream's head.
+// It is true when it created the position. The callers evaluate it on the
+// rows of a MATERIALIZED candidate list, so it runs only on rows every other
+// condition admitted, and select one row per position created.
+func positionStartSQL(stream, sink, partition, txid, id string) string {
+	return `elitea_runtime.audit_export_position_start(` + stream + `, ` + sink + `, ` + partition + `, ` + txid + `, ` + id + `)`
+}
 
 // ensureCursorsSQL gives a sink its start positions ($1 stream, $2 sink
 // names, $3 FromBeginning). FromBeginning (the ELITEA_AUDIT_EXPORT_*_FROM
@@ -517,52 +542,24 @@ WITH bound AS (
            CASE WHEN p.export_txid >= b.xmin THEN p.export_txid ELSE b.xmin END AS txid,
            CASE WHEN p.export_txid >= b.xmin THEN p.id ELSE 0 END AS id
       FROM parts AS p CROSS JOIN bound AS b
+), wanted AS MATERIALIZED (
+    SELECT k.id AS sink_id, st.partition_key,
+           CASE WHEN $3::boolean AND k.origin = 'operator' THEN 0::bigint WHEN mark.sink_id IS NOT NULL THEN mark.last_txid ELSE st.txid END AS txid,
+           CASE WHEN $3::boolean AND k.origin = 'operator' THEN 0::bigint WHEN mark.sink_id IS NOT NULL THEN mark.last_id ELSE st.id END AS id
+      FROM elitea_runtime.audit_export_sinks AS k
+     CROSS JOIN start AS st
+      LEFT JOIN elitea_runtime.audit_export_cursors AS mark
+             ON mark.stream = $1::text AND mark.sink_id = k.id AND mark.partition_key = ''
+     WHERE k.name = ANY($2::text[])
+       -- A project sink holds positions on its own project's partition only
+       -- (E4.13a): never the platform partition "0" or another project's.
+       AND (k.origin <> 'project' OR st.partition_key = '' OR st.partition_key = k.project_id::text)
+       AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_cursors AS c
+                        WHERE c.stream = $1::text AND c.sink_id = k.id AND c.partition_key = st.partition_key)
 )
-INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, partition_key, last_txid, last_id)
-SELECT $1::text, k.id, st.partition_key,
-       CASE WHEN $3::boolean AND k.origin = 'operator' THEN 0::bigint WHEN mark.sink_id IS NOT NULL THEN mark.last_txid ELSE st.txid END,
-       CASE WHEN $3::boolean AND k.origin = 'operator' THEN 0::bigint WHEN mark.sink_id IS NOT NULL THEN mark.last_id ELSE st.id END
-  FROM elitea_runtime.audit_export_sinks AS k
- CROSS JOIN start AS st
-  LEFT JOIN elitea_runtime.audit_export_cursors AS mark
-         ON mark.stream = $1::text AND mark.sink_id = k.id AND mark.partition_key = ''
- WHERE k.name = ANY($2::text[])
-   -- A project sink holds positions on its own project's partition only
-   -- (E4.13a): never the platform partition "0" or another project's.
-   AND (k.origin <> 'project' OR st.partition_key = '' OR st.partition_key = k.project_id::text)
-ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
+SELECT 1 FROM wanted AS w
+ WHERE ` + positionStartSQL("$1::text", "w.sink_id", "w.partition_key", "w.txid", "w.id")
 }
-
-// pruneSinksSQL retires the records of operator sinks no longer configured
-// ($1 the configured names, $2 the "decode" label, which is never retired),
-// so a removed sink does not hold the retention sweep back forever. A record
-// no dead letter names is deleted, and its cursors with it (ON DELETE
-// CASCADE). A record that dead letters name is kept, disabled, with its
-// cursors deleted: the dead letters are operator evidence and keep naming a
-// sink record. Once dead-letter retention or a deletion (E11.3, #2483)
-// removed the last dead letter that names it, the next prune deletes the
-// record. It returns the rows deleted, disabled and the cursors released.
-const pruneSinksSQL = `
-WITH gone AS (
-    SELECT k.id,
-           EXISTS (SELECT 1 FROM elitea_runtime.audit_export_dead_letters d WHERE d.sink = k.name) AS named
-      FROM elitea_runtime.audit_export_sinks k
-     WHERE k.origin = 'operator' AND k.name <> $2 AND NOT (k.name = ANY($1::text[]))
-), deleted AS (
-    DELETE FROM elitea_runtime.audit_export_sinks k USING gone g
-     WHERE k.id = g.id AND NOT g.named
-    RETURNING k.id
-), disabled AS (
-    UPDATE elitea_runtime.audit_export_sinks k SET enabled = false, updated_at = clock_timestamp()
-      FROM gone g
-     WHERE k.id = g.id AND g.named AND k.enabled
-    RETURNING k.id
-), released AS (
-    DELETE FROM elitea_runtime.audit_export_cursors c USING gone g
-     WHERE c.sink_id = g.id AND g.named
-    RETURNING 1
-)
-SELECT (SELECT count(*) FROM deleted), (SELECT count(*) FROM disabled), (SELECT count(*) FROM released)`
 
 // sinkPartitionsSQL lists a sink's partitions on a stream, in a stable
 // order ($1 stream, $2 sink name).
@@ -637,15 +634,15 @@ SELECT delivery_seq_next FROM elitea_runtime.audit_export_sinks WHERE id = $1::u
 // values, as after a row from before its chain; $11 the last chain link
 // settled, E4.15a). $6 NULL keeps the partition's delivery_seq: a batch the
 // sink's filter dropped whole moves the position and stamps nothing.
+//
+// The move goes through the owner function of shared 0391 (issue 3673): the
+// app role has no UPDATE on the positions, and the function refuses a move
+// backward or onto a row the export has not read. It selects one row when
+// the compare-and-set matched, so RowsAffected reads as the UPDATE's did.
 const advanceCursorSQL = `
-UPDATE elitea_runtime.audit_export_cursors
-   SET last_txid = $4, last_id = $5, delivery_seq = coalesce($6::bigint, delivery_seq), updated_at = clock_timestamp(),
-       last_chain_sequence = coalesce($9::bigint, last_chain_sequence),
-       last_chain_hash = CASE WHEN $9::bigint IS NULL THEN last_chain_hash ELSE $10::bytea END,
-       last_link_id = greatest(last_link_id, $11::bigint),
-       ack_state = NULL
- WHERE stream = $1 AND sink_id = $2::uuid AND partition_key = $3
-   AND last_txid = $7 AND last_id = $8`
+SELECT 1 WHERE elitea_runtime.audit_export_position_advance(
+    $1::text, $2::uuid, $3::text, $7::bigint, $8::bigint, $4::bigint, $5::bigint,
+    $6::bigint, $9::bigint, $10::bytea, $11::bigint)`
 
 // advanceCounterSQL moves the sink's counter to the last value settled.
 const advanceCounterSQL = `
@@ -686,6 +683,9 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 		if _, err := r.db.Exec(ctx, ensureSinksSQL, names, types, true); err != nil {
 			return 0, fmt.Errorf("audit events export: ensure sink records: %w", err)
 		}
+		if _, err := r.db.Exec(ctx, enableSinksSQL, names); err != nil {
+			return 0, fmt.Errorf("audit events export: enable sink records: %w", err)
+		}
 	}
 	configured := names
 	sinks, names, err := r.switchedOn(ctx, all, names)
@@ -700,6 +700,12 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 		}
 	}
 	if _, err := r.db.Exec(ctx, ensure, r.spec.stream, names, r.cfg.FromBeginning); err != nil {
+		if sinkWentAway(err) {
+			// A sink was deleted after this pass read the set: the next
+			// pass reads it again.
+			r.cfg.Logger.Debug("auditexport: a sink was deleted during the pass; the next pass reads the sink set again", "stream", r.spec.stream)
+			return 0, nil
+		}
 		return 0, fmt.Errorf("audit events export: ensure cursors: %w", err)
 	}
 	if r.cfg.Provider == nil {
@@ -718,12 +724,12 @@ func (r *AuditEventsRelay) Drain(ctx context.Context) (int, error) {
 	var errs []error
 	for _, sink := range sinks {
 		// Re-driven dead letters go first (E4.16).
-		if _, err := r.redriveSink(ctx, sink); err != nil {
+		if _, err := r.redriveSink(ctx, sink); err != nil && !sinkBusy(err) && !sinkWentAway(err) {
 			errs = append(errs, fmt.Errorf("sink %s: re-drive: %w", sink.Name(), err))
 		}
 		n, err := r.drainSink(ctx, sink)
 		total += n
-		if err != nil {
+		if err != nil && !sinkWentAway(err) {
 			errs = append(errs, fmt.Errorf("sink %s: %w", sink.Name(), err))
 		}
 	}
@@ -761,7 +767,7 @@ func (r *AuditEventsRelay) switchedOn(ctx context.Context, all []Sink, names []s
 	if len(turnedOff) == 0 {
 		return sinks, onNames, nil
 	}
-	if _, err := r.db.Exec(ctx, releaseSignalPositionsSQL, r.spec.stream, turnedOff); err != nil {
+	if _, err := releaseSwitchedOffPositions(ctx, r.db, r.spec.stream, turnedOff); err != nil {
 		// Forget the transitions, so the next pass deletes and notices again.
 		r.gate.forget(turnedOff)
 		return nil, nil, fmt.Errorf("audit events export: release the positions of sinks with signals off: %w", err)
@@ -805,6 +811,14 @@ func (r *AuditEventsRelay) drainSink(ctx context.Context, sink Sink) (int, error
 			}
 			n, full, err := r.exportPartitionBatch(ctx, sink, partition)
 			total += n
+			if sinkBusy(err) {
+				// Another pass holds the sink (the lock is the sink's, not
+				// the partition's): the sink goes on next tick, from the
+				// positions it has.
+				r.cfg.Logger.Debug("auditexport: sink busy; it goes on next pass",
+					"stream", r.spec.stream, "sink", sink.Name())
+				return total, errors.Join(errs...)
+			}
 			if err != nil {
 				if r.spec.partitioned {
 					err = fmt.Errorf("partition %q: %w", partition, err)
@@ -821,7 +835,7 @@ func (r *AuditEventsRelay) drainSink(ctx context.Context, sink Sink) (int, error
 	return total, errors.Join(errs...)
 }
 
-// pruneSinks runs pruneSinksSQL in a transaction that holds the sink-records
+// pruneSinks runs retireOperatorSinks in a transaction that holds the sink-records
 // lock exclusively, so no dead letter is written between its check and its
 // delete (see sinkRecordsLockKey). The statement starts after the lock is
 // granted, so its snapshot sees every dead letter committed before.
@@ -839,7 +853,7 @@ func (r *AuditEventsRelay) pruneSinks(ctx context.Context, names []string) (dele
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, sinkRecordsLockKey); err != nil {
 		return 0, 0, 0, err
 	}
-	if err := tx.QueryRow(ctx, pruneSinksSQL, names, DecodeSinkName).Scan(&deleted, &disabled, &released); err != nil {
+	if deleted, disabled, released, err = retireOperatorSinks(ctx, tx, names); err != nil {
 		return 0, 0, 0, err
 	}
 	return deleted, disabled, released, tx.Commit(ctx)
@@ -876,33 +890,6 @@ func (r *AuditEventsRelay) exportPartitionBatch(ctx context.Context, sink Sink, 
 // sinkLockKey is the session advisory lock that serialises the batches of
 // one sink across streams and replicas.
 func sinkLockKey(sink string) int64 { return lockKey("sink:" + sink) }
-
-// lockSink takes the sink lock on a pooled connection it keeps until unlock.
-// The session holds no transaction while the batch is sent. Waiting is
-// bounded: a holder's send ends within its own timeout.
-func (r *AuditEventsRelay) lockSink(ctx context.Context, sink string) (func(), error) {
-	conn, err := r.db.Acquire(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("sink lock: acquire: %w", err)
-	}
-	waitCtx, cancel := context.WithTimeout(ctx, 2*r.cfg.Timeout+30*time.Second)
-	defer cancel()
-	if _, err := conn.Exec(waitCtx, `SELECT pg_advisory_lock($1)`, sinkLockKey(sink)); err != nil {
-		// The session may hold the lock if only the reply was lost: drop it
-		// rather than return it to the pool.
-		_ = conn.Hijack().Close(context.WithoutCancel(ctx))
-		return nil, fmt.Errorf("sink lock: %w", err)
-	}
-	return func() {
-		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		if _, err := conn.Exec(unlockCtx, `SELECT pg_advisory_unlock($1)`, sinkLockKey(sink)); err != nil {
-			_ = conn.Hijack().Close(unlockCtx) // ending the session releases the lock
-			return
-		}
-		conn.Release()
-	}, nil
-}
 
 // sendPartitionBatch is one attempt of exportPartitionBatch. The chain links
 // the position has not settled (re-anchors, E4.15a) go first, ahead of the
@@ -1054,11 +1041,11 @@ const ackHeldElsewhereSQL = `(
 // saveAckStateSQL stores a position's HEC acknowledgement state, guarded by
 // the position it was read at ($1 stream, $2 sink id, $3 partition, $4
 // txid, $5 id, $6 state).
+// The owner function of shared 0391 writes it (issue 3673); one row is
+// selected when the position still matched.
 const saveAckStateSQL = `
-UPDATE elitea_runtime.audit_export_cursors
-   SET ack_state = $6::jsonb
- WHERE stream = $1 AND sink_id = $2::uuid AND partition_key = $3
-   AND last_txid = $4 AND last_id = $5`
+SELECT 1 WHERE elitea_runtime.audit_export_position_ack_state(
+    $1::text, $2::uuid, $3::text, $4::bigint, $5::bigint, $6::jsonb)`
 
 // ackSlot is the persisted HEC acknowledgement state of a position. Each
 // save is one statement: no transaction is held while the sink polls.

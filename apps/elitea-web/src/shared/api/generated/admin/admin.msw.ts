@@ -154,6 +154,7 @@ import type {
   SecuritySignalList,
   SecuritySignalPosture,
   SecuritySignalReferenceResolution,
+  SecuritySignalReidentification,
   SecuritySignalResponse,
   SecuritySignalResponseList,
   SecuritySignalReview,
@@ -629,6 +630,7 @@ export const getGetAdminConsoleDocumentResponseMock =
       "secrets_edit",
       "secrets_reveal",
       "security_export_manage",
+      "security_signals_manage",
       "security_signals_review",
       "toolkit_type_manage",
       "users_manage",
@@ -3190,6 +3192,18 @@ export const getResolveCentralEvidenceReferenceResponseMock =
     policy: null,
   });
 
+export const getReidentifySecuritySignalSubjectResponseMock =
+  (): SecuritySignalReidentification => ({
+    signal_id: "0b9f3c52-4c1e-4f7a-9d55-2f1c8a6e7b10",
+    role: "actor",
+    outcome: "resolved",
+    person: {
+      user_id: 42,
+      display_name: "Ada Lovelace",
+      email: "ada@example.com",
+    },
+  });
+
 export const getListAuditChainStateResponseMock =
   (): AuditExportChainState => ({
     breaks: [
@@ -3447,6 +3461,8 @@ export const getListSecuritySignalRulesResponseMock =
           "One actor writes central memberships into many projects, or gives one account many",
         types: ["access.admin_membership_granted"],
         notify_only: false,
+        group_key: "actor",
+        severity: "high",
         defaults: {
           enabled: true,
           threshold: 6,
@@ -3482,6 +3498,8 @@ export const getUpdateSecuritySignalRuleResponseMock =
     title: "One person attempts a jailbreak in many runs",
     types: ["content.jailbreak"],
     notify_only: false,
+    group_key: "user",
+    severity: "high",
     defaults: {
       enabled: true,
       threshold: 5,
@@ -3524,6 +3542,8 @@ export const getResetSecuritySignalRuleResponseMock =
     title: "One person attempts a jailbreak in many runs",
     types: ["content.jailbreak"],
     notify_only: false,
+    group_key: "user",
+    severity: "high",
     defaults: {
       enabled: true,
       threshold: 5,
@@ -8742,6 +8762,34 @@ export const getResolveCentralEvidenceReferenceMockHandler = (
   );
 };
 
+export const getReidentifySecuritySignalSubjectMockHandler = (
+  overrideResponse?:
+    | SecuritySignalReidentification
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) =>
+        | Promise<SecuritySignalReidentification>
+        | SecuritySignalReidentification),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/security_signals/administration/reidentify",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getReidentifySecuritySignalSubjectResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListAuditChainStateMockHandler = (
   overrideResponse?:
     | AuditExportChainState
@@ -11513,6 +11561,7 @@ export const getAdminMock = () => [
   getGetClientHealthMockHandler(),
   getResolveSecuritySignalReferenceMockHandler(),
   getResolveCentralEvidenceReferenceMockHandler(),
+  getReidentifySecuritySignalSubjectMockHandler(),
   getListAuditChainStateMockHandler(),
   getReanchorAuditChainMockHandler(),
   getListAuditExportSinksMockHandler(),

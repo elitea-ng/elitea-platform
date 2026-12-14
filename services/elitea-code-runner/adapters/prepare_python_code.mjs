@@ -2,6 +2,14 @@
 import { loadPyodide } from "npm:pyodide@0.29.0";
 import { preparePythonPackages } from "./preload.mjs";
 import { discoverPythonRequirements } from "./python_requirements.mjs";
+import {
+  admitPackages,
+  admitResolved,
+  AuthorLockMismatch,
+  declaredPython,
+  parsePackages,
+  parsePythonRegistries,
+} from "./code_packages.mjs";
 
 const encoder = new TextEncoder();
 const MAX_FILE_BYTES = 32 * 1024 * 1024;
@@ -96,7 +104,70 @@ async function inventory(directory, lock) {
   return files;
 }
 
-export async function preparePythonCodePackages(directory, source) {
+// The preparer's own tooling: `preparePythonPackages` loads these from the
+// Pyodide distribution before any requirement resolves. They are not a
+// requirement of the Code, so the allowlist does not name them.
+const PREPARER_TOOLING = new Set(["micropip", "packaging"]);
+
+/**
+ * The packages of a resolved Pyodide lock, transitive ones too, without the
+ * preparer's own tooling. A resolved package is admitted by its name.
+ */
+export function resolvedPython(lock) {
+  return Object.entries(lock?.packages ?? {})
+    .map(([key, entry]) => entry?.name ?? key)
+    .filter((name) => !PREPARER_TOOLING.has(String(name).toLowerCase()))
+    .map((name) => ({ ecosystem: "pypi", name: String(name), spec: null }));
+}
+
+function pythonName(name) {
+  return String(name).toLowerCase().replace(/[-_.]+/g, "-");
+}
+
+/**
+ * An author lock (#3493) pins resolved wheels: an object of
+ * `<name>@<version>` to the wheel's sha256 (the Pyodide lock's `sha256`).
+ * Every pinned entry must be in the resolved lock with that digest (hex,
+ * compared case-insensitively);
+ * preparation fails otherwise. A package the author did not pin is not
+ * checked here.
+ */
+export function checkPythonAuthorLock(lock, authorLock) {
+  if (authorLock === undefined) return;
+  const entries = authorLock && typeof authorLock === "object" &&
+      !Array.isArray(authorLock)
+    ? Object.entries(authorLock)
+    : [];
+  if (entries.length === 0) throw new Error("Author package lock is invalid");
+  const resolved = new Map();
+  for (const [key, entry] of Object.entries(lock?.packages ?? {})) {
+    resolved.set(
+      `${pythonName(entry?.name ?? key)}@${entry?.version}`,
+      entry?.sha256,
+    );
+  }
+  for (const [key, expected] of entries) {
+    const at = key.lastIndexOf("@");
+    const pinned = at > 0
+      ? `${pythonName(key.slice(0, at))}@${key.slice(at + 1)}`
+      : key;
+    // The Pyodide lock records lowercase hex; a pin copied in uppercase
+    // names the same digest.
+    if (
+      typeof expected !== "string" ||
+      resolved.get(pinned) !== expected.toLowerCase()
+    ) {
+      // #3667: a typed refusal, reported as `author_lock_mismatch`.
+      throw new AuthorLockMismatch();
+    }
+  }
+}
+
+export async function preparePythonCodePackages(
+  directory,
+  source,
+  options = {},
+) {
   try {
     await Deno.lstat(`${directory}/${BUNDLE_NAME}`);
     throw new Error(
@@ -105,17 +176,37 @@ export async function preparePythonCodePackages(directory, source) {
   } catch (error) {
     if (!(error instanceof Deno.errors.NotFound)) throw error;
   }
-  const python = await loadPyodide({ packageCacheDir: directory });
+  // #3666: in mirror mode the Pyodide distribution mirror serves the
+  // packages Pyodide itself distributes (the preparer's micropip and
+  // packaging too), and micropip resolves from the PyPI mirror only.
+  const registries = parsePythonRegistries(options.registries);
+  const python = await loadPyodide({
+    packageCacheDir: directory,
+    ...(registries.pyodide ? { packageBaseUrl: registries.pyodide } : {}),
+  });
   const plan = discoverPythonRequirements(python, source);
   if (plan.dynamic_installs) {
     throw new Error(
       "Dynamic package expressions are unsupported; use literal requirements in micropip.install",
     );
   }
+  // #3492: the run's allowlist applies to every discovered requirement,
+  // auto-loaded imports included (discovery adds them as requirements),
+  // before micropip resolves or downloads anything.
+  const allowlist = parsePackages(options.packages);
+  admitPackages(allowlist, plan.requirements.map(declaredPython));
   const lock = await preparePythonPackages(directory, plan.requirements, {
     requireExactVersions: false,
     interpreter: python,
+    ...(registries.pypi ? { indexUrls: [registries.pypi] } : {}),
+    ...(registries.pyodide ? { packageBaseUrl: registries.pyodide } : {}),
+    wheelHosts: registries.wheelHosts,
   });
+  // Every resolved package, transitive ones too, before the bundle is
+  // recorded: a refusal leaves only the staging directory, which the
+  // caller discards.
+  admitResolved(allowlist, resolvedPython(lock));
+  checkPythonAuthorLock(lock, options.authorLock);
   const content = {
     revision: 1,
     runtime: "pyodide-0.29.0",

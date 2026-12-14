@@ -65,7 +65,7 @@ export function mountDesktopHarness(container: HTMLElement): void {
   useSelectedProjectStore.getState().setProject({ id: '42', name: 'Platform team' });
   installApiStub();
   // Client error reporting under the desktop policy; `__harness.telemetry` records what left (`&telemetry=errors` opts in).
-  const telemetry = harnessTelemetry(params);
+  const { record: telemetry, setLevel: setTelemetryLevel } = harnessTelemetry(params);
 
   if (params.has('threads')) {
     recordThread('w1', { id: '71', title: 'fix CI on the gateway', updatedAt: 1 });
@@ -201,6 +201,8 @@ export function mountDesktopHarness(container: HTMLElement): void {
     trust,
     additionalFolders,
     telemetry,
+    /** The person's choice in Settings › Privacy (`off` or `errors`), made from a journey. */
+    setTelemetryLevel,
     /** A render error: `crash()` the app-wide boundary's error screen, `crash('route')` the route's; "Send report" when a dump exists (`&dump`). */
     crash: crashHarness,
     ...floorHarness((event) => ipc.emit(event), turnId),

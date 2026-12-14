@@ -65,7 +65,7 @@ spec:
   template:
     metadata:
       labels:
-        {{- include "elitea-main.selectorLabels" . | nindent 8 }}
+        {{- include "elitea-main.podLabels" . | nindent 8 }}
       {{- $auditExportSinks := include "elitea-main.auditExportSinks" . }}
       {{- $auditExportTargets := include "elitea-main.auditExportTargets" . }}
       {{- if or $auditExportSinks $auditExportTargets }}

@@ -222,11 +222,22 @@ To open more destinations:
 
 A run token carries at most 128 hosts. For a larger allowlist the token admits every public host, and the worker's own check is the only host check.
 
+**Token lifetime.** The first token of a claim lives until the command's deadline, never less than the claim's lease and never more than 24 hours. While the run keeps its lease, elitea-main re-issues the token on lease renewal, so a long run keeps reaching public hosts through the proxy:
+
+- On each lease renewal the worker tells elitea-main when its token expires. When that is within three leases (at least one minute), elitea-main issues a new token and the worker uses it for every new connection. The proxy address stays the one resolved at the claim.
+- A re-issued token lives `egressProxy.defaultTurnWall` (`ELITEA_EGRESS_PROXY_DEFAULT_TURN_WALL`; default one hour), never less than the lease and never more than 24 hours.
+- elitea-main builds the new token from the claim's own signed command: the same run, project and egress policy as the first token. A renewal can never widen it.
+- A run that is cancelled, draining, suspended, settled or no longer claimed gets no new token. A token already issued is not revoked: it stays valid until it expires (at most `egressProxy.defaultTurnWall`, or the lease if longer, after its last renewal, as the first token stays valid until the command's deadline), and only for the run's own policy and public hosts.
+- When a re-issued token would not outlive the one the worker holds (a first token that lives to a far deadline), none is issued until it would.
+- If a token cannot be re-issued, the renewal still succeeds and the next renewal tries again. A run whose token expires is refused public requests with `egress_proxy_expired`; nothing is sent around the proxy.
+
 Turning off one of these egress policies (`worker.networkPolicy.egressEnabled: false`, `llmGateway.networkPolicy.enabled: false`) needs the statement `externallyManaged: true` beside it, as `networkPolicies.enabled: false` does.
 
 ### Service-account tokens
 
 No pod mounts a Kubernetes service-account token unless it calls the Kubernetes API: the sandbox supervisor, the KEDA uninstall hook and the NATS bootstrap Job's `issue` container (through a projected token of its own). The worker runs as its own `elitea-worker` ServiceAccount (`worker.serviceAccount`). For a mesh or sidecar that reads the automounted token, set `<component>.serviceAccount.automountToken: true` for that component (`main`, `web`, `scheduler`, `llmGateway`, `deepwiki`, `inventory`, `otelCollector`, `worker`). GKE Workload Identity, EKS Pod Identity, IRSA and Azure Workload Identity do not need it: they use their own projected tokens or the metadata server.
+
+`main.podLabels` adds labels to the elitea-main pods, for example `azure.workload.identity/use: "true"`, which Azure Workload Identity needs before it projects the federated token (put the client id in `main.serviceAccount.annotations` as `azure.workload.identity/client-id`). The labels are merged with the chart's own; a key the chart sets (`app.kubernetes.io/name`, `app.kubernetes.io/instance`, the selector) fails the render rather than being overridden. Quote a number (`"12345678"`): the schema refuses one unquoted.
 
 ## Pod security
 

@@ -175,7 +175,8 @@ func fixtureRegistry(t *testing.T) *securitysignal.Registry {
 func runBurstRule(threshold int) rules.Rule {
 	return rules.Rule{
 		ID: fixtureRunBurst, Title: "Fixture: one subject in many runs",
-		Types: []string{"content.jailbreak", "content.prompt_injection"},
+		GroupBy: rules.GroupByUser,
+		Types:   []string{"content.jailbreak", "content.prompt_injection"},
 		Groups: func(e securitysignal.Entry) []rules.Group {
 			k, ok := rules.BySubject(e)
 			if !ok {
@@ -192,7 +193,8 @@ func runBurstRule(threshold int) rules.Rule {
 func sourceRule(threshold int) rules.Rule {
 	return rules.Rule{
 		ID: fixtureSource, Title: "Fixture: one source in many runs",
-		Types: []string{"content.prompt_injection"},
+		GroupBy: rules.GroupBySource,
+		Types:   []string{"content.prompt_injection"},
 		Groups: func(e securitysignal.Entry) []rules.Group {
 			var out []rules.Group
 			if k, ok := rules.ByProvenance(e); ok {

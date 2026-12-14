@@ -138,6 +138,8 @@ const NODE_DELETION_FIELDS: readonly string[] = [
   'output_contract',
   // 5b-1 — a node whose settings are all default carries no block.
   'settings',
+  // #3493 — a Code node without a package lock carries no key.
+  'package_lock',
 ];
 
 export const batchUpdateYamlNode = <TDoc extends YamlDocLike>(

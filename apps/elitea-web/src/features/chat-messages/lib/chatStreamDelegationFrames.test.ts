@@ -118,7 +118,7 @@ describe('delegation notices on the live stream', () => {
     expect(afterNotice[1]?.id).toBe(MESSAGE_ID);
     expect(afterNotice[1]?.delegationNotices).toHaveLength(1);
 
-    const settled = recordStreamFailure(afterNotice, 'Execution authorization failed.', CONTEXT, 'q-1', MESSAGE_ID, 'AUTHORIZATION_FAILED');
+    const settled = recordStreamFailure(afterNotice, 'Execution authorization failed.', CONTEXT, 'q-1', MESSAGE_ID, { code: 'AUTHORIZATION_FAILED' });
     expect(settled).toHaveLength(2);
     expect(settled[1]?.isStreaming).toBe(false);
     expect(settled[1]?.failureCode).toBe('AUTHORIZATION_FAILED');

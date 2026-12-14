@@ -145,7 +145,54 @@ type Rule struct {
 	// ClientKeyed marks a rule with a client-keyed half: the posture names
 	// it while the client keys are not trusted (Evaluator.Posture).
 	ClientKeyed bool
+	// GroupBy names what Groups keys its counts by, in one word, for the
+	// rules listing (ADR-0058 decision 5, the "Group key" column; v2.yaml
+	// SecuritySignalRule.group_key). Required: checkRule refuses a rule
+	// without a known value. It describes Groups and changes no count.
+	GroupBy GroupBy
 }
+
+// GroupBy is the group key a rule counts by, as the rules listing names it
+// (v2.yaml SecuritySignalRule.group_key, a closed enum).
+type GroupBy string
+
+// The group keys of the rules (ADR-0058 decision 5, the rule table).
+const (
+	// GroupByUser: the person the signals are about (the subject, or the
+	// attested reader of a desktop turn).
+	GroupByUser GroupBy = "user"
+	// GroupBySource: the content's source (toolkit and MCP server, document
+	// or URL host), or its keyed content digest.
+	GroupBySource GroupBy = "source"
+	// GroupByAuthor: the author surrogate of the content.
+	GroupByAuthor GroupBy = "author"
+	// GroupByAccountOrClient: the account a sign-in names, or the client key
+	// at both levels.
+	GroupByAccountOrClient GroupBy = "account_or_client"
+	// GroupByDeployment: no key, the whole deployment.
+	GroupByDeployment GroupBy = "deployment"
+	// GroupByActor: the actor who made the change.
+	GroupByActor GroupBy = "actor"
+	// GroupByPrincipal: the principal who was refused.
+	GroupByPrincipal GroupBy = "principal"
+	// GroupByRun: one run.
+	GroupByRun GroupBy = "run"
+	// GroupByDetector: one guardrail detector.
+	GroupByDetector GroupBy = "detector"
+	// GroupByAgent: one agent.
+	GroupByAgent GroupBy = "agent"
+)
+
+// GroupBys is every group key, in the order of the rule table.
+func GroupBys() []GroupBy {
+	return []GroupBy{
+		GroupByUser, GroupBySource, GroupByAuthor, GroupByAccountOrClient, GroupByDeployment,
+		GroupByActor, GroupByPrincipal, GroupByRun, GroupByDetector, GroupByAgent,
+	}
+}
+
+// Valid reports whether g is one of GroupBys.
+func (g GroupBy) Valid() bool { return slices.Contains(GroupBys(), g) }
 
 // Baseline is a rule's own history: the mean count of distinct members per
 // aligned window over Period, the windows that saw no member included.
@@ -193,6 +240,9 @@ func checkRule(r Rule) error {
 	}
 	if r.Groups == nil || r.Member == nil {
 		return bad("no group or member function")
+	}
+	if !r.GroupBy.Valid() {
+		return bad("group key %q is not one of %v", r.GroupBy, GroupBys())
 	}
 	if !thresholdInBounds(r.Threshold) {
 		return bad("threshold %d outside %d..%d", r.Threshold, MinThreshold, MaxThreshold)

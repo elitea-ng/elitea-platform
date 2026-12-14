@@ -36,8 +36,12 @@ pub(crate) enum CodePreparationFailure {
     Cancelled,
     Unconfirmed,
     /// A declared package is outside the run's Code package allowlist
-    /// (#2969). Nothing was prepared.
+    /// (#2969), refused by the worker or by the preparer (#3667). Nothing
+    /// was prepared.
     NotAllowed,
+    /// A resolved package differs from the node author's package lock
+    /// (#3493, #3667). Nothing was prepared.
+    LockMismatch,
 }
 
 impl CodePreparationFailure {
@@ -47,6 +51,9 @@ impl CodePreparationFailure {
             Self::Cancelled => "pipeline.code_preparation_cancelled",
             Self::Unconfirmed => "pipeline.code_preparation_unconfirmed",
             Self::NotAllowed => elitea_faults::codes::PIPELINE_CODE_PACKAGE_NOT_ALLOWED.as_str(),
+            Self::LockMismatch => {
+                elitea_faults::codes::PIPELINE_CODE_PACKAGE_LOCK_MISMATCH.as_str()
+            }
         }
     }
     pub(super) fn graph_error(self) -> GraphError {
@@ -136,6 +143,9 @@ pub(in crate::agents) struct CodeInvocation<'a> {
     pub(super) platform_client: bool,
     pub(super) source: &'a str,
     pub(super) dependencies_toml: Option<&'a str>,
+    /// The node author's package lock (#3493), bound into the preparation
+    /// request and its fingerprint.
+    pub(super) package_lock: Option<&'a std::collections::BTreeMap<String, String>>,
     pub(super) provenance: CodeProvenance,
     pub(super) input_json: Vec<u8>,
     pub(super) trace: Option<Arc<super::code_trace::CodeTraceContext>>,
@@ -433,6 +443,7 @@ impl CodeNode {
             platform_client: self.definition.platform_client(),
             source,
             dependencies_toml: self.definition.dependencies_toml(),
+            package_lock: self.definition.package_lock(),
             provenance,
             input_json,
             trace,

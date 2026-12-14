@@ -380,6 +380,12 @@ enum WorkerCodePackagesModeV1 {
   // Only the packages `allow` names. A declared package outside the list
   // fails preparation with `pipeline.code_package_not_allowed`.
   WORKER_CODE_PACKAGES_MODE_V1_ALLOWLIST = 2;
+  // Packages resolve only from the operator's mirror registries
+  // (npm_registry, jsr_registry, crates_registry; #3490, #3491;
+  // pyodide_registry and pypi_registry, #3666). An
+  // ecosystem without a mirror admits no package. A non-empty `allow` list
+  // narrows the mirror further, as in ALLOWLIST; an empty one does not.
+  WORKER_CODE_PACKAGES_MODE_V1_MIRROR = 3;
 }
 
 // The Code-node package policy (#2969).
@@ -393,6 +399,24 @@ message WorkerCodePackagesV1 {
   // is evaluated. At most 256 entries of at most 256 bytes; a malformed
   // entry fails the command closed.
   repeated string allow = 2;
-  // 3 to 10 are kept for the operator mirror registries.
+  // The operator mirror registries, MIRROR mode only (empty in every other
+  // mode; a value there fails the command closed). npm and JSR:
+  // `https://<host>/<path>/`; crates: `sparse+https://<host>/<path>/`. The
+  // host is a DNS name served on port 443, with no user information, query
+  // or fragment, and the URL ends with `/`; at most 256 bytes. MIRROR mode
+  // names at least one of the registries.
+  string npm_registry = 11;
+  string jsr_registry = 12;
+  string crates_registry = 13;
+  // The Python mirrors (#3666), set together or not at all:
+  // `pyodide_registry` replaces the Pyodide package distribution
+  // (`https://cdn.jsdelivr.net/pyodide/v<version>/full/`), and
+  // `pypi_registry` the PyPI simple index (`https://pypi.org/simple/`),
+  // whose wheel files the mirror serves from its own host. Both
+  // `https://<host>/<path>/`, with the rules of the fields above. MIRROR
+  // mode without them admits no Python package.
+  string pyodide_registry = 14;
+  string pypi_registry = 15;
+  // 3 to 10 stay reserved (kept since #2969).
   reserved 3 to 10;
 }

@@ -207,6 +207,29 @@ describe("sendQuestion — a turn no transport accepted", () => {
     ).toHaveLength(1);
   });
 
+  // ADR-0058 E6.9 (issue 3510): a send an active suspension refused (409
+  // execution_suspended) shows the body's blocked notice, not its error text.
+  it("puts the 409 body's blocked notice on the failed turn", async () => {
+    const history = makeHistory([]);
+    const notice = { kind: "suspended", reported: true } as const;
+    const handlers = useChatBoxHandlers(
+      makeDeps({
+        setChatHistory: history.setChatHistory,
+        startStreamedExecution: () =>
+          Promise.resolve<StreamStartOutcome>({
+            started: false,
+            reason: "rejected",
+            message: "An administrator stopped this agent.",
+            blockedNotice: notice,
+          }),
+      }),
+    );
+
+    await handlers.sendQuestion({ question: "hi" });
+
+    expect(history.read().at(-1)).toMatchObject({ role: ROLES.Assistant, blockedNotice: notice });
+  });
+
   it("does not duplicate a persisted question when a retry is rejected", async () => {
     const persistedQuestion: ChatMessage = {
       id: "persisted-question",
@@ -495,6 +518,39 @@ describe("regenerateAnswer — the streamed 409 is retried, not swallowed", () =
     // the same regeneration with no `execution_contract` and collect a 400 —
     // replacing the real reason with a wrong one.
     expect(triggerRegenerate).not.toHaveBeenCalled();
+  });
+
+  it("shows a regeneration's 409 blocked notice on the restored answer and never falls back", async () => {
+    const notice = { kind: "suspended", reported: false } as const;
+    const attempt = vi
+      .fn<NonNullable<ChatBoxHandlerDeps["regenerateStreamedExecution"]>>()
+      .mockResolvedValue({ started: false, reason: "rejected", message: "An administrator stopped this agent.", blockedNotice: notice });
+    const triggerRegenerate = vi.fn().mockResolvedValue({});
+
+    const history = makeHistory([question, answer]);
+    const handlers = useChatBoxHandlers(depsFor(history, attempt, triggerRegenerate));
+    await settle(handlers.regenerateAnswer(answer.id));
+
+    expect(attempt).toHaveBeenCalledTimes(1);
+    expect(history.read()[1]).toMatchObject({ id: answer.id, content: answer.content, blockedNotice: notice });
+    expect(triggerRegenerate).not.toHaveBeenCalled();
+  });
+
+  it("replaces a stale notice when the restore gives a new reason", async () => {
+    const stale = { ...answer, exception: "old", blockedNotice: { kind: "cap_reached", reported: false } } as const;
+    const history = makeHistory([question, stale]);
+    const handlers = useChatBoxHandlers(
+      makeDeps({
+        setChatHistory: history.setChatHistory,
+        chatHistory: [question, stale],
+        regenerateStreamedExecution: vi.fn<NonNullable<ChatBoxHandlerDeps["regenerateStreamedExecution"]>>().mockResolvedValue(pending),
+        triggerRegenerate: vi.fn().mockResolvedValue({}),
+      }),
+    );
+    await settle(handlers.regenerateAnswer(answer.id));
+
+    expect(String(history.read()[1]?.exception)).toBe(regenerationStillFinalizingText());
+    expect(history.read()[1]?.blockedNotice).toBeUndefined();
   });
 
   it("does NOT retry an absent transport — that one falls straight through to REST", async () => {
@@ -948,6 +1004,24 @@ describe("continueHitl — a continuation the route refused", () => {
     expect(restored?.exception).toBe(
       "This agent turn requires the current execution path.",
     );
+  });
+
+  it("puts a suspension's blocked notice on the restored card's message (issue 3510)", async () => {
+    const history = makeHistory([pausedMessage]);
+    const notice = { kind: "suspended", reported: true } as const;
+    const handlers = useChatBoxHandlers(
+      makeDeps({
+        setChatHistory: history.setChatHistory,
+        chatHistory: [pausedMessage],
+        continueStreamedExecution: () =>
+          Promise.resolve<StreamStartOutcome>({ started: false, reason: "rejected", message: "An administrator stopped this agent.", blockedNotice: notice }),
+      }),
+    );
+
+    await handlers.continueHitl({ action: "approve" });
+
+    expect(history.read()[0]).toMatchObject({ exception: "An administrator stopped this agent.", blockedNotice: notice });
+    expect(history.read()[0]?.hitlInterrupt).toEqual(pausedMessage.hitlInterrupt);
   });
 
   it("still falls back to the socket when the route is absent", async () => {

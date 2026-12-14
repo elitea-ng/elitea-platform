@@ -341,6 +341,41 @@ impl RunEgress {
             .unwrap_or_else(std::sync::PoisonError::into_inner) = route;
     }
 
+    /// Swap a token re-issued on lease renewal (issue 3507) into the bound
+    /// route, keeping its proxy address. Every client reads the route per
+    /// connection, so the next connection of every client of the run uses
+    /// it. Nothing is bound where no route was (`Ok(false)`), and a token
+    /// that would expire no later than the bound one is ignored, so a late
+    /// or replayed renewal response never shortens the route.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::egress_proxy::EgressProxyRouteError::MalformedToken`]; the
+    /// bound route is then kept.
+    pub fn renew_proxy_token(
+        &self,
+        token: String,
+        expires_at_unix_millis: i64,
+    ) -> Result<bool, crate::egress_proxy::EgressProxyRouteError> {
+        let mut bound = self
+            .proxy
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(current) = bound.as_ref() else {
+            return Ok(false);
+        };
+        let renewed = current.with_token(token, expires_at_unix_millis)?;
+        if let (Some(current), Some(next)) = (
+            current.expires_at_unix_millis(),
+            renewed.expires_at_unix_millis(),
+        ) && next <= current
+        {
+            return Ok(false);
+        }
+        *bound = Some(Arc::new(renewed));
+        Ok(true)
+    }
+
     /// Record that `host` on `port` answered `admitted`: a private address
     /// among them sends the host directly from now on (bounded; past the
     /// bound the host goes to the proxy, which refuses it).

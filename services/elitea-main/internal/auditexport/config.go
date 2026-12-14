@@ -694,7 +694,7 @@ func (s *Service) SecurityExporter() securityaudit.Exporter {
 	return SecurityExporter{
 		Provider: s.sinks, DeadLetters: s.deadLetters, Metrics: s.metrics, Logger: s.logger,
 		chain:    &chainChecker{db: s.db, stream: StreamSecurityAudit, src: securityAuditChainSource, check: s.chain, logger: s.logger},
-		delivery: &securityDelivery{db: s.db, timeout: DefaultExportTimeout, logger: s.logger},
+		delivery: &securityDelivery{db: s.db, timeout: DefaultExportTimeout, logger: s.logger, state: &catchUpState{}},
 	}
 }
 
