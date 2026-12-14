@@ -861,7 +861,7 @@
       "targetComponent": "src/pages/admin/SecurityRules.tsx",
       "theme": "dark",
       "wiringStatus": "wired",
-      "notes": "Security signals › Rules (ADR-0058 E5.13c): the correlation rules with group key, counted types, threshold, window, minimum confidence, severity, state and last fire; one rule on its defaults and one tuned. Served from the v2.yaml rule examples (e2e/fixtures/securityRulesExample.ts).",
+      "notes": "Security signals › Rules (ADR-0058 E5.13c): the correlation rules with group key, counted types, threshold, window, minimum confidence, severity, state and last fire; one rule on its defaults and one tuned, and the notification routes with the default route (E5.6d). Served from the v2.yaml rule and route examples (e2e/fixtures/securityRulesExample.ts, e2e/fixtures/securityRoutesExample.ts).",
       "surface": "admin",
       "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-rules-visual-linux.png"
     },
@@ -871,9 +871,29 @@
       "targetComponent": "src/pages/admin/SecurityRules.tsx",
       "theme": "light",
       "wiringStatus": "wired",
-      "notes": "The light half: Security signals › Rules (ADR-0058 E5.13c): the correlation rules with group key, counted types, threshold, window, minimum confidence, severity, state and last fire; one rule on its defaults and one tuned. Served from the v2.yaml rule examples (e2e/fixtures/securityRulesExample.ts).",
+      "notes": "The light half: Security signals › Rules (ADR-0058 E5.13c): the correlation rules with group key, counted types, threshold, window, minimum confidence, severity, state and last fire; one rule on its defaults and one tuned, and the notification routes with the default route (E5.6d). Served from the v2.yaml rule and route examples (e2e/fixtures/securityRulesExample.ts, e2e/fixtures/securityRoutesExample.ts).",
       "surface": "admin",
       "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-rules-light-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/responses",
+      "targetComponent": "src/pages/admin/SecurityResponses.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Security signals › Responses (ADR-0058 E5.14c): the active and recent throttles and approval escalations with their person (pseudonym), cause, limit, times, state and End now; one active throttle a rule started. Served from the v2.yaml response list example (e2e/fixtures/securityResponsesExample.ts).",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-responses-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/responses",
+      "targetComponent": "src/pages/admin/SecurityResponses.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The light half: Security signals › Responses (ADR-0058 E5.14c): the active and recent throttles and approval escalations with their person (pseudonym), cause, limit, times, state and End now; one active throttle a rule started. Served from the v2.yaml response list example (e2e/fixtures/securityResponsesExample.ts).",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-responses-light-visual-linux.png"
     },
     {
       "file": null,

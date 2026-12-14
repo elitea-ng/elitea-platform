@@ -44,7 +44,7 @@ export const NOTE_MAX = 500;
 
 export type ReviewState = (typeof REVIEW_STATES)[number];
 export type ReviewReason = (typeof REVIEW_REASONS)[number];
-/** The response actions of the drawer (throttle_user is E5.14c). */
+/** The response actions of the drawer (throttle_user takes bounds: `./securitySignalResponsesApi`). */
 export type DrawerAction = 'suspend_agent' | 'open_user' | 'false_positive';
 
 /** The prefixes of every read a triage changes: the list and its pages, the detail, the overview. */

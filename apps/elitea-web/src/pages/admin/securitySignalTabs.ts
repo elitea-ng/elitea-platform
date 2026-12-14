@@ -45,6 +45,12 @@ export const SECURITY_SIGNAL_TABS: readonly SecuritySignalTab[] = [
     label: () => t('pages.admin.securitySignals.tab.rules', 'Rules'),
   },
   {
+    key: 'responses',
+    routeId: '/security/signals/responses',
+    to: '/security/signals/responses',
+    label: () => t('pages.admin.securitySignals.tab.responses', 'Responses'),
+  },
+  {
     key: 'export',
     routeId: '/security/signals/export',
     to: '/security/signals/export',

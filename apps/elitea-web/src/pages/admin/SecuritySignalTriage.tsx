@@ -15,6 +15,9 @@
  * 409 for an agent already suspended) is shown as a message, never retried.
  * The project view (`projectId` set) has no triage: the routes are central.
  *
+ * Throttle user (E5.14c, issue 2677) is `./SecuritySignalThrottle`: it
+ * takes a duration and a ceiling as well as a reason.
+ *
  * Open user records the action (open_user) and links to the Users page. It
  * does not name the person: resolving a pseudonym is E7.3 (issue 2431).
  */
@@ -47,6 +50,7 @@ import {
 } from './api/securitySignalTriageApi';
 import { adminWritableWhen } from './adminWriteAccess';
 import { SecuritySignalReasonDialog } from './SecuritySignalReasonDialog';
+import { SecuritySignalThrottle } from './SecuritySignalThrottle';
 import {
   isPersonType,
   openUserGate,
@@ -235,6 +239,7 @@ export function SecuritySignalTriage({ detail }: { readonly detail: SecuritySign
       </Typography>
       <ReviewForm signalId={detail.signal_id} current={detail.triage_state} gate={reviewGate(holds)} />
       <Actions detail={detail} />
+      <SecuritySignalThrottle detail={detail} />
     </Box>
   );
 }
