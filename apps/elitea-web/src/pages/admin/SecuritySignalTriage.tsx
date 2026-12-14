@@ -16,7 +16,8 @@
  * The project view (`projectId` set) has no triage: the routes are central.
  *
  * Open user records the action (open_user) and links to the Users page. It
- * does not name the person: resolving a pseudonym is E7.3 (issue 2431).
+ * does not name the person: Resolve under Actor does (E7.3, issue 2431,
+ * `./SecuritySignalReidentify`), and the name never goes into the link.
  */
 import { useState, type ReactNode } from 'react';
 
@@ -159,7 +160,7 @@ function actionSpecs(detail: SecuritySignalDetail, holds: ReturnType<typeof useS
       action: 'open_user', gate: openUserGate(holds, namesPerson), alarm: false,
       label: t('pages.admin.securitySignals.respond.openUser', 'Open user'),
       title: t('pages.admin.securitySignals.respond.openUserTitle', 'Open the person’s record?'),
-      body: t('pages.admin.securitySignals.respond.openUserBody', 'Opening is recorded on the signal. The Users page then opens; naming the person behind the pseudonym arrives with re-identification.'),
+      body: t('pages.admin.securitySignals.respond.openUserRecorded', 'Opening is recorded on the signal, and the Users page opens. Resolve the person first under Actor to know whom to look for.'),
     },
     {
       action: 'false_positive', gate: reviewGate(holds), alarm: false,

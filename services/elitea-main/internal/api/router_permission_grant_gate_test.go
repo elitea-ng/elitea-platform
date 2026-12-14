@@ -133,7 +133,8 @@ func (k allowlistKey) String() string {
 // this file guards against.
 //
 // THE ALLOWLIST WAS EMPTY, AND THAT WAS THE POINT. The only entries are the
-// governed credential permissions of #1116, #1120 and #1121, ungranted by requirement.
+// governed credential permissions of #1116, #1120 and #1121 and the re-identification
+// permission of #2431, each ungranted by requirement.
 //
 // #372 added this gate and could not fix what it found: that issue asks for the
 // gate only, and forbids a change to a route gate or to a migration. The first
@@ -169,6 +170,11 @@ var allowlistedGates = map[allowlistKey]string{
 	// #1121: provider OAuth consent start, the same decision 8 rule for the
 	// use permission; mounted only with credential governance on.
 	{mode: "default", permission: "models.credentials.governed.use"}: "#1121: provider OAuth consent, granted per deployment; no default role",
+	// #2431 (ADR-0058 decision 8 rule 4): re-identification of a pseudonym.
+	// No built-in role may hold security.signals.reidentify, super_admin
+	// included; a super_admin adds it to a custom administration role.
+	// TestReidentifyGateIsGrantedToNoRole fails if a migration grants it.
+	{mode: "administration", permission: "security.signals.reidentify"}: "#2431: re-identification, granted to no built-in role by requirement",
 }
 
 // gate is one call site that gates a route on a permission.
@@ -869,5 +875,32 @@ func TestCentralEvidenceReadGateIsGranted(t *testing.T) {
 	}
 	if !grantsByMode(t, root)["administration"][permission] {
 		t.Fatalf("no migration grants %s in the administration mode: the central evidence reference read answers 403 to every caller", permission)
+	}
+}
+
+// TestReidentifyGateIsGrantedToNoRole pins the re-identification route
+// (ADR-0058 E7.3, issue 2431): router.go gates it on
+// security.signals.reidentify in the administration mode, and NO migration
+// grants that permission in any mode (decision 8 rule 4: not super_admin,
+// not admin, not the Security auditor). A migration or seed that grants it
+// fails here; a deployment gives it to a custom role.
+func TestReidentifyGateIsGrantedToNoRole(t *testing.T) {
+	t.Parallel()
+	root := repoRootFrom(t)
+	const permission = "security.signals.reidentify"
+	found := false
+	for _, g := range collectGates(t, root) {
+		if g.mode == "administration" && slices.Contains(g.permissions, permission) &&
+			strings.HasSuffix(g.position.Filename, filepath.Join("internal", "api", "router.go")) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no administration-mode gate on %s in internal/api/router.go", permission)
+	}
+	for mode, granted := range grantsByMode(t, root) {
+		if granted[permission] {
+			t.Fatalf("a migration grants %s in the %s mode: no built-in role may hold it", permission, mode)
+		}
 	}
 }

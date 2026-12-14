@@ -172,6 +172,19 @@ const (
 	// of a fixed list), the step side ("side:<side>") and the step
 	// ("step:<uuid>"). Never free text and never the content.
 	TypeEvidenceRead EventType = "ai.elitea.security.v1.evidence.read"
+	// TypeSubjectReidentified is one re-identification of a pseudonym in
+	// the console (ADR-0058 section 7, E7.3 #2431): action
+	// security.signals.reidentify.resolve. ResourceType is
+	// "security_signal" and ResourceID the signal's ledger row id,
+	// TenantProjectID the signal's project, PrincipalRef the resolver.
+	// Effect is allow when the route answered (a person or an erased
+	// subject) and deny when it refused the stated reason. The reasons are
+	// the reason code ("reason:<code>", one of a fixed list), the hold the
+	// reason names ("hold:<id>", legal_hold only), the subject's role in
+	// the signal ("role:<role>") and the outcome ("outcome:resolved",
+	// "outcome:erased" or "outcome:refused"). Never free text and never
+	// the person: no user id, name or e-mail of the resolved subject.
+	TypeSubjectReidentified EventType = "ai.elitea.security.v1.subject.reidentified"
 )
 
 // OCSF class and category uids (https://schema.ocsf.io).
@@ -217,6 +230,9 @@ var ocsfClasses = map[EventType]int{
 	TypeUserRestriction: OCSFClassUserAccessManagement,
 	// A read of stored content through an API: API Activity.
 	TypeEvidenceRead: OCSFClassAPIActivity,
+	// A read of a person's identity through an API: API Activity, like an
+	// evidence read.
+	TypeSubjectReidentified: OCSFClassAPIActivity,
 	// A change of who holds what: User Access Management, like a grant.
 	TypeAdminAccessChanged: OCSFClassUserAccessManagement,
 	// A step of a break-glass elevation changes who holds administrative

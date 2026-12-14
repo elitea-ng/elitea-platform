@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.124
+
+| Area | What |
+|---|---|
+| Re-identification (ADR-0058 E7.3, issue 2431) | Admin console only: the new operation `reidentifySecuritySignalSubject` and `legal_hold` in `AccessReasonCode`. No operation the app uses changes; the generated header moves. |
+
 ## Client contract 1.123
 
 | Area | What |
