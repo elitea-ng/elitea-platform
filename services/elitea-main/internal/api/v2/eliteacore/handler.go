@@ -35,6 +35,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerruncaps"
@@ -142,6 +143,9 @@ type Handler struct {
 	// Outbound e-mail for project invitations (users_write.go); nil means
 	// the invite result reports no delivery.
 	mailer InviteMailer
+	// membership tells a user an invite added to a project (issue 3707,
+	// membership_notify.go). Nil tells nobody.
+	membership notifications.MembershipNotifier
 	// costBudgets says whether LLM cost tracking exists on this deployment, so
 	// PlatformSettings can publish `cost_budgets_enabled`. See
 	// WithCostBudgets for what it is derived from.

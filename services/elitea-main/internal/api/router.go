@@ -2643,6 +2643,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// The run caps (ADR-0041 decision 3), built once: the version save, the
 	// two import routes and the override route below share them.
 	runCaps := newRunCapsServices(cfg.Pool, cfg.RunCapsCache)
+	// Tells a user another user added to a chat or a project (issues 3706,
+	// 3707): the conversations, project-invite and bulk-invite routes.
+	var membershipNotifier *dbrepos.MembershipNotificationRepo
+	if cfg.Pool != nil {
+		membershipNotifier = dbrepos.NewMembershipNotificationRepo(cfg.Pool)
+	}
 	coreHandler := v2core.NewHandler(
 		cfg.Pool,
 		v2core.WithRunCapsChecker(runCaps.checker),
@@ -2654,6 +2660,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithMaintenanceState(cfg.MaintenanceState),
 		v2core.WithObjectStore(cfg.ObjectStore),
 		v2core.WithInviteMailer(inviteMailer),
+		v2core.WithMembershipNotifier(membershipNotifier),
 		v2core.WithPrebuiltMCPCatalogue(prebuiltMCPStore, prebuiltMCPVault),
 		v2core.WithDelegatedAuthToolkitSettingsResolver(cfg.DelegatedAuthToolkitSettings),
 		v2core.WithMCPDCRClients(mcpOAuthClientStore(cfg.Pool)),
@@ -2703,6 +2710,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			WithNamer(conversationNamer(cfg.PredictCompleter))
 		if cfg.Pool != nil {
 			convHandler.WithParticipantCandidates(dbrepos.NewParticipantCandidatesRepo(cfg.Pool))
+			convHandler.WithMembershipNotifier(membershipNotifier)
 		}
 		// A refused or narrowed delegation's notice is served with what this
 		// viewer may do about it (#2161). A nil reviewer serves it unstamped.
@@ -3117,6 +3125,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					admin.WithAgentToolsCache(cfg.AgentToolsCache),
 					admin.WithBrandingAssets(brandingAssets),
 					admin.WithMailer(adminMailer),
+					admin.WithMembershipNotifier(membershipNotifier),
 					admin.WithEmailSettings(emailResolver.Store(), emailResolver),
 					admin.WithBrandingPackages(brandingPackages),
 					// The same store the SCIM tree writes through. One store, so
