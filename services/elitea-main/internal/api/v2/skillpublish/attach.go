@@ -204,6 +204,7 @@ func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, schema, publicQuo
 		WHERE meta->>'parent_project_id' = $1
 		  AND meta->>'parent_entity_id' = $2
 		  AND meta->>'parent_version_id' = $3
+		  AND status <> 'embedded'
 		ORDER BY id LIMIT 1`, schema),
 		publicID, strconv.Itoa(body.PublicSkillID), strconv.Itoa(body.PublicVersionID)).Scan(&skillID, &versionID)
 	if err == nil {

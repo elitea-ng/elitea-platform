@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
 )
@@ -313,24 +314,28 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 		return publishOutcome{}, refuse(http.StatusInternalServerError, map[string]any{"error": "failed to publish agent tool attachments"})
 	}
 
-	// Clone entity_skill_mapping rows from source version to new published version.
-	// Publish copied tool mappings only, so a published agent carried no skills
-	// (#351). Fork sets the precedent it now matches
-	// (internal/api/oapiserver/publishing.go:149).
+	// The skill attachments, FROZEN (#3714). Each attached skill version is
+	// copied into a hidden frozen skill version and the published version's
+	// attachment pins the copy. The attachment used to be copied as it was, so
+	// the published version pinned the author's editable skill version and ran
+	// every later edit of it: text the publish checks never saw and the trust
+	// review never judged (repos/skill_freeze.go).
 	//
-	// The table has no `entity_id` column (001_initial.sql:422-432): a skill
-	// attachment is keyed by (entity_version_id, skill_id, entity_type) alone.
-	// `entity_type` is carried from the source row rather than defaulted, because
-	// it is part of that key and the chat read matches on it
-	// (internal/db/queries/agent_chat.sql:132). `skill_version_id` rides along
-	// because the same read LEFT JOINs it for the skill instructions — dropping it
-	// publishes a named skill with an empty body.
-	if _, err := tx.Exec(ctx, fmt.Sprintf(`
-		INSERT INTO %s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
-		SELECT $2, entity_type, skill_id, skill_version_id, now() AT TIME ZONE 'UTC'
-		FROM %s.entity_skill_mapping WHERE entity_version_id = $1`, s, s), p.versionID, cloneID); err != nil {
+	// `entity_type` is carried from the source row rather than defaulted,
+	// because it is part of the attachment's key and the chat read matches on it
+	// (internal/db/queries/agent_chat.sql). The table has no `entity_id`
+	// column: a skill attachment is keyed by (entity_version_id, skill_id,
+	// entity_type) alone.
+	sourceVersionID, convErr := strconv.Atoi(p.versionID)
+	if convErr != nil {
+		return publishOutcome{}, refuse(http.StatusNotFound, map[string]any{"error": "version not found"})
+	}
+	frozen, err := repos.FreezeSkillAttachmentsTx(ctx, tx, s, p.projectID, sourceVersionID, cloneID)
+	if err != nil {
+		slog.ErrorContext(ctx, "publish: freeze the skill attachments", "schema", s, "version_id", p.versionID, "error", err)
 		return publishOutcome{}, refuse(http.StatusInternalServerError, map[string]any{"error": "failed to publish agent skill attachments"})
 	}
+	frozenFindings := frozenSkillFindings(frozen, "")
 
 	// The catalogue twin, in the SAME transaction as the clone.
 	//
@@ -351,9 +356,32 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 	// Embed sub-agents: clone application_tools of type 'application'
 	// recursively, in the publish transaction. The release below pins the
 	// embedded copies, so they commit with it or not at all.
-	if err := h.embedSubAgents(ctx, tx, s, p.projectID, p.versionID, cloneID); err != nil {
+	embeddedFindings, err := h.embedSubAgents(ctx, tx, s, p.projectID, p.versionID, cloneID)
+	if err != nil {
 		slog.ErrorContext(ctx, "publish: embed the sub-agents", "schema", s, "version_id", cloneID, "error", err)
 		return publishOutcome{}, refuse(http.StatusInternalServerError, map[string]any{"error": "failed to publish agent sub-agents"})
+	}
+
+	// The publish checks judge the FROZEN text, in this transaction (#3714).
+	// The validation ran on the skills before the publish; a skill saved in
+	// between would otherwise publish text no check saw. The checks are the
+	// deterministic skill checks of the validation (#3534).
+	findings := make([]map[string]any, 0, len(frozenFindings)+len(embeddedFindings))
+	findings = append(findings, frozenFindings...)
+	findings = append(findings, embeddedFindings...)
+	if len(findings) > 0 {
+		issues := make([]map[string]any, 0, len(findings))
+		for _, finding := range findings {
+			issue := map[string]any{"rule": "skill_content", "field": finding["field"], "issue": finding["issue"], "source": "deterministic"}
+			if where, ok := finding["context"]; ok {
+				issue["context"] = where
+			}
+			issues = append(issues, issue)
+		}
+		return publishOutcome{}, refuse(http.StatusUnprocessableEntity, map[string]any{
+			"error":             "validation_failed",
+			"validation_result": map[string]any{"issues": issues},
+		})
 	}
 
 	// The Marketplace listing of this publish (ADR-0051 decision 2): the

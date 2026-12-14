@@ -1450,6 +1450,11 @@ func (h *Handler) deleteEmbeddedSubAgents(ctx context.Context, q relationQuerier
 				_, _ = deleteApplicationToolReferences(ctx, q, schema, embeddedVersionID, "", "")
 			}
 		}
+		// The skill attachments of the embedded versions go with them, so the
+		// frozen skill versions they pin are left unreferenced for the purge
+		// the caller runs (#3714). The table has no version foreign key.
+		_, _ = q.Exec(ctx, fmt.Sprintf(
+			`DELETE FROM %[1]s.entity_skill_mapping WHERE entity_version_id IN (SELECT id FROM %[1]s.application_versions WHERE application_id = $1)`, schema), eAppID)
 		_, _ = q.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.application_versions WHERE application_id = $1`, schema), eAppID)
 		_, _ = q.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.applications WHERE id = $1`, schema), eAppID)
 	}
@@ -1465,11 +1470,16 @@ func (h *Handler) deleteEmbeddedSubAgents(ctx context.Context, q relationQuerier
 // release the publish records pins the embedded copies, so a failed copy
 // fails the publish instead of publishing an agent that lost a sub-agent
 // (it used to run on the pool after the commit, with failures logged only).
-func (h *Handler) embedSubAgents(ctx context.Context, q relationQuerier, schema, projectID string, sourceVersionID string, targetVersionID int) error {
-	return h.embedSubAgentsRecursive(ctx, q, schema, projectID, sourceVersionID, targetVersionID, 0)
+//
+// It answers the skill-check findings of the skill texts the embed froze
+// (#3714), for the publish to refuse.
+func (h *Handler) embedSubAgents(ctx context.Context, q pgx.Tx, schema, projectID string, sourceVersionID string, targetVersionID int) ([]map[string]any, error) {
+	var findings []map[string]any
+	err := h.embedSubAgentsRecursive(ctx, q, schema, projectID, sourceVersionID, targetVersionID, 0, &findings)
+	return findings, err
 }
 
-func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q relationQuerier, schema, projectID string, sourceVersionID string, targetVersionID int, depth int) error {
+func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema, projectID string, sourceVersionID string, targetVersionID int, depth int, findings *[]map[string]any) error {
 	if depth > 5 {
 		return nil
 	}
@@ -1556,26 +1566,24 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q relationQuerier
 			return fmt.Errorf("copy the tool attachments of sub-agent version %s: %w", ref.VersionID, err)
 		}
 
-		// Clone entity_skill_mapping for the embedded version. The embed copied
-		// tool attachments only, so an embedded sub-agent ran without the skills
-		// its author gave it (#406). Publish has the same copy (#351), and fork
-		// has it too (internal/api/oapiserver/publishing.go:149).
-		//
-		// The table has no `entity_id` column (001_initial.sql:422-432): a skill
-		// attachment is keyed by (entity_version_id, skill_id, entity_type) alone.
-		// That is why this statement names four columns where the tool copy above
-		// names five. `entity_type` is carried from the source row rather than
-		// defaulted, because it is part of that key and the chat read matches on it
-		// (internal/db/queries/agent_chat.sql:132). `skill_version_id` rides along
-		// because the same read LEFT JOINs it for the skill instructions — dropping
-		// it embeds a named skill with an empty body.
-		if _, err := q.Exec(ctx, fmt.Sprintf(`
-			INSERT INTO %s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
-			SELECT $2, entity_type, skill_id, skill_version_id, now() AT TIME ZONE 'UTC'
-			FROM %s.entity_skill_mapping WHERE entity_version_id = $1`, schema, schema),
-			ref.VersionID, embeddedVerID); err != nil {
+		// The skill attachments of the embedded version, FROZEN as the
+		// publish freezes its own (#3714, repos/skill_freeze.go). The embed used
+		// to copy the attachment rows as they were (#406), so the embedded
+		// sub-agent pinned the author's editable skill versions and ran every
+		// later edit of them.
+		subVersionID, convErr := strconv.Atoi(ref.VersionID)
+		if convErr != nil {
+			return fmt.Errorf("sub-agent version id %q is not a number: %w", ref.VersionID, convErr)
+		}
+		frozen, err := repos.FreezeSkillAttachmentsTx(ctx, q, schema, projectID, subVersionID, embeddedVerID)
+		if err != nil {
 			return fmt.Errorf("copy the skill attachments of sub-agent version %s: %w", ref.VersionID, err)
 		}
+		var subAgentName, subAgentVersionName string
+		_ = q.QueryRow(ctx, fmt.Sprintf(
+			`SELECT COALESCE(a.name, ''), COALESCE(v.name, '') FROM %[1]s.application_versions v JOIN %[1]s.applications a ON a.id = v.application_id WHERE v.id = $1`, schema),
+			embeddedVerID).Scan(&subAgentName, &subAgentVersionName) // a missing name only shortens the finding's context
+		*findings = append(*findings, frozenSkillFindings(frozen, fmt.Sprintf("sub-agent: %s (%s)", subAgentName, subAgentVersionName))...)
 
 		// Link the embedded copy onto the published version through the real
 		// pair of tables. The author is the embedded version's own author and
@@ -1595,7 +1603,7 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q relationQuerier
 		}
 
 		// Recursively embed sub-agents of this sub-agent
-		if err := h.embedSubAgentsRecursive(ctx, q, schema, projectID, ref.VersionID, embeddedVerID, depth+1); err != nil {
+		if err := h.embedSubAgentsRecursive(ctx, q, schema, projectID, ref.VersionID, embeddedVerID, depth+1, findings); err != nil {
 			return err
 		}
 	}
@@ -1702,6 +1710,25 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 		}
 	default:
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "version is not published"})
+		return
+	}
+
+	// A reverted version is a draft again, so it follows its skills again: its
+	// attachments are thawed from the frozen copies the publish made back to
+	// the skill versions they were made from, and the copies nothing pins any
+	// more are deleted (#3714, repos/skill_freeze.go). The withdrawn release
+	// keeps its digest; the Marketplace snapshot keeps its own copy of the
+	// text.
+	for _, revertedID := range revertedVersionIDs {
+		if err := repos.ThawSkillAttachmentsTx(ctx, tx, s, int64(revertedID)); err != nil {
+			slog.ErrorContext(ctx, "unpublish: thaw the skill attachments", "schema", s, "version_id", revertedID, "error", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to unpublish agent"})
+			return
+		}
+	}
+	if err := repos.PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, s, projectID); err != nil {
+		slog.ErrorContext(ctx, "unpublish: purge the frozen skill versions", "schema", s, "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to unpublish agent"})
 		return
 	}
 
