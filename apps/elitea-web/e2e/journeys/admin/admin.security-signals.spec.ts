@@ -15,7 +15,7 @@
  * (`e2e/fixtures/securitySignalListExample.ts`) over the real console.
  *
  * E5.4b (issue 2669) and E5.5b (issue 2670): the evidence link and the
- * triage, at the end of this file.
+ * triage, at the end of this file. E7.3 (issue 2431): Resolve, after them.
  *
  * E5.13c (issue 2675): the Rules tab, at the end of this file. An
  * administrator turns a rule off and the change is a row of the Audit Trail;
@@ -416,4 +416,59 @@ test('an administrator throttles a person from a signal, sees it active and ends
   await ended;
   await expect(row.getByTestId('security-response-state')).toHaveAttribute('data-state', 'ended', { timeout: 20_000 });
   await expect(row.getByTestId(`security-response-end-${example.id}`)).toHaveCount(0);
+});
+
+/*
+ * E7.3 (issue 2431): Resolve a pseudonym with a stated reason. No built-in
+ * role holds security.signals.reidentify, so the administrator's own console
+ * document has no Resolve; served with the action added (as a custom role
+ * would give it), the drawer resolves the actor with a reason, sends it in
+ * the body, and shows the person in the drawer only.
+ */
+test('resolving a pseudonym needs the action and a reason, and shows the person in the drawer', async ({ page }) => {
+  const first = SECURITY_SIGNAL_LIST_EXAMPLE.signals[0];
+  const detail = { ...SECURITY_SIGNAL_DETAIL_EXAMPLE, ...first, contributing_signal_ids: [] };
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${first.signal_id}`),
+    (route) => route.fulfill({ json: detail }),
+  );
+  await page.goto(`${BASE_URL}/admin/app/security/signals/${first.signal_id}`, { waitUntil: 'domcontentloaded' });
+  const drawer = page.getByTestId('security-signal-drawer');
+  await expect(drawer.getByTestId('security-signal-actor-id')).toBeVisible({ timeout: 20_000 });
+  await expect(drawer.getByTestId('security-signal-reidentify')).toHaveCount(0);
+
+  let granted = false;
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/console'),
+    async (route) => {
+      const response = await route.fetch();
+      const document = (await response.json()) as { actions?: string[] };
+      granted = true;
+      await route.fulfill({ response, json: { ...document, actions: [...(document.actions ?? []), 'security_signals_reidentify'] } });
+    },
+  );
+  const resolved = page.waitForRequest(
+    (r) => r.url().endsWith('/api/v2/admin/security_signals/administration/reidentify') && r.method() === 'POST',
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signals/administration/reidentify'),
+    (route) =>
+      route.fulfill({
+        headers: { 'Cache-Control': 'no-store' },
+        json: { signal_id: first.signal_id, role: 'actor', outcome: 'resolved', person: { user_id: 42, display_name: 'Ada Lovelace', email: 'ada@example.com' } },
+      }),
+  );
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await drawer.getByTestId('security-signal-reidentify-actor').click({ timeout: 20_000 });
+  expect(granted).toBe(true);
+  const dialog = page.getByTestId('security-signal-reidentify-dialog');
+  await expect(dialog.getByRole('button', { name: 'Resolve' })).toBeDisabled();
+  await dialog.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'Incident investigation' }).click();
+  await dialog.getByRole('button', { name: 'Resolve' }).click();
+  const request = await resolved;
+  expect(new URL(request.url()).search).toBe('');
+  expect(request.postDataJSON()).toEqual({ signal_id: first.signal_id, role: 'actor', reason_code: 'incident_investigation' });
+  await expect(drawer.getByTestId('security-signal-reidentify-answer')).toContainText('ada@example.com');
+  await expect(page).not.toHaveURL(/ada/);
 });

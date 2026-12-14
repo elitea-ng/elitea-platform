@@ -1,4 +1,5 @@
 import {preparedCapabilities} from "./platform_prepared.mjs";
+import { parseRegistries } from "./code_packages.mjs";
 // Image-owned native identity. Callers supply identities, never commands or paths.
 const encoder = new TextEncoder();
 export const METADATA = "elitea-native-bundle-v2.json";
@@ -120,14 +121,27 @@ const JOB_FIELDS = [
 export function decodeJob(raw) {
   if (raw.length > 1024 * 1024) fail();
   const job = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw));
-  // `packages` (#2969) is present only under an allowlist.
+  // `packages` (#2969) is present only under an allowlist; `registries`
+  // (#3490) only in mirror mode, with the npm and JSR mirrors.
   const packages = Object.hasOwn(job, "packages");
   if (
     packages && (!Array.isArray(job.packages) ||
       job.packages.some((v) => typeof v !== "string"))
   ) fail();
+  const registries = Object.hasOwn(job, "registries");
+  if (registries) {
+    try {
+      parseRegistries(job.registries);
+    } catch {
+      fail();
+    }
+  }
+  const optional = [
+    ...(packages ? ["packages"] : []),
+    ...(registries ? ["registries"] : []),
+  ];
   if (
-    !fields(job, packages ? [...JOB_FIELDS, "packages"] : JOB_FIELDS) ||
+    !fields(job, [...JOB_FIELDS, ...optional]) ||
     !fields(Object.fromEntries(JOB_FIELDS.map((k) => [k, job[k]])), [
       "revision",
       "language",
@@ -168,6 +182,18 @@ export function decodeJob(raw) {
     execution_image_digest: job.execution_image_digest,
     execution_policy_revision: job.execution_policy_revision,
     ...(packages ? { packages: job.packages } : {}),
+    ...(registries
+      ? {
+        registries: {
+          ...(Object.hasOwn(job.registries, "npm")
+            ? { npm: job.registries.npm }
+            : {}),
+          ...(Object.hasOwn(job.registries, "jsr")
+            ? { jsr: job.registries.jsr }
+            : {}),
+        },
+      }
+      : {}),
   };
   if (JSON.stringify(ordered) !== new TextDecoder().decode(raw)) fail();
   return ordered;

@@ -373,6 +373,11 @@ func actionRows() []Action {
 		// actions. throttle_user is one of the actions above; it also needs
 		// a governance write permission, checked in the handler.
 		post(admin("/security_signal_responses/{response_id}:end"), SecuritySignalsReview).elevation(flag),
+		// Re-identification of a pseudonym (ADR-0058 E7.3, issue 2431):
+		// every action of security.signals.reidentify is `deny` under an
+		// elevation (decision 8 rule 7). The handler requires a reason code
+		// in the body and audits each attempt.
+		post(admin("/security_signals/administration/reidentify"), SecuritySignalsReidentify).elevation(deny),
 		// The central evidence reference read (ADR-0058 E7.1b, issue 2682):
 		// a POST that changes nothing but reads stored step content, bound
 		// to a signal the caller may view, with a reason code; the handler

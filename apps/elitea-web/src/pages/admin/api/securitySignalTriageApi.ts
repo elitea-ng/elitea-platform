@@ -7,18 +7,21 @@
  *   POST /admin/security_signals/{signal_id}/actions/{action}   security.signals.review
  *        (suspend_agent also needs safety.suspend)
  *   POST /admin/evidence_references/administration/resolve      runs.evidence.read, central
+ *   POST /admin/security_signals/administration/reidentify      security.signals.reidentify
  *   POST /elitea_core/evidence_references/prompt_lib/{id}/resolve  runs.evidence.read in the project
  *   GET  /elitea_core/run_steps/prompt_lib/{id}/{run_id}        runs.evidence.read in the project
  *
  * A review or an action refreshes the signal's detail, the list and the
  * overview counts (a false positive leaves them). The note goes in the
  * request body only; this module never logs it, nor the reference, nor the
- * reason.
+ * reason. A re-identified person is the mutation's answer only: never in the
+ * query cache, a URL or a log line.
  */
 import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 
 import {
   actOnSecuritySignal,
+  reidentifySecuritySignalSubject,
   resolveCentralEvidenceReference,
   reviewSecuritySignal,
 } from '@/shared/api/generated/admin/admin';
@@ -27,18 +30,24 @@ import type {
   AccessReasonCode,
   EvidenceReferenceContent,
   RunStep,
+  SecuritySignalReidentification,
+  SecuritySignalReidentifyRequest,
   SecuritySignalReview,
   SecuritySignalReviewRequest,
 } from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
 
-export type { AccessReasonCode, EvidenceReferenceContent, RunStep, SecuritySignalReview };
+export type { AccessReasonCode, EvidenceReferenceContent, RunStep, SecuritySignalReidentification, SecuritySignalReview };
 
 /** The states a review sets, and its reason codes (`SecuritySignalReviewRequest`). */
 export const REVIEW_STATES = ['acknowledged', 'resolved', 'false_positive'] as const;
 export const REVIEW_REASONS = ['expected_activity', 'test_traffic', 'detector_error', 'confirmed_abuse', 'other'] as const;
 /** The reason codes of an evidence read (`AccessReasonCode`). */
 export const ACCESS_REASONS = ['incident_investigation', 'user_report', 'legal_request', 'routine_review', 'other'] as const;
+/** The reason codes of a re-identification: the access reasons and `legal_hold`, which names a hold. */
+export const REIDENTIFY_REASONS = [...ACCESS_REASONS, 'legal_hold'] as const;
+/** Where the person stands in the signal (`SecuritySignalReidentifyRequest.role`). */
+export type ReidentifyRole = SecuritySignalReidentifyRequest['role'];
 /** The server's bound on a note, in characters. */
 export const NOTE_MAX = 500;
 
@@ -154,3 +163,32 @@ export function useRunSteps(projectId: number | undefined, runId: string | undef
     },
   });
 }
+
+export interface ReidentifyInput {
+  readonly role: ReidentifyRole;
+  readonly reasonCode: AccessReasonCode;
+  /** The hold a `legal_hold` reason names; undefined for any other reason. */
+  readonly holdId: number | undefined;
+}
+
+/**
+ * `POST .../administration/reidentify`: the person behind one pseudonym of
+ * the signal, with a stated reason. The answer is the caller's only: a
+ * mutation result, never put in the query cache, and dropped from the
+ * mutation cache as soon as no component observes it (`gcTime: 0`).
+ */
+export function useReidentify(signalId: string): UseMutationResult<SecuritySignalReidentification, Error, ReidentifyInput> {
+  return useMutation({
+    gcTime: 0,
+    mutationFn: async (input: ReidentifyInput): Promise<SecuritySignalReidentification> => {
+      const body: SecuritySignalReidentifyRequest = {
+        signal_id: signalId,
+        role: input.role,
+        reason_code: input.reasonCode,
+        ...(input.holdId === undefined ? {} : { hold_id: input.holdId }),
+      };
+      return unwrapBody(await reidentifySecuritySignalSubject(body)) as SecuritySignalReidentification;
+    },
+  });
+}
+

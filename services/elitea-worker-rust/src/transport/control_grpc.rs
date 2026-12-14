@@ -594,7 +594,7 @@ impl<R: ControlRpc> ControlGrpcClient<R> {
         let response = timeout(self.config.deadline, self.rpc.renew_lease(request))
             .await
             .map_err(|_| unavailable())?
-            .map_err(|_| unavailable())?
+            .map_err(|status| map_renew_lease_status(&status))?
             .into_inner();
         validate_response(&response)?;
         Ok(response)
@@ -900,6 +900,26 @@ fn map_claim_command_status(status: &Status) -> ControlGrpcError {
         {
             return ControlGrpcError::UnknownFieldRejected(
                 "the control gRPC server rejected an unknown worker capability field",
+            );
+        }
+    }
+    unavailable()
+}
+
+/// An older Main's strict codec refuses
+/// `RenewLeaseRequestV1.egress_proxy_expires_at_unix_millis` (field 16,
+/// issue 3507) before any handler runs, as an `Internal` status; the
+/// renewal then falls back without it. Every other status stays
+/// `Unavailable`.
+fn map_renew_lease_status(status: &Status) -> ControlGrpcError {
+    if status.code() == tonic::Code::Internal {
+        let msg = status.message();
+        if msg.contains("strict protobuf contract violation")
+            && msg.contains("unknown field 16")
+            && msg.contains("RenewLeaseRequestV1")
+        {
+            return ControlGrpcError::UnknownFieldRejected(
+                "the control gRPC server rejected an unknown lease renewal field",
             );
         }
     }
@@ -1357,5 +1377,32 @@ mod tests {
         set_string_for_exact_size(message, size, |message, value| {
             message.rejection.as_mut().expect("rejection").safe_message = value;
         });
+    }
+
+    #[test]
+    fn an_older_main_refusing_the_renewal_field_is_an_unknown_field() {
+        let refused = Status::internal(
+            "grpc: error unmarshalling request: strict protobuf contract violation: unknown field 16 in elitea.runtime.v1.RenewLeaseRequestV1",
+        );
+        assert!(matches!(
+            map_renew_lease_status(&refused),
+            ControlGrpcError::UnknownFieldRejected(_)
+        ));
+        for other in [
+            Status::internal(
+                "strict protobuf contract violation: unknown field 17 in elitea.runtime.v1.RenewLeaseRequestV1",
+            ),
+            Status::internal(
+                "strict protobuf contract violation: unknown field 16 in elitea.runtime.v1.ObserveDesiredStateRequestV1",
+            ),
+            Status::unavailable(
+                "strict protobuf contract violation: unknown field 16 in elitea.runtime.v1.RenewLeaseRequestV1",
+            ),
+        ] {
+            assert!(matches!(
+                map_renew_lease_status(&other),
+                ControlGrpcError::Unavailable(_)
+            ));
+        }
     }
 }

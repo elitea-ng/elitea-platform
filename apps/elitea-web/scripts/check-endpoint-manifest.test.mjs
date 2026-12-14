@@ -1085,12 +1085,15 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 681 -> 682 (issue 3642, ADR-0050 amendment 3, 2026-12-13): updateConversationSkillSettings,
 // the conversation's "Let the model use project skills" switch. The Skills section that calls
 // it has no manifest entry, so MANIFEST_ENTRY_COUNT is unchanged.
-// 682 -> 688 (issues 2673 and 2417, ADR-0058 E5.6d/E5.15, 2026-12-14): listSecuritySignalRoutes,
+// 682 -> 683 (issue 2431, ADR-0058 E7.3, 2026-12-13): reidentifySecuritySignalSubject, the
+// security signal drawer's Resolve action. The drawer has no manifest entry of its own, so
+// MANIFEST_ENTRY_COUNT is unchanged.
+// 683 -> 689 (issues 2673 and 2417, ADR-0058 E5.6d/E5.15, 2026-12-14): listSecuritySignalRoutes,
 // getSecuritySignalRoute, createSecuritySignalRoute, updateSecuritySignalRoute,
 // deleteSecuritySignalRoute (the notification routes editor) and dryRunSecuritySignalRule (the
 // rule editor's Dry run). The Rules tab's reads have no manifest entry (E5.13c, issue 2675), so
 // MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 688;
+const GENERATED_OPERATION_COUNT = 689;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

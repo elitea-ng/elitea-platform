@@ -1129,6 +1129,61 @@ for (const scheme of ['dark', 'light'] as const) {
 }
 
 /*
+ * Resolve in the signal drawer (ADR-0058 E7.3, issue 2431), in both schemes:
+ * the console document is served with the re-identification action added
+ * (no built-in role holds it), the actor is resolved with a reason, and the
+ * answer is shown under Actor. The route answers the resolved example, so
+ * the person is the same on every run.
+ */
+for (const scheme of ['dark', 'light'] as const) {
+  const suffix = scheme === 'light' ? '-light' : '';
+  test(`@visual admin-security-signal-reidentify${suffix}`, async ({ page }) => {
+    // @covers /admin/app/security/signals/$signalId
+    await serveSecuritySignalList(page);
+    await page.route(
+      (url) => url.pathname.endsWith('/api/v2/admin/console'),
+      async (route) => {
+        const response = await route.fetch();
+        const document = (await response.json()) as { actions?: string[] };
+        await route.fulfill({ response, json: { ...document, actions: [...(document.actions ?? []), 'security_signals_reidentify'] } });
+      },
+    );
+    await page.route(
+      (url) => url.pathname.endsWith('/api/v2/admin/security_signals/administration/reidentify'),
+      (route) =>
+        route.fulfill({
+          headers: { 'Cache-Control': 'no-store' },
+          json: {
+            signal_id: SECURITY_SIGNAL_DETAIL_EXAMPLE.signal_id,
+            role: 'actor',
+            outcome: 'resolved',
+            person: { user_id: 42, display_name: 'Ada Lovelace', email: 'ada@example.com' },
+          },
+        }),
+    );
+    await page.goto(BASE_URL + '/admin/app/security/signals/list', { waitUntil: 'domcontentloaded' });
+    await adminShellSettled(page);
+    if (scheme === 'light') await useLightScheme(page);
+    await page.getByTestId(`security-signal-row-${SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id}`).click({ timeout: 20_000 });
+    await page.getByTestId('security-signal-reidentify-actor').click({ timeout: 20_000 });
+    const dialog = page.getByTestId('security-signal-reidentify-dialog');
+    await dialog.getByRole('combobox').click();
+    await page.getByRole('option', { name: 'Incident investigation' }).click();
+    await dialog.getByRole('button', { name: 'Resolve' }).click();
+    await expect(dialog).toBeHidden({ timeout: 20_000 });
+    await expect(page.getByTestId('security-signal-reidentify-answer')).toBeVisible({ timeout: 20_000 });
+    await noProgressBar(page);
+    await settle(page);
+    await expect(page).toHaveScreenshot(`admin-security-signal-reidentify${suffix}.png`, {
+      fullPage: false,
+      mask: adminVolatileRegions(page),
+      stylePath: ADMIN_SCREENSHOT_STYLE,
+      ...SNAPSHOT_TOLERANCE,
+    });
+  });
+}
+
+/*
  * Security signals › Export (ADR-0058 E5.10, issue 2412), in both schemes:
  * an operator sink delivering and an administrator sink paused for a refused
  * credential with its dead letters and re-drive, served from the `v2.yaml`

@@ -70,9 +70,11 @@ export function useRetentionPolicies(): UseQueryResult<readonly RetentionPolicy[
 }
 
 /** `GET /admin/legal_holds`, newest first. */
-export function useLegalHolds(activeOnly: boolean): UseQueryResult<readonly LegalHold[], Error> {
+export function useLegalHolds(activeOnly: boolean, enabled = true): UseQueryResult<readonly LegalHold[], Error> {
   return useQuery({
     queryKey: retentionKeys.holds(activeOnly),
+    // Off for a caller who cannot list holds: the read would only be refused.
+    enabled,
     queryFn: async ({ signal }): Promise<readonly LegalHold[]> => {
       const params = activeOnly ? { active: true } : undefined;
       const body = unwrapBody(await listLegalHolds(params, { signal })) as

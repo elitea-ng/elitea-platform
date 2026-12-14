@@ -4,6 +4,7 @@ fn allowlist(entries: &[&str]) -> CodePackagePolicy {
     CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
         mode: WorkerCodePackagesModeV1::Allowlist.into(),
         allow: entries.iter().map(|e| (*e).to_owned()).collect(),
+        ..Default::default()
     }))
     .unwrap()
 }
@@ -23,6 +24,7 @@ fn absent_and_open_admit_everything() {
         CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
             mode: WorkerCodePackagesModeV1::Open.into(),
             allow: vec![],
+            ..Default::default()
         }))
         .unwrap(),
     ] {
@@ -48,6 +50,7 @@ fn malformed_policies_fail_closed() {
         let policy = WorkerCodePackagesV1 {
             mode: WorkerCodePackagesModeV1::Allowlist.into(),
             allow: allow.clone(),
+            ..Default::default()
         };
         assert_eq!(
             CodePackagePolicy::from_proto(Some(&policy)),
@@ -60,10 +63,12 @@ fn malformed_policies_fail_closed() {
         WorkerCodePackagesV1 {
             mode: 9,
             allow: vec![],
+            ..Default::default()
         },
         WorkerCodePackagesV1 {
             mode: WorkerCodePackagesModeV1::Open.into(),
             allow: vec!["npm:lodash".into()],
+            ..Default::default()
         },
     ] {
         assert_eq!(
@@ -165,5 +170,111 @@ fn javascript_specifiers_after_any_quote_are_read() {
             (Ecosystem::Jsr, "@std/bytes", Some("1.0.4")),
             (Ecosystem::Npm, "@types/node", None),
         ]
+    );
+}
+
+fn mirror(npm: &str, jsr: &str, crates: &str, entries: &[&str]) -> WorkerCodePackagesV1 {
+    WorkerCodePackagesV1 {
+        mode: WorkerCodePackagesModeV1::Mirror.into(),
+        allow: entries.iter().map(|e| (*e).to_owned()).collect(),
+        npm_registry: npm.into(),
+        jsr_registry: jsr.into(),
+        crates_registry: crates.into(),
+    }
+}
+
+fn declared(ecosystem: Ecosystem, name: &str) -> Declared {
+    Declared {
+        ecosystem,
+        name: name.into(),
+        spec: None,
+    }
+}
+
+/// #3490, #3491: in mirror mode an ecosystem without a mirror admits no
+/// package, and an empty list does not narrow the mirror.
+#[test]
+fn mirror_mode_admits_only_ecosystems_with_a_mirror() {
+    let policy = CodePackagePolicy::from_proto(Some(&mirror(
+        "https://npm.mirror.example/",
+        "",
+        "sparse+https://crates.mirror.example/index/",
+        &[],
+    )))
+    .unwrap();
+    assert!(policy.restricts());
+    assert_eq!(policy.canonical_entries(), None);
+    assert!(policy.admit(&[declared(Ecosystem::Npm, "lodash")]).is_ok());
+    assert!(policy.admit(&[crate_named("serde", "1")]).is_ok());
+    for refused in [Ecosystem::Jsr, Ecosystem::Pypi] {
+        assert!(policy.admit(&[declared(refused, "@std/path")]).is_err());
+    }
+    // A non-empty list narrows the mirror, as in allowlist mode.
+    let narrowed = CodePackagePolicy::from_proto(Some(&mirror(
+        "https://npm.mirror.example/",
+        "",
+        "",
+        &["npm:lodash"],
+    )))
+    .unwrap();
+    assert_eq!(
+        narrowed.canonical_entries(),
+        Some(vec!["npm:lodash".into()])
+    );
+    assert!(
+        narrowed
+            .admit(&[declared(Ecosystem::Npm, "lodash")])
+            .is_ok()
+    );
+    assert!(
+        narrowed
+            .admit(&[declared(Ecosystem::Npm, "left-pad")])
+            .is_err()
+    );
+}
+
+#[test]
+fn malformed_mirror_policies_fail_closed() {
+    for policy in [
+        // Mirror mode names at least one registry.
+        mirror("", "", "", &[]),
+        // Registries only in mirror mode.
+        WorkerCodePackagesV1 {
+            mode: WorkerCodePackagesModeV1::Allowlist.into(),
+            npm_registry: "https://npm.mirror.example/".into(),
+            ..Default::default()
+        },
+        WorkerCodePackagesV1 {
+            mode: WorkerCodePackagesModeV1::Open.into(),
+            crates_registry: "sparse+https://crates.mirror.example/".into(),
+            ..Default::default()
+        },
+        mirror("http://npm.mirror.example/", "", "", &[]),
+        mirror("https://npm.mirror.example", "", "", &[]),
+        mirror("https://npm.mirror.example:8443/", "", "", &[]),
+        mirror("https://user:secret@npm.mirror.example/", "", "", &[]),
+        mirror("https://10.0.0.1/", "", "", &[]),
+        mirror("https://NPM.mirror.example/", "", "", &[]),
+        mirror("https://npm.mirror.example/a/../", "", "", &[]),
+        mirror("https://npm.mirror.example/a?b/", "", "", &[]),
+        mirror("", "", "https://crates.mirror.example/", &[]),
+        mirror("", "sparse+https://jsr.mirror.example/", "", &[]),
+        mirror("", "", "sparse+https://crates.mirror.example/", &["lodash"]),
+    ] {
+        assert_eq!(
+            CodePackagePolicy::from_proto(Some(&policy)),
+            Err(InvalidPolicy),
+            "{policy:?}"
+        );
+    }
+    let long = format!("https://mirror.example/{}/", "a".repeat(MAX_REGISTRY_BYTES));
+    assert!(registry_host(&long, false).is_none());
+    assert_eq!(
+        registry_host("https://registry.internal/api/npm/npm-remote/", false),
+        Some("registry.internal")
+    );
+    assert_eq!(
+        registry_host("sparse+https://crates.mirror.example/", true),
+        Some("crates.mirror.example")
     );
 }
