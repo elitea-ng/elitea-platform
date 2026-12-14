@@ -88,6 +88,47 @@ describe('useChatModelSettings', () => {
     expect(conversationBody).toStrictEqual({ meta: { persona: 'qa', steps_limit: 8 } });
   });
 
+  it.each([
+    ['high', null],
+    ['off', 0.6],
+  ] as const)('saves reasoning %s with a compatible temperature', async (effort, temperature) => {
+    const writes = vi.fn();
+    server.use(
+      http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/77/5/p-user`, async ({ request }) => {
+        const body = await request.json() as { llm_settings: Record<string, unknown> };
+        writes(body.llm_settings);
+        const settings = body.llm_settings;
+        if (settings['reasoning_effort'] !== 'off' && settings['temperature'] != null) {
+          return HttpResponse.json({ error: 'temperature is not allowed together with reasoning_effort' }, { status: 400 });
+        }
+        return HttpResponse.json({ entity_settings: body });
+      }),
+      http.put(`${BASE}/elitea_core/conversation/prompt_lib/77/5`, () => HttpResponse.json({ id: '5' })),
+    );
+    const activeConversation = {
+      id: '5',
+      participants: [{
+        id: 'p-user',
+        entity_name: 'user',
+        entity_meta: { id: 9 },
+        entity_settings: { llm_settings: { model_name: 'gpt-5.4', model_project_id: 1, temperature: 0.6 } },
+      }],
+    };
+    const onError = vi.fn();
+    const { result } = renderHook(
+      () => useChatModelSettings({ activeConversation, projectId: '77', userId: '9', onError }),
+      { wrapper },
+    );
+
+    act(() => result.current.onSetSettings({ reasoning_effort: effort }));
+    await waitFor(() => expect(writes).toHaveBeenCalledWith(expect.objectContaining({
+      reasoning_effort: effort,
+      temperature,
+    })));
+    expect(result.current.settings['reasoning_effort']).toBe(effort);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('uses a new conversation default without attempting persistence before the conversation exists', async () => {
     let writes = 0;
     server.use(

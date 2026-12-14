@@ -176,6 +176,10 @@ function initialSettings(
 
 function modelSettingsOnly(settings: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
   const { steps_limit: _stepsLimit, ...modelSettings } = settings;
+  const effort = modelSettings['reasoning_effort'];
+  if (typeof effort === 'string' && effort !== '' && effort !== 'off' && modelSettings['temperature'] != null) {
+    return { ...modelSettings, temperature: null };
+  }
   return modelSettings;
 }
 
