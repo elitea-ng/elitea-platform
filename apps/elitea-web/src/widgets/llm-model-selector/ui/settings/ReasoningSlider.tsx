@@ -1,6 +1,6 @@
 import { memo } from 'react';
 
-import { Box, Slider, Typography } from '@mui/material';
+import { Box, Slider, type Theme, Typography } from '@mui/material';
 
 import { t } from '@/shared/i18n';
 
@@ -71,7 +71,7 @@ export const ReasoningSlider = memo(({ value, onChange, disabled, reasoningContr
           <Typography variant="bodyMedium" component="p">{title}</Typography>
           <Typography variant="bodyMedium" component="p">{REASONING_LABEL_ALWAYS_ON}</Typography>
         </Box>
-        <Typography variant="bodySmall" color="text.secondary" component="p">
+        <Typography variant="bodySmall" component="p" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted })}>
           {t('widgets.llmModelSelector.reasoningSlider.fixedOnNote', 'This model always thinks and cannot be switched off.')}
         </Typography>
       </Box>
