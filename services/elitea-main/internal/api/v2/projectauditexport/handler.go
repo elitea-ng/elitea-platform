@@ -476,6 +476,13 @@ func writeServiceError(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, status, refusal.Code, refusal.Message)
 		return
 	}
+	if auditexport.IsSinkBusy(err) {
+		// Another delivery to the sink is in flight (or another request
+		// waits for it): nothing changed, and the request can be repeated.
+		w.Header().Set("Retry-After", "30")
+		writeError(w, http.StatusServiceUnavailable, ErrStoreUnavailable, "another delivery to this export sink is in progress; try again shortly")
+		return
+	}
 	slog.ErrorContext(r.Context(), "project audit export sinks: the request failed", "error", err)
 	writeError(w, http.StatusServiceUnavailable, ErrStoreUnavailable, "the export sink store is unavailable")
 }
