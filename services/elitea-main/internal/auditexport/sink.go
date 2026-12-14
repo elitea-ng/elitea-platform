@@ -598,6 +598,29 @@ func (e SecurityExporter) Export(ctx context.Context, records []securityaudit.Re
 	return Fanout(sinks).Send(ctx, events)
 }
 
+// CatchUp delivers to the sinks that missed exported rows (they were not
+// served when the outbox exported them) those rows from the durable store,
+// from their own positions (issue 3628, security_catchup.go). The relay
+// runs it on its own loop: it never holds the outbox. Without a delivery
+// (no positions) it does nothing.
+func (e SecurityExporter) CatchUp(ctx context.Context) error {
+	if e.delivery == nil {
+		return nil
+	}
+	sinks := sinksOf(e.Sink)
+	if e.Provider != nil {
+		var err error
+		if sinks, err = e.Provider.Sinks(ctx); err != nil {
+			return err
+		}
+	} else if e.Sink == nil {
+		return nil
+	}
+	return e.delivery.catchUp(ctx, sinks)
+}
+
+var _ securityaudit.CatchUpExporter = SecurityExporter{}
+
 // errNoEnabledSink keeps a security audit batch pending while the dynamic
 // set has no sink.
 var errNoEnabledSink = errors.New("audit export: no export sink is enabled")
