@@ -51,7 +51,9 @@ impl CodePreparationFailure {
             Self::Cancelled => "pipeline.code_preparation_cancelled",
             Self::Unconfirmed => "pipeline.code_preparation_unconfirmed",
             Self::NotAllowed => elitea_faults::codes::PIPELINE_CODE_PACKAGE_NOT_ALLOWED.as_str(),
-            Self::LockMismatch => elitea_faults::codes::PIPELINE_CODE_PACKAGE_LOCK_MISMATCH.as_str(),
+            Self::LockMismatch => {
+                elitea_faults::codes::PIPELINE_CODE_PACKAGE_LOCK_MISMATCH.as_str()
+            }
         }
     }
     pub(super) fn graph_error(self) -> GraphError {

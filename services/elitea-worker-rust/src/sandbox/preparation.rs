@@ -274,12 +274,13 @@ impl PreparationJob {
         if self.registries.is_some() {
             return Err(InvalidRequest);
         }
-        self.registries = Some(match self.language {
+        let registries = match self.language {
             Language::Rust => mirrors.for_rust(),
             Language::JavaScript | Language::TypeScript => mirrors.for_javascript(),
             Language::Python if mirrors.has_python() => mirrors.for_python(),
             Language::Python => return Ok(self),
-        });
+        };
+        self.registries = Some(registries);
         self.to_transport()?;
         Ok(self)
     }
@@ -525,8 +526,7 @@ pub fn preparer_failure(receipt: &[u8]) -> Option<&'static str> {
         if line.len() > MAX_FAILURE_MARKER_BYTES {
             return None;
         }
-        let marker: serde_json::Map<String, serde_json::Value> =
-            serde_json::from_str(line).ok()?;
+        let marker: serde_json::Map<String, serde_json::Value> = serde_json::from_str(line).ok()?;
         if marker.get("status")?.as_str()? != "failed" {
             return None;
         }
@@ -1054,7 +1054,9 @@ mod tests {
     fn mirror_mode_replaces_the_python_registry_hosts_in_the_argv() {
         let public = runner_argv(&job_python());
         assert!(
-            public.contains(&"--allow-net=cdn.jsdelivr.net,pypi.org,files.pythonhosted.org".to_owned()),
+            public.contains(
+                &"--allow-net=cdn.jsdelivr.net,pypi.org,files.pythonhosted.org".to_owned()
+            ),
             "{public:?}"
         );
         let policy = python_mirror(
@@ -1072,7 +1074,12 @@ mod tests {
             network,
             [&"--allow-net=pyodide.mirror.example,pypi.mirror.example".to_owned()]
         );
-        for public_host in ["cdn.jsdelivr.net", "pypi.org", "files.pythonhosted.org", "npm.mirror.example"] {
+        for public_host in [
+            "cdn.jsdelivr.net",
+            "pypi.org",
+            "files.pythonhosted.org",
+            "npm.mirror.example",
+        ] {
             assert!(!argv.iter().any(|a| a.contains(public_host)), "{argv:?}");
         }
         // One mirror host for both: named once.
@@ -1109,7 +1116,10 @@ mod tests {
             "{text}"
         );
         let decoded = PreparationJob::from_transport(&bytes).unwrap();
-        assert_eq!(decoded.fingerprint().unwrap(), mirrored.fingerprint().unwrap());
+        assert_eq!(
+            decoded.fingerprint().unwrap(),
+            mirrored.fingerprint().unwrap()
+        );
         // A JavaScript request of the same run carries only its own mirrors.
         let js = native(Language::JavaScript, "export default 1;")
             .with_registries(&policy)
@@ -1305,12 +1315,10 @@ mod tests {
     /// stderr, the Cargo preparer on stdout); any other text does not.
     #[test]
     fn preparer_refusals_pass_through_as_a_closed_set() {
-        let python = |code: &str| {
-            format!("{{\"revision\":1,\"status\":\"failed\",\"error\":\"{code}\"}}\n")
-        };
-        let javascript = |code: &str| {
-            format!("{{\"revision\":2,\"status\":\"failed\",\"error\":\"{code}\"}}\n")
-        };
+        let python =
+            |code: &str| format!("{{\"revision\":1,\"status\":\"failed\",\"error\":\"{code}\"}}\n");
+        let javascript =
+            |code: &str| format!("{{\"revision\":2,\"status\":\"failed\",\"error\":\"{code}\"}}\n");
         let cargo = |code: &str| {
             format!(
                 "{{\"revision\":1,\"status\":\"failed\",\"code\":\"{code}\",\"diagnostic\":\"x\",\"record_sha256\":null,\"archive_sha256\":null}}\n"
@@ -1320,12 +1328,22 @@ mod tests {
             ("package_not_allowed", PREPARATION_PACKAGE_NOT_ALLOWED),
             ("author_lock_mismatch", PREPARATION_LOCK_MISMATCH),
         ] {
-            assert_eq!(preparer_failure(&envelope("failed", "", &python(code))), Some(expected));
             assert_eq!(
-                preparer_failure(&envelope("failed", "", &format!("warning\n{}", javascript(code)))),
+                preparer_failure(&envelope("failed", "", &python(code))),
                 Some(expected)
             );
-            assert_eq!(preparer_failure(&envelope("failed", &cargo(code), "")), Some(expected));
+            assert_eq!(
+                preparer_failure(&envelope(
+                    "failed",
+                    "",
+                    &format!("warning\n{}", javascript(code))
+                )),
+                Some(expected)
+            );
+            assert_eq!(
+                preparer_failure(&envelope("failed", &cargo(code), "")),
+                Some(expected)
+            );
         }
         for (stdout, stderr) in [
             // Codes outside the set, and other text.
@@ -1334,13 +1352,20 @@ mod tests {
             (cargo("integrity_mismatch"), String::new()),
             (cargo("invalid_declaration"), String::new()),
             (String::new(), "package_not_allowed\n".to_owned()),
-            (String::new(), "A declared package is outside the Code package allowlist".to_owned()),
+            (
+                String::new(),
+                "A declared package is outside the Code package allowlist".to_owned(),
+            ),
             // The marker is the last line only.
-            (String::new(), format!("{}trailing text\n", python("package_not_allowed"))),
+            (
+                String::new(),
+                format!("{}trailing text\n", python("package_not_allowed")),
+            ),
             // A marker that does not say failed.
             (
                 String::new(),
-                "{\"revision\":1,\"status\":\"resolved\",\"error\":\"package_not_allowed\"}".to_owned(),
+                "{\"revision\":1,\"status\":\"resolved\",\"error\":\"package_not_allowed\"}"
+                    .to_owned(),
             ),
             // A code with any other spelling.
             (String::new(), python("Package_Not_Allowed")),

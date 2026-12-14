@@ -1082,7 +1082,10 @@ mod tests {
                 r#"{"revision":1,"status":"failed","error":"author_lock_mismatch"}"#,
                 Some(PREPARATION_LOCK_MISMATCH),
             ),
-            (r#"{"revision":1,"status":"failed","error":"preparation_failed"}"#, None),
+            (
+                r#"{"revision":1,"status":"failed","error":"preparation_failed"}"#,
+                None,
+            ),
             ("private registry text", None),
         ] {
             let bytes = log("", &format!("{marker}\n"));

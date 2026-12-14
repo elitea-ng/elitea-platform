@@ -672,9 +672,7 @@ pub(super) fn retryable(error: &SandboxCallError) -> bool {
 /// bounded owner text, not an approved public reason, and stays the generic
 /// preparation failure.
 fn preparation_failed(code: &str) -> CodePreparationFailure {
-    use crate::sandbox::preparation::{
-        PREPARATION_LOCK_MISMATCH, PREPARATION_PACKAGE_NOT_ALLOWED,
-    };
+    use crate::sandbox::preparation::{PREPARATION_LOCK_MISMATCH, PREPARATION_PACKAGE_NOT_ALLOWED};
     match code {
         PREPARATION_PACKAGE_NOT_ALLOWED => {
             package_refusal("preparer_refused", "");
@@ -932,7 +930,11 @@ mod tests {
         assert_eq!(
             admit_declared_packages(
                 &policy,
-                &invocation(CodeLanguage::JavaScript, "import p from 'npm:left-pad';", None)
+                &invocation(
+                    CodeLanguage::JavaScript,
+                    "import p from 'npm:left-pad';",
+                    None
+                )
             ),
             Err(CodePreparationFailure::NotAllowed)
         );

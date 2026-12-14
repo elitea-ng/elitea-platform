@@ -202,7 +202,11 @@ fn python_mirrors_admit_python_packages_and_name_their_hosts() {
         "https://pypi.mirror.example/simple/",
     )))
     .unwrap();
-    assert!(policy.admit(&[declared(Ecosystem::Pypi, "humanize")]).is_ok());
+    assert!(
+        policy
+            .admit(&[declared(Ecosystem::Pypi, "humanize")])
+            .is_ok()
+    );
     assert!(policy.admit(&[declared(Ecosystem::Npm, "lodash")]).is_err());
     let mirrors = policy.mirrors().unwrap();
     assert!(mirrors.has_python());
@@ -223,13 +227,9 @@ fn python_mirrors_admit_python_packages_and_name_their_hosts() {
     .unwrap();
     assert_eq!(shared.mirrors().unwrap().python_hosts(), ["mirror.example"]);
     // Without the Python mirrors a Python package is refused.
-    let npm_only = CodePackagePolicy::from_proto(Some(&mirror(
-        "https://npm.mirror.example/",
-        "",
-        "",
-        &[],
-    )))
-    .unwrap();
+    let npm_only =
+        CodePackagePolicy::from_proto(Some(&mirror("https://npm.mirror.example/", "", "", &[])))
+            .unwrap();
     assert!(!npm_only.mirrors().unwrap().has_python());
     assert!(npm_only.mirrors().unwrap().for_python().is_empty());
     assert!(
@@ -245,13 +245,22 @@ fn malformed_python_mirrors_fail_closed() {
         // Set together or not at all.
         python_mirror("https://pyodide.mirror.example/", ""),
         python_mirror("", "https://pypi.mirror.example/simple/"),
-        python_mirror("http://pyodide.mirror.example/", "https://pypi.mirror.example/simple/"),
-        python_mirror("https://pyodide.mirror.example/", "https://pypi.mirror.example/simple"),
+        python_mirror(
+            "http://pyodide.mirror.example/",
+            "https://pypi.mirror.example/simple/",
+        ),
+        python_mirror(
+            "https://pyodide.mirror.example/",
+            "https://pypi.mirror.example/simple",
+        ),
         python_mirror(
             "https://pyodide.mirror.example:8443/",
             "https://pypi.mirror.example/simple/",
         ),
-        python_mirror("https://pyodide.mirror.example/", "https://10.0.0.1/simple/"),
+        python_mirror(
+            "https://pyodide.mirror.example/",
+            "https://10.0.0.1/simple/",
+        ),
         python_mirror(
             "https://pyodide.mirror.example/",
             "sparse+https://pypi.mirror.example/simple/",
