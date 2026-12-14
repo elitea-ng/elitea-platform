@@ -4622,21 +4622,48 @@ test = "locals_carry_what_they_were_assigned_from"
 
 [[allow]]
 file = "python/facts.rs"
+fn = "collect_single_scope_global_rebinds"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Checks per-scope bound identifier membership against declared globals in `python/facts.rs::collect_single_scope_global_rebinds` via `contains`."
+test = "python_receiver_type_source_covers_all_six_classifications"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "finalize_return_source"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Verifies whether a resolved return annotation names an indexed class in `python/facts.rs::finalize_return_source` via `contains`."
+test = "python_receiver_type_source_covers_all_six_classifications"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "import_bound_head"
+pattern = "split"
+max_hits = 1
+class = "A-ident"
+reason = "Extracts the bound head identifier of dotted plain imports in `python/facts.rs::import_bound_head` via `split`."
+test = "python_src_layout_plain_and_aliased_imports_spell_consistently"
+
+[[allow]]
+file = "python/facts.rs"
 fn = "infer_attr_call_return_type"
 pattern = "contains"
-max_hits = 3
+max_hits = 2
 class = "A-ident"
 reason = "Checks per-file class set membership for attribute calls in `python/facts.rs::infer_attr_call_return_type` via `contains`."
 test = "python_duplicate_module_key_prefers_caller_root_and_flags_ties"
 
 [[allow]]
 file = "python/facts.rs"
-fn = "insert_stmt_import_bindings"
-pattern = "split"
+fn = "infer_class_or_super_attr_return"
+pattern = "contains"
 max_hits = 1
 class = "A-ident"
-reason = "Extracts the bound head identifier of dotted plain imports in `python/facts.rs::insert_stmt_import_bindings` via `split`."
-test = "python_src_layout_plain_and_aliased_imports_spell_consistently"
+reason = "Checks same-file class set membership for class/super attribute calls in `python/facts.rs::infer_class_or_super_attr_return` via `contains`."
+test = "python_receiver_type_source_covers_all_six_classifications"
 
 [[allow]]
 file = "python/facts.rs"
@@ -4646,6 +4673,15 @@ max_hits = 2
 class = "A-ident"
 reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/facts.rs::is_local_binding`."
 test = "off_by_default_adds_nothing"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "is_shadowed_by_nested_def"
+pattern = "contains"
+max_hits = 2
+class = "A-ident"
+reason = "Checks enclosing global declarations and nested def bindings in `python/facts.rs::is_shadowed_by_nested_def` via `contains`."
+test = "python_receiver_type_source_covers_all_six_classifications"
 
 [[allow]]
 file = "python/facts.rs"
@@ -4664,6 +4700,15 @@ max_hits = 3
 class = "A-ident"
 reason = "Checks collection membership or delimiter presence on constructed symbol data in `python/facts.rs::lookup_var_type`."
 test = "calls_carry_their_receiver"
+
+[[allow]]
+file = "python/facts.rs"
+fn = "mark_rebound_names"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Checks declared scope symbol membership before marking rebindings in `python/facts.rs::mark_rebound_names` via `contains`."
+test = "python_receiver_type_source_covers_all_six_classifications"
 
 [[allow]]
 file = "python/facts.rs"

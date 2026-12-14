@@ -1837,7 +1837,19 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// platform.signal_dropped once per increase (issue 3648, ADR-0058
 	// section 3). 0387 is claimed by an open pull request; a gap costs
 	// nothing (see 383). No permission.
-	require.EqualValues(t, 388, Head(shared))
+	//
+	// 389: shared/0389_audit_retention_scheduler_role.sql, elitea-scheduler's
+	// own database role (issue 3579): elitea_runtime.scheduler_role() records
+	// it, grant_scheduler_role grants it the app role's rights and alone
+	// EXECUTE on audit_events_retention_batch (taken from the app role;
+	// audit_tables_append_only now follows the record), forget_scheduler_role
+	// clears the record; a trigger on elitea_runtime.retention_policy refuses
+	// a write of the platform admin_audit row to every role but the owner; the
+	// erasure functions of 0345 refuse an account that still exists, and
+	// elitea_runtime.audit_deleted_accounts (written by an owner trigger on
+	// public.auth_core__user) keeps a deleted account id from coming back.
+	// No permission.
+	require.EqualValues(t, 389, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

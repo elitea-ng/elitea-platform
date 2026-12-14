@@ -36,6 +36,11 @@ ELITEA_GATEWAY_DATABASE_URL
 ELITEA_GATEWAY_ROLE
 ELITEA_WORKER_DATABASE_URL
 ELITEA_WORKER_ROLE
+# elitea-scheduler's role, read by elitea-migrate (issue 3579): a Secret
+# reference rendered from postgresql.schedulerExistingSecret, user only; the
+# *_ROLE name is the direct alternative the standalone stack uses.
+ELITEA_SCHEDULER_DATABASE_URL
+ELITEA_SCHEDULER_ROLE
 OIDC_CLIENT_ID
 OIDC_CLIENT_SECRET
 # GOOGLE_APPLICATION_CREDENTIALS (S17): deliberately NOT wired as a chart
