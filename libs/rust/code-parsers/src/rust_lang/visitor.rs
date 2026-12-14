@@ -74,8 +74,8 @@ type Pair = (String, String);
 
 pub(super) struct ParsedRustFile {
     pub result: ParseResult,
-    pub fn_returns: HashMap<String, super::FnReturnPair>,
-    pub struct_fields: HashMap<(String, String), String>,
+    pub struct_typed_fields: Vec<(Vec<String>, String, String, super::ScopedTypeRef)>,
+    pub typed_fn_returns: Vec<super::TypedFnReturn>,
     pub fn_sig_types: Vec<(String, String, crate::model::Range)>,
     pub rel_facts: Vec<Option<super::AstRelFact>>,
     pub use_facts: Vec<super::AstUseFact>,
@@ -113,8 +113,8 @@ pub(super) fn parse_source_with_facts(
 ) -> ParsedRustFile {
     let empty_facts = |result: ParseResult| ParsedRustFile {
         result,
-        fn_returns: HashMap::new(),
-        struct_fields: HashMap::new(),
+        struct_typed_fields: Vec::new(),
+        typed_fn_returns: Vec::new(),
         fn_sig_types: Vec::new(),
         rel_facts: Vec::new(),
         use_facts: Vec::new(),
@@ -175,15 +175,10 @@ pub(super) fn parse_source_with_facts(
         relationships: visitor.relationships,
         ..ParseResult::new(file_path, "rust")
     };
-    let fn_returns = visitor
-        .fn_return_types
-        .into_iter()
-        .map(|(k, (val_opt, _, iter_opt))| (k, (val_opt, iter_opt)))
-        .collect();
     ParsedRustFile {
         result,
-        fn_returns,
-        struct_fields: visitor.file_struct_fields,
+        struct_typed_fields: visitor.struct_typed_fields,
+        typed_fn_returns: visitor.typed_fn_returns,
         fn_sig_types: visitor.fn_sig_types,
         rel_facts: visitor.rel_facts,
         use_facts: visitor.use_facts,
@@ -241,11 +236,17 @@ pub(super) struct Visitor<'s> {
     active_cfgs: Vec<String>,
     pub(super) local_vars: HashMap<String, String>,
     pub(super) local_inits: HashMap<String, String>,
+    pub(super) local_var_refs: HashMap<String, super::ScopedTypeRef>,
+    pub(super) local_init_facts: HashMap<String, super::MethodReceiverFact>,
     pub(super) local_bindings: HashSet<String>,
     pub(super) fn_return_types: HashMap<String, FnSignatureInfo>,
     pub(super) file_struct_fields: HashMap<(String, String), String>,
+    pub(super) struct_typed_fields: Vec<(Vec<String>, String, String, super::ScopedTypeRef)>,
+    pub(super) typed_fn_returns: Vec<super::TypedFnReturn>,
+    pub(super) same_file_struct_fields: HashMap<(String, String), super::ScopedTypeRef>,
     pub(super) file_type_aliases: HashMap<String, String>,
     pub(super) current_fn_err_type: Option<String>,
+    pub(super) current_fn_err_ref: Option<super::ScopedTypeRef>,
     pub(super) macro_reparse_depth: usize,
     pub(super) macro_row_offset: Option<usize>,
     pub(super) fn_sig_types: Vec<(String, String, crate::model::Range)>,
@@ -289,11 +290,17 @@ impl<'s> Visitor<'s> {
             active_cfgs: Vec::new(),
             local_vars: HashMap::new(),
             local_inits: HashMap::new(),
+            local_var_refs: HashMap::new(),
+            local_init_facts: HashMap::new(),
             local_bindings: HashSet::new(),
             fn_return_types: HashMap::new(),
             file_struct_fields: HashMap::new(),
+            struct_typed_fields: Vec::new(),
+            typed_fn_returns: Vec::new(),
+            same_file_struct_fields: HashMap::new(),
             file_type_aliases: HashMap::new(),
             current_fn_err_type: None,
+            current_fn_err_ref: None,
             macro_reparse_depth: 0,
             macro_row_offset: None,
             fn_sig_types: Vec::new(),
@@ -1543,19 +1550,42 @@ impl<'s> Visitor<'s> {
         let saved_state = if self.enhanced_graph {
             let saved_locals = std::mem::take(&mut self.local_vars);
             let saved_inits = std::mem::take(&mut self.local_inits);
+            let saved_var_refs = std::mem::take(&mut self.local_var_refs);
+            let saved_init_facts = std::mem::take(&mut self.local_init_facts);
             let saved_bindings = std::mem::take(&mut self.local_bindings);
             let saved_err = self.current_fn_err_type.take();
+            let saved_err_ref = self.current_fn_err_ref.take();
             self.seed_param_types(node);
-            Some((saved_locals, saved_inits, saved_bindings, saved_err))
+            Some((
+                saved_locals,
+                saved_inits,
+                saved_var_refs,
+                saved_init_facts,
+                saved_bindings,
+                saved_err,
+                saved_err_ref,
+            ))
         } else {
             None
         };
         self.walk_body(block, full_name);
-        if let Some((saved_locals, saved_inits, saved_bindings, saved_err)) = saved_state {
+        if let Some((
+            saved_locals,
+            saved_inits,
+            saved_var_refs,
+            saved_init_facts,
+            saved_bindings,
+            saved_err,
+            saved_err_ref,
+        )) = saved_state
+        {
             self.local_vars = saved_locals;
             self.local_inits = saved_inits;
+            self.local_var_refs = saved_var_refs;
+            self.local_init_facts = saved_init_facts;
             self.local_bindings = saved_bindings;
             self.current_fn_err_type = saved_err;
+            self.current_fn_err_ref = saved_err_ref;
         }
     }
 
