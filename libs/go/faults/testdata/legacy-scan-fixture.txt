@@ -1,0 +1,66 @@
+# The shared fixture of the legacy fault-code scan. Both scanners run it and
+# must answer exactly the "--- want" pairs: TestLegacyScanFixture
+# (libs/go/faults/gate_test.go, ci-go) and check-legacy-fault-codes.test.mjs
+# (scripts/ci, the always tier). A "--- file: <path>" line starts a file whose
+# text runs to the next marker line; the lines after "--- want" are the pairs.
+# Change a rule in one scanner and this fixture in the same pull request.
+--- file: libs/rust/demo/src/kind.rs
+pub enum Kind { Denied, Parsed, Plain }
+
+const OUTSIDE: &str = "outside.fn_body";
+
+impl Kind {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Kind::Denied => "tool.denied_here",
+            Kind::Parsed => {
+                let _unused = "nested.block_value";
+                "return_annotation"
+            }
+            Kind::Plain => "plain",
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        "not_a.code_fn"
+    }
+}
+--- file: libs/rust/demo/src/owned.rs
+impl Owned {
+    fn code(self) -> &'static str {
+        if self.0 { "owned.by_value" } else { "Mixed.Case" }
+    }
+    fn as_str(&self) -> &'static str { "trailing.dot." }
+}
+--- file: libs/rust/demo/src/code.rs
+impl Code {
+    fn code(&self) -> &'static str {
+        // A literal in a comment still counts: "commented.code"
+        "a.b"
+    }
+}
+--- file: libs/rust/demo/tests/fixture.rs
+impl T { fn as_str(&self) -> &'static str { "in_tests.dir" } }
+--- file: libs/rust/demo/src/kind_tests.rs
+impl T { fn as_str(&self) -> &'static str { "in_tests.file" } }
+--- file: libs/rust/vendor/crate/src/lib.rs
+impl T { fn as_str(&self) -> &'static str { "vendored.code" } }
+--- file: services/elitea-main/internal/api/v2/demo/handler.go
+package demo
+
+var body = map[string]any{"reason": "quota_exceeded", "other": "not_counted"}
+var spaced = `{"reason":   "spaced_reason"}`
+var dotted = map[string]any{"reason": "dotted.reason"}
+--- file: services/elitea-main/internal/api/v2/demo/handler_test.go
+var body = map[string]any{"reason": "test_only"}
+--- file: services/elitea-main/internal/domain/demo/demo.go
+var body = map[string]any{"reason": "outside_api"}
+--- want
+libs/rust/demo/src/kind.rs:tool.denied_here
+libs/rust/demo/src/kind.rs:nested.block_value
+libs/rust/demo/src/kind.rs:return_annotation
+libs/rust/demo/src/owned.rs:owned.by_value
+libs/rust/demo/src/code.rs:commented.code
+libs/rust/demo/src/code.rs:a.b
+services/elitea-main/internal/api/v2/demo/handler.go:quota_exceeded
+services/elitea-main/internal/api/v2/demo/handler.go:spaced_reason
