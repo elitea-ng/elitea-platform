@@ -99,6 +99,93 @@ fn uses_dependency_bundle(request: &serde_json::Value) -> Result<bool, &'static 
     }
 }
 
+/// The mirror registries a JavaScript bundle was prepared from (#3490):
+/// the hydrated bundle's `elitea-javascript-registries.json`, which the
+/// adapter's preparation wrote in mirror mode and hydration verified
+/// against the digest-bound record. Absent: the public registries.
+#[derive(serde::Deserialize, Debug, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+struct BundleRegistries {
+    npm: Option<String>,
+    jsr: Option<String>,
+}
+
+fn bundle_registries(
+    path: &std::path::Path,
+) -> Result<Option<BundleRegistries>, Box<dyn std::error::Error>> {
+    let bytes = match std::fs::symlink_metadata(path) {
+        Ok(stat) if stat.is_file() && stat.len() <= 2048 => std::fs::read(path)?,
+        Ok(_) => return Err("Native registries record is invalid".into()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error.into()),
+    };
+    let registries: BundleRegistries = serde_json::from_slice(&bytes)?;
+    if [&registries.npm, &registries.jsr]
+        .into_iter()
+        .flatten()
+        .any(|url| registry_host(url).is_none())
+    {
+        return Err("Native registries record is invalid".into());
+    }
+    Ok(Some(registries))
+}
+
+/// The host of `https://<host>/<path>/`, as the worker's `registry_host`.
+fn registry_host(url: &str) -> Option<&str> {
+    if url.len() > 256 || !url.ends_with('/') {
+        return None;
+    }
+    let (host, path) = url.strip_prefix("https://")?.split_once('/')?;
+    let labels: Vec<&str> = host.split('.').collect();
+    let dns = !host.is_empty()
+        && host.len() <= 253
+        && labels.iter().all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+        })
+        && labels
+            .last()
+            .is_some_and(|last| !last.bytes().all(|b| b.is_ascii_digit()));
+    let path_ok = path.is_empty()
+        || path.strip_suffix('/').is_some_and(|segments| {
+            segments.split('/').all(|segment| {
+                !segment.is_empty()
+                    && segment != "."
+                    && segment != ".."
+                    && segment
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-._~".contains(&b))
+            })
+        });
+    (dns && path_ok).then_some(host)
+}
+
+/// The execution import grant: the public registry hosts, or the mirror
+/// hosts the bundle was prepared from (#3490), or no remote module at all.
+fn import_grant(registries: Option<&BundleRegistries>) -> String {
+    let Some(registries) = registries else {
+        return "--allow-import=jsr.io,registry.npmjs.org".to_owned();
+    };
+    let hosts: std::collections::BTreeSet<&str> = [&registries.npm, &registries.jsr]
+        .into_iter()
+        .flatten()
+        .filter_map(|url| registry_host(url))
+        .collect();
+    if hosts.is_empty() {
+        "--no-remote".to_owned()
+    } else {
+        format!(
+            "--allow-import={}",
+            hosts.into_iter().collect::<Vec<_>>().join(",")
+        )
+    }
+}
+
 fn prepare()
 -> Result<(Command, Option<code_platform_bridge::LaunchBinding>), Box<dyn std::error::Error>> {
     if std::env::args().skip(1).collect::<Vec<_>>() != [REQUEST] {
@@ -125,30 +212,42 @@ fn prepare()
             return Err("Native ready proof is missing".into());
         }
         // The adapter verifies the exact ready record and all file hashes before source execution.
+        let registries = bundle_registries(&base.join("cache/elitea-javascript-registries.json"))?;
         command = Command::new("/usr/local/bin/deno");
         command
             .env_clear()
             .env("DENO_DIR", "/workspace/native-bundle/cache/deno-cache")
-            .env("HOME", "/workspace")
-            .args([
-                "run",
-                "--no-prompt",
-                "--cached-only",
-                "--no-config",
-                "--node-modules-dir=none",
-                "--frozen",
-                "--lock=/workspace/native-bundle/cache/elitea-javascript-lock.json",
-                "--allow-import=jsr.io,registry.npmjs.org",
-                "--allow-read=/opt/elitea-code,/workspace",
-                "--allow-write=/workspace",
-                "--allow-env=NODE_DEBUG",
-                "--deny-net",
-                "--deny-run",
-                "--deny-ffi",
-                adapter(language)?,
-                REQUEST,
-                "/workspace",
-            ]);
+            .env("HOME", "/workspace");
+        if let Some(registries) = &registries {
+            // #3490: resolve the cache against the mirrors it was prepared
+            // from. --deny-net below still forbids any network access.
+            if let Some(npm) = &registries.npm {
+                command.env("NPM_CONFIG_REGISTRY", npm);
+            }
+            if let Some(jsr) = &registries.jsr {
+                command.env("JSR_URL", jsr);
+            }
+        }
+        let import = import_grant(registries.as_ref());
+        command.args([
+            "run",
+            "--no-prompt",
+            "--cached-only",
+            "--no-config",
+            "--node-modules-dir=none",
+            "--frozen",
+            "--lock=/workspace/native-bundle/cache/elitea-javascript-lock.json",
+            import.as_str(),
+            "--allow-read=/opt/elitea-code,/workspace",
+            "--allow-write=/workspace",
+            "--allow-env=NODE_DEBUG",
+            "--deny-net",
+            "--deny-run",
+            "--deny-ffi",
+            adapter(language)?,
+            REQUEST,
+            "/workspace",
+        ]);
     }
     if language == "python" && !prepared_dependencies {
         std::fs::create_dir_all("/workspace/wheels")?;
@@ -298,6 +397,46 @@ mod tests {
             assert!(args.contains(&required));
         }
         assert_eq!(command.get_envs().count(), 2);
+    }
+
+    #[test]
+    fn execution_imports_from_the_registries_the_bundle_was_prepared_from() {
+        assert_eq!(
+            import_grant(None),
+            "--allow-import=jsr.io,registry.npmjs.org"
+        );
+        let mirrors = BundleRegistries {
+            npm: Some("https://npm.mirror.example/api/npm/".into()),
+            jsr: Some("https://jsr.mirror.example/".into()),
+        };
+        assert_eq!(
+            import_grant(Some(&mirrors)),
+            "--allow-import=jsr.mirror.example,npm.mirror.example"
+        );
+        let none = BundleRegistries {
+            npm: None,
+            jsr: None,
+        };
+        assert_eq!(import_grant(Some(&none)), "--no-remote");
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("elitea-javascript-registries.json");
+        assert_eq!(bundle_registries(&path).unwrap(), None);
+        std::fs::write(&path, br#"{"npm":"https://npm.mirror.example/"}"#).unwrap();
+        assert_eq!(
+            bundle_registries(&path).unwrap(),
+            Some(BundleRegistries {
+                npm: Some("https://npm.mirror.example/".into()),
+                jsr: None
+            })
+        );
+        for invalid in [
+            r#"{"npm":"http://npm.mirror.example/"}"#,
+            r#"{"npm":"https://npm.mirror.example:8443/"}"#,
+            r#"{"crates":"sparse+https://crates.mirror.example/"}"#,
+        ] {
+            std::fs::write(&path, invalid).unwrap();
+            assert!(bundle_registries(&path).is_err(), "{invalid}");
+        }
     }
 
     #[test]

@@ -30,9 +30,32 @@ pub struct PreparationJob {
     /// open, so an open run's request and fingerprint are unchanged.
     #[serde(skip_serializing_if = "Option::is_none")]
     packages: Option<Vec<String>>,
+    /// The run's mirror registries for this language (#3490, #3491),
+    /// present only in `mirror` mode. Absent keeps the public registries,
+    /// and the request and fingerprint of earlier releases.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    registries: Option<super::code_packages::Registries>,
 }
 
 impl PreparationJob {
+    /// The JavaScript preparation network grant: the public registries, the
+    /// mirror hosts in `mirror` mode, or none at all when `mirror` mode
+    /// names no npm or JSR mirror (#3490).
+    #[cfg(feature = "sandbox-supervisor")]
+    fn javascript_network(&self) -> String {
+        match &self.registries {
+            None => "--allow-net=jsr.io,registry.npmjs.org".to_owned(),
+            Some(registries) => {
+                let hosts = registries.javascript_hosts();
+                if hosts.is_empty() {
+                    "--deny-net".to_owned()
+                } else {
+                    format!("--allow-net={}", hosts.join(","))
+                }
+            }
+        }
+    }
+
     #[cfg(feature = "sandbox-supervisor")]
     #[must_use]
     pub(crate) fn source(&self) -> &str {
@@ -85,6 +108,7 @@ impl PreparationJob {
                 "timeout_seconds": self.timeout_seconds,
             })
         } else if self.revision == 2 {
+            let network = self.javascript_network();
             let argv = match self.language {
                 Language::JavaScript | Language::TypeScript => vec![
                     "/usr/local/bin/deno",
@@ -100,7 +124,7 @@ impl PreparationJob {
                     // environment variable: each child gets its own
                     // cleared environment.
                     "--deny-env",
-                    "--allow-net=jsr.io,registry.npmjs.org",
+                    network.as_str(),
                     "/opt/elitea-code/javascript_preparation_job.mjs",
                 ],
                 Language::Rust => vec!["/usr/local/bin/elitea-code-rust-prepare", "--retain"],
@@ -165,6 +189,7 @@ impl PreparationJob {
             execution_image_digest: None,
             execution_policy_revision: None,
             packages: None,
+            registries: None,
         };
         job.to_transport()?;
         Ok(job)
@@ -202,6 +227,7 @@ impl PreparationJob {
             execution_image_digest: None,
             execution_policy_revision: None,
             packages: None,
+            registries: None,
         };
         job.to_transport()?;
         Ok(job)
@@ -226,6 +252,33 @@ impl PreparationJob {
             return Err(InvalidRequest);
         }
         self.packages = Some(entries);
+        self.to_transport()?;
+        Ok(self)
+    }
+
+    /// Bind the run's mirror registries (#3490, #3491): only those this
+    /// language's preparation uses. Any other mode leaves the request
+    /// unchanged.
+    ///
+    /// # Errors
+    /// Returns `InvalidRequest` for a Python request in `mirror` mode (no
+    /// Python mirror yet), registries that are already bound, or a request
+    /// over the transport limit.
+    pub fn with_registries(
+        mut self,
+        policy: &super::code_packages::CodePackagePolicy,
+    ) -> Result<Self, InvalidRequest> {
+        let Some(mirrors) = policy.mirrors() else {
+            return Ok(self);
+        };
+        if self.registries.is_some() {
+            return Err(InvalidRequest);
+        }
+        self.registries = Some(match self.language {
+            Language::Rust => mirrors.for_rust(),
+            Language::JavaScript | Language::TypeScript => mirrors.for_javascript(),
+            Language::Python => return Err(InvalidRequest),
+        });
         self.to_transport()?;
         Ok(self)
     }
@@ -339,12 +392,15 @@ impl PreparationJob {
             execution_policy_revision: Option<String>,
             #[serde(default, deserialize_with = "packages_field")]
             packages: Option<Vec<String>>,
+            #[serde(default, deserialize_with = "registries_field")]
+            registries: Option<super::code_packages::Registries>,
         }
         if bytes.len() > MAX_TRANSPORT_BYTES {
             return Err(InvalidRequest);
         }
         let wire: WireJob = serde_json::from_slice(bytes).map_err(|_| InvalidRequest)?;
         let packages = wire.packages;
+        let registries = wire.registries;
         let job = match (
             wire.revision,
             wire.language,
@@ -376,6 +432,24 @@ impl PreparationJob {
             ),
             _ => Err(InvalidRequest),
         }?;
+        let job = match registries {
+            None => job,
+            // Only the registries of this language, each in its form.
+            Some(registries) => {
+                let scoped = match job.language {
+                    Language::Rust => registries.for_rust(),
+                    Language::JavaScript | Language::TypeScript => registries.for_javascript(),
+                    Language::Python => return Err(InvalidRequest),
+                };
+                if scoped != registries || !registries.valid() {
+                    return Err(InvalidRequest);
+                }
+                Self {
+                    registries: Some(registries),
+                    ..job
+                }
+            }
+        };
         let Some(entries) = packages else {
             return Ok(job);
         };
@@ -385,6 +459,7 @@ impl PreparationJob {
                 mode: crate::protocol::elitea::runtime::v1::WorkerCodePackagesModeV1::Allowlist
                     .into(),
                 allow: entries.clone(),
+                ..Default::default()
             },
         ))
         .map_err(|_| InvalidRequest)?;
@@ -581,6 +656,7 @@ mod tests {
             ("input", serde_json::json!({})),
             ("argv", serde_json::json!(["python", "-c", "pass"])),
             ("packages", serde_json::json!(["humanize"])),
+            ("registries", serde_json::json!({})),
             ("root", serde_json::json!("b".repeat(64))),
             (
                 "dependency_bundle_sha256",
@@ -669,6 +745,7 @@ mod tests {
         crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
             mode: WorkerCodePackagesModeV1::Allowlist.into(),
             allow: entries.iter().map(|e| (*e).to_owned()).collect(),
+            ..Default::default()
         }))
         .unwrap()
     }
@@ -795,6 +872,167 @@ mod tests {
         assert!(argv.contains(&"--deny-env"), "{argv:?}");
     }
 
+    fn mirror(
+        npm: &str,
+        jsr: &str,
+        crates: &str,
+        entries: &[&str],
+    ) -> crate::sandbox::code_packages::CodePackagePolicy {
+        use crate::protocol::elitea::runtime::v1::{
+            WorkerCodePackagesModeV1, WorkerCodePackagesV1,
+        };
+        crate::sandbox::code_packages::CodePackagePolicy::from_proto(Some(&WorkerCodePackagesV1 {
+            mode: WorkerCodePackagesModeV1::Mirror.into(),
+            allow: entries.iter().map(|e| (*e).to_owned()).collect(),
+            npm_registry: npm.into(),
+            jsr_registry: jsr.into(),
+            crates_registry: crates.into(),
+        }))
+        .unwrap()
+    }
+
+    #[cfg(feature = "sandbox-supervisor")]
+    fn runner_argv(job: &PreparationJob) -> Vec<String> {
+        use adk_sandbox::workspace::ManifestEntry;
+        let manifest = job.manifest().unwrap();
+        let runner = manifest
+            .entries
+            .iter()
+            .find_map(|entry| match entry {
+                ManifestEntry::File { path, content } if path == ".elitea-job.json" => {
+                    Some(serde_json::from_slice::<serde_json::Value>(content).unwrap())
+                }
+                _ => None,
+            })
+            .unwrap();
+        runner["argv"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| a.as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// #3490: `mirror` mode replaces the public registry hosts in the
+    /// JavaScript preparation argv with the mirror hosts, and only them.
+    #[cfg(feature = "sandbox-supervisor")]
+    #[test]
+    fn mirror_mode_replaces_the_registry_hosts_in_the_argv() {
+        let public = runner_argv(&native(Language::JavaScript, "export default 1;"));
+        assert!(public.contains(&"--allow-net=jsr.io,registry.npmjs.org".to_owned()));
+        let policy = mirror(
+            "https://npm.mirror.example/repository/npm/",
+            "https://jsr.mirror.example/",
+            "sparse+https://crates.mirror.example/index/",
+            &[],
+        );
+        let job = native(Language::TypeScript, "export default 1;")
+            .with_packages(&policy)
+            .and_then(|job| job.with_registries(&policy))
+            .unwrap();
+        let argv = runner_argv(&job);
+        let network: Vec<&String> = argv.iter().filter(|a| a.contains("-net")).collect();
+        assert_eq!(
+            network,
+            [&"--allow-net=jsr.mirror.example,npm.mirror.example".to_owned()]
+        );
+        assert!(
+            !argv
+                .iter()
+                .any(|a| a.contains("registry.npmjs.org") || a.contains("jsr.io")),
+            "{argv:?}"
+        );
+        // One mirror host for both: named once.
+        let shared = mirror(
+            "https://mirror.example/npm/",
+            "https://mirror.example/jsr/",
+            "",
+            &[],
+        );
+        let job = native(Language::JavaScript, "export default 1;")
+            .with_registries(&shared)
+            .unwrap();
+        assert!(runner_argv(&job).contains(&"--allow-net=mirror.example".to_owned()));
+        // Mirror mode without an npm or JSR mirror: no network at all.
+        let crates_only = mirror("", "", "sparse+https://crates.mirror.example/", &[]);
+        let job = native(Language::JavaScript, "export default 1;")
+            .with_registries(&crates_only)
+            .unwrap();
+        let argv = runner_argv(&job);
+        assert!(argv.contains(&"--deny-net".to_owned()), "{argv:?}");
+        assert!(
+            !argv.iter().any(|a| a.starts_with("--allow-net")),
+            "{argv:?}"
+        );
+    }
+
+    #[test]
+    fn mirror_registries_bind_the_fingerprint_per_language_and_round_trip() {
+        let policy = mirror(
+            "https://npm.mirror.example/",
+            "",
+            "sparse+https://crates.mirror.example/index/",
+            &["crates:itoa"],
+        );
+        let rust = native(Language::Rust, "[dependencies]\nitoa = \"=1.0.18\"\n");
+        let open = rust.fingerprint().unwrap();
+        let mirrored = rust
+            .with_packages(&policy)
+            .and_then(|job| job.with_registries(&policy))
+            .unwrap();
+        assert_ne!(mirrored.fingerprint().unwrap(), open);
+        let bytes = mirrored.to_transport().unwrap();
+        let text = String::from_utf8(bytes.clone()).unwrap();
+        // `registries` follows `packages`; a Rust request carries only the
+        // crates mirror.
+        assert!(
+            text.ends_with(
+                r#","packages":["crates:itoa"],"registries":{"crates":"sparse+https://crates.mirror.example/index/"}}"#
+            ),
+            "{text}"
+        );
+        let decoded = PreparationJob::from_transport(&bytes).unwrap();
+        assert_eq!(
+            decoded.fingerprint().unwrap(),
+            mirrored.fingerprint().unwrap()
+        );
+        // A JavaScript request carries only the npm and JSR mirrors, so a
+        // crates mirror change does not re-prepare it.
+        let js = native(Language::JavaScript, "export default 1;")
+            .with_registries(&policy)
+            .unwrap();
+        let text = String::from_utf8(js.to_transport().unwrap()).unwrap();
+        assert!(
+            text.ends_with(r#","registries":{"npm":"https://npm.mirror.example/"}}"#),
+            "{text}"
+        );
+        // Another language's registry, a malformed URL or an unknown key
+        // does not decode.
+        for registries in [
+            serde_json::json!({"npm":"https://npm.mirror.example/"}),
+            serde_json::json!({"crates":"https://crates.mirror.example/"}),
+            serde_json::json!({"crates":"sparse+http://crates.mirror.example/"}),
+            serde_json::json!({"crates":"sparse+https://crates.mirror.example/","pypi":"x"}),
+            serde_json::json!(null),
+        ] {
+            let mut wire: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            wire["registries"] = registries.clone();
+            assert!(
+                PreparationJob::from_transport(&serde_json::to_vec(&wire).unwrap()).is_err(),
+                "{registries}"
+            );
+        }
+        // Python has no mirror yet: fail closed.
+        assert!(job_python().with_registries(&policy).is_err());
+        // Any other mode leaves the request unchanged.
+        let before = native(Language::Rust, "[dependencies]\n");
+        let fingerprint = before.fingerprint().unwrap();
+        let after = before
+            .with_registries(&allowlist(&["crates:itoa"]))
+            .unwrap();
+        assert_eq!(after.fingerprint().unwrap(), fingerprint);
+    }
+
     #[test]
     fn preparation_activation_is_stable_and_separate_from_execution() {
         let code_activation = [7; 32];
@@ -819,6 +1057,11 @@ fn string_field<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>
 }
 fn packages_field<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Vec<String>>, D::Error> {
     Vec::<String>::deserialize(d).map(Some)
+}
+fn registries_field<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<super::code_packages::Registries>, D::Error> {
+    super::code_packages::Registries::deserialize(d).map(Some)
 }
 
 #[cfg(test)]
