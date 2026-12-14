@@ -90,3 +90,25 @@ func TestCodePackageMirrorSettings(t *testing.T) {
 		t.Fatalf("crates host = %q", host)
 	}
 }
+
+// #3490: a save is judged with the stored values it leaves in place.
+func TestValidateCodePackageMirrorResult(t *testing.T) {
+	stored := map[string]any{"mode": "mirror", "npm_registry": "https://npm.mirror.example/"}
+	if reason := ValidateCodePackageMirrorResult(stored, map[string]any{"jsr_registry": "https://jsr.mirror.example/"}); reason != "" {
+		t.Fatalf("a save that keeps a registry was refused: %s", reason)
+	}
+	if reason := ValidateCodePackageMirrorResult(map[string]any{"npm_registry": "https://npm.mirror.example/"}, map[string]any{"mode": "mirror"}); reason != "" {
+		t.Fatalf("mirror over a stored registry was refused: %s", reason)
+	}
+	for _, refused := range []struct{ stored, save map[string]any }{
+		{stored, map[string]any{"npm_registry": ""}},
+		{map[string]any{}, map[string]any{"mode": "mirror"}},
+	} {
+		if ValidateCodePackageMirrorResult(refused.stored, refused.save) == "" {
+			t.Errorf("%v over %v was accepted", refused.save, refused.stored)
+		}
+	}
+	if reason := ValidateCodePackageMirrorResult(stored, map[string]any{"mode": "allowlist", "npm_registry": ""}); reason != "" {
+		t.Fatalf("leaving mirror mode was refused: %s", reason)
+	}
+}

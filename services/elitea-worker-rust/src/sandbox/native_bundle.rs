@@ -70,23 +70,37 @@ fn path_safe(name: &str) -> bool {
                     .all(|b| b.is_ascii_alphanumeric() || b"_.+-@".contains(&b))
         })
 }
+/// The registries record of a bundle prepared in `mirror` mode (#3490).
+const DENO_REGISTRIES: &str = "elitea-javascript-registries.json";
+
 /// Deno caches per registry host (`deno-cache/npm/<host>/`,
-/// `deno-cache/remote/https/<host>/<digest>`). The host is the public
-/// registry's or, in `mirror` mode, the operator mirror's (#3490): the
-/// preparation network grant decides which hosts were reachable, so the
-/// layout check admits any registry host name.
-fn deno_path(name: &str) -> bool {
+/// `deno-cache/remote/https/<host>/<digest>`). A bundle without a
+/// registries record admits only the public hosts. A bundle with one was
+/// prepared in `mirror` mode (#3490): its record names the mirrors, which
+/// this metadata check cannot read, so it admits any registry host name;
+/// the adapter checks the hosts against the record.
+fn deno_path(name: &str, mirrored: bool) -> bool {
     use super::code_packages::registry_dns_host;
+    let host_ok = |host: &str| {
+        if mirrored {
+            registry_dns_host(host)
+        } else {
+            matches!(host, "registry.npmjs.org" | "jsr.io")
+        }
+    };
     name == "elitea-javascript-lock.json"
         || name == "elitea-javascript-dependencies.mjs"
+        || (mirrored && name == DENO_REGISTRIES)
         || name
             .strip_prefix("deno-cache/npm/")
             .and_then(|rest| rest.split_once('/'))
-            .is_some_and(|(host, rest)| registry_dns_host(host) && !rest.is_empty())
+            .is_some_and(|(host, rest)| host != "jsr.io" && host_ok(host) && !rest.is_empty())
         || name
             .strip_prefix("deno-cache/remote/https/")
             .and_then(|rest| rest.split_once('/'))
-            .is_some_and(|(host, digest)| registry_dns_host(host) && valid_digest(digest))
+            .is_some_and(|(host, digest)| {
+                host != "registry.npmjs.org" && host_ok(host) && valid_digest(digest)
+            })
 }
 fn policy(value: &str) -> bool {
     !value.is_empty()
@@ -196,13 +210,17 @@ fn deno_files(
     let mut lock = false;
     let mut module = false;
     let mut output = Vec::new();
+    let mirrored = payload.files.iter().any(|f| f.name == DENO_REGISTRIES);
     for (index, f) in payload.files.iter().enumerate() {
         if !path_safe(&f.name)
-            || !deno_path(&f.name)
+            || !deno_path(&f.name, mirrored)
             || !valid_digest(&f.sha256)
             || f.bytes > 32 * 1024 * 1024
             || (index > 0 && f.name <= payload.files[index - 1].name)
         {
+            return Err(InvalidDependencyBundle);
+        }
+        if f.name == DENO_REGISTRIES && f.bytes > 2048 {
             return Err(InvalidDependencyBundle);
         }
         if f.name == "elitea-javascript-lock.json" {
@@ -293,20 +311,31 @@ mod tests {
         ] {
             assert!(!path_safe(name));
         }
-        assert!(deno_path(
-            "deno-cache/remote/https/jsr.io/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-        ));
-        assert!(!deno_path("deno-cache/remote/https/other.invalid/abc"));
-        // #3490: a mirror host's cache directories are the same layout.
         let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        assert!(deno_path(&format!(
-            "deno-cache/remote/https/jsr.mirror.example/{digest}"
-        )));
         assert!(deno_path(
-            "deno-cache/npm/npm.mirror.example/api/npm/lodash/4.17.21/package.json"
+            &format!("deno-cache/remote/https/jsr.io/{digest}"),
+            false
         ));
         assert!(deno_path(
-            "deno-cache/npm/registry.npmjs.org/lodash/registry.json"
+            "deno-cache/npm/registry.npmjs.org/lodash/registry.json",
+            false
+        ));
+        assert!(!deno_path(
+            "deno-cache/remote/https/other.invalid/abc",
+            true
+        ));
+        // #3490: without a registries record only the public hosts pass.
+        for name in [
+            format!("deno-cache/remote/https/jsr.mirror.example/{digest}"),
+            "deno-cache/npm/npm.mirror.example/lodash/registry.json".to_owned(),
+            "elitea-javascript-registries.json".to_owned(),
+        ] {
+            assert!(!deno_path(&name, false), "{name}");
+            assert!(deno_path(&name, true), "{name}");
+        }
+        assert!(deno_path(
+            "deno-cache/npm/npm.mirror.example/api/npm/lodash/4.17.21/package.json",
+            true
         ));
         for name in [
             format!("deno-cache/remote/https/10.0.0.1/{digest}"),
@@ -316,7 +345,7 @@ mod tests {
             "deno-cache/npm/npm.mirror.example_8443/lodash/registry.json".to_owned(),
             "deno-cache/gen/file/x.js".to_owned(),
         ] {
-            assert!(!deno_path(&name), "{name}");
+            assert!(!deno_path(&name, true), "{name}");
         }
     }
 }

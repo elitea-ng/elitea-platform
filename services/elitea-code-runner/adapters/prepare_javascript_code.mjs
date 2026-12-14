@@ -404,7 +404,8 @@ export function validateLock(lock, jsrHosts = ["jsr.io"]) {
   const remote = (value) =>
     typeof value === "string" && jsrHosts.some((host) =>
       value.startsWith(`https://${host}/`) &&
-      match(value.slice(`https://${host}/`.length), /^[A-Za-z0-9_@./+-]+$/)
+      // `~` too: a mirror URL path may hold it (registryHost).
+      match(value.slice(`https://${host}/`.length), /^[A-Za-z0-9_@./+~-]+$/)
     );
   if (
     !lock || lock.version !== "5" ||

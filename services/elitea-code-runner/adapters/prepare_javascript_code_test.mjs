@@ -573,6 +573,14 @@ Deno.test("mirror mode: a lock from the mirror host validates, one from the publ
     refused = true;
   }
   assert(refused, "a public-host lock validated in mirror mode");
+  // A mirror path segment may hold `~`, as the registry grammar admits.
+  const tilde = parseRegistries({ jsr: "https://jsr.mirror.example/~team/jsr/" });
+  validateLock({
+    version: "5",
+    remote: {
+      "https://jsr.mirror.example/~team/jsr/@std/bytes/1.0.4/concat.ts": "b".repeat(64),
+    },
+  }, tilde.hosts.jsr);
   // Without mirror mode the public host stays the only one.
   const open = parseRegistries(undefined);
   validateLock(lock("jsr.io"), open.hosts.jsr);

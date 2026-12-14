@@ -219,6 +219,29 @@ func validateCodePackageMirror(values map[string]any) string {
 		KeyCodePackagesNpmRegistry, KeyCodePackagesJsrRegistry, KeyCodePackagesCratesRegistry)
 }
 
+// ValidateCodePackageMirrorResult checks the section as a save leaves it
+// (the stored values overlaid with the save): `mirror` mode needs at least
+// one usable registry. It answers the sentence the administrator is shown,
+// "" when the result may be stored.
+func ValidateCodePackageMirrorResult(stored, save map[string]any) string {
+	merged := Values{}
+	for key, value := range stored {
+		merged[key] = value
+	}
+	for key, value := range save {
+		merged[key] = value
+	}
+	mode, _ := merged[KeyCodePackagesMode].(string)
+	if CodePackageMode(mode) != CodePackagesMirror {
+		return ""
+	}
+	if CodePackageSettingsFromValues(merged).Mode == CodePackagesMirror {
+		return ""
+	}
+	return fmt.Sprintf("%q mode needs at least one of %q, %q and %q", CodePackagesMirror,
+		KeyCodePackagesNpmRegistry, KeyCodePackagesJsrRegistry, KeyCodePackagesCratesRegistry)
+}
+
 func codePackageRegistryMessage(key string) string {
 	scheme := "https://"
 	if key == KeyCodePackagesCratesRegistry {

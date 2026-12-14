@@ -535,22 +535,29 @@ pub(crate) fn sparse_registry(url: &str) -> bool {
 }
 
 /// Refuse a resolved crate the allowlist does not name (#3491): every
-/// `[[package]]` of the generated lock with a registry source, transitive
-/// ones too, compared by name (case folded, `-` as `_`), as the JavaScript
-/// preparer compares its resolved lock. A version on an entry applies to the
-/// declaration only. The root package has no source and is not checked.
-pub(crate) fn admit_locked_crates(lock: &[u8], allow: &[String]) -> Result<()> {
+/// registry crate of the generated lock that the declared crates bring in,
+/// directly or transitively, compared by name (case folded, `-` as `_`), as
+/// the JavaScript preparer compares its resolved lock. A version on an entry
+/// applies to the declaration only. The crates only the image-owned wrapper
+/// needs (`serde_json` and its dependencies) are the platform's, not the
+/// node's, and are not checked unless a declared crate needs them too.
+pub(crate) fn admit_locked_crates(
+    lock: &[u8],
+    allow: &[String],
+    declared: &[String],
+) -> Result<()> {
     let refused = || {
         PrepareError::new(
             ErrorCode::InvalidDeclaration,
             "A resolved crate is outside the Code package allowlist",
         )
     };
+    let normalize = |name: &str| name.to_ascii_lowercase().replace('-', "_");
     let names: std::collections::BTreeSet<String> = allow
         .iter()
         .filter_map(|entry| entry.strip_prefix("crates:"))
         .map(|rest| rest.split_once('@').map_or(rest, |(name, _)| name))
-        .map(|name| name.to_ascii_lowercase().replace('-', "_"))
+        .map(normalize)
         .collect();
     let value: toml::Value =
         toml::from_str(std::str::from_utf8(lock).map_err(|_| refused())?).map_err(|_| refused())?;
@@ -558,19 +565,69 @@ pub(crate) fn admit_locked_crates(lock: &[u8], allow: &[String]) -> Result<()> {
         .get("package")
         .and_then(toml::Value::as_array)
         .ok_or_else(refused)?;
+    // (name, version, dependency entries, from a registry)
+    let mut index = Vec::with_capacity(packages.len());
     for package in packages {
-        if package.get("source").is_none() {
-            continue;
-        }
         let name = package
             .get("name")
             .and_then(toml::Value::as_str)
             .ok_or_else(refused)?;
-        if !names.contains(&name.to_ascii_lowercase().replace('-', "_")) {
+        let version = package
+            .get("version")
+            .and_then(toml::Value::as_str)
+            .ok_or_else(refused)?;
+        let dependencies: Vec<&str> = package
+            .get("dependencies")
+            .and_then(toml::Value::as_array)
+            .map(|entries| entries.iter().filter_map(toml::Value::as_str).collect())
+            .unwrap_or_default();
+        index.push((name, version, dependencies, package.get("source").is_some()));
+    }
+    // A lock dependency entry is `name`, `name version` or
+    // `name version (source)`; an entry without a version names every
+    // package of that name (over-checking only refuses more).
+    let matches = |entry: &str, (name, version): (&str, &str)| {
+        let mut parts = entry.split_whitespace();
+        parts.next() == Some(name) && parts.next().is_none_or(|v| v == version)
+    };
+    let declared: std::collections::BTreeSet<String> = declared
+        .iter()
+        .map(|name| normalize(name.as_str()))
+        .collect();
+    let mut queue: Vec<usize> = (0..index.len())
+        .filter(|&at| index[at].3 && declared.contains(&normalize(index[at].0)))
+        .collect();
+    let mut seen = std::collections::BTreeSet::new();
+    while let Some(at) = queue.pop() {
+        if !seen.insert(at) {
+            continue;
+        }
+        let (name, _, dependencies, registry) = &index[at];
+        if *registry && !names.contains(&normalize(*name)) {
             return Err(refused());
+        }
+        for entry in dependencies {
+            queue.extend(
+                (0..index.len()).filter(|&next| matches(entry, (index[next].0, index[next].1))),
+            );
         }
     }
     Ok(())
+}
+
+/// The crates a declaration names: the dependency key, or the `package` it
+/// renames.
+pub(crate) fn declared_crate_names(dependencies: &toml::Table) -> Vec<String> {
+    dependencies
+        .iter()
+        .map(|(key, value)| {
+            value
+                .get("package")
+                .and_then(toml::Value::as_str)
+                .unwrap_or(key)
+                .to_owned()
+        })
+        .collect()
 }
 
 pub(crate) async fn prepare_profile(
@@ -602,7 +659,9 @@ pub(crate) async fn prepare_profile_with(
     let deadline = Instant::now() + timeout;
     let mirror = policy.mirror.map(mirror_config).transpose()?;
     // Select and validate all image assets before workspace creation, Cargo, or network access.
-    let manifest = compose_manifest_profile(profile, parse_dependencies(declaration)?)?;
+    let dependencies = parse_dependencies(declaration)?;
+    let declared = declared_crate_names(&dependencies);
+    let manifest = compose_manifest_profile(profile, dependencies)?;
     deadline_check(deadline)?;
     let parent = output.parent().ok_or_else(|| {
         PrepareError::new(
@@ -646,16 +705,24 @@ pub(crate) async fn prepare_profile_with(
         admit_locked_crates(
             &read_regular(&workspace.join("Cargo.lock"), 4 * 1024 * 1024)?,
             allow,
+            &declared,
         )?;
     }
-    let config = cargo_command(
-        image,
-        &workspace,
-        &home,
-        &["vendor", "--locked", "--versioned-dirs", "vendor"],
-        deadline,
-    )
-    .await?;
+    // `cargo vendor` ignores `[source]` configuration unless told otherwise,
+    // and would download from crates.io; with a mirror it must use it. Its
+    // printed configuration is the same crates-io replacement either way.
+    let vendor: &[&str] = if mirror.is_some() {
+        &[
+            "vendor",
+            "--locked",
+            "--versioned-dirs",
+            "--respect-source-config",
+            "vendor",
+        ]
+    } else {
+        &["vendor", "--locked", "--versioned-dirs", "vendor"]
+    };
+    let config = cargo_command(image, &workspace, &home, vendor, deadline).await?;
     check_vendor_config(&config)?;
     std::fs::write(workspace.join(".cargo/config.toml"), &config).map_err(io_error)?;
     // Cargo scratch caches and temporary directories never enter retained content.

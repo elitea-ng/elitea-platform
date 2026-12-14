@@ -49,7 +49,7 @@ case "$*" in
     .replace("LOCK", lock);
     let script = script
         + r#"
- 'vendor --locked --versioned-dirs vendor')
+ 'vendor --locked --versioned-dirs vendor'|'vendor --locked --versioned-dirs --respect-source-config vendor')
   mkdir -p vendor/fixture-1.0.0/src
   printf 'pub struct Fixture;\n' > vendor/fixture-1.0.0/src/lib.rs
   printf '[source.crates-io]\nreplace-with = "vendored-sources"\n[source.vendored-sources]\ndirectory = "vendor"\n'
@@ -463,7 +463,9 @@ fn broker_execution_parser_rejects_capability_policy_and_profile_forgery() {
     assert!(decode(&forged).is_err());
 }
 
-const TRANSITIVE_LOCK: &str = r#"version = 4\n[[package]]\nname = "elitea-code-job"\nversion = "0.1.0"\n[[package]]\nname = "fixture"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n[[package]]\nname = "fixture-helper"\nversion = "0.2.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n"#;
+/// The declared `fixture` needs `fixture-helper`; the image-owned wrapper's
+/// `serde_json` (and its `itoa`) is the platform's and never listed.
+const TRANSITIVE_LOCK: &str = r#"version = 4\n[[package]]\nname = "elitea-code-job"\nversion = "0.1.0"\ndependencies = [\n "fixture",\n "serde_json",\n]\n[[package]]\nname = "fixture"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\ndependencies = [\n "fixture-helper",\n]\n[[package]]\nname = "fixture-helper"\nversion = "0.2.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n[[package]]\nname = "itoa"\nversion = "1.0.18"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n[[package]]\nname = "serde_json"\nversion = "1.0.157"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\ndependencies = [\n "itoa",\n]\n"#;
 
 /// #3491: a crate the declared one depends on, and the allowlist does not
 /// name, fails preparation after the lock is resolved and before any crate
@@ -512,6 +514,8 @@ async fn a_transitive_crate_outside_the_allowlist_fails_before_publication() {
     .await
     .unwrap();
     assert!(output.join("record.json").exists());
+    // The wrapper's own crates (serde_json, itoa) were never listed.
+    assert!(!both.iter().any(|entry| entry.contains("serde_json")));
 }
 
 /// #3491: in mirror mode the preparation's Cargo configuration replaces
@@ -548,6 +552,12 @@ async fn mirror_mode_names_the_mirror_for_preparation_and_keeps_the_lock_source(
     assert_eq!(
         config["source"]["elitea-mirror"]["registry"].as_str(),
         Some(mirror)
+    );
+    // Vendoring uses the mirror too, not crates.io.
+    let commands = std::fs::read_to_string(workspace.join("commands")).unwrap();
+    assert!(
+        commands.contains("vendor --locked --versioned-dirs --respect-source-config vendor"),
+        "{commands}"
     );
     let lock = TRANSITIVE_LOCK.replace("\\n", "\n");
     assert_eq!(record.lock_sha256, digest(lock.as_bytes()));

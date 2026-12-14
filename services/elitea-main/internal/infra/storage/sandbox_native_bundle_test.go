@@ -233,18 +233,25 @@ func TestNativeCargoBundleFromAnotherToolchainIsStaleNotRejected(t *testing.T) {
 	require.ErrorIs(t, err, ErrContentRejected, "the digest still covers rust_revision")
 }
 
-// #3490: Deno caches per registry host, so a mirror host's cache
-// directories pass the same layout check as the public registries'.
-func TestNativeDenoPathAdmitsMirrorRegistryHosts(t *testing.T) {
+// #3490: Deno caches per registry host. Without a registries record only
+// the public hosts pass; with one (mirror mode) any registry host does.
+func TestNativeDenoPathAdmitsMirrorHostsOnlyWithARegistriesRecord(t *testing.T) {
 	digest := strings.Repeat("0a", 32)
-	for _, admitted := range []string{
+	for _, public := range []string{
 		"elitea-javascript-lock.json",
 		"deno-cache/npm/registry.npmjs.org/lodash/registry.json",
-		"deno-cache/npm/npm.mirror.example/api/npm/lodash/4.17.21/package.json",
 		"deno-cache/remote/https/jsr.io/" + digest,
+	} {
+		require.True(t, nativeDenoPath(public, false), public)
+		require.True(t, nativeDenoPath(public, true), public)
+	}
+	for _, mirror := range []string{
+		"elitea-javascript-registries.json",
+		"deno-cache/npm/npm.mirror.example/api/npm/lodash/4.17.21/package.json",
 		"deno-cache/remote/https/jsr.mirror.example/" + digest,
 	} {
-		require.True(t, nativeDenoPath(admitted), admitted)
+		require.False(t, nativeDenoPath(mirror, false), mirror)
+		require.True(t, nativeDenoPath(mirror, true), mirror)
 	}
 	for _, refused := range []string{
 		"deno-cache/npm/npm.mirror.example",
@@ -256,6 +263,6 @@ func TestNativeDenoPathAdmitsMirrorRegistryHosts(t *testing.T) {
 		"deno-cache/remote/http/jsr.mirror.example/" + digest,
 		"deno-cache/gen/file/x.js",
 	} {
-		require.False(t, nativeDenoPath(refused), refused)
+		require.False(t, nativeDenoPath(refused, true), refused)
 	}
 }
