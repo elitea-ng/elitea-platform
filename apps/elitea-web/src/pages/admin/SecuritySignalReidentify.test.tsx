@@ -170,8 +170,8 @@ describe('Resolve', () => {
     dialog = await openDialog('author');
     fireEvent.change(screen.getByTestId('security-signal-reidentify-dialog-reason'), { target: { value: 'other' } });
     fireEvent.click(confirmButton(dialog));
-    await waitFor(() => expect(screen.getAllByTestId('security-signal-reidentify-answer', { hidden: true })).toHaveLength(2));
-    const answers = screen.getAllByTestId('security-signal-reidentify-answer', { hidden: true });
+    await waitFor(() => expect(screen.getAllByTestId('security-signal-reidentify-answer')).toHaveLength(2));
+    const answers = screen.getAllByTestId('security-signal-reidentify-answer');
     expect(answers.map((answer) => answer.getAttribute('data-role'))).toEqual(['actor', 'author']);
   });
 
