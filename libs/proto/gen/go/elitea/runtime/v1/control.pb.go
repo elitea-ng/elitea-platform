@@ -1397,17 +1397,11 @@ func (x *AuthorizeAgentModelCheckpointResponseV1) GetRejection() *RuntimeErrorV1
 }
 
 type RenewLeaseRequestV1 struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Identity       *ExecutionIdentityV1   `protobuf:"bytes,1,opt,name=identity,proto3" json:"identity,omitempty"`
-	Fence          *ExecutionFenceV1      `protobuf:"bytes,2,opt,name=fence,proto3" json:"fence,omitempty"`
-	IdempotencyKey string                 `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	// The expiry (Unix milliseconds) of the egress proxy run token the worker
-	// holds for this claim (issue 3507). Set only by a worker that bound a
-	// route from ClaimReceiptV1.egress_proxy and whose receipt named the
-	// server capability "runtime.worker_egress_proxy_renewal.v1", so an older
-	// Main never sees it. Zero (absent) asks for no token. It only says WHEN
-	// a new token is due; it never names the token's scope.
-	EgressProxyExpiresAtUnixMillis int64 `protobuf:"varint,4,opt,name=egress_proxy_expires_at_unix_millis,json=egressProxyExpiresAtUnixMillis,proto3" json:"egress_proxy_expires_at_unix_millis,omitempty"`
+	state                          protoimpl.MessageState `protogen:"open.v1"`
+	Identity                       *ExecutionIdentityV1   `protobuf:"bytes,1,opt,name=identity,proto3" json:"identity,omitempty"`
+	Fence                          *ExecutionFenceV1      `protobuf:"bytes,2,opt,name=fence,proto3" json:"fence,omitempty"`
+	IdempotencyKey                 string                 `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	EgressProxyExpiresAtUnixMillis int64                  `protobuf:"varint,16,opt,name=egress_proxy_expires_at_unix_millis,json=egressProxyExpiresAtUnixMillis,proto3" json:"egress_proxy_expires_at_unix_millis,omitempty"`
 	unknownFields                  protoimpl.UnknownFields
 	sizeCache                      protoimpl.SizeCache
 }
@@ -1481,19 +1475,10 @@ type RenewLeaseResponseV1 struct {
 	// short bound), the work is committed and published, and the turn ends
 	// with a note. The desired state stays RUNNING; Main's 60 s grace and hard
 	// cancel remain the fallback. Rides the same lease poll as cancellation.
-	WorkspaceWrapUp bool `protobuf:"varint,4,opt,name=workspace_wrap_up,json=workspaceWrapUp,proto3" json:"workspace_wrap_up,omitempty"`
-	// A re-issued egress proxy run token for this claim (issue 3507). Main
-	// mints it only on a successful renewal whose desired state stays RUNNING,
-	// when the request named the expiry of the token the worker holds and that
-	// token is close to expiring. The new token is minted from the same signed
-	// command as the claim's first token: the same execution, project and
-	// egress policy, never a wider one. Its lifetime follows the lease (at
-	// least the renewed lease, at most 24 h). Absent otherwise; never set on
-	// a rejection. The worker swaps the token into the route it already holds
-	// and keeps the proxy address it resolved at the claim.
-	EgressProxy   *WorkerEgressProxyV1 `protobuf:"bytes,5,opt,name=egress_proxy,json=egressProxy,proto3" json:"egress_proxy,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	WorkspaceWrapUp bool                 `protobuf:"varint,4,opt,name=workspace_wrap_up,json=workspaceWrapUp,proto3" json:"workspace_wrap_up,omitempty"`
+	EgressProxy     *WorkerEgressProxyV1 `protobuf:"bytes,16,opt,name=egress_proxy,json=egressProxy,proto3" json:"egress_proxy,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *RenewLeaseResponseV1) Reset() {
@@ -2984,13 +2969,13 @@ const file_elitea_runtime_v1_control_proto_rawDesc = "" +
 	"\bidentity\x18\x01 \x01(\v2&.elitea.runtime.v1.ExecutionIdentityV1R\bidentity\x129\n" +
 	"\x05fence\x18\x02 \x01(\v2#.elitea.runtime.v1.ExecutionFenceV1R\x05fence\x12'\n" +
 	"\x0fidempotency_key\x18\x03 \x01(\tR\x0eidempotencyKey\x12K\n" +
-	"#egress_proxy_expires_at_unix_millis\x18\x04 \x01(\x03R\x1eegressProxyExpiresAtUnixMillisJ\x04\b\x05\x10\x10\"\xe5\x02\n" +
+	"#egress_proxy_expires_at_unix_millis\x18\x10 \x01(\x03R\x1eegressProxyExpiresAtUnixMillisJ\x04\b\x04\x10\x10\"\xe5\x02\n" +
 	"\x14RenewLeaseResponseV1\x12>\n" +
 	"\x1clease_expires_at_unix_millis\x18\x01 \x01(\x03R\x18leaseExpiresAtUnixMillis\x12O\n" +
 	"\rdesired_state\x18\x02 \x01(\x0e2*.elitea.runtime.v1.DesiredExecutionStateV1R\fdesiredState\x12?\n" +
 	"\trejection\x18\x03 \x01(\v2!.elitea.runtime.v1.RuntimeErrorV1R\trejection\x12*\n" +
 	"\x11workspace_wrap_up\x18\x04 \x01(\bR\x0fworkspaceWrapUp\x12I\n" +
-	"\fegress_proxy\x18\x05 \x01(\v2&.elitea.runtime.v1.WorkerEgressProxyV1R\vegressProxyJ\x04\b\x06\x10\x10\"\xa3\x01\n" +
+	"\fegress_proxy\x18\x10 \x01(\v2&.elitea.runtime.v1.WorkerEgressProxyV1R\vegressProxyJ\x04\b\x05\x10\x10\"\xa3\x01\n" +
 	"\x1cObserveDesiredStateRequestV1\x12B\n" +
 	"\bidentity\x18\x01 \x01(\v2&.elitea.runtime.v1.ExecutionIdentityV1R\bidentity\x129\n" +
 	"\x05fence\x18\x02 \x01(\v2#.elitea.runtime.v1.ExecutionFenceV1R\x05fenceJ\x04\b\x03\x10\x10\"\xe3\x01\n" +

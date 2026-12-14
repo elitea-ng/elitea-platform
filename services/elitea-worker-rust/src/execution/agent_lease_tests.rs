@@ -36,8 +36,8 @@ struct FakeState {
     clock_after_observe: Mutex<Option<(Arc<AtomicI64>, i64)>>,
     stall_renew: AtomicBool,
     /// An older Main replica: a renewal naming the egress proxy token's
-    /// expiry (field 4) is refused as malformed.
-    refuse_renewal_field_4: AtomicBool,
+    /// expiry (field 16) is refused as malformed.
+    refuse_renewal_field_16: AtomicBool,
     renew_started: Notify,
     renew_active: AtomicBool,
     /// `None`: this Main does not serve `ClaimSteeringMessages`.
@@ -72,7 +72,7 @@ impl Default for FakeState {
             renew_requests: Mutex::new(Vec::new()),
             clock_after_observe: Mutex::new(None),
             stall_renew: AtomicBool::new(false),
-            refuse_renewal_field_4: AtomicBool::new(false),
+            refuse_renewal_field_16: AtomicBool::new(false),
             renew_started: Notify::new(),
             renew_active: AtomicBool::new(false),
             steering: Mutex::new(None),
@@ -184,13 +184,13 @@ impl ControlRpc for FakeRpc {
     ) -> Result<Response<RenewLeaseResponseV1>, Status> {
         self.0.calls.lock().expect("calls").push("renew");
         let request = request.into_inner();
-        let names_field_4 = request.egress_proxy_expires_at_unix_millis != 0;
+        let names_field_16 = request.egress_proxy_expires_at_unix_millis != 0;
         self.0
             .renew_requests
             .lock()
             .expect("renew requests")
             .push(request);
-        if names_field_4 && self.0.refuse_renewal_field_4.load(Ordering::SeqCst) {
+        if names_field_16 && self.0.refuse_renewal_field_16.load(Ordering::SeqCst) {
             return Ok(Response::new(RenewLeaseResponseV1 {
                 workspace_wrap_up: false,
                 egress_proxy: None,
@@ -1375,12 +1375,12 @@ async fn lease_renewal_leaves_the_token_alone_when_it_must() {
 }
 
 /// A rolling upgrade: a newer Main replica took the claim (and said it
-/// re-issues tokens), an older one gets the renewal and refuses field 4 as
+/// re-issues tokens), an older one gets the renewal and refuses field 16 as
 /// malformed. The worker renews once more without it, so the lease holds.
 #[tokio::test(flavor = "current_thread")]
 async fn lease_renewal_falls_back_for_an_older_main_replica() {
     let state = Arc::new(FakeState::default());
-    state.refuse_renewal_field_4.store(true, Ordering::SeqCst);
+    state.refuse_renewal_field_16.store(true, Ordering::SeqCst);
     let registry = Arc::new(crate::protocol::egress::EgressRegistry::default());
     let run = bound_run(&registry, true, NOW + 30_000);
     let monitor = ClaimLeaseMonitor::start(
@@ -1389,7 +1389,7 @@ async fn lease_renewal_falls_back_for_an_older_main_replica() {
         Arc::new(|| NOW),
         config(Duration::from_secs(10)),
     );
-    monitor.check_now().await.expect("renewed without field 4");
+    monitor.check_now().await.expect("renewed without field 16");
     {
         let requests = state.renew_requests.lock().expect("renew requests");
         assert_eq!(requests.len(), 2);

@@ -16,9 +16,9 @@
   run that is cancelled, draining, suspended, settled or no longer claimed
   gets no new token.
 - Contract, additive only: `RenewLeaseRequestV1.egress_proxy_expires_at_unix_millis`
-  (field 4), `RenewLeaseResponseV1.egress_proxy` (field 5), and the server
+  (field 16), `RenewLeaseResponseV1.egress_proxy` (field 16), and the server
   capability `runtime.worker_egress_proxy_renewal.v1` on the claim receipt.
-  A worker sends field 4 only when the receipt carries that capability, so
+  A worker sends field 16 only when the receipt carries that capability, so
   an older Main never sees it.
 
 No migration. No new setting. No stored data changes.

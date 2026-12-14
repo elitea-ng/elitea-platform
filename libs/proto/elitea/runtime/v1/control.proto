@@ -269,8 +269,8 @@ message RenewLeaseRequestV1 {
   // server capability "runtime.worker_egress_proxy_renewal.v1", so an older
   // Main never sees it. Zero (absent) asks for no token. It only says WHEN
   // a new token is due; it never names the token's scope.
-  int64 egress_proxy_expires_at_unix_millis = 4;
-  reserved 5 to 15;
+  reserved 4 to 15;
+  int64 egress_proxy_expires_at_unix_millis = 16;
 }
 
 message RenewLeaseResponseV1 {
@@ -293,8 +293,8 @@ message RenewLeaseResponseV1 {
   // least the renewed lease, at most 24 h). Absent otherwise; never set on
   // a rejection. The worker swaps the token into the route it already holds
   // and keeps the proxy address it resolved at the claim.
-  WorkerEgressProxyV1 egress_proxy = 5;
-  reserved 6 to 15;
+  reserved 5 to 15;
+  WorkerEgressProxyV1 egress_proxy = 16;
 }
 
 message ObserveDesiredStateRequestV1 {

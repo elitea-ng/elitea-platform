@@ -3364,7 +3364,7 @@ impl<R: ControlRpc> AgentControlClient<R> {
         Ok(observation)
     }
 
-    /// Send one renewal. A Main replica that predates field 4 (a rolling
+    /// Send one renewal. A Main replica that predates field 16 (a rolling
     /// upgrade where a newer replica took the claim) refuses it as an
     /// unknown field before it renews anything; the renewal is then sent
     /// once more without it, with the same idempotency key, as a claim
