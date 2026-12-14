@@ -135,11 +135,10 @@ SELECT 1 FROM wanted AS w
 
 // dropGonePartitionsSQL deletes the positions of partitions whose head is
 // gone ($1 stream): the project's partition was deleted (E0.16a), and an id
-// that comes back starts a new chain at (1, 1).
-const dropGonePartitionsSQL = `
-DELETE FROM elitea_runtime.audit_export_cursors AS c
- WHERE c.stream = $1 AND c.partition_key <> ''
-   AND NOT EXISTS (SELECT 1 FROM elitea_runtime.security_signal_heads AS h WHERE h.partition = c.partition_key)`
+// that comes back starts a new chain at (1, 1). The owner function of
+// shared 0392 deletes them (issue 3683): it checks itself that the head is
+// gone.
+const dropGonePartitionsSQL = `SELECT elitea_runtime.audit_export_release_gone_partitions($1::text)`
 
 // NewSignalsRelay is the relay over the security signal ledger: each signal
 // goes to every sink as a security_signal event, with one position per sink

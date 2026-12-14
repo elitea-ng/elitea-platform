@@ -787,13 +787,17 @@ func lockOwnedSink(ctx context.Context, tx pgx.Tx, sinkID string, owner sinkOwne
 	return row, nil
 }
 
+// updateAdminSinkSQL changes a record's columns but enabled: the app role
+// has no UPDATE of enabled (shared 0392, issue 3683), so Update sets it through
+// audit_export_sink_enable or audit_export_sink_disable after the change's
+// security audit event.
 const updateAdminSinkSQL = `
 UPDATE elitea_runtime.audit_export_sinks
-   SET target = $2, format = $3, framing = $4, auth_mode = $5, options = $6::jsonb, enabled = $7,
-       filter_sources = $8, min_severity = $9, filter_categories = $10, filter_projects = $11, filter_types = $12,
-       content_level = $13, signals_enabled = $14, updated_by = $15, updated_at = clock_timestamp(),
-       version = version + CASE WHEN $16::boolean THEN 1 ELSE 0 END,
-       pseudonym_key_id = CASE WHEN $17::boolean THEN NULL ELSE pseudonym_key_id END
+   SET target = $2, format = $3, framing = $4, auth_mode = $5, options = $6::jsonb,
+       filter_sources = $7, min_severity = $8, filter_categories = $9, filter_projects = $10, filter_types = $11,
+       content_level = $12, signals_enabled = $13, updated_by = $14, updated_at = clock_timestamp(),
+       version = version + CASE WHEN $15::boolean THEN 1 ELSE 0 END,
+       pseudonym_key_id = CASE WHEN $16::boolean THEN NULL ELSE pseudonym_key_id END
  WHERE id::text = $1
 RETURNING ` + adminSinkColumns
 
@@ -924,16 +928,37 @@ func (s *SinkService) update(ctx context.Context, owner sinkOwner, sinkID string
 			return err
 		}
 		after, err = scanSinkRow(tx.QueryRow(ctx, updateAdminSinkSQL, before.ID, def.Target, def.Format, def.Framing, def.AuthMode,
-			string(options), enabled, filter.Sources, filter.MinSeverity, filter.Categories, filter.Projects, filter.Types,
+			string(options), filter.Sources, filter.MinSeverity, filter.Categories, filter.Projects, filter.Types,
 			filter.ContentLevel, signals, actor.UserID, len(changedSecrets) > 0, pseudonymKeyReplaced(changedSecrets)))
 		if err != nil {
 			return fmt.Errorf("change the export sink: %w", err)
 		}
+		after.Enabled = enabled
 		b, a := before.state(), after.state()
 		if len(fields) > 0 {
 			if _, err := appendSinkWrite(ctx, tx, appender, sinkWrite{action: ActionSinkUpdated, actor: actor, before: &b, after: &a,
 				always: true, reasonStated: reason != "", codes: fieldCodes(fields)}); err != nil {
 				return err
+			}
+		}
+		if enabled != before.Enabled {
+			// After the event: a disable needs it in this transaction. The
+			// record is locked (lockOwnedSink) and not internal, so the
+			// function changes it; one that does not is refused, never
+			// answered as changed.
+			statement := disableSinkSQL
+			if enabled {
+				statement = enableSinksByIDSQL
+			}
+			var changed bool
+			if err := tx.QueryRow(ctx, statement, before.ID).Scan(&changed); err != nil {
+				return fmt.Errorf("change the export sink: %w", err)
+			}
+			if !changed {
+				return fmt.Errorf("change the export sink: the record's enabled flag did not change")
+			}
+			if after, err = scanSinkRow(tx.QueryRow(ctx, sinkRowByIDSQL, before.ID)); err != nil {
+				return fmt.Errorf("read the changed export sink: %w", err)
 			}
 		}
 		if err := s.secretEvent(ctx, tx, appender, a, actor, changedSecrets); err != nil {
@@ -1207,13 +1232,17 @@ func (s *SinkService) delete(ctx context.Context, owner sinkOwner, sinkID string
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM elitea_runtime.audit_export_sinks WHERE id = $1::uuid`, gone.ID); err != nil {
+		// The event first: the owner function deletes the record only with
+		// it in this transaction (shared 0392, issue 3683).
+		before := gone.state()
+		if _, err := appendSinkWrite(ctx, tx, appender, sinkWrite{action: ActionSinkDeleted, actor: actor, before: &before,
+			always: true, reasonStated: reason != ""}); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, deleteSinkSQL, gone.ID); err != nil {
 			return fmt.Errorf("delete the export sink: %w", err)
 		}
-		before := gone.state()
-		_, err := appendSinkWrite(ctx, tx, appender, sinkWrite{action: ActionSinkDeleted, actor: actor, before: &before,
-			always: true, reasonStated: reason != ""})
-		return err
+		return nil
 	})
 	if err != nil {
 		return err
