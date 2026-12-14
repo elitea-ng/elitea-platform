@@ -55,7 +55,7 @@ done
 render() {
   local out="$1"
   shift
-  helm template test-release "$CHART" "${ONLY_GATEWAY[@]}" "$@" >"$out" 2>"$WORK/err.txt" || {
+  helm template --api-versions cert-manager.io/v1 test-release "$CHART" "${ONLY_GATEWAY[@]}" "$@" >"$out" 2>"$WORK/err.txt" || {
     cat "$WORK/err.txt" >&2
     return 1
   }
@@ -76,7 +76,7 @@ refuses() {
   local description="$1" expected="$2"
   shift 2
   local output
-  if output="$(helm template test-release "$CHART" "${ONLY_GATEWAY[@]}" "$@" 2>&1)"; then
+  if output="$(helm template --api-versions cert-manager.io/v1 test-release "$CHART" "${ONLY_GATEWAY[@]}" "$@" 2>&1)"; then
     fail "the chart rendered $description"
   elif grep -qE "$expected" <<<"$output"; then
     pass "the chart refuses $description while it renders"

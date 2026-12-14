@@ -52,7 +52,7 @@ SCRAPER=(--set 'networkPolicies.metricsFrom[0].namespaceSelector.matchLabels.kub
 
 render() {  # render <name> args...
   local name="$1"; shift
-  "$HELM" template t "$CHART" "${RENDER[@]}" "$@" >"$TMP/$name.yaml" 2>"$TMP/$name.err"
+  "$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "$@" >"$TMP/$name.yaml" 2>"$TMP/$name.err"
 }
 
 # check <file> <want port or "off"> <want rule: yes|no>

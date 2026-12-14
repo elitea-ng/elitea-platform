@@ -18,11 +18,13 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerruncaps"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/projectskills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
@@ -41,6 +43,9 @@ type Handler struct {
 	// memoryAuto limits meta.memory.write auto to the agent's risk tier
 	// (memory_auto.go); nil accepts it for every tier.
 	memoryAuto MemoryAutoGate
+	// audit records a change of "Use project skills" (project_skills.go);
+	// nil records nothing.
+	audit audit.Recorder
 }
 
 func NewHandler(repo applications.Repository, pool ...*pgxpool.Pool) *Handler {
@@ -615,7 +620,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 			if !h.checkRunCaps(w, r, projectID, "", vBody) || !h.checkMemoryAuto(w, r, projectID, "", vBody) {
 				return
 			}
-			if !checkOutputContracts(w, vBody, bodyAgentType(vBody, "")) {
+			if !checkOutputContracts(w, vBody, bodyAgentType(vBody, "")) || !checkProjectSkillsSetting(w, vBody) {
 				return
 			}
 			llm, _ := vBody["llm_settings"].(map[string]any)
@@ -629,6 +634,10 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 				if _, present := req.InitialVersion.Meta[agentmemory.MetaKey]; !present {
 					req.InitialVersion.Meta[agentmemory.MetaKey] = agentmemory.DefaultNew.Block()
 				}
+				// ADR-0050 amendment 3, decision 3: "Use project skills" is on
+				// for a new agent's first draft, and off for every version
+				// saved before, which has no key.
+				projectskills.DefaultNew(req.InitialVersion.Meta)
 			}
 			if !applySoul(w, vBody, req.InitialVersion) {
 				return
@@ -1348,7 +1357,8 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	if !h.checkRunCaps(w, r, projectID, applicationID, body) || !h.checkMemoryAuto(w, r, projectID, applicationID, body) {
 		return
 	}
-	if !checkOutputContracts(w, body, bodyAgentType(body, h.storedApplicationAgentType(r.Context(), projectID, applicationID, body))) {
+	if !checkOutputContracts(w, body, bodyAgentType(body, h.storedApplicationAgentType(r.Context(), projectID, applicationID, body))) ||
+		!checkProjectSkillsSetting(w, body) {
 		return
 	}
 
@@ -1364,10 +1374,18 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	input.CopySkillsFromVersionID = optionalSkillSourceVersionID(body["copy_skills_from_version_id"])
 	input.CopyToolsFromVersionID = optionalSkillSourceVersionID(body["copy_tools_from_version_id"])
+	previousProjectSkills := h.latestProjectSkills(r.Context(), projectID, applicationID)
 	ver, err := h.repo.CreateVersion(r.Context(), projectID, applicationID, *input)
 	if err != nil {
 		apierr.Write(w, err)
 		return
+	}
+	// A new version whose "Use project skills" differs from the version it
+	// was made from (the application's latest before it; off for none) is a
+	// change (ADR-0050 amendment 3, decision 8). A copy that keeps the value
+	// is not.
+	if on, stated := statedProjectSkills(body); stated && on != previousProjectSkills {
+		h.recordProjectSkillsChange(r.Context(), ownerID, projectID, ver.ID, on)
 	}
 
 	// #307, the other create entry point ("save as a new version"). Same fold,
@@ -1419,12 +1437,16 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 	// Guard: block update of published/embedded versions. The stored
 	// agent_type also decides whether meta may hold an output contract.
 	var storedAgentType string
+	// "Use project skills" as stored, so a save that changes it is audited.
+	var storedProjectSkills, storedProjectSkillsKnown bool
 	if h.pool != nil {
 		s, _ := tenantSchema(projectID)
 		var status string
 		err := h.pool.QueryRow(r.Context(), fmt.Sprintf(
-			`SELECT status, agent_type FROM %s.application_versions WHERE application_id = $1 AND id = $2`, s),
-			applicationID, versionID).Scan(&status, &storedAgentType)
+			`SELECT status, agent_type, COALESCE(meta -> $3 = 'true'::jsonb, false)
+			   FROM %s.application_versions WHERE application_id = $1 AND id = $2`, s),
+			applicationID, versionID, projectskills.MetaKey).Scan(&status, &storedAgentType, &storedProjectSkills)
+		storedProjectSkillsKnown = err == nil
 		if err == nil && (status == "published" || status == "embedded") {
 			writeJSON(w, http.StatusBadRequest, map[string]any{
 				"error": "Published version can not be updated. Unpublish first.",
@@ -1543,7 +1565,7 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 	// unrunnable by a request that answered 201.
 	// ADR-0043 decision 2: an invalid output contract (meta or a pipeline
 	// LLM node) is refused before anything is written.
-	if !checkOutputContracts(w, body, bodyAgentType(body, storedAgentType)) {
+	if !checkOutputContracts(w, body, bodyAgentType(body, storedAgentType)) || !checkProjectSkillsSetting(w, body) {
 		return
 	}
 	if meta, ok := body["meta"].(map[string]any); ok {
@@ -1621,6 +1643,13 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		apierr.Write(w, err)
 		return
+	}
+	// The stored value is read before the write, outside its transaction: two
+	// saves at once can each audit their own value, and the last write wins.
+	// Without the read (no pool, or it failed) the save is audited when it
+	// states the setting at all, so a change is never left out.
+	if on, stated := statedProjectSkills(body); stated && (!storedProjectSkillsKnown || on != storedProjectSkills) {
+		h.recordProjectSkillsChange(r.Context(), ownerID, projectID, versionID, on)
 	}
 	// #307, second half — the meta fold above is NOT enough on its own, and a
 	// green "the row's meta now holds my variables" assertion hides why: the

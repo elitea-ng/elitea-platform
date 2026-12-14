@@ -8,6 +8,7 @@ import { t } from '@/shared/i18n';
 import { ApplicationsIcon } from '@/shared/ui/icons/applications-icon';
 import { FlowIcon } from '@/shared/ui/icons/flow-icon';
 import { McpIcon } from '@/shared/ui/icons/mcp-icon';
+import { SkillIcon } from '@/shared/ui/icons/skill-icon';
 import type { SvgIconComponent } from '@/shared/ui/icons/svg-icon.types';
 import { ToolIcon } from '@/shared/ui/icons/tool-icon';
 import { ValueIcon } from '@/shared/ui/icons/value-icon';
@@ -32,13 +33,36 @@ export interface PlusChatButtonEntitySubmenus {
   readonly onOpen?: () => void;
 }
 
+/** One project skill in the "+" menu's Skills submenu (ADR-0050 amendment 3, decision 9). */
+interface PlusChatSkillItem {
+  readonly id: string;
+  readonly name: string;
+  /** Pinned to this conversation: the row's switch is on. */
+  readonly pinned: boolean;
+  /** A pin or an unpin of this skill is in flight. */
+  readonly pending?: boolean;
+}
+
+/**
+ * The Skills submenu (ADR-0050 amendment 3, decision 9): the project's skills,
+ * each switched on when it is pinned to the conversation. A switch pins or
+ * unpins; the `~` and `/skill` picks in the message box stay the one-message
+ * pick. Absent: no Skills row.
+ */
+export interface PlusChatButtonSkills {
+  readonly items: readonly PlusChatSkillItem[];
+  readonly onToggle: (item: PlusChatSkillItem) => void;
+  /** "Create Skill"; absent: no create row. */
+  readonly onCreate?: (() => void) | undefined;
+}
+
 /**
  * `attachments` is NOT a submenu key any more — see `MENU_ITEMS`. It stays in
  * the union because `resolveActiveSubmenuView`'s exhaustive switch and the
  * component's `activeSubmenu` state are both still typed by it, and a caller
  * may still open the attachments panel directly.
  */
-export type SubmenuKey = 'agents' | 'pipelines' | 'toolkits' | 'mcps' | 'attachments' | 'tools';
+export type SubmenuKey = 'agents' | 'pipelines' | 'toolkits' | 'mcps' | 'skills' | 'attachments' | 'tools';
 
 export interface MenuItemDef {
   key: string;
@@ -68,13 +92,22 @@ export interface MenuItemDef {
  * and sit outside the icon set entirely; these are the ported assets the rest
  * of the app uses.
  */
-export const MENU_ITEMS: MenuItemDef[] = [
+const MENU_ITEMS: MenuItemDef[] = [
   { key: 'tools', label: t('widgets.chat.plusChatButton.menuModules', 'Modules'), Icon: ValueIcon, submenu: 'tools' },
   { key: 'agents', label: t('widgets.chat.plusChatButton.menuAgents', 'Agents'), Icon: ApplicationsIcon, submenu: 'agents' },
   { key: 'pipelines', label: t('widgets.chat.plusChatButton.menuPipelines', 'Pipelines'), Icon: FlowIcon, submenu: 'pipelines' },
   { key: 'toolkits', label: t('widgets.chat.plusChatButton.menuToolkits', 'Toolkits'), Icon: ToolIcon, submenu: 'toolkits' },
   { key: 'mcps', label: t('widgets.chat.plusChatButton.menuMcps', 'MCPs'), Icon: McpIcon, submenu: 'mcps' },
 ];
+
+/** The Skills row: a submenu like its neighbours (ADR-0050 amendment 3, decision 9), shown last, when the composer offers skills. */
+const SKILLS_MENU_ITEM: MenuItemDef = { key: 'skills', label: t('widgets.chat.plusChatButton.menuSkills', 'Skills'), Icon: SkillIcon, submenu: 'skills' };
+
+/** The rows of the main menu: MCPs only when the deployment shows them, Skills only when the composer offers them. */
+export function visibleMenuItems(isMcpVisible: boolean, skills: PlusChatButtonSkills | undefined): MenuItemDef[] {
+  const items = MENU_ITEMS.filter((item) => item.key !== 'mcps' || isMcpVisible);
+  return skills === undefined ? items : [...items, SKILLS_MENU_ITEM];
+}
 
 interface SubmenuItem {
   key: string;
@@ -114,6 +147,18 @@ function toToolItems(
   });
 }
 
+/** The Skills rows: a switch per skill, on when it is pinned to the conversation. */
+function toSkillItems(skills: PlusChatButtonSkills | undefined): SubmenuItem[] {
+  if (skills === undefined) return [];
+  return skills.items.map((item) => ({
+    key: `skill-${item.id}`,
+    label: item.name,
+    checked: item.pinned,
+    onClick: () => skills.onToggle(item),
+    ...(item.pending === true ? { pending: true } : {}),
+  }));
+}
+
 /** `agents`/`pipelines`/`toolkits`/`mcps` share the same "id/name -> selectable row" shape. */
 function toEntityItems(
   list: readonly unknown[],
@@ -146,6 +191,7 @@ function buildSubmenuItems(input: {
   readonly onInternalToolsConfigChange?: ((config: { key: string; value: boolean }) => void) | undefined;
   readonly onSelect: (participant: unknown) => void;
   readonly onToggle: (participant: unknown) => void;
+  readonly skills: PlusChatButtonSkills | undefined;
 }): SubmenuItem[] {
   const { activeSubmenu, participants, entities, availableTools, enabledToolNames, onInternalToolsConfigChange, onSelect, onToggle } = input;
   switch (activeSubmenu) {
@@ -157,6 +203,8 @@ function buildSubmenuItems(input: {
       return toEntityItems(entities.toolkits ?? [], 'toolkit', onToggle, entities.getParticipantMenuState, true);
     case 'mcps':
       return toEntityItems(entities.mcps ?? [], 'mcp', onToggle, entities.getParticipantMenuState, true);
+    case 'skills':
+      return toSkillItems(input.skills);
     case 'tools':
       return toToolItems(availableTools, enabledToolNames, onInternalToolsConfigChange);
     case 'attachments':
@@ -185,13 +233,18 @@ function submenuCreateLabel(activeSubmenu: SubmenuKey): string {
       return t('widgets.chat.plusChatButton.createToolkit', 'Create Toolkit');
     case 'mcps':
       return t('widgets.chat.plusChatButton.createMcp', 'Create MCP');
+    case 'skills':
+      return t('widgets.chat.plusChatButton.createSkill', 'Create Skill');
     case 'tools':
     case 'attachments':
       return t('widgets.chat.plusChatButton.createNewLabel', 'Create new');
   }
 }
 
-const CREATABLE_SUBMENUS = new Set<SubmenuKey>(['agents', 'pipelines', 'toolkits', 'mcps']);
+const CREATABLE_SUBMENUS = new Set<SubmenuKey>(['agents', 'pipelines', 'toolkits', 'mcps', 'skills']);
+
+/** The categories with a create row. */
+type CreatableSubmenu = 'agents' | 'pipelines' | 'toolkits' | 'mcps' | 'skills';
 
 /**
  * One lookup instead of an OR-chain plus a 4-way ternary inlined in JSX.
@@ -204,7 +257,7 @@ const CREATABLE_SUBMENUS = new Set<SubmenuKey>(['agents', 'pipelines', 'toolkits
  */
 function resolveSubmenuCreateConfig(
   activeSubmenu: SubmenuKey,
-  onCreate: Readonly<Partial<Record<'agents' | 'pipelines' | 'toolkits' | 'mcps', () => void>>>,
+  onCreate: Readonly<Partial<Record<CreatableSubmenu, () => void>>>,
 ): SubmenuCreateConfig {
   const onCreateNew = activeSubmenu === 'attachments' || activeSubmenu === 'tools' ? undefined : onCreate[activeSubmenu];
   return {
@@ -241,10 +294,14 @@ export function resolveActiveSubmenuView(
     readonly onInternalToolsConfigChange?: ((config: { key: string; value: boolean }) => void) | undefined;
     readonly onSelect: (participant: unknown) => void;
     readonly onToggle: (participant: unknown) => void;
-    readonly onCreate: Readonly<Partial<Record<'agents' | 'pipelines' | 'toolkits' | 'mcps', () => void>>>;
+    readonly onCreate: Readonly<Partial<Record<CreatableSubmenu, () => void>>>;
+    readonly skills?: PlusChatButtonSkills | undefined;
   },
 ): ActiveSubmenuView {
   if (!activeSubmenu) return { items: [], createConfig: undefined };
+  // Create Skill only when the composer offers it (a row that cannot act is worse than none).
+  const { skills: createSkill, ...createOthers } = params.onCreate;
+  const onCreate = params.skills?.onCreate === undefined || createSkill === undefined ? createOthers : { ...createOthers, skills: createSkill };
   const items = buildSubmenuItems({
     activeSubmenu,
     participants: params.participants ?? [],
@@ -254,6 +311,7 @@ export function resolveActiveSubmenuView(
     onInternalToolsConfigChange: params.onInternalToolsConfigChange,
     onSelect: params.onSelect,
     onToggle: params.onToggle,
+    skills: params.skills,
   });
-  return { items, createConfig: resolveSubmenuCreateConfig(activeSubmenu, params.onCreate) };
+  return { items, createConfig: resolveSubmenuCreateConfig(activeSubmenu, onCreate) };
 }

@@ -1830,11 +1830,19 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// ADR-0058 E4.16). No permission: the re-drive route uses
 	// security.export.manage.
 	//
-	// 387: shared/0387_execution_steering_target_call.sql, adds nullable
+	// 388: shared/0388_egress_proxy_undelivered_signals.sql, the egress
+	// proxy's per-process count of refusal signals it could not deliver
+	// (elitea_runtime.egress_proxy_undelivered_signals: one row per process
+	// and signal type, with Main's observation), from which Main raises
+	// platform.signal_dropped once per increase (issue 3648, ADR-0058
+	// section 3). 0387 is claimed by an open pull request; a gap costs
+	// nothing (see 383). No permission.
+	//
+	// 389: shared/0389_execution_steering_target_call.sql, adds nullable
 	// target_call_id (1..128 safe call/agent id bytes), updates the injected
 	// constraint so child-targeted steering injects without a root chat message
 	// group, and adds the partial claim lookup index.
-	require.EqualValues(t, 387, Head(shared))
+	require.EqualValues(t, 389, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2201,7 +2209,12 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// the import and the fork wrote) to the one type a run reads; a row that
 	// would collide with an existing `agent` row is deleted (#3349). No table,
 	// no permission, so no shared sibling.
-	require.EqualValues(t, 259, Head(tenant))
+	//
+	// 260: tenant/0260_conversation_skill_settings.sql,
+	// conversation_skill_settings: a conversation's "Let the model use project
+	// skills", one row per conversation that changed it, no row being on
+	// (ADR-0050 amendment 3, issue 3642). No permission.
+	require.EqualValues(t, 260, Head(tenant))
 
 	// The agentstate scope is this branch's, and it is counted separately: the
 	// native runtime's ADK sessions and graph checkpoints live in their own

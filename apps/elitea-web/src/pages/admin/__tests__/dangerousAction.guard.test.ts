@@ -66,8 +66,9 @@ const KEY_RE = /['"`]((?:GET|POST|PUT|PATCH|DELETE) \/api\/[^'"`]*)['"`]/g;
 const OWNER = 'adminDangerousAction.ts';
 /**
  * Files whose `reason_code` is the reason of a break-glass request or denial
- * (ADR-0059 decision 5, R3.10a): a field of the elevation the person types,
- * not the reason of a dangerous action, which no file of these builds.
+ * (ADR-0059 decision 5, R3.10a), or of a security signal's triage and
+ * evidence read (ADR-0058): a field of the request the person chooses, not
+ * the reason of a dangerous action, which no file of these builds.
  */
 const ELEVATION_REASON_FILES = new Set([
   'BreakGlassRequestCard.tsx',
@@ -76,7 +77,26 @@ const ELEVATION_REASON_FILES = new Set([
   // The elevation list and the review read the reason code of an elevation (R3.11).
   'BreakGlassElevations.tsx',
   'BreakGlassReviewSummary.tsx',
+  // A security signal's review and response reason, and an evidence read's
+  // access reason (ADR-0058 E5.5b, E5.4b): fields of those request bodies,
+  // chosen in their own reason dialog. SIGNAL_TRIAGE_ROUTES below holds
+  // that none of its routes is marked.
+  'securitySignalTriageApi.ts',
 ]);
+
+/**
+ * The routes `securitySignalTriageApi.ts` calls, each with the generated
+ * client function it calls it through. Its exemption above holds only while
+ * none of them is a marked action and the file calls no other client
+ * function: a marked route added to it fails here.
+ */
+const SIGNAL_TRIAGE_ROUTES: Readonly<Record<string, string>> = {
+  reviewSecuritySignal: 'PUT /api/v2/admin/security_signals/{signal_id}/review',
+  actOnSecuritySignal: 'POST /api/v2/admin/security_signals/{signal_id}/actions/{action}',
+  resolveCentralEvidenceReference: 'POST /api/v2/admin/evidence_references/administration/resolve',
+  resolveProjectEvidenceReference: 'POST /api/v2/elitea_core/evidence_references/prompt_lib/{project_id}/resolve',
+  listRunSteps: 'GET /api/v2/elitea_core/run_steps/prompt_lib/{project_id}/{run_id}',
+};
 
 const SOURCE_RE = /\.(ts|tsx)$/;
 const TEST_RE = /\.(test|spec|stories)\.(ts|tsx)$/;
@@ -193,6 +213,15 @@ function undialogedCallers(pages: ReadonlyMap<string, string>, hooks: ReadonlySe
 const BUILDS_REASON = /(?<!\.)\breason_code\b|\.reason_code\s*=(?!=)|Elitea-Reason/;
 
 describe('the dangerous-action guard', () => {
+  it('exempts the signal triage module only while none of its routes is marked', () => {
+    const marked = Object.keys(registry.actions).map((key) => key.split(' ').slice(0, 2).join(' '));
+    expect(Object.values(SIGNAL_TRIAGE_ROUTES).filter((route) => marked.includes(route))).toEqual([]);
+    const source = readFileSync(join(API_DIR, 'securitySignalTriageApi.ts'), 'utf8');
+    const imported = /import \{([^}]*)\} from '@\/shared\/api\/generated\/(?:admin\/admin|applications\/applications)'/g;
+    const called = [...source.matchAll(imported)].flatMap((m) => m[1]!.split(',').map((name) => name.trim()).filter(Boolean));
+    expect(called.sort()).toEqual(Object.keys(SIGNAL_TRIAGE_ROUTES).sort());
+  });
+
   const sources = readSources();
   const keys = new Set(Object.keys(registry.actions));
   const named = new Set(

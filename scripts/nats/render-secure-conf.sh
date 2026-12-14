@@ -31,7 +31,9 @@ trap 'rm -f "$rendered"' EXIT
 # chart has no default for, and turn off the features whose operator values
 # (auth document, allowlists, worker identity) only they need; none of it
 # reaches nats.conf, whose permission table is the same either way.
-"$HELM" template elitea "$chart" --namespace elitea ${extra[@]+"${extra[@]}"} \
+# cert-manager.io/v1: the API a default install serves, which the default
+# otelCollector.mtls.enabled=true needs to render (#3649).
+"$HELM" template --api-versions cert-manager.io/v1 elitea "$chart" --namespace elitea ${extra[@]+"${extra[@]}"} \
   --set main.runtime.enabled=false --set worker.enabled=false --set vector.enabled=false \
   --set qdrant.enabled=false --set deepwiki.enabled=false --set inventory.enabled=false \
   --set-string llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://render-only.example.invalid/llm/v1 \

@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"time"
@@ -83,13 +84,20 @@ type Repository interface {
 	// whose version is not yanked or withdrawn.
 	PinListing(ctx context.Context, projectID, conversationID string, listingID, versionID int64) (pin Pin, created bool, err error)
 	Unpin(ctx context.Context, projectID, conversationID string, pinID int64) error
+	// ModelSkills reads the conversation's "Let the model use project skills"
+	// (ADR-0050 amendment 3, decision 3); a conversation that never changed it
+	// answers true.
+	ModelSkills(ctx context.Context, projectID, conversationID string) (bool, error)
+	// SetModelSkills stores the setting and answers the conversation's
+	// numeric id, which the audit event names.
+	SetModelSkills(ctx context.Context, projectID, conversationID string, on bool) (int64, error)
 }
 
 // Authorize is the conversation rule one route applies, with the route's
 // project and conversation ids.
 type Authorize func(ctx context.Context, projectID, conversationID string) error
 
-// Handler serves the three routes.
+// Handler serves the pin routes and the conversation's skill setting.
 type Handler struct {
 	repo           Repository
 	authorizeRead  Authorize
@@ -119,7 +127,16 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 	if pins == nil {
 		pins = []Pin{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"rows": pins, "total": len(pins), "max": MaxPins})
+	// The pins were read; a setting that cannot be read does not fail the
+	// list. It answers off, which is what a turn applies then
+	// (ResolveConversationSkills leaves the catalogue out), so the switch
+	// shows what the server does.
+	modelSkills, err := h.repo.ModelSkills(r.Context(), projectID, conversationID)
+	if err != nil {
+		slog.WarnContext(r.Context(), "conversation skills: the model-skills setting could not be read", "error", err)
+		modelSkills = false
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"rows": pins, "total": len(pins), "max": MaxPins, "model_skills": modelSkills})
 }
 
 type pinBody struct {

@@ -58,6 +58,10 @@ func (f *fakeClient) ReportSignals(_ context.Context, in *runtimev1.ReportSignal
 	return &runtimev1.ReportSignalsResponseV1{Accepted: int32(len(in.GetSignals()))}, nil //nolint:gosec // a test batch is small
 }
 
+func (f *fakeClient) ReportUndeliveredSignals(context.Context, *runtimev1.ReportUndeliveredSignalsRequestV1, ...grpc.CallOption) (*runtimev1.ReportUndeliveredSignalsResponseV1, error) {
+	return &runtimev1.ReportUndeliveredSignalsResponseV1{}, nil
+}
+
 func (f *fakeClient) count() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()

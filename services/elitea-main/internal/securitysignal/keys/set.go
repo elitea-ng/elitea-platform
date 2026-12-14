@@ -243,6 +243,9 @@ var (
 	_ securitysignal.LinkKeySource      = (*Set)(nil)
 	_ securitysignal.ReferenceSigner    = (*Set)(nil)
 	_ securitysignal.ReferenceKeySource = (*Set)(nil)
+	// The router signs the signal detail's evidence reference with the
+	// same set it verifies with (ADR-0058 E5.4b).
+	_ securitysignal.ReferenceSigner = (*Set)(nil)
 )
 
 // Refresh reads every key file that is due again (ReloadInterval). The

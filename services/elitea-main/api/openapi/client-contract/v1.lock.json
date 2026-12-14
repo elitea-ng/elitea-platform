@@ -1,5 +1,5 @@
 {
-  "client_contract": "1.120",
+  "client_contract": "1.123",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -7888,6 +7888,9 @@
                             }
                           }
                         },
+                        "use_project_skills": {
+                          "type": "boolean"
+                        },
                         "variables": {
                           "type": "array",
                           "items": {
@@ -8391,6 +8394,9 @@
                                 "max_items": 256
                               }
                             }
+                          },
+                          "use_project_skills": {
+                            "type": "boolean"
                           },
                           "variables": {
                             "type": "array",
@@ -10687,12 +10693,16 @@
               "type": "object",
               "required": [
                 "max",
+                "model_skills",
                 "rows",
                 "total"
               ],
               "properties": {
                 "max": {
                   "type": "integer"
+                },
+                "model_skills": {
+                  "type": "boolean"
                 },
                 "rows": {
                   "type": "array",
@@ -15815,6 +15825,37 @@
                               }
                             }
                           },
+                          "invoked_skills": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "name",
+                                "skill_id"
+                              ],
+                              "properties": {
+                                "icon_meta": {
+                                  "type": "object",
+                                  "nullable": true,
+                                  "open": true
+                                },
+                                "loaded_by_model": {
+                                  "type": "boolean"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "skill_id": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                },
+                                "skill_version_id": {
+                                  "type": "integer",
+                                  "format": "int64"
+                                }
+                              }
+                            }
+                          },
                           "mentioned_user_ids": {
                             "type": "array",
                             "items": {
@@ -17248,6 +17289,9 @@
                                 "max_items": 256
                               }
                             }
+                          },
+                          "use_project_skills": {
+                            "type": "boolean"
                           },
                           "variables": {
                             "type": "array",
@@ -25806,6 +25850,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -25820,6 +25913,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -25890,6 +25993,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -25904,6 +26056,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -25920,6 +26082,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -25934,6 +26145,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -25950,6 +26171,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -25964,6 +26234,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -25980,6 +26260,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -25994,6 +26323,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -26064,6 +26403,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -26078,6 +26466,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -33339,6 +33737,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -33353,6 +33800,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -33396,6 +33853,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -33410,6 +33916,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -33426,6 +33942,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -33440,6 +34005,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -33456,6 +34031,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -33470,6 +34094,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -33486,6 +34120,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -33500,6 +34183,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -33516,6 +34209,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -33530,6 +34272,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -33546,6 +34298,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -33560,6 +34361,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -33630,6 +34441,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -33644,6 +34504,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -34432,6 +35302,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -34446,6 +35365,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -34516,6 +35445,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -34530,6 +35508,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -34551,6 +35539,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -34565,6 +35602,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -34581,6 +35628,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -34595,6 +35691,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -34611,6 +35717,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -34625,6 +35780,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -34695,6 +35860,55 @@
                 "error"
               ],
               "properties": {
+                "blocked_notice": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "reported"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "access_denied",
+                        "approval_rejected",
+                        "budget_exceeded",
+                        "cap_reached",
+                        "egress_refused",
+                        "guardrail",
+                        "rate_limited",
+                        "suspended",
+                        "tool_denied"
+                      ]
+                    },
+                    "policy": {
+                      "type": "string",
+                      "max_length": 120
+                    },
+                    "reference": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{32}$"
+                    },
+                    "reported": {
+                      "type": "boolean"
+                    },
+                    "retry_after": {
+                      "type": "integer",
+                      "format": "int32",
+                      "minimum": 1
+                    },
+                    "stage": {
+                      "type": "string",
+                      "enum": [
+                        "input",
+                        "output"
+                      ]
+                    }
+                  }
+                },
+                "code": {
+                  "type": "string"
+                },
                 "error": {
                   "type": "string"
                 },
@@ -34709,6 +35923,16 @@
                 },
                 "retryable": {
                   "type": "boolean"
+                },
+                "scope": {
+                  "type": "string"
+                },
+                "scope_key": {
+                  "type": "string"
+                },
+                "suspension_id": {
+                  "type": "integer",
+                  "format": "int64"
                 },
                 "tool": {
                   "type": "string"
@@ -43750,6 +44974,242 @@
                   "format": "date-time"
                 },
                 "unread": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        },
+        "400": {
+          "content": {
+            "application/json": {
+              "one_of": [
+                {
+                  "type": "object",
+                  "required": [
+                    "error",
+                    "error_description"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "error_description": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "field": {
+                      "type": "string"
+                    },
+                    "max_length": {
+                      "type": "integer"
+                    },
+                    "support_ref": {
+                      "type": "string"
+                    },
+                    "trace_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "401": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "403": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "404": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "426": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error",
+                "min_client_version"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "error_description": {
+                  "type": "string"
+                },
+                "min_client_version": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "headers": {
+            "x-min-client-version": {
+              "type": "string"
+            }
+          }
+        },
+        "500": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "PUT /elitea_core/conversation_skill_settings/prompt_lib/{project_id}/{conversation_id}": {
+      "operation_id": "updateConversationSkillSettings",
+      "parameters": {
+        "header:x-client-version": {
+          "schema": {
+            "type": "string"
+          }
+        },
+        "path:conversation_id": {
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        },
+        "path:project_id": {
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      },
+      "request_body": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "type": "object",
+            "required": [
+              "model_skills"
+            ],
+            "properties": {
+              "model_skills": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "responses": {
+        "200": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "model_skills"
+              ],
+              "properties": {
+                "model_skills": {
                   "type": "boolean"
                 }
               }

@@ -37,7 +37,8 @@
 # DSN from its own secret, `elitea-database-url`. deploy/scripts/mint-secrets.sh
 # mints that JSON for a NEW install. Render the chart with these values and
 # read the ExternalSecrets for the exact property list:
-#   helm template elitea <chart> -f values-gke.yaml -f <these values> \
+#   helm template elitea <chart> --api-versions cert-manager.io/v1 \
+#     -f values-gke.yaml -f <these values> \
 #     | yq 'select(.kind == "ExternalSecret")'
 #
 # ORDER OF THE FIRST SYNC, all inside this one Application:

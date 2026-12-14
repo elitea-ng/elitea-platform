@@ -13,8 +13,10 @@ package auditexport
 //
 //	content_unavailable:no_step_content  no locator step (a direct /llm call,
 //	                                     a desktop local turn, the caller's
-//	                                     own turn), or the step side holds
-//	                                     no stored content
+//	                                     own turn), a signal of origin client
+//	                                     or client_attested (whatever its
+//	                                     locator holds), or the step side
+//	                                     holds no stored content
 //	content_unavailable:expired          the step content expired before
 //	                                     the export; the signal goes at the
 //	                                     metadata level
@@ -142,20 +144,9 @@ func (r SignalReferencer) Apply(ctx context.Context, ceiling, sink string, event
 	}
 	for _, c := range candidates {
 		s := events[c.index].Signal
-		switch statuses[c.key] {
-		case securitysignal.StepContentStored:
-		case securitysignal.StepContentExpired:
-			addContentLabel(s, securitysignal.ContentUnavailableExpired)
-			continue
-		default:
-			addContentLabel(s, securitysignal.ContentUnavailableNoStepContent)
-			continue
-		}
-		token, err := codec.Mint(c.signalID, c.key.RunID, c.key.StepID, c.key.Side, now())
-		if err != nil {
-			// A missing key, or an id the token cannot hold: no token,
-			// never an unsigned one.
-			addContentLabel(s, securitysignal.ContentUnavailableNoKey)
+		token, unavailable := securitysignal.MintStepReference(codec, securitysignal.ReferenceForExport, c.signalID, c.key, statuses[c.key], now())
+		if token == "" {
+			addContentLabel(s, unavailable)
 			continue
 		}
 		ev := SignalEvidence{Ref: token}
@@ -169,20 +160,29 @@ func (r SignalReferencer) Apply(ctx context.Context, ceiling, sink string, event
 
 // candidateOf reads what a reference of event e names: its ledger row id,
 // its project, its run (correlation_id) and its locator step. ok is false
-// when any is missing.
+// when any is missing, and always for a signal a client assembled or a
+// desktop attested: such a signal never carries a reference or an excerpt,
+// whatever its locator holds (ADR-0058 E7, issue 3661). Both the reference
+// and the excerpt steps pick their candidates here.
 func candidateOf(index int, e Event) (referenceCandidate, bool) {
-	id, ok := signalRowID(e)
-	project := projectOf(e)
-	if !ok || project <= 0 || e.Signal.Locator == nil || e.Correlation == nil || e.Correlation.CorrelationID == "" {
+	if e.Signal == nil || clientOrigin(e.Signal.Origin) {
 		return referenceCandidate{}, false
 	}
-	step, side, ok := securitysignal.ParseStepRef(e.Signal.Locator.StepRef)
+	id, ok := signalRowID(e)
+	if !ok || e.Signal.Locator == nil || e.Correlation == nil {
+		return referenceCandidate{}, false
+	}
+	key, ok := securitysignal.StepReferenceKey(projectOf(e), e.Correlation.CorrelationID, e.Signal.Locator.StepRef)
 	if !ok {
 		return referenceCandidate{}, false
 	}
-	return referenceCandidate{index: index, signalID: id, key: securitysignal.StepKey{
-		ProjectID: project, RunID: e.Correlation.CorrelationID, StepID: step, Side: side,
-	}}, true
+	return referenceCandidate{index: index, signalID: id, key: key}, true
+}
+
+// clientOrigin is true for the origins whose content the platform never
+// stored as a trusted step: client and client_attested.
+func clientOrigin(origin string) bool {
+	return origin == securitysignal.OriginClient || origin == securitysignal.OriginClientAttested
 }
 
 // signalRowID is the ledger row id of a signal event ("security_signal:<id>").

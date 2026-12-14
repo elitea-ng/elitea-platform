@@ -212,7 +212,7 @@ PY
 }
 
 echo "== externalSecrets off (the default)"
-helm template t "$chart" "${full[@]}" > "$work/off.yaml"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${full[@]}" > "$work/off.yaml"
 if grep -q '^kind: ExternalSecret' "$work/off.yaml"; then
   fail "externalSecrets is off, but an ExternalSecret rendered"
 else
@@ -224,26 +224,26 @@ fi
 es_names() { yq eval-all 'select(.kind == "ExternalSecret") | .spec.target.name' - <<<"$1"; }
 
 echo "== on, one remote key for the whole install"
-helm template t "$chart" "${full[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all > "$work/single.yaml"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${full[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all > "$work/single.yaml"
 if parity "$work/single.yaml" single; then note "parity holds"; else fail "one-remote-key parity"; fi
 
 echo "== on, one remote key per Secret, plus a per-key override"
 names=$(python3 -c 'import sys,yaml; print(" ".join(d["metadata"]["name"] for d in yaml.safe_load_all(open(sys.argv[1])) if d and d.get("kind")=="ExternalSecret"))' "$work/single.yaml")
 per=()
 for n in $names; do per+=(--set "externalSecrets.secrets.$n.remoteKey=es-$n"); done
-helm template t "$chart" "${full[@]}" "${es[@]}" "${per[@]}" \
+helm template --api-versions cert-manager.io/v1 t "$chart" "${full[@]}" "${es[@]}" "${per[@]}" \
   --set externalSecrets.secrets.elitea-main-db.keys.database-url.remoteKey=projects/p/secrets/elitea-database-url \
   > "$work/per.yaml"
 if parity "$work/per.yaml" per-secret; then note "parity holds"; else fail "per-secret parity"; fi
 
 echo "== the security signal keys: Job-created Secrets exempt, existingSecret Secrets filled (E0.14c #2639)"
-helm template t "$chart" "${full[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
+helm template --api-versions cert-manager.io/v1 t "$chart" "${full[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
   --set-string main.securitySignals.keys.sinkNames=siem-a > "$work/keys-job.yaml"
 if parity "$work/keys-job.yaml" single; then note "parity holds with the Job-created key Secrets"; else fail "key Secrets created by the Job"; fi
 if [ -n "$(es_names "$(cat "$work/keys-job.yaml")" | grep -E '^elitea-security-signal-' || true)" ]; then
   fail "an ExternalSecret targets a key Secret the bootstrap Job creates"
 fi
-helm template t "$chart" "${full[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
+helm template --api-versions cert-manager.io/v1 t "$chart" "${full[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
   --set-string main.securitySignals.keys.sinkNames=siem-a \
   --set-string main.securitySignals.keys.main.existingSecret=ops-signal-keys \
   --set-string main.securitySignals.keys.gateway.existingSecret=ops-gateway-signal-keys > "$work/keys-existing.yaml"
@@ -257,18 +257,18 @@ note "existingSecret key Secrets have ExternalSecrets; Job-created ones have non
 echo "== the default values, runtime plane off"
 min=(--set llmGateway.env.GATEWAY_SELF_LLM_ORIGINS=https://elitea.invalid/llm/v1
   --set llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true)
-helm template t "$chart" "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all > "$work/min.yaml"
+helm template --api-versions cert-manager.io/v1 t "$chart" "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all > "$work/min.yaml"
 if parity "$work/min.yaml" single; then note "parity holds"; else fail "default-values parity"; fi
 
 echo "== the vault key ring mounted into elitea-main (#2956)"
-helm template t "$chart" "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
+helm template --api-versions cert-manager.io/v1 t "$chart" "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
   --set vault.keyring.existingSecret=elitea-vault-keyring > "$work/keyring.yaml"
 if parity "$work/keyring.yaml" single; then note "parity holds"; else fail "key-ring parity"; fi
 grep -q 'name: elitea-vault-keyring$' "$work/keyring.yaml" || fail "no ExternalSecret fills the vault key-ring Secret"
 
 
 echo "== optional references follow the deployment"
-gcs="$(helm template t "$chart" "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
+gcs="$(helm template --api-versions cert-manager.io/v1 t "$chart" "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
   --set main.env.STORAGE_BACKEND=gcs \
   --set "main.serviceAccount.annotations.iam\\.gke\\.io/gcp-service-account=elitea-main@p.iam.gserviceaccount.com")"
 if es_names "$gcs" | grep -x elitea-main-storage-secrets >/dev/null; then
@@ -281,14 +281,14 @@ if es_names "$gcs" | grep -x elitea-main-mail-secrets >/dev/null; then
 else
   note "no SMTP: no mail ExternalSecret"
 fi
-skip="$(helm template t "$chart" "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
+skip="$(helm template --api-versions cert-manager.io/v1 t "$chart" "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
   --set externalSecrets.secrets.elitea-postgres-cluster-superuser.enabled=false)"
 if es_names "$skip" | grep -x elitea-postgres-cluster-superuser >/dev/null; then
   fail "enabled: false still renders that ExternalSecret"
 else
   note "enabled: false leaves the Secret to the operator"
 fi
-extra="$(helm template t "$chart" "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
+extra="$(helm template --api-versions cert-manager.io/v1 t "$chart" "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=elitea-all \
   --set externalSecrets.secrets.elitea-runtime-ca.extra=true \
   --set externalSecrets.secrets.elitea-runtime-ca.type=kubernetes.io/tls \
   --set 'externalSecrets.secrets.elitea-runtime-ca.keys.tls\.crt.property=runtime-ca/crt' \
@@ -303,7 +303,7 @@ expect_refusal() {
   local description="$1" fragment="$2"
   shift 2
   local out
-  if out="$(helm template t "$chart" "$@" 2>&1)"; then
+  if out="$(helm template --api-versions cert-manager.io/v1 t "$chart" "$@" 2>&1)"; then
     fail "$description: rendered, expected a refusal"
   elif ! printf '%s' "$out" | grep -qF -- "$fragment"; then
     fail "$description: refused for the wrong reason: $(printf '%s' "$out" | tail -1)"
@@ -332,7 +332,7 @@ expect_refusal "a plain DSN in a ConfigMap" "main.env.DATABASE_URL is set while 
   "${min[@]}" "${es[@]}" --set externalSecrets.remoteKey=x --set main.env.DATABASE_URL=postgres://u:p@h/db
 
 echo "== an operator-named-keys Secret, whole remote secret extracted"
-open="$(helm template t "$chart" "${full[@]}" "${es[@]}" --set externalSecrets.remoteKey=x \
+open="$(helm template --api-versions cert-manager.io/v1 t "$chart" "${full[@]}" "${es[@]}" --set externalSecrets.remoteKey=x \
   --set egressProxy.publicKeys.keys=null --set egressProxy.publicKeys.existingSecret=elitea-egress-public \
   --set externalSecrets.secrets.elitea-egress-public.remoteKey=egress-public-keys)"
 if grep -q 'key: "egress-public-keys"' <<<"$open"; then

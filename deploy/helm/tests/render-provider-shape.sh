@@ -57,7 +57,7 @@ trap 'rm -rf "$work"' EXIT
 # deepwiki.enabled is FALSE in the shipped defaults and every template here sits
 # inside that condition. Without turning it on, every assertion below passes
 # against manifests that never rendered.
-helm template shape "$CHART" "${BASE[@]}" > "$work/on.yaml"
+helm template --api-versions cert-manager.io/v1 shape "$CHART" "${BASE[@]}" > "$work/on.yaml"
 
 python3 - "$work/on.yaml" <<'PY'
 import sys

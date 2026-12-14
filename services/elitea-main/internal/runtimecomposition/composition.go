@@ -292,6 +292,11 @@ type Dependencies struct {
 	// root's securitysignal/egresssink). nil leaves ReportSignals
 	// unimplemented: the proxy drops and counts its signals.
 	EgressSignals egresssignal.Store
+	// EgressUndelivered records the proxy's undelivered signal counts
+	// (EgressAuditService.ReportUndeliveredSignals, ADR-0058 #3648) and
+	// raises platform.signal_dropped; the same sink as EgressSignals. nil
+	// leaves the method unimplemented: the count stays on the proxy's gauge.
+	EgressUndelivered egresssignal.UndeliveredStore
 	// ConversationActivity publishes the conversation activity frames
 	// (client contract 1.12) when a turn is admitted, its result projects,
 	// it settles or it is stopped (conversation_activity.go). nil (no
@@ -1738,6 +1743,11 @@ func New(ctx context.Context, config Config, dependencies Dependencies) (*Runtim
 	workerEgressProxy, err := newWorkerEgressProxy(dependencies.Workspace)
 	if err != nil {
 		return nil, err
+	}
+	if workerEgressProxy != nil {
+		// Lease renewal re-issues the claim's token from the claim's own
+		// signed command (issue 3507).
+		workerEgressProxy.Commands = controlClaimsRepository
 	}
 	controlServer, err := control.NewServer(control.ServerConfig{
 		WorkerEgressProxy:      workerEgressProxy,

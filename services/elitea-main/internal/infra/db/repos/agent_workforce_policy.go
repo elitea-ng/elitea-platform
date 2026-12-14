@@ -33,6 +33,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentworkforce"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/projectskills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 )
 
@@ -770,7 +771,9 @@ func (s *AgentWorkforce) createHiredAgent(ctx context.Context, tx pgx.Tx, projec
 			ConversationStarters: starters,
 			Meta: map[string]any{
 				"step_limit": 25, "internal_tools": []any{}, agentmemory.MetaKey: memory.Block(),
-				"workforce": map[string]any{"auto_hired": true, "proposal_id": candidate.id},
+				// ADR-0050 amendment 3: a new agent's first draft.
+				projectskills.MetaKey: true,
+				"workforce":           map[string]any{"auto_hired": true, "proposal_id": candidate.id},
 			},
 			PipelineSettings: map[string]any{},
 			Soul:             soul,

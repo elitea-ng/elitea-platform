@@ -17,14 +17,14 @@ boundary=(--set sandboxKubernetes.enabled=true --set sandboxKubernetes.execution
 # The whole cloud executor on a k3s cluster with one tainted sandbox node.
 cp deploy/helm/tests/fixtures/cloud-executor-values.yaml "$work/k3s.yaml"
 # Without workspace runs Main is told there is no executor; a stated value wins.
-helm template sandbox "$chart" "${base[@]}" --show-only templates/main/configmap.yaml > "$work/main-off.yaml"
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" --show-only templates/main/configmap.yaml > "$work/main-off.yaml"
 grep -q 'ELITEA_CLOUD_EXECUTOR_CONFIGURED: "false"' "$work/main-off.yaml"
-helm template sandbox "$chart" "${base[@]}" --set-string main.env.ELITEA_CLOUD_EXECUTOR_CONFIGURED=true \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" --set-string main.env.ELITEA_CLOUD_EXECUTOR_CONFIGURED=true \
   --show-only templates/main/configmap.yaml > "$work/main-stated.yaml"
 grep -q 'ELITEA_CLOUD_EXECUTOR_CONFIGURED: "true"' "$work/main-stated.yaml"
 # Without workspace runs the ClusterRole still renders: code Pods verify the
 # same RuntimeClass before creation (#2968).
-helm template sandbox "$chart" "${base[@]}" "${boundary[@]}" \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" "${boundary[@]}" \
   --show-only templates/sandbox/kubernetes-boundary.yaml > "$work/off.yaml"
 python3 - "$work/off.yaml" <<'PY'
 import sys, yaml
@@ -34,7 +34,7 @@ assert len(roles) == 1 and roles[0]['rules'][0]['resourceNames'] == ['gvisor'], 
 PY
 
 # With workspace runs: `get` on the one RuntimeClass, bound to the supervisor.
-helm template sandbox "$chart" "${base[@]}" -f "$work/k3s.yaml" \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" -f "$work/k3s.yaml" \
   --show-only templates/sandbox/kubernetes-boundary.yaml > "$work/rbac.yaml"
 python3 - "$work/rbac.yaml" <<'PY'
 import sys, yaml
@@ -49,13 +49,13 @@ assert binding['subjects'] == [dict(kind='ServiceAccount', name='elitea-sandbox-
                                     namespace='platform')]
 PY
 for invalid in 'sandboxKubernetes.runtimeClass.name=' 'sandboxKubernetes.runtimeClass.name=Not_A_Name'; do
-  if helm template sandbox "$chart" "${base[@]}" -f "$work/k3s.yaml" --set "$invalid" > "$work/invalid" 2>&1; then
+  if helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" -f "$work/k3s.yaml" --set "$invalid" > "$work/invalid" 2>&1; then
     echo "Invalid RuntimeClass accepted: $invalid" >&2; exit 1
   fi
   grep -Fq 'sandboxKubernetes.runtimeClass.name' "$work/invalid"
 done
 
-helm template sandbox "$chart" "${base[@]}" -f "$work/k3s.yaml" > "$work/k3s-out.yaml"
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" -f "$work/k3s.yaml" > "$work/k3s-out.yaml"
 python3 - "$work/k3s-out.yaml" <<'PY'
 import json, sys, yaml
 docs = list(filter(None, yaml.safe_load_all(open(sys.argv[1]))))
@@ -113,7 +113,7 @@ assert main_env['ELITEA_CLOUD_EXECUTOR_CONFIGURED'] == 'true', main_env.get('ELI
 PY
 
 # Beside Code profiles the workspace profile takes the next index.
-helm template sandbox "$chart" "${base[@]}" -f "$work/k3s.yaml" \
+helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" -f "$work/k3s.yaml" \
   --set sandboxKubernetes.supervisor.profiles[0].file=deno.json \
   --set sandboxKubernetes.supervisor.profiles[0].port=9446 \
   --show-only templates/sandbox/supervisor.yaml > "$work/mixed.yaml"
@@ -130,7 +130,7 @@ PY
 # Every half-enabled shape fails the render.
 expect_refusal() {
   local needle=$1; shift
-  if helm template sandbox "$chart" "${base[@]}" -f "$work/k3s.yaml" "$@" > "$work/invalid" 2>&1; then
+  if helm template --api-versions cert-manager.io/v1 sandbox "$chart" "${base[@]}" -f "$work/k3s.yaml" "$@" > "$work/invalid" 2>&1; then
     echo "Half-enabled cloud executor accepted: $*" >&2; exit 1
   fi
   grep -Fq -- "$needle" "$work/invalid" || { cat "$work/invalid" >&2; exit 1; }

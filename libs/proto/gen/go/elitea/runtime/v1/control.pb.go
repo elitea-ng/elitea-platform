@@ -1397,12 +1397,13 @@ func (x *AuthorizeAgentModelCheckpointResponseV1) GetRejection() *RuntimeErrorV1
 }
 
 type RenewLeaseRequestV1 struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Identity       *ExecutionIdentityV1   `protobuf:"bytes,1,opt,name=identity,proto3" json:"identity,omitempty"`
-	Fence          *ExecutionFenceV1      `protobuf:"bytes,2,opt,name=fence,proto3" json:"fence,omitempty"`
-	IdempotencyKey string                 `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	state                          protoimpl.MessageState `protogen:"open.v1"`
+	Identity                       *ExecutionIdentityV1   `protobuf:"bytes,1,opt,name=identity,proto3" json:"identity,omitempty"`
+	Fence                          *ExecutionFenceV1      `protobuf:"bytes,2,opt,name=fence,proto3" json:"fence,omitempty"`
+	IdempotencyKey                 string                 `protobuf:"bytes,3,opt,name=idempotency_key,json=idempotencyKey,proto3" json:"idempotency_key,omitempty"`
+	EgressProxyExpiresAtUnixMillis int64                  `protobuf:"varint,16,opt,name=egress_proxy_expires_at_unix_millis,json=egressProxyExpiresAtUnixMillis,proto3" json:"egress_proxy_expires_at_unix_millis,omitempty"`
+	unknownFields                  protoimpl.UnknownFields
+	sizeCache                      protoimpl.SizeCache
 }
 
 func (x *RenewLeaseRequestV1) Reset() {
@@ -1456,6 +1457,13 @@ func (x *RenewLeaseRequestV1) GetIdempotencyKey() string {
 	return ""
 }
 
+func (x *RenewLeaseRequestV1) GetEgressProxyExpiresAtUnixMillis() int64 {
+	if x != nil {
+		return x.EgressProxyExpiresAtUnixMillis
+	}
+	return 0
+}
+
 type RenewLeaseResponseV1 struct {
 	state                    protoimpl.MessageState  `protogen:"open.v1"`
 	LeaseExpiresAtUnixMillis int64                   `protobuf:"varint,1,opt,name=lease_expires_at_unix_millis,json=leaseExpiresAtUnixMillis,proto3" json:"lease_expires_at_unix_millis,omitempty"`
@@ -1467,7 +1475,8 @@ type RenewLeaseResponseV1 struct {
 	// short bound), the work is committed and published, and the turn ends
 	// with a note. The desired state stays RUNNING; Main's 60 s grace and hard
 	// cancel remain the fallback. Rides the same lease poll as cancellation.
-	WorkspaceWrapUp bool `protobuf:"varint,4,opt,name=workspace_wrap_up,json=workspaceWrapUp,proto3" json:"workspace_wrap_up,omitempty"`
+	WorkspaceWrapUp bool                 `protobuf:"varint,4,opt,name=workspace_wrap_up,json=workspaceWrapUp,proto3" json:"workspace_wrap_up,omitempty"`
+	EgressProxy     *WorkerEgressProxyV1 `protobuf:"bytes,16,opt,name=egress_proxy,json=egressProxy,proto3" json:"egress_proxy,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1528,6 +1537,13 @@ func (x *RenewLeaseResponseV1) GetWorkspaceWrapUp() bool {
 		return x.WorkspaceWrapUp
 	}
 	return false
+}
+
+func (x *RenewLeaseResponseV1) GetEgressProxy() *WorkerEgressProxyV1 {
+	if x != nil {
+		return x.EgressProxy
+	}
+	return nil
 }
 
 type ObserveDesiredStateRequestV1 struct {
@@ -2968,16 +2984,18 @@ const file_elitea_runtime_v1_control_proto_rawDesc = "" +
 	"\x11checkpoint_digest\x18\x03 \x01(\v2\x1b.elitea.runtime.v1.DigestV1R\x10checkpointDigestJ\x04\b\x04\x10\x10\"\xc7\x01\n" +
 	"'AuthorizeAgentModelCheckpointResponseV1\x12U\n" +
 	"\vdisposition\x18\x01 \x01(\x0e23.elitea.runtime.v1.AuthorizeInvocationDispositionV1R\vdisposition\x12?\n" +
-	"\trejection\x18\x02 \x01(\v2!.elitea.runtime.v1.RuntimeErrorV1R\trejectionJ\x04\b\x03\x10\x10\"\xc3\x01\n" +
+	"\trejection\x18\x02 \x01(\v2!.elitea.runtime.v1.RuntimeErrorV1R\trejectionJ\x04\b\x03\x10\x10\"\x90\x02\n" +
 	"\x13RenewLeaseRequestV1\x12B\n" +
 	"\bidentity\x18\x01 \x01(\v2&.elitea.runtime.v1.ExecutionIdentityV1R\bidentity\x129\n" +
 	"\x05fence\x18\x02 \x01(\v2#.elitea.runtime.v1.ExecutionFenceV1R\x05fence\x12'\n" +
-	"\x0fidempotency_key\x18\x03 \x01(\tR\x0eidempotencyKeyJ\x04\b\x04\x10\x10\"\x9a\x02\n" +
+	"\x0fidempotency_key\x18\x03 \x01(\tR\x0eidempotencyKey\x12K\n" +
+	"#egress_proxy_expires_at_unix_millis\x18\x10 \x01(\x03R\x1eegressProxyExpiresAtUnixMillisJ\x04\b\x04\x10\x10\"\xe5\x02\n" +
 	"\x14RenewLeaseResponseV1\x12>\n" +
 	"\x1clease_expires_at_unix_millis\x18\x01 \x01(\x03R\x18leaseExpiresAtUnixMillis\x12O\n" +
 	"\rdesired_state\x18\x02 \x01(\x0e2*.elitea.runtime.v1.DesiredExecutionStateV1R\fdesiredState\x12?\n" +
 	"\trejection\x18\x03 \x01(\v2!.elitea.runtime.v1.RuntimeErrorV1R\trejection\x12*\n" +
-	"\x11workspace_wrap_up\x18\x04 \x01(\bR\x0fworkspaceWrapUpJ\x04\b\x05\x10\x10\"\xa3\x01\n" +
+	"\x11workspace_wrap_up\x18\x04 \x01(\bR\x0fworkspaceWrapUp\x12I\n" +
+	"\fegress_proxy\x18\x10 \x01(\v2&.elitea.runtime.v1.WorkerEgressProxyV1R\vegressProxyJ\x04\b\x05\x10\x10\"\xa3\x01\n" +
 	"\x1cObserveDesiredStateRequestV1\x12B\n" +
 	"\bidentity\x18\x01 \x01(\v2&.elitea.runtime.v1.ExecutionIdentityV1R\bidentity\x129\n" +
 	"\x05fence\x18\x02 \x01(\v2#.elitea.runtime.v1.ExecutionFenceV1R\x05fenceJ\x04\b\x03\x10\x10\"\xe3\x01\n" +
@@ -3244,79 +3262,80 @@ var file_elitea_runtime_v1_control_proto_depIdxs = []int32{
 	44, // 31: elitea.runtime.v1.RenewLeaseRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
 	47, // 32: elitea.runtime.v1.RenewLeaseResponseV1.desired_state:type_name -> elitea.runtime.v1.DesiredExecutionStateV1
 	48, // 33: elitea.runtime.v1.RenewLeaseResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	43, // 34: elitea.runtime.v1.ObserveDesiredStateRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	44, // 35: elitea.runtime.v1.ObserveDesiredStateRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	47, // 36: elitea.runtime.v1.ObserveDesiredStateResponseV1.desired_state:type_name -> elitea.runtime.v1.DesiredExecutionStateV1
-	48, // 37: elitea.runtime.v1.ObserveDesiredStateResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	43, // 38: elitea.runtime.v1.PrepareSettlementRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	44, // 39: elitea.runtime.v1.PrepareSettlementRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	40, // 40: elitea.runtime.v1.PrepareSettlementRequestV1.proposal:type_name -> elitea.runtime.v1.SettlementProposalV1
-	41, // 41: elitea.runtime.v1.PrepareSettlementRequestV1.proposal_digest:type_name -> elitea.runtime.v1.DigestV1
-	42, // 42: elitea.runtime.v1.PrepareSettlementResponseV1.outcome:type_name -> elitea.runtime.v1.ExecutionOutcomeV1
-	48, // 43: elitea.runtime.v1.PrepareSettlementResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	43, // 44: elitea.runtime.v1.RemoveIndexRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	44, // 45: elitea.runtime.v1.RemoveIndexRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	3,  // 46: elitea.runtime.v1.RemoveIndexResponseV1.disposition:type_name -> elitea.runtime.v1.RemoveIndexDispositionV1
-	48, // 47: elitea.runtime.v1.RemoveIndexResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	43, // 48: elitea.runtime.v1.ClaimSteeringMessagesRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	44, // 49: elitea.runtime.v1.ClaimSteeringMessagesRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	28, // 50: elitea.runtime.v1.ClaimSteeringMessagesResponseV1.messages:type_name -> elitea.runtime.v1.SteeringMessageV1
-	48, // 51: elitea.runtime.v1.ClaimSteeringMessagesResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	43, // 52: elitea.runtime.v1.ReportEgressSummaryRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	44, // 53: elitea.runtime.v1.ReportEgressSummaryRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	49, // 54: elitea.runtime.v1.ReportEgressSummaryRequestV1.hosts_reached:type_name -> elitea.runtime.v1.EgressHostReachedV1
-	50, // 55: elitea.runtime.v1.ReportEgressSummaryRequestV1.hosts_refused:type_name -> elitea.runtime.v1.EgressHostRefusedV1
-	48, // 56: elitea.runtime.v1.ReportEgressSummaryResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	43, // 57: elitea.runtime.v1.MintDelegationAssertionRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	44, // 58: elitea.runtime.v1.MintDelegationAssertionRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	4,  // 59: elitea.runtime.v1.MintDelegationAssertionResponseV1.disposition:type_name -> elitea.runtime.v1.DelegationAssertionDispositionV1
-	48, // 60: elitea.runtime.v1.MintDelegationAssertionResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	43, // 61: elitea.runtime.v1.ReportBrowserSessionRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	44, // 62: elitea.runtime.v1.ReportBrowserSessionRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	51, // 63: elitea.runtime.v1.ReportBrowserSessionRequestV1.spec:type_name -> elitea.runtime.v1.BrowserSessionSpecV1
-	5,  // 64: elitea.runtime.v1.ReportBrowserSessionRequestV1.state:type_name -> elitea.runtime.v1.BrowserSessionReportStateV1
-	48, // 65: elitea.runtime.v1.ReportBrowserSessionResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	43, // 66: elitea.runtime.v1.ReportEphemeralAgentsRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
-	44, // 67: elitea.runtime.v1.ReportEphemeralAgentsRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
-	37, // 68: elitea.runtime.v1.ReportEphemeralAgentsRequestV1.agents:type_name -> elitea.runtime.v1.EphemeralAgentV1
-	48, // 69: elitea.runtime.v1.ReportEphemeralAgentsResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
-	52, // 70: elitea.runtime.v1.RuntimeControlService.AuthorizeSandboxJob:input_type -> elitea.runtime.v1.AuthorizeSandboxJobRequestV1
-	53, // 71: elitea.runtime.v1.RuntimeControlService.AuthorizeRustCompiledSnapshot:input_type -> elitea.runtime.v1.AuthorizeRustCompiledSnapshotRequestV1
-	6,  // 72: elitea.runtime.v1.RuntimeControlService.ClaimCommand:input_type -> elitea.runtime.v1.ClaimCommandRequestV1
-	13, // 73: elitea.runtime.v1.RuntimeControlService.BeginExecution:input_type -> elitea.runtime.v1.BeginExecutionRequestV1
-	15, // 74: elitea.runtime.v1.RuntimeControlService.AuthorizeInvocation:input_type -> elitea.runtime.v1.AuthorizeInvocationRequestV1
-	17, // 75: elitea.runtime.v1.RuntimeControlService.AuthorizeAgentModelCheckpoint:input_type -> elitea.runtime.v1.AuthorizeAgentModelCheckpointRequestV1
-	19, // 76: elitea.runtime.v1.RuntimeControlService.RenewLease:input_type -> elitea.runtime.v1.RenewLeaseRequestV1
-	21, // 77: elitea.runtime.v1.RuntimeControlService.ObserveDesiredState:input_type -> elitea.runtime.v1.ObserveDesiredStateRequestV1
-	23, // 78: elitea.runtime.v1.RuntimeControlService.PrepareSettlement:input_type -> elitea.runtime.v1.PrepareSettlementRequestV1
-	25, // 79: elitea.runtime.v1.RuntimeControlService.RemoveIndex:input_type -> elitea.runtime.v1.RemoveIndexRequestV1
-	27, // 80: elitea.runtime.v1.RuntimeControlService.ClaimSteeringMessages:input_type -> elitea.runtime.v1.ClaimSteeringMessagesRequestV1
-	30, // 81: elitea.runtime.v1.RuntimeControlService.ReportEgressSummary:input_type -> elitea.runtime.v1.ReportEgressSummaryRequestV1
-	54, // 82: elitea.runtime.v1.RuntimeControlService.ReportRunSteps:input_type -> elitea.runtime.v1.ReportRunStepsRequestV1
-	32, // 83: elitea.runtime.v1.RuntimeControlService.MintDelegationAssertion:input_type -> elitea.runtime.v1.MintDelegationAssertionRequestV1
-	34, // 84: elitea.runtime.v1.RuntimeControlService.ReportBrowserSession:input_type -> elitea.runtime.v1.ReportBrowserSessionRequestV1
-	36, // 85: elitea.runtime.v1.RuntimeControlService.ReportEphemeralAgents:input_type -> elitea.runtime.v1.ReportEphemeralAgentsRequestV1
-	55, // 86: elitea.runtime.v1.RuntimeControlService.AuthorizeSandboxJob:output_type -> elitea.runtime.v1.AuthorizeSandboxJobResponseV1
-	56, // 87: elitea.runtime.v1.RuntimeControlService.AuthorizeRustCompiledSnapshot:output_type -> elitea.runtime.v1.AuthorizeRustCompiledSnapshotResponseV1
-	12, // 88: elitea.runtime.v1.RuntimeControlService.ClaimCommand:output_type -> elitea.runtime.v1.ClaimCommandResponseV1
-	14, // 89: elitea.runtime.v1.RuntimeControlService.BeginExecution:output_type -> elitea.runtime.v1.BeginExecutionResponseV1
-	16, // 90: elitea.runtime.v1.RuntimeControlService.AuthorizeInvocation:output_type -> elitea.runtime.v1.AuthorizeInvocationResponseV1
-	18, // 91: elitea.runtime.v1.RuntimeControlService.AuthorizeAgentModelCheckpoint:output_type -> elitea.runtime.v1.AuthorizeAgentModelCheckpointResponseV1
-	20, // 92: elitea.runtime.v1.RuntimeControlService.RenewLease:output_type -> elitea.runtime.v1.RenewLeaseResponseV1
-	22, // 93: elitea.runtime.v1.RuntimeControlService.ObserveDesiredState:output_type -> elitea.runtime.v1.ObserveDesiredStateResponseV1
-	24, // 94: elitea.runtime.v1.RuntimeControlService.PrepareSettlement:output_type -> elitea.runtime.v1.PrepareSettlementResponseV1
-	26, // 95: elitea.runtime.v1.RuntimeControlService.RemoveIndex:output_type -> elitea.runtime.v1.RemoveIndexResponseV1
-	29, // 96: elitea.runtime.v1.RuntimeControlService.ClaimSteeringMessages:output_type -> elitea.runtime.v1.ClaimSteeringMessagesResponseV1
-	31, // 97: elitea.runtime.v1.RuntimeControlService.ReportEgressSummary:output_type -> elitea.runtime.v1.ReportEgressSummaryResponseV1
-	57, // 98: elitea.runtime.v1.RuntimeControlService.ReportRunSteps:output_type -> elitea.runtime.v1.ReportRunStepsResponseV1
-	33, // 99: elitea.runtime.v1.RuntimeControlService.MintDelegationAssertion:output_type -> elitea.runtime.v1.MintDelegationAssertionResponseV1
-	35, // 100: elitea.runtime.v1.RuntimeControlService.ReportBrowserSession:output_type -> elitea.runtime.v1.ReportBrowserSessionResponseV1
-	38, // 101: elitea.runtime.v1.RuntimeControlService.ReportEphemeralAgents:output_type -> elitea.runtime.v1.ReportEphemeralAgentsResponseV1
-	86, // [86:102] is the sub-list for method output_type
-	70, // [70:86] is the sub-list for method input_type
-	70, // [70:70] is the sub-list for extension type_name
-	70, // [70:70] is the sub-list for extension extendee
-	0,  // [0:70] is the sub-list for field type_name
+	9,  // 34: elitea.runtime.v1.RenewLeaseResponseV1.egress_proxy:type_name -> elitea.runtime.v1.WorkerEgressProxyV1
+	43, // 35: elitea.runtime.v1.ObserveDesiredStateRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 36: elitea.runtime.v1.ObserveDesiredStateRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	47, // 37: elitea.runtime.v1.ObserveDesiredStateResponseV1.desired_state:type_name -> elitea.runtime.v1.DesiredExecutionStateV1
+	48, // 38: elitea.runtime.v1.ObserveDesiredStateResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 39: elitea.runtime.v1.PrepareSettlementRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 40: elitea.runtime.v1.PrepareSettlementRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	40, // 41: elitea.runtime.v1.PrepareSettlementRequestV1.proposal:type_name -> elitea.runtime.v1.SettlementProposalV1
+	41, // 42: elitea.runtime.v1.PrepareSettlementRequestV1.proposal_digest:type_name -> elitea.runtime.v1.DigestV1
+	42, // 43: elitea.runtime.v1.PrepareSettlementResponseV1.outcome:type_name -> elitea.runtime.v1.ExecutionOutcomeV1
+	48, // 44: elitea.runtime.v1.PrepareSettlementResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 45: elitea.runtime.v1.RemoveIndexRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 46: elitea.runtime.v1.RemoveIndexRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	3,  // 47: elitea.runtime.v1.RemoveIndexResponseV1.disposition:type_name -> elitea.runtime.v1.RemoveIndexDispositionV1
+	48, // 48: elitea.runtime.v1.RemoveIndexResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 49: elitea.runtime.v1.ClaimSteeringMessagesRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 50: elitea.runtime.v1.ClaimSteeringMessagesRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	28, // 51: elitea.runtime.v1.ClaimSteeringMessagesResponseV1.messages:type_name -> elitea.runtime.v1.SteeringMessageV1
+	48, // 52: elitea.runtime.v1.ClaimSteeringMessagesResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 53: elitea.runtime.v1.ReportEgressSummaryRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 54: elitea.runtime.v1.ReportEgressSummaryRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	49, // 55: elitea.runtime.v1.ReportEgressSummaryRequestV1.hosts_reached:type_name -> elitea.runtime.v1.EgressHostReachedV1
+	50, // 56: elitea.runtime.v1.ReportEgressSummaryRequestV1.hosts_refused:type_name -> elitea.runtime.v1.EgressHostRefusedV1
+	48, // 57: elitea.runtime.v1.ReportEgressSummaryResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 58: elitea.runtime.v1.MintDelegationAssertionRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 59: elitea.runtime.v1.MintDelegationAssertionRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	4,  // 60: elitea.runtime.v1.MintDelegationAssertionResponseV1.disposition:type_name -> elitea.runtime.v1.DelegationAssertionDispositionV1
+	48, // 61: elitea.runtime.v1.MintDelegationAssertionResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 62: elitea.runtime.v1.ReportBrowserSessionRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 63: elitea.runtime.v1.ReportBrowserSessionRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	51, // 64: elitea.runtime.v1.ReportBrowserSessionRequestV1.spec:type_name -> elitea.runtime.v1.BrowserSessionSpecV1
+	5,  // 65: elitea.runtime.v1.ReportBrowserSessionRequestV1.state:type_name -> elitea.runtime.v1.BrowserSessionReportStateV1
+	48, // 66: elitea.runtime.v1.ReportBrowserSessionResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	43, // 67: elitea.runtime.v1.ReportEphemeralAgentsRequestV1.identity:type_name -> elitea.runtime.v1.ExecutionIdentityV1
+	44, // 68: elitea.runtime.v1.ReportEphemeralAgentsRequestV1.fence:type_name -> elitea.runtime.v1.ExecutionFenceV1
+	37, // 69: elitea.runtime.v1.ReportEphemeralAgentsRequestV1.agents:type_name -> elitea.runtime.v1.EphemeralAgentV1
+	48, // 70: elitea.runtime.v1.ReportEphemeralAgentsResponseV1.rejection:type_name -> elitea.runtime.v1.RuntimeErrorV1
+	52, // 71: elitea.runtime.v1.RuntimeControlService.AuthorizeSandboxJob:input_type -> elitea.runtime.v1.AuthorizeSandboxJobRequestV1
+	53, // 72: elitea.runtime.v1.RuntimeControlService.AuthorizeRustCompiledSnapshot:input_type -> elitea.runtime.v1.AuthorizeRustCompiledSnapshotRequestV1
+	6,  // 73: elitea.runtime.v1.RuntimeControlService.ClaimCommand:input_type -> elitea.runtime.v1.ClaimCommandRequestV1
+	13, // 74: elitea.runtime.v1.RuntimeControlService.BeginExecution:input_type -> elitea.runtime.v1.BeginExecutionRequestV1
+	15, // 75: elitea.runtime.v1.RuntimeControlService.AuthorizeInvocation:input_type -> elitea.runtime.v1.AuthorizeInvocationRequestV1
+	17, // 76: elitea.runtime.v1.RuntimeControlService.AuthorizeAgentModelCheckpoint:input_type -> elitea.runtime.v1.AuthorizeAgentModelCheckpointRequestV1
+	19, // 77: elitea.runtime.v1.RuntimeControlService.RenewLease:input_type -> elitea.runtime.v1.RenewLeaseRequestV1
+	21, // 78: elitea.runtime.v1.RuntimeControlService.ObserveDesiredState:input_type -> elitea.runtime.v1.ObserveDesiredStateRequestV1
+	23, // 79: elitea.runtime.v1.RuntimeControlService.PrepareSettlement:input_type -> elitea.runtime.v1.PrepareSettlementRequestV1
+	25, // 80: elitea.runtime.v1.RuntimeControlService.RemoveIndex:input_type -> elitea.runtime.v1.RemoveIndexRequestV1
+	27, // 81: elitea.runtime.v1.RuntimeControlService.ClaimSteeringMessages:input_type -> elitea.runtime.v1.ClaimSteeringMessagesRequestV1
+	30, // 82: elitea.runtime.v1.RuntimeControlService.ReportEgressSummary:input_type -> elitea.runtime.v1.ReportEgressSummaryRequestV1
+	54, // 83: elitea.runtime.v1.RuntimeControlService.ReportRunSteps:input_type -> elitea.runtime.v1.ReportRunStepsRequestV1
+	32, // 84: elitea.runtime.v1.RuntimeControlService.MintDelegationAssertion:input_type -> elitea.runtime.v1.MintDelegationAssertionRequestV1
+	34, // 85: elitea.runtime.v1.RuntimeControlService.ReportBrowserSession:input_type -> elitea.runtime.v1.ReportBrowserSessionRequestV1
+	36, // 86: elitea.runtime.v1.RuntimeControlService.ReportEphemeralAgents:input_type -> elitea.runtime.v1.ReportEphemeralAgentsRequestV1
+	55, // 87: elitea.runtime.v1.RuntimeControlService.AuthorizeSandboxJob:output_type -> elitea.runtime.v1.AuthorizeSandboxJobResponseV1
+	56, // 88: elitea.runtime.v1.RuntimeControlService.AuthorizeRustCompiledSnapshot:output_type -> elitea.runtime.v1.AuthorizeRustCompiledSnapshotResponseV1
+	12, // 89: elitea.runtime.v1.RuntimeControlService.ClaimCommand:output_type -> elitea.runtime.v1.ClaimCommandResponseV1
+	14, // 90: elitea.runtime.v1.RuntimeControlService.BeginExecution:output_type -> elitea.runtime.v1.BeginExecutionResponseV1
+	16, // 91: elitea.runtime.v1.RuntimeControlService.AuthorizeInvocation:output_type -> elitea.runtime.v1.AuthorizeInvocationResponseV1
+	18, // 92: elitea.runtime.v1.RuntimeControlService.AuthorizeAgentModelCheckpoint:output_type -> elitea.runtime.v1.AuthorizeAgentModelCheckpointResponseV1
+	20, // 93: elitea.runtime.v1.RuntimeControlService.RenewLease:output_type -> elitea.runtime.v1.RenewLeaseResponseV1
+	22, // 94: elitea.runtime.v1.RuntimeControlService.ObserveDesiredState:output_type -> elitea.runtime.v1.ObserveDesiredStateResponseV1
+	24, // 95: elitea.runtime.v1.RuntimeControlService.PrepareSettlement:output_type -> elitea.runtime.v1.PrepareSettlementResponseV1
+	26, // 96: elitea.runtime.v1.RuntimeControlService.RemoveIndex:output_type -> elitea.runtime.v1.RemoveIndexResponseV1
+	29, // 97: elitea.runtime.v1.RuntimeControlService.ClaimSteeringMessages:output_type -> elitea.runtime.v1.ClaimSteeringMessagesResponseV1
+	31, // 98: elitea.runtime.v1.RuntimeControlService.ReportEgressSummary:output_type -> elitea.runtime.v1.ReportEgressSummaryResponseV1
+	57, // 99: elitea.runtime.v1.RuntimeControlService.ReportRunSteps:output_type -> elitea.runtime.v1.ReportRunStepsResponseV1
+	33, // 100: elitea.runtime.v1.RuntimeControlService.MintDelegationAssertion:output_type -> elitea.runtime.v1.MintDelegationAssertionResponseV1
+	35, // 101: elitea.runtime.v1.RuntimeControlService.ReportBrowserSession:output_type -> elitea.runtime.v1.ReportBrowserSessionResponseV1
+	38, // 102: elitea.runtime.v1.RuntimeControlService.ReportEphemeralAgents:output_type -> elitea.runtime.v1.ReportEphemeralAgentsResponseV1
+	87, // [87:103] is the sub-list for method output_type
+	71, // [71:87] is the sub-list for method input_type
+	71, // [71:71] is the sub-list for extension type_name
+	71, // [71:71] is the sub-list for extension extendee
+	0,  // [0:71] is the sub-list for field type_name
 }
 
 func init() { file_elitea_runtime_v1_control_proto_init() }

@@ -62,12 +62,12 @@ pass() { echo "ok: $*"; }
 expect() { if [ "$2" = "$3" ]; then pass "$1"; else fail "$1: got '$2', want '$3'"; fi; }
 render() {
   local name="$1"; shift
-  helm template t "$CHART" "${POSTURE[@]}" "$@" >"$WORK/$name.yaml" 2>"$WORK/$name.err" \
+  helm template --api-versions cert-manager.io/v1 t "$CHART" "${POSTURE[@]}" "$@" >"$WORK/$name.yaml" 2>"$WORK/$name.err" \
     || { fail "$name does not render: $(tail -1 "$WORK/$name.err")"; return 1; }
 }
 refuses() {
   local label="$1" text="$2"; shift 2
-  if helm template t "$CHART" "${POSTURE[@]}" "$@" >/dev/null 2>"$WORK/refuse.err"; then
+  if helm template --api-versions cert-manager.io/v1 t "$CHART" "${POSTURE[@]}" "$@" >/dev/null 2>"$WORK/refuse.err"; then
     fail "$label: rendered, but must refuse"
   elif grep -q -- "$text" "$WORK/refuse.err"; then
     pass "$label: refused"

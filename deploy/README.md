@@ -428,7 +428,7 @@ that reads the database reads that one Secret. Prove it after a change:
 
 ```bash
 deploy/helm/elitea/build-deps.sh   # once per clone: the chart's dependencies
-helm template elitea deploy/helm/elitea \
+helm template elitea deploy/helm/elitea --api-versions cert-manager.io/v1 \
   -f deploy/helm/elitea/values.yaml \
   --set-string postgresql.existingSecret=elitea-main-db \
   --set-string postgresql.key=database-url \

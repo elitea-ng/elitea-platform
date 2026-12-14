@@ -17,6 +17,8 @@ export interface SecuritySignalTab {
   /** Where the tab links. */
   readonly to: string;
   readonly label: () => string;
+  /** Other child routes that show this tab as the current one. */
+  readonly alsoOn?: readonly string[];
   /** Whether the strip shows the tab; shown when absent. Presentation only: the routes keep their gates. */
   readonly visible?: (adminConsole: AdminConsole) => boolean;
 }
@@ -27,6 +29,14 @@ export const SECURITY_SIGNAL_TABS: readonly SecuritySignalTab[] = [
     routeId: '/security/signals/',
     to: '/security/signals',
     label: () => t('pages.admin.securitySignals.tab.overview', 'Overview'),
+  },
+  {
+    key: 'signals',
+    routeId: '/security/signals/list',
+    to: '/security/signals/list',
+    label: () => t('pages.admin.securitySignals.tab.signals', 'Signals'),
+    // One signal's address redirects into the tab; while it does, the tab is current.
+    alsoOn: ['/security/signals/$signalId'],
   },
   {
     key: 'export',

@@ -81,10 +81,10 @@ RUST=(
   --set vector.enabled=true --set qdrant.enabled=true
 )
 
-"$HELM" template t "$CHART" "${RENDER[@]}" "${RUST[@]}" >"$TMP/off.yaml" 2>"$TMP/off.err" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" >"$TMP/off.yaml" 2>"$TMP/off.err" \
   && ok "rust indexing without the extractor renders" \
   || bad "rust indexing does not render: $(tail -1 "$TMP/off.err")"
-"$HELM" template t "$CHART" "${RENDER[@]}" "${RUST[@]}" --set worker.extractor.enabled=true \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" --set worker.extractor.enabled=true \
   >"$TMP/on.yaml" 2>"$TMP/on.err" \
   && ok "rust indexing with worker.extractor.enabled renders" \
   || bad "the extractor does not render: $(tail -1 "$TMP/on.err")"
@@ -188,7 +188,7 @@ assert others == [], [(d["kind"], d["metadata"]["name"]) for d in others]
 PY
 
 echo "== peer uids listed in values =="
-"$HELM" template t "$CHART" "${RENDER[@]}" "${RUST[@]}" --set worker.extractor.enabled=true \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" --set worker.extractor.enabled=true \
   --set 'worker.extractor.peerUids={10001,20002}' >"$TMP/peers.yaml" 2>"$TMP/peers.err" \
   && python3 - "$TMP/peers.yaml" <<'PY' && ok "listed peerUids render comma-separated" || bad "listed peerUids: $(tail -1 "$TMP/peers.err")"
 import sys, yaml
@@ -205,7 +205,7 @@ echo "== peer uids that do not include the sidecar's own uid =="
 # its own uid (runAsUser), so the health probe cannot be configured into
 # failing. The render must show the uids as given, the sidecar still running
 # as the chart's runAsUser, and the probe commands unchanged.
-"$HELM" template t "$CHART" "${RENDER[@]}" "${RUST[@]}" --set worker.extractor.enabled=true \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" --set worker.extractor.enabled=true \
   --set 'worker.extractor.peerUids={20002}' >"$TMP/other-peer.yaml" 2>"$TMP/other-peer.err" \
   && python3 - "$TMP/other-peer.yaml" <<'PY' && ok "peerUids without runAsUser render as given and the probes stay the binary's own healthcheck" || bad "peerUids without runAsUser: $(tail -1 "$TMP/other-peer.err")"
 import sys, yaml
@@ -227,7 +227,7 @@ refused() {
   shift
   # With a vector store, so the render reaches the worker's own guard instead
   # of stopping at "indexing needs a vector store".
-  if "$HELM" template t "$CHART" "${RENDER[@]}" "${RUST[@]}" "$@" >"$TMP/refused.yaml" 2>"$TMP/refused.err"; then
+  if "$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" "$@" >"$TMP/refused.yaml" 2>"$TMP/refused.err"; then
     return 1
   fi
   grep -qF "$reason" "$TMP/refused.err"

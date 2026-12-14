@@ -19,9 +19,33 @@ import { Icon, pressedOverlay, ripple, Text, uiPlatform, type IconName, type Tex
  * display name (the SDK sets it per toolkit), so it names the toolkit when
  * present; the tool is always named by `tool_name`, as the web app does.
  */
-export function toolLabel(step: Pick<ToolStep, 'name' | 'displayName' | 'toolkit'>): string {
+export function toolLabel(step: Pick<ToolStep, 'name' | 'displayName' | 'toolkit'> & Partial<Pick<ToolStep, 'inputs' | 'output'>>): string {
+  const byModel = modelLoadedSkill(step);
+  if (byModel !== null) return `Skill: ${byModel}, used by the model`;
   const toolkit = step.displayName ?? step.toolkit;
   return toolkit ? `${toolkit} · ${step.name}` : step.name;
+}
+
+/** A JSON object out of a step's text, or null. */
+function jsonObject(text: string | null | undefined): Record<string, unknown> | null {
+  if (typeof text !== 'string') return null;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * ADR-0050 amendment 3, decision 7: the skill a `load_skill` call loaded from the project's
+ * catalogue (its result says `loaded_by_model`), by name; null for any other step. A cut
+ * output that no longer parses reads as an ordinary step.
+ */
+export function modelLoadedSkill(step: Pick<ToolStep, 'name'> & Partial<Pick<ToolStep, 'inputs' | 'output'>>): string | null {
+  if (step.name !== 'load_skill' || jsonObject(step.output)?.['loaded_by_model'] !== true) return null;
+  const skill = jsonObject(step.inputs)?.['skill'];
+  return typeof skill === 'string' && skill.trim() !== '' ? skill.trim() : 'a project skill';
 }
 
 const STATUS_WORD: Record<ToolStep['status'], string> = {

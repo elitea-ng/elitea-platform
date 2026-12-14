@@ -1048,6 +1048,7 @@ fn renewal_request(
         identity: Some(identity.clone()),
         fence: Some(fence.clone()),
         idempotency_key: format!("lease-renew:{}:{sequence}", hex_lower(binding.as_ref())),
+        egress_proxy_expires_at_unix_millis: 0,
     })
 }
 
@@ -3124,10 +3125,17 @@ impl<R: ControlRpc> AgentControlClient<R> {
         {
             return Ok(());
         }
+        // Main re-issues the token on lease renewal when it says so on the
+        // receipt (issue 3507); only then does a renewal name its expiry.
+        let renewable = receipt
+            .server_capabilities
+            .iter()
+            .any(|capability| capability == super::capabilities::CAP_WORKER_EGRESS_PROXY_RENEWAL);
         let route = match receipt.egress_proxy.as_ref() {
-            Some(route) => Some(Arc::new(
-                super::egress_proxy::route_from_receipt(route).await?,
-            )),
+            Some(route) => {
+                let bound = super::egress_proxy::route_from_receipt(route).await?;
+                Some(Arc::new(if renewable { bound.renewable() } else { bound }))
+            }
             None => None,
         };
         self.egress.run_egress(command).bind_proxy(route);
@@ -3352,10 +3360,86 @@ impl<R: ControlRpc> AgentControlClient<R> {
         &self,
         lease: &mut ClaimLeaseHandle,
     ) -> Result<LeaseObservation, AgentControlError> {
-        let request = lease.next_renewal_request()?;
-        let response = self.control.renew_lease(request).await?;
-        parse_renew_lease_response(&response, lease.lease_expires_at_unix_millis)
-            .map_err(Into::into)
+        let mut request = lease.next_renewal_request()?;
+        if self.worker_egress_proxy
+            && let Some(expiry) = self.egress.renewable_proxy_expiry(&lease.identity)
+        {
+            request.egress_proxy_expires_at_unix_millis = expiry;
+        }
+        let response = self.send_renewal_request(request).await?;
+        let observation =
+            parse_renew_lease_response(&response, lease.lease_expires_at_unix_millis)?;
+        if observation.desired_state == DesiredExecutionState::Running
+            && let Some(route) = response.egress_proxy.as_ref()
+        {
+            self.swap_egress_proxy_token(&lease.identity, route);
+        }
+        Ok(observation)
+    }
+
+    /// Send one renewal. A Main replica that predates field 16 (a rolling
+    /// upgrade where a newer replica took the claim) refuses it as an
+    /// unknown field before it renews anything; the renewal is then sent
+    /// once more without it, with the same idempotency key, as a claim
+    /// falls back for `worker_capabilities`.
+    async fn send_renewal_request(
+        &self,
+        request: RenewLeaseRequestV1,
+    ) -> Result<RenewLeaseResponseV1, AgentControlError> {
+        let fallback_request =
+            (request.egress_proxy_expires_at_unix_millis != 0).then(|| RenewLeaseRequestV1 {
+                egress_proxy_expires_at_unix_millis: 0,
+                ..request.clone()
+            });
+        match self.control.renew_lease(request).await {
+            Ok(response) => {
+                let unknown_field_rejection =
+                    response.rejection.as_ref().is_some_and(|rejection| {
+                        rejection.code == RuntimeErrorCodeV1::ProtocolViolation as i32
+                    });
+                if unknown_field_rejection && let Some(legacy_request) = fallback_request {
+                    return self
+                        .control
+                        .renew_lease(legacy_request)
+                        .await
+                        .map_err(Into::into);
+                }
+                Ok(response)
+            }
+            Err(error @ ControlGrpcError::UnknownFieldRejected(_)) => match fallback_request {
+                Some(legacy_request) => self
+                    .control
+                    .renew_lease(legacy_request)
+                    .await
+                    .map_err(Into::into),
+                None => Err(error.into()),
+            },
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Swap the token a lease renewal re-issued (issue 3507) into the
+    /// claim's bound route. The proxy address resolved at the claim is kept;
+    /// the renewal's URL is only checked for shape. A malformed token keeps
+    /// the route the claim holds and never fails the renewal: the lease
+    /// matters more than the token, and the next renewal asks again.
+    fn swap_egress_proxy_token(
+        &self,
+        identity: &ExecutionIdentityV1,
+        route: &super::elitea::runtime::v1::WorkerEgressProxyV1,
+    ) {
+        let well_formed = crate::workspace_run::context::proxy_host_port(&route.proxy_url)
+            .is_some()
+            && self
+                .egress
+                .renew_proxy_token(identity, route.token.clone(), route.expires_at_unix_millis)
+                .is_ok();
+        if !well_formed {
+            tracing::warn!(
+                execution_id = %identity.execution_id,
+                "the egress proxy token re-issued on lease renewal is malformed; keeping the claim's token"
+            );
+        }
     }
 
     /// Observe the server-owned desired state for one unchanged accepted claim.
@@ -4616,6 +4700,7 @@ fn parse_renew_lease_response(
     if let Some(rejection) = response.rejection.as_ref() {
         if response.lease_expires_at_unix_millis != 0
             || response.desired_state != DesiredExecutionStateV1::Unspecified as i32
+            || response.egress_proxy.is_some()
         {
             return Err(ControlSemanticError::InvalidInput(
                 "the lease renewal response is ambiguous",

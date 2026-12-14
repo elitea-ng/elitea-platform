@@ -83,6 +83,7 @@ import type {
   ConversationReadState,
   ConversationSkillList,
   ConversationSkillPin,
+  ConversationSkillSettings,
   ConversationSummary,
   CreateSupportConversationBody,
   CreatedConversation,
@@ -3978,6 +3979,354 @@ export function useUnpinConversationSkill<
     projectId,
     conversationId,
     pinId,
+    options,
+  );
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<
+    TData,
+    TError
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export type updateConversationSkillSettingsResponse200 = {
+  data: ConversationSkillSettings;
+  status: 200;
+};
+
+export type updateConversationSkillSettingsResponse400 = {
+  data: ErrorResponse | InvalidClientVersionError;
+  status: 400;
+};
+
+export type updateConversationSkillSettingsResponse401 = {
+  data: N401Response;
+  status: 401;
+};
+
+export type updateConversationSkillSettingsResponse403 = {
+  data: N403Response;
+  status: 403;
+};
+
+export type updateConversationSkillSettingsResponse404 = {
+  data: N404Response;
+  status: 404;
+};
+
+export type updateConversationSkillSettingsResponse426 = {
+  data: ClientUpgradeRequiredResponse;
+  status: 426;
+};
+
+export type updateConversationSkillSettingsResponse500 = {
+  data: N500Response;
+  status: 500;
+};
+
+export type updateConversationSkillSettingsResponseSuccess =
+  updateConversationSkillSettingsResponse200 & {
+    headers: Headers;
+  };
+export type updateConversationSkillSettingsResponseError = (
+  | updateConversationSkillSettingsResponse400
+  | updateConversationSkillSettingsResponse401
+  | updateConversationSkillSettingsResponse403
+  | updateConversationSkillSettingsResponse404
+  | updateConversationSkillSettingsResponse426
+  | updateConversationSkillSettingsResponse500
+) & {
+  headers: Headers;
+};
+
+export type updateConversationSkillSettingsResponse =
+  | updateConversationSkillSettingsResponseSuccess
+  | updateConversationSkillSettingsResponseError;
+
+export const getUpdateConversationSkillSettingsUrl = (
+  projectId: string,
+  conversationId: string,
+) => {
+  return `/elitea_core/conversation_skill_settings/prompt_lib/${projectId}/${conversationId}`;
+};
+
+/**
+ * Client contract 1.121 (ADR-0050 amendment 3, decisions 3 and 8). Sets
+ * the conversation's "Let the model use project skills", on by default.
+ * Off means every later turn of the conversation gets its pins and picks
+ * only, whichever agent or model answers, the Orchestrator included. On
+ * lets an agent whose version has "Use project skills" on, a model chat
+ * and the Orchestrator get the skill catalogue. The current value is
+ * `model_skills` on listConversationSkills. Needs
+ * `models.chat.conversation.update` and the right to write to the
+ * conversation (a participant), as a pin does. Every change is audited
+ * with the new value. NOTE(W2):
+ * internal/api/v2/conversationskills/settings.go:27 (`UpdateSettings`).
+ * @summary Set whether the model may use project skills in a conversation
+ */
+export const updateConversationSkillSettings = async (
+  projectId: string,
+  conversationId: string,
+  conversationSkillSettings: ConversationSkillSettings,
+  options?: Parameters<typeof eliteaFetch>[1],
+): Promise<updateConversationSkillSettingsResponse> => {
+  const getHeaders = (
+    h?: NonNullable<RequestInit["headers"]>,
+  ): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(
+          h as Iterable<Iterable<string>>,
+          (entry) => Array.from(entry) as [string, string],
+        ),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<
+      string | readonly string[] | undefined
+    >(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+  return eliteaFetch<updateConversationSkillSettingsResponse>(
+    getUpdateConversationSkillSettingsUrl(projectId, conversationId),
+    {
+      ...options,
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        ...getHeaders(options?.headers),
+      },
+      body: JSON.stringify(conversationSkillSettings),
+    },
+  );
+};
+
+export const getUpdateConversationSkillSettingsQueryKey = (
+  projectId: string,
+  conversationId: string,
+  conversationSkillSettings?: ConversationSkillSettings,
+) => {
+  return [
+    "PUT",
+    `/elitea_core/conversation_skill_settings/prompt_lib/${projectId}/${conversationId}`,
+    conversationSkillSettings,
+  ] as const;
+};
+
+export const getUpdateConversationSkillSettingsQueryOptions = <
+  TData = Awaited<ReturnType<typeof updateConversationSkillSettings>>,
+  TError =
+    | ErrorResponse
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  conversationId: string,
+  conversationSkillSettings: ConversationSkillSettings,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateConversationSkillSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ??
+    getUpdateConversationSkillSettingsQueryKey(
+      projectId,
+      conversationId,
+      conversationSkillSettings,
+    );
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof updateConversationSkillSettings>>
+  > = ({ signal }) =>
+    updateConversationSkillSettings(
+      projectId,
+      conversationId,
+      conversationSkillSettings,
+      { signal, ...requestOptions },
+    );
+
+  return {
+    queryKey,
+    queryFn,
+    enabled:
+      projectId !== null &&
+      projectId !== undefined &&
+      conversationId !== null &&
+      conversationId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof updateConversationSkillSettings>>,
+    TError,
+    TData
+  > & { queryKey: DataTag<QueryKey, TData, TError> };
+};
+
+export type UpdateConversationSkillSettingsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof updateConversationSkillSettings>>
+>;
+export type UpdateConversationSkillSettingsQueryError =
+  | ErrorResponse
+  | InvalidClientVersionError
+  | N401Response
+  | N403Response
+  | N404Response
+  | ClientUpgradeRequiredResponse
+  | N500Response;
+
+export function useUpdateConversationSkillSettings<
+  TData = Awaited<ReturnType<typeof updateConversationSkillSettings>>,
+  TError =
+    | ErrorResponse
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  conversationId: string,
+  conversationSkillSettings: ConversationSkillSettings,
+  options: {
+    query: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateConversationSkillSettings>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateConversationSkillSettings>>,
+          TError,
+          Awaited<ReturnType<typeof updateConversationSkillSettings>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateConversationSkillSettings<
+  TData = Awaited<ReturnType<typeof updateConversationSkillSettings>>,
+  TError =
+    | ErrorResponse
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  conversationId: string,
+  conversationSkillSettings: ConversationSkillSettings,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateConversationSkillSettings>>,
+        TError,
+        TData
+      >
+    > &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof updateConversationSkillSettings>>,
+          TError,
+          Awaited<ReturnType<typeof updateConversationSkillSettings>>
+        >,
+        "initialData"
+      >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+export function useUpdateConversationSkillSettings<
+  TData = Awaited<ReturnType<typeof updateConversationSkillSettings>>,
+  TError =
+    | ErrorResponse
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  conversationId: string,
+  conversationSkillSettings: ConversationSkillSettings,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateConversationSkillSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+};
+/**
+ * @summary Set whether the model may use project skills in a conversation
+ */
+
+export function useUpdateConversationSkillSettings<
+  TData = Awaited<ReturnType<typeof updateConversationSkillSettings>>,
+  TError =
+    | ErrorResponse
+    | InvalidClientVersionError
+    | N401Response
+    | N403Response
+    | N404Response
+    | ClientUpgradeRequiredResponse
+    | N500Response,
+>(
+  projectId: string,
+  conversationId: string,
+  conversationSkillSettings: ConversationSkillSettings,
+  options?: {
+    query?: Partial<
+      UseQueryOptions<
+        Awaited<ReturnType<typeof updateConversationSkillSettings>>,
+        TError,
+        TData
+      >
+    >;
+    request?: SecondParameter<typeof eliteaFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & {
+  queryKey: DataTag<QueryKey, TData, TError>;
+} {
+  const queryOptions = getUpdateConversationSkillSettingsQueryOptions(
+    projectId,
+    conversationId,
+    conversationSkillSettings,
     options,
   );
 

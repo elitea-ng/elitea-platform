@@ -12,8 +12,8 @@ warm=(--set sandboxImageWarmup.enabled=true
   --set-string sandboxImageWarmup.nodeSelector.sandbox=true
   --set sandboxImageWarmup.images[0].name=python
   --set-string "sandboxImageWarmup.images[0].image=$image")
-helm template warm "$chart" "${base[@]}" > "$work/default.yaml"
-helm template warm "$chart" "${base[@]}" \
+helm template --api-versions cert-manager.io/v1 warm "$chart" "${base[@]}" > "$work/default.yaml"
+helm template --api-versions cert-manager.io/v1 warm "$chart" "${base[@]}" \
   --set-string 'main.runtime.sandboxAudiences[0]=dns:sandbox.test' \
   --set-string 'main.runtime.sandboxAudiences[1]=spiffe://elitea.test/sandbox/rust' > "$work/audiences.yaml"
 python3 - "$work/default.yaml" "$work/audiences.yaml" <<'PYTEST'
@@ -28,7 +28,7 @@ PYTEST
 if grep -Fq 'kind: DaemonSet' "$work/default.yaml"; then
   echo "Unexpected default DaemonSet" >&2; exit 1
 fi
-helm template warm "$chart" "${base[@]}" "${warm[@]}" --show-only templates/sandbox/image-warmup.yaml > "$work/warm.yaml"
+helm template --api-versions cert-manager.io/v1 warm "$chart" "${base[@]}" "${warm[@]}" --show-only templates/sandbox/image-warmup.yaml > "$work/warm.yaml"
 python3 - "$work/warm.yaml" <<'PY'
 import sys, yaml
 docs = {doc["kind"]: doc for doc in yaml.safe_load_all(open(sys.argv[1]))}
@@ -46,11 +46,11 @@ assert container["securityContext"]["allowPrivilegeEscalation"] is False
 assert network["spec"]["egress"] == []
 assert network["spec"]["ingress"] == []
 PY
-if helm template warm "$chart" "${base[@]}" "${warm[@]}" --set-string sandboxImageWarmup.images[0].image=runtime:latest > "$work/invalid" 2>&1; then
+if helm template --api-versions cert-manager.io/v1 warm "$chart" "${base[@]}" "${warm[@]}" --set-string sandboxImageWarmup.images[0].image=runtime:latest > "$work/invalid" 2>&1; then
   echo "Mutable image accepted" >&2; exit 1
 fi
 grep -Fq 'must use registry SHA-256 digests' "$work/invalid"
-if helm template warm "$chart" "${base[@]}" --set sandboxImageWarmup.enabled=true --set sandboxImageWarmup.images[0].name=python --set-string "sandboxImageWarmup.images[0].image=$image" > "$work/invalid" 2>&1; then
+if helm template --api-versions cert-manager.io/v1 warm "$chart" "${base[@]}" --set sandboxImageWarmup.enabled=true --set sandboxImageWarmup.images[0].name=python --set-string "sandboxImageWarmup.images[0].image=$image" > "$work/invalid" 2>&1; then
   echo "Missing sandbox node selection accepted" >&2; exit 1
 fi
 grep -Fq 'must select sandbox nodes explicitly' "$work/invalid"

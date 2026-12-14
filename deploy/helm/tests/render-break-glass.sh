@@ -37,8 +37,8 @@ standalone=(-f "$FEATURES_OFF" -f "$CHART/values-standalone.yaml" --namespace pl
   --set llmGateway.egressPosture=public-unrestricted --set networkPolicies.main.noExternalIngress=true
   --set main.runtime.indexIngestDispatch.enabled=false --set-string main.runtime.indexIngestDispatch.commandStream=)
 
-helm template bg "$CHART" "${standalone[@]}" > "$work/standalone.yaml"
-helm template bg "$CHART" "${standalone[@]}" --set worker.enabled=true > "$work/worker.yaml"
+helm template --api-versions cert-manager.io/v1 bg "$CHART" "${standalone[@]}" > "$work/standalone.yaml"
+helm template --api-versions cert-manager.io/v1 bg "$CHART" "${standalone[@]}" --set worker.enabled=true > "$work/worker.yaml"
 
 cat > "$work/check.py" <<'PY'
 import base64, re, sys, yaml
@@ -138,8 +138,8 @@ echo "ok: the checks catch a credential in a Secret and a Job that runs break-gl
 # existing Secret and mounts both values (the URL and the signing secret) as
 # secretKeyRef environment variables of Main; a plain URL value is refused by
 # the schema, and an allowlist without the Secret is refused by the template.
-helm template bg "$CHART" "${standalone[@]}" > "$work/webhook-off.yaml"
-helm template bg "$CHART" "${standalone[@]}" \
+helm template --api-versions cert-manager.io/v1 bg "$CHART" "${standalone[@]}" > "$work/webhook-off.yaml"
+helm template --api-versions cert-manager.io/v1 bg "$CHART" "${standalone[@]}" \
   --set main.breakGlass.noticeWebhook.existingSecret=bg-notice-webhook \
   --set main.breakGlass.noticeWebhook.egressAllowlist=10.20.0.0/16 > "$work/webhook.yaml"
 
@@ -179,7 +179,7 @@ python3 "$work/webhook.py" "$work/webhook-off.yaml" "$work/webhook.yaml"
 
 refused() {
   local what="$1" want="$2"; shift 2
-  if helm template bg "$CHART" "${standalone[@]}" "$@" > /dev/null 2> "$work/refused.txt"; then
+  if helm template --api-versions cert-manager.io/v1 bg "$CHART" "${standalone[@]}" "$@" > /dev/null 2> "$work/refused.txt"; then
     echo "FAIL: the chart rendered $what" >&2
     exit 1
   fi
@@ -216,16 +216,16 @@ for bad in 10.40.0.0/33 300.0.0.0/8 2001:db8::/129; do
     --set 'global.trustedProxyCidrs={10.0.0.0/8}' --set "main.breakGlass.sealedSourceCidrs={$bad}"
 done
 # The authentication document's own list is enough: Main merges it.
-helm template bg "$CHART" "${standalone[@]}" \
+helm template --api-versions cert-manager.io/v1 bg "$CHART" "${standalone[@]}" \
   --set 'main.breakGlass.sealedSourceCidrs={10.40.0.0/24}' > /dev/null \
   || { echo "FAIL: a sealed source range with the document's trusted_proxy_cidrs was refused" >&2; exit 1; }
-helm template bg "$CHART" "${standalone[@]}" \
+helm template --api-versions cert-manager.io/v1 bg "$CHART" "${standalone[@]}" \
   --set 'global.trustedProxyCidrs={10.0.0.0/8}' \
   --set 'main.breakGlass.sealedSourceCidrs={10.40.0.0/24,2001:db8::/48}' > "$work/sealed-range.yaml"
-helm template bg "$CHART" "${standalone[@]}" \
+helm template --api-versions cert-manager.io/v1 bg "$CHART" "${standalone[@]}" \
   --set-string main.env.ELITEA_TRUSTED_PROXY_CIDRS=10.0.0.0/8 \
   --set 'main.breakGlass.sealedSourceCidrs={10.40.0.0/24}' > "$work/sealed-range-env.yaml"
-helm template bg "$CHART" "${standalone[@]}" --set worker.enabled=true > "$work/sealed-off.yaml"
+helm template --api-versions cert-manager.io/v1 bg "$CHART" "${standalone[@]}" --set worker.enabled=true > "$work/sealed-off.yaml"
 
 cat > "$work/sealed.py" <<'PY'
 import sys, yaml

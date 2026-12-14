@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -296,6 +297,10 @@ type RouterConfig struct {
 	// E9.1b). Nil accepts and forgets them; the collector forwarder and the
 	// recent window are E9.1c.
 	ClientTelemetrySink v2telemetry.Sink
+	// ClientHealth reads the aggregates of the client telemetry recent
+	// window for GET /api/v2/admin/security_signals/client_health (ADR-0058
+	// E9.12, issue 2704). Nil answers 503.
+	ClientHealth v2telemetry.HealthStore
 	// CSPSignals is the request-path signal buffer that the public CSP
 	// report route offers each report's device.csp_violation signal to,
 	// on its pre-authentication budget (ADR-0058 E9.9a). Nil reads and
@@ -2350,6 +2355,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		return apimw.RequireResolvedPermissions(
 			coreResolver, platformauth.PermissionModeDefault, permission)
 	}
+	// Who may follow a security signal detail's evidence reference
+	// (ADR-0058 E5.4b): runs.evidence.read on the surface of the detail,
+	// the gate of that surface's resolve route.
+	centralEvidenceRead := v2security.HoldsCentral(apimw.HoldsPermissionIn(permissionResolver,
+		platformauth.PermissionModeAdministration, v2security.PermissionEvidenceRead))
+	projectEvidenceRead := v2security.HoldsInProject(apimw.HoldsPermissionIn(coreResolver,
+		platformauth.PermissionModeDefault, v2security.PermissionEvidenceRead))
 	// requireAnalyticsEnabled gates the `/analytics*` HTTP surface on the same
 	// `analytics_enabled` platform_config flag the admin Features page's
 	// Analytics section writes (config_schemas.go's analyticsSection) and
@@ -3974,7 +3986,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// elevation action entry (decision 8 rule 7 denies only
 				// manage, export and reidentify actions).
 				{
-					signals := securitySignalHandler(cfg)
+					signals := securitySignalHandler(cfg, centralEvidenceRead, projectEvidenceRead)
 					view := central(v2security.PermissionView)
 					r.With(view).Get(v2security.AdminListPath, signals.AdminList)
 					r.With(view).Get(v2security.AdminDetailPath, signals.AdminDetail)
@@ -3993,6 +4005,17 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// same gate; a source that cannot be read gives no entry.
 					r.With(view).Get(v2security.AdminPosturePath,
 						v2security.NewPostureHandler(cfg.SecuritySignalPosture).AdminPosture)
+					// The Client health card's aggregates (ADR-0058 E9.12, issue
+					// 2704), on the same gate: counts over the client telemetry
+					// recent window and each kind's policy, with no user id,
+					// email or message text.
+					r.With(view).Get(v2telemetry.HealthPath, v2telemetry.NewHealth(v2telemetry.HealthConfig{
+						Store: cfg.ClientHealth,
+						Policy: func(ctx context.Context) (platformconfig.ClientTelemetryPolicy, error) {
+							policy, err := nativePolicy.Policy(ctx)
+							return policy.Telemetry, err
+						},
+					}).Serve)
 					// The rules API (ADR-0058 E5.13a, issue 2415): the list
 					// behind security.signals.view, the update and the reset
 					// behind security.signals.manage (`deny` under an
@@ -4722,7 +4745,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					reasoningModels, _ := dbrepos.NewCurrentModelsRepository(cfg.Pool)
 					appHandler := v2apps.NewHandler(cfg.AppsRepo, cfg.Pool).
 						WithRunCapsChecker(runCaps.checker).
-						WithReasoningModels(chatDefaults{models: reasoningModels})
+						WithReasoningModels(chatDefaults{models: reasoningModels}).
+						WithAuditRecorder(auditRecorder)
 					// A nil gate stays out of the interface: a typed nil would
 					// read as a gate.
 					if gate := newMemoryAutoGate(cfg.Pool); gate != nil {
@@ -5374,6 +5398,8 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 							Post("/conversation_skills/prompt_lib/{projectID}/{conversationID}", skillPins.Pin)
 						r.With(projectPermission("models.chat.conversation.update")).
 							Delete("/conversation_skill/prompt_lib/{projectID}/{conversationID}/{pinID}", skillPins.Unpin)
+						r.With(projectPermission("models.chat.conversation.update")).
+							Put(v2conversationskills.SettingsPath, skillPins.UpdateSettings)
 					}
 					r.With(projectPermission("models.chat.conversations.delete")).
 						Delete("/conversation/prompt_lib/{projectID}/{conversationID}", convHandler.Delete)
@@ -6337,7 +6363,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// behind security.signals.project.view resolved in the
 				// project. The handler filters by the path project in SQL.
 				{
-					signals := securitySignalHandler(cfg)
+					signals := securitySignalHandler(cfg, centralEvidenceRead, projectEvidenceRead)
 					view := projectPermission(v2security.PermissionProjectView)
 					r.With(view).Get(v2security.ProjectListPath, signals.ProjectList)
 					r.With(view).Get(v2security.ProjectDetailPath, signals.ProjectDetail)
@@ -7334,11 +7360,44 @@ func newSecurityContentHandler(pool *pgxpool.Pool) *v2securitycontent.Handler {
 
 // securitySignalHandler is the security signal read API over the configured
 // store, or over the ledger in cfg.Pool.
-func securitySignalHandler(cfg RouterConfig) *v2security.Handler {
+//
+// A detail carries an evidence reference for a caller who holds
+// runs.evidence.read on its surface (ADR-0058 E5.4b): centralRead and
+// projectRead answer that, in the administration mode and in the path
+// project. The signal key set that verifies the references also signs
+// them (keys.Set), so the signer is EvidenceReferenceKeys; without one, or
+// without the ledger's database, no detail carries a reference.
+func securitySignalHandler(cfg RouterConfig, centralRead v2security.HoldsCentral, projectRead v2security.HoldsInProject) *v2security.Handler {
+	var handler *v2security.Handler
 	if cfg.SecuritySignalStore != nil {
-		return v2security.NewHandler(cfg.SecuritySignalStore)
+		handler = v2security.NewHandler(cfg.SecuritySignalStore)
+	} else {
+		handler = v2security.NewHandler(v2security.NewPostgresStore(cfg.Pool))
 	}
-	return v2security.NewHandler(v2security.NewPostgresStore(cfg.Pool))
+	refs := v2security.EvidenceReferences{CentralRead: centralRead, ProjectRead: projectRead}
+	refs.Signer = evidenceReferenceSigner(cfg.EvidenceReferenceKeys)
+	if cfg.Pool != nil {
+		refs.Steps = securitysignal.PostgresStepStatus{DB: cfg.Pool}
+	}
+	return handler.WithEvidenceReferences(refs)
+}
+
+// evidenceReferenceSigner is the signer of the signal detail's evidence
+// reference: the key source itself when it signs. A source that verifies
+// but cannot sign leaves every detail without a reference, so it is logged
+// once here, at composition, instead of each drawer silently lacking its
+// link.
+func evidenceReferenceSigner(keys securitysignal.ReferenceKeySource) securitysignal.ReferenceSigner {
+	if keys == nil {
+		return nil
+	}
+	signer, ok := keys.(securitysignal.ReferenceSigner)
+	if !ok {
+		slog.Warn("security signal detail: the evidence reference key source cannot sign; no detail carries an evidence reference",
+			"key_source", reflect.TypeOf(keys).String())
+		return nil
+	}
+	return signer
 }
 
 // securitySignalReviewStore is the triage store: the configured signal

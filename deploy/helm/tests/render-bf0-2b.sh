@@ -131,7 +131,7 @@ if grep -qE 'kv add +GATEWAY_CUTOVER' "$BS"; then bad "must NOT create GATEWAY_C
 if grep -qE '(ensure_kv|kv add) +GATEWAY_BUDGET( |$)' "$BS"; then bad "must NOT create the dead GATEWAY_BUDGET KV bucket"; else ok "no GATEWAY_BUDGET KV bucket"; fi
 
 echo "== gateway Services: infra ClusterIP:8083 + headless gRPC:8443 (#1359) =="
-"$HELM" template gw "$DIR/helm/elitea" "${GATEWAY_RENDER_VALUES[@]}" > "$TMP/gw.yaml"
+"$HELM" template --api-versions cert-manager.io/v1 gw "$DIR/helm/elitea" "${GATEWAY_RENDER_VALUES[@]}" > "$TMP/gw.yaml"
 python3 - "$TMP/gw.yaml" <<'PY' && ok "elitea-llm-gateway-svc ClusterIP:8083 (infra); elitea-llm-gateway-grpc headless:8443; server+client certs" || bad "gateway service/certs render"
 import sys, yaml
 docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
@@ -169,7 +169,7 @@ echo "== gateway HPA: custom /llm SSE metric (design §9.5) =="
 # The Pods metric renders only where custom.metrics.k8s.io is served (S11);
 # clusterInstalled states it for a render with no cluster to ask. Without a
 # source the HPA falls back to CPU (render-scaling.sh covers that).
-"$HELM" template gw "$DIR/helm/elitea" "${GATEWAY_RENDER_VALUES[@]}" \
+"$HELM" template --api-versions cert-manager.io/v1 gw "$DIR/helm/elitea" "${GATEWAY_RENDER_VALUES[@]}" \
   --set llmGateway.autoscaling.enabled=true --set scaling.customMetrics.clusterInstalled=true > "$TMP/gw-hpa.yaml"
 python3 - "$TMP/gw-hpa.yaml" <<'PY' && ok "HPA scales on gateway_llm_sse_active_connections Pods metric" || bad "HPA custom metric"
 import sys, yaml
@@ -186,7 +186,7 @@ assert m["pods"]["metric"]["name"] == "gateway_llm_sse_active_connections", "wro
 PY
 
 echo "== nats-bootstrap Job: a Helm post hook, an Argo CD Sync hook in the NATS wave =="
-"$HELM" template nb "$DIR/helm/elitea" "${GATEWAY_RENDER_VALUES[@]}" > "$TMP/nb.yaml"
+"$HELM" template --api-versions cert-manager.io/v1 nb "$DIR/helm/elitea" "${GATEWAY_RENDER_VALUES[@]}" > "$TMP/nb.yaml"
 python3 - "$TMP/nb.yaml" <<'PY' && ok "post-install/upgrade hook Job mounts bootstrap.sh; Argo CD Sync hook in wave -10" || bad "bootstrap Job hook"
 import sys, yaml
 docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
@@ -283,7 +283,9 @@ for name in operator:
         "operator knows this address; a value here guards a name nobody uses."
     )
 
-argv = [helm_bin, "template", "elitea", chart]
+# Argo CD renders with the cluster's API list; the chart's default
+# otelCollector.mtls.enabled=true needs cert-manager.io/v1 there (#3649).
+argv = [helm_bin, "template", "--api-versions", "cert-manager.io/v1", "elitea", chart]
 for vf in helm.get("valueFiles", []):
     argv += ["-f", f"{chart}/{vf}"]
 for name, value in params.items():

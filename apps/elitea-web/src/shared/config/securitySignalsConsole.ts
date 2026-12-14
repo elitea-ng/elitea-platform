@@ -7,9 +7,9 @@
  * exist.
  *
  * E5.3 (issue 2405) shipped the Overview at `path` (the item's parent route,
- * `pages/admin/securityRoutes.tsx`). One signal's detail is E5.4a (issue
- * 2406): until it routes `<path>/<id>` and sets `detail`, a bell row opens
- * the Overview instead of a page that does not exist.
+ * `pages/admin/securityRoutes.tsx`). E5.4a (issue 2406) routes one signal at
+ * `<path>/<id>` (the Signals tab with that signal's drawer open) and sets
+ * `detail`, so a bell row opens the signal itself.
  */
 export interface SecuritySignalsConsole {
   readonly base: string;
@@ -26,6 +26,6 @@ export const SECURITY_SIGNALS_CONSOLE: SecuritySignalsConsole = {
   /** The item's parent route inside the console. */
   path: '/security/signals',
   available: true,
-  /** E5.4a (issue 2406) sets this when it routes the detail. */
-  detail: false,
+  /** E5.4a (issue 2406) routes `<path>/<id>`: the Signals tab with that signal open. */
+  detail: true,
 };
