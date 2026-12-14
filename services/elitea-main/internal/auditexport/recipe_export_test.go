@@ -143,6 +143,10 @@ type RecipeOAuth struct {
 	// Sleep, when set, replaces the webhook's wait (a Retry-After or the
 	// back-off), so a test observes the wait without sleeping.
 	Sleep func(ctx context.Context, d time.Duration) error
+	// AssertionFile, when set, replaces options.clientAssertionFile of a
+	// client_assertion_file recipe: the recipe names the pod's projected
+	// token path, the test a file it wrote (#3623).
+	AssertionFile string
 }
 
 // RecipeOAuthSinkForTest is RecipeSinkForTest for an OAuth2 recipe: the
@@ -167,6 +171,12 @@ func RecipeOAuthSinkForTest(t *testing.T, entry []byte, secrets map[string]strin
 	auth.cfg.Client = &client
 	if o.Sleep != nil {
 		hook.cfg.Sleep = o.Sleep
+	}
+	if o.AssertionFile != "" {
+		if auth.cfg.Options.ClientAuth != OAuth2ClientAssertionFile {
+			t.Fatalf("RecipeOAuth.AssertionFile on a %s recipe", auth.cfg.Options.ClientAuth)
+		}
+		auth.cfg.Options.AssertionFile = o.AssertionFile
 	}
 	return out
 }
