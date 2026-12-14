@@ -247,7 +247,7 @@ JOIN public.auth_core__role r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.m
 	}); err != nil {
 		t.Fatal(err)
 	}
-	unseen := appendSignal(t, pool, signalSpec{project: 9, typ: "content.prompt_injection", severity: "critical", confidence: "high"})
+	appendSignal(t, pool, signalSpec{project: 9, typ: "content.prompt_injection", severity: "critical", confidence: "high"})
 	platform2 := appendSignal(t, pool, signalSpec{project: 0, typ: "platform.control_disabled", severity: "high"})
 	runOnce(t, newDispatcher(t, pool, 0))
 	if rows := bellRows(t, pool, `user_id = $1`, member); len(rows) != 0 {
@@ -265,10 +265,10 @@ JOIN public.auth_core__role r ON r.id = ur.role_id WHERE ur.user_id = $1 AND r.m
 		rows[0].meta["link"] != "/security/signals/"+project+"?scope=project&project=9" {
 		t.Fatalf("the project user's row: %+v", rows)
 	}
-	// The earlier signal of 9 may now arrive too: the pass re-reads its
-	// overlap window and the scope is decided at delivery, when the member
-	// holds the view. The platform and project 11 never do.
-	_ = unseen
+	// The signal of 9 skipped before the grant is not back-filled as a
+	// rule; a pass that re-reads it within its overlap window decides it
+	// again under the scope of that moment, so it is not asserted either
+	// way. Project 11 and the platform never reach the member.
 	for name, id := range map[string]string{"project 11": other,
 		"a platform": platform2, "a later platform": platform3} {
 		if rows := bellRows(t, pool, `meta->>'signal_id' = $1 AND user_id = $2`, id, member); len(rows) != 0 {

@@ -20,7 +20,9 @@ package notify
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"strconv"
+	"sync"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -63,33 +65,84 @@ func (r ResolverProjectViews) HoldsProjectView(ctx context.Context, userID, proj
 	return false, nil
 }
 
+// DenyProjectViews is a ProjectViews that holds no project view for anyone:
+// only holders of the central view receive notifications. For a dispatcher
+// built where no recipient scope is wanted (a route surface composition);
+// production passes ResolverProjectViews.
+type DenyProjectViews struct{}
+
+// HoldsProjectView implements ProjectViews.
+func (DenyProjectViews) HoldsProjectView(context.Context, int64, int64) (bool, error) {
+	return false, nil
+}
+
 type viewKey struct{ user, project int64 }
 
-// recipientScope applies the rule for one page: the central holders read
-// once, each (recipient, project) answer cached for the page.
+// viewCache answers ProjectViews for the dispatcher, each (user, project)
+// answer kept for one pass (RunOnce resets it), so a pass's pages and its
+// digest fold ask the resolver once per pair, not once per signal, and a
+// permission change counts from the next pass. A failed resolution is
+// logged and answers false for this signal (the rule fails closed) without
+// failing the page: one recipient's lookup must not hold back every other
+// recipient's notifications. It is not cached, so the next signal asks
+// again.
+type viewCache struct {
+	views  ProjectViews
+	logger *slog.Logger
+
+	mu   sync.Mutex
+	held map[viewKey]bool
+}
+
+func newViewCache(views ProjectViews, logger *slog.Logger) *viewCache {
+	return &viewCache{views: views, logger: logger, held: map[viewKey]bool{}}
+}
+
+// reset forgets every answer: the start of a pass.
+func (c *viewCache) reset() {
+	c.mu.Lock()
+	c.held = map[viewKey]bool{}
+	c.mu.Unlock()
+}
+
+func (c *viewCache) holds(ctx context.Context, user, project int64) bool {
+	if c == nil || c.views == nil {
+		return false
+	}
+	key := viewKey{user, project}
+	c.mu.Lock()
+	held, ok := c.held[key]
+	c.mu.Unlock()
+	if ok {
+		return held
+	}
+	held, err := c.views.HoldsProjectView(ctx, user, project)
+	if err != nil {
+		c.logger.ErrorContext(ctx, "security signal notification: the recipient's project view could not be resolved; not sent to them",
+			"user_id", user, "project_id", project, "err", err)
+		return false
+	}
+	c.mu.Lock()
+	c.held[key] = held
+	c.mu.Unlock()
+	return held
+}
+
+// recipientScope applies the rule with the central holders of one page or
+// fold.
 type recipientScope struct {
-	views   ProjectViews
+	views   *viewCache
 	central map[int64]bool
-	held    map[viewKey]bool
 }
 
 // allows reports whether user may receive a signal of projectID (0 is the
 // platform partition).
-func (s recipientScope) allows(ctx context.Context, user, projectID int64) (bool, error) {
+func (s recipientScope) allows(ctx context.Context, user, projectID int64) bool {
 	if s.central[user] {
-		return true, nil
+		return true
 	}
-	if projectID <= 0 || s.views == nil {
-		return false, nil
+	if projectID <= 0 {
+		return false
 	}
-	key := viewKey{user, projectID}
-	if held, ok := s.held[key]; ok {
-		return held, nil
-	}
-	held, err := s.views.HoldsProjectView(ctx, user, projectID)
-	if err != nil {
-		return false, err
-	}
-	s.held[key] = held
-	return held, nil
+	return s.views.holds(ctx, user, projectID)
 }

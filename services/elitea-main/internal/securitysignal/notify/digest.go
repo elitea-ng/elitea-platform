@@ -34,14 +34,17 @@ package notify
 // route disabled or no longer listing email_digest suppresses its due
 // deliveries (route_changed), and so does a person who no longer resolves
 // as its recipient (not_recipient), so a person whose access was revoked
-// is not told what arrived since. The recipient scope (scope.go) is
-// applied again to each signal of the digest: a signal the person may no
-// longer see (their project view was revoked, or they lost the central
-// view) is dropped from the digest and its delivery suppressed
-// (not_recipient); a digest with no signal left is not recorded or sent.
-// The fold is where a digest's content is decided (its payload is counts
-// only), and the send follows it in the same pass. The fold also deletes the finished
-// digests and digest deliveries older than DigestRetentionDays.
+// is not told what arrived since.
+//
+// The recipient scope (scope.go) is applied again to each signal of the
+// digest: a signal the person may no longer see (their project view was
+// revoked, or they lost the central view) is dropped from the digest and
+// its delivery suppressed (not_recipient); a digest with no signal left is
+// not recorded or sent. The fold is where a digest's content is decided
+// (its payload is counts only), and the send follows it in the same pass.
+//
+// The fold also deletes the finished digests and digest deliveries older
+// than DigestRetentionDays.
 //
 // The clock of steps 1 and 2 is the dispatcher's (DispatcherConfig.Now),
 // so a test advances a day. The digest row is unique per (route,
@@ -385,7 +388,13 @@ func (d *Dispatcher) foldDigests(ctx context.Context) (DigestResult, error) {
 		for _, u := range holders {
 			central[u] = true
 		}
-		scope := recipientScope{views: d.views, central: central, held: map[viewKey]bool{}}
+		scope := recipientScope{views: d.views, central: central}
+		// The projects of every due signal of a recipient without the
+		// central view, in one read.
+		projects, err := digestProjects(ctx, tx, pairs, central)
+		if err != nil {
+			return err
+		}
 		for _, p := range pairs {
 			// The route and the person are checked as they are now, not as
 			// they were when the deliveries were claimed: a route disabled
@@ -403,11 +412,7 @@ func (d *Dispatcher) foldDigests(ctx context.Context) (DigestResult, error) {
 				continue
 			}
 			// The recipient scope, as it is now, for each signal.
-			dropped, err := scopeDigestPair(ctx, tx, scope, p)
-			if err != nil {
-				return err
-			}
-			if len(dropped) > 0 {
+			if dropped := scopeDigestPair(ctx, scope, projects, p); len(dropped) > 0 {
 				if _, err := tx.Exec(ctx, suppressDigestSQL, p.route, p.user, dropped, SuppressedNotRecipient); err != nil {
 					return fmt.Errorf("suppress the digest deliveries: %w", err)
 				}
@@ -469,33 +474,47 @@ SELECT s.event_id::text, coalesce(s.project_id, 0)::bigint
  WHERE s.event_id = ANY($1::uuid[])
    AND s.signal_type <> 'chain.epoch_link'`
 
+// digestProjects reads the project of every due signal of a pair whose
+// recipient does not hold the central view (the others are not checked).
+func digestProjects(ctx context.Context, tx pgx.Tx, pairs []*digestPair, central map[int64]bool) (map[string]int64, error) {
+	var events []string
+	for _, p := range pairs {
+		if !central[p.user] {
+			events = append(events, p.events...)
+		}
+	}
+	out := map[string]int64{}
+	if len(events) == 0 {
+		return out, nil
+	}
+	rows, err := tx.Query(ctx, digestProjectsSQL, events)
+	if err != nil {
+		return nil, fmt.Errorf("read the digest signals' projects: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var (
+			event   string
+			project int64
+		)
+		if err := rows.Scan(&event, &project); err != nil {
+			return nil, fmt.Errorf("read the digest signals' projects: %w", err)
+		}
+		out[event] = project
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read the digest signals' projects: %w", err)
+	}
+	return out, nil
+}
+
 // scopeDigestPair keeps in p the signals its recipient may still receive
 // (recipientScope.allows over the signal's project) and answers the event
 // ids it dropped. A signal no longer in the ledger has no project to check
 // and is dropped for a recipient without the central view.
-func scopeDigestPair(ctx context.Context, tx pgx.Tx, scope recipientScope, p *digestPair) ([]string, error) {
+func scopeDigestPair(ctx context.Context, scope recipientScope, projects map[string]int64, p *digestPair) []string {
 	if scope.central[p.user] {
-		return nil, nil
-	}
-	rows, err := tx.Query(ctx, digestProjectsSQL, p.events)
-	if err != nil {
-		return nil, fmt.Errorf("read the digest signals' projects: %w", err)
-	}
-	type eventProject struct {
-		event   string
-		project int64
-	}
-	found, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (eventProject, error) {
-		var e eventProject
-		err := row.Scan(&e.event, &e.project)
-		return e, err
-	})
-	if err != nil {
-		return nil, fmt.Errorf("read the digest signals' projects: %w", err)
-	}
-	projects := make(map[string]int64, len(found))
-	for _, e := range found {
-		projects[e.event] = e.project
+		return nil
 	}
 	var (
 		dropped []string
@@ -504,13 +523,7 @@ func scopeDigestPair(ctx context.Context, tx pgx.Tx, scope recipientScope, p *di
 	)
 	for i, event := range p.events {
 		project, ok := projects[event]
-		allowed := false
-		if ok {
-			if allowed, err = scope.allows(ctx, p.user, project); err != nil {
-				return nil, err
-			}
-		}
-		if !allowed {
+		if !ok || !scope.allows(ctx, p.user, project) {
 			dropped = append(dropped, event)
 			continue
 		}
@@ -518,7 +531,7 @@ func scopeDigestPair(ctx context.Context, tx pgx.Tx, scope recipientScope, p *di
 		items = append(items, p.items[i])
 	}
 	p.events, p.items = events, items
-	return dropped, nil
+	return dropped
 }
 
 func dueDigestPairs(ctx context.Context, tx pgx.Tx, now time.Time) ([]*digestPair, error) {

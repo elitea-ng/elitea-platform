@@ -18,6 +18,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -53,6 +54,9 @@ func tsRecipients(t *testing.T, f *tsFixture) []tsRecipient {
 	var out []tsRecipient
 	for i, p := range tsPrincipals {
 		r := tsRecipient{tsPrincipal: p, email: fmt.Sprintf("ts-recipient-%d-%s@tenant-scope.example", f.seed%100000, p.name)}
+		// Fixed ids next to the fixture's people (2093010001...): each seed
+		// gets a fresh database from LedgerPoolForTest, so they never
+		// collide.
 		r.userID = 2093020001 + int64(i)
 		if _, err := f.pool.Exec(ctx, `INSERT INTO public.auth_core__user (id, email, name) VALUES ($1, $2, $3)`,
 			r.userID, r.email, "Tenant scope "+p.name); err != nil {
@@ -359,7 +363,7 @@ func TestTenantScopeNotificationPropertyFailsWhenTheScopeIgnoresTheProject(t *te
 	route := tsDispatch(t, f, recipients, tsAllProjects{}, m)
 	violations := checkNotifications(t, f, recipients, route, m)
 	for _, want := range []string{"viewer_a bell: signal ", "viewer_a e-mail "} {
-		if !slices.ContainsFunc(violations, func(v string) bool { return len(v) >= len(want) && v[:len(want)] == want }) {
+		if !slices.ContainsFunc(violations, func(v string) bool { return strings.HasPrefix(v, want) }) {
 			t.Fatalf("a scope-blind dispatcher produced no %q violation; got %d violations:\n%v", want, len(violations), violations)
 		}
 	}
