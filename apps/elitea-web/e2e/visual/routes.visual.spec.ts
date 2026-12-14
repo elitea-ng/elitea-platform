@@ -74,6 +74,7 @@ import { expect, type Page } from '@playwright/test';
 import { test } from './lib/test';
 
 import { BASE_URL } from '../../playwright.config';
+import { PROJECT_SIEM_SETTINGS_EXAMPLE, PROJECT_SIEM_SINK_EXAMPLE } from '../fixtures/projectSiemExportExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, chatLandmark, selectProject, settle, shellSettled, volatileRegions } from './lib/settle';
 
@@ -596,6 +597,37 @@ for (const route of ROUTES) {
     });
   });
 }
+
+/*
+ * Settings › General › SIEM export (ADR-0058 E4.13b, issue 2664): the
+ * project admin's section, served from the `v2.yaml` examples
+ * (`../fixtures/projectSiemExportExample`) because the stack keeps project
+ * sinks off. The routes are registered before the page loads, so the
+ * section's own reads answer from them; the section is scrolled into view.
+ */
+test('@visual settings-project-siem-export', async ({ page }) => {
+  // @covers /settings/project-general
+  const projectName = await selectProject(page, undefined);
+  await page.route(
+    (url) => /\/api\/v2\/projects\/[^/]+\/audit_export\/settings$/.test(url.pathname),
+    (route) => route.fulfill({ json: PROJECT_SIEM_SETTINGS_EXAMPLE }),
+  );
+  await page.route(
+    (url) => /\/api\/v2\/projects\/[^/]+\/audit_export\/sinks$/.test(url.pathname),
+    (route) => route.fulfill({ json: { sinks: [PROJECT_SIEM_SINK_EXAMPLE], total: 1 } }),
+  );
+  await page.goto(BASE_URL + '/app/settings/project-general', { waitUntil: 'domcontentloaded' });
+  await shellSettled(page, projectName);
+  const row = page.getByTestId(`project-siem-sink-${PROJECT_SIEM_SINK_EXAMPLE.name}`);
+  await expect(row).toBeVisible({ timeout: 20_000 });
+  await page.getByTestId('siem-export-section').scrollIntoViewIfNeeded();
+  await settle(page);
+  await expect(page).toHaveScreenshot('settings-project-siem-export.png', {
+    fullPage: false,
+    mask: volatileRegions(page),
+    ...SNAPSHOT_TOLERANCE,
+  });
+});
 
 /**
  * Switches the app to the light colour scheme through the REAL control, then
