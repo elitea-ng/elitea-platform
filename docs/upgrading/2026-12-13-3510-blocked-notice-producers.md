@@ -16,7 +16,9 @@
   start's 409 body ("This agent is suspended.") in place of the body's
   `error` text. On the web, a regenerate that a suspension refused keeps
   the previous answer and no longer falls back to the older regenerate
-  route.
+  route. Approval, sign-in and pipeline continuations show the same
+  notice. On mobile, a queued message that a suspension refuses is marked
+  "Not sent: This agent is suspended.".
 - The worker's tool-level notices (`tool_denied`, `approval_rejected`,
   `egress_refused`) and the `suspended` notice for a run in flight that a
   suspension cancels shipped with #2681. This change adds no worker or
