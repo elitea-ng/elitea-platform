@@ -21,6 +21,7 @@ func TestDeadlineAdmissionFailuresShowTheirReadableText(t *testing.T) {
 	}{
 		{codeDeadlineInsufficientSafeMessage, runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PIPELINE_CODE_FAILED, "PIPELINE_CODE_FAILED"},
 		{codePackageNotAllowedSafeMessage, runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PIPELINE_CODE_FAILED, "PIPELINE_CODE_FAILED"},
+		{codePackageLockMismatchSafeMessage, runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PIPELINE_CODE_FAILED, "PIPELINE_CODE_FAILED"},
 		{fanoutDeadlineInsufficientSafeMessage, runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PIPELINE_TOOL_FAILED, "PIPELINE_TOOL_FAILED"},
 	} {
 		if len(tc.message) > outputapp.MaxRuntimeFailureSafeMessageBytes {
@@ -49,6 +50,7 @@ func TestDeadlineAdmissionTextsMatchTheFaultRegistry(t *testing.T) {
 	want := map[string]string{
 		"CodeDeadlineInsufficient":           codeDeadlineInsufficientSafeMessage,
 		"CodePackageNotAllowed":              codePackageNotAllowedSafeMessage,
+		"CodePackageLockMismatch":            codePackageLockMismatchSafeMessage,
 		"FanoutDeadlineInsufficient":         fanoutDeadlineInsufficientSafeMessage,
 		"FanoutAgentCallsPipeline":           fanoutAgentCallsPipelineSafeMessage,
 		"FanoutAgentToolPipelineUnsupported": fanoutAgentToolPipelineUnsupportedSafeMessage,
@@ -77,6 +79,7 @@ func TestOutputServerAcceptsDeadlineAdmissionFailureFrames(t *testing.T) {
 	}{
 		{codeDeadlineInsufficientSafeMessage, runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PIPELINE_CODE_FAILED, "PIPELINE_CODE_FAILED"},
 		{codePackageNotAllowedSafeMessage, runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PIPELINE_CODE_FAILED, "PIPELINE_CODE_FAILED"},
+		{codePackageLockMismatchSafeMessage, runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PIPELINE_CODE_FAILED, "PIPELINE_CODE_FAILED"},
 		{fanoutDeadlineInsufficientSafeMessage, runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PIPELINE_TOOL_FAILED, "PIPELINE_TOOL_FAILED"},
 	} {
 		frame := proto.Clone(readCorpusFrame(t, "unsupported")).(*runtimev1.ExecutionOutputFrameV1)
