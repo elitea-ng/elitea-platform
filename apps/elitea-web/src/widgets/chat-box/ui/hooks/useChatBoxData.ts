@@ -32,7 +32,7 @@ import {
   useSyncChatMessage,
 } from '@/features/chat-messages';
 import type { ChatMessage } from '@/features/chat-messages';
-import { resolveSeededChatHistory } from './useChatBoxData.seed';
+import { refreshParticipantFields, resolveSeededChatHistory } from './useChatBoxData.seed';
 import { restoreQueuedAuthorizations } from './useChatBoxHandlers.authorization';
 import { pendingCards, restoreQueuedHitlDecisions } from './useChatBoxHandlers.hitlCards';
 import { useListModelsQuery } from '@/shared/api/configurationsApi';
@@ -289,13 +289,35 @@ export function useChatBoxData(params: UseChatBoxDataParams): UseChatBoxDataResu
    * send adopts the conversation row, and a NON-EMPTY seed landing mid-turn and
    * throwing away the tokens streamed so far.
    */
+  /*
+   * What the transcript is built FROM. The seed also changes when only the
+   * participants do, and the participants come from a different query than the
+   * messages: an agent's version switch refetches the conversation details
+   * while the message list keeps the page it fetched before the agent's turns
+   * streamed in. Re-seeding the history then put that older page over the live
+   * transcript, and every message after it vanished until a reload (issue
+   * 3691). A participants-only change updates the participants and keeps the
+   * history, refreshing only the author fields drawn from the participants
+   * (`refreshParticipantFields`); the history re-seeds when its own sources
+   * change.
+   */
+  const historySource = useMemo(
+    () => ({ conversationId, messageGroups, persistedTraceStepsByGroup, queueKey }),
+    [conversationId, messageGroups, persistedTraceStepsByGroup, queueKey],
+  );
+  const historySourceRef = useRef(historySource);
+
   useEffect(() => {
     const previousIdentity = seededIdentityRef.current;
     seededIdentityRef.current = seededIdentity;
+    const historyChanged = historySourceRef.current !== historySource;
+    historySourceRef.current = historySource;
     const seed = seedConversationForSync();
     const switchedConversation = previousIdentity !== undefined && previousIdentity !== seededIdentity;
-    setConversationForSync((prev) => reseedConversation(prev, seed, switchedConversation, seededMessages));
-  }, [seedConversationForSync, seededIdentity, seededMessages]);
+    setConversationForSync((prev) => (switchedConversation || historyChanged
+      ? reseedConversation(prev, seed, switchedConversation, seededMessages)
+      : { ...seed, chat_history: refreshParticipantFields(prev.chat_history ?? [], seed.chat_history ?? []) }));
+  }, [seedConversationForSync, seededIdentity, seededMessages, historySource]);
 
   useSyncChatMessage({ activeConversation: conversationForSync, setActiveConversation: setConversationForSync });
 

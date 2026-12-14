@@ -62,6 +62,12 @@ type Listing struct {
 	// NotifyOnly is the rule's flag (Rule.NotifyOnly): no override changes
 	// it.
 	NotifyOnly bool
+	// GroupBy is the rule's group key (Rule.GroupBy).
+	GroupBy GroupBy
+	// Severity is the registry's default severity of the rule's derived
+	// type (disposition observed, the one a derived signal has); never a
+	// per-rule copy.
+	Severity securitysignal.Severity
 }
 
 // Config builds an Evaluator.
@@ -96,6 +102,9 @@ type Evaluator struct {
 	// uncounted are the registry's types in no rule count
 	// (securitysignal.Type.Uncounted).
 	uncounted map[string]bool
+	// severity is each rule's derived-type default severity, read from the
+	// registry at New.
+	severity map[string]securitysignal.Severity
 }
 
 var (
@@ -126,10 +135,16 @@ func New(cfg Config) (*Evaluator, error) {
 		}
 	}
 	rules := cfg.Rules.Rules()
+	severity := make(map[string]securitysignal.Severity, len(rules))
 	for _, r := range rules {
 		if !cfg.Registry.Known(r.ID) {
 			return nil, fmt.Errorf("%w: %s: its derived type is not registered", ErrInvalidRule, r.ID)
 		}
+		sev, err := cfg.Registry.DefaultSeverity(r.ID, securitysignal.DispositionObserved, securitysignal.AnyValue)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s: its derived type has no observed severity: %w", ErrInvalidRule, r.ID, err)
+		}
+		severity[r.ID] = sev
 		for _, t := range r.Types {
 			if !cfg.Registry.Known(t) {
 				return nil, fmt.Errorf("%w: %s: counted type %s is not registered", ErrInvalidRule, r.ID, t)
@@ -139,7 +154,9 @@ func New(cfg Config) (*Evaluator, error) {
 			}
 		}
 	}
-	ev := &Evaluator{rules: rules, overrides: cfg.Overrides, now: cfg.Now, logger: cfg.Logger, uncounted: uncounted}
+	ev := &Evaluator{
+		rules: rules, overrides: cfg.Overrides, now: cfg.Now, logger: cfg.Logger, uncounted: uncounted, severity: severity,
+	}
 	ev.trusted.Store(cfg.ClientKeysTrusted)
 	return ev, nil
 }
@@ -199,6 +216,7 @@ func (ev *Evaluator) Rules() []Listing {
 		out = append(out, Listing{
 			ID: r.ID, Title: r.Title, Types: slices.Clone(r.Types),
 			Default: defaults(r), Effective: ev.effective(r), NotifyOnly: r.NotifyOnly,
+			GroupBy: r.GroupBy, Severity: ev.severity[r.ID],
 		})
 	}
 	return out

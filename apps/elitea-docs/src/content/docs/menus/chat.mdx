@@ -30,7 +30,7 @@ The conversations the platform creates for a toolkit's tool runs and index runs 
 
 ### Folders
 
-Select the folder icon in the Chats caption to create a folder, then drag conversations into it or use **Move to folder…** from a conversation's menu. A folder's **⋯** menu has **Rename**, **Pin**/**Unpin**, and **Delete…**. In a personal project, folders and their contents are visible only to you. In a team project, folders can be shared with the whole project and cannot be converted back to private.
+Select the folder icon in the Chats caption to create a folder, then drag conversations into it or use **Move to folder…** from a conversation's menu. A folder's **⋯** menu has **Rename**, **Pin**/**Unpin**, and **Delete…**. A pinned folder comes before your other folders and stays pinned after a reload. Deleting a folder keeps its conversations: each goes back to its date group. Only the person who created a folder can rename, pin or delete it. In a personal project, folders and their contents are visible only to you. In a team project, folders can be shared with the whole project and cannot be converted back to private.
 
 ## Participants
 
@@ -155,7 +155,7 @@ An answer can show images. In the web and desktop apps, an image loads only from
 
 ## Choose a model and settings
 
-Select the model chip at the bottom of the chat to pick a model, and the settings gear next to it to adjust generation parameters. In the desktop app the model shows as its name with a **⌄**, and the settings are under **⋯** → **Model settings…**, with **Read replies aloud**, **Voice settings…** and **Clear chat history…**. Drag the top edge of the input to make it taller or shorter; the app remembers the height. Reasoning-capable models expose a **Reasoning** level (Low/Medium/High; see [Set the reasoning effort](/how-tos/chat-conversations/reasoning-effort)); standard models expose **Creativity** (1–5). All models let you set **Max Completion Tokens** (Auto or a custom value), and conversations additionally expose a **Steps Limit** capping how many tool calls a turn can make (default 25).
+Select the model chip at the bottom of the chat to pick a model, and the settings gear next to it to adjust generation parameters. In the desktop app the model shows as its name with a **⌄**, and the settings are under **⋯** → **Model settings…**, with **Read replies aloud**, **Voice settings…** and **Clear chat history…**. Drag the top edge of the input to make it taller or shorter; the app remembers the height. Reasoning-capable models expose a **Reasoning** level (Low/Medium/High; see [Set the reasoning effort](/how-tos/chat-conversations/reasoning-effort)); standard models expose **Creativity** (1–5). All models let you set **Max Completion Tokens** (Auto or a custom value), and conversations additionally expose a **Steps Limit** capping how many tool calls a turn can make (default 25). The settings are saved with the conversation when you select **Apply**. When you set a reasoning level, the chat stops sending a temperature, as the reasoning models need. If a save fails, an error message shows and the settings go back to their saved values.
 
 ## Reply actions
 

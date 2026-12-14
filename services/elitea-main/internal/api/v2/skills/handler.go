@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilllimit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/entitylimits"
 )
@@ -278,7 +279,10 @@ const SkillEntityTypeAgent = "agent"
 // publishes the same number: applicationskills.MaxCurrentApplicationSkills,
 // which the old skill picker renders as "n/5 skills added" and uses to disable
 // the menu (raised from the legacy 5 to 50, #2023). Without the same cap on the write side the counter can show 6/5.
-const MaxSkillsPerEntityVersion = 50
+//
+// The value and the one check every live attach path runs live in
+// internal/domain/skilllimit (#3710).
+const MaxSkillsPerEntityVersion = skilllimit.MaxPerEntityVersion
 
 // SkillInstructionsMaxLength is the one ceiling, in characters (runes), on a
 // skill version's instructions. elitea-web's editor already allows 50 000
