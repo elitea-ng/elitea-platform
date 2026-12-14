@@ -10,7 +10,7 @@ import { CodePackageLockField } from './CodePackageLockField';
 afterEach(cleanup);
 
 function documentWith(lock?: Record<string, string>): YamlPipelineDocument {
-  return { nodes: [{ id: 'run', type: 'code', ...(lock ? { package_lock: lock } : {}) }] } as YamlPipelineDocument;
+  return { nodes: [{ id: 'run', type: 'code', ...(lock ? { package_lock: lock } : {}) }] };
 }
 
 function field(document: YamlPipelineDocument, setYamlJsonObject = vi.fn()): ReactElement {
