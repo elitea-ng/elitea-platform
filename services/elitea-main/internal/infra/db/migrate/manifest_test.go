@@ -1845,8 +1845,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// audit_tables_append_only now follows the record), forget_scheduler_role
 	// clears the record; a trigger on elitea_runtime.retention_policy refuses
 	// a write of the platform admin_audit row to every role but the owner; the
-	// erasure functions of 0345 refuse an account that still exists. No
-	// table, no permission.
+	// erasure functions of 0345 refuse an account that still exists, and
+	// elitea_runtime.audit_deleted_accounts (written by an owner trigger on
+	// public.auth_core__user) keeps a deleted account id from coming back.
+	// No permission.
 	require.EqualValues(t, 389, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)

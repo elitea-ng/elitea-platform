@@ -5789,12 +5789,16 @@ main:
     # folderAnnotation set.
     annotations: {}
 
-  # The owner pool for tenant provisioning (issue 2965). Used only when
+  # The owner pool (issues 2965 and 3579). Used only when
   # postgresql.ownerExistingSecret is set: elitea-main then gets that DSN as
-  # DATABASE_OWNER_URL and runs the tenant schema DDL of a new project (and the
-  # schema drop of a deleted one) on 2 owner connections per replica. false
-  # keeps the owner credential out of elitea-main; project creation then
-  # fails, so set it false only for an install that pre-provisions projects.
+  # DATABASE_OWNER_URL and, on 2 owner connections per replica, runs the
+  # tenant schema DDL of a new project (and the schema drop of a deleted one)
+  # and saves the platform admin_audit retention policy, which the database
+  # refuses to the app role. false keeps the owner credential out of
+  # elitea-main; project creation then fails, and saving the admin_audit
+  # retention policy answers 409 (save it as the owner in SQL), so set it
+  # false only for an install that pre-provisions projects. The release notes
+  # say so when it is false.
   tenantOwnerPool:
     enabled: true
 

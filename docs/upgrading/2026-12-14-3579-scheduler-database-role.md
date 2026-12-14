@@ -16,7 +16,12 @@ could still do after #3486 (shared 0381):
   tenant schema DDL. Every other row is unchanged.
 - **Erasure.** The audit erasure functions refuse a person whose account
   still exists. elitea-main's account delete now deletes the account first and
-  erases the email after, in the same transaction.
+  erases the email after, in the same transaction. A deleted account id is
+  recorded by the owner (`elitea_runtime.audit_deleted_accounts`), and an
+  account row with a recorded id is refused to every role but the owner, so
+  an account cannot be deleted, erased and put back with its id. Account ids
+  come from a sequence; the product never reuses one. A restore tool that
+  puts deleted accounts back with their ids must run as the owner.
 
 **Who is affected.**
 

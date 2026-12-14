@@ -20,6 +20,13 @@ main.podSecurityContext.fsGroup to the group the policy assigns, or set it to
 null with main.secretDefaultMode and each defaultMode of the main pod at 0444
 (docs/upgrading/2026-12-11-3573-audit-append-only-and-secret-modes.md).
 {{- end }}
+{{- if and .Values.main.enabled .Values.postgresql.ownerExistingSecret (not ((.Values.main.tenantOwnerPool | default dict).enabled)) }}
+NOTE: main.tenantOwnerPool.enabled is false, so elitea-main holds no owner
+connection. A project created while it runs fails at its schema step, and
+saving the admin audit retention policy (Admin > Data retention, admin_audit)
+answers 409: the database lets only the owner write that row. Save it as the
+owner in SQL (docs/upgrading/2026-12-14-3579-scheduler-database-role.md).
+{{- end }}
 {{- if and .Values.scheduler.enabled .Values.postgresql.ownerExistingSecret (not .Values.postgresql.schedulerExistingSecret) }}
 NOTE: elitea-scheduler connects as the app role, so the app role may still run
 the audit retention sweep. Give the scheduler its own role with

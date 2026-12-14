@@ -57,6 +57,11 @@
 --   sees no change. Every other row (other data classes, project overrides)
 --   stays the app role's to write.
 --
+--   current_user decides, so the trigger is SECURITY INVOKER. An owner-owned
+--   SECURITY DEFINER function that writes the row would pass for any caller
+--   with EXECUTE on it: such a function must never be granted to the app or
+--   scheduler role.
+--
 --   The alternative of the issue, recording each change to the audit chain
 --   so a shortened window is detectable, was not taken: it detects, but the
 --   rows the sweep deleted in the meantime stay deleted.
@@ -75,6 +80,18 @@
 --   (0345), so an erasure can no longer touch a living person's rows.
 --   Without the account table nothing can be told apart and nothing is
 --   refused, as in 0345.
+--
+--   A deleted account stays deleted. Without that, a role with DML on the
+--   account table could delete a living account, erase it, and insert it
+--   again with the same id and email in one transaction. An owner-owned
+--   AFTER DELETE trigger on public.auth_core__user records every deleted id
+--   in elitea_runtime.audit_deleted_accounts (only the owner writes it), and
+--   a BEFORE INSERT or UPDATE trigger refuses (SQLSTATE 42501) an account row
+--   with a recorded id to every role but the owner. Account ids come from a
+--   sequence, so the product never reuses one. An account created again
+--   with the same email gets a new id: that is a new account, and the
+--   delete of the old one is the destructive step, which the app role could
+--   always take.
 --
 -- WHAT IS NOT HERE. The app role still writes the export positions
 -- (elitea_runtime.audit_export_cursors), because the export relay in
@@ -149,7 +166,8 @@ BEGIN
         'elitea_runtime.audit_events_chain_heads',
         'elitea_runtime.audit_events_chain_forms',
         'elitea_runtime.audit_events_chain_erasures',
-        'elitea_runtime.audit_events_erasure_pending'
+        'elitea_runtime.audit_events_erasure_pending',
+        'elitea_runtime.audit_deleted_accounts'
     ] LOOP
         CONTINUE WHEN to_regclass(v_table) IS NULL;
         EXECUTE format('REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON TABLE %s FROM %I', v_table, p_role);
@@ -351,6 +369,73 @@ END
 $fn$;
 
 REVOKE ALL ON FUNCTION elitea_runtime.audit_events_live_accounts(bigint[]) FROM PUBLIC;
+
+-- A deleted account stays deleted: its id is recorded by the owner, and an
+-- account row with a recorded id is refused to every role but the owner.
+CREATE TABLE IF NOT EXISTS elitea_runtime.audit_deleted_accounts (
+    user_id    bigint      PRIMARY KEY,
+    deleted_at timestamptz NOT NULL DEFAULT now()
+);
+
+COMMENT ON TABLE elitea_runtime.audit_deleted_accounts IS
+    'Issue 3579: every deleted account id, written by the owner trigger on public.auth_core__user only, so a deleted account cannot come back with its id after an audit erasure.';
+
+CREATE OR REPLACE FUNCTION elitea_runtime.audit_record_deleted_account()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+BEGIN
+    INSERT INTO elitea_runtime.audit_deleted_accounts (user_id)
+    VALUES (OLD.id)
+    ON CONFLICT (user_id) DO NOTHING;
+    RETURN OLD;
+END
+$fn$;
+
+CREATE OR REPLACE FUNCTION elitea_runtime.audit_refuse_deleted_account()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = pg_catalog, pg_temp
+AS $fn$
+DECLARE
+    v_owner oid;
+BEGIN
+    IF TG_OP = 'UPDATE' AND NEW.id = OLD.id THEN
+        RETURN NEW;
+    END IF;
+    IF EXISTS (SELECT 1 FROM elitea_runtime.audit_deleted_accounts d WHERE d.user_id = NEW.id) THEN
+        SELECT c.relowner INTO v_owner FROM pg_class c WHERE c.oid = TG_RELID;
+        IF NOT pg_has_role(current_user, v_owner, 'MEMBER') THEN
+            RAISE EXCEPTION 'account % was deleted; a deleted account id is not used again (issue 3579)', NEW.id
+                USING ERRCODE = 'insufficient_privilege';
+        END IF;
+    END IF;
+    RETURN NEW;
+END
+$fn$;
+
+REVOKE ALL ON FUNCTION elitea_runtime.audit_record_deleted_account() FROM PUBLIC;
+REVOKE ALL ON FUNCTION elitea_runtime.audit_refuse_deleted_account() FROM PUBLIC;
+
+DO $do$
+BEGIN
+    IF to_regclass('public.auth_core__user') IS NULL THEN
+        RAISE NOTICE '0389: public.auth_core__user is absent; no deleted-account record';
+        RETURN;
+    END IF;
+    DROP TRIGGER IF EXISTS audit_record_deleted_account ON public.auth_core__user;
+    CREATE TRIGGER audit_record_deleted_account
+        AFTER DELETE ON public.auth_core__user
+        FOR EACH ROW EXECUTE FUNCTION elitea_runtime.audit_record_deleted_account();
+    DROP TRIGGER IF EXISTS audit_refuse_deleted_account ON public.auth_core__user;
+    CREATE TRIGGER audit_refuse_deleted_account
+        BEFORE INSERT OR UPDATE OF id ON public.auth_core__user
+        FOR EACH ROW EXECUTE FUNCTION elitea_runtime.audit_refuse_deleted_account();
+END
+$do$;
 
 DO $do$
 DECLARE

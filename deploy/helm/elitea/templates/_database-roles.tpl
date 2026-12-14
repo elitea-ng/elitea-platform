@@ -76,7 +76,7 @@ and key as any of them, and the value without the migrate Job that grants it.
 {{- fail "postgresql.schedulerExistingSecret names the LLM gateway role's DSN (postgresql.gatewayExistingSecret): give elitea-scheduler a role of its own" -}}
 {{- end -}}
 {{- if not ((($.Values.main | default dict).migrations | default dict).enabled) -}}
-{{- fail "postgresql.schedulerExistingSecret is set, but main.migrations.enabled is false: only the elitea-main migrate Job grants the scheduler role its rights (shared 0389). Enable it, or grant the role yourself (elitea_runtime.grant_scheduler_role) and point scheduler.secrets.DATABASE_URL at it" -}}
+{{- fail "postgresql.schedulerExistingSecret is set, but main.migrations.enabled is false: only the elitea-main migrate Job grants the scheduler role its rights (shared 0389). Enable it; or, when you migrate outside the chart, leave schedulerExistingSecret empty, grant the role yourself as the owner (SELECT elitea_runtime.grant_scheduler_role('<scheduler role>', '<app role>')) and set scheduler.secrets.DATABASE_URL to its DSN" -}}
 {{- end -}}
 {{- dict "secretName" . "key" $key | toJson -}}
 {{- end -}}

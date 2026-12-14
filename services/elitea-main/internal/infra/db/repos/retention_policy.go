@@ -67,10 +67,14 @@ var errAuditPolicyOwnerOnly = apierr.Conflict("the admin audit retention policy 
 	"or save the policy as the owner in SQL")
 
 // auditPolicyRefused maps the database's refusal of the admin_audit row
-// (shared 0389, SQLSTATE 42501) to errAuditPolicyOwnerOnly.
-func auditPolicyRefused(class retention.DataClass, err error) error {
+// (shared 0389, SQLSTATE 42501) to errAuditPolicyOwnerOnly, only when the
+// write ran on the app pool because no owner was handed in. A refusal on the
+// owner capability (a DSN that is not really the owner) keeps the database's
+// own error, so the operator sees what is wrong.
+func (r *RetentionPolicyRepo) auditPolicyRefused(class retention.DataClass, err error) error {
 	var pgErr *pgconn.PgError
-	if class == retention.ClassAdminAudit && errors.As(err, &pgErr) && pgErr.Code == "42501" {
+	if class == retention.ClassAdminAudit && r.auditPolicyOwner == nil &&
+		errors.As(err, &pgErr) && pgErr.Code == "42501" {
 		return errAuditPolicyOwnerOnly
 	}
 	return nil
@@ -180,7 +184,7 @@ func (r *RetentionPolicyRepo) SetPlatformPolicy(
 		       updated_at = now()
 		RETURNING `+retentionPolicyColumns,
 		string(p.Class), p.MinAgeDays, p.MaxAgeDays, p.AllowProjectOverride, actor))
-	if refused := auditPolicyRefused(p.Class, err); refused != nil {
+	if refused := r.auditPolicyRefused(p.Class, err); refused != nil {
 		return retention.Policy{}, refused
 	}
 	if err != nil {

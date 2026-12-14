@@ -118,6 +118,17 @@ else
   pass "no scheduler note with a scheduler role"
 fi
 
+if grep -q "main.tenantOwnerPool.enabled is false" <<<"$(notes --set postgresql.ownerExistingSecret=elitea-main-db-owner --set main.tenantOwnerPool.enabled=false)"; then
+  pass "the release notes say the admin_audit save needs the owner pool"
+else
+  fail "the release notes do not warn that tenantOwnerPool.enabled=false refuses the admin_audit save"
+fi
+if grep -q "main.tenantOwnerPool.enabled is false" <<<"$(notes --set postgresql.ownerExistingSecret=elitea-main-db-owner)"; then
+  fail "the release notes warn about the owner pool although it is on"
+else
+  pass "no owner-pool note with the owner pool on"
+fi
+
 echo "== an explicit llmGateway.secrets.DATABASE_URL still wins =="
 own="$(mktemp)"; render "${GW[@]}" --set llmGateway.secrets.DATABASE_URL.secretName=pooler --set llmGateway.secrets.DATABASE_URL.key=url >"$own"
 expect "$own" Deployment elitea-llm-gateway DATABASE_URL pooler/url
