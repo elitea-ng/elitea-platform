@@ -3509,7 +3509,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// A gateway_request_log maximum below the security signal stream's
 	// max_age is refused (ADR-0058 E1.9b): the reconcile routine reads those
 	// rows for as long as a message can wait in the stream.
-	retentionAdmin := v2retention.NewHandler(dbrepos.NewRetentionPolicyRepo(pool)).
+	// The platform admin_audit row is saved on the owner pool (issue 3579):
+	// shared 0389 refuses it to the app role, so a compromised app role
+	// cannot shorten the window the audit retention sweep keeps.
+	retentionAdmin := v2retention.NewHandler(dbrepos.NewRetentionPolicyRepo(pool).WithAuditPolicyOwner(tenantOwnerPool)).
 		WithSignalStreamWindow(securitySignalStreamWindow(os.LookupEnv))
 	// The client telemetry sinks (ADR-0058 E9.1c) outlive the HTTP drain:
 	// stop runs when run returns, after serveApplication drained the server

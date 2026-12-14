@@ -471,10 +471,12 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 		return
 	}
 	// The deleted people's email leaves the Audit Trail history in this
-	// transaction (ADR-0058 decision 7, issue 2710), read from the accounts
-	// before they go. A `user` legal hold defers it until the release.
-	if err := eraseAuditEmails(ctx, tx, ids); err != nil {
-		slog.ErrorContext(ctx, "could not erase the deleted users' email from the audit trail", "err", err)
+	// transaction (ADR-0058 decision 7, issue 2710). It is read from the
+	// accounts before they go, and erased after the delete below: the
+	// database erases only an account that no longer exists (issue 3579).
+	erasedPeople, err := auditErasurePeople(ctx, tx, ids)
+	if err != nil {
+		slog.ErrorContext(ctx, "could not read the deleted users' email for the audit trail erasure", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
 		return
 	}
@@ -491,6 +493,13 @@ func (h *Handler) deleteUsers(w http.ResponseWriter, r *http.Request, body authU
 	tag, err := tx.Exec(ctx,
 		`DELETE FROM public.auth_core__user WHERE id = ANY($1::int[])`, ids)
 	if err != nil {
+		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
+		return
+	}
+	// The accounts are gone: their email leaves the audit rows now. A
+	// `user` legal hold defers it until the release.
+	if err := eraseAuditEmails(ctx, tx, erasedPeople); err != nil {
+		slog.ErrorContext(ctx, "could not erase the deleted users' email from the audit trail", "err", err)
 		apierr.WriteStatus(w, http.StatusInternalServerError, "failed to delete users")
 		return
 	}
