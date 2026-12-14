@@ -4,6 +4,7 @@ import {
   admitResolved,
   declaredJavaScript,
   parsePackages,
+  parseRegistries,
   resolvedJavaScript,
 } from "./code_packages.mjs";
 const encoder = new TextEncoder();
@@ -12,6 +13,10 @@ const RUNTIME = "deno-2.5.4";
 const LOCK_NAME = "elitea-javascript-lock.json";
 const MODULE_NAME = "elitea-javascript-dependencies.mjs";
 const BUNDLE_NAME = "elitea-javascript-bundle.json";
+// Mirror mode only (#3490): the registries the bundle was resolved from, a
+// recorded content file, so hydration and execution resolve the cache
+// against the same registry URLs. Absent: the public registries.
+const REGISTRIES_NAME = "elitea-javascript-registries.json";
 const MAX_SOURCE_BYTES = 256 * 1024;
 const MAX_METADATA_BYTES = 128 * 1024;
 const MAX_OUTPUT_BYTES = 1024 * 1024;
@@ -205,17 +210,27 @@ async function inventory(directory, hash = true) {
   await walk();
   return files.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
 }
-function environment(directory) {
+// The registries every native child resolves from: the public ones, or in
+// mirror mode (#3490) the operator's mirrors. A registry mirror mode does
+// not name keeps the public URL, which the preparation network grant does
+// not admit, and the worker refused any package of it beforehand.
+function environment(directory, registries = parseRegistries(undefined)) {
   return {
     DENO_DIR: `${directory}/deno-cache`,
     DENO_NO_UPDATE_CHECK: "1",
     DENO_NO_PROMPT: "1",
     DENO_NO_PACKAGE_JSON: "1",
-    NPM_CONFIG_REGISTRY: "https://registry.npmjs.org/",
-    JSR_URL: "https://jsr.io/",
+    NPM_CONFIG_REGISTRY: registries.npm ?? "https://registry.npmjs.org/",
+    JSR_URL: registries.jsr ?? "https://jsr.io/",
     HOME: directory,
     NO_COLOR: "1",
   };
+}
+// The module hosts a native child may import from: the registry hosts, or
+// no remote module at all when there are none.
+function importGrant(hosts) {
+  const all = [...new Set([...hosts.npm, ...hosts.jsr])].sort();
+  return all.length ? "--allow-import=" + all.join(",") : "--no-remote";
 }
 function deadline(options) {
   const seconds = options?.timeoutSeconds ?? 30;
@@ -237,13 +252,13 @@ function remaining(until) {
   if (value <= 0) fail("Package preparation deadline exceeded");
   return value;
 }
-async function native(directory, args, until) {
+async function native(directory, args, until, registries) {
   const milliseconds = remaining(until);
   const child = new Deno.Command(Deno.execPath(), {
     args,
     cwd: directory,
     clearEnv: true,
-    env: environment(directory),
+    env: environment(directory, registries),
     stdin: "null",
     stdout: "piped",
     stderr: "piped",
@@ -385,7 +400,12 @@ function moduleSource(requirements) {
     "\n",
   ) + "\n";
 }
-function validateLock(lock) {
+export function validateLock(lock, jsrHosts = ["jsr.io"]) {
+  const remote = (value) =>
+    typeof value === "string" && jsrHosts.some((host) =>
+      value.startsWith(`https://${host}/`) &&
+      match(value.slice(`https://${host}/`.length), /^[A-Za-z0-9_@./+-]+$/)
+    );
   if (
     !lock || lock.version !== "5" ||
     Object.keys(lock).some((key) =>
@@ -396,9 +416,7 @@ function validateLock(lock) {
     Object.keys(lock.specifiers ?? {}).some((value) =>
       !packageReference(value)
     ) ||
-    Object.keys(lock.remote ?? {}).some((value) =>
-      !match(value, /^https:\/\/jsr\.io\/[A-Za-z0-9_@./+-]+$/)
-    ) ||
+    Object.keys(lock.remote ?? {}).some((value) => !remote(value)) ||
     Object.keys(lock.redirects ?? {}).length !== 0
   ) fail("Native package lock contains unsupported registry content");
 }
@@ -428,7 +446,7 @@ function checkAuthorLock(resolved, authorLock) {
     }
   }
 }
-async function cachedGraph(directory, until) {
+async function cachedGraph(directory, until, registries) {
   // --no-run caches this generated import-only module. No user module is evaluated.
   const output = await native(directory, [
     "test",
@@ -439,12 +457,12 @@ async function cachedGraph(directory, until) {
     "--cached-only",
     "--frozen",
     "--node-modules-dir=none",
-    "--allow-import=jsr.io,registry.npmjs.org",
+    importGrant(registries.hosts),
     "--deny-net",
     "--deny-run",
     "--lock=" + `${directory}/${LOCK_NAME}`,
     `${directory}/${MODULE_NAME}`,
-  ], until);
+  ], until, registries);
   if (output.code !== 0) {
     fail("Native frozen package graph is unavailable in its private cache");
   }
@@ -458,10 +476,47 @@ async function removeTransientCache(directory) {
     }
   }
 }
-function contentPath(name) {
-  return [LOCK_NAME, MODULE_NAME].includes(name) ||
-    name.startsWith("deno-cache/npm/registry.npmjs.org/") ||
-    match(name, /^deno-cache\/remote\/https\/jsr\.io\/[a-f0-9]{64}$/);
+// Deno caches per registry host; only the hosts of this preparation (the
+// public registries or the mirrors, #3490) are admitted.
+export function contentPath(name, hosts = parseRegistries(undefined).hosts) {
+  return [LOCK_NAME, MODULE_NAME, REGISTRIES_NAME].includes(name) ||
+    hosts.npm.some((host) => name.startsWith(`deno-cache/npm/${host}/`)) ||
+    hosts.jsr.some((host) =>
+      name.startsWith(`deno-cache/remote/https/${host}/`) &&
+      match(
+        name.slice(`deno-cache/remote/https/${host}/`.length),
+        /^[a-f0-9]{64}$/,
+      )
+    );
+}
+// The mirror registries record: `{"npm":...,"jsr":...}`, each key only
+// when set, in that order.
+function registriesRecord(registries) {
+  const parsed = parseRegistries(registries);
+  return JSON.stringify({
+    ...(parsed.npm !== null ? { npm: parsed.npm } : {}),
+    ...(parsed.jsr !== null ? { jsr: parsed.jsr } : {}),
+  }) + "\n";
+}
+// The registries a recorded bundle was resolved from: its registries file
+// when it has one, else the public registries.
+async function recordedRegistries(directory, files) {
+  if (!files.some((file) => file?.name === REGISTRIES_NAME)) {
+    return { ...parseRegistries(undefined), record: null };
+  }
+  const text = decoder.decode(
+    await readRegular(`${directory}/${REGISTRIES_NAME}`, 2048),
+  );
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    fail("Recorded JavaScript registries are invalid");
+  }
+  if (registriesRecord(value) !== text) {
+    fail("Recorded JavaScript registries are invalid");
+  }
+  return { ...parseRegistries(value), record: text };
 }
 async function privateDirectory(directory) {
   const stat = await Deno.lstat(directory);
@@ -508,6 +563,7 @@ export async function prepareJavaScriptCodePackages(
     // #2969: the run's allowlist applies to the exact import list before
     // any registry is contacted.
     const allowlist = parsePackages(options.packages);
+    const registries = parseRegistries(options.registries);
     admitPackages(allowlist, requirements.map(declaredJavaScript));
     await Deno.writeTextFile(
       `${directory}/${MODULE_NAME}`,
@@ -524,23 +580,30 @@ export async function prepareJavaScriptCodePackages(
       "--no-check",
       "--node-modules-dir=none",
       "--frozen=false",
-      "--allow-import=jsr.io,registry.npmjs.org",
+      importGrant(registries.hosts),
       "--lock=" + `${directory}/${LOCK_NAME}`,
       `${directory}/${MODULE_NAME}`,
-    ], until);
+    ], until, registries);
     if (output.code !== 0) fail("Native dependency preparation failed");
     const resolved = JSON.parse(
       decoder.decode(
         await readRegular(`${directory}/${LOCK_NAME}`, 1024 * 1024),
       ),
     );
-    validateLock(resolved);
+    validateLock(resolved, registries.hosts.jsr);
     // Every resolved package, transitive ones too, before anything is
     // published: a refusal leaves only the staging directory, which the
     // caller discards.
     admitResolved(allowlist, resolvedJavaScript(resolved));
     checkAuthorLock(resolved, options.authorLock);
-    await cachedGraph(directory, until);
+    if (options.registries !== undefined) {
+      await Deno.writeTextFile(
+        `${directory}/${REGISTRIES_NAME}`,
+        registriesRecord(options.registries),
+        { createNew: true },
+      );
+    }
+    await cachedGraph(directory, until, registries);
     await removeTransientCache(directory);
     const content = {
       revision: 1,
@@ -548,7 +611,9 @@ export async function prepareJavaScriptCodePackages(
       requirements,
       files: await inventory(directory),
     };
-    if (content.files.some((file) => !contentPath(file.name))) {
+    if (
+      content.files.some((file) => !contentPath(file.name, registries.hosts))
+    ) {
       fail("Native package cache contains unsupported registry content");
     }
     const bundle = {
@@ -606,12 +671,23 @@ export async function verifyJavaScriptCodePackages(
       !Array.isArray(bundle.files) || bundle.files.length < 2 ||
       bundle.files.length > MAX_FILES
     ) fail("Recorded JavaScript bundle is invalid");
+    // The registries the bundle records (#3490). A preparation passes its
+    // request's (`registries`, undefined for the public registries) and
+    // must find exactly those; hydration has no request and passes none.
+    const registries = await recordedRegistries(directory, bundle.files);
+    if (
+      Object.hasOwn(options, "registries") &&
+      registries.record !== (options.registries === undefined
+        ? null
+        : registriesRecord(options.registries))
+    ) fail("Recorded JavaScript registries differ");
+    const hosts = registries.hosts;
     let total = 0;
     for (const [index, file] of bundle.files.entries()) {
       if (
         !exactFields(file, ["name", "bytes", "sha256"]) ||
         !safePath(file.name) ||
-        !contentPath(file.name) ||
+        !contentPath(file.name, hosts) ||
         index > 0 && file.name <= bundle.files[index - 1].name ||
         !Number.isSafeInteger(file.bytes) ||
         file.bytes < 0 || file.bytes > MAX_FILE_BYTES ||
@@ -646,6 +722,7 @@ export async function verifyJavaScriptCodePackages(
           await readRegular(`${directory}/${LOCK_NAME}`, 1024 * 1024),
         ),
       ),
+      hosts.jsr,
     );
     // Inspect a disposable copy because Deno can update analysis caches.
     const scratch = await Deno.makeTempDir({
@@ -669,7 +746,7 @@ export async function verifyJavaScriptCodePackages(
         });
         await Deno.writeFile(target, bytes, { createNew: true });
       }
-      await cachedGraph(scratch, until);
+      await cachedGraph(scratch, until, registries);
     } finally {
       await Deno.remove(scratch, { recursive: true });
     }

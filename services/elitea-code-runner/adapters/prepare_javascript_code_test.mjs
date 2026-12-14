@@ -1,10 +1,14 @@
 import plugin, {
+  contentPath,
   prepareJavaScriptCodePackages,
+  validateLock,
   verifyJavaScriptCodePackages,
 } from "./prepare_javascript_code.mjs";
 import {
   admitResolved,
   parsePackages,
+  parseRegistries,
+  registryHost,
   resolvedJavaScript,
 } from "./code_packages.mjs";
 
@@ -546,4 +550,80 @@ Deno.test({
       });
     }
   },
+});
+
+Deno.test("mirror mode: a lock from the mirror host validates, one from the public host does not (#3490)", () => {
+  const mirror = parseRegistries({
+    npm: "https://npm.mirror.example/repository/npm/",
+    jsr: "https://jsr.mirror.example/",
+  });
+  assert(JSON.stringify(mirror.hosts) ===
+    '{"npm":["npm.mirror.example"],"jsr":["jsr.mirror.example"]}');
+  const lock = (host) => ({
+    version: "5",
+    specifiers: { "jsr:@std/bytes@1.0.4": "1.0.4" },
+    jsr: { "@std/bytes@1.0.4": { integrity: "a".repeat(64) } },
+    remote: { [`https://${host}/@std/bytes/1.0.4/concat.ts`]: "b".repeat(64) },
+  });
+  validateLock(lock("jsr.mirror.example"), mirror.hosts.jsr);
+  let refused = false;
+  try {
+    validateLock(lock("jsr.io"), mirror.hosts.jsr);
+  } catch {
+    refused = true;
+  }
+  assert(refused, "a public-host lock validated in mirror mode");
+  // Without mirror mode the public host stays the only one.
+  const open = parseRegistries(undefined);
+  validateLock(lock("jsr.io"), open.hosts.jsr);
+  refused = false;
+  try {
+    validateLock(lock("jsr.mirror.example"), open.hosts.jsr);
+  } catch {
+    refused = true;
+  }
+  assert(refused, "a mirror-host lock validated without mirror mode");
+  // The cache layout follows the same hosts.
+  const digest = "c".repeat(64);
+  assert(contentPath(`deno-cache/remote/https/jsr.mirror.example/${digest}`, mirror.hosts));
+  assert(contentPath("deno-cache/npm/npm.mirror.example/repository/npm/x/registry.json", mirror.hosts));
+  assert(!contentPath(`deno-cache/remote/https/jsr.io/${digest}`, mirror.hosts));
+  assert(!contentPath("deno-cache/npm/registry.npmjs.org/x/registry.json", mirror.hosts));
+  assert(contentPath("deno-cache/npm/registry.npmjs.org/x/registry.json"));
+  assert(contentPath("elitea-javascript-registries.json", mirror.hosts));
+});
+
+Deno.test("mirror registries take only https URLs on a DNS host (#3490)", () => {
+  assert(registryHost("https://registry.internal/api/npm/npm-remote/") === "registry.internal");
+  for (
+    const url of [
+      "http://npm.mirror.example/",
+      "https://npm.mirror.example",
+      "https://npm.mirror.example:8443/",
+      "https://user:secret@npm.mirror.example/",
+      "https://10.0.0.1/",
+      "https://NPM.mirror.example/",
+      "https://npm.mirror.example/a/../",
+      "https://npm.mirror.example//",
+      "sparse+https://npm.mirror.example/",
+    ]
+  ) assert(registryHost(url) === null, url);
+  for (
+    const registries of [
+      null,
+      [],
+      { crates: "sparse+https://crates.mirror.example/" },
+      { npm: "http://npm.mirror.example/" },
+    ]
+  ) {
+    let refused = false;
+    try {
+      parseRegistries(registries);
+    } catch {
+      refused = true;
+    }
+    assert(refused, JSON.stringify(registries));
+  }
+  // Mirror mode with no npm or JSR mirror: no host at all.
+  assert(JSON.stringify(parseRegistries({}).hosts) === '{"npm":[],"jsr":[]}');
 });

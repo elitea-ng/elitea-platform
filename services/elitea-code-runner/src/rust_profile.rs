@@ -451,6 +451,128 @@ pub(crate) async fn prepare(
     prepare_profile(Profile::Legacy, declaration, output, timeout, image).await
 }
 
+/// The run's crate policy for one preparation (#3491): the allowlist the
+/// preparation request carries, and the `mirror` mode registry. Default is
+/// open, from crates.io.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct CratePolicy<'a> {
+    /// Canonical allowlist entries (`crates:<name>[@<spec>]` and the other
+    /// ecosystems'); `None` when the run has no list.
+    pub(crate) allow: Option<&'a [String]>,
+    /// The `sparse+https://<host>/<path>/` mirror that replaces crates.io
+    /// while this preparation resolves and vendors.
+    pub(crate) mirror: Option<&'a str>,
+}
+
+/// The preparation-only Cargo configuration of `mirror` mode (#3491): it
+/// replaces crates.io with the mirror. It lives in the scratch `CARGO_HOME`,
+/// never in the retained root, so the lock keeps the crates.io source and
+/// execution stays `--locked --offline` against the vendored copy.
+pub(crate) fn mirror_config(mirror: &str) -> Result<String> {
+    if !sparse_registry(mirror) {
+        return Err(PrepareError::new(
+            ErrorCode::InvalidRequest,
+            "Crates mirror registry is invalid",
+        ));
+    }
+    let mut source = toml::Table::new();
+    let mut crates_io = toml::Table::new();
+    crates_io.insert("replace-with".into(), "elitea-mirror".into());
+    let mut replacement = toml::Table::new();
+    replacement.insert("registry".into(), mirror.into());
+    source.insert("crates-io".into(), crates_io.into());
+    source.insert("elitea-mirror".into(), replacement.into());
+    let mut config = toml::Table::new();
+    config.insert("source".into(), source.into());
+    toml::to_string(&config).map_err(|_| {
+        PrepareError::new(
+            ErrorCode::InvalidRequest,
+            "Crates mirror registry is invalid",
+        )
+    })
+}
+
+/// `sparse+https://<host>/<path>/`, as the worker's `registry_host`: a
+/// lower-case DNS host on the default port, no user information, query or
+/// fragment, no empty, `.` or `..` segment, a trailing `/`, at most 256
+/// bytes.
+pub(crate) fn sparse_registry(url: &str) -> bool {
+    if url.len() > 256 || !url.ends_with('/') {
+        return false;
+    }
+    let Some((host, path)) = url
+        .strip_prefix("sparse+https://")
+        .and_then(|rest| rest.split_once('/'))
+    else {
+        return false;
+    };
+    let labels: Vec<&str> = host.split('.').collect();
+    let dns = !host.is_empty()
+        && host.len() <= 253
+        && labels.iter().all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+        })
+        && labels
+            .last()
+            .is_some_and(|last| !last.bytes().all(|b| b.is_ascii_digit()));
+    dns && (path.is_empty()
+        || path.strip_suffix('/').is_some_and(|segments| {
+            segments.split('/').all(|segment| {
+                !segment.is_empty()
+                    && segment != "."
+                    && segment != ".."
+                    && segment
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-._~".contains(&b))
+            })
+        }))
+}
+
+/// Refuse a resolved crate the allowlist does not name (#3491): every
+/// `[[package]]` of the generated lock with a registry source, transitive
+/// ones too, compared by name (case folded, `-` as `_`), as the JavaScript
+/// preparer compares its resolved lock. A version on an entry applies to the
+/// declaration only. The root package has no source and is not checked.
+pub(crate) fn admit_locked_crates(lock: &[u8], allow: &[String]) -> Result<()> {
+    let refused = || {
+        PrepareError::new(
+            ErrorCode::InvalidDeclaration,
+            "A resolved crate is outside the Code package allowlist",
+        )
+    };
+    let names: std::collections::BTreeSet<String> = allow
+        .iter()
+        .filter_map(|entry| entry.strip_prefix("crates:"))
+        .map(|rest| rest.split_once('@').map_or(rest, |(name, _)| name))
+        .map(|name| name.to_ascii_lowercase().replace('-', "_"))
+        .collect();
+    let value: toml::Value =
+        toml::from_str(std::str::from_utf8(lock).map_err(|_| refused())?).map_err(|_| refused())?;
+    let packages = value
+        .get("package")
+        .and_then(toml::Value::as_array)
+        .ok_or_else(refused)?;
+    for package in packages {
+        if package.get("source").is_none() {
+            continue;
+        }
+        let name = package
+            .get("name")
+            .and_then(toml::Value::as_str)
+            .ok_or_else(refused)?;
+        if !names.contains(&name.to_ascii_lowercase().replace('-', "_")) {
+            return Err(refused());
+        }
+    }
+    Ok(())
+}
+
 pub(crate) async fn prepare_profile(
     profile: Profile,
     declaration: &[u8],
@@ -458,7 +580,27 @@ pub(crate) async fn prepare_profile(
     timeout: Duration,
     image: &CargoImage,
 ) -> Result<PreparationRecord> {
+    prepare_profile_with(
+        profile,
+        declaration,
+        output,
+        timeout,
+        image,
+        CratePolicy::default(),
+    )
+    .await
+}
+
+pub(crate) async fn prepare_profile_with(
+    profile: Profile,
+    declaration: &[u8],
+    output: &Path,
+    timeout: Duration,
+    image: &CargoImage,
+    policy: CratePolicy<'_>,
+) -> Result<PreparationRecord> {
     let deadline = Instant::now() + timeout;
+    let mirror = policy.mirror.map(mirror_config).transpose()?;
     // Select and validate all image assets before workspace creation, Cargo, or network access.
     let manifest = compose_manifest_profile(profile, parse_dependencies(declaration)?)?;
     deadline_check(deadline)?;
@@ -494,7 +636,18 @@ pub(crate) async fn prepare_profile(
         std::fs::write(workspace.join(path), bytes).map_err(io_error)?;
     }
     std::fs::write(workspace.join("src/user.rs"), PLACEHOLDER).map_err(io_error)?;
+    if let Some(config) = &mirror {
+        // Preparation only: the scratch CARGO_HOME is never retained.
+        std::fs::write(home.join("config.toml"), config).map_err(io_error)?;
+    }
     cargo_command(image, &workspace, &home, &["generate-lockfile"], deadline).await?;
+    if let Some(allow) = policy.allow {
+        // Before any crate is downloaded or anything is published.
+        admit_locked_crates(
+            &read_regular(&workspace.join("Cargo.lock"), 4 * 1024 * 1024)?,
+            allow,
+        )?;
+    }
     let config = cargo_command(
         image,
         &workspace,

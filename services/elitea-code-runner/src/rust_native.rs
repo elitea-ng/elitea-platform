@@ -5,9 +5,9 @@ use crate::rust_profile::rust_prepare_archive::{
     digest, extract_archive, verify_archive, verify_tree,
 };
 use crate::rust_profile::{
-    CargoImage, ErrorCode, PreparationRecord, PrepareError, Profile, Result, check_vendor_config,
-    deadline_check, io_error, parse_dependencies, prepare_profile, read_regular,
-    verify_record_profile,
+    CargoImage, CratePolicy, ErrorCode, PreparationRecord, PrepareError, Profile, Result,
+    check_vendor_config, deadline_check, io_error, parse_dependencies, prepare_profile_with,
+    read_regular, sparse_registry, verify_record_profile,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -104,6 +104,18 @@ struct NativePreparation {
     /// here because the fingerprint covers the exact request bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     packages: Option<Vec<String>>,
+    /// The run's crates mirror (#3491), present only in `mirror` mode
+    /// (`{}` when that mode names no crates mirror). The worker serializes
+    /// it after `packages`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    registries: Option<CratesRegistries>,
+}
+/// A Rust request's mirror registries: the crates mirror only.
+#[derive(Deserialize, Serialize, PartialEq, Eq, Debug)]
+#[serde(deny_unknown_fields)]
+struct CratesRegistries {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    crates: Option<String>,
 }
 /// The worker's allowlist bound (#2969): absent (open), or at most 256
 /// entries of 1 to 256 bytes. An empty list admits no package.
@@ -125,6 +137,11 @@ impl NativePreparation {
             || !policy_shape(&self.execution_policy_revision)
             || !(1..=600).contains(&self.timeout_seconds)
             || !packages_shape(self.packages.as_deref())
+            || self
+                .registries
+                .as_ref()
+                .and_then(|registries| registries.crates.as_deref())
+                .is_some_and(|url| !sparse_registry(url))
         {
             return Err(invalid());
         }
@@ -135,6 +152,15 @@ impl NativePreparation {
     }
     fn profile(&self) -> Result<Profile> {
         Profile::for_policy(&self.execution_policy_revision)
+    }
+    fn crate_policy(&self) -> CratePolicy<'_> {
+        CratePolicy {
+            allow: self.packages.as_deref(),
+            mirror: self
+                .registries
+                .as_ref()
+                .and_then(|registries| registries.crates.as_deref()),
+        }
     }
     fn fingerprint(&self) -> Result<String> {
         let bytes = serde_json::to_vec(self).map_err(|_| invalid())?;
@@ -567,12 +593,15 @@ async fn retain_in(workspace: &Path, image: &CargoImage) -> Result<PreparationRe
             {
                 return Err(invalid());
             }
-            let record = prepare_profile(
+            // #3491: every crate of the resolved lock under the allowlist,
+            // and the crates mirror for this preparation only.
+            let record = prepare_profile_with(
                 profile,
                 job.source.as_bytes(),
                 &output,
                 deadline.saturating_duration_since(Instant::now()),
                 image,
+                job.crate_policy(),
             )
             .await?;
             verify_record_profile(profile, job.source.as_bytes(), &record)?;
@@ -863,7 +892,42 @@ mod packages_tests {
             execution_image_digest: format!("sha256:{}", "b".repeat(64)),
             execution_policy_revision: "cargo-execute-v1".into(),
             packages: None,
+            registries: None,
         }
+    }
+
+    /// #3491: the worker's field order, `registries` after `packages`, with
+    /// the crates mirror only; a malformed mirror or another registry key
+    /// does not decode or validate.
+    #[test]
+    fn a_mirrored_request_keeps_its_exact_bytes() {
+        let mut mirrored = prep();
+        mirrored.packages = Some(vec!["crates:fixture".into()]);
+        mirrored.registries = Some(super::CratesRegistries {
+            crates: Some("sparse+https://crates.mirror.example/index/".into()),
+        });
+        let bytes = serde_json::to_vec(&mirrored).unwrap();
+        assert!(bytes.ends_with(
+            br#","packages":["crates:fixture"],"registries":{"crates":"sparse+https://crates.mirror.example/index/"}}"#
+        ));
+        let decoded: NativePreparation = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(serde_json::to_vec(&decoded).unwrap(), bytes);
+        assert_ne!(
+            decoded.fingerprint().unwrap(),
+            prep().fingerprint().unwrap()
+        );
+        let policy = decoded.crate_policy();
+        assert_eq!(
+            policy.mirror,
+            Some("sparse+https://crates.mirror.example/index/")
+        );
+        let text = String::from_utf8(bytes).unwrap();
+        let other = text.replace(r#"{"crates":"#, r#"{"npm":"#);
+        assert!(serde_json::from_str::<NativePreparation>(&other).is_err());
+        mirrored.registries = Some(super::CratesRegistries {
+            crates: Some("https://crates.mirror.example/".into()),
+        });
+        assert!(mirrored.validate().is_err());
     }
 
     #[test]
