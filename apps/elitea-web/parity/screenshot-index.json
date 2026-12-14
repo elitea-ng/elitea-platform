@@ -819,6 +819,26 @@
     },
     {
       "file": null,
+      "route": "/admin/app/security/signals/$signalId",
+      "targetComponent": "src/pages/admin/SecuritySignalTriage.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "The signal drawer's run evidence link and triage (ADR-0058 E5.4b, E5.5b): a signal with a step reference, read by a non-member (the reason-first link), and the triage form with its three actions.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signal-triage-visual-linux.png"
+    },
+    {
+      "file": null,
+      "route": "/admin/app/security/signals/$signalId",
+      "targetComponent": "src/pages/admin/SecuritySignalTriage.tsx",
+      "theme": "light",
+      "wiringStatus": "wired",
+      "notes": "The light half: The signal drawer's run evidence link and triage (ADR-0058 E5.4b, E5.5b): a signal with a step reference, read by a non-member (the reason-first link), and the triage form with its three actions.",
+      "surface": "admin",
+      "baseline": "e2e/snapshots/visual/admin.visual.spec.ts-snapshots/admin-security-signal-triage-light-visual-linux.png"
+    },
+    {
+      "file": null,
       "route": "/admin/app/security/signals/export",
       "targetComponent": "src/pages/admin/SecurityExport.tsx",
       "theme": "dark",

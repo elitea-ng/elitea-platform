@@ -61,6 +61,18 @@ func TestConsoleActionsHeld(t *testing.T) {
 	if !slices.Equal(held, []string{"security_export_manage"}) {
 		t.Errorf("security.export.manage holds %v, want [security_export_manage]", held)
 	}
+	// The signal drawer's controls (ADR-0058 E5.4b, E5.5b): each name opens
+	// its own action and nothing else.
+	for name, want := range map[string]string{
+		adminaccess.SecuritySignalsReview:     "security_signals_review",
+		adminaccess.SafetySuspend:             "safety_suspend",
+		adminaccess.RunsEvidenceRead:          "runs_evidence_read",
+		adminaccess.SecuritySignalsReidentify: "security_signals_reidentify",
+	} {
+		if held := adminaccess.ConsoleActionsHeld(adminaccess.Set{name: true}); !slices.Equal(held, []string{want}) {
+			t.Errorf("%s holds %v, want [%s]", name, held, want)
+		}
+	}
 	if held := adminaccess.ConsoleActionsHeld(adminaccess.Set{"no.such.permission": true}); len(held) != 0 {
 		t.Errorf("an unknown name holds %v, want none", held)
 	}
