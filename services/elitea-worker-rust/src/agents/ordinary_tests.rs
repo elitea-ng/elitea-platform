@@ -1966,6 +1966,144 @@ async fn application_and_adhoc_bind_same_named_tools_to_exact_toolkit_implementa
     }
 }
 
+/// #3694: a GitHub toolkit and an Artifact toolkit on one agent both serve
+/// `read_file`. Every chat with that agent was refused before the model said
+/// a word, so this follows the assembly through to the request the model
+/// gateway receives and asserts the one thing a provider checks first: every
+/// function name in `tools` is distinct (and each one is a name the provider
+/// grammar accepts).
+#[tokio::test(flavor = "current_thread")]
+async fn toolkits_sharing_a_tool_name_reach_the_model_with_distinct_names() {
+    for kind in [AgentExecutionKind::Application, AgentExecutionKind::Adhoc] {
+        let mut request = ordinary_request(kind);
+        let tools = serde_json::json!([
+            {
+                "id": 95,
+                "type": "github",
+                "toolkit_name": "qa5-tk-j6-ghread",
+                "settings": {
+                    "github_configuration": {
+                        "configuration_type": "github",
+                        "base_url": "https://github.example.test/api/v3/",
+                        "access_token": "fixture-token"
+                    },
+                    "repository": "https://github.example.test/EliteaAI/elitea-platform.git",
+                    "active_branch": "main",
+                    "base_branch": "main",
+                    "selected_tools": ["read_file"],
+                    "embedding_model": null
+                }
+            },
+            {
+                "id": 96,
+                "type": "artifact",
+                "toolkit_name": "qa5-tk-j6-art2",
+                "settings": {
+                    "bucket": "qa5",
+                    "selected_tools": ["list_files", "read_file"]
+                }
+            }
+        ]);
+        match kind {
+            AgentExecutionKind::Application => {
+                request
+                    .payload
+                    .application
+                    .get_mut("version_details")
+                    .and_then(serde_json::Value::as_object_mut)
+                    .expect("application version")
+                    .insert("tools".to_owned(), tools);
+            }
+            AgentExecutionKind::Adhoc => {
+                request.payload.tools = tools.as_array().expect("tool array").clone();
+            }
+        }
+        let (runtime_context, _context_calls) = runtime_context_client();
+        let (model_gateway, captured) = test_model_gateway_client(
+            vec![TestModelGatewayOutcome::Response(model_response())],
+            test_model_gateway_config(),
+        )
+        .expect("model gateway fixture client");
+        let assembler = OrdinaryNativeAgentAssembler::new(
+            platform_client(runtime_context),
+            Arc::new(ModelFacade::from_gateway(model_gateway)),
+            empty_tool_policy(),
+        );
+        let assembly = AuthorizedNativeAssembly::new(
+            &request,
+            test_runtime_context_authority(),
+            AuthorizedNativeCommandBinding::fixture(),
+        );
+        let invocation = assembler
+            .assemble(assembly)
+            .await
+            .expect("colliding toolkit agent assembly");
+        let (mut native, _projector, completion) = invocation.start().expect("native start");
+        while native
+            .next_event()
+            .await
+            .expect("colliding toolkit event")
+            .is_some()
+        {}
+        let _ = completion.select().await.expect("selected completion");
+
+        let captured = captured.lock().expect("captured model requests");
+        assert_eq!(captured.len(), 1, "{kind:?}: the model was asked once");
+        let first: serde_json::Value =
+            serde_json::from_slice(&captured[0].body).expect("first model request");
+        let names = first["tools"]
+            .as_array()
+            .expect("provider tools")
+            .iter()
+            .map(|tool| {
+                tool["function"]["name"]
+                    .as_str()
+                    .expect("provider tool name")
+                    .to_owned()
+            })
+            .collect::<Vec<_>>();
+        let distinct = names.iter().collect::<HashSet<_>>();
+        assert_eq!(distinct.len(), names.len(), "{kind:?}: {names:?}");
+        for name in &names {
+            assert!(
+                !name.is_empty()
+                    && name.len() <= 64
+                    && name
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')),
+                "{kind:?}: {name} is outside the provider tool-name grammar"
+            );
+        }
+        for expected in [
+            "qa5-tk-j6-ghread__read_file",
+            "qa5-tk-j6-art2__read_file",
+            "list_files",
+        ] {
+            assert!(
+                names.iter().any(|name| name == expected),
+                "{kind:?}: {expected} missing from {names:?}"
+            );
+        }
+        // The note naming the renamed tools is part of the leading
+        // instruction. Sent as a `tool` message that answers no call (as
+        // before #3393), an OpenAI-family provider refuses the request with
+        // HTTP 400 on every turn: the "Request refused by policy" of #3694.
+        let messages = first["messages"].as_array().expect("messages");
+        assert!(
+            messages.iter().all(|message| message["role"] != "tool"),
+            "{kind:?}: an orphan tool message reached the provider: {messages:?}"
+        );
+        let instruction = messages[0]["content"]
+            .as_str()
+            .expect("leading instruction");
+        assert!(
+            instruction.contains("qa5-tk-j6-ghread__read_file")
+                && instruction.contains("qa5-tk-j6-art2__read_file"),
+            "{kind:?}: the renamed-tools note is not in the leading instruction"
+        );
+    }
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn application_and_adhoc_resume_model_owned_delegated_authorization() {
     for kind in [AgentExecutionKind::Application, AgentExecutionKind::Adhoc] {

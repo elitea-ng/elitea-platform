@@ -43,6 +43,8 @@ The open icon on an attached toolkit or MCP card opens that toolkit's own page i
 
 If your administrator blocks a tool that the agent uses from a toolkit, the toolkit card says **Some tools are not available anymore.** Select **Show tools** to see which ones: a blocked tool is marked as not available, and the agent cannot call it. The other tools of the toolkit still work.
 
+Two attached toolkits can have a tool with the same name, for example `read_file` in a GitHub toolkit and in an Artifact toolkit. The agent keeps both. The model sees each of them under a name that adds the toolkit name: `<toolkit name>__<tool name>`, with each character other than a letter, a digit, `_` or `-` replaced by `_` (a toolkit `Docs Bucket` gives `Docs_Bucket__read_file`). A name that would be longer than 64 characters is shortened and ends with a short code that keeps it unique. A tool name that only one toolkit has does not change. The agent is told which name belongs to which toolkit, and a call of the longer name runs the tool of that toolkit. To point the agent at one toolkit's tool in Instructions, name the toolkit as well as the tool.
+
 ### The test chat
 
 The chat beside the form, **Chat with this agent**, runs the agent's saved version. If you save the agent and then change the form, the chat tells you that it still runs the saved version. The chat is set up when you first use the message box. A message you send while it is being set up goes out as soon as the chat is ready. If the chat cannot start, your text stays in the message box and the chat shows why.

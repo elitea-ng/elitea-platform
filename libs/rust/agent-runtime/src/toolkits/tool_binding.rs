@@ -16,7 +16,12 @@ use async_trait::async_trait;
 use ring::digest;
 use serde_json::Value;
 
-const MAX_PROVIDER_TOOL_NAME_LENGTH: usize = 128;
+/// The longest function name every provider family accepts: OpenAI (Chat
+/// Completions and Responses), Anthropic, Bedrock Converse and Gemini all
+/// refuse a longer one with HTTP 400 (#3694). A refused name fails every turn
+/// of the agent, not only a call of that tool, so a qualified name is bounded
+/// here, where it is made.
+const MAX_PROVIDER_TOOL_NAME_LENGTH: usize = 64;
 const MAX_TOOLSETS: usize = 1_024;
 const MAX_TOOLS: usize = 4_096;
 const TOOL_ENUMERATION_TIMEOUT: Duration = Duration::from_secs(1);
@@ -598,7 +603,7 @@ mod tests {
         assert_eq!(provider_names.len(), forward_bindings.len());
         assert!(provider_names.iter().all(|name| {
             !name.is_empty()
-                && name.len() <= super::MAX_PROVIDER_TOOL_NAME_LENGTH
+                && name.len() <= 64
                 && name
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
@@ -609,6 +614,73 @@ mod tests {
                 forward.provider_name(toolkit_name, &unique_name),
                 Some(unique_name.as_str())
             );
+        }
+    }
+
+    /// #3694: a GitHub toolkit and an Artifact toolkit both serve
+    /// `read_file`. Each gets its own provider name, inside the 64 characters
+    /// every provider accepts, even when the toolkit names are long, and a
+    /// call of each name runs that toolkit's own tool.
+    #[tokio::test]
+    async fn same_tool_in_two_toolkits_gets_distinct_provider_bounded_names() {
+        let long = "Engineering knowledge base repository for the payments platform team";
+        for (github, artifact) in [
+            ("qa5-tk-j6-ghread-12141030", "qa5-tk-j6-art2-12141030"),
+            (long, "Files"),
+        ] {
+            let plan = bind_frozen_toolsets(
+                &[
+                    FrozenToolset {
+                        name: github.to_owned(),
+                        tools: vec![tool("read_file", "github file")],
+                    },
+                    FrozenToolset {
+                        name: artifact.to_owned(),
+                        tools: vec![
+                            tool("read_file", "bucket file"),
+                            tool("list_files", "listing"),
+                        ],
+                    },
+                ],
+                &BTreeSet::default(),
+            )
+            .expect("binding plan");
+            let github_name = plan
+                .provider_name(github, "read_file")
+                .expect("GitHub binding")
+                .to_owned();
+            let artifact_name = plan
+                .provider_name(artifact, "read_file")
+                .expect("Artifact binding")
+                .to_owned();
+            assert_ne!(github_name, artifact_name);
+            assert_eq!(
+                plan.provider_name(artifact, "list_files"),
+                Some("list_files")
+            );
+            for name in [&github_name, &artifact_name] {
+                assert!(
+                    !name.is_empty()
+                        && name.len() <= 64
+                        && name
+                            .bytes()
+                            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')),
+                    "{name} is outside the provider tool-name grammar"
+                );
+            }
+            let context: Arc<dyn ReadonlyContext> =
+                Arc::new(SimpleToolContext::new("binding_test"));
+            let mut served = Vec::new();
+            for toolset in plan.into_toolsets() {
+                for bound in toolset.tools(Arc::clone(&context)).await.expect("tools") {
+                    let call: Arc<dyn ToolContext> =
+                        Arc::new(SimpleToolContext::new("binding_execution_test"));
+                    let result = bound.execute(call, json!({})).await.expect("result");
+                    served.push((bound.name().to_owned(), result));
+                }
+            }
+            assert!(served.contains(&(github_name.clone(), json!("github file"))));
+            assert!(served.contains(&(artifact_name.clone(), json!("bucket file"))));
         }
     }
 }
