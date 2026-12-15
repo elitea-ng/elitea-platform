@@ -122,6 +122,13 @@ describe('markdown import carries what the file holds (#2032)', () => {
     expect(skipped).toEqual(['Doc Bot: Helper (nested agent)']);
   });
 
+  it('reads the exported `notes` back into meta.notes (#3754)', async () => {
+    const file = new File(['---\nname: Doc Bot\nstep_limit: 5\nnotes: "Owner: support\\nRevisit in Q3"\n---\n\nBody'], 'doc.agent.md');
+    const { document } = await readImportFile(file);
+    const entry = document.applications?.[0] as Entry;
+    expect(entry.versions[0]?.meta).toEqual({ step_limit: 5, notes: 'Owner: support\nRevisit in Q3' });
+  });
+
   it('gives non-Latin and punctuation-different names distinct keys and does not claim an export', () => {
     const entries = ['日本語', '中文', 'A-B', 'A B'].map(
       (n) => parseMarkdownAgent(`---\nname: ${n}\n---\nx`) as unknown as Entry,

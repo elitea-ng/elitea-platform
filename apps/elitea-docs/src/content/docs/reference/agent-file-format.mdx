@@ -34,6 +34,7 @@ Every key except `name` is optional. Export writes a key only when it has a valu
 | `agent_type` | string | Agent type | `agent` or `pipeline`. |
 | `step_limit` | integer | `meta.step_limit` | |
 | `internal_tools` | list of strings | `meta.internal_tools` | For example `attachments`, `planner`, `data_analysis`, `pyodide`, `ask_user`, `subagents`. |
+| `notes` | string | `meta.notes` | The version's Editor notes, up to 1000 characters. Left out when empty. |
 | `tags` | list of strings | Version tags | |
 | `welcome_message` | string | Welcome message | |
 | `conversation_starters` | list of strings | Conversation starters | |

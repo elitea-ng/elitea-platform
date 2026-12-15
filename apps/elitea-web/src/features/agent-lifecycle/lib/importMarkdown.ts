@@ -148,11 +148,12 @@ export function collectSkills(front: Front, agentName: string): SkillBlocks {
  */
 const META_BLOCKS = ['memory', 'context', 'proactivity', 'tool_envelope', 'capabilities', 'run_caps', 'output_contract', 'citations'] as const;
 
-/** The version's `meta`: the step limit, the internal tools and every rich block the file names. */
+/** The version's `meta`: the step limit, the internal tools, the editor notes and every rich block the file names. */
 function frontMeta(front: Front): Front {
   return defined({
     step_limit: front['step_limit'],
     internal_tools: front['internal_tools'],
+    notes: front['notes'],
     ...Object.fromEntries(META_BLOCKS.map((key) => [key, front[key]])),
   });
 }
