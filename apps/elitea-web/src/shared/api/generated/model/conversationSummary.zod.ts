@@ -104,6 +104,12 @@ export const ConversationSummary = zod
       .describe(
         "Client contract 1.12. The last write of any message of the conversation (a message, the start of a turn, or a change of its state), in UTC. The creation time when the conversation has no message.\n",
       ),
+    has_attachments: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a message of the conversation carries a file (an upload or an agent-produced file). Only the conversation list rows of the rail carry it (issue 3748); the row menu enables "Export with attachments (.zip)" on it. Absent means false.\n',
+      ),
     unread: zod
       .boolean()
       .optional()

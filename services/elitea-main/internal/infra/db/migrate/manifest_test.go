@@ -1875,11 +1875,15 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// revokes DELETE on audit_export_cursors, and DELETE and UPDATE of
 	// enabled on audit_export_sinks. No permission.
 	//
-	// 393: shared/0393_execution_steering_target_call.sql, adds nullable
+	// 393: shared/0393_shared_chat_links_nullable_expiry.sql, a share link may
+	// have no expiry when the administrator allows it (issue 3749):
+	// elitea_chat.shared_chat_links.expires_at drops NOT NULL. No permission.
+	//
+	// 394: shared/0394_execution_steering_target_call.sql, adds nullable
 	// target_call_id (1..128 safe call/agent id bytes), updates the injected
 	// constraint so child-targeted steering injects without a root chat message
 	// group, and adds the partial claim lookup index.
-	require.EqualValues(t, 393, Head(shared))
+	require.EqualValues(t, 394, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

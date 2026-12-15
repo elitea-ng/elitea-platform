@@ -164,6 +164,10 @@ type conversationItem struct {
 	Activity       *activityWire `json:"activity,omitempty"`
 	LastActivityAt string        `json:"last_activity_at,omitempty"`
 	Unread         bool          `json:"unread"`
+	// HasAttachments: a message of the conversation carries a file (issue
+	// 3748). The row menu enables "Export with attachments (.zip)" on it.
+	// Filled by annotateActivity for the rows a response carries.
+	HasAttachments bool `json:"has_attachments,omitempty"`
 }
 
 type dateGroup struct {

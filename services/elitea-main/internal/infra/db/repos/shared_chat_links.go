@@ -18,7 +18,7 @@ import (
 //
 // It spans the two tenancies the feature needs and keeps the split explicit:
 // the LINKS live in one central table (elitea_chat.shared_chat_links,
-// migrations/shared/0100 — see that file for why they cannot be tenant-scoped),
+// migrations/shared/0103 — see that file for why they cannot be tenant-scoped),
 // while the TRANSCRIPT the link points at is read from the project's own
 // `p_<id>` schema. The project id used for the second is always read out of the
 // row found by the first, never taken from a request.
@@ -78,7 +78,7 @@ func (r *SharedChatLinksRepo) Create(ctx context.Context, in sharedchat.CreateIn
 		return sharedchat.Link{}, fmt.Errorf("shared chat links: create: %w", err)
 	}
 	link.HasPassword = hasPassword
-	link.Active = link.RevokedAt == nil && link.ExpiresAt.After(time.Now())
+	link.Active = link.RevokedAt == nil && (link.ExpiresAt == nil || link.ExpiresAt.After(time.Now()))
 	return link, nil
 }
 
@@ -115,7 +115,7 @@ func (r *SharedChatLinksRepo) ListByConversation(ctx context.Context, projectIDS
 			return nil, fmt.Errorf("shared chat links: scan: %w", err)
 		}
 		link.HasPassword = hasPassword
-		link.Active = link.RevokedAt == nil && link.ExpiresAt.After(now)
+		link.Active = link.RevokedAt == nil && (link.ExpiresAt == nil || link.ExpiresAt.After(now))
 		links = append(links, link)
 	}
 	if err := rows.Err(); err != nil {
@@ -158,6 +158,10 @@ func (r *SharedChatLinksRepo) Revoke(ctx context.Context, projectIDStr string, c
 // forget the check: a revoked or expired link produces pgx.ErrNoRows and comes
 // back as ErrNoLink, indistinguishable from a token that never existed. That
 // indistinguishability is the point — Handler.View's doc comment records why.
+//
+// A NULL expires_at is a link that never expires (issue 3749, shared 0393):
+// `expires_at > now()` alone would read NULL as not greater and refuse it, so
+// the predicate names NULL.
 func (r *SharedChatLinksRepo) ResolveByTokenHash(ctx context.Context, tokenHash []byte) (sharedchat.Resolved, error) {
 	const q = `
 		SELECT id, project_id, conversation_id, scope, message_group_ids,
@@ -165,7 +169,7 @@ func (r *SharedChatLinksRepo) ResolveByTokenHash(ctx context.Context, tokenHash 
 		FROM elitea_chat.shared_chat_links
 		WHERE token_hash = $1
 			AND revoked_at IS NULL
-			AND expires_at > now()`
+			AND (expires_at IS NULL OR expires_at > now())`
 
 	var out sharedchat.Resolved
 	var projectID int64

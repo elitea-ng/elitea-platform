@@ -21,16 +21,18 @@ var ErrNoLink = errors.New("sharedchat: no such link")
 // were stored in a recoverable form, which is exactly what
 // migrations/shared/0100 refuses to do.
 type Link struct {
-	ID              int64      `json:"id"`
-	Scope           string     `json:"scope"`
-	HasPassword     bool       `json:"has_password"`
-	MessageGroupIDs []int64    `json:"message_group_ids,omitempty"`
-	CreatedBy       string     `json:"created_by"`
-	CreatedAt       time.Time  `json:"created_at"`
-	ExpiresAt       time.Time  `json:"expires_at"`
-	RevokedAt       *time.Time `json:"revoked_at,omitempty"`
-	AccessCount     int64      `json:"access_count"`
-	LastAccessedAt  *time.Time `json:"last_accessed_at,omitempty"`
+	ID              int64     `json:"id"`
+	Scope           string    `json:"scope"`
+	HasPassword     bool      `json:"has_password"`
+	MessageGroupIDs []int64   `json:"message_group_ids,omitempty"`
+	CreatedBy       string    `json:"created_by"`
+	CreatedAt       time.Time `json:"created_at"`
+	// ExpiresAt is null for a link that never expires, which only an
+	// administrator-set "never" ceiling allows (issue 3749).
+	ExpiresAt      *time.Time `json:"expires_at"`
+	RevokedAt      *time.Time `json:"revoked_at,omitempty"`
+	AccessCount    int64      `json:"access_count"`
+	LastAccessedAt *time.Time `json:"last_accessed_at,omitempty"`
 	// Active is derived, not stored: a link is usable only while it is
 	// neither revoked nor past its expiry. It is computed server-side so
 	// that a client cannot disagree with the server about which of its own
@@ -51,7 +53,8 @@ type CreateInput struct {
 	PasswordHash []byte
 	PasswordSalt []byte
 	CreatedBy    string
-	ExpiresAt    time.Time
+	// ExpiresAt is nil for a link that never expires.
+	ExpiresAt *time.Time
 }
 
 // Resolved is what a token buys: enough to find the conversation, and enough to
@@ -68,7 +71,8 @@ type Resolved struct {
 	MessageGroupIDs []int64
 	PasswordHash    []byte
 	PasswordSalt    []byte
-	ExpiresAt       time.Time
+	// ExpiresAt is nil for a link that never expires.
+	ExpiresAt *time.Time
 }
 
 // SharedMessage is one message group as the anonymous view renders it.

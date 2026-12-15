@@ -36,6 +36,10 @@ import (
 const sharedChatLinksProject = "1"
 
 func sharedChatLinkInput(token string, expiresAt time.Time) sharedchat.CreateInput {
+	return sharedChatLinkInputPtr(token, &expiresAt)
+}
+
+func sharedChatLinkInputPtr(token string, expiresAt *time.Time) sharedchat.CreateInput {
 	sum := sha256.Sum256([]byte(token))
 	return sharedchat.CreateInput{
 		ProjectID:      sharedChatLinksProject,
@@ -138,6 +142,47 @@ func TestSharedChatLinksResolutionEnforcesRevocationAndExpiryInSQL(t *testing.T)
 		}
 		if found {
 			t.Fatal("the plaintext token is stored somewhere in shared_chat_links")
+		}
+	})
+
+	// Issue 3749: a link with no expiry (shared 0393). Every read treats NULL
+	// as "never expires": the anonymous lookup, the listing and the Active flag.
+	t.Run("a link with no expiry resolves, lists as active and is still revocable", func(t *testing.T) {
+		link, err := repo.Create(ctx, sharedChatLinkInputPtr("forever-token", nil))
+		if err != nil {
+			t.Fatalf("create a link with no expiry: %v", err)
+		}
+		if link.ExpiresAt != nil || !link.Active {
+			t.Fatalf("created link = %+v, want no expiry and active", link)
+		}
+		resolved, err := repo.ResolveByTokenHash(ctx, hash("forever-token"))
+		if err != nil {
+			t.Fatalf("resolve a link with no expiry: %v", err)
+		}
+		if resolved.ExpiresAt != nil {
+			t.Fatalf("resolved expiry = %v, want nil", resolved.ExpiresAt)
+		}
+		links, err := repo.ListByConversation(ctx, sharedChatLinksProject, 4242)
+		if err != nil {
+			t.Fatalf("list: %v", err)
+		}
+		found := false
+		for _, l := range links {
+			if l.ID == link.ID {
+				found = true
+				if l.ExpiresAt != nil || !l.Active {
+					t.Fatalf("listed link = %+v, want no expiry and active", l)
+				}
+			}
+		}
+		if !found {
+			t.Fatal("the link with no expiry is not listed")
+		}
+		if err := repo.Revoke(ctx, sharedChatLinksProject, 4242, link.ID); err != nil {
+			t.Fatalf("revoke: %v", err)
+		}
+		if _, err := repo.ResolveByTokenHash(ctx, hash("forever-token")); !errors.Is(err, sharedchat.ErrNoLink) {
+			t.Fatalf("a revoked link with no expiry resolved: %v", err)
 		}
 	})
 

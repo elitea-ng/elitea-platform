@@ -1,4 +1,4 @@
--- 0393_execution_steering_target_call.sql — subagent-targeted steering.
+-- 0394_execution_steering_target_call.sql — subagent-targeted steering.
 --
 -- WHY. Phase-2 bidirectional steering (Wave 6C) allows steering a specific
 -- running non-pipeline child subagent mid-flight by its call/agent id

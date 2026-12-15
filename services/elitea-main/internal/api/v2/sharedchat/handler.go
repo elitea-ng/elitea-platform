@@ -1,6 +1,7 @@
 package sharedchat
 
 import (
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -25,18 +27,14 @@ const UnlockCookieName = "elitea_shared_chat_grant"
 // including the authenticated API, for no benefit.
 const unlockCookiePath = "/api/v2/elitea_core/shared_chat_view"
 
-// maxLinkLifetime caps how long a published conversation stays readable.
-//
-// DIVERGENCE FROM THE REFERENCE, TOWARDS THE SAFER OPTION. The SPA this port
-// follows offers an expiry SELECT and, since its list view renders "Never
-// expires" for a link with no expires_at, admits a link with no end of life at
-// all. A bearer credential for conversation content with no expiry is one the
-// issuer stops thinking about within a day and cannot be reminded of; the row's
-// expires_at is therefore NOT NULL (migrations/shared/0100) and this constant
-// is the ceiling the API will accept.
-const maxLinkLifetime = 30 * 24 * time.Hour
+// LifetimeSource answers the longest lifetime a link may be created with,
+// read on every create so a saved change applies at once. A failure to read
+// answers the default (30 days) and never `never`.
+type LifetimeSource func(ctx context.Context) platformconfig.ShareLinkLifetime
 
-const defaultLinkLifetime = 7 * 24 * time.Hour
+// defaultLinkLifetime is what a request with no expiry gets, within the
+// ceiling: seven days, or the ceiling when that is shorter.
+const defaultLinkLifetime = platformconfig.ShareLink7Days
 
 // minPasswordLength mirrors the reference dialog's client-side rule. It is
 // enforced HERE as well because the dialog is not the only possible caller and
@@ -66,6 +64,9 @@ type Handler struct {
 	// previousGrantSecrets verify (never sign) a grant (WithPreviousSecrets).
 	previousGrantSecrets [][]byte
 	now                  func() time.Time
+	// maxLifetime is the administrator's ceiling (WithLifetimeSource); nil
+	// means the 30-day default.
+	maxLifetime LifetimeSource
 
 	// Unlock admission (admission.go): a process-wide cap on password
 	// verifications running at once, and an attempt budget per client and link.
@@ -114,6 +115,33 @@ func (h *Handler) grantAccepted(tokenHash []byte, presented string) bool {
 		}
 	}
 	return false
+}
+
+// WithLifetimeSource sets where the longest link lifetime is read from.
+// Without one the ceiling is the 30-day default.
+func (h *Handler) WithLifetimeSource(source LifetimeSource) *Handler {
+	h.maxLifetime = source
+	return h
+}
+
+// ceiling is the longest lifetime a link may be created with now.
+//
+// DIVERGENCE FROM THE REFERENCE, TOWARDS THE SAFER OPTION. The SPA this port
+// follows offers an expiry SELECT and, since its list view renders "Never
+// expires" for a link with no expires_at, admits a link with no end of life at
+// all. A bearer credential for conversation content with no expiry is one the
+// issuer stops thinking about within a day and cannot be reminded of. So the
+// longest lifetime is the ADMINISTRATOR's decision (issue 3749): the platform
+// setting share_links.share_link_max_lifetime, `30d` unless saved. A link
+// with no expiry exists only while that setting is `never`, an explicit
+// opt-in; the column is nullable for that case alone (migrations/shared/0393),
+// and no other path writes a NULL. The setting bounds links created from then
+// on: lowering it does not shorten a link already issued.
+func (h *Handler) ceiling(ctx context.Context) platformconfig.ShareLinkLifetime {
+	if h.maxLifetime == nil {
+		return platformconfig.DefaultShareLinkMaxLifetime
+	}
+	return h.maxLifetime(ctx)
 }
 
 // WithSecureCookie sets the unlock cookie's Secure flag from the platform
@@ -250,10 +278,16 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		groupIDs = nil
 	}
 
-	lifetime, ok := parseExpiry(body.Expiry)
+	ceiling := h.ceiling(r.Context())
+	lifetime, ok := parseExpiry(body.Expiry, ceiling)
 	if !ok {
-		apierr.Write(w, apierr.BadRequest("expiry must be one of 1h, 1d, 7d, 30d"))
+		apierr.Write(w, apierr.BadRequest("expiry must be one of "+strings.Join(allowedExpiries(ceiling), ", ")))
 		return
+	}
+	var expiresAt *time.Time
+	if duration, finite := expiryDuration(lifetime); finite {
+		at := h.clock().Add(duration).UTC()
+		expiresAt = &at
 	}
 
 	var passwordHash, passwordSalt []byte
@@ -289,7 +323,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		PasswordHash:    passwordHash,
 		PasswordSalt:    passwordSalt,
 		CreatedBy:       createdBy,
-		ExpiresAt:       h.clock().Add(lifetime).UTC(),
+		ExpiresAt:       expiresAt,
 	})
 	if err != nil {
 		apierr.Write(w, apierr.Internal("failed to create share link"))
@@ -332,7 +366,7 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 
 type viewResponse struct {
 	ConversationName string          `json:"conversation_name"`
-	ExpiresAt        time.Time       `json:"expires_at"`
+	ExpiresAt        *time.Time      `json:"expires_at"`
 	Messages         []SharedMessage `json:"messages"`
 }
 
@@ -633,26 +667,64 @@ func refuseAnonymous(w http.ResponseWriter) {
 	apierr.Write(w, apierr.NotFound("shared conversation not found"))
 }
 
-// parseExpiry maps the reference dialog's expiry vocabulary onto a duration.
+// expiryVocabulary is every expiry a request may name, shortest first. `1h`
+// is below the setting's own vocabulary; the rest is the setting's.
+var expiryVocabulary = []platformconfig.ShareLinkLifetime{
+	"1h", platformconfig.ShareLink1Day, platformconfig.ShareLink7Days, platformconfig.ShareLink30Days,
+	platformconfig.ShareLink90Days, platformconfig.ShareLink1Year, platformconfig.ShareLinkNever,
+}
+
+func expiryDuration(l platformconfig.ShareLinkLifetime) (time.Duration, bool) {
+	if l == "1h" {
+		return time.Hour, true
+	}
+	return l.Duration()
+}
+
+// withinCeiling reports whether an expiry is no longer than the ceiling.
+// `never` is within only a `never` ceiling.
+func withinCeiling(l, ceiling platformconfig.ShareLinkLifetime) bool {
+	want, wantFinite := expiryDuration(l)
+	limit, limitFinite := ceiling.Duration()
+	if !limitFinite {
+		return true
+	}
+	return wantFinite && want <= limit
+}
+
+// allowedExpiries lists what a request may name under the ceiling.
+func allowedExpiries(ceiling platformconfig.ShareLinkLifetime) []string {
+	out := []string{}
+	for _, l := range expiryVocabulary {
+		if withinCeiling(l, ceiling) {
+			out = append(out, string(l))
+		}
+	}
+	return out
+}
+
+// parseExpiry maps the dialog's expiry vocabulary onto a lifetime, and
+// refuses one longer than the administrator's ceiling.
 //
 // A value the server does not recognise is REFUSED, not defaulted: silently
 // substituting a default for an unparsed expiry is how a caller that meant
-// "one hour" gets thirty days.
-func parseExpiry(value string) (time.Duration, bool) {
-	switch strings.TrimSpace(value) {
-	case "":
-		return defaultLinkLifetime, true
-	case "1h":
-		return time.Hour, true
-	case "1d":
-		return 24 * time.Hour, true
-	case "7d":
-		return 7 * 24 * time.Hour, true
-	case "30d":
-		return maxLinkLifetime, true
-	default:
-		return 0, false
+// "one hour" gets thirty days. An absent value is the default (seven days),
+// or the ceiling when that is shorter. The refusal is the enforcement; the
+// dialog only offers what the setting allows.
+func parseExpiry(value string, ceiling platformconfig.ShareLinkLifetime) (platformconfig.ShareLinkLifetime, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		if withinCeiling(defaultLinkLifetime, ceiling) {
+			return defaultLinkLifetime, true
+		}
+		return ceiling, true
 	}
+	for _, l := range expiryVocabulary {
+		if string(l) == value {
+			return l, withinCeiling(l, ceiling)
+		}
+	}
+	return "", false
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

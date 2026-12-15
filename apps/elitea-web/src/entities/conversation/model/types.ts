@@ -68,6 +68,8 @@ export interface Conversation {
   readonly lastActivityAt?: string;
   /** Client contract 1.12: the caller has an answer here they did not open yet. */
   readonly unread?: boolean;
+  /** A message of the conversation carries a file; enables "Export with attachments" (issue 3748). */
+  readonly hasAttachments?: boolean;
 }
 
 /** `DefaultFolderName`/`dummyConversation`-equivalent — a not-yet-persisted conversation. */

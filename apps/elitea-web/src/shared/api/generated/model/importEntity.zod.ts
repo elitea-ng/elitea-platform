@@ -68,7 +68,7 @@ export const ImportEntity = zod.object({
     .array(VersionWriteRequest)
     .optional()
     .describe(
-      "On THIS route `versions[].agent_type` accepts `openai`, `react`, `dial`, `pipeline`, `agent` and the empty string, and nothing else; `versions[0]` decides, and any other value is refused on the agents error channel with \"invalid agent_type\" (internal/api/v2/eliteacore/handler.go, storedAgentType).\n`agent` and the empty string are both STORED as `openai`. `agent` is accepted because the platform's own markdown export writes it for a stored `openai` agent (export_markdown.go, markdownAgentType, mirroring the legacy runtime's _application_to_md), so without the mapping an exported `.agent.md` file was not importable through this API — only through a web client, which renames the value in its own file parser (issue 845).\n",
+      "On THIS route `versions[].agent_type` accepts `openai`, `pipeline`, `agent` and the empty string, and nothing else (a stored agent is `openai` or `pipeline`; omit it for a plain agent); `versions[0]` decides, and any other value is refused on the agents error channel with \"invalid agent_type\" (internal/api/v2/eliteacore/handler.go, storedAgentType).\n`agent` and the empty string are both STORED as `openai`. `agent` is accepted because the platform's own markdown export writes it for a stored `openai` agent (export_markdown.go, markdownAgentType, mirroring the legacy runtime's _application_to_md), so without the mapping an exported `.agent.md` file was not importable through this API — only through a web client, which renames the value in its own file parser (issue 845).\n",
     ),
 });
 

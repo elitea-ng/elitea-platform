@@ -4752,6 +4752,11 @@ export type exportConversationResponse200ApplicationJson = {
   status: 200;
 };
 
+export type exportConversationResponse200ApplicationZip = {
+  data: Blob;
+  status: 200;
+};
+
 export type exportConversationResponse400 = {
   data: ErrorResponse;
   status: 400;
@@ -4772,6 +4777,11 @@ export type exportConversationResponse404 = {
   status: 404;
 };
 
+export type exportConversationResponse413 = {
+  data: ErrorResponse;
+  status: 413;
+};
+
 export type exportConversationResponse426 = {
   data: ClientUpgradeRequiredResponse;
   status: 426;
@@ -4785,6 +4795,7 @@ export type exportConversationResponse500 = {
 export type exportConversationResponseSuccess = (
   | exportConversationResponse200TextMarkdown
   | exportConversationResponse200ApplicationJson
+  | exportConversationResponse200ApplicationZip
 ) & {
   headers: Headers;
 };
@@ -4793,6 +4804,7 @@ export type exportConversationResponseError = (
   | exportConversationResponse401
   | exportConversationResponse403
   | exportConversationResponse404
+  | exportConversationResponse413
   | exportConversationResponse426
   | exportConversationResponse500
 ) & {

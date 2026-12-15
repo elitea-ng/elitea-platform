@@ -529,6 +529,10 @@ export const getForkConversationResponseMock = (
     faker.date.past().toISOString().slice(0, 19) + "Z",
     undefined,
   ]),
+  has_attachments: faker.helpers.arrayElement([
+    faker.datatype.boolean(),
+    undefined,
+  ]),
   unread: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
   meta: faker.helpers.arrayElement([
     faker.helpers.arrayElement([null]),
@@ -538,8 +542,10 @@ export const getForkConversationResponseMock = (
 });
 
 export const getExportConversationResponseMock = (
-  overrideResponse: Partial<Extract<string | ConversationExport, object>> = {},
-): string | ConversationExport =>
+  overrideResponse: Partial<
+    Extract<string | ConversationExport | ArrayBuffer, object>
+  > = {},
+): string | ConversationExport | ArrayBuffer =>
   faker.helpers.arrayElement([
     faker.word.sample(),
     {
@@ -582,6 +588,7 @@ export const getExportConversationResponseMock = (
       })),
       ...overrideResponse,
     },
+    new ArrayBuffer(faker.number.int({ min: 1, max: 64 })),
   ]);
 
 export const getListConversationsResponseMock = (
@@ -666,6 +673,10 @@ export const getListConversationsResponseMock = (
     ]),
     last_activity_at: faker.helpers.arrayElement([
       faker.date.past().toISOString().slice(0, 19) + "Z",
+      undefined,
+    ]),
+    has_attachments: faker.helpers.arrayElement([
+      faker.datatype.boolean(),
       undefined,
     ]),
     unread: faker.helpers.arrayElement([faker.datatype.boolean(), undefined]),
@@ -4466,9 +4477,14 @@ export const getExportConversationMockHandler = (
   overrideResponse?:
     | string
     | ConversationExport
+    | ArrayBuffer
     | ((
         info: Parameters<Parameters<typeof http.get>[1]>[0],
-      ) => Promise<string | ConversationExport> | string | ConversationExport),
+      ) =>
+        | Promise<string | ConversationExport | ArrayBuffer>
+        | string
+        | ConversationExport
+        | ArrayBuffer),
   options?: RequestHandlerOptions,
 ) => {
   return http.get(
@@ -4476,18 +4492,19 @@ export const getExportConversationMockHandler = (
     async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
       await delay(0);
 
-      const resolvedBody =
+      const binaryBody =
         overrideResponse !== undefined
           ? typeof overrideResponse === "function"
             ? await overrideResponse(info)
             : overrideResponse
           : getExportConversationResponseMock();
-      return typeof resolvedBody === "string"
-        ? HttpResponse.text(resolvedBody, {
-            status: 200,
-            headers: { "Content-Type": "text/markdown" },
-          })
-        : HttpResponse.json(resolvedBody, { status: 200 });
+      return HttpResponse.arrayBuffer(
+        binaryBody instanceof ArrayBuffer ? binaryBody : new ArrayBuffer(0),
+        {
+          status: 200,
+          headers: { "Content-Type": "application/octet-stream" },
+        },
+      );
     },
     options,
   );
