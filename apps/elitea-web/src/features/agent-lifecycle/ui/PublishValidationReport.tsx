@@ -31,14 +31,14 @@ function FindingList({ title, findings }: { readonly title: string; readonly fin
             {finding.context !== undefined && (
               <Typography
                 variant="labelSmall"
-                color="role.text"
+                color="role.textMuted"
               >
                 {finding.context}
               </Typography>
             )}
             <Typography variant="bodySmall">{finding.text}</Typography>
             {finding.fix !== undefined && (
-              <Typography variant="bodySmall" color="role.text">
+              <Typography variant="bodySmall" color="role.textMuted">
                 {finding.fix}
               </Typography>
             )}
