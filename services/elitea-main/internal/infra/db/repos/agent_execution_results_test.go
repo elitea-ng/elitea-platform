@@ -18,15 +18,15 @@ import (
 
 type currentAgentTerminalWriterStub struct {
 	scriptedExecutor
-	mixed          sqlcgen.FinalizeCurrentAgentMixedPauseParams
-	existingSkills string
-	hitl           sqlcgen.FinalizeCurrentAgentHITLPauseParams
-	full           sqlcgen.FinalizeCurrentAgentFullMessageParams
-	attachments      []sqlcgen.UpdateCurrentAgentAttachmentContentParams
+	mixed             sqlcgen.FinalizeCurrentAgentMixedPauseParams
+	existingSkills    string
+	hitl              sqlcgen.FinalizeCurrentAgentHITLPauseParams
+	full              sqlcgen.FinalizeCurrentAgentFullMessageParams
+	attachments       []sqlcgen.UpdateCurrentAgentAttachmentContentParams
 	outputAttachments []sqlcgen.InsertCurrentAgentAttachmentItemParams
-	attachmentRows   int64
-	attachmentErr  error
-	deletedText    sqlcgen.DeleteCurrentAgentProvisionalTextParams
+	attachmentRows    int64
+	attachmentErr     error
+	deletedText       sqlcgen.DeleteCurrentAgentProvisionalTextParams
 }
 
 func (s *currentAgentTerminalWriterStub) LockCurrentAgentResponseForTerminal(

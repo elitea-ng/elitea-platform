@@ -375,7 +375,7 @@ func TestStoreSwitchOffRefusesOnlyNonFloorTypes(t *testing.T) {
 	floor.Type = TypeControlDisabled
 	if _, err := ing.prepare(context.Background(), &recordingTx{}, floor); errors.As(err, &re) && re.Reason == ReasonStoreDisabled {
 		t.Fatalf("a floor type was refused for the store switch: %v", err)
-	}	// A signal the registry does not know, or of a bad disposition, keeps
+	} // A signal the registry does not know, or of a bad disposition, keeps
 	// its own reason, which alerts, and does not hide under store_disabled.
 	unknown := validInput()
 	unknown.Type = "content.not_registered"

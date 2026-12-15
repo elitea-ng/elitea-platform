@@ -22,7 +22,7 @@ func Jira() AdapterDescriptor {
 		},
 		Probe: probe("jira.project.read"),
 		MaterialKeys: map[credentialgrant.CredentialClass][]string{
-			staticSecret:   {"token", "username"},
+			staticSecret: {"token", "username"},
 			// api_base: the Atlassian 3LO gateway base (#1464).
 			oauthDelegated: {"access_token", "api_base"},
 		},

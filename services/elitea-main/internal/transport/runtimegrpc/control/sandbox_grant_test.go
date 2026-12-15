@@ -172,7 +172,9 @@ func TestSandboxGrantSkillScriptSpecBindingAndAirGapValidation(t *testing.T) {
 		}, want: codes.InvalidArgument},
 		{name: "too_many_args", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.SkillScript.Args = make([]string, 33) }, want: codes.InvalidArgument},
 		{name: "cancel_only_rejected", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.CancelOnly = true }, want: codes.InvalidArgument},
-		{name: "bundle_mixed_rejected", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) { r.DependencyBundleSha256 = bytes.Repeat([]byte{9}, 32) }, want: codes.InvalidArgument},
+		{name: "bundle_mixed_rejected", mutate: func(r *runtimev1.AuthorizeSandboxJobRequestV1) {
+			r.DependencyBundleSha256 = bytes.Repeat([]byte{9}, 32)
+		}, want: codes.InvalidArgument},
 	}
 
 	for _, tc := range cases {
