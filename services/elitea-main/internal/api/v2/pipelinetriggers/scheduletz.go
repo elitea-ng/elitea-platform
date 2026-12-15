@@ -43,6 +43,10 @@ const (
 	// only exists across a daylight-saving change is seen.
 	scheduleFloorFires = 1000
 
+	// maxRepeatedWindowFires bounds the walk out of a repeated local hour: a
+	// per-minute cron has 60 fires in one, and a window is never longer.
+	maxRepeatedWindowFires = 130
+
 	// maxScheduleTimezoneBytes bounds the stored name (the column is 64).
 	maxScheduleTimezoneBytes = 64
 
@@ -172,8 +176,10 @@ func scheduleNext(parsed cron.Schedule, location *time.Location, after time.Time
 	}
 	cursor := wallClock(after, location)
 	// A result can map to an instant that is not after `after` only around a
-	// repeated hour; moving the cursor to that wall time finds the next one.
-	for range 4 {
+	// repeated hour, where every wall time of the window maps to its first
+	// pass. Moving the cursor to that wall time walks out of the window one
+	// fire at a time: at most one per minute of a window of an hour or less.
+	for range maxRepeatedWindowFires {
 		wall := parsed.Next(cursor)
 		if wall.IsZero() {
 			return time.Time{}
@@ -199,17 +205,25 @@ func nextRunIn(expression string, location *time.Location, after time.Time) (tim
 
 // checkScheduleFloor refuses a cron whose consecutive fires, measured over
 // scheduleFloorFires fires from `from`, come closer than minScheduleInterval.
-func checkScheduleFloor(expression string, location *time.Location, from time.Time) error {
+//
+// The gaps are measured on the wall-clock axis, where the cron is the only
+// thing that makes them: a daylight-saving gap folds several skipped local
+// times onto one instant, and measuring there would refuse `1 * * * *` on the
+// spring-forward day for being "1 minute" after the jump, and accept it in
+// July. The cron's own spacing is the same in every zone.
+func checkScheduleFloor(expression string, from time.Time) error {
 	parsed, err := scheduleCronParser.Parse(expression)
 	if err != nil {
 		return err
 	}
-	previous := scheduleNext(parsed, location, from)
+	// The expression may carry its own zone on a row saved before 1.133;
+	// the parser then reads `from` in that zone, which spaces fires alike.
+	previous := parsed.Next(from.UTC())
 	for range scheduleFloorFires {
 		if previous.IsZero() {
 			return nil
 		}
-		next := scheduleNext(parsed, location, previous)
+		next := parsed.Next(previous)
 		if next.IsZero() {
 			return nil
 		}

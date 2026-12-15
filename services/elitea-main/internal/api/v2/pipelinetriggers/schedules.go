@@ -215,7 +215,7 @@ func (h *Handler) SaveSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 	// The floor applies to a schedule that will fire. A paused row is saved
 	// as it is, so a schedule saved before the rule can always be stopped.
-	if !h.checkScheduleCadence(w, expression, timezone, active) {
+	if !h.checkScheduleCadence(w, expression, active) {
 		return
 	}
 	requested, err := parseThreadTarget(raw)
@@ -323,17 +323,18 @@ const (
 	scheduleCronZoneText    = "the cron expression must not carry its own time zone; choose the time zone in the time zone field"
 )
 
-// checkScheduleCadence refuses an expression that names its own zone, and a
-// schedule that will fire and whose runs can come closer than the floor.
-func (h *Handler) checkScheduleCadence(w http.ResponseWriter, expression string, timezone *string, active bool) bool {
+// checkScheduleCadence refuses, for a schedule that will fire, an expression
+// that names its own zone and one whose runs can come closer than the floor.
+// A paused save is never refused, so any older row can be stopped.
+func (h *Handler) checkScheduleCadence(w http.ResponseWriter, expression string, active bool) bool {
+	if !active {
+		return true
+	}
 	if err := rejectCronZonePrefix(expression); err != nil {
 		writeCodedError(w, http.StatusBadRequest, ScheduleCronZoneCode, scheduleCronZoneText)
 		return false
 	}
-	if !active {
-		return true
-	}
-	if err := checkScheduleFloor(expression, scheduleZoneOf(timezone), time.Now().UTC()); err != nil {
+	if err := checkScheduleFloor(expression, time.Now().UTC()); err != nil {
 		writeCodedError(w, http.StatusBadRequest, ScheduleTooFrequentCode, scheduleTooFrequentText)
 		return false
 	}

@@ -115,9 +115,12 @@ func TestScheduleFloor(t *testing.T) {
 		// Only the leap day has two close fires, far from `from`.
 		{"0,2 0 29 2 *", "", true},
 		{"*/5 * * * 1", "Asia/Tokyo", false},
+		// Hourly at :01 is an hour apart in every zone, also across the
+		// spring-forward day that folds 02:01 onto the jump.
+		{"1 * * * *", "America/New_York", false},
 	}
 	for _, tc := range cases {
-		err := checkScheduleFloor(tc.cron, mustZone(t, tc.zone), from)
+		err := checkScheduleFloor(tc.cron, from)
 		if tc.refused != (err != nil) {
 			t.Errorf("floor(%q, %q) = %v, refused want %v", tc.cron, tc.zone, err, tc.refused)
 		}
@@ -190,5 +193,17 @@ func TestScheduledPipelineInput(t *testing.T) {
 	}
 	if got := scheduledPipelineInput("run the report"); got != "run the report" {
 		t.Fatalf("own input = %q", got)
+	}
+}
+
+// In the second pass of a repeated hour a frequent cron still finds its next
+// fire: the walk out of the window is not cut short.
+func TestScheduleNextFromTheSecondPassOfARepeatedHour(t *testing.T) {
+	// Berlin, 2026-10-25: 03:00 CEST falls back to 02:00 CET at 01:00Z, so
+	// 02:xx happens at 00:xxZ (first) and 01:xxZ (second).
+	after := at(t, "2026-10-25T01:10:00Z")
+	got := mustNext(t, "*/5 * * * *", "Europe/Berlin", after)
+	if want := at(t, "2026-10-25T02:00:00Z"); !got.Equal(want) {
+		t.Fatalf("next = %s, want %s (03:00 CET, after the repeated hour)", got.UTC(), want)
 	}
 }

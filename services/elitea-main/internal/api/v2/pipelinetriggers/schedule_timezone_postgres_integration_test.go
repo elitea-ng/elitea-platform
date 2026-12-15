@@ -108,6 +108,10 @@ func TestScheduleSaveRefusesAnUnknownZoneAndATooFrequentCron(t *testing.T) {
 	if status, body := h.putSchedule(t, versionID, map[string]any{"cron": "* * * * *", "active": false}); status != http.StatusOK {
 		t.Fatalf("pausing an every-minute schedule = %d %v", status, body)
 	}
+	// A row that carries its own zone prefix can be paused as well.
+	if status, body := h.putSchedule(t, versionID, map[string]any{"cron": "CRON_TZ=Asia/Tokyo 0 9 * * *", "active": false}); status != http.StatusOK {
+		t.Fatalf("pausing a CRON_TZ schedule = %d %v", status, body)
+	}
 	if status, body := h.putSchedule(t, versionID, map[string]any{"cron": "* * * * *", "active": true}); status != http.StatusBadRequest ||
 		body["code"] != "schedule_too_frequent" {
 		t.Fatalf("activating an every-minute schedule = %d %v", status, body)
