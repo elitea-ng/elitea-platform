@@ -16,7 +16,9 @@ export function YamlCopiedToast({ open, onClose }: YamlCopiedToastProps): ReactN
     <Snackbar
       open={open}
       autoHideDuration={2500}
-      onClose={onClose}
+      onClose={(_event, reason) => {
+        if (reason !== 'clickaway') onClose();
+      }}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
     >
       <Alert

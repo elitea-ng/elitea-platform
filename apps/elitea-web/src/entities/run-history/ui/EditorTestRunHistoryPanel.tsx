@@ -162,6 +162,7 @@ function ContextRuns({
   }
   const onPage = (next: number): void => {
     setSelection(undefined);
+    setStateFilter(ALL_STATES);
     setOffset(next);
   };
   return (

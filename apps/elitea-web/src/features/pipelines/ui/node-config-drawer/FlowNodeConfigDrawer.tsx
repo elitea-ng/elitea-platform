@@ -28,6 +28,7 @@ import { NodeDeprecationBanner } from './NodeDeprecationBanner';
 import { NodeNameField } from './NodeNameField';
 import { InvalidNodeYamlDialog } from './InvalidNodeYamlDialog';
 import { NodeYamlView } from './NodeYamlView';
+import { useHeldNodeSelection } from './useHeldNodeSelection';
 import { useNodeYamlEditor } from './useNodeYamlEditor';
 
 const { PipelineNodeTypes, DECISION_NODE_ID_SUFFIX } = FlowEditorConstants;
@@ -329,10 +330,12 @@ export const FlowNodeConfigDrawer = memo(function FlowNodeConfigDrawer({
   toolNames,
 }: FlowNodeConfigDrawerProps): ReactNode {
   const flowContext = useContext(FlowEditorContext);
+  const held = useHeldNodeSelection(selectedNodeId, onSelectNode);
+  const shownId = held.shownId;
 
   const selectedNode = useMemo(
-    () => (selectedNodeId ? flowNodes.find((node) => node.id === selectedNodeId) : undefined),
-    [flowNodes, selectedNodeId],
+    () => (shownId ? flowNodes.find((node) => node.id === shownId) : undefined),
+    [flowNodes, shownId],
   );
 
   const configurableNode = isConfigurableNode(selectedNode) ? selectedNode : undefined;
@@ -357,6 +360,7 @@ export const FlowNodeConfigDrawer = memo(function FlowNodeConfigDrawer({
           toolNames={toolNames}
         />
       ) : null}
+      <InvalidNodeYamlDialog open={held.blocked} onKeepEditing={held.keepEditing} onDiscard={held.discard} />
     </NodeConfigDrawer>
   );
 });

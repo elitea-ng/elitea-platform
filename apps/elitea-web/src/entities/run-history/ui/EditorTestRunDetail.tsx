@@ -59,13 +59,14 @@ export function RunStateFilter({
   readonly onChange: (next: string) => void;
 }): ReactNode {
   const states = useMemo(() => [...new Set(runs.map((run) => run.state))].sort(), [runs]);
-  if (states.length < 2 && value === ALL_STATES) return null;
+  const current = states.includes(value) ? value : ALL_STATES;
+  if (states.length < 2 && current === ALL_STATES) return null;
   return (
     <TextField
       select
       size="small"
       label={t("entities.runHistory.statusFilter", "Status")}
-      value={value}
+      value={current}
       onChange={(event) => onChange(event.target.value)}
       slotProps={{ htmlInput: { "data-testid": "editor-test-run-status-filter" } }}
     >
