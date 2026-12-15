@@ -69,6 +69,10 @@ function checkTitles(): Readonly<Record<string, string>> {
       'pages.admin.access.posture.check.legacy_format_tokens',
       'Personal access tokens in the legacy format',
     ),
+    plaintext_provider_credentials: t(
+      'pages.admin.access.posture.check.plaintext_provider_credentials',
+      'AI provider credentials are kept in the vault',
+    ),
   };
 }
 

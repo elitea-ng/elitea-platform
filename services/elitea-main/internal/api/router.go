@@ -967,6 +967,10 @@ type RouterConfig struct {
 	// proxy list, the sealed network range and the notice webhook. The
 	// router adds the readers of the break_glass section and the Mailer.
 	PostureBreakGlass adminaccess.BreakGlassPostureSources
+	// PosturePlaintextCredentials counts the AI provider credential rows that
+	// hold a secret in plain text, per project (issue 3719). Nil leaves the
+	// posture check saying it did not look.
+	PosturePlaintextCredentials func(context.Context) ([]adminaccess.PlaintextCredentialCount, error)
 	// SealedCredentials reads the sealed credential list of the console
 	// (ADR-0059 R2.17). Nil reads it from Pool; a test router with an
 	// unconnected pool sets a lister of its own.
@@ -1038,6 +1042,9 @@ type RouterConfig struct {
 	// elitea.events.security.signals. Nil (the live-update plane is off)
 	// answers 503 on the stream route; the list still reads.
 	SecuritySignalFeed v2security.FeedSource
+	// SecuritySignalFeedHealth tells the stream route whether this replica's
+	// feed failed to publish recently (issue 3760); nil reports healthy.
+	SecuritySignalFeedHealth *securitysignal.FeedHealth
 	// SecuritySignalNotifier is the notification delivery engine of the
 	// security signal routes (ADR-0058 E5.6b, issue 2671), for the
 	// operator's run-now. nil answers 503 there.
@@ -3426,8 +3433,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// gate of the other Access reads. A scoped token that holds
 				// access.roles.view reads it.
 				postureSources := adminaccess.PostureSources{
-					InitialGlobalAdmins: append([]string(nil), cfg.PostureInitialGlobalAdmins...),
-					BreakGlass:          cfg.PostureBreakGlass,
+					InitialGlobalAdmins:  append([]string(nil), cfg.PostureInitialGlobalAdmins...),
+					BreakGlass:           cfg.PostureBreakGlass,
+					PlaintextCredentials: cfg.PosturePlaintextCredentials,
 				}
 				if mailer := cfg.Mailer; mailer != nil && postureSources.BreakGlass.MailerConfigured == nil {
 					postureSources.BreakGlass.MailerConfigured = mailer.Configured
@@ -7447,6 +7455,7 @@ func securitySignalReidentify(cfg RouterConfig) *v2security.ReidentifyHandler {
 func securitySignalStream(cfg RouterConfig, central RouterPermissionResolver, project platformauth.PermissionResolver) *v2security.Stream {
 	return v2security.NewStream(v2security.StreamConfig{
 		Source: cfg.SecuritySignalFeed,
+		Health: cfg.SecuritySignalFeedHealth,
 		Central: func(r *http.Request) (bool, error) {
 			return apimw.HoldsCentralPermission(r.Context(), central, v2security.PermissionView)
 		},

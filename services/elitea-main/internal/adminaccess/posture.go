@@ -25,6 +25,7 @@ package adminaccess
 // access.roles.view, which is what may see who holds a role (decision 6).
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -65,6 +66,10 @@ const (
 	// in the legacy signed format (issue 2960), the input for the format
 	// sunset of issue 2961.
 	PostureLegacyFormatTokens = "legacy_format_tokens"
+	// PosturePlaintextProviderCredentials counts the AI provider
+	// configuration rows whose secret fields hold a value that is not a vault
+	// reference (issue 3719), the input for ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject.
+	PosturePlaintextProviderCredentials = "plaintext_provider_credentials"
 )
 
 // posturePrefix is the prefix of every text key.
@@ -109,6 +114,11 @@ type PostureSources struct {
 	GlobalAdministratorExists func(ctx context.Context) (bool, error)
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+	// PlaintextCredentials counts, per project, the AI provider
+	// configuration rows that hold a credential outside the project vault
+	// (issue 3719). Counts only, never a field name or a value. Nil means
+	// the process composes no scan, which the check says.
+	PlaintextCredentials func(ctx context.Context) ([]PlaintextCredentialCount, error)
 	// BreakGlass is what the break-glass checks (R2.14b) read beside DB.
 	BreakGlass BreakGlassPostureSources
 
@@ -128,6 +138,13 @@ func (s PostureSources) now() time.Time {
 		return time.Now()
 	}
 	return s.Now()
+}
+
+// PlaintextCredentialCount is the number of AI provider configuration rows of
+// one project that hold a credential in plain text.
+type PlaintextCredentialCount struct {
+	ProjectID int64
+	Rows      int
 }
 
 // PostureCheck is one check of the registry.
@@ -177,6 +194,7 @@ var postureChecks = []PostureCheck{
 	{ID: PostureFormAdminBesideSingleSignOn, Severity: PostureWarn, Run: checkFormAdminBesideSingleSignOn},
 	{ID: PostureLegacySystemRoleHeld, Severity: PostureWarn, Run: checkLegacySystemRoleHeld},
 	{ID: PostureInitialGlobalAdminsConfigured, Severity: PostureWarn, Run: checkInitialGlobalAdmins},
+	{ID: PosturePlaintextProviderCredentials, Severity: PostureWarn, Run: checkPlaintextProviderCredentials},
 	{ID: PostureSealedWithoutNetworkRange, Severity: PostureInfo, Run: checkSealedWithoutNetworkRange},
 	{ID: PostureSuperAdminHolders, Severity: PostureInfo, Run: checkSuperAdminHolders},
 	{ID: PostureLegacySystemRoleExists, Severity: PostureInfo, Run: checkLegacySystemRoleExists},
@@ -608,4 +626,47 @@ WHERE token.uuid IS NOT NULL AND token.secret_hash IS NULL
 			" written by an earlier release for the platform's own use. The platform no longer uses them: delete them."
 	}
 	return finding, nil
+}
+
+// plaintextProjectsListed bounds the projects the finding text names; the
+// total count covers every project.
+const plaintextProjectsListed = 20
+
+// The AI provider configuration rows that hold a credential outside the
+// project vault (issue 3719): the rows the gateway would refuse once
+// ELITEA_GATEWAY_LITERAL_CREDENTIALS is reject. Elitea Main moves the
+// movable ones into the vault at start-up; what is left is a field the type
+// does not declare secret, or a type this release does not describe, and an
+// administrator moves it by hand. The text names counts per project and never
+// a field name or a value.
+func checkPlaintextProviderCredentials(ctx context.Context, s PostureSources) (PostureFinding, error) {
+	if s.PlaintextCredentials == nil {
+		return PostureFinding{Pass: true, Text: "The plain-text credential scan is not available in this process, so this check did not look."}, nil
+	}
+	counts, err := s.PlaintextCredentials(ctx)
+	if err != nil {
+		return PostureFinding{}, fmt.Errorf("count the plain-text provider credentials: %w", err)
+	}
+	counts = slices.DeleteFunc(slices.Clone(counts), func(c PlaintextCredentialCount) bool { return c.Rows <= 0 })
+	if len(counts) == 0 {
+		return PostureFinding{Pass: true, Text: "No AI provider credential is stored in plain text."}, nil
+	}
+	slices.SortFunc(counts, func(a, b PlaintextCredentialCount) int { return cmp.Compare(a.ProjectID, b.ProjectID) })
+	total := 0
+	listed := make([]string, 0, min(len(counts), plaintextProjectsListed))
+	for i, c := range counts {
+		total += c.Rows
+		if i < plaintextProjectsListed {
+			listed = append(listed, fmt.Sprintf("project %d: %d", c.ProjectID, c.Rows))
+		}
+	}
+	text := counted(total, "AI provider credential row holds", "AI provider credential rows hold") +
+		" a secret in plain text instead of a vault reference (" + strings.Join(listed, ", ")
+	if len(counts) > plaintextProjectsListed {
+		text += fmt.Sprintf(", and %d more projects", len(counts)-plaintextProjectsListed)
+	}
+	text += "). Elitea Main moves a declared secret field into the project vault when it starts " +
+		"(ELITEA_SEAL_PLAINTEXT_CREDENTIALS_ON_START); a row that stays needs its value moved by hand. " +
+		"Setting ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject refuses these rows."
+	return PostureFinding{Text: text, Facts: PostureFacts{Count: total}}, nil
 }

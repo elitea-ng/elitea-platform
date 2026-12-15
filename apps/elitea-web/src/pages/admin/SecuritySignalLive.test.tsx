@@ -161,3 +161,53 @@ describe('frameMatchesFilters', () => {
     expect(frameMatchesFilters(frameOf(7), { ...none, project: '8' }, false, now)).toBe(true);
   });
 });
+
+describe('a feed the server reports as degraded', () => {
+  const DEGRADED = JSON.stringify({ reason: 'publish_failing' });
+
+  it('shows a note and reads the list on the timer until a signal frame arrives', async () => {
+    const interval = vi.spyOn(window, 'setInterval');
+    const timers = () => interval.mock.calls.filter(([, ms]) => ms === 120_000).length;
+    try {
+      countReads('*/admin/security_signals');
+      await mountAdmin('/security/signals/list');
+      await screen.findByTestId('security-signals-table', undefined, { timeout: 15_000 });
+      registry.emit('open');
+      expect(screen.queryByTestId('security-signals-degraded')).toBeNull();
+      expect(timers()).toBe(0);
+
+      registry.emit('security_signal.degraded', 'not json');
+      registry.emit('security_signal.degraded', JSON.stringify({ nope: 1 }));
+      expect(screen.queryByTestId('security-signals-degraded')).toBeNull();
+
+      registry.emit('security_signal.degraded', DEGRADED);
+      expect(await screen.findByTestId('security-signals-degraded')).toHaveTextContent('Live updates are paused');
+      await waitFor(() => expect(timers()).toBe(1));
+      // The server repeats the report on each heartbeat: one timer, not one per report.
+      registry.emit('security_signal.degraded', DEGRADED);
+      expect(timers()).toBe(1);
+
+      registry.emit('security_signal.recorded', frame(NEW_ID, 7));
+      await waitFor(() => expect(screen.queryByTestId('security-signals-degraded')).toBeNull());
+      expect(screen.getByTestId('security-signals-new')).toHaveAttribute('data-count', '1');
+    } finally {
+      interval.mockRestore();
+    }
+  }, testTimeout(30_000));
+
+  it('stops by itself when the report is no longer repeated', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      countReads('*/admin/security_signals');
+      await mountAdmin('/security/signals/list');
+      await screen.findByTestId('security-signals-table', undefined, { timeout: 15_000 });
+      registry.emit('open');
+      registry.emit('security_signal.degraded', DEGRADED);
+      await screen.findByTestId('security-signals-degraded');
+      await vi.advanceTimersByTimeAsync(91_000);
+      await waitFor(() => expect(screen.queryByTestId('security-signals-degraded')).toBeNull());
+    } finally {
+      vi.useRealTimers();
+    }
+  }, testTimeout(30_000));
+});

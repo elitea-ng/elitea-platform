@@ -41,6 +41,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/hopmarker"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/overhead"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/workloadidentity"
 )
@@ -623,7 +624,14 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 		// It is one row's state, refused like a refused keyless row: skipped
 		// on an unlinked request, so the provider's sealed credentials keep
 		// serving; named when the model links it.
-		if a.rejectLiterals && c.holdsLiteral() {
+		holdsLiteral := c.holdsLiteral()
+		if holdsLiteral && !a.rejectLiterals {
+			// Counted so an operator sees how many selections the switch to
+			// reject would refuse (issue #3719).
+			metrics.LiteralCredentials.Inc("accepted")
+		}
+		if a.rejectLiterals && holdsLiteral {
+			metrics.LiteralCredentials.Inc("rejected")
 			reason := credentialRejectionReason(ErrLiteralCredential)
 			a.logger.WarnContext(ctx, "rejected provider credential",
 				"reason", reason,

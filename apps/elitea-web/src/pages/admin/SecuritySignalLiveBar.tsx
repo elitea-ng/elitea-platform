@@ -24,19 +24,31 @@ interface SecuritySignalLiveBarProps {
 
 export function SecuritySignalLiveBar({ filters, readAt }: SecuritySignalLiveBarProps): ReactNode {
   const live = useSecuritySignalLive({ filters, readAt });
-  if (live.fresh === 0) return null;
+  if (live.fresh === 0 && !live.degraded) return null;
   return (
-    <Alert
-      severity="info"
-      data-testid="security-signals-new"
-      data-count={live.fresh}
-      action={
-        <Button color="inherit" size="small" onClick={live.showNew} data-testid="security-signals-show-new">
-          {t('pages.admin.securitySignals.live.show', 'Show')}
-        </Button>
-      }
-    >
-      {t('pages.admin.securitySignals.live.new', 'New signals: {{count}}', { count: live.fresh })}
-    </Alert>
+    <>
+      {live.degraded ? (
+        <Alert severity="warning" data-testid="security-signals-degraded">
+          {t(
+            'pages.admin.securitySignals.live.degraded',
+            'Live updates are paused. This list reads again every two minutes.',
+          )}
+        </Alert>
+      ) : null}
+      {live.fresh > 0 ? (
+        <Alert
+          severity="info"
+          data-testid="security-signals-new"
+          data-count={live.fresh}
+          action={
+            <Button color="inherit" size="small" onClick={live.showNew} data-testid="security-signals-show-new">
+              {t('pages.admin.securitySignals.live.show', 'Show')}
+            </Button>
+          }
+        >
+          {t('pages.admin.securitySignals.live.new', 'New signals: {{count}}', { count: live.fresh })}
+        </Alert>
+      ) : null}
+    </>
   );
 }

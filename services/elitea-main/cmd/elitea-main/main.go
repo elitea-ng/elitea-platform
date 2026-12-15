@@ -110,6 +110,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/releasegate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/runtimecomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/transport/runtimegrpc/vectorintrospection"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/vaultring"
@@ -757,7 +758,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	}
 	var (
 		eventSource v2events.EventSource
-		liveNATSBus *natsbus.EventBus
+		// signalFeedHealth is told of each publish of the signal live feed
+		// and read by its stream route (issue 3760).
+		signalFeedHealth = &securitysignal.FeedHealth{}
+		liveNATSBus      *natsbus.EventBus
 	)
 	if eventsNATS != nil {
 		liveNATSBus = natsbus.NewFromConn(eventsNATS, "elitea-main", natsbus.WithBufferedPublish())
@@ -768,7 +772,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// The security signal live feed (ADR-0058 E5.12): ingest offers each
 		// new row's frame, published here once the row's transaction
 		// commits.
-		defer startSecuritySignalFeed(ctx, installedSecuritySignals.Load(), pool, liveNATSBus, logger)()
+		defer startSecuritySignalFeed(ctx, installedSecuritySignals.Load(), pool, liveNATSBus, signalFeedHealth, logger)()
 		logger.Info("live-update plane enabled (nats transport)", "server", eventsNATS.ConnectedUrlRedacted())
 	} else {
 		logger.Warn("live-update plane disabled: " + eventsNATSURLEnv + " is unset, so " +
@@ -840,6 +844,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 
 	backfillProjectSecretsHeaderValues(ctx, pool, logger)
 	moveWebhookSecretsToVault(ctx, pool, logger)
+	sealPlaintextCredentialsOnStart(ctx, pool, os.LookupEnv, logger)
 
 	var productionAuth *api.ProductionAuthRoutes
 	var currentProjectList *v2projects.CurrentProjectListRoute
@@ -3535,7 +3540,8 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
 		// The security signal live feed (ADR-0058 E5.12): the live-update
 		// bus, nil while the plane is off (the stream route answers 503).
-		SecuritySignalFeed: eventSource,
+		SecuritySignalFeed:       eventSource,
+		SecuritySignalFeedHealth: signalFeedHealth,
 		// The notification dispatcher, for the operator's run-now (E5.6b).
 		SecuritySignalNotifier: notificationRunner(signalNotifier),
 		// The rules API (ADR-0058 E5.13a): the evaluator's rules and their
@@ -3568,6 +3574,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// configuration they read. The trusted proxy list is the one the
 		// sign-in limiters key on.
 		PostureBreakGlass:             breakGlassPostureSources(os.Getenv, scimClientAddresses.Configured()),
+		PosturePlaintextCredentials:   plaintextPostureSource(pool),
 		RetentionAdmin:                retentionAdmin,
 		ElevationStart:                elevationStartControls(browserSessionStore, formGraph.FormSessionStore()),
 		SealedSignIn:                  sealedSignIn,

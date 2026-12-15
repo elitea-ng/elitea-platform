@@ -45,6 +45,23 @@ import (
 // StreamPath is the live feed route, relative to /api/v2/admin.
 const StreamPath = "/security_signals/stream"
 
+// DegradedEventType is the SSE event name of the degraded frame (issue
+// 3760): the server tells the viewer that a new signal may not reach it as a
+// frame, so the viewer must read the list on its own timer. The stream stays
+// open and carries the frame again on every heartbeat while it holds.
+const DegradedEventType = "security_signal.degraded"
+
+// The reasons a degraded frame carries.
+const (
+	// DegradedPublishFailing: this replica's feed failed to publish a frame
+	// recently and has not published one since (for example the live-update
+	// server refuses the subject).
+	DegradedPublishFailing = "publish_failing"
+	// DegradedSubscriptionDown: the replica's connection to the live-update
+	// server is not up, so its subscription carries nothing.
+	DegradedSubscriptionDown = "subscription_down"
+)
+
 // StreamEventType is the SSE event name of a frame, and the one event type
 // the subject may carry: anything else on it is dropped, payload and all.
 const StreamEventType = securitysignal.FeedEventType
@@ -90,6 +107,14 @@ type StreamConfig struct {
 	InProject HoldsInProject
 	// Refresh defaults to StreamRefresh.
 	Refresh time.Duration
+	// Heartbeat defaults to streamHeartbeat; it is also how often a degraded
+	// feed repeats its frame.
+	Heartbeat time.Duration
+	// Health is this replica's feed: while it has failed to publish recently
+	// the stream sends the degraded frame. Nil reports healthy.
+	Health *securitysignal.FeedHealth
+	// Now is the clock of Health; nil means time.Now.
+	Now func() time.Time
 }
 
 // Stream serves the live feed: one subscription per replica, shared by every
@@ -110,6 +135,12 @@ type subscription struct{ stop func() }
 func NewStream(cfg StreamConfig) *Stream {
 	if cfg.Refresh <= 0 {
 		cfg.Refresh = StreamRefresh
+	}
+	if cfg.Heartbeat <= 0 {
+		cfg.Heartbeat = streamHeartbeat
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
 	}
 	return &Stream{cfg: cfg, viewers: map[chan natsbus.Event]struct{}{}}
 }
@@ -166,7 +197,7 @@ func (s *Stream) scope(r *http.Request) (central, allowed bool, err error) {
 
 func (s *Stream) relay(r *http.Request, sse *ssewriter.Writer, frames <-chan natsbus.Event, central bool) {
 	ctx := r.Context()
-	heartbeat := time.NewTicker(streamHeartbeat)
+	heartbeat := time.NewTicker(s.cfg.Heartbeat)
 	defer heartbeat.Stop()
 	refresh := time.NewTicker(s.cfg.Refresh)
 	defer refresh.Stop()
@@ -178,6 +209,9 @@ func (s *Stream) relay(r *http.Request, sse *ssewriter.Writer, frames <-chan nat
 		return err == nil && held
 	})
 	_ = sse.Comment("connected")
+	if !s.sendDegraded(sse) {
+		return
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -206,11 +240,47 @@ func (s *Stream) relay(r *http.Request, sse *ssewriter.Writer, frames <-chan nat
 			}
 			projects.reset()
 		case <-heartbeat.C:
+			if s.degradedReason() != "" {
+				if !s.sendDegraded(sse) {
+					return
+				}
+				continue
+			}
 			if err := sse.Comment("heartbeat"); err != nil {
 				return
 			}
 		}
 	}
+}
+
+// degradedReason is why the feed cannot be trusted to carry a new signal, or
+// "": this replica's publishes failing, or its connection to the live-update
+// server down. A failure on another replica's publish is not visible here;
+// the viewer's reconnect read and the refresh on a failed stream still apply.
+func (s *Stream) degradedReason() string {
+	if s.cfg.Health.PublishFailing(s.cfg.Now()) {
+		return DegradedPublishFailing
+	}
+	if live, ok := s.cfg.Source.(interface{ Live() bool }); ok && !live.Live() {
+		return DegradedSubscriptionDown
+	}
+	return ""
+}
+
+// sendDegraded writes the degraded frame when the feed is degraded. It
+// reports false when the viewer is gone.
+func (s *Stream) sendDegraded(sse *ssewriter.Writer) bool {
+	reason := s.degradedReason()
+	if reason == "" {
+		return true
+	}
+	payload, err := json.Marshal(struct {
+		Reason string `json:"reason"`
+	}{reason})
+	if err != nil {
+		return true
+	}
+	return sse.Event(DegradedEventType, string(payload)) == nil
 }
 
 // join adds a viewer, subscribing the replica when it is the first.

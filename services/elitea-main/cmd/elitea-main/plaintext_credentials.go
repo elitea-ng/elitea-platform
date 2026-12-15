@@ -239,6 +239,10 @@ type plaintextRun struct {
 	project int64
 	seal    bool
 	apply   bool
+	// section, when set, limits the configuration table to the rows of that
+	// section (the start-up seal and the posture check read ai_credentials
+	// only). The toolkit table is then not read at all.
+	section string
 	sealer  plaintextSealer
 	newID   configurationapp.CurrentSecretIDGenerator
 }
@@ -305,7 +309,7 @@ func runPlaintextCredentials(ctx context.Context, args []string, lookup func(str
 
 // plaintextSealerFromEnv builds the project vault writer the service uses,
 // with the same master key rule.
-func plaintextSealerFromEnv(lookup func(string) (string, bool), pool *pgxpool.Pool) (plaintextSealer, error) {
+func plaintextSealerFromEnv(lookup func(string) (string, bool), pool *pgxpool.Pool, opts ...repos.CurrentSecretVaultOption) (plaintextSealer, error) {
 	ring, err := vaultRingFromEnv(lookup)
 	if err != nil {
 		return nil, err
@@ -316,7 +320,7 @@ func plaintextSealerFromEnv(lookup func(string) (string, bool), pool *pgxpool.Po
 			return nil, fmt.Errorf("opening the project vault: %w", err)
 		}
 	}
-	return repos.NewCurrentSecretVaultRepository(pool, ring)
+	return repos.NewCurrentSecretVaultRepository(pool, ring, opts...)
 }
 
 // newPlaintextSecretID returns one hidden-secret name: 32 lowercase
@@ -348,6 +352,9 @@ func (r *plaintextRun) run(ctx context.Context) ([]plaintextFinding, error) {
 	var all []plaintextFinding
 	for _, project := range projects {
 		for _, table := range []string{plaintextTableConfiguration, plaintextTableToolkit} {
+			if r.section != "" && table != plaintextTableConfiguration {
+				continue
+			}
 			findings, err := r.table(ctx, project, table)
 			all = append(all, findings...)
 			if err != nil {
@@ -401,9 +408,13 @@ func (r *plaintextRun) table(ctx context.Context, project int64, table string) (
 	if err != nil {
 		return nil, err
 	}
+	where, args := "", []any{}
+	if r.section != "" {
+		where, args = " WHERE section = $1", []any{r.section}
+	}
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(
-		`SELECT id::bigint, COALESCE(type, ''), COALESCE(%s::text, 'null') FROM %s.%s ORDER BY id`,
-		plaintextColumn(table), schema, table))
+		`SELECT id::bigint, COALESCE(type, ''), COALESCE(%s::text, 'null') FROM %s.%s%s ORDER BY id`,
+		plaintextColumn(table), schema, table, where), args...)
 	if err != nil {
 		return nil, fmt.Errorf("read rows: %w", err)
 	}
