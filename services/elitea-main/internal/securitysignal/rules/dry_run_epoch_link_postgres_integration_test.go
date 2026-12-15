@@ -62,27 +62,22 @@ func TestTheDryRunNeverCountsAnEpochLinkRow(t *testing.T) {
 		t.Fatal("the fixture wrote no epoch link row")
 	}
 
-	types := []string{securitysignal.EpochLinkType, "platform.sink_changed"}
-	rows, err := pool.Query(ctx, rules.DryRunScanSQL, types,
-		first.Add(-24*time.Hour), time.Now().UTC().Add(30*24*time.Hour), 1000)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
+	// The dry run reads one type at a time; it is asked for the link type
+	// as well as the signals' own.
 	read := 0
-	for rows.Next() {
-		var (
-			eventID    string
-			recordedAt time.Time
-			canonical  []byte
-		)
-		if err := rows.Scan(&eventID, &recordedAt, &canonical); err != nil {
+	for _, typ := range []string{securitysignal.EpochLinkType, "platform.sink_changed"} {
+		rows, err := pool.Query(ctx, rules.DryRunScanSQL, typ,
+			first.Add(-24*time.Hour), time.Now().UTC().Add(30*24*time.Hour), 1000)
+		if err != nil {
 			t.Fatal(err)
 		}
-		read++
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
+		for rows.Next() {
+			read++
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if read != 2 {
 		t.Fatalf("the dry run read %d rows; want the 2 signals and never the %d link row(s)", read, links)

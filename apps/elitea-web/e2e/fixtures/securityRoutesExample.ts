@@ -19,7 +19,7 @@ export const SECURITY_ROUTES_EXAMPLE = {
       project_ids: [],
       include_floor_types: true,
       include_derived: true,
-      recipients: { kind: 'permission', permission: 'security.signals.view', roles: [], user_ids: [] },
+      recipients: { kind: 'permission', permission: 'security.signals.view', roles: [], user_ids: [], user_count: 0 },
       channels: ['bell', 'email'],
       rate_cap_per_hour: 20,
       digest_hour_utc: 8,

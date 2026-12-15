@@ -14,6 +14,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -103,7 +104,7 @@ func (f *fakeRoutes) Delete(_ context.Context, id, author int64) error {
 
 func routesRouter(service RouteService) http.Handler {
 	r := chi.NewRouter()
-	NewRoutesHandler(service).MountAdmin(r, gate(PermissionView), gate(PermissionManage))
+	NewRoutesHandler(service, holdsTestPermission(PermissionManage)).MountAdmin(r, gate(PermissionView), gate(PermissionManage))
 	return r
 }
 
@@ -278,7 +279,51 @@ func TestANilRouteServiceAnswers503(t *testing.T) {
 		t.Fatalf("nil service = %d, want 503", rec.Code)
 	}
 	var m *notify.RouteManager
-	if NewRoutesHandler(m).service != nil {
+	if NewRoutesHandler(m, nil).service != nil {
 		t.Fatal("a typed nil manager is not treated as no service")
+	}
+}
+
+// holdsTestPermission is the handler's permission check over the test's
+// X-Test-Permissions header.
+func holdsTestPermission(permission string) HoldsCentral {
+	return func(r *http.Request, _ string) (bool, error) {
+		return slices.Contains(strings.Split(r.Header.Get("X-Test-Permissions"), ","), permission), nil
+	}
+}
+
+func TestARouteReaderSeesHowManyNamedRecipientsButNotWho(t *testing.T) {
+	h := routesRouter(newFakeRoutes())
+	rec, _ := serveRule(t, h, ruleCall{method: http.MethodPost, path: AdminRoutesPath, body: teamRoute,
+		permissions: []string{PermissionManage}, user: "7"})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create = %d (%s)", rec.Code, rec.Body)
+	}
+	for _, tc := range []struct {
+		permissions []string
+		wantIDs     int
+	}{
+		{[]string{PermissionView}, 0},
+		{[]string{PermissionView, PermissionManage}, 2},
+	} {
+		for _, path := range []string{AdminRoutesPath, AdminRoutesPath + "/2"} {
+			rec, _ := serveRule(t, h, ruleCall{method: http.MethodGet, path: path, permissions: tc.permissions})
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET %s with %v = %d", path, tc.permissions, rec.Code)
+			}
+			var team RouteView
+			if path == AdminRoutesPath {
+				var list RouteList
+				if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+					t.Fatal(err)
+				}
+				team = list.Routes[1]
+			} else if err := json.Unmarshal(rec.Body.Bytes(), &team); err != nil {
+				t.Fatal(err)
+			}
+			if len(team.Recipients.UserIDs) != tc.wantIDs || team.Recipients.UserCount == nil || *team.Recipients.UserCount != 2 {
+				t.Errorf("GET %s with %v: user_ids %v, user_count %v", path, tc.permissions, team.Recipients.UserIDs, team.Recipients.UserCount)
+			}
+		}
 	}
 }

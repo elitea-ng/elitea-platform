@@ -133,8 +133,8 @@ describe('a rule’s response bindings', () => {
     fireEvent.click(await screen.findByTestId(`security-rule-row-${TUNED.rule_id}`, undefined, { timeout: 15_000 }));
     const drawer = await screen.findByTestId('security-rule-drawer', undefined, { timeout: 15_000 });
     expect(within(drawer).getByTestId('security-rule-responses-limits')).toHaveTextContent('never on a person named as affected');
-    fireEvent.click(within(drawer).getByTestId('security-rule-response-require_approval-on'));
-    await pickOption(within(drawer).getByTestId('security-rule-response-require_approval-duration'), '12 h');
+    fireEvent.click(within(drawer).getByTestId('security-rule-response-require-approval-on'));
+    await pickOption(within(drawer).getByTestId('security-rule-response-require-approval-duration'), '12 h');
     fireEvent.click(within(drawer).getByTestId('security-rule-responses-save'));
     await waitFor(() => expect(sent).toHaveLength(1));
     const stored = TUNED.override!;
@@ -176,7 +176,7 @@ describe('a rule’s response bindings after a save', () => {
     await waitFor(() => expect(reads).toBe(1), { timeout: 15_000 });
     fireEvent.click(await screen.findByTestId(`security-rule-row-${TUNED.rule_id}`, undefined, { timeout: 15_000 }));
     const drawer = await screen.findByTestId('security-rule-drawer', undefined, { timeout: 15_000 });
-    fireEvent.click(within(drawer).getByTestId('security-rule-response-throttle_user-on'));
+    fireEvent.click(within(drawer).getByTestId('security-rule-response-throttle-user-on'));
     fireEvent.click(within(drawer).getByTestId('security-rule-responses-save'));
     expect(await within(drawer).findByTestId('security-rule-responses-saved')).toBeInTheDocument();
     // The save refreshes the rules list; the section must survive it.
@@ -184,7 +184,7 @@ describe('a rule’s response bindings after a save', () => {
     await waitFor(() => expect(screen.getByTestId('security-rule-drawer')).toBeInTheDocument(), { timeout: 15_000 });
     const after = screen.getByTestId('security-rule-drawer');
     expect(within(after).getByTestId('security-rule-responses-saved')).toBeInTheDocument();
-    expect(within(after).getByTestId('security-rule-response-throttle_user-on')).toBeChecked();
+    expect(within(after).getByTestId('security-rule-response-throttle-user-on')).toBeChecked();
   }, testTimeout(30_000));
 });
 
@@ -214,5 +214,21 @@ describe('the Responses tab', () => {
     await mountAdmin('/security/signals/responses', 0, 'security-responses');
     await screen.findByTestId(`security-response-row-${ACTIVE.id}`, undefined, { timeout: 15_000 });
     await waitFor(() => expect(screen.queryByTestId(`security-response-end-${ACTIVE.id}`)).toBeNull());
+  }, testTimeout(30_000));
+
+  it('offers no Responses tab to a caller without the review action, whose list read would be refused', async () => {
+    setActions(['audit_trail_view']);
+    server.use(http.get('*/admin/security_signal_rules', () => HttpResponse.json({ rules: [TUNED] })));
+    await mountAdmin('/security/signals/rules', 0, 'security-rules');
+    await screen.findByTestId('admin-security-signals-tab-rules', undefined, { timeout: 15_000 });
+    await waitFor(() => expect(screen.queryByTestId('admin-security-signals-tab-responses')).toBeNull());
+  }, testTimeout(30_000));
+
+  it('offers the Responses tab to a caller with the review action', async () => {
+    setActions([SIGNAL_ACTION.review]);
+    server.use(http.get('*/admin/security_signal_rules', () => HttpResponse.json({ rules: [TUNED] })));
+    await mountAdmin('/security/signals/rules', 0, 'security-rules');
+    await screen.findByTestId('security-rules-table', undefined, { timeout: 15_000 });
+    await waitFor(() => expect(screen.getByTestId('admin-security-signals-tab-responses')).toBeInTheDocument());
   }, testTimeout(30_000));
 });

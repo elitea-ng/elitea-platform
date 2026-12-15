@@ -26,5 +26,8 @@ Client contract 1.128 adds the routes and the schemas `SecuritySignalRoute`,
 `platform.control_disabled` sees the two route change kinds when a route is
 narrowed or removed.
 
+A route read names the recipients' user ids only to a holder of
+`security.signals.manage`; a reader gets `user_count` instead.
+
 **No action needed.** No migration and no new setting; the routes table
 already exists.

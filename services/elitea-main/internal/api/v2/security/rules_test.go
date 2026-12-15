@@ -36,6 +36,8 @@ type fakeRules struct {
 	// dryRuns records each dry run; dryRun is its answer.
 	dryRuns []rules.DryRunInput
 	dryRun  rules.DryRunResult
+	// dryRunErr, when set, is every dry run's answer.
+	dryRunErr error
 }
 
 func (f *fakeRules) state() rules.RuleState {
@@ -77,6 +79,9 @@ func (f *fakeRules) Reset(_ context.Context, id string, author int64) (rules.Rul
 }
 
 func (f *fakeRules) DryRun(_ context.Context, id string, in rules.DryRunInput) (rules.DryRunResult, error) {
+	if f.dryRunErr != nil {
+		return rules.DryRunResult{}, f.dryRunErr
+	}
 	if id != f.rule.ID {
 		return rules.DryRunResult{}, rules.ErrUnknownRule
 	}

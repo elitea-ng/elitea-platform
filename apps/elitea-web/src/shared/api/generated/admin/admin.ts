@@ -312,6 +312,34 @@ import type {
 
 import { eliteaFetch } from ".././mutator";
 
+// https://stackoverflow.com/questions/49579094/typescript-conditional-types-filter-out-readonly-properties-pick-only-requir/49579497#49579497
+type IfEquals<X, Y, A = X, B = never> =
+  (<T>() => T extends X ? 1 : 2) extends <T>() => T extends Y ? 1 : 2 ? A : B;
+
+type WritableKeys<T> = {
+  [P in keyof T]-?: IfEquals<
+    { [Q in P]: T[P] },
+    { -readonly [Q in P]: T[P] },
+    P
+  >;
+}[keyof T];
+
+type UnionToIntersection<U> = (U extends any ? (k: U) => void : never) extends (
+  k: infer I,
+) => void
+  ? I
+  : never;
+type DistributeReadOnlyOverUnions<T> = T extends any ? NonReadonly<T> : never;
+
+type Writable<T> = Pick<T, WritableKeys<T>>;
+type NonReadonly<T> = [T] extends [UnionToIntersection<T>]
+  ? {
+      [P in keyof Writable<T>]: T[P] extends object
+        ? NonReadonly<NonNullable<T[P]>>
+        : T[P];
+    }
+  : DistributeReadOnlyOverUnions<T>;
+
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 const withQueryKey = <T extends object, K>(
@@ -23177,7 +23205,7 @@ export const getCreateSecuritySignalRouteUrl = () => {
  * @summary Create a security signal notification route
  */
 export const createSecuritySignalRoute = async (
-  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<createSecuritySignalRouteResponse> => {
   const getHeaders = (
@@ -23216,7 +23244,7 @@ export const createSecuritySignalRoute = async (
 };
 
 export const getCreateSecuritySignalRouteQueryKey = (
-  securitySignalRouteWrite?: SecuritySignalRouteWrite,
+  securitySignalRouteWrite?: NonReadonly<SecuritySignalRouteWrite>,
 ) => {
   return [
     "POST",
@@ -23229,7 +23257,7 @@ export const getCreateSecuritySignalRouteQueryOptions = <
   TData = Awaited<ReturnType<typeof createSecuritySignalRoute>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23272,7 +23300,7 @@ export function useCreateSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof createSecuritySignalRoute>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -23299,7 +23327,7 @@ export function useCreateSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof createSecuritySignalRoute>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23326,7 +23354,7 @@ export function useCreateSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof createSecuritySignalRoute>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23349,7 +23377,7 @@ export function useCreateSecuritySignalRoute<
   TData = Awaited<ReturnType<typeof createSecuritySignalRoute>>,
   TError = ErrorResponse | N401Response | N403Response,
 >(
-  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23669,7 +23697,7 @@ export const getUpdateSecuritySignalRouteUrl = (routeId: number) => {
  */
 export const updateSecuritySignalRoute = async (
   routeId: number,
-  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options?: Parameters<typeof eliteaFetch>[1],
 ): Promise<updateSecuritySignalRouteResponse> => {
   const getHeaders = (
@@ -23709,7 +23737,7 @@ export const updateSecuritySignalRoute = async (
 
 export const getUpdateSecuritySignalRouteQueryKey = (
   routeId: number,
-  securitySignalRouteWrite?: SecuritySignalRouteWrite,
+  securitySignalRouteWrite?: NonReadonly<SecuritySignalRouteWrite>,
 ) => {
   return [
     "PUT",
@@ -23723,7 +23751,7 @@ export const getUpdateSecuritySignalRouteQueryOptions = <
   TError = ErrorResponse | N401Response | N403Response,
 >(
   routeId: number,
-  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23772,7 +23800,7 @@ export function useUpdateSecuritySignalRoute<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   routeId: number,
-  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options: {
     query: Partial<
       UseQueryOptions<
@@ -23800,7 +23828,7 @@ export function useUpdateSecuritySignalRoute<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   routeId: number,
-  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23828,7 +23856,7 @@ export function useUpdateSecuritySignalRoute<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   routeId: number,
-  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options?: {
     query?: Partial<
       UseQueryOptions<
@@ -23852,7 +23880,7 @@ export function useUpdateSecuritySignalRoute<
   TError = ErrorResponse | N401Response | N403Response,
 >(
   routeId: number,
-  securitySignalRouteWrite: SecuritySignalRouteWrite,
+  securitySignalRouteWrite: NonReadonly<SecuritySignalRouteWrite>,
   options?: {
     query?: Partial<
       UseQueryOptions<

@@ -53,14 +53,47 @@ type RouteService interface {
 }
 
 // RoutesHandler serves the routes API.
-type RoutesHandler struct{ service RouteService }
+type RoutesHandler struct {
+	service RouteService
+	// canManage tells a caller who may see the named recipients' user ids
+	// (security.signals.manage) from a reader. Nil withholds them from
+	// every read.
+	canManage HoldsCentral
+}
 
-// NewRoutesHandler builds the handler. A nil service answers 503.
-func NewRoutesHandler(service RouteService) *RoutesHandler {
+// NewRoutesHandler builds the handler. A nil service answers 503;
+// canManage is the manage permission check of the reads.
+func NewRoutesHandler(service RouteService, canManage HoldsCentral) *RoutesHandler {
 	if m, ok := service.(*notify.RouteManager); ok && m == nil {
 		service = nil
 	}
-	return &RoutesHandler{service: service}
+	return &RoutesHandler{service: service, canManage: canManage}
+}
+
+// showsUserIDs answers whether the caller of a read sees the named
+// recipients' user ids. A failed check withholds them.
+func (h *RoutesHandler) showsUserIDs(r *http.Request) bool {
+	if h.canManage == nil {
+		return false
+	}
+	held, err := h.canManage(r, "")
+	if err != nil {
+		slog.WarnContext(r.Context(), "security signal routes: manage check failed; recipients withheld", "err", err)
+		return false
+	}
+	return held
+}
+
+// readView is routeView for a read: user_count always, and the user ids
+// only for a caller who may manage routes.
+func readView(route notify.Route, showIDs bool) RouteView {
+	v := routeView(route)
+	n := len(v.Recipients.UserIDs)
+	v.Recipients.UserCount = &n
+	if !showIDs {
+		v.Recipients.UserIDs = []int64{}
+	}
+	return v
 }
 
 // MountAdmin registers the five routes: the reads behind view, the writes
@@ -82,6 +115,11 @@ type RouteRecipients struct {
 	Permission *string  `json:"permission"`
 	Roles      []string `json:"roles"`
 	UserIDs    []int64  `json:"user_ids"`
+	// UserCount is how many named users the route reaches. A read sets it;
+	// a write ignores it. A caller without security.signals.manage gets the
+	// count and an empty user_ids: who receives security alerts is not shown
+	// to a reader.
+	UserCount *int `json:"user_count,omitempty"`
 }
 
 // RouteView is one route (v2.yaml SecuritySignalRoute).
@@ -202,8 +240,9 @@ func (h *RoutesHandler) List(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := RouteList{Routes: make([]RouteView, 0, len(routes)), FloorTypes: orNone(securitysignal.FloorTypes(securitysignal.Builtin()))}
+	showIDs := h.showsUserIDs(r)
 	for _, route := range routes {
-		out.Routes = append(out.Routes, routeView(route))
+		out.Routes = append(out.Routes, readView(route, showIDs))
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -222,7 +261,7 @@ func (h *RoutesHandler) Get(w http.ResponseWriter, r *http.Request) {
 		writeRouteError(r.Context(), w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, routeView(route))
+	writeJSON(w, http.StatusOK, readView(route, h.showsUserIDs(r)))
 }
 
 // Create writes a new route.

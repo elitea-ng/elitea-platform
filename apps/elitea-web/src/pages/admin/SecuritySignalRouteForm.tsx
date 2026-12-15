@@ -45,6 +45,7 @@ import {
   type RouteForm,
 } from './securitySignalRoutesModel';
 import { confidenceLabel, severityLabel } from './securitySignalLabels';
+import { testIdPart } from './testIdPart';
 
 interface PartProps {
   readonly form: RouteForm;
@@ -117,7 +118,7 @@ function Delivery({ form, onChange }: PartProps): ReactNode {
           <FormControlLabel key={channel} label={channelLabel(channel)} control={
             <BaseCheckbox size="small" checked={form.channels.includes(channel)}
               onChange={(event) => onChange({ ...form, channels: toggle(channel, event.target.checked) })}
-              slotProps={{ input: { 'data-testid': `security-route-channel-${channel}` } as object }} />
+              slotProps={{ input: { 'data-testid': `security-route-channel-${testIdPart(channel)}` } as object }} />
           } />
         ))}
       </FormGroup>

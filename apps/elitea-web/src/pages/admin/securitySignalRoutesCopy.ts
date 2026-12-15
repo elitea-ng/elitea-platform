@@ -54,7 +54,7 @@ export function channelLabel(channel: string): string {
   }
 }
 
-/** Who a route reaches, in words; named people by count (their names are in the form). */
+/** Who a route reaches, in words; named people by count (a reader gets the count only; an editor sees their names in the form). */
 export function recipientsText(route: SecuritySignalRoute): string {
   const r = route.recipients;
   if (r.kind === 'permission') {
@@ -63,7 +63,7 @@ export function recipientsText(route: SecuritySignalRoute): string {
   if (r.kind === 'roles') {
     return t('pages.admin.securityRoutes.recipients.roles', 'Roles: {{roles}}', { roles: r.roles.join(', ') });
   }
-  return t('pages.admin.securityRoutes.recipients.users', '{{count}} named people', { count: r.user_ids.length });
+  return t('pages.admin.securityRoutes.recipients.users', '{{count}} named people', { count: r.user_count ?? r.user_ids.length });
 }
 
 /** The rule every recipient is held to (the dispatcher's visibility check). */

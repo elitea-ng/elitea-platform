@@ -117,7 +117,7 @@ Under the rules table, **Notification routes** lists the [notification routes](#
 
 ### Responses tab
 
-The **Responses** tab (`/admin/app/security/signals/responses`) lists the [responses](#responses) that restrict a person, read from `GET /api/v2/admin/security_signal_responses`: the active ones first, then those that ended in the last 7 days. Each row shows the kind, the person by pseudonym (or **Erased**), whether a rule or an operator started it, the request ceiling of a throttle, when it started, when it ends or ended, and its state. **End now** ends an active response at once (`POST .../{response_id}:end`); it is shown to holders of `security.signals.review`. An end the platform could not finish yet says it is retried every 30 seconds. If the list cannot be read, the tab says so and offers **Retry**.
+The **Responses** tab (`/admin/app/security/signals/responses`) lists the [responses](#responses) that restrict a person, read from `GET /api/v2/admin/security_signal_responses`: the active ones first, then those that ended in the last 7 days. Each row shows the kind, the person by pseudonym (or **Erased**), whether a rule or an operator started it, the request ceiling of a throttle, when it started, when it ends or ended, and its state. **End now** ends an active response at once (`POST .../{response_id}:end`). The list and **End now** need `security.signals.review`, so the console shows the tab only to its holders (the capability document's `security_signals_review` action). An end the platform could not finish yet says it is retried every 30 seconds. If the list cannot be read, the tab says so and offers **Retry**.
 
 ### Export
 
@@ -321,7 +321,7 @@ A dry run answers "what would this rule have caught?" before you change it. The 
 
 The stored signals of the rule's types in the range are replayed in the order elitea-main recorded them, through the same grouping and counting code the live rule runs, with counters kept in memory. The answer holds `fires` (how many times the draft would have fired), `matches` (the first ten fires: the time, the window, the group by the kinds of its key, a 16-digit pseudonym of the key, the subject or target as the ledger stores it, and up to 20 contributing signal ids), `scanned` and `effective` (the values replayed). Nothing is written: no counter, fire, override, audit event or `platform.control_disabled` signal. It reads central data only and never resolves a pseudonym to a person. A value outside the rule's bounds, or a range that is empty, reversed or longer than 30 days, is refused with HTTP 400.
 
-**The read is bounded.** It reads at most 50,000 signals in a read-only transaction with a 5-second statement limit. When a bound stops it, `truncated` is `true` and `truncated_by` says `rows` or `time`; the answer covers the signals read. Choose a shorter range for a complete answer.
+**The work is bounded.** It reads at most 50,000 signals, one type at a time in the order they occurred, in a read-only transaction with a 5-second limit per statement, and the replay stops after 10 seconds. When a bound stops it, `truncated` is `true` and `truncated_by` says `rows` or `time`; the answer covers what was counted. Choose a shorter range for a complete answer. Each elitea-main replica runs at most two dry runs at a time; another one is refused with HTTP 503 and a `Retry-After` header.
 
 **What a dry run cannot see.**
 
@@ -452,7 +452,7 @@ The routes are read and changed through these routes, and in the console under *
 
 | Route | Permission | What it does |
 | --- | --- | --- |
-| `GET /api/v2/admin/security_signal_routes` | `security.signals.view` | Lists every route, the default first, and the floor types the default route must keep sending |
+| `GET /api/v2/admin/security_signal_routes` | `security.signals.view` | Lists every route, the default first, and the floor types the default route must keep sending. Named recipients' user ids are answered only to a holder of `security.signals.manage`; a reader gets `user_count` and an empty `user_ids` |
 | `GET /api/v2/admin/security_signal_routes/{route_id}` | `security.signals.view` | Reads one route |
 | `POST /api/v2/admin/security_signal_routes` | `security.signals.manage` | Adds a route (never a default one) |
 | `PUT /api/v2/admin/security_signal_routes/{route_id}` | `security.signals.manage` | Replaces every field of a route |

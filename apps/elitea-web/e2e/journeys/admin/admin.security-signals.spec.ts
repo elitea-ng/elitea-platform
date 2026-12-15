@@ -397,7 +397,14 @@ test('an administrator throttles a person from a signal, sees it active and ends
     },
   );
 
+  // The console document is the real server's, never routed: the button's
+  // gate reads the two actions the throttle needs from it.
+  const consoleRead = page.waitForResponse(
+    (r) => new URL(r.url()).pathname.endsWith('/api/v2/admin/console') && r.request().method() === 'GET',
+  );
   await page.goto(`${BASE_URL}/admin/app/security/signals/list`, { waitUntil: 'domcontentloaded' });
+  const consoleDocument = (await (await consoleRead).json()) as { actions?: unknown };
+  expect(consoleDocument.actions).toEqual(expect.arrayContaining(['security_signals_review', 'llm_policy_manage']));
   await page.getByTestId(`security-signal-row-${first.signal_id}`).click({ timeout: 20_000 });
   const drawer = page.getByTestId('security-signal-drawer');
   const button = drawer.getByTestId('security-signal-action-throttle-user');

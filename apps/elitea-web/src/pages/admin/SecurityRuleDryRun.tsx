@@ -96,6 +96,11 @@ export interface SecurityRuleDryRunProps {
 export function SecurityRuleDryRun({ rule, draft }: SecurityRuleDryRunProps): ReactNode {
   const run = adminWritableWhen('security-signals', rulesWritable(useAdminConsole())).guard(useDryRunSecuritySignalRule());
   const [days, setDays] = useState<number>(7);
+  // The values the shown result was computed for: a change of the form or
+  // the range hides it, so an old count never sits beside new values.
+  const current = JSON.stringify({ draft, days });
+  const [ranFor, setRanFor] = useState<string | null>(null);
+  const fresh = ranFor === current;
   return (
     <Box component="section" sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }} data-testid="security-rule-dry-run"
       aria-label={t('pages.admin.securityRules.dryRun.title', 'Dry run')}>
@@ -112,16 +117,16 @@ export function SecurityRuleDryRun({ rule, draft }: SecurityRuleDryRunProps): Re
           ))}
         </TextField>
         <Button size="small" variant="secondary" disabled={draft === undefined || run.isPending} data-testid="security-rule-dry-run-start"
-          onClick={() => { if (draft !== undefined) run.mutate({ rule, draft, days }); }}>
+          onClick={() => { if (draft !== undefined) { setRanFor(current); run.mutate({ rule, draft, days }); } }}>
           {t('pages.admin.securityRules.dryRun.start', 'Dry run')}
         </Button>
       </Box>
-      {run.isError ? (
+      {fresh && run.isError ? (
         <Alert severity="error" data-testid="security-rule-dry-run-error">
           {serverErrorMessage(run.error, t('pages.admin.securityRules.dryRun.error', 'The dry run could not be done.'))}
         </Alert>
       ) : null}
-      {run.data === undefined ? null : <Result result={run.data} />}
+      {!fresh || run.data === undefined ? null : <Result result={run.data} />}
     </Box>
   );
 }

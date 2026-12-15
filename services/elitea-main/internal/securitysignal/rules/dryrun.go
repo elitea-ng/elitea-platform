@@ -8,9 +8,14 @@ package rules
 // nothing: no counter, no fire, no signal, no rule row, and no
 // platform.control_disabled (nothing is saved).
 //
-// The scan is bounded: a read-only transaction with a statement timeout,
-// and a row limit. A scan the bound cut short says so (Truncated, and by
-// what), with the fires of the rows it read.
+// The work is bounded. The scan is a read-only transaction with a
+// statement timeout and a row limit; it reads one type at a time in
+// occurred_at order, which the (signal_type, occurred_at) index serves, so
+// the limit stops the read rather than a sort of the whole range, and the
+// rows are put in recorded order in memory. The replay has its own time
+// limit, and at most DryRunConcurrency dry runs run at once in a process.
+// A dry run a bound cut short says so (Truncated, and by what), with the
+// fires of what it did count.
 //
 // What a replay cannot know, it says rather than guess. Coalescing
 // (ADR-0058 decision 4) stores only the first signal of a window and,
@@ -25,12 +30,15 @@ package rules
 // computed at ingest and not stored).
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
@@ -48,6 +56,10 @@ const (
 	DryRunMaxRows = 50000
 	// DryRunStatementTimeout bounds the read's statement time.
 	DryRunStatementTimeout = 5 * time.Second
+	// DryRunReplayTimeout bounds the replay's time.
+	DryRunReplayTimeout = 10 * time.Second
+	// DryRunConcurrency is how many dry runs one process runs at once.
+	DryRunConcurrency = 2
 )
 
 // The reasons a scan was cut short.
@@ -59,6 +71,9 @@ const (
 // ErrDryRunRange refuses a range that is empty, reversed or longer than
 // DryRunMaxRange.
 var ErrDryRunRange = errors.New("security signal rule dry run range is invalid")
+
+// ErrDryRunBusy refuses a dry run while DryRunConcurrency others run.
+var ErrDryRunBusy = errors.New("too many security signal rule dry runs are running; try again shortly")
 
 // ReplayEntry is one stored signal and the time Main recorded it: the
 // clock the live evaluator counted it on.
@@ -112,6 +127,9 @@ func (ev *Evaluator) Replay(ctx context.Context, r Rule, s Settings, entries []R
 	trusted := ev.trusted.Load()
 	var fires []Fire
 	for _, re := range entries {
+		if err := ctx.Err(); err != nil {
+			return fires, err
+		}
 		e := re.Entry
 		if !ev.countable(e) {
 			continue
@@ -162,11 +180,12 @@ type DryRunResult struct {
 type DryRunBounds struct {
 	MaxRows          int
 	StatementTimeout time.Duration
+	ReplayTimeout    time.Duration
 }
 
 // DefaultDryRunBounds are the production bounds.
 func DefaultDryRunBounds() DryRunBounds {
-	return DryRunBounds{MaxRows: DryRunMaxRows, StatementTimeout: DryRunStatementTimeout}
+	return DryRunBounds{MaxRows: DryRunMaxRows, StatementTimeout: DryRunStatementTimeout, ReplayTimeout: DryRunReplayTimeout}
 }
 
 // SetDryRunBounds changes the bounds (a test makes them small); a zero
@@ -179,6 +198,9 @@ func (m *Manager) SetDryRunBounds(b DryRunBounds) {
 	if b.StatementTimeout <= 0 {
 		b.StatementTimeout = d.StatementTimeout
 	}
+	if b.ReplayTimeout <= 0 {
+		b.ReplayTimeout = d.ReplayTimeout
+	}
 	m.dryRun = b
 }
 
@@ -189,16 +211,18 @@ func (m *Manager) dryRunBounds() DryRunBounds {
 	return m.dryRun
 }
 
-// dryRunScanSQL reads the stored signals of the rule's types that occurred
-// in the range, in the order Main recorded them. It joins nothing: no
-// surrogate is resolved to a person. Epoch link rows are not signals.
+// dryRunScanSQL reads the stored signals of one of the rule's types that
+// occurred in the range, in occurred_at order: the (signal_type,
+// occurred_at) index serves it, so the limit ends the read. It joins
+// nothing: no surrogate is resolved to a person. Epoch link rows are not
+// signals.
 const dryRunScanSQL = `
-SELECT s.event_id::text, s.recorded_at, s.canonical
+SELECT s.id, s.event_id::text, s.recorded_at, s.canonical
   FROM elitea_runtime.security_signals AS s
- WHERE s.signal_type = ANY($1::text[])
+ WHERE s.signal_type = $1
    AND s.signal_type <> 'chain.epoch_link'
    AND s.occurred_at >= $2 AND s.occurred_at < $3
- ORDER BY s.recorded_at, s.id
+ ORDER BY s.occurred_at
  LIMIT $4`
 
 // DryRun replays the stored signals of rule ruleID's types through the
@@ -221,6 +245,12 @@ func (m *Manager) DryRun(ctx context.Context, ruleID string, in DryRunInput) (Dr
 	if err != nil {
 		return DryRunResult{}, err
 	}
+	select {
+	case m.dryRunSlots <- struct{}{}:
+		defer func() { <-m.dryRunSlots }()
+	default:
+		return DryRunResult{}, ErrDryRunBusy
+	}
 	bounds := m.dryRunBounds()
 	settings := EffectiveSettings(r, o, nil)
 	out := DryRunResult{RuleID: r.ID, Since: since, Until: until, Settings: settings, Matches: []Fire{}, MaxRows: bounds.MaxRows}
@@ -233,11 +263,17 @@ func (m *Manager) DryRun(ctx context.Context, ruleID string, in DryRunInput) (Dr
 			out.Coalesced += e.Entry.Signal.Count
 		}
 	}
-	out.Scanned, out.Truncated, out.TruncatedBy = len(entries), truncatedBy != "", truncatedBy
-	fires, err := m.evaluator.Replay(ctx, r, settings, entries)
-	if err != nil {
+	replayCtx, cancel := context.WithTimeout(ctx, bounds.ReplayTimeout)
+	defer cancel()
+	fires, err := m.evaluator.Replay(replayCtx, r, settings, entries)
+	switch {
+	case err != nil && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded):
+		// The replay's own bound: the fires counted so far, said so.
+		truncatedBy = TruncatedByTime
+	case err != nil:
 		return DryRunResult{}, err
 	}
+	out.Scanned, out.Truncated, out.TruncatedBy = len(entries), truncatedBy != "", truncatedBy
 	out.Fires = len(fires)
 	out.Matches = append(out.Matches, fires[:min(len(fires), DryRunMatchLimit)]...)
 	return out, nil
@@ -263,9 +299,10 @@ func dryRunRange(since, until, now time.Time) (time.Time, time.Time, error) {
 }
 
 // scan reads the rule's stored signals in a read-only transaction with a
-// statement timeout. It answers the entries read and, when the bound cut
-// the read short, which bound did (the rows read before a timeout are
-// kept).
+// statement timeout, one type at a time, and answers them in recorded
+// order (the clock the live evaluator counted on) and, when a bound cut
+// the read short, which bound did (the rows read before it are kept). The
+// row bound counts rows read, decodable or not.
 func (m *Manager) scan(ctx context.Context, r Rule, since, until time.Time, b DryRunBounds) ([]ReplayEntry, string, error) {
 	tx, err := m.db.Begin(ctx)
 	if err != nil {
@@ -280,38 +317,78 @@ func (m *Manager) scan(ctx context.Context, r Rule, since, until time.Time, b Dr
 		fmt.Sprintf("%dms", b.StatementTimeout.Milliseconds())); err != nil {
 		return nil, "", fmt.Errorf("security signal rule dry run: statement timeout: %w", err)
 	}
-	rows, err := tx.Query(ctx, dryRunScanSQL, r.Types, since, until, b.MaxRows+1)
+	var (
+		read        int
+		out         []scannedEntry
+		truncatedBy string
+	)
+	for _, typ := range r.Types {
+		by, err := scanType(ctx, tx, typ, since, until, b.MaxRows, &read, &out)
+		if err != nil {
+			return nil, "", err
+		}
+		if by != "" {
+			truncatedBy = by
+			break
+		}
+	}
+	slices.SortFunc(out, func(a, b scannedEntry) int {
+		if n := a.entry.At.Compare(b.entry.At); n != 0 {
+			return n
+		}
+		return cmp.Compare(a.id, b.id)
+	})
+	entries := make([]ReplayEntry, len(out))
+	for i, e := range out {
+		entries[i] = e.entry
+	}
+	return entries, truncatedBy, nil
+}
+
+// scannedEntry is one decoded row with its ledger id, for the recorded
+// order.
+type scannedEntry struct {
+	id    int64
+	entry ReplayEntry
+}
+
+// scanType reads one type's rows into out while read stays under maxRows.
+// It answers the bound that cut it short, if one did.
+func scanType(ctx context.Context, tx pgx.Tx, typ string, since, until time.Time, maxRows int,
+	read *int, out *[]scannedEntry) (string, error) {
+	rows, err := tx.Query(ctx, dryRunScanSQL, typ, since, until, maxRows-*read+1)
 	if err != nil {
 		if isQueryCanceled(err) {
-			return nil, TruncatedByTime, nil
+			return TruncatedByTime, nil
 		}
-		return nil, "", fmt.Errorf("security signal rule dry run: read: %w", err)
+		return "", fmt.Errorf("security signal rule dry run: read: %w", err)
 	}
 	defer rows.Close()
-	var out []ReplayEntry
 	for rows.Next() {
-		if len(out) == b.MaxRows {
-			return out, TruncatedByRows, nil
+		if *read == maxRows {
+			return TruncatedByRows, nil
 		}
+		*read++
 		var (
+			id        int64
 			eventID   string
 			at        time.Time
 			canonical []byte
 		)
-		if err := rows.Scan(&eventID, &at, &canonical); err != nil {
-			return nil, "", fmt.Errorf("security signal rule dry run: scan: %w", err)
+		if err := rows.Scan(&id, &eventID, &at, &canonical); err != nil {
+			return "", fmt.Errorf("security signal rule dry run: scan: %w", err)
 		}
 		if e, ok := replayEntryOf(eventID, canonical); ok {
-			out = append(out, ReplayEntry{Entry: e, At: at})
+			*out = append(*out, scannedEntry{id: id, entry: ReplayEntry{Entry: e, At: at}})
 		}
 	}
 	if err := rows.Err(); err != nil {
 		if isQueryCanceled(err) {
-			return out, TruncatedByTime, nil
+			return TruncatedByTime, nil
 		}
-		return nil, "", fmt.Errorf("security signal rule dry run: read: %w", err)
+		return "", fmt.Errorf("security signal rule dry run: read: %w", err)
 	}
-	return out, "", nil
+	return "", nil
 }
 
 // replayEntryOf is the entry the evaluator saw, from the stored chained

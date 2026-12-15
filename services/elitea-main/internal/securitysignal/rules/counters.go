@@ -126,34 +126,36 @@ type memCounter struct {
 	server              bool
 }
 
-type counterKey struct{ ruleID, group, member string }
-
-type fireKey struct {
-	ruleID, group string
-	start         time.Time
-}
+// groupKey is one (rule, group): the counters are indexed by it, so a
+// count reads its own group's members and fires, never the whole store.
+type groupKey struct{ ruleID, group string }
 
 // memCounters is the counters in memory, for a dry run. Not safe for
 // concurrent use: one replay owns it.
 type memCounters struct {
-	counters map[counterKey]*memCounter
-	// fires is each claimed (rule, fire group, window start) with its
-	// fired_at.
-	fires map[fireKey]time.Time
+	// counters is each group's members.
+	counters map[groupKey]map[string]*memCounter
+	// fires is each claimed fire group's window starts with their fired_at.
+	fires map[groupKey]map[time.Time]time.Time
 }
 
 func newMemCounters() *memCounters {
-	return &memCounters{counters: map[counterKey]*memCounter{}, fires: map[fireKey]time.Time{}}
+	return &memCounters{counters: map[groupKey]map[string]*memCounter{}, fires: map[groupKey]map[time.Time]time.Time{}}
 }
 
 func (*memCounters) lock(context.Context, string, string) error { return nil }
 
 // record is upsertCounterSQL.
 func (m *memCounters) record(_ context.Context, r memberRow) error {
-	k := counterKey{r.ruleID, r.group, r.member}
-	c, ok := m.counters[k]
+	g := groupKey{r.ruleID, r.group}
+	members := m.counters[g]
+	if members == nil {
+		members = map[string]*memCounter{}
+		m.counters[g] = members
+	}
+	c, ok := members[r.member]
 	if !ok {
-		m.counters[k] = &memCounter{projectID: r.projectID, firstSeen: r.at, lastSeen: r.at, eventID: r.eventID, server: r.server}
+		members[r.member] = &memCounter{projectID: r.projectID, firstSeen: r.at, lastSeen: r.at, eventID: r.eventID, server: r.server}
 		return nil
 	}
 	if !c.lastSeen.After(r.at.Add(-r.window)) {
@@ -179,11 +181,8 @@ type memMember struct {
 // countGroup is countGroupSQL.
 func (m *memCounters) countGroup(_ context.Context, q groupQuery) (bool, groupCount, error) {
 	var lastFire *time.Time
-	for k, at := range m.fires {
-		if k.ruleID != q.ruleID || k.group != q.fireID {
-			continue
-		}
-		if k.start.Equal(q.start) {
+	for start, at := range m.fires[groupKey{q.ruleID, q.fireID}] {
+		if start.Equal(q.start) {
 			return true, groupCount{}, nil
 		}
 		if lastFire == nil || at.After(*lastFire) {
@@ -192,17 +191,14 @@ func (m *memCounters) countGroup(_ context.Context, q groupQuery) (bool, groupCo
 		}
 	}
 	var members []memMember
-	for k, c := range m.counters {
-		if k.ruleID != q.ruleID || k.group != q.keyDigest {
-			continue
-		}
+	for member, c := range m.counters[groupKey{q.ruleID, q.keyDigest}] {
 		if !c.lastSeen.After(q.since) || c.lastSeen.After(q.now) {
 			continue
 		}
 		if lastFire != nil && !c.firstSeen.After(*lastFire) {
 			continue
 		}
-		members = append(members, memMember{member: k.member, row: *c})
+		members = append(members, memMember{member: member, row: *c})
 	}
 	var c groupCount
 	if len(members) == 0 {
@@ -244,19 +240,26 @@ func (m *memCounters) countGroup(_ context.Context, q groupQuery) (bool, groupCo
 
 // claimFire is insertFireSQL.
 func (m *memCounters) claimFire(_ context.Context, f fireClaim) (bool, error) {
-	k := fireKey{f.ruleID, f.fireID, f.start}
-	if _, ok := m.fires[k]; ok {
-		return false, nil
+	g := groupKey{f.ruleID, f.fireID}
+	starts := m.fires[g]
+	if starts == nil {
+		starts = map[time.Time]time.Time{}
+		m.fires[g] = starts
 	}
-	m.fires[k] = f.at
+	for start := range starts {
+		if start.Equal(f.start) {
+			return false, nil
+		}
+	}
+	starts[f.start] = f.at
 	return true, nil
 }
 
 // countHistory is countHistorySQL.
 func (m *memCounters) countHistory(_ context.Context, ruleID, group string, from, before time.Time) (int64, error) {
 	var n int64
-	for k, c := range m.counters {
-		if k.ruleID == ruleID && k.group == group && c.lastSeen.After(from) && c.lastSeen.Before(before) {
+	for _, c := range m.counters[groupKey{ruleID, group}] {
+		if c.lastSeen.After(from) && c.lastSeen.Before(before) {
 			n++
 		}
 	}

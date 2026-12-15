@@ -270,6 +270,9 @@ describe('the Security signals rules tab', () => {
     expect(within(result).getAllByTestId('security-rule-dry-run-match')[0]).toHaveTextContent(DRY_RUN.matches[0]!.contributing_signal_ids[0]!);
     expect(within(result).queryByTestId('security-rule-dry-run-lower-bound')).toBeNull();
     expect(sent.some((call) => (call as { notify_route_id?: unknown }).notify_route_id !== undefined)).toBe(false);
+    // A changed value hides the result: it was computed for threshold 4.
+    fireEvent.change(within(drawer).getByTestId('security-rule-threshold'), { target: { value: '5' } });
+    await waitFor(() => expect(within(drawer).queryByTestId('security-rule-dry-run-result')).toBeNull());
   }, testTimeout(30_000));
 
   it('says the dry run count is a lower bound when coalesced signals are in the range, and when the bound cut it short', async () => {

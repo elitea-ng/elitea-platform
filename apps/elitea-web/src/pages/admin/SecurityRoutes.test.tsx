@@ -17,6 +17,7 @@ import { server } from '@/test/setup';
 import { testTimeout } from '@/test/timeouts';
 
 import { SECURITY_ROUTES_EXAMPLE } from '../../../e2e/fixtures/securityRoutesExample';
+import { recipientsText } from './securitySignalRoutesCopy';
 import { mountAdmin, setActions, setUpAccess } from './__tests__/accessHarness';
 
 const ROUTES = '*/admin/security_signal_routes';
@@ -92,6 +93,11 @@ describe('the notification routes editor', () => {
     expect(SECURITY_ROUTES_EXAMPLE).toEqual(LISTING);
   });
 
+  it('counts named people from user_count, which a reader gets without the ids', () => {
+    const named: SecuritySignalRoute = { ...AUDITORS, recipients: { kind: 'users', permission: null, roles: [], user_ids: [], user_count: 3 } };
+    expect(recipientsText(named)).toBe('3 named people');
+  });
+
   it('lists the routes and offers no delete for the default route', async () => {
     serveRoutes([DEFAULT, AUDITORS]);
     await openRoutes();
@@ -131,7 +137,7 @@ describe('the notification routes editor', () => {
     fireEvent.click(screen.getByTestId('security-route-edit-1'));
     const dialog = await screen.findByTestId('security-route-form');
     change('security-route-severity', 'medium');
-    fireEvent.click(screen.getByTestId('security-route-channel-web_push'));
+    fireEvent.click(screen.getByTestId('security-route-channel-web-push'));
     expect(within(dialog).queryByTestId('security-route-weakening')).toBeNull();
     fireEvent.click(confirmOf(dialog, 'Save route'));
     await waitFor(() => expect(sent).toHaveLength(1));
@@ -184,7 +190,7 @@ describe('the notification routes editor', () => {
     await openRoutes();
     fireEvent.click(screen.getByTestId('security-route-edit-7'));
     const dialog = await screen.findByTestId('security-route-form');
-    fireEvent.click(screen.getByTestId('security-route-channel-email_digest'));
+    fireEvent.click(screen.getByTestId('security-route-channel-email-digest'));
     expect(within(dialog).getByTestId('security-route-weakening')).toHaveAttribute('data-kind', 'route_narrowed');
     fireEvent.click(confirmOf(dialog, 'Cancel'));
     await waitFor(() => expect(screen.queryByTestId('security-route-form')).toBeNull());

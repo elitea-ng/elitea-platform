@@ -15443,7 +15443,17 @@ components:
           items: { type: string }
         user_ids:
           type: array
+          description: >
+            The named users. A read answers them only to a caller who holds
+            security.signals.manage; a reader gets an empty list and
+            user_count.
           items: { type: integer, format: int64 }
+        user_count:
+          type: integer
+          readOnly: true
+          description: >
+            How many named users the route reaches, on every read; a write
+            ignores it.
       example:
         kind: roles
         permission: null
@@ -15547,6 +15557,7 @@ components:
           permission: security.signals.view
           roles: []
           user_ids: []
+          user_count: 0
         channels: [bell, email]
         rate_cap_per_hour: 20
         digest_hour_utc: 8
@@ -15581,6 +15592,7 @@ components:
               permission: security.signals.view
               roles: []
               user_ids: []
+              user_count: 0
             channels: [bell, email]
             rate_cap_per_hour: 20
             digest_hour_utc: 8
@@ -37095,7 +37107,7 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '503':
-          description: The rules are not available (no database)
+          description: The rules are not available (no database), or too many dry runs are running (Retry-After says when to try again)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

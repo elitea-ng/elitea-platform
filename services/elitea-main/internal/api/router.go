@@ -4049,7 +4049,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// the reads behind security.signals.view, the writes
 					// behind security.signals.manage (`deny` under an
 					// elevation). No pool answers 503.
-					v2security.NewRoutesHandler(securitySignalRoutes(cfg)).
+					// A reader sees how many named users a route reaches,
+					// not who: the ids need security.signals.manage.
+					v2security.NewRoutesHandler(securitySignalRoutes(cfg), v2security.HoldsCentral(apimw.HoldsPermissionIn(
+						permissionResolver, platformauth.PermissionModeAdministration, v2security.PermissionManage))).
 						MountAdmin(r, view, central(v2security.PermissionManage))
 					// The triage (ADR-0058 E5.5a, issue 2407): the review
 					// and the response actions behind security.signals.review

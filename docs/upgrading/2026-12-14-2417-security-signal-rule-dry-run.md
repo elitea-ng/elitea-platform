@@ -20,6 +20,7 @@ Client contract 1.128 adds the route and the schemas
 `SecuritySignalRuleDryRunMatch`. No operation is tagged `client`.
 
 **Who is affected.** Holders of `security.signals.manage`. A dry run reads the
-ledger; on a large deployment prefer a short range.
+ledger; on a large deployment prefer a short range. Each replica runs at most
+two dry runs at a time and answers another with HTTP 503 and `Retry-After`.
 
 **No action needed.** No migration and no new setting.

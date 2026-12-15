@@ -106,3 +106,13 @@ func TestTheDryRunSaysWhenTheBoundCutItShort(t *testing.T) {
 		t.Fatalf("matches %+v", view.Matches)
 	}
 }
+
+func TestTheDryRunAnswers503WhenTooManyRun(t *testing.T) {
+	service := newFakeRules()
+	service.dryRunErr = rules.ErrDryRunBusy
+	rec, _ := serveRule(t, rulesRouter(service), ruleCall{method: http.MethodPost, path: dryRunPath, body: `{"enabled":true}`,
+		permissions: []string{PermissionManage}, user: "7"})
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("a busy dry run = %d, Retry-After %q (%s)", rec.Code, rec.Header().Get("Retry-After"), rec.Body)
+	}
+}

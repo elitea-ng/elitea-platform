@@ -9,6 +9,7 @@ package rules
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"testing"
@@ -178,5 +179,26 @@ func TestTheMemoryStoreFollowsTheCounterStatements(t *testing.T) {
 	}
 	if n, _ := m.countHistory(ctx, "r", "g", t0.Add(-time.Minute), t0.Add(time.Hour)); n != 1 {
 		t.Fatalf("history rows %d, want b only", n)
+	}
+}
+
+func TestAReplayStopsWhenItsContextEnds(t *testing.T) {
+	ev, r := agreeEvaluator(t, 2)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	fires, err := ev.Replay(ctx, r, ev.effective(r), agreeFixture())
+	if !errors.Is(err, context.Canceled) || len(fires) != 0 {
+		t.Fatalf("a replay with an ended context: %d fires, %v", len(fires), err)
+	}
+}
+
+func TestADryRunBeyondTheConcurrencyLimitIsRefused(t *testing.T) {
+	ev, r := agreeEvaluator(t, 2)
+	// No database: a refused dry run never reaches the scan.
+	m := &Manager{evaluator: ev, dryRunSlots: make(chan struct{}, 1)}
+	m.dryRunSlots <- struct{}{}
+	_, err := m.DryRun(context.Background(), r.ID, DryRunInput{Draft: OverrideInput{Enabled: true}})
+	if !errors.Is(err, ErrDryRunBusy) {
+		t.Fatalf("a dry run with every slot taken = %v, want ErrDryRunBusy", err)
 	}
 }

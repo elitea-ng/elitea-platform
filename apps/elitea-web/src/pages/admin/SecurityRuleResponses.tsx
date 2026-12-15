@@ -31,6 +31,7 @@ import { BaseSwitch } from '@/shared/ui/BaseSwitch';
 import { adminWritableWhen } from './adminWriteAccess';
 import { useUpdateRuleResponses, type SecuritySignalResponseBindings, type SecuritySignalRule } from './api/securitySignalRulesApi';
 import { RESPONSE_DURATIONS, durationText, responseKindLabel } from './securityResponsesCopy';
+import { testIdPart } from './testIdPart';
 
 type Kind = 'throttle_user' | 'require_approval';
 const KINDS: readonly Kind[] = ['throttle_user', 'require_approval'];
@@ -80,15 +81,15 @@ interface RowProps {
 
 function BindingRow({ kind, binding, writable, onChange }: RowProps): ReactNode {
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }} data-testid={`security-rule-response-${kind}`}>
+    <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1.5 }} data-testid={`security-rule-response-${testIdPart(kind)}`}>
       <FormControlLabel sx={{ minWidth: '12rem' }} label={responseKindLabel(kind)} control={
         <BaseSwitch checked={binding.on} disabled={!writable} onChange={(event) => onChange({ ...binding, on: event.target.checked })}
-          slotProps={{ input: { 'data-testid': `security-rule-response-${kind}-on` } as object }} />
+          slotProps={{ input: { 'data-testid': `security-rule-response-${testIdPart(kind)}-on` } as object }} />
       } />
       <TextField select size="small" sx={{ minWidth: '8rem' }} disabled={!writable || !binding.on} value={binding.duration}
         label={t('pages.admin.securityResponses.duration', 'For')}
         onChange={(event) => onChange({ ...binding, duration: Number(event.target.value) })}
-        slotProps={{ htmlInput: { 'data-testid': `security-rule-response-${kind}-duration` } }}>
+        slotProps={{ htmlInput: { 'data-testid': `security-rule-response-${testIdPart(kind)}-duration` } }}>
         {RESPONSE_DURATIONS.map((entry) => <MenuItem key={entry} value={entry}>{durationText(entry)}</MenuItem>)}
       </TextField>
       {kind === 'throttle_user' ? (
@@ -97,7 +98,7 @@ function BindingRow({ kind, binding, writable, onChange }: RowProps): ReactNode 
           label={t('pages.admin.securityResponses.rate', 'Requests a minute')}
           helperText={t('pages.admin.securityResponses.rateBounds', 'From 1 to 60')}
           onChange={(event) => onChange({ ...binding, rate: event.target.value })}
-          slotProps={{ htmlInput: { inputMode: 'numeric', 'data-testid': `security-rule-response-${kind}-rate` } }} />
+          slotProps={{ htmlInput: { inputMode: 'numeric', 'data-testid': `security-rule-response-${testIdPart(kind)}-rate` } }} />
       ) : null}
     </Box>
   );

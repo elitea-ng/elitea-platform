@@ -102,6 +102,9 @@ type Manager struct {
 	// dryRun bounds a dry run's read (SetDryRunBounds); zero is the
 	// default.
 	dryRun DryRunBounds
+	// dryRunSlots holds one token per dry run in flight
+	// (DryRunConcurrency); a dry run that finds none answers ErrDryRunBusy.
+	dryRunSlots chan struct{}
 }
 
 // NewManager builds the manager over the evaluator's rules and the cache it
@@ -113,7 +116,8 @@ func NewManager(db DB, evaluator *Evaluator, cache *OverrideCache, logger *slog.
 	if logger == nil {
 		logger = slog.Default()
 	}
-	return &Manager{db: db, evaluator: evaluator, cache: cache, logger: logger}, nil
+	return &Manager{db: db, evaluator: evaluator, cache: cache, logger: logger,
+		dryRunSlots: make(chan struct{}, DryRunConcurrency)}, nil
 }
 
 const lastFiresSQL = `

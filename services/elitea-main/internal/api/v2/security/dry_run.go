@@ -138,6 +138,10 @@ func (h *RulesHandler) DryRun(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, rules.ErrDryRunRange):
 		apierr.WriteStatus(w, http.StatusBadRequest, err.Error())
 		return
+	case errors.Is(err, rules.ErrDryRunBusy):
+		w.Header().Set("Retry-After", "5")
+		apierr.WriteStatus(w, http.StatusServiceUnavailable, err.Error())
+		return
 	case err != nil:
 		writeRuleError(r.Context(), w, err)
 		return
