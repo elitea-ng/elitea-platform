@@ -15,8 +15,7 @@ import { CharacterCounter } from '@/shared/ui/CharacterCounter';
 import { Markdown } from '@/shared/ui/Markdown';
 
 import type { SkillIconMeta } from '../api/skillIconApi';
-import type { SkillHeaderConflict } from '../lib/skillImport';
-import { liftSkillHeader, stripFrontmatter } from '../lib/skillImport';
+import { stripFrontmatter } from '../lib/skillImport';
 import {
   publishShortfall,
   SKILL_DESCRIPTION_MAX_LENGTH,
@@ -30,6 +29,7 @@ import type { SkillWriteInput } from '../model/types';
 import { SkillHeaderNotice } from './SkillHeaderNotice';
 import { SkillIconDialog } from './SkillIconDialog';
 import { SkillTagsInput } from './SkillTagsInput';
+import { useSkillEditorView } from './useSkillEditorView';
 
 /**
  * The icon control's binding. Absent means the skill has no version to bind an
@@ -194,36 +194,11 @@ export function SkillForm({
   const [preview, setPreview] = useState(false);
   const errors = useMemo(() => validateSkill(value), [value]);
 
-  const [headerConflicts, setHeaderConflicts] = useState<readonly SkillHeaderConflict[]>([]);
+  const { editorText, fieldErrors, changeInstructions, markPasted, activeConflicts, applyHeaderConflicts, dismissConflicts } =
+    useSkillEditorView(value, onChange, showErrors);
 
   const changeField = (field: FieldName) => (event: ChangeEvent<HTMLInputElement>): void => {
     onChange({ ...value, [field]: event.target.value });
-  };
-
-  // #3698: a SKILL.md pasted (or typed) into Instructions brings its header
-  // with it. The header is lifted out into Name, Description, tags and the
-  // version frontmatter; a Name or Description the user already typed is kept,
-  // and the header's differing value is offered by SkillHeaderNotice.
-  const changeInstructions = (event: ChangeEvent<HTMLInputElement>): void => {
-    const next = { ...value, instructions: event.target.value };
-    const lifted = liftSkillHeader(next);
-    if (!lifted) {
-      onChange(next);
-      return;
-    }
-    setHeaderConflicts(lifted.conflicts);
-    onChange(lifted.value);
-  };
-
-  // A conflict is offered only while its field still holds the value that was
-  // kept: editing the field, or the form moving to another record, retires it.
-  const activeConflicts = headerConflicts.filter((conflict) => value[conflict.field] === conflict.keptValue);
-
-  const applyHeaderConflicts = (): void => {
-    let next = value;
-    for (const conflict of activeConflicts) next = { ...next, [conflict.field]: conflict.headerValue };
-    setHeaderConflicts([]);
-    onChange(next);
   };
 
   return (
@@ -246,8 +221,8 @@ export function SkillForm({
           value={value.name}
           onChange={changeField('name')}
           disabled={disabled}
-          error={showErrors && errors.name !== undefined}
-          helperText={showErrors ? errors.name : undefined}
+          error={fieldErrors && errors.name !== undefined}
+          helperText={fieldErrors ? errors.name : undefined}
           slotProps={{ htmlInput: { 'data-testid': 'skill-name-input' } }}
         />
       </Box>
@@ -264,8 +239,8 @@ export function SkillForm({
         value={value.description}
         onChange={changeField('description')}
         disabled={disabled}
-        error={showErrors && errors.description !== undefined}
-        helperText={showErrors ? errors.description : undefined}
+        error={fieldErrors && errors.description !== undefined}
+        helperText={fieldErrors ? errors.description : undefined}
         slotProps={{
           htmlInput: { 'data-testid': 'skill-description-input' },
         }}
@@ -314,11 +289,12 @@ export function SkillForm({
             multiline
             minRows={12}
             label={t('skills.form.instructions', 'Instructions')}
-            value={value.instructions}
+            value={editorText}
             onChange={changeInstructions}
+            onPaste={markPasted}
             disabled={disabled}
-            error={showErrors && errors.instructions !== undefined}
-            helperText={showErrors ? errors.instructions : undefined}
+            error={fieldErrors && errors.instructions !== undefined}
+            helperText={fieldErrors ? errors.instructions : undefined}
             slotProps={{
               htmlInput: {
                 maxLength: SKILL_INSTRUCTIONS_MAX_LENGTH,
@@ -329,9 +305,7 @@ export function SkillForm({
           <SkillHeaderNotice
             conflicts={activeConflicts}
             onApply={applyHeaderConflicts}
-            onDismiss={() => {
-              setHeaderConflicts([]);
-            }}
+            onDismiss={dismissConflicts}
           />
           <CharacterCounter
             value={value.instructions}

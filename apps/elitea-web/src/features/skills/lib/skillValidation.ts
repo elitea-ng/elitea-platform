@@ -1,6 +1,7 @@
 import { exceedsLimit } from '@/shared/lib/textLimits';
 
 import type { SkillDraft, SkillWriteInput } from '../model/types';
+import { brokenHeaderMessage } from './skillImport';
 
 export const SKILL_NAME_MAX_LENGTH = 64;
 export const SKILL_DESCRIPTION_MAX_LENGTH = 512;
@@ -61,7 +62,9 @@ export function validateSkill(input: SkillWriteInput | SkillDraft): SkillValidat
     errors.description = `Description must be ${SKILL_DESCRIPTION_MAX_LENGTH} characters or fewer.`;
   }
 
-  if (instructions === '') errors.instructions = 'Instructions are required.';
+  const brokenHeader = brokenHeaderMessage(input.instructions);
+  if (brokenHeader !== undefined) errors.instructions = brokenHeader;
+  else if (instructions === '') errors.instructions = 'Instructions are required.';
   else if (instructions.length > SKILL_INSTRUCTIONS_MAX_LENGTH) {
     errors.instructions = `Instructions must be ${SKILL_INSTRUCTIONS_MAX_LENGTH} characters or fewer.`;
   }

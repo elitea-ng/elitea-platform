@@ -9,6 +9,13 @@ import { server } from '../../../test/setup';
 import { renderWithProviders } from '../__tests__/testUtils';
 import { SkillForm } from './SkillForm';
 
+/** A paste: React sees the paste event, then the input event with the new text. */
+function pasteIntoEditor(text: string): void {
+  const input = screen.getByTestId('skill-instructions-input');
+  fireEvent.paste(input);
+  fireEvent.change(input, { target: { value: text } });
+}
+
 const value = {
   name: 'Reviewer',
   description: 'Reviews code',
@@ -191,7 +198,7 @@ describe('SkillForm', () => {
           onChange={onChange}
         />,
       );
-      fireEvent.change(screen.getByTestId('skill-instructions-input'), { target: { value: pasted } });
+      pasteIntoEditor(pasted);
       expect(onChange).toHaveBeenLastCalledWith({
         name: 'pasted-skill-example',
         description: 'Skill pasted from a full SKILL.md file',
@@ -212,7 +219,7 @@ describe('SkillForm', () => {
           onChange={onChange}
         />,
       );
-      fireEvent.change(screen.getByTestId('skill-instructions-input'), { target: { value: pasted } });
+      pasteIntoEditor(pasted);
       expect(onChange).toHaveBeenLastCalledWith(
         expect.objectContaining({ name: 'typed-name', description: 'Typed description', instructions: '# Pasted body\n- one' }),
       );
@@ -235,7 +242,7 @@ describe('SkillForm', () => {
           onChange={onChange}
         />,
       );
-      fireEvent.change(screen.getByTestId('skill-instructions-input'), { target: { value: pasted } });
+      pasteIntoEditor(pasted);
       expect(screen.getByTestId('skill-header-notice')).toBeInTheDocument();
       rerender(
         <SkillForm
@@ -255,7 +262,7 @@ describe('SkillForm', () => {
         />,
       );
       const rule = '---\nIntro paragraph\n---\nBody';
-      fireEvent.change(screen.getByTestId('skill-instructions-input'), { target: { value: rule } });
+      pasteIntoEditor(rule);
       expect(onChange).toHaveBeenLastCalledWith({ ...empty, instructions: rule });
     });
 
