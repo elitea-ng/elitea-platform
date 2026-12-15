@@ -28,6 +28,7 @@ use super::ast::{
 use super::source::{Source, py_strip};
 use crate::limits;
 use crate::model::{Range, Relationship, RelationshipType, Scope, Symbol, SymbolType};
+use crate::visit_support::{is_clean_ident_segment, is_clean_member_key};
 use serde_json::{Map, Value, json};
 use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
@@ -89,9 +90,14 @@ pub(super) struct SymbolExtractor<'a> {
     scope_stack: Vec<String>,
     current_decorators: Vec<Value>,
     in_non_top_ctx: usize,
+    namespace_depth: usize,
+    fn_body_depth: usize,
     parent_kinds: Vec<(SymParentKind, bool)>,
     stmt_containers: Vec<usize>,
     claimed_callables: HashMap<usize, bool>,
+    claimed_object_names: HashMap<usize, String>,
+    object_stack: Vec<(usize, String)>,
+    anon_cbs_with_decls: HashMap<usize, bool>,
     declared_containers: HashMap<String, bool>,
     fn_impls: HashMap<(usize, String), bool>,
     emitted_fn_sigs: HashMap<(usize, String), bool>,
@@ -114,9 +120,14 @@ impl<'a> SymbolExtractor<'a> {
             scope_stack: Vec::new(),
             current_decorators: Vec::new(),
             in_non_top_ctx: 0,
+            namespace_depth: 0,
+            fn_body_depth: 0,
             parent_kinds: Vec::new(),
             stmt_containers: Vec::new(),
             claimed_callables: HashMap::new(),
+            claimed_object_names: HashMap::new(),
+            object_stack: Vec::new(),
+            anon_cbs_with_decls: HashMap::new(),
             declared_containers: HashMap::new(),
             fn_impls: HashMap::new(),
             emitted_fn_sigs: HashMap::new(),
@@ -209,6 +220,7 @@ impl<'a> SymbolExtractor<'a> {
             "program" => {
                 if self.enhanced_graph {
                     self.collect_ts_fn_impls(node);
+                    self.collect_ts_anon_callback_scopes(node);
                     let mut module =
                         self.new_symbol(&self.stem, SymbolType::Module, Scope::Global, node);
                     module.full_name = Some(self.stem.clone());
@@ -609,7 +621,14 @@ impl<'a> SymbolExtractor<'a> {
         let is_async = has_modifier(node, "async");
         let parameters = self.function_parameters(node);
 
-        let mut symbol = self.new_symbol(&name, SymbolType::Function, Scope::Function, node);
+        let is_namespace_member =
+            self.enhanced_graph && self.namespace_depth > 0 && self.fn_body_depth == 0;
+        let sym_type = if is_namespace_member {
+            SymbolType::Method
+        } else {
+            SymbolType::Function
+        };
+        let mut symbol = self.new_symbol(&name, sym_type, Scope::Function, node);
         symbol.parent_symbol = parent_symbol;
         symbol.full_name = Some(full_name.clone());
         symbol.return_type = annotation_text(self.source, node);
@@ -640,7 +659,9 @@ impl<'a> SymbolExtractor<'a> {
         {
             self.scope_stack.push(name);
             self.in_non_top_ctx += 1;
+            self.fn_body_depth += 1;
             self.visit_children_with_ctx(body);
+            self.fn_body_depth -= 1;
             self.in_non_top_ctx -= 1;
             self.scope_stack.pop();
         }
@@ -665,7 +686,14 @@ impl<'a> SymbolExtractor<'a> {
         let is_exported = self.is_exported_decl(node);
         let is_async = has_modifier(node, "async");
         let parameters = self.function_parameters(node);
-        let mut symbol = self.new_symbol(&name, SymbolType::Function, Scope::Function, node);
+        let is_namespace_member =
+            self.enhanced_graph && self.namespace_depth > 0 && self.fn_body_depth == 0;
+        let sym_type = if is_namespace_member {
+            SymbolType::Method
+        } else {
+            SymbolType::Function
+        };
+        let mut symbol = self.new_symbol(&name, sym_type, Scope::Function, node);
         symbol.parent_symbol = parent_symbol;
         symbol.full_name = Some(full_name.clone());
         symbol.return_type = annotation_text(self.source, node);
@@ -693,7 +721,9 @@ impl<'a> SymbolExtractor<'a> {
                 && let Some(body) = find_child(node, &["statement_block"])
             {
                 self.in_non_top_ctx += 1;
+                self.fn_body_depth += 1;
                 self.visit_children_with_ctx(body);
+                self.fn_body_depth -= 1;
                 self.in_non_top_ctx -= 1;
             }
             return;
@@ -703,14 +733,14 @@ impl<'a> SymbolExtractor<'a> {
             self.extract_constructor(node);
             return;
         }
-        let parent_symbol = self.parent_symbol();
+        let parent_symbol = if is_object_method {
+            Some(self.enclosing_object_parent())
+        } else {
+            self.parent_symbol()
+        };
         let full_name = Self::qualify(parent_symbol.as_ref(), &name);
         let parameters = self.function_parameters(node);
-        let sym_type = if is_object_method {
-            SymbolType::Function
-        } else {
-            SymbolType::Method
-        };
+        let sym_type = SymbolType::Method;
 
         let mut symbol = self.new_symbol(&name, sym_type, Scope::Function, node);
         symbol.parent_symbol = parent_symbol;
@@ -728,20 +758,23 @@ impl<'a> SymbolExtractor<'a> {
         self.take_decorators(&mut metadata);
         symbol.metadata = metadata;
         let fallback = symbol.range;
-        if is_object_method {
-            self.declared_containers.insert(full_name.clone(), true);
-        }
         self.symbols.push(symbol);
         self.record_return_type(&full_name, node);
         self.push_parameters(&parameters, &full_name, fallback);
         if self.enhanced_graph
             && let Some(body) = find_child(node, &["statement_block"])
         {
+            let saved_len = self.scope_stack.len();
+            if is_object_method {
+                self.push_active_object_segments();
+            }
             self.scope_stack.push(name);
             self.in_non_top_ctx += 1;
+            self.fn_body_depth += 1;
             self.visit_children_with_ctx(body);
+            self.fn_body_depth -= 1;
             self.in_non_top_ctx -= 1;
-            self.scope_stack.pop();
+            self.scope_stack.truncate(saved_len);
         }
     }
 
@@ -771,7 +804,9 @@ impl<'a> SymbolExtractor<'a> {
         {
             self.scope_stack.push("constructor".to_owned());
             self.in_non_top_ctx += 1;
+            self.fn_body_depth += 1;
             self.visit_children_with_ctx(body);
+            self.fn_body_depth -= 1;
             self.in_non_top_ctx -= 1;
             self.scope_stack.pop();
         }
@@ -1082,6 +1117,267 @@ impl<'a> SymbolExtractor<'a> {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
+    fn collect_ts_anon_callback_scopes(&mut self, root: Node<'_>) {
+        let mut claimed_ids: HashMap<usize, bool> = HashMap::new();
+        let mut stack: Vec<(Node<'_>, Option<usize>)> = vec![(root, None)];
+        while let Some((cur, enclosing_cb)) = stack.pop() {
+            if self.claimed_callables.contains_key(&cur.id()) {
+                continue;
+            }
+            let is_decl_in_cb = self.inspect_ts_cb_decl(cur, &mut claimed_ids);
+            if is_decl_in_cb && let Some(cb_id) = enclosing_cb {
+                self.anon_cbs_with_decls.insert(cb_id, true);
+            }
+            let child_cb = match cur.kind() {
+                "function_declaration"
+                | "generator_function_declaration"
+                | "method_definition"
+                | "class_declaration"
+                | "abstract_class_declaration" => None,
+                "arrow_function" | "function_expression" | "generator_function" => {
+                    let is_named =
+                        matches!(cur.kind(), "function_expression" | "generator_function")
+                            && find_child(cur, &["identifier"]).is_some();
+                    if is_named || claimed_ids.contains_key(&cur.id()) {
+                        None
+                    } else {
+                        Some(cur.id())
+                    }
+                }
+                _ => enclosing_cb,
+            };
+            for child in children(cur) {
+                stack.push((child, child_cb));
+            }
+        }
+    }
+
+    fn inspect_ts_cb_decl(&self, cur: Node<'_>, claimed_ids: &mut HashMap<usize, bool>) -> bool {
+        match cur.kind() {
+            "function_declaration"
+            | "generator_function_declaration"
+            | "function_signature"
+            | "enum_declaration" => find_child(cur, &["identifier"]).is_some(),
+            "class_declaration"
+            | "abstract_class_declaration"
+            | "interface_declaration"
+            | "type_alias_declaration" => {
+                find_child(cur, &["type_identifier", "identifier"]).is_some()
+            }
+            "internal_module" => !self.ts_namespace_segments(cur).is_empty(),
+            "module" if cur.is_named() => !self.ts_namespace_segments(cur).is_empty(),
+            "method_definition" => {
+                find_child(cur, &["property_identifier", "identifier"]).is_some()
+            }
+            "function_expression" | "generator_function" => {
+                !claimed_ids.contains_key(&cur.id()) && find_child(cur, &["identifier"]).is_some()
+            }
+            "variable_declarator" => {
+                if let Some(lhs) = cur.child_by_field_name("name")
+                    && lhs.kind() == "identifier"
+                    && let Some(val) = cur.child_by_field_name("value")
+                    && let Some(callable) = self.unwrap_callable_initializer(val)
+                {
+                    claimed_ids.insert(callable.id(), true);
+                    true
+                } else {
+                    false
+                }
+            }
+            "pair" => {
+                if cur.parent().is_some_and(|p| p.kind() == "object")
+                    && let (Some(key), Some(val)) = (
+                        cur.child_by_field_name("key"),
+                        cur.child_by_field_name("value"),
+                    )
+                    && self.ts_pair_key_name(key).is_some()
+                    && let Some(callable) = self.unwrap_callable_initializer(val)
+                {
+                    claimed_ids.insert(callable.id(), true);
+                    true
+                } else {
+                    false
+                }
+            }
+            "assignment_expression" => {
+                if let (Some(lhs), Some(rhs)) = (
+                    cur.child_by_field_name("left"),
+                    cur.child_by_field_name("right"),
+                ) && let Some(callable) = self.unwrap_callable_initializer(rhs)
+                    && self.ts_assignment_callable_target(lhs, callable).is_some()
+                {
+                    claimed_ids.insert(callable.id(), true);
+                    true
+                } else {
+                    false
+                }
+            }
+            "export_statement" if has_child(cur, "default") => {
+                if let Some(val) = children(cur)
+                    .into_iter()
+                    .find(|c| c.is_named() && c.kind() != "comment")
+                {
+                    if matches!(
+                        val.kind(),
+                        "function_declaration" | "generator_function_declaration"
+                    ) && find_child(val, &["identifier"]).is_none()
+                    {
+                        claimed_ids.insert(val.id(), true);
+                    } else if self.extract_default_export_ident(val, 0).is_none()
+                        && let Some(callable) = self.unwrap_callable_initializer(val)
+                    {
+                        claimed_ids.insert(callable.id(), true);
+                    }
+                }
+                false
+            }
+            _ => false,
+        }
+    }
+
+    fn anon_callback_segment_name(&self, cb_node: Node<'_>) -> String {
+        let mut cur = cb_node;
+        for _ in 0..2 {
+            let Some(p) = cur.parent() else { break };
+            if p.kind() == "parenthesized_expression" {
+                cur = p;
+            } else {
+                break;
+            }
+        }
+        let mut label = "anon".to_owned();
+        if let Some(args) = cur.parent()
+            && args.kind() == "arguments"
+            && let Some(call) = args.parent()
+            && call.kind() == "call_expression"
+            && let Some(callee) = call
+                .child_by_field_name("function")
+                .or_else(|| children(call).into_iter().find(Node::is_named))
+        {
+            let ident_node = match callee.kind() {
+                "identifier" => Some(callee),
+                "member_expression" => callee
+                    .child_by_field_name("property")
+                    .filter(|p| matches!(p.kind(), "property_identifier" | "identifier")),
+                _ => None,
+            };
+            if let Some(id_node) = ident_node {
+                let s = self.text(id_node);
+                if is_clean_ident_segment(&s) {
+                    label = s;
+                }
+            }
+        }
+        let r = range(cb_node);
+        format!("{label}@{}:{}", r.start.line, r.start.column)
+    }
+
+    fn enclosing_object_parent(&self) -> String {
+        let depth = self.scope_stack.len();
+        let mut parts: Vec<String> = self.scope_stack.clone();
+        for (sl, seg) in &self.object_stack {
+            if *sl == depth {
+                parts.push(seg.clone());
+            }
+        }
+        parts.join(".")
+    }
+
+    fn push_active_object_segments(&mut self) {
+        let depth = self.scope_stack.len();
+        let active: Vec<String> = self
+            .object_stack
+            .iter()
+            .filter(|(sl, _)| *sl == depth)
+            .map(|(_, seg)| seg.clone())
+            .collect();
+        self.scope_stack.extend(active);
+    }
+
+    fn unwrap_object_expr(mut expr: Node<'_>) -> Option<Node<'_>> {
+        let mut steps = 0usize;
+        while steps < 8
+            && matches!(
+                expr.kind(),
+                "parenthesized_expression"
+                    | "as_expression"
+                    | "satisfies_expression"
+                    | "type_assertion"
+                    | "non_null_expression"
+                    | "instantiation_expression"
+            )
+        {
+            let mut next = None;
+            for c in children(expr) {
+                if c.is_named() && !matches!(c.kind(), "type_arguments" | "type_annotation") {
+                    next = Some(c);
+                    break;
+                }
+            }
+            let Some(n) = next else { break };
+            expr = n;
+            steps += 1;
+        }
+        (expr.kind() == "object").then_some(expr)
+    }
+
+    fn ts_receiver_chain(&self, node: Node<'_>) -> Option<String> {
+        match node.kind() {
+            "identifier" => {
+                let s = self.text(node);
+                (!s.is_empty()).then_some(s)
+            }
+            "member_expression" => {
+                let obj = node.child_by_field_name("object")?;
+                let prop = node.child_by_field_name("property")?;
+                if !matches!(prop.kind(), "property_identifier" | "identifier") {
+                    return None;
+                }
+                let p = self.text(prop);
+                if p.is_empty() {
+                    return None;
+                }
+                if obj.kind() == "identifier" && self.text(obj) == "module" && p == "exports" {
+                    return Some("exports".to_owned());
+                }
+                let o = self.ts_receiver_chain(obj)?;
+                Some(format!("{o}.{p}"))
+            }
+            _ => None,
+        }
+    }
+
+    fn ts_namespace_segments(&self, node: Node<'_>) -> Vec<String> {
+        let Some(name_node) = node.child_by_field_name("name") else {
+            return Vec::new();
+        };
+        match name_node.kind() {
+            "identifier" => {
+                let s = self.text(name_node);
+                if s.is_empty() { Vec::new() } else { vec![s] }
+            }
+            "nested_identifier" => {
+                let mut out = Vec::new();
+                collect_nested_ident_parts(self.source, name_node, &mut out);
+                out
+            }
+            "string" => {
+                if let Some(frag) = find_child(name_node, &["string_fragment"]) {
+                    let clean = sanitize_module_segment(&self.text(frag));
+                    if clean.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![clean]
+                    }
+                } else {
+                    Vec::new()
+                }
+            }
+            _ => Vec::new(),
+        }
+    }
+
     fn visit_children_non_top(&mut self, node: Node<'_>) {
         self.in_non_top_ctx += 1;
         self.visit_children_with_ctx(node);
@@ -1093,6 +1389,7 @@ impl<'a> SymbolExtractor<'a> {
             self.scope_stack.push(name.to_owned());
         }
         self.in_non_top_ctx += 1;
+        self.fn_body_depth += 1;
         if let Some(body) = find_child(fn_node, &["statement_block"]) {
             self.visit_children_with_ctx(body);
         } else {
@@ -1112,6 +1409,7 @@ impl<'a> SymbolExtractor<'a> {
             self.stmt_containers.pop();
             self.parent_kinds.pop();
         }
+        self.fn_body_depth -= 1;
         self.in_non_top_ctx -= 1;
         if scope_push.is_some() {
             self.scope_stack.pop();
@@ -1157,6 +1455,12 @@ impl<'a> SymbolExtractor<'a> {
                     );
                     continue;
                 }
+                if let Some(val) = val_node
+                    && let Some(obj_node) = Self::unwrap_object_expr(val)
+                    && !var_name.is_empty()
+                {
+                    self.claimed_object_names.insert(obj_node.id(), var_name);
+                }
             }
             if emit_non_callable {
                 self.extract_variable_from_declarator(declarator, kind, is_exported);
@@ -1174,18 +1478,20 @@ impl<'a> SymbolExtractor<'a> {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn emit_ts_callable_symbol(
         &mut self,
         span_node: Node<'_>,
         fn_node: Node<'_>,
         name: &str,
+        sym_type: SymbolType,
         parent_symbol: Option<String>,
         is_exported: bool,
         synthetic_kind: Option<&'static str>,
     ) -> String {
         let full_name = Self::qualify(parent_symbol.as_ref(), name);
         let parameters = self.function_parameters(fn_node);
-        let mut symbol = self.new_symbol(name, SymbolType::Function, Scope::Function, span_node);
+        let mut symbol = self.new_symbol(name, sym_type, Scope::Function, span_node);
         symbol.parent_symbol = parent_symbol;
         symbol.full_name = Some(full_name.clone());
         symbol.return_type = annotation_text(self.source, fn_node);
@@ -1214,7 +1520,9 @@ impl<'a> SymbolExtractor<'a> {
                 .insert("synthetic".to_owned(), Value::Bool(true));
             symbol.metadata.insert(sk.to_owned(), Value::Bool(true));
         }
-        self.declared_containers.insert(full_name.clone(), true);
+        if sym_type == SymbolType::Function {
+            self.declared_containers.insert(full_name.clone(), true);
+        }
         self.symbols.push(symbol);
         self.record_return_type(&full_name, fn_node);
         full_name
@@ -1224,11 +1532,11 @@ impl<'a> SymbolExtractor<'a> {
         match key.kind() {
             "property_identifier" | "identifier" | "number" => {
                 let s = self.text(key);
-                (!s.is_empty()).then_some(s)
+                is_clean_member_key(&s).then_some(s)
             }
             "string" => find_child(key, &["string_fragment"]).and_then(|frag| {
                 let s = self.text(frag);
-                (!s.is_empty()).then_some(s)
+                is_clean_member_key(&s).then_some(s)
             }),
             _ => None,
         }
@@ -1238,15 +1546,15 @@ impl<'a> SymbolExtractor<'a> {
         &self,
         lhs: Node<'_>,
         callable: Node<'_>,
-    ) -> Option<(String, Option<String>, bool)> {
+    ) -> Option<(String, Option<String>, SymbolType, bool)> {
         if self.is_cjs_root_target(lhs) {
             if let Some(id) = find_child(callable, &["identifier"]) {
                 let s = self.text(id);
                 if !s.is_empty() {
-                    return Some((s, None, false));
+                    return Some((s, None, SymbolType::Function, false));
                 }
             }
-            return Some(("default".to_owned(), None, true));
+            return Some(("default".to_owned(), None, SymbolType::Function, true));
         }
         if lhs.kind() == "member_expression" {
             let obj = lhs.child_by_field_name("object");
@@ -1255,24 +1563,39 @@ impl<'a> SymbolExtractor<'a> {
                 && matches!(p.kind(), "property_identifier" | "identifier")
             {
                 let prop_name = self.text(p);
+                if prop_name.is_empty() {
+                    return None;
+                }
+                if o.kind() == "this" {
+                    let custom_parent = (self.scope_stack.len() <= 1)
+                        .then(|| Self::qualify(self.parent_symbol().as_ref(), "this"));
+                    return Some((prop_name, custom_parent, SymbolType::Method, false));
+                }
                 if o.kind() == "member_expression"
                     && let (Some(inner_obj), Some(inner_prop)) = (
                         o.child_by_field_name("object"),
                         o.child_by_field_name("property"),
                     )
-                    && inner_obj.kind() == "identifier"
                     && matches!(inner_prop.kind(), "property_identifier" | "identifier")
                     && self.text(inner_prop) == "prototype"
                 {
-                    let cls_name = self.text(inner_obj);
-                    let cls_full = Self::qualify(self.parent_symbol().as_ref(), &cls_name);
-                    if self.declared_containers.contains_key(&cls_full) {
-                        return Some((prop_name, Some(cls_full), false));
-                    }
+                    let recv = self.ts_receiver_chain(inner_obj).unwrap_or_else(|| {
+                        let r = range(inner_obj);
+                        format!("recv@{}:{}", r.start.line, r.start.column)
+                    });
+                    let cls_full = Self::qualify(self.parent_symbol().as_ref(), &recv);
+                    return Some((prop_name, Some(cls_full), SymbolType::Method, false));
                 }
-                if !prop_name.is_empty() {
-                    return Some((prop_name, None, false));
-                }
+                let recv = if self.is_cjs_root_target(o) {
+                    "exports".to_owned()
+                } else {
+                    self.ts_receiver_chain(o).unwrap_or_else(|| {
+                        let r = range(o);
+                        format!("recv@{}:{}", r.start.line, r.start.column)
+                    })
+                };
+                let recv_parent = Self::qualify(self.parent_symbol().as_ref(), &recv);
+                return Some((prop_name, Some(recv_parent), SymbolType::Method, false));
             }
             return None;
         }
@@ -1282,15 +1605,38 @@ impl<'a> SymbolExtractor<'a> {
             && let Some(frag) = find_child(idx, &["string_fragment"])
         {
             let s = self.text(frag);
-            return (!s.is_empty()).then_some((s, None, false));
+            if !is_clean_member_key(&s) {
+                return None;
+            }
+            let recv = lhs.child_by_field_name("object").map_or_else(
+                || "exports".to_owned(),
+                |o| {
+                    if self.is_cjs_root_target(o) {
+                        "exports".to_owned()
+                    } else {
+                        self.ts_receiver_chain(o).unwrap_or_else(|| {
+                            let r = range(o);
+                            format!("recv@{}:{}", r.start.line, r.start.column)
+                        })
+                    }
+                },
+            );
+            let recv_parent = Self::qualify(self.parent_symbol().as_ref(), &recv);
+            return Some((s, Some(recv_parent), SymbolType::Method, false));
         }
         if lhs.kind() == "identifier" {
             let s = self.text(lhs);
-            return (!s.is_empty()).then_some((s, None, false));
+            let sym_type = if self.namespace_depth > 0 && self.fn_body_depth == 0 {
+                SymbolType::Method
+            } else {
+                SymbolType::Function
+            };
+            return (!s.is_empty()).then_some((s, None, sym_type, false));
         }
         None
     }
 
+    #[allow(clippy::too_many_lines)]
     fn visit_enhanced_special(&mut self, node: Node<'_>) -> bool {
         let kind = node.kind();
         if self.in_non_top_ctx > 0
@@ -1305,18 +1651,73 @@ impl<'a> SymbolExtractor<'a> {
             return true;
         }
         match kind {
+            "internal_module" => {
+                self.visit_ts_namespace(node);
+                true
+            }
+            "module" if node.is_named() => {
+                self.visit_ts_namespace(node);
+                true
+            }
+            "ambient_declaration" => {
+                let is_global = find_child(node, &["property_identifier", "identifier"])
+                    .is_some_and(|n| self.text(n) == "global");
+                if is_global && let Some(body) = find_child(node, &["statement_block"]) {
+                    let parent = self.parent_symbol();
+                    let full_name = Self::qualify(parent.as_ref(), "global");
+                    let mut sym =
+                        self.new_symbol("global", SymbolType::Namespace, Scope::Global, node);
+                    sym.parent_symbol = parent;
+                    sym.full_name = Some(full_name);
+                    self.symbols.push(sym);
+                    self.scope_stack.push("global".to_owned());
+                    self.namespace_depth += 1;
+                    self.visit_children_with_ctx(body);
+                    self.namespace_depth -= 1;
+                    self.scope_stack.pop();
+                    return true;
+                }
+                false
+            }
+            "object" => {
+                let r = range(node);
+                let seg = self
+                    .claimed_object_names
+                    .get(&node.id())
+                    .cloned()
+                    .unwrap_or_else(|| format!("obj@{}:{}", r.start.line, r.start.column));
+                self.object_stack.push((self.scope_stack.len(), seg));
+                self.visit_children_with_ctx(node);
+                self.object_stack.pop();
+                true
+            }
             "pair" if self.parent_kind() == Some(SymParentKind::Object) => {
                 if let (Some(key), Some(val)) = (
                     node.child_by_field_name("key"),
                     node.child_by_field_name("value"),
                 ) && let Some(name) = self.ts_pair_key_name(key)
-                    && let Some(callable) = self.unwrap_callable_initializer(val)
                 {
-                    let parent = self.parent_symbol();
-                    self.claimed_callables.insert(callable.id(), true);
-                    self.emit_ts_callable_symbol(node, callable, &name, parent, false, None);
-                    self.walk_ts_callable_body(callable, Some(&name));
-                    return true;
+                    if let Some(callable) = self.unwrap_callable_initializer(val) {
+                        let parent = Some(self.enclosing_object_parent());
+                        self.claimed_callables.insert(callable.id(), true);
+                        self.emit_ts_callable_symbol(
+                            node,
+                            callable,
+                            &name,
+                            SymbolType::Method,
+                            parent,
+                            false,
+                            None,
+                        );
+                        let saved_len = self.scope_stack.len();
+                        self.push_active_object_segments();
+                        self.walk_ts_callable_body(callable, Some(&name));
+                        self.scope_stack.truncate(saved_len);
+                        return true;
+                    }
+                    if let Some(obj_node) = Self::unwrap_object_expr(val) {
+                        self.claimed_object_names.insert(obj_node.id(), name);
+                    }
                 }
                 self.visit_children_non_top(node);
                 true
@@ -1328,23 +1729,36 @@ impl<'a> SymbolExtractor<'a> {
                 {
                     self.exports_complete = false;
                 }
-                if let (Some(l), Some(r)) = (lhs, node.child_by_field_name("right"))
-                    && let Some(callable) = self.unwrap_callable_initializer(r)
-                    && let Some((name, custom_parent, is_syn)) =
-                        self.ts_assignment_callable_target(l, callable)
-                {
-                    let parent = custom_parent.clone().or_else(|| self.parent_symbol());
-                    let syn = is_syn.then_some("is_cjs_export");
-                    self.claimed_callables.insert(callable.id(), true);
-                    self.emit_ts_callable_symbol(node, callable, &name, parent, false, syn);
-                    if let Some(cp) = custom_parent {
-                        let saved = std::mem::replace(&mut self.scope_stack, vec![cp, name]);
-                        self.walk_ts_callable_body(callable, None);
-                        self.scope_stack = saved;
-                    } else {
-                        self.walk_ts_callable_body(callable, Some(&name));
+                if let (Some(l), Some(r)) = (lhs, node.child_by_field_name("right")) {
+                    if let Some(callable) = self.unwrap_callable_initializer(r)
+                        && let Some((name, custom_parent, sym_type, is_syn)) =
+                            self.ts_assignment_callable_target(l, callable)
+                    {
+                        let parent = custom_parent.clone().or_else(|| self.parent_symbol());
+                        let syn = is_syn.then_some("is_cjs_export");
+                        self.claimed_callables.insert(callable.id(), true);
+                        self.emit_ts_callable_symbol(
+                            node, callable, &name, sym_type, parent, false, syn,
+                        );
+                        if let Some(cp) = custom_parent {
+                            let saved = std::mem::replace(&mut self.scope_stack, vec![cp, name]);
+                            self.walk_ts_callable_body(callable, None);
+                            self.scope_stack = saved;
+                        } else {
+                            self.walk_ts_callable_body(callable, Some(&name));
+                        }
+                        return true;
                     }
-                    return true;
+                    if let Some(obj_node) = Self::unwrap_object_expr(r) {
+                        let obj_name = if self.is_cjs_root_target(l) {
+                            Some("exports".to_owned())
+                        } else {
+                            self.ts_receiver_chain(l)
+                        };
+                        if let Some(oname) = obj_name {
+                            self.claimed_object_names.insert(obj_node.id(), oname);
+                        }
+                    }
                 }
                 self.visit_children_non_top(node);
                 true
@@ -1355,8 +1769,31 @@ impl<'a> SymbolExtractor<'a> {
                 {
                     let name = self.text(id);
                     let parent = self.parent_symbol();
-                    self.emit_ts_callable_symbol(node, node, &name, parent, false, None);
+                    self.emit_ts_callable_symbol(
+                        node,
+                        node,
+                        &name,
+                        SymbolType::Function,
+                        parent,
+                        false,
+                        None,
+                    );
                     self.walk_ts_callable_body(node, Some(&name));
+                } else if self.anon_cbs_with_decls.contains_key(&node.id()) {
+                    let seg = self.anon_callback_segment_name(node);
+                    let parent = self.parent_symbol();
+                    let full_name = Self::qualify(parent.as_ref(), &seg);
+                    let mut sym =
+                        self.new_symbol(&seg, SymbolType::Function, Scope::Function, node);
+                    sym.parent_symbol = parent;
+                    sym.full_name = Some(full_name);
+                    sym.is_async = has_modifier(node, "async");
+                    sym.metadata
+                        .insert("synthetic".to_owned(), Value::Bool(true));
+                    sym.metadata
+                        .insert("anonymous_callback".to_owned(), Value::Bool(true));
+                    self.symbols.push(sym);
+                    self.walk_ts_callable_body(node, Some(&seg));
                 } else {
                     self.walk_ts_callable_body(node, None);
                 }
@@ -1367,6 +1804,32 @@ impl<'a> SymbolExtractor<'a> {
             }
             _ => false,
         }
+    }
+
+    fn visit_ts_namespace(&mut self, node: Node<'_>) {
+        let segs = self.ts_namespace_segments(node);
+        if segs.is_empty() {
+            if let Some(body) = find_child(node, &["statement_block"]) {
+                self.visit_children_with_ctx(body);
+            }
+            return;
+        }
+        let saved_len = self.scope_stack.len();
+        for seg in &segs {
+            let parent = self.parent_symbol();
+            let full_name = Self::qualify(parent.as_ref(), seg);
+            let mut sym = self.new_symbol(seg, SymbolType::Namespace, Scope::Global, node);
+            sym.parent_symbol = parent;
+            sym.full_name = Some(full_name);
+            self.symbols.push(sym);
+            self.scope_stack.push(seg.clone());
+        }
+        if let Some(body) = find_child(node, &["statement_block"]) {
+            self.namespace_depth += 1;
+            self.visit_children_with_ctx(body);
+            self.namespace_depth -= 1;
+        }
+        self.scope_stack.truncate(saved_len);
     }
 
     fn maybe_emit_default_export_symbol(&mut self, kids: &[Node<'_>]) {
@@ -1391,6 +1854,7 @@ impl<'a> SymbolExtractor<'a> {
                 val,
                 val,
                 "default",
+                SymbolType::Function,
                 parent,
                 true,
                 Some("is_default_export"),
@@ -1430,20 +1894,24 @@ impl<'a> SymbolExtractor<'a> {
             }
             return;
         }
-        if self.extract_default_export_ident(val, 0).is_none()
-            && let Some(callable) = self.unwrap_callable_initializer(val)
-        {
-            let parent = self.parent_symbol();
-            self.claimed_callables.insert(callable.id(), true);
-            self.emit_ts_callable_symbol(
-                val,
-                callable,
-                "default",
-                parent,
-                true,
-                Some("is_default_export"),
-            );
-            self.walk_ts_callable_body(callable, Some("default"));
+        if self.extract_default_export_ident(val, 0).is_none() {
+            if let Some(callable) = self.unwrap_callable_initializer(val) {
+                let parent = self.parent_symbol();
+                self.claimed_callables.insert(callable.id(), true);
+                self.emit_ts_callable_symbol(
+                    val,
+                    callable,
+                    "default",
+                    SymbolType::Function,
+                    parent,
+                    true,
+                    Some("is_default_export"),
+                );
+                self.walk_ts_callable_body(callable, Some("default"));
+            } else if let Some(obj_node) = Self::unwrap_object_expr(val) {
+                self.claimed_object_names
+                    .insert(obj_node.id(), "default".to_owned());
+            }
         }
     }
 
@@ -1792,7 +2260,14 @@ impl<'a> SymbolExtractor<'a> {
             parameters = react_prop_types;
         }
         self.record_return_type(full_name, arrow);
-        let mut symbol = self.new_symbol(name, SymbolType::Function, Scope::Function, declarator);
+        let is_namespace_member =
+            self.enhanced_graph && self.namespace_depth > 0 && self.fn_body_depth == 0;
+        let sym_type = if is_namespace_member {
+            SymbolType::Method
+        } else {
+            SymbolType::Function
+        };
+        let mut symbol = self.new_symbol(name, sym_type, Scope::Function, declarator);
         symbol.parent_symbol = parent_symbol;
         symbol.full_name = Some(full_name.to_owned());
         symbol.return_type = return_type;
@@ -1822,6 +2297,7 @@ impl<'a> SymbolExtractor<'a> {
         if self.enhanced_graph {
             self.scope_stack.push(name.to_owned());
             self.in_non_top_ctx += 1;
+            self.fn_body_depth += 1;
             if let Some(body) = find_child(arrow, &["statement_block"]) {
                 self.visit_children_with_ctx(body);
             } else {
@@ -1843,6 +2319,7 @@ impl<'a> SymbolExtractor<'a> {
                 self.stmt_containers.pop();
                 self.parent_kinds.pop();
             }
+            self.fn_body_depth -= 1;
             self.in_non_top_ctx -= 1;
             self.scope_stack.pop();
         }
@@ -2492,4 +2969,42 @@ fn is_react_class_heritage(source: &Source, heritage: Node<'_>) -> bool {
     target
         .and_then(|t| extends_leaf_name(source, t))
         .is_some_and(|leaf| matches!(leaf, "Component" | "PureComponent"))
+}
+
+pub(super) fn sanitize_module_segment(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut prev_sep = false;
+    for &b in AsRef::<[u8]>::as_ref(raw) {
+        if b.is_ascii_alphanumeric() || matches!(b, b'_' | b'$' | b'@') {
+            out.push(char::from(b));
+            prev_sep = false;
+        } else if !prev_sep && !out.is_empty() {
+            out.push('_');
+            prev_sep = true;
+        }
+    }
+    while let Some(c) = out.pop() {
+        if c != '_' {
+            out.push(c);
+            break;
+        }
+    }
+    out
+}
+
+pub(super) fn collect_nested_ident_parts(source: &Source, node: Node<'_>, out: &mut Vec<String>) {
+    match node.kind() {
+        "identifier" | "type_identifier" | "property_identifier" => {
+            let s = text(source, node);
+            if !s.is_empty() {
+                out.push(s.to_owned());
+            }
+        }
+        "nested_identifier" | "member_expression" => {
+            for ch in children(node) {
+                collect_nested_ident_parts(source, ch, out);
+            }
+        }
+        _ => {}
+    }
 }

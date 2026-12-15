@@ -798,8 +798,9 @@ fn resolve_cross_file_enhanced(
         .map(|(i, p)| (p.as_str(), i))
         .collect();
 
-    // Per-file local declared symbol map + type-only map + exported symbol map + barrel re-exports
+    // Per-file local declared symbol map + lexical-only map + type-only map + exported symbol map + barrel re-exports
     let mut file_locals: Vec<HashMap<String, String>> = vec![HashMap::new(); files.len()];
+    let mut file_lexical_locals: Vec<HashMap<String, String>> = vec![HashMap::new(); files.len()];
     let mut file_type_locals: Vec<HashMap<String, String>> = vec![HashMap::new(); files.len()];
     let mut file_exported_locals: Vec<HashMap<String, String>> = vec![HashMap::new(); files.len()];
     let mut file_barrels: Vec<Vec<TsBarrelEdge>> = vec![Vec::new(); files.len()];
@@ -816,15 +817,24 @@ fn resolve_cross_file_enhanced(
                 .filter(|f| !f.is_empty())
                 .unwrap_or(&sym.name);
             let stripped = full.strip_prefix(&stem_prefix).unwrap_or(full).to_owned();
+            let is_anon_cb = sym
+                .metadata
+                .get("anonymous_callback")
+                .and_then(Value::as_bool)
+                == Some(true);
+            let is_member_sym = matches!(
+                sym.symbol_type,
+                SymbolType::Method
+                    | SymbolType::Field
+                    | SymbolType::Property
+                    | SymbolType::Constructor
+                    | SymbolType::Namespace
+            );
             let is_top_decl = (sym.parent_symbol.as_deref() == Some(fstem.as_str())
                 || sym.parent_symbol.is_none())
-                && !matches!(
-                    sym.symbol_type,
-                    SymbolType::Method
-                        | SymbolType::Field
-                        | SymbolType::Property
-                        | SymbolType::Constructor
-                );
+                && !is_member_sym
+                && !is_anon_cb;
+            let is_lexical_sym = !is_member_sym && !is_anon_cb;
             let is_type_sym = matches!(
                 sym.symbol_type,
                 SymbolType::Class
@@ -841,6 +851,9 @@ fn resolve_cross_file_enhanced(
                 file_locals[idx]
                     .entry(sym.name.clone())
                     .or_insert_with(|| full.to_owned());
+                file_lexical_locals[idx]
+                    .entry(sym.name.clone())
+                    .or_insert_with(|| full.to_owned());
                 if is_type_sym {
                     file_type_locals[idx]
                         .entry(sym.name.clone())
@@ -855,6 +868,11 @@ fn resolve_cross_file_enhanced(
             file_locals[idx]
                 .entry(stripped.clone())
                 .or_insert_with(|| full.to_owned());
+            if is_lexical_sym {
+                file_lexical_locals[idx]
+                    .entry(stripped.clone())
+                    .or_insert_with(|| full.to_owned());
+            }
             if is_type_sym {
                 file_type_locals[idx]
                     .entry(stripped.clone())
@@ -1030,8 +1048,10 @@ fn resolve_cross_file_enhanced(
     for (idx, (path, result)) in files.iter().zip(results.iter_mut()).enumerate() {
         let bindings = &per_file_bindings[idx];
         let locals = &file_locals[idx];
+        let lexical_locals = &file_lexical_locals[idx];
         let type_locals = &file_type_locals[idx];
-        let stem_prefix = format!("{}.", ast::stem(path));
+        let fstem = ast::stem(path);
+        let stem_prefix = format!("{fstem}.");
         for rel in &mut result.relationships {
             if !matches!(
                 rel.relationship_type,
@@ -1125,15 +1145,18 @@ fn resolve_cross_file_enhanced(
                 let scoped_hit = if type_only_rel {
                     None
                 } else {
-                    let src_scope = rel
-                        .source_symbol
-                        .strip_prefix(&stem_prefix)
-                        .unwrap_or(rel.source_symbol.as_str());
+                    let src_scope = if rel.source_symbol == fstem {
+                        ""
+                    } else {
+                        rel.source_symbol
+                            .strip_prefix(&stem_prefix)
+                            .unwrap_or(rel.source_symbol.as_str())
+                    };
                     let mut hit: Option<&String> = None;
                     let mut cur = src_scope;
                     while !cur.is_empty() {
                         let cand = format!("{cur}.{raw}");
-                        if let Some(canon) = locals.get(&cand) {
+                        if let Some(canon) = lexical_locals.get(&cand) {
                             hit = Some(canon);
                             break;
                         }
@@ -1160,7 +1183,12 @@ fn resolve_cross_file_enhanced(
                                 .insert("ambiguous_reexport".to_owned(), Value::Bool(true));
                         }
                         None => {
-                            if let Some(canon) = same_file_map.get(raw) {
+                            let bare_map = if type_only_rel {
+                                type_locals
+                            } else {
+                                lexical_locals
+                            };
+                            if let Some(canon) = bare_map.get(raw) {
                                 rel.target_symbol.clone_from(canon);
                             }
                         }
@@ -1177,9 +1205,16 @@ fn resolve_cross_file_enhanced(
     let mut ret_await_map: HashMap<(usize, String), Option<String>> = HashMap::new();
     for (idx, (path, result)) in files.iter().zip(results.iter()).enumerate() {
         let stem_prefix = format!("{}.", ast::stem(path));
+        let declared_type_owners: HashMap<&str, bool> = result
+            .symbols
+            .iter()
+            .filter(|s| matches!(s.symbol_type, SymbolType::Class | SymbolType::Interface))
+            .map(|s| (s.full_name.as_deref().unwrap_or(s.name.as_str()), true))
+            .collect();
         for sym in &result.symbols {
             if sym.symbol_type == SymbolType::Method
                 && let Some(parent) = sym.parent_symbol.as_deref()
+                && declared_type_owners.contains_key(parent)
             {
                 let owner_short = parent.rsplit('.').next().unwrap_or(parent);
                 let full_sym = sym
@@ -1323,7 +1358,9 @@ fn resolve_cross_file_enhanced(
     for (idx, (path, result)) in files.iter().zip(results.iter_mut()).enumerate() {
         let bindings = &per_file_bindings[idx];
         let locals = &file_locals[idx];
-        let stem_prefix = format!("{}.", ast::stem(path));
+        let lexical_locals = &file_lexical_locals[idx];
+        let fstem = ast::stem(path);
+        let stem_prefix = format!("{fstem}.");
         let mut call_indices: Vec<usize> = result
             .relationships
             .iter()
@@ -1482,15 +1519,18 @@ fn resolve_cross_file_enhanced(
                 .and_then(Value::as_str)
                 .is_none_or(|r| r == "none")
             {
-                let src_scope = rel
-                    .source_symbol
-                    .strip_prefix(&stem_prefix)
-                    .unwrap_or(rel.source_symbol.as_str());
+                let src_scope = if rel.source_symbol == fstem {
+                    ""
+                } else {
+                    rel.source_symbol
+                        .strip_prefix(&stem_prefix)
+                        .unwrap_or(rel.source_symbol.as_str())
+                };
                 let mut scoped_hit: Option<&String> = None;
                 let mut cur = src_scope;
                 while !cur.is_empty() {
                     let cand = format!("{cur}.{raw}");
-                    if let Some(canon) = locals.get(&cand) {
+                    if let Some(canon) = lexical_locals.get(&cand) {
                         scoped_hit = Some(canon);
                         break;
                     }
@@ -1518,7 +1558,7 @@ fn resolve_cross_file_enhanced(
                                 .insert("ambiguous_reexport".to_owned(), Value::Bool(true));
                         }
                         None => {
-                            if let Some(canon) = locals.get(&raw) {
+                            if let Some(canon) = lexical_locals.get(&raw) {
                                 rel.target_symbol.clone_from(canon);
                                 resolved_fn = Some((idx, canon.clone()));
                             }

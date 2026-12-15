@@ -71,6 +71,55 @@ pub(crate) fn byte_len(node: Node<'_>) -> usize {
     node.byte_range().len()
 }
 
+pub(crate) fn is_clean_member_key(s: &str) -> bool {
+    let bytes = AsRef::<[u8]>::as_ref(s);
+    if bytes.is_empty() {
+        return false;
+    }
+    let mut prev_dot = false;
+    for &b in bytes {
+        if b.is_ascii_whitespace()
+            || matches!(
+                b,
+                b'/' | b'\\'
+                    | b'('
+                    | b')'
+                    | b'['
+                    | b']'
+                    | b'{'
+                    | b'}'
+                    | b'<'
+                    | b'>'
+                    | b'|'
+                    | b'*'
+                    | b'&'
+                    | b'"'
+                    | b'\''
+                    | b','
+                    | b';'
+                    | b'='
+                    | b'!'
+                    | b'?'
+            )
+        {
+            return false;
+        }
+        if b == b'.' && prev_dot {
+            return false;
+        }
+        prev_dot = b == b'.';
+    }
+    true
+}
+
+pub(crate) fn is_clean_ident_segment(s: &str) -> bool {
+    let bytes = AsRef::<[u8]>::as_ref(s);
+    !bytes.is_empty()
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'$'))
+}
+
 #[inline]
 pub(crate) fn span_text<'s>(source: &'s str, first: Node<'_>, last: Node<'_>) -> Option<&'s str> {
     source.get(first.start_byte()..last.end_byte())

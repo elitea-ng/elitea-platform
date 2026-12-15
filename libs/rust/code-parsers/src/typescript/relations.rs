@@ -182,14 +182,34 @@ impl<'a> RelationshipExtractor<'a> {
         let mut by_name = HashMap::new();
         let mut by_full_name = HashMap::new();
         let mut by_range = HashMap::new();
+        let file_stem = stem(file_path);
         for (index, symbol) in symbols.iter().enumerate() {
-            by_name.entry(symbol.name.as_str()).or_insert(index);
+            let allow_bare = !enhanced_graph
+                || (!matches!(
+                    symbol.symbol_type,
+                    SymbolType::Method
+                        | SymbolType::Field
+                        | SymbolType::Property
+                        | SymbolType::Constructor
+                        | SymbolType::Parameter
+                        | SymbolType::Module
+                        | SymbolType::Namespace
+                ) && (symbol.parent_symbol.is_none()
+                    || symbol.parent_symbol.as_deref() == Some(file_stem.as_str()))
+                    && symbol
+                        .metadata
+                        .get("anonymous_callback")
+                        .and_then(Value::as_bool)
+                        != Some(true));
+            if allow_bare {
+                by_name.entry(symbol.name.as_str()).or_insert(index);
+            }
             if let Some(full) = symbol.full_name.as_deref().filter(|f| !f.is_empty()) {
                 by_full_name.entry(full).or_insert(index);
             }
             if !matches!(
                 symbol.symbol_type,
-                SymbolType::Module | SymbolType::Parameter
+                SymbolType::Module | SymbolType::Parameter | SymbolType::Namespace
             ) {
                 by_range.entry(symbol.range).or_insert(index);
             }
@@ -519,6 +539,45 @@ impl<'a> RelationshipExtractor<'a> {
                 self.refresh_state();
                 return;
             }
+            "internal_module" if self.enhanced_graph => {
+                self.visit_namespace_scope(node);
+                return;
+            }
+            "module" if self.enhanced_graph && node.is_named() => {
+                self.visit_namespace_scope(node);
+                return;
+            }
+            "ambient_declaration" if self.enhanced_graph => {
+                let is_global = find_child(node, &["property_identifier", "identifier"])
+                    .is_some_and(|n| self.text(n) == "global");
+                if is_global && let Some(body) = find_child(node, &["statement_block"]) {
+                    self.scope_stack.push("global".to_owned());
+                    self.refresh_state();
+                    for child in children(body) {
+                        self.visit(child);
+                    }
+                    self.scope_stack.pop();
+                    self.refresh_state();
+                    return;
+                }
+            }
+            "public_field_definition" if self.enhanced_graph => {
+                let is_static = super::symbols::has_modifier(node, "static")
+                    || super::ast::has_child(node, "static");
+                let val_id = node.child_by_field_name("value").map(|v| v.id());
+                for child in children(node) {
+                    if !is_static && Some(child.id()) == val_id {
+                        self.fn_depth += 1;
+                        self.refresh_state();
+                        self.visit(child);
+                        self.fn_depth -= 1;
+                        self.refresh_state();
+                    } else {
+                        self.visit(child);
+                    }
+                }
+                return;
+            }
             "class_declaration" | "abstract_class_declaration" | "interface_declaration" => {
                 self.visit_scope(node);
                 if self.enhanced_graph {
@@ -642,6 +701,59 @@ impl<'a> RelationshipExtractor<'a> {
         }
     }
 
+    fn visit_namespace_scope(&mut self, node: Node<'_>) {
+        let Some(name_node) = node.child_by_field_name("name") else {
+            if let Some(body) = find_child(node, &["statement_block"]) {
+                for child in children(body) {
+                    self.visit(child);
+                }
+            }
+            return;
+        };
+        let segs: Vec<String> = match name_node.kind() {
+            "identifier" => {
+                let s = self.text(name_node);
+                if s.is_empty() { Vec::new() } else { vec![s] }
+            }
+            "nested_identifier" => {
+                let mut out = Vec::new();
+                super::symbols::collect_nested_ident_parts(self.source, name_node, &mut out);
+                out
+            }
+            "string" => {
+                if let Some(frag) = find_child(name_node, &["string_fragment"]) {
+                    let clean = super::symbols::sanitize_module_segment(&self.text(frag));
+                    if clean.is_empty() {
+                        Vec::new()
+                    } else {
+                        vec![clean]
+                    }
+                } else {
+                    Vec::new()
+                }
+            }
+            _ => Vec::new(),
+        };
+        if segs.is_empty() {
+            if let Some(body) = find_child(node, &["statement_block"]) {
+                for child in children(body) {
+                    self.visit(child);
+                }
+            }
+            return;
+        }
+        let saved_len = self.scope_stack.len();
+        self.scope_stack.extend(segs);
+        self.refresh_state();
+        if let Some(body) = find_child(node, &["statement_block"]) {
+            for child in children(body) {
+                self.visit(child);
+            }
+        }
+        self.scope_stack.truncate(saved_len);
+        self.refresh_state();
+    }
+
     /// A class or interface: walk the children with its name pushed.
     fn visit_scope(&mut self, node: Node<'_>) {
         let name = if let Some(name_node) = find_child(node, &["type_identifier"]) {
@@ -657,6 +769,11 @@ impl<'a> RelationshipExtractor<'a> {
             node.kind(),
             "class_declaration" | "abstract_class_declaration" | "class"
         );
+        let class_sym = if self.enhanced_graph && is_class {
+            self.by_range.get(&range(node)).copied()
+        } else {
+            None
+        };
         if is_class {
             self.class_scope_stack.push(name.clone());
         }
@@ -664,7 +781,14 @@ impl<'a> RelationshipExtractor<'a> {
         self.scope_stack.push(name);
         self.refresh_state();
         for child in children(node) {
-            self.visit(child);
+            if child.kind() == "class_body" && class_sym.is_some() {
+                let old = self.current;
+                self.set_current(class_sym);
+                self.visit(child);
+                self.set_current(old);
+            } else {
+                self.visit(child);
+            }
         }
         self.scope_stack.pop();
         self.pop_type_params();
@@ -781,13 +905,25 @@ impl<'a> RelationshipExtractor<'a> {
             .map(|n| self.text(n))
             .or_else(|| symbol.map(|idx| self.symbols[idx].name.clone()));
         let old = self.current;
-        if symbol.is_some() {
-            if let Some(ref n) = name {
-                self.scope_stack.push(n.clone());
-            }
+        if let Some(sym_idx) = symbol {
+            let saved_scope = if node.kind() == "method_definition"
+                && let Some(cp) = self.symbols[sym_idx].parent_symbol.clone()
+                && let Some(ref n) = name
+            {
+                let mut next_scope = vec![cp, n.clone()];
+                std::mem::swap(&mut self.scope_stack, &mut next_scope);
+                Some(next_scope)
+            } else {
+                if let Some(ref n) = name {
+                    self.scope_stack.push(n.clone());
+                }
+                None
+            };
             self.current = symbol;
             self.walk_callable_body(node, symbol);
-            if name.is_some() {
+            if let Some(prev) = saved_scope {
+                self.scope_stack = prev;
+            } else if name.is_some() {
                 self.scope_stack.pop();
             }
             self.set_current(old);
@@ -831,10 +967,21 @@ impl<'a> RelationshipExtractor<'a> {
         self.claimed_callables.insert(callable.id(), true);
         let old = self.current;
         let sym_name = self.symbols[sym_idx].name.clone();
-        self.scope_stack.push(sym_name);
+        let saved_scope = if let Some(cp) = self.symbols[sym_idx].parent_symbol.clone() {
+            let mut next_scope = vec![cp, sym_name];
+            std::mem::swap(&mut self.scope_stack, &mut next_scope);
+            Some(next_scope)
+        } else {
+            self.scope_stack.push(sym_name);
+            None
+        };
         self.current = Some(sym_idx);
         self.walk_callable_body(callable, Some(sym_idx));
-        self.scope_stack.pop();
+        if let Some(prev) = saved_scope {
+            self.scope_stack = prev;
+        } else {
+            self.scope_stack.pop();
+        }
         self.set_current(old);
         if val.id() != callable.id() {
             self.visit(val);

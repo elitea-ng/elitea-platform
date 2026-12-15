@@ -128,6 +128,14 @@ pub(super) fn resolve_cross_file(
         let mut names = HashSet::new();
         let mut has_def = false;
         for symbol in &result.symbols {
+            let is_anon_cb = symbol
+                .metadata
+                .get("anonymous_callback")
+                .and_then(Value::as_bool)
+                == Some(true);
+            if is_anon_cb {
+                continue;
+            }
             if matches!(
                 symbol.symbol_type,
                 SymbolType::Class
@@ -141,7 +149,22 @@ pub(super) fn resolve_cross_file(
                 == Some(symbol.name.as_str())
             {
                 if symbol.name == "default" {
-                    has_def = true;
+                    let is_syn_default = !enhanced_graph
+                        || (symbol.metadata.get("synthetic").and_then(Value::as_bool)
+                            == Some(true)
+                            && (symbol
+                                .metadata
+                                .get("is_default_export")
+                                .and_then(Value::as_bool)
+                                == Some(true)
+                                || symbol
+                                    .metadata
+                                    .get("is_cjs_export")
+                                    .and_then(Value::as_bool)
+                                    == Some(true)));
+                    if is_syn_default {
+                        has_def = true;
+                    }
                 }
                 names.insert(symbol.name.clone());
             }
@@ -165,9 +188,20 @@ pub(super) fn resolve_cross_file(
     let mut registry: HashMap<String, usize> = HashMap::new();
     for (file, result) in results.iter().enumerate() {
         let mut classes: HashMap<String, HashSet<String>> = HashMap::new();
+        let declared_classes: HashMap<&str, bool> = if enhanced_graph {
+            result
+                .symbols
+                .iter()
+                .filter(|s| s.symbol_type == SymbolType::Class)
+                .map(|s| (s.full_name.as_deref().unwrap_or(s.name.as_str()), true))
+                .collect()
+        } else {
+            HashMap::new()
+        };
         for symbol in &result.symbols {
             if symbol.symbol_type == SymbolType::Method
                 && let Some(parent) = symbol.parent_symbol.as_deref().filter(|p| !p.is_empty())
+                && (!enhanced_graph || declared_classes.contains_key(parent))
             {
                 let class = parent.rsplit('.').next().unwrap_or_default();
                 classes
@@ -183,6 +217,14 @@ pub(super) fn resolve_cross_file(
 
         let prefix = format!("{}.", file_stem(&result.file_path));
         for symbol in &result.symbols {
+            if symbol
+                .metadata
+                .get("anonymous_callback")
+                .and_then(Value::as_bool)
+                == Some(true)
+            {
+                continue;
+            }
             if matches!(
                 symbol.symbol_type,
                 SymbolType::Class | SymbolType::Function | SymbolType::Constant

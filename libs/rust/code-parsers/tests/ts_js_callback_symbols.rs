@@ -124,25 +124,52 @@ const genExpr = function*() {
     let res = parse_repo("typescript", &[("spec.ts", src)], ParseOptions::ekg_v2());
     let spec = &res["spec.ts"];
 
+    let synth_cb = |callee: &str| {
+        spec.symbols
+            .iter()
+            .find(|s| {
+                s.name.starts_with(&format!("{callee}@"))
+                    && s.symbol_type == SymbolType::Function
+                    && s.metadata.get("synthetic") == Some(&json!(true))
+                    && s.metadata.get("anonymous_callback") == Some(&json!(true))
+            })
+            .unwrap_or_else(|| panic!("missing synthetic callback {callee}: {:?}", spec.symbols))
+    };
+    let desc_cb = synth_cb("describe");
+    assert_eq!(desc_cb.full_name.as_deref(), Some("spec.describe@10:18"));
+    assert_eq!(desc_cb.source_text, None);
+
     let clients: Vec<_> = spec
         .symbols
         .iter()
         .filter(|s| s.name == "client" && s.symbol_type == SymbolType::Function)
         .collect();
     assert_eq!(clients.len(), 3, "expected 3 client functions: {clients:?}");
-    for c in &clients {
-        assert_eq!(c.parent_symbol.as_deref(), Some("spec"));
-        assert_eq!(c.full_name.as_deref(), Some("spec.client"));
+    let expected_client_parents = [
+        "spec.describe@10:18",
+        "spec.describe@10:18.it@29:14",
+        "spec.describe@10:18.it@37:15",
+    ];
+    for (c, exp_parent) in clients.iter().zip(expected_client_parents) {
+        assert_eq!(c.parent_symbol.as_deref(), Some(exp_parent));
+        let exp_full = format!("{exp_parent}.client");
+        assert_eq!(c.full_name.as_deref(), Some(exp_full.as_str()));
     }
 
-    for expected in [
-        "arrow", "fnExpr", "vFn", "boot", "guard", "genFn", "genExpr",
+    for (expected, exp_parent) in [
+        ("arrow", "spec.describe@10:18"),
+        ("fnExpr", "spec.describe@10:18"),
+        ("vFn", "spec.describe@10:18"),
+        ("boot", "spec"),
+        ("guard", "spec"),
+        ("genFn", "spec"),
+        ("genExpr", "spec"),
     ] {
         assert!(
-            spec.symbols
-                .iter()
-                .any(|s| s.name == expected && s.symbol_type == SymbolType::Function),
-            "missing Function symbol `{expected}`: {:?}",
+            spec.symbols.iter().any(|s| s.name == expected
+                && s.symbol_type == SymbolType::Function
+                && s.parent_symbol.as_deref() == Some(exp_parent)),
+            "missing Function symbol `{expected}` under `{exp_parent}`: {:?}",
             spec.symbols
         );
     }
@@ -166,20 +193,20 @@ const genExpr = function*() {
     };
 
     let c_direct = find_call("direct();");
-    assert_eq!(c_direct.source_symbol, "spec");
+    assert_eq!(c_direct.source_symbol, "spec.describe@10:18");
     assert_eq!(
         c_direct.annotations.get("inside_function"),
         Some(&json!(true))
     );
 
     let c_setup = find_call("setup();");
-    assert_eq!(c_setup.source_symbol, "spec");
+    assert_eq!(c_setup.source_symbol, "spec.describe@10:18.it@29:14");
     assert_eq!(
         c_setup.annotations.get("inside_function"),
         Some(&json!(true))
     );
 
-    // First, second, and third `client` bodies each bind to their matching range
+    // First, second, and third `client` bodies each bind to their matching callback-scoped symbol
     let c_f_13 = spec
         .relationships
         .iter()
@@ -190,7 +217,7 @@ const genExpr = function*() {
                     .is_some_and(|rg| contains_range(clients[0].range, rg))
         })
         .expect("call in first client");
-    assert_eq!(c_f_13.source_symbol, "spec.client");
+    assert_eq!(c_f_13.source_symbol, "spec.describe@10:18.client");
     assert_eq!(
         c_f_13.annotations.get("inside_function"),
         Some(&json!(true))
@@ -206,21 +233,42 @@ const genExpr = function*() {
                     .is_some_and(|rg| contains_range(clients[1].range, rg))
         })
         .expect("call in second client");
+    assert_eq!(c_f_it1.source_symbol, "spec.describe@10:18.it@29:14.client");
     assert!(contains_range(
         clients[1].range,
         c_f_it1.source_range.unwrap()
     ));
 
+    let c_client_it1 = spec
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "spec.describe@10:18.it@29:14"
+                && r.target_symbol == "spec.describe@10:18.it@29:14.client"
+        })
+        .expect("call to scoped client inside first it()");
+    assert!(contains_range(
+        synth_cb("it").range,
+        c_client_it1.source_range.unwrap()
+    ));
+
     let c_helper_it2 = find_call("helper();");
-    assert_eq!(c_helper_it2.source_symbol, "spec.client");
+    assert_eq!(
+        c_helper_it2.source_symbol,
+        "spec.describe@10:18.it@37:15.client"
+    );
     assert!(contains_range(
         clients[2].range,
         c_helper_it2.source_range.unwrap()
     ));
 
-    assert_eq!(find_call("g();").source_symbol, "spec.arrow");
-    assert_eq!(find_call("h();").source_symbol, "spec.fnExpr");
-    assert_eq!(find_call("j();").source_symbol, "spec.vFn");
+    assert_eq!(find_call("g();").source_symbol, "spec.describe@10:18.arrow");
+    assert_eq!(
+        find_call("h();").source_symbol,
+        "spec.describe@10:18.fnExpr"
+    );
+    assert_eq!(find_call("j();").source_symbol, "spec.describe@10:18.vFn");
     assert_eq!(
         spec.relationships
             .iter()
@@ -327,14 +375,21 @@ describe("l1", () => {
         "ambient overloads deduplicate to 1: {ext_syms:?}"
     );
 
+    // Unclaimed outer `describe` arrow must not emit a synthetic symbol; `it` and `beforeEach` do.
+    assert!(
+        !m.symbols.iter().any(|s| s.name.starts_with("describe@")),
+        "unclaimed outer callback must not emit synthetic symbol: {:?}",
+        m.symbols
+    );
     assert!(m.symbols.iter().any(|s| {
         s.name == "deepHelper"
             && s.symbol_type == SymbolType::Function
-            && s.parent_symbol.as_deref() == Some("mod")
+            && s.parent_symbol.as_deref() == Some("mod.it@18:11.beforeEach@19:15")
+            && s.full_name.as_deref() == Some("mod.it@18:11.beforeEach@19:15.deepHelper")
     }));
     assert!(m.relationships.iter().any(|r| {
         r.relationship_type == RelationshipType::Calls
-            && r.source_symbol == "mod.deepHelper"
+            && r.source_symbol == "mod.it@18:11.beforeEach@19:15.deepHelper"
             && r.target_symbol == "mod.leaf"
             && r.annotations.get("inside_function") == Some(&json!(true))
     }));
@@ -342,16 +397,17 @@ describe("l1", () => {
     assert!(m.symbols.iter().any(|s| {
         s.name == "MockClient"
             && s.symbol_type == SymbolType::Class
-            && s.parent_symbol.as_deref() == Some("mod")
+            && s.parent_symbol.as_deref() == Some("mod.it@18:11")
+            && s.full_name.as_deref() == Some("mod.it@18:11.MockClient")
     }));
     assert!(m.symbols.iter().any(|s| {
         s.name == "fetch"
             && s.symbol_type == SymbolType::Method
-            && s.parent_symbol.as_deref() == Some("mod.MockClient")
+            && s.parent_symbol.as_deref() == Some("mod.it@18:11.MockClient")
     }));
     assert!(m.relationships.iter().any(|r| {
         r.relationship_type == RelationshipType::Calls
-            && r.source_symbol == "mod.MockClient.fetch"
+            && r.source_symbol == "mod.it@18:11.MockClient.fetch"
             && r.target_symbol == "mod.send"
     }));
 }
@@ -450,16 +506,17 @@ export function boot() {
 
     let cjs_obj = &res["cjs_obj.js"];
     for (sym, tgt) in [
-        ("cjs_obj.create", "a"),
-        ("cjs_obj.save", "b"),
-        ("cjs_obj.quoted-fn", "c"),
+        ("cjs_obj.exports.create", "a"),
+        ("cjs_obj.exports.save", "b"),
+        ("cjs_obj.exports.quoted-fn", "c"),
     ] {
         let s = cjs_obj
             .symbols
             .iter()
             .find(|s| s.full_name.as_deref() == Some(sym))
             .unwrap_or_else(|| panic!("missing symbol {sym}: {:?}", cjs_obj.symbols));
-        assert_eq!(s.symbol_type, SymbolType::Function);
+        assert_eq!(s.symbol_type, SymbolType::Method);
+        assert_eq!(s.parent_symbol.as_deref(), Some("cjs_obj.exports"));
         assert!(
             cjs_obj.relationships.iter().any(|r| {
                 r.relationship_type == RelationshipType::Calls
@@ -485,18 +542,18 @@ export function boot() {
     }));
 
     let assign = &res["assign.js"];
-    for (sym, tgt) in [
-        ("assign.run", "d"),
-        ("assign.stop", "e"),
-        ("assign.later", "f"),
-        ("assign.Worker.tick", "g"),
+    for (sym, kind, tgt) in [
+        ("assign.exports.run", SymbolType::Method, "d"),
+        ("assign.exports.stop", SymbolType::Method, "e"),
+        ("assign.later", SymbolType::Function, "f"),
+        ("assign.Worker.tick", SymbolType::Method, "g"),
     ] {
         let s = assign
             .symbols
             .iter()
-            .find(|s| s.symbol_type == SymbolType::Function && s.full_name.as_deref() == Some(sym))
+            .find(|s| s.symbol_type == kind && s.full_name.as_deref() == Some(sym))
             .unwrap_or_else(|| panic!("missing assignment symbol {sym}: {:?}", assign.symbols));
-        assert_eq!(s.symbol_type, SymbolType::Function);
+        assert_eq!(s.symbol_type, kind);
         assert!(assign.relationships.iter().any(|r| {
             r.relationship_type == RelationshipType::Calls
                 && r.source_symbol == sym
@@ -706,7 +763,12 @@ export default () => {
         let mut out: Vec<_> = doc
             .symbols
             .iter()
-            .filter(|s| matches!(s.symbol_type, SymbolType::Function | SymbolType::Class))
+            .filter(|s| {
+                matches!(
+                    s.symbol_type,
+                    SymbolType::Function | SymbolType::Method | SymbolType::Class
+                )
+            })
             .map(|s| {
                 (
                     s.name.clone(),
@@ -770,6 +832,8 @@ fn callback_symbols_scale_linearly_in_ts_and_js() {
             let _ = writeln!(
                 s,
                 "const k_{i} = {i};\n\
+                 class C_{i} {{}}\n\
+                 C_{i}.prototype.m = function() {{ leaf(); }};\n\
                  describe(\"s_{i}\", () => {{\n\
                    function fn_{i}() {{ leaf(); }}\n\
                    const arr_{i} = () => {{ fn_{i}(); }};\n\
@@ -808,6 +872,7 @@ fn callback_symbols_scale_linearly_in_ts_and_js() {
             r_large[fname].symbols.len()
         );
 
+        let ratio_4x_x100 = (d_medium * 100) / d_small;
         let ratio_8x_x100 = (d_large * 100) / d_small;
         let ratio_2x_x100 = (d_large * 100) / d_medium;
         assert!(
@@ -816,7 +881,7 @@ fn callback_symbols_scale_linearly_in_ts_and_js() {
         );
         if cfg!(not(debug_assertions)) {
             assert!(
-                ratio_8x_x100 < 1400 && ratio_2x_x100 < 350,
+                ratio_4x_x100 <= 700 && ratio_8x_x100 < 1400 && ratio_2x_x100 < 350,
                 "{lang} callback symbol extraction superlinear: 2.5k={d_small}us 10k={d_medium}us 20k={d_large}us"
             );
         } else {
@@ -825,5 +890,627 @@ fn callback_symbols_scale_linearly_in_ts_and_js() {
                 "{lang} callback symbol extraction superlinear (debug): 10k={d_medium}us 20k={d_large}us"
             );
         }
+    }
+}
+
+/// Verify `same_file_ends` and `symbol_scopes` invariants: a bare / non-explicit-receiver
+/// call inside `src` can only bind to a declared lexical/file-top symbol whose `parent_symbol`
+/// encloses `src`, never a `Method`/member or sibling-scope declaration.
+fn assert_no_bad_same_file_bare_links(doc: &ParseResult, file_stem: &str) {
+    use std::collections::HashMap;
+    let by_full: HashMap<&str, &elitea_code_parsers::model::Symbol> = doc
+        .symbols
+        .iter()
+        .filter_map(|s| s.full_name.as_deref().map(|f| (f, s)))
+        .collect();
+    let scopes: HashMap<&str, &str> = doc
+        .symbols
+        .iter()
+        .filter(|s| {
+            matches!(
+                s.symbol_type,
+                SymbolType::Function | SymbolType::Method | SymbolType::Constructor
+            )
+        })
+        .filter_map(|s| {
+            s.full_name
+                .as_deref()
+                .map(|f| (f, s.parent_symbol.as_deref().unwrap_or(file_stem)))
+        })
+        .collect();
+    let sym_is_member = |s: &elitea_code_parsers::model::Symbol| {
+        matches!(
+            s.symbol_type,
+            SymbolType::Method | SymbolType::Field | SymbolType::Property | SymbolType::Constructor
+        )
+    };
+    let in_lexical_scope = |src_sym: &str, tgt_parent: &str| {
+        if tgt_parent == file_stem {
+            return true;
+        }
+        let src_scope = scopes.get(src_sym).copied().unwrap_or(src_sym);
+        src_scope == tgt_parent
+            || src_scope.starts_with(&format!("{tgt_parent}."))
+            || src_sym == tgt_parent
+            || src_sym.starts_with(&format!("{tgt_parent}."))
+    };
+    for r in &doc.relationships {
+        if r.relationship_type != RelationshipType::Calls || r.target_file.is_some() {
+            continue;
+        }
+        let is_explicit_receiver = r
+            .annotations
+            .get("receiver_type")
+            .and_then(|v| v.as_str())
+            .is_some()
+            || r.annotations.contains_key("receiver");
+        if is_explicit_receiver {
+            continue;
+        }
+        if let Some(tgt) = by_full.get(r.target_symbol.as_str()) {
+            assert!(
+                !sym_is_member(tgt),
+                "bare call {} -> {} illegally resolved to member symbol {:?}",
+                r.source_symbol,
+                r.target_symbol,
+                tgt
+            );
+            let tgt_parent = tgt.parent_symbol.as_deref().unwrap_or(file_stem);
+            assert!(
+                in_lexical_scope(&r.source_symbol, tgt_parent),
+                "bare call {} -> {} leaked across non-enclosing parent {}",
+                r.source_symbol,
+                r.target_symbol,
+                tgt_parent
+            );
+        } else if !r.target_symbol.contains('.') {
+            // Simulate downstream `same_file_ends` + `symbol_scopes` lookup for bare targets (e.g. JS):
+            // any visible non-member candidate whose innermost Function/Method/Constructor scope holds
+            // the call site must also be in the caller's enclosing lexical scope.
+            let scope_holders: Vec<Range> = doc
+                .symbols
+                .iter()
+                .filter(|s| {
+                    matches!(
+                        s.symbol_type,
+                        SymbolType::Function | SymbolType::Method | SymbolType::Constructor
+                    )
+                })
+                .map(|s| s.range)
+                .collect();
+            let sym_scope_range = |sym_r: Range| -> Option<Range> {
+                let mut best: Option<Range> = None;
+                for &cand in &scope_holders {
+                    if cand != sym_r
+                        && contains_range(cand, sym_r)
+                        && best.is_none_or(|b| contains_range(b, cand))
+                    {
+                        best = Some(cand);
+                    }
+                }
+                best
+            };
+            if let Some(call_rg) = r.source_range {
+                for s in doc
+                    .symbols
+                    .iter()
+                    .filter(|s| !sym_is_member(s) && s.name == r.target_symbol)
+                {
+                    let visible =
+                        sym_scope_range(s.range).is_none_or(|sc| contains_range(sc, call_rg));
+                    if !visible {
+                        continue;
+                    }
+                    let tgt_parent = s.parent_symbol.as_deref().unwrap_or(file_stem);
+                    assert!(
+                        in_lexical_scope(&r.source_symbol, tgt_parent),
+                        "bare call {} could falsely match out-of-scope symbol {:?}",
+                        r.source_symbol,
+                        s
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn bare_call_resolution_and_lexical_scope_rules_in_ts_and_js() {
+    let common = r#"
+class Outer {
+  fn() {}
+  methodRun() {}
+}
+const obj = {
+  run() {},
+};
+function Undeclared() {}
+Undeclared.prototype.protoOnly = function() {
+  protoHelper();
+};
+function protoHelper() {}
+
+class Holder {
+  run() { this.helper(); }
+  helper() {}
+}
+function topOnly() {}
+
+function outerScope() {
+  function inner() {}
+  inner();
+}
+function siblingCaller() {
+  inner();
+}
+
+describe("s1", () => {
+  function scopedFn() {}
+  scopedFn();
+});
+describe("s2", () => {
+  scopedFn();
+});
+
+fn();
+methodRun();
+run();
+protoOnly();
+topOnly();
+"#;
+    let export_mod_ts = r"
+export function namedApi() {}
+export default function() { return 1; }
+";
+    let export_use_ts = r#"
+import defFn, { namedApi } from "./export_mod";
+defFn();
+namedApi();
+unknownBare();
+"#;
+    let ns_ts = r"
+namespace N {
+  export function nsHelper() { nsLeaf(); }
+  export function nsLeaf() {}
+}
+nsHelper();
+";
+
+    let ts_res = parse_repo(
+        "typescript",
+        &[
+            ("common.ts", common),
+            ("export_mod.ts", export_mod_ts),
+            ("export_use.ts", export_use_ts),
+            ("ns.ts", ns_ts),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    let js_res = parse_repo(
+        "javascript",
+        &[
+            ("common.js", common),
+            ("export_mod.js", export_mod_ts),
+            ("export_use.js", export_use_ts),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    assert_no_bad_same_file_bare_links(&ts_res["common.ts"], "common");
+    assert_no_bad_same_file_bare_links(&ts_res["export_use.ts"], "export_use");
+    assert_no_bad_same_file_bare_links(&ts_res["ns.ts"], "ns");
+    assert_no_bad_same_file_bare_links(&js_res["common.js"], "common");
+    assert_no_bad_same_file_bare_links(&js_res["export_use.js"], "export_use");
+
+    for (doc, stem, is_ts) in [
+        (&ts_res["common.ts"], "common", true),
+        (&js_res["common.js"], "common", false),
+    ] {
+        // Prototype method on undeclared constructor or declared constructor emits Method and qualifies helper call
+        assert!(doc.symbols.iter().any(|s| {
+            s.symbol_type == SymbolType::Method
+                && s.full_name.as_deref() == Some("common.Undeclared.protoOnly")
+        }));
+        let exp_proto_helper = if is_ts {
+            "common.protoHelper"
+        } else {
+            "protoHelper"
+        };
+        assert!(doc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "common.Undeclared.protoOnly"
+                && r.target_symbol == exp_proto_helper
+        }));
+        // Inner lexical call binds to outerScope.inner; siblingCaller must NOT bind to outerScope.inner
+        let exp_inner = if is_ts {
+            "common.outerScope.inner"
+        } else {
+            "inner"
+        };
+        assert!(doc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "common.outerScope"
+                && r.target_symbol == exp_inner
+        }));
+        assert!(!doc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "common.siblingCaller"
+                && r.target_symbol == "common.outerScope.inner"
+        }));
+        // Callback s1 binds to its own scopedFn; sibling s2 must NOT bind to s1's scopedFn
+        assert!(doc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol.starts_with("common.describe@")
+                && if is_ts {
+                    r.target_symbol.starts_with("common.describe@")
+                        && r.target_symbol.ends_with(".scopedFn")
+                } else {
+                    r.target_symbol == "scopedFn"
+                }
+        }));
+        // Top-level bare topOnly resolves, whereas bare fn/methodRun/run/protoOnly must stay bare
+        let exp_top_only = if is_ts { "common.topOnly" } else { "topOnly" };
+        assert!(doc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == stem
+                && r.target_symbol == exp_top_only
+        }));
+        for bare in ["fn", "methodRun", "run", "protoOnly"] {
+            assert!(
+                doc.relationships.iter().any(|r| {
+                    r.relationship_type == RelationshipType::Calls
+                        && r.source_symbol == stem
+                        && r.target_symbol == bare
+                }),
+                "bare `{bare}` unexpectedly bound in {stem}"
+            );
+        }
+    }
+
+    // Default-export object-pair isolation: object property named `default` never masquerades as default export
+    let x_src = "const reducers = { default: (s) => s };\nexport default make();\n";
+    let usex_src = "import * as ns from \"./x\";\nexport function u() { ns.default(); }\n";
+    for (lang, x_file, usex_file) in [
+        ("typescript", "x.ts", "usex.ts"),
+        ("javascript", "x.js", "usex.js"),
+    ] {
+        let pair_default_res = parse_repo(
+            lang,
+            &[(x_file, x_src), (usex_file, usex_src)],
+            ParseOptions::ekg_v2(),
+        );
+        let x_doc = &pair_default_res[x_file];
+        assert!(
+            !x_doc
+                .symbols
+                .iter()
+                .any(|s| s.full_name.as_deref() == Some("x.default")),
+            "{lang} object pair `default` leaked top-level x.default: {:?}",
+            x_doc.symbols
+        );
+        assert!(x_doc.symbols.iter().any(|s| {
+            s.symbol_type == SymbolType::Method
+                && s.full_name.as_deref() == Some("x.reducers.default")
+        }));
+        assert!(
+            !x_doc
+                .symbols
+                .iter()
+                .any(|s| s.name == "default" && s.symbol_type != SymbolType::Method),
+            "{lang} `default` pair leaked non-method default symbol: {:?}",
+            x_doc.symbols
+        );
+        // Any `default` call targeting `x_file` has zero matching non-method symbols in `x_doc`
+        if pair_default_res[usex_file].relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_file.as_deref() == Some(x_file)
+                && r.target_symbol == "default"
+        }) {
+            assert!(
+                !x_doc
+                    .symbols
+                    .iter()
+                    .any(|s| s.name == "default" && s.symbol_type != SymbolType::Method)
+            );
+        }
+    }
+    let dflt_src = "export default function () { realDefault(); }\nexport const table = { default: () => pairDefault() };\n";
+    for (lang, dflt_file) in [("typescript", "dflt.ts"), ("javascript", "dflt.js")] {
+        let dflt_doc =
+            &parse_repo(lang, &[(dflt_file, dflt_src)], ParseOptions::ekg_v2())[dflt_file];
+        let defaults: Vec<_> = dflt_doc
+            .symbols
+            .iter()
+            .filter(|s| s.full_name.as_deref() == Some("dflt.default"))
+            .collect();
+        assert_eq!(
+            defaults.len(),
+            1,
+            "{lang} dflt.default count mismatch: {defaults:?}"
+        );
+        assert_eq!(defaults[0].symbol_type, SymbolType::Function);
+        assert_eq!(defaults[0].metadata.get("synthetic"), Some(&json!(true)));
+        assert!(dflt_doc.symbols.iter().any(|s| {
+            s.symbol_type == SymbolType::Method
+                && s.full_name.as_deref() == Some("dflt.table.default")
+        }));
+    }
+
+    // Default export resolves explicit default import, never hijacks unknownBare()
+    for (doc, exp_mod, exp_def_sym) in [
+        (
+            &ts_res["export_use.ts"],
+            "export_mod.ts",
+            "export_mod.default",
+        ),
+        (&js_res["export_use.js"], "export_mod.js", "default"),
+    ] {
+        assert!(doc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_file.as_deref() == Some(exp_mod)
+                && r.target_symbol == exp_def_sym
+        }));
+        assert!(doc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "unknownBare"
+                && r.target_file.is_none()
+        }));
+    }
+
+    // Prototype attachment onto an undeclared constructor name also emits Method
+    let proto_src = "MissingCtor.prototype.attach = function() { dep(); }; function dep() {}";
+    let proto_ts_res = parse_repo(
+        "typescript",
+        &[("proto.ts", proto_src)],
+        ParseOptions::ekg_v2(),
+    );
+    let proto_doc = &proto_ts_res["proto.ts"];
+    assert!(proto_doc.symbols.iter().any(|s| {
+        s.symbol_type == SymbolType::Method
+            && s.full_name.as_deref() == Some("proto.MissingCtor.attach")
+    }));
+    assert!(proto_doc.relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Calls
+            && r.source_symbol == "proto.MissingCtor.attach"
+            && r.target_symbol == "proto.dep"
+    }));
+    let js_proto = parse_repo(
+        "javascript",
+        &[("proto.js", proto_src)],
+        ParseOptions::ekg_v2(),
+    );
+    assert!(js_proto["proto.js"].symbols.iter().any(|s| {
+        s.symbol_type == SymbolType::Method
+            && s.full_name.as_deref() == Some("proto.MissingCtor.attach")
+    }));
+
+    // Namespace members resolve intra-namespace or qualified, never bare top-level (ns.ts)
+    let ns_doc = &ts_res["ns.ts"];
+    assert!(ns_doc.symbols.iter().any(|s| {
+        s.symbol_type == SymbolType::Namespace && s.full_name.as_deref() == Some("ns.N")
+    }));
+    assert!(ns_doc.symbols.iter().any(|s| {
+        s.symbol_type == SymbolType::Method
+            && s.parent_symbol.as_deref() == Some("ns.N")
+            && s.full_name.as_deref() == Some("ns.N.nsHelper")
+    }));
+    assert!(ns_doc.relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Calls
+            && r.source_symbol == "ns"
+            && r.target_symbol == "nsHelper"
+    }));
+}
+
+#[test]
+fn callback_scope_hygiene_and_same_line_siblings() {
+    let src = r#"
+function ping() {}
+describe("empty", () => { ping(); });
+describe("dup", () => { function k() { ping(); } }); describe("dup", () => { function k() { ping(); } });
+"#;
+    for (lang, fname, stem) in [("typescript", "cb.ts", "cb"), ("javascript", "cb.js", "cb")] {
+        let doc = &parse_repo(lang, &[(fname, src)], ParseOptions::ekg_v2())[fname];
+        // Empty callback must NOT emit synthetic `describe@3:*` symbol; ping() stays in file scope
+        assert!(
+            !doc.symbols
+                .iter()
+                .any(|s| s.name.starts_with("describe@3:")),
+            "{lang} declaration-free callback emitted synthetic symbol: {:?}",
+            doc.symbols
+        );
+        let exp_ping = if lang == "typescript" {
+            "cb.ping"
+        } else {
+            "ping"
+        };
+        assert!(doc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == stem
+                && r.target_symbol == exp_ping
+                && r.annotations.get("inside_function") == Some(&json!(true))
+        }));
+        // Two same-line `describe("dup", () => { function k() ... })` get distinct synthetic scopes
+        let ks: Vec<_> = doc
+            .symbols
+            .iter()
+            .filter(|s| s.name == "k" && s.symbol_type == SymbolType::Function)
+            .collect();
+        assert_eq!(ks.len(), 2, "{lang} missing k symbols: {ks:?}");
+        assert_ne!(
+            ks[0].full_name, ks[1].full_name,
+            "{lang} same-line sibling callback symbols collided: {ks:?}"
+        );
+        assert_ne!(
+            ks[0].parent_symbol, ks[1].parent_symbol,
+            "{lang} same-line sibling callback parents collided: {ks:?}"
+        );
+    }
+}
+
+#[test]
+fn class_field_initializers_and_static_blocks() {
+    let ts_src = r#"
+function initVal() {}
+function initStatic() {}
+function compKey() { return "k"; }
+function compInit() {}
+function inArrow() {}
+function inStaticBlock() {}
+function innerInit() {}
+
+class Widget {
+  inst = initVal();
+  arrow = () => { inArrow(); };
+  static s = initStatic();
+  [compKey()] = compInit();
+  static { inStaticBlock(); }
+  method() {
+    class Inner {
+      y = innerInit();
+    }
+    return new Inner();
+  }
+}
+"#;
+    let js_src = r#"
+function initVal() {}
+function initStatic() {}
+function compKey() { return "k"; }
+function compInit() {}
+function inArrow() {}
+function inStaticBlock() {}
+function innerInit() {}
+
+class Widget {
+  inst = initVal();
+  arrow = () => { inArrow(); };
+  static s = initStatic();
+  [compKey()] = compInit();
+  static { inStaticBlock(); }
+  method() {
+    class Inner {
+      y = innerInit();
+    }
+    return new Inner();
+  }
+}
+"#;
+    for (lang, fname, src) in [
+        ("typescript", "fields.ts", ts_src),
+        ("javascript", "fields.js", js_src),
+    ] {
+        let doc = &parse_repo(lang, &[(fname, src)], ParseOptions::ekg_v2())[fname];
+        let call_inside = |target_leaf: &str| {
+            doc.relationships
+                .iter()
+                .find(|r| {
+                    r.relationship_type == RelationshipType::Calls
+                        && leaf_name(&r.target_symbol) == target_leaf
+                })
+                .unwrap_or_else(|| {
+                    panic!(
+                        "{lang}: missing call to {target_leaf}: {:?}",
+                        doc.relationships
+                    )
+                })
+                .annotations
+                .get("inside_function")
+                .and_then(serde_json::Value::as_bool)
+        };
+        assert_eq!(call_inside("initVal"), Some(true), "{lang} instance field");
+        assert_eq!(
+            call_inside("compInit"),
+            Some(true),
+            "{lang} computed field value"
+        );
+        assert_eq!(call_inside("inArrow"), Some(true), "{lang} field arrow");
+        assert_eq!(
+            call_inside("innerInit"),
+            Some(true),
+            "{lang} nested class field"
+        );
+        assert_ne!(
+            call_inside("initStatic"),
+            Some(true),
+            "{lang} static field init"
+        );
+        assert_ne!(
+            call_inside("compKey"),
+            Some(true),
+            "{lang} computed field key"
+        );
+        assert_ne!(
+            call_inside("inStaticBlock"),
+            Some(true),
+            "{lang} static class block"
+        );
+    }
+}
+
+#[test]
+fn ts_ambient_modules_namespaces_and_nested_objects() {
+    let ts_src = r#"
+declare module "pkg" {
+  export function modApi(): void;
+}
+declare module "@tanstack/react-router" {
+  export function register(): void;
+}
+namespace Outer.Inner {
+  export function innerFn() { work(); }
+}
+const root = {
+  nested: {
+    run() { work(); },
+  },
+};
+function work() {}
+"#;
+    let doc = &parse_repo(
+        "typescript",
+        &[("modns.ts", ts_src)],
+        ParseOptions::ekg_v2(),
+    )["modns.ts"];
+    assert!(doc.symbols.iter().any(|s| {
+        s.symbol_type == SymbolType::Namespace
+            && s.name == "@tanstack_react_router"
+            && s.full_name.as_deref() == Some("modns.@tanstack_react_router")
+    }));
+    assert!(doc.symbols.iter().any(|s| {
+        s.symbol_type == SymbolType::Method
+            && s.full_name.as_deref() == Some("modns.Outer.Inner.innerFn")
+    }));
+    assert!(doc.symbols.iter().any(|s| {
+        s.symbol_type == SymbolType::Method
+            && s.parent_symbol.as_deref() == Some("modns.root.nested")
+            && s.full_name.as_deref() == Some("modns.root.nested.run")
+    }));
+    // Every symbol name/full_name remains clean (no /, spaces, or parens)
+    for sym in &doc.symbols {
+        assert!(!sym.name.contains('/'), "dirty name: {}", sym.name);
+        if let Some(f) = &sym.full_name {
+            assert!(!f.contains('/'), "dirty full_name: {f}");
+        }
+    }
+}
+
+#[test]
+fn deeply_nested_callbacks_respect_call_expr_depth_limit() {
+    use std::fmt::Write;
+    let depth = 150;
+    let mut src = String::from("function leaf() {}\n");
+    for _ in 0..depth {
+        src.push_str("describe(\"x\", () => {\n");
+    }
+    let _ = writeln!(src, "function deep() {{ leaf(); }}\ndeep();");
+    for _ in 0..depth {
+        src.push_str("});\n");
+    }
+    for (lang, fname) in [("typescript", "deep.ts"), ("javascript", "deep.js")] {
+        let doc = &parse_repo(lang, &[(fname, &src)], ParseOptions::ekg_v2())[fname];
+        assert!(
+            !doc.symbols.is_empty(),
+            "{lang}: deeply nested callbacks produced empty parse result"
+        );
     }
 }
