@@ -6,10 +6,16 @@ import ListItemButton from '@mui/material/ListItemButton';
 import ListItemText from '@mui/material/ListItemText';
 import type { SxProps, Theme } from '@mui/material/styles';
 
-/** Whether the rows of the list around are dense. `ListRows` sets it once for all its rows. */
-const DenseContext = createContext(false);
+/**
+ * Whether the rows of the list around are dense. `ListRows` sets it once for all its rows; `null` means there is
+ * no `ListRows` around, and the row reports it in development (an orphan `<li>` is invalid HTML).
+ */
+const DenseContext = createContext<boolean | null>(null);
 
-/** A name needs one source: a label or the id of a visible heading. */
+/**
+ * At most one source of the list's name: a label or the id of a visible heading. A list may have none when its
+ * container already names it (a dialog named by its title).
+ */
 type ListRowsNameProps =
   | { readonly 'aria-label'?: string | undefined; readonly 'aria-labelledby'?: never }
   | { readonly 'aria-label'?: never; readonly 'aria-labelledby'?: string | undefined };
@@ -36,6 +42,8 @@ export function ListRows({
     <DenseContext.Provider value={dense}>
       <Box
         component="ul"
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- it is a <ul>; Safari's VoiceOver drops the implicit role of a list styled with list-style: none
+        role="list"
         aria-label={label}
         aria-labelledby={labelledBy}
         data-testid={testId}
@@ -52,7 +60,10 @@ interface ListRowBaseProps {
   readonly primary: ReactNode;
   /** A second, smaller line under the main one. */
   readonly secondary?: ReactNode;
-  /** Before the text: an icon, an avatar, a checkbox. */
+  /**
+   * Before the text: an icon, an avatar. A checkbox only on a static row: on a clickable one this slot is inside
+   * the row's button, and a control there would nest in it (put controls in `actions`).
+   */
   readonly start?: ReactNode;
   /** After the text, inside the row: a count or a label. Not a control: it is part of the row's own click area. */
   readonly end?: ReactNode;
@@ -77,6 +88,17 @@ interface InteractiveListRowProps extends ListRowBaseProps {
 
 export type ListRowProps = StaticListRowProps | InteractiveListRowProps;
 
+/**
+ * A row outside `ListRows` renders an `<li>` with no list around it. Development and tests report it once; a
+ * production build removes the branch (`import.meta.env.DEV` is false there).
+ */
+let orphanReported = false;
+function reportOrphanRow(): void {
+  if (!import.meta.env.DEV || orphanReported) return;
+  orphanReported = true;
+  console.error('ListRow: render it inside ListRows; outside a list it is an <li> with no <ul> around it.');
+}
+
 /** `null`, `false`, `undefined` and `''` draw nothing (a conditional prop must not leave an empty element). */
 function present(node: ReactNode): boolean {
   return node !== undefined && node !== null && node !== false && node !== '';
@@ -94,7 +116,9 @@ export function ListRow({
   disabled,
   'data-testid': testId,
 }: ListRowProps): ReactNode {
-  const dense = useContext(DenseContext);
+  const listDense = useContext(DenseContext);
+  if (listDense === null) reportOrphanRow();
+  const dense = listDense === true;
   const content = (
     <>
       {present(start) && <Box sx={slotSx}>{start}</Box>}
