@@ -93,6 +93,13 @@ func Refusal(err error) *apierr.APIError {
 	return nil
 }
 
+// IsSandboxRefusal reports whether err is the Code-node-without-sandbox
+// refusal, which describes the deployment, not the stored definition.
+func IsSandboxRefusal(err error) bool {
+	var api *apierr.APIError
+	return errors.As(err, &api) && api.Code == CodeSandboxUnavailable
+}
+
 // Check refuses a pipeline definition that exceeds MaxInstructionsBytes, whose
 // anchor and alias expansion exceeds the Worker's YAML budget (expansion.go),
 // whose top-level `nodes` list holds more than MaxNodes entries, one of
@@ -452,7 +459,7 @@ func checkNodeType(fields map[string]*yaml.Node) error {
 		return nil
 	}
 	if _, admitted := admittedNodeTypes[nodeType]; admitted {
-		if nodeType == "code" && !internaltools.SandboxServed() {
+		if nodeType == nodeTypeCode && !internaltools.SandboxServed() {
 			return &apierr.APIError{
 				Status: http.StatusUnprocessableEntity,
 				Code:   CodeSandboxUnavailable,
@@ -537,8 +544,11 @@ func ascii(value string) bool {
 // (libs/proto/contracts/pipeline-node-admission-v1.json) keeps it equal to the
 // Worker's and the Web editor's. `map` and `parallel` are listed there as
 // pending Wave 2a drift.
+// nodeTypeCode is the Code node type, the one that needs the code sandbox.
+const nodeTypeCode = "code"
+
 var admittedNodeTypes = map[string]struct{}{
-	"aggregate": {}, "agent": {}, "code": {}, "db": {}, "decision": {}, "hitl": {}, "http": {}, "llm": {},
+	"aggregate": {}, "agent": {}, nodeTypeCode: {}, "db": {}, "decision": {}, "hitl": {}, "http": {}, "llm": {},
 	"map": {}, "mcp": {}, "parallel": {}, "printer": {}, "router": {},
 	"split_out": {}, "state_modifier": {}, "toolkit": {},
 }

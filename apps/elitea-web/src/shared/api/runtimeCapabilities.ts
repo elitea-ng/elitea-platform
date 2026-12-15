@@ -96,6 +96,9 @@ export function normalizeInternalToolNames(raw: unknown): string[] {
  * never withhold a node on missing data (the "unset means offered" rule above).
  */
 export function isCodeSandboxAvailable(capabilities: RuntimeCapabilities | undefined): boolean {
-  const languages = capabilities?.code_sandbox_languages;
+  // Main only withholds the sandbox from a deployment that states the Rust
+  // worker; any other worker reports an empty list but is not refused.
+  if (capabilities?.worker !== 'rust') return true;
+  const languages = capabilities.code_sandbox_languages;
   return languages === undefined || languages.length > 0;
 }
