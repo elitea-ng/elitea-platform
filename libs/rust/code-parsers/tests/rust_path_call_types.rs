@@ -3305,3 +3305,242 @@ fn neg_round4_p2_s1_s3_workspaces_wrappers_ctor_and_toml() {
     let toml_call = find_call(&out["solo/src/check.rs"], "check_toml", "Item.run");
     assert_eq!(toml_call.target_file.as_deref(), Some("alpha/src/lib.rs"));
 }
+
+#[test]
+fn neg_round5_err_bindings_nested_fn_macro_await_and_registry_dep() {
+    let big_toml = format!(
+        "[package]\nname = \"big\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\n{}\n",
+        "pad_dep = \"0.1.0\"\n".repeat(17_000)
+    );
+    assert!(big_toml.len() > 262_144);
+
+    let big_toml_ref: &str = Box::leak(big_toml.into_boxed_str());
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[workspace]\nmembers = [\"app\", \"common\", \"big\"]\n",
+            ),
+            (
+                "common/Cargo.toml",
+                "[package]\nname = \"common\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "common/src/lib.rs",
+                "pub struct X;\nimpl X { pub fn new() -> Self { X } }\n",
+            ),
+            (
+                "app/Cargo.toml",
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\ncommon = \"0.3\"\n",
+            ),
+            ("big/Cargo.toml", big_toml_ref),
+            (
+                "big/src/lib.rs",
+                "pub fn run_big() { let _ = common::X::new(); }\n",
+            ),
+            (
+                "app/src/admission.rs",
+                concat!(
+                    "pub struct Permit;\n",
+                    "pub struct InvocationAdmissionError;\n",
+                    "impl InvocationAdmissionError {\n",
+                    "    pub fn code(&self) -> u32 { 1 }\n",
+                    "    pub fn retryable(&self) -> bool { false }\n",
+                    "}\n",
+                    "pub struct Admission;\n",
+                    "impl Admission {\n",
+                    "    pub async fn reserve(&self) -> Result<Permit, InvocationAdmissionError> { Ok(Permit) }\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "app/src/lib.rs",
+                concat!(
+                    "pub mod admission;\n",
+                    "use admission::{Admission, InvocationAdmissionError};\n",
+                    "\n",
+                    "pub struct IoErr;\n",
+                    "impl IoErr { pub fn code(&self) -> u32 { 2 } }\n",
+                    "pub struct AppErr;\n",
+                    "impl AppErr { pub fn code(&self) -> u32 { 3 } }\n",
+                    "pub struct Other;\n",
+                    "impl Other { pub fn m(&self) {} }\n",
+                    "pub struct U;\n",
+                    "impl U { pub fn m(&self) {} }\n",
+                    "pub struct Fut;\n",
+                    "impl Fut { pub fn m(&self) {} }\n",
+                    "\n",
+                    "pub fn io() -> Result<Other, IoErr> { Err(IoErr) }\n",
+                    "pub fn unit_io() -> Result<(), IoErr> { Err(IoErr) }\n",
+                    "pub fn mku() -> U { U }\n",
+                    "pub fn start() -> Fut { Fut }\n",
+                    "pub async fn astart() -> Other { Other }\n",
+                    "\n",
+                    "pub fn check_c6() -> Result<(), AppErr> {\n",
+                    "    let e1 = io().unwrap_err();\n",
+                    "    let _ = e1.code();\n",
+                    "    let e2 = ext_unknown().unwrap_err();\n",
+                    "    let _ = e2.code();\n",
+                    "    let e3 = unit_io().unwrap_err();\n",
+                    "    let _ = e3.code();\n",
+                    "    Ok(())\n",
+                    "}\n",
+                    "\n",
+                    "pub fn check_c7() -> Result<(), AppErr> {\n",
+                    "    match io() {\n",
+                    "        Ok(v) => v.m(),\n",
+                    "        Err(e) => { let _ = e.code(); }\n",
+                    "    }\n",
+                    "    if let Err(e) = ext_unknown() {\n",
+                    "        let _ = e.code();\n",
+                    "    }\n",
+                    "    let Err(e_let) = ext_unknown() else { return Ok(()); };\n",
+                    "    let _ = e_let.code();\n",
+                    "    Ok(())\n",
+                    "}\n",
+                    "\n",
+                    "pub struct AgentDeliveryProcessError;\n",
+                    "impl AgentDeliveryProcessError {\n",
+                    "    pub fn code(&self) -> u32 { 9 }\n",
+                    "    pub fn retryable(&self) -> bool { false }\n",
+                    "}\n",
+                    "pub struct Processor { pub admission: Admission }\n",
+                    "impl Processor {\n",
+                    "    pub async fn process(&self) -> Result<(), AgentDeliveryProcessError> {\n",
+                    "        match self.admission.reserve().await {\n",
+                    "            Ok(_p) => {}\n",
+                    "            Err(e) => { let _ = (e.code(), e.retryable()); }\n",
+                    "        }\n",
+                    "        if let Err(e) = tonic_ext_call().await {\n",
+                    "            let _ = e.code();\n",
+                    "        }\n",
+                    "        Ok(())\n",
+                    "    }\n",
+                    "}\n",
+                    "\n",
+                    "pub fn check_c8() -> Result<(), AppErr> {\n",
+                    "    let _ = io().map_err(|e| e.code());\n",
+                    "    let _ = ext_unknown().map_err(|e| e.code());\n",
+                    "    let _ = unit_io().or_else(|e| { let _ = e.code(); Ok::<(), IoErr>(()) });\n",
+                    "    let _ = ext_unknown().inspect_err(|e| { let _ = e.code(); });\n",
+                    "    Ok(())\n",
+                    "}\n",
+                    "\n",
+                    "pub async fn check_c9() {\n",
+                    "    start().await.m();\n",
+                    "    astart().await.m();\n",
+                    "}\n",
+                    "\n",
+                    "pub fn check_nested_fn_shadow() {\n",
+                    "    let s = mku();\n",
+                    "    fn inner(s: Other) {\n",
+                    "        s.m();\n",
+                    "    }\n",
+                    "    inner(Other);\n",
+                    "    s.m();\n",
+                    "}\n",
+                    "\n",
+                    "pub fn check_macro_bind_invalidation() {\n",
+                    "    let s = mku();\n",
+                    "    bind!(s);\n",
+                    "    s.m();\n",
+                    "}\n",
+                    "\n",
+                    "pub fn check_registry_dep() {\n",
+                    "    let _ = common::X::new();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let lib = &out["app/src/lib.rs"];
+    let calls_in =
+        |fn_name: &str, method: &str| -> Vec<&elitea_code_parsers::model::Relationship> {
+            lib.relationships
+                .iter()
+                .filter(|r| {
+                    r.relationship_type == RelationshipType::Calls
+                        && r.source_symbol == fn_name
+                        && r.target_symbol.rsplit('.').next() == Some(method)
+                })
+                .collect()
+        };
+
+    // c6: IoErr for io() and unit_io(), unresolved for ext_unknown() (never AppErr)
+    let c6_codes = calls_in("check_c6", "code");
+    assert_eq!(c6_codes.len(), 3, "{c6_codes:?}");
+    assert_eq!(c6_codes[0].target_symbol, "IoErr.code");
+    assert_eq!(c6_codes[1].target_file, None);
+    assert_ne!(c6_codes[1].target_symbol, "AppErr.code");
+    assert_eq!(c6_codes[2].target_symbol, "IoErr.code");
+
+    // c7: match io() -> IoErr.code; if-let/let-else ext_unknown -> unresolved (never AppErr)
+    let c7_codes = calls_in("check_c7", "code");
+    assert_eq!(c7_codes.len(), 3, "{c7_codes:?}");
+    assert_eq!(c7_codes[0].target_symbol, "IoErr.code");
+    assert_ne!(c7_codes[1].target_symbol, "AppErr.code");
+    assert_eq!(c7_codes[1].target_file, None);
+    assert_ne!(c7_codes[2].target_symbol, "AppErr.code");
+    assert_eq!(c7_codes[2].target_file, None);
+
+    // AgentDeliveryProcessor async admission reserve -> InvocationAdmissionError, tonic_ext_call -> unresolved
+    let proc_codes = calls_in("Processor.process", "code");
+    assert_eq!(proc_codes.len(), 2, "{proc_codes:?}");
+    assert_eq!(proc_codes[0].target_symbol, "InvocationAdmissionError.code");
+    assert_eq!(
+        proc_codes[0].target_file.as_deref(),
+        Some("app/src/admission.rs")
+    );
+    assert_ne!(
+        proc_codes[1].target_symbol,
+        "AgentDeliveryProcessError.code"
+    );
+    assert_eq!(proc_codes[1].target_file, None);
+
+    // c8: combinators use receiver Err type only
+    let c8_codes = calls_in("check_c8", "code");
+    assert_eq!(c8_codes.len(), 4, "{c8_codes:?}");
+    assert_eq!(c8_codes[0].target_symbol, "IoErr.code");
+    assert_ne!(c8_codes[1].target_symbol, "AppErr.code");
+    assert_eq!(c8_codes[1].target_file, None);
+    assert_eq!(c8_codes[2].target_symbol, "IoErr.code");
+    assert_ne!(c8_codes[3].target_symbol, "AppErr.code");
+    assert_eq!(c8_codes[3].target_file, None);
+
+    // c9: non-async start().await stays unresolved; async astart().await resolves to Other.m
+    let c9_ms = calls_in("check_c9", "m");
+    assert_eq!(c9_ms.len(), 2, "{c9_ms:?}");
+    assert_ne!(c9_ms[0].target_symbol, "Fut.m");
+    assert_eq!(c9_ms[0].target_file, None);
+    assert_eq!(c9_ms[1].target_symbol, "Other.m");
+
+    // v12 a13: inner(s: Other) shadows outer let s = mku()
+    let nested_ms = calls_in("check_nested_fn_shadow", "m");
+    assert_eq!(nested_ms.len(), 2, "{nested_ms:?}");
+    assert_eq!(nested_ms[0].target_symbol, "Other.m");
+    assert_eq!(nested_ms[1].target_symbol, "U.m");
+
+    // v12 a3: bind!(s) invalidates outer let s = mku()
+    let macro_ms = calls_in("check_macro_bind_invalidation", "m");
+    assert_eq!(macro_ms.len(), 1, "{macro_ms:?}");
+    assert_ne!(macro_ms[0].target_symbol, "U.m");
+    assert_eq!(macro_ms[0].target_file, None);
+
+    // v16: registry dep common = "0.3" and >256KiB big/Cargo.toml must NOT link workspace common
+    for rel in out["app/src/lib.rs"]
+        .relationships
+        .iter()
+        .chain(out["big/src/lib.rs"].relationships.iter())
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && (r.source_symbol == "check_registry_dep" || r.source_symbol == "run_big")
+        })
+    {
+        assert_eq!(
+            rel.target_file, None,
+            "registry/oversized dep must not link workspace common: {rel:?}"
+        );
+    }
+}

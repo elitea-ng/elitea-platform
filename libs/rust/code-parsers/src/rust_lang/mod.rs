@@ -168,10 +168,12 @@ pub(super) enum UnwrapOp {
     Try,
     OptionOrResult,
     OkToOption,
+    ResultErr,
     Lock,
     Borrow,
     Deref,
     AsRef,
+    Await,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -181,6 +183,7 @@ pub(super) struct ScopedTypeRef {
     pub(super) scope: LexicalScope,
     pub(super) is_type_param: bool,
     pub(super) wrappers: Vec<WrapperKind>,
+    pub(super) err_inner: Option<Box<ScopedTypeRef>>,
 }
 
 #[derive(Debug, Clone)]
@@ -190,6 +193,8 @@ pub(super) struct TypedFnReturn {
     pub(super) fn_name: String,
     pub(super) val_ty: Option<ScopedTypeRef>,
     pub(super) iter_ty: Option<ScopedTypeRef>,
+    pub(super) err_ty: Option<ScopedTypeRef>,
+    pub(super) is_async: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -259,14 +264,14 @@ pub(super) struct RustFileSidecar {
     pub rel_facts: Vec<Option<AstRelFact>>,
     pub use_facts: Vec<AstUseFact>,
     pub inline_modules: Vec<Vec<String>>,
-    pub type_defs: HashMap<(Vec<String>, String), TypeDefKind>,
-    pub value_defs: HashMap<(Vec<String>, String), ValueDefKind>,
-    pub scoped_enum_variants: HashMap<(Vec<String>, String, String), bool>,
+    pub type_defs: CountedMap<(Vec<String>, String), TypeDefKind>,
+    pub value_defs: CountedMap<(Vec<String>, String), ValueDefKind>,
+    pub scoped_enum_variants: CountedMap<(Vec<String>, String, String), bool>,
     pub impl_records: Vec<ImplRecord>,
     pub trait_records: Vec<TraitRecord>,
     pub extern_crate_facts: Vec<(String, String)>,
-    pub derived_defaults: HashMap<(Vec<String>, String), bool>,
-    pub defs_by_inline_mod: HashMap<Vec<String>, Vec<String>>,
+    pub derived_defaults: CountedMap<(Vec<String>, String), bool>,
+    pub defs_by_inline_mod: CountedMap<Vec<String>, Vec<String>>,
 }
 
 /// The Rust [`LanguageParser`].
@@ -322,14 +327,14 @@ impl LanguageParser for RustParser {
                 rel_facts: pf.rel_facts,
                 use_facts: pf.use_facts,
                 inline_modules: pf.inline_modules,
-                type_defs: pf.type_defs,
-                value_defs: pf.value_defs,
-                scoped_enum_variants: pf.scoped_enum_variants,
+                type_defs: CountedMap::from_map(pf.type_defs),
+                value_defs: CountedMap::from_map(pf.value_defs),
+                scoped_enum_variants: CountedMap::from_map(pf.scoped_enum_variants),
                 impl_records: pf.impl_records,
                 trait_records: pf.trait_records,
                 extern_crate_facts: pf.extern_crate_facts,
-                derived_defaults: pf.derived_defaults,
-                defs_by_inline_mod: pf.defs_by_inline_mod,
+                derived_defaults: CountedMap::from_map(pf.derived_defaults),
+                defs_by_inline_mod: CountedMap::from_map(pf.defs_by_inline_mod),
             });
         }
         link(files, results, sources, options, &sidecars)
@@ -673,7 +678,7 @@ type ModId = (usize, Vec<String>);
 type TypeKey = (usize, Vec<String>, String);
 
 #[derive(Debug, Clone)]
-struct CountedMap<K, V>(HashMap<K, V>);
+pub(super) struct CountedMap<K, V>(HashMap<K, V>);
 
 impl<K, V> Default for CountedMap<K, V> {
     fn default() -> Self {
@@ -684,6 +689,53 @@ impl<K, V> Default for CountedMap<K, V> {
 impl<K, V> CountedMap<K, V> {
     fn new() -> Self {
         Self(HashMap::new())
+    }
+
+    fn from_map(map: HashMap<K, V>) -> Self {
+        Self(map)
+    }
+}
+
+pub(super) struct CountedSlice<'a, T>(&'a [T]);
+
+impl<T> Clone for CountedSlice<'_, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for CountedSlice<'_, T> {}
+
+impl<'a, T> CountedSlice<'a, T> {
+    fn new(slice: &'a [T]) -> Self {
+        Self(slice)
+    }
+
+    #[allow(dead_code)]
+    fn len(self) -> usize {
+        self.0.len()
+    }
+
+    #[allow(dead_code)]
+    fn get(self, idx: usize) -> Option<&'a T> {
+        inc_link_work_steps(1);
+        self.0.get(idx)
+    }
+
+    #[allow(dead_code)]
+    fn iter(self) -> impl Iterator<Item = &'a T> {
+        self.0.iter().inspect(|_| {
+            inc_link_work_steps(1);
+        })
+    }
+}
+
+impl<T> std::ops::Index<usize> for CountedSlice<'_, T> {
+    type Output = T;
+
+    fn index(&self, index: usize) -> &Self::Output {
+        inc_link_work_steps(1);
+        &self.0[index]
     }
 }
 
@@ -754,6 +806,7 @@ struct CrateMeta {
     dep_aliases: HashMap<String, String>,
     dep_crates: HashMap<String, bool>,
     dep_path_dirs: HashMap<String, String>,
+    dep_registry_only: HashMap<String, bool>,
 }
 
 struct CargoLayout {
@@ -809,6 +862,7 @@ fn rel_path_to_mod_segs(rel: &str) -> Vec<String> {
 
 #[derive(Clone, Default)]
 struct ParsedCargoToml {
+    has_manifest: bool,
     has_toml: bool,
     has_workspace: bool,
     ws_root: Option<String>,
@@ -816,10 +870,12 @@ struct ParsedCargoToml {
     dep_aliases: HashMap<String, String>,
     dep_crates: HashMap<String, bool>,
     dep_rel_paths: HashMap<String, String>,
+    dep_has_git: HashMap<String, bool>,
     ws_dep_aliases: HashMap<String, String>,
     ws_dep_rel_paths: HashMap<String, String>,
     dep_ws_flags: HashMap<String, bool>,
     dep_path_dirs: HashMap<String, String>,
+    dep_registry_only: HashMap<String, bool>,
 }
 
 fn normalize_manifest_rel_dir(base_dir: &str, rel: &str) -> String {
@@ -847,6 +903,60 @@ fn normalize_manifest_rel_dir(base_dir: &str, rel: &str) -> String {
     stack.join("/")
 }
 
+fn collect_toml_deps(out: &mut ParsedCargoToml, deps: &toml::Table, is_ws: bool) {
+    for (dep_key, dep_val) in deps {
+        let alias = dep_key.replace('-', "_");
+        if alias.is_empty() {
+            continue;
+        }
+        let (explicit_pkg, rel_path, has_git, uses_ws) = if let Some(sub) = dep_val.as_table() {
+            let pkg = sub
+                .get("package")
+                .and_then(toml::Value::as_str)
+                .map(|s| s.replace('-', "_"))
+                .filter(|s| !s.is_empty());
+            let path = sub
+                .get("path")
+                .and_then(toml::Value::as_str)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned);
+            let git = sub
+                .get("git")
+                .and_then(toml::Value::as_str)
+                .is_some_and(|s| !s.is_empty());
+            let ws = !is_ws
+                && sub
+                    .get("workspace")
+                    .and_then(toml::Value::as_bool)
+                    .unwrap_or(false);
+            (pkg, path, git, ws)
+        } else {
+            (None, None, false, false)
+        };
+        let target_pkg = explicit_pkg.unwrap_or_else(|| alias.clone());
+        if is_ws {
+            out.ws_dep_aliases.insert(alias.clone(), target_pkg);
+            if let Some(p) = rel_path {
+                out.ws_dep_rel_paths.insert(alias, p);
+            }
+        } else {
+            out.dep_aliases.insert(alias.clone(), target_pkg.clone());
+            out.dep_crates.insert(alias.clone(), true);
+            out.dep_crates.insert(target_pkg.clone(), true);
+            if has_git {
+                out.dep_has_git.insert(alias.clone(), true);
+                out.dep_has_git.insert(target_pkg, true);
+            }
+            if uses_ws {
+                out.dep_ws_flags.insert(alias.clone(), true);
+            }
+            if let Some(p) = rel_path {
+                out.dep_rel_paths.insert(alias, p);
+            }
+        }
+    }
+}
+
 fn parse_cargo_toml_meta(toml_text: &str) -> ParsedCargoToml {
     let Ok(table) = toml::from_str::<toml::Table>(toml_text) else {
         return ParsedCargoToml::default();
@@ -870,55 +980,9 @@ fn parse_cargo_toml_meta(toml_text: &str) -> ParsedCargoToml {
         .map(|s| s.replace('-', "_"))
         .filter(|s| !s.is_empty());
 
-    let mut collect_deps = |deps: &toml::Table, is_ws: bool| {
-        for (dep_key, dep_val) in deps {
-            let alias = dep_key.replace('-', "_");
-            if alias.is_empty() {
-                continue;
-            }
-            let (explicit_pkg, rel_path, uses_ws) = if let Some(sub) = dep_val.as_table() {
-                let pkg = sub
-                    .get("package")
-                    .and_then(toml::Value::as_str)
-                    .map(|s| s.replace('-', "_"))
-                    .filter(|s| !s.is_empty());
-                let path = sub
-                    .get("path")
-                    .and_then(toml::Value::as_str)
-                    .filter(|s| !s.is_empty())
-                    .map(str::to_owned);
-                let ws = !is_ws
-                    && sub
-                        .get("workspace")
-                        .and_then(toml::Value::as_bool)
-                        .unwrap_or(false);
-                (pkg, path, ws)
-            } else {
-                (None, None, false)
-            };
-            let target_pkg = explicit_pkg.unwrap_or_else(|| alias.clone());
-            if is_ws {
-                out.ws_dep_aliases.insert(alias.clone(), target_pkg);
-                if let Some(p) = rel_path {
-                    out.ws_dep_rel_paths.insert(alias, p);
-                }
-            } else {
-                out.dep_aliases.insert(alias.clone(), target_pkg.clone());
-                out.dep_crates.insert(alias.clone(), true);
-                out.dep_crates.insert(target_pkg, true);
-                if uses_ws {
-                    out.dep_ws_flags.insert(alias.clone(), true);
-                }
-                if let Some(p) = rel_path {
-                    out.dep_rel_paths.insert(alias, p);
-                }
-            }
-        }
-    };
-
     for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
         if let Some(deps) = table.get(section).and_then(toml::Value::as_table) {
-            collect_deps(deps, false);
+            collect_toml_deps(&mut out, deps, false);
         }
     }
     if let Some(targets) = table.get("target").and_then(toml::Value::as_table) {
@@ -926,7 +990,7 @@ fn parse_cargo_toml_meta(toml_text: &str) -> ParsedCargoToml {
             if let Some(tt) = target_val.as_table() {
                 for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
                     if let Some(deps) = tt.get(section).and_then(toml::Value::as_table) {
-                        collect_deps(deps, false);
+                        collect_toml_deps(&mut out, deps, false);
                     }
                 }
             }
@@ -938,10 +1002,11 @@ fn parse_cargo_toml_meta(toml_text: &str) -> ParsedCargoToml {
         .and_then(|ws| ws.get("dependencies"))
         .and_then(toml::Value::as_table)
     {
-        collect_deps(ws_deps, true);
+        collect_toml_deps(&mut out, ws_deps, true);
     }
 
     let resolved_name = lib_name.or(pkg_name);
+    out.has_manifest = true;
     out.has_toml = resolved_name.is_some();
     out.pkg_name = resolved_name;
     out
@@ -1073,16 +1138,28 @@ fn read_pkg_toml_cached(
     } else {
         format!("{dir}/Cargo.toml")
     };
-    let parsed = sources
-        .read(&toml_path)
-        .ok()
-        .and_then(|bytes| {
-            (bytes.len() <= MAX_CARGO_TOML_BYTES)
-                .then(|| String::from_utf8_lossy(&bytes).into_owned())
-        })
-        .map_or_else(ParsedCargoToml::default, |text| {
-            parse_cargo_toml_meta(&text)
-        });
+    let parsed = match sources.read(&toml_path) {
+        Ok(bytes) => {
+            if bytes.len() <= MAX_CARGO_TOML_BYTES {
+                let text = String::from_utf8_lossy(&bytes);
+                let mut m = parse_cargo_toml_meta(&text);
+                if !m.has_manifest {
+                    m.has_manifest = true;
+                    m.has_toml = true;
+                }
+                m
+            } else {
+                // Fail closed when Cargo.toml exceeds MAX_CARGO_TOML_BYTES: treat
+                // as an opaque manifest with empty dependencies.
+                ParsedCargoToml {
+                    has_manifest: true,
+                    has_toml: true,
+                    ..ParsedCargoToml::default()
+                }
+            }
+        }
+        Err(_) => ParsedCargoToml::default(),
+    };
     cache.insert(dir.to_owned(), parsed.clone());
     parsed
 }
@@ -1147,6 +1224,22 @@ fn find_pkg_prefix_for_file(
                         meta.ws_root = Some(anc_dir);
                         break;
                     }
+                }
+            }
+            let dep_names: Vec<String> = meta.dep_crates.keys().cloned().collect();
+            for dep in dep_names {
+                let target_pkg = meta
+                    .dep_aliases
+                    .get(&dep)
+                    .cloned()
+                    .unwrap_or_else(|| dep.clone());
+                let has_path = meta.dep_path_dirs.contains_key(&dep)
+                    || meta.dep_path_dirs.contains_key(&target_pkg);
+                let has_git = meta.dep_has_git.get(&dep).copied().unwrap_or(false)
+                    || meta.dep_has_git.get(&target_pkg).copied().unwrap_or(false);
+                if !has_path && !has_git {
+                    meta.dep_registry_only.insert(dep, true);
+                    meta.dep_registry_only.insert(target_pkg, true);
                 }
             }
             return (dir, comps.iter().skip(depth).cloned().collect(), meta);
@@ -1323,6 +1416,7 @@ fn build_unit_crate_meta(
         dep_aliases: meta.dep_aliases,
         dep_crates: unit_deps,
         dep_path_dirs,
+        dep_registry_only: meta.dep_registry_only,
     };
     (crate_meta, lib_ident)
 }
@@ -1330,7 +1424,7 @@ fn build_unit_crate_meta(
 fn build_exact_crate_mods(
     file_unit_mods: &[Vec<(usize, Vec<String>)>],
     is_declared_mount: &[bool],
-    sidecars: &[RustFileSidecar],
+    sidecars: CountedSlice<'_, RustFileSidecar>,
 ) -> CountedMap<(usize, Vec<String>), ModLoc> {
     let mut exact_crate_mods: CountedMap<(usize, Vec<String>), ModLoc> = CountedMap::new();
     for pass_declared in [true, false] {
@@ -1382,7 +1476,7 @@ impl CargoLayout {
     fn discover(
         files: &[String],
         sources: Sources<'_>,
-        sidecars: &[RustFileSidecar],
+        sidecars: CountedSlice<'_, RustFileSidecar>,
         declared_mod_links: &[DeclaredModLink],
     ) -> Self {
         let mut toml_cache: HashMap<String, ParsedCargoToml> = HashMap::new();
@@ -1509,6 +1603,22 @@ impl CargoLayout {
         {
             return self.lib_by_pkg_dir.get(target_dir).copied();
         }
+        if src_meta
+            .dep_registry_only
+            .get(resolved_ident)
+            .copied()
+            .unwrap_or(false)
+            || src_meta
+                .dep_registry_only
+                .get(ident)
+                .copied()
+                .unwrap_or(false)
+        {
+            return None;
+        }
+        if src_meta.has_cargo_toml && src_meta.ws_root.is_some() {
+            return None;
+        }
         if let Some(ws) = &src_meta.ws_root {
             if let Some(opt_cid) = self
                 .lib_by_ws_ident
@@ -1628,7 +1738,7 @@ struct DeclaredModLink {
 }
 
 struct ReexportCtx<'a> {
-    sidecars: &'a [RustFileSidecar],
+    sidecars: CountedSlice<'a, RustFileSidecar>,
     reexports: &'a ReexportMap,
     pub_glob_edges: &'a GlobEdgeMap,
     glob_memo: &'a GlobMemoMap,
@@ -1643,7 +1753,7 @@ enum MethodImplTarget {
 type LocalSelfMethodKey = (usize, Vec<String>, Vec<AstPathSeg>, String);
 
 fn collect_ambiguous_mod_names(
-    sidecars: &[RustFileSidecar],
+    sidecars: CountedSlice<'_, RustFileSidecar>,
     declared_mod_links: &[DeclaredModLink],
 ) -> HashMap<(usize, Vec<String>, String), bool> {
     let mut declared_child_mods: HashMap<(usize, Vec<String>, String), bool> = HashMap::new();
@@ -1690,7 +1800,7 @@ fn collect_ambiguous_mod_names(
 
 struct LinkTables<'a> {
     layout: &'a CargoLayout,
-    sidecars: &'a [RustFileSidecar],
+    sidecars: CountedSlice<'a, RustFileSidecar>,
     type_methods: &'a HashMap<(TypeKey, String), MethodImplTarget>,
     local_self_methods: &'a HashMap<LocalSelfMethodKey, MethodImplTarget>,
     trait_methods: &'a HashMap<(TypeKey, String), usize>,
@@ -1836,7 +1946,7 @@ fn lookup_glob_export(mod_id: &ModId, name: &str, ctx: &ReexportCtx<'_>) -> Opti
     hit
 }
 
-fn mod_loc_defines(sidecars: &[RustFileSidecar], loc: &ModLoc, name: &str) -> bool {
+fn mod_loc_defines(sidecars: CountedSlice<'_, RustFileSidecar>, loc: &ModLoc, name: &str) -> bool {
     let sc = &sidecars[loc.file_idx];
     let key = (loc.inline_mod.clone(), name.to_owned());
     sc.type_defs.contains_key(&key) || sc.value_defs.contains_key(&key)
@@ -2507,7 +2617,7 @@ fn insert_reexport_conflict_aware(
 
 fn seed_extern_crate_bindings(
     layout: &CargoLayout,
-    sidecars: &[RustFileSidecar],
+    sidecars: CountedSlice<'_, RustFileSidecar>,
     scoped_use_bindings: &mut [HashMap<(LexicalScope, String), UseBinding>],
 ) {
     for (idx, sidecar) in sidecars.iter().enumerate() {
@@ -2749,7 +2859,7 @@ fn register_one_use_fact(
 
 fn resolve_reexports_map(
     raw_reexports: &ReexportMap,
-    sidecars: &[RustFileSidecar],
+    sidecars: CountedSlice<'_, RustFileSidecar>,
     pub_glob_edges: &GlobEdgeMap,
 ) -> ReexportMap {
     let glob_memo = RefCell::new(HashMap::new());
@@ -3043,7 +3153,7 @@ fn build_use_binding_tables(
     files: &[String],
     results: &mut [ParseResult],
     layout: &CargoLayout,
-    sidecars: &[RustFileSidecar],
+    sidecars: CountedSlice<'_, RustFileSidecar>,
 ) -> UseTables {
     let n = files.len();
     let mut state = UsePassState {
@@ -3150,7 +3260,7 @@ fn update_import_edge_targets(
     files: &[String],
     results: &mut [ParseResult],
     layout: &CargoLayout,
-    sidecars: &[RustFileSidecar],
+    sidecars: CountedSlice<'_, RustFileSidecar>,
     scoped_use_bindings: &[HashMap<(LexicalScope, String), UseBinding>],
     local_mod_globs: &[Vec<(LexicalScope, ModLoc)>],
     ctx: &ReexportCtx<'_>,
@@ -3533,6 +3643,9 @@ fn record_typed_method_return(
                         == ret.val_ty.as_ref().map(|t| &t.display_name)
                         && prev.iter_ty.as_ref().map(|t| &t.display_name)
                             == ret.iter_ty.as_ref().map(|t| &t.display_name)
+                        && prev.err_ty.as_ref().map(|t| &t.display_name)
+                            == ret.err_ty.as_ref().map(|t| &t.display_name)
+                        && prev.is_async == ret.is_async
             );
             if !same {
                 o.insert(None);
@@ -3594,7 +3707,7 @@ fn index_sidecar_defs_into_registries(
 
 fn build_type_and_method_registries(
     layout: &CargoLayout,
-    sidecars: &[RustFileSidecar],
+    sidecars: CountedSlice<'_, RustFileSidecar>,
     use_tables: &UseTables,
 ) -> TypeAndMethodRegistries {
     let mut reg = TypeAndMethodRegistries {
@@ -4669,6 +4782,7 @@ fn resolve_strict_method_or_type(
     }
 }
 
+#[derive(Clone)]
 enum ReceiverResolution {
     Known(TypeKey),
     External,
@@ -4939,6 +5053,66 @@ fn resolve_fn_call_callee_loc(
     None
 }
 
+#[derive(Clone)]
+struct ResolvedRecv {
+    display: Option<String>,
+    res: ReceiverResolution,
+    wrappers: Vec<WrapperKind>,
+    err_ref: Option<(usize, ScopedTypeRef)>,
+    from_async_fn: bool,
+}
+
+impl ResolvedRecv {
+    fn external() -> Self {
+        Self {
+            display: None,
+            res: ReceiverResolution::External,
+            wrappers: Vec::new(),
+            err_ref: None,
+            from_async_fn: false,
+        }
+    }
+
+    fn from_typed_fn_return(
+        tables: &LinkTables<'_>,
+        decl_file: usize,
+        ret: &TypedFnReturn,
+        is_iter: bool,
+    ) -> Self {
+        let err_ref = (!is_iter)
+            .then(|| {
+                ret.err_ty.clone().or_else(|| {
+                    ret.val_ty
+                        .as_ref()
+                        .and_then(|t| t.err_inner.as_deref().cloned())
+                })
+            })
+            .flatten()
+            .map(|e| (decl_file, e));
+        let chosen = if is_iter { &ret.iter_ty } else { &ret.val_ty };
+        let from_async_fn = !is_iter && ret.is_async;
+        if let Some(tref) = chosen {
+            return Self {
+                display: (!tref.display_name.is_empty()).then(|| tref.display_name.clone()),
+                res: resolve_scoped_type_ref(tables, decl_file, tref),
+                wrappers: tref.wrappers.clone(),
+                err_ref,
+                from_async_fn,
+            };
+        }
+        if let Some((ef, et)) = err_ref {
+            return Self {
+                display: None,
+                res: ReceiverResolution::External,
+                wrappers: vec![WrapperKind::Result],
+                err_ref: Some((ef, et)),
+                from_async_fn,
+            };
+        }
+        Self::external()
+    }
+}
+
 fn resolve_fn_call_return_receiver(
     tables: &LinkTables<'_>,
     reg: &TypeAndMethodRegistries,
@@ -4946,10 +5120,10 @@ fn resolve_fn_call_return_receiver(
     callee_segs: &[AstPathSeg],
     call_scope: &LexicalScope,
     is_iter: bool,
-) -> (Option<String>, ReceiverResolution, Vec<WrapperKind>) {
+) -> ResolvedRecv {
     let Some((floc, fsegs)) = resolve_fn_call_callee_loc(tables, src_idx, callee_segs, call_scope)
     else {
-        return (None, ReceiverResolution::External, Vec::new());
+        return ResolvedRecv::external();
     };
 
     if fsegs.len() == 1 {
@@ -4959,26 +5133,21 @@ fn resolve_fn_call_return_receiver(
             .get(&(floc.inline_mod.clone(), fname.clone()))
             && !is_iter
         {
-            return (
-                Some(fname.clone()),
-                ReceiverResolution::Known((floc.file_idx, floc.inline_mod, fname.clone())),
-                Vec::new(),
-            );
+            return ResolvedRecv {
+                display: Some(fname.clone()),
+                res: ReceiverResolution::Known((floc.file_idx, floc.inline_mod, fname.clone())),
+                wrappers: Vec::new(),
+                err_ref: None,
+                from_async_fn: false,
+            };
         }
         if let Some(ret) =
             reg.typed_free_fn_returns
                 .get(&(floc.file_idx, floc.inline_mod.clone(), fname.clone()))
         {
-            let chosen = if is_iter { &ret.iter_ty } else { &ret.val_ty };
-            if let Some(tref) = chosen {
-                return (
-                    Some(tref.display_name.clone()),
-                    resolve_scoped_type_ref(tables, floc.file_idx, tref),
-                    tref.wrappers.clone(),
-                );
-            }
+            return ResolvedRecv::from_typed_fn_return(tables, floc.file_idx, ret, is_iter);
         }
-        return (None, ReceiverResolution::External, Vec::new());
+        return ResolvedRecv::external();
     }
 
     if fsegs.len() == 2 {
@@ -4989,25 +5158,20 @@ fn resolve_fn_call_return_receiver(
                 .scoped_enum_variants
                 .contains_key(&(floc.inline_mod.clone(), owner.clone(), member.clone()))
         {
-            return (
-                Some(owner.clone()),
-                ReceiverResolution::Known((floc.file_idx, floc.inline_mod, owner.clone())),
-                Vec::new(),
-            );
+            return ResolvedRecv {
+                display: Some(owner.clone()),
+                res: ReceiverResolution::Known((floc.file_idx, floc.inline_mod, owner.clone())),
+                wrappers: Vec::new(),
+                err_ref: None,
+                from_async_fn: false,
+            };
         }
         let tkey = (floc.file_idx, floc.inline_mod.clone(), owner.clone());
         if let Some(Some((impl_file, ret))) = reg
             .typed_method_returns
             .get(&(tkey.clone(), member.clone()))
         {
-            let chosen = if is_iter { &ret.iter_ty } else { &ret.val_ty };
-            if let Some(tref) = chosen {
-                return (
-                    Some(tref.display_name.clone()),
-                    resolve_scoped_type_ref(tables, *impl_file, tref),
-                    tref.wrappers.clone(),
-                );
-            }
+            return ResolvedRecv::from_typed_fn_return(tables, *impl_file, ret, is_iter);
         }
         if !is_iter
             && member == "default"
@@ -5018,15 +5182,141 @@ fn resolve_fn_call_return_receiver(
                 .type_defs
                 .get(&(floc.inline_mod.clone(), owner.clone()))
         {
-            return (
-                Some(owner.clone()),
-                ReceiverResolution::Known(tkey),
-                Vec::new(),
-            );
+            return ResolvedRecv {
+                display: Some(owner.clone()),
+                res: ReceiverResolution::Known(tkey),
+                wrappers: Vec::new(),
+                err_ref: None,
+                from_async_fn: false,
+            };
         }
     }
 
-    (None, ReceiverResolution::External, Vec::new())
+    ResolvedRecv::external()
+}
+
+fn apply_result_err_unwrap(tables: &LinkTables<'_>, base_recv: &ResolvedRecv) -> ResolvedRecv {
+    if base_recv.wrappers.first() == Some(&WrapperKind::Result)
+        && let Some((err_file, err_tref)) = base_recv.err_ref.clone()
+    {
+        return ResolvedRecv {
+            display: (!err_tref.display_name.is_empty()).then(|| err_tref.display_name.clone()),
+            res: resolve_scoped_type_ref(tables, err_file, &err_tref),
+            wrappers: err_tref.wrappers.clone(),
+            err_ref: err_tref
+                .err_inner
+                .as_deref()
+                .cloned()
+                .map(|e| (err_file, e)),
+            from_async_fn: false,
+        };
+    }
+    ResolvedRecv::external()
+}
+
+fn apply_unwrap_op(
+    tables: &LinkTables<'_>,
+    base_recv: &mut ResolvedRecv,
+    op: UnwrapOp,
+    method_name: Option<&str>,
+) -> Option<ResolvedRecv> {
+    let peel_smart_derefs = |ws: &mut Vec<WrapperKind>| {
+        while matches!(ws.first(), Some(WrapperKind::SmartPtr | WrapperKind::Guard)) {
+            ws.remove(0);
+        }
+    };
+    let mut matched = true;
+    match op {
+        UnwrapOp::Await => {
+            if base_recv.from_async_fn {
+                base_recv.from_async_fn = false;
+                return Some(base_recv.clone());
+            }
+            return Some(ResolvedRecv::external());
+        }
+        UnwrapOp::ResultErr => return Some(apply_result_err_unwrap(tables, base_recv)),
+        UnwrapOp::Try | UnwrapOp::OptionOrResult => {
+            if matches!(
+                base_recv.wrappers.first(),
+                Some(WrapperKind::Option | WrapperKind::Result)
+            ) {
+                base_recv.wrappers.remove(0);
+                base_recv.err_ref = None;
+            } else if matches!(
+                base_recv.wrappers.first(),
+                Some(WrapperKind::LockGuardOrResult)
+            ) {
+                base_recv.wrappers[0] = WrapperKind::Guard;
+                base_recv.err_ref = None;
+            } else {
+                matched = false;
+            }
+        }
+        UnwrapOp::OkToOption => {
+            if matches!(base_recv.wrappers.first(), Some(WrapperKind::Result)) {
+                base_recv.wrappers[0] = WrapperKind::Option;
+                base_recv.err_ref = None;
+            } else if matches!(
+                base_recv.wrappers.first(),
+                Some(WrapperKind::LockGuardOrResult)
+            ) {
+                base_recv.wrappers[0] = WrapperKind::Guard;
+                base_recv.wrappers.insert(0, WrapperKind::Option);
+                base_recv.err_ref = None;
+            } else {
+                matched = false;
+            }
+        }
+        UnwrapOp::Lock => {
+            peel_smart_derefs(&mut base_recv.wrappers);
+            if matches!(base_recv.wrappers.first(), Some(WrapperKind::Lock)) {
+                base_recv.wrappers[0] = WrapperKind::LockGuardOrResult;
+                base_recv.err_ref = None;
+            } else {
+                matched = false;
+            }
+        }
+        UnwrapOp::Borrow => {
+            peel_smart_derefs(&mut base_recv.wrappers);
+            if matches!(base_recv.wrappers.first(), Some(WrapperKind::Cell)) {
+                base_recv.wrappers[0] = WrapperKind::Guard;
+                base_recv.err_ref = None;
+            } else {
+                matched = false;
+            }
+        }
+        UnwrapOp::AsRef => {
+            if matches!(
+                base_recv.wrappers.first(),
+                Some(WrapperKind::SmartPtr | WrapperKind::Guard)
+            ) {
+                base_recv.wrappers.remove(0);
+            } else if matches!(
+                base_recv.wrappers.first(),
+                Some(WrapperKind::Option | WrapperKind::Result)
+            ) {
+                if matches!(method_name, Some("as_deref" | "as_deref_mut"))
+                    && matches!(base_recv.wrappers.get(1), Some(WrapperKind::SmartPtr))
+                {
+                    base_recv.wrappers.remove(1);
+                }
+            } else {
+                matched = false;
+            }
+        }
+        UnwrapOp::Deref => {
+            if matches!(
+                base_recv.wrappers.first(),
+                Some(WrapperKind::SmartPtr | WrapperKind::Guard | WrapperKind::LockGuardOrResult)
+            ) {
+                base_recv.wrappers.remove(0);
+            } else if !base_recv.wrappers.is_empty() {
+                matched = false;
+            }
+        }
+    }
+    base_recv.from_async_fn = false;
+    matched.then(|| base_recv.clone())
 }
 
 fn resolve_unwrap_receiver_fact(
@@ -5037,110 +5327,29 @@ fn resolve_unwrap_receiver_fact(
     op: UnwrapOp,
     method_name: Option<&str>,
     depth: usize,
-) -> (Option<String>, ReceiverResolution, Vec<WrapperKind>) {
-    let (disp, res, mut wrappers) =
-        resolve_method_receiver_fact(tables, reg, src_idx, base, depth + 1);
-    let peel_smart_derefs = |ws: &mut Vec<WrapperKind>| {
-        while matches!(ws.first(), Some(WrapperKind::SmartPtr | WrapperKind::Guard)) {
-            ws.remove(0);
-        }
-    };
-    let mut matched = true;
-    match op {
-        UnwrapOp::Try | UnwrapOp::OptionOrResult => {
-            if matches!(
-                wrappers.first(),
-                Some(WrapperKind::Option | WrapperKind::Result)
-            ) {
-                wrappers.remove(0);
-            } else if matches!(wrappers.first(), Some(WrapperKind::LockGuardOrResult)) {
-                wrappers[0] = WrapperKind::Guard;
-            } else {
-                matched = false;
-            }
-        }
-        UnwrapOp::OkToOption => {
-            if matches!(wrappers.first(), Some(WrapperKind::Result)) {
-                wrappers[0] = WrapperKind::Option;
-            } else if matches!(wrappers.first(), Some(WrapperKind::LockGuardOrResult)) {
-                wrappers[0] = WrapperKind::Guard;
-                wrappers.insert(0, WrapperKind::Option);
-            } else {
-                matched = false;
-            }
-        }
-        UnwrapOp::Lock => {
-            peel_smart_derefs(&mut wrappers);
-            if matches!(wrappers.first(), Some(WrapperKind::Lock)) {
-                wrappers[0] = WrapperKind::LockGuardOrResult;
-            } else {
-                matched = false;
-            }
-        }
-        UnwrapOp::Borrow => {
-            peel_smart_derefs(&mut wrappers);
-            if matches!(wrappers.first(), Some(WrapperKind::Cell)) {
-                wrappers[0] = WrapperKind::Guard;
-            } else {
-                matched = false;
-            }
-        }
-        UnwrapOp::AsRef => {
-            if matches!(
-                wrappers.first(),
-                Some(WrapperKind::SmartPtr | WrapperKind::Guard)
-            ) {
-                wrappers.remove(0);
-            } else if matches!(
-                wrappers.first(),
-                Some(WrapperKind::Option | WrapperKind::Result)
-            ) {
-                if matches!(method_name, Some("as_deref" | "as_deref_mut"))
-                    && matches!(wrappers.get(1), Some(WrapperKind::SmartPtr))
-                {
-                    wrappers.remove(1);
-                }
-            } else {
-                matched = false;
-            }
-        }
-        UnwrapOp::Deref => {
-            if matches!(
-                wrappers.first(),
-                Some(WrapperKind::SmartPtr | WrapperKind::Guard | WrapperKind::LockGuardOrResult)
-            ) {
-                wrappers.remove(0);
-            } else if !wrappers.is_empty() {
-                matched = false;
-            }
-        }
+) -> ResolvedRecv {
+    let mut base_recv = resolve_method_receiver_fact(tables, reg, src_idx, base, depth + 1);
+    if let Some(next) = apply_unwrap_op(tables, &mut base_recv, op, method_name) {
+        return next;
     }
-    if matched {
-        return (disp, res, wrappers);
-    }
-    if wrappers.is_empty()
+    if base_recv.wrappers.is_empty()
         && let Some(mname) = method_name
-        && let ReceiverResolution::Known(base_tkey) = res
+        && let ReceiverResolution::Known(base_tkey) = base_recv.res
         && let Some(Some((impl_file, ret))) =
             reg.typed_method_returns.get(&(base_tkey, mname.to_owned()))
-        && let Some(tref) = &ret.val_ty
     {
-        return (
-            Some(tref.display_name.clone()),
-            resolve_scoped_type_ref(tables, *impl_file, tref),
-            tref.wrappers.clone(),
-        );
+        return ResolvedRecv::from_typed_fn_return(tables, *impl_file, ret, false);
     }
-    (None, ReceiverResolution::External, Vec::new())
+    ResolvedRecv::external()
 }
 
 fn resolve_value_path_receiver_fact(
     tables: &LinkTables<'_>,
     src_idx: usize,
     tref: &ScopedTypeRef,
-) -> (Option<String>, ReceiverResolution, Vec<WrapperKind>) {
+) -> ResolvedRecv {
     if tref.is_type_param || tref.segs.is_empty() || is_builtin_type(&tref.display_name) {
-        return (None, ReceiverResolution::External, Vec::new());
+        return ResolvedRecv::external();
     }
     let resolved = if tref.segs.len() == 1 {
         if let AstPathSeg::Ident { name, .. } = &tref.segs[0] {
@@ -5165,13 +5374,15 @@ fn resolve_value_path_receiver_fact(
             Some(TypeDefKind::Struct)
         )
     {
-        return (
-            Some(tkey.2.clone()),
-            ReceiverResolution::Known(tkey),
-            tref.wrappers.clone(),
-        );
+        return ResolvedRecv {
+            display: Some(tkey.2.clone()),
+            res: ReceiverResolution::Known(tkey),
+            wrappers: tref.wrappers.clone(),
+            err_ref: tref.err_inner.as_deref().cloned().map(|e| (src_idx, e)),
+            from_async_fn: false,
+        };
     }
-    (None, ReceiverResolution::External, Vec::new())
+    ResolvedRecv::external()
 }
 
 fn resolve_method_receiver_fact(
@@ -5180,44 +5391,52 @@ fn resolve_method_receiver_fact(
     src_idx: usize,
     fact: &MethodReceiverFact,
     depth: usize,
-) -> (Option<String>, ReceiverResolution, Vec<WrapperKind>) {
+) -> ResolvedRecv {
     if depth > 10 {
-        return (None, ReceiverResolution::External, Vec::new());
+        return ResolvedRecv::external();
     }
     match fact {
-        MethodReceiverFact::Unresolved => (None, ReceiverResolution::External, Vec::new()),
-        MethodReceiverFact::Direct(tref) => (
-            Some(tref.display_name.clone()),
-            resolve_scoped_type_ref(tables, src_idx, tref),
-            tref.wrappers.clone(),
-        ),
+        MethodReceiverFact::Unresolved => ResolvedRecv::external(),
+        MethodReceiverFact::Direct(tref) => ResolvedRecv {
+            display: (!tref.display_name.is_empty()).then(|| tref.display_name.clone()),
+            res: resolve_scoped_type_ref(tables, src_idx, tref),
+            wrappers: tref.wrappers.clone(),
+            err_ref: tref.err_inner.as_deref().cloned().map(|e| (src_idx, e)),
+            from_async_fn: false,
+        },
         MethodReceiverFact::ValuePath(tref) => {
             resolve_value_path_receiver_fact(tables, src_idx, tref)
         }
         MethodReceiverFact::Field { base, field } => {
-            let (_, base_res, base_wrappers) =
-                resolve_method_receiver_fact(tables, reg, src_idx, base, depth + 1);
-            if !base_wrappers.iter().all(|w| {
+            let base_recv = resolve_method_receiver_fact(tables, reg, src_idx, base, depth + 1);
+            if !base_recv.wrappers.iter().all(|w| {
                 matches!(
                     w,
                     WrapperKind::SmartPtr | WrapperKind::Guard | WrapperKind::LockGuardOrResult
                 )
             }) {
-                return (None, ReceiverResolution::External, Vec::new());
+                return ResolvedRecv::external();
             }
-            let ReceiverResolution::Known(base_tkey) = base_res else {
-                return (None, ReceiverResolution::External, Vec::new());
+            let ReceiverResolution::Known(base_tkey) = base_recv.res else {
+                return ResolvedRecv::external();
             };
             let Some((decl_file, field_tref)) =
                 reg.typed_struct_fields.get(&(base_tkey, field.clone()))
             else {
-                return (None, ReceiverResolution::External, Vec::new());
+                return ResolvedRecv::external();
             };
-            (
-                Some(field_tref.display_name.clone()),
-                resolve_scoped_type_ref(tables, *decl_file, field_tref),
-                field_tref.wrappers.clone(),
-            )
+            ResolvedRecv {
+                display: (!field_tref.display_name.is_empty())
+                    .then(|| field_tref.display_name.clone()),
+                res: resolve_scoped_type_ref(tables, *decl_file, field_tref),
+                wrappers: field_tref.wrappers.clone(),
+                err_ref: field_tref
+                    .err_inner
+                    .as_deref()
+                    .cloned()
+                    .map(|e| (*decl_file, e)),
+                from_async_fn: false,
+            }
         }
         MethodReceiverFact::FnCallReturn {
             callee_segs,
@@ -5231,28 +5450,19 @@ fn resolve_method_receiver_fact(
             method,
             is_iter,
         } => {
-            let (_, base_res, base_wrappers) =
-                resolve_method_receiver_fact(tables, reg, src_idx, base, depth + 1);
-            if !can_dispatch_through_wrappers(&base_wrappers, method) {
-                return (None, ReceiverResolution::External, Vec::new());
+            let base_recv = resolve_method_receiver_fact(tables, reg, src_idx, base, depth + 1);
+            if !can_dispatch_through_wrappers(&base_recv.wrappers, method) {
+                return ResolvedRecv::external();
             }
-            let ReceiverResolution::Known(base_tkey) = base_res else {
-                return (None, ReceiverResolution::External, Vec::new());
+            let ReceiverResolution::Known(base_tkey) = base_recv.res else {
+                return ResolvedRecv::external();
             };
             let Some(Some((impl_file, ret))) =
                 reg.typed_method_returns.get(&(base_tkey, method.clone()))
             else {
-                return (None, ReceiverResolution::External, Vec::new());
+                return ResolvedRecv::external();
             };
-            let chosen = if *is_iter { &ret.iter_ty } else { &ret.val_ty };
-            let Some(tref) = chosen else {
-                return (None, ReceiverResolution::External, Vec::new());
-            };
-            (
-                Some(tref.display_name.clone()),
-                resolve_scoped_type_ref(tables, *impl_file, tref),
-                tref.wrappers.clone(),
-            )
+            ResolvedRecv::from_typed_fn_return(tables, *impl_file, ret, *is_iter)
         }
         MethodReceiverFact::Unwrap {
             base,
@@ -5287,11 +5497,10 @@ fn resolve_method_call_rel_fact(
     else {
         return None;
     };
-    let (display_opt, resolved, wrappers) =
-        resolve_method_receiver_fact(tables, reg, src_idx, receiver, 0);
-    let dispatch_ok = can_dispatch_through_wrappers(&wrappers, method);
+    let resolved_recv = resolve_method_receiver_fact(tables, reg, src_idx, receiver, 0);
+    let dispatch_ok = can_dispatch_through_wrappers(&resolved_recv.wrappers, method);
     if dispatch_ok
-        && let Some(disp) = display_opt
+        && let Some(disp) = resolved_recv.display
         && !disp.is_empty()
         && !is_builtin_type(&disp)
     {
@@ -5311,7 +5520,7 @@ fn resolve_method_call_rel_fact(
         }
         return None;
     }
-    let ReceiverResolution::Known(tkey) = resolved else {
+    let ReceiverResolution::Known(tkey) = resolved_recv.res else {
         return None;
     };
     match tables.sidecars[tkey.0]
@@ -5519,6 +5728,7 @@ fn link_enhanced(
     sidecars: &[RustFileSidecar],
 ) {
     reset_link_work_steps();
+    let sidecars = CountedSlice::new(sidecars);
     let (file_cfgs, file_is_test, declared_links) =
         propagate_out_of_file_module_cfgs(files, results);
     let layout = CargoLayout::discover(files, sources, sidecars, &declared_links);

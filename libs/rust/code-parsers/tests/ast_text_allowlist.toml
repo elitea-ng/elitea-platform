@@ -6059,9 +6059,18 @@ test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]
 file = "rust_lang/mod.rs"
+fn = "collect_toml_deps"
+pattern = "replace"
+max_hits = 2
+class = "A-path"
+reason = "Normalizes hyphenated crate identifiers in `rust_lang/mod.rs::collect_toml_deps` via `replace`."
+test = "rust_abstract_type_default_parity_and_external_trait_target"
+
+[[allow]]
+file = "rust_lang/mod.rs"
 fn = "parse_cargo_toml_meta"
 pattern = "replace"
-max_hits = 4
+max_hits = 2
 class = "A-path"
 reason = "Normalizes hyphenated crate identifiers in `rust_lang/mod.rs::parse_cargo_toml_meta` via `replace`."
 test = "rust_abstract_type_default_parity_and_external_trait_target"

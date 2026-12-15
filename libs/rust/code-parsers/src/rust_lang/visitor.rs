@@ -229,7 +229,7 @@ pub(super) struct MethodContext<'a> {
     pub is_trait_default: bool,
 }
 
-pub(super) type FnSignatureInfo = (Option<String>, Option<String>, Option<String>);
+pub(super) type FnSignatureInfo = (Option<String>, Option<String>, Option<String>, bool);
 
 /// Per-file visitor state (the Python parser's `_current_*` / `_pending_*`).
 pub(super) struct Visitor<'s> {
@@ -266,8 +266,6 @@ pub(super) struct Visitor<'s> {
     pub(super) typed_fn_returns: Vec<super::TypedFnReturn>,
     pub(super) same_file_struct_fields: HashMap<(String, String), super::ScopedTypeRef>,
     pub(super) file_type_aliases: HashMap<String, String>,
-    pub(super) current_fn_err_type: Option<String>,
-    pub(super) current_fn_err_ref: Option<super::ScopedTypeRef>,
     pub(super) macro_reparse_depth: usize,
     pub(super) macro_row_offset: Option<usize>,
     pub(super) fn_sig_types: Vec<(String, String, crate::model::Range)>,
@@ -321,8 +319,6 @@ impl<'s> Visitor<'s> {
             typed_fn_returns: Vec::new(),
             same_file_struct_fields: HashMap::new(),
             file_type_aliases: HashMap::new(),
-            current_fn_err_type: None,
-            current_fn_err_ref: None,
             macro_reparse_depth: 0,
             macro_row_offset: None,
             fn_sig_types: Vec::new(),
@@ -1592,8 +1588,6 @@ impl<'s> Visitor<'s> {
             let saved_var_refs = std::mem::take(&mut self.local_var_refs);
             let saved_init_facts = std::mem::take(&mut self.local_init_facts);
             let saved_bindings = std::mem::take(&mut self.local_bindings);
-            let saved_err = self.current_fn_err_type.take();
-            let saved_err_ref = self.current_fn_err_ref.take();
             self.seed_param_types(node);
             Some((
                 saved_locals,
@@ -1601,30 +1595,19 @@ impl<'s> Visitor<'s> {
                 saved_var_refs,
                 saved_init_facts,
                 saved_bindings,
-                saved_err,
-                saved_err_ref,
             ))
         } else {
             None
         };
         self.walk_body(block, full_name);
-        if let Some((
-            saved_locals,
-            saved_inits,
-            saved_var_refs,
-            saved_init_facts,
-            saved_bindings,
-            saved_err,
-            saved_err_ref,
-        )) = saved_state
+        if let Some((saved_locals, saved_inits, saved_var_refs, saved_init_facts, saved_bindings)) =
+            saved_state
         {
             self.local_vars = saved_locals;
             self.local_inits = saved_inits;
             self.local_var_refs = saved_var_refs;
             self.local_init_facts = saved_init_facts;
             self.local_bindings = saved_bindings;
-            self.current_fn_err_type = saved_err;
-            self.current_fn_err_ref = saved_err_ref;
         }
     }
 
