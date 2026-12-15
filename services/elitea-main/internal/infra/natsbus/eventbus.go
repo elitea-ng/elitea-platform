@@ -111,6 +111,7 @@ type natsConn interface {
 	RTT() (time.Duration, error)
 	Drain() error
 	IsClosed() bool
+	IsConnected() bool
 	Close()
 }
 
@@ -274,6 +275,13 @@ func (eb *EventBus) Subscribe(ctx context.Context, channel string, handler Event
 			}
 		}
 	}()
+}
+
+// Live reports whether the bus is connected to its server right now: false
+// while it reconnects or after it closed. A subscription made on a bus that is
+// not live carries nothing until the connection returns.
+func (eb *EventBus) Live() bool {
+	return eb != nil && eb.conn != nil && !eb.conn.IsClosed() && eb.conn.IsConnected()
 }
 
 // Raw returns a receive-only channel of decoded events for a channel, plus a

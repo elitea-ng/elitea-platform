@@ -16,7 +16,7 @@ import (
 // the feed publishes it on elitea.events.security.signals (the MAIN account)
 // once the row's transaction committed. Without signals, a database or the
 // live-update bus it starts nothing and the stream route answers 503.
-func startSecuritySignalFeed(ctx context.Context, s *securitySignals, pool *pgxpool.Pool, bus *natsbus.EventBus, logger *slog.Logger) (stop func()) {
+func startSecuritySignalFeed(ctx context.Context, s *securitySignals, pool *pgxpool.Pool, bus *natsbus.EventBus, health *securitysignal.FeedHealth, logger *slog.Logger) (stop func()) {
 	if s == nil || s.ingester == nil || pool == nil || bus == nil {
 		return func() {}
 	}
@@ -26,6 +26,7 @@ func startSecuritySignalFeed(ctx context.Context, s *securitySignals, pool *pgxp
 			return bus.Publish(ctx, events.SecuritySignalsChannel, securitysignal.FeedEventType, frame)
 		},
 		Logger: logger,
+		Health: health,
 	})
 	if err != nil {
 		logger.Error("security signal live feed not started", "err", err)

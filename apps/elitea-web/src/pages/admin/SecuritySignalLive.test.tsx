@@ -161,3 +161,58 @@ describe('frameMatchesFilters', () => {
     expect(frameMatchesFilters(frameOf(7), { ...none, project: '8' }, false, now)).toBe(true);
   });
 });
+
+describe('a feed the server reports as degraded', () => {
+  const DEGRADED = JSON.stringify({ reason: 'publish_failing' });
+
+  it('shows a note and reads the list on the timer until a signal frame arrives', async () => {
+    const interval = vi.spyOn(window, 'setInterval');
+    const timers = () => interval.mock.calls.filter(([, ms]) => ms === 120_000).length;
+    try {
+      const list = countReads('*/admin/security_signals');
+      await mountAdmin('/security/signals/list');
+      await screen.findByTestId('security-signals-table', undefined, { timeout: 15_000 });
+      registry.emit('open');
+      expect(screen.queryByTestId('security-signals-degraded')).toBeNull();
+      expect(timers()).toBe(0);
+
+      registry.emit('security_signal.degraded', 'not json');
+      registry.emit('security_signal.degraded', JSON.stringify({ nope: 1 }));
+      expect(screen.queryByTestId('security-signals-degraded')).toBeNull();
+
+      registry.emit('security_signal.degraded', DEGRADED);
+      expect(await screen.findByTestId('security-signals-degraded')).toHaveTextContent('Live updates are paused');
+      await waitFor(() => expect(timers()).toBe(1));
+      // The server repeats the report on each heartbeat: one timer, not one per report.
+      registry.emit('security_signal.degraded', DEGRADED);
+      expect(timers()).toBe(1);
+
+      const before = list.reads;
+      registry.emit('security_signal.recorded', frame(NEW_ID, 7));
+      await waitFor(() => expect(screen.queryByTestId('security-signals-degraded')).toBeNull());
+      // The report ended: the list is read once more, which also lists the signal.
+      await waitFor(() => expect(list.reads).toBeGreaterThan(before));
+      expect(screen.queryByTestId('security-signals-new')).toBeNull();
+    } finally {
+      interval.mockRestore();
+    }
+  }, testTimeout(30_000));
+
+  it('stops by itself when the report is no longer repeated', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const list = countReads('*/admin/security_signals');
+      await mountAdmin('/security/signals/list');
+      await screen.findByTestId('security-signals-table', undefined, { timeout: 15_000 });
+      registry.emit('open');
+      registry.emit('security_signal.degraded', DEGRADED);
+      await screen.findByTestId('security-signals-degraded');
+      const before = list.reads;
+      await vi.advanceTimersByTimeAsync(91_000);
+      await waitFor(() => expect(screen.queryByTestId('security-signals-degraded')).toBeNull());
+      await waitFor(() => expect(list.reads).toBeGreaterThan(before));
+    } finally {
+      vi.useRealTimers();
+    }
+  }, testTimeout(30_000));
+});

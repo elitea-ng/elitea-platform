@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/maximhq/bifrost/core/schemas"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 )
 
 func newLiteralAccount(t *testing.T, db *fakeDB, resolver *fakeResolver) *EliteaAccount {
@@ -102,5 +104,45 @@ func TestRejectLiteralCredentialsFromEnv(t *testing.T) {
 	_, err := RejectLiteralCredentialsFromEnv(func(string) string { return "maybe-secret" })
 	if err == nil || !strings.Contains(err.Error(), LiteralCredentialsEnvVar) || strings.Contains(err.Error(), "maybe-secret") {
 		t.Fatalf("invalid value: err = %v; want one naming the variable only", err)
+	}
+}
+
+// Issue #3719: the counter moves once per selected plaintext row, by outcome
+// only, in either mode, and never for a reference.
+func TestLiteralCredentialCounterByOutcome(t *testing.T) {
+	rows := func() *fakeDB {
+		return &fakeDB{rows: [][]any{
+			openAIRow("plain", "plaintext-openai", "sk-plaintext", false),
+			openAIRow("sealed", "sealed-openai", "{{secret.OPENAI}}", false),
+		}}
+	}
+	resolver := func() *fakeResolver {
+		return &fakeResolver{secrets: map[string]map[string]string{callerProject: {"OPENAI": "sk-from-vault"}}}
+	}
+	accepted, rejected := metrics.LiteralCredentials.Value("accepted"), metrics.LiteralCredentials.Value("rejected")
+
+	db := rows()
+	a, err := New(Config{DB: db, Resolver: resolver().bind(db), ProviderConcurrency: 50, PublicProjectID: publicProject})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.GetKeysForProvider(ctxWithProject(callerProject), schemas.OpenAI); err != nil {
+		t.Fatal(err)
+	}
+	if got := metrics.LiteralCredentials.Value("accepted") - accepted; got != 1 {
+		t.Fatalf("accepted moved by %d, want 1 (the sealed row is not counted)", got)
+	}
+	if got := metrics.LiteralCredentials.Value("rejected") - rejected; got != 0 {
+		t.Fatalf("rejected moved by %d in accept mode", got)
+	}
+
+	if _, err := newLiteralAccount(t, rows(), resolver()).GetKeysForProvider(ctxWithProject(callerProject), schemas.OpenAI); err != nil {
+		t.Fatal(err)
+	}
+	if got := metrics.LiteralCredentials.Value("rejected") - rejected; got != 1 {
+		t.Fatalf("rejected moved by %d, want 1", got)
+	}
+	if got := metrics.LiteralCredentials.Value("accepted") - accepted; got != 1 {
+		t.Fatalf("accepted moved in reject mode: %d", got)
 	}
 }
