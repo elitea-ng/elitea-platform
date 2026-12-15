@@ -3,7 +3,7 @@
 **What changed.**
 
 - Saving or starting a pipeline whose YAML has a `type: code` node is refused
-  with HTTP 422 and the error code `PIPELINE_CODE_SANDBOX_UNAVAILABLE` when
+  with HTTP 422 and the usual `{"error": message}` body when
   the deployment serves no code sandbox (the same condition that makes
   `code_sandbox_languages` empty in `GET /elitea_core/runtime_capabilities`).
   The message names the node and says the deployment has no code sandbox.
@@ -21,5 +21,7 @@
 a Code node on a deployment without a sandbox cannot be saved again until the
 node is removed or the sandbox is added.
 
-**API clients.** `PIPELINE_CODE_SANDBOX_UNAVAILABLE` is a new refusal code on
-pipeline version writes and run starts. The OpenAPI contract is unchanged.
+**API clients.** Pipeline version writes and run starts have a new 422 refusal; the
+message names the node and says the deployment has no code sandbox. The error
+body has no code field, so match on the status and the message. The OpenAPI
+contract is unchanged.

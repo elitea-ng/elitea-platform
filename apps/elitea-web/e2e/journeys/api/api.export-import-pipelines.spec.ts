@@ -433,7 +433,7 @@ test('PEXP-009: every node type survives the round trip', async ({ request }) =>
   }
 });
 
-test('PEXP-009b: a Code-node pipeline is accepted with a sandbox and refused, naming it, without one', async ({
+test('PEXP-009b: a Code-node pipeline is accepted with a sandbox and refused, naming the missing sandbox, without one', async ({
   request,
 }) => {
   const name = autotestName('pexp_codenode');
@@ -452,7 +452,7 @@ test('PEXP-009b: a Code-node pipeline is accepted with a sandbox and refused, na
   }
   expect(resp.status()).toBe(422);
   const refusal = await resp.text();
-  expect(refusal).toContain('PIPELINE_CODE_SANDBOX_UNAVAILABLE');
+  // The refusal envelope is `{"error": message}`; it carries no code field.
   expect(refusal).toContain('this deployment has no code sandbox');
 });
 
