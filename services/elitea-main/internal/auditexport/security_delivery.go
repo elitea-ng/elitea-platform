@@ -76,18 +76,23 @@ const securitySinkStartSQL = `(CASE WHEN k.origin = 'operator' THEN greatest(k.c
 
 // ensureSecurityCursorsSQL gives each sink a position on every partition of
 // a batch ($1 sink names, $2 partitions), starting at securityCursorStartSQL.
-const ensureSecurityCursorsSQL = `
-INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, partition_key, last_txid, last_id)
-SELECT 'security_audit', k.id, p.partition_key, 0, ` + securityCursorStartSQL + `
-  FROM elitea_runtime.audit_export_sinks k
- CROSS JOIN unnest($2::text[]) AS p(partition_key)
- WHERE k.name = ANY($1::text[])
-   -- A project sink holds positions on its own project's partition only
-   -- (E4.13a): never the platform partition "0" or another project's.
-   AND (k.origin <> 'project' OR p.partition_key = '' OR p.partition_key = k.project_id::text)
-   AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_cursors c
-                    WHERE c.stream = 'security_audit' AND c.sink_id = k.id AND c.partition_key = p.partition_key)
-ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
+// The positions are created through the owner function of shared 0391
+// (positionStartSQL, issue 3673), which accepts a start at most the
+// partition's head.
+var ensureSecurityCursorsSQL = `
+WITH wanted AS MATERIALIZED (
+    SELECT k.id AS sink_id, p.partition_key, ` + securityCursorStartSQL + ` AS start_id
+      FROM elitea_runtime.audit_export_sinks k
+     CROSS JOIN unnest($2::text[]) AS p(partition_key)
+     WHERE k.name = ANY($1::text[])
+       -- A project sink holds positions on its own project's partition only
+       -- (E4.13a): never the platform partition "0" or another project's.
+       AND (k.origin <> 'project' OR p.partition_key = '' OR p.partition_key = k.project_id::text)
+       AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_cursors c
+                        WHERE c.stream = 'security_audit' AND c.sink_id = k.id AND c.partition_key = p.partition_key)
+)
+SELECT 1 FROM wanted AS w
+ WHERE ` + positionStartSQL("'security_audit'", "w.sink_id", "w.partition_key", "0", "w.start_id")
 
 // batchPositionsSQL reads the positions of sinks ($1 names) on the
 // partitions of a batch ($2), without the sink lock: a position only moves
@@ -148,15 +153,19 @@ SELECT c.sink_id::text, c.partition_key, c.last_id, k.delivery_seq_next,
 // advanceSecurityCursorSQL records one partition's settled part ($1 sink id,
 // $2 partition, $3 last partition sequence settled or NULL for links only,
 // $4 its hash, $5 the partition's last delivery_seq, $6 last link id).
+// The owner function of shared 0391 writes it (issue 3673): forward only,
+// onto a stored partition sequence. It is false when the sink holds no
+// position on the partition, which the record skips.
 const advanceSecurityCursorSQL = `
-UPDATE elitea_runtime.audit_export_cursors
-   SET last_id = greatest(last_id, coalesce($3::bigint, last_id)),
-       last_chain_sequence = CASE WHEN $3::bigint IS NULL THEN last_chain_sequence ELSE greatest(coalesce(last_chain_sequence, 0), $3::bigint) END,
-       last_chain_hash = CASE WHEN $3::bigint IS NULL OR $3::bigint < coalesce(last_chain_sequence, 0) THEN last_chain_hash ELSE $4::bytea END,
-       delivery_seq = greatest(delivery_seq, $5::bigint),
-       last_link_id = greatest(last_link_id, $6::bigint),
-       updated_at = clock_timestamp()
- WHERE stream = 'security_audit' AND sink_id = $1::uuid AND partition_key = $2`
+SELECT elitea_runtime.audit_export_security_position_advance(
+    $1::uuid, $2::text, $3::bigint, $4::bytea, $5::bigint, $6::bigint)`
+
+// deliverPass and catchUpPass name the security_audit passes in the sink
+// turns (sink_lock.go).
+const (
+	deliverPass = "security_audit:deliver"
+	catchUpPass = "security_audit:catch_up"
+)
 
 // securityDelivery delivers security_audit batches to each sink from its
 // own positions.
@@ -204,8 +213,16 @@ func (d securityDelivery) send(ctx context.Context, sinks []Sink, managed bool, 
 		if _, err := d.db.Exec(ctx, ensureSinksSQL, names, types, true); err != nil {
 			return fmt.Errorf("security audit export: ensure sink records: %w", err)
 		}
+		if _, err := d.db.Exec(ctx, enableSinksSQL, names); err != nil {
+			return fmt.Errorf("security audit export: enable sink records: %w", err)
+		}
 	}
 	if _, err := d.db.Exec(ctx, ensureSecurityCursorsSQL, names, partitions); err != nil {
+		if sinkWentAway(err) {
+			// A sink was deleted after the sink set was read: held, so the
+			// rows stay pending and the next pass reads the set again.
+			return fmt.Errorf("%w: a sink was deleted during the pass", securityaudit.ErrExportHeld)
+		}
 		return fmt.Errorf("security audit export: ensure positions: %w", err)
 	}
 	behind, err := d.behindSinks(ctx, names, events)
@@ -220,11 +237,14 @@ func (d securityDelivery) send(ctx context.Context, sinks []Sink, managed bool, 
 			// it sends (a slow sink holds only itself).
 			d.logger.Debug("auditexport: security audit sink is catching up; the batch reaches it from the durable store",
 				"sink", s.Name())
+			releaseTurn(d.db, s.Name(), deliverPass)
 			continue
 		}
 		switch err := d.deliverTo(ctx, s, events, skip); {
-		case err == nil, errors.Is(err, errSinkBehind):
-		case isHeld(err):
+		case err == nil, errors.Is(err, errSinkBehind), sinkWentAway(err):
+		case isHeld(err), sinkBusy(err):
+			// Busy: another pass holds the sink; the rows stay pending and
+			// the next pass sends them.
 			// Held for an indexer acknowledgement or a back-off, not failed.
 			held = append(held, fmt.Errorf("sink %s: %w", s.Name(), err))
 		default:
@@ -263,7 +283,7 @@ func checkSecurityChains(events []Event) error {
 
 // deliverTo sends one sink what it has not settled, under the sink lock.
 func (d securityDelivery) deliverTo(ctx context.Context, sink Sink, events []Event, skip map[string]bool) error {
-	unlock, err := lockSinkSession(ctx, d.db, sink.Name(), 2*d.timeout+30*time.Second)
+	unlock, err := lockSinkFor(ctx, d.db, sink.Name(), deliverPass)
 	if err != nil {
 		return err
 	}
@@ -549,6 +569,9 @@ func (d securityDelivery) record(ctx context.Context, sinkID string, seq, last i
 		}
 		for _, p := range partitions {
 			sp := parts[p]
+			// The result is false for a partition the sink holds no
+			// position on (a project sink and another project's partition,
+			// whose events its scope dropped): nothing to record there.
 			if _, err := tx.Exec(ctx, advanceSecurityCursorSQL, sinkID, p, sp.seq, sp.hash, sp.delivery, sp.link); err != nil {
 				return err
 			}
@@ -556,28 +579,4 @@ func (d securityDelivery) record(ctx context.Context, sinkID string, seq, last i
 		_, err := tx.Exec(ctx, advanceCounterSQL, sinkID, last)
 		return err
 	})
-}
-
-// lockSinkSession takes the sink lock (sinkLockKey) on a pooled connection
-// kept until unlock; see AuditEventsRelay.lockSink.
-func lockSinkSession(ctx context.Context, db DB, sink string, wait time.Duration) (func(), error) {
-	conn, err := db.Acquire(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("sink lock: acquire: %w", err)
-	}
-	waitCtx, cancel := context.WithTimeout(ctx, wait)
-	defer cancel()
-	if _, err := conn.Exec(waitCtx, `SELECT pg_advisory_lock($1)`, sinkLockKey(sink)); err != nil {
-		_ = conn.Hijack().Close(context.WithoutCancel(ctx))
-		return nil, fmt.Errorf("sink lock: %w", err)
-	}
-	return func() {
-		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-		defer cancel()
-		if _, err := conn.Exec(unlockCtx, `SELECT pg_advisory_unlock($1)`, sinkLockKey(sink)); err != nil {
-			_ = conn.Hijack().Close(unlockCtx)
-			return
-		}
-		conn.Release()
-	}, nil
 }

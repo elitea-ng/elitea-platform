@@ -11,6 +11,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentsoul"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 )
 
@@ -581,8 +582,15 @@ func (h *Handler) exportedSkillVersions(
 	// into. The legacy runtime leaves it out of the export model for the same
 	// reason (legacy/plugins/elitea_core/models/pd/skill_version.py,
 	// SkillVersionExportModel).
+	//
+	// `status` IS read for one thing and kept out of the document: a frozen
+	// copy an agent publish made (#3714) is exported only when an attachment
+	// in the file names it — that is, for the published version that runs it.
+	// It is never part of the skill's history, and the entry carries
+	// `frozen: true` so the import does not write it as a version.
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT id, skill_id, name, instructions, COALESCE(meta::text, '{}'), author_id
+		SELECT id, skill_id, name, instructions, COALESCE(meta::text, '{}'), author_id,
+		       COALESCE(status, '') = 'embedded'
 		FROM %s.skill_versions WHERE skill_id = ANY($1) ORDER BY skill_id, id`, schema), skillIDs)
 	if err != nil {
 		return nil, nil, fmt.Errorf("query the versions of the attached skills of %q: %w", schema, err)
@@ -593,7 +601,8 @@ func (h *Handler) exportedSkillVersions(
 	for rows.Next() {
 		var versionID, skillID, authorID int
 		var name, instructions, metaText string
-		if err := rows.Scan(&versionID, &skillID, &name, &instructions, &metaText, &authorID); err != nil {
+		var frozen bool
+		if err := rows.Scan(&versionID, &skillID, &name, &instructions, &metaText, &authorID, &frozen); err != nil {
 			return nil, nil, fmt.Errorf("scan a version of an attached skill of %q: %w", schema, err)
 		}
 		var meta any
@@ -603,10 +612,19 @@ func (h *Handler) exportedSkillVersions(
 		if meta == nil {
 			meta = map[string]any{}
 		}
-		all[skillID] = append(all[skillID], map[string]any{
+		if frozen && !selectedVersions[skillID][name] {
+			continue
+		}
+		entry := map[string]any{
 			"id": versionID, "name": name, "instructions": instructions,
 			"author_id": authorID, "meta": meta,
-		})
+		}
+		if frozen {
+			// The import lands it on the target skill's live version, never as
+			// a version of its own (importSkill, liveSkillVersions).
+			entry[frozenSkillVersionKey] = true
+		}
+		all[skillID] = append(all[skillID], entry)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("read the versions of the attached skills of %q: %w", schema, err)
@@ -1028,4 +1046,13 @@ func importedJSONEncode(key string, value any) (string, error) {
 		return "", fmt.Errorf("unable to encode %s: %w", key, err)
 	}
 	return string(encoded), nil
+}
+
+// dropUnavailableImportedTools removes the Code sandbox name from an imported
+// version's meta.internal_tools when this install has no sandbox (#3751). The
+// file may come from an install that has one; the version still imports.
+func dropUnavailableImportedTools(version map[string]any) {
+	if meta, isObject := version["meta"].(map[string]any); isObject {
+		internaltools.DropUnavailable(meta)
+	}
 }

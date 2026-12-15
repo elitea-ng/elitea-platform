@@ -33,6 +33,7 @@ import { test, expect } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID } from '../../fixtures/api';
+import { expectSkillInstructions } from '../../fixtures/skillEditor';
 
 import type { Page } from '@playwright/test';
 
@@ -133,11 +134,11 @@ test.describe('Skills version selector', () => {
     const skillId = await createSkillViaForm(page, name, baseInstructions);
     try {
       await addNamedVersion(page, skillId, 'draft-v1', draftInstructions);
-      await expect(page.getByTestId('skill-instructions-input')).toHaveValue(draftInstructions);
+      await expectSkillInstructions(page.getByTestId('skill-instructions-input'), draftInstructions, { name });
 
       const menu = await openVersionMenu(page);
       await menu.getByRole('menuitem', { name: 'base', exact: true }).click();
-      await expect(page.getByTestId('skill-instructions-input')).toHaveValue(baseInstructions, { timeout: 20_000 });
+      await expectSkillInstructions(page.getByTestId('skill-instructions-input'), baseInstructions, { name }, { timeout: 20_000 });
     } finally {
       await deleteSkill(request, skillId);
     }

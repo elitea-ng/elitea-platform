@@ -2,10 +2,12 @@ package repos
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/folders"
@@ -28,6 +30,12 @@ func NewFoldersRepo(pool *pgxpool.Pool) *FoldersRepo {
 // rebalance in Rebalance below.
 const listOrder = `ORDER BY position DESC, created_at ASC, id ASC`
 
+// folderMeta reads the folder's `meta` as a JSON object. The column is jsonb
+// with no shape check, and a row written elsewhere may hold an array, a
+// scalar or NULL. Read as `{}`, one such row cannot fail the scan of every
+// folder in the project.
+const folderMeta = `CASE WHEN jsonb_typeof(meta) = 'object' THEN meta ELSE '{}'::jsonb END`
+
 func (r *FoldersRepo) List(ctx context.Context, projectID string) ([]folders.Folder, error) {
 	s, err := tenantSchema(projectID)
 	if err != nil {
@@ -39,8 +47,8 @@ func (r *FoldersRepo) List(ctx context.Context, projectID string) ([]folders.Fol
 	}
 	visible, args := access.Predicate(s, "c", 1, chatauthority.FolderListing)
 	q := fmt.Sprintf(`
-		SELECT id::text, name, COALESCE(uuid::text, ''), owner_id, position, created_at, COALESCE(updated_at, created_at)
-		FROM %s.chat_conversation_folders f WHERE f.owner_id::text=$1 OR EXISTS (SELECT 1 FROM %s.chat_conversations c WHERE c.folder_id=f.id AND %s) %s`, s, s, visible, listOrder)
+		SELECT id::text, name, COALESCE(uuid::text, ''), owner_id, position, %s, created_at, COALESCE(updated_at, created_at)
+		FROM %s.chat_conversation_folders f WHERE f.owner_id::text=$1 OR EXISTS (SELECT 1 FROM %s.chat_conversations c WHERE c.folder_id=f.id AND %s) %s`, folderMeta, s, s, visible, listOrder)
 
 	rows, err := r.pool.Query(ctx, q, args...)
 	if err != nil {
@@ -53,7 +61,7 @@ func (r *FoldersRepo) List(ctx context.Context, projectID string) ([]folders.Fol
 		var f folders.Folder
 		var ownerID int
 		var position int
-		if err := rows.Scan(&f.ID, &f.Name, &f.ParentID, &ownerID, &position, &f.CreatedAt, &f.UpdatedAt); err != nil {
+		if err := rows.Scan(&f.ID, &f.Name, &f.ParentID, &ownerID, &position, &f.Meta, &f.CreatedAt, &f.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("folders: scan: %w", err)
 		}
 		f.ProjectID = projectID
@@ -88,12 +96,12 @@ func (r *FoldersRepo) Create(ctx context.Context, projectID string, folder folde
 		VALUES ($1, $3,
 			COALESCE($2::int, (SELECT COALESCE(MAX(position), 0) + %d FROM %s.chat_conversation_folders WHERE owner_id=$3)),
 			gen_random_uuid(), '{}'::jsonb, now() AT TIME ZONE 'UTC')
-		RETURNING id::text, name, position, created_at, COALESCE(updated_at, created_at)`,
-		s, folders.PositionGap, s)
+		RETURNING id::text, name, position, %s, created_at, COALESCE(updated_at, created_at)`,
+		s, folders.PositionGap, s, folderMeta)
 
 	var f folders.Folder
 	var position int
-	err = r.pool.QueryRow(ctx, q, folder.Name, folder.Position, actorID).Scan(&f.ID, &f.Name, &position, &f.CreatedAt, &f.UpdatedAt)
+	err = r.pool.QueryRow(ctx, q, folder.Name, folder.Position, actorID).Scan(&f.ID, &f.Name, &position, &f.Meta, &f.CreatedAt, &f.UpdatedAt)
 	if err != nil {
 		return folders.Folder{}, fmt.Errorf("folders: create: %w", err)
 	}
@@ -114,18 +122,22 @@ func (r *FoldersRepo) Update(ctx context.Context, projectID, folderID string, fo
 	}
 	// `position = COALESCE($2, position)` is what lets a rename PUT — the
 	// `{"name": …}` body useFolderUpdateMutation sends — leave the sidebar
-	// order alone, while a reorder PUT rewrites it.
+	// order alone, while a reorder PUT rewrites it. The pin ($5) is the same:
+	// only a PATCH that carried `is_pinned` writes `meta.is_pinned`, and the
+	// rest of the meta object is kept.
 	q := fmt.Sprintf(`
-		UPDATE %s.chat_conversation_folders
+		UPDATE %[1]s.chat_conversation_folders
 		SET name = COALESCE(NULLIF($1, ''), name),
 		    position = COALESCE($2::int, position),
+		    meta = CASE WHEN $5::boolean IS NULL THEN meta
+		                ELSE jsonb_set(%[2]s, '{is_pinned}', to_jsonb($5::boolean)) END,
 		    updated_at = (now() AT TIME ZONE 'UTC')
 		WHERE id = $3 AND owner_id=$4
-		RETURNING id::text, name, position, created_at, COALESCE(updated_at, created_at)`, s)
+		RETURNING id::text, name, position, %[2]s, created_at, COALESCE(updated_at, created_at)`, s, folderMeta)
 
 	var f folders.Folder
 	var position int
-	err = r.pool.QueryRow(ctx, q, folder.Name, folder.Position, folderID, actorID).Scan(&f.ID, &f.Name, &position, &f.CreatedAt, &f.UpdatedAt)
+	err = r.pool.QueryRow(ctx, q, folder.Name, folder.Position, folderID, actorID, folder.IsPinned).Scan(&f.ID, &f.Name, &position, &f.Meta, &f.CreatedAt, &f.UpdatedAt)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return folders.Folder{}, apierr.NotFound("folder not found")
@@ -168,6 +180,27 @@ func (r *FoldersRepo) Rebalance(ctx context.Context, projectID string) ([]folder
 	return r.List(ctx, projectID)
 }
 
+// Delete removes one of the caller's folders. The chats in it stay: each
+// goes back to its date group, as in the legacy runtime, which unfiled every
+// member conversation before deleting the folder (elitea_core/api/v2/
+// folder.py:846-865). `chat_conversations.folder_id` references the folder
+// with no ON DELETE rule (tenant/0126), so without the unfiling the delete
+// was refused by the foreign key and answered 500 (issue 3702).
+//
+// One transaction. The folder row is locked first (owner guard included), so
+// a conversation moved into the folder meanwhile waits for the commit and
+// then fails its own foreign key check rather than this delete. Only the
+// rows that name this folder are changed, and only their folder_id. Every
+// one of them was filed there by the caller (ConversationsRepo.Update files
+// a conversation only into the actor's own folder), though a shared
+// conversation filed by its editor may have another author; leaving those
+// rows out would keep the foreign key refusing the delete. Their updated_at
+// is left alone, so an unfiled chat lands in the date group of its own last
+// activity, not in Today. The statement is bounded by the folder's size, one
+// person's sidebar folder, and runs under the folder's row lock only.
+//
+// A foreign key refusal of the DELETE itself (23503) means a row of another
+// table still names the folder; it answers 409, not 500.
 func (r *FoldersRepo) Delete(ctx context.Context, projectID, folderID string) error {
 	s, err := tenantSchema(projectID)
 	if err != nil {
@@ -177,13 +210,38 @@ func (r *FoldersRepo) Delete(ctx context.Context, projectID, folderID string) er
 	if err != nil {
 		return err
 	}
-	q := fmt.Sprintf(`DELETE FROM %s.chat_conversation_folders WHERE id = $1 AND owner_id=$2`, s)
-	ct, err := r.pool.Exec(ctx, q, folderID, actorID)
+	id, err := strconv.ParseInt(folderID, 10, 32)
+	if err != nil {
+		return apierr.NotFound("folder not found")
+	}
+	tx, err := r.pool.Begin(ctx)
 	if err != nil {
 		return fmt.Errorf("folders: delete: %w", err)
 	}
-	if ct.RowsAffected() == 0 {
-		return apierr.NotFound("folder not found")
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var locked int64
+	lock := fmt.Sprintf(`SELECT id FROM %s.chat_conversation_folders WHERE id = $1 AND owner_id=$2 FOR UPDATE`, s)
+	if err := tx.QueryRow(ctx, lock, id, actorID).Scan(&locked); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return apierr.NotFound("folder not found")
+		}
+		return fmt.Errorf("folders: delete: %w", err)
+	}
+	unfile := fmt.Sprintf(`UPDATE %s.chat_conversations SET folder_id = NULL WHERE folder_id = $1`, s)
+	if _, err := tx.Exec(ctx, unfile, locked); err != nil {
+		return fmt.Errorf("folders: delete: unfile conversations: %w", err)
+	}
+	del := fmt.Sprintf(`DELETE FROM %s.chat_conversation_folders WHERE id = $1`, s)
+	if _, err := tx.Exec(ctx, del, locked); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+			return apierr.Conflict("the folder is still in use and was not deleted")
+		}
+		return fmt.Errorf("folders: delete: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("folders: delete: %w", err)
 	}
 	return nil
 }

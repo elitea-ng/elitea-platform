@@ -1,8 +1,10 @@
-import { act } from '@testing-library/react';
+import { act, waitFor } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { getCreateApplicationMockHandler } from '@/shared/api/generated/applications/applications.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
+import { getGetCurrentAuthorResponseMock } from '@/shared/api/generated/social/social.msw';
 import { server } from '@/test/setup';
 
 import { renderHookWithProviders } from '../__tests__/testUtils';
@@ -204,5 +206,53 @@ describe('useAgentEditorCreate', () => {
     });
 
     expect(result.current.isDirty).toBe(false);
+  });
+});
+
+// #3716: a new agent starts with the person's Default Modules for agents (Settings › General).
+describe('useAgentEditorCreate — Default Modules for agents (#3716)', () => {
+  let capturedBody: unknown;
+  beforeEach(() => {
+    capturedBody = undefined;
+    server.use(
+      http.get('/api/v2/social/author', () => HttpResponse.json({
+        ...getGetCurrentAuthorResponseMock(),
+        personalization: { default_agent_ask_user_enabled: true, default_planner_enabled: true },
+      })),
+      getCreateApplicationMockHandler(async (info) => {
+        capturedBody = await info.request.json();
+        return { id: '42', name: 'My Agent', description: '', type: 'interface', icon: '', owner_id: 'u1', created_at: '2026-01-01T00:00:00Z' };
+      }),
+    );
+  });
+
+  it('starts with the agents defaults on and creates the agent with them', async () => {
+    const { result } = renderHookWithProviders(() => useAgentEditorCreate('p1'));
+    // The chats default (Planner) is not an agents default.
+    await waitFor(() => expect(result.current.values.version_details?.meta?.['internal_tools']).toEqual(['ask_user']));
+    act(() => result.current.onFieldChange('name', 'My Agent'));
+    await act(async () => {
+      await result.current.submit();
+    });
+    expect(capturedBody).toMatchObject({ versions: [{ meta: { internal_tools: ['ask_user'] } }] });
+    // Seeding is not an edit.
+    expect(result.current.isDirty).toBe(false);
+  });
+
+  it('reads no defaults outside create mode', async () => {
+    const { result } = renderHookWithProviders(() => useAgentEditorCreate('p1', false));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(result.current.values.version_details?.meta?.['internal_tools']).toBeUndefined();
+  });
+
+  it('keeps the person’s own list once they toggle a module', async () => {
+    const { result } = renderHookWithProviders(() => useAgentEditorCreate('p1'));
+    await waitFor(() => expect(result.current.values.version_details?.meta?.['internal_tools']).toEqual(['ask_user']));
+    act(() => result.current.onFieldChange('version_details.meta.internal_tools', []));
+    act(() => result.current.onFieldChange('name', 'My Agent'));
+    await act(async () => {
+      await result.current.submit();
+    });
+    expect(capturedBody).toMatchObject({ versions: [{ meta: { internal_tools: [] } }] });
   });
 });

@@ -119,7 +119,7 @@ func TestValidateRefuses(t *testing.T) {
 				c.ActorChain = append(c.ActorChain, ActorLink{Kind: "agent", Ref: "x"})
 			}
 		},
-		"empty actor link": func(c *Context) { c.ActorChain = []ActorLink{{Kind: "user"}} },
+		"empty actor link":            func(c *Context) { c.ActorChain = []ActorLink{{Kind: "user"}} },
 		"version without application": func(c *Context) { c.ApplicationID = 0 },
 		"references out of order": func(c *Context) {
 			c.CredentialReferences[0], c.CredentialReferences[1] = c.CredentialReferences[1], c.CredentialReferences[0]

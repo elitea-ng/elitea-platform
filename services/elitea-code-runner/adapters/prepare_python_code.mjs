@@ -5,8 +5,10 @@ import { discoverPythonRequirements } from "./python_requirements.mjs";
 import {
   admitPackages,
   admitResolved,
+  AuthorLockMismatch,
   declaredPython,
   parsePackages,
+  parsePythonRegistries,
 } from "./code_packages.mjs";
 
 const encoder = new TextEncoder();
@@ -155,7 +157,8 @@ export function checkPythonAuthorLock(lock, authorLock) {
       typeof expected !== "string" ||
       resolved.get(pinned) !== expected.toLowerCase()
     ) {
-      throw new Error("Resolved package content differs from the author lock");
+      // #3667: a typed refusal, reported as `author_lock_mismatch`.
+      throw new AuthorLockMismatch();
     }
   }
 }
@@ -173,7 +176,14 @@ export async function preparePythonCodePackages(
   } catch (error) {
     if (!(error instanceof Deno.errors.NotFound)) throw error;
   }
-  const python = await loadPyodide({ packageCacheDir: directory });
+  // #3666: in mirror mode the Pyodide distribution mirror serves the
+  // packages Pyodide itself distributes (the preparer's micropip and
+  // packaging too), and micropip resolves from the PyPI mirror only.
+  const registries = parsePythonRegistries(options.registries);
+  const python = await loadPyodide({
+    packageCacheDir: directory,
+    ...(registries.pyodide ? { packageBaseUrl: registries.pyodide } : {}),
+  });
   const plan = discoverPythonRequirements(python, source);
   if (plan.dynamic_installs) {
     throw new Error(
@@ -188,6 +198,9 @@ export async function preparePythonCodePackages(
   const lock = await preparePythonPackages(directory, plan.requirements, {
     requireExactVersions: false,
     interpreter: python,
+    ...(registries.pypi ? { indexUrls: [registries.pypi] } : {}),
+    ...(registries.pyodide ? { packageBaseUrl: registries.pyodide } : {}),
+    wheelHosts: registries.wheelHosts,
   });
   // Every resolved package, transitive ones too, before the bundle is
   // recorded: a refusal leaves only the staging directory, which the

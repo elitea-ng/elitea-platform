@@ -40,6 +40,14 @@ describe('resolveNotificationHref', () => {
     expect(resolveNotificationHref('chat_user_mentioned', meta, '7')).toBe(`${base()}/7/chat?conversation=c1`);
   });
 
+  it('user_was_added_to_some_project_as_teammate: the project\'s Chats page (issue 3707)', () => {
+    expect(resolveNotificationHref('user_was_added_to_some_project_as_teammate', { projectName: 'QA' }, '21')).toBe(`${base()}/21/chat`);
+  });
+
+  it('user_was_added_to_some_project_as_teammate: null without a project', () => {
+    expect(resolveNotificationHref('user_was_added_to_some_project_as_teammate', undefined, undefined)).toBeNull();
+  });
+
   it('index_data_changed: null when meta.toolkitId is absent', () => {
     expect(resolveNotificationHref('index_data_changed', undefined, '7')).toBeNull();
   });

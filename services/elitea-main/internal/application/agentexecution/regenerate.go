@@ -327,6 +327,8 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 			ConversationUUID:    target.ConversationUUID,
 			TargetParticipantID: target.TargetParticipantID,
 			QuestionID:          target.QuestionID, UserInput: userInput,
+			// An edited question is new text and is refused like a send.
+			replayedInput: !request.EditedQuestion.Requested(),
 		}
 		resolved, err := service.resolver.ResolveCurrentApplication(ctx, start)
 		if err != nil {

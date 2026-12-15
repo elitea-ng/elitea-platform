@@ -88,12 +88,16 @@ import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
 import { ELEVATION_REVIEW_EXAMPLE } from '../fixtures/elevationReviewExample';
 import { SECURITY_SIGNAL_DETAIL_EXAMPLE, SECURITY_SIGNAL_LIST_EXAMPLE } from '../fixtures/securitySignalListExample';
 import { SECURITY_EXPORT_SINKS_EXAMPLE } from '../fixtures/securityExportExample';
+import { SECURITY_RESPONSES_EXAMPLE } from '../fixtures/securityResponsesExample';
+import { SECURITY_ROUTES_EXAMPLE } from '../fixtures/securityRoutesExample';
+import { SECURITY_RULES_EXAMPLE } from '../fixtures/securityRulesExample';
 import {
   CLIENT_HEALTH_EXAMPLE,
   SECURITY_SIGNAL_AGGREGATES_EXAMPLE,
   SECURITY_SIGNAL_POSTURE_EXAMPLE,
 } from '../fixtures/securitySignalsExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
+import { openMuiSelect } from '../fixtures/muiSelect';
 import { SNAPSHOT_TOLERANCE, settle, volatileRegions } from './lib/settle';
 
 
@@ -1056,6 +1060,76 @@ for (const scheme of ['dark', 'light'] as const) {
 }
 
 /*
+ * Security signals › Rules (ADR-0058 E5.13c, issue 2675), in both schemes:
+ * the membership spread rule on its defaults and a tuned prompt-attack rule
+ * with its last fire, served from the `v2.yaml` rule examples
+ * (`../fixtures/securityRulesExample`), and under them the notification
+ * routes (E5.6d, issue 2673) with the default route
+ * (`../fixtures/securityRoutesExample`). The global administrator's document
+ * holds `security_signals_manage`, so the tab is the writer's view.
+ */
+for (const scheme of ['dark', 'light'] as const) {
+  test(`@visual admin-security-rules${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
+    // @covers /admin/app/security/signals/rules
+    await serveSecuritySignalExamples(page);
+    await page.route(
+      (url) => url.pathname.endsWith('/api/v2/admin/security_signal_rules'),
+      (route) => route.fulfill({ json: SECURITY_RULES_EXAMPLE }),
+    );
+    await page.route(
+      (url) => url.pathname.endsWith('/api/v2/admin/security_signal_routes'),
+      (route) => route.fulfill({ json: SECURITY_ROUTES_EXAMPLE }),
+    );
+    await page.goto(BASE_URL + '/admin/app/security/signals/rules', { waitUntil: 'domcontentloaded' });
+    await adminShellSettled(page);
+    if (scheme === 'light') await useLightScheme(page);
+    await expect(page.getByTestId('security-rule-row-derived.repeated_prompt_attack')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('security-rule-row-derived.admin_membership_spread')).toBeVisible();
+    await expect(page.getByTestId('security-route-row-1')).toBeVisible({ timeout: 20_000 });
+    await noProgressBar(page);
+    await settle(page);
+    const name = `admin-security-rules${scheme === 'light' ? '-light' : ''}`;
+    await expect(page).toHaveScreenshot(`${name}.png`, {
+      fullPage: false,
+      // The last-fire time is in the viewer's locale and time zone.
+      mask: [...adminVolatileRegions(page), page.getByTestId('security-rule-fired')],
+      stylePath: ADMIN_SCREENSHOT_STYLE,
+      ...SNAPSHOT_TOLERANCE,
+    });
+  });
+}
+
+/*
+ * Security signals › Responses (ADR-0058 E5.14c, issue 2677), in both
+ * schemes: one active throttle a rule started, served from the `v2.yaml`
+ * response list example (`../fixtures/securityResponsesExample`). The times
+ * are the example's own, shown in the viewer's locale, so they are masked.
+ */
+for (const scheme of ['dark', 'light'] as const) {
+  test(`@visual admin-security-responses${scheme === 'light' ? '-light' : ''}`, async ({ page }) => {
+    // @covers /admin/app/security/signals/responses
+    await serveSecuritySignalExamples(page);
+    await page.route(
+      (url) => url.pathname.endsWith('/api/v2/admin/security_signal_responses'),
+      (route) => route.fulfill({ json: SECURITY_RESPONSES_EXAMPLE }),
+    );
+    await page.goto(BASE_URL + '/admin/app/security/signals/responses', { waitUntil: 'domcontentloaded' });
+    await adminShellSettled(page);
+    if (scheme === 'light') await useLightScheme(page);
+    await expect(page.getByTestId('security-response-row-41')).toBeVisible({ timeout: 20_000 });
+    await noProgressBar(page);
+    await settle(page);
+    const name = `admin-security-responses${scheme === 'light' ? '-light' : ''}`;
+    await expect(page).toHaveScreenshot(`${name}.png`, {
+      fullPage: false,
+      mask: [...adminVolatileRegions(page), page.getByTestId('security-response-time')],
+      stylePath: ADMIN_SCREENSHOT_STYLE,
+      ...SNAPSHOT_TOLERANCE,
+    });
+  });
+}
+
+/*
  * Resolve in the signal drawer (ADR-0058 E7.3, issue 2431), in both schemes:
  * the console document is served with the re-identification action added
  * (no built-in role holds it), the actor is resolved with a reason, and the
@@ -1094,7 +1168,7 @@ for (const scheme of ['dark', 'light'] as const) {
     await page.getByTestId(`security-signal-row-${SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id}`).click({ timeout: 20_000 });
     await page.getByTestId('security-signal-reidentify-actor').click({ timeout: 20_000 });
     const dialog = page.getByTestId('security-signal-reidentify-dialog');
-    await dialog.getByRole('combobox').click();
+    await openMuiSelect(dialog.getByRole('combobox'));
     await page.getByRole('option', { name: 'Incident investigation' }).click();
     await dialog.getByRole('button', { name: 'Resolve' }).click();
     await expect(dialog).toBeHidden({ timeout: 20_000 });
@@ -1153,6 +1227,46 @@ for (const scheme of ['dark', 'light'] as const) {
     });
   });
 }
+
+/*
+ * The administrator sink form (ADR-0058 E4.17, issue 2666): "Add sink" on
+ * the Export tab over the same sink examples, with the settings route
+ * answering a pseudonymous deployment default, so the form opens at
+ * Pseudonymous beside two identified sinks and shows the mixed-mode
+ * warning. Nothing is typed: no secret is ever on a baseline.
+ */
+test('@visual admin-security-export-sink-dialog', async ({ page }) => {
+  // @covers /admin/app/security/signals/export
+  await serveSecuritySignalExamples(page);
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/audit_export/sinks'),
+    (route) => route.fulfill({ json: SECURITY_EXPORT_SINKS_EXAMPLE }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/audit_export/settings'),
+    (route) =>
+      route.fulfill({
+        json: {
+          administrator_sinks_enabled: true,
+          deployment_identity_mode: 'pseudonymous',
+          allowed_target_hosts: ['siem.acme.example'],
+          backfill_max_age_seconds: 2592000,
+        },
+      }),
+  );
+  await page.goto(BASE_URL + '/admin/app/security/signals/export', { waitUntil: 'domcontentloaded' });
+  await adminShellSettled(page);
+  await page.getByTestId('security-export-add').click({ timeout: 20_000 });
+  await expect(page.getByTestId('sink-identity-mixed')).toBeVisible({ timeout: 20_000 });
+  await noProgressBar(page);
+  await settle(page);
+  await expect(page).toHaveScreenshot('admin-security-export-sink-dialog.png', {
+    fullPage: false,
+    mask: adminVolatileRegions(page),
+    stylePath: ADMIN_SCREENSHOT_STYLE,
+    ...SNAPSHOT_TOLERANCE,
+  });
+});
 
 /*
  * Home of the emergency persona (ADR-0059 R3.3b, issue 2612): `emergency_access`

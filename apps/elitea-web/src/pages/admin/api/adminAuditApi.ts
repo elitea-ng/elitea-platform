@@ -2,8 +2,10 @@
  * Client for the admin AUDIT TRAIL surface: unit A14 (issue #200), moved onto
  * the contract by ADR-0058 E10.5b (issue 2708).
  *
- * Four reads, zero writes. That is the whole surface: the audit trail is a
- * record of what happened, and nothing in the product edits it.
+ * Five reads, zero writes. That is the whole surface: the audit trail is a
+ * record of what happened, and nothing in the product edits it. The fifth,
+ * `listAuditEventTypes` (ADR-0058 E10.8), is the type filter's vocabulary
+ * (`auditEventTypesApi.ts`).
  *
  * ## Generated, not hand-typed
  *
@@ -41,30 +43,9 @@ import type {
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
-import auditEventTypes from '../auditEventTypes.json';
 import { viewerTimeZone } from '../auditTimeZone';
 
-/**
- * The event-type vocabulary of `centry.audit_events` and the tab each type is
- * shown on (ADR-0058 E10.2). The JSON is the server's `audit.EventTypes`
- * (`services/elitea-main/internal/audit/event_types.go`); a Go test fails when
- * the two disagree.
- */
 type AuditTabName = 'user' | 'system';
-
-interface AuditEventTypeEntry {
-  readonly event_type: string;
-  readonly tab: AuditTabName;
-}
-
-export const AUDIT_EVENT_TYPES: readonly AuditEventTypeEntry[] = (
-  auditEventTypes as { eventTypes: AuditEventTypeEntry[] }
-).eventTypes;
-
-/** The types the type dropdown offers on `tab`. */
-export function eventTypesOfTab(tab: AuditTabName): readonly string[] {
-  return AUDIT_EVENT_TYPES.filter((entry) => entry.tab === tab).map((entry) => entry.event_type);
-}
 
 /** `traces` groups spans by `trace_id`; `spans` lists them individually. */
 export type AuditViewMode = 'traces' | 'spans';

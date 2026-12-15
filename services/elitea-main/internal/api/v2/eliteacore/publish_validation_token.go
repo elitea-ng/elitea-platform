@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -122,28 +123,209 @@ func publishTokenRefusal(verdict publishTokenVerdict) string {
 	}
 }
 
-// publishTokenContentHash fingerprints everything the deterministic half of the
-// check reads off the version row. A change to any of it invalidates a token
-// issued before the change.
+// publishRunMetaKeys are the keys of application_versions.meta that change how
+// the agent runs, so they are part of the fingerprint: the internal tool list
+// (internal_tools, which also carries Smart Tools Selection), the step limit,
+// the run caps, the output contract, lazy_tools_mode and the variables. Display
+// keys (icon_meta, origin and publish bookkeeping) are left out so editing an
+// icon does not stale a token.
+var publishRunMetaKeys = []string{
+	"internal_tools", "step_limit", "run_caps", "output_contract", "lazy_tools_mode", "variables",
+}
+
+// publishFingerprintVersion is the first element of the hashed payload. A
+// payload of a different shape hashes differently, so a token issued before the
+// attachments were hashed goes stale instead of verifying.
+const publishFingerprintVersion = "publish-fingerprint/3"
+
+// publishTokenContentHash fingerprints everything the check reads, as
+// runPublishValidation reads it:
 //
-// It returns the empty string when the version cannot be read, which no token
+//   - the version row (name, instructions, welcome message, agent type,
+//     conversation starters, llm_settings) and the run-affecting meta keys;
+//   - the application row (name, description), the tag names and the
+//     application variables (name and value: the secret scan reads them);
+//   - the skills the validation scans (entity type agent): skill id, pinned
+//     version and the text of that version, since the text is what is scanned;
+//   - the tool and toolkit mappings with their settings and selected tools
+//     (every entity type: the publish clones every mapping);
+//   - each sub-agent reachable through the tool mappings, as deep as the
+//     validation walks (five levels): the edge, its application row, and the
+//     fields the validation judges (name, agent type, instructions,
+//     llm_settings) and its skills. A pipeline sub-agent is recorded by id
+//     only: the validation skips it, so its contents do not stale a token.
+//
+// Everything is read in a fixed order, so the same agent always hashes the
+// same. A change to any of it invalidates a token issued before the change.
+//
+// It returns the empty string when any of it cannot be read, which no token
 // can match: a token for a version that has since disappeared is refused rather
 // than accepted by default.
 func (h *Handler) publishTokenContentHash(ctx context.Context, schema, versionID string) string {
-	var name, instructions, welcome, agentType, starters, llmSettings string
-	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
-		SELECT COALESCE(name, ''), COALESCE(instructions, ''), COALESCE(welcome_message, ''),
-		       COALESCE(agent_type, ''), COALESCE(conversation_starters::text, '[]'),
-		       COALESCE(llm_settings::text, '{}')
-		FROM %s.application_versions WHERE id = $1`, schema), versionID).
-		Scan(&name, &instructions, &welcome, &agentType, &starters, &llmSettings); err != nil {
+	parts := []string{publishFingerprintVersion}
+	row, ok := h.publishVersionFingerprint(ctx, schema, versionID, true)
+	if !ok {
 		return ""
 	}
+	parts = append(parts, row...)
+
+	tools, err := h.pool.Query(ctx, fmt.Sprintf(`
+		SELECT mapping.entity_type, mapping.tool_id, COALESCE(mapping.selected_tools::text, 'null'),
+		       COALESCE(tool.type, ''), COALESCE(tool.settings::text, '{}')
+		FROM %[1]s.entity_tool_mapping AS mapping
+		LEFT JOIN %[1]s.elitea_tools AS tool ON tool.id = mapping.tool_id
+		WHERE mapping.entity_version_id = $1
+		ORDER BY mapping.entity_type, mapping.tool_id, COALESCE(mapping.selected_tools::text, 'null')`, schema), versionID)
+	if err != nil {
+		return ""
+	}
+	for tools.Next() {
+		var entityType, selected, toolType, settings string
+		var toolID int64
+		if tools.Scan(&entityType, &toolID, &selected, &toolType, &settings) != nil {
+			tools.Close()
+			return ""
+		}
+		parts = append(parts, fmt.Sprintf("tool:%s:%d:%s:%s:%s", entityType, toolID, toolType, selected, settings))
+	}
+	tools.Close()
+	if tools.Err() != nil {
+		return ""
+	}
+
+	// Sub-agents, walked per path like the validation: a version reached at a
+	// shallower depth than before is walked again with its remaining depth.
+	walked := map[string]bool{}
+	var walk func(parent string, depth int) bool
+	walk = func(parent string, depth int) bool {
+		if depth > 5 {
+			return true
+		}
+		refs, err := listApplicationToolReferences(ctx, h.pool, schema, parent)
+		if err != nil {
+			return false
+		}
+		sort.Slice(refs, func(i, j int) bool {
+			if refs[i].VersionID != refs[j].VersionID {
+				return refs[i].VersionID < refs[j].VersionID
+			}
+			return refs[i].ApplicationID < refs[j].ApplicationID
+		})
+		for _, ref := range refs {
+			parts = append(parts, fmt.Sprintf("edge:%s>%s:%s", parent, ref.VersionID, ref.ApplicationID))
+			key := fmt.Sprintf("%s@%d", ref.VersionID, depth)
+			if walked[key] {
+				continue
+			}
+			walked[key] = true
+			var agentType string
+			if h.pool.QueryRow(ctx, fmt.Sprintf(`SELECT COALESCE(agent_type, '') FROM %s.application_versions WHERE id = $1`, schema), ref.VersionID).Scan(&agentType) != nil {
+				return false
+			}
+			if agentType == "pipeline" {
+				continue
+			}
+			row, ok := h.publishVersionFingerprint(ctx, schema, ref.VersionID, false)
+			if !ok {
+				return false
+			}
+			parts = append(parts, "subagent:"+ref.VersionID+":"+ref.ApplicationID)
+			parts = append(parts, row...)
+			if !walk(ref.VersionID, depth+1) {
+				return false
+			}
+		}
+		return true
+	}
+	if !walk(versionID, 0) {
+		return ""
+	}
+
 	// A JSON array rather than a map: the order is the order written here, so
 	// no field can move into another field's place without changing the hash.
-	payload, _ := json.Marshal([]string{name, instructions, welcome, agentType, starters, llmSettings}) // []string always marshals
+	payload, _ := json.Marshal(parts) // []string always marshals
 	sum := sha256.Sum256(payload)
 	return hex.EncodeToString(sum[:])
+}
+
+// publishVersionFingerprint reads what the validation judges of one version.
+// root adds what only the agent being published is judged on: the welcome
+// message, starters, run-affecting meta, tags and variables.
+func (h *Handler) publishVersionFingerprint(ctx context.Context, schema, versionID string, root bool) ([]string, bool) {
+	var appName, appDescription, name, instructions, welcome, agentType, starters, llmSettings, meta string
+	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
+		SELECT COALESCE(app.name, ''), COALESCE(app.description, ''),
+		       COALESCE(version.name, ''), COALESCE(version.instructions, ''), COALESCE(version.welcome_message, ''),
+		       COALESCE(version.agent_type, ''), COALESCE(version.conversation_starters::text, '[]'),
+		       COALESCE(version.llm_settings::text, '{}'), COALESCE(version.meta::text, '{}')
+		FROM %[1]s.application_versions AS version
+		LEFT JOIN %[1]s.applications AS app ON app.id = version.application_id
+		WHERE version.id = $1`, schema), versionID).
+		Scan(&appName, &appDescription, &name, &instructions, &welcome, &agentType, &starters, &llmSettings, &meta); err != nil {
+		return nil, false
+	}
+	row := []string{appName, appDescription, name, instructions, agentType, llmSettings}
+	if root {
+		row = append(row, welcome, starters)
+		var all map[string]any
+		_ = json.Unmarshal([]byte(meta), &all) // jsonb column; malformed means no keys
+		picked := map[string]any{}
+		for _, key := range publishRunMetaKeys {
+			if v, present := all[key]; present {
+				picked[key] = v
+			}
+		}
+		encoded, _ := json.Marshal(picked) // map keys marshal sorted
+		row = append(row, string(encoded))
+
+		for _, query := range []struct{ label, sql string }{
+			{"tag", `SELECT t.name FROM %[1]s.application_version_tag_association a
+				JOIN %[1]s.tags t ON t.id = a.tag_id WHERE a.version_id = $1 ORDER BY t.name`},
+			{"variable", `SELECT name || '=' || COALESCE(value, '') FROM %[1]s.application_variables
+				WHERE application_version_id = $1 ORDER BY name, COALESCE(value, '')`},
+		} {
+			values, ok := h.fingerprintStrings(ctx, fmt.Sprintf(query.sql, schema), versionID)
+			if !ok {
+				return nil, false
+			}
+			for _, value := range values {
+				row = append(row, query.label+":"+value)
+			}
+		}
+	}
+	skills, ok := h.fingerprintStrings(ctx, fmt.Sprintf(`
+		SELECT mapping.skill_id::text || ':' || COALESCE(mapping.skill_version_id, 0)::text || ':' ||
+		       COALESCE(skill.name, '') || ':' || COALESCE(version.instructions, '')
+		FROM %[1]s.entity_skill_mapping AS mapping
+		LEFT JOIN %[1]s.skills AS skill ON skill.id = mapping.skill_id
+		LEFT JOIN %[1]s.skill_versions AS version ON version.id = mapping.skill_version_id
+		WHERE mapping.entity_version_id = $1 AND mapping.entity_type = 'agent'
+		ORDER BY mapping.skill_id, COALESCE(mapping.skill_version_id, 0)`, schema), versionID)
+	if !ok {
+		return nil, false
+	}
+	for _, skill := range skills {
+		row = append(row, "skill:"+skill)
+	}
+	return row, true
+}
+
+// fingerprintStrings runs a one-column text query for the fingerprint.
+func (h *Handler) fingerprintStrings(ctx context.Context, query, versionID string) ([]string, bool) {
+	rows, err := h.pool.Query(ctx, query, versionID)
+	if err != nil {
+		return nil, false
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var value string
+		if rows.Scan(&value) != nil {
+			return nil, false
+		}
+		out = append(out, value)
+	}
+	return out, rows.Err() == nil
 }
 
 func publishValidationSignature(key []byte, versionID, expiryHex, contentHash string) string {

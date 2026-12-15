@@ -7,7 +7,7 @@ import { decideIndexRoute } from '../-guards/indexRoute';
 import { integrationGuardBeforeLoad } from '../-guards/integrationGuard';
 import { isPublicProject } from '../-guards/publicProject';
 import { requirePermission } from '../-guards/requirePermission';
-import { skillsGuardBeforeLoad } from '../-guards/skillsGuard';
+import { skillsGuardBeforeLoad, skillsLegacyIdRedirect } from '../-guards/skillsGuard';
 
 /**
  * Guard tests (spec §9.3 R1; PERM-058/059/060; task RED/GREEN (b)(c)(d)(f)).
@@ -78,6 +78,31 @@ describe('guards > SkillsGuard', () => {
   it('does not redirect when no project is selected yet (safe default, R2 stub context)', () => {
     expect(() => {
       skillsGuardBeforeLoad(makeContext(undefined, undefined));
+    }).not.toThrow();
+  });
+});
+
+describe('guards > Skills legacy id link (#3695)', () => {
+  it('redirects /skills/<numeric id> to that skill editor under the all tab', () => {
+    let thrown: unknown;
+    try {
+      skillsLegacyIdRedirect('58');
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Response);
+    const options = (
+      thrown as Response & { options?: { to?: string; params?: unknown; search?: unknown; replace?: boolean } }
+    ).options;
+    expect(options?.to).toBe('/skills/$tab/$skillId');
+    expect(options?.params).toEqual({ tab: 'all', skillId: '58' });
+    expect(options?.replace).toBe(true);
+    expect(options?.search).toBe(true);
+  });
+
+  it.each(['all', 'latest', '58a', ''])('leaves the tab %j alone', (tab) => {
+    expect(() => {
+      skillsLegacyIdRedirect(tab);
     }).not.toThrow();
   });
 });

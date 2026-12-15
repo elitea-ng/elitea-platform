@@ -52,6 +52,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
 import { API_BASE } from '../fixtures/api';
+import { openMuiSelect } from '../fixtures/muiSelect';
 
 import { LIVE_TOOLKIT_PROVIDERS } from './liveEnv';
 import {
@@ -74,7 +75,7 @@ async function openCredentialPicker(page: Page, toolkitId: string): Promise<void
     'the toolkit configuration form must render a credential picker — ' +
       'pages/toolkits/lib/credentialPickerSlots.tsx is what composes it',
   ).toBeVisible({ timeout: 30_000 });
-  await picker.click();
+  await openMuiSelect(picker);
 }
 
 test('LIVE-TK-IND-1: a Jira credential the provider rejects shows the auth-failed indicator on the toolkit page, and fixing it clears it (legacy test_toolkit_credential_indicators_e2e)', async ({

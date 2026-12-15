@@ -612,6 +612,9 @@ func currentAdhocInputWithView(
 	if !hasFrozenProjectContext(frozen) {
 		instructions = appendCurrentInstructionsProjectContext(instructions, projectContextText)
 	}
+	// #3745: with no builder module selected the model has no tool to create
+	// anything, so it is told so rather than left to invent a result.
+	instructions = appendCurrentInstructionsMemories(instructions, builderNoticeFor(target.ConversationMeta, tools))
 	applicationFields := map[string]any{"instructions": instructions}
 	if target.OriginalSource != nil {
 		if target.OriginalSource.Validate() != nil {

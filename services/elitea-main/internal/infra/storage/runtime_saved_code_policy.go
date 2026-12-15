@@ -310,15 +310,15 @@ func normalizeCodeDebugID(value string) string {
 
 // This DTO contains a saved user declaration. It contains no resolved runtime grants.
 type SavedCodeDeclaration struct {
-	ConfigurationDigest [32]byte
-	Language            string
-	Source              json.RawMessage
-	Input               []string
-	Output              []string
-	StructuredOutput    bool
-	Debug               bool
-	PlatformClient      bool
-	Workspace           json.RawMessage
+	ConfigurationDigest    [32]byte
+	Language               string
+	Source                 json.RawMessage
+	Input                  []string
+	Output                 []string
+	StructuredOutput       bool
+	Debug                  bool
+	PlatformClient         bool
+	Workspace              json.RawMessage
 	Recovery               json.RawMessage
 	FailureHandler         json.RawMessage
 	Settings               json.RawMessage

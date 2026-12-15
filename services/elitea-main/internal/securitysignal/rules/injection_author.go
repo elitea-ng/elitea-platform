@@ -43,6 +43,7 @@ const (
 func InjectionAuthor() Rule {
 	return Rule{
 		ID:            securitysignal.TypeInjectionAuthor,
+		GroupBy:       GroupByAuthor,
 		Title:         "One author's content injected into other people's runs",
 		Types:         []string{securitysignal.TypePromptInjection},
 		Groups:        injectionAuthorGroups,

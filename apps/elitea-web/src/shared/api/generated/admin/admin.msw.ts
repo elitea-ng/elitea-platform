@@ -64,6 +64,7 @@ import type {
   AgentRegistryList,
   AgentToolkitPin,
   AuditChainVerification,
+  AuditEventTypeList,
   AuditExportChainLink,
   AuditExportChainState,
   AuditExportSink,
@@ -157,7 +158,10 @@ import type {
   SecuritySignalResponse,
   SecuritySignalResponseList,
   SecuritySignalReview,
+  SecuritySignalRoute,
+  SecuritySignalRouteList,
   SecuritySignalRule,
+  SecuritySignalRuleDryRun,
   SecuritySignalRuleList,
   SendBrandingTestEmail200,
   SystemInfo,
@@ -608,6 +612,7 @@ export const getGetAdminConsoleDocumentResponseMock =
       "entitlements_export",
       "guardrails_manage",
       "legal_hold_manage",
+      "llm_policy_manage",
       "mcp_catalogue_manage",
       "microsoft_apps_manage",
       "native_clients_manage",
@@ -629,6 +634,7 @@ export const getGetAdminConsoleDocumentResponseMock =
       "secrets_edit",
       "secrets_reveal",
       "security_export_manage",
+      "security_signals_manage",
       "security_signals_review",
       "toolkit_type_manage",
       "users_manage",
@@ -3048,6 +3054,9 @@ export const getGetSecuritySignalPostureResponseMock =
     ],
   });
 
+export const getStreamSecuritySignalsResponseMock = (): string =>
+  faker.word.sample();
+
 export const getGetClientHealthResponseMock = (): ClientHealth => ({
   generated_at: "2026-12-13T10:25:00Z",
   oldest_at: "2026-12-12T08:10:00Z",
@@ -3275,6 +3284,9 @@ export const getListAuditExportSinksResponseMock = (): AuditExportSinkList => ({
       last_success_at: "2026-12-12T09:00:00Z",
       dead_letters: 0,
       dead_letters_redriving: 0,
+      backlog: 0,
+      lag_seconds: 0,
+      backlog_streams: [{ stream: "admin_audit", backlog: 0, lag_seconds: 0 }],
     },
   ],
   total: 1,
@@ -3323,6 +3335,12 @@ export const getCreateAuditExportSinkResponseMock = (): AuditExportSink => ({
   last_success_at: "2026-12-12T02:13:58Z",
   dead_letters: 2,
   dead_letters_redriving: 0,
+  backlog: 42,
+  lag_seconds: 24605,
+  backlog_streams: [
+    { stream: "admin_audit", backlog: 30, lag_seconds: 24605 },
+    { stream: "security_signal", backlog: 12, lag_seconds: 24590 },
+  ],
 });
 
 export const getGetAuditExportSinkResponseMock = (): AuditExportSink => ({
@@ -3368,6 +3386,12 @@ export const getGetAuditExportSinkResponseMock = (): AuditExportSink => ({
   last_success_at: "2026-12-12T02:13:58Z",
   dead_letters: 2,
   dead_letters_redriving: 0,
+  backlog: 42,
+  lag_seconds: 24605,
+  backlog_streams: [
+    { stream: "admin_audit", backlog: 30, lag_seconds: 24605 },
+    { stream: "security_signal", backlog: 12, lag_seconds: 24590 },
+  ],
 });
 
 export const getUpdateAuditExportSinkResponseMock = (): AuditExportSink => ({
@@ -3413,6 +3437,12 @@ export const getUpdateAuditExportSinkResponseMock = (): AuditExportSink => ({
   last_success_at: "2026-12-12T02:13:58Z",
   dead_letters: 2,
   dead_letters_redriving: 0,
+  backlog: 42,
+  lag_seconds: 24605,
+  backlog_streams: [
+    { stream: "admin_audit", backlog: 30, lag_seconds: 24605 },
+    { stream: "security_signal", backlog: 12, lag_seconds: 24590 },
+  ],
 });
 
 export const getTestAuditExportSinkResponseMock =
@@ -3459,6 +3489,8 @@ export const getListSecuritySignalRulesResponseMock =
           "One actor writes central memberships into many projects, or gives one account many",
         types: ["access.admin_membership_granted"],
         notify_only: false,
+        group_key: "actor",
+        severity: "high",
         defaults: {
           enabled: true,
           threshold: 6,
@@ -3494,6 +3526,8 @@ export const getUpdateSecuritySignalRuleResponseMock =
     title: "One person attempts a jailbreak in many runs",
     types: ["content.jailbreak"],
     notify_only: false,
+    group_key: "user",
+    severity: "high",
     defaults: {
       enabled: true,
       threshold: 5,
@@ -3536,6 +3570,8 @@ export const getResetSecuritySignalRuleResponseMock =
     title: "One person attempts a jailbreak in many runs",
     types: ["content.jailbreak"],
     notify_only: false,
+    group_key: "user",
+    severity: "high",
     defaults: {
       enabled: true,
       threshold: 5,
@@ -3570,6 +3606,154 @@ export const getResetSecuritySignalRuleResponseMock =
       max_multiple: 100,
     },
     deletable: false,
+  });
+
+export const getDryRunSecuritySignalRuleResponseMock =
+  (): SecuritySignalRuleDryRun => ({
+    rule_id: "derived.repeated_prompt_attack",
+    since: "2026-12-06T09:00:00Z",
+    until: "2026-12-13T09:00:00Z",
+    effective: {
+      enabled: true,
+      threshold: 4,
+      window_seconds: 3600,
+      min_confidence: "medium",
+      multiple: null,
+    },
+    fires: 1,
+    matches: [
+      {
+        fired_at: "2026-12-10T14:05:12Z",
+        window_start: "2026-12-10T14:00:00Z",
+        group_kinds: "subject",
+        group_key: "3fa1c09e7b2d4410",
+        subject: "user:5e0d3c1a-9f2b-4c7e-a1d8-3b6f2e9c0a47",
+        target: null,
+        half: null,
+        members: 4,
+        contributing_signal_ids: [
+          "6c1f0a3e-2b7d-4e59-9a1c-0d8e7f6b5a41",
+          "0b9e8d7c-6a5f-4e3d-8c2b-1a0f9e8d7c6b",
+          "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a",
+          "1d2c3b4a-5f6e-4d7c-8b9a-0f1e2d3c4b5a",
+        ],
+      },
+    ],
+    scanned: 1840,
+    max_rows: 50000,
+    truncated: false,
+    truncated_by: null,
+    coalesced: 0,
+    lower_bound: false,
+  });
+
+export const getListSecuritySignalRoutesResponseMock =
+  (): SecuritySignalRouteList => ({
+    routes: [
+      {
+        id: 1,
+        name: "Default security route",
+        enabled: true,
+        is_default: true,
+        min_severity: "high",
+        min_confidence: "medium",
+        categories: [],
+        project_ids: [],
+        include_floor_types: true,
+        include_derived: true,
+        recipients: {
+          kind: "permission",
+          permission: "security.signals.view",
+          roles: [],
+          user_ids: [],
+          user_count: 0,
+        },
+        channels: ["bell", "email"],
+        rate_cap_per_hour: 20,
+        digest_hour_utc: 8,
+        created_at: "2026-12-01T08:00:00Z",
+        updated_at: "2026-12-01T08:00:00Z",
+      },
+    ],
+    floor_types: ["platform.control_disabled", "platform.signal_dropped"],
+  });
+
+export const getCreateSecuritySignalRouteResponseMock =
+  (): SecuritySignalRoute => ({
+    id: 1,
+    name: "Default security route",
+    enabled: true,
+    is_default: true,
+    min_severity: "high",
+    min_confidence: "medium",
+    categories: [],
+    project_ids: [],
+    include_floor_types: true,
+    include_derived: true,
+    recipients: {
+      kind: "permission",
+      permission: "security.signals.view",
+      roles: [],
+      user_ids: [],
+      user_count: 0,
+    },
+    channels: ["bell", "email"],
+    rate_cap_per_hour: 20,
+    digest_hour_utc: 8,
+    created_at: "2026-12-01T08:00:00Z",
+    updated_at: "2026-12-01T08:00:00Z",
+  });
+
+export const getGetSecuritySignalRouteResponseMock =
+  (): SecuritySignalRoute => ({
+    id: 1,
+    name: "Default security route",
+    enabled: true,
+    is_default: true,
+    min_severity: "high",
+    min_confidence: "medium",
+    categories: [],
+    project_ids: [],
+    include_floor_types: true,
+    include_derived: true,
+    recipients: {
+      kind: "permission",
+      permission: "security.signals.view",
+      roles: [],
+      user_ids: [],
+      user_count: 0,
+    },
+    channels: ["bell", "email"],
+    rate_cap_per_hour: 20,
+    digest_hour_utc: 8,
+    created_at: "2026-12-01T08:00:00Z",
+    updated_at: "2026-12-01T08:00:00Z",
+  });
+
+export const getUpdateSecuritySignalRouteResponseMock =
+  (): SecuritySignalRoute => ({
+    id: 1,
+    name: "Default security route",
+    enabled: true,
+    is_default: true,
+    min_severity: "high",
+    min_confidence: "medium",
+    categories: [],
+    project_ids: [],
+    include_floor_types: true,
+    include_derived: true,
+    recipients: {
+      kind: "permission",
+      permission: "security.signals.view",
+      roles: [],
+      user_ids: [],
+      user_count: 0,
+    },
+    channels: ["bell", "email"],
+    rate_cap_per_hour: 20,
+    digest_hour_utc: 8,
+    created_at: "2026-12-01T08:00:00Z",
+    updated_at: "2026-12-01T08:00:00Z",
   });
 
 export const getListAdminConnectorRequestsResponseMock = (
@@ -6373,6 +6557,83 @@ export const getGetAuditTraceHeatmapResponseMock = (): AuditHeatmap => ({
   },
 });
 
+export const getListAuditEventTypesResponseMock = (): AuditEventTypeList => ({
+  event_types: [
+    {
+      event_type: "api",
+      tab: "user",
+      label_key: "pages.admin.audit.type.api",
+      legacy: false,
+    },
+    {
+      event_type: "agent",
+      tab: "user",
+      label_key: "pages.admin.audit.type.agent",
+      legacy: false,
+    },
+    {
+      event_type: "tool",
+      tab: "user",
+      label_key: "pages.admin.audit.type.tool",
+      legacy: false,
+    },
+    {
+      event_type: "chat",
+      tab: "user",
+      label_key: "pages.admin.audit.type.chat",
+      legacy: false,
+    },
+    {
+      event_type: "session",
+      tab: "user",
+      label_key: "pages.admin.audit.type.session",
+      legacy: false,
+    },
+    {
+      event_type: "retention",
+      tab: "user",
+      label_key: "pages.admin.audit.type.retention",
+      legacy: false,
+    },
+    {
+      event_type: "legal_hold",
+      tab: "user",
+      label_key: "pages.admin.audit.type.legalHold",
+      legacy: false,
+    },
+    {
+      event_type: "schedule",
+      tab: "system",
+      label_key: "pages.admin.audit.type.schedule",
+      legacy: false,
+    },
+    {
+      event_type: "admin_task",
+      tab: "system",
+      label_key: "pages.admin.audit.type.adminTask",
+      legacy: false,
+    },
+    {
+      event_type: "socketio",
+      tab: "user",
+      label_key: "pages.admin.audit.type.socketio",
+      legacy: true,
+    },
+    {
+      event_type: "rpc",
+      tab: "user",
+      label_key: "pages.admin.audit.type.rpc",
+      legacy: true,
+    },
+    {
+      event_type: "llm",
+      tab: "user",
+      label_key: "pages.admin.audit.type.llm",
+      legacy: true,
+    },
+  ],
+});
+
 export const getListProjectUserActivityResponseMock =
   (): ProjectUserActivity => ({
     date_from: "2026-11-04T09:10:00.000Z",
@@ -8597,6 +8858,38 @@ export const getGetSecuritySignalPostureMockHandler = (
   );
 };
 
+export const getStreamSecuritySignalsMockHandler = (
+  overrideResponse?:
+    | string
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<string> | string),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/security_signals/stream",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      const resolvedBody =
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getStreamSecuritySignalsResponseMock();
+      const textBody =
+        typeof resolvedBody === "string"
+          ? resolvedBody
+          : JSON.stringify(resolvedBody ?? null);
+      return HttpResponse.text(textBody, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      });
+    },
+    options,
+  );
+};
+
 export const getGetClientHealthMockHandler = (
   overrideResponse?:
     | ClientHealth
@@ -9062,6 +9355,158 @@ export const getResetSecuritySignalRuleMockHandler = (
           : getResetSecuritySignalRuleResponseMock(),
         { status: 200 },
       );
+    },
+    options,
+  );
+};
+
+export const getDryRunSecuritySignalRuleMockHandler = (
+  overrideResponse?:
+    | SecuritySignalRuleDryRun
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<SecuritySignalRuleDryRun> | SecuritySignalRuleDryRun),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/security_signal_rules/:ruleId\\:dry_run",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getDryRunSecuritySignalRuleResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getListSecuritySignalRoutesMockHandler = (
+  overrideResponse?:
+    | SecuritySignalRouteList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<SecuritySignalRouteList> | SecuritySignalRouteList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/security_signal_routes",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListSecuritySignalRoutesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getCreateSecuritySignalRouteMockHandler = (
+  overrideResponse?:
+    | SecuritySignalRoute
+    | ((
+        info: Parameters<Parameters<typeof http.post>[1]>[0],
+      ) => Promise<SecuritySignalRoute> | SecuritySignalRoute),
+  options?: RequestHandlerOptions,
+) => {
+  return http.post(
+    "*/admin/security_signal_routes",
+    async (info: Parameters<Parameters<typeof http.post>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getCreateSecuritySignalRouteResponseMock(),
+        { status: 201 },
+      );
+    },
+    options,
+  );
+};
+
+export const getGetSecuritySignalRouteMockHandler = (
+  overrideResponse?:
+    | SecuritySignalRoute
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<SecuritySignalRoute> | SecuritySignalRoute),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/security_signal_routes/:routeId",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getGetSecuritySignalRouteResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getUpdateSecuritySignalRouteMockHandler = (
+  overrideResponse?:
+    | SecuritySignalRoute
+    | ((
+        info: Parameters<Parameters<typeof http.put>[1]>[0],
+      ) => Promise<SecuritySignalRoute> | SecuritySignalRoute),
+  options?: RequestHandlerOptions,
+) => {
+  return http.put(
+    "*/admin/security_signal_routes/:routeId",
+    async (info: Parameters<Parameters<typeof http.put>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getUpdateSecuritySignalRouteResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
+export const getDeleteSecuritySignalRouteMockHandler = (
+  overrideResponse?:
+    | void
+    | ((
+        info: Parameters<Parameters<typeof http.delete>[1]>[0],
+      ) => Promise<void> | void),
+  options?: RequestHandlerOptions,
+) => {
+  return http.delete(
+    "*/admin/security_signal_routes/:routeId",
+    async (info: Parameters<Parameters<typeof http.delete>[1]>[0]) => {
+      await delay(0);
+      if (typeof overrideResponse === "function") {
+        await overrideResponse(info);
+      }
+
+      return new HttpResponse(null, { status: 204 });
     },
     options,
   );
@@ -11029,6 +11474,32 @@ export const getGetAuditTraceHeatmapMockHandler = (
   );
 };
 
+export const getListAuditEventTypesMockHandler = (
+  overrideResponse?:
+    | AuditEventTypeList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AuditEventTypeList> | AuditEventTypeList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/audit/event_types",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListAuditEventTypesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListProjectUserActivityMockHandler = (
   overrideResponse?:
     | ProjectUserActivity
@@ -11447,6 +11918,7 @@ export const getAdminMock = () => [
   getEndSecuritySignalResponseMockHandler(),
   getGetSecuritySignalAggregatesMockHandler(),
   getGetSecuritySignalPostureMockHandler(),
+  getStreamSecuritySignalsMockHandler(),
   getGetClientHealthMockHandler(),
   getResolveSecuritySignalReferenceMockHandler(),
   getResolveCentralEvidenceReferenceMockHandler(),
@@ -11465,6 +11937,12 @@ export const getAdminMock = () => [
   getListSecuritySignalRulesMockHandler(),
   getUpdateSecuritySignalRuleMockHandler(),
   getResetSecuritySignalRuleMockHandler(),
+  getDryRunSecuritySignalRuleMockHandler(),
+  getListSecuritySignalRoutesMockHandler(),
+  getCreateSecuritySignalRouteMockHandler(),
+  getGetSecuritySignalRouteMockHandler(),
+  getUpdateSecuritySignalRouteMockHandler(),
+  getDeleteSecuritySignalRouteMockHandler(),
   getListAdminConnectorRequestsMockHandler(),
   getGetAdminConnectorRequestMockHandler(),
   getApproveConnectorRequestMockHandler(),
@@ -11540,6 +12018,7 @@ export const getAdminMock = () => [
   getListAuditTracesMockHandler(),
   getGetAuditSpanHeatmapMockHandler(),
   getGetAuditTraceHeatmapMockHandler(),
+  getListAuditEventTypesMockHandler(),
   getListProjectUserActivityMockHandler(),
   getGetUserActivitySummaryMockHandler(),
   getVerifyAuditChainMockHandler(),

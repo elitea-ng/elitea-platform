@@ -106,7 +106,7 @@ func (h *Handler) resolveExportVersion(ctx context.Context, schema, skillID, ver
 	var resolvedID int
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 		SELECT id FROM %s.skill_versions
-		WHERE skill_id = $1
+		WHERE skill_id = $1 AND status <> 'embedded'
 		ORDER BY (name = $2) DESC, created_at ASC, id ASC
 		LIMIT 1`, schema), skillID, defaultVersionName).Scan(&resolvedID); err != nil {
 		return skillVersionRow{}, false

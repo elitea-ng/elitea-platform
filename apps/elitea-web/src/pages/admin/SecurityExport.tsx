@@ -7,9 +7,10 @@
  * posture route's `sink_signals_off` entries, `./securityExportModel`); and
  * the paused state of a refused credential with its re-drive (E4.16).
  *
- * Read-only: creating and editing a sink is E4.17 (issue 2666). The sink
- * route needs `security.export.manage`; its 403 is the needs-permission
- * state, never an empty list. Lag and backlog per sink are not on the read
+ * Creating, editing, backfilling and deleting an administrator sink are
+ * E4.17 (issue 2666, `./AdminSinkActions`). The sink route needs
+ * `security.export.manage`; its 403 is the needs-permission state, never an
+ * empty list. Lag and backlog per sink are not on the read
  * route yet (issue 3634).
  */
 import type { ReactNode } from 'react';
@@ -25,6 +26,7 @@ import { t } from '@/shared/i18n';
 import { isRefusal } from './accessRead';
 import { useExportSinks, type AuditExportSink } from './api/adminSecurityExportApi';
 import { useSecuritySignalPosture } from './api/adminSecuritySignalsApi';
+import { AdminSinkAddButton, AdminSinkRowActions } from './AdminSinkActions';
 import { SecurityExportSink } from './SecurityExportSink';
 import { sinkSignalsOff } from './securityExportModel';
 import { SecurityPanel } from './SecurityPanel';
@@ -35,19 +37,35 @@ function SinkList({ sinks }: { readonly sinks: readonly AuditExportSink[] }): Re
   // settles, so none flashes; if it failed the sink's own setting stands in.
   const signalsOff = (sink: AuditExportSink) =>
     posture.isPending ? null : sinkSignalsOff(sink, posture.isSuccess ? posture.data : undefined);
+  const add = (
+    <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
+      <AdminSinkAddButton sinks={sinks} />
+    </Box>
+  );
   if (sinks.length === 0) {
     return (
-      <Typography variant="bodySmall" sx={{ color: 'role.text' }} data-testid="security-export-empty">
-        {t('pages.admin.securityExport.empty', 'No export sink is configured: no event leaves the deployment.')}
-      </Typography>
+      <>
+        {add}
+        <Typography variant="bodySmall" sx={{ color: 'role.text' }} data-testid="security-export-empty">
+          {t('pages.admin.securityExport.empty', 'No export sink is configured: no event leaves the deployment.')}
+        </Typography>
+      </>
     );
   }
   return (
-    <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }} data-testid="security-export-sinks">
-      {sinks.map((sink) => (
-        <SecurityExportSink key={sink.id} sink={sink} signalsOff={signalsOff(sink)} />
-      ))}
-    </Box>
+    <>
+      {add}
+      <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }} data-testid="security-export-sinks">
+        {sinks.map((sink) => (
+          <SecurityExportSink
+            key={sink.id}
+            sink={sink}
+            signalsOff={signalsOff(sink)}
+            actions={<AdminSinkRowActions sink={sink} sinks={sinks} />}
+          />
+        ))}
+      </Box>
+    </>
   );
 }
 

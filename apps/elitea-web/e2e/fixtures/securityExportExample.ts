@@ -5,7 +5,8 @@
  * credential) and the one sink of the `AuditExportSinkList` example (an
  * operator sink here, delivering). The pinned container mounts only this
  * app, not the contract; `src/pages/admin/SecurityExport.test.tsx` asserts
- * these still match the contract examples.
+ * these still match the contract examples. The paused sink is behind
+ * (backlog and lag, issue 3634); the operator sink is at the head.
  */
 const SINK_BASE = {
   type: 'webhook',
@@ -49,6 +50,12 @@ export const SECURITY_EXPORT_PAUSED_SINK = {
   last_success_at: '2026-12-12T02:13:58Z',
   dead_letters: 2,
   dead_letters_redriving: 0,
+  backlog: 42,
+  lag_seconds: 24605,
+  backlog_streams: [
+    { stream: 'admin_audit', backlog: 30, lag_seconds: 24605 },
+    { stream: 'security_signal', backlog: 12, lag_seconds: 24590 },
+  ],
 } as const;
 
 /** The `AuditExportSinkList` example's sink, as the operator's environment webhook. */
@@ -66,6 +73,9 @@ export const SECURITY_EXPORT_OPERATOR_SINK = {
   last_success_at: '2026-12-12T09:00:00Z',
   dead_letters: 0,
   dead_letters_redriving: 0,
+  backlog: 0,
+  lag_seconds: 0,
+  backlog_streams: [{ stream: 'admin_audit', backlog: 0, lag_seconds: 0 }],
 } as const;
 
 export const SECURITY_EXPORT_SINKS_EXAMPLE = {

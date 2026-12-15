@@ -13,11 +13,12 @@ import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { AddUserIcon } from '@/shared/ui/icons/add-user-icon';
 import { ArrowRightIcon } from '@/shared/ui/icons/arrow-right-icon';
 import { MenuRowIcon, MenuRowText, menuRowSx } from '@/shared/ui/native-menu';
 
 import { AttachmentButton } from './AttachmentButton';
-import type { MenuItemDef, SubmenuKey } from './PlusChatButton.helpers';
+import type { MenuItemDef, PlusChatButtonInvite, SubmenuKey } from './PlusChatButton.helpers';
 
 export interface AttachmentsPanelProps {
   readonly disableAttachments: boolean;
@@ -70,6 +71,8 @@ export interface MainMenuListProps {
   readonly onSelectSubmenu: (key: SubmenuKey, anchor: HTMLElement) => void;
   /** The "Attach files" row rendered above the categories — see this component's doc. */
   readonly attachRow: ReactNode;
+  /** The "Invite Users" row below the categories; hovering it closes any open submenu. */
+  readonly inviteRow?: ReactNode;
 }
 
 /** A row of the main menu: the native menu row (`menuRowSx`), clickable. */
@@ -106,7 +109,7 @@ const chevronSx = (theme: Theme) => ({
  * mid-move. That is the failure a leave-handler plus a re-entry timer is
  * usually written to paper over.
  */
-export function MainMenuList({ items, onSelectSubmenu, attachRow }: MainMenuListProps): ReactNode {
+export function MainMenuList({ items, onSelectSubmenu, attachRow, inviteRow }: MainMenuListProps): ReactNode {
   return (
     <Box role="menu" sx={{ padding: 0.5 }}>
       {attachRow}
@@ -131,6 +134,38 @@ export function MainMenuList({ items, onSelectSubmenu, attachRow }: MainMenuList
           <Box component="span" aria-hidden sx={chevronSx}><ArrowRightIcon /></Box>
         </Box>
       ))}
+      {inviteRow}
+    </Box>
+  );
+}
+
+/**
+ * "Invite Users" (issue 3708): a direct action like "Attach files", not a category, so it has no chevron. It names how
+ * many people are already waiting to join the chat once it is created.
+ */
+export function InviteRow({ invite, onHover, onPicked }: { readonly invite: PlusChatButtonInvite | undefined; readonly onHover: () => void; readonly onPicked: () => void }): ReactNode {
+  if (invite === undefined) return null;
+  const onPick = () => {
+    invite.onOpen();
+    onPicked();
+  };
+  const label = t('widgets.chat.plusChatButton.menuInvite', 'Invite Users');
+  return (
+    <Box
+      role="menuitem"
+      tabIndex={0}
+      data-testid="plus-menu-invite"
+      sx={rowSx}
+      onMouseEnter={onHover}
+      onClick={onPick}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        onPick();
+      }}
+    >
+      <MenuRowIcon><AddUserIcon /></MenuRowIcon>
+      <MenuRowText>{invite.count > 0 ? `${label} (${String(invite.count)})` : label}</MenuRowText>
     </Box>
   );
 }

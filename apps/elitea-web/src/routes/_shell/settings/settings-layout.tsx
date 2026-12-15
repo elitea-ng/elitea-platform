@@ -16,6 +16,8 @@ import { SETTINGS_LAYOUT } from '@/shared/ui/settings/settings.constants';
 import { type SettingsSection, SettingsDrawer } from '@/shared/ui/settings/SettingsDrawer';
 import {
   type SettingsSectionGates,
+  PERMISSION_GATED_TABS,
+  SECURITY_VIEW_PERMISSION,
   WORKFORCE_MANAGE_PERMISSION,
   buildSettingsSections,
   isTabHidden,
@@ -94,18 +96,26 @@ export function SettingsLayout() {
   const selectedProjectId = useSelectedProjectStore((state) => state.project?.id ?? '');
   const personalProjectId = usePersonalProjectId();
   const isPersonalProject = useIsPersonalProject(selectedProjectId, personalProjectId);
-  // The Agent workforce row is the agent manager's (issue 1617). The set is
-  // empty until the permission list answers, so the row is hidden while it
-  // loads and the redirect below waits for the answer.
+  // The Agent workforce row is the agent manager's (issue 1617), the
+  // Security row a holder of security.signals.project.view's (issue 2413).
+  // The set is empty until the permission list answers, so the rows are
+  // hidden while it loads and the redirect below waits for the answer.
   const permissionProjectId = selectedProjectId === '' ? undefined : selectedProjectId;
   const permissions = usePermissionSet(permissionProjectId);
-  const permissionsSettled = usePermissionSetSettled(permissionProjectId);
+  // Settled only once a project is known. The selection is hydrated from
+  // storage in an effect AFTER the first render, and the permission hook
+  // calls "no project" settled: read as settled here, a direct link or a
+  // reload of a permission-gated tab saw the empty set on its first render
+  // and redirected to General before the project was even selected.
+  const listSettled = usePermissionSetSettled(permissionProjectId);
+  const permissionsSettled = permissionProjectId !== undefined && listSettled;
   const gates: SettingsSectionGates = {
     isPublicProject: isPublicProject(selectedProjectId),
     isPersonalProject,
     analyticsVisible,
     usageVisible,
     workforceManager: permissions.has(WORKFORCE_MANAGE_PERMISSION),
+    securityViewer: permissions.has(SECURITY_VIEW_PERMISSION),
   };
   const sections: SettingsSection[] = buildSettingsSections(gates);
 
@@ -130,7 +140,7 @@ export function SettingsLayout() {
   const location = useLocation();
   const currentTab = location.pathname.split('/').at(-1);
   const isHiddenTab =
-    isTabHidden(currentTab, gates) && (currentTab !== 'agent-workforce' || permissionsSettled);
+    isTabHidden(currentTab, gates) && (!PERMISSION_GATED_TABS.includes(currentTab ?? '') || permissionsSettled);
 
   useEffect(() => {
     if (!isHiddenTab) return;

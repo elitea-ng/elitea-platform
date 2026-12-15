@@ -7,7 +7,17 @@
 import { t } from '@/shared/i18n';
 
 import type { AdminConsole } from './api/adminConsoleApi';
+import { ADMIN_ACTION } from './adminItemIds';
 import { exportTabVisible } from './securityExportModel';
+
+/**
+ * Who sees the Responses tab: a holder of `security_signals_review`. While
+ * the console document is unknown the tab shows (a failed read is not no
+ * access). Presentation only: the server stays the gate.
+ */
+function responsesTabVisible(adminConsole: AdminConsole): boolean {
+  return adminConsole.holdsAction(ADMIN_ACTION.securitySignalsReview) !== false;
+}
 
 export interface SecuritySignalTab {
   /** The test id suffix: `admin-security-signals-tab-<key>`. */
@@ -37,6 +47,21 @@ export const SECURITY_SIGNAL_TABS: readonly SecuritySignalTab[] = [
     label: () => t('pages.admin.securitySignals.tab.signals', 'Signals'),
     // One signal's address redirects into the tab; while it does, the tab is current.
     alsoOn: ['/security/signals/$signalId'],
+  },
+  {
+    key: 'rules',
+    routeId: '/security/signals/rules',
+    to: '/security/signals/rules',
+    label: () => t('pages.admin.securitySignals.tab.rules', 'Rules'),
+  },
+  {
+    key: 'responses',
+    routeId: '/security/signals/responses',
+    to: '/security/signals/responses',
+    label: () => t('pages.admin.securitySignals.tab.responses', 'Responses'),
+    // The list needs security.signals.review; a caller who reads signals
+    // without it is not offered a tab that can only answer 403.
+    visible: responsesTabVisible,
   },
   {
     key: 'export',

@@ -7,7 +7,19 @@ Project settings cover the parts of a project every member shares: its identity,
 
 ## General
 
-Settings › General shows the project's icon, name, and teammate count (hidden for the Public project), plus connection details for OpenAI-compatible clients — an `OpenAI-BaseURL`, server URL, and project ID you can copy for external tooling. A **Default Modules** section lets you turn modules (image creation, data analysis, planner, smart tools selection, swarm mode, and more) on or off by default for chats and agents project-wide; members can still override the default per conversation.
+Settings › General shows the project's icon, name, and teammate count (hidden for the Public project), plus connection details for OpenAI-compatible clients — an `OpenAI-BaseURL`, server URL, and project ID you can copy for external tooling.
+
+{/* source: apps/elitea-web/src/pages/settings/DefaultModules.tsx, apps/elitea-web/src/shared/api/defaultModules.ts */}
+
+### Default Modules
+
+**Default Modules** lists the modules a new chat or a new agent starts with: Image creation, Data Analysis, Agent & Pipeline Builder, Ask User, Planner, Python sandbox, Swarm Mode and Smart Tools Selection. Each row has a **Chats** switch and an **Agents** switch.
+
+- **Chats:** a new chat starts with the modules switched on here. You can still turn a module on or off in the chat, from **+** → **Modules**.
+- **Agents:** a new agent starts with the modules switched on here, in **Tools** › **Modules**. You can change them before you save the agent.
+- Chats and agents that already exist keep their own modules. Pipelines are not affected.
+- The defaults are yours: they are saved in your profile, and a teammate's switches do not change your chats or agents. You need edit access to project context to change them. If a change cannot be saved, the section says so and the switch stays as it was.
+- All modules are off until you switch them on, Agent & Pipeline Builder included: the setting of the old standalone Agent & Pipeline Builder switch is not carried over. Agent & Pipeline Builder is listed only when the platform's MCP is visible. A module this deployment cannot run (for example Image creation with no image model, or Swarm Mode) shows off and disabled, with the reason under its name.
 
 <Screenshot id="settings-general" alt="Project General settings with project details and default modules" />
 
@@ -16,7 +28,7 @@ Settings › General shows the project's icon, name, and teammate count (hidden 
 Project Context is a background document — up to 2,500 characters of Markdown — that Elitea applies silently to every AI interaction in the project: domain, terminology, workflows, and constraints the model should always know. It is visible only in the Public project.
 
 <Steps>
-  <Step title="Create or generate a draft">Select **Create** to write it manually, or **Build with AI** to generate a first draft from a plain-language description.</Step>
+  <Step title="Create or generate a draft">Select **Create** to write it manually, or **Build with AI** to generate a draft from a plain-language description. When the project already has a context, Build with AI refines it instead of starting over, so describe what to add or change; **Apply** then replaces the context with the refined draft, which already contains what you kept.</Step>
   <Step title="Refine">Use **Edit with AI** to describe a change and review a side-by-side diff before it saves.</Step>
   <Step title="Save">Turning Project Context off preserves its content — you can turn it back on later.</Step>
 </Steps>
@@ -41,7 +53,7 @@ Settings › Secrets is the project's vault for sensitive values — passwords, 
 Settings › Users lists project members with their role and last login; it is hidden for a personal project. Only Admin can invite, edit roles for, or remove members.
 
 <Steps>
-  <Step title="Invite">Select **+ Invite users**, enter one or more email addresses (comma-separated), and pick one or more roles.</Step>
+  <Step title="Invite">Select **+ Invite users**, enter one or more email addresses (comma-separated), and pick one or more roles. Each person who becomes a member gets a notification that links to the project (see [Notifications](/menus/settings/notifications#what-triggers-a-notification)).</Step>
   <Step title="Adjust roles">Edit a single user's roles, or select several and batch-edit them together.</Step>
   <Step title="Remove">Delete a user individually or in a batch, with confirmation.</Step>
 </Steps>

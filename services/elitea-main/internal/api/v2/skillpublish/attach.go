@@ -13,6 +13,7 @@ package skillpublish
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilllimit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 )
 
@@ -172,22 +174,60 @@ func (h *Handler) AttachPublicSkill(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
-		tag, err := h.pool.Exec(ctx, fmt.Sprintf(`
-			INSERT INTO %s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
-			VALUES ($1, $2, $3, $4, now() AT TIME ZONE 'UTC')
-			ON CONFLICT ON CONSTRAINT _entity_skill_unique DO NOTHING`, schema),
-			agentVersionID, entityType, localSkillID, localVersionID)
-		switch {
-		case err != nil:
-			results = append(results, attachResult{AgentVersionID: agentVersionID, OK: false, HTTPStatus: http.StatusBadRequest, Error: "attach failed"})
-		case tag.RowsAffected() == 0:
-			results = append(results, attachResult{AgentVersionID: agentVersionID, OK: false, HTTPStatus: http.StatusConflict, Error: "already attached"})
-		default:
-			results = append(results, attachResult{AgentVersionID: agentVersionID, OK: true})
-		}
+		results = append(results, h.insertAttachment(ctx, schema, entityType, agentVersionID, localSkillID, localVersionID))
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{"results": results, "skill_id": localSkillID, "skill_version_id": localVersionID})
+}
+
+// insertAttachment maps the local skill copy onto one agent version, inside the
+// cap every live attach path shares (#3710). The count and the insert run in
+// one transaction that holds the agent version's row lock, so a full agent is
+// refused with a per-agent result the dialog shows, and two concurrent attaches
+// cannot both take the 50th place.
+func (h *Handler) insertAttachment(ctx context.Context, schema, entityType string, agentVersionID, localSkillID, localVersionID int) attachResult {
+	failed := func(step string, err error) attachResult {
+		slog.WarnContext(ctx, "attach public skill: "+step+" failed",
+			"schema", schema, "agent_version_id", agentVersionID, "error", err)
+		return attachResult{AgentVersionID: agentVersionID, OK: false, HTTPStatus: http.StatusBadRequest, Error: "attach failed"}
+	}
+	alreadyAttached := attachResult{AgentVersionID: agentVersionID, OK: false, HTTPStatus: http.StatusConflict, Error: "already attached"}
+	tx, err := h.pool.Begin(ctx)
+	if err != nil {
+		return failed("begin", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := skilllimit.CheckRoom(ctx, tx, schema, agentVersionID, entityType); err != nil {
+		if !errors.Is(err, skilllimit.ErrLimitReached) {
+			return failed("the skill limit check", err)
+		}
+		// A full agent that already carries this copy answers as a repeat
+		// attach does, so a retry is not reported as the limit.
+		var present bool
+		if err := tx.QueryRow(ctx, fmt.Sprintf(`
+			SELECT EXISTS(SELECT 1 FROM %s.entity_skill_mapping
+			WHERE entity_version_id = $1 AND entity_type = $2 AND skill_id = $3)`, schema),
+			agentVersionID, entityType, localSkillID).Scan(&present); err == nil && present {
+			return alreadyAttached
+		}
+		return attachResult{AgentVersionID: agentVersionID, OK: false, HTTPStatus: http.StatusBadRequest, Error: skilllimit.Message()}
+	}
+	tag, err := tx.Exec(ctx, fmt.Sprintf(`
+		INSERT INTO %s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+		VALUES ($1, $2, $3, $4, now() AT TIME ZONE 'UTC')
+		ON CONFLICT ON CONSTRAINT _entity_skill_unique DO NOTHING`, schema),
+		agentVersionID, entityType, localSkillID, localVersionID)
+	if err != nil {
+		return failed("insert", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return alreadyAttached
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return failed("commit", err)
+	}
+	return attachResult{AgentVersionID: agentVersionID, OK: true}
 }
 
 // resolveOrForkLocalSkill returns the project's own copy of a published
@@ -204,6 +244,7 @@ func (h *Handler) resolveOrForkLocalSkill(ctx context.Context, schema, publicQuo
 		WHERE meta->>'parent_project_id' = $1
 		  AND meta->>'parent_entity_id' = $2
 		  AND meta->>'parent_version_id' = $3
+		  AND status <> 'embedded'
 		ORDER BY id LIMIT 1`, schema),
 		publicID, strconv.Itoa(body.PublicSkillID), strconv.Itoa(body.PublicVersionID)).Scan(&skillID, &versionID)
 	if err == nil {

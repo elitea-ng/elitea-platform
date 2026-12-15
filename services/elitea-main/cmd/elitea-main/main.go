@@ -10,6 +10,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/brandpackage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/breaker"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/emailsettings"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/scimclient"
 	"log/slog"
@@ -765,6 +766,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// server before exit (natsbus.EventBus.Close).
 		defer liveNATSBus.Close()
 		eventSource = liveNATSBus
+		// The security signal live feed (ADR-0058 E5.12): ingest offers each
+		// new row's frame, published here once the row's transaction
+		// commits.
+		defer startSecuritySignalFeed(ctx, installedSecuritySignals.Load(), pool, liveNATSBus, logger)()
 		logger.Info("live-update plane enabled (nats transport)", "server", eventsNATS.ConnectedUrlRedacted())
 	} else {
 		logger.Warn("live-update plane disabled: " + eventsNATSURLEnv + " is unset, so " +
@@ -3527,9 +3532,17 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	// and before the deferred pool close.
 	clientTelemetry := newClientTelemetrySinks(pool)
 	defer clientTelemetry.stop(clientTelemetryStopTimeout)
+	// The sandbox the capabilities endpoint reports is the one version writes
+	// are checked against (#3751): a deployment without it drops the Code
+	// sandbox name from a version's internal_tools however the write arrives.
+	codeSandboxLanguages := strings.Split(os.Getenv("ELITEA_CODE_SANDBOX_LANGUAGES"), ",")
+	internaltools.SetSandboxAvailable(internaltools.SandboxAvailable(workerImplementation, codeSandboxLanguages))
 	r := api.NewRouter(api.RouterConfig{
 		// The security signal read API (ADR-0058 E5.2a): the ledger reader.
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
+		// The security signal live feed (ADR-0058 E5.12): the live-update
+		// bus, nil while the plane is off (the stream route answers 503).
+		SecuritySignalFeed: eventSource,
 		// The notification dispatcher, for the operator's run-now (E5.6b).
 		SecuritySignalNotifier: notificationRunner(signalNotifier),
 		// The rules API (ADR-0058 E5.13a): the evaluator's rules and their
@@ -3632,7 +3645,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		DelegatedAuthToolkitSettings: delegatedAuthToolkitSettings,
 		WorkerImplementation:         workerImplementation,
 		ImageGenerationModel:         os.Getenv("ELITEA_IMAGE_GENERATION_MODEL"),
-		CodeSandboxLanguages:         strings.Split(os.Getenv("ELITEA_CODE_SANDBOX_LANGUAGES"), ","),
+		CodeSandboxLanguages:         codeSandboxLanguages,
 		// Readiness is the database (every pool), NATS and the runtime
 		// runners (FU-275); see mainReadinessChecks. The Form graph's sign-in
 		// state is in this same database (shared migration 0153), so it adds

@@ -35,6 +35,7 @@ While a run is in progress the index shows **Stop**. Select it and confirm with 
 Opening an index from its card gives you a **Run / Configuration / History** switch above the index's panel: Run searches the index, Configuration holds the index's own settings (everything except its name is editable), and History lists its past runs. From there you can:
 
 - **Reindex** — pick up new and changed content from the source. Unchanged files aren't reprocessed; the previous working index stays searchable until the new run finishes successfully. Reindex runs the saved configuration, so it is offered on the Configuration view; on Run it says "Switch this index to Configuration (above) to reindex".
+- **Save** and **Save & Reindex** — once you change the configuration, **Reindex** is replaced by these two. **Save** stores the configuration without a run. **Save & Reindex** first asks the same "Reindex confirmation" as **Reindex**, because the run replaces the current index data; confirm with **Save & Reindex**, or **Cancel** to change nothing. A configuration that is not valid is refused before the dialog opens, with the fields to fix highlighted.
 - **Schedule** — works from the Run and Configuration views alike; see [Schedule re-indexing](/how-tos/indexing/schedule-indexing).
 - **Delete** — permanently remove the index and its data. Only available when the toolkit's **Remove Index** tool is turned on.
 
@@ -42,7 +43,7 @@ Opening an index from its card gives you a **Run / Configuration / History** swi
 
 ## Review index history
 
-The index's history view lists every past run — the initial index, manual reindexes, and scheduled reindexes — in order, with status and file counts for each. Use it to confirm a scheduled reindex actually ran, or to see when an index last failed.
+The index's history view lists every past run — the initial index, manual reindexes, and scheduled reindexes — in order, with status and file counts for each. Use it to confirm a scheduled reindex actually ran, or to see when an index last failed. Select a run to see its outcome: the index's first finished run reads "Successfully indexed", every later one "Successfully reindexed" (or "Partially indexed"), each with that run's counts as `{ "indexed": …, "total": … }` — the documents the run wrote and the documents in scope. The entry does not record who started a run, so it doesn't say whether a person or the schedule did; a schedule that could not start its run is the one entry that names the schedule.
 
 <Screenshot id="index-history-list" alt="Index history list showing past indexing runs" />
 

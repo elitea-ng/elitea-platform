@@ -361,6 +361,8 @@ export default function table(ctx) {
           ELITEA_INVENTORY_CA_FILE: cert("ca.crt"),
           ELITEA_INVENTORY_IDENTITY_SECRET: env.ELITEA_INVENTORY_IDENTITY_SECRET ?? "",
           ELITEA_INVENTORY_GIT_ALLOWLIST: "github.com,*.github.com",
+          // The export sink target allowlist (see the compose file): oidc.localhost, loopback here.
+          ELITEA_AUDIT_EXPORT_ALLOWED_TARGETS_FILE: path.join(repo, "deploy", "e2e-audit-export", "allowed-targets.json"),
           // The test-only key platform-material generates (issue 3640): see the compose file.
           ELITEA_SECURITY_SIGNALS_HMAC_KEY_FILE: path.join(platform, "security-signals-hmac-key.json"),
           ELITEA_HTTP_ADDRESS: `${ip("elitea-main")}:${e2ePort}`,

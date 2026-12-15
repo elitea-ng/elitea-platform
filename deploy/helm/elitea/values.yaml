@@ -1136,6 +1136,10 @@ nats:
                     # its own family too; the SSE route relays them only to
                     # each frame's audience.
                     - "elitea.events.project.*.conversations"
+                    # The security signal live feed (ADR-0058 E5.12): one
+                    # platform-wide subject, its own; the stream route relays
+                    # each frame only to a viewer who may see its project.
+                    - "elitea.events.security.signals"
                     # Credential change events for the gateway's credential
                     # cache (issue #3515): its own family, exported to
                     # GATEWAY only. Publish only: elitea-main does not read
@@ -1192,6 +1196,9 @@ nats:
                     - "elitea.events.project.*.workspace"
                     - "elitea.events.project.*.conversations"
                     - "gateway.events.project.*.events"
+                    # The security signal live feed (E5.12): the signal
+                    # stream route reads the subject every replica publishes.
+                    - "elitea.events.security.signals"
                     - "_INBOX_elitea-main.>"
 
             # elitea-nats-bootstrap-main: creates and reconciles MAIN's two
@@ -9830,7 +9837,8 @@ sandboxKubernetes:
     resolverCidrs: []
     # public (default): preparation reaches resolverCidrs. mirror (#3490,
     # #3491): preparation reaches only mirrorCidrs, the addresses of the
-    # package mirrors named in Configuration > Code Packages (mode mirror);
+    # package mirrors named in Configuration > Code Packages (mode mirror;
+    # for Python the Pyodide and PyPI mirrors, #3666);
     # resolverCidrs must then be empty. One to 64 explicit networks, TCP 443.
     registryMode: public
     mirrorCidrs: []
