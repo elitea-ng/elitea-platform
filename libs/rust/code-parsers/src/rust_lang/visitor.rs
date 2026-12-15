@@ -86,6 +86,8 @@ pub(super) struct ParsedRustFile {
     pub impl_records: Vec<super::ImplRecord>,
     pub trait_records: Vec<super::TraitRecord>,
     pub extern_crate_facts: Vec<(String, String)>,
+    pub derived_defaults: HashMap<(Vec<String>, String), bool>,
+    pub defs_by_inline_mod: HashMap<Vec<String>, Vec<String>>,
 }
 
 /// Parse one Rust source (already decoded as Python decodes it) into the
@@ -125,6 +127,8 @@ pub(super) fn parse_source_with_facts(
         impl_records: Vec::new(),
         trait_records: Vec::new(),
         extern_crate_facts: Vec::new(),
+        derived_defaults: HashMap::new(),
+        defs_by_inline_mod: HashMap::new(),
     };
     let mut parser = tree_sitter::Parser::new();
     let language: tree_sitter::Language = tree_sitter_rust::LANGUAGE.into();
@@ -175,6 +179,21 @@ pub(super) fn parse_source_with_facts(
         relationships: visitor.relationships,
         ..ParseResult::new(file_path, "rust")
     };
+    let mut defs_by_inline_mod: HashMap<Vec<String>, Vec<String>> = HashMap::new();
+    if enhanced_graph {
+        let mut seen_mod_defs: HashSet<(Vec<String>, String)> = HashSet::new();
+        for (mod_path, name) in visitor.type_defs.keys().chain(visitor.value_defs.keys()) {
+            if seen_mod_defs.insert((mod_path.clone(), name.clone())) {
+                defs_by_inline_mod
+                    .entry(mod_path.clone())
+                    .or_default()
+                    .push(name.clone());
+            }
+        }
+        for defs in defs_by_inline_mod.values_mut() {
+            defs.sort();
+        }
+    }
     ParsedRustFile {
         result,
         struct_typed_fields: visitor.struct_typed_fields,
@@ -189,6 +208,8 @@ pub(super) fn parse_source_with_facts(
         impl_records: visitor.impl_records,
         trait_records: visitor.trait_records,
         extern_crate_facts: visitor.extern_crate_facts,
+        derived_defaults: visitor.derived_defaults,
+        defs_by_inline_mod,
     }
 }
 
@@ -265,6 +286,7 @@ pub(super) struct Visitor<'s> {
     pub(super) impl_records: Vec<super::ImplRecord>,
     pub(super) trait_records: Vec<super::TraitRecord>,
     pub(super) extern_crate_facts: Vec<(String, String)>,
+    pub(super) derived_defaults: HashMap<(Vec<String>, String), bool>,
 }
 
 impl<'s> Visitor<'s> {
@@ -319,6 +341,7 @@ impl<'s> Visitor<'s> {
             impl_records: Vec::new(),
             trait_records: Vec::new(),
             extern_crate_facts: Vec::new(),
+            derived_defaults: HashMap::new(),
         }
     }
 
@@ -830,6 +853,15 @@ impl<'s> Visitor<'s> {
         self.derive_edges(name, node, &derives);
         if self.enhanced_graph {
             let clean_name = super::strip_raw_ident(name).to_owned();
+            if derives.iter().any(|d| {
+                matches!(
+                    d.as_str(),
+                    "Default" | "std::default::Default" | "core::default::Default"
+                )
+            }) {
+                self.derived_defaults
+                    .insert((self.inline_mod_stack.clone(), clean_name.clone()), true);
+            }
             self.type_defs.insert(
                 (self.inline_mod_stack.clone(), clean_name),
                 super::TypeDefKind::Struct,
@@ -1006,11 +1038,18 @@ impl<'s> Visitor<'s> {
 
         self.derive_edges(name, node, &derives);
         if self.enhanced_graph {
+            let clean_name = super::strip_raw_ident(name).to_owned();
+            if derives.iter().any(|d| {
+                matches!(
+                    d.as_str(),
+                    "Default" | "std::default::Default" | "core::default::Default"
+                )
+            }) {
+                self.derived_defaults
+                    .insert((self.inline_mod_stack.clone(), clean_name.clone()), true);
+            }
             self.type_defs.insert(
-                (
-                    self.inline_mod_stack.clone(),
-                    super::strip_raw_ident(name).to_owned(),
-                ),
+                (self.inline_mod_stack.clone(), clean_name),
                 super::TypeDefKind::Enum,
             );
         }

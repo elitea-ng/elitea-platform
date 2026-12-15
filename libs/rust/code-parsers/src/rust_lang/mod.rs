@@ -152,12 +152,35 @@ pub(super) struct TraitRecord {
     pub(super) methods: Vec<String>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum WrapperKind {
+    Option,
+    Result,
+    Lock,
+    Cell,
+    SmartPtr,
+    Guard,
+    LockGuardOrResult,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum UnwrapOp {
+    Try,
+    OptionOrResult,
+    OkToOption,
+    Lock,
+    Borrow,
+    Deref,
+    AsRef,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct ScopedTypeRef {
     pub(super) display_name: String,
     pub(super) segs: Vec<AstPathSeg>,
     pub(super) scope: LexicalScope,
     pub(super) is_type_param: bool,
+    pub(super) wrappers: Vec<WrapperKind>,
 }
 
 #[derive(Debug, Clone)]
@@ -187,6 +210,11 @@ pub(super) enum MethodReceiverFact {
         method: String,
         is_iter: bool,
     },
+    Unwrap {
+        base: Box<MethodReceiverFact>,
+        op: UnwrapOp,
+        method_name: Option<String>,
+    },
     Unresolved,
 }
 
@@ -210,6 +238,7 @@ pub(super) enum AstRelFact {
         caller_scope: LexicalScope,
         method: String,
         receiver: MethodReceiverFact,
+        raw_receiver: Option<String>,
     },
 }
 
@@ -236,6 +265,8 @@ pub(super) struct RustFileSidecar {
     pub impl_records: Vec<ImplRecord>,
     pub trait_records: Vec<TraitRecord>,
     pub extern_crate_facts: Vec<(String, String)>,
+    pub derived_defaults: HashMap<(Vec<String>, String), bool>,
+    pub defs_by_inline_mod: HashMap<Vec<String>, Vec<String>>,
 }
 
 /// The Rust [`LanguageParser`].
@@ -297,6 +328,8 @@ impl LanguageParser for RustParser {
                 impl_records: pf.impl_records,
                 trait_records: pf.trait_records,
                 extern_crate_facts: pf.extern_crate_facts,
+                derived_defaults: pf.derived_defaults,
+                defs_by_inline_mod: pf.defs_by_inline_mod,
             });
         }
         link(files, results, sources, options, &sidecars)
@@ -326,6 +359,8 @@ fn parse_path_facts(
         impl_records: Vec::new(),
         trait_records: Vec::new(),
         extern_crate_facts: Vec::new(),
+        derived_defaults: HashMap::new(),
+        defs_by_inline_mod: HashMap::new(),
     };
     match super::go::read_python_text(path, sources) {
         Ok(source) => limits::with_output_budget(|| {
@@ -637,11 +672,88 @@ struct ModLoc {
 type ModId = (usize, Vec<String>);
 type TypeKey = (usize, Vec<String>, String);
 
+#[derive(Debug, Clone)]
+struct CountedMap<K, V>(HashMap<K, V>);
+
+impl<K, V> Default for CountedMap<K, V> {
+    fn default() -> Self {
+        Self(HashMap::new())
+    }
+}
+
+impl<K, V> CountedMap<K, V> {
+    fn new() -> Self {
+        Self(HashMap::new())
+    }
+}
+
+impl<K: Eq + std::hash::Hash, V> CountedMap<K, V> {
+    fn get<Q>(&self, k: &Q) -> Option<&V>
+    where
+        K: std::borrow::Borrow<Q>,
+        Q: std::hash::Hash + Eq + ?Sized,
+    {
+        inc_link_work_steps(1);
+        self.0.get(k)
+    }
+
+    fn contains_key<Q>(&self, k: &Q) -> bool
+    where
+        K: std::borrow::Borrow<Q>,
+        Q: std::hash::Hash + Eq + ?Sized,
+    {
+        inc_link_work_steps(1);
+        self.0.contains_key(k)
+    }
+
+    fn insert(&mut self, k: K, v: V) -> Option<V> {
+        inc_link_work_steps(1);
+        self.0.insert(k, v)
+    }
+
+    fn entry(&mut self, k: K) -> std::collections::hash_map::Entry<'_, K, V> {
+        inc_link_work_steps(1);
+        self.0.entry(k)
+    }
+
+    #[allow(dead_code)]
+    fn iter(&self) -> impl Iterator<Item = (&K, &V)> {
+        self.0.iter().inspect(|_| {
+            inc_link_work_steps(1);
+        })
+    }
+
+    #[allow(dead_code)]
+    fn keys(&self) -> impl Iterator<Item = &K> {
+        self.0.keys().inspect(|_| {
+            inc_link_work_steps(1);
+        })
+    }
+}
+
+impl<'a, K: Eq + std::hash::Hash, V> IntoIterator for &'a CountedMap<K, V> {
+    type Item = (&'a K, &'a V);
+    type IntoIter = std::iter::Map<
+        std::collections::hash_map::Iter<'a, K, V>,
+        fn((&'a K, &'a V)) -> (&'a K, &'a V),
+    >;
+
+    fn into_iter(self) -> Self::IntoIter {
+        fn count_kv<'b, K, V>(kv: (&'b K, &'b V)) -> (&'b K, &'b V) {
+            inc_link_work_steps(1);
+            kv
+        }
+        self.0.iter().map(count_kv)
+    }
+}
+
 struct CrateMeta {
     crate_ident: String,
     has_cargo_toml: bool,
+    ws_root: Option<String>,
     dep_aliases: HashMap<String, String>,
     dep_crates: HashMap<String, bool>,
+    dep_path_dirs: HashMap<String, String>,
 }
 
 struct CargoLayout {
@@ -649,8 +761,11 @@ struct CargoLayout {
     crates: Vec<CrateMeta>,
     file_mod_path: Vec<Vec<String>>,
     file_unit_mods: Vec<Vec<(usize, Vec<String>)>>,
-    exact_crate_mods: HashMap<(usize, Vec<String>), ModLoc>,
-    by_ident: HashMap<String, usize>,
+    exact_crate_mods: CountedMap<(usize, Vec<String>), ModLoc>,
+    lib_by_pkg_dir: HashMap<String, usize>,
+    lib_by_ws_ident: HashMap<(String, String), Option<usize>>,
+    lib_by_no_ws_ident_unique: HashMap<String, Option<usize>>,
+    lib_by_ident_unique: HashMap<String, Option<usize>>,
     ambiguous_mod_names: HashMap<(usize, Vec<String>, String), bool>,
 }
 
@@ -695,196 +810,137 @@ fn rel_path_to_mod_segs(rel: &str) -> Vec<String> {
 #[derive(Clone, Default)]
 struct ParsedCargoToml {
     has_toml: bool,
+    has_workspace: bool,
+    ws_root: Option<String>,
     pkg_name: Option<String>,
     dep_aliases: HashMap<String, String>,
     dep_crates: HashMap<String, bool>,
+    dep_rel_paths: HashMap<String, String>,
     ws_dep_aliases: HashMap<String, String>,
+    ws_dep_rel_paths: HashMap<String, String>,
+    dep_ws_flags: HashMap<String, bool>,
+    dep_path_dirs: HashMap<String, String>,
 }
 
-enum TomlDepSection<'a> {
-    None,
-    Direct { is_ws: bool },
-    Subtable { is_ws: bool, dep_name: &'a str },
-}
-
-fn classify_cargo_toml_dep_section(sec: &str) -> TomlDepSection<'_> {
-    if matches!(
-        sec,
-        "dependencies" | "dev-dependencies" | "build-dependencies"
-    ) {
-        return TomlDepSection::Direct { is_ws: false };
-    }
-    if sec == "workspace.dependencies" {
-        return TomlDepSection::Direct { is_ws: true };
-    }
-    for prefix in ["dependencies.", "dev-dependencies.", "build-dependencies."] {
-        if let Some(rest) = sec.strip_prefix(prefix) {
-            let dep_name = rest.split('.').next().unwrap_or("").trim_matches('"');
-            if !dep_name.is_empty() {
-                return TomlDepSection::Subtable {
-                    is_ws: false,
-                    dep_name,
-                };
-            }
-        }
-    }
-    if let Some(rest) = sec.strip_prefix("workspace.dependencies.") {
-        let dep_name = rest.split('.').next().unwrap_or("").trim_matches('"');
-        if !dep_name.is_empty() {
-            return TomlDepSection::Subtable {
-                is_ws: true,
-                dep_name,
-            };
-        }
-    }
-    if sec.starts_with("target.") {
-        for marker in [
-            ".dependencies.",
-            ".dev-dependencies.",
-            ".build-dependencies.",
-        ] {
-            if let Some((_, rest)) = sec.split_once(marker) {
-                let dep_name = rest.split('.').next().unwrap_or("").trim_matches('"');
-                if !dep_name.is_empty() {
-                    return TomlDepSection::Subtable {
-                        is_ws: false,
-                        dep_name,
-                    };
+fn normalize_manifest_rel_dir(base_dir: &str, rel: &str) -> String {
+    let mut stack: Vec<String> = Vec::new();
+    for comp in std::path::Path::new(base_dir)
+        .components()
+        .chain(std::path::Path::new(rel).components())
+    {
+        match comp {
+            std::path::Component::Normal(os) => {
+                if let Some(s) = os.to_str()
+                    && !s.is_empty()
+                {
+                    stack.push(s.to_owned());
                 }
             }
-        }
-        if matches!(
-            sec,
-            _ if sec.ends_with(".dependencies")
-                || sec.ends_with(".dev-dependencies")
-                || sec.ends_with(".build-dependencies")
-        ) {
-            return TomlDepSection::Direct { is_ws: false };
-        }
-    }
-    TomlDepSection::None
-}
-
-fn extract_inline_package_value(val: &str) -> Option<String> {
-    let inner = val.trim().trim_matches(|c| matches!(c, '{' | '}' | ' '));
-    for entry in inner.split(',') {
-        let Some((k, v)) = entry.split_once('=') else {
-            continue;
-        };
-        if k.trim().trim_matches('"') == "package" {
-            let target_pkg = v.trim().trim_matches('"').replace('-', "_");
-            if !target_pkg.is_empty() {
-                return Some(target_pkg);
+            std::path::Component::ParentDir => {
+                stack.pop();
             }
+            std::path::Component::CurDir
+            | std::path::Component::RootDir
+            | std::path::Component::Prefix(_) => {}
         }
     }
-    None
-}
-
-fn record_toml_dep_target(
-    is_ws: bool,
-    alias: String,
-    target_pkg: String,
-    out: &mut ParsedCargoToml,
-) {
-    if target_pkg.is_empty() {
-        return;
-    }
-    if is_ws {
-        out.ws_dep_aliases.insert(alias, target_pkg);
-    } else {
-        out.dep_aliases.insert(alias, target_pkg.clone());
-        out.dep_crates.insert(target_pkg, true);
-    }
+    stack.join("/")
 }
 
 fn parse_cargo_toml_meta(toml_text: &str) -> ParsedCargoToml {
-    let mut pkg_name: Option<String> = None;
-    let mut lib_name: Option<String> = None;
-    let mut out = ParsedCargoToml {
-        has_toml: false,
-        pkg_name: None,
-        dep_aliases: HashMap::new(),
-        dep_crates: HashMap::new(),
-        ws_dep_aliases: HashMap::new(),
+    let Ok(table) = toml::from_str::<toml::Table>(toml_text) else {
+        return ParsedCargoToml::default();
     };
-    let mut section = String::new();
+    let mut out = ParsedCargoToml {
+        has_workspace: table.get("workspace").is_some_and(toml::Value::is_table),
+        ..ParsedCargoToml::default()
+    };
+    let pkg_name = table
+        .get("package")
+        .and_then(toml::Value::as_table)
+        .and_then(|t| t.get("name"))
+        .and_then(toml::Value::as_str)
+        .map(|s| s.replace('-', "_"))
+        .filter(|s| !s.is_empty());
+    let lib_name = table
+        .get("lib")
+        .and_then(toml::Value::as_table)
+        .and_then(|t| t.get("name"))
+        .and_then(toml::Value::as_str)
+        .map(|s| s.replace('-', "_"))
+        .filter(|s| !s.is_empty());
 
-    for raw_line in toml_text.lines() {
-        let line = raw_line.split('#').next().unwrap_or("").trim();
-        if line.is_empty() {
-            continue;
+    let mut collect_deps = |deps: &toml::Table, is_ws: bool| {
+        for (dep_key, dep_val) in deps {
+            let alias = dep_key.replace('-', "_");
+            if alias.is_empty() {
+                continue;
+            }
+            let (explicit_pkg, rel_path, uses_ws) = if let Some(sub) = dep_val.as_table() {
+                let pkg = sub
+                    .get("package")
+                    .and_then(toml::Value::as_str)
+                    .map(|s| s.replace('-', "_"))
+                    .filter(|s| !s.is_empty());
+                let path = sub
+                    .get("path")
+                    .and_then(toml::Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                let ws = !is_ws
+                    && sub
+                        .get("workspace")
+                        .and_then(toml::Value::as_bool)
+                        .unwrap_or(false);
+                (pkg, path, ws)
+            } else {
+                (None, None, false)
+            };
+            let target_pkg = explicit_pkg.unwrap_or_else(|| alias.clone());
+            if is_ws {
+                out.ws_dep_aliases.insert(alias.clone(), target_pkg);
+                if let Some(p) = rel_path {
+                    out.ws_dep_rel_paths.insert(alias, p);
+                }
+            } else {
+                out.dep_aliases.insert(alias.clone(), target_pkg.clone());
+                out.dep_crates.insert(alias.clone(), true);
+                out.dep_crates.insert(target_pkg, true);
+                if uses_ws {
+                    out.dep_ws_flags.insert(alias.clone(), true);
+                }
+                if let Some(p) = rel_path {
+                    out.dep_rel_paths.insert(alias, p);
+                }
+            }
         }
-        if line.starts_with('[') && line.ends_with(']') {
-            line[1..line.len() - 1].trim().clone_into(&mut section);
-            if let TomlDepSection::Subtable {
-                is_ws: false,
-                dep_name,
-            } = classify_cargo_toml_dep_section(section.as_str())
-            {
-                let alias = dep_name.replace('-', "_");
-                if !alias.is_empty() {
-                    out.dep_crates.insert(alias, true);
-                }
-            }
-            continue;
-        }
-        let Some((lhs, rhs)) = line.split_once('=') else {
-            continue;
-        };
-        let key = lhs.trim().trim_matches('"');
-        let val = rhs.trim();
-        match section.as_str() {
-            "package" if key == "name" => {
-                pkg_name = Some(val.trim_matches('"').replace('-', "_"));
-            }
-            "lib" if key == "name" => {
-                lib_name = Some(val.trim_matches('"').replace('-', "_"));
-            }
-            _ => match classify_cargo_toml_dep_section(section.as_str()) {
-                TomlDepSection::Direct { is_ws } => {
-                    let (raw_dep, sub_key) = key.split_once('.').map_or((key, None), |(d, k)| {
-                        (d.trim().trim_matches('"'), Some(k.trim()))
-                    });
-                    let alias = raw_dep.replace('-', "_");
-                    if alias.is_empty() {
-                        continue;
-                    }
-                    if let Some(sub) = sub_key {
-                        if !is_ws {
-                            out.dep_crates.insert(alias.clone(), true);
-                        }
-                        if sub == "package" {
-                            let target_pkg = val.trim_matches('"').replace('-', "_");
-                            record_toml_dep_target(is_ws, alias, target_pkg, &mut out);
-                        }
-                        continue;
-                    }
-                    if let Some(target_pkg) = extract_inline_package_value(val) {
-                        record_toml_dep_target(is_ws, alias, target_pkg, &mut out);
-                        continue;
-                    }
-                    if !is_ws {
-                        out.dep_crates.insert(alias, true);
-                    }
-                }
-                TomlDepSection::Subtable { is_ws, dep_name } => {
-                    let alias = dep_name.replace('-', "_");
-                    if alias.is_empty() {
-                        continue;
-                    }
-                    if !is_ws {
-                        out.dep_crates.insert(alias.clone(), true);
-                    }
-                    if key == "package" {
-                        let target_pkg = val.trim_matches('"').replace('-', "_");
-                        record_toml_dep_target(is_ws, alias, target_pkg, &mut out);
-                    }
-                }
-                TomlDepSection::None => {}
-            },
+    };
+
+    for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
+        if let Some(deps) = table.get(section).and_then(toml::Value::as_table) {
+            collect_deps(deps, false);
         }
     }
+    if let Some(targets) = table.get("target").and_then(toml::Value::as_table) {
+        for (_, target_val) in targets {
+            if let Some(tt) = target_val.as_table() {
+                for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
+                    if let Some(deps) = tt.get(section).and_then(toml::Value::as_table) {
+                        collect_deps(deps, false);
+                    }
+                }
+            }
+        }
+    }
+    if let Some(ws_deps) = table
+        .get("workspace")
+        .and_then(toml::Value::as_table)
+        .and_then(|ws| ws.get("dependencies"))
+        .and_then(toml::Value::as_table)
+    {
+        collect_deps(ws_deps, true);
+    }
+
     let resolved_name = lib_name.or(pkg_name);
     out.has_toml = resolved_name.is_some();
     out.pkg_name = resolved_name;
@@ -898,6 +954,8 @@ enum UnitKey {
     Test(String),
     Example(String),
     Bench(String),
+    BuildScript,
+    Standalone(String),
 }
 
 struct ClassifiedRel {
@@ -916,7 +974,7 @@ fn path_normal_comps(p: &str) -> Vec<String> {
         .collect()
 }
 
-fn classify_rel_components(comps: &[String], pkg_has_lib: bool) -> ClassifiedRel {
+fn classify_rel_components(comps: &[String], pkg_has_lib: bool, has_toml: bool) -> ClassifiedRel {
     let last = comps.last().map_or("", String::as_str);
     let stem = std::path::Path::new(last)
         .file_stem()
@@ -937,6 +995,13 @@ fn classify_rel_components(comps: &[String], pkg_has_lib: bool) -> ClassifiedRel
         };
         return ClassifiedRel {
             unit: Some(unit),
+            is_root: true,
+            initial_mod_path: Vec::new(),
+        };
+    }
+    if comps == ["build.rs"] {
+        return ClassifiedRel {
+            unit: Some(UnitKey::BuildScript),
             is_root: true,
             initial_mod_path: Vec::new(),
         };
@@ -979,6 +1044,13 @@ fn classify_rel_components(comps: &[String], pkg_has_lib: bool) -> ClassifiedRel
                 initial_mod_path: Vec::new(),
             };
         }
+    }
+    if comps.len() == 1 && (has_toml || pkg_has_lib) {
+        return ClassifiedRel {
+            unit: Some(UnitKey::Standalone(stem.to_owned())),
+            is_root: true,
+            initial_mod_path: Vec::new(),
+        };
     }
     let joined = comps.join("/");
     ClassifiedRel {
@@ -1031,24 +1103,49 @@ fn find_pkg_prefix_for_file(
             .join("/");
         let mut meta = read_pkg_toml_cached(&dir, sources, cache);
         if meta.has_toml {
-            for anc_depth in (0..depth).rev() {
-                let anc_dir = comps
-                    .iter()
-                    .take(anc_depth)
+            for (dep_key, rel_p) in &meta.dep_rel_paths {
+                let norm_dir = normalize_manifest_rel_dir(&dir, rel_p);
+                let target_pkg = meta
+                    .dep_aliases
+                    .get(dep_key)
                     .cloned()
-                    .collect::<Vec<_>>()
-                    .join("/");
-                let anc_meta = read_pkg_toml_cached(&anc_dir, sources, cache);
-                if anc_meta.ws_dep_aliases.is_empty() {
-                    continue;
-                }
-                let dep_names: Vec<String> = meta.dep_crates.keys().cloned().collect();
-                for dep in dep_names {
-                    if !meta.dep_aliases.contains_key(&dep)
-                        && let Some(target_pkg) = anc_meta.ws_dep_aliases.get(&dep)
-                    {
-                        meta.dep_aliases.insert(dep, target_pkg.clone());
-                        meta.dep_crates.insert(target_pkg.clone(), true);
+                    .unwrap_or_else(|| dep_key.clone());
+                meta.dep_path_dirs.insert(target_pkg, norm_dir.clone());
+                meta.dep_path_dirs.insert(dep_key.clone(), norm_dir);
+            }
+            if meta.has_workspace {
+                meta.ws_root = Some(dir.clone());
+            } else {
+                for anc_depth in (0..depth).rev() {
+                    let anc_dir = comps
+                        .iter()
+                        .take(anc_depth)
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join("/");
+                    let anc_meta = read_pkg_toml_cached(&anc_dir, sources, cache);
+                    let dep_names: Vec<String> = meta.dep_crates.keys().cloned().collect();
+                    for dep in dep_names {
+                        let uses_ws = meta.dep_ws_flags.get(&dep).copied().unwrap_or(false);
+                        if uses_ws && let Some(target_pkg) = anc_meta.ws_dep_aliases.get(&dep) {
+                            meta.dep_aliases.insert(dep.clone(), target_pkg.clone());
+                            meta.dep_crates.insert(target_pkg.clone(), true);
+                            if let Some(ws_rel) = anc_meta.ws_dep_rel_paths.get(&dep) {
+                                let norm_dir = normalize_manifest_rel_dir(&anc_dir, ws_rel);
+                                meta.dep_path_dirs
+                                    .insert(target_pkg.clone(), norm_dir.clone());
+                                meta.dep_path_dirs.insert(dep, norm_dir);
+                            }
+                        } else if !meta.dep_aliases.contains_key(&dep)
+                            && let Some(target_pkg) = anc_meta.ws_dep_aliases.get(&dep)
+                        {
+                            meta.dep_aliases.insert(dep, target_pkg.clone());
+                            meta.dep_crates.insert(target_pkg.clone(), true);
+                        }
+                    }
+                    if anc_meta.has_workspace {
+                        meta.ws_root = Some(anc_dir);
+                        break;
                     }
                 }
             }
@@ -1060,34 +1157,40 @@ fn find_pkg_prefix_for_file(
     (prefix, path_normal_comps(&rel), meta)
 }
 
+type FileUnitMounts = Vec<Vec<(usize, Vec<String>)>>;
+
 fn propagate_declared_mod_ownership(
     links: &[DeclaredModLink],
+    unit_keys: &[UnitKey],
     is_unit_root: &[bool],
     file_crate: &mut [usize],
     file_mod_path: &mut [Vec<String>],
-) -> Vec<Vec<(usize, Vec<String>)>> {
+) -> (FileUnitMounts, Vec<bool>) {
     const MAX_MOUNTS_PER_FILE: usize = 64;
     let n = file_crate.len();
     let mut outgoing: Vec<Vec<&DeclaredModLink>> = vec![Vec::new(); n];
     for link in links {
         outgoing[link.parent_idx].push(link);
     }
-    let mut file_unit_mods: Vec<Vec<(usize, Vec<String>)>> = vec![Vec::new(); n];
+    let mut file_unit_mods: FileUnitMounts = vec![Vec::new(); n];
+    let mut is_declared_mount = vec![false; n];
     let mut queue: VecDeque<(usize, usize, Vec<String>)> = VecDeque::new();
     for (idx, &root) in is_unit_root.iter().enumerate() {
-        if root {
+        if root && !matches!(unit_keys[idx], UnitKey::Standalone(_)) {
             let mount = (file_crate[idx], file_mod_path[idx].clone());
             file_unit_mods[idx].push(mount.clone());
+            is_declared_mount[idx] = true;
             queue.push_back((idx, mount.0, mount.1));
         }
     }
     let run_bfs = |q: &mut VecDeque<(usize, usize, Vec<String>)>,
-                   mounts: &mut [Vec<(usize, Vec<String>)>]| {
+                   mounts: &mut [Vec<(usize, Vec<String>)>],
+                   declared: &mut [bool]| {
         while let Some((parent_idx, pcid, pmod)) = q.pop_front() {
             for link in &outgoing[parent_idx] {
-                if is_unit_root[link.child_idx]
-                    || mounts[link.child_idx].len() >= MAX_MOUNTS_PER_FILE
-                {
+                let hard_root = is_unit_root[link.child_idx]
+                    && !matches!(unit_keys[link.child_idx], UnitKey::Standalone(_));
+                if hard_root || mounts[link.child_idx].len() >= MAX_MOUNTS_PER_FILE {
                     continue;
                 }
                 let mut child_mod = pmod.clone();
@@ -1101,11 +1204,12 @@ fn propagate_declared_mod_ownership(
                     continue;
                 }
                 mounts[link.child_idx].push(mount.clone());
+                declared[link.child_idx] = true;
                 q.push_back((link.child_idx, mount.0, mount.1));
             }
         }
     };
-    run_bfs(&mut queue, &mut file_unit_mods);
+    run_bfs(&mut queue, &mut file_unit_mods, &mut is_declared_mount);
     for (idx, outs) in outgoing.iter().enumerate() {
         if !outs.is_empty() && file_unit_mods[idx].is_empty() {
             let mount = (file_crate[idx], file_mod_path[idx].clone());
@@ -1113,7 +1217,7 @@ fn propagate_declared_mod_ownership(
             queue.push_back((idx, mount.0, mount.1));
         }
     }
-    run_bfs(&mut queue, &mut file_unit_mods);
+    run_bfs(&mut queue, &mut file_unit_mods, &mut is_declared_mount);
     for idx in 0..n {
         if file_unit_mods[idx].is_empty() {
             file_unit_mods[idx].push((file_crate[idx], file_mod_path[idx].clone()));
@@ -1122,7 +1226,7 @@ fn propagate_declared_mod_ownership(
             file_mod_path[idx].clone_from(&file_unit_mods[idx][0].1);
         }
     }
-    file_unit_mods
+    (file_unit_mods, is_declared_mount)
 }
 
 fn strip_synthetic_common_dir(
@@ -1170,50 +1274,108 @@ fn strip_synthetic_common_dir(
 
 fn build_unit_crate_meta(
     unit_key: &UnitKey,
+    pkg_dir: &str,
     base_ident: String,
     has_lib: bool,
-    has_toml: bool,
-    dep_aliases: HashMap<String, String>,
-    mut unit_deps: HashMap<String, bool>,
+    meta: ParsedCargoToml,
 ) -> (CrateMeta, Option<String>) {
+    let mut unit_deps = meta.dep_crates;
+    let mut dep_path_dirs = meta.dep_path_dirs;
     let mut lib_ident = None;
+    let link_own_lib = |deps: &mut HashMap<String, bool>, dirs: &mut HashMap<String, String>| {
+        if has_lib {
+            deps.insert(base_ident.clone(), true);
+            dirs.entry(base_ident.clone())
+                .or_insert_with(|| pkg_dir.to_owned());
+        }
+    };
     let crate_ident = match unit_key {
         UnitKey::Lib => {
             lib_ident = Some(base_ident.clone());
             base_ident
         }
         UnitKey::Bin(s) => {
-            if has_lib {
-                unit_deps.insert(base_ident.clone(), true);
-            }
+            link_own_lib(&mut unit_deps, &mut dep_path_dirs);
             format!("{base_ident}__bin_{s}")
         }
         UnitKey::Test(s) => {
-            if has_lib {
-                unit_deps.insert(base_ident.clone(), true);
-            }
+            link_own_lib(&mut unit_deps, &mut dep_path_dirs);
             format!("{base_ident}__test_{s}")
         }
         UnitKey::Example(s) => {
-            if has_lib {
-                unit_deps.insert(base_ident.clone(), true);
-            }
+            link_own_lib(&mut unit_deps, &mut dep_path_dirs);
             format!("{base_ident}__example_{s}")
         }
         UnitKey::Bench(s) => {
-            if has_lib {
-                unit_deps.insert(base_ident.clone(), true);
-            }
+            link_own_lib(&mut unit_deps, &mut dep_path_dirs);
             format!("{base_ident}__bench_{s}")
         }
+        UnitKey::BuildScript => format!("{base_ident}__build"),
+        UnitKey::Standalone(s) => {
+            link_own_lib(&mut unit_deps, &mut dep_path_dirs);
+            format!("{base_ident}__standalone_{s}")
+        }
     };
-    let meta = CrateMeta {
+    let crate_meta = CrateMeta {
         crate_ident,
-        has_cargo_toml: has_toml,
-        dep_aliases,
+        has_cargo_toml: meta.has_toml,
+        ws_root: meta.ws_root,
+        dep_aliases: meta.dep_aliases,
         dep_crates: unit_deps,
+        dep_path_dirs,
     };
-    (meta, lib_ident)
+    (crate_meta, lib_ident)
+}
+
+fn build_exact_crate_mods(
+    file_unit_mods: &[Vec<(usize, Vec<String>)>],
+    is_declared_mount: &[bool],
+    sidecars: &[RustFileSidecar],
+) -> CountedMap<(usize, Vec<String>), ModLoc> {
+    let mut exact_crate_mods: CountedMap<(usize, Vec<String>), ModLoc> = CountedMap::new();
+    for pass_declared in [true, false] {
+        for (idx, mounts) in file_unit_mods.iter().enumerate() {
+            if is_declared_mount[idx] != pass_declared {
+                continue;
+            }
+            for (cid, mod_segs) in mounts {
+                exact_crate_mods
+                    .entry((*cid, mod_segs.clone()))
+                    .or_insert(ModLoc {
+                        cid: *cid,
+                        file_idx: idx,
+                        inline_mod: Vec::new(),
+                    });
+                for inline in &sidecars[idx].inline_modules {
+                    let mut full = mod_segs.clone();
+                    full.extend(inline.iter().cloned());
+                    exact_crate_mods.entry((*cid, full)).or_insert(ModLoc {
+                        cid: *cid,
+                        file_idx: idx,
+                        inline_mod: inline.clone(),
+                    });
+                }
+            }
+        }
+    }
+    exact_crate_mods
+}
+
+fn record_unique_lib<K: Eq + std::hash::Hash>(
+    map: &mut HashMap<K, Option<usize>>,
+    key: K,
+    cid: usize,
+) {
+    match map.entry(key) {
+        std::collections::hash_map::Entry::Vacant(v) => {
+            v.insert(Some(cid));
+        }
+        std::collections::hash_map::Entry::Occupied(mut o) => {
+            if *o.get() != Some(cid) {
+                o.insert(None);
+            }
+        }
+    }
 }
 
 impl CargoLayout {
@@ -1241,14 +1403,18 @@ impl CargoLayout {
 
         let mut unit_to_id: HashMap<(String, UnitKey), usize> = HashMap::new();
         let mut crates: Vec<CrateMeta> = Vec::new();
-        let mut by_ident: HashMap<String, usize> = HashMap::new();
+        let mut lib_by_pkg_dir: HashMap<String, usize> = HashMap::new();
+        let mut lib_by_ws_ident: HashMap<(String, String), Option<usize>> = HashMap::new();
+        let mut lib_by_no_ws_ident_unique: HashMap<String, Option<usize>> = HashMap::new();
+        let mut lib_by_ident_unique: HashMap<String, Option<usize>> = HashMap::new();
         let mut file_crate: Vec<usize> = Vec::with_capacity(files.len());
         let mut file_mod_path: Vec<Vec<String>> = Vec::with_capacity(files.len());
+        let mut file_unit_keys: Vec<UnitKey> = Vec::with_capacity(files.len());
         let mut is_unit_root: Vec<bool> = Vec::with_capacity(files.len());
 
         for (prefix, rel_comps, meta) in resolved_pkgs {
             let has_lib = pkg_has_lib.get(&prefix).copied().unwrap_or(false);
-            let cls = classify_rel_components(&rel_comps, has_lib);
+            let cls = classify_rel_components(&rel_comps, has_lib, meta.has_toml);
             let unit_key = cls.unit.unwrap_or(UnitKey::Lib);
             let fallback_ident = prefix
                 .rsplit('/')
@@ -1256,60 +1422,47 @@ impl CargoLayout {
                 .filter(|s| !s.is_empty())
                 .unwrap_or("crate")
                 .to_owned();
-            let base_ident = meta.pkg_name.unwrap_or(fallback_ident).replace('-', "_");
+            let base_ident = meta
+                .pkg_name
+                .clone()
+                .unwrap_or(fallback_ident)
+                .replace('-', "_");
+            let ws_root = meta.ws_root.clone();
 
             let cid = if let Some(&existing) = unit_to_id.get(&(prefix.clone(), unit_key.clone())) {
                 existing
             } else {
                 let id = crates.len();
-                let (crate_meta, lib_ident) = build_unit_crate_meta(
-                    &unit_key,
-                    base_ident,
-                    has_lib,
-                    meta.has_toml,
-                    meta.dep_aliases,
-                    meta.dep_crates,
-                );
+                let (crate_meta, lib_ident) =
+                    build_unit_crate_meta(&unit_key, &prefix, base_ident, has_lib, meta);
                 if let Some(ident) = lib_ident {
-                    by_ident.insert(ident, id);
+                    lib_by_pkg_dir.entry(prefix.clone()).or_insert(id);
+                    if let Some(ws) = ws_root {
+                        record_unique_lib(&mut lib_by_ws_ident, (ws, ident.clone()), id);
+                    } else {
+                        record_unique_lib(&mut lib_by_no_ws_ident_unique, ident.clone(), id);
+                    }
+                    record_unique_lib(&mut lib_by_ident_unique, ident, id);
                 }
                 crates.push(crate_meta);
-                unit_to_id.insert((prefix, unit_key), id);
+                unit_to_id.insert((prefix, unit_key.clone()), id);
                 id
             };
             file_crate.push(cid);
             file_mod_path.push(cls.initial_mod_path);
+            file_unit_keys.push(unit_key);
             is_unit_root.push(cls.is_root);
         }
 
-        let file_unit_mods = propagate_declared_mod_ownership(
+        let (file_unit_mods, is_declared_mount) = propagate_declared_mod_ownership(
             declared_mod_links,
+            &file_unit_keys,
             &is_unit_root,
             &mut file_crate,
             &mut file_mod_path,
         );
-
-        let mut exact_crate_mods: HashMap<(usize, Vec<String>), ModLoc> = HashMap::new();
-        for (idx, mounts) in file_unit_mods.iter().enumerate() {
-            for (cid, mod_segs) in mounts {
-                exact_crate_mods
-                    .entry((*cid, mod_segs.clone()))
-                    .or_insert(ModLoc {
-                        cid: *cid,
-                        file_idx: idx,
-                        inline_mod: Vec::new(),
-                    });
-                for inline in &sidecars[idx].inline_modules {
-                    let mut full = mod_segs.clone();
-                    full.extend(inline.iter().cloned());
-                    exact_crate_mods.entry((*cid, full)).or_insert(ModLoc {
-                        cid: *cid,
-                        file_idx: idx,
-                        inline_mod: inline.clone(),
-                    });
-                }
-            }
-        }
+        let exact_crate_mods =
+            build_exact_crate_mods(&file_unit_mods, &is_declared_mount, sidecars);
 
         let ambiguous_mod_names = collect_ambiguous_mod_names(sidecars, declared_mod_links);
 
@@ -1319,7 +1472,10 @@ impl CargoLayout {
             file_mod_path,
             file_unit_mods,
             exact_crate_mods,
-            by_ident,
+            lib_by_pkg_dir,
+            lib_by_ws_ident,
+            lib_by_no_ws_ident_unique,
+            lib_by_ident_unique,
             ambiguous_mod_names,
         }
     }
@@ -1335,15 +1491,39 @@ impl CargoLayout {
     }
 
     fn dep_crate_for_ident(&self, src_cid: usize, ident: &str) -> Option<usize> {
-        let resolved_ident = self.crates[src_cid]
+        let src_meta = &self.crates[src_cid];
+        let resolved_ident = src_meta
             .dep_aliases
             .get(ident)
             .map_or(ident, String::as_str);
-        let &dep_cid = self.by_ident.get(resolved_ident)?;
-        let allowed = !self.crates[src_cid].has_cargo_toml
-            || self.crates[src_cid].dep_crates.contains_key(resolved_ident)
-            || self.crates[src_cid].crate_ident == resolved_ident;
-        allowed.then_some(dep_cid)
+        let allowed = !src_meta.has_cargo_toml
+            || src_meta.dep_crates.contains_key(resolved_ident)
+            || src_meta.crate_ident == resolved_ident;
+        if !allowed {
+            return None;
+        }
+        if let Some(target_dir) = src_meta
+            .dep_path_dirs
+            .get(resolved_ident)
+            .or_else(|| src_meta.dep_path_dirs.get(ident))
+        {
+            return self.lib_by_pkg_dir.get(target_dir).copied();
+        }
+        if let Some(ws) = &src_meta.ws_root {
+            if let Some(opt_cid) = self
+                .lib_by_ws_ident
+                .get(&(ws.clone(), resolved_ident.to_owned()))
+            {
+                return *opt_cid;
+            }
+            return self
+                .lib_by_no_ws_ident_unique
+                .get(resolved_ident)
+                .and_then(|opt| *opt);
+        }
+        self.lib_by_ident_unique
+            .get(resolved_ident)
+            .and_then(|opt| *opt)
     }
 
     fn longest_mod_match(
@@ -1430,8 +1610,8 @@ enum ReexportOutcome {
     Unresolved,
 }
 
-type ReexportMap = HashMap<ModId, HashMap<String, UseBinding>>;
-type GlobEdgeMap = HashMap<ModId, Vec<ModLoc>>;
+type ReexportMap = CountedMap<ModId, HashMap<String, UseBinding>>;
+type GlobEdgeMap = CountedMap<ModId, Vec<ModLoc>>;
 type GlobMemoMap = RefCell<HashMap<ModId, HashMap<String, GlobHit>>>;
 
 struct ModResolution {
@@ -1601,7 +1781,7 @@ fn compute_glob_exports_for_mod(
     ctx: &ReexportCtx<'_>,
 ) -> HashMap<String, GlobHit> {
     let mut out: HashMap<String, GlobHit> = HashMap::new();
-    let mut visited: HashMap<ModId, bool> = HashMap::new();
+    let mut visited: CountedMap<ModId, bool> = CountedMap::new();
     let mut queue: VecDeque<(ModLoc, usize)> = VecDeque::new();
     visited.insert(start_id.clone(), true);
 
@@ -1617,13 +1797,9 @@ fn compute_glob_exports_for_mod(
     while let Some((loc, depth)) = queue.pop_front() {
         inc_link_work_steps(1);
         let sidecar = &ctx.sidecars[loc.file_idx];
-        for (inline_mod, name) in sidecar.type_defs.keys() {
-            if inline_mod == &loc.inline_mod {
-                insert_glob_hit(&mut out, name.clone(), GlobHit::DirectDef(loc.clone()));
-            }
-        }
-        for (inline_mod, name) in sidecar.value_defs.keys() {
-            if inline_mod == &loc.inline_mod {
+        if let Some(defs) = sidecar.defs_by_inline_mod.get(&loc.inline_mod) {
+            for name in defs {
+                inc_link_work_steps(1);
                 insert_glob_hit(&mut out, name.clone(), GlobHit::DirectDef(loc.clone()));
             }
         }
@@ -2583,7 +2759,7 @@ fn resolve_reexports_map(
         pub_glob_edges,
         glob_memo: &glob_memo,
     };
-    let mut out = HashMap::new();
+    let mut out = CountedMap::new();
     for (mid, map) in raw_reexports {
         let mut resolved = HashMap::new();
         for (name, binding) in map {
@@ -2872,8 +3048,8 @@ fn build_use_binding_tables(
     let n = files.len();
     let mut state = UsePassState {
         scoped_use_bindings: vec![HashMap::new(); n],
-        reexports: HashMap::new(),
-        pub_glob_edges: HashMap::new(),
+        reexports: CountedMap::new(),
+        pub_glob_edges: CountedMap::new(),
         glob_seen: HashMap::new(),
         local_mod_globs: vec![Vec::new(); n],
         local_glob_seen: vec![HashMap::new(); n],
@@ -2882,8 +3058,8 @@ fn build_use_binding_tables(
     };
     seed_extern_crate_bindings(layout, sidecars, &mut state.scoped_use_bindings);
 
-    let empty_reexports = HashMap::new();
-    let empty_globs = HashMap::new();
+    let empty_reexports = CountedMap::new();
+    let empty_globs = CountedMap::new();
     let empty_memo = RefCell::new(HashMap::new());
     let empty_ctx = ReexportCtx {
         sidecars,
@@ -3752,57 +3928,73 @@ fn resolve_qualified_item_segs(
         name: head,
         has_generics,
     }) = segs.first()
-        && let Some(binding) = lookup_use_binding(gctx.scoped_use_bindings, src_idx, scope, head)
-            .cloned()
-            .or_else(|| resolve_ident_through_local_globs(gctx, src_idx, scope, head))
     {
-        match binding {
-            UseBinding::Module(loc) if !*has_generics => {
-                let base_mod = gctx.layout.loc_full_mod_path(&loc);
-                let (mod_loc, tail_start) = if let Some((sub_loc, k)) =
-                    gctx.layout.longest_mod_match(
-                        loc.cid,
-                        &base_mod,
-                        segs,
-                        1,
-                        segs.len().saturating_sub(2),
+        let mut binding_opt =
+            lookup_use_binding(gctx.scoped_use_bindings, src_idx, scope, head).cloned();
+        if binding_opt.is_none() && segs.len() == 2 {
+            let here = ModLoc {
+                cid: gctx.layout.file_crate[src_idx],
+                file_idx: src_idx,
+                inline_mod: scope.inline_mods.clone(),
+            };
+            if mod_loc_defines(gctx.ctx.sidecars, &here, head) {
+                return Some((here, segs_to_strings(segs.iter())));
+            }
+        }
+        if binding_opt.is_none() {
+            binding_opt = resolve_ident_through_local_globs(gctx, src_idx, scope, head);
+        }
+        if let Some(binding) = binding_opt {
+            match binding {
+                UseBinding::Module(loc) if !*has_generics => {
+                    let base_mod = gctx.layout.loc_full_mod_path(&loc);
+                    let (mod_loc, tail_start) = if let Some((sub_loc, k)) =
+                        gctx.layout.longest_mod_match(
+                            loc.cid,
+                            &base_mod,
+                            segs,
+                            1,
+                            segs.len().saturating_sub(2),
+                            gctx.ctx,
+                        ) {
+                        (sub_loc, 1 + k)
+                    } else {
+                        (loc, 1)
+                    };
+                    let tail = segs_to_strings(segs.iter().skip(tail_start));
+                    return match follow_reexport_from_caller(
+                        gctx.layout,
+                        (src_idx, &scope.inline_mods),
+                        &mod_loc,
+                        &tail,
+                        gctx.scoped_use_bindings,
+                        gctx.local_mod_globs,
                         gctx.ctx,
                     ) {
-                    (sub_loc, 1 + k)
-                } else {
-                    (loc, 1)
-                };
-                let tail = segs_to_strings(segs.iter().skip(tail_start));
-                return match follow_reexport_from_caller(
-                    gctx.layout,
-                    (src_idx, &scope.inline_mods),
-                    &mod_loc,
-                    &tail,
-                    gctx.scoped_use_bindings,
-                    gctx.local_mod_globs,
-                    gctx.ctx,
-                ) {
-                    ReexportOutcome::Resolved(floc, ftail) => Some((floc, ftail)),
-                    ReexportOutcome::Unresolved => None,
-                };
+                        ReexportOutcome::Resolved(floc, ftail) => Some((floc, ftail)),
+                        ReexportOutcome::Unresolved => None,
+                    };
+                }
+                UseBinding::Item { loc, item_segs } => {
+                    let mut combined = item_segs;
+                    combined.extend(segs.iter().skip(1).map(|s| s.as_str().to_owned()));
+                    return match follow_reexport_from_caller(
+                        gctx.layout,
+                        (src_idx, &scope.inline_mods),
+                        &loc,
+                        &combined,
+                        gctx.scoped_use_bindings,
+                        gctx.local_mod_globs,
+                        gctx.ctx,
+                    ) {
+                        ReexportOutcome::Resolved(floc, ftail) => Some((floc, ftail)),
+                        ReexportOutcome::Unresolved => None,
+                    };
+                }
+                UseBinding::External | UseBinding::LocalShadow | UseBinding::Module(_) => {
+                    return None;
+                }
             }
-            UseBinding::Item { loc, item_segs } => {
-                let mut combined = item_segs;
-                combined.extend(segs.iter().skip(1).map(|s| s.as_str().to_owned()));
-                return match follow_reexport_from_caller(
-                    gctx.layout,
-                    (src_idx, &scope.inline_mods),
-                    &loc,
-                    &combined,
-                    gctx.scoped_use_bindings,
-                    gctx.local_mod_globs,
-                    gctx.ctx,
-                ) {
-                    ReexportOutcome::Resolved(floc, ftail) => Some((floc, ftail)),
-                    ReexportOutcome::Unresolved => None,
-                };
-            }
-            UseBinding::External | UseBinding::LocalShadow | UseBinding::Module(_) => return None,
         }
     }
 
@@ -4611,14 +4803,80 @@ fn resolve_scoped_type_ref(
     ReceiverResolution::External
 }
 
-fn is_constructor_method_name(method: &str) -> bool {
+fn is_smart_ptr_or_blanket_method(method: &str) -> bool {
     matches!(
         method,
-        "new" | "default" | "from" | "try_from" | "create" | "open" | "build"
-    ) || method.starts_with("with_")
-        || method.starts_with("open_")
-        || method.starts_with("from_")
-        || method.starts_with("parse_")
+        "clone"
+            | "clone_from"
+            | "as_ref"
+            | "as_mut"
+            | "as_ptr"
+            | "as_mut_ptr"
+            | "borrow"
+            | "borrow_mut"
+            | "deref"
+            | "deref_mut"
+            | "into_inner"
+            | "try_unwrap"
+            | "downgrade"
+            | "strong_count"
+            | "weak_count"
+            | "ptr_eq"
+            | "make_mut"
+            | "get_mut"
+            | "into_raw"
+            | "from_raw"
+            | "into_boxed_slice"
+            | "leak"
+            | "pin"
+            | "to_owned"
+            | "into"
+            | "try_into"
+            | "type_id"
+    )
+}
+
+fn is_lock_result_method(method: &str) -> bool {
+    is_smart_ptr_or_blanket_method(method)
+        || matches!(
+            method,
+            "unwrap"
+                | "expect"
+                | "ok"
+                | "err"
+                | "is_ok"
+                | "is_err"
+                | "unwrap_or"
+                | "unwrap_or_else"
+                | "unwrap_or_default"
+                | "map"
+                | "map_err"
+                | "and_then"
+                | "or_else"
+                | "inspect"
+                | "inspect_err"
+        )
+}
+
+fn can_dispatch_through_wrappers(wrappers: &[WrapperKind], method: &str) -> bool {
+    if wrappers.is_empty() {
+        return true;
+    }
+    if wrappers.iter().any(|w| {
+        matches!(
+            w,
+            WrapperKind::Option | WrapperKind::Result | WrapperKind::Lock | WrapperKind::Cell
+        )
+    }) {
+        return false;
+    }
+    if wrappers
+        .iter()
+        .any(|w| matches!(w, WrapperKind::LockGuardOrResult))
+    {
+        return !is_lock_result_method(method);
+    }
+    !is_smart_ptr_or_blanket_method(method)
 }
 
 fn resolve_fn_call_callee_loc(
@@ -4688,10 +4946,10 @@ fn resolve_fn_call_return_receiver(
     callee_segs: &[AstPathSeg],
     call_scope: &LexicalScope,
     is_iter: bool,
-) -> (Option<String>, ReceiverResolution) {
+) -> (Option<String>, ReceiverResolution, Vec<WrapperKind>) {
     let Some((floc, fsegs)) = resolve_fn_call_callee_loc(tables, src_idx, callee_segs, call_scope)
     else {
-        return (None, ReceiverResolution::External);
+        return (None, ReceiverResolution::External, Vec::new());
     };
 
     if fsegs.len() == 1 {
@@ -4704,6 +4962,7 @@ fn resolve_fn_call_return_receiver(
             return (
                 Some(fname.clone()),
                 ReceiverResolution::Known((floc.file_idx, floc.inline_mod, fname.clone())),
+                Vec::new(),
             );
         }
         if let Some(ret) =
@@ -4715,10 +4974,11 @@ fn resolve_fn_call_return_receiver(
                 return (
                     Some(tref.display_name.clone()),
                     resolve_scoped_type_ref(tables, floc.file_idx, tref),
+                    tref.wrappers.clone(),
                 );
             }
         }
-        return (None, ReceiverResolution::External);
+        return (None, ReceiverResolution::External, Vec::new());
     }
 
     if fsegs.len() == 2 {
@@ -4732,6 +4992,7 @@ fn resolve_fn_call_return_receiver(
             return (
                 Some(owner.clone()),
                 ReceiverResolution::Known((floc.file_idx, floc.inline_mod, owner.clone())),
+                Vec::new(),
             );
         }
         let tkey = (floc.file_idx, floc.inline_mod.clone(), owner.clone());
@@ -4744,20 +5005,173 @@ fn resolve_fn_call_return_receiver(
                 return (
                     Some(tref.display_name.clone()),
                     resolve_scoped_type_ref(tables, *impl_file, tref),
+                    tref.wrappers.clone(),
                 );
             }
         }
         if !is_iter
+            && member == "default"
+            && tables.sidecars[floc.file_idx]
+                .derived_defaults
+                .contains_key(&(floc.inline_mod.clone(), owner.clone()))
             && let Some(TypeDefKind::Struct | TypeDefKind::Enum) = tables.sidecars[floc.file_idx]
                 .type_defs
                 .get(&(floc.inline_mod.clone(), owner.clone()))
-            && is_constructor_method_name(member)
         {
-            return (Some(owner.clone()), ReceiverResolution::Known(tkey));
+            return (
+                Some(owner.clone()),
+                ReceiverResolution::Known(tkey),
+                Vec::new(),
+            );
         }
     }
 
-    (None, ReceiverResolution::External)
+    (None, ReceiverResolution::External, Vec::new())
+}
+
+fn resolve_unwrap_receiver_fact(
+    tables: &LinkTables<'_>,
+    reg: &TypeAndMethodRegistries,
+    src_idx: usize,
+    base: &MethodReceiverFact,
+    op: UnwrapOp,
+    method_name: Option<&str>,
+    depth: usize,
+) -> (Option<String>, ReceiverResolution, Vec<WrapperKind>) {
+    let (disp, res, mut wrappers) =
+        resolve_method_receiver_fact(tables, reg, src_idx, base, depth + 1);
+    let peel_smart_derefs = |ws: &mut Vec<WrapperKind>| {
+        while matches!(ws.first(), Some(WrapperKind::SmartPtr | WrapperKind::Guard)) {
+            ws.remove(0);
+        }
+    };
+    let mut matched = true;
+    match op {
+        UnwrapOp::Try | UnwrapOp::OptionOrResult => {
+            if matches!(
+                wrappers.first(),
+                Some(WrapperKind::Option | WrapperKind::Result)
+            ) {
+                wrappers.remove(0);
+            } else if matches!(wrappers.first(), Some(WrapperKind::LockGuardOrResult)) {
+                wrappers[0] = WrapperKind::Guard;
+            } else {
+                matched = false;
+            }
+        }
+        UnwrapOp::OkToOption => {
+            if matches!(wrappers.first(), Some(WrapperKind::Result)) {
+                wrappers[0] = WrapperKind::Option;
+            } else if matches!(wrappers.first(), Some(WrapperKind::LockGuardOrResult)) {
+                wrappers[0] = WrapperKind::Guard;
+                wrappers.insert(0, WrapperKind::Option);
+            } else {
+                matched = false;
+            }
+        }
+        UnwrapOp::Lock => {
+            peel_smart_derefs(&mut wrappers);
+            if matches!(wrappers.first(), Some(WrapperKind::Lock)) {
+                wrappers[0] = WrapperKind::LockGuardOrResult;
+            } else {
+                matched = false;
+            }
+        }
+        UnwrapOp::Borrow => {
+            peel_smart_derefs(&mut wrappers);
+            if matches!(wrappers.first(), Some(WrapperKind::Cell)) {
+                wrappers[0] = WrapperKind::Guard;
+            } else {
+                matched = false;
+            }
+        }
+        UnwrapOp::AsRef => {
+            if matches!(
+                wrappers.first(),
+                Some(WrapperKind::SmartPtr | WrapperKind::Guard)
+            ) {
+                wrappers.remove(0);
+            } else if matches!(
+                wrappers.first(),
+                Some(WrapperKind::Option | WrapperKind::Result)
+            ) {
+                if matches!(method_name, Some("as_deref" | "as_deref_mut"))
+                    && matches!(wrappers.get(1), Some(WrapperKind::SmartPtr))
+                {
+                    wrappers.remove(1);
+                }
+            } else {
+                matched = false;
+            }
+        }
+        UnwrapOp::Deref => {
+            if matches!(
+                wrappers.first(),
+                Some(WrapperKind::SmartPtr | WrapperKind::Guard | WrapperKind::LockGuardOrResult)
+            ) {
+                wrappers.remove(0);
+            } else if !wrappers.is_empty() {
+                matched = false;
+            }
+        }
+    }
+    if matched {
+        return (disp, res, wrappers);
+    }
+    if wrappers.is_empty()
+        && let Some(mname) = method_name
+        && let ReceiverResolution::Known(base_tkey) = res
+        && let Some(Some((impl_file, ret))) =
+            reg.typed_method_returns.get(&(base_tkey, mname.to_owned()))
+        && let Some(tref) = &ret.val_ty
+    {
+        return (
+            Some(tref.display_name.clone()),
+            resolve_scoped_type_ref(tables, *impl_file, tref),
+            tref.wrappers.clone(),
+        );
+    }
+    (None, ReceiverResolution::External, Vec::new())
+}
+
+fn resolve_value_path_receiver_fact(
+    tables: &LinkTables<'_>,
+    src_idx: usize,
+    tref: &ScopedTypeRef,
+) -> (Option<String>, ReceiverResolution, Vec<WrapperKind>) {
+    if tref.is_type_param || tref.segs.is_empty() || is_builtin_type(&tref.display_name) {
+        return (None, ReceiverResolution::External, Vec::new());
+    }
+    let resolved = if tref.segs.len() == 1 {
+        if let AstPathSeg::Ident { name, .. } = &tref.segs[0] {
+            resolve_single_ident_type_ref(tables, src_idx, tref, name)
+                .unwrap_or(ReceiverResolution::External)
+        } else {
+            ReceiverResolution::External
+        }
+    } else {
+        let (tloc_opt, tname, _) = resolve_nominal_path(tables, src_idx, &tref.scope, &tref.segs);
+        if let Some(tloc) = tloc_opt {
+            ReceiverResolution::Known((tloc.file_idx, tloc.inline_mod, tname))
+        } else {
+            ReceiverResolution::External
+        }
+    };
+    if let ReceiverResolution::Known(tkey) = resolved
+        && matches!(
+            tables.sidecars[tkey.0]
+                .type_defs
+                .get(&(tkey.1.clone(), tkey.2.clone())),
+            Some(TypeDefKind::Struct)
+        )
+    {
+        return (
+            Some(tkey.2.clone()),
+            ReceiverResolution::Known(tkey),
+            tref.wrappers.clone(),
+        );
+    }
+    (None, ReceiverResolution::External, Vec::new())
 }
 
 fn resolve_method_receiver_fact(
@@ -4766,61 +5180,43 @@ fn resolve_method_receiver_fact(
     src_idx: usize,
     fact: &MethodReceiverFact,
     depth: usize,
-) -> (Option<String>, ReceiverResolution) {
-    if depth > 6 {
-        return (None, ReceiverResolution::External);
+) -> (Option<String>, ReceiverResolution, Vec<WrapperKind>) {
+    if depth > 10 {
+        return (None, ReceiverResolution::External, Vec::new());
     }
     match fact {
-        MethodReceiverFact::Unresolved => (None, ReceiverResolution::External),
+        MethodReceiverFact::Unresolved => (None, ReceiverResolution::External, Vec::new()),
         MethodReceiverFact::Direct(tref) => (
             Some(tref.display_name.clone()),
             resolve_scoped_type_ref(tables, src_idx, tref),
+            tref.wrappers.clone(),
         ),
         MethodReceiverFact::ValuePath(tref) => {
-            if tref.is_type_param || tref.segs.is_empty() || is_builtin_type(&tref.display_name) {
-                return (None, ReceiverResolution::External);
-            }
-            let resolved = if tref.segs.len() == 1 {
-                if let AstPathSeg::Ident { name, .. } = &tref.segs[0] {
-                    resolve_single_ident_type_ref(tables, src_idx, tref, name)
-                        .unwrap_or(ReceiverResolution::External)
-                } else {
-                    ReceiverResolution::External
-                }
-            } else {
-                let (tloc_opt, tname, _) =
-                    resolve_nominal_path(tables, src_idx, &tref.scope, &tref.segs);
-                if let Some(tloc) = tloc_opt {
-                    ReceiverResolution::Known((tloc.file_idx, tloc.inline_mod, tname))
-                } else {
-                    ReceiverResolution::External
-                }
-            };
-            if let ReceiverResolution::Known(tkey) = resolved
-                && matches!(
-                    tables.sidecars[tkey.0]
-                        .type_defs
-                        .get(&(tkey.1.clone(), tkey.2.clone())),
-                    Some(TypeDefKind::Struct)
-                )
-            {
-                return (Some(tkey.2.clone()), ReceiverResolution::Known(tkey));
-            }
-            (None, ReceiverResolution::External)
+            resolve_value_path_receiver_fact(tables, src_idx, tref)
         }
         MethodReceiverFact::Field { base, field } => {
-            let (_, base_res) = resolve_method_receiver_fact(tables, reg, src_idx, base, depth + 1);
+            let (_, base_res, base_wrappers) =
+                resolve_method_receiver_fact(tables, reg, src_idx, base, depth + 1);
+            if !base_wrappers.iter().all(|w| {
+                matches!(
+                    w,
+                    WrapperKind::SmartPtr | WrapperKind::Guard | WrapperKind::LockGuardOrResult
+                )
+            }) {
+                return (None, ReceiverResolution::External, Vec::new());
+            }
             let ReceiverResolution::Known(base_tkey) = base_res else {
-                return (None, ReceiverResolution::External);
+                return (None, ReceiverResolution::External, Vec::new());
             };
             let Some((decl_file, field_tref)) =
                 reg.typed_struct_fields.get(&(base_tkey, field.clone()))
             else {
-                return (None, ReceiverResolution::External);
+                return (None, ReceiverResolution::External, Vec::new());
             };
             (
                 Some(field_tref.display_name.clone()),
                 resolve_scoped_type_ref(tables, *decl_file, field_tref),
+                field_tref.wrappers.clone(),
             )
         }
         MethodReceiverFact::FnCallReturn {
@@ -4835,24 +5231,42 @@ fn resolve_method_receiver_fact(
             method,
             is_iter,
         } => {
-            let (_, base_res) = resolve_method_receiver_fact(tables, reg, src_idx, base, depth + 1);
+            let (_, base_res, base_wrappers) =
+                resolve_method_receiver_fact(tables, reg, src_idx, base, depth + 1);
+            if !can_dispatch_through_wrappers(&base_wrappers, method) {
+                return (None, ReceiverResolution::External, Vec::new());
+            }
             let ReceiverResolution::Known(base_tkey) = base_res else {
-                return (None, ReceiverResolution::External);
+                return (None, ReceiverResolution::External, Vec::new());
             };
             let Some(Some((impl_file, ret))) =
                 reg.typed_method_returns.get(&(base_tkey, method.clone()))
             else {
-                return (None, ReceiverResolution::External);
+                return (None, ReceiverResolution::External, Vec::new());
             };
             let chosen = if *is_iter { &ret.iter_ty } else { &ret.val_ty };
             let Some(tref) = chosen else {
-                return (None, ReceiverResolution::External);
+                return (None, ReceiverResolution::External, Vec::new());
             };
             (
                 Some(tref.display_name.clone()),
                 resolve_scoped_type_ref(tables, *impl_file, tref),
+                tref.wrappers.clone(),
             )
         }
+        MethodReceiverFact::Unwrap {
+            base,
+            op,
+            method_name,
+        } => resolve_unwrap_receiver_fact(
+            tables,
+            reg,
+            src_idx,
+            base,
+            *op,
+            method_name.as_deref(),
+            depth,
+        ),
     }
 }
 
@@ -4865,13 +5279,19 @@ fn resolve_method_call_rel_fact(
 ) -> Option<usize> {
     inc_link_work_steps(1);
     let AstRelFact::MethodCall {
-        method, receiver, ..
+        method,
+        receiver,
+        raw_receiver,
+        ..
     } = fact
     else {
         return None;
     };
-    let (display_opt, resolved) = resolve_method_receiver_fact(tables, reg, src_idx, receiver, 0);
-    if let Some(disp) = display_opt
+    let (display_opt, resolved, wrappers) =
+        resolve_method_receiver_fact(tables, reg, src_idx, receiver, 0);
+    let dispatch_ok = can_dispatch_through_wrappers(&wrappers, method);
+    if dispatch_ok
+        && let Some(disp) = display_opt
         && !disp.is_empty()
         && !is_builtin_type(&disp)
     {
@@ -4879,6 +5299,17 @@ fn resolve_method_call_rel_fact(
             .insert("receiver_type".to_owned(), Value::String(disp.clone()));
         rel.target_symbol = format!("{disp}.{method}");
         rel.annotations.remove("unresolved_receiver");
+    } else {
+        rel.annotations.remove("receiver_type");
+        if let Some(raw_recv) = raw_receiver {
+            rel.target_symbol = format!("{raw_recv}.{method}");
+            rel.annotations.remove("unresolved_receiver");
+        } else {
+            rel.target_symbol = format!("<unresolved>.{method}");
+            rel.annotations
+                .insert("unresolved_receiver".to_owned(), Value::Bool(true));
+        }
+        return None;
     }
     let ReceiverResolution::Known(tkey) = resolved else {
         return None;

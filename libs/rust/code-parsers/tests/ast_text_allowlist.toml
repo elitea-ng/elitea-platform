@@ -5820,21 +5820,21 @@ test = "rust_ast_attributes_modifiers_fields_and_body_types"
 
 [[allow]]
 file = "rust_lang/body.rs"
+fn = "infer_expr_receiver_fact"
+pattern = "contains"
+max_hits = 1
+class = "A-ident"
+reason = "Checks local binding set membership in `rust_lang/body.rs::infer_expr_receiver_fact`."
+test = "neg_round4_p1_s1_block_and_pattern_scoping"
+
+[[allow]]
+file = "rust_lang/body.rs"
 fn = "has_self_parameter"
 pattern = "starts_with"
 max_hits = 1
 class = "A-ident"
 reason = "Checks constructed prefix/suffix or keyword marker in `rust_lang/body.rs::has_self_parameter` via `starts_with` (`super::visitor::py_strip(self.text(c`)."
 test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/body.rs"
-fn = "infer_expr_type"
-pattern = "starts_with"
-max_hits = 4
-class = "A-ident"
-reason = "Checks constructed prefix/suffix or keyword marker in `rust_lang/body.rs::infer_expr_type` via `starts_with` (`method.starts_with('with_')`)."
-test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
 
 [[allow]]
 file = "rust_lang/body.rs"
@@ -6005,51 +6005,6 @@ test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]
 file = "rust_lang/mod.rs"
-fn = "classify_cargo_toml_dep_section"
-pattern = "split"
-max_hits = 3
-class = "A-path"
-reason = "Splits dotted Cargo.toml dependency section headers in `rust_lang/mod.rs::classify_cargo_toml_dep_section` via `split`."
-test = "recall_round3_g01_g02_g03_g04_g05_h09_h11"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "classify_cargo_toml_dep_section"
-pattern = "split_once"
-max_hits = 1
-class = "A-path"
-reason = "Splits `target.<cfg>.dependencies` section headers in `rust_lang/mod.rs::classify_cargo_toml_dep_section` via `split_once`."
-test = "recall_round3_g01_g02_g03_g04_g05_h09_h11"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "classify_cargo_toml_dep_section"
-pattern = "starts_with"
-max_hits = 1
-class = "A-path"
-reason = "Detects `[target.*]` Cargo.toml dependency sections in `rust_lang/mod.rs::classify_cargo_toml_dep_section` via `starts_with`."
-test = "recall_round3_g01_g02_g03_g04_g05_h09_h11"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "classify_cargo_toml_dep_section"
-pattern = "strip_prefix"
-max_hits = 2
-class = "A-path"
-reason = "Strips dependency table header prefixes in `rust_lang/mod.rs::classify_cargo_toml_dep_section` via `strip_prefix`."
-test = "recall_round3_g01_g02_g03_g04_g05_h09_h11"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "classify_cargo_toml_dep_section"
-pattern = "trim_matches"
-max_hits = 3
-class = "A-path"
-reason = "Strips quotes on Cargo.toml dependency section keys in `rust_lang/mod.rs::classify_cargo_toml_dep_section` via `trim_matches`."
-test = "recall_round3_g01_g02_g03_g04_g05_h09_h11"
-
-[[allow]]
-file = "rust_lang/mod.rs"
 fn = "discover"
 pattern = "replace"
 max_hits = 1
@@ -6065,60 +6020,6 @@ max_hits = 1
 class = "A-path"
 reason = "Extracts crate fallback directory name in `rust_lang/mod.rs::discover` via `rsplit`."
 test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "extract_inline_package_value"
-pattern = "replace"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes hyphenated package names in Cargo.toml inline tables in `rust_lang/mod.rs::extract_inline_package_value` via `replace`."
-test = "recall_round3_g01_g02_g03_g04_g05_h09_h11"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "extract_inline_package_value"
-pattern = "split"
-max_hits = 1
-class = "A-path"
-reason = "Splits comma-separated Cargo.toml inline table entries in `rust_lang/mod.rs::extract_inline_package_value` via `split`."
-test = "recall_round3_g01_g02_g03_g04_g05_h09_h11"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "extract_inline_package_value"
-pattern = "split_once"
-max_hits = 1
-class = "A-path"
-reason = "Splits `key = value` pairs in Cargo.toml inline tables in `rust_lang/mod.rs::extract_inline_package_value` via `split_once`."
-test = "recall_round3_g01_g02_g03_g04_g05_h09_h11"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "extract_inline_package_value"
-pattern = "trim"
-max_hits = 3
-class = "A-path"
-reason = "Trims whitespace around Cargo.toml inline table entries in `rust_lang/mod.rs::extract_inline_package_value` via `trim`."
-test = "recall_round3_g01_g02_g03_g04_g05_h09_h11"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "extract_inline_package_value"
-pattern = "trim_matches"
-max_hits = 3
-class = "A-path"
-reason = "Strips braces and quotes in Cargo.toml inline table entries in `rust_lang/mod.rs::extract_inline_package_value` via `trim_matches`."
-test = "recall_round3_g01_g02_g03_g04_g05_h09_h11"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "is_constructor_method_name"
-pattern = "starts_with"
-max_hits = 4
-class = "A-ident"
-reason = "Matches Rust builder constructor prefixes (`with_`, `open_`, `from_`, `parse_`) on AST method identifier in `rust_lang/mod.rs::is_constructor_method_name`."
-test = "recall_pub_crate_reexport_path_test_super_glob_and_dep_receiver_methods"
 
 [[allow]]
 file = "rust_lang/mod.rs"
@@ -6159,82 +6060,10 @@ test = "rust_abstract_type_default_parity_and_external_trait_target"
 [[allow]]
 file = "rust_lang/mod.rs"
 fn = "parse_cargo_toml_meta"
-pattern = "ends_with"
-max_hits = 1
-class = "A-path"
-reason = "Checks closing bracket on Cargo.toml section headers in `rust_lang/mod.rs::parse_cargo_toml_meta` via `ends_with`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "lines"
-max_hits = 1
-class = "A-path"
-reason = "Iterates Cargo.toml metadata lines in `rust_lang/mod.rs::parse_cargo_toml_meta` via `lines`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "range_slice"
-max_hits = 1
-class = "A-path"
-reason = "Extracts bracketed Cargo.toml section header name in `rust_lang/mod.rs::parse_cargo_toml_meta` via slice indexing."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
 pattern = "replace"
-max_hits = 7
+max_hits = 4
 class = "A-path"
 reason = "Normalizes hyphenated crate identifiers in `rust_lang/mod.rs::parse_cargo_toml_meta` via `replace`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "split"
-max_hits = 1
-class = "A-path"
-reason = "Strips inline TOML comments in `rust_lang/mod.rs::parse_cargo_toml_meta` via `split`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "split_once"
-max_hits = 2
-class = "A-path"
-reason = "Splits `key = value` and dotted Cargo.toml dependency keys in `rust_lang/mod.rs::parse_cargo_toml_meta` via `split_once`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "starts_with"
-max_hits = 1
-class = "A-path"
-reason = "Checks opening bracket on Cargo.toml section headers in `rust_lang/mod.rs::parse_cargo_toml_meta` via `starts_with`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "trim"
-max_hits = 6
-class = "A-path"
-reason = "Trims whitespace around Cargo.toml keys and values in `rust_lang/mod.rs::parse_cargo_toml_meta` via `trim`."
-test = "rust_abstract_type_default_parity_and_external_trait_target"
-
-[[allow]]
-file = "rust_lang/mod.rs"
-fn = "parse_cargo_toml_meta"
-pattern = "trim_matches"
-max_hits = 6
-class = "A-path"
-reason = "Strips quotes on Cargo.toml dependency identifiers in `rust_lang/mod.rs::parse_cargo_toml_meta` via `trim_matches`."
 test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]

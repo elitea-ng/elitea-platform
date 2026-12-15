@@ -12,7 +12,7 @@ use super::{is_builtin_macro, is_builtin_type};
 use crate::model::RelationshipType;
 use serde_json::{Map, Value};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use tree_sitter::Node;
 
 const WRAPPER_UNWRAP_TYPES: &[&str] = &[
@@ -26,6 +26,8 @@ const WRAPPER_UNWRAP_TYPES: &[&str] = &[
     "MutexGuard",
     "RwLockReadGuard",
     "RwLockWriteGuard",
+    "Ref",
+    "RefMut",
     "Option",
     "Result",
     "Pin",
@@ -49,6 +51,14 @@ const ITER_UNWRAP_TYPES: &[&str] = &[
 const MAX_MACRO_TT_BYTES: usize = 16_384;
 const MAX_MACRO_REPARSE_DEPTH: usize = 3;
 const MAX_ALIAS_HOPS: usize = 3;
+
+struct SavedLocalEnv {
+    bindings: HashSet<String>,
+    vars: HashMap<String, String>,
+    inits: HashMap<String, String>,
+    var_refs: HashMap<String, super::ScopedTypeRef>,
+    init_facts: HashMap<String, super::MethodReceiverFact>,
+}
 
 thread_local! {
     static RUST_TYPE_PARSER: RefCell<tree_sitter::Parser> = RefCell::new({
@@ -139,7 +149,25 @@ fn first_type_arg(args_node: Node<'_>) -> Option<Node<'_>> {
         })
 }
 
-fn unwrap_rust_core_type_node<'a>(src: &str, mut node: Node<'a>) -> Option<Node<'a>> {
+fn classify_wrapper_type(short: &str) -> Option<super::WrapperKind> {
+    match short {
+        "Option" => Some(super::WrapperKind::Option),
+        "Result" => Some(super::WrapperKind::Result),
+        "Mutex" | "RwLock" => Some(super::WrapperKind::Lock),
+        "Cell" | "RefCell" => Some(super::WrapperKind::Cell),
+        "MutexGuard" | "RwLockReadGuard" | "RwLockWriteGuard" | "Ref" | "RefMut" => {
+            Some(super::WrapperKind::Guard)
+        }
+        "Box" | "Arc" | "Rc" | "Pin" | "Cow" | "ManuallyDrop" => Some(super::WrapperKind::SmartPtr),
+        _ => None,
+    }
+}
+
+fn unwrap_rust_core_type_node_with_wrappers<'a>(
+    src: &str,
+    mut node: Node<'a>,
+) -> Option<(Node<'a>, Vec<super::WrapperKind>)> {
+    let mut wrappers = Vec::new();
     for _ in 0..8 {
         match node.kind() {
             "reference_type" | "pointer_type" | "qualified_type" => {
@@ -166,13 +194,14 @@ fn unwrap_rust_core_type_node<'a>(src: &str, mut node: Node<'a>) -> Option<Node<
                 let outer_short = node
                     .child_by_field_name("type")
                     .map_or("", |t| type_short_name(src, t));
-                if WRAPPER_UNWRAP_TYPES.contains(&outer_short)
+                if let Some(wk) = classify_wrapper_type(outer_short)
                     && let Some(args) = node.child_by_field_name("type_arguments")
                     && let Some(arg) = first_type_arg(args)
                 {
+                    wrappers.push(wk);
                     node = arg;
                 } else {
-                    return Some(node);
+                    return Some((node, wrappers));
                 }
             }
             "bracketed_type" => {
@@ -183,40 +212,53 @@ fn unwrap_rust_core_type_node<'a>(src: &str, mut node: Node<'a>) -> Option<Node<
             | "primitive_type"
             | "scoped_identifier"
             | "identifier"
-            | "self" => return Some(node),
+            | "self" => return Some((node, wrappers)),
             _ => return None,
         }
     }
-    Some(node)
+    Some((node, wrappers))
 }
 
-fn unwrap_rust_iter_elem_node<'a>(src: &str, mut node: Node<'a>) -> Option<Node<'a>> {
+fn unwrap_rust_core_type_node<'a>(src: &str, node: Node<'a>) -> Option<Node<'a>> {
+    unwrap_rust_core_type_node_with_wrappers(src, node).map(|(n, _)| n)
+}
+
+fn unwrap_rust_iter_elem_node_with_wrappers<'a>(
+    src: &str,
+    mut node: Node<'a>,
+) -> Option<(Node<'a>, Vec<super::WrapperKind>)> {
     for _ in 0..8 {
         match node.kind() {
             "reference_type" | "pointer_type" | "qualified_type" => {
                 node = node.child_by_field_name("type")?;
             }
             "array_type" => {
-                return unwrap_rust_core_type_node(src, node.child_by_field_name("element")?);
+                return unwrap_rust_core_type_node_with_wrappers(
+                    src,
+                    node.child_by_field_name("element")?,
+                );
             }
             "generic_type" => {
                 let outer_short = node
                     .child_by_field_name("type")
                     .map_or("", |t| type_short_name(src, t));
-                if (WRAPPER_UNWRAP_TYPES.contains(&outer_short)
-                    || ITER_UNWRAP_TYPES.contains(&outer_short))
-                    && let Some(args) = node.child_by_field_name("type_arguments")
+                if let Some(args) = node.child_by_field_name("type_arguments")
                     && let Some(arg) = first_type_arg(args)
                 {
-                    node = arg;
-                } else {
-                    return unwrap_rust_core_type_node(src, node);
+                    if ITER_UNWRAP_TYPES.contains(&outer_short) {
+                        return unwrap_rust_core_type_node_with_wrappers(src, arg);
+                    }
+                    if classify_wrapper_type(outer_short).is_some() {
+                        node = arg;
+                        continue;
+                    }
                 }
+                return unwrap_rust_core_type_node_with_wrappers(src, node);
             }
-            _ => return unwrap_rust_core_type_node(src, node),
+            _ => return unwrap_rust_core_type_node_with_wrappers(src, node),
         }
     }
-    unwrap_rust_core_type_node(src, node)
+    unwrap_rust_core_type_node_with_wrappers(src, node)
 }
 
 fn unwrap_rust_result_err_node<'a>(src: &str, mut ty: Node<'a>) -> Option<Node<'a>> {
@@ -961,6 +1003,7 @@ impl Visitor<'_> {
         core_node: Node<'_>,
         display_name: String,
         owner_override: Option<(&str, Option<&[super::AstPathSeg]>)>,
+        wrappers: Vec<super::WrapperKind>,
     ) -> Option<super::ScopedTypeRef> {
         if display_name.is_empty() || is_builtin_type(&display_name) {
             return None;
@@ -996,6 +1039,7 @@ impl Visitor<'_> {
             segs,
             scope: self.current_lexical_scope(),
             is_type_param: is_tp,
+            wrappers,
         })
     }
 
@@ -1008,8 +1052,9 @@ impl Visitor<'_> {
             .map(|(o, _)| o)
             .or(self.impl_target.as_deref());
         let display_name = clean_rust_type_node(self.source_text(), node, impl_name);
-        let core_node = unwrap_rust_core_type_node(self.source_text(), node)?;
-        self.scoped_type_ref_from_core_node(core_node, display_name, owner_override)
+        let (core_node, wrappers) =
+            unwrap_rust_core_type_node_with_wrappers(self.source_text(), node)?;
+        self.scoped_type_ref_from_core_node(core_node, display_name, owner_override, wrappers)
     }
 
     fn scoped_iter_ref_from_node(
@@ -1021,8 +1066,9 @@ impl Visitor<'_> {
             .map(|(o, _)| o)
             .or(self.impl_target.as_deref());
         let display_name = clean_rust_iter_elem_node(self.source_text(), node, impl_name);
-        let core_node = unwrap_rust_iter_elem_node(self.source_text(), node)?;
-        self.scoped_type_ref_from_core_node(core_node, display_name, owner_override)
+        let (core_node, wrappers) =
+            unwrap_rust_iter_elem_node_with_wrappers(self.source_text(), node)?;
+        self.scoped_type_ref_from_core_node(core_node, display_name, owner_override, wrappers)
     }
 
     fn collect_generic_trait_bounds(
@@ -1089,22 +1135,37 @@ impl Visitor<'_> {
     }
 
     pub(super) fn collect_pattern_idents(node: Node<'_>, source: &str, out: &mut Vec<String>) {
-        if node.kind() == "identifier" {
-            if let Some(name) = crate::visit_support::ident(source, node)
-                && !name.is_empty()
-                && name != "_"
-            {
+        if matches!(node.kind(), "identifier" | "shorthand_field_identifier") {
+            let raw =
+                crate::visit_support::ident(source, node).unwrap_or_else(|| slice_of(source, node));
+            let name = super::strip_raw_ident(raw);
+            if !name.is_empty() && name != "_" {
                 out.push(name.to_owned());
             }
             return;
         }
         if matches!(
             node.kind(),
-            "type_identifier" | "scoped_type_identifier" | "scoped_identifier"
+            "type_identifier"
+                | "scoped_type_identifier"
+                | "scoped_identifier"
+                | "const_block"
+                | "range_pattern"
         ) {
             return;
         }
+        let skip_type = matches!(node.kind(), "tuple_struct_pattern" | "struct_pattern")
+            .then(|| node.child_by_field_name("type"))
+            .flatten();
+        let skip_cond = (node.kind() == "match_pattern")
+            .then(|| node.child_by_field_name("condition"))
+            .flatten();
         for child in children(node) {
+            if skip_type.is_some_and(|t| t.id() == child.id())
+                || skip_cond.is_some_and(|c| c.id() == child.id())
+            {
+                continue;
+            }
             Self::collect_pattern_idents(child, source, out);
         }
     }
@@ -1113,6 +1174,40 @@ impl Visitor<'_> {
         let mut idents = Vec::new();
         Self::collect_pattern_idents(pat, self.source_text(), &mut idents);
         self.local_bindings.extend(idents);
+    }
+
+    fn clear_local_binding(&mut self, name: &str) {
+        self.local_vars.remove(name);
+        self.local_inits.remove(name);
+        self.local_var_refs.remove(name);
+        self.local_init_facts.remove(name);
+        self.local_bindings.insert(name.to_owned());
+    }
+
+    fn clear_pattern_bindings(&mut self, pat: Node<'_>) {
+        let mut idents = Vec::new();
+        Self::collect_pattern_idents(pat, self.source_text(), &mut idents);
+        for name in idents {
+            self.clear_local_binding(&name);
+        }
+    }
+
+    fn save_local_env(&self) -> SavedLocalEnv {
+        SavedLocalEnv {
+            bindings: self.local_bindings.clone(),
+            vars: self.local_vars.clone(),
+            inits: self.local_inits.clone(),
+            var_refs: self.local_var_refs.clone(),
+            init_facts: self.local_init_facts.clone(),
+        }
+    }
+
+    fn restore_local_env(&mut self, saved: SavedLocalEnv) {
+        self.local_bindings = saved.bindings;
+        self.local_vars = saved.vars;
+        self.local_inits = saved.inits;
+        self.local_var_refs = saved.var_refs;
+        self.local_init_facts = saved.init_facts;
     }
 
     /// Seed `local_vars` from function parameter types when `enhanced_graph` is enabled.
@@ -1132,6 +1227,7 @@ impl Visitor<'_> {
                     segs: impl_segs,
                     scope: self.current_lexical_scope(),
                     is_type_param: false,
+                    wrappers: Vec::new(),
                 },
             );
         }
@@ -1145,6 +1241,7 @@ impl Visitor<'_> {
                     en,
                     clean_rust_type_node(self.source_text(), en, self.impl_target.as_deref()),
                     None,
+                    Vec::new(),
                 )
             });
         let (generic_bounds, generic_bounds_ref) = self.collect_generic_trait_bounds(node);
@@ -1532,17 +1629,13 @@ impl Visitor<'_> {
                     return Some(ret.clone());
                 }
                 if !prefix.is_empty()
-                    && (matches!(
-                        method.as_str(),
-                        "new" | "default" | "from" | "try_from" | "create" | "open" | "build"
-                    ) || method.starts_with("with_")
-                        || method.starts_with("open_")
-                        || method.starts_with("from_")
-                        || method.starts_with("parse_")
-                        || prefix == self.impl_target.as_deref().unwrap_or("")
-                        || self
-                            .file_enum_variants
-                            .contains_key(&(prefix.clone(), method.clone())))
+                    && (self
+                        .file_enum_variants
+                        .contains_key(&(prefix.clone(), method.clone()))
+                        || (method == "default"
+                            && self
+                                .derived_defaults
+                                .contains_key(&(self.inline_mod_stack.clone(), prefix.clone()))))
                     && !is_builtin_type(&prefix)
                 {
                     return Some(prefix);
@@ -1717,10 +1810,32 @@ impl Visitor<'_> {
             return None;
         }
         match expr.kind() {
-            "try_expression"
-            | "reference_expression"
-            | "await_expression"
-            | "parenthesized_expression" => expr
+            "try_expression" => expr
+                .child_by_field_name("value")
+                .or_else(|| expr.named_child(0))
+                .and_then(|inner| self.infer_expr_receiver_fact(inner, depth + 1))
+                .map(|base| super::MethodReceiverFact::Unwrap {
+                    base: Box::new(base),
+                    op: super::UnwrapOp::Try,
+                    method_name: None,
+                }),
+            "unary_expression" => {
+                let op_is_deref = expr.child(0).is_some_and(|op| self.text(op) == "*");
+                let inner = expr
+                    .child_by_field_name("argument")
+                    .or_else(|| expr.named_child(0))?;
+                let base = self.infer_expr_receiver_fact(inner, depth + 1)?;
+                if op_is_deref {
+                    Some(super::MethodReceiverFact::Unwrap {
+                        base: Box::new(base),
+                        op: super::UnwrapOp::Deref,
+                        method_name: None,
+                    })
+                } else {
+                    Some(base)
+                }
+            }
+            "reference_expression" | "await_expression" | "parenthesized_expression" => expr
                 .child_by_field_name("value")
                 .or_else(|| expr.named_child(0))
                 .and_then(|inner| self.infer_expr_receiver_fact(inner, depth + 1)),
@@ -1733,13 +1848,19 @@ impl Visitor<'_> {
                     return Some(rfact.clone());
                 }
                 if name != "self"
+                    && !self.local_bindings.contains(name)
                     && !self.local_vars.contains_key(name)
                     && !self.local_inits.contains_key(name)
                 {
                     let clean = super::strip_raw_ident(name);
                     if !clean.is_empty() && !is_builtin_type(clean) {
                         return self
-                            .scoped_type_ref_from_core_node(expr, clean.to_owned(), None)
+                            .scoped_type_ref_from_core_node(
+                                expr,
+                                clean.to_owned(),
+                                None,
+                                Vec::new(),
+                            )
                             .map(super::MethodReceiverFact::ValuePath);
                     }
                 }
@@ -1797,22 +1918,25 @@ impl Visitor<'_> {
                     .clone()
                     .map(super::MethodReceiverFact::Direct);
             }
-            if matches!(
-                method.as_str(),
-                "unwrap"
-                    | "expect"
-                    | "ok"
-                    | "cloned"
-                    | "copied"
-                    | "as_ref"
-                    | "as_mut"
-                    | "as_deref"
-                    | "into_inner"
-                    | "lock"
-                    | "read"
-                    | "write"
-                    | "await"
-            ) {
+            let unwrap_op = match method.as_str() {
+                "unwrap" | "expect" | "unwrap_or_default" | "into_inner" => {
+                    Some(super::UnwrapOp::OptionOrResult)
+                }
+                "ok" => Some(super::UnwrapOp::OkToOption),
+                "lock" | "read" | "write" => Some(super::UnwrapOp::Lock),
+                "borrow" | "borrow_mut" => Some(super::UnwrapOp::Borrow),
+                "as_ref" | "as_mut" | "as_deref" | "as_deref_mut" => Some(super::UnwrapOp::AsRef),
+                _ => None,
+            };
+            if let Some(op) = unwrap_op {
+                let base = self.infer_expr_receiver_fact(recv, depth + 1)?;
+                return Some(super::MethodReceiverFact::Unwrap {
+                    base: Box::new(base),
+                    op,
+                    method_name: Some(method),
+                });
+            }
+            if matches!(method.as_str(), "cloned" | "copied" | "await") {
                 return self.infer_expr_receiver_fact(recv, depth + 1);
             }
             let base = self.infer_expr_receiver_fact(recv, depth + 1)?;
@@ -1841,7 +1965,7 @@ impl Visitor<'_> {
         ty_ref: Option<super::ScopedTypeRef>,
         init_fact: Option<super::MethodReceiverFact>,
     ) {
-        self.record_pattern_bindings(pat);
+        self.clear_pattern_bindings(pat);
         let ident = match pat.kind() {
             "identifier" => Some(self.text(pat).to_owned()),
             "mut_pattern" => child_of_kind(pat, "identifier").map(|i| self.text(i).to_owned()),
@@ -1877,19 +2001,27 @@ impl Visitor<'_> {
         init: Option<String>,
         init_fact: Option<super::MethodReceiverFact>,
     ) {
+        self.clear_pattern_bindings(pat);
         if pat.kind() == "tuple_struct_pattern" {
-            let head = pat.child(0).map_or("", |n| self.text(n));
+            let head_node = pat.child_by_field_name("type").or_else(|| pat.child(0));
+            let head = head_node.map_or("", |n| self.text(n));
             let short = head.rsplit_once("::").map_or(head, |(_, r)| r);
-            let inner_pat = children(pat)
-                .into_iter()
-                .find(|c| matches!(c.kind(), "identifier" | "mut_pattern"));
+            let inner_pat = children(pat).into_iter().find(|c| {
+                head_node.is_none_or(|h| c.id() != h.id())
+                    && matches!(c.kind(), "identifier" | "mut_pattern")
+            });
             if let Some(inner) = inner_pat {
                 if short == "Err" {
                     let resolved_err = err_ty.or_else(|| self.current_fn_err_type.clone());
                     let resolved_err_ref = self.current_fn_err_ref.clone();
                     self.bind_simple_pattern(inner, resolved_err, None, resolved_err_ref, None);
                 } else if matches!(short, "Some" | "Ok") {
-                    self.bind_simple_pattern(inner, ok_ty, init, None, init_fact);
+                    let unwrapped_fact = init_fact.map(|rf| super::MethodReceiverFact::Unwrap {
+                        base: Box::new(rf),
+                        op: super::UnwrapOp::OptionOrResult,
+                        method_name: None,
+                    });
+                    self.bind_simple_pattern(inner, ok_ty, init, None, unwrapped_fact);
                 }
             }
         } else {
@@ -1897,12 +2029,49 @@ impl Visitor<'_> {
         }
     }
 
-    fn record_let_declaration(&mut self, node: Node<'_>) {
+    fn walk_let_declaration(&mut self, node: Node<'_>, source: &str) {
         let pattern = node.child_by_field_name("pattern").or_else(|| {
             child_of_kind(node, "identifier").or_else(|| child_of_kind(node, "mut_pattern"))
         });
+        let val_node = node.child_by_field_name("value");
+        if let Some(v) = val_node {
+            self.walk_body(v, source);
+        }
+        if let Some(alt) = node.child_by_field_name("alternative") {
+            let saved = self.save_local_env();
+            self.walk_body(alt, source);
+            self.restore_local_env(saved);
+        }
+        let explicit_ty_node = node.child_by_field_name("type").or_else(|| {
+            children(node)
+                .into_iter()
+                .find(|c| PARAMETER_TYPE_KINDS.contains(&c.kind()))
+        });
+        let explicit_ty = explicit_ty_node
+            .map(|t| clean_rust_type_node(self.source_text(), t, self.impl_target.as_deref()))
+            .filter(|t| !t.is_empty() && !is_builtin_type(t));
+        let explicit_ty_ref =
+            explicit_ty_node.and_then(|t| self.scoped_type_ref_from_node(t, None));
+        let inferred_ty = explicit_ty.or_else(|| val_node.and_then(|v| self.infer_expr_type(v)));
+        let inferred_init = if inferred_ty.is_some() {
+            None
+        } else {
+            val_node.and_then(|v| self.infer_expr_init(v))
+        };
+        let inferred_rfact = if explicit_ty_ref.is_some() {
+            None
+        } else {
+            val_node.and_then(|v| self.infer_expr_receiver_fact(v, 0))
+        };
+        let err_ty = val_node.and_then(|v| self.infer_expr_err_type(v));
         if let Some(p) = pattern {
-            self.record_pattern_bindings(p);
+            self.clear_pattern_bindings(p);
+            if p.kind() == "tuple_struct_pattern"
+                && node.child_by_field_name("alternative").is_some()
+            {
+                self.bind_wrapper_pattern(p, inferred_ty, err_ty, inferred_init, inferred_rfact);
+                return;
+            }
         }
         let Some(var_name) = pattern
             .and_then(|p| match p.kind() {
@@ -1914,26 +2083,14 @@ impl Visitor<'_> {
         else {
             return;
         };
-        let explicit_ty_node = node.child_by_field_name("type").or_else(|| {
-            children(node)
-                .into_iter()
-                .find(|c| PARAMETER_TYPE_KINDS.contains(&c.kind()))
-        });
-        let explicit_ty = explicit_ty_node
-            .map(|t| clean_rust_type_node(self.source_text(), t, self.impl_target.as_deref()))
-            .filter(|t| !t.is_empty() && !is_builtin_type(t));
-        let val_node = node.child_by_field_name("value");
-        let inferred_ty = explicit_ty.or_else(|| val_node.and_then(|v| self.infer_expr_type(v)));
         if let Some(ty) = inferred_ty {
             self.local_vars.insert(var_name.clone(), ty);
-        } else if let Some(init) = val_node.and_then(|v| self.infer_expr_init(v)) {
+        } else if let Some(init) = inferred_init {
             self.local_inits.insert(var_name.clone(), init);
         }
-        let explicit_ty_ref =
-            explicit_ty_node.and_then(|t| self.scoped_type_ref_from_node(t, None));
         if let Some(tref) = explicit_ty_ref {
             self.local_var_refs.insert(var_name, tref);
-        } else if let Some(rfact) = val_node.and_then(|v| self.infer_expr_receiver_fact(v, 0)) {
+        } else if let Some(rfact) = inferred_rfact {
             match rfact {
                 super::MethodReceiverFact::Direct(tref) => {
                     self.local_var_refs.insert(var_name, tref);
@@ -1948,7 +2105,10 @@ impl Visitor<'_> {
     /// `_walk_body`.
     pub(super) fn walk_body(&mut self, node: Node<'_>, source: &str) {
         match node.kind() {
-            "let_declaration" if self.enhanced_graph => self.record_let_declaration(node),
+            "let_declaration" if self.enhanced_graph => {
+                self.walk_let_declaration(node, source);
+                return;
+            }
             "if_expression" | "while_expression" if self.enhanced_graph => {
                 self.walk_cond_expr(node, source);
                 return;
@@ -1970,40 +2130,50 @@ impl Visitor<'_> {
             "struct_expression" => self.struct_expression(node, source),
             "macro_invocation" => self.macro_invocation(node, source),
             "type_cast_expression" => self.type_cast(node, source),
-            "block" if self.enhanced_graph => {
-                let has_local_scope_items = children(node).iter().any(|c| {
-                    matches!(
-                        c.kind(),
-                        "use_declaration"
-                            | "mod_item"
-                            | "struct_item"
-                            | "enum_item"
-                            | "trait_item"
-                            | "type_item"
-                            | "union_item"
-                            | "function_item"
-                            | "const_item"
-                            | "static_item"
-                    )
-                });
+            "block" | "unsafe_block" | "async_block" | "try_block" | "const_block"
+            | "gen_block"
+                if self.enhanced_graph =>
+            {
+                let has_local_scope_items = node.kind() == "block"
+                    && children(node).iter().any(|c| {
+                        matches!(
+                            c.kind(),
+                            "use_declaration"
+                                | "mod_item"
+                                | "struct_item"
+                                | "enum_item"
+                                | "trait_item"
+                                | "type_item"
+                                | "union_item"
+                                | "function_item"
+                                | "const_item"
+                                | "static_item"
+                        )
+                    });
                 if !has_local_scope_items {
+                    let saved = self.save_local_env();
                     for child in children(node) {
                         self.walk_body(child, source);
                     }
+                    self.restore_local_env(saved);
                     return;
                 }
                 self.walk_scoped_block(node, source);
                 return;
             }
+            "loop_expression" if self.enhanced_graph => {
+                let saved = self.save_local_env();
+                for child in children(node) {
+                    self.walk_body(child, source);
+                }
+                self.restore_local_env(saved);
+                return;
+            }
             "closure_expression" => {
                 if self.enhanced_graph {
-                    let saved_bindings = self.local_bindings.clone();
-                    let saved_vars = self.local_vars.clone();
-                    let saved_inits = self.local_inits.clone();
-                    let saved_var_refs = self.local_var_refs.clone();
-                    let saved_init_facts = self.local_init_facts.clone();
+                    let saved = self.save_local_env();
                     if let Some(cparams) = child_of_kind(node, "closure_parameters") {
-                        self.record_pattern_bindings(cparams);
+                        self.clear_pattern_bindings(cparams);
                     }
                     if let Some(block) = child_of_kind(node, "block") {
                         self.walk_body(block, source);
@@ -2014,11 +2184,7 @@ impl Visitor<'_> {
                             }
                         }
                     }
-                    self.local_bindings = saved_bindings;
-                    self.local_vars = saved_vars;
-                    self.local_inits = saved_inits;
-                    self.local_var_refs = saved_var_refs;
-                    self.local_init_facts = saved_init_facts;
+                    self.restore_local_env(saved);
                     return;
                 }
                 // A block body is walked alone; an expression closure walks
@@ -2039,11 +2205,7 @@ impl Visitor<'_> {
         self.next_block_scope_id = self.next_block_scope_id.saturating_add(1);
         let id = self.next_block_scope_id;
         self.block_scope_stack.push(id);
-        let saved_bindings = self.local_bindings.clone();
-        let saved_vars = self.local_vars.clone();
-        let saved_inits = self.local_inits.clone();
-        let saved_var_refs = self.local_var_refs.clone();
-        let saved_init_facts = self.local_init_facts.clone();
+        let saved = self.save_local_env();
 
         for child in children(node) {
             match child.kind() {
@@ -2100,54 +2262,55 @@ impl Visitor<'_> {
             }
         }
 
-        self.local_bindings = saved_bindings;
-        self.local_vars = saved_vars;
-        self.local_inits = saved_inits;
-        self.local_var_refs = saved_var_refs;
-        self.local_init_facts = saved_init_facts;
+        self.restore_local_env(saved);
         self.block_scope_stack.pop();
+    }
+
+    fn walk_cond_node_with_let_bindings(&mut self, cond_node: Node<'_>, source: &str) {
+        if cond_node.kind() == "let_condition" {
+            if let Some(val) = cond_node.child_by_field_name("value") {
+                self.walk_body(val, source);
+                let ok_ty = self.infer_expr_type(val);
+                let err_ty = self.infer_expr_err_type(val);
+                let init = self.infer_expr_init(val);
+                let init_fact = self.infer_expr_receiver_fact(val, 0);
+                if let Some(pat) = cond_node.child_by_field_name("pattern") {
+                    self.bind_wrapper_pattern(pat, ok_ty, err_ty, init, init_fact);
+                }
+            } else if let Some(pat) = cond_node.child_by_field_name("pattern") {
+                self.clear_pattern_bindings(pat);
+            }
+            return;
+        }
+        if cond_node.kind() == "let_chain" {
+            for child in children(cond_node) {
+                self.walk_cond_node_with_let_bindings(child, source);
+            }
+            return;
+        }
+        self.walk_body(cond_node, source);
     }
 
     fn walk_cond_expr(&mut self, node: Node<'_>, source: &str) {
         let cond = node
             .child_by_field_name("condition")
-            .or_else(|| child_of_kind(node, "let_condition"));
-        if let Some(cond_node) = cond
-            && cond_node.kind() == "let_condition"
-        {
-            self.walk_body(cond_node, source);
-            let saved_bindings = self.local_bindings.clone();
-            let saved_vars = self.local_vars.clone();
-            let saved_inits = self.local_inits.clone();
-            let saved_var_refs = self.local_var_refs.clone();
-            let saved_init_facts = self.local_init_facts.clone();
-            if let (Some(pat), Some(val)) = (
-                cond_node.child_by_field_name("pattern"),
-                cond_node.child_by_field_name("value"),
-            ) {
-                self.bind_wrapper_pattern(
-                    pat,
-                    self.infer_expr_type(val),
-                    self.infer_expr_err_type(val),
-                    self.infer_expr_init(val),
-                    self.infer_expr_receiver_fact(val, 0),
-                );
-            }
-            if let Some(conseq) = node.child_by_field_name("consequence") {
-                self.walk_body(conseq, source);
-            }
-            self.local_bindings = saved_bindings;
-            self.local_vars = saved_vars;
-            self.local_inits = saved_inits;
-            self.local_var_refs = saved_var_refs;
-            self.local_init_facts = saved_init_facts;
-            if let Some(alt) = node.child_by_field_name("alternative") {
-                self.walk_body(alt, source);
-            }
-            return;
+            .or_else(|| child_of_kind(node, "let_condition"))
+            .or_else(|| child_of_kind(node, "let_chain"));
+        let saved = self.save_local_env();
+        if let Some(cond_node) = cond {
+            self.walk_cond_node_with_let_bindings(cond_node, source);
         }
-        for child in children(node) {
-            self.walk_body(child, source);
+        if let Some(conseq) = node
+            .child_by_field_name("consequence")
+            .or_else(|| node.child_by_field_name("body"))
+        {
+            self.walk_body(conseq, source);
+        }
+        self.restore_local_env(saved);
+        if let Some(alt) = node.child_by_field_name("alternative") {
+            let saved_alt = self.save_local_env();
+            self.walk_body(alt, source);
+            self.restore_local_env(saved_alt);
         }
     }
 
@@ -2166,13 +2329,15 @@ impl Visitor<'_> {
         };
         if let Some(body) = child_of_kind(node, "match_block") {
             for arm in children_of_kind(body, "match_arm") {
-                let saved_bindings = self.local_bindings.clone();
-                let saved_vars = self.local_vars.clone();
-                let saved_inits = self.local_inits.clone();
-                let saved_var_refs = self.local_var_refs.clone();
-                let saved_init_facts = self.local_init_facts.clone();
+                let saved = self.save_local_env();
                 if let Some(pat_node) = child_of_kind(arm, "match_pattern") {
+                    self.clear_pattern_bindings(pat_node);
+                    let guard_node = pat_node.child_by_field_name("condition");
                     for sub_pat in children(pat_node) {
+                        if guard_node.is_some_and(|g| g.id() == sub_pat.id()) || !sub_pat.is_named()
+                        {
+                            continue;
+                        }
                         self.bind_wrapper_pattern(
                             sub_pat,
                             ok_ty.clone(),
@@ -2181,13 +2346,16 @@ impl Visitor<'_> {
                             init_fact.clone(),
                         );
                     }
+                    if let Some(guard) = guard_node {
+                        self.walk_body(guard, source);
+                    }
                 }
-                self.walk_body(arm, source);
-                self.local_bindings = saved_bindings;
-                self.local_vars = saved_vars;
-                self.local_inits = saved_inits;
-                self.local_var_refs = saved_var_refs;
-                self.local_init_facts = saved_init_facts;
+                for child in children(arm) {
+                    if child.kind() != "match_pattern" {
+                        self.walk_body(child, source);
+                    }
+                }
+                self.restore_local_env(saved);
             }
         }
     }
@@ -2198,25 +2366,19 @@ impl Visitor<'_> {
         if let Some(v) = val {
             self.walk_body(v, source);
         }
-        let saved_bindings = self.local_bindings.clone();
-        let saved_vars = self.local_vars.clone();
-        let saved_inits = self.local_inits.clone();
-        let saved_var_refs = self.local_var_refs.clone();
-        let saved_init_facts = self.local_init_facts.clone();
+        let saved = self.save_local_env();
         if let (Some(p), Some(v)) = (pat, val) {
             let elem_ty = self.infer_iter_elem_type(v);
             let elem_init = self.infer_expr_init(v).map(|raw| format!("iter:{raw}"));
             let elem_fact = self.infer_iter_elem_receiver_fact(v, 0);
             self.bind_simple_pattern(p, elem_ty, elem_init, None, elem_fact);
+        } else if let Some(p) = pat {
+            self.clear_pattern_bindings(p);
         }
         if let Some(body) = node.child_by_field_name("body") {
             self.walk_body(body, source);
         }
-        self.local_bindings = saved_bindings;
-        self.local_vars = saved_vars;
-        self.local_inits = saved_inits;
-        self.local_var_refs = saved_var_refs;
-        self.local_init_facts = saved_init_facts;
+        self.restore_local_env(saved);
     }
 
     fn bind_combinator_closure_param(
@@ -2226,7 +2388,7 @@ impl Visitor<'_> {
         is_err_comb: bool,
         bound_ty: Option<&str>,
     ) {
-        self.record_pattern_bindings(cparams);
+        self.clear_pattern_bindings(cparams);
         let Some(ty) = bound_ty else {
             return;
         };
@@ -2254,6 +2416,11 @@ impl Visitor<'_> {
                     .map(super::MethodReceiverFact::Direct)
             } else {
                 self.infer_expr_receiver_fact(r, 0)
+                    .map(|rf| super::MethodReceiverFact::Unwrap {
+                        base: Box::new(rf),
+                        op: super::UnwrapOp::OptionOrResult,
+                        method_name: None,
+                    })
             }
         }) {
             match rfact {
@@ -2321,21 +2488,23 @@ impl Visitor<'_> {
             if arg.kind() == "closure_expression"
                 && let Some(cparams) = child_of_kind(arg, "closure_parameters")
             {
-                let saved_bindings = self.local_bindings.clone();
-                let saved_vars = self.local_vars.clone();
-                let saved_var_refs = self.local_var_refs.clone();
-                let saved_init_facts = self.local_init_facts.clone();
+                let saved = self.save_local_env();
                 self.bind_combinator_closure_param(
                     recv_node,
                     cparams,
                     is_err_comb,
                     bound_ty.as_deref(),
                 );
-                self.walk_body(arg, source);
-                self.local_bindings = saved_bindings;
-                self.local_vars = saved_vars;
-                self.local_var_refs = saved_var_refs;
-                self.local_init_facts = saved_init_facts;
+                if let Some(block) = child_of_kind(arg, "block") {
+                    self.walk_body(block, source);
+                } else {
+                    for cchild in children(arg) {
+                        if cchild.kind() != "closure_parameters" {
+                            self.walk_body(cchild, source);
+                        }
+                    }
+                }
+                self.restore_local_env(saved);
             } else {
                 self.walk_body(arg, source);
             }
@@ -2619,14 +2788,16 @@ impl Visitor<'_> {
         if method.is_empty() {
             return None;
         }
-        let receiver = callable
-            .child(0)
+        let left_node = callable.child(0);
+        let receiver = left_node
             .and_then(|ln| self.infer_expr_receiver_fact(ln, 0))
             .unwrap_or(super::MethodReceiverFact::Unresolved);
+        let raw_receiver = left_node.and_then(|ln| self.pure_field_chain_ast(ln, 0));
         Some(super::AstRelFact::MethodCall {
             caller_scope: self.current_lexical_scope(),
             method: method.to_owned(),
             receiver,
+            raw_receiver,
         })
     }
 

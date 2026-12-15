@@ -2882,3 +2882,426 @@ fn recall_round3_generic_receivers_trait_returns_and_unit_structs() {
         .expect("unknown_var call");
     assert_eq!(unknown_ext.target_file, None);
 }
+
+#[test]
+fn neg_round4_p1_s1_block_and_pattern_scoping() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"p1s1\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod b;\npub mod o;\npub mod caller;\n"),
+            (
+                "src/b.rs",
+                concat!(
+                    "pub struct U;\n",
+                    "impl U {\n",
+                    "    pub fn m(&self) {}\n",
+                    "    pub fn u_only(&self) -> Other { Other }\n",
+                    "}\n",
+                    "pub struct A;\n",
+                    "impl A {\n",
+                    "    pub fn m(&self) {}\n",
+                    "    pub fn a_method(&self) -> i32 { 1 }\n",
+                    "}\n",
+                    "pub fn make_a() -> A { A }\n",
+                    "pub fn make_b() -> crate::o::B { crate::o::B }\n",
+                    "pub fn wrap_to_b(_v: i32) -> crate::o::B { crate::o::B }\n",
+                ),
+            ),
+            (
+                "src/o.rs",
+                concat!(
+                    "pub struct Other;\n",
+                    "impl Other { pub fn m(&self) {} }\n",
+                    "pub struct B;\n",
+                    "impl B { pub fn m(&self) {} }\n",
+                ),
+            ),
+            (
+                "src/caller.rs",
+                concat!(
+                    "use crate::b::{A, U, make_a, make_b, wrap_to_b};\n",
+                    "use crate::o::{B, Other};\n",
+                    "pub fn v07_f5() {\n",
+                    "    let s = U;\n",
+                    "    { let s = Other; s.m(); }\n",
+                    "    s.m();\n",
+                    "}\n",
+                    "pub fn v11_f1(cond: bool) {\n",
+                    "    let s = U;\n",
+                    "    if cond { let s = Other; s.m(); }\n",
+                    "    s.m();\n",
+                    "}\n",
+                    "pub fn v11_f5_to_f7(cond: bool, o_u: Option<Other>) {\n",
+                    "    let s: A = A;\n",
+                    "    { let s: B = make_b(); s.m(); }\n",
+                    "    s.m();\n",
+                    "    let r = make_a();\n",
+                    "    if cond { let r = make_b(); r.m(); }\n",
+                    "    loop { let r = make_b(); r.m(); break; }\n",
+                    "    r.m();\n",
+                    "    let (s, _) = unknown_pair();\n",
+                    "    s.m();\n",
+                    "    let chain = A;\n",
+                    "    let chain = wrap_to_b(chain.a_method());\n",
+                    "    chain.m();\n",
+                    "    let _ = o_u;\n",
+                    "}\n",
+                    "pub fn v11_f8(o_typed: Option<Other>, o_unknown: Mystery) {\n",
+                    "    let s = U;\n",
+                    "    if let Some(s) = o_typed { s.m(); }\n",
+                    "    if let Some(s) = o_unknown { s.m(); }\n",
+                    "    s.m();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let caller = &out["src/caller.rs"];
+    let calls_in = |fn_name: &str, m: &str| -> Vec<&Relationship> {
+        caller
+            .relationships
+            .iter()
+            .filter(|r| {
+                r.source_symbol == fn_name
+                    && r.relationship_type == RelationshipType::Calls
+                    && r.target_symbol.rsplit('.').next() == Some(m)
+            })
+            .collect()
+    };
+
+    let f5 = calls_in("v07_f5", "m");
+    assert_eq!(f5.len(), 2, "{f5:?}");
+    assert_eq!(f5[0].target_file.as_deref(), Some("src/o.rs"));
+    assert_eq!(f5[0].target_symbol, "Other.m");
+    assert_eq!(f5[1].target_file.as_deref(), Some("src/b.rs"));
+    assert_eq!(f5[1].target_symbol, "U.m");
+
+    let f1 = calls_in("v11_f1", "m");
+    assert_eq!(f1.len(), 2, "{f1:?}");
+    assert_eq!(f1[0].target_file.as_deref(), Some("src/o.rs"));
+    assert_eq!(f1[0].target_symbol, "Other.m");
+    assert_eq!(f1[1].target_file.as_deref(), Some("src/b.rs"));
+    assert_eq!(f1[1].target_symbol, "U.m");
+
+    let f567 = calls_in("v11_f5_to_f7", "m");
+    assert_eq!(f567.len(), 7, "{f567:?}");
+    assert_eq!(f567[0].target_file.as_deref(), Some("src/o.rs")); // inner { B }
+    assert_eq!(f567[1].target_file.as_deref(), Some("src/b.rs")); // outer A
+    assert_eq!(f567[2].target_file.as_deref(), Some("src/o.rs")); // if { B }
+    assert_eq!(f567[3].target_file.as_deref(), Some("src/o.rs")); // loop { B }
+    assert_eq!(f567[4].target_file.as_deref(), Some("src/b.rs")); // outer r = A
+    assert_eq!(f567[5].target_file, None); // cleared by let (s, _) = unknown_pair()
+    assert_eq!(f567[6].target_file.as_deref(), Some("src/o.rs")); // wrap_to_b -> B
+    let rhs_a = find_call(caller, "v11_f5_to_f7", "A.a_method");
+    assert_eq!(rhs_a.target_file.as_deref(), Some("src/b.rs"));
+
+    let f8 = calls_in("v11_f8", "m");
+    assert_eq!(f8.len(), 3, "{f8:?}");
+    assert_eq!(f8[0].target_file.as_deref(), Some("src/o.rs"));
+    assert_eq!(f8[0].target_symbol, "Other.m");
+    assert_eq!(f8[1].target_file, None);
+    assert_ne!(
+        f8[1]
+            .annotations
+            .get("receiver_type")
+            .and_then(Value::as_str),
+        Some("U"),
+        "if let Some(s) on unknown must never keep outer U: {:?}",
+        f8[1]
+    );
+    assert_eq!(f8[2].target_file.as_deref(), Some("src/b.rs"));
+    assert_eq!(f8[2].target_symbol, "U.m");
+}
+
+#[test]
+fn neg_round4_p1_s2_build_rs_and_declared_mod_precedence() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "app/Cargo.toml",
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "app/build.rs",
+                concat!(
+                    "pub fn version() {}\n",
+                    "pub struct Info;\n",
+                    "impl Info { pub fn new() -> Self { Info } }\n",
+                    "fn main() { version(); let _ = Info::new(); }\n",
+                ),
+            ),
+            (
+                "app/src/lib.rs",
+                concat!(
+                    "pub mod build;\n",
+                    "pub fn run() {\n",
+                    "    build::version();\n",
+                    "    crate::build::version();\n",
+                    "    let _ = build::Info::new();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "app/src/build.rs",
+                concat!(
+                    "pub fn version() {}\n",
+                    "pub struct Info;\n",
+                    "impl Info { pub fn new() -> Self { Info } }\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let lib_calls: Vec<_> = out["app/src/lib.rs"]
+        .relationships
+        .iter()
+        .filter(|r| r.source_symbol == "run" && r.relationship_type == RelationshipType::Calls)
+        .collect();
+    assert_eq!(lib_calls.len(), 3, "{lib_calls:?}");
+    for call in &lib_calls {
+        assert_eq!(
+            call.target_file.as_deref(),
+            Some("app/src/build.rs"),
+            "declared src/build.rs must beat app/build.rs: {call:?}"
+        );
+    }
+    let build_calls: Vec<_> = out["app/build.rs"]
+        .relationships
+        .iter()
+        .filter(|r| r.source_symbol == "main" && r.relationship_type == RelationshipType::Calls)
+        .collect();
+    assert_eq!(build_calls.len(), 2, "{build_calls:?}");
+    for call in &build_calls {
+        assert_eq!(
+            call.target_file.as_deref(),
+            Some("app/build.rs"),
+            "build.rs calls must stay in its own build-script unit: {call:?}"
+        );
+    }
+}
+
+#[test]
+fn neg_round4_p2_s1_s3_workspaces_wrappers_ctor_and_toml() {
+    let out = parse_rust_repo(
+        &[
+            // v01: two workspaces defining `common` + unrelated external `common` in ws3
+            (
+                "ws1/Cargo.toml",
+                "[workspace]\nmembers = [\"app\", \"common\"]\n",
+            ),
+            (
+                "ws1/app/Cargo.toml",
+                "[package]\nname = \"app1\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\ncommon = { path = \"../common\" }\n",
+            ),
+            (
+                "ws1/app/src/lib.rs",
+                "pub fn run() { let x = common::X::new(); x.go(); }\n",
+            ),
+            (
+                "ws1/common/Cargo.toml",
+                "[package]\nname = \"common\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "ws1/common/src/lib.rs",
+                "pub struct X;\nimpl X { pub fn new() -> Self { X } pub fn go(&self) {} }\n",
+            ),
+            ("ws2/Cargo.toml", "[workspace]\nmembers = [\"common\"]\n"),
+            (
+                "ws2/common/Cargo.toml",
+                "[package]\nname = \"common\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "ws2/common/src/lib.rs",
+                "pub struct X;\nimpl X { pub fn new() -> Self { X } pub fn go(&self) {} }\n",
+            ),
+            ("ws3/Cargo.toml", "[workspace]\nmembers = [\"caller\"]\n"),
+            (
+                "ws3/caller/Cargo.toml",
+                "[package]\nname = \"caller3\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\ncommon = \"1.0\"\n",
+            ),
+            (
+                "ws3/caller/src/lib.rs",
+                "pub fn run() { let x = common::X::new(); x.go(); }\n",
+            ),
+            // v06 g7 + v09 f1 + v10
+            (
+                "solo/Cargo.toml",
+                concat!(
+                    "[package]\nname = \"solo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n",
+                    "[dependencies]\n",
+                    "beta = { git = \"https://example.invalid/repo.git#main\", package = 'alpha' }\n",
+                ),
+            ),
+            (
+                "alpha/Cargo.toml",
+                "[package]\nname = 'alpha'\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "alpha/src/lib.rs",
+                "pub struct Item;\nimpl Item { pub fn run() {} }\n",
+            ),
+            (
+                "solo/src/lib.rs",
+                "pub mod a;\npub mod store;\npub mod check;\n",
+            ),
+            (
+                "solo/src/a.rs",
+                concat!(
+                    "pub struct S;\n",
+                    "impl S {\n",
+                    "    pub fn take(&self) {}\n",
+                    "    pub fn clone(&self) {}\n",
+                    "    pub fn lock(&self) {}\n",
+                    "    pub fn as_ref(&self) {}\n",
+                    "    pub fn borrow(&self) {}\n",
+                    "    pub fn work(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "solo/src/store.rs",
+                concat!(
+                    "pub struct Stream;\n",
+                    "pub struct Store;\n",
+                    "impl Store {\n",
+                    "    pub fn open_stream(&self) -> (Stream, u8) { (Stream, 0) }\n",
+                    "    pub fn close(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "solo/src/check.rs",
+                concat!(
+                    "use std::cell::RefCell;\n",
+                    "use std::rc::Rc;\n",
+                    "use std::sync::{Arc, Mutex};\n",
+                    "use crate::a::S;\n",
+                    "use crate::store::Store;\n",
+                    "pub struct Holder {\n",
+                    "    opt: Option<S>,\n",
+                    "    arc: Arc<S>,\n",
+                    "    mu: Mutex<S>,\n",
+                    "    bx: Box<S>,\n",
+                    "    rc: Rc<S>,\n",
+                    "    cell: RefCell<S>,\n",
+                    "}\n",
+                    "impl Holder {\n",
+                    "    pub fn wrappers(&mut self) {\n",
+                    "        self.opt.take();\n",
+                    "        self.arc.clone();\n",
+                    "        self.mu.lock();\n",
+                    "        self.bx.as_ref();\n",
+                    "        self.rc.clone();\n",
+                    "        self.cell.borrow();\n",
+                    "        self.opt.as_ref().unwrap().work();\n",
+                    "        self.mu.lock().unwrap().work();\n",
+                    "        self.cell.borrow().work();\n",
+                    "        self.arc.work();\n",
+                    "    }\n",
+                    "}\n",
+                    "pub fn check_ctor(s: &Store) {\n",
+                    "    let x = Store::open_stream(s);\n",
+                    "    x.close();\n",
+                    "}\n",
+                    "pub fn check_toml() { beta::Item::run(); }\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    // v01 assertions
+    let ws1_new = find_call(&out["ws1/app/src/lib.rs"], "run", "X.new");
+    assert_eq!(
+        ws1_new.target_file.as_deref(),
+        Some("ws1/common/src/lib.rs")
+    );
+    let ws1_go = find_call(&out["ws1/app/src/lib.rs"], "run", "X.go");
+    assert_eq!(ws1_go.target_file.as_deref(), Some("ws1/common/src/lib.rs"));
+
+    for rel in out["ws3/caller/src/lib.rs"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+    {
+        assert_eq!(
+            rel.target_file, None,
+            "ws3 external common must not guess ws1/ws2 common: {rel:?}"
+        );
+    }
+
+    // v06 g7 assertions
+    let wrap_calls: Vec<_> = out["solo/src/check.rs"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "Holder.wrappers" && r.relationship_type == RelationshipType::Calls
+        })
+        .collect();
+    for bad in ["take", "clone", "lock", "as_ref", "borrow"] {
+        let hit = wrap_calls
+            .iter()
+            .find(|r| r.target_symbol.rsplit('.').next() == Some(bad))
+            .unwrap_or_else(|| panic!("missing wrapper call {bad}: {wrap_calls:?}"));
+        assert_eq!(
+            hit.target_file, None,
+            "wrapper call {bad} must stay unresolved: {hit:?}"
+        );
+        assert_ne!(
+            hit.target_symbol,
+            format!("S.{bad}"),
+            "wrapper call {bad} must not become S.{bad}: {hit:?}"
+        );
+        assert_ne!(
+            hit.annotations.get("receiver_type").and_then(Value::as_str),
+            Some("S"),
+            "wrapper call {bad} must not carry receiver_type S: {hit:?}"
+        );
+    }
+    let work_calls: Vec<_> = wrap_calls
+        .iter()
+        .filter(|r| r.target_symbol.rsplit('.').next() == Some("work"))
+        .collect();
+    assert_eq!(work_calls.len(), 4, "{work_calls:?}");
+    for w in work_calls {
+        assert_eq!(w.target_file.as_deref(), Some("solo/src/a.rs"), "{w:?}");
+        assert_eq!(w.target_symbol, "S.work", "{w:?}");
+    }
+
+    // v09 f1 assertions
+    let ctor_calls: Vec<_> = out["solo/src/check.rs"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "check_ctor"
+                && r.relationship_type == RelationshipType::Calls
+                && r.target_symbol.rsplit('.').next() == Some("close")
+        })
+        .collect();
+    assert_eq!(ctor_calls.len(), 1, "{ctor_calls:?}");
+    assert_eq!(ctor_calls[0].target_file, None, "{:?}", ctor_calls[0]);
+    assert_ne!(
+        ctor_calls[0].target_symbol, "Store.close",
+        "{:?}",
+        ctor_calls[0]
+    );
+    assert_ne!(
+        ctor_calls[0]
+            .annotations
+            .get("receiver_type")
+            .and_then(Value::as_str),
+        Some("Store"),
+        "{:?}",
+        ctor_calls[0]
+    );
+
+    // v10 TOML string `#` and single-quote assertions
+    let toml_call = find_call(&out["solo/src/check.rs"], "check_toml", "Item.run");
+    assert_eq!(toml_call.target_file.as_deref(), Some("alpha/src/lib.rs"));
+}
