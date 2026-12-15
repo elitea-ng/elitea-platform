@@ -9,9 +9,10 @@
  * the caller may see: its id, its project (null for the platform), its type
  * and its severity, never content. A frame does not become a row by itself:
  * it counts towards the "new signals" bar, and showing them reads the list
- * again through the read routes, which check scope again. The project view
- * (`projectId` set) counts only its project's frames, and every view counts
- * only the frames its applied filters would list, as far as a frame tells:
+ * again through the read routes, which check scope again. Only the
+ * administration console's list follows the feed: a project view calls the
+ * project routes only and never opens this stream. The list counts only the
+ * frames its applied filters would list, as far as a frame tells:
  * its project, type and severity, and the end of the date range
  * (`frameMatchesFilters`). The count starts again whenever the list is read.
  *
@@ -27,7 +28,6 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { getListSecuritySignalsQueryKey } from '@/shared/api/generated/admin/admin';
 import { SecuritySignalStreamFrame, type SecuritySignalStreamFrameOutput } from '@/shared/api/generated/model/securitySignalStreamFrame.zod';
-import { getListProjectSecuritySignalsQueryKey } from '@/shared/api/generated/settings/settings';
 import { useSharedEventSource } from '@/shared/api/sse';
 import { getConfig } from '@/shared/config';
 
@@ -95,8 +95,6 @@ function projectMatches(frame: SecuritySignalStreamFrameOutput, project: string)
 }
 
 interface SecuritySignalLiveOptions {
-  /** The fixed project of a project view; undefined for the central console. */
-  readonly projectId?: number | undefined;
   /** The filters the list was read under. */
   readonly filters?: SecuritySignalFilters | undefined;
   /** When the list was last read (`dataUpdatedAt`): the count starts again. */
@@ -110,8 +108,8 @@ interface SecuritySignalLive {
   readonly showNew: () => void;
 }
 
-/** Follow the live feed while the list is mounted. */
-export function useSecuritySignalLive({ projectId, filters, readAt }: SecuritySignalLiveOptions = {}): SecuritySignalLive {
+/** Follow the live feed while the administration console's list is mounted. */
+export function useSecuritySignalLive({ filters, readAt }: SecuritySignalLiveOptions = {}): SecuritySignalLive {
   const queryClient = useQueryClient();
   const url = useStreamUrl();
   const seen = useRef(new Set<string>());
@@ -131,10 +129,7 @@ export function useSecuritySignalLive({ projectId, filters, readAt }: SecuritySi
     setFresh(0);
   }, [readAt, filters]);
 
-  const listKey = useMemo(
-    () => (projectId === undefined ? getListSecuritySignalsQueryKey() : getListProjectSecuritySignalsQueryKey(String(projectId))),
-    [projectId],
-  );
+  const listKey = useMemo(() => getListSecuritySignalsQueryKey(), []);
   const readAgain = useCallback(() => {
     seen.current.clear();
     setFresh(0);
@@ -143,13 +138,12 @@ export function useSecuritySignalLive({ projectId, filters, readAt }: SecuritySi
 
   useSharedEventSource(
     url,
-    `security-signals:${projectId ?? 'all'}`,
+    'security-signals:all',
     {
       [SECURITY_SIGNAL_STREAM_EVENT]: (event: MessageEvent) => {
         const frame = parseSecuritySignalFrame(String(event.data));
         if (frame === null) return;
-        if (projectId !== undefined && frame.project_id !== projectId) return;
-        if (!frameMatchesFilters(frame, filtersRef.current, projectId === undefined)) return;
+        if (!frameMatchesFilters(frame, filtersRef.current, true)) return;
         if (seen.current.has(frame.signal_id)) return;
         seen.current.add(frame.signal_id);
         setFresh(seen.current.size);

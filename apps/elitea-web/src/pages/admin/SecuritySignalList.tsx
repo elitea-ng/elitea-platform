@@ -10,9 +10,10 @@
  *
  * A failed read says so with a retry, never as "no signals". The list pages
  * by cursor: "Load older signals" reads the next page and keeps the rows
- * already read. New signals arrive on the live feed (E5.12, issue 2414) as
- * a "N new signals" bar (`./SecuritySignalLiveBar`); showing them reads the
- * list again.
+ * already read. In the administration console (no `projectId`), new signals
+ * arrive on the live feed (E5.12, issue 2414) as a "N new signals" bar
+ * (`./SecuritySignalLiveBar`); showing them reads the list again. A project
+ * view never opens the feed: it calls the project routes only.
  */
 import { useState, type ReactNode } from 'react';
 
@@ -154,7 +155,7 @@ export function SecuritySignalList({
         </Alert>
       ) : (
         <>
-          <SecuritySignalLiveBar projectId={projectId} filters={applied} readAt={list.dataUpdatedAt} />
+          {projectId === undefined ? <SecuritySignalLiveBar filters={applied} readAt={list.dataUpdatedAt} /> : null}
           <Results list={list} filtered={securitySignalsFiltered(applied)} onOpen={onSelect} />
         </>
       )}

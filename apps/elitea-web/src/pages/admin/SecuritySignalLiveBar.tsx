@@ -14,16 +14,16 @@ import { t } from '@/shared/i18n';
 import { useSecuritySignalLive } from './api/securitySignalLiveApi';
 import type { SecuritySignalFilters } from './api/securitySignalListApi';
 
+/** The bar of the administration console's list only: a project view never opens the feed. */
 interface SecuritySignalLiveBarProps {
-  readonly projectId?: number | undefined;
   /** The filters the list was read under: only matching frames count. */
   readonly filters?: SecuritySignalFilters | undefined;
   /** When the list was last read: the count starts again. */
   readonly readAt?: number | undefined;
 }
 
-export function SecuritySignalLiveBar({ projectId, filters, readAt }: SecuritySignalLiveBarProps): ReactNode {
-  const live = useSecuritySignalLive({ projectId, filters, readAt });
+export function SecuritySignalLiveBar({ filters, readAt }: SecuritySignalLiveBarProps): ReactNode {
+  const live = useSecuritySignalLive({ filters, readAt });
   if (live.fresh === 0) return null;
   return (
     <Alert

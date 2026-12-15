@@ -1,8 +1,9 @@
 /**
  * The live feed of the signal list (ADR-0058 E5.12, issue 2414): a frame on
  * `GET /admin/security_signals/stream` counts towards the "New signals" bar,
- * and showing them reads the list again. The project view counts only its
- * project's frames, every view only the frames its filters would list; a
+ * and showing them reads the list again. Only the administration console
+ * follows the feed: the project view opens no stream. The list counts only
+ * the frames its filters would list; a
  * reconnect reads the list again, and the list is read on a timer only while
  * the stream is closed for good.
  */
@@ -102,17 +103,15 @@ describe('the security signal live feed', () => {
     await waitFor(() => expect(list.reads).toBeGreaterThan(before));
   }, testTimeout(30_000));
 
-  it('counts only its own project in the project view', async () => {
+  it('opens no stream in the project view, which calls the project routes only', async () => {
     configureGeneratedClient({ baseUrl: '/api/v2' });
-    countReads('*/elitea_core/security_signals/prompt_lib/:projectId');
+    const project = countReads('*/elitea_core/security_signals/prompt_lib/:projectId');
     renderAdminRoute(<ProjectHarness />);
     await screen.findByTestId('security-signals-table', undefined, { timeout: 15_000 });
-    registry.emit('open');
-    registry.emit('security_signal.recorded', frame(OTHER_ID, 8));
-    registry.emit('security_signal.recorded', frame(OTHER_ID, null));
+    expect(project.reads).toBeGreaterThan(0);
+    expect(registry.getSources()).toHaveLength(0);
+    expect(registry.emit('security_signal.recorded', frame(NEW_ID, 7))).toBe(0);
     expect(screen.queryByTestId('security-signals-new')).toBeNull();
-    registry.emit('security_signal.recorded', frame(NEW_ID, 7));
-    expect(await screen.findByTestId('security-signals-new')).toHaveAttribute('data-count', '1');
   }, testTimeout(30_000));
 
   it('reads the list on a timer only while the stream is closed for good', async () => {
