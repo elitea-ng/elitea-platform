@@ -629,11 +629,12 @@ impl<R: ControlRpc> AgentControlClient<R> {
         authority: &ClaimBoundSandboxAuthority,
         activation: &[u8; 32],
         job: &crate::sandbox::request::PreparedJob,
+        bundle: Option<&crate::sandbox::dependency_bundle::DependencyBundle>,
     ) -> Result<crate::sandbox::client::SandboxOutcome, crate::sandbox::client::SandboxCallError>
     {
         self.require_sandbox_authority(authority)?;
         sandbox
-            .submit_skill_script(&self.control, authority.request(activation), job, None)
+            .submit_skill_script(&self.control, authority.request(activation), job, bundle)
             .await
     }
 

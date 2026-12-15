@@ -127,6 +127,7 @@ export interface HitlInterruptUi {
   readonly child_thread_id: string;
   readonly parent_agent_name: string;
   readonly thread_id: string;
+  readonly skill_script_confirmation?: unknown;
 }
 
 /** Falsy-coalesce. */
@@ -164,6 +165,9 @@ export function buildHitlInterruptFromRaw(raw: HitlInterruptRawWire | undefined)
     child_thread_id: orFalsy(source.child_thread_id, ''),
     parent_agent_name: orFalsy(source.parent_agent_name, ''),
     thread_id: orFalsy(source.thread_id, ''),
+    ...(source.skill_script_confirmation !== undefined
+      ? { skill_script_confirmation: source.skill_script_confirmation }
+      : {}),
   };
 }
 

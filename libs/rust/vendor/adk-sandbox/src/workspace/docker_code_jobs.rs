@@ -527,12 +527,54 @@ struct ReceiptEnvelope {
     stderr: String,
 }
 
-fn skill_script_volume_names(identity: &CodeJobIdentity) -> [String; 3] {
+fn skill_script_volume_names(identity: &CodeJobIdentity) -> [String; 4] {
     [
         format!("elitea-skill-pkg-{}", identity.job_key),
         format!("elitea-skill-in-{}", identity.job_key),
         format!("elitea-skill-out-{}", identity.job_key),
+        format!("elitea-skill-wheels-{}", identity.job_key),
     ]
+}
+
+fn skill_script_execution_mounts(
+    skill_vol: String,
+    in_vol: String,
+    out_vol: String,
+    wheels_vol: Option<String>,
+) -> Vec<bollard::models::Mount> {
+    let mut mounts = vec![
+        bollard::models::Mount {
+            target: Some("/workspace/skill".into()),
+            source: Some(skill_vol),
+            typ: Some(bollard::models::MountTypeEnum::VOLUME),
+            read_only: Some(true),
+            ..Default::default()
+        },
+        bollard::models::Mount {
+            target: Some("/workspace/in".into()),
+            source: Some(in_vol),
+            typ: Some(bollard::models::MountTypeEnum::VOLUME),
+            read_only: Some(true),
+            ..Default::default()
+        },
+        bollard::models::Mount {
+            target: Some("/workspace/out".into()),
+            source: Some(out_vol),
+            typ: Some(bollard::models::MountTypeEnum::VOLUME),
+            read_only: Some(false),
+            ..Default::default()
+        },
+    ];
+    if let Some(wheels_vol) = wheels_vol {
+        mounts.push(bollard::models::Mount {
+            target: Some("/workspace/wheels".into()),
+            source: Some(wheels_vol),
+            typ: Some(bollard::models::MountTypeEnum::VOLUME),
+            read_only: Some(true),
+            ..Default::default()
+        });
+    }
+    mounts
 }
 
 fn skill_script_tmpfs_config(tmpfs_bytes: u64) -> HashMap<String, String> {
@@ -540,7 +582,7 @@ fn skill_script_tmpfs_config(tmpfs_bytes: u64) -> HashMap<String, String> {
     HashMap::from([
         (
             "/workspace".into(),
-            "rw,nosuid,nodev,size=32m,uid=65534,gid=65534,mode=0700".into(),
+            "rw,noexec,nosuid,nodev,size=32m,uid=65534,gid=65534,mode=0700".into(),
         ),
         (
             "/workspace/tmp".into(),
@@ -554,6 +596,7 @@ fn skill_script_hydrator_host_config(
     skill_vol: &str,
     in_vol: &str,
     out_vol: &str,
+    wheels_vol: Option<&str>,
 ) -> bollard::models::HostConfig {
     hydrator_host.network_mode = Some("none".into());
     hydrator_host.readonly_rootfs = Some(true);
@@ -566,7 +609,7 @@ fn skill_script_hydrator_host_config(
         "/workspace".into(),
         "rw,noexec,nosuid,nodev,size=1m,uid=0,gid=0,mode=0700".into(),
     )]));
-    hydrator_host.mounts = Some(vec![
+    let mut mounts = vec![
         bollard::models::Mount {
             target: Some("/workspace/skill".into()),
             source: Some(skill_vol.to_owned()),
@@ -588,7 +631,17 @@ fn skill_script_hydrator_host_config(
             read_only: Some(false),
             ..Default::default()
         },
-    ]);
+    ];
+    if let Some(wheels_vol) = wheels_vol {
+        mounts.push(bollard::models::Mount {
+            target: Some("/workspace/wheels".into()),
+            source: Some(wheels_vol.to_owned()),
+            typ: Some(bollard::models::MountTypeEnum::VOLUME),
+            read_only: Some(false),
+            ..Default::default()
+        });
+    }
+    hydrator_host.mounts = Some(mounts);
     hydrator_host
 }
 
@@ -632,6 +685,7 @@ impl DockerClient {
         manifest: &Manifest,
         skill_tar: &[u8],
         input_tar: &[u8],
+        wheels_tar: Option<&[u8]>,
         tmpfs_bytes: u64,
     ) -> Result<SessionHandle, SandboxError> {
         for entry in &manifest.entries {
@@ -658,7 +712,7 @@ impl DockerClient {
             ));
         }
 
-        let [skill_vol, in_vol, out_vol] = skill_script_volume_names(identity);
+        let [skill_vol, in_vol, out_vol, wheels_vol] = skill_script_volume_names(identity);
         let volume_labels = HashMap::from([
             ("io.elitea.code.job".into(), identity.job_key.clone()),
             (
@@ -666,11 +720,11 @@ impl DockerClient {
                 identity.request_digest.clone(),
             ),
         ]);
-        for (vol, role) in [
-            (&skill_vol, "skill"),
-            (&in_vol, "in"),
-            (&out_vol, "out"),
-        ] {
+        let mut volumes_to_create = vec![(&skill_vol, "skill"), (&in_vol, "in"), (&out_vol, "out")];
+        if wheels_tar.is_some() {
+            volumes_to_create.push((&wheels_vol, "wheels"));
+        }
+        for (vol, role) in volumes_to_create {
             let mut labels = volume_labels.clone();
             labels.insert("io.elitea.skill.volume".into(), role.into());
             if let Err(e) = self
@@ -707,6 +761,7 @@ impl DockerClient {
             &skill_vol,
             &in_vol,
             &out_vol,
+            wheels_tar.is_some().then_some(wheels_vol.as_str()),
         );
         let hydrator = self
             .client
@@ -786,6 +841,21 @@ impl DockerClient {
                 .map_err(|e| {
                     SandboxError::ExecutionFailed(format!("Skill input upload failed: {e}"))
                 })?;
+            if let Some(wheels_bytes) = wheels_tar {
+                self.client
+                    .upload_to_container(
+                        &hydrator_id,
+                        Some(bollard::container::UploadToContainerOptions {
+                            path: "/workspace/wheels",
+                            ..Default::default()
+                        }),
+                        wheels_bytes.to_vec().into(),
+                    )
+                    .await
+                    .map_err(|e| {
+                        SandboxError::ExecutionFailed(format!("Skill wheels upload failed: {e}"))
+                    })?;
+            }
             Ok::<(), SandboxError>(())
         }
         .await;
@@ -810,29 +880,12 @@ impl DockerClient {
         host_config.cap_drop = Some(vec!["ALL".into()]);
         host_config.security_opt = Some(vec!["no-new-privileges:true".into()]);
         host_config.tmpfs = Some(skill_script_tmpfs_config(tmpfs_bytes));
-        host_config.mounts = Some(vec![
-            bollard::models::Mount {
-                target: Some("/workspace/skill".into()),
-                source: Some(skill_vol),
-                typ: Some(bollard::models::MountTypeEnum::VOLUME),
-                read_only: Some(true),
-                ..Default::default()
-            },
-            bollard::models::Mount {
-                target: Some("/workspace/in".into()),
-                source: Some(in_vol),
-                typ: Some(bollard::models::MountTypeEnum::VOLUME),
-                read_only: Some(true),
-                ..Default::default()
-            },
-            bollard::models::Mount {
-                target: Some("/workspace/out".into()),
-                source: Some(out_vol),
-                typ: Some(bollard::models::MountTypeEnum::VOLUME),
-                read_only: Some(false),
-                ..Default::default()
-            },
-        ]);
+        host_config.mounts = Some(skill_script_execution_mounts(
+            skill_vol,
+            in_vol,
+            out_vol,
+            wheels_tar.is_some().then_some(wheels_vol),
+        ));
         host_config.log_config = Some(bollard::models::HostConfigLogConfig {
             typ: Some("local".into()),
             config: Some(HashMap::from([
@@ -992,11 +1045,19 @@ mod tests {
         let low = skill_script_tmpfs_config(0);
         assert_eq!(
             low.get("/workspace").map(String::as_str),
-            Some("rw,nosuid,nodev,size=32m,uid=65534,gid=65534,mode=0700")
+            Some("rw,noexec,nosuid,nodev,size=32m,uid=65534,gid=65534,mode=0700")
+        );
+        assert!(
+            low.get("/workspace")
+                .is_some_and(|opts| opts.split(',').any(|part| part == "noexec"))
         );
         assert_eq!(
             low.get("/workspace/tmp").map(String::as_str),
             Some("rw,noexec,nosuid,nodev,size=1m,uid=65534,gid=65534,mode=0700")
+        );
+        assert!(
+            low.get("/workspace/tmp")
+                .is_some_and(|opts| opts.split(',').any(|part| part == "noexec"))
         );
 
         let high = skill_script_tmpfs_config(512 * 1024 * 1024);
@@ -1019,7 +1080,7 @@ mod tests {
             "/workspace".into(),
             "rw,noexec,nosuid,nodev,size=256m,uid=10001,gid=10001,mode=0700".into(),
         )]));
-        let cfg = skill_script_hydrator_host_config(base, "skill-v", "in-v", "out-v");
+        let cfg = skill_script_hydrator_host_config(base, "skill-v", "in-v", "out-v", Some("wheels-v"));
         assert_eq!(cfg.network_mode.as_deref(), Some("none"));
         assert_eq!(cfg.readonly_rootfs, Some(true));
         assert_eq!(cfg.cap_drop.as_deref(), Some(&["ALL".to_owned()][..]));
@@ -1047,7 +1108,28 @@ mod tests {
             vec![
                 Some("/workspace/skill"),
                 Some("/workspace/in"),
-                Some("/workspace/out")
+                Some("/workspace/out"),
+                Some("/workspace/wheels"),
+            ]
+        );
+
+        let exec_mounts = skill_script_execution_mounts(
+            "skill-v".into(),
+            "in-v".into(),
+            "out-v".into(),
+            Some("wheels-v".into()),
+        );
+        let ro_map: Vec<_> = exec_mounts
+            .iter()
+            .map(|m| (m.target.as_deref(), m.read_only))
+            .collect();
+        assert_eq!(
+            ro_map,
+            vec![
+                (Some("/workspace/skill"), Some(true)),
+                (Some("/workspace/in"), Some(true)),
+                (Some("/workspace/out"), Some(false)),
+                (Some("/workspace/wheels"), Some(true)),
             ]
         );
     }

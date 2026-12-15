@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
@@ -792,6 +792,160 @@ fn sha256_lower_hex_bytes(digest: &[u8]) -> String {
     out
 }
 
+type ExpectedWheelsFiles = BTreeMap<String, (u64, String)>;
+
+fn parse_wheels_lock_expected(
+    lock_bytes: &[u8],
+) -> Result<(ExpectedWheelsFiles, String), &'static str> {
+    const MAX_LOCK_BYTES: usize = 4 * 1024 * 1024;
+    const MAX_FILES: usize = 4096;
+    const MAX_UNPACKED_BYTES: u64 = 256 * 1024 * 1024;
+
+    #[derive(Deserialize, Serialize)]
+    #[serde(deny_unknown_fields)]
+    struct WheelFile {
+        bytes: u64,
+        path: String,
+        sha256: String,
+    }
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct LockManifest {
+        dependency_bundle_sha256: String,
+        files: Vec<WheelFile>,
+        requirements: Vec<String>,
+        revision: u32,
+        runtime: String,
+    }
+    #[derive(Serialize)]
+    struct Canonical<'a> {
+        files: &'a [WheelFile],
+        requirements: &'a [String],
+        revision: u32,
+        runtime: &'a str,
+    }
+
+    if lock_bytes.is_empty() || lock_bytes.len() > MAX_LOCK_BYTES {
+        return Err("invalid_wheels_bounds");
+    }
+    let manifest: LockManifest =
+        serde_json::from_slice(lock_bytes).map_err(|_| "invalid_wheels_lock_json")?;
+    if manifest.revision != 1
+        || manifest.runtime != super::dependency_bundle::SKILL_WHEELS_RUNTIME
+        || !is_lower_hex_sha256(&manifest.dependency_bundle_sha256)
+        || manifest.files.len() > MAX_FILES
+    {
+        return Err("invalid_wheels_lock_metadata");
+    }
+    let canonical = serde_json::to_vec(&Canonical {
+        files: &manifest.files,
+        requirements: &manifest.requirements,
+        revision: manifest.revision,
+        runtime: &manifest.runtime,
+    })
+    .map_err(|_| "invalid_wheels_canonical")?;
+    if sha256_lower_hex_bytes(&Sha256::digest(&canonical)) != manifest.dependency_bundle_sha256 {
+        return Err("invalid_wheels_lock_digest");
+    }
+    let mut expected: BTreeMap<String, (u64, String)> = BTreeMap::new();
+    let mut total_expected = 0_u64;
+    let mut prev = String::new();
+    for file in &manifest.files {
+        if file.path == "bundle.json"
+            || !valid_clean_rel_path(&file.path, 256, 32)
+            || !is_lower_hex_sha256(&file.sha256)
+            || (!prev.is_empty() && file.path <= prev)
+        {
+            return Err("invalid_wheels_entry");
+        }
+        prev.clone_from(&file.path);
+        total_expected = total_expected
+            .checked_add(file.bytes)
+            .ok_or("wheels_size_overflow")?;
+        if total_expected > MAX_UNPACKED_BYTES {
+            return Err("wheels_unpacked_limit");
+        }
+        expected.insert(file.path.clone(), (file.bytes, file.sha256.clone()));
+    }
+    Ok((
+        expected,
+        sha256_lower_hex_bytes(&Sha256::digest(lock_bytes)),
+    ))
+}
+
+/// Verify unpacked `skill-wheels.tar` entries strictly match `elitea-python-lock.json`
+/// (`bundle.json`) without symlinks, traversal, extra files, or digest drift.
+pub(crate) fn verify_skill_wheels_tar_against_lock(
+    lock_bytes: &[u8],
+    tar_bytes: &[u8],
+) -> Result<(), &'static str> {
+    const MAX_UNPACKED_BYTES: u64 = 256 * 1024 * 1024;
+    if tar_bytes.len() > 128 * 1024 * 1024 {
+        return Err("invalid_wheels_bounds");
+    }
+    let (expected, expected_lock_sha) = parse_wheels_lock_expected(lock_bytes)?;
+    let mut archive = tar::Archive::new(std::io::Cursor::new(tar_bytes));
+    let mut seen = BTreeSet::new();
+    let mut saw_bundle_json = false;
+    let mut buf = vec![0_u8; 32 * 1024].into_boxed_slice();
+    for entry in archive.entries().map_err(|_| "invalid_wheels_tar")? {
+        let mut entry = entry.map_err(|_| "invalid_wheels_tar_entry")?;
+        let entry_type = entry.header().entry_type();
+        if entry_type.is_dir() {
+            continue;
+        }
+        if !entry_type.is_file() {
+            return Err("wheels_tar_non_regular");
+        }
+        let path = entry
+            .path()
+            .map_err(|_| "wheels_tar_path")?
+            .to_str()
+            .ok_or("wheels_tar_non_utf8")?
+            .trim_start_matches("./")
+            .to_owned();
+        if !valid_clean_rel_path(&path, 256, 32) {
+            return Err("wheels_tar_unsafe_path");
+        }
+        let size = entry.header().size().map_err(|_| "wheels_tar_size")?;
+        let mut hasher = Sha256::new();
+        let mut read_total = 0_u64;
+        loop {
+            let n = entry.read(&mut buf).map_err(|_| "wheels_tar_read")?;
+            if n == 0 {
+                break;
+            }
+            read_total = read_total.saturating_add(n as u64);
+            if read_total > size || read_total > MAX_UNPACKED_BYTES {
+                return Err("wheels_tar_size_exceeded");
+            }
+            hasher.update(&buf[..n]);
+        }
+        if read_total != size {
+            return Err("wheels_tar_truncated");
+        }
+        let actual_sha = sha256_lower_hex_bytes(&hasher.finalize());
+        if path == "bundle.json" {
+            if saw_bundle_json || size != lock_bytes.len() as u64 || actual_sha != expected_lock_sha
+            {
+                return Err("wheels_tar_bundle_mismatch");
+            }
+            saw_bundle_json = true;
+            continue;
+        }
+        let Some((exp_size, exp_sha)) = expected.get(&path) else {
+            return Err("wheels_tar_unexpected_file");
+        };
+        if size != *exp_size || actual_sha != *exp_sha || !seen.insert(path) {
+            return Err("wheels_tar_file_mismatch");
+        }
+    }
+    if !saw_bundle_json || seen.len() != expected.len() {
+        return Err("wheels_tar_missing_file");
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1132,5 +1286,72 @@ mod tests {
                 .unwrap()
                 .is_some()
         );
+    }
+
+    #[test]
+    fn skill_wheels_tar_verification_accepts_valid_and_rejects_tampered_or_symlinked() {
+        let pkg = b"VALUE = 1\n";
+        let pkg_sha = sha256_lower_hex_bytes(&Sha256::digest(pkg));
+        let entries = vec![serde_json::json!({
+            "bytes": pkg.len(),
+            "path": "pkg/__init__.py",
+            "sha256": pkg_sha,
+        })];
+        let reqs = vec!["pkg".to_owned()];
+        let canonical = serde_json::to_vec(&serde_json::json!({
+            "files": entries,
+            "requirements": reqs,
+            "revision": 1,
+            "runtime": crate::sandbox::dependency_bundle::SKILL_WHEELS_RUNTIME,
+        }))
+        .unwrap();
+        let digest = sha256_lower_hex_bytes(&Sha256::digest(&canonical));
+        let lock = serde_json::to_vec(&serde_json::json!({
+            "dependency_bundle_sha256": digest,
+            "files": entries,
+            "requirements": reqs,
+            "revision": 1,
+            "runtime": crate::sandbox::dependency_bundle::SKILL_WHEELS_RUNTIME,
+        }))
+        .unwrap();
+
+        let build_tar = |items: &[(&str, &[u8], Option<&str>)]| -> Vec<u8> {
+            let mut tar_out = Vec::new();
+            {
+                let mut builder = tar::Builder::new(&mut tar_out);
+                for (path, data, link) in items {
+                    let mut header = tar::Header::new_gnu();
+                    if let Some(target) = link {
+                        header.set_entry_type(tar::EntryType::Symlink);
+                        header.set_size(0);
+                        header.set_mode(0o777);
+                        builder.append_link(&mut header, *path, *target).unwrap();
+                    } else {
+                        header.set_entry_type(tar::EntryType::Regular);
+                        header.set_size(data.len() as u64);
+                        header.set_mode(0o644);
+                        builder.append_data(&mut header, *path, &data[..]).unwrap();
+                    }
+                }
+                builder.finish().unwrap();
+            }
+            tar_out
+        };
+
+        let good_tar = build_tar(&[("bundle.json", &lock, None), ("pkg/__init__.py", pkg, None)]);
+        verify_skill_wheels_tar_against_lock(&lock, &good_tar).unwrap();
+
+        let tampered_tar = build_tar(&[
+            ("bundle.json", &lock, None),
+            ("pkg/__init__.py", b"VALUE = 2\n", None),
+        ]);
+        assert!(verify_skill_wheels_tar_against_lock(&lock, &tampered_tar).is_err());
+
+        let symlink_tar = build_tar(&[
+            ("bundle.json", &lock, None),
+            ("pkg/__init__.py", pkg, None),
+            ("evil", b"", Some("/etc/passwd")),
+        ]);
+        assert!(verify_skill_wheels_tar_against_lock(&lock, &symlink_tar).is_err());
     }
 }

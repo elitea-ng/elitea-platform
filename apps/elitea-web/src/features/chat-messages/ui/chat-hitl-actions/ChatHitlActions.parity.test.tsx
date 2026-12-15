@@ -122,4 +122,56 @@ describe('ChatHitlActions message hardening', () => {
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('strong')?.textContent).toBe('now');
   });
+
+  it('renders untrusted skill provenance safely (XSS-proof, bounded SHA-256, and handles missing fields)', () => {
+    const sha = '0123456789abcdef'.repeat(4);
+    const { rerender } = renderWithTheme(
+      <ChatHitlActions
+        hitlInterrupt={{
+          guardrail_type: 'sensitive_tool',
+          available_actions: ['approve', 'reject', 'block_with_comment'],
+          tool_name: 'run_skill_script',
+          action_label: 'Execute untrusted skill script',
+          skill_script_confirmation: {
+            skill_name: '<img src=x onerror=alert(1)>untrusted-skill',
+            publisher_project_id: 42,
+            script_path: 'scripts/<script>alert(1)</script>.py',
+            script_sha256: sha,
+            input_artifacts: ['in/data.csv', 'in/<svg onload=alert(2)>.json'],
+          },
+        }}
+      />,
+    );
+
+    const provenance = screen.getByTestId('sensitive-skill-script-provenance');
+    expect(provenance.textContent).toContain('Untrusted cross-project skill execution');
+    expect(provenance.textContent).toContain('<img src=x onerror=alert(1)>untrusted-skill');
+    expect(provenance.textContent).toContain('#42');
+    expect(provenance.textContent).toContain('scripts/<script>alert(1)</script>.py');
+    expect(provenance.textContent).toContain('in/data.csv');
+    expect(screen.getByTestId('sensitive-skill-script-sha256').textContent).toBe('0123456789abcdef…89abcdef');
+    expect(provenance.querySelector('img')).toBeNull();
+    expect(provenance.querySelector('script')).toBeNull();
+    expect(provenance.querySelector('svg')).toBeNull();
+
+    // Missing/null optional fields render cleanly without crashing.
+    rerender(
+      <ThemeProvider theme={theme}>
+        <ChatHitlActions
+          hitlInterrupt={{
+            guardrail_type: 'sensitive_tool',
+            available_actions: ['approve', 'reject'],
+            tool_name: 'run_skill_script',
+            skill_script_confirmation: {
+              skill_name: '',
+              script_sha256: null,
+              input_artifacts: [],
+            },
+          }}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByTestId('sensitive-skill-script-provenance').textContent).toContain('Unknown skill');
+    expect(screen.queryByTestId('sensitive-skill-script-sha256')).toBeNull();
+  });
 });

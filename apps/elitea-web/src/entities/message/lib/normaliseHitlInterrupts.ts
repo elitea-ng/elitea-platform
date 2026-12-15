@@ -10,7 +10,7 @@
  * asserts identical hierarchy fields.
  */
 import type { AssistantMessage } from '../model/types';
-import type { HitlInterruptRawWire, MessageGroupWire } from './wire';
+import type { HitlInterruptRawWire, MessageGroupWire, SkillScriptConfirmationDetail } from './wire';
 
 /** The Worker's ancestry bounds (`MAX_AGENT_PATH_TIERS`, `MAX_CONTEXT_TEXT_BYTES`, the 512-byte tool identity). */
 const MAX_AGENT_PATH_TIERS = 6;
@@ -123,10 +123,56 @@ function hitlDisplayFields(wire: HitlInterruptRawWire): Record<string, unknown> 
   };
 }
 
+function normalizeArtifactLabel(item: unknown): string {
+  if (typeof item === 'string') return item.trim().slice(0, 512);
+  if (item && typeof item === 'object' && !Array.isArray(item)) {
+    const rec = item as RawRecord;
+    return text(rec['path']).slice(0, 512) || text(rec['artifact_id']).slice(0, 512);
+  }
+  return '';
+}
+
+function positiveProjectId(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
+function normalizeArtifacts(value: unknown): readonly string[] {
+  return Array.isArray(value) ? value.slice(0, 16).map(normalizeArtifactLabel).filter(Boolean) : [];
+}
+
+function buildSkillConfirmation(
+  skillName: string,
+  publisherId: number | undefined,
+  scriptPath: string,
+  scriptSha: string,
+  artifacts: readonly string[],
+): SkillScriptConfirmationDetail {
+  return {
+    ...(skillName ? { skill_name: skillName } : {}),
+    ...(publisherId !== undefined ? { publisher_project_id: publisherId } : {}),
+    ...(scriptPath ? { script_path: scriptPath } : {}),
+    ...(scriptSha ? { script_sha256: scriptSha } : {}),
+    input_artifacts: artifacts,
+  };
+}
+
+function normalizeSkillConfirmation(value: unknown): SkillScriptConfirmationDetail | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const rec = value as RawRecord;
+  const skillName = text(rec['skill_name']).slice(0, 256);
+  const publisherId = positiveProjectId(rec['publisher_project_id']);
+  const scriptPath = text(rec['script_path']).slice(0, 512);
+  const scriptSha = text(rec['script_sha256']).slice(0, 64);
+  const artifacts = normalizeArtifacts(rec['input_artifacts']);
+  const empty = !skillName && publisherId === undefined && !scriptPath && !scriptSha && artifacts.length === 0;
+  return empty ? undefined : buildSkillConfirmation(skillName, publisherId, scriptPath, scriptSha, artifacts);
+}
+
 /** chat.helpers.js:88-105 `buildHitlInterruptFromRaw`, ported, plus the hierarchy the live path keeps. */
 function buildHitlInterruptFromRaw(wire: HitlInterruptRawWire): Record<string, unknown> {
   const raw = wire as RawRecord;
   const childThreadId = wire.child_thread_id || '';
+  const skillConfirmation = normalizeSkillConfirmation(raw['skill_script_confirmation']);
   return {
     ...hitlDisplayFields(wire),
     // A pause reloaded from the store must render the same controls the live
@@ -142,6 +188,7 @@ function buildHitlInterruptFromRaw(wire: HitlInterruptRawWire): Record<string, u
     child_thread_id: childThreadId,
     thread_id: wire.thread_id || '',
     resume_strategy: text(raw['resume_strategy']) || (childThreadId ? 'aggregate_child' : 'single'),
+    ...(skillConfirmation ? { skill_script_confirmation: skillConfirmation } : {}),
     ...hierarchyFields(raw),
   };
 }

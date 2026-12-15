@@ -245,6 +245,15 @@ message SkillFileManifestEntryV1 {
   reserved 5 to 15;
 }
 
+message SkillRunSettingsV1 {
+  optional string model_name = 1;
+  optional double temperature = 2;
+  optional uint32 max_tokens = 3;
+  optional string reasoning_effort = 4;
+  optional bool ignore_project_context = 5;
+  reserved 6 to 15;
+}
+
 // Frozen turn skill record resolved from skill_versions + skill_version_files
 // and skill_trust at admission. Never contains mutable head or credentials.
 message SkillExecutionItemV1 {
@@ -261,6 +270,8 @@ message SkillExecutionItemV1 {
   string argument_hint = 11;
   repeated SkillFileManifestEntryV1 files_manifest = 12;
   reserved 13 to 20;
+  repeated string allowed_tools = 21;
+  SkillRunSettingsV1 run_settings = 22;
 }
 
 // Configuration for an unpinned Orchestrator turn, frozen at admission by Main.

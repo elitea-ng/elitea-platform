@@ -359,6 +359,7 @@ func currentSkillAuthorityProjection(projected, source map[string]any) map[strin
 		"id", "revision", "scope", "trust",
 		"publisher_project_id", "manifest_sha256",
 		"disable_model_invocation", "argument_hint", "files_manifest",
+		"allowed_tools", "run_settings",
 	} {
 		if value, ok := source[key]; ok {
 			projected[key] = value
