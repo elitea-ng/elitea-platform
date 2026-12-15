@@ -82,6 +82,8 @@ pub(crate) fn is_clean_member_key(s: &str) -> bool {
                 b,
                 b'.' | b'/'
                     | b'\\'
+                    | b'#'
+                    | b'@'
                     | b'('
                     | b')'
                     | b'['
@@ -116,6 +118,12 @@ pub(crate) fn is_clean_ident_segment(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'$'))
 }
 
+/// Number synthetic scopes (`<callee>#<ord>`, `obj#<ord>`, `recv#<ord>`) sequentially (`1..`) per
+/// `(enclosing_scope, label)`.
+///
+/// Line edits, surrounding insertions, and adding callbacks without nested declarations preserve
+/// existing IDs; inserting or removing an earlier sibling scope with the same
+/// `(enclosing_scope, label)` shifts later siblings of that label in the same enclosing scope.
 pub(crate) fn next_scope_ordinal(
     counters: &mut HashMap<(String, String), usize>,
     enclosing_scope: String,

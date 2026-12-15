@@ -2077,3 +2077,810 @@ export default {
     assert_eq!(mixed_call.target_file.as_deref(), Some("mixed.js"));
     assert_eq!(mixed_call.target_symbol, "api.get");
 }
+
+#[test]
+fn ts_local_enums_namespaces_and_ambient_value_declarations_shadow_imports() {
+    let dobj_src = "export default {\n  emit() {},\n  on() {},\n};\n";
+    let named_src = "export const api = {\n  get() {},\n};\n";
+    let bus_src = "export default class Bus {\n  static emit() {}\n}\n";
+    let caller_src = r"
+import obj from './dobj';
+import { api } from './named';
+import Bus from './bus';
+
+function withLocalEnum() {
+  enum obj { A = 1 }
+  obj.emit();
+}
+function withConstEnum() {
+  const enum obj { B = 2 }
+  obj.emit();
+}
+function withForwardEnum() {
+  obj.emit();
+  enum obj { C = 3 }
+}
+function withBlockEnum() {
+  {
+    enum obj { D = 4 }
+    obj.emit();
+  }
+  obj.on();
+}
+function withParamDefaultEnum(x = obj.emit()) {
+  enum obj { E = 5 }
+  return x;
+}
+function withLocalNamespace() {
+  namespace api {
+    export function extra() {}
+  }
+  api.get();
+}
+function withAmbientEnumAndNs() {
+  declare enum obj { F = 6 }
+  declare namespace api {
+    export function decl(): void;
+  }
+  declare class Bus {
+    static create(): void;
+  }
+  obj.emit();
+  api.get();
+  Bus.emit();
+}
+function withTypeOnlyNoShadow() {
+  type obj = { x: number };
+  interface api { y: string }
+  declare type Bus = { z: boolean };
+  obj.emit();
+  api.get();
+  Bus.emit();
+}
+export {
+  withLocalEnum,
+  withConstEnum,
+  withForwardEnum,
+  withBlockEnum,
+  withParamDefaultEnum,
+  withLocalNamespace,
+  withAmbientEnumAndNs,
+  withTypeOnlyNoShadow,
+};
+";
+    let res = parse_repo(
+        "typescript",
+        &[
+            ("dobj.ts", dobj_src),
+            ("named.ts", named_src),
+            ("bus.ts", bus_src),
+            ("caller.ts", caller_src),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    let doc = &res["caller.ts"];
+    let call_in_fn = |fn_name: &str, needle: &str| {
+        let line_no = u32::try_from(
+            caller_src
+                .lines()
+                .position(|l| l.contains(needle))
+                .unwrap_or_else(|| panic!("missing line for {needle}")),
+        )
+        .unwrap()
+            + 1;
+        let expected_src = format!("caller.{fn_name}");
+        doc.relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == expected_src
+                    && r.source_range.is_some_and(|rg| rg.start.line == line_no)
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing call in {expected_src} line {line_no} ({needle}): {:?}",
+                    doc.relationships
+                )
+            })
+    };
+
+    for (fn_name, line_needle) in [
+        ("withLocalEnum", "enum obj { A = 1 }"),
+        ("withConstEnum", "const enum obj { B = 2 }"),
+        ("withForwardEnum", "function withForwardEnum()"),
+        ("withBlockEnum", "enum obj { D = 4 }"),
+    ] {
+        let base_line = caller_src
+            .lines()
+            .position(|l| l.contains(line_needle))
+            .unwrap();
+        let emit_line = u32::try_from(base_line + 1).unwrap() + 1;
+        let rel = doc
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == format!("caller.{fn_name}")
+                    && r.source_range.is_some_and(|rg| rg.start.line == emit_line)
+            })
+            .unwrap_or_else(|| panic!("missing call in {fn_name}"));
+        assert_eq!(
+            rel.target_file, None,
+            "{fn_name}: shadowed enum bound import: {rel:?}"
+        );
+    }
+
+    assert_eq!(
+        call_in_fn("withBlockEnum", "obj.on();")
+            .target_file
+            .as_deref(),
+        Some("dobj.ts")
+    );
+    assert_eq!(
+        call_in_fn("withParamDefaultEnum", "x = obj.emit()")
+            .target_file
+            .as_deref(),
+        Some("dobj.ts")
+    );
+    assert_eq!(
+        call_in_fn("withLocalNamespace", "api.get();").target_file,
+        None
+    );
+
+    let amb_start = caller_src
+        .lines()
+        .position(|l| l.contains("function withAmbientEnumAndNs()"))
+        .unwrap();
+    for (idx_offset, target_needle) in [(8, "obj.emit"), (9, "api.get"), (10, "Bus.emit")] {
+        let line_no = u32::try_from(amb_start + idx_offset).unwrap() + 1;
+        let rel = doc
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "caller.withAmbientEnumAndNs"
+                    && r.source_range.is_some_and(|rg| rg.start.line == line_no)
+            })
+            .unwrap_or_else(|| panic!("missing ambient call {target_needle} at {line_no}"));
+        assert_eq!(rel.target_file, None, "ambient decl leaked import: {rel:?}");
+    }
+
+    let type_start = caller_src
+        .lines()
+        .position(|l| l.contains("function withTypeOnlyNoShadow()"))
+        .unwrap();
+    for (idx_offset, expected_file) in [(4, "dobj.ts"), (5, "named.ts"), (6, "bus.ts")] {
+        let line_no = u32::try_from(type_start + idx_offset).unwrap() + 1;
+        let rel = doc
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "caller.withTypeOnlyNoShadow"
+                    && r.source_range.is_some_and(|rg| rg.start.line == line_no)
+            })
+            .unwrap();
+        assert_eq!(
+            rel.target_file.as_deref(),
+            Some(expected_file),
+            "type-only decl falsely shadowed import: {rel:?}"
+        );
+    }
+}
+
+#[test]
+fn ts_destructured_returns_awaited_setup_and_for_of_preserve_receiver_types() {
+    let types_src = r"
+export class Db {
+  run(_sql: string) {}
+}
+export class FakeServer {
+  on(_method: string) {}
+}
+export class TurnController {
+  detach() {}
+}
+export interface NativeAttempt {
+  db: Db;
+}
+export interface SetupBundle {
+  db: Db;
+  server: FakeServer;
+}
+";
+    let factory_src = r"
+import { Db, FakeServer, type SetupBundle } from './types';
+
+export function makeServer(): FakeServer {
+  return new FakeServer();
+}
+export async function setupAsync(): Promise<SetupBundle> {
+  return { db: new Db(), server: new FakeServer() };
+}
+export async function setupInferred() {
+  const db = new Db();
+  const server = makeServer();
+  return { db, server };
+}
+export function setupSync() {
+  const db = new Db();
+  return { db };
+}
+";
+    let standalone_sync = r"
+import { setupSync } from './factory';
+export async function runOps() {
+  const { db } = setupSync();
+  db.run('SELECT 1');
+}
+";
+    let awaited_setup_src = r"
+import { setupInferred, setupAsync } from './factory';
+export async function syncedInferred() {
+  const { server } = await setupInferred();
+  server.on('GET');
+}
+export async function syncedAnnotated() {
+  const { db, server } = await setupAsync();
+  db.run('SELECT 2');
+  server.on('POST');
+}
+";
+    let standalone_for_of = r"
+import type { NativeAttempt, TurnController } from './types';
+export function detachAll(
+  controllers: readonly TurnController[],
+  liveTurns: Map<string, TurnController>,
+  attempt: NativeAttempt,
+) {
+  for (const controller of controllers) {
+    controller.detach();
+  }
+  for (const controller of liveTurns.values()) {
+    controller.detach();
+  }
+  const { db } = attempt;
+  db.run('SELECT 3');
+}
+";
+    let shadow_imp_src = "export default {\n  run(_s: string) {},\n};\n";
+    let combined_shadow_vs_typed = r"
+import db from './shadow_imp';
+import { Db } from './types';
+import { setupSync } from './factory';
+function unknownObj(): { db: unknown } {
+  return { db: null };
+}
+export function typedParamOverImport(db: Db) {
+  db.run('typed');
+}
+export function typedDestructureOverImport() {
+  const { db } = setupSync();
+  db.run('inferred');
+}
+export function untypedDestructureShadowsImport() {
+  const { db } = unknownObj();
+  db.run('shadowed');
+}
+export function fallbackToUnshadowedImport() {
+  db.run('import');
+}
+";
+
+    let res = parse_repo(
+        "typescript",
+        &[
+            ("types.ts", types_src),
+            ("factory.ts", factory_src),
+            ("standalone_sync.ts", standalone_sync),
+            ("standalone_async.ts", awaited_setup_src),
+            ("standalone_for_of.ts", standalone_for_of),
+            ("shadow_imp.ts", shadow_imp_src),
+            ("combined.ts", combined_shadow_vs_typed),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let has_resolved_call = |file: &str, source_fn: &str, tgt: &str, tgt_file: Option<&str>| {
+        let doc = &res[file];
+        doc.relationships.iter().any(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == source_fn
+                && r.target_symbol == tgt
+                && r.target_file.as_deref() == tgt_file
+        })
+    };
+
+    assert!(
+        has_resolved_call(
+            "standalone_sync.ts",
+            "standalone_sync.runOps",
+            "types.Db.run",
+            Some("types.ts")
+        ),
+        "const {{ db }} = setupSync() lost Db.run: {:?}",
+        res["standalone_sync.ts"].relationships
+    );
+    assert!(
+        has_resolved_call(
+            "standalone_async.ts",
+            "standalone_async.syncedInferred",
+            "types.FakeServer.on",
+            Some("types.ts")
+        ),
+        "const {{ server }} = await setupInferred() lost FakeServer.on: {:?}",
+        res["standalone_async.ts"].relationships
+    );
+    assert!(
+        has_resolved_call(
+            "standalone_async.ts",
+            "standalone_async.syncedAnnotated",
+            "types.Db.run",
+            Some("types.ts")
+        ) && has_resolved_call(
+            "standalone_async.ts",
+            "standalone_async.syncedAnnotated",
+            "types.FakeServer.on",
+            Some("types.ts")
+        ),
+        "annotated await setupAsync() lost Db.run / FakeServer.on: {:?}",
+        res["standalone_async.ts"].relationships
+    );
+    let for_of_doc = &res["standalone_for_of.ts"];
+    let detach_count = for_of_doc
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "standalone_for_of.detachAll"
+                && r.target_symbol == "types.TurnController.detach"
+                && r.target_file.as_deref() == Some("types.ts")
+        })
+        .count();
+    assert_eq!(
+        detach_count, 2,
+        "for...of over array and Map.values() should both resolve TurnController.detach: {:?}",
+        for_of_doc.relationships
+    );
+    assert!(
+        has_resolved_call(
+            "standalone_for_of.ts",
+            "standalone_for_of.detachAll",
+            "types.Db.run",
+            Some("types.ts")
+        ),
+        "const {{ db }} = attempt should resolve Db.run: {:?}",
+        for_of_doc.relationships
+    );
+
+    assert!(has_resolved_call(
+        "combined.ts",
+        "combined.typedParamOverImport",
+        "types.Db.run",
+        Some("types.ts")
+    ));
+    assert!(has_resolved_call(
+        "combined.ts",
+        "combined.typedDestructureOverImport",
+        "types.Db.run",
+        Some("types.ts")
+    ));
+    assert!(has_resolved_call(
+        "combined.ts",
+        "combined.fallbackToUnshadowedImport",
+        "shadow_imp.default.run",
+        Some("shadow_imp.ts")
+    ));
+    assert!(
+        res["combined.ts"]
+            .relationships
+            .iter()
+            .filter(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "combined.untypedDestructureShadowsImport"
+            })
+            .all(|r| r.target_file.is_none()),
+        "untyped local shadowing import must remain unlinked: {:?}",
+        res["combined.ts"].relationships
+    );
+    for (file, doc) in &res {
+        assert!(
+            doc.relationships
+                .iter()
+                .all(|r| r.annotations.keys().all(|k| !k.starts_with('_'))),
+            "{file}: internal annotation key leaked"
+        );
+    }
+}
+
+#[test]
+fn js_forward_and_enclosing_local_functions_stay_resolvable_while_shadowing_imports() {
+    let other_src = r"
+export function handleClose() {}
+export function cleanup() {}
+export function onSelectUserMention() {}
+export function hoistedFn() {}
+";
+    let comp_src = r"
+import { handleClose, cleanup, onSelectUserMention, hoistedFn } from './other';
+
+export function VersionSelector() {
+  const handleSelect = () => {
+    handleClose();
+  };
+  const handleClose = () => {};
+
+  const timer = setTimeout(() => {
+    cleanup();
+  }, 10);
+  const raf = requestAnimationFrame(() => {
+    function tick() {}
+    tick();
+    cleanup();
+  });
+  const cleanup = () => {};
+
+  const box = {
+    selectAll: () => {
+      onSelectUserMention();
+    },
+  };
+  const onSelectUserMention = useCallback(() => {}, []);
+
+  function callerOfHoisted() {
+    hoistedFn();
+  }
+  function hoistedFn() {}
+
+  function innerParamShadow(handleClose, otherLocal) {
+    handleClose();
+    otherLocal();
+  }
+  const plainLocal = makeOther();
+  plainLocal();
+
+  return { handleSelect, timer, raf, box, callerOfHoisted, innerParamShadow };
+}
+";
+    let res = parse_repo(
+        "javascript",
+        &[("other.js", other_src), ("VersionSelector.jsx", comp_src)],
+        ParseOptions::ekg_v2(),
+    );
+    let doc = &res["VersionSelector.jsx"];
+
+    for (src_sym, tgt_name, expect_sym_parent) in [
+        (
+            "VersionSelector.VersionSelector.handleSelect",
+            "handleClose",
+            "VersionSelector.VersionSelector",
+        ),
+        (
+            "VersionSelector.VersionSelector",
+            "cleanup",
+            "VersionSelector.VersionSelector",
+        ),
+        (
+            "VersionSelector.VersionSelector.requestAnimationFrame#1",
+            "cleanup",
+            "VersionSelector.VersionSelector",
+        ),
+        (
+            "VersionSelector.VersionSelector.box.selectAll",
+            "onSelectUserMention",
+            "VersionSelector.VersionSelector",
+        ),
+        (
+            "VersionSelector.VersionSelector.callerOfHoisted",
+            "hoistedFn",
+            "VersionSelector.VersionSelector",
+        ),
+    ] {
+        assert!(
+            doc.symbols.iter().any(|s| {
+                s.symbol_type == SymbolType::Function
+                    && s.name == tgt_name
+                    && s.parent_symbol.as_deref() == Some(expect_sym_parent)
+            }),
+            "missing scoped function symbol {tgt_name} under {expect_sym_parent}"
+        );
+        let rel = doc
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == src_sym
+                    && r.target_symbol == tgt_name
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing call {src_sym} -> {tgt_name}: {:?}",
+                    doc.relationships
+                )
+            });
+        assert_ne!(
+            rel.annotations.get("local"),
+            Some(&json!(true)),
+            "same-file local callable `{tgt_name}` must not be marked opaque local: {rel:?}"
+        );
+        assert_eq!(
+            rel.target_file, None,
+            "same-file local callable `{tgt_name}` must shadow import from other.js: {rel:?}"
+        );
+    }
+
+    for opaque_name in ["handleClose", "otherLocal", "plainLocal"] {
+        let rel = doc
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && (r.source_symbol == "VersionSelector.VersionSelector.innerParamShadow"
+                        || r.source_symbol == "VersionSelector.VersionSelector")
+                    && r.target_symbol == opaque_name
+            })
+            .unwrap_or_else(|| panic!("missing opaque local call `{opaque_name}`"));
+        assert_eq!(
+            rel.annotations.get("local"),
+            Some(&json!(true)),
+            "parameter/non-callable `{opaque_name}` must be marked local: {rel:?}"
+        );
+    }
+}
+
+#[test]
+fn ordinal_metadata_hash_member_key_rejection_and_scope_mutation_pins() {
+    let base_ord_src = r"
+function makeTarget() { return {}; }
+function consume(_o) { return _o; }
+function alpha() {
+  it('first', () => {
+    function helperA() {}
+    helperA();
+  });
+  const o1 = { run() {} };
+  const anonObj = consume({ hit() {} });
+  makeTarget().hook = () => {};
+  return { o1, anonObj };
+}
+function beta() {
+  it('second', () => {
+    function helperB() {}
+    helperB();
+  });
+  const anonBeta = consume({ hit() {} });
+  makeTarget().hook = () => {};
+  return { anonBeta };
+}
+";
+    let pad_lines = "\n\n\n\n\n";
+    let alpha_extra_src = format!(
+        "{pad_lines}function makeTarget() {{ return {{}}; }}
+function consume(_o) {{ return _o; }}
+function alpha() {{
+  it('extra', () => {{
+    function helperExtra() {{}}
+    helperExtra();
+  }});
+  it('first', () => {{
+    function helperA() {{}}
+    helperA();
+  }});
+  const anon0 = consume({{ ping() {{}} }});
+  const anonObj = consume({{ hit() {{}} }});
+  makeTarget().extra = () => {{}};
+  makeTarget().hook = () => {{}};
+  return {{ anon0, anonObj }};
+}}
+function beta() {{
+  it('second', () => {{
+    function helperB() {{}}
+    helperB();
+  }});
+  const anonBeta = consume({{ hit() {{}} }});
+  makeTarget().hook = () => {{}};
+  return {{ anonBeta }};
+}}"
+    );
+    let ts_decl = "function it(_s: string, f: () => void) { f(); }\n";
+    let ts_base_ord = format!(
+        "{ts_decl}{}",
+        base_ord_src.replace("function consume(_o)", "function consume(_o: unknown)")
+    );
+    let ts_alpha_extra = format!(
+        "{ts_decl}{}",
+        alpha_extra_src.replace("function consume(_o)", "function consume(_o: unknown)")
+    );
+
+    for (lang, fname, s1, s2) in [
+        (
+            "javascript",
+            "sc.js",
+            base_ord_src.to_owned(),
+            alpha_extra_src.clone(),
+        ),
+        ("typescript", "sc.ts", ts_base_ord, ts_alpha_extra),
+    ] {
+        let d1 = &parse_repo(lang, &[(fname, &s1)], ParseOptions::ekg_v2())[fname];
+        let d2 = &parse_repo(lang, &[(fname, &s2)], ParseOptions::ekg_v2())[fname];
+
+        // obj#1 and recv#1 symbols carry metadata.source_location and shift with line inserts.
+        let hit_d1 = d1
+            .symbols
+            .iter()
+            .find(|s| s.full_name.as_deref() == Some("sc.beta.obj#1.hit"))
+            .unwrap_or_else(|| panic!("{lang}: missing sc.beta.obj#1.hit: {:?}", d1.symbols));
+        let hit_d2 = d2
+            .symbols
+            .iter()
+            .find(|s| s.full_name.as_deref() == Some("sc.beta.obj#1.hit"))
+            .unwrap_or_else(|| {
+                panic!(
+                    "{lang}: sc.beta.obj#1.hit should not shift when alpha grows: {:?}",
+                    d2.symbols
+                )
+            });
+        let recv_d1 = d1
+            .symbols
+            .iter()
+            .find(|s| s.full_name.as_deref() == Some("sc.beta.recv#1.hook"))
+            .unwrap_or_else(|| panic!("{lang}: missing sc.beta.recv#1.hook: {:?}", d1.symbols));
+        let recv_d2 = d2
+            .symbols
+            .iter()
+            .find(|s| s.full_name.as_deref() == Some("sc.beta.recv#1.hook"))
+            .unwrap_or_else(|| {
+                panic!(
+                    "{lang}: sc.beta.recv#1.hook should not shift when alpha grows: {:?}",
+                    d2.symbols
+                )
+            });
+        assert!(
+            hit_d1
+                .metadata
+                .get("source_location")
+                .and_then(serde_json::Value::as_str)
+                .is_some(),
+            "{lang}: missing source_location on obj#1 Method: {hit_d1:?}"
+        );
+        assert!(
+            recv_d1
+                .metadata
+                .get("source_location")
+                .and_then(serde_json::Value::as_str)
+                .is_some(),
+            "{lang}: missing source_location on recv#1 Method: {recv_d1:?}"
+        );
+        assert_ne!(
+            hit_d1.metadata.get("source_location"),
+            hit_d2.metadata.get("source_location"),
+            "{lang}: obj#1 source_location did not track line shift"
+        );
+        assert_ne!(
+            recv_d1.metadata.get("source_location"),
+            recv_d2.metadata.get("source_location"),
+            "{lang}: recv#1 source_location did not track line shift"
+        );
+
+        // Both alpha and beta start at #1 (scoped per enclosing scope, not global), and extra
+        // callbacks/objects/receivers in alpha do not renumber beta's it#1, obj#1, recv#1.
+        for expected in [
+            "sc.alpha.it#1",
+            "sc.alpha.obj#1.hit",
+            "sc.alpha.recv#1.hook",
+            "sc.beta.it#1",
+            "sc.beta.obj#1.hit",
+            "sc.beta.recv#1.hook",
+        ] {
+            assert!(
+                d1.symbols
+                    .iter()
+                    .any(|s| s.full_name.as_deref() == Some(expected)),
+                "{lang}: missing per-scope #1 symbol {expected}"
+            );
+        }
+        assert!(
+            d2.symbols
+                .iter()
+                .any(|s| s.full_name.as_deref() == Some("sc.beta.it#1")),
+            "{lang}: beta.it#1 shifted after adding it() in alpha: {:?}",
+            d2.symbols
+        );
+    }
+
+    // `#` and `@` in member keys are rejected and cannot collide with ordinal/synthetic names.
+    let hash_src = r#"
+function describe(_s, f) { f(); }
+function f() {
+  describe("k", () => {
+    function inner() {}
+    inner();
+  });
+  f["describe#1"] = () => {};
+  const m = {
+    "obj#1": () => {},
+    "a#b": () => {},
+    "a@1:2": () => {},
+    ok() {},
+  };
+  return m;
+}
+"#;
+    let hash_ts = hash_src.replace(
+        "function describe(_s, f)",
+        "function describe(_s: string, f: () => void)",
+    );
+    for (lang, fname, src) in [
+        ("javascript", "col.js", hash_src),
+        ("typescript", "col.ts", &hash_ts),
+    ] {
+        let doc = &parse_repo(lang, &[(fname, src)], ParseOptions::ekg_v2())[fname];
+        for bad_leaf in ["describe#1", "obj#1", "a#b", "a@1:2"] {
+            assert!(
+                !doc.symbols.iter().any(|s| {
+                    s.name == bad_leaf && s.metadata.get("anonymous_callback") != Some(&json!(true))
+                }),
+                "{lang}: member key containing `{bad_leaf}` should be skipped: {:?}",
+                doc.symbols
+            );
+        }
+        let cb_count = doc
+            .symbols
+            .iter()
+            .filter(|s| s.full_name.as_deref() == Some("col.f.describe#1"))
+            .count();
+        assert_eq!(cb_count, 1, "{lang}: collision on col.f.describe#1");
+    }
+
+    // Shadowed member `new ns.Widget()` must not link to `import { Widget }`.
+    let widget_src = "export class Widget {}\n";
+    let ns_src = "export class Widget {}\n";
+    let new_shadow_js = r"
+import { Widget } from './widget';
+import * as ns from './ns_mod';
+export function make(ns) {
+  return new ns.Widget();
+}
+";
+    let ts_new_shadow = new_shadow_js.replace(
+        "export function make(ns)",
+        "export function make(ns: unknown)",
+    );
+    for (lang, wf, nf, uf, src) in [
+        (
+            "javascript",
+            "widget.js",
+            "ns_mod.js",
+            "use_new.js",
+            new_shadow_js,
+        ),
+        (
+            "typescript",
+            "widget.ts",
+            "ns_mod.ts",
+            "use_new.ts",
+            ts_new_shadow.as_str(),
+        ),
+    ] {
+        let res = parse_repo(
+            lang,
+            &[(wf, widget_src), (nf, ns_src), (uf, src)],
+            ParseOptions::ekg_v2(),
+        );
+        let creates: Vec<_> = res[uf]
+            .relationships
+            .iter()
+            .filter(|r| r.relationship_type == RelationshipType::Creates)
+            .collect();
+        assert_eq!(
+            creates.len(),
+            1,
+            "{lang}: expected 1 Creates edge: {creates:?}"
+        );
+        assert_eq!(
+            creates[0].target_file, None,
+            "{lang}: shadowed `new ns.Widget()` must not bind import: {:?}",
+            creates[0]
+        );
+    }
+}

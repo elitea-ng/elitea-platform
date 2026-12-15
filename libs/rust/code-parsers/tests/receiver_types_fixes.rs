@@ -317,7 +317,8 @@ fn pb7_javascript_local_shadowing_vs_nested_callable() {
         assert_eq!(rel.target_file, None, "{rel:?}");
     }
 
-    // Nested function-local callables (`localVar`, `nestedFn`) produce local bindings and must not link to global.js
+    // Nested function-local callables (`localVar`, `nestedFn`) produce local symbols and keep
+    // callable targets resolvable within scope without marking `local: true` or linking to global.js.
     assert!(
         app.symbols
             .iter()
@@ -331,7 +332,7 @@ fn pb7_javascript_local_shadowing_vs_nested_callable() {
                 r.relationship_type == RelationshipType::Calls && r.target_symbol == local_callable
             })
             .unwrap_or_else(|| panic!("{local_callable} call present"));
-        assert_eq!(rel.annotations.get("local"), Some(&json!(true)), "{rel:?}");
+        assert_ne!(rel.annotations.get("local"), Some(&json!(true)), "{rel:?}");
         assert_eq!(rel.target_file, None, "{rel:?}");
     }
 }
@@ -822,7 +823,13 @@ fn review_pr3569_java_inherited_fields_generics_enums_nested_tag_and_js_local() 
         .iter()
         .find(|r| r.relationship_type == RelationshipType::Calls && r.target_symbol == "inner")
         .expect("inner() call");
-    assert_eq!(inner_call.annotations.get("local"), Some(&json!(true)));
+    assert_ne!(inner_call.annotations.get("local"), Some(&json!(true)));
+    let cb_call = mjs
+        .relationships
+        .iter()
+        .find(|r| r.relationship_type == RelationshipType::Calls && r.target_symbol == "cb")
+        .expect("cb() call");
+    assert_eq!(cb_call.annotations.get("local"), Some(&json!(true)));
     let top_call = mjs
         .relationships
         .iter()

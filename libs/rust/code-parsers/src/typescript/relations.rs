@@ -138,6 +138,8 @@ impl TsParentKind {
 
 type TypeUndoFrame = Vec<(String, Option<String>)>;
 type CallUndoFrame = Vec<(String, Option<(String, bool)>)>;
+type DestructuredCallUndoFrame = Vec<(String, Option<(String, bool, String)>)>;
+type TypePropUndoFrame = Vec<(String, Option<(String, String)>)>;
 
 pub(super) struct RelationshipExtractor<'a> {
     source: &'a Source,
@@ -162,12 +164,22 @@ pub(super) struct RelationshipExtractor<'a> {
     claimed_callables: HashMap<usize, bool>,
     local_var_types: HashMap<String, String>,
     local_var_call_sources: HashMap<String, (String, bool)>,
+    local_var_destructured_calls: HashMap<String, (String, bool, String)>,
+    local_var_type_props: HashMap<String, (String, String)>,
+    local_iterable_elem_types: HashMap<String, String>,
+    local_map_value_types: HashMap<String, String>,
     type_undo: Vec<TypeUndoFrame>,
     call_undo: Vec<CallUndoFrame>,
+    destructured_call_undo: Vec<DestructuredCallUndoFrame>,
+    type_prop_undo: Vec<TypePropUndoFrame>,
+    iterable_elem_undo: Vec<TypeUndoFrame>,
+    map_value_undo: Vec<TypeUndoFrame>,
     local_var_bindings: Vec<HashSet<String>>,
     scoped_shadow_names: Vec<HashMap<String, bool>>,
     type_param_scopes: Vec<HashSet<String>>,
     class_field_types: HashMap<(String, String), String>,
+    type_props_by_owner: HashMap<String, HashMap<String, String>>,
+    imported_names: HashMap<String, bool>,
 }
 
 impl<'a> RelationshipExtractor<'a> {
@@ -179,6 +191,8 @@ impl<'a> RelationshipExtractor<'a> {
         symbols: &'a [Symbol],
         enhanced_graph: bool,
         class_field_types: HashMap<(String, String), String>,
+        type_prop_types: HashMap<(String, String), String>,
+        imported_names: HashMap<String, bool>,
     ) -> Self {
         let mut by_name = HashMap::new();
         let mut by_full_name = HashMap::new();
@@ -190,12 +204,7 @@ impl<'a> RelationshipExtractor<'a> {
                     symbol.symbol_type,
                     SymbolType::Parameter | SymbolType::Module | SymbolType::Namespace
                 ) && (symbol.parent_symbol.is_none()
-                    || symbol.parent_symbol.as_deref() == Some(file_stem.as_str()))
-                    && symbol
-                        .metadata
-                        .get("anonymous_callback")
-                        .and_then(Value::as_bool)
-                        != Some(true));
+                    || symbol.parent_symbol.as_deref() == Some(file_stem.as_str())));
             if allow_bare {
                 by_name.entry(symbol.name.as_str()).or_insert(index);
             }
@@ -208,6 +217,13 @@ impl<'a> RelationshipExtractor<'a> {
             ) {
                 by_range.entry(symbol.range).or_insert(index);
             }
+        }
+        let mut type_props_by_owner: HashMap<String, HashMap<String, String>> = HashMap::new();
+        for ((owner, prop), prop_ty) in type_prop_types {
+            type_props_by_owner
+                .entry(owner)
+                .or_default()
+                .insert(prop, prop_ty);
         }
         let mut extractor = Self {
             source,
@@ -230,12 +246,22 @@ impl<'a> RelationshipExtractor<'a> {
             claimed_callables: HashMap::new(),
             local_var_types: HashMap::new(),
             local_var_call_sources: HashMap::new(),
+            local_var_destructured_calls: HashMap::new(),
+            local_var_type_props: HashMap::new(),
+            local_iterable_elem_types: HashMap::new(),
+            local_map_value_types: HashMap::new(),
             type_undo: Vec::new(),
             call_undo: Vec::new(),
+            destructured_call_undo: Vec::new(),
+            type_prop_undo: Vec::new(),
+            iterable_elem_undo: Vec::new(),
+            map_value_undo: Vec::new(),
             local_var_bindings: Vec::new(),
             scoped_shadow_names: Vec::new(),
             type_param_scopes: Vec::new(),
             class_field_types,
+            type_props_by_owner,
+            imported_names,
         };
         extractor.refresh_state();
         extractor
@@ -244,6 +270,10 @@ impl<'a> RelationshipExtractor<'a> {
     fn push_undo_frame(&mut self) {
         self.type_undo.push(Vec::new());
         self.call_undo.push(Vec::new());
+        self.destructured_call_undo.push(Vec::new());
+        self.type_prop_undo.push(Vec::new());
+        self.iterable_elem_undo.push(Vec::new());
+        self.map_value_undo.push(Vec::new());
     }
 
     fn pop_undo_frame(&mut self) {
@@ -265,6 +295,42 @@ impl<'a> RelationshipExtractor<'a> {
                 }
             }
         }
+        if let Some(entries) = self.destructured_call_undo.pop() {
+            for (k, prev) in entries.into_iter().rev() {
+                if let Some(v) = prev {
+                    self.local_var_destructured_calls.insert(k, v);
+                } else {
+                    self.local_var_destructured_calls.remove(&k);
+                }
+            }
+        }
+        if let Some(entries) = self.type_prop_undo.pop() {
+            for (k, prev) in entries.into_iter().rev() {
+                if let Some(v) = prev {
+                    self.local_var_type_props.insert(k, v);
+                } else {
+                    self.local_var_type_props.remove(&k);
+                }
+            }
+        }
+        if let Some(entries) = self.iterable_elem_undo.pop() {
+            for (k, prev) in entries.into_iter().rev() {
+                if let Some(v) = prev {
+                    self.local_iterable_elem_types.insert(k, v);
+                } else {
+                    self.local_iterable_elem_types.remove(&k);
+                }
+            }
+        }
+        if let Some(entries) = self.map_value_undo.pop() {
+            for (k, prev) in entries.into_iter().rev() {
+                if let Some(v) = prev {
+                    self.local_map_value_types.insert(k, v);
+                } else {
+                    self.local_map_value_types.remove(&k);
+                }
+            }
+        }
     }
 
     fn insert_local_var_type(&mut self, key: String, val: String) {
@@ -274,7 +340,38 @@ impl<'a> RelationshipExtractor<'a> {
         }
     }
 
+    fn insert_destructured_call_source(&mut self, key: String, val: (String, bool, String)) {
+        let prev = self.local_var_destructured_calls.insert(key.clone(), val);
+        if let Some(frame) = self.destructured_call_undo.last_mut() {
+            frame.push((key, prev));
+        }
+    }
+
+    fn insert_local_type_prop(&mut self, key: String, val: (String, String)) {
+        let prev = self.local_var_type_props.insert(key.clone(), val);
+        if let Some(frame) = self.type_prop_undo.last_mut() {
+            frame.push((key, prev));
+        }
+    }
+
+    fn insert_iterable_elem_type(&mut self, key: String, val: String) {
+        let prev = self.local_iterable_elem_types.insert(key.clone(), val);
+        if let Some(frame) = self.iterable_elem_undo.last_mut() {
+            frame.push((key, prev));
+        }
+    }
+
+    fn insert_map_value_type(&mut self, key: String, val: String) {
+        let prev = self.local_map_value_types.insert(key.clone(), val);
+        if let Some(frame) = self.map_value_undo.last_mut() {
+            frame.push((key, prev));
+        }
+    }
+
     fn clear_local_var_inference(&mut self, key: &str) {
+        if !self.imported_names.contains_key(key) {
+            return;
+        }
         if let Some(prev) = self.local_var_types.remove(key)
             && let Some(frame) = self.type_undo.last_mut()
         {
@@ -285,6 +382,16 @@ impl<'a> RelationshipExtractor<'a> {
         {
             frame.push((key.to_owned(), Some(prev)));
         }
+        if let Some(prev) = self.local_var_destructured_calls.remove(key)
+            && let Some(frame) = self.destructured_call_undo.last_mut()
+        {
+            frame.push((key.to_owned(), Some(prev)));
+        }
+        if let Some(prev) = self.local_var_type_props.remove(key)
+            && let Some(frame) = self.type_prop_undo.last_mut()
+        {
+            frame.push((key.to_owned(), Some(prev)));
+        }
     }
 
     fn is_shadowed_by_local(&self, name: &str) -> bool {
@@ -292,6 +399,109 @@ impl<'a> RelationshipExtractor<'a> {
             .iter()
             .rev()
             .any(|s| s.contains_key(name))
+    }
+
+    fn collect_ts_decl_shadow_names(
+        &self,
+        ch: Node<'_>,
+        include_block_decls: bool,
+        binding_names: &mut Vec<String>,
+        shadow_only_names: &mut Vec<String>,
+    ) {
+        match ch.kind() {
+            "variable_declaration" => {
+                for decl in children(ch) {
+                    if decl.kind() == "variable_declarator"
+                        && let Some(lhs) = decl.child_by_field_name("name")
+                    {
+                        if self.by_range.contains_key(&range(decl)) {
+                            self.collect_ts_pattern_idents(lhs, shadow_only_names);
+                        } else {
+                            self.collect_ts_pattern_idents(lhs, binding_names);
+                        }
+                    }
+                }
+            }
+            "function_declaration" | "generator_function_declaration" | "function_signature" => {
+                if let Some(id) = find_child(ch, &["identifier"]) {
+                    shadow_only_names.push(self.text(id));
+                }
+            }
+            "lexical_declaration" if include_block_decls => {
+                for decl in children(ch) {
+                    if decl.kind() == "variable_declarator"
+                        && let Some(lhs) = decl.child_by_field_name("name")
+                    {
+                        if self.by_range.contains_key(&range(decl)) {
+                            self.collect_ts_pattern_idents(lhs, shadow_only_names);
+                        } else {
+                            self.collect_ts_pattern_idents(lhs, binding_names);
+                        }
+                    }
+                }
+            }
+            "class_declaration" | "abstract_class_declaration" if include_block_decls => {
+                if let Some(id) = find_child(ch, &["type_identifier", "identifier"]) {
+                    shadow_only_names.push(self.text(id));
+                }
+            }
+            "enum_declaration" if include_block_decls => {
+                if let Some(id) = ch
+                    .child_by_field_name("name")
+                    .or_else(|| find_child(ch, &["identifier"]))
+                {
+                    shadow_only_names.push(self.text(id));
+                }
+            }
+            "internal_module" | "module" if include_block_decls && ch.is_named() => {
+                if let Some(name_node) = ch.child_by_field_name("name") {
+                    match name_node.kind() {
+                        "identifier" => shadow_only_names.push(self.text(name_node)),
+                        "nested_identifier" => {
+                            let mut parts = Vec::new();
+                            super::symbols::collect_nested_ident_parts(
+                                self.source,
+                                name_node,
+                                &mut parts,
+                            );
+                            if let Some(first) = parts.into_iter().next() {
+                                shadow_only_names.push(first);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            "expression_statement" if include_block_decls => {
+                for inner in children(ch) {
+                    if matches!(inner.kind(), "internal_module" | "module") && inner.is_named() {
+                        self.collect_ts_decl_shadow_names(
+                            inner,
+                            include_block_decls,
+                            binding_names,
+                            shadow_only_names,
+                        );
+                    }
+                }
+            }
+            "ambient_declaration" => {
+                let is_global = find_child(ch, &["property_identifier", "identifier"])
+                    .is_some_and(|n| self.text(n) == "global");
+                if !is_global {
+                    for inner in children(ch) {
+                        if inner.is_named() {
+                            self.collect_ts_decl_shadow_names(
+                                inner,
+                                include_block_decls,
+                                binding_names,
+                                shadow_only_names,
+                            );
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 
     fn seed_ts_hoisted_fn_locals(&mut self, fn_node: Node<'_>) {
@@ -305,26 +515,15 @@ impl<'a> RelationshipExtractor<'a> {
         let mut shadow_only_names = Vec::new();
         let mut stack = vec![body];
         while let Some(cur) = stack.pop() {
+            let is_fn_top = cur.id() == body.id();
             for ch in children(cur) {
+                self.collect_ts_decl_shadow_names(
+                    ch,
+                    is_fn_top,
+                    &mut var_binding_names,
+                    &mut shadow_only_names,
+                );
                 match ch.kind() {
-                    "variable_declaration" => {
-                        for decl in children(ch) {
-                            if decl.kind() == "variable_declarator"
-                                && let Some(lhs) = decl.child_by_field_name("name")
-                            {
-                                if self.by_range.contains_key(&range(decl)) {
-                                    self.collect_ts_pattern_idents(lhs, &mut shadow_only_names);
-                                } else {
-                                    self.collect_ts_pattern_idents(lhs, &mut var_binding_names);
-                                }
-                            }
-                        }
-                    }
-                    "function_declaration" | "generator_function_declaration" => {
-                        if let Some(id) = find_child(ch, &["identifier"]) {
-                            shadow_only_names.push(self.text(id));
-                        }
-                    }
                     "for_in_statement" => {
                         if super::ast::has_child(ch, "var")
                             && let Some(left) = ch.child_by_field_name("left")
@@ -771,38 +970,25 @@ impl<'a> RelationshipExtractor<'a> {
                     }
                 } else if node.kind() == "statement_block" {
                     for ch in children(node) {
-                        match ch.kind() {
-                            "lexical_declaration" => {
-                                for decl in children(ch) {
-                                    if decl.kind() == "variable_declarator"
-                                        && let Some(lhs) = decl.child_by_field_name("name")
-                                    {
-                                        if self.by_range.contains_key(&range(decl)) {
-                                            self.collect_ts_pattern_idents(
-                                                lhs,
-                                                &mut shadow_only_names,
-                                            );
-                                        } else {
-                                            self.collect_ts_pattern_idents(lhs, &mut binding_names);
-                                        }
-                                    }
-                                }
-                            }
-                            "class_declaration" | "abstract_class_declaration" => {
-                                if let Some(id) = find_child(ch, &["type_identifier", "identifier"])
-                                {
-                                    shadow_only_names.push(self.text(id));
-                                }
-                            }
-                            "function_declaration" | "generator_function_declaration" => {
-                                if let Some(id) = find_child(ch, &["identifier"]) {
-                                    shadow_only_names.push(self.text(id));
-                                }
-                            }
-                            _ => {}
-                        }
+                        self.collect_ts_decl_shadow_names(
+                            ch,
+                            true,
+                            &mut binding_names,
+                            &mut shadow_only_names,
+                        );
                     }
                 }
+                let for_of_elem = if node.kind() == "for_in_statement"
+                    && super::ast::has_child(node, "of")
+                    && let Some(left) = node.child_by_field_name("left")
+                    && left.kind() == "identifier"
+                    && let Some(right) = node.child_by_field_name("right")
+                {
+                    self.infer_for_of_element_type(right)
+                        .map(|ty| (self.text(left), ty))
+                } else {
+                    None
+                };
                 for nm in binding_names {
                     self.clear_local_var_inference(&nm);
                     block_bindings.insert(nm.clone());
@@ -814,6 +1000,9 @@ impl<'a> RelationshipExtractor<'a> {
                 }
                 self.local_var_bindings.push(block_bindings);
                 self.scoped_shadow_names.push(block_shadows);
+                if let Some((loop_var, elem_ty)) = for_of_elem {
+                    self.insert_local_var_type(loop_var, elem_ty);
+                }
                 for child in children(node) {
                     self.visit(child);
                 }
@@ -974,7 +1163,6 @@ impl<'a> RelationshipExtractor<'a> {
         self.local_var_bindings.push(HashSet::new());
         self.scoped_shadow_names.push(HashMap::new());
         self.seed_param_bindings(fn_node);
-        self.seed_ts_hoisted_fn_locals(fn_node);
         let params = find_child(fn_node, &["formal_parameters"]);
         if let Some(owner) = ref_owner {
             if let Some(p) = params {
@@ -990,6 +1178,7 @@ impl<'a> RelationshipExtractor<'a> {
         if let Some(p) = params {
             self.visit_param_default_exprs(p);
         }
+        self.seed_ts_hoisted_fn_locals(fn_node);
         if let Some(body) = find_child(fn_node, &["statement_block"]) {
             if self.enhanced_graph {
                 self.visit(body);
@@ -1225,16 +1414,264 @@ impl<'a> RelationshipExtractor<'a> {
         true
     }
 
+    fn collect_object_pattern_prop_bindings(
+        &self,
+        node: Node<'_>,
+        out: &mut Vec<(String, String)>,
+    ) {
+        if node.kind() != "object_pattern" {
+            return;
+        }
+        for ch in children(node) {
+            match ch.kind() {
+                "shorthand_property_identifier" | "shorthand_property_identifier_pattern" => {
+                    let s = self.text(ch);
+                    if !s.is_empty() {
+                        out.push((s.clone(), s));
+                    }
+                }
+                "object_assignment_pattern" | "assignment_pattern" => {
+                    if let Some(left) = ch
+                        .child_by_field_name("left")
+                        .or_else(|| children(ch).into_iter().next())
+                        && matches!(
+                            left.kind(),
+                            "shorthand_property_identifier"
+                                | "shorthand_property_identifier_pattern"
+                                | "identifier"
+                        )
+                    {
+                        let s = self.text(left);
+                        if !s.is_empty() {
+                            out.push((s.clone(), s));
+                        }
+                    }
+                }
+                "pair_pattern" => {
+                    let kids = children(ch);
+                    let key_node = kids
+                        .iter()
+                        .find(|c| {
+                            matches!(c.kind(), "property_identifier" | "identifier" | "string")
+                        })
+                        .copied();
+                    let val_node = kids.iter().rfind(|c| Some(**c) != key_node && c.is_named());
+                    let Some(knode) = key_node else { continue };
+                    let prop_name = match knode.kind() {
+                        "property_identifier" | "identifier" => self.text(knode),
+                        "string" => crate::visit_support::single_unquoted_string_fragment(knode)
+                            .map(|f| self.text(f))
+                            .unwrap_or_default(),
+                        _ => String::new(),
+                    };
+                    if prop_name.is_empty() {
+                        continue;
+                    }
+                    if let Some(val) = val_node {
+                        let bound = match val.kind() {
+                            "identifier"
+                            | "shorthand_property_identifier"
+                            | "shorthand_property_identifier_pattern" => self.text(*val),
+                            "assignment_pattern" | "object_assignment_pattern" => val
+                                .child_by_field_name("left")
+                                .or_else(|| children(*val).into_iter().next())
+                                .filter(|l| {
+                                    matches!(
+                                        l.kind(),
+                                        "identifier"
+                                            | "shorthand_property_identifier"
+                                            | "shorthand_property_identifier_pattern"
+                                    )
+                                })
+                                .map(|l| self.text(l))
+                                .unwrap_or_default(),
+                            _ => String::new(),
+                        };
+                        if !bound.is_empty() {
+                            out.push((prop_name, bound));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn collect_type_prop_map(&self, node: Node<'_>, out: &mut HashMap<String, String>) {
+        let Some(ty_node) = super::ts_unwrap_non_nullish_type(node, self.source) else {
+            return;
+        };
+        match ty_node.kind() {
+            "object_type" => {
+                for ch in children(ty_node) {
+                    if ch.kind() == "property_signature"
+                        && let Some(id) = find_child(ch, &["property_identifier", "identifier"])
+                        && let Some(ann) = find_child(ch, &["type_annotation"])
+                        && let Some(prop_ty) = super::ts_single_named_type(ann, self.source)
+                        && !self.is_type_parameter(&prop_ty)
+                    {
+                        let prop_name = self.text(id);
+                        if !prop_name.is_empty() {
+                            out.insert(prop_name, prop_ty);
+                        }
+                    }
+                }
+            }
+            "intersection_type" => {
+                for ch in children(ty_node) {
+                    if ch.is_named() {
+                        self.collect_type_prop_map(ch, out);
+                    }
+                }
+            }
+            "type_identifier" | "nested_type_identifier" | "generic_type" => {
+                if let Some(owner) = super::ts_single_named_type(ty_node, self.source)
+                    && let Some(props) = self.type_props_by_owner.get(&owner)
+                {
+                    for (k, v) in props {
+                        if !self.is_type_parameter(v) {
+                            out.insert(k.clone(), v.clone());
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn infer_new_expr_elem_or_map_type(&self, ne: Node<'_>) -> (Option<String>, Option<String>) {
+        if let Some(generic_ty) = find_child(ne, &["generic_type"]) {
+            return (
+                super::ts_iterable_element_type(generic_ty, self.source),
+                super::ts_map_value_type(generic_ty, self.source),
+            );
+        }
+        let Some(base_id) = find_child(ne, &["identifier", "type_identifier"]) else {
+            return (None, None);
+        };
+        let Some(args) = find_child(ne, &["type_arguments"]) else {
+            return (None, None);
+        };
+        let type_args: Vec<Node<'_>> = children(args)
+            .into_iter()
+            .filter(|c| c.is_named() && !matches!(c.kind(), "<" | ">" | ","))
+            .collect();
+        match self.text(base_id).as_str() {
+            "Array" | "ReadonlyArray" | "Set" | "ReadonlySet" => (
+                type_args
+                    .first()
+                    .and_then(|t| super::ts_single_named_type(*t, self.source)),
+                None,
+            ),
+            "Map" | "ReadonlyMap" => (
+                None,
+                type_args
+                    .get(1)
+                    .and_then(|t| super::ts_single_named_type(*t, self.source)),
+            ),
+            _ => (None, None),
+        }
+    }
+
+    fn infer_expr_iterable_or_map_types(&self, expr: Node<'_>) -> (Option<String>, Option<String>) {
+        let mut val = Self::unwrap_ts_value(expr);
+        if val.kind() == "await_expression"
+            && let Some(inner) = children(val)
+                .into_iter()
+                .find(|c| c.is_named() && c.kind() != "await")
+        {
+            val = Self::unwrap_ts_value(inner);
+        }
+        match val.kind() {
+            "new_expression" => self.infer_new_expr_elem_or_map_type(val),
+            "identifier" => {
+                let nm = self.text(val);
+                (
+                    self.local_iterable_elem_types.get(&nm).cloned(),
+                    self.local_map_value_types.get(&nm).cloned(),
+                )
+            }
+            "call_expression" => {
+                let callee = val
+                    .child_by_field_name("function")
+                    .or_else(|| children(val).into_iter().next());
+                if let Some(mem) = callee.filter(|c| c.kind() == "member_expression")
+                    && let (Some(obj), Some(prop)) = (
+                        mem.child_by_field_name("object"),
+                        find_child(mem, &["property_identifier"]),
+                    )
+                    && obj.kind() == "identifier"
+                    && matches!(self.text(prop).as_str(), "values" | "slice" | "filter")
+                {
+                    let obj_name = self.text(obj);
+                    let elem = self
+                        .local_map_value_types
+                        .get(&obj_name)
+                        .or_else(|| self.local_iterable_elem_types.get(&obj_name))
+                        .cloned();
+                    return (elem, None);
+                }
+                (None, None)
+            }
+            _ => (None, None),
+        }
+    }
+
+    fn infer_for_of_element_type(&self, right: Node<'_>) -> Option<String> {
+        let (elem, _) = self.infer_expr_iterable_or_map_types(right);
+        elem.filter(|t| !self.is_type_parameter(t))
+    }
+
     fn seed_ts_params(&mut self, params: Node<'_>) {
         for child in children(params) {
-            if matches!(child.kind(), "required_parameter" | "optional_parameter")
-                && let Some(id) = find_child(child, &["identifier"])
-                && let Some(ann) = find_child(child, &["type_annotation"])
-                && let Some(ty_node) = children(ann).into_iter().find(|c| c.kind() != ":")
-                && let Some(clean) = super::ts_single_named_type(ty_node, self.source)
-                && !self.is_type_parameter(&clean)
+            if !matches!(child.kind(), "required_parameter" | "optional_parameter") {
+                continue;
+            }
+            let Some(ann) = find_child(child, &["type_annotation"]) else {
+                continue;
+            };
+            if let Some(id) = find_child(child, &["identifier"]) {
+                let name = self.text(id);
+                if let Some(ty_node) = children(ann).into_iter().find(|c| c.kind() != ":")
+                    && let Some(clean) = super::ts_single_named_type(ty_node, self.source)
+                    && !self.is_type_parameter(&clean)
+                {
+                    if self.imported_names.contains_key(&name) {
+                        self.insert_local_var_type(name.clone(), clean);
+                    } else {
+                        self.local_var_types.insert(name.clone(), clean);
+                    }
+                }
+                if let Some(elem_ty) = super::ts_iterable_element_type(ann, self.source)
+                    .filter(|t| !self.is_type_parameter(t))
+                {
+                    self.insert_iterable_elem_type(name.clone(), elem_ty);
+                }
+                if let Some(val_ty) = super::ts_map_value_type(ann, self.source)
+                    .filter(|t| !self.is_type_parameter(t))
+                {
+                    self.insert_map_value_type(name, val_ty);
+                }
+            } else if let Some(pat) = child
+                .child_by_field_name("pattern")
+                .or_else(|| find_child(child, &["object_pattern"]))
+                .filter(|p| p.kind() == "object_pattern")
             {
-                self.local_var_types.insert(self.text(id), clean);
+                let mut pairs = Vec::new();
+                self.collect_object_pattern_prop_bindings(pat, &mut pairs);
+                if !pairs.is_empty() {
+                    let mut prop_map = HashMap::new();
+                    self.collect_type_prop_map(ann, &mut prop_map);
+                    let owner_ty = super::ts_single_named_type(ann, self.source)
+                        .filter(|t| !self.is_type_parameter(t));
+                    for (prop_name, bound_ident) in pairs {
+                        if let Some(prop_ty) = prop_map.get(&prop_name) {
+                            self.insert_local_var_type(bound_ident, prop_ty.clone());
+                        } else if let Some(ref owner) = owner_ty {
+                            self.insert_local_type_prop(bound_ident, (owner.clone(), prop_name));
+                        }
+                    }
+                }
             }
         }
     }
@@ -1366,38 +1803,130 @@ impl<'a> RelationshipExtractor<'a> {
                     }
                 }
             }
-            if let Some(identifier) = declarator
-                .child_by_field_name("name")
-                .filter(|n| n.kind() == "identifier")
-            {
-                let var_name = self.text(identifier);
-                let explicit = find_child(declarator, &["type_annotation"])
-                    .and_then(|a| super::ts_single_named_type(a, self.source))
-                    .filter(|t| !self.is_type_parameter(t));
-                let from_new = find_child(declarator, &["new_expression"]).and_then(|ne| {
-                    find_child(ne, &["identifier", "type_identifier", "generic_type"])
-                        .and_then(|n| super::ts_single_named_type(n, self.source))
-                        .filter(|t| !self.is_type_parameter(t))
-                });
-                if let Some(ty) = explicit.or(from_new) {
-                    self.insert_local_var_type(var_name, ty);
-                } else if let Some(val) = declarator.child_by_field_name("value") {
-                    let mut val = Self::unwrap_ts_value(val);
-                    let is_awaited = val.kind() == "await_expression";
-                    if is_awaited
-                        && let Some(inner) = children(val)
-                            .into_iter()
-                            .find(|c| c.is_named() && c.kind() != "await")
-                    {
-                        val = Self::unwrap_ts_value(inner);
+            if let Some(lhs) = declarator.child_by_field_name("name") {
+                if lhs.kind() == "identifier" {
+                    let var_name = self.text(lhs);
+                    let type_ann = find_child(declarator, &["type_annotation"]);
+                    let explicit = type_ann
+                        .and_then(|a| super::ts_single_named_type(a, self.source))
+                        .filter(|t| !self.is_type_parameter(t));
+                    let from_new = find_child(declarator, &["new_expression"]).and_then(|ne| {
+                        find_child(ne, &["identifier", "type_identifier", "generic_type"])
+                            .and_then(|n| super::ts_single_named_type(n, self.source))
+                            .filter(|t| !self.is_type_parameter(t))
+                    });
+                    if let Some(ann) = type_ann {
+                        if let Some(elem_ty) = super::ts_iterable_element_type(ann, self.source)
+                            .filter(|t| !self.is_type_parameter(t))
+                        {
+                            self.insert_iterable_elem_type(var_name.clone(), elem_ty);
+                        }
+                        if let Some(val_ty) = super::ts_map_value_type(ann, self.source)
+                            .filter(|t| !self.is_type_parameter(t))
+                        {
+                            self.insert_map_value_type(var_name.clone(), val_ty);
+                        }
+                    } else if let Some(val) = declarator.child_by_field_name("value") {
+                        let (elem_opt, map_val_opt) = self.infer_expr_iterable_or_map_types(val);
+                        if let Some(elem_ty) = elem_opt.filter(|t| !self.is_type_parameter(t)) {
+                            self.insert_iterable_elem_type(var_name.clone(), elem_ty);
+                        }
+                        if let Some(val_ty) = map_val_opt.filter(|t| !self.is_type_parameter(t)) {
+                            self.insert_map_value_type(var_name.clone(), val_ty);
+                        }
                     }
-                    if val.kind() == "call_expression"
-                        && let Some(callee) = val
-                            .child_by_field_name("function")
-                            .or_else(|| children(val).into_iter().next())
-                        && let Some(chain) = self.dotted_member_chain(callee)
-                    {
-                        self.insert_local_call_source(var_name, (chain, is_awaited));
+                    if let Some(ty) = explicit.or(from_new) {
+                        self.insert_local_var_type(var_name, ty);
+                    } else if let Some(val) = declarator.child_by_field_name("value") {
+                        let mut val = Self::unwrap_ts_value(val);
+                        let is_awaited = val.kind() == "await_expression";
+                        if is_awaited
+                            && let Some(inner) = children(val)
+                                .into_iter()
+                                .find(|c| c.is_named() && c.kind() != "await")
+                        {
+                            val = Self::unwrap_ts_value(inner);
+                        }
+                        if val.kind() == "call_expression"
+                            && let Some(callee) = val
+                                .child_by_field_name("function")
+                                .or_else(|| children(val).into_iter().next())
+                            && let Some(chain) = self.dotted_member_chain(callee)
+                        {
+                            self.insert_local_call_source(var_name, (chain, is_awaited));
+                        }
+                    }
+                } else if lhs.kind() == "object_pattern" && self.enhanced_graph {
+                    let mut pairs = Vec::new();
+                    self.collect_object_pattern_prop_bindings(lhs, &mut pairs);
+                    if !pairs.is_empty() {
+                        if let Some(ann) = find_child(declarator, &["type_annotation"]) {
+                            let mut prop_map = HashMap::new();
+                            self.collect_type_prop_map(ann, &mut prop_map);
+                            let owner_ty = super::ts_single_named_type(ann, self.source)
+                                .filter(|t| !self.is_type_parameter(t));
+                            for (prop_name, bound_ident) in pairs {
+                                if let Some(prop_ty) = prop_map.get(&prop_name) {
+                                    self.insert_local_var_type(bound_ident, prop_ty.clone());
+                                } else if let Some(ref owner) = owner_ty {
+                                    self.insert_local_type_prop(
+                                        bound_ident,
+                                        (owner.clone(), prop_name),
+                                    );
+                                }
+                            }
+                        } else if let Some(val) = declarator.child_by_field_name("value") {
+                            let mut val = Self::unwrap_ts_value(val);
+                            let is_awaited = val.kind() == "await_expression";
+                            if is_awaited
+                                && let Some(inner) = children(val)
+                                    .into_iter()
+                                    .find(|c| c.is_named() && c.kind() != "await")
+                            {
+                                val = Self::unwrap_ts_value(inner);
+                            }
+                            if val.kind() == "identifier" {
+                                let rhs_name = self.text(val);
+                                if let Some(owner_ty) = self.local_var_types.get(&rhs_name).cloned()
+                                {
+                                    if let Some(props) = self.type_props_by_owner.get(&owner_ty) {
+                                        let resolved_props: Vec<(String, String)> = pairs
+                                            .into_iter()
+                                            .filter_map(|(prop_name, bound_ident)| {
+                                                props
+                                                    .get(&prop_name)
+                                                    .filter(|prop_ty| {
+                                                        !self.is_type_parameter(prop_ty)
+                                                    })
+                                                    .map(|prop_ty| (bound_ident, prop_ty.clone()))
+                                            })
+                                            .collect();
+                                        for (bound_ident, prop_ty) in resolved_props {
+                                            self.insert_local_var_type(bound_ident, prop_ty);
+                                        }
+                                    } else if !self.is_type_parameter(&owner_ty) {
+                                        for (prop_name, bound_ident) in pairs {
+                                            self.insert_local_type_prop(
+                                                bound_ident,
+                                                (owner_ty.clone(), prop_name),
+                                            );
+                                        }
+                                    }
+                                }
+                            } else if val.kind() == "call_expression"
+                                && let Some(callee) = val
+                                    .child_by_field_name("function")
+                                    .or_else(|| children(val).into_iter().next())
+                                && let Some(chain) = self.dotted_member_chain(callee)
+                            {
+                                for (prop_name, bound_ident) in pairs {
+                                    self.insert_destructured_call_source(
+                                        bound_ident,
+                                        (chain.clone(), is_awaited, prop_name),
+                                    );
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1594,6 +2123,24 @@ impl<'a> RelationshipExtractor<'a> {
                                                 "true".to_owned(),
                                             ));
                                         }
+                                    } else if let Some((call_src, is_awaited, prop_name)) =
+                                        self.local_var_destructured_calls.get(&chain)
+                                    {
+                                        extra_anns
+                                            .push(("_receiver_call_source", call_src.clone()));
+                                        extra_anns.push(("_receiver_call_prop", prop_name.clone()));
+                                        if *is_awaited {
+                                            extra_anns.push((
+                                                "_receiver_call_awaited",
+                                                "true".to_owned(),
+                                            ));
+                                        }
+                                    } else if let Some((owner_ty, prop_name)) =
+                                        self.local_var_type_props.get(&chain)
+                                    {
+                                        extra_anns
+                                            .push(("_receiver_type_prop_owner", owner_ty.clone()));
+                                        extra_anns.push(("_receiver_call_prop", prop_name.clone()));
                                     }
                                     out = format!("{chain}.{meth}");
                                 }
