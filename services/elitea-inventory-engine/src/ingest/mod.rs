@@ -524,7 +524,12 @@ async fn clone(
     // A GitHub App source clones with an installation token (#3886); a stop
     // ends the wait for GitHub.
     let stop = context.stop_signal();
-    let prepared = source::github_app::clone_config(source, repo_config, &settings.git_allowlist);
+    let prepared = source::github_app::clone_config(
+        source,
+        repo_config,
+        &settings.git_allowlist,
+        settings.limits.clone_timeout,
+    );
     let config = tokio::select! {
         config = prepared => config?,
         () = stop.stopped() => return Err(EngineError::cancelled()),

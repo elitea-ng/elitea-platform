@@ -13,6 +13,10 @@
 //! returned to a tool or an audit record) per credential, host and
 //! repository until five minutes before it expires, and is zeroized when it
 //! is dropped. A request GitHub answers 401 forgets it and mints one more.
+//! A caller that holds the token for longer than one request (a git clone)
+//! asks for a minimum remaining lifetime instead
+//! ([`GitHubRest::app_git_secret_lasting`]): a cached token with less left
+//! is replaced by a fresh mint, under the same single flight.
 //! GitHub Enterprise Server uses the same endpoints under the credential's
 //! `base_url`.
 //!
@@ -39,6 +43,10 @@ use crate::transport::{Method, Request, StatusCode};
 
 /// A token is replaced this long before GitHub expires it.
 const REFRESH_MARGIN: Duration = Duration::from_mins(5);
+/// The longest remaining lifetime a caller may require of a token. GitHub
+/// mints installation tokens for one hour; this leaves room for clock skew
+/// between this host and GitHub and for the mint itself.
+pub const MAX_MIN_TTL: Duration = Duration::from_mins(50);
 /// The most tokens held; the soonest to expire goes first.
 const MAX_CACHED: usize = 256;
 const MAX_ANSWER_BYTES: usize = 64 * 1_024;
@@ -56,10 +64,16 @@ struct CacheKey {
 
 struct Cached {
     token: Zeroizing<String>,
-    /// Reuse stops here (`expires_at` minus the margin).
-    refresh_at: SystemTime,
     /// GitHub stops accepting it here.
     expires_at: SystemTime,
+}
+
+impl Cached {
+    /// Whether the token is still accepted `min_ttl` after `now`.
+    fn lasts(&self, now: SystemTime, min_ttl: Duration) -> bool {
+        now.checked_add(min_ttl)
+            .is_some_and(|until| until < self.expires_at)
+    }
 }
 
 fn cache() -> &'static Mutex<HashMap<CacheKey, Cached>> {
@@ -133,15 +147,30 @@ impl GitHubRest {
     }
 
     pub(super) async fn prepare_at(&self, now: SystemTime) -> Result<(), GitHubClientError> {
+        self.prepare_lasting_at(now, REFRESH_MARGIN).await
+    }
+
+    /// [`Self::prepare_at`], requiring the cached token to be accepted for
+    /// at least `min_ttl` more (never less than the refresh margin). A
+    /// fresh token that would not last that long is an error, not a token.
+    pub(super) async fn prepare_lasting_at(
+        &self,
+        now: SystemTime,
+        min_ttl: Duration,
+    ) -> Result<(), GitHubClientError> {
         let Some(key) = self.cache_key() else {
             return Ok(());
         };
+        if min_ttl > MAX_MIN_TTL {
+            return Err(invalid_configuration());
+        }
+        let min_ttl = min_ttl.max(REFRESH_MARGIN);
         let is_fresh = |key: &CacheKey| {
             cache()
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .get(key)
-                .is_some_and(|entry| now < entry.refresh_at)
+                .is_some_and(|entry| entry.lasts(now, min_ttl))
         };
         if is_fresh(&key) {
             return Ok(());
@@ -159,7 +188,15 @@ impl GitHubRest {
             if is_fresh(&key) {
                 Ok(())
             } else {
-                self.mint_and_store(&key, now).await
+                match self.mint_and_store(&key, now).await {
+                    // GitHub answered with a token shorter-lived than a
+                    // caller that asked for a lifetime needs. The default
+                    // (per-request) callers keep using such a token.
+                    Ok(()) if min_ttl > REFRESH_MARGIN && !is_fresh(&key) => {
+                        Err(invalid_response())
+                    }
+                    other => other,
+                }
             }
         };
         let mut waiting = flights().lock().unwrap_or_else(PoisonError::into_inner);
@@ -197,12 +234,48 @@ impl GitHubRest {
     /// repository: an installation token with time left. `None` for any
     /// other credential.
     pub async fn app_git_secret(&self) -> Result<Option<Zeroizing<String>>, GitHubClientError> {
+        self.app_git_secret_lasting(REFRESH_MARGIN).await
+    }
+
+    /// [`Self::app_git_secret`] that GitHub still accepts `min_ttl` from
+    /// now: a cached token with less left is replaced by a fresh mint. For a
+    /// caller that holds the token for a while (a clone with a deadline).
+    ///
+    /// # Errors
+    ///
+    /// `InvalidConfiguration`, before any request, when `min_ttl` is above
+    /// [`MAX_MIN_TTL`] (no installation token lasts that long); otherwise
+    /// the failures of the lookup and the mint.
+    pub async fn app_git_secret_lasting(
+        &self,
+        min_ttl: Duration,
+    ) -> Result<Option<Zeroizing<String>>, GitHubClientError> {
+        self.app_git_secret_lasting_at(SystemTime::now(), min_ttl)
+            .await
+    }
+
+    pub(super) async fn app_git_secret_lasting_at(
+        &self,
+        now: SystemTime,
+        min_ttl: Duration,
+    ) -> Result<Option<Zeroizing<String>>, GitHubClientError> {
         if !self.uses_app() {
             return Ok(None);
         }
-        self.prepare().await?;
-        self.cached_installation_token(SystemTime::now())
-            .map(Some)
+        self.prepare_lasting_at(now, min_ttl).await?;
+        let key = self.cache_key().ok_or_else(invalid_configuration)?;
+        // The default caller takes any token GitHub still accepts (as a
+        // request does); a caller that asked for a lifetime gets one only.
+        let needed = if min_ttl > REFRESH_MARGIN {
+            min_ttl
+        } else {
+            Duration::ZERO
+        };
+        let guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+        guard
+            .get(&key)
+            .filter(|entry| entry.lasts(now, needed))
+            .map(|entry| Some(entry.token.clone()))
             .ok_or_else(|| error(GitHubClientErrorCode::Authentication))
     }
 
@@ -290,11 +363,7 @@ impl GitHubRest {
             .and_then(Value::as_str)
             .and_then(parse_expiry)
             .ok_or_else(invalid_response)?;
-        Ok(Cached {
-            token,
-            refresh_at: expires_at.checked_sub(REFRESH_MARGIN).unwrap_or(UNIX_EPOCH),
-            expires_at,
-        })
+        Ok(Cached { token, expires_at })
     }
 }
 

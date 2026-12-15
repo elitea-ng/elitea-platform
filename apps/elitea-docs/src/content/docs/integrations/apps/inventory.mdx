@@ -49,7 +49,7 @@ The App needs these repository permissions:
 - **Contents**: read
 - **Metadata**: read (GitHub always grants this one)
 
-Install the App on the source repository. If the App is not installed on it, the run fails with a message that the GitHub App is not installed on the repository. If GitHub refuses the clone, the error adds a reminder to check the installation and the Contents (read) and Metadata (read) permissions. A token that expired during a very long clone is replaced on the next run.
+Install the App on the source repository. If the App is not installed on it, the run fails with a message that the GitHub App is not installed on the repository. If GitHub refuses the clone, the error adds a reminder to check the installation and the Contents (read) and Metadata (read) permissions. A clone never starts with a token that could expire before the clone's time limit (`ELITEA_INVENTORY_CLONE_TIMEOUT_SECONDS`, 10 minutes by default): Inventory asks for a token that lasts the time limit plus 5 minutes, and gets a new one if the cached token has less time left. A new token lasts about an hour, so a time limit above 45 minutes makes a GitHub App source fail at the start, with an error that names the setting.
 
 The token request is checked against the same git-host allowlist as the clone (`ELITEA_INVENTORY_GIT_ALLOWLIST`), and no other entry is needed. With `github.com` listed, a GitHub App source works: the engine asks `api.github.com` for the token and clones from `github.com`. For GitHub Enterprise Server, set the credential's base URL to `https://<your host>/api/v3` and list that host, as a token-based clone already needs. The engine asks for a token only from the host it clones from, or from `api.github.com` for `github.com`.
 

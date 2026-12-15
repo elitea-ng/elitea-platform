@@ -24,8 +24,21 @@ there is still one implementation:
 - git receives the token as the `Authorization: Basic` header of the clone's
   HTTPS requests, user `x-access-token`. It is never put in the clone URL or
   `.git/config` and never written to disk. It is not logged or shown in errors.
-  The engine keeps it in memory until five minutes before it expires, and
-  wipes the clone's copy when the clone is done.
+  The engine keeps it in memory and wipes the clone's copy when the clone is
+  done.
+- A clone never starts with a token that can expire before the clone's own
+  deadline. The engine asks for a token that GitHub accepts for at least
+  `ELITEA_INVENTORY_CLONE_TIMEOUT_SECONDS` plus 5 minutes (15 minutes with the
+  default 10-minute timeout). If the cached token has less time left, it gets a
+  new one first. The shared minter gained this as
+  `GitHubRest::app_git_secret_lasting(min_ttl)`, with the same single flight.
+  The existing callers (toolkit requests, indexing, cloud push) keep the
+  current 5-minute early refresh.
+- A new installation token lasts one hour, so a minimum lifetime is capped at
+  50 minutes. If `ELITEA_INVENTORY_CLONE_TIMEOUT_SECONDS` is above 2700
+  (45 minutes), a GitHub App source fails at the start, before GitHub is
+  contacted, with an error that names the setting. Token-based sources are not
+  affected.
 - Each failure has its own error: the App is not installed on the repository
   (lookup 404); the App lacks a permission (mint 403); GitHub refused the App's
   own credential (401). If git refuses the clone, the clone's own error is

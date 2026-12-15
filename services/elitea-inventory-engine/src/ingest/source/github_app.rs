@@ -8,6 +8,13 @@
 //! cached in this process until five minutes before it expires. Nothing
 //! here mints on its own.
 //!
+//! The clone holds the token until its own deadline, so it asks for a token
+//! that GitHub still accepts for the clone timeout plus [`CLONE_MARGIN`]
+//! (`GitHubRest::app_git_secret_lasting`): a cached token with less left is
+//! replaced by a fresh mint before the clone starts. A clone timeout no
+//! fresh token can cover is refused, with a named configuration error,
+//! before GitHub is asked for anything.
+//!
 //! The token reaches git the way every other credential does
 //! (`elitea-repo-ingest`): as the `Authorization: Basic` header of the
 //! clone's requests, user `x-access-token`. It is never part of the clone
@@ -34,8 +41,10 @@
 //! (`OriginGuard`, HTTPS only, no redirects).
 
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use elitea_connectors::egress::OriginGuard;
+use elitea_connectors::github::MAX_MIN_TTL;
 use elitea_connectors::github::client::{
     CLIENT_POLICY, GitHubClientError, GitHubClientErrorCode, GitHubRest,
 };
@@ -53,6 +62,9 @@ const TOKEN_USER: &str = "x-access-token";
 /// GitHub's API when the credential names none (`elitea-repo-ingest`'s
 /// default too).
 const DEFAULT_BASE_URL: &str = "https://api.github.com";
+/// How much longer than the clone timeout the token must last: the time
+/// between the mint and the clone's first request, and clock skew.
+pub const CLONE_MARGIN: Duration = Duration::from_mins(5);
 
 /// The `repo_config` a clone uses, and the App client that minted its
 /// token, if any. Dropping it wipes the token from the configuration.
@@ -79,7 +91,7 @@ impl CloneConfig {
     /// repository it hides) forgets the token, so the next run mints
     /// another, and the clone's own error (its type and its text) is kept
     /// with a hint added: the refusal has other causes too (a rate limit, an
-    /// IP allowlist, a token that expired during a long clone), so the hint
+    /// IP allowlist, a token revoked on GitHub's side), so the hint
     /// names what to check rather than claiming one cause.
     #[must_use]
     pub fn explain(&self, error: EngineError) -> EngineError {
@@ -94,7 +106,7 @@ impl CloneConfig {
         client.forget_installation_token();
         EngineError {
             message: format!(
-                "{} The source authenticates as a GitHub App: check that the App is installed on this repository with the Contents (read) and Metadata (read) permissions. A token that expired during a long clone is replaced on the next run.",
+                "{} The source authenticates as a GitHub App: check that the App is installed on this repository with the Contents (read) and Metadata (read) permissions. The next run gets a new token.",
                 error.message
             ),
             ..error
@@ -144,19 +156,21 @@ fn transport() -> Result<Arc<dyn Transport>, EngineError> {
 ///
 /// # Errors
 ///
-/// The source host is not on `allowlist`; the App credential is unusable;
-/// or no installation token could be minted (the App is not installed on
-/// the repository, lacks a permission, or GitHub did not answer). No error
-/// carries the private key, the App's JWT or a token.
+/// The source host is not on `allowlist`; `clone_timeout` is longer than
+/// an installation token can be guaranteed to last; the App credential is
+/// unusable; or no installation token could be minted (the App is not
+/// installed on the repository, lacks a permission, or GitHub did not
+/// answer). No error carries the private key, the App's JWT or a token.
 pub async fn clone_config(
     source: &Source,
     repo_config: &Value,
     allowlist: &EgressPolicy,
+    clone_timeout: Duration,
 ) -> Result<CloneConfig, EngineError> {
     if app_only(source).is_none() {
         return Ok(passthrough(repo_config));
     }
-    clone_config_with(source, repo_config, allowlist, transport()?).await
+    clone_config_with(source, repo_config, allowlist, clone_timeout, transport()?).await
 }
 
 /// TEST ONLY: [`clone_config`] over `transport`, the tests' fake GitHub API
@@ -170,20 +184,23 @@ pub async fn clone_config_over(
     source: &Source,
     repo_config: &Value,
     allowlist: &EgressPolicy,
+    clone_timeout: Duration,
     transport: Arc<dyn Transport>,
 ) -> Result<CloneConfig, EngineError> {
-    clone_config_with(source, repo_config, allowlist, transport).await
+    clone_config_with(source, repo_config, allowlist, clone_timeout, transport).await
 }
 
 async fn clone_config_with(
     source: &Source,
     repo_config: &Value,
     allowlist: &EgressPolicy,
+    clone_timeout: Duration,
     transport: Arc<dyn Transport>,
 ) -> Result<CloneConfig, EngineError> {
     let Some(credentials) = app_only(source) else {
         return Ok(passthrough(repo_config));
     };
+    let min_ttl = token_lifetime(clone_timeout)?;
     // The clone host first: nothing is sent for a host the clone may not
     // reach.
     let admitted = elitea_repo_ingest::admit(repo_config, allowlist)?;
@@ -226,7 +243,7 @@ async fn clone_config_with(
     let origin = OriginGuard::new(config.base_url(), transport);
     let client = GitHubRest::new(config, Arc::new(origin))
         .map_err(|_| unusable("the App private key cannot be read"))?;
-    let token = match client.app_git_secret().await {
+    let token = match client.app_git_secret_lasting(min_ttl).await {
         Ok(Some(token)) => token,
         Ok(None) => return Ok(passthrough(repo_config)),
         Err(failure) => return Err(mint_refused(source, &repository, &failure)),
@@ -248,6 +265,31 @@ async fn clone_config_with(
         repo_config,
         app: Some((client, repository)),
     })
+}
+
+/// How long the clone's token must last: the clone timeout plus
+/// [`CLONE_MARGIN`]. Refused when no fresh installation token is
+/// guaranteed to last that long (GitHub mints them for an hour).
+///
+/// # Errors
+///
+/// A `ValueError` naming the setting to lower.
+pub fn token_lifetime(clone_timeout: Duration) -> Result<Duration, EngineError> {
+    clone_timeout
+        .checked_add(CLONE_MARGIN)
+        .filter(|needed| *needed <= MAX_MIN_TTL)
+        .ok_or_else(|| {
+            EngineError::new(
+                ErrorType::Value,
+                format!(
+                    "ELITEA_INVENTORY_CLONE_TIMEOUT_SECONDS is {} s, but a GitHub App source's installation token is only guaranteed for {} s after it is minted, and the clone needs it for the timeout plus {} s; lower the clone timeout to at most {} s to ingest GitHub App sources",
+                    clone_timeout.as_secs(),
+                    MAX_MIN_TTL.as_secs(),
+                    CLONE_MARGIN.as_secs(),
+                    MAX_MIN_TTL.saturating_sub(CLONE_MARGIN).as_secs()
+                ),
+            )
+        })
 }
 
 /// Whether the mint's API host is the admitted clone host, or public

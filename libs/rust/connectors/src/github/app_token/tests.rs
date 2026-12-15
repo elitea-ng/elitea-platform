@@ -498,3 +498,100 @@ async fn the_probe_checks_the_installation_even_with_a_cached_token() {
         .count();
     assert_eq!(lookups, 2, "{:?}", fake.lines());
 }
+
+/// Mints `ghs_made_up_<minutes>m_<index>` valid for `minutes`.
+fn short_lived(minutes: i64) -> Arc<Fake> {
+    Fake::new(
+        move |request, index| match (request.method(), request.url().path()) {
+            (&Method::GET, path) if path.ends_with("/installation") => {
+                (StatusCode::OK, json!({"id": 77}))
+            }
+            (&Method::POST, _) => minted(&format!("ghs_made_up_{minutes}m_{index}"), minutes),
+            _ => (StatusCode::OK, json!({})),
+        },
+    )
+}
+
+fn mints(fake: &Fake) -> usize {
+    fake.lines()
+        .iter()
+        .filter(|l| l.starts_with("POST"))
+        .count()
+}
+
+// #3886: a clone holds the token for up to its deadline. A cached token with
+// less than the asked lifetime left is replaced before the clone starts.
+#[tokio::test]
+async fn a_cached_token_without_the_asked_lifetime_is_minted_again() {
+    let fake = short_lived(12);
+    let rest = rest_for("https://api.github.com", "elitea/lifetime", fake.clone());
+    // The default caller (a request) reuses a 12-minute token.
+    let first = rest
+        .app_git_secret()
+        .await
+        .expect("minted")
+        .expect("an App");
+    let again = rest
+        .app_git_secret()
+        .await
+        .expect("cached")
+        .expect("an App");
+    assert_eq!(first.as_str(), again.as_str());
+    assert_eq!(mints(&fake), 1, "{:?}", fake.lines());
+
+    // A caller that needs 15 minutes gets a fresh token, not the cached one.
+    let lasting = short_lived(60);
+    let rest = rest_for("https://api.github.com", "elitea/lifetime", lasting.clone());
+    let fresh = rest
+        .app_git_secret_lasting(Duration::from_mins(15))
+        .await
+        .expect("minted again")
+        .expect("an App");
+    assert_ne!(fresh.as_str(), first.as_str());
+    assert_eq!(mints(&lasting), 1, "{:?}", lasting.lines());
+}
+
+#[tokio::test]
+async fn a_cached_token_with_the_asked_lifetime_is_reused() {
+    let fake = short_lived(60);
+    let rest = rest_for("https://api.github.com", "elitea/lifetime-ok", fake.clone());
+    let first = rest
+        .app_git_secret()
+        .await
+        .expect("minted")
+        .expect("an App");
+    let lasting = rest
+        .app_git_secret_lasting(Duration::from_mins(15))
+        .await
+        .expect("cached")
+        .expect("an App");
+    assert_eq!(first.as_str(), lasting.as_str());
+    assert_eq!(mints(&fake), 1, "{:?}", fake.lines());
+}
+
+#[tokio::test]
+async fn a_fresh_token_shorter_than_asked_is_refused() {
+    let fake = short_lived(12);
+    let rest = rest_for(
+        "https://api.github.com",
+        "elitea/lifetime-short",
+        fake.clone(),
+    );
+    let Err(failure) = rest.app_git_secret_lasting(Duration::from_mins(15)).await else {
+        panic!("refused");
+    };
+    assert_eq!(failure.code(), GitHubClientErrorCode::InvalidResponse);
+}
+
+#[tokio::test]
+async fn a_lifetime_no_token_has_is_refused_before_any_request() {
+    let fake = Fake::new(|_, _| panic!("no request may be sent"));
+    let rest = rest_for("https://api.github.com", "elitea/lifetime-long", fake);
+    let Err(failure) = rest
+        .app_git_secret_lasting(super::MAX_MIN_TTL + Duration::from_secs(1))
+        .await
+    else {
+        panic!("refused");
+    };
+    assert_eq!(failure.code(), GitHubClientErrorCode::InvalidConfiguration);
+}

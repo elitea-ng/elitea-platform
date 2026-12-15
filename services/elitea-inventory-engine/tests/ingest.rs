@@ -1337,6 +1337,7 @@ async fn a_github_app_source_clones_with_its_installation_token() {
         &source,
         &repo_config,
         &EgressPolicy::parse(Some("github.com")),
+        std::time::Duration::from_mins(10),
         github.clone(),
     )
     .await

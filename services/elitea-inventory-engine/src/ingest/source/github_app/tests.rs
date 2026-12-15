@@ -13,13 +13,15 @@ use elitea_repo_ingest::providers::clone_target;
 use serde_json::{Value, json};
 
 use super::super::{DEFAULT_SOURCE_TYPES, Source};
-use super::{api_host_matches, clone_config_over, passthrough};
+use super::{api_host_matches, clone_config_over, passthrough, token_lifetime};
 use elitea_engine_core::errors::{EngineError, ErrorType};
 
 /// The connectors' own throwaway test key (`app_token/tests.rs`).
 const KEY_BODY: &str = "MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDIp4UApaJQ247TbIW43Pg8S+GVMRT6qsdhbg6iSSL6a3qwH4VYLIFcw73rXtRnYrxTasyqi3JwWwDO8xay7FCPuWlyQbnjQjhBnMz3M57riwYhR69PWTL2E9m8CucL9tVtRDLoPhN2dYdTG/qd1WUxdBJEvnXovJImufpEtLihATWNfou3XQxySk8R7Od3diY/rv55YS6x1xZG536JgoZr4UAOr8NYDTE5tBqqc4AYc3LyLjW9VbKISWFlyIHtFU1YESRcUtVswJ1JFtTypQvPWuCiY39M+mv52q/BE9uoODtt19pt2Nsi2FEKjTEVmDMIkJoaAzJReqVeiW4VQkmzAgMBAAECggEAI6TukZDa5rY6BwDOOGq4hi2Moy4W5fiUdpBQdS+80PNq1gKjc2hkipATGs67uKnnfoIIXXtsFt1zpU+1ho9IOF/dhXh7hw1qZO1v07IN1xXZPuw3DkdwMBqSoT7mkE+G1mQ5DtyIJJD4OyFLQeJ4mXJfFGspEvD8nXiIJtBbw+3cMzbUJRYwTWfTxIHfkq7uuXUs1zn3hGm1Ku3WIQo/e3+y1eiecSTqJqrGGWLtZjB6689c59RI0leT6jM4tizOIQ3BkUXAetn/HRFbKZRcNFhh0e7+G6QIVTFX/wXHbLZsJWkPzHxNX2USoWqgpnmgiGZSGTbAt/CJ492NeX0K8QKBgQD4W6jcKVAjlu6SKrhVlhO8RdjYs4IC+Mi4/1eyhvCtgtPhrHxWb/5zHPrlYZrt3E5rdhvcshNkcOM9cS1MxwPCnJshs+eWnjXwkl+tWy3ceroc21xAhu9XHrPqNLuyX04YHV/B0Rg23aC+/C8aQmikq30yeLxFpTiz0jQdSDgnFwKBgQDO1BfuiMQBoDRDYfUx3NfwJXcw5AX81U625OU5aOZc5WBC3I/F4W5S5r3D3CbsiunD+JGxxEuR+xFjSinxQkT9hQ/Vjp5PX53wJ1WmGQmM/VyBlSN6htfCR/Y8ra9nuUiV1qphlTrckdy1wY2VreK/RG3QZcFRlrlv+mFWGXaTxQKBgQC/yYCHq3uQUDChPU4mAYPyAvomtdBzXQ0cF0rwuVXIl9vpTNqjoU6cNEfntM0AW/1O7OEtN3LUQHyq6Ogzfwf/VBJUH2p6nGhJA6/Q3jV3Kmrod9kwl0LiQvpqpRhA8WoMIzrcIA0T6WgFtBbnr1rBtxAyVpwFKEa2TmAiMK/0NwKBgDW7gCQmP9W0Sx+eWVcE6symzxpSgwO2XubA/JQ3nnFP3fxA1NExybmb3Hz/utUFGcohz6gBOSjJszC6Wb8l2kqKwRxYGuTAEIYNkgC+zG5mfBvmJPt2AKOmkmAdN06ZIjRbOpRzcoFPG6nUiPXz4M6T9nuHk/ugTri6sYLuxpGJAoGBALI0mlazlyncjdZYq8GNnN8HaQu6uMahky1cgJjnN5LSq8jC03gEhHwyPlFSmjKVXD0En2YyQC5dEZAtFde76EJMAqtU3ZbEDADY/0H1ajcguEPUXBtey/xQ2y5tWgsXtaF0PeIfamGlgC2pAnH72m5MbRKuM5IiUql/qXNlOreq";
 
 const CANARY: &str = "ghs_inventory-canary-3886";
+/// `IngestLimits`' default clone timeout.
+const TEN_MINUTES: std::time::Duration = std::time::Duration::from_mins(10);
 /// `Basic base64("x-access-token:" + CANARY)`.
 const CANARY_HEADER: &str = "Basic eC1hY2Nlc3MtdG9rZW46Z2hzX2ludmVudG9yeS1jYW5hcnktMzg4Ng==";
 
@@ -132,9 +134,15 @@ async fn an_app_source_clones_with_an_installation_token_for_its_repository() {
     let source = app_source("o/app-clone", &json!({}));
     let repo_config = source.repo_config().expect("an App source maps to a clone");
     let github = FakeGitHub::new(installed);
-    let config = clone_config_over(&source, &repo_config, &github_only(), github.clone())
-        .await
-        .expect("a token is minted");
+    let config = clone_config_over(
+        &source,
+        &repo_config,
+        &github_only(),
+        TEN_MINUTES,
+        github.clone(),
+    )
+    .await
+    .expect("a token is minted");
 
     assert!(config.uses_app());
     assert_eq!(
@@ -160,9 +168,15 @@ async fn an_app_source_clones_with_an_installation_token_for_its_repository() {
     assert_no_secret(&format!("{target:?}"));
 
     // A second clone of the same repository reuses the cached token.
-    let again = clone_config_over(&source, &repo_config, &github_only(), github.clone())
-        .await
-        .expect("a cached token");
+    let again = clone_config_over(
+        &source,
+        &repo_config,
+        &github_only(),
+        TEN_MINUTES,
+        github.clone(),
+    )
+    .await
+    .expect("a cached token");
     assert!(again.uses_app());
     assert_eq!(github.lines().len(), 2, "{:?}", github.lines());
 }
@@ -182,7 +196,9 @@ async fn an_app_not_installed_on_the_repository_is_named() {
     let source = app_source("o/app-not-installed", &json!({}));
     let repo_config = source.repo_config().expect("maps");
     let github = FakeGitHub::new(|_| (StatusCode::NOT_FOUND, json!({"message": CANARY})));
-    let error = refusal(clone_config_over(&source, &repo_config, &github_only(), github).await);
+    let error = refusal(
+        clone_config_over(&source, &repo_config, &github_only(), TEN_MINUTES, github).await,
+    );
     assert_eq!(error.error_type, ErrorType::Value);
     assert!(
         error
@@ -204,7 +220,9 @@ async fn an_app_without_the_permission_names_contents_read() {
             (StatusCode::FORBIDDEN, json!({"message": CANARY}))
         }
     });
-    let error = refusal(clone_config_over(&source, &repo_config, &github_only(), github).await);
+    let error = refusal(
+        clone_config_over(&source, &repo_config, &github_only(), TEN_MINUTES, github).await,
+    );
     assert!(
         error.message.contains("lacks a permission")
             && error
@@ -225,6 +243,7 @@ async fn a_host_off_the_allowlist_is_refused_before_any_request() {
             &source,
             &repo_config,
             &EgressPolicy::parse(Some("gitlab.com")),
+            TEN_MINUTES,
             github.clone(),
         )
         .await,
@@ -238,9 +257,15 @@ async fn a_token_beside_the_app_is_used_as_before() {
     let source = app_source("o/app-and-token", &json!({"access_token": "pat"}));
     let repo_config = source.repo_config().expect("maps");
     let github = FakeGitHub::new(installed);
-    let config = clone_config_over(&source, &repo_config, &github_only(), github.clone())
-        .await
-        .expect("unchanged");
+    let config = clone_config_over(
+        &source,
+        &repo_config,
+        &github_only(),
+        TEN_MINUTES,
+        github.clone(),
+    )
+    .await
+    .expect("unchanged");
     assert!(!config.uses_app());
     assert_eq!(config.repo_config(), &repo_config);
     assert_eq!(github.lines(), Vec::<String>::new());
@@ -254,6 +279,7 @@ async fn a_refused_clone_under_an_app_names_the_permissions() {
         &source,
         &repo_config,
         &github_only(),
+        TEN_MINUTES,
         FakeGitHub::new(installed),
     )
     .await
@@ -293,8 +319,16 @@ async fn the_git_allowlist_decides_the_token_request_too() {
     let repo_config = source.repo_config().expect("maps");
 
     let github = FakeGitHub::new(installed);
-    let error =
-        refusal(clone_config_over(&source, &repo_config, &github_only(), github.clone()).await);
+    let error = refusal(
+        clone_config_over(
+            &source,
+            &repo_config,
+            &github_only(),
+            TEN_MINUTES,
+            github.clone(),
+        )
+        .await,
+    );
     assert!(error.message.contains("allowlist"), "{}", error.message);
     assert_eq!(github.lines(), Vec::<String>::new(), "nothing is sent");
 
@@ -303,6 +337,7 @@ async fn the_git_allowlist_decides_the_token_request_too() {
         &source,
         &repo_config,
         &EgressPolicy::parse(Some("ghe.example.com")),
+        TEN_MINUTES,
         github.clone(),
     )
     .await
@@ -346,4 +381,105 @@ fn only_the_clone_host_or_public_github_s_api_is_asked() {
         "ghe.example.com",
         &url("https://ghe.example.com:8443/api/v3")
     ));
+}
+
+fn minting(minutes: i64, token: &'static str) -> Arc<FakeGitHub> {
+    FakeGitHub::new(move |request| {
+        if request.url().path().ends_with("/installation") {
+            (StatusCode::OK, json!({"id": 79}))
+        } else {
+            let expires = jiff::Timestamp::now()
+                .checked_add(jiff::SignedDuration::from_mins(minutes))
+                .expect("a time")
+                .to_string();
+            (
+                StatusCode::CREATED,
+                json!({"token": token, "expires_at": expires}),
+            )
+        }
+    })
+}
+
+// A clone must never start with a token that can expire before its own
+// deadline: a cached token with 12 minutes left (enough for a request) is
+// replaced before a 10-minute clone (which needs 10 + 5). On the code before
+// this change the cached token was reused.
+#[tokio::test]
+async fn a_cached_token_that_would_expire_during_the_clone_is_replaced() {
+    use elitea_connectors::github::client::GitHubRest;
+    use elitea_connectors::github::config::GitHubToolkitConfig;
+
+    let source = app_source("o/app-expiring", &json!({}));
+    let repo_config = source.repo_config().expect("maps");
+    // A toolkit request in this process cached a token with 12 minutes left.
+    let settings = json!({
+        "github_configuration": source.settings["github_configuration"].clone(),
+        "repository": "o/app-expiring",
+    });
+    let config =
+        GitHubToolkitConfig::parse(settings.as_object().expect("settings")).expect("config");
+    let short = minting(12, "ghs_made_up_short");
+    let toolkit = GitHubRest::new(config, short.clone()).expect("client");
+    let cached = toolkit
+        .app_git_secret()
+        .await
+        .expect("minted")
+        .expect("an App");
+    assert_eq!(cached.as_str(), "ghs_made_up_short");
+
+    let github = minting(60, CANARY);
+    let clone = clone_config_over(
+        &source,
+        &repo_config,
+        &github_only(),
+        TEN_MINUTES,
+        github.clone(),
+    )
+    .await
+    .expect("a fresh token");
+    assert_eq!(
+        github.lines(),
+        [
+            "GET /repos/o/app-expiring/installation",
+            "POST /app/installations/79/access_tokens"
+        ],
+        "the short-lived token was not reused"
+    );
+    let target = clone_target(clone.repo_config()).expect("a clone target");
+    assert_eq!(
+        target.authorization().map(|a| a.expose().to_owned()),
+        Some(CANARY_HEADER.to_owned())
+    );
+}
+
+#[tokio::test]
+async fn a_clone_timeout_no_token_can_cover_is_refused_before_any_request() {
+    let source = app_source("o/app-long-clone", &json!({}));
+    let repo_config = source.repo_config().expect("maps");
+    let github = FakeGitHub::new(installed);
+    let error = refusal(
+        clone_config_over(
+            &source,
+            &repo_config,
+            &github_only(),
+            std::time::Duration::from_mins(46),
+            github.clone(),
+        )
+        .await,
+    );
+    assert_eq!(error.error_type, ErrorType::Value);
+    assert!(
+        error
+            .message
+            .contains("ELITEA_INVENTORY_CLONE_TIMEOUT_SECONDS")
+            && error.message.contains("at most 2700 s"),
+        "{}",
+        error.message
+    );
+    assert_eq!(github.lines(), Vec::<String>::new(), "nothing is sent");
+    assert_eq!(
+        token_lifetime(TEN_MINUTES).ok(),
+        Some(std::time::Duration::from_mins(15))
+    );
+    assert!(token_lifetime(std::time::Duration::from_mins(45)).is_ok());
 }
