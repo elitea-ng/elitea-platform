@@ -58,7 +58,7 @@ export function ListRows({
 interface ListRowBaseProps {
   /** The row's main line. */
   readonly primary: ReactNode;
-  /** A second, smaller line under the main one. */
+  /** A second, smaller line under the main one. Inline content only: the theme renders this line as a `<p>`. */
   readonly secondary?: ReactNode;
   /**
    * Before the text: an icon, an avatar. A checkbox only on a static row: on a clickable one this slot is inside
