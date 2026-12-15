@@ -5783,7 +5783,7 @@ pub fn go(c: &Client, h: &Hidden) {
         .expect("Proto.req symbol");
     assert_eq!(
         req_sym.metadata.get("impl_kind").and_then(Value::as_str),
-        Some("trait")
+        Some("trait_decl")
     );
     assert_eq!(
         req_sym.metadata.get("impl_trait").and_then(Value::as_str),
@@ -5804,7 +5804,7 @@ pub fn go(c: &Client, h: &Hidden) {
         .expect("Proto.def_m symbol");
     assert_eq!(
         def_sym.metadata.get("impl_kind").and_then(Value::as_str),
-        Some("trait")
+        Some("trait_decl")
     );
     assert_eq!(
         def_sym.metadata.get("impl_trait").and_then(Value::as_str),
@@ -6068,5 +6068,550 @@ pub fn f_{i}() {{
     assert!(
         steps_large * 2 <= steps_small * 11,
         "expected linear scaling across nested block scopes/globs/opaque checks: small={steps_small} large={steps_large}"
+    );
+}
+
+#[test]
+fn rust_trait_impl_poisoning_wrappers_aliases_and_external_defaults() {
+    let files = [
+        (
+            "Cargo.toml",
+            "[package]\nname = \"trait_poison\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        ),
+        (
+            "src/lib.rs",
+            "pub mod def;\npub mod wrap;\npub mod ext_imp;\npub mod no_imp;\n",
+        ),
+        (
+            "src/def.rs",
+            r"
+pub struct Item { pub v: u8 }
+pub type ItemAlias = Item;
+
+impl Item {
+    pub fn work(&self) {}
+}
+
+pub trait WrapTr {
+    fn work(&self);
+}
+
+pub trait AliasTr {
+    fn work(self);
+}
+
+impl WrapTr for Box<Item> {
+    fn work(&self) {}
+}
+
+impl WrapTr for std::sync::Arc<Item> {
+    fn work(&self) {}
+}
+
+impl AliasTr for ItemAlias {
+    fn work(self) {}
+}
+
+pub struct ExtTarget;
+impl ExtTarget {
+    pub fn work(&self) {}
+}
+
+impl ext_dep::RemoteTrait for ExtTarget {}
+",
+        ),
+        (
+            "src/wrap.rs",
+            r"
+use crate::def::{AliasTr, Item, WrapTr};
+use std::sync::Arc;
+
+pub struct Holder {
+    pub inner: Arc<Item>,
+}
+
+pub fn via_box(b: &Box<Item>) {
+    b.work();
+}
+
+pub fn via_arc(a: Arc<Item>, h: Holder) {
+    a.work();
+    h.inner.work();
+}
+
+pub fn via_alias(s: Item) {
+    s.work();
+}
+",
+        ),
+        (
+            "src/ext_imp.rs",
+            r"
+use crate::def::ExtTarget;
+use ext_dep::RemoteTrait;
+
+pub fn with_named_ext(t: ExtTarget) {
+    t.work();
+}
+
+pub fn with_glob_ext(t: ExtTarget) {
+    use ext_dep::prelude::*;
+    t.work();
+}
+",
+        ),
+        (
+            "src/no_imp.rs",
+            r"
+use crate::def::ExtTarget;
+
+pub fn without_ext_in_scope(t: ExtTarget) {
+    t.work();
+}
+",
+        ),
+    ];
+
+    let out = parse_rust_repo(&files, ParseOptions::ekg_v2());
+    let wrap = &out["src/wrap.rs"];
+    assert_eq!(find_call(wrap, "via_box", "b.work").target_file, None);
+    let arc_calls: Vec<_> = wrap
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "via_arc"
+                && r.relationship_type == RelationshipType::Calls
+                && r.target_symbol
+                    .rsplit_once('.')
+                    .is_some_and(|(_, m)| m == "work")
+        })
+        .collect();
+    assert_eq!(arc_calls.len(), 2);
+    for r in arc_calls {
+        assert_eq!(
+            r.target_file, None,
+            "Arc<Item> / Holder.inner trait poison: {r:?}"
+        );
+    }
+    assert_eq!(find_call(wrap, "via_alias", "s.work").target_file, None);
+
+    let ext_imp = &out["src/ext_imp.rs"];
+    assert_eq!(
+        find_call(ext_imp, "with_named_ext", "t.work").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(ext_imp, "with_glob_ext", "t.work").target_file,
+        None
+    );
+
+    let no_imp = &out["src/no_imp.rs"];
+    let clean = find_call(no_imp, "without_ext_in_scope", "ExtTarget.work");
+    assert_eq!(clean.target_file.as_deref(), Some("src/def.rs"));
+}
+
+#[test]
+fn rust_generic_inherent_impl_args_and_bounds_dispatch() {
+    let files = [
+        (
+            "Cargo.toml",
+            "[package]\nname = \"gen_inherent\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        ),
+        ("src/lib.rs", "pub mod defs;\npub mod caller;\n"),
+        (
+            "src/defs.rs",
+            r"
+pub struct Boxed<T>(pub T);
+
+impl Boxed<u8> {
+    pub fn build() -> Self { Boxed(0) }
+    pub fn only_u8(&self) {}
+}
+
+impl Boxed<u16> {
+    pub fn only_u16(&self) {}
+}
+
+impl<T: Copy> Boxed<T> {
+    pub fn copy_only(&self) {}
+}
+
+pub struct Uncon<T>(pub T);
+
+impl<T> Uncon<T> {
+    pub fn any_t(&self) {}
+    pub fn mk() -> Self { panic!() }
+}
+
+pub trait AltTr {
+    fn only_u8(&self);
+    fn build();
+    fn copy_only(&self);
+}
+
+impl AltTr for Boxed<u16> {
+    fn only_u8(&self) {}
+    fn build() {}
+    fn copy_only(&self) {}
+}
+",
+        ),
+        (
+            "src/caller.rs",
+            r"
+use crate::defs::{AltTr, Boxed, Uncon};
+
+pub fn call_match_u8(a: &Boxed<u8>, b: &Boxed<u16>, u: &Uncon<String>) {
+    let _ = Boxed::<u8>::build();
+    let _ = <Boxed<u8>>::build();
+    a.only_u8();
+    b.only_u16();
+    u.any_t();
+    let _ = Uncon::<String>::mk();
+}
+
+pub fn call_mismatch_must_not_bind(a: &Boxed<u8>, b: &Boxed<u16>, s: &Boxed<String>) {
+    let _ = Boxed::<u16>::build();
+    let _ = <Boxed<u16>>::build();
+    b.only_u8();
+    a.only_u16();
+    s.copy_only();
+}
+",
+        ),
+    ];
+
+    let out = parse_rust_repo(&files, ParseOptions::ekg_v2());
+    let caller = &out["src/caller.rs"];
+
+    let build_hits: Vec<_> = caller
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "call_match_u8"
+                && r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "Boxed.build"
+        })
+        .collect();
+    assert_eq!(build_hits.len(), 2);
+    for r in build_hits {
+        assert_eq!(r.target_file.as_deref(), Some("src/defs.rs"));
+    }
+    assert_eq!(
+        find_call(caller, "call_match_u8", "Boxed.only_u8")
+            .target_file
+            .as_deref(),
+        Some("src/defs.rs")
+    );
+    assert_eq!(
+        find_call(caller, "call_match_u8", "Boxed.only_u16")
+            .target_file
+            .as_deref(),
+        Some("src/defs.rs")
+    );
+    assert_eq!(
+        find_call(caller, "call_match_u8", "Uncon.any_t")
+            .target_file
+            .as_deref(),
+        Some("src/defs.rs")
+    );
+    assert_eq!(
+        find_call(caller, "call_match_u8", "Uncon.mk")
+            .target_file
+            .as_deref(),
+        Some("src/defs.rs")
+    );
+
+    for r in caller.relationships.iter().filter(|r| {
+        r.source_symbol == "call_mismatch_must_not_bind"
+            && r.relationship_type == RelationshipType::Calls
+    }) {
+        assert_eq!(
+            r.target_file, None,
+            "mismatched concrete/bounded generic inherent call must stay unresolved: {r:?}"
+        );
+    }
+}
+
+#[test]
+fn rust_block_stmt_macro_and_textual_order_macro_opacity() {
+    let files = [
+        (
+            "Cargo.toml",
+            "[package]\nname = \"block_macro_order\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        ),
+        (
+            "src/lib.rs",
+            r"
+pub struct Top { pub f: u8 }
+pub fn helper() {}
+
+#[macro_export]
+macro_rules! outer_mk {
+    () => {
+        pub struct Top { pub g: u8 }
+    };
+}
+
+pub fn stmt_fragment_opaque() {
+    macro_rules! run_stmt {
+        ($s:stmt) => { $s };
+    }
+    run_stmt!(struct Top { pub c: u8 });
+    let _ = Top { c: 1 };
+    run_stmt!(fn helper() {});
+    helper();
+}
+
+pub fn textual_order_outer_before_local_def() {
+    outer_mk!();
+    macro_rules! outer_mk {
+        () => {};
+    }
+    let _ = Top { g: 2 };
+}
+",
+        ),
+    ];
+
+    let out = parse_rust_repo(&files, ParseOptions::ekg_v2());
+    let lib = &out["src/lib.rs"];
+    assert_eq!(
+        find_rel(
+            lib,
+            "stmt_fragment_opaque",
+            "<unresolved>.Top",
+            RelationshipType::Creates
+        )
+        .target_file,
+        None
+    );
+    assert_eq!(
+        find_call(lib, "stmt_fragment_opaque", "<unresolved>.helper").target_file,
+        None
+    );
+    assert_eq!(
+        find_rel(
+            lib,
+            "textual_order_outer_before_local_def",
+            "<unresolved>.Top",
+            RelationshipType::Creates
+        )
+        .target_file,
+        None
+    );
+}
+
+#[test]
+fn rust_mut_ref_and_unwrapped_result_option_receiver_recovery() {
+    let files = [
+        (
+            "Cargo.toml",
+            "[package]\nname = \"mut_unwrap_recv\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        ),
+        ("src/lib.rs", "pub mod state;\npub mod callers;\n"),
+        (
+            "src/state.rs",
+            r"
+pub struct State;
+impl State {
+    pub fn touch(&mut self) {}
+}
+
+pub struct Guarded;
+impl Guarded {
+    pub fn touch(&mut self) {}
+}
+pub trait Tr {
+    fn touch(&self);
+}
+impl Tr for Guarded {
+    fn touch(&self) {}
+}
+
+pub fn make_res() -> Result<State, ()> { Ok(State) }
+pub fn make_opt() -> Option<State> { Some(State) }
+pub fn make_ref_res<'a>(s: &'a mut State) -> Result<&'a mut State, ()> { Ok(s) }
+pub fn make_guarded_res() -> Result<Guarded, ()> { Ok(Guarded) }
+pub fn make_guarded_opt() -> Option<Guarded> { Some(Guarded) }
+",
+        ),
+        (
+            "src/callers.rs",
+            r"
+use crate::state::{
+    make_guarded_opt, make_guarded_res, make_opt, make_ref_res, make_res, Guarded, State, Tr,
+};
+
+pub fn recover_try() -> Result<(), ()> {
+    let mut s = make_res()?;
+    s.touch();
+    Ok(())
+}
+
+pub fn recover_unwrap_chain() {
+    make_res().unwrap().touch();
+    let mut opt = make_opt();
+    opt.as_mut().unwrap().touch();
+    let mut raw = State;
+    let r = make_ref_res(&mut raw).unwrap();
+    r.touch();
+    (*r).touch();
+    let mut g_opt = make_guarded_opt();
+    g_opt.as_mut().unwrap().touch();
+}
+
+pub fn immutable_and_if_let_stay_unresolved(opt: &Option<State>) -> Result<(), ()> {
+    let im = make_res().unwrap();
+    im.touch();
+    if let Some(v) = opt {
+        v.touch();
+    }
+    let mut g = make_guarded_res()?;
+    g.touch();
+    Ok(())
+}
+",
+        ),
+    ];
+
+    let out = parse_rust_repo(&files, ParseOptions::ekg_v2());
+    let callers = &out["src/callers.rs"];
+    assert_eq!(
+        find_call(callers, "recover_try", "State.touch")
+            .target_file
+            .as_deref(),
+        Some("src/state.rs")
+    );
+    let unwrap_hits: Vec<_> = callers
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "recover_unwrap_chain"
+                && r.relationship_type == RelationshipType::Calls
+                && matches!(r.target_symbol.as_str(), "State.touch" | "Guarded.touch")
+        })
+        .collect();
+    assert_eq!(
+        unwrap_hits.len(),
+        5,
+        "expected all 5 unwrap/&mut calls to resolve: {unwrap_hits:?}"
+    );
+    for r in unwrap_hits {
+        assert_eq!(r.target_file.as_deref(), Some("src/state.rs"));
+    }
+
+    let refused: Vec<_> = callers
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "immutable_and_if_let_stay_unresolved"
+                && r.relationship_type == RelationshipType::Calls
+                && r.target_symbol
+                    .rsplit_once('.')
+                    .is_some_and(|(_, m)| m == "touch")
+        })
+        .collect();
+    assert_eq!(refused.len(), 3);
+    for r in refused {
+        assert_eq!(
+            r.target_file, None,
+            "immutable / pattern unwrap / trait-shadowed &mut must stay unresolved: {r:?}"
+        );
+    }
+}
+
+#[test]
+fn rust_raw_identifier_method_normalization() {
+    let files = [(
+        "src/lib.rs",
+        r"
+pub struct Query;
+impl Query {
+    pub fn r#where(&self) {}
+    pub fn run(&self) {
+        self.r#where();
+    }
+}
+",
+    )];
+
+    let ekg_out = parse_rust_repo(&files, ParseOptions::ekg_v2());
+    let lib = &ekg_out["src/lib.rs"];
+    assert!(
+        lib.symbols
+            .iter()
+            .any(|s| s.full_name.as_deref() == Some("Query.where")),
+        "expected normalized symbol Query.where, got: {:?}",
+        lib.symbols.iter().map(|s| &s.full_name).collect::<Vec<_>>()
+    );
+    let call = find_call(lib, "Query.run", "Query.where");
+    assert_eq!(call.target_file.as_deref(), Some("src/lib.rs"));
+
+    let def_out = parse_rust_repo(&files, ParseOptions::default());
+    let def_lib = &def_out["src/lib.rs"];
+    assert!(
+        def_lib
+            .symbols
+            .iter()
+            .any(|s| s.full_name.as_deref() == Some("Query.r#where")),
+        "default mode must keep legacy raw identifier spelling"
+    );
+}
+
+#[test]
+fn rust_method_dispatch_and_trait_masks_scale_linearly() {
+    fn run_scale(n: usize) -> usize {
+        let mut defs_src = String::from(
+            "pub trait Blanket { fn b_call(&self); }\nimpl<T> Blanket for T { fn b_call(&self) {} }\n",
+        );
+        let mut caller_src = String::from("use crate::defs::*;\n");
+        for i in 0..n {
+            let _ = write!(
+                defs_src,
+                "pub struct Item_{i};\nimpl Item_{i} {{ pub fn step(&self) {{}} }}\npub trait Tr_{i} {{ fn tr_m(&self); }}\nimpl Tr_{i} for Item_{i} {{ fn tr_m(&self) {{}} }}\n"
+            );
+            let _ = write!(
+                caller_src,
+                r"
+pub fn call_{i}(x: &Item_{i}) {{
+    use crate::defs::Tr_{i};
+    {{
+        x.step();
+        x.b_call();
+        Item_{i}::step(x);
+    }}
+}}
+"
+            );
+        }
+        let owned = [
+            (
+                "Cargo.toml".to_owned(),
+                "[package]\nname = \"scale_dispatch\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"
+                    .to_owned(),
+            ),
+            (
+                "src/lib.rs".to_owned(),
+                "pub mod defs;\npub mod caller;\n".to_owned(),
+            ),
+            ("src/defs.rs".to_owned(), defs_src),
+            ("src/caller.rs".to_owned(), caller_src),
+        ];
+        let borrowed: Vec<(&str, &str)> = owned
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        let out = parse_rust_repo(&borrowed, ParseOptions::ekg_v2());
+        assert!(out.contains_key("src/caller.rs"));
+        elitea_code_parsers::rust_lang::last_link_work_steps()
+    }
+
+    let steps_small = run_scale(250);
+    let steps_large = run_scale(1000);
+    assert!(steps_small > 0 && steps_large > steps_small);
+    assert!(
+        steps_large <= steps_small * 5,
+        "expected linear scaling for method dispatch & trait masks: small={steps_small} large={steps_large}"
     );
 }

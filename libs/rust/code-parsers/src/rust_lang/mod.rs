@@ -72,15 +72,47 @@ pub(super) fn strip_raw_ident(s: &str) -> &str {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(super) enum RawTypeArg {
+    PrimitiveOrStd(String),
+    Nominal(Vec<AstPathSeg>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum ResolvedTypeArg {
+    PrimitiveOrStd(String),
+    Nominal(TypeKey),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum InherentImplForm {
+    Unconstrained { arity: usize },
+    Bounded { arity: usize },
+    Concrete(Vec<RawTypeArg>),
+    ConstrainedOrComplex,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) enum AstPathSeg {
     ExternRoot,
     Crate,
     SelfKw,
     SuperKw,
-    Ident { name: String, has_generics: bool },
+    Ident {
+        name: String,
+        has_generics: bool,
+        type_args: Option<Vec<RawTypeArg>>,
+    },
 }
 
 impl AstPathSeg {
+    pub(super) fn simple_ident(name: impl Into<String>) -> Self {
+        Self::Ident {
+            name: name.into(),
+            has_generics: false,
+            type_args: None,
+        }
+    }
+
     pub(super) fn as_str(&self) -> &str {
         match self {
             Self::ExternRoot => "",
@@ -96,6 +128,7 @@ impl AstPathSeg {
             Self::Ident {
                 name,
                 has_generics: false,
+                ..
             } => Some(name.as_str()),
             _ => None,
         }
@@ -160,6 +193,8 @@ pub(super) enum ImplTargetKind {
     Allowlisted,
     BlanketTypeParam,
     RefInnerAllowlisted,
+    WrappedInnerAllowlisted,
+    ConcreteBuiltin,
     Other,
 }
 
@@ -202,6 +237,7 @@ pub(super) struct ImplRecord {
     pub(super) is_trait_impl: bool,
     pub(super) target_kind: ImplTargetKind,
     pub(super) target_ref_kind: ImplTargetRefKind,
+    pub(super) inherent_form: InherentImplForm,
 }
 
 #[derive(Debug, Clone)]
@@ -245,6 +281,7 @@ pub(super) struct ScopedTypeRef {
     pub(super) wrappers: Vec<WrapperKind>,
     pub(super) err_inner: Option<Box<ScopedTypeRef>>,
     pub(super) surface_form: SurfaceRefForm,
+    pub(super) unwrapped_surface_form: Option<SurfaceRefForm>,
 }
 
 #[derive(Debug, Clone)]
@@ -313,6 +350,7 @@ pub(super) enum AstRelFact {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub(super) struct AstUseFact {
     pub segs: Vec<AstPathSeg>,
     pub local_name: Option<String>,
@@ -320,30 +358,34 @@ pub(super) struct AstUseFact {
     pub is_pub: bool,
     pub is_glob: bool,
     pub is_local_mod_shadow: bool,
+    pub is_anon_trait: bool,
 }
 
 pub(super) struct RustFileSidecar {
-    pub struct_typed_fields: Vec<(Vec<String>, String, String, ScopedTypeRef, SurfaceRefForm)>,
-    pub typed_fn_returns: Vec<TypedFnReturn>,
-    pub fn_sig_types: Vec<(String, String, crate::model::Range)>,
-    pub rel_facts: Vec<Option<AstRelFact>>,
-    pub use_facts: Vec<AstUseFact>,
-    pub inline_modules: Vec<Vec<String>>,
+    pub struct_typed_fields:
+        CountedVec<(Vec<String>, String, String, ScopedTypeRef, SurfaceRefForm)>,
+    pub typed_fn_returns: CountedVec<TypedFnReturn>,
+    pub fn_sig_types: CountedVec<(String, String, crate::model::Range)>,
+    pub rel_facts: CountedVec<Option<AstRelFact>>,
+    pub use_facts: CountedVec<AstUseFact>,
+    pub inline_modules: CountedVec<Vec<String>>,
     pub type_defs: CountedMap<(Vec<String>, String), TypeDefKind>,
     pub duplicate_type_defs: CountedMap<(Vec<String>, String), bool>,
     pub value_defs: CountedMap<(Vec<String>, String), ValueDefKind>,
     pub duplicate_value_defs: CountedMap<(Vec<String>, String), bool>,
     pub opaque_scopes: CountedMap<LexicalScope, bool>,
-    pub exported_macro_defs: Vec<String>,
-    pub top_macro_defs: Vec<String>,
-    pub macro_use_mods: Vec<(Vec<String>, String)>,
+    pub exported_macro_defs: CountedVec<String>,
+    pub top_macro_defs: CountedVec<String>,
+    pub macro_use_mods: CountedVec<(Vec<String>, String)>,
     pub scoped_enum_variants: CountedMap<(Vec<String>, String, String), bool>,
-    pub impl_records: Vec<ImplRecord>,
-    pub trait_records: Vec<TraitRecord>,
-    pub extern_crate_facts: Vec<(String, String)>,
+    pub impl_records: CountedVec<ImplRecord>,
+    pub trait_records: CountedVec<TraitRecord>,
+    pub extern_crate_facts: CountedVec<(String, String)>,
     pub derived_defaults: CountedMap<(Vec<String>, String), bool>,
     pub copy_types: CountedMap<(Vec<String>, String), bool>,
-    pub defs_by_inline_mod: CountedMap<Vec<String>, Vec<String>>,
+    pub defs_by_inline_mod: CountedMap<Vec<String>, CountedVec<String>>,
+    pub type_generic_arity: CountedMap<(Vec<String>, String), usize>,
+    pub type_alias_targets: CountedVec<(Vec<String>, String, LexicalScope, Vec<AstPathSeg>)>,
 }
 
 /// The Rust [`LanguageParser`].
@@ -392,28 +434,35 @@ impl LanguageParser for RustParser {
         let mut sidecars = Vec::with_capacity(parsed_files.len());
         for pf in parsed_files {
             results.push(pf.result);
+            let defs_by_inline_mod = pf
+                .defs_by_inline_mod
+                .into_iter()
+                .map(|(k, v)| (k, CountedVec::from_vec(v)))
+                .collect();
             sidecars.push(RustFileSidecar {
-                struct_typed_fields: pf.struct_typed_fields,
-                typed_fn_returns: pf.typed_fn_returns,
-                fn_sig_types: pf.fn_sig_types,
-                rel_facts: pf.rel_facts,
-                use_facts: pf.use_facts,
-                inline_modules: pf.inline_modules,
+                struct_typed_fields: CountedVec::from_vec(pf.struct_typed_fields),
+                typed_fn_returns: CountedVec::from_vec(pf.typed_fn_returns),
+                fn_sig_types: CountedVec::from_vec(pf.fn_sig_types),
+                rel_facts: CountedVec::from_vec(pf.rel_facts),
+                use_facts: CountedVec::from_vec(pf.use_facts),
+                inline_modules: CountedVec::from_vec(pf.inline_modules),
                 type_defs: CountedMap::from_map(pf.type_defs),
                 duplicate_type_defs: CountedMap::from_map(pf.duplicate_type_defs),
                 value_defs: CountedMap::from_map(pf.value_defs),
                 duplicate_value_defs: CountedMap::from_map(pf.duplicate_value_defs),
                 opaque_scopes: CountedMap::from_map(pf.opaque_scopes),
-                exported_macro_defs: pf.exported_macro_defs,
-                top_macro_defs: pf.top_macro_defs,
-                macro_use_mods: pf.macro_use_mods,
+                exported_macro_defs: CountedVec::from_vec(pf.exported_macro_defs),
+                top_macro_defs: CountedVec::from_vec(pf.top_macro_defs),
+                macro_use_mods: CountedVec::from_vec(pf.macro_use_mods),
                 scoped_enum_variants: CountedMap::from_map(pf.scoped_enum_variants),
-                impl_records: pf.impl_records,
-                trait_records: pf.trait_records,
-                extern_crate_facts: pf.extern_crate_facts,
+                impl_records: CountedVec::from_vec(pf.impl_records),
+                trait_records: CountedVec::from_vec(pf.trait_records),
+                extern_crate_facts: CountedVec::from_vec(pf.extern_crate_facts),
                 derived_defaults: CountedMap::from_map(pf.derived_defaults),
                 copy_types: CountedMap::from_map(pf.copy_types),
-                defs_by_inline_mod: CountedMap::from_map(pf.defs_by_inline_mod),
+                defs_by_inline_mod: CountedMap::from_map(defs_by_inline_mod),
+                type_generic_arity: CountedMap::from_map(pf.type_generic_arity),
+                type_alias_targets: CountedVec::from_vec(pf.type_alias_targets),
             });
         }
         link(files, results, sources, options, &sidecars)
@@ -452,6 +501,8 @@ fn parse_path_facts(
         derived_defaults: HashMap::new(),
         copy_types: HashMap::new(),
         defs_by_inline_mod: HashMap::new(),
+        type_generic_arity: HashMap::new(),
+        type_alias_targets: Vec::new(),
     };
     match super::go::read_python_text(path, sources) {
         Ok(source) => limits::with_output_budget(|| {
@@ -782,6 +833,133 @@ impl<K, V> CountedMap<K, V> {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct CountedVec<T>(Vec<T>);
+
+impl<T> Default for CountedVec<T> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<T> CountedVec<T> {
+    fn new() -> Self {
+        Self(Vec::new())
+    }
+
+    #[allow(dead_code)]
+    fn with_capacity(cap: usize) -> Self {
+        Self(Vec::with_capacity(cap))
+    }
+
+    fn from_vec(vec: Vec<T>) -> Self {
+        Self(vec)
+    }
+
+    fn push(&mut self, value: T) {
+        inc_link_work_steps(1);
+        self.0.push(value);
+    }
+
+    #[allow(dead_code)]
+    fn pop(&mut self) -> Option<T> {
+        inc_link_work_steps(1);
+        self.0.pop()
+    }
+
+    #[allow(dead_code)]
+    fn len(&self) -> usize {
+        inc_link_work_steps(1);
+        self.0.len()
+    }
+
+    #[allow(dead_code)]
+    fn is_empty(&self) -> bool {
+        inc_link_work_steps(1);
+        self.0.is_empty()
+    }
+
+    #[allow(dead_code)]
+    fn get(&self, idx: usize) -> Option<&T> {
+        inc_link_work_steps(1);
+        self.0.get(idx)
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &T> {
+        self.0.iter().inspect(|_| {
+            inc_link_work_steps(1);
+        })
+    }
+
+    fn as_counted_slice(&self) -> CountedSlice<'_, T> {
+        CountedSlice::new(&self.0)
+    }
+}
+
+impl<T> std::ops::Index<usize> for CountedVec<T> {
+    type Output = T;
+
+    fn index(&self, index: usize) -> &Self::Output {
+        inc_link_work_steps(1);
+        &self.0[index]
+    }
+}
+
+impl<T> std::ops::IndexMut<usize> for CountedVec<T> {
+    fn index_mut(&mut self, index: usize) -> &mut Self::Output {
+        inc_link_work_steps(1);
+        &mut self.0[index]
+    }
+}
+
+impl<'a, T> IntoIterator for &'a CountedVec<T> {
+    type Item = &'a T;
+    type IntoIter = std::iter::Map<std::slice::Iter<'a, T>, fn(&'a T) -> &'a T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        fn count_ref<T>(item: &T) -> &T {
+            inc_link_work_steps(1);
+            item
+        }
+        self.0.iter().map(count_ref)
+    }
+}
+
+impl<T> IntoIterator for CountedVec<T> {
+    type Item = T;
+    type IntoIter = std::iter::Map<std::vec::IntoIter<T>, fn(T) -> T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        fn count_owned<T>(item: T) -> T {
+            inc_link_work_steps(1);
+            item
+        }
+        self.0.into_iter().map(count_owned)
+    }
+}
+
+impl<'a, T> IntoIterator for CountedSlice<'a, T> {
+    type Item = &'a T;
+    type IntoIter = std::iter::Map<std::slice::Iter<'a, T>, fn(&'a T) -> &'a T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        fn count_ref<T>(item: &T) -> &T {
+            inc_link_work_steps(1);
+            item
+        }
+        self.0.iter().map(count_ref)
+    }
+}
+
+impl<'a, T> IntoIterator for &CountedSlice<'a, T> {
+    type Item = &'a T;
+    type IntoIter = std::iter::Map<std::slice::Iter<'a, T>, fn(&'a T) -> &'a T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        (*self).into_iter()
+    }
+}
+
 pub(super) struct CountedSlice<'a, T>(&'a [T]);
 
 impl<T> Clone for CountedSlice<'_, T> {
@@ -851,6 +1029,7 @@ impl<K: Eq + std::hash::Hash, V> CountedMap<K, V> {
     }
 
     #[allow(dead_code)]
+    #[allow(dead_code)]
     fn with_capacity(cap: usize) -> Self {
         Self(HashMap::with_capacity(cap))
     }
@@ -915,10 +1094,10 @@ struct CrateMeta {
 }
 
 struct CargoLayout {
-    file_crate: Vec<usize>,
-    crates: Vec<CrateMeta>,
-    file_mod_path: Vec<Vec<String>>,
-    file_unit_mods: Vec<Vec<(usize, Vec<String>)>>,
+    file_crate: CountedVec<usize>,
+    crates: CountedVec<CrateMeta>,
+    file_mod_path: CountedVec<Vec<String>>,
+    file_unit_mods: CountedVec<CountedVec<(usize, Vec<String>)>>,
     exact_crate_mods: CountedMap<(usize, Vec<String>), ModLoc>,
     lib_by_pkg_dir: CountedMap<String, usize>,
     lib_by_ws_ident: CountedMap<(String, String), Option<usize>>,
@@ -1873,7 +2052,7 @@ fn find_pkg_prefix_for_file(
     (prefix, path_normal_comps(&rel), meta)
 }
 
-type FileUnitMounts = Vec<Vec<(usize, Vec<String>)>>;
+type FileUnitMounts = CountedVec<CountedVec<(usize, Vec<String>)>>;
 
 fn propagate_declared_mod_ownership(
     links: &[DeclaredModLink],
@@ -1888,7 +2067,7 @@ fn propagate_declared_mod_ownership(
     for link in links {
         outgoing[link.parent_idx].push(link);
     }
-    let mut file_unit_mods: FileUnitMounts = vec![Vec::new(); n];
+    let mut file_unit_mods: FileUnitMounts = CountedVec::from_vec(vec![CountedVec::new(); n]);
     let mut is_declared_mount = vec![false; n];
     let mut queue: VecDeque<(usize, usize, Vec<String>)> = VecDeque::new();
     for (idx, &root) in is_unit_root.iter().enumerate() {
@@ -1900,7 +2079,7 @@ fn propagate_declared_mod_ownership(
         }
     }
     let run_bfs = |q: &mut VecDeque<(usize, usize, Vec<String>)>,
-                   mounts: &mut [Vec<(usize, Vec<String>)>],
+                   mounts: &mut CountedVec<CountedVec<(usize, Vec<String>)>>,
                    declared: &mut [bool]| {
         while let Some((parent_idx, pcid, pmod)) = q.pop_front() {
             for link in &outgoing[parent_idx] {
@@ -2045,7 +2224,7 @@ fn build_unit_crate_meta(
 }
 
 fn build_exact_crate_mods(
-    file_unit_mods: &[Vec<(usize, Vec<String>)>],
+    file_unit_mods: &FileUnitMounts,
     is_declared_mount: &[bool],
     sidecars: CountedSlice<'_, RustFileSidecar>,
 ) -> CountedMap<(usize, Vec<String>), ModLoc> {
@@ -2348,9 +2527,9 @@ impl CargoLayout {
         let ambiguous_mod_names = collect_ambiguous_mod_names(sidecars, declared_mod_links);
 
         Self {
-            file_crate,
-            crates,
-            file_mod_path,
+            file_crate: CountedVec::from_vec(file_crate),
+            crates: CountedVec::from_vec(crates),
+            file_mod_path: CountedVec::from_vec(file_mod_path),
             file_unit_mods,
             exact_crate_mods,
             lib_by_pkg_dir,
@@ -2507,8 +2686,8 @@ enum ReexportOutcome {
     Unresolved,
 }
 
-type ReexportMap = CountedMap<ModId, HashMap<String, UseBinding>>;
-type GlobEdgeMap = CountedMap<ModId, Vec<ModLoc>>;
+type ReexportMap = CountedMap<ModId, CountedMap<String, UseBinding>>;
+type GlobEdgeMap = CountedMap<ModId, CountedVec<ModLoc>>;
 type GlobMemoMap = RefCell<HashMap<ModId, HashMap<String, GlobHit>>>;
 
 struct ModResolution {
@@ -2537,11 +2716,13 @@ struct InherentCandidate {
     impl_inline_mod: Vec<String>,
     self_kind: SelfParamKind,
     vis: ItemVis,
+    is_constrained: bool,
 }
 
 #[derive(Debug, Clone)]
 enum InherentMethodEntry {
-    Unique(InherentCandidate),
+    UniqueUnconstrained(InherentCandidate),
+    ConcreteList(Vec<(Vec<ResolvedTypeArg>, InherentCandidate)>),
     Ambiguous,
 }
 
@@ -2551,6 +2732,7 @@ enum TraitCandidateKind {
     SharedRef,
     MutRef,
     EarlyRefStep,
+    Poison,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -2561,6 +2743,7 @@ impl TraitCandMask {
     const SHARED_REF: u8 = 2;
     const MUT_REF: u8 = 4;
     const EARLY_REF_STEP: u8 = 8;
+    const POISON: u8 = 16;
 
     fn from_kind(kind: TraitCandidateKind) -> Self {
         match kind {
@@ -2568,6 +2751,7 @@ impl TraitCandMask {
             TraitCandidateKind::SharedRef => Self(Self::SHARED_REF),
             TraitCandidateKind::MutRef => Self(Self::MUT_REF),
             TraitCandidateKind::EarlyRefStep => Self(Self::EARLY_REF_STEP),
+            TraitCandidateKind::Poison => Self(Self::POISON),
         }
     }
 
@@ -2622,6 +2806,7 @@ fn collect_ambiguous_mod_names(
         for uf in &sc.use_facts {
             if !uf.is_glob
                 && !uf.is_local_mod_shadow
+                && !uf.is_anon_trait
                 && uf.scope.block_ids.is_empty()
                 && let Some(local) = uf.local_name.as_ref().filter(|s| !s.is_empty())
                 && declared_child_mods.contains_key(&(
@@ -2647,6 +2832,9 @@ struct LinkTables<'a> {
     concrete_trait_impls: &'a CountedMap<(TypeKey, TypeKey), ConcreteTraitImplEntry>,
     type_trait_candidates: &'a CountedMap<(TypeKey, String), TraitCandMask>,
     blanket_methods_by_crate: CountedSlice<'a, CountedMap<String, TraitCandMask>>,
+    poisoned_types: &'a CountedMap<TypeKey, bool>,
+    types_with_unknown_ext_trait: &'a CountedMap<TypeKey, CountedVec<String>>,
+    unknown_ext_blanket_crates: &'a CountedMap<usize, bool>,
     trait_has_unkeyed_override: &'a CountedMap<(TypeKey, String), bool>,
     type_defs_unique_in_crate: &'a CountedMap<(usize, String), Option<TypeKey>>,
     func_defs_unique_in_crate: &'a CountedMap<(usize, String), Option<ModLoc>>,
@@ -2655,10 +2843,14 @@ struct LinkTables<'a> {
     reexports: &'a ReexportMap,
     pub_glob_edges: &'a GlobEdgeMap,
     glob_memo: &'a GlobMemoMap,
-    local_mod_globs: CountedSlice<'a, Vec<(LexicalScope, ModLoc)>>,
-    block_mod_globs: CountedSlice<'a, CountedMap<LexicalScope, Vec<ModLoc>>>,
-    local_enum_globs: CountedSlice<'a, Vec<(LexicalScope, ModLoc, String)>>,
+    local_mod_globs: CountedSlice<'a, CountedVec<(LexicalScope, ModLoc)>>,
+    block_mod_globs: CountedSlice<'a, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
+    local_enum_globs: CountedSlice<'a, CountedVec<(LexicalScope, ModLoc, String)>>,
     external_globs: CountedSlice<'a, CountedMap<LexicalScope, bool>>,
+    external_trait_glob_scopes: CountedSlice<'a, CountedMap<LexicalScope, bool>>,
+    external_trait_names: CountedSlice<'a, CountedMap<(LexicalScope, String), bool>>,
+    external_trait_any_unknown: CountedSlice<'a, CountedMap<LexicalScope, bool>>,
+    resolved_type_aliases: &'a CountedMap<TypeKey, Option<TypeKey>>,
 }
 
 fn segs_to_strings<'a>(iter: impl Iterator<Item = &'a AstPathSeg>) -> Vec<String> {
@@ -3437,25 +3629,30 @@ fn propagate_out_of_file_module_cfgs(
 }
 
 struct UseTables {
-    scoped_use_bindings: Vec<CountedMap<(LexicalScope, String), UseBinding>>,
+    scoped_use_bindings: CountedVec<CountedMap<(LexicalScope, String), UseBinding>>,
     reexports: ReexportMap,
     pub_glob_edges: GlobEdgeMap,
     glob_memo: GlobMemoMap,
-    local_mod_globs: Vec<Vec<(LexicalScope, ModLoc)>>,
-    block_mod_globs: Vec<CountedMap<LexicalScope, Vec<ModLoc>>>,
-    local_enum_globs: Vec<Vec<(LexicalScope, ModLoc, String)>>,
-    external_globs: Vec<CountedMap<LexicalScope, bool>>,
+    local_mod_globs: CountedVec<CountedVec<(LexicalScope, ModLoc)>>,
+    block_mod_globs: CountedVec<CountedMap<LexicalScope, CountedVec<ModLoc>>>,
+    local_enum_globs: CountedVec<CountedVec<(LexicalScope, ModLoc, String)>>,
+    external_globs: CountedVec<CountedMap<LexicalScope, bool>>,
+    external_trait_glob_scopes: CountedVec<CountedMap<LexicalScope, bool>>,
+    external_trait_names: CountedVec<CountedMap<(LexicalScope, String), bool>>,
+    external_trait_any_unknown: CountedVec<CountedMap<LexicalScope, bool>>,
 }
 
 struct UsePassState {
-    scoped_use_bindings: Vec<CountedMap<(LexicalScope, String), UseBinding>>,
+    scoped_use_bindings: CountedVec<CountedMap<(LexicalScope, String), UseBinding>>,
     reexports: ReexportMap,
     pub_glob_edges: GlobEdgeMap,
     glob_seen: HashMap<(ModId, ModLoc), bool>,
-    local_mod_globs: Vec<Vec<(LexicalScope, ModLoc)>>,
+    local_mod_globs: CountedVec<CountedVec<(LexicalScope, ModLoc)>>,
     local_glob_seen: Vec<HashMap<(LexicalScope, ModLoc), bool>>,
     pending_enum_globs: Vec<Vec<(LexicalScope, ModLoc, String)>>,
-    external_globs: Vec<CountedMap<LexicalScope, bool>>,
+    external_globs: CountedVec<CountedMap<LexicalScope, bool>>,
+    external_trait_scopes: CountedVec<CountedVec<(LexicalScope, Option<Vec<AstPathSeg>>)>>,
+    pub_external_glob_mods: HashMap<ModId, bool>,
 }
 
 fn insert_use_binding_conflict_aware(
@@ -3473,7 +3670,7 @@ fn insert_use_binding_conflict_aware(
 }
 
 fn insert_reexport_conflict_aware(
-    map: &mut HashMap<String, UseBinding>,
+    map: &mut CountedMap<String, UseBinding>,
     key: String,
     binding: UseBinding,
 ) {
@@ -3489,7 +3686,7 @@ fn insert_reexport_conflict_aware(
 fn seed_extern_crate_bindings(
     layout: &CargoLayout,
     sidecars: CountedSlice<'_, RustFileSidecar>,
-    scoped_use_bindings: &mut [CountedMap<(LexicalScope, String), UseBinding>],
+    scoped_use_bindings: &mut CountedVec<CountedMap<(LexicalScope, String), UseBinding>>,
 ) {
     for (idx, sidecar) in sidecars.iter().enumerate() {
         let src_cid = layout.file_crate[idx];
@@ -3524,6 +3721,7 @@ fn resolve_use_alias_prefix(
     let AstPathSeg::Ident {
         name: head,
         has_generics: false,
+        ..
     } = uf.segs.first()?
     else {
         return None;
@@ -3625,6 +3823,12 @@ fn register_glob_from_resolution(
             }
             _ => {
                 state.external_globs[idx].insert(uf.scope.clone(), true);
+                state.external_trait_scopes[idx].push((uf.scope.clone(), None));
+                if uf.is_pub && uf.scope.block_ids.is_empty() {
+                    state
+                        .pub_external_glob_mods
+                        .insert((idx, uf.scope.inline_mods.clone()), true);
+                }
             }
         }
         return;
@@ -3635,9 +3839,115 @@ fn register_glob_from_resolution(
         .is_some_and(|s| is_std_or_prelude_root(s.as_str()))
     {
         state.external_globs[idx].insert(uf.scope.clone(), true);
+        state.external_trait_scopes[idx].push((uf.scope.clone(), None));
+        if uf.is_pub && uf.scope.block_ids.is_empty() {
+            state
+                .pub_external_glob_mods
+                .insert((idx, uf.scope.inline_mods.clone()), true);
+        }
     }
 }
 
+fn is_known_external_non_trait_path(segs: &[AstPathSeg]) -> bool {
+    let first = segs.first().map_or("", AstPathSeg::as_str);
+    let last = segs.last().map_or("", AstPathSeg::as_str);
+    if matches!(first, "std" | "core" | "alloc") {
+        return matches!(
+            last,
+            "Vec"
+                | "String"
+                | "Box"
+                | "Arc"
+                | "Rc"
+                | "Weak"
+                | "Cell"
+                | "RefCell"
+                | "Mutex"
+                | "RwLock"
+                | "HashMap"
+                | "HashSet"
+                | "BTreeMap"
+                | "BTreeSet"
+                | "VecDeque"
+                | "LinkedList"
+                | "BinaryHeap"
+                | "Path"
+                | "PathBuf"
+                | "OsStr"
+                | "OsString"
+                | "CStr"
+                | "CString"
+                | "Cow"
+                | "Pin"
+                | "PhantomData"
+                | "ManuallyDrop"
+                | "MaybeUninit"
+                | "NonNull"
+                | "Duration"
+                | "Instant"
+                | "SystemTime"
+                | "File"
+                | "OpenOptions"
+                | "Command"
+                | "BufReader"
+                | "BufWriter"
+                | "Cursor"
+                | "AtomicBool"
+                | "AtomicUsize"
+                | "AtomicU64"
+                | "AtomicI64"
+                | "OnceLock"
+                | "OnceCell"
+                | "Ordering"
+                | "FmtResult"
+                | "Formatter"
+                | "Arguments"
+                | "Any"
+                | "fmt"
+                | "io"
+                | "fs"
+                | "path"
+                | "sync"
+                | "mem"
+                | "ptr"
+                | "collections"
+                | "time"
+                | "thread"
+                | "process"
+                | "env"
+                | "str"
+                | "slice"
+        );
+    }
+    matches!(
+        (first, last),
+        (
+            "serde_json",
+            "Value"
+                | "Map"
+                | "Number"
+                | "Error"
+                | "json"
+                | "from_str"
+                | "from_slice"
+                | "from_value"
+                | "to_string"
+                | "to_string_pretty"
+                | "to_vec"
+                | "to_value"
+        ) | ("uuid", "Uuid")
+            | (
+                "tracing",
+                "info" | "warn" | "error" | "debug" | "trace" | "instrument" | "Span" | "Level"
+            )
+            | (
+                "anyhow" | "thiserror",
+                "Result" | "Error" | "anyhow" | "bail" | "ensure" | "Context"
+            )
+    )
+}
+
+#[allow(clippy::too_many_lines)]
 fn register_one_use_fact(
     idx: usize,
     uf: &AstUseFact,
@@ -3666,6 +3976,7 @@ fn register_one_use_fact(
         && let Some(AstPathSeg::Ident {
             name: head,
             has_generics: false,
+            ..
         }) = uf.segs.first()
         && !is_std_or_prelude_root(head)
         && layout
@@ -3680,13 +3991,22 @@ fn register_one_use_fact(
             uf,
             layout,
             empty_ctx,
-            CountedSlice::new(&state.scoped_use_bindings),
+            state.scoped_use_bindings.as_counted_slice(),
         )
     } else {
         None
     };
     if uf.is_glob {
         register_glob_from_resolution(idx, uf, resolved, alias_binding, state);
+        return false;
+    }
+    if uf.is_anon_trait {
+        if resolved.is_none()
+            && alias_binding.is_none()
+            && !is_known_external_non_trait_path(&uf.segs)
+        {
+            state.external_trait_scopes[idx].push((uf.scope.clone(), Some(uf.segs.clone())));
+        }
         return false;
     }
     let Some(local) = uf.local_name.as_ref().filter(|s| !s.is_empty()) else {
@@ -3711,6 +4031,9 @@ fn register_one_use_fact(
     } else {
         alias_binding.unwrap_or(UseBinding::External)
     };
+    if matches!(binding, UseBinding::External) && !is_known_external_non_trait_path(&uf.segs) {
+        state.external_trait_scopes[idx].push((uf.scope.clone(), Some(uf.segs.clone())));
+    }
     if uf.scope.block_ids.is_empty()
         && let UseBinding::Module(ref mloc) = binding
         && let Some(leaf) = mloc.inline_mod.last()
@@ -3750,7 +4073,7 @@ fn resolve_reexports_map(
     };
     let mut out = CountedMap::new();
     for (mid, map) in raw_reexports {
-        let mut resolved = HashMap::new();
+        let mut resolved = CountedMap::new();
         for (name, binding) in map {
             resolved.insert(
                 name.clone(),
@@ -3766,10 +4089,10 @@ fn resolve_pending_enum_globs(
     layout: &CargoLayout,
     pending: Vec<Vec<(LexicalScope, ModLoc, String)>>,
     scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
-    local_mod_globs: CountedSlice<'_, Vec<(LexicalScope, ModLoc)>>,
+    local_mod_globs: CountedSlice<'_, CountedVec<(LexicalScope, ModLoc)>>,
     ctx: &ReexportCtx<'_>,
-) -> Vec<Vec<(LexicalScope, ModLoc, String)>> {
-    let mut out = vec![Vec::new(); pending.len()];
+) -> CountedVec<CountedVec<(LexicalScope, ModLoc, String)>> {
+    let mut out = vec![CountedVec::new(); pending.len()];
     for (idx, entries) in pending.into_iter().enumerate() {
         for (scope, loc, name) in entries {
             let outcome = follow_reexport_from_caller(
@@ -3790,7 +4113,7 @@ fn resolve_pending_enum_globs(
             }
         }
     }
-    out
+    CountedVec::from_vec(out)
 }
 
 fn ancestor_is_visible(
@@ -3837,7 +4160,7 @@ fn ancestor_private_binding_for_head(
     loc: &ModLoc,
     head_name: &str,
     scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
-    local_mod_globs: CountedSlice<'_, Vec<(LexicalScope, ModLoc)>>,
+    local_mod_globs: CountedSlice<'_, CountedVec<(LexicalScope, ModLoc)>>,
     ctx: &ReexportCtx<'_>,
 ) -> Option<UseBinding> {
     let (caller_idx, caller_inline) = caller;
@@ -3894,7 +4217,7 @@ fn follow_reexport_from_caller(
     start_loc: &ModLoc,
     item_segs: &[String],
     scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
-    local_mod_globs: CountedSlice<'_, Vec<(LexicalScope, ModLoc)>>,
+    local_mod_globs: CountedSlice<'_, CountedVec<(LexicalScope, ModLoc)>>,
     ctx: &ReexportCtx<'_>,
 ) -> ReexportOutcome {
     if item_segs.is_empty() {
@@ -3975,7 +4298,7 @@ fn follow_binding_from_caller(
     caller_inline: &[String],
     binding: UseBinding,
     scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
-    local_mod_globs: CountedSlice<'_, Vec<(LexicalScope, ModLoc)>>,
+    local_mod_globs: CountedSlice<'_, CountedVec<(LexicalScope, ModLoc)>>,
     ctx: &ReexportCtx<'_>,
 ) -> UseBinding {
     match binding {
@@ -4029,6 +4352,7 @@ fn follow_binding_from_caller(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn build_use_binding_tables(
     files: &[String],
     results: &mut [ParseResult],
@@ -4037,14 +4361,16 @@ fn build_use_binding_tables(
 ) -> UseTables {
     let n = files.len();
     let mut state = UsePassState {
-        scoped_use_bindings: vec![CountedMap::new(); n],
+        scoped_use_bindings: CountedVec::from_vec(vec![CountedMap::new(); n]),
         reexports: CountedMap::new(),
         pub_glob_edges: CountedMap::new(),
         glob_seen: HashMap::new(),
-        local_mod_globs: vec![Vec::new(); n],
+        local_mod_globs: CountedVec::from_vec(vec![CountedVec::new(); n]),
         local_glob_seen: vec![HashMap::new(); n],
         pending_enum_globs: vec![Vec::new(); n],
-        external_globs: vec![CountedMap::new(); n],
+        external_globs: CountedVec::from_vec(vec![CountedMap::new(); n]),
+        external_trait_scopes: CountedVec::from_vec(vec![CountedVec::new(); n]),
+        pub_external_glob_mods: HashMap::new(),
     };
     seed_extern_crate_bindings(layout, sidecars, &mut state.scoped_use_bindings);
 
@@ -4085,8 +4411,8 @@ fn build_use_binding_tables(
         results,
         layout,
         sidecars,
-        CountedSlice::new(&state.scoped_use_bindings),
-        CountedSlice::new(&state.local_mod_globs),
+        state.scoped_use_bindings.as_counted_slice(),
+        state.local_mod_globs.as_counted_slice(),
         &ctx,
     );
 
@@ -4100,33 +4426,87 @@ fn build_use_binding_tables(
                 idx,
                 &scope.inline_mods,
                 binding.clone(),
-                CountedSlice::new(&state.scoped_use_bindings),
-                CountedSlice::new(&state.local_mod_globs),
+                state.scoped_use_bindings.as_counted_slice(),
+                state.local_mod_globs.as_counted_slice(),
                 &ctx,
             );
             resolved_map.insert((scope.clone(), name.clone()), next);
         }
         finalized_bindings.push(resolved_map);
     }
+    let finalized_bindings = CountedVec::from_vec(finalized_bindings);
     let local_enum_globs = resolve_pending_enum_globs(
         layout,
         state.pending_enum_globs,
-        CountedSlice::new(&finalized_bindings),
-        CountedSlice::new(&state.local_mod_globs),
+        finalized_bindings.as_counted_slice(),
+        state.local_mod_globs.as_counted_slice(),
         &ctx,
     );
 
-    let block_mod_globs = state
-        .local_mod_globs
-        .iter()
-        .map(|entries| {
-            let mut map: CountedMap<LexicalScope, Vec<ModLoc>> = CountedMap::new();
-            for (gscope, loc) in entries {
-                map.entry(gscope.clone()).or_default().push(loc.clone());
+    let block_mod_globs = CountedVec::from_vec(
+        state
+            .local_mod_globs
+            .iter()
+            .map(|entries| {
+                let mut map: CountedMap<LexicalScope, CountedVec<ModLoc>> = CountedMap::new();
+                for (gscope, loc) in entries {
+                    map.entry(gscope.clone()).or_default().push(loc.clone());
+                }
+                map
+            })
+            .collect(),
+    );
+
+    let mut pub_ext_mods = state.pub_external_glob_mods;
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (src_mid, targets) in &state.pub_glob_edges {
+            if !pub_ext_mods.contains_key(src_mid)
+                && targets
+                    .iter()
+                    .any(|t| pub_ext_mods.contains_key(&(t.file_idx, t.inline_mod.clone())))
+            {
+                pub_ext_mods.insert(src_mid.clone(), true);
+                changed = true;
             }
-            map
-        })
-        .collect();
+        }
+    }
+
+    let mut external_trait_glob_scopes = state.external_globs.clone();
+    let mut external_trait_names: Vec<CountedMap<(LexicalScope, String), bool>> =
+        (0..n).map(|_| CountedMap::new()).collect();
+    let mut external_trait_any_unknown: Vec<CountedMap<LexicalScope, bool>> =
+        state.external_globs.iter().cloned().collect();
+
+    for (idx, entries) in state.local_mod_globs.iter().enumerate() {
+        for (gscope, loc) in entries {
+            if pub_ext_mods.contains_key(&(loc.file_idx, loc.inline_mod.clone())) {
+                external_trait_glob_scopes[idx].insert(gscope.clone(), true);
+                external_trait_any_unknown[idx].insert(gscope.clone(), true);
+            }
+        }
+    }
+    for (idx, entries) in state.external_trait_scopes.iter().enumerate() {
+        for (scope, opt_segs) in entries {
+            match opt_segs.as_deref() {
+                None => {
+                    external_trait_any_unknown[idx].insert(scope.clone(), true);
+                }
+                Some(segs) if known_external_trait_methods(segs).is_none() => {
+                    external_trait_any_unknown[idx].insert(scope.clone(), true);
+                    if let Some(last) = segs
+                        .last()
+                        .map(AstPathSeg::as_str)
+                        .filter(|s| !s.is_empty())
+                    {
+                        external_trait_names[idx].insert((scope.clone(), last.to_owned()), true);
+                    }
+                }
+                Some(_) => {}
+            }
+        }
+    }
 
     UseTables {
         scoped_use_bindings: finalized_bindings,
@@ -4137,6 +4517,9 @@ fn build_use_binding_tables(
         block_mod_globs,
         local_enum_globs,
         external_globs: state.external_globs,
+        external_trait_glob_scopes,
+        external_trait_names: CountedVec::from_vec(external_trait_names),
+        external_trait_any_unknown: CountedVec::from_vec(external_trait_any_unknown),
     }
 }
 
@@ -4155,7 +4538,7 @@ fn update_import_edge_targets(
     layout: &CargoLayout,
     sidecars: CountedSlice<'_, RustFileSidecar>,
     scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
-    local_mod_globs: CountedSlice<'_, Vec<(LexicalScope, ModLoc)>>,
+    local_mod_globs: CountedSlice<'_, CountedVec<(LexicalScope, ModLoc)>>,
     ctx: &ReexportCtx<'_>,
 ) {
     for (idx, result) in results.iter_mut().enumerate() {
@@ -4207,8 +4590,8 @@ struct GlobLookupCtx<'a> {
     layout: &'a CargoLayout,
     ctx: &'a ReexportCtx<'a>,
     scoped_use_bindings: CountedSlice<'a, CountedMap<(LexicalScope, String), UseBinding>>,
-    local_mod_globs: CountedSlice<'a, Vec<(LexicalScope, ModLoc)>>,
-    block_mod_globs: CountedSlice<'a, CountedMap<LexicalScope, Vec<ModLoc>>>,
+    local_mod_globs: CountedSlice<'a, CountedVec<(LexicalScope, ModLoc)>>,
+    block_mod_globs: CountedSlice<'a, CountedMap<LexicalScope, CountedVec<ModLoc>>>,
     external_globs: CountedSlice<'a, CountedMap<LexicalScope, bool>>,
 }
 
@@ -4550,8 +4933,11 @@ struct TypeAndMethodRegistries {
     trait_all_methods: CountedMap<TypeKey, Vec<TraitMethodInfo>>,
     concrete_trait_impls: CountedMap<(TypeKey, TypeKey), ConcreteTraitImplEntry>,
     type_trait_candidates: CountedMap<(TypeKey, String), TraitCandMask>,
-    raw_blanket_trait_methods: CountedMap<String, HashMap<usize, TraitCandMask>>,
-    blanket_methods_by_crate: Vec<CountedMap<String, TraitCandMask>>,
+    raw_blanket_trait_methods: CountedMap<String, CountedMap<usize, TraitCandMask>>,
+    blanket_methods_by_crate: CountedVec<CountedMap<String, TraitCandMask>>,
+    poisoned_types: CountedMap<TypeKey, bool>,
+    types_with_unknown_ext_trait: CountedMap<TypeKey, CountedVec<String>>,
+    unknown_ext_blanket_crates: CountedMap<usize, bool>,
     trait_has_unkeyed_override: CountedMap<(TypeKey, String), bool>,
     type_defs_unique_in_crate: CountedMap<(usize, String), Option<TypeKey>>,
     func_defs_unique_in_crate: CountedMap<(usize, String), Option<ModLoc>>,
@@ -4559,6 +4945,7 @@ struct TypeAndMethodRegistries {
     typed_free_fn_returns: CountedMap<(usize, Vec<String>, String), Option<TypedFnReturn>>,
     typed_method_returns: CountedMap<(TypeKey, String), Option<(usize, TypedFnReturn)>>,
     crate_macro_defs: CountedMap<(usize, String), bool>,
+    resolved_type_aliases: CountedMap<TypeKey, Option<TypeKey>>,
     cross_file_impls: Vec<(usize, usize, String, String)>,
 }
 
@@ -4744,14 +5131,260 @@ fn trait_candidate_kind(
     }
 }
 
+#[allow(clippy::too_many_lines)]
+fn known_external_trait_methods(trait_segs: &[AstPathSeg]) -> Option<&'static [&'static str]> {
+    let last = trait_segs.last().map_or("", AstPathSeg::as_str);
+    let is_fmt = trait_segs
+        .iter()
+        .rev()
+        .nth(1)
+        .is_some_and(|s| s.as_str() == "fmt");
+    let is_io = trait_segs
+        .iter()
+        .rev()
+        .nth(1)
+        .is_some_and(|s| s.as_str() == "io");
+    let is_ops = trait_segs
+        .iter()
+        .rev()
+        .nth(1)
+        .is_some_and(|s| s.as_str() == "ops");
+    let is_serde = trait_segs
+        .first()
+        .is_some_and(|s| matches!(s.as_str(), "serde" | "serde_core"));
+    match last {
+        "Clone" => Some(&["clone", "clone_from"]),
+        "Copy" | "Send" | "Sync" | "Sized" | "Unpin" | "Eq" | "FusedIterator" | "ZeroizeOnDrop" => {
+            Some(&[])
+        }
+        "Debug" | "Display" | "LowerHex" | "UpperHex" | "Binary" | "Octal" | "Pointer"
+        | "LowerExp" | "UpperExp" => Some(&["fmt"]),
+        "Default" => Some(&["default"]),
+        "Drop" => Some(&["drop"]),
+        "Deref" => Some(&["deref"]),
+        "DerefMut" => Some(&["deref_mut"]),
+        "AsRef" => Some(&["as_ref"]),
+        "AsMut" => Some(&["as_mut"]),
+        "Borrow" => Some(&["borrow"]),
+        "BorrowMut" => Some(&["borrow_mut"]),
+        "From" => Some(&["from"]),
+        "Into" => Some(&["into"]),
+        "TryFrom" => Some(&["try_from"]),
+        "TryInto" => Some(&["try_into"]),
+        "ToOwned" => Some(&["to_owned", "clone_into"]),
+        "ToString" => Some(&["to_string"]),
+        "PartialEq" => Some(&["eq", "ne"]),
+        "PartialOrd" => Some(&["partial_cmp", "lt", "le", "gt", "ge"]),
+        "Ord" => Some(&["cmp", "max", "min", "clamp"]),
+        "Hash" => Some(&["hash", "hash_slice"]),
+        "Hasher" => Some(&["finish", "write", "write_u8", "write_usize"]),
+        "BuildHasher" => Some(&["build_hasher", "hash_one"]),
+        "FromStr" => Some(&["from_str"]),
+        "Any" => Some(&["type_id"]),
+        "Error" => Some(&["source", "description", "cause"]),
+        "Future" => Some(&["poll"]),
+        "IntoFuture" => Some(&["into_future"]),
+        "IntoIterator" => Some(&["into_iter"]),
+        "FromIterator" => Some(&["from_iter"]),
+        "Extend" => Some(&["extend", "extend_one", "extend_reserve"]),
+        "Iterator" => Some(&[
+            "next",
+            "size_hint",
+            "count",
+            "last",
+            "nth",
+            "step_by",
+            "chain",
+            "zip",
+            "intersperse",
+            "map",
+            "for_each",
+            "filter",
+            "filter_map",
+            "enumerate",
+            "peekable",
+            "skip_while",
+            "take_while",
+            "map_while",
+            "skip",
+            "take",
+            "scan",
+            "flat_map",
+            "flatten",
+            "fuse",
+            "inspect",
+            "by_ref",
+            "collect",
+            "partition",
+            "try_fold",
+            "try_for_each",
+            "fold",
+            "reduce",
+            "all",
+            "any",
+            "find",
+            "find_map",
+            "position",
+            "rposition",
+            "max",
+            "min",
+            "max_by_key",
+            "max_by",
+            "min_by_key",
+            "min_by",
+            "rev",
+            "unzip",
+            "copied",
+            "cloned",
+            "cycle",
+            "sum",
+            "product",
+            "cmp",
+            "partial_cmp",
+            "eq",
+            "ne",
+            "lt",
+            "le",
+            "gt",
+            "ge",
+        ]),
+        "DoubleEndedIterator" => Some(&["next_back", "nth_back", "rfold", "try_rfold", "rfind"]),
+        "ExactSizeIterator" => Some(&["len"]),
+        "Write" if is_fmt || trait_segs.len() == 1 => {
+            if is_fmt {
+                Some(&["write_str", "write_char", "write_fmt"])
+            } else {
+                Some(&[
+                    "write",
+                    "flush",
+                    "write_vectored",
+                    "write_all",
+                    "write_fmt",
+                    "by_ref",
+                    "write_str",
+                    "write_char",
+                ])
+            }
+        }
+        "Write" if is_io => Some(&[
+            "write",
+            "flush",
+            "write_vectored",
+            "write_all",
+            "write_fmt",
+            "by_ref",
+        ]),
+        "Read" => Some(&[
+            "read",
+            "read_vectored",
+            "read_to_end",
+            "read_to_string",
+            "read_exact",
+            "by_ref",
+            "bytes",
+            "chain",
+            "take",
+        ]),
+        "BufRead" => Some(&[
+            "fill_buf",
+            "consume",
+            "read_until",
+            "read_line",
+            "split",
+            "lines",
+        ]),
+        "Seek" => Some(&[
+            "seek",
+            "rewind",
+            "stream_len",
+            "stream_position",
+            "seek_relative",
+        ]),
+        "Index" | "IndexMut" => Some(&["index", "index_mut"]),
+        "Add" | "Sub" | "Mul" | "Div" | "Rem" | "Neg" | "Not" | "BitAnd" | "BitOr" | "BitXor"
+        | "Shl" | "Shr"
+            if is_ops =>
+        {
+            Some(&[])
+        }
+        "Serialize" if is_serde || trait_segs.len() == 1 => Some(&["serialize"]),
+        "Deserialize" if is_serde || trait_segs.len() == 1 => Some(&["deserialize"]),
+        "Zeroize" => Some(&["zeroize"]),
+        _ => None,
+    }
+}
+
+fn resolve_raw_type_arg_to_resolved(
+    gctx: &GlobLookupCtx<'_>,
+    file_idx: usize,
+    scope: &LexicalScope,
+    raw: &RawTypeArg,
+    unique_types: &CountedMap<(usize, String), Option<TypeKey>>,
+    resolved_aliases: &CountedMap<TypeKey, Option<TypeKey>>,
+) -> Option<ResolvedTypeArg> {
+    match raw {
+        RawTypeArg::PrimitiveOrStd(s) => Some(ResolvedTypeArg::PrimitiveOrStd(s.clone())),
+        RawTypeArg::Nominal(segs) => {
+            if let Some(tkey) =
+                resolve_type_segs_to_tkey(gctx, file_idx, scope, segs, unique_types, true)
+            {
+                return Some(ResolvedTypeArg::Nominal(tkey));
+            }
+            if segs.len() == 1
+                && let Some(AstPathSeg::Ident { name, .. }) = segs.first()
+                && active_type_def_kind(&gctx.ctx.sidecars[file_idx], &scope.inline_mods, name)
+                    == Some(TypeDefKind::TypeAlias)
+                && let Some(Some(resolved_tkey)) =
+                    resolved_aliases.get(&(file_idx, scope.inline_mods.clone(), name.clone()))
+            {
+                return Some(ResolvedTypeArg::Nominal(resolved_tkey.clone()));
+            }
+            if segs.len() >= 2
+                && let Some((loc, tail)) = resolve_qualified_item_segs(gctx, file_idx, scope, segs)
+                && tail.len() == 1
+                && active_type_def_kind(&gctx.ctx.sidecars[loc.file_idx], &loc.inline_mod, &tail[0])
+                    == Some(TypeDefKind::TypeAlias)
+                && let Some(Some(resolved_tkey)) =
+                    resolved_aliases.get(&(loc.file_idx, loc.inline_mod, tail[0].clone()))
+            {
+                return Some(ResolvedTypeArg::Nominal(resolved_tkey.clone()));
+            }
+            None
+        }
+    }
+}
+
+fn resolve_raw_type_args_list(
+    gctx: &GlobLookupCtx<'_>,
+    file_idx: usize,
+    scope: &LexicalScope,
+    raw_args: &[RawTypeArg],
+    unique_types: &CountedMap<(usize, String), Option<TypeKey>>,
+    resolved_aliases: &CountedMap<TypeKey, Option<TypeKey>>,
+) -> Option<Vec<ResolvedTypeArg>> {
+    let mut out = Vec::with_capacity(raw_args.len());
+    for raw in raw_args {
+        out.push(resolve_raw_type_arg_to_resolved(
+            gctx,
+            file_idx,
+            scope,
+            raw,
+            unique_types,
+            resolved_aliases,
+        )?);
+    }
+    Some(out)
+}
+
 fn inherent_candidates_equiv(a: &InherentCandidate, b: &InherentCandidate) -> bool {
     a.impl_file == b.impl_file
         && a.impl_inline_mod == b.impl_inline_mod
         && a.self_kind == b.self_kind
         && a.vis == b.vis
+        && a.is_constrained == b.is_constrained
 }
 
-fn record_inherent_method(
+fn record_inherent_method_unconstrained(
     map: &mut CountedMap<(TypeKey, String), InherentMethodEntry>,
     key: (TypeKey, String),
     cand: InherentCandidate,
@@ -4759,14 +5392,42 @@ fn record_inherent_method(
     use std::collections::hash_map::Entry;
     match map.entry(key) {
         Entry::Vacant(v) => {
-            v.insert(InherentMethodEntry::Unique(cand));
+            v.insert(InherentMethodEntry::UniqueUnconstrained(cand));
         }
         Entry::Occupied(mut o) => {
-            if !matches!(o.get(), InherentMethodEntry::Unique(prev) if inherent_candidates_equiv(prev, &cand))
+            if !matches!(o.get(), InherentMethodEntry::UniqueUnconstrained(prev) if inherent_candidates_equiv(prev, &cand))
             {
                 o.insert(InherentMethodEntry::Ambiguous);
             }
         }
+    }
+}
+
+fn record_inherent_method_concrete(
+    map: &mut CountedMap<(TypeKey, String), InherentMethodEntry>,
+    key: (TypeKey, String),
+    args: Vec<ResolvedTypeArg>,
+    cand: InherentCandidate,
+) {
+    use std::collections::hash_map::Entry;
+    match map.entry(key) {
+        Entry::Vacant(v) => {
+            v.insert(InherentMethodEntry::ConcreteList(vec![(args, cand)]));
+        }
+        Entry::Occupied(mut o) => match o.get_mut() {
+            InherentMethodEntry::ConcreteList(list) => {
+                if let Some((_, prev)) = list.iter().find(|(a, _)| *a == args) {
+                    if !inherent_candidates_equiv(prev, &cand) {
+                        *o.get_mut() = InherentMethodEntry::Ambiguous;
+                    }
+                } else {
+                    list.push((args, cand));
+                }
+            }
+            InherentMethodEntry::UniqueUnconstrained(_) | InherentMethodEntry::Ambiguous => {
+                *o.get_mut() = InherentMethodEntry::Ambiguous;
+            }
+        },
     }
 }
 
@@ -4778,10 +5439,10 @@ fn record_local_self_method(
     use std::collections::hash_map::Entry;
     match map.entry(key) {
         Entry::Vacant(v) => {
-            v.insert(InherentMethodEntry::Unique(cand));
+            v.insert(InherentMethodEntry::UniqueUnconstrained(cand));
         }
         Entry::Occupied(mut o) => {
-            if !matches!(o.get(), InherentMethodEntry::Unique(prev) if inherent_candidates_equiv(prev, &cand))
+            if !matches!(o.get(), InherentMethodEntry::UniqueUnconstrained(prev) if inherent_candidates_equiv(prev, &cand))
             {
                 o.insert(InherentMethodEntry::Ambiguous);
             }
@@ -5051,6 +5712,63 @@ fn collect_provided_trait_methods(
     provided
 }
 
+fn resolve_trait_target_tkey_or_alias(
+    gctx: &GlobLookupCtx<'_>,
+    impl_file: usize,
+    rec: &ImplRecord,
+    reg: &TypeAndMethodRegistries,
+) -> Option<(TypeKey, bool)> {
+    if !matches!(
+        rec.target_kind,
+        ImplTargetKind::Allowlisted
+            | ImplTargetKind::RefInnerAllowlisted
+            | ImplTargetKind::WrappedInnerAllowlisted
+    ) || rec.target_name.is_empty()
+        || is_builtin_type(&rec.target_name)
+    {
+        return None;
+    }
+    if let Some(direct) = resolve_owner_type_segs_to_tkey(
+        gctx,
+        impl_file,
+        &rec.scope,
+        &rec.target_segs,
+        &reg.type_defs_unique_in_crate,
+        false,
+    ) {
+        return Some((direct, false));
+    }
+    if rec.target_segs.len() == 1 {
+        let last_name = rec.target_segs[0].as_str();
+        let alias_key = (
+            impl_file,
+            rec.scope.inline_mods.clone(),
+            last_name.to_owned(),
+        );
+        if active_type_def_kind(
+            &gctx.ctx.sidecars[impl_file],
+            &rec.scope.inline_mods,
+            last_name,
+        ) == Some(TypeDefKind::TypeAlias)
+            && let Some(Some(target_tkey)) = reg.resolved_type_aliases.get(&alias_key)
+        {
+            return Some((target_tkey.clone(), true));
+        }
+    }
+    if let Some((loc, tail)) =
+        resolve_qualified_item_segs(gctx, impl_file, &rec.scope, &rec.target_segs)
+        && tail.len() == 1
+        && active_type_def_kind(&gctx.ctx.sidecars[loc.file_idx], &loc.inline_mod, &tail[0])
+            == Some(TypeDefKind::TypeAlias)
+    {
+        let alias_key = (loc.file_idx, loc.inline_mod, tail[0].clone());
+        if let Some(Some(target_tkey)) = reg.resolved_type_aliases.get(&alias_key) {
+            return Some((target_tkey.clone(), true));
+        }
+    }
+    None
+}
+
 fn register_inherent_impl_record(
     gctx: &GlobLookupCtx<'_>,
     impl_file: usize,
@@ -5062,24 +5780,70 @@ fn register_inherent_impl_record(
     }
     let resolved_tkey =
         resolve_impl_target_type_key(gctx, impl_file, rec, &reg.type_defs_unique_in_crate);
+    let resolved_form = resolved_tkey.as_ref().map(|tkey| {
+        let decl_arity = gctx.ctx.sidecars[tkey.0]
+            .type_generic_arity
+            .get(&(tkey.1.clone(), tkey.2.clone()))
+            .copied()
+            .unwrap_or(0);
+        match &rec.inherent_form {
+            InherentImplForm::Unconstrained { arity } if *arity == decl_arity => {
+                Some((false, Ok(())))
+            }
+            InherentImplForm::Bounded { arity } if *arity == decl_arity => Some((true, Ok(()))),
+            InherentImplForm::Concrete(raw_args) if raw_args.len() == decl_arity => {
+                resolve_raw_type_args_list(
+                    gctx,
+                    impl_file,
+                    &rec.scope,
+                    raw_args,
+                    &reg.type_defs_unique_in_crate,
+                    &reg.resolved_type_aliases,
+                )
+                .map(|args| (false, Err(args)))
+            }
+            _ => None,
+        }
+    });
+    let form_constrained = resolved_form
+        .as_ref()
+        .and_then(|o| o.as_ref().map(|(c, _)| *c))
+        .unwrap_or(false);
     for m in &rec.methods {
         let cand = InherentCandidate {
             impl_file,
             impl_inline_mod: rec.scope.inline_mods.clone(),
             self_kind: m.self_kind,
             vis: m.vis.clone(),
+            is_constrained: form_constrained,
         };
         if let Some(tkey) = resolved_tkey.as_ref() {
-            record_inherent_method(
-                &mut reg.inherent_methods,
-                (tkey.clone(), m.name.clone()),
-                cand,
-            );
+            let mkey = (tkey.clone(), m.name.clone());
+            match resolved_form.as_ref().and_then(Option::as_ref) {
+                Some((_, Ok(()))) => {
+                    record_inherent_method_unconstrained(&mut reg.inherent_methods, mkey, cand);
+                }
+                Some((_, Err(concrete_args))) => {
+                    record_inherent_method_concrete(
+                        &mut reg.inherent_methods,
+                        mkey,
+                        concrete_args.clone(),
+                        cand,
+                    );
+                }
+                None => {
+                    reg.inherent_methods
+                        .insert(mkey, InherentMethodEntry::Ambiguous);
+                }
+            }
             if tkey.0 != impl_file {
                 reg.cross_file_impls
                     .push((tkey.0, impl_file, tkey.2.clone(), m.name.clone()));
             }
         } else if rec.target_kind == ImplTargetKind::Allowlisted {
+            if matches!(rec.inherent_form, InherentImplForm::ConstrainedOrComplex) {
+                continue;
+            }
             record_local_self_method(
                 &mut reg.local_self_methods,
                 (
@@ -5094,6 +5858,13 @@ fn register_inherent_impl_record(
     }
 }
 
+fn push_unique_name(vec: &mut CountedVec<String>, name: &str) {
+    if !name.is_empty() && !vec.iter().any(|existing| existing == name) {
+        vec.push(name.to_owned());
+    }
+}
+
+#[allow(clippy::too_many_lines)]
 fn register_trait_impl_record(
     gctx: &GlobLookupCtx<'_>,
     impl_file: usize,
@@ -5113,6 +5884,13 @@ fn register_trait_impl_record(
             active_type_def_kind(&gctx.ctx.sidecars[tk.0], &tk.1, &tk.2) == Some(TypeDefKind::Trait)
         })
     });
+    let known_std = if resolved_trait_tkey.is_none() {
+        rec.trait_segs
+            .as_deref()
+            .and_then(known_external_trait_methods)
+    } else {
+        None
+    };
     let provided_methods = collect_provided_trait_methods(rec, resolved_trait_tkey.as_ref(), reg);
     if rec.target_kind == ImplTargetKind::BlanketTypeParam {
         for &(impl_cid, _) in &gctx.layout.file_unit_mods[impl_file] {
@@ -5126,30 +5904,27 @@ fn register_trait_impl_record(
                         .merge(TraitCandMask::from_kind(ck));
                 }
             }
+            if let Some(std_methods) = known_std {
+                for &m_name in std_methods {
+                    if !rec.methods.iter().any(|m| m.name == m_name) {
+                        reg.raw_blanket_trait_methods
+                            .entry(m_name.to_owned())
+                            .or_default()
+                            .entry(impl_cid)
+                            .or_default()
+                            .merge(TraitCandMask::from_kind(TraitCandidateKind::Poison));
+                    }
+                }
+            } else if resolved_trait_tkey.is_none() {
+                reg.unknown_ext_blanket_crates.insert(impl_cid, true);
+            }
         }
         return;
     }
 
-    let target_tkey = if matches!(
-        rec.target_kind,
-        ImplTargetKind::Allowlisted | ImplTargetKind::RefInnerAllowlisted
-    ) && !rec.target_name.is_empty()
-        && !is_builtin_type(&rec.target_name)
-    {
-        resolve_owner_type_segs_to_tkey(
-            gctx,
-            impl_file,
-            &rec.scope,
-            &rec.target_segs,
-            &reg.type_defs_unique_in_crate,
-            false,
-        )
-    } else {
-        None
-    };
-
-    if let Some(s_tkey) = target_tkey {
-        if rec.target_ref_kind == ImplTargetRefKind::Value {
+    let resolved_target = resolve_trait_target_tkey_or_alias(gctx, impl_file, rec, reg);
+    if let Some((s_tkey, via_alias)) = resolved_target {
+        if rec.target_ref_kind == ImplTargetRefKind::Value && !via_alias {
             for m in &rec.methods {
                 if s_tkey.0 != impl_file {
                     reg.cross_file_impls.push((
@@ -5169,18 +5944,76 @@ fn register_trait_impl_record(
                 );
             }
         }
+        let is_wrapped_or_alias =
+            via_alias || rec.target_kind == ImplTargetKind::WrappedInnerAllowlisted;
         for (m_name, self_kind) in &provided_methods {
-            if let Some(ck) = trait_candidate_kind(*self_kind, rec.target_ref_kind) {
+            let cand_mask = if is_wrapped_or_alias {
+                TraitCandMask::from_kind(TraitCandidateKind::Poison)
+            } else if let Some(ck) = trait_candidate_kind(*self_kind, rec.target_ref_kind) {
+                TraitCandMask::from_kind(ck)
+            } else {
+                TraitCandMask::default()
+            };
+            if cand_mask.0 != 0 {
                 reg.type_trait_candidates
                     .entry((s_tkey.clone(), m_name.clone()))
                     .or_default()
-                    .merge(TraitCandMask::from_kind(ck));
+                    .merge(cand_mask);
             }
         }
-    } else if let Some(tr_tkey) = resolved_trait_tkey.as_ref() {
-        for m in &rec.methods {
-            reg.trait_has_unkeyed_override
-                .insert((tr_tkey.clone(), m.name.clone()), true);
+        if let Some(std_methods) = known_std {
+            let def_mask = TraitCandMask::from_kind(TraitCandidateKind::Poison);
+            for &m_name in std_methods {
+                if is_wrapped_or_alias || !rec.methods.iter().any(|m| m.name == m_name) {
+                    reg.type_trait_candidates
+                        .entry((s_tkey.clone(), m_name.to_owned()))
+                        .or_default()
+                        .merge(def_mask);
+                }
+            }
+        } else if resolved_trait_tkey.is_none() {
+            if is_wrapped_or_alias {
+                reg.poisoned_types.insert(s_tkey, true);
+            } else if let Some(tr_last) = rec
+                .trait_segs
+                .as_deref()
+                .and_then(|ts| ts.last().map(AstPathSeg::as_str))
+            {
+                let entry = reg.types_with_unknown_ext_trait.entry(s_tkey).or_default();
+                push_unique_name(entry, tr_last);
+            }
+        }
+    } else {
+        if let Some(tr_tkey) = resolved_trait_tkey.as_ref() {
+            for m in &rec.methods {
+                reg.trait_has_unkeyed_override
+                    .insert((tr_tkey.clone(), m.name.clone()), true);
+            }
+        }
+        if rec.target_kind != ImplTargetKind::ConcreteBuiltin {
+            let poison = TraitCandMask::from_kind(TraitCandidateKind::Poison);
+            for &(impl_cid, _) in &gctx.layout.file_unit_mods[impl_file] {
+                for (m_name, _) in &provided_methods {
+                    reg.raw_blanket_trait_methods
+                        .entry(m_name.clone())
+                        .or_default()
+                        .entry(impl_cid)
+                        .or_default()
+                        .merge(poison);
+                }
+                if let Some(std_methods) = known_std {
+                    for &m_name in std_methods {
+                        reg.raw_blanket_trait_methods
+                            .entry(m_name.to_owned())
+                            .or_default()
+                            .entry(impl_cid)
+                            .or_default()
+                            .merge(poison);
+                    }
+                } else if resolved_trait_tkey.is_none() {
+                    reg.unknown_ext_blanket_crates.insert(impl_cid, true);
+                }
+            }
         }
     }
 }
@@ -5202,8 +6035,12 @@ fn register_file_impl_records(
 
 fn compute_blanket_methods_by_crate(
     layout: &CargoLayout,
-    raw_blanket: &CountedMap<String, HashMap<usize, TraitCandMask>>,
-) -> Vec<CountedMap<String, TraitCandMask>> {
+    raw_blanket: &CountedMap<String, CountedMap<usize, TraitCandMask>>,
+    raw_unknown_crates: &CountedMap<usize, bool>,
+) -> (
+    CountedVec<CountedMap<String, TraitCandMask>>,
+    CountedMap<usize, bool>,
+) {
     let n_crates = layout.crates.len();
     let mut adj: Vec<Vec<usize>> = vec![Vec::new(); n_crates];
     for (cid, cm) in layout.crates.iter().enumerate() {
@@ -5263,7 +6100,71 @@ fn compute_blanket_methods_by_crate(
             }
         }
     }
-    by_crate
+    let mut unknown_by_crate = CountedMap::new();
+    for (caller_cid, reach) in reachable.iter().enumerate() {
+        if raw_unknown_crates
+            .keys()
+            .any(|impl_cid| reach.contains_key(impl_cid))
+        {
+            unknown_by_crate.insert(caller_cid, true);
+        }
+    }
+    (CountedVec::from_vec(by_crate), unknown_by_crate)
+}
+
+fn build_resolved_type_aliases(
+    gctx: &GlobLookupCtx<'_>,
+    sidecars: CountedSlice<'_, RustFileSidecar>,
+    unique_types: &CountedMap<(usize, String), Option<TypeKey>>,
+) -> CountedMap<TypeKey, Option<TypeKey>> {
+    let mut direct_edges: Vec<(TypeKey, usize, LexicalScope, Vec<AstPathSeg>)> = Vec::new();
+    let mut resolved: CountedMap<TypeKey, Option<TypeKey>> = CountedMap::new();
+    for (idx, sc) in sidecars.iter().enumerate() {
+        for (inline_mod, alias_name, scope, segs) in &sc.type_alias_targets {
+            let key = (idx, inline_mod.clone(), alias_name.clone());
+            if sc
+                .duplicate_type_defs
+                .contains_key(&(inline_mod.clone(), alias_name.clone()))
+            {
+                resolved.insert(key, None);
+                continue;
+            }
+            if let Some(target_tk) =
+                resolve_owner_type_segs_to_tkey(gctx, idx, scope, segs, unique_types, false)
+            {
+                resolved.insert(key, Some(target_tk));
+            } else {
+                direct_edges.push((key, idx, scope.clone(), segs.clone()));
+            }
+        }
+    }
+    for _ in 0..MAX_REEXPORT_HOPS {
+        let mut changed = false;
+        for (key, idx, scope, segs) in &direct_edges {
+            if resolved.contains_key(key) {
+                continue;
+            }
+            let next_alias_key = if segs.len() == 1 {
+                Some((*idx, scope.inline_mods.clone(), segs[0].as_str().to_owned()))
+            } else if let Some((loc, tail)) = resolve_qualified_item_segs(gctx, *idx, scope, segs)
+                && tail.len() == 1
+            {
+                Some((loc.file_idx, loc.inline_mod, tail[0].clone()))
+            } else {
+                None
+            };
+            if let Some(ak) = next_alias_key
+                && let Some(Some(target_tk)) = resolved.get(&ak).cloned()
+            {
+                resolved.insert(key.clone(), Some(target_tk));
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    resolved
 }
 
 fn build_type_and_method_registries(
@@ -5279,7 +6180,10 @@ fn build_type_and_method_registries(
         concrete_trait_impls: CountedMap::new(),
         type_trait_candidates: CountedMap::new(),
         raw_blanket_trait_methods: CountedMap::new(),
-        blanket_methods_by_crate: Vec::new(),
+        blanket_methods_by_crate: CountedVec::new(),
+        poisoned_types: CountedMap::new(),
+        types_with_unknown_ext_trait: CountedMap::new(),
+        unknown_ext_blanket_crates: CountedMap::new(),
         trait_has_unkeyed_override: CountedMap::new(),
         type_defs_unique_in_crate: CountedMap::new(),
         func_defs_unique_in_crate: CountedMap::new(),
@@ -5287,6 +6191,7 @@ fn build_type_and_method_registries(
         typed_free_fn_returns: CountedMap::new(),
         typed_method_returns: CountedMap::new(),
         crate_macro_defs: CountedMap::new(),
+        resolved_type_aliases: CountedMap::new(),
         cross_file_impls: Vec::new(),
     };
 
@@ -5318,11 +6223,14 @@ fn build_type_and_method_registries(
     let gctx = GlobLookupCtx {
         layout,
         ctx: &rctx,
-        scoped_use_bindings: CountedSlice::new(&use_tables.scoped_use_bindings),
-        local_mod_globs: CountedSlice::new(&use_tables.local_mod_globs),
-        block_mod_globs: CountedSlice::new(&use_tables.block_mod_globs),
-        external_globs: CountedSlice::new(&use_tables.external_globs),
+        scoped_use_bindings: use_tables.scoped_use_bindings.as_counted_slice(),
+        local_mod_globs: use_tables.local_mod_globs.as_counted_slice(),
+        block_mod_globs: use_tables.block_mod_globs.as_counted_slice(),
+        external_globs: use_tables.external_globs.as_counted_slice(),
     };
+
+    reg.resolved_type_aliases =
+        build_resolved_type_aliases(&gctx, sidecars, &reg.type_defs_unique_in_crate);
 
     for (impl_file, sc) in sidecars.iter().enumerate() {
         register_file_impl_records(&gctx, impl_file, sc, &mut reg);
@@ -5356,8 +6264,13 @@ fn build_type_and_method_registries(
             }
         }
     }
-    reg.blanket_methods_by_crate =
-        compute_blanket_methods_by_crate(layout, &reg.raw_blanket_trait_methods);
+    let (blankets, unknown_crates) = compute_blanket_methods_by_crate(
+        layout,
+        &reg.raw_blanket_trait_methods,
+        &reg.unknown_ext_blanket_crates,
+    );
+    reg.blanket_methods_by_crate = blankets;
+    reg.unknown_ext_blanket_crates = unknown_crates;
 
     reg
 }
@@ -5504,6 +6417,150 @@ fn is_item_visible(
     false
 }
 
+fn raw_owner_type_args(segs: &[AstPathSeg]) -> Option<&[RawTypeArg]> {
+    if segs.len() < 2 {
+        return None;
+    }
+    match &segs[segs.len() - 2] {
+        AstPathSeg::Ident { type_args, .. } => type_args.as_deref(),
+        _ => None,
+    }
+}
+
+fn resolve_seg_type_args(
+    tables: &LinkTables<'_>,
+    file_idx: usize,
+    scope: &LexicalScope,
+    seg: Option<&AstPathSeg>,
+) -> Option<Vec<ResolvedTypeArg>> {
+    let AstPathSeg::Ident {
+        type_args: Some(raw),
+        ..
+    } = seg?
+    else {
+        return None;
+    };
+    resolve_raw_type_args_in_tables(tables, file_idx, scope, Some(raw.as_slice()))
+}
+
+fn resolve_scoped_type_ref_args(
+    tables: &LinkTables<'_>,
+    decl_file: usize,
+    tref: &ScopedTypeRef,
+) -> Option<Vec<ResolvedTypeArg>> {
+    resolve_seg_type_args(tables, decl_file, &tref.scope, tref.segs.last())
+}
+
+fn resolve_raw_type_args_in_tables(
+    tables: &LinkTables<'_>,
+    file_idx: usize,
+    scope: &LexicalScope,
+    raw_args: Option<&[RawTypeArg]>,
+) -> Option<Vec<ResolvedTypeArg>> {
+    let raw = raw_args?;
+    let ctx = reexport_ctx_from_tables(tables);
+    let gctx = glob_ctx_from_tables(tables, &ctx);
+    resolve_raw_type_args_list(
+        &gctx,
+        file_idx,
+        scope,
+        raw,
+        tables.type_defs_unique_in_crate,
+        tables.resolved_type_aliases,
+    )
+}
+
+fn select_inherent_candidate<'a>(
+    tables: &LinkTables<'_>,
+    tkey: &TypeKey,
+    entry: &'a InherentMethodEntry,
+    resolved_args: Option<&[ResolvedTypeArg]>,
+) -> Option<&'a InherentCandidate> {
+    match entry {
+        InherentMethodEntry::Ambiguous => None,
+        InherentMethodEntry::UniqueUnconstrained(cand) => Some(cand),
+        InherentMethodEntry::ConcreteList(list) => {
+            let args = resolved_args?;
+            let decl_arity = tables.sidecars[tkey.0]
+                .type_generic_arity
+                .get(&(tkey.1.clone(), tkey.2.clone()))
+                .copied()
+                .unwrap_or(0);
+            if args.len() != decl_arity {
+                return None;
+            }
+            list.iter()
+                .find(|(a, _)| a.as_slice() == args)
+                .map(|(_, cand)| cand)
+        }
+    }
+}
+
+fn caller_has_unknown_ext_trait_for(
+    tables: &LinkTables<'_>,
+    tkey: &TypeKey,
+    caller_file: usize,
+    caller_scope: &LexicalScope,
+    has_unknown_blanket: bool,
+) -> bool {
+    let unknown_traits = tables.types_with_unknown_ext_trait.get(tkey);
+    if !has_unknown_blanket && unknown_traits.is_none() {
+        return false;
+    }
+    let ext_globs = &tables.external_globs[caller_file];
+    let ext_trait_globs = &tables.external_trait_glob_scopes[caller_file];
+    let ext_any = &tables.external_trait_any_unknown[caller_file];
+    let ext_names = &tables.external_trait_names[caller_file];
+
+    for depth in 0..=caller_scope.block_ids.len() {
+        inc_link_work_steps(1);
+        let s = LexicalScope {
+            inline_mods: caller_scope.inline_mods.clone(),
+            block_ids: caller_scope.block_ids.iter().take(depth).copied().collect(),
+        };
+        if ext_globs.contains_key(&s) || ext_trait_globs.contains_key(&s) {
+            return true;
+        }
+        if has_unknown_blanket && ext_any.contains_key(&s) {
+            return true;
+        }
+        if let Some(traits) = unknown_traits {
+            if traits.len() > 16 {
+                if ext_any.contains_key(&s) {
+                    return true;
+                }
+            } else if traits
+                .iter()
+                .any(|tr| ext_names.contains_key(&(s.clone(), tr.clone())))
+            {
+                return true;
+            }
+        }
+    }
+    if !tables.local_mod_globs[caller_file].is_empty()
+        && let Some(traits) = unknown_traits
+        && traits.len() <= 16
+    {
+        let ctx = reexport_ctx_from_tables(tables);
+        let gctx = glob_ctx_from_tables(tables, &ctx);
+        if traits.iter().any(|tr| {
+            matches!(
+                resolve_ident_in_scope_chain(
+                    &gctx,
+                    caller_file,
+                    caller_scope,
+                    tr,
+                    IdentNs::TypeOrMod
+                ),
+                ScopedIdentHit::Binding(UseBinding::External) | ScopedIdentHit::Blocked
+            )
+        }) {
+            return true;
+        }
+    }
+    false
+}
+
 #[allow(clippy::too_many_arguments)]
 fn inherent_method_dispatch_allowed(
     tables: &LinkTables<'_>,
@@ -5524,6 +6581,9 @@ fn inherent_method_dispatch_allowed(
     if !is_item_visible(tables.layout, cand, caller_file, &caller_scope.inline_mods) {
         return false;
     }
+    if tables.poisoned_types.get(tkey).copied().unwrap_or(false) {
+        return false;
+    }
     let is_copy = tables.sidecars[tkey.0]
         .copy_types
         .contains_key(&(tkey.1.clone(), tkey.2.clone()));
@@ -5535,10 +6595,38 @@ fn inherent_method_dispatch_allowed(
     {
         mask.merge(m);
     }
+    let mut has_unknown_blanket = false;
     for &(cid, _) in &tables.layout.file_unit_mods[caller_file] {
         if let Some(&m) = tables.blanket_methods_by_crate[cid].get(method) {
             mask.merge(m);
         }
+        if tables
+            .unknown_ext_blanket_crates
+            .get(&cid)
+            .copied()
+            .unwrap_or(false)
+        {
+            has_unknown_blanket = true;
+        }
+    }
+    if mask.has(TraitCandMask::POISON) {
+        return false;
+    }
+    if caller_has_unknown_ext_trait_for(
+        tables,
+        tkey,
+        caller_file,
+        caller_scope,
+        has_unknown_blanket,
+    ) {
+        return false;
+    }
+    if cand.is_constrained
+        && (mask.0 != 0
+            || has_unknown_blanket
+            || tables.types_with_unknown_ext_trait.contains_key(tkey))
+    {
+        return false;
     }
     let has_by_val = mask.has(TraitCandMask::BY_VALUE);
     let has_shared_ref = mask.has(TraitCandMask::SHARED_REF);
@@ -5556,7 +6644,7 @@ fn inherent_method_dispatch_allowed(
         },
         SurfaceRefForm::SharedRef => match cand.self_kind {
             SelfParamKind::ByValue => is_copy && !has_early_ref_step && !has_shared_ref,
-            SelfParamKind::SharedRef => true,
+            SelfParamKind::SharedRef => !has_early_ref_step,
             SelfParamKind::MutRef | SelfParamKind::None | SelfParamKind::Arbitrary => false,
         },
         SurfaceRefForm::MutRef => match cand.self_kind {
@@ -5584,13 +6672,15 @@ fn inherent_method_dispatch_allowed(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn bind_two_seg_item(
     tables: &LinkTables<'_>,
-    caller: (usize, &[String]),
+    caller: (usize, &LexicalScope),
     rel: &mut Relationship,
     loc: &ModLoc,
     owner: &str,
     member: &str,
+    owner_raw_args: Option<&[RawTypeArg]>,
     module_path: Option<&str>,
 ) -> Option<usize> {
     rel.target_symbol = format!("{owner}.{member}");
@@ -5617,13 +6707,23 @@ fn bind_two_seg_item(
     match active_type_def_kind(sc, &loc.inline_mod, owner) {
         Some(TypeDefKind::Struct | TypeDefKind::Enum) => {
             if rel.relationship_type == RelationshipType::Calls {
-                let mkey = (
-                    (loc.file_idx, loc.inline_mod.clone(), owner.to_owned()),
-                    member.to_owned(),
-                );
-                match tables.inherent_methods.get(&mkey) {
-                    Some(InherentMethodEntry::Unique(cand))
-                        if is_item_visible(tables.layout, cand, caller.0, caller.1) =>
+                let tkey = (loc.file_idx, loc.inline_mod.clone(), owner.to_owned());
+                let mkey = (tkey.clone(), member.to_owned());
+                let resolved_args =
+                    resolve_raw_type_args_in_tables(tables, caller.0, caller.1, owner_raw_args);
+                match tables.inherent_methods.get(&mkey).and_then(|entry| {
+                    select_inherent_candidate(tables, &tkey, entry, resolved_args.as_deref())
+                }) {
+                    Some(cand)
+                        if is_item_visible(
+                            tables.layout,
+                            cand,
+                            caller.0,
+                            &caller.1.inline_mods,
+                        ) && !(cand.is_constrained
+                            && (tables.type_trait_candidates.contains_key(&mkey)
+                                || tables.poisoned_types.get(&tkey).copied().unwrap_or(false)
+                                || tables.types_with_unknown_ext_trait.contains_key(&tkey))) =>
                     {
                         set_module_path_ann(rel, module_path);
                         if !is_builtin_type(owner) {
@@ -5658,12 +6758,14 @@ fn bind_two_seg_item(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn bind_resolved_item(
     tables: &LinkTables<'_>,
-    caller: (usize, &[String]),
+    caller: (usize, &LexicalScope),
     rel: &mut Relationship,
     loc: &ModLoc,
     final_tail: &[String],
+    owner_raw_args: Option<&[RawTypeArg]>,
     module_path: Option<&str>,
 ) -> Option<usize> {
     if final_tail.is_empty() || final_tail.len() >= 3 {
@@ -5677,6 +6779,7 @@ fn bind_resolved_item(
             loc,
             &final_tail[0],
             &final_tail[1],
+            owner_raw_args,
             module_path,
         );
     }
@@ -5736,6 +6839,7 @@ fn resolve_qualified_item_segs(
     if let Some(AstPathSeg::Ident {
         name: head,
         has_generics,
+        ..
     }) = segs.first()
         && !matches!(head.as_str(), "crate" | "self" | "super")
     {
@@ -5831,13 +6935,15 @@ fn resolve_qualified_item_segs(
 
 fn dispatch_use_binding_for_rel(
     tables: &LinkTables<'_>,
-    caller: (usize, &[String]),
+    caller: (usize, &LexicalScope),
     binding: &UseBinding,
     segs: &[AstPathSeg],
     has_generics: bool,
     rel: &mut Relationship,
     ctx: &ReexportCtx<'_>,
 ) -> Option<usize> {
+    let caller_inline = (caller.0, caller.1.inline_mods.as_slice());
+    let owner_args = raw_owner_type_args(segs);
     match binding {
         UseBinding::External | UseBinding::LocalShadow => None,
         UseBinding::Module(loc) => {
@@ -5861,7 +6967,7 @@ fn dispatch_use_binding_for_rel(
             let label = tables.layout.loc_full_mod_path(&mod_loc).join(".");
             match follow_reexport_from_caller(
                 tables.layout,
-                caller,
+                caller_inline,
                 &mod_loc,
                 &tail,
                 tables.scoped_use_bindings,
@@ -5874,6 +6980,7 @@ fn dispatch_use_binding_for_rel(
                     rel,
                     &final_loc,
                     &final_tail,
+                    owner_args,
                     (!label.is_empty()).then_some(label.as_str()),
                 ),
                 ReexportOutcome::Unresolved => {
@@ -5889,16 +6996,22 @@ fn dispatch_use_binding_for_rel(
             combined.extend(segs.iter().skip(1).map(|s| s.as_str().to_owned()));
             match follow_reexport_from_caller(
                 tables.layout,
-                caller,
+                caller_inline,
                 loc,
                 &combined,
                 tables.scoped_use_bindings,
                 tables.local_mod_globs,
                 ctx,
             ) {
-                ReexportOutcome::Resolved(final_loc, final_tail) => {
-                    bind_resolved_item(tables, caller, rel, &final_loc, &final_tail, None)
-                }
+                ReexportOutcome::Resolved(final_loc, final_tail) => bind_resolved_item(
+                    tables,
+                    caller,
+                    rel,
+                    &final_loc,
+                    &final_tail,
+                    owner_args,
+                    None,
+                ),
                 ReexportOutcome::Unresolved => {
                     if combined.len() == 2 {
                         rel.target_symbol = format!("{}.{}", combined[0], combined[1]);
@@ -5949,15 +7062,18 @@ fn try_resolve_self_assoc_rel(
         if let Some(TypeDefKind::Struct | TypeDefKind::Enum) =
             active_type_def_kind(&tables.sidecars[src_idx], &scope.inline_mods, left)
         {
-            let mkey = (
-                (src_idx, scope.inline_mods.clone(), left.to_owned()),
-                right.to_owned(),
-            );
+            let tkey = (src_idx, scope.inline_mods.clone(), left.to_owned());
+            let mkey = (tkey.clone(), right.to_owned());
+            let owner_args = match &owner_vec[0] {
+                AstPathSeg::Ident { type_args, .. } => type_args.as_deref(),
+                _ => None,
+            };
+            let resolved_args = resolve_raw_type_args_in_tables(tables, src_idx, scope, owner_args);
             rel.target_symbol = format!("{left}.{right}");
-            return match tables.inherent_methods.get(&mkey) {
-                Some(InherentMethodEntry::Unique(cand))
-                    if is_item_visible(tables.layout, cand, src_idx, &scope.inline_mods) =>
-                {
+            return match tables.inherent_methods.get(&mkey).and_then(|entry| {
+                select_inherent_candidate(tables, &tkey, entry, resolved_args.as_deref())
+            }) {
+                Some(cand) if is_item_visible(tables.layout, cand, src_idx, &scope.inline_mods) => {
                     if !is_builtin_type(left) {
                         rel.annotations
                             .insert("receiver_type".to_owned(), Value::String(left.to_owned()));
@@ -5979,7 +7095,7 @@ fn try_resolve_self_assoc_rel(
         Some(target) => {
             rel.target_symbol = format!("{last_name}.{right}");
             match target {
-                InherentMethodEntry::Unique(cand)
+                InherentMethodEntry::UniqueUnconstrained(cand)
                     if is_item_visible(tables.layout, cand, src_idx, &scope.inline_mods) =>
                 {
                     if !is_builtin_type(&last_name) {
@@ -6056,6 +7172,7 @@ fn try_resolve_scoped_head_in_chain(
     let Some(AstPathSeg::Ident {
         name: head_name,
         has_generics,
+        ..
     }) = segs.first()
     else {
         return DirectStep::FallThrough;
@@ -6072,7 +7189,7 @@ fn try_resolve_scoped_head_in_chain(
         ScopedIdentHit::Blocked => DirectStep::Handled(None),
         ScopedIdentHit::Binding(binding) => DirectStep::Handled(dispatch_use_binding_for_rel(
             tables,
-            (src_idx, &scope.inline_mods),
+            (src_idx, scope),
             &binding,
             segs,
             *has_generics,
@@ -6090,10 +7207,11 @@ fn try_resolve_scoped_head_in_chain(
                     let tail = segs_to_strings(segs.iter());
                     return DirectStep::Handled(bind_resolved_item(
                         tables,
-                        (src_idx, &scope.inline_mods),
+                        (src_idx, scope),
                         rel,
                         &here,
                         &tail,
+                        raw_owner_type_args(segs),
                         None,
                     ));
                 }
@@ -6174,10 +7292,11 @@ fn resolve_scoped_rel_fact(
         ) {
             ReexportOutcome::Resolved(final_loc, final_tail) => bind_resolved_item(
                 tables,
-                (src_idx, &scope.inline_mods),
+                (src_idx, scope),
                 rel,
                 &final_loc,
                 &final_tail,
+                raw_owner_type_args(segs),
                 res.module_path.as_deref(),
             ),
             ReexportOutcome::Unresolved => {
@@ -6274,6 +7393,7 @@ fn resolve_nominal_path(
     if let Some(AstPathSeg::Ident {
         name: head_name,
         has_generics,
+        ..
     }) = segs.first()
         && !matches!(head_name.as_str(), "crate" | "self" | "super")
     {
@@ -6496,14 +7616,14 @@ fn resolve_strict_method_or_type(
     match active_type_def_kind(sc, &loc.inline_mod, owner) {
         Some(TypeDefKind::Struct | TypeDefKind::Enum) => {
             if rel_type == RelationshipType::Calls {
-                let mkey = (
-                    (loc.file_idx, loc.inline_mod.clone(), owner.to_owned()),
-                    member.to_owned(),
-                );
-                match tables.inherent_methods.get(&mkey) {
-                    Some(InherentMethodEntry::Unique(cand))
-                        if is_item_visible(tables.layout, cand, caller.0, caller.1) =>
-                    {
+                let tkey = (loc.file_idx, loc.inline_mod.clone(), owner.to_owned());
+                let mkey = (tkey.clone(), member.to_owned());
+                match tables
+                    .inherent_methods
+                    .get(&mkey)
+                    .and_then(|entry| select_inherent_candidate(tables, &tkey, entry, None))
+                {
+                    Some(cand) if is_item_visible(tables.layout, cand, caller.0, caller.1) => {
                         Some(cand.impl_file)
                     }
                     _ => None,
@@ -6810,6 +7930,8 @@ struct ResolvedRecv {
     err_ref: Option<(usize, ScopedTypeRef)>,
     from_async_fn: bool,
     surface_form: SurfaceRefForm,
+    unwrapped_surface_form: Option<SurfaceRefForm>,
+    resolved_type_args: Option<Vec<ResolvedTypeArg>>,
     behind_deref: bool,
 }
 
@@ -6822,6 +7944,8 @@ impl ResolvedRecv {
             err_ref: None,
             from_async_fn: false,
             surface_form: SurfaceRefForm::Unknown { pat_is_mut: None },
+            unwrapped_surface_form: None,
+            resolved_type_args: None,
             behind_deref: false,
         }
     }
@@ -6862,6 +7986,12 @@ impl ResolvedRecv {
                 err_ref,
                 from_async_fn,
                 surface_form,
+                unwrapped_surface_form: if is_iter {
+                    None
+                } else {
+                    tref.unwrapped_surface_form
+                },
+                resolved_type_args: resolve_scoped_type_ref_args(tables, decl_file, tref),
                 behind_deref: !tref.wrappers.is_empty(),
             };
         }
@@ -6873,6 +8003,8 @@ impl ResolvedRecv {
                 err_ref: Some((ef, et)),
                 from_async_fn,
                 surface_form: SurfaceRefForm::Unknown { pat_is_mut: None },
+                unwrapped_surface_form: None,
+                resolved_type_args: None,
                 behind_deref: true,
             };
         }
@@ -6880,6 +8012,7 @@ impl ResolvedRecv {
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn resolve_fn_call_return_receiver(
     tables: &LinkTables<'_>,
     reg: &TypeAndMethodRegistries,
@@ -6908,6 +8041,13 @@ fn resolve_fn_call_return_receiver(
                 surface_form: SurfaceRefForm::Value {
                     can_mut_borrow: true,
                 },
+                unwrapped_surface_form: None,
+                resolved_type_args: resolve_seg_type_args(
+                    tables,
+                    src_idx,
+                    call_scope,
+                    callee_segs.last(),
+                ),
                 behind_deref: false,
             };
         }
@@ -6937,6 +8077,16 @@ fn resolve_fn_call_return_receiver(
                 surface_form: SurfaceRefForm::Value {
                     can_mut_borrow: true,
                 },
+                unwrapped_surface_form: None,
+                resolved_type_args: resolve_seg_type_args(
+                    tables,
+                    src_idx,
+                    call_scope,
+                    callee_segs
+                        .len()
+                        .checked_sub(2)
+                        .and_then(|i| callee_segs.get(i)),
+                ),
                 behind_deref: false,
             };
         }
@@ -6964,6 +8114,16 @@ fn resolve_fn_call_return_receiver(
                 surface_form: SurfaceRefForm::Value {
                     can_mut_borrow: true,
                 },
+                unwrapped_surface_form: None,
+                resolved_type_args: resolve_seg_type_args(
+                    tables,
+                    src_idx,
+                    call_scope,
+                    callee_segs
+                        .len()
+                        .checked_sub(2)
+                        .and_then(|i| callee_segs.get(i)),
+                ),
                 behind_deref: false,
             };
         }
@@ -6988,12 +8148,15 @@ fn apply_result_err_unwrap(tables: &LinkTables<'_>, base_recv: &ResolvedRecv) ->
                 .map(|e| (err_file, e)),
             from_async_fn: false,
             surface_form: SurfaceRefForm::Unknown { pat_is_mut: None },
+            unwrapped_surface_form: err_tref.unwrapped_surface_form,
+            resolved_type_args: resolve_scoped_type_ref_args(tables, err_file, &err_tref),
             behind_deref: !err_tref.wrappers.is_empty(),
         };
     }
     ResolvedRecv::external()
 }
 
+#[allow(clippy::too_many_lines)]
 fn apply_ref_or_guard_unwrap_op(
     base_recv: &mut ResolvedRecv,
     op: UnwrapOp,
@@ -7041,10 +8204,10 @@ fn apply_ref_or_guard_unwrap_op(
                 Some(WrapperKind::SmartPtr | WrapperKind::Guard)
             ) {
                 base_recv.wrappers.remove(0);
-                base_recv.surface_form = if matches!(method_name, Some("as_ref" | "as_deref")) {
-                    SurfaceRefForm::SharedRef
-                } else {
-                    SurfaceRefForm::Unknown { pat_is_mut: None }
+                base_recv.surface_form = match method_name {
+                    Some("as_ref" | "as_deref") => SurfaceRefForm::SharedRef,
+                    Some("as_mut" | "as_deref_mut") => SurfaceRefForm::MutRef,
+                    _ => SurfaceRefForm::Unknown { pat_is_mut: None },
                 };
                 base_recv.behind_deref = true;
                 true
@@ -7057,6 +8220,11 @@ fn apply_ref_or_guard_unwrap_op(
                 {
                     base_recv.wrappers.remove(1);
                 }
+                base_recv.unwrapped_surface_form = match method_name {
+                    Some("as_ref" | "as_deref") => Some(SurfaceRefForm::SharedRef),
+                    Some("as_mut" | "as_deref_mut") => Some(SurfaceRefForm::MutRef),
+                    _ => None,
+                };
                 base_recv.surface_form = SurfaceRefForm::Unknown { pat_is_mut: None };
                 base_recv.behind_deref = true;
                 true
@@ -7073,8 +8241,25 @@ fn apply_ref_or_guard_unwrap_op(
                 base_recv.surface_form = SurfaceRefForm::Unknown { pat_is_mut: None };
                 base_recv.behind_deref = true;
                 true
+            } else if base_recv.wrappers.is_empty() {
+                match base_recv.surface_form {
+                    SurfaceRefForm::MutRef => {
+                        base_recv.surface_form = SurfaceRefForm::Value {
+                            can_mut_borrow: true,
+                        };
+                        base_recv.behind_deref = true;
+                    }
+                    SurfaceRefForm::SharedRef => {
+                        base_recv.surface_form = SurfaceRefForm::Value {
+                            can_mut_borrow: false,
+                        };
+                        base_recv.behind_deref = true;
+                    }
+                    _ => {}
+                }
+                true
             } else {
-                base_recv.wrappers.is_empty()
+                false
             }
         }
         UnwrapOp::Try
@@ -7112,7 +8297,22 @@ fn apply_unwrap_op(
             ) {
                 base_recv.wrappers.remove(0);
                 base_recv.err_ref = None;
-                base_recv.surface_form = SurfaceRefForm::Unknown { pat_is_mut: None };
+                let can_restore = matches!(op, UnwrapOp::Try) || method_name.is_some();
+                let popped_all_opt_res = !matches!(
+                    base_recv.wrappers.first(),
+                    Some(WrapperKind::Option | WrapperKind::Result)
+                );
+                base_recv.surface_form = if can_restore && popped_all_opt_res {
+                    base_recv
+                        .unwrapped_surface_form
+                        .take()
+                        .unwrap_or(SurfaceRefForm::Unknown { pat_is_mut: None })
+                } else {
+                    if popped_all_opt_res {
+                        base_recv.unwrapped_surface_form = None;
+                    }
+                    SurfaceRefForm::Unknown { pat_is_mut: None }
+                };
                 base_recv.behind_deref = !base_recv.wrappers.is_empty();
                 true
             } else if matches!(
@@ -7121,6 +8321,7 @@ fn apply_unwrap_op(
             ) {
                 base_recv.wrappers[0] = WrapperKind::Guard;
                 base_recv.err_ref = None;
+                base_recv.unwrapped_surface_form = None;
                 base_recv.surface_form = SurfaceRefForm::Unknown { pat_is_mut: None };
                 base_recv.behind_deref = true;
                 true
@@ -7224,6 +8425,8 @@ fn resolve_value_path_receiver_fact(
             surface_form: SurfaceRefForm::Value {
                 can_mut_borrow: true,
             },
+            unwrapped_surface_form: tref.unwrapped_surface_form,
+            resolved_type_args: resolve_scoped_type_ref_args(tables, src_idx, tref),
             behind_deref: !tref.wrappers.is_empty(),
         };
     }
@@ -7305,6 +8508,7 @@ fn combine_field_surface_form(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn resolve_method_receiver_fact(
     tables: &LinkTables<'_>,
     reg: &TypeAndMethodRegistries,
@@ -7324,6 +8528,8 @@ fn resolve_method_receiver_fact(
             err_ref: tref.err_inner.as_deref().cloned().map(|e| (src_idx, e)),
             from_async_fn: false,
             surface_form: tref.surface_form,
+            unwrapped_surface_form: tref.unwrapped_surface_form,
+            resolved_type_args: resolve_scoped_type_ref_args(tables, src_idx, tref),
             behind_deref: !tref.wrappers.is_empty(),
         },
         MethodReceiverFact::ValuePath(tref) => {
@@ -7367,6 +8573,8 @@ fn resolve_method_receiver_fact(
                     .map(|e| (*decl_file, e)),
                 from_async_fn: false,
                 surface_form: combined_sf,
+                unwrapped_surface_form: field_tref.unwrapped_surface_form,
+                resolved_type_args: resolve_scoped_type_ref_args(tables, *decl_file, field_tref),
                 behind_deref: combined_deref || !field_tref.wrappers.is_empty(),
             }
         }
@@ -7474,8 +8682,18 @@ fn resolve_method_call_rel_fact(
     let behind_deref = resolved_recv.behind_deref || !resolved_recv.wrappers.is_empty();
     let target_file = match active_type_def_kind(&tables.sidecars[tkey.0], &tkey.1, &tkey.2) {
         Some(TypeDefKind::Struct | TypeDefKind::Enum) => {
-            match tables.inherent_methods.get(&(tkey.clone(), method.clone())) {
-                Some(InherentMethodEntry::Unique(cand))
+            match tables
+                .inherent_methods
+                .get(&(tkey.clone(), method.clone()))
+                .and_then(|entry| {
+                    select_inherent_candidate(
+                        tables,
+                        &tkey,
+                        entry,
+                        resolved_recv.resolved_type_args.as_deref(),
+                    )
+                }) {
+                Some(cand)
                     if inherent_method_dispatch_allowed(
                         tables,
                         &tkey,
@@ -7925,18 +9143,25 @@ fn link_enhanced(
         trait_methods: &reg.trait_methods,
         concrete_trait_impls: &reg.concrete_trait_impls,
         type_trait_candidates: &reg.type_trait_candidates,
-        blanket_methods_by_crate: CountedSlice::new(&reg.blanket_methods_by_crate),
+        blanket_methods_by_crate: reg.blanket_methods_by_crate.as_counted_slice(),
+        poisoned_types: &reg.poisoned_types,
+        types_with_unknown_ext_trait: &reg.types_with_unknown_ext_trait,
+        unknown_ext_blanket_crates: &reg.unknown_ext_blanket_crates,
         trait_has_unkeyed_override: &reg.trait_has_unkeyed_override,
         type_defs_unique_in_crate: &reg.type_defs_unique_in_crate,
         func_defs_unique_in_crate: &reg.func_defs_unique_in_crate,
-        scoped_use_bindings: CountedSlice::new(&use_tables.scoped_use_bindings),
+        scoped_use_bindings: use_tables.scoped_use_bindings.as_counted_slice(),
         reexports: &use_tables.reexports,
         pub_glob_edges: &use_tables.pub_glob_edges,
         glob_memo: &use_tables.glob_memo,
-        local_mod_globs: CountedSlice::new(&use_tables.local_mod_globs),
-        block_mod_globs: CountedSlice::new(&use_tables.block_mod_globs),
-        local_enum_globs: CountedSlice::new(&use_tables.local_enum_globs),
-        external_globs: CountedSlice::new(&use_tables.external_globs),
+        local_mod_globs: use_tables.local_mod_globs.as_counted_slice(),
+        block_mod_globs: use_tables.block_mod_globs.as_counted_slice(),
+        local_enum_globs: use_tables.local_enum_globs.as_counted_slice(),
+        external_globs: use_tables.external_globs.as_counted_slice(),
+        external_trait_glob_scopes: use_tables.external_trait_glob_scopes.as_counted_slice(),
+        external_trait_names: use_tables.external_trait_names.as_counted_slice(),
+        external_trait_any_unknown: use_tables.external_trait_any_unknown.as_counted_slice(),
+        resolved_type_aliases: &reg.resolved_type_aliases,
         crate_macro_defs: &reg.crate_macro_defs,
     };
 
