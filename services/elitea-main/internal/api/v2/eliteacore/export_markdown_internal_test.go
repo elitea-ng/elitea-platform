@@ -17,6 +17,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 func agentVersion() map[string]any {
@@ -325,5 +327,32 @@ func TestMarkdownExportOmitsAnEmptyVariablesList(t *testing.T) {
 	file := renderOne(t, agentDocument(agentVersion()))
 	if strings.Contains(file.content, "variables:") {
 		t.Errorf("an empty variables list was written as a key:\n%s", file.content)
+	}
+}
+
+// #3754: the editor's Notes field (meta.notes) is part of the agent file, and
+// an empty one is left out rather than written as `notes: ""`.
+func TestMarkdownExportWritesTheEditorNotes(t *testing.T) {
+	version := agentVersion()
+	version["meta"] = map[string]any{"step_limit": float64(12), "notes": "Owner: support team.\nRevisit in Q3: \"quotes\" & colons."}
+	file := renderOne(t, agentDocument(version))
+
+	front, _, ok := strings.Cut(strings.TrimPrefix(file.content, "---\n"), "\n---\n")
+	if !ok {
+		t.Fatalf("no frontmatter:\n%s", file.content)
+	}
+	var parsed map[string]any
+	if err := yaml.Unmarshal([]byte(front), &parsed); err != nil {
+		t.Fatalf("frontmatter is not YAML: %v\n%s", err, front)
+	}
+	if got := parsed["notes"]; got != "Owner: support team.\nRevisit in Q3: \"quotes\" & colons." {
+		t.Errorf("notes did not survive the export: %#v\n%s", got, front)
+	}
+
+	for _, blank := range []string{"", "  ", "\n"} {
+		version["meta"] = map[string]any{"step_limit": float64(12), "notes": blank}
+		if strings.Contains(renderOne(t, agentDocument(version)).content, "notes:") {
+			t.Errorf("a blank note %q was written", blank)
+		}
 	}
 }

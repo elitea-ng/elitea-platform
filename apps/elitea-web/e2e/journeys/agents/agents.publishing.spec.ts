@@ -35,6 +35,7 @@ import {
   skipWhenApplicationSkillsAbsent,
   skipWhenDeploymentLacks,
 } from '../../fixtures/deployment';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 import type { APIRequestContext, Page } from '@playwright/test';
 
@@ -102,7 +103,7 @@ async function chooseCategory(page: Page, name = 'Development'): Promise<void> {
   // The combobox ROLE, not the testid: MUI puts the testid on the Select root
   // and the click target is the inner element that carries the role. This is
   // the same interaction the unit tests drive.
-  await page.getByTestId('publish-version-dialog').getByRole('combobox').click();
+  await openMuiSelect(page.getByTestId('publish-version-dialog').getByRole('combobox'));
   await page.getByRole('option', { name, exact: true }).click();
 }
 

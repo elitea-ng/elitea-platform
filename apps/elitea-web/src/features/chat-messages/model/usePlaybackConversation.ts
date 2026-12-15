@@ -51,6 +51,8 @@ export interface UsePlaybackConversationResult {
   readonly isLoading: boolean;
   /** Whether the conversation has loaded. */
   readonly isLoaded: boolean;
+  /** Whether the details or the message list failed — a replay without its messages must not render as an empty one. */
+  readonly isError: boolean;
 }
 
 /**
@@ -95,5 +97,7 @@ export function usePlaybackConversation({
 
   const isLoading = detailsQuery.isLoading || messageListQuery.isLoading;
 
-  return { conversation, isLoading, isLoaded: !!conversation };
+  const isError = detailsQuery.isError || messageListQuery.isError;
+
+  return { conversation, isLoading, isLoaded: !!conversation, isError };
 }

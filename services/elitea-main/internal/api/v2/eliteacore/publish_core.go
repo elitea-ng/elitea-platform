@@ -198,6 +198,9 @@ func (h *Handler) publishPrecheck(ctx context.Context, s, projectID, versionID, 
 				if r, ok := c["rule"]; ok {
 					issues[i]["rule"] = r
 				}
+				if where, ok := c["context"]; ok && where != nil {
+					issues[i]["context"] = where
+				}
 			}
 			valResult["issues"] = issues
 			return 0, 0, refuse(http.StatusUnprocessableEntity, map[string]any{

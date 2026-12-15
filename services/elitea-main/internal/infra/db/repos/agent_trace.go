@@ -1429,10 +1429,10 @@ func normalizeCurrentAgentFanoutV1(value any) (any, bool) {
 }
 
 const (
-	currentAgentPipelineNodeTraceKey    = "pipeline_node_v1"
-	currentAgentFanoutSummaryTraceKey   = "fanout_summary_v1"
-	currentAgentPipelineStateTraceKey   = "pipeline_state_v1"
-	currentAgentPipelineStateOutputMax  = 64 * 1024
+	currentAgentPipelineNodeTraceKey   = "pipeline_node_v1"
+	currentAgentFanoutSummaryTraceKey  = "fanout_summary_v1"
+	currentAgentPipelineStateTraceKey  = "pipeline_state_v1"
+	currentAgentPipelineStateOutputMax = 64 * 1024
 )
 
 type currentAgentPipelineNodeV1 struct {

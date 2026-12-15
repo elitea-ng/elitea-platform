@@ -158,6 +158,19 @@ func TestPublishJudgesTheFrozenSkillText(t *testing.T) {
 		t.Fatalf("edit the skill: %v", err)
 	}
 
+	// The validation token fingerprints the skill text (#3753), so the grant
+	// taken on the clean text is refused as stale...
+	if stale := publishCopyDo(t, router, fixture.versionID, map[string]any{
+		"version_name":     "1.0.0",
+		"validation_token": token,
+	}); stale.Code != http.StatusBadRequest || !strings.Contains(stale.Body.String(), "changed after") {
+		t.Fatalf("publish on the old token = %d, want 400 stale: %s", stale.Code, stale.Body.String())
+	}
+	// ...and the frozen-text scan still stands behind a grant taken on the
+	// edited text, for the paths that do not run the validation (a change
+	// request's final approval).
+	token = publishCopyToken(t, pool, fixture.versionID)
+
 	recorder := publishCopyDo(t, router, fixture.versionID, map[string]any{
 		"version_name":     "1.0.0",
 		"validation_token": token,

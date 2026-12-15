@@ -12,9 +12,7 @@
  * and makes the surface linkable, reloadable and testable. A playback view
  * reachable only from in-memory state is a view nothing can reach twice.
  *
- * The transcript itself comes from the conversation-details endpoint, whose
- * `chat_history` is exactly what `PlaybackChatBox` seeds its history from;
- * further pages are the box's own `useLoadPlaybackMessages` concern.
+ * The transcript is built by `usePlaybackConversation` from the message list; further pages are the box's own `useLoadPlaybackMessages` concern.
  */
 import type { ReactNode } from 'react';
 import { useState } from 'react';
@@ -24,8 +22,7 @@ import Box from '@mui/material/Box';
 import LinearProgress from '@mui/material/LinearProgress';
 import Typography from '@mui/material/Typography';
 
-import { conversationApi } from '@/entities/conversation';
-import { PlaybackChatBox } from '@/features/chat-messages';
+import { PlaybackChatBox, usePlaybackConversation } from '@/features/chat-messages';
 import { t } from '@/shared/i18n';
 import { ErrorToast } from '@/shared/ui/ErrorToast';
 import { useSelectedProject } from '@/widgets/app-shell';
@@ -39,34 +36,53 @@ export interface ChatPlaybackProps {
 export function ChatPlayback({ conversationId }: ChatPlaybackProps): ReactNode {
   const { project } = useSelectedProject();
   const projectId = project?.id;
-  const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
 
-  const details = conversationApi.useDetails(
-    { projectId: projectId ?? '', id: conversationId },
-    { enabled: projectId !== undefined },
+  // No project yet: nothing to fetch, so the same pending state a disabled query showed.
+  if (projectId === undefined) return <PlaybackShell><LinearProgress /></PlaybackShell>;
+
+  return (
+    <LoadedPlayback
+      conversationId={conversationId}
+      projectId={projectId}
+    />
   );
+}
 
-  if (details.isPending) {
-    return (
-      <Box
-        data-testid="chat-playback"
-        sx={{ height: '100%', p: 2 }}
-      >
-        <LinearProgress />
-      </Box>
-    );
-  }
+function PlaybackShell({ children }: { readonly children: ReactNode }): ReactNode {
+  return (
+    <Box
+      data-testid="chat-playback"
+      sx={{ height: '100%', p: 2 }}
+    >
+      {children}
+    </Box>
+  );
+}
 
-  if (details.isError || details.data === undefined) {
+/**
+ * The transcript comes from `usePlaybackConversation` — details PLUS the message list, because the details
+ * endpoint carries neither `chat_history` nor `messages_count`; seeding the box from details alone showed an
+ * empty replay with Forward permanently disabled.
+ */
+function LoadedPlayback({ conversationId, projectId }: { readonly conversationId: string; readonly projectId: string }): ReactNode {
+  const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+  const { conversation, isError, isLoading } = usePlaybackConversation({ projectId, conversationId });
+
+  if (isError) {
     return (
-      <Box
-        data-testid="chat-playback"
-        sx={{ height: '100%', p: 2 }}
-      >
+      <PlaybackShell>
         <Alert severity="error">
           {t('processes.chat.playback.loadError', 'This conversation could not be loaded for playback.')}
         </Alert>
-      </Box>
+      </PlaybackShell>
+    );
+  }
+
+  if (isLoading || conversation === undefined) {
+    return (
+      <PlaybackShell>
+        <LinearProgress />
+      </PlaybackShell>
     );
   }
 
@@ -75,10 +91,10 @@ export function ChatPlayback({ conversationId }: ChatPlaybackProps): ReactNode {
       data-testid="chat-playback"
       sx={{ height: '100%', minHeight: 0, display: 'flex', flexDirection: 'column', p: 2 }}
     >
-      <Typography variant="headingSmall">{details.data.name}</Typography>
+      <Typography variant="headingSmall">{conversation.name}</Typography>
       <PlaybackChatBox
-        conversation={details.data}
-        {...(projectId !== undefined ? { projectId } : {})}
+        conversation={conversation}
+        projectId={projectId}
         toastError={setErrorMessage}
       />
       {/* A local toast: this app has no global toast host. */}

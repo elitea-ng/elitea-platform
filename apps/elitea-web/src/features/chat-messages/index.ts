@@ -160,6 +160,7 @@ export type { UserMessageProps } from './ui/chat-box/UserMessage';
  * `processes/chat/ui/ChatPlayback.tsx` is the mount that needs them.
  */
 export { PlaybackChatBox } from './ui/playback/PlaybackChatBox';
+export { usePlaybackConversation } from './model/usePlaybackConversation';
 export type { PlaybackChatBoxHandle, PlaybackChatBoxProps, PlaybackChatMessage } from './ui/playback/PlaybackChatBox';
 
 // ---------------------------------------------------------------------------
