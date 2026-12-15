@@ -137,7 +137,7 @@ describe('a rule’s response bindings', () => {
     await pickOption(within(drawer).getByTestId('security-rule-response-require_approval-duration'), '12 h');
     fireEvent.click(within(drawer).getByTestId('security-rule-responses-save'));
     await waitFor(() => expect(sent).toHaveLength(1));
-    const stored = (TUNED as SecuritySignalRule).override!;
+    const stored = TUNED.override!;
     expect(sent[0]).toEqual({
       method: 'PUT',
       path: `/admin/security_signal_rules/${TUNED.rule_id}`,

@@ -15,7 +15,6 @@ import { useState, type ReactNode } from 'react';
 import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
-import Checkbox from '@mui/material/Checkbox';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import FormGroup from '@mui/material/FormGroup';
 import MenuItem from '@mui/material/MenuItem';
@@ -25,6 +24,7 @@ import Typography from '@mui/material/Typography';
 
 import { serverErrorMessage } from '@/shared/api/serverErrorMessage';
 import { t } from '@/shared/i18n';
+import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
 import { BaseSwitch } from '@/shared/ui/BaseSwitch';
 
@@ -115,7 +115,7 @@ function Delivery({ form, onChange }: PartProps): ReactNode {
       <FormGroup row aria-label={t('pages.admin.securityRoutes.field.channels', 'Channels')}>
         {ROUTE_CHANNELS.map((channel) => (
           <FormControlLabel key={channel} label={channelLabel(channel)} control={
-            <Checkbox size="small" checked={form.channels.includes(channel)}
+            <BaseCheckbox size="small" checked={form.channels.includes(channel)}
               onChange={(event) => onChange({ ...form, channels: toggle(channel, event.target.checked) })}
               slotProps={{ input: { 'data-testid': `security-route-channel-${channel}` } as object }} />
           } />
