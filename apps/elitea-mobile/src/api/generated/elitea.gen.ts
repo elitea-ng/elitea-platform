@@ -8007,7 +8007,7 @@ export interface operations {
     exportConversation: {
         parameters: {
             query?: {
-                /** @description `md` (the default) is the readable document — a title, a short header block and one section per message. `json` is the faithful one, carrying every field the transcript read returns. `zip` (issue 3748) is `transcript.json` plus the conversation's attachments and agent-produced files, each under `attachments/<name>`; every message lists its files under `attachments` with that path, and `included: false` for a file the caller cannot be given. Only files in the conversation's own attachment space are added. The archive is streamed. A conversation with more than 200 files, or more than 512 MiB of files, is refused with 413 `export_too_large` before anything is sent. Any other value is a 400 rather than a silent fallback, because a client that asked for a format it did not get would save the wrong extension. */
+                /** @description `md` (the default) is the readable document — a title, a short header block and one section per message. `json` is the faithful one, carrying every field the transcript read returns. `zip` (issue 3748) is `transcript.json` plus the conversation's attachments and agent-produced files, each under `attachments/<name>`; every message lists its files under `attachments` with that path, and `included: false` for a file the caller cannot be given. Only files in the conversation's own attachment space are added. The archive is streamed. A conversation with more than 200 files, or more than 256 MiB of files, is refused with 413 `export_too_large` before anything is sent. Any other value is a 400 rather than a silent fallback, because a client that asked for a format it did not get would save the wrong extension. */
                 format?: "md" | "markdown" | "json" | "zip";
             };
             header?: {
@@ -8049,7 +8049,7 @@ export interface operations {
             401: components["responses"]["401"];
             403: components["responses"]["403"];
             404: components["responses"]["404"];
-            /** @description `export_too_large`: `format=zip` and the conversation's files are more than 200 or more than 512 MiB. Nothing was sent; use `json` or `md` for the transcript alone. */
+            /** @description `export_too_large`: `format=zip` and the conversation's files are more than 200 or more than 256 MiB. Nothing was sent; use `json` or `md` for the transcript alone. */
             413: {
                 headers: {
                     [name: string]: unknown;

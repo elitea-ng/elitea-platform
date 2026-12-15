@@ -17,3 +17,9 @@ query per page of rows. Contract version: see the PR for the number taken.
 **Who is affected.** API clients that export conversations; none have to change.
 No migration, no setting. The mobile app is unchanged: it shares the transcript
 as text.
+
+The zip export needs the same permission as downloading a file from the
+conversation (`models.chat.conversation.details`) on top of the permission to
+list its messages, which the Markdown and JSON exports need alone. A conversation
+with more than 1000 attachment items is refused, and at most 8 zip exports run
+at once per server; a ninth is answered with a retry-later error.
