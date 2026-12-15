@@ -210,14 +210,14 @@ function ShareLinkDialogBody(props: ShareLinkDialogProps): React.JSX.Element {
       />
 
       {error !== '' && (
-        <Typography variant="bodyMedium" component="p" color="error.main" data-testid="share-link-error">
+        <Typography variant="bodyMedium" component="p" color="role.dangerFill" data-testid="share-link-error">
           {error}
         </Typography>
       )}
 
       {createdUrl !== null && (
         <Box sx={createdSx} data-testid="share-link-created">
-          <Typography variant="bodyMedium" component="p" color="text.secondary" sx={urlSx} data-testid="share-link-created-url">
+          <Typography variant="bodyMedium" component="p" color="role.textMuted" sx={urlSx} data-testid="share-link-created-url">
             {createdUrl}
           </Typography>
           <Typography variant="bodySmall" color="text.disabled">
@@ -226,7 +226,7 @@ function ShareLinkDialogBody(props: ShareLinkDialogProps): React.JSX.Element {
         </Box>
       )}
 
-      <Typography variant="bodyMedium" component="p" color="text.secondary">
+      <Typography variant="bodyMedium" component="p" color="role.textMuted">
         {t('features.chatConversationList.shareLink.activeLinks', 'Links on this conversation')}
       </Typography>
       {links.data === undefined || links.data.length === 0 ? (
@@ -299,7 +299,7 @@ function MessagePicker(props: {
   return (
     <Box sx={pickerSx} data-testid="share-link-picker">
       {messages.isError ? (
-        <Typography variant="bodySmall" color="error.main" role="alert">
+        <Typography variant="bodySmall" color="role.dangerFill" role="alert">
           {t('features.chatConversationList.shareLink.pickerError', 'Could not load the messages. Close the dialog and try again.')}
         </Typography>
       ) : pickable.length === 0 ? (
@@ -336,7 +336,7 @@ function ShareLinkRow(props: { readonly link: SharedChatLink; readonly onRevoke:
   return (
     <Box sx={rowSx} data-testid="share-link-row">
       <Box sx={rowMetaSx}>
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall" color="role.textMuted">
           {link.active ? t('features.chatConversationList.shareLink.active', 'Active') : t('features.chatConversationList.shareLink.inactive', 'Revoked or expired')}
           {link.has_password ? t('features.chatConversationList.shareLink.protected', ' · Password protected') : ''}
         </Typography>

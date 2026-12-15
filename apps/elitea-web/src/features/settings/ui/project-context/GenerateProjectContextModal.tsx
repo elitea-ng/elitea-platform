@@ -24,15 +24,11 @@ import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { useGenerateProjectContextDraftMutation } from '@/entities/project';
 
 import {
-  APPLY_MODE,
   GenerateProjectContextReviewForm,
 } from './GenerateProjectContextReviewForm';
 
 /** The server's `projectBackgroundMaxLength` and the editor's own cap. */
 const PROJECT_BACKGROUND_MAX_LENGTH = 2500;
-
-/** Refine mode always replaces, so the review form's Replace/Append choice is not shown and never changes. */
-const noopApplyMode = (): void => undefined;
 
 type Step = 'input' | 'loading' | 'review';
 
@@ -161,10 +157,6 @@ export function GenerateProjectContextModal({
         draft={draft}
         onChange={setDraft}
         onValidationChange={setIsDraftValid}
-        hasExistingContent={false}
-        existingContentLength={0}
-        applyMode={APPLY_MODE.REPLACE}
-        onApplyModeChange={noopApplyMode}
       />
     ) : (
       <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '16rem' }}>
