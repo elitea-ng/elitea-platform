@@ -281,6 +281,18 @@ impl ModelScopeSessions {
         replay_marker: Option<Content>,
         completion: Option<Arc<dyn super::session::DurableModelCompletion>>,
     ) -> Arc<ScopedModelCheckpoint> {
+        self.checkpoint_with_steering(plan, budget, model, replay_marker, completion, None)
+    }
+
+    pub(super) fn checkpoint_with_steering(
+        &self,
+        plan: Option<ContextCompactionPlan>,
+        budget: Option<Arc<dyn ModelRequestBudget>>,
+        model: Arc<dyn Llm>,
+        replay_marker: Option<Content>,
+        completion: Option<Arc<dyn super::session::DurableModelCompletion>>,
+        steering: Option<Arc<dyn crate::state::TurnSteering>>,
+    ) -> Arc<ScopedModelCheckpoint> {
         let (context_events, context_receiver) = super::graph::pipeline_node_event_channel();
         Arc::new(ScopedModelCheckpoint {
             read_only_tools: self.read_only_replay.then(Arc::default),
@@ -292,6 +304,7 @@ impl ModelScopeSessions {
             skip_replay_model: AtomicBool::new(replay_marker.is_some()),
             replay_marker,
             completion,
+            steering,
             output_completion: Arc::default(),
             output_partial: Arc::default(),
             context_events,
@@ -424,6 +437,7 @@ pub(super) struct ScopedModelCheckpoint {
     /// The read-only tools this child was offered (a fan-out child only).
     read_only_tools: Option<super::model_checkpoint::ReadOnlyTools>,
     completion: Option<Arc<dyn super::session::DurableModelCompletion>>,
+    steering: Option<Arc<dyn crate::state::TurnSteering>>,
     output_completion: Arc<Mutex<Option<String>>>,
     output_partial: Arc<Mutex<Option<String>>>,
     context_events: super::graph::PipelineNodeEventSender,
@@ -626,7 +640,8 @@ impl ScopedModelCheckpoint {
                 .with_read_only_tools(self.read_only_tools.clone())
                 .with_request_budget(self.budget.clone())
                 .with_context_events(self.context_events.clone())
-                .with_context_compaction(compaction);
+                .with_context_compaction(compaction)
+                .with_steering(self.steering.clone());
                 let recovering =
                     existing && self.storage.recover_pending_models && self.replay_marker.is_none();
                 let completed = if recovering {

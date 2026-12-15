@@ -1482,10 +1482,12 @@ impl Tool for ApplicationPipelineTool {
             outcome = tracing::field::Empty,
         );
         // Boxed: each nesting level (agent -> pipeline -> agent) otherwise keeps the child's
-        // state machine on the polling thread's stack.
-        let result = Box::pin(self.invoke_child(ctx.clone(), arguments))
-            .instrument(span.clone())
-            .await;
+        // state machine on the polling thread's stack. Every descendant running under a
+        // pipeline subtree MUST fail closed against steering.
+        let result = super::application_tools::with_pipeline_subtree(
+            Box::pin(self.invoke_child(ctx.clone(), arguments)).instrument(span.clone()),
+        )
+        .await;
         span.record(
             "outcome",
             match &result {

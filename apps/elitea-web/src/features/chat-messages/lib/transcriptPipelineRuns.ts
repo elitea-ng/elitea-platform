@@ -216,11 +216,13 @@ export function finalizePipelineRunSemantics(
         ? 'stopping'
         : run.status;
     const baseSteerable = run.steerable && streamingMessageIds.has(run.messageId);
+    const targetCallId = run.isPipeline || inPipelineSubtree ? undefined : run.targetCallId;
     return {
       ...run,
       inPipelineSubtree,
+      targetCallId,
       status,
-      steerable: baseSteerable && !run.isPipeline && !inPipelineSubtree && status === 'running',
+      steerable: baseSteerable && !run.isPipeline && !inPipelineSubtree && status === 'running' && (run.tier === 0 || Boolean(targetCallId)),
     };
   });
 }

@@ -373,6 +373,29 @@ pub(crate) fn current_member_tool_pipelines() -> Option<MemberToolPipelines> {
     MEMBER_TOOL_PIPELINES.try_with(Clone::clone).ok()
 }
 
+tokio::task_local! {
+    static IN_PIPELINE_SUBTREE: bool;
+    static CHILD_TURN_STEERING: Option<Arc<dyn crate::state::TurnSteering>>;
+}
+
+pub(super) fn in_pipeline_subtree() -> bool {
+    IN_PIPELINE_SUBTREE
+        .try_with(|inside| *inside)
+        .unwrap_or(false)
+        || current_member_tool_pipelines().is_some()
+}
+
+pub(super) async fn with_pipeline_subtree<F: Future>(work: F) -> F::Output {
+    IN_PIPELINE_SUBTREE.scope(true, work).await
+}
+
+fn current_child_turn_steering() -> Option<Arc<dyn crate::state::TurnSteering>> {
+    if in_pipeline_subtree() {
+        return None;
+    }
+    CHILD_TURN_STEERING.try_with(Clone::clone).ok().flatten()
+}
+
 pub(super) enum ApplicationEventSignal {
     ContainerEvent(Box<Event>),
     GraphDescendant {
@@ -3069,6 +3092,7 @@ pub(crate) struct ApplicationToolDependencies<'a> {
     /// 5d-3: claim-scoped saved-child scope registrar lent to saved child pipelines and tools.
     saved_child_registrar:
         Option<Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>>,
+    steering_lease: Option<Arc<dyn crate::state::StateWriterLease>>,
     materialization: ApplicationMaterializationPath,
 }
 
@@ -3101,6 +3125,7 @@ impl<'a> ApplicationToolDependencies<'a> {
             db_executor: None,
             db_session_journal: None,
             saved_child_registrar: None,
+            steering_lease: None,
             materialization: ApplicationMaterializationPath::default(),
         }
     }
@@ -3227,6 +3252,14 @@ impl<'a> ApplicationToolDependencies<'a> {
 
     pub(super) fn with_materialization(mut self, path: ApplicationMaterializationPath) -> Self {
         self.materialization = path;
+        self
+    }
+
+    pub(super) fn with_steering_lease(
+        mut self,
+        lease: Option<Arc<dyn crate::state::StateWriterLease>>,
+    ) -> Self {
+        self.steering_lease = lease;
         self
     }
 
@@ -3738,6 +3771,7 @@ pub(crate) async fn materialize_application_tools(
         db_executor: dependencies.db_executor,
         db_session_journal: dependencies.db_session_journal,
         saved_child_registrar: dependencies.saved_child_registrar,
+        steering_lease: dependencies.steering_lease,
         materialization: dependencies.materialization,
         skipped: Vec::new(),
     };
@@ -3834,6 +3868,7 @@ struct ApplicationAssemblyState<'a> {
     db_session_journal: Option<Arc<dyn super::graph::db_action_runtime::DbSessionJournal>>,
     saved_child_registrar:
         Option<Arc<dyn super::pipeline::saved_child_scope_provider::SavedChildScopeRegistrar>>,
+    steering_lease: Option<Arc<dyn crate::state::StateWriterLease>>,
     materialization: ApplicationMaterializationPath,
     /// Nested pipeline attachments this Worker could not build, named on the
     /// root's skipped notice (#990).
@@ -4111,6 +4146,7 @@ impl ApplicationAssemblyState<'_> {
             egress: Arc::clone(self.policy.egress()),
             run_caps: Arc::clone(self.policy.run_caps()),
             preamble: Arc::clone(self.policy.content_controls().preamble()),
+            steering_lease: self.steering_lease.clone(),
         });
         Ok(AssembledApplication::Built(Arc::new(BuiltApplication {
             saved_agent_fingerprint,
@@ -4204,6 +4240,7 @@ impl ApplicationAssemblyState<'_> {
             db_executor: self.db_executor.clone(),
             db_session_journal: self.db_session_journal.clone(),
             saved_child_registrar: self.saved_child_registrar.clone(),
+            steering_lease: None,
             materialization: self.materialization.clone(),
         };
         let built = materialize_pipeline_children(
@@ -4961,6 +4998,7 @@ struct LazyNestedAgent {
     /// The platform preamble (ADR-0043): a nested agent's model calls get it
     /// like the root agent's.
     preamble: Arc<str>,
+    steering_lease: Option<Arc<dyn crate::state::StateWriterLease>>,
 }
 
 #[async_trait]
@@ -5059,7 +5097,7 @@ impl LazyNestedAgent {
             .as_ref()
             .ok_or_else(agent_configuration_error)?;
         Ok(Some(
-            storage.checkpoint(
+            storage.checkpoint_with_steering(
                 plan,
                 model.request_budget(),
                 model
@@ -5067,6 +5105,7 @@ impl LazyNestedAgent {
                     .ok_or_else(agent_configuration_error)?,
                 replay_marker,
                 model.durable_completion(),
+                current_child_turn_steering(),
             ),
         ))
     }
@@ -5145,6 +5184,10 @@ impl LazyNestedAgent {
         }
         if let Some(gate) = &self.untrusted_act_gate {
             builder = builder.tool_call_confirmation(Arc::clone(gate));
+        }
+        if let Some(steering) = current_child_turn_steering() {
+            let source: Arc<dyn adk_rust::agent::SteeringSource> = steering;
+            builder = builder.steering_source(source);
         }
         if self.parallel_applications && self.profile.instruction_plan().is_empty() {
             builder = builder.tool_execution_strategy(ToolExecutionStrategy::Parallel);
@@ -5455,13 +5498,26 @@ impl ApplicationAgentTool {
         }
     }
 
-    async fn invoke_child(
+    fn child_steering_source(
         &self,
-        ctx: Arc<dyn ToolContext>,
-        arguments: Value,
-    ) -> adk_rust::Result<Value> {
-        let (arguments, pre_boundary) = self.pre_boundary_arguments(ctx.as_ref(), arguments).await;
-        let task = application_task_with_variables(&arguments).map_err(|_| tool_input_error())?;
+        ctx: &dyn ToolContext,
+        pipeline_container: bool,
+    ) -> Option<Arc<dyn crate::state::TurnSteering>> {
+        if pipeline_container || in_pipeline_subtree() {
+            return None;
+        }
+        self.application
+            .agent
+            .steering_lease
+            .as_ref()
+            .and_then(|lease| lease.subagent_steering_source(ctx.function_call_id()))
+    }
+
+    fn child_agent_for_call(
+        &self,
+        arguments: &Value,
+        ctx: &dyn ToolContext,
+    ) -> adk_rust::Result<Arc<LazyNestedAgent>> {
         let local_agent = if arguments.as_object().is_some_and(|args| args.len() == 1) {
             self.application.agent.clone()
         } else {
@@ -5480,8 +5536,19 @@ impl ApplicationAgentTool {
             );
             Arc::new(agent)
         };
+        recovering_child_agent(local_agent, ctx)
+    }
+
+    async fn invoke_child(
+        &self,
+        ctx: Arc<dyn ToolContext>,
+        arguments: Value,
+    ) -> adk_rust::Result<Value> {
+        let (arguments, pre_boundary) = self.pre_boundary_arguments(ctx.as_ref(), arguments).await;
+        let task = application_task_with_variables(&arguments).map_err(|_| tool_input_error())?;
         let pipeline_container = pipeline_application_container(ctx.as_ref(), self.name())?;
-        let local_agent = recovering_child_agent(local_agent, ctx.as_ref())?;
+        let child_steering = self.child_steering_source(ctx.as_ref(), pipeline_container);
+        let local_agent = self.child_agent_for_call(&arguments, ctx.as_ref())?;
         if pipeline_container {
             self.send_container_call(ctx.as_ref(), &arguments).await?;
         }
@@ -5507,8 +5574,9 @@ impl ApplicationAgentTool {
         }
         let (agent, content, run_config, history, children) = match resume {
             Some(resume) if resume.tool_name == self.name() && resume.arguments == arguments => {
-                let prepared =
-                    local_agent.prepare_resume(resume.action, &self.application.sensitive_tools)?;
+                let prepared = CHILD_TURN_STEERING.sync_scope(child_steering.clone(), || {
+                    local_agent.prepare_resume(resume.action, &self.application.sensitive_tools)
+                })?;
                 // A call started before the model-prompt boundary saved its
                 // task as the earlier worker built it.
                 let history = resumed_history(resume.history, pre_boundary);
@@ -5543,7 +5611,12 @@ impl ApplicationAgentTool {
                 .install_children(child_context.invocation_id().to_owned(), children)
                 .await?;
         }
-        let result = self.drain_child(ctx.as_ref(), agent, child_context).await?;
+        let result = CHILD_TURN_STEERING
+            .scope(
+                child_steering,
+                self.drain_child(ctx.as_ref(), agent, child_context),
+            )
+            .await?;
         // A child can end normally after its approved call's dispatch record
         // failed (its step limit spent on that call): the run still stops here.
         if let Some(error) = self
@@ -7993,5 +8066,76 @@ mod pipeline_call_lineage_transport_tests {
         event.llm_response.provider_metadata.as_mut().unwrap()[APPLICATION_REPLAY_BATCH_KEY]["call_ordinals"]
             ["call-1"] = json!(0);
         assert!(original_application_batch_id(&event).is_err());
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn pipeline_subtree_and_pipeline_deps_forbid_child_steering_while_ordinary_agent_allows()
+    {
+        struct StubSteering;
+        #[async_trait]
+        impl crate::state::TurnSteering for StubSteering {
+            fn bind_checkpoint(&self) {}
+            fn checkpoint_ids(&self) -> Vec<String> {
+                Vec::new()
+            }
+            fn restored(&self, _ids: &[String]) {}
+            async fn persisted(&self, _ids: &[String]) {}
+        }
+        #[async_trait]
+        impl adk_rust::agent::SteeringSource for StubSteering {
+            async fn take(&self, _ctx: Arc<dyn InvocationContext>) -> Vec<Content> {
+                vec![Content::new("user").with_text("steer")]
+            }
+        }
+        struct StubLease;
+        impl crate::state::StateWriterLease for StubLease {
+            fn ensure_current(&self) -> Result<(), crate::state::StateWriterLeaseLost> {
+                Ok(())
+            }
+            fn subagent_steering_source(
+                &self,
+                call_id: &str,
+            ) -> Option<Arc<dyn crate::state::TurnSteering>> {
+                (!call_id.is_empty())
+                    .then(|| Arc::new(StubSteering) as Arc<dyn crate::state::TurnSteering>)
+            }
+        }
+
+        let lease: Arc<dyn crate::state::StateWriterLease> = Arc::new(StubLease);
+        let child_steering = lease.subagent_steering_source("call-saved-1");
+        assert!(child_steering.is_some());
+
+        // Ordinary saved agent (outside pipeline subtree) receives CHILD_TURN_STEERING.
+        CHILD_TURN_STEERING
+            .scope(child_steering.clone(), async {
+                assert!(!in_pipeline_subtree());
+                assert!(current_child_turn_steering().is_some());
+
+                // Inside a pipeline subtree, child steering MUST fail closed to None.
+                with_pipeline_subtree(async {
+                    assert!(in_pipeline_subtree());
+                    assert!(current_child_turn_steering().is_none());
+                })
+                .await;
+            })
+            .await;
+
+        // Inside fan-out / member tool pipelines (pipeline-owned child agent), fails closed.
+        CHILD_TURN_STEERING
+            .scope(child_steering, async {
+                with_member_tool_pipelines(
+                    MemberToolPipelines {
+                        admission: None,
+                        agent_thread: "t".to_owned(),
+                        parent_scope: None,
+                    },
+                    async {
+                        assert!(in_pipeline_subtree());
+                        assert!(current_child_turn_steering().is_none());
+                    },
+                )
+                .await;
+            })
+            .await;
     }
 }
