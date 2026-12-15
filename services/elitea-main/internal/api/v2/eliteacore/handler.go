@@ -41,7 +41,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -1547,13 +1549,13 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 				 conversation_starters, welcome_message, agent_type, meta, pipeline_settings, soul, avatar_pack, created_at)
 			SELECT $1, name, 'embedded', author_id, llm_settings, instructions,
 				   conversation_starters, welcome_message, agent_type,
-				   COALESCE(meta, '{}'::jsonb) || jsonb_build_object(
+				   `+internaltools.StripSQL(`COALESCE(meta, '{}'::jsonb) || jsonb_build_object(
 					   'source_version_id', $3::text,
 					   'source_application_id', $4::text,
 					   'source_project_id', $5::text,
 					   'parent_published_app_id', $6::text,
 					   'parent_published_version_id', $7::text
-				   ),
+				   )`)+`,
 				   pipeline_settings, soul, avatar_pack,
 				   now() AT TIME ZONE 'UTC'
 			FROM %s.application_versions WHERE id = $2
@@ -1946,6 +1948,12 @@ func (h *Handler) runPublishValidation(
 		return nil, 0
 	}
 
+	// The fingerprint BEFORE the checks read anything: the token is issued
+	// only when the agent still hashes the same afterwards, so a write that
+	// lands while the check runs is not covered by a token for text the check
+	// never saw.
+	hashBefore := h.publishTokenContentHash(ctx, s, versionID)
+
 	if vStatus == "published" {
 		criticalIssues = append(criticalIssues, map[string]any{"field": "version", "issue": "version is already published", "source": "deterministic"})
 	}
@@ -2178,6 +2186,12 @@ func (h *Handler) runPublishValidation(
 					continue
 				}
 				saContext := fmt.Sprintf("sub-agent: %s (%s)", saAppName, saVerName)
+				// The model findings of the sub-agent say which model (#3755);
+				// the sub-agent's other findings keep the plain context.
+				saModelContext := saContext
+				if model := h.versionModelName(ctx, s, ref.VersionID); model != "" {
+					saModelContext += ", model: " + model
+				}
 				if len(strings.TrimSpace(saInstr)) < 50 {
 					criticalIssues = append(criticalIssues, map[string]any{
 						"field":   "instructions",
@@ -2246,7 +2260,7 @@ func (h *Handler) runPublishValidation(
 							"field":   "llm_settings",
 							"issue":   "LLM model settings are incomplete (missing model_project_id) — re-select the LLM model in the agent editor before publishing",
 							"source":  "deterministic",
-							"context": saContext,
+							"context": saModelContext,
 						})
 					} else if mpid, ok := saLlm["model_project_id"]; ok && mpid != nil {
 						if fmt.Sprintf("%v", mpid) != publicproject.IDString() {
@@ -2254,7 +2268,7 @@ func (h *Handler) runPublishValidation(
 								"field":   "llm_settings",
 								"issue":   "model is not shared and cannot be used in published agents",
 								"source":  "deterministic",
-								"context": saContext,
+								"context": saModelContext,
 							})
 						}
 					}
@@ -2308,6 +2322,29 @@ func (h *Handler) runPublishValidation(
 		}
 	}
 
+	// The agent's own findings name the agent (#3755), the way a sub-agent's
+	// findings name the sub-agent in `context`; the model findings add the
+	// model, so a check of an agent that wires several models and sub-agents
+	// does not say "model is not shared" without saying whose. A finding that
+	// already names a skill or a sub-agent keeps its own context.
+	parentContext := fmt.Sprintf("agent: %s (%s)", appName, vName)
+	parentModelContext := parentContext
+	if model := h.versionModelName(ctx, s, versionID); model != "" {
+		parentModelContext += ", model: " + model
+	}
+	for _, list := range [][]map[string]any{criticalIssues, warnings} {
+		for _, issue := range list {
+			if existing, present := issue["context"]; present && existing != nil {
+				continue
+			}
+			if issue["field"] == "llm_settings" {
+				issue["context"] = parentModelContext
+			} else {
+				issue["context"] = parentContext
+			}
+		}
+	}
+
 	status := "PASS"
 	httpStatus := http.StatusOK
 	if len(criticalIssues) > 0 {
@@ -2325,7 +2362,7 @@ func (h *Handler) runPublishValidation(
 	// (issue 855).
 	var token *string
 	if status != "FAIL" {
-		if hash := h.publishTokenContentHash(ctx, s, versionID); hash != "" {
+		if hash := h.publishTokenContentHash(ctx, s, versionID); hash != "" && hash == hashBefore {
 			t := issuePublishValidationToken(versionID, hash, time.Now().Add(publishValidationTokenTTL))
 			token = &t
 		}
@@ -2360,6 +2397,20 @@ func (h *Handler) runPublishValidation(
 	}
 
 	return resp, httpStatus
+}
+
+// versionModelName is the model_name of a version's llm_settings, or "" when
+// it names none.
+func (h *Handler) versionModelName(ctx context.Context, schema, versionID string) string {
+	var raw *string
+	_ = h.pool.QueryRow(ctx, fmt.Sprintf(`SELECT llm_settings::text FROM %s.application_versions WHERE id = $1`, schema), versionID).Scan(&raw) // failure leaves nil, safe
+	if raw == nil {
+		return ""
+	}
+	var llm map[string]any
+	_ = json.Unmarshal([]byte(*raw), &llm) // DB jsonb column; malformed means no model
+	name, _ := llm["model_name"].(string)
+	return strings.TrimSpace(name)
 }
 
 func (h *Handler) PublishValidate(w http.ResponseWriter, r *http.Request) {
@@ -3185,12 +3236,10 @@ func (h *Handler) DeleteIcon(w http.ResponseWriter, r *http.Request) {
 // path applied before, and an entry that names no type is a plain agent.
 func storedAgentType(raw string) (string, bool) {
 	switch raw {
-	case "", "agent", "openai":
-		return "openai", true
-	case "react", "dial", "pipeline":
-		return raw, true
+	case "":
+		return agenttype.Agent, true
 	default:
-		return "", false
+		return agenttype.Normalize(raw)
 	}
 }
 
@@ -3439,7 +3488,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		if firstVer, ok := versions[0].(map[string]any); ok {
 			at, _ := firstVer["agent_type"].(string)
 			if _, ok := storedAgentType(at); !ok {
-				errorAgents = append(errorAgents, map[string]any{"index": ae.entityIdx, "name": name, "msg": "Import function has been failed: invalid agent_type"})
+				errorAgents = append(errorAgents, map[string]any{"index": ae.entityIdx, "name": name, "msg": "Import function has been failed: invalid agent_type: " + agenttype.Message(at)})
 				importedAgents = append(importedAgents, importedAgentInfo{appID: -1})
 				continue
 			}
@@ -3523,6 +3572,8 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			// Before meta is encoded: it rewrites meta.icon_meta to this
 			// project's copy of the still (#1853).
 			avatarPackJSON, avatarPackErr := h.carriedAvatarPack(ctx, v, projectID)
+			// #3751: an exported agent may name the Code sandbox this install lacks.
+			dropUnavailableImportedTools(v)
 			metaJSON, metaErr := importedJSONObject(v, "meta")
 			soulJSON, soulErr := importedSoul(v)
 			if columnErr := errors.Join(llmErr, startersErr, metaErr, soulErr, avatarPackErr); columnErr != nil {
@@ -4399,8 +4450,8 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 				vName = "latest"
 			}
 			agentType, _ := v["agent_type"].(string)
-			if agentType == "" {
-				agentType = "openai"
+			if stored, ok := storedAgentType(agentType); ok {
+				agentType = stored
 			}
 			instructions, _ := v["instructions"].(string)
 			welcomeMsg, _ := v["welcome_message"].(string)
@@ -4463,6 +4514,8 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			for k, mv := range metaIn {
 				forkMeta[k] = mv
 			}
+			// #3751: a fork keeps no Code sandbox switch this install cannot serve.
+			internaltools.DropUnavailable(forkMeta)
 			// Set parent info
 			sourceAppID, _ := app["id"].(string)
 			sourceOwnerID, _ := app["owner_id"].(string)

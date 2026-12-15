@@ -115,6 +115,7 @@ func TestValidateFloorRoute(t *testing.T) {
 		"no recipients":   {Default: true, AllFloorTypes: true},
 		"other holders":   {Default: true, AllFloorTypes: true, RecipientPermission: "security.signals.project.view"},
 		"projects only":   {Default: true, AllFloorTypes: true, RecipientPermission: "security.signals.view", Projects: []int64{4}},
+		"categories only": {Default: true, AllFloorTypes: true, RecipientPermission: "security.signals.view", Categories: []string{"access"}},
 	}
 	for name, after := range refused {
 		if err := ValidateFloorRoute(RouteChange{Before: defaultRoute(), After: after}); !errors.Is(err, ErrFloorRoute) {

@@ -94,6 +94,7 @@ type Entry = {
     skills: { import_uuid: string; version_name: string }[];
     tags: unknown[];
     soul?: unknown;
+    meta?: Record<string, unknown>;
   }[];
 };
 
@@ -120,6 +121,20 @@ describe('markdown import carries what the file holds (#2032)', () => {
     expect(version?.skills).toEqual([{ import_uuid: skill.import_uuid, version_name: 'v2' }]);
     // The nested agent cannot be rebuilt from the file: shown, not dropped silently.
     expect(skipped).toEqual(['Doc Bot: Helper (nested agent)']);
+  });
+
+  it('reads the exported `notes` back into meta.notes (#3754)', async () => {
+    const file = new File(['---\nname: Doc Bot\nstep_limit: 5\nnotes: "Owner: support\\nRevisit in Q3"\n---\n\nBody'], 'doc.agent.md');
+    const { document } = await readImportFile(file);
+    const entry = document.applications?.[0] as Entry;
+    expect(entry.versions[0]?.meta).toEqual({ step_limit: 5, notes: 'Owner: support\nRevisit in Q3' });
+  });
+
+  it('does not carry a notes value the editor could not save (#3754)', () => {
+    const long = parseMarkdownAgent(`---\nname: A\nnotes: ${'x'.repeat(1001)}\n---\nx`) as unknown as Entry;
+    const list = parseMarkdownAgent('---\nname: A\nnotes: [1, 2]\n---\nx') as unknown as Entry;
+    expect(long.versions[0]?.meta).not.toHaveProperty('notes');
+    expect(list.versions[0]?.meta).not.toHaveProperty('notes');
   });
 
   it('gives non-Latin and punctuation-different names distinct keys and does not claim an export', () => {

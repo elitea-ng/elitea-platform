@@ -152,20 +152,20 @@ func ConfigFromEnv(lookup func(string) (string, bool)) (Config, error) {
 	}
 
 	return Config{
-			Enabled:        enabled,
-			Target:         get(TargetEnv),
-			ClientCertFile: get(ClientCertEnv),
-			ClientKeyFile:  get(ClientKeyEnv),
-			CAFile:         get(CAFileEnv),
-			ServerName:     get(ServerNameEnv),
-			IdentitySecret: get(IdentitySecretEnv),
-			Timeout:        timeout,
+		Enabled:        enabled,
+		Target:         get(TargetEnv),
+		ClientCertFile: get(ClientCertEnv),
+		ClientKeyFile:  get(ClientKeyEnv),
+		CAFile:         get(CAFileEnv),
+		ServerName:     get(ServerNameEnv),
+		IdentitySecret: get(IdentitySecretEnv),
+		Timeout:        timeout,
 
-			CallbackTokenTTL: callbackTTL,
-			GitEgress:        ParseGitEgressPolicy(get(GitAllowlistEnv)),
-		}, errors.Join(
-			facade.RefuseRetiredBaseURL("ELITEA_DEEPWIKI_BASE_URL", TargetEnv, lookup),
-			material.RetiredCallbackBaseURL(RetiredCallbackBaseURLEnv, lookup))
+		CallbackTokenTTL: callbackTTL,
+		GitEgress:        ParseGitEgressPolicy(get(GitAllowlistEnv)),
+	}, errors.Join(
+		facade.RefuseRetiredBaseURL("ELITEA_DEEPWIKI_BASE_URL", TargetEnv, lookup),
+		material.RetiredCallbackBaseURL(RetiredCallbackBaseURLEnv, lookup))
 }
 
 // Validate reports whether an ENABLED config can actually reach the provider.

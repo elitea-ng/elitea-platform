@@ -25,7 +25,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { addressedTo, firstAnswerer, floorOf } from '@elitea/client-core/conversation';
 
 import { conversationApi } from '@/entities/conversation';
-import { convertConversationToChatHistory, useChatStreamTransport, type ChatMessage, type ConversationDetails } from '@/features/chat-messages';
+import { convertConversationToChatHistory, useBuilderResultRefresh, useChatStreamTransport, type ChatMessage, type ConversationDetails } from '@/features/chat-messages';
 import { getExecutionTokens } from '@/features/mcps';
 import { t } from '@/shared/i18n';
 import { useActivityFeed } from '@/widgets/desktop-shell';
@@ -124,8 +124,10 @@ export function useCloudChat({ conversationId, workspace, active, mayChat }: Clo
     setLive((previous) => update(previous ?? serverRef.current));
   }, []);
   const uuid = activeConversation?.uuid;
+  const onToolSettled = useBuilderResultRefresh();
   const transport = useChatStreamTransport({
     setChatHistory,
+    onToolSettled,
     ...(uuid !== undefined ? { conversationUuid: uuid } : {}),
     onStreamError: (reason) => setError(reason),
   });

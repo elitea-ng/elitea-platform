@@ -39,6 +39,7 @@
 import { expect, test } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 const PERSONALIZATION_URL = `${BASE_URL}/app/settings/personalization`;
 
@@ -58,7 +59,7 @@ test('ELITEA-1718: "Bare" appears in the Default Personality dropdown alongside 
   await expect(combobox, 'the Personalization page must render the Default Personality select').toBeVisible({
     timeout: 30_000,
   });
-  await combobox.click();
+  await openMuiSelect(combobox);
 
   const options = page.getByRole('option');
   await expect(options.first(), 'the persona dropdown must open with at least one option').toBeVisible({

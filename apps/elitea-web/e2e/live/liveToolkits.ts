@@ -56,6 +56,7 @@ import {
   readStoredAssistantAnswer,
 } from '../fixtures/api';
 import { createConfiguration, deleteConfiguration } from '../fixtures/configurations';
+import { openMuiSelect } from '../fixtures/muiSelect';
 
 import type { LiveToolkitProvider } from './liveEnv';
 
@@ -278,7 +279,7 @@ async function runToolFromTestPane(
 
   const picker = pane.getByRole('combobox').first();
   await expect(picker, 'the Test settings pane must offer a tool picker').toBeVisible({ timeout: 60_000 });
-  await picker.click();
+  await openMuiSelect(picker);
   // By the tool's own runtime name as the picker spells it: the label is the
   // name humanised (`toToolOption`, `TestToolSettings.tsx`).
   const option = page.getByRole('option', { name: new RegExp(provider.probeTool.replaceAll('_', '[ _]'), 'i') });

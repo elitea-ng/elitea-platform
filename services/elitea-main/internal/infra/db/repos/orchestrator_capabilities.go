@@ -812,9 +812,9 @@ ORDER BY s.id, (CASE WHEN sv.name = 'base' THEN 0 ELSE 1 END), sv.id DESC`
 	var out []agentexecutionapp.CapabilityEntry
 	for rows.Next() {
 		var (
-			id, versionID      int64
-			name, summary, tr  string
-			tags               []string
+			id, versionID     int64
+			name, summary, tr string
+			tags              []string
 		)
 		if err := rows.Scan(&id, &versionID, &name, &summary, &tags, &tr); err != nil {
 			return nil, err
@@ -901,11 +901,11 @@ WHERE a.id = $1
 	}
 	query += " ORDER BY (CASE WHEN av.name = 'latest' THEN 0 ELSE 1 END), av.id DESC LIMIT 1"
 	var (
-		appID, versionID        int64
-		name, desc, agentType   string
-		instructions            string
-		metaJSON                []byte
-		isForeign               bool
+		appID, versionID      int64
+		name, desc, agentType string
+		instructions          string
+		metaJSON              []byte
+		isForeign             bool
 	)
 	if err := tx.QueryRow(ctx, query, args...).Scan(&appID, &versionID, &name, &desc, &agentType, &instructions, &metaJSON, &isForeign); err != nil {
 		return agentexecutionapp.DescribeCapabilityOutcome{}, err
@@ -1134,9 +1134,9 @@ WHERE tool.id = $1 AND tool.type <> 'application'`, schema)
   )`, schema)
 	}
 	var (
-		id                     int64
-		name, tkType, desc     string
-		settingsJSON           []byte
+		id                 int64
+		name, tkType, desc string
+		settingsJSON       []byte
 	)
 	if err := tx.QueryRow(ctx, query, args...).Scan(&id, &name, &tkType, &desc, &settingsJSON); err != nil {
 		return agentexecutionapp.DescribeCapabilityOutcome{}, err

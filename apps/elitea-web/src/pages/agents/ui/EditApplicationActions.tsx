@@ -168,6 +168,7 @@ export function EditApplicationActions({
         tab={tab}
         activeVersionId={currentVersionId}
         activeVersionStatus={activeVersion?.status}
+        activeVersionNotes={activeVersion?.notes}
         {...(canCompare ? { onCompareVersions: () => openCompareVersions(true) } : {})}
       />
     </Box>

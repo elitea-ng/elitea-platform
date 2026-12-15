@@ -47,6 +47,8 @@ export const ADMIN_ACTION = {
   runsEvidenceRead: 'runs_evidence_read',
   /** Open user from a signal drawer (no built-in role holds it). */
   securitySignalsReidentify: 'security_signals_reidentify',
+  /** Throttle user from a signal drawer, with the review action (llm.policy.manage). */
+  llmPolicyManage: 'llm_policy_manage',
 } as const satisfies Record<string, AdminConsoleAction>;
 
 export const ADMIN_ITEM = {

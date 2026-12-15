@@ -64,6 +64,7 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID } from '../../fixtures/api';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 /** The saved-row check the picker uses. Named once so the wait and the prose cannot drift. */
 const STORED_BATCH_CHECK_PATH = '/configurations/check_stored_connections/';
@@ -269,7 +270,7 @@ async function openPickerRow(page: Page, credentialTitle: string): Promise<Locat
     'the toolkit configuration form must render a credential picker — ' +
       'pages/toolkits/lib/credentialPickerSlots.tsx is what composes it',
   ).toBeVisible({ timeout: 30_000 });
-  await picker.click();
+  await openMuiSelect(picker);
 
   const option = page.getByRole('option').filter({ hasText: credentialTitle });
   await expect(option, 'the picker must offer the credential this toolkit references').toHaveCount(1, {

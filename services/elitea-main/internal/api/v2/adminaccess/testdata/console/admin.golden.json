@@ -214,6 +214,7 @@
     "entitlements_export",
     "guardrails_manage",
     "legal_hold_manage",
+    "llm_policy_manage",
     "mcp_catalogue_manage",
     "microsoft_apps_manage",
     "native_clients_manage",

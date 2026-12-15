@@ -212,11 +212,11 @@ func TestOrchestratorCapabilitiesRepositoryGovernanceAndErrors(t *testing.T) {
 	// B3: parent verification rejects foreign actor or missing parent.
 	repoForeignParent := &OrchestratorCapabilitiesRepository{
 		projects: fakeOrchProjects{tx: &fakeOrchTx{
-			parentActor:    "999",
-			parentProject:  7,
-			parentState:    "RUNNING",
-			parentDesired:  "RUNNING",
-			budgetMissing:  true,
+			parentActor:   "999",
+			parentProject: 7,
+			parentState:   "RUNNING",
+			parentDesired: "RUNNING",
+			budgetMissing: true,
 		}},
 		accessResolver: func(context.Context, string, int64) (foldervisibility.Access, error) {
 			return foldervisibility.Access{ActorID: 11}, nil
