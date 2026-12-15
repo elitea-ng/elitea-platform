@@ -209,7 +209,7 @@ data:
     shares between the two containers. Written only while the sidecar renders
     (guards.yaml refuses it without indexing), so the
     runtime.json of every other deployment is unchanged. */}}
-    {{- if (.Values.worker.extractor | default dict).enabled }}
+    {{- if include "elitea.extractorEnabled" . }}
     {{- $_ := set $config "extractor_socket" (printf "%s/extractor.sock" (trimSuffix "/" .Values.worker.extractor.socketDir)) }}
     {{- end }}
     {{- end }}

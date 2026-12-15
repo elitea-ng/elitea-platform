@@ -3,7 +3,7 @@ import { exceedsLimit } from '@/shared/lib/textLimits';
 import type { SkillDraft, SkillWriteInput } from '../model/types';
 import { brokenHeaderMessage } from './skillImport';
 
-export const SKILL_NAME_MAX_LENGTH = 64;
+export const SKILL_NAME_MAX_LENGTH = 128;
 export const SKILL_DESCRIPTION_MAX_LENGTH = 512;
 export const SKILL_INSTRUCTIONS_MAX_LENGTH = 50_000;
 

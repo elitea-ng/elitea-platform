@@ -1963,8 +1963,9 @@ async fn a_reconnected_extractor_serves_the_documents_a_crash_skipped() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn without_an_extractor_a_document_is_unsupported_and_without_a_socket_extract_failed() {
-    // No sidecar configured: the pre-sidecar behaviour, byte for byte.
+async fn without_an_extractor_a_document_is_extractor_not_enabled() {
+    // No sidecar configured: the document's type is supported, the add-on that
+    // reads it is off, and the summary says so (not `unsupported_type`).
     let harness = harness(4, None).await;
     let summary = run(
         &harness,
@@ -1976,10 +1977,11 @@ async fn without_an_extractor_a_document_is_unsupported_and_without_a_socket_ext
     .await
     .expect("summary");
     assert_eq!(
-        summary.skipped.get("unsupported_type"),
+        summary.skipped.get("extractor_not_enabled"),
         Some(&1),
         "{summary:?}"
     );
+    assert_eq!(summary.skipped.get("unsupported_type"), None, "{summary:?}");
     // A sidecar configured but not running (nothing listens at the path):
     // the document is skipped `extract_failed`, the run goes on.
     let socket = socket_path("absent");
