@@ -412,10 +412,11 @@ test('an administrator throttles a person from a signal, sees it active and ends
   await expect(button).toBeEnabled({ timeout: 20_000 });
   await button.click();
   const dialog = page.getByTestId('security-signal-throttle-dialog');
-  await dialog.getByRole('combobox').first().click();
-  await page.getByRole('option', { name: 'Confirmed abuse' }).click();
-  await dialog.getByRole('combobox').nth(1).click();
-  await page.getByRole('option', { name: '4 h' }).click();
+  await openMuiSelect(dialog.getByRole('combobox').first());
+  await page.getByRole('option', { name: 'Confirmed abuse', exact: true }).click();
+  await openMuiSelect(dialog.getByRole('combobox').nth(1));
+  // Exact: '4 h' is also the end of '24 h'.
+  await page.getByRole('option', { name: '4 h', exact: true }).click();
   await dialog.getByRole('button', { name: 'Throttle user' }).click();
   expect((await acted).postDataJSON()).toEqual({ reason_code: 'confirmed_abuse', duration_seconds: 14400, requests_per_min: 5 });
   await expect(drawer.getByTestId('security-signal-throttle-done')).toBeVisible();
