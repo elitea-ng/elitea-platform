@@ -15,6 +15,7 @@ import (
 type recordingInternalSecretHandler struct {
 	request   *http.Request
 	operation string
+	listBody  string
 	calls     int
 }
 
@@ -31,7 +32,11 @@ func (handler *recordingInternalSecretHandler) record(
 	handler.request = request
 	handler.operation = operation
 	writer.Header().Set("Content-Type", "application/json")
-	_, _ = writer.Write([]byte(`{"ok":true}`))
+	body := handler.listBody
+	if body == "" {
+		body = "[]"
+	}
+	_, _ = writer.Write([]byte(body))
 }
 
 func TestInternalSecretListUsesPathProjectAndAuthenticatedActor(t *testing.T) {
@@ -58,27 +63,30 @@ func TestInternalSecretCreateAndUpdateReturnSecureEntryLinkAndStoreNothing(t *te
 		name      string
 		operation internalSecretOperation
 		arguments map[string]any
+		listed    string
 		link      string
 		label     string
 	}{
 		{
 			name: "create", operation: internalCreateSecret,
-			arguments: map[string]any{"name": "API_TOKEN"},
-			link:      "/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7",
-			label:     "[Create secret API_TOKEN](/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7)",
+			arguments: map[string]any{"name": "API_TOKEN"}, listed: `[{"name":"OTHER"}]`,
+			link:  "/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7",
+			label: "[Create secret API_TOKEN](/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7)",
 		},
 		{
 			name: "update", operation: internalUpdateSecret,
 			arguments: map[string]any{"secret": "API_TOKEN", "name": "RENAMED"},
+			listed:    `[{"name":"API_TOKEN","secret_name":"{{secret.API_TOKEN}}"}]`,
 			link:      "/app/settings/secrets?name=API_TOKEN&project_id=7",
 			label:     "[Replace secret API_TOKEN](/app/settings/secrets?name=API_TOKEN&project_id=7)",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			handler := &recordingInternalSecretHandler{}
+			handler := &recordingInternalSecretHandler{listBody: test.listed}
 			executor := newHandlerInternalSecretExecutor(handler)
 			result, err := executor.Execute(context.Background(), 7, 41, test.operation, test.arguments)
-			if err != nil || result.status != http.StatusOK || handler.calls != 0 {
+			// The one vault call is the name check's list; nothing is written.
+			if err != nil || result.status != http.StatusOK || handler.calls != 1 || handler.operation != "list" {
 				t.Fatalf("status=%d error=%v handler calls=%d body=%s", result.status, err, handler.calls, result.body)
 			}
 			var body map[string]any
@@ -96,6 +104,37 @@ func TestInternalSecretCreateAndUpdateReturnSecureEntryLinkAndStoreNothing(t *te
 			}
 			if _, has := body["value"]; has || strings.Contains(string(result.body), "RENAMED") {
 				t.Fatalf("entry body carries a value or a rename: %s", result.body)
+			}
+		})
+	}
+}
+
+// A create for a name the project already has, and a replace for one it does
+// not, answer with the other link instead of sending the person to a form that
+// cannot work.
+func TestInternalSecretEntryChecksTheNameAgainstTheProject(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		operation internalSecretOperation
+		arguments map[string]any
+		listed    string
+		status    int
+		state     string
+		link      string
+	}{
+		{"create existing", internalCreateSecret, map[string]any{"name": "API_TOKEN"}, `[{"name":"API_TOKEN"}]`,
+			http.StatusConflict, "exists", "/app/settings/secrets?name=API_TOKEN&project_id=7"},
+		{"update missing", internalUpdateSecret, map[string]any{"secret": "API_TOKEN"}, `[{"name":"API_TOKEN_2"}]`,
+			http.StatusNotFound, "not_found", "/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			handler := &recordingInternalSecretHandler{listBody: test.listed}
+			result, err := newHandlerInternalSecretExecutor(handler).Execute(
+				context.Background(), 7, 41, test.operation, test.arguments)
+			var body map[string]any
+			if err != nil || result.status != test.status || json.Unmarshal(result.body, &body) != nil ||
+				body["status"] != test.state || body["link"] != test.link {
+				t.Fatalf("status=%d error=%v body=%s", result.status, err, result.body)
 			}
 		})
 	}

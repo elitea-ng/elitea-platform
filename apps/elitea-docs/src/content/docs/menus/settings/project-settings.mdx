@@ -58,6 +58,8 @@ The project's MCP secret tools work with names only:
 - **Create** (`post_secrets_secrets`) stores nothing. It answers with a link that opens this page with a new row named for the secret, and the `{{secret.NAME}}` reference to use once you save it. Open the link, type the value, and save.
 - **Replace** (`put_secrets_secret`) changes nothing. It answers with a link that opens this page filtered to that secret. Choose **Edit** on the row, type the new value, and save.
 
+Create for a name that already exists, and replace for one that does not, answer with the other tool's link instead.
+
 The link names the project the secret belongs to. If another project is selected in the app, the page names both projects and opens no row to save until you select **Switch to** that project or **Dismiss link**. Dismissing clears the pre-filled name.
 
 A call that still sends a `value` argument is refused with `CREDENTIALS_VIA_FORM`, the code the agent builder uses for raw credentials, and the value is not stored. The refusal includes the link but never repeats the value. If a value was sent this way, treat it as exposed: replace it here and rotate it where it was issued.

@@ -44,7 +44,8 @@ var internalSecretToolDefinitions = []internalSecretToolDefinition{
 		description: "Start creating a project secret. The value is never passed to this tool: it returns a link to " +
 			"the project's Secrets settings, where the person enters the value themselves, and the {{secret.NAME}} " +
 			"reference to use once they have saved it. Nothing is stored by this call. Tell the person to open the " +
-			"link and save the secret there; never ask them to paste the value into the conversation.",
+			"link and save the secret there; never ask them to paste the value into the conversation. A call with a " +
+			"`value` argument, even null, is refused with CREDENTIALS_VIA_FORM.",
 		permission: "configuration.secrets.secret.create",
 		operation:  internalCreateSecret,
 		schema: objectSchema(map[string]any{
@@ -57,7 +58,8 @@ var internalSecretToolDefinitions = []internalSecretToolDefinition{
 		description: "Start replacing the value of an existing project secret. The value is never passed to this " +
 			"tool: it returns a link to the project's Secrets settings, where the person enters the new value " +
 			"themselves. Nothing is changed by this call and the secret keeps its name and {{secret.NAME}} " +
-			"reference. Tell the person to open the link; never ask them to paste the value into the conversation.",
+			"reference. Tell the person to open the link; never ask them to paste the value into the conversation. " +
+			"A call with a `value` argument, even null, is refused with CREDENTIALS_VIA_FORM.",
 		permission: "configuration.secrets.secret.edit",
 		operation:  internalUpdateSecret,
 		schema: objectSchema(map[string]any{

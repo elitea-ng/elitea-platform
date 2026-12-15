@@ -16,6 +16,13 @@ the model provider and is kept in the conversation's history and traces.
   the tool error code `CREDENTIALS_VIA_FORM`, the code the agent builder uses
   for raw credentials. Nothing is stored, and the refusal carries the link but
   never the value.
+- Create for a name the project already has answers 409 `status: "exists"`
+  with the replace link; replace for a name it does not have answers 404
+  `status: "not_found"` with the create link.
+- Agent runs with an internal run token that holds the `credentials` scope can
+  now call create and replace (they get the link to relay). Before, these tools
+  were refused to run tokens as secret material. Any other secrets mutator is
+  still refused with `CREDENTIALS_VIA_FORM`.
 - `get_secrets_secrets` (list) is unchanged: names and references only.
 - The Secrets settings page reads `?name=NAME`: it starts filtered to that
   name, and with `?createSecret=1` the new row is named NAME. It also reads

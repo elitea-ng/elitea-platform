@@ -41,11 +41,32 @@ export const Route = createFileRoute('/_shell/settings/secrets')({
 
 function SecretsPage() {
   const { createSecret, name, project_id: linkProjectId } = Route.useSearch();
+  // A second secure-entry link followed while the page is open remounts it, so
+  // the filter, the opened row and the project check follow the new link.
+  return (
+    <SecretsLinkView
+      key={`${createSecret}|${name}|${linkProjectId}`}
+      shouldCreate={createSecret === '1'}
+      name={name}
+      linkProjectId={linkProjectId}
+    />
+  );
+}
+
+function SecretsLinkView({
+  shouldCreate,
+  name,
+  linkProjectId,
+}: {
+  shouldCreate: boolean;
+  name: string;
+  linkProjectId: string;
+}) {
   const [search, setSearch] = useState(name);
 
   return (
     <SecretsContent
-      shouldCreate={createSecret === '1'}
+      shouldCreate={shouldCreate}
       createName={name}
       linkProjectId={linkProjectId}
       search={search}

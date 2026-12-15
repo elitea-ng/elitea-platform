@@ -42,7 +42,8 @@ export function useSecretsLinkProject(linkProjectId: string): SecretsLinkProject
   const [dismissed, setDismissed] = useState(false);
 
   const linkProject = projects.find((candidate) => String(candidate.id) === linkProjectId);
-  const mismatch = !dismissed && linkProjectId !== '' && (project?.id ?? '') !== linkProjectId;
+  // No selection yet (the store hydrates after mount) is pending, not a mismatch.
+  const mismatch = !dismissed && linkProjectId !== '' && project !== null && project.id !== linkProjectId;
   const canSwitch = linkProject !== undefined && !linkProject.suspended;
 
   return {
@@ -51,7 +52,7 @@ export function useSecretsLinkProject(linkProjectId: string): SecretsLinkProject
     notice: {
       linkProjectName:
         linkProject?.name ?? t('entities.secret.link.unknownProject', 'project {{id}}', { id: linkProjectId }),
-      selectedProjectName: project?.name ?? t('entities.secret.link.noProject', 'no project'),
+      selectedProjectName: project?.name ?? '',
       onSwitch: canSwitch ? () => selectProject(String(linkProject.id), linkProject.name) : null,
       onDismiss: () => setDismissed(true),
     },

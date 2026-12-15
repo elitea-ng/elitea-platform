@@ -208,7 +208,7 @@ export const SecretsContent = memo(function SecretsContent({
   const filteredRows = useMemo(() => {
     if (!search.trim()) return rows;
     const needle = search.trim().toLowerCase();
-    return rows.filter((r) => r.name.toLowerCase().includes(needle));
+    return rows.filter((r) => r.isNew || r.name.toLowerCase().includes(needle)); // unsaved rows always show
   }, [rows, search]);
 
   // Fall back to an empty row set on a list-fetch error rather than

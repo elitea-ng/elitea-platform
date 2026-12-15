@@ -2,17 +2,19 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
 // internalSecretHandler is the vault handler the secrets category reads
-// through. Only listing goes through it: create and update never write from a
-// tool call (#3798).
+// through. Only listing goes through it (also to check a name before handing
+// out a link): create and update never write from a tool call (#3798).
 type internalSecretHandler interface {
 	List(http.ResponseWriter, *http.Request)
 }
@@ -63,9 +65,9 @@ func (executor *handlerInternalSecretExecutor) Execute(
 	case internalListSecrets:
 		return invokeInternalHandler(ctx, http.MethodGet, nil, nil, params, executor.handler.List)
 	case internalCreateSecret:
-		return internalSecretEntry(projectID, arguments, "name", true)
+		return executor.secretEntry(ctx, params, projectID, arguments, "name", true)
 	case internalUpdateSecret:
-		return internalSecretEntry(projectID, arguments, "secret", false)
+		return executor.secretEntry(ctx, params, projectID, arguments, "secret", false)
 	default:
 		return internalApplicationExecution{}, errors.New("unknown internal secret operation")
 	}
@@ -92,6 +94,11 @@ func internalSecretBadRequest(message string) (internalApplicationExecution, err
 	return jsonExecution(http.StatusBadRequest, map[string]any{"error": message})
 }
 
+// internalSecretListItem is the one field of a listed secret the entry check reads.
+type internalSecretListItem struct {
+	Name string `json:"name"`
+}
+
 // secretsSettingsLink is the web route of the project's Secrets settings, the
 // form a person enters a secret's value in. `/app` is the web app's base path,
 // as in the builder's entity links (builder_apply_link.go).
@@ -106,8 +113,12 @@ const secretsSettingsLink = "/app/settings/secrets"
 //
 // A call that still sends `value` is refused with CREDENTIALS_VIA_FORM before
 // anything else: the value is not stored, and neither the refusal nor any
-// other output repeats it.
-func internalSecretEntry(
+// other output repeats it. A create for a name the project already has, and a
+// replace for one it does not, answer 409 and 404 with the other link, so the
+// person is never sent to a form that cannot work.
+func (executor *handlerInternalSecretExecutor) secretEntry(
+	ctx context.Context,
+	params map[string]string,
 	projectID int64,
 	arguments map[string]any,
 	field string,
@@ -132,6 +143,29 @@ func internalSecretEntry(
 	name, result := internalSecretName(arguments, field)
 	if result != nil {
 		return *result, nil
+	}
+	listed, err := invokeInternalHandler(ctx, http.MethodGet, nil, nil, params, executor.handler.List)
+	if err != nil || listed.status != http.StatusOK {
+		return listed, err
+	}
+	var secrets []internalSecretListItem
+	if err := json.Unmarshal(listed.body, &secrets); err != nil {
+		return internalApplicationExecution{}, errors.New("internal secret list is unreadable")
+	}
+	exists := slices.ContainsFunc(secrets, func(secret internalSecretListItem) bool { return secret.Name == name })
+	if create && exists {
+		return jsonExecution(http.StatusConflict, map[string]any{
+			"status": "exists", "name": name, "secret_name": secretReference(name),
+			"message": "The project already has this secret. Use the replace tool, or open this link to replace its value.",
+			"link":    internalSecretEntryLink(projectID, name, false),
+		})
+	}
+	if !create && !exists {
+		return jsonExecution(http.StatusNotFound, map[string]any{
+			"status": "not_found", "name": name,
+			"message": "The project has no secret with this name. Use the create tool, or open this link to create it.",
+			"link":    internalSecretEntryLink(projectID, name, true),
+		})
 	}
 	link := internalSecretEntryLink(projectID, name, create)
 	reference := secretReference(name)

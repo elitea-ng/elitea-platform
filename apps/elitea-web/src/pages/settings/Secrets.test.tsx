@@ -335,13 +335,24 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
     });
   }, testTimeout(20_000));
 
+  it('shows no project warning while no project is selected yet', () => {
+    server.use(permissionsHandler(), http.get(SECRETS_PATH, () => HttpResponse.json([])));
+    render(
+      <AppProviders>
+        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId="2" search="" onSearchChange={noop} />
+      </AppProviders>,
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('dismissing a link for another project clears the pre-filled name', async () => {
     useSelectedProjectStore.setState({ project: { id: '1', name: 'Acme' } });
     server.use(permissionsHandler(), http.get(SECRETS_PATH, () => HttpResponse.json([])));
 
     render(
       <AppProviders>
-        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId="9" search="" onSearchChange={noop} />
+        {/* The route seeds the filter with the link's name; the cleared row must still show. */}
+        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId="9" search="API_TOKEN" onSearchChange={noop} />
       </AppProviders>,
     );
 
