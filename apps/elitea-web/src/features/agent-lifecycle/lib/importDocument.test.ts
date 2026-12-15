@@ -94,6 +94,7 @@ type Entry = {
     skills: { import_uuid: string; version_name: string }[];
     tags: unknown[];
     soul?: unknown;
+    meta?: Record<string, unknown>;
   }[];
 };
 
