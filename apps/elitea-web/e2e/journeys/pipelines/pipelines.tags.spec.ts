@@ -45,6 +45,7 @@ async function openConfigurationForm(page: Page, pipeline: CreatedPipeline): Pro
 /** Type one tag name into the Tags Autocomplete and commit it as a chip. */
 async function addTagChip(page: Page, name: string): Promise<void> {
   const input = page.getByRole('combobox', { name: 'Tags' });
+  // mui-select-click-ok: Tags is an Autocomplete; it opens by click and has no opening-mouseup path
   await input.click();
   await input.fill(name);
   await page.keyboard.press('Enter');

@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 /**
  * What scripts/e2e-stack.sh seeds for these journeys (project 90300).
@@ -148,7 +149,7 @@ export async function chooseFacet(
   const control = marked.locator(
     'xpath=ancestor-or-self::*[contains(concat(" ", @class, " "), " MuiInputBase-root ")][1]',
   );
-  await control.getByRole('combobox').click();
+  await openMuiSelect(control.getByRole('combobox'));
   await page.getByRole('option', { name: option, exact: true }).click();
 }
 

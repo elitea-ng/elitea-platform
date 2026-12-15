@@ -40,6 +40,7 @@ import {
   unpublishAllVersions,
 } from '../../fixtures/api';
 import { neverOnLiveTarget } from '../../fixtures/deployment';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 import type { APIRequestContext, APIResponse } from '@playwright/test';
 
@@ -528,7 +529,7 @@ test.describe('publish validation: code-based rules', () => {
 
       // Agreement unchecked again, name + category — still incomplete.
       await page.getByTestId('publish-terms-agree').uncheck();
-      await dialog.getByRole('combobox').click();
+      await openMuiSelect(dialog.getByRole('combobox'));
       await page.getByRole('option', { name: 'Development', exact: true }).click();
       await clickAndExpectNoOp();
 
