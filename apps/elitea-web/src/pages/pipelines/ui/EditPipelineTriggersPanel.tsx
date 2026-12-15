@@ -5,6 +5,7 @@ import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { computeHasInteractiveElements } from '@/shared/lib/pipelineInteractive';
 import { t } from '@/shared/i18n';
 import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 
@@ -18,6 +19,8 @@ export interface EditPipelineTriggersPanelProps {
   readonly projectId: string | undefined;
   readonly versionId: number | undefined;
   readonly isReadOnly: boolean;
+  /** The version's pipeline YAML: a schedule on a graph that needs a person mid-run is warned about. */
+  readonly versionInstructions?: string | undefined;
 }
 
 /**
@@ -39,7 +42,7 @@ export interface EditPipelineTriggersPanelProps {
  * would offer an action whose first click cannot work.
  */
 export function EditPipelineTriggersPanel(props: EditPipelineTriggersPanelProps): ReactNode {
-  const { projectId, versionId, isReadOnly } = props;
+  const { projectId, versionId, isReadOnly, versionInstructions } = props;
   const settings = usePipelineTriggerSettings({ projectId, versionId });
 
   const items = useMemo(
@@ -59,7 +62,7 @@ export function EditPipelineTriggersPanel(props: EditPipelineTriggersPanelProps)
               secretUrl={settings.secretUrl}
               isBusy={settings.isBusy}
               isReadOnly={isReadOnly}
-              onRotate={() => void settings.rotate()}
+              onRotate={(mode) => void settings.rotate(mode)}
               onReveal={() => void settings.reveal()}
               onRevoke={() => void settings.revoke()}
               onHideSecret={settings.hideSecret}
@@ -69,6 +72,7 @@ export function EditPipelineTriggersPanel(props: EditPipelineTriggersPanelProps)
               schedule={settings.schedule}
               isBusy={settings.isBusy}
               isReadOnly={isReadOnly}
+              hasInteractiveElements={computeHasInteractiveElements(versionInstructions)}
               onSave={(cron, active) => void settings.saveSchedule(cron, active)}
               onRemove={() => void settings.removeSchedule()}
             />
@@ -76,7 +80,7 @@ export function EditPipelineTriggersPanel(props: EditPipelineTriggersPanelProps)
         ),
       },
     ],
-    [settings, isReadOnly, projectId],
+    [settings, isReadOnly, projectId, versionInstructions],
   );
 
   if (projectId === undefined || versionId === undefined) return null;

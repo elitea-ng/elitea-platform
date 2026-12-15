@@ -368,6 +368,12 @@ func (h *Handler) admit(ctx context.Context, schema string, request runRequest) 
 				return runOutcome{}, err
 			}
 		}
+	} else if request.Origin == OriginWebhook {
+		var fromPayload bool
+		request.Input, fromPayload = pipelineWebhookInput(request.Input, request.Payload, request.PayloadSource)
+		if fromPayload {
+			inputSource = inputSourcePayload
+		}
 	}
 
 	conversationUUID, participantID, err := h.prepareRunConversation(ctx, schema, request, target, variables, inputSource)

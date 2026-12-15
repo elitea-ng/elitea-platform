@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
 
-import { load } from 'js-yaml';
-
 import { threadTargetRefusal, type StoredThreadTarget, type ThreadTargetFieldsBody } from '@/entities/thread-target';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { t } from '@/shared/i18n';
@@ -9,7 +7,6 @@ import { buildErrorMessage } from '@/shared/lib/http-error';
 import type { SingleSelectOption } from '@/shared/ui/SingleSelect';
 
 import type { UsePipelineTriggersResult } from '../../api/usePipelineTriggers';
-import { FlowEditorConstants } from '../../lib/flow-editor/constants';
 import { pipelineErrorMessage } from '../../lib/hooks/pipelineErrorMessage';
 import { modeRequest, type WebhookMode } from './pipelineWebhookModal.lib';
 
@@ -19,12 +16,6 @@ import { modeRequest, type WebhookMode } from './pipelineWebhookModal.lib';
  * under the §3.5 400-line budget. See `TriggerTypeSelector.tsx`'s own doc
  * comment for the full provenance and for #899's redesign of this surface.
  */
-
-/** Node types requiring user interaction and thus only supporting the Chat Message trigger (baseline: `INTERACTIVE_NODE_TYPES`). */
-const INTERACTIVE_NODE_TYPES: readonly string[] = [
-  FlowEditorConstants.PipelineNodeTypes.Hitl,
-  FlowEditorConstants.PipelineNodeTypes.Printer,
-];
 
 export const TRIGGER_TYPES = {
   chat_message: 'chat_message',
@@ -40,28 +31,6 @@ export const TRIGGER_OPTIONS: SingleSelectOption[] = [
 
 /** The cron the Schedule modal opens on when this pipeline has none yet (baseline: `PipelineScheduleModal`'s own default). */
 export const DEFAULT_PIPELINE_CRON = '0 0 * * 6';
-
-interface ParsedPipelineYaml {
-  readonly nodes?: readonly { readonly type?: string }[];
-  readonly interrupt_before?: readonly unknown[];
-  readonly interrupt_after?: readonly unknown[];
-}
-
-/** `TriggerTypeSelector.jsx:60-79`'s `hasInteractiveElements` computation. */
-export function computeHasInteractiveElements(versionInstructions: string | undefined): boolean {
-  if (!versionInstructions) return false;
-  let parsed: ParsedPipelineYaml | undefined;
-  try {
-    parsed = load(versionInstructions) as ParsedPipelineYaml | undefined;
-  } catch {
-    return false;
-  }
-  if (!parsed) return false;
-
-  const hasInteractiveNodes = (parsed.nodes ?? []).some(node => node.type !== undefined && INTERACTIVE_NODE_TYPES.includes(node.type));
-  const hasInterrupts = (parsed.interrupt_before?.length ?? 0) > 0 || (parsed.interrupt_after?.length ?? 0) > 0;
-  return hasInteractiveNodes || hasInterrupts;
-}
 
 export function buildTriggerTooltip(hasInteractiveElements: boolean): string {
   const base = t(

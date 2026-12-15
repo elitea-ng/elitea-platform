@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useState } from 'react';
 
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import FormControlLabel from '@mui/material/FormControlLabel';
@@ -101,6 +102,8 @@ export interface EditPipelineScheduleCardProps {
   readonly schedule: PipelineSchedule | undefined;
   readonly isBusy: boolean;
   readonly isReadOnly: boolean;
+  /** The pipeline holds a HITL/Printer node or an interrupt: a scheduled run would stall at it. Warns; never blocks. */
+  readonly hasInteractiveElements?: boolean | undefined;
   readonly onSave: (cron: string, active: boolean) => void;
   readonly onRemove: () => void;
 }
@@ -167,6 +170,15 @@ export function EditPipelineScheduleCard(props: EditPipelineScheduleCardProps): 
         }
         label={t('pages.pipelines.editPipeline.triggers.schedule.enable', 'Enabled')}
       />
+
+      {props.hasInteractiveElements === true && (
+        <Alert severity="warning" data-testid="pipeline-schedule-interactive-warning">
+          {t(
+            'pages.pipelines.editPipeline.triggers.schedule.interactiveWarning',
+            'This pipeline has a human-input (HITL) or Printer node, or an interrupt. A scheduled run has nobody to answer it and will stall there. You can still save the schedule.',
+          )}
+        </Alert>
+      )}
 
       <ThreadTargetLine projectId={props.projectId} target={schedule} testId="pipeline-schedule-thread" />
 

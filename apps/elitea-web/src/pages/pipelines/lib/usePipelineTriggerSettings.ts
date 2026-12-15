@@ -13,7 +13,7 @@ import {
   useGetPipelineInboundTrigger,
   useGetPipelineSchedule,
 } from '@/shared/api/generated/applications/applications';
-import type { PipelineInboundTrigger, PipelineSchedule } from '@/shared/api/generated/model';
+import type { PipelineInboundTrigger, PipelineInboundTriggerModeRequest, PipelineSchedule } from '@/shared/api/generated/model';
 
 /**
  * The data half of the pipeline's "Triggers & schedules" section — the
@@ -53,7 +53,8 @@ export interface PipelineTriggerSettings {
   /** The last write that failed, as a message the section can render. */
   readonly error: string | undefined;
   readonly isBusy: boolean;
-  readonly rotate: () => Promise<void>;
+  /** Creates or rotates the trigger; `mode` is the webhook type to write, and absent keeps the stored one. */
+  readonly rotate: (mode?: PipelineInboundTriggerModeRequest) => Promise<void>;
   readonly reveal: () => Promise<void>;
   readonly revoke: () => Promise<void>;
   readonly hideSecret: () => void;
@@ -121,9 +122,9 @@ export function usePipelineTriggerSettings(input: PipelineTriggerSettingsInput):
   );
 
   const rotate = useCallback(
-    () =>
+    (mode?: PipelineInboundTriggerModeRequest) =>
       run(async () => {
-        const response = await rotatePipelineInboundTrigger(projectId ?? 0, versionId ?? 0);
+        const response = await rotatePipelineInboundTrigger(projectId ?? 0, versionId ?? 0, mode);
         return response.status === 200 ? response.data.secret_url : undefined;
       }),
     [run, projectId, versionId],

@@ -66,13 +66,19 @@ const InboundProviderPath = InboundPath + "/{provider}"
 
 // TriggerTokenHeader is the preferred way to present the secret.
 //
-// Four carriers are accepted, in this order: `Authorization: Bearer`, this
-// header, GitLab's `X-Gitlab-Token` (GitLabTokenHeader), then `?token=`. The query parameter is LAST and is documented as the
+// Five carriers are accepted, in this order: `Authorization: Bearer`, this
+// header, GitLab's `X-Gitlab-Token` (GitLabTokenHeader), `X-Webhook-Token`
+// (WebhookTokenHeader), then `?token=`. The query parameter is LAST and is documented as the
 // least safe: a URL is written to proxy and browser logs, and a credential in
 // one outlives the request. It is accepted at all because a large share of
 // webhook senders cannot set a header, and a trigger nobody can call is not a
 // feature. This handler never logs the raw target.
 const TriggerTokenHeader = "X-Elitea-Trigger-Token" //nolint:gosec // header NAME, not a credential
+
+// WebhookTokenHeader is `X-Webhook-Token`, the header a v1 custom webhook sender
+// presents its secret in. It is one more bearer carrier, after GitLab's, and
+// is checked exactly like the others (constant time, one 401 on a wrong one).
+const WebhookTokenHeader = "X-Webhook-Token" //nolint:gosec // header NAME, not a credential
 
 // TriggerTokenQueryParam is the last-resort carrier.
 const TriggerTokenQueryParam = "token" //nolint:gosec // parameter NAME, not a credential
@@ -580,7 +586,7 @@ func EventsURL(projectID int64, executionID string) string {
 	return fmt.Sprintf("/api/v2/executions/%d/%s/events", projectID, executionID)
 }
 
-// presentedSecret reads the credential from the four accepted carriers.
+// presentedSecret reads the credential from the five accepted carriers.
 //
 // `X-Gitlab-Token` is GitLab's: a GitLab webhook's SECRET TOKEN is sent
 // verbatim in it, and GitLab cannot be made to send it anywhere else. Before
@@ -597,6 +603,9 @@ func presentedSecret(r *http.Request) string {
 		return header
 	}
 	if header := strings.TrimSpace(r.Header.Get(GitLabTokenHeader)); header != "" {
+		return header
+	}
+	if header := strings.TrimSpace(r.Header.Get(WebhookTokenHeader)); header != "" {
 		return header
 	}
 	return strings.TrimSpace(r.URL.Query().Get(TriggerTokenQueryParam))

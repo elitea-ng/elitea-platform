@@ -1,11 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { computeHasInteractiveElements } from '@/shared/lib/pipelineInteractive';
+
 import type { UsePipelineTriggersResult } from '../../api/usePipelineTriggers';
 import {
   TRIGGER_TYPES,
   buildTriggerTooltip,
-  computeHasInteractiveElements,
   buildTriggerList,
   currentTriggerKind,
   useAutoResetTriggerOnInteractive,
