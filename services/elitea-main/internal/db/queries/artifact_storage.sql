@@ -192,3 +192,23 @@ INSERT INTO centry.notifications (
     sqlc.arg('project_id')::integer, sqlc.arg('user_id')::integer,
     sqlc.arg('meta')::jsonb, 'artifact_bucket_expiring', now(), now()
 ) ON CONFLICT (uuid) DO NOTHING;
+
+-- name: ListProjectBucketsForTeardown :many
+-- The ONE definition of "the buckets project deletion owns": every live bucket
+-- row of the project, the hidden workspace bucket (shared/0168) and the system
+-- buckets (reports, tasks, index-artifacts) included. Every artifact read
+-- above hides the workspace bucket; deletion must not, or its objects leak and
+-- the step that counts what is left never reaches zero (#3530).
+-- CountProjectBucketsForTeardown below counts exactly this set.
+SELECT id, project_id, name, display_name, bucket_type, is_pinned, tags,
+       retention_days, expires_at, notified_at, created_at, updated_at, deleted_at
+FROM elitea_storage.buckets
+WHERE project_id = $1 AND deleted_at IS NULL
+ORDER BY name;
+
+-- name: CountProjectBucketsForTeardown :one
+-- Counts the rows ListProjectBucketsForTeardown lists: what project deletion
+-- still has to purge.
+SELECT count(*)::bigint
+FROM elitea_storage.buckets
+WHERE project_id = $1 AND deleted_at IS NULL;

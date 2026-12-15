@@ -431,3 +431,57 @@ INSERT INTO elitea_runtime.legal_holds (scope, user_id, reason, created_by) VALU
 		t.Fatalf("approval rows after the release = %d, want 0", got)
 	}
 }
+
+// A project that used a workspace thread has a hidden workspace bucket (shared
+// 0168) that every artifact read hides. Deleting the project must purge its
+// objects and rows like any other bucket: before #3530 teardown never listed
+// it while the "live buckets left" check counted it, so the step failed
+// forever and the objects leaked.
+func TestDeprovisionPurgesTheHiddenWorkspaceAndIndexBuckets(t *testing.T) {
+	pool := newProvisioningPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+
+	store := newPurgeStore()
+	provisioner := newPurgingProvisioner(t, pool, store)
+	created, err := provisioner.Provision(ctx, projectprovisioning.Request{
+		Name: "Workspace Bucket", OwnerID: 1, Limits: projectprovisioning.DefaultLimits(),
+	})
+	if err != nil {
+		t.Fatalf("provision: %v", err)
+	}
+	projectID := created.ProjectID
+
+	for _, bucket := range []struct{ name, kind string }{
+		{"elitea-workspaces", "workspace"},
+		{"index-artifacts", "system"},
+	} {
+		if _, err := pool.Exec(ctx,
+			`INSERT INTO elitea_storage.buckets (project_id, name, bucket_type) VALUES ($1, $2, $3)`,
+			projectID, bucket.name, bucket.kind); err != nil {
+			t.Fatalf("seed %s bucket: %v", bucket.name, err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO elitea_storage.objects (bucket_id, key, byte_length)
+			SELECT id, 'segment.bundle', 1 FROM elitea_storage.buckets WHERE project_id = $1 AND name = $2`,
+			projectID, bucket.name); err != nil {
+			t.Fatalf("seed %s object: %v", bucket.name, err)
+		}
+		store.seed(bucket.name, "segment.bundle")
+	}
+
+	if result, err := provisioner.Deprovision(ctx, projectID); err != nil {
+		t.Fatalf("deprovision: %v (steps=%+v)", err, result.RollbackSteps)
+	}
+
+	for _, bucket := range []string{"elitea-workspaces", "index-artifacts"} {
+		if got := store.count(bucket); got != 0 {
+			t.Errorf("the object store kept %d object(s) of the %s bucket", got, bucket)
+		}
+	}
+	if got := countRows(ctx, t, pool, ownedRowTables["elitea_storage.objects"], projectID); got != 0 {
+		t.Errorf("%d object row(s) survive the delete", got)
+	}
+	if got := countRows(ctx, t, pool, ownedRowTables["elitea_storage.buckets"], projectID); got != 0 {
+		t.Errorf("%d bucket row(s) survive the delete", got)
+	}
+}
