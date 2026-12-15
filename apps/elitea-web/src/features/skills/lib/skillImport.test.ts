@@ -117,6 +117,23 @@ describe('liftSkillHeader', () => {
     });
   });
 
+  it('restores the display name an export wrote beside its slug (#3775)', () => {
+    const lifted = liftSkillHeader({
+      ...base,
+      instructions:
+        '---\nname: my-review-helper-v2\ndescription: d\nmetadata:\n  display_name: My Review Helper (v2)\n  owner: me\n---\nBody',
+    });
+    expect(lifted?.value.name).toBe('My Review Helper (v2)');
+    expect(lifted?.value.frontmatter_json).toEqual({ metadata: { owner: 'me' } });
+  });
+
+  it('previews the display name of an exported SKILL.md (#3775)', () => {
+    const draft = parseSkillMarkdown(
+      '---\nname: my-review-helper-v2\ndescription: d\nmetadata:\n  display_name: My Review Helper (v2)\n---\nBody',
+    );
+    expect(draft.name).toBe('My Review Helper (v2)');
+  });
+
   it('reports a differing typed value as a conflict instead of overwriting it', () => {
     const lifted = liftSkillHeader({ ...base, name: 'mine', instructions: '---\nname: theirs\n---\nBody' });
     expect(lifted?.value.name).toBe('mine');

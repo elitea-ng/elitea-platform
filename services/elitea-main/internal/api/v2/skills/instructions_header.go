@@ -57,6 +57,7 @@ func splitInstructionsHeader(content string) (header map[string]any, body string
 // instructionsHeader is the part of a lifted header a skill write can use.
 type instructionsHeader struct {
 	Name        string
+	DisplayName string // metadata.display_name (#3775), restored over Name
 	Description string
 	Tags        []string
 	Frontmatter map[string]any // passthrough keys, ELITEA-owned keys removed
@@ -78,8 +79,13 @@ func decodeInstructionsHeader(raw map[string]any) (instructionsHeader, error) {
 	}
 	name, _ := raw["name"].(string)
 	description, _ := raw["description"].(string)
+	display, err := skillDisplayName(raw)
+	if err != nil {
+		return instructionsHeader{}, err
+	}
 	return instructionsHeader{
 		Name:        strings.TrimSpace(name),
+		DisplayName: display,
 		Description: strings.TrimSpace(description),
 		Tags:        tags,
 		Frontmatter: passthrough,
@@ -162,6 +168,9 @@ func fillIdentityFromHeader(sk *Skill, hdr instructionsHeader) error {
 			return err
 		}
 		sk.Name = hdr.Name
+		if hdr.DisplayName != "" {
+			sk.Name = hdr.DisplayName
+		}
 	}
 	if strings.TrimSpace(sk.Description) == "" && hdr.Description != "" {
 		if utf8.RuneCountInString(hdr.Description) > MaxSpecDescriptionLength {
