@@ -208,7 +208,7 @@ func gatewayCredentialRequestBody(configType string, data map[string]any) checkC
 		UseAnthropicEndpoints: useAnthropic,
 		AuthMode:              strVal(data, "auth_mode"),
 		TokenAudience:         strVal(data, "token_audience"),
-	}
+	}.withKeylessFields(data)
 }
 
 // modelConnectionChecker reads the model-test capability off the composed

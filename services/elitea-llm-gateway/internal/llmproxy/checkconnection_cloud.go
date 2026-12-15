@@ -103,10 +103,13 @@ var vertexGlobalLocations = map[string]struct{}{
 // too (issue #454).
 func bedrockCheckRegion(req checkConnectionRequest) (string, error) {
 	var missing []string
-	if strings.TrimSpace(req.AWSAccessKeyID) == "" {
+	// An admitted keyless payload carries no key: mintProbeToken exchanges
+	// the gateway's identity for one after every target passed the egress
+	// allowlist (checkconnection_workload_identity.go).
+	if !req.keyless && strings.TrimSpace(req.AWSAccessKeyID) == "" {
 		missing = append(missing, "aws_access_key_id")
 	}
-	if strings.TrimSpace(req.AWSSecretAccessKey) == "" {
+	if !req.keyless && strings.TrimSpace(req.AWSSecretAccessKey) == "" {
 		missing = append(missing, "aws_secret_access_key")
 	}
 	region := strings.TrimSpace(req.AWSRegionName)

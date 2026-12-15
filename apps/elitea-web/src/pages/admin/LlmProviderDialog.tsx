@@ -45,6 +45,7 @@ import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { LlmProviderAuthModeField } from './LlmProviderAuthModeField';
 import {
   endpointOrigin,
+  invalidProviderFields,
   missingProviderFields,
   providerAuthMode,
   providerDataFor,
@@ -139,7 +140,9 @@ export function LlmProviderDialog({
   const authMode = providerAuthMode(values);
   const fields = providerFields(type, authMode);
   const missing = missingProviderFields(type, values, editing !== undefined, editing?.auth_mode);
-  const canSubmit = name.trim() !== '' && missing.length === 0 && !isSaving;
+  const invalid = invalidProviderFields(type, values);
+  const canSubmit =
+    name.trim() !== '' && missing.length === 0 && Object.keys(invalid).length === 0 && !isSaving;
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
@@ -256,13 +259,15 @@ export function LlmProviderDialog({
               required={field.required && !(field.secret && editing !== undefined)}
               placeholder={placeholderFor(field, values)}
               slotProps={{ htmlInput: { 'data-testid': `llm-provider-${field.key}` } }}
+              error={invalid[field.key] !== undefined}
               helperText={
-                field.secret && editing !== undefined
+                invalid[field.key] ??
+                (field.secret && editing !== undefined
                   ? t(
                       'pages.admin.llmProviders.field.secretUnchanged',
                       'Leave blank to keep the stored value. It cannot be read back.',
                     )
-                  : field.helperText
+                  : field.helperText)
               }
             />
           ),

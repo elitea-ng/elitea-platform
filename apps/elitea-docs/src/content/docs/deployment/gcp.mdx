@@ -183,7 +183,7 @@ After the first sign-in, everything else is in the admin console, under **People
 
 ## Platform models with a service account
 
-Platform models are the shared models every project can use. An administrator adds them in the admin console. On GCP, authenticate them as the gateway's service account rather than with a pasted key.
+Platform models are the shared models every project can use. An administrator adds them in the admin console. On GCP, authenticate them as the gateway's service account rather than with a pasted key. The same keyless mode also reaches Amazon Bedrock and Azure OpenAI from GKE, and Vertex AI from other clouds; see [Keyless LLM providers](/deployment/keyless-providers).
 
 ### 1. Allow workload identity on the gateway
 

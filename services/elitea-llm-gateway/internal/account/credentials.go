@@ -9,6 +9,7 @@ import (
 	"github.com/maximhq/bifrost/core/schemas"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/requestlog"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/workloadidentity"
 )
 
 // credential is a single provider credential row read from the project's
@@ -70,6 +71,19 @@ type credential struct {
 	// Google ID token a workload-identity DIAL credential sends. Empty means the
 	// api_base origin.
 	tokenAudience string
+	// The keyless fields of issue #3887 (federation.go). None is a secret.
+	awsRoleARN, awsRoleSessionName string
+	azureTenantID, azureClientID   string
+	vertexWIFProvider, vertexSA    string
+	// awsSession holds the credentials the gateway exchanged for an admitted
+	// workload-identity Bedrock row; vertexExternalAccount is the explicit
+	// federation configuration of a federated vertex_ai row. Both are set by
+	// GetKeysForProvider only, never read from the row.
+	awsSession            *workloadidentity.AWSCredentials
+	vertexExternalAccount string
+	// vertexPodIdentity marks an admitted keyless vertex_ai row on the gcp
+	// source, which uses the pod's own Google identity (#1340).
+	vertexPodIdentity bool
 	// workloadIdentity is set by GetKeysForProvider AFTER admitWorkloadIdentity
 	// admitted the row. It is never read from the row directly, so a row that
 	// says workload_identity but was not admitted cannot reach buildKey with it.
@@ -165,6 +179,14 @@ type credentialData struct {
 	AuthMode string `json:"auth_mode"`
 	// TokenAudience is the ai_dial ID-token audience for workload identity.
 	TokenAudience string `json:"token_audience"`
+	// The keyless fields of issue #3887: an amazon_bedrock role, an Entra
+	// application, a Google Workload Identity Federation provider.
+	AWSRoleARN           string `json:"aws_role_arn"`
+	AWSRoleSessionName   string `json:"aws_role_session_name"`
+	AzureTenantID        string `json:"azure_tenant_id"`
+	AzureClientID        string `json:"azure_client_id"`
+	VertexWIFProvider    string `json:"vertex_workload_identity_provider"`
+	VertexServiceAccount string `json:"vertex_service_account"`
 }
 
 // noValueSentinel is the platform's "this field has no value" marker. The
@@ -382,6 +404,12 @@ func (a *EliteaAccount) loadCredentialScope(
 			useAnthropicEndpoints: d.UseAnthropicEndpoints,
 			authMode:              d.AuthMode,
 			tokenAudience:         storedValue(d.TokenAudience),
+			awsRoleARN:            strings.TrimSpace(storedValue(d.AWSRoleARN)),
+			awsRoleSessionName:    strings.TrimSpace(storedValue(d.AWSRoleSessionName)),
+			azureTenantID:         strings.TrimSpace(storedValue(d.AzureTenantID)),
+			azureClientID:         strings.TrimSpace(storedValue(d.AzureClientID)),
+			vertexWIFProvider:     strings.TrimSpace(storedValue(d.VertexWIFProvider)),
+			vertexSA:              strings.TrimSpace(storedValue(d.VertexServiceAccount)),
 		})
 	}
 	if err := rows.Err(); err != nil {

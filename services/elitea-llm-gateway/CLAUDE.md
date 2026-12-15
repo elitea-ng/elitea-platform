@@ -211,6 +211,12 @@ because each was a real bug found across 3 review rounds.
   back to a key or to bifrost's `DefaultAzureCredential`. A DIAL ID token is
   served with its key ALONE, because the context token reaches every key bifrost
   picks. The probe routes admit it only for the signed public project.
+  Since #3887 the mode also covers Bedrock, Azure OpenAI and Vertex outside
+  GKE through ONE configured source (`internal/workloadidentity`). Build every
+  provider key yourself from the gateway's own exchange; never set a bifrost
+  `RoleARN` and never rely on an SDK default chain. Check every token endpoint
+  against the egress allowlist before you contact it; never log or return a
+  token, a key or a token endpoint's body.
 - **The hop marker is the loop detector; the loop breaker is not** (issue #164).
   The gateway sets `X-Elitea-Llm-Hop` on every outbound provider request
   (`internal/account`) and refuses an inbound request that carries this

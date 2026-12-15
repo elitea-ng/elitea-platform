@@ -1,0 +1,347 @@
+---
+title: "Keyless LLM providers (workload identity)"
+description: "Let the LLM gateway sign in to Amazon Bedrock, Azure OpenAI, Vertex AI or AI DIAL with the identity of its own pod, on GKE, EKS, AKS or any Kubernetes cluster, with no stored key."
+---
+
+A platform LLM provider can hold no key. The LLM gateway then signs in with the identity of its own pod. This page shows which identity source to choose, how to set up the cloud side, and what to do when the gateway refuses a request. It needs chart **4.60.0 or newer**, and a chart that has the `llmGateway.workloadIdentity.source` value.
+
+## How it works
+
+- Only a **platform** provider can be keyless. An administrator adds it in **Administration › LLM providers**. A project credential with `auth_mode: workload_identity` is refused when it is saved. The gateway also refuses it.
+- The mode is off by default. Set `llmGateway.workloadIdentity.enabled: true`. The chart then sets `GATEWAY_WORKLOAD_IDENTITY_ENABLED=true`.
+- One gateway has **one identity source**. You choose it with `llmGateway.workloadIdentity.source`. The default is `gcp`. An existing install does not change.
+- The gateway never falls back. If the source cannot give a token, or the cloud refuses it, the request fails with a named reason. The gateway does not try another credential.
+- The gateway keeps each credential in memory. It asks for a new one 5 minutes before the old one expires.
+- The gateway reads only the values of the source that you chose. It does not use the default credential chain of a cloud SDK.
+
+## Choose a source
+
+The rows are where the gateway runs. The columns are where the model is.
+
+| Gateway runs on | Amazon Bedrock | Azure OpenAI | Vertex AI | AI DIAL |
+|---|---|---|---|---|
+| GKE | `gcp` (Google ID token to AWS STS) or `kubernetes` | `gcp` (Google ID token to Entra ID) or `kubernetes` | `gcp` | `gcp` |
+| EKS | `aws-irsa` or `aws-pod-identity`; or `kubernetes` | `kubernetes` | `kubernetes` | Not supported |
+| AKS | `kubernetes` | `azure-workload-identity` or `azure-managed-identity`; or `kubernetes` | `kubernetes` | Not supported |
+| Other Kubernetes | `kubernetes` | `kubernetes` | `kubernetes` | Not supported |
+
+Each source serves only these provider types. The gateway refuses any other pair with `WORKLOAD_IDENTITY_SOURCE_UNSUPPORTED`.
+
+| Source | Amazon Bedrock | Azure OpenAI | Vertex AI | AI DIAL |
+|---|---|---|---|---|
+| `gcp` | Yes | Yes | Yes (pod Google identity) | Yes |
+| `kubernetes` | Yes | Yes | Yes | No |
+| `aws-irsa` | Yes | No | No | No |
+| `aws-pod-identity` | Yes | No | No | No |
+| `azure-workload-identity` | No | Yes | No | No |
+| `azure-managed-identity` | No | Yes | No | No |
+
+Notes:
+
+- The `kubernetes` source is the cross-cloud route. The pod gets a projected service-account token for each target. The target trusts the cluster's OIDC issuer.
+- EKS Pod Identity gives credentials from an agent. It does not give an OIDC token. It cannot sign in to Azure or Google. Use `kubernetes` for those targets.
+- Vertex AI from AWS through the AWS provider type of Google workload identity federation is not supported yet. Use `kubernetes`.
+- One gateway has one source. If you need two clouds with different sources, use `kubernetes`, which serves Bedrock, Azure OpenAI and Vertex AI together.
+
+## The sources
+
+Set the values under `llmGateway.workloadIdentity` in your values file. Replace every `<PLACEHOLDER>`.
+
+### gcp
+
+The default. The gateway reads the GKE metadata server (`169.254.169.254`). It is the setup of [Deploy on Google Cloud](/deployment/gcp#platform-models-with-a-service-account).
+
+```yaml
+llmGateway:
+  workloadIdentity:
+    enabled: true
+    source: gcp
+    gcp:
+      serviceAccount: elitea-llm@<PROJECT_ID>.iam.gserviceaccount.com
+      # Only for Bedrock or Azure OpenAI rows. Empty uses the defaults.
+      awsAudience: ""    # default: sts.amazonaws.com
+      azureAudience: ""  # default: api://AzureADTokenExchange
+```
+
+- The chart renders the `iam.gke.io/gcp-service-account` annotation on the gateway's service account.
+- The chart opens egress to `169.254.169.254:80` and `169.254.169.252:988` when `llmGateway.networkPolicy.enabled` is true.
+- For Bedrock and Azure OpenAI, the gateway asks Google for an ID token of the service account. It sends the token to AWS STS or to Entra ID.
+
+### kubernetes
+
+The gateway reads projected service-account tokens. Use it on any cluster that has an OIDC issuer the target can reach.
+
+```yaml
+llmGateway:
+  workloadIdentity:
+    enabled: true
+    source: kubernetes
+    kubernetes:
+      audiences:
+        aws: sts.amazonaws.com
+        azure: api://AzureADTokenExchange
+        gcp: https://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<POOL_ID>/providers/<PROVIDER_ID>
+      expirationSeconds: 3600
+```
+
+- Set the audience of each target you use. Set at least one.
+- The chart projects one token file per target into `/var/run/secrets/elitea.ai/workload-identity`. The files are `aws`, `azure` and `gcp`. The directory is `GATEWAY_WORKLOAD_IDENTITY_TOKEN_DIR`.
+- The gateway reads the file again at each exchange. The kubelet rotates it.
+- The subject of every token is `system:serviceaccount:<NAMESPACE>:<SERVICE_ACCOUNT>`. Get the service account name with `kubectl -n <NAMESPACE> get sa`. With release name `elitea`, it is `elitea-llm-gateway`.
+
+### aws-irsa
+
+EKS IAM roles for service accounts.
+
+```yaml
+llmGateway:
+  workloadIdentity:
+    enabled: true
+    source: aws-irsa
+    awsIrsa:
+      roleArn: arn:aws:iam::<ACCOUNT_ID>:role/<SOURCE_ROLE>
+```
+
+- The chart renders the `eks.amazonaws.com/role-arn` annotation. The EKS pod identity webhook then sets `AWS_ROLE_ARN` and `AWS_WEB_IDENTITY_TOKEN_FILE`. The gateway reads these two values.
+- If the provider row has a role ARN that differs from the source role, the gateway calls `sts:AssumeRole` with the source role to get the provider role.
+
+### aws-pod-identity
+
+EKS Pod Identity. Create the association in the EKS API. The chart sets nothing on the service account.
+
+```yaml
+llmGateway:
+  workloadIdentity:
+    enabled: true
+    source: aws-pod-identity
+```
+
+```bash
+aws eks create-pod-identity-association --cluster-name <CLUSTER_NAME> \
+  --namespace <NAMESPACE> --service-account <SERVICE_ACCOUNT> \
+  --role-arn arn:aws:iam::<ACCOUNT_ID>:role/<SOURCE_ROLE>
+```
+
+- The EKS Pod Identity Agent add-on must run.
+- EKS Pod Identity sets `AWS_CONTAINER_CREDENTIALS_FULL_URI` and `AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE`. The gateway reads these two values.
+- The gateway accepts only the agent address, `http://169.254.170.23/...` or `http://[fd00:ec2::23]/...`. It refuses any other address.
+- The chart opens egress to `169.254.170.23:80`.
+
+### azure-workload-identity
+
+AKS workload identity.
+
+```yaml
+llmGateway:
+  workloadIdentity:
+    enabled: true
+    source: azure-workload-identity
+    azureWorkloadIdentity:
+      clientId: <CLIENT_ID>
+      tenantId: <TENANT_ID>   # optional
+```
+
+- The chart renders the `azure.workload.identity/client-id` annotation, the optional `azure.workload.identity/tenant-id` annotation, and the pod label `azure.workload.identity/use: "true"`.
+- The AKS webhook then sets `AZURE_FEDERATED_TOKEN_FILE`, `AZURE_CLIENT_ID` and `AZURE_TENANT_ID`. The gateway reads these three values.
+
+### azure-managed-identity
+
+The managed identity of the node pool. The gateway reads the Azure Instance Metadata Service (`169.254.169.254`).
+
+```yaml
+llmGateway:
+  workloadIdentity:
+    enabled: true
+    source: azure-managed-identity
+    azureManagedIdentity:
+      clientId: ""   # empty: system-assigned identity
+```
+
+- For a user-assigned identity, set `clientId`. The chart sets `GATEWAY_WORKLOAD_IDENTITY_AZURE_CLIENT_ID`.
+- The chart opens egress to `169.254.169.254:80`.
+
+<Warning title="Every pod on the node can use this identity">
+Every pod on the node can reach the metadata service. Use `azure-workload-identity` where AKS supports it.
+</Warning>
+
+An unknown source, or a source without its required value, fails the chart render. With `enabled: false`, the chart does not check these values. After the install, `helm template` with `--show-only templates/NOTES.txt` prints the cloud-side commands for your source.
+
+## The targets
+
+Do the target side once for each provider. All names below are placeholders.
+
+### Amazon Bedrock
+
+<Steps>
+<Step title="Add an IAM OIDC identity provider">
+Add the identity provider that matches your source.
+- `kubernetes` source: the issuer URL of your cluster, `<ISSUER_URL>`, and the audience `sts.amazonaws.com`.
+- `gcp` source: the issuer `https://accounts.google.com`. The audience is the unique ID of the Google service account.
+- `aws-irsa` and `aws-pod-identity`: no identity provider is needed for the source role. EKS has one for the cluster.
+</Step>
+<Step title="Create the provider role">
+Create the role that the provider row names. For the `kubernetes` source, the trust policy is:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": { "Federated": "arn:aws:iam::<ACCOUNT_ID>:oidc-provider/<ISSUER_HOST_AND_PATH>" },
+    "Action": "sts:AssumeRoleWithWebIdentity",
+    "Condition": {
+      "StringEquals": {
+        "<ISSUER_HOST_AND_PATH>:aud": "sts.amazonaws.com",
+        "<ISSUER_HOST_AND_PATH>:sub": "system:serviceaccount:<NAMESPACE>:<SERVICE_ACCOUNT>"
+      }
+    }
+  }]
+}
+```
+
+For the `gcp` source, use the provider `accounts.google.com`. Set the `accounts.google.com:aud` condition to the unique ID of the Google service account, and `accounts.google.com:sub` to the same value.
+
+For `aws-irsa` and `aws-pod-identity`, the provider role trusts the source role instead. The principal is `{ "AWS": "arn:aws:iam::<ACCOUNT_ID>:role/<SOURCE_ROLE>" }` with the action `sts:AssumeRole`. The source role also needs `sts:AssumeRole` on the provider role. If the provider row has no role ARN, the gateway uses the source role directly, and you need no second role.
+</Step>
+<Step title="Grant least privilege">
+Attach this policy to the role that calls Bedrock:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"],
+    "Resource": [
+      "arn:aws:bedrock:<REGION>::foundation-model/<MODEL_ID>",
+      "arn:aws:bedrock:<REGION>:<ACCOUNT_ID>:inference-profile/<PROFILE_ID>"
+    ]
+  }]
+}
+```
+
+List only the models and inference profiles that you publish. Enable model access for each model in the Bedrock console.
+</Step>
+</Steps>
+
+### Azure OpenAI
+
+<Steps>
+<Step title="Create the identity">
+Create a Microsoft Entra app registration, or a user-assigned managed identity. Note its client ID and your tenant ID.
+</Step>
+<Step title="Add a federated identity credential">
+Use these values.
+
+| Field | `kubernetes` and `azure-workload-identity` | `gcp` |
+|---|---|---|
+| Issuer | `<ISSUER_URL>` (the cluster issuer; on AKS, the OIDC issuer URL of the cluster) | `https://accounts.google.com` |
+| Subject | `system:serviceaccount:<NAMESPACE>:<SERVICE_ACCOUNT>` | The unique ID of the Google service account |
+| Audience | `api://AzureADTokenExchange` | `api://AzureADTokenExchange` |
+
+The `azure-managed-identity` source needs no federated credential.
+</Step>
+<Step title="Assign the role">
+Assign **Cognitive Services OpenAI User** on the Azure OpenAI resource to the app, to the managed identity, or to the node pool identity for `azure-managed-identity`. Do not assign a wider role.
+</Step>
+</Steps>
+
+### Vertex AI
+
+For the `gcp` source on GKE, follow [Deploy on Google Cloud](/deployment/gcp#platform-models-with-a-service-account). The steps below are for the `kubernetes` source.
+
+<Steps>
+<Step title="Create a workload identity pool and an OIDC provider">
+```bash
+gcloud iam workload-identity-pools create <POOL_ID> --location global --project <PROJECT_ID>
+
+gcloud iam workload-identity-pools providers create-oidc <PROVIDER_ID> \
+  --location global --workload-identity-pool <POOL_ID> \
+  --issuer-uri <ISSUER_URL> \
+  --allowed-audiences "https://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<POOL_ID>/providers/<PROVIDER_ID>" \
+  --attribute-mapping "google.subject=assertion.sub"
+```
+The allowed audience must be the same as `kubernetes.audiences.gcp` in the chart values.
+</Step>
+<Step title="Grant access">
+Choose one.
+- **No impersonation.** Grant the role directly to the pool principal:
+```bash
+gcloud projects add-iam-policy-binding <PROJECT_ID> \
+  --role roles/aiplatform.user \
+  --member "principal://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<POOL_ID>/subject/system:serviceaccount:<NAMESPACE>:<SERVICE_ACCOUNT>"
+```
+- **With a service account.** Let the pool principal impersonate it, and set the service account in the provider row:
+```bash
+gcloud iam service-accounts add-iam-policy-binding <SERVICE_ACCOUNT_EMAIL> \
+  --role roles/iam.workloadIdentityUser \
+  --member "principal://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<POOL_ID>/subject/system:serviceaccount:<NAMESPACE>:<SERVICE_ACCOUNT>"
+
+gcloud projects add-iam-policy-binding <PROJECT_ID> \
+  --role roles/aiplatform.user \
+  --member "serviceAccount:<SERVICE_ACCOUNT_EMAIL>"
+```
+</Step>
+<Step title="Enable the API">
+Enable the Vertex AI API in the project that you name in the provider form.
+</Step>
+</Steps>
+
+### AI DIAL
+
+AI DIAL works only with the `gcp` source. The gateway sends a Google ID token. See [Deploy on Google Cloud](/deployment/gcp#platform-models-with-a-service-account).
+
+## The provider form
+
+In **Administration › LLM providers**, add the provider and set **Authentication** to **Workload identity**. The form shows the fields below. There is no key field.
+
+| Type | Field | Required | Notes |
+|---|---|---|---|
+| Amazon Bedrock | Region (`aws_region_name`) | Yes | Example `us-east-1`. China regions are not supported. |
+| Amazon Bedrock | IAM role ARN (`aws_role_arn`) | For `gcp` and `kubernetes` | Optional for `aws-irsa` and `aws-pod-identity`. Empty uses the source role. |
+| Amazon Bedrock | Role session name (`aws_role_session_name`) | No | 2 to 64 characters. Default `elitea-llm-gateway`. |
+| Azure OpenAI | Endpoint (`api_base`) | Yes | The Azure OpenAI resource URL. |
+| Azure OpenAI | API version (`api_version`) | No | |
+| Azure OpenAI | Tenant ID (`azure_tenant_id`) | For `gcp` and `kubernetes` | A GUID. On AKS it defaults to the webhook value. |
+| Azure OpenAI | Client ID (`azure_client_id`) | For `gcp` and `kubernetes` | A GUID. With `azure-managed-identity`, empty uses the system-assigned identity. |
+| Vertex AI | Project (`vertex_project`) | Yes | |
+| Vertex AI | Location (`vertex_location`) | Yes | |
+| Vertex AI | Workload identity provider (`vertex_workload_identity_provider`) | For `kubernetes` | Format `projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<POOL_ID>/providers/<PROVIDER_ID>`. Leave empty for `gcp`. |
+| Vertex AI | Service account to impersonate (`vertex_service_account`) | No | Only for `kubernetes`. |
+| AI DIAL | Endpoint (`api_base`), Token audience (`token_audience`) | Endpoint | Unchanged. |
+
+A keyless provider must not carry a key: no `aws_access_key_id`, no `aws_secret_access_key`, no `api_key`, no `vertex_credentials`. Elitea checks every value when you save, and the gateway checks it again.
+
+Save the provider first. Then select **Test connection**. A keyless provider can be tested only after it is saved. A warning under the Workload identity option means `llmGateway.workloadIdentity.enabled` is not on.
+
+## Egress allowlist
+
+If you set `GATEWAY_EGRESS_ALLOWLIST` (`llmGateway.env`), or `egress_allowlist` rows, add the hosts that the gateway contacts to sign in. The gateway checks them like the `api_base` of a provider.
+
+| Cloud | Hosts to add |
+|---|---|
+| AWS | `sts.<REGION>.amazonaws.com` for the region of the row; `bedrock-runtime.<REGION>.amazonaws.com` |
+| Azure | `login.microsoftonline.com`; `<RESOURCE>.openai.azure.com` |
+| Google | `sts.googleapis.com`; `iamcredentials.googleapis.com`; `<LOCATION>-aiplatform.googleapis.com` |
+
+Add only the hosts of the clouds that you use. A missing host fails the request with `EGRESS_HOST_NOT_ALLOWED`.
+
+The link-local identity endpoints (`169.254.169.254`, `169.254.170.23`) are not in the allowlist. The chart opens them in the gateway's NetworkPolicy for the source that you chose. The in-process egress guard still refuses any provider address that resolves to a link-local address, so a tenant cannot reach them.
+
+## Refusal reasons
+
+The gateway logs the reason and fails the request. It never uses another credential.
+
+| Reason | Meaning | What to do |
+|---|---|---|
+| `WORKLOAD_IDENTITY_NOT_ALLOWED` | The row is not a shared row of the public project, or the mode is off. | Use a platform provider. Set `llmGateway.workloadIdentity.enabled: true`. |
+| `WORKLOAD_IDENTITY_SOURCE_UNSUPPORTED` | The source of this gateway cannot serve this provider type, or a field that the source needs is missing. | Check the tables on this page. Change the source, or fill the missing field. |
+| `WORKLOAD_IDENTITY_TOKEN_UNAVAILABLE` | The gateway could not read or create the token of its own source. | Check the annotation, the webhook, the token file or the metadata endpoint. Check the NetworkPolicy. |
+| `WORKLOAD_IDENTITY_EXCHANGE_FAILED` | AWS, Entra ID or Google refused the token, or the gateway could not reach them. The request is safe to retry. | Check the trust policy, the issuer, the audience, the subject and the egress. |
+| `INVALID_CREDENTIAL_AUTH_MODE` | The row has an `auth_mode` value that the gateway does not know. | Save the provider again with **Workload identity**. |
+| `INCOMPLETE_PROVIDER_CREDENTIAL` | A required field is empty, or the row also holds a key. | Fill the field. Remove the key. |
+| `EGRESS_HOST_NOT_ALLOWED` | A host is not in the egress allowlist. | Add the host. See [Egress allowlist](#egress-allowlist). |
+
+An unknown `source` value stops the gateway at start.
+
+{/* source: deploy/helm/elitea/values.yaml (llmGateway.workloadIdentity); deploy/helm/elitea/templates/NOTES.txt; apps/elitea-web/src/shared/i18n/en.json (pages.admin.llmProviders.field.*) */}

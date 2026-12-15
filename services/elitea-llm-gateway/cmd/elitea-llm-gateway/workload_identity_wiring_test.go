@@ -41,7 +41,7 @@ func TestWorkloadIdentityReachesTheAccount(t *testing.T) {
 		}
 		return true
 	})
-	for _, field := range []string{"WorkloadIdentityEnabled", "IdentityTokens", "PublicProjectID"} {
+	for _, field := range []string{"WorkloadIdentityEnabled", "IdentityTokens", "PublicProjectID", "Federation"} {
 		if !found[field] {
 			t.Errorf("account.Config in main.go does not set %s — keyless platform credentials are refused "+
 				"for every request although the operator armed them", field)
