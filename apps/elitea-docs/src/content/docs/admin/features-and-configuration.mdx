@@ -12,6 +12,7 @@ description: "Feature toggles and the platform configuration sections not covere
   <Card title="Agent Publishing" icon="upload">Block agent publishing platform-wide, restrict it to named projects, and set the categories offered. While blocked, the agent menu shows **Publish** disabled with the reason in every project not on the list; an empty list blocks every project.</Card>
   <Card title="Skill Publishing" icon="upload">The same three controls, for skills, plus the projects whose skills every project trusts without a per-project review.</Card>
   <Card title="Analytics" icon="chart-line">Turn on the project Analytics tab (Settings › Analytics).</Card>
+  <Card title="Share Links" icon="link">The longest lifetime a share link may be created with: 1 day, 7 days, 30 days (the default), 90 days, 1 year or never. The share dialog offers only expiries up to it, and the server refuses a longer one. Links already issued keep their dates.</Card>
   <Card title="Help Center" icon="life-buoy">The links shown on the in-app Help Center page.</Card>
   <Card title="Support Assistant" icon="message-circle">Enable the assistant, and set which project and agent answer it.</Card>
   <Card title="Voice Features" icon="mic">Turn voice input and text-to-speech on, or keep the controls visible but disabled.</Card>
@@ -176,7 +177,7 @@ The Configuration and Features pages list only the sections the caller can open,
 | Code Packages (`code_packages`) | Agents and governance | `agents.governance.view` | `agents.governance.manage` | none |
 | Entitlement Export (`entitlement_export`) | Security | `entitlements.export` | `entitlements.export.manage` | `entitlements.export` |
 | Default Secrets (`default_secrets`) | Platform | `platform.config.view` | `platform.config.manage` | none |
-| Help Center (`resources`), Banner (`dedicated_banner`), Support Assistant (`support_assistant`), Voice Features (`voice_features`), Analytics (`analytics`), Client Telemetry (`client_telemetry`) | Platform | `platform.config.view` | `platform.config.manage` | none |
+| Help Center (`resources`), Banner (`dedicated_banner`), Support Assistant (`support_assistant`), Voice Features (`voice_features`), Analytics (`analytics`), Share Links (`share_links`), Client Telemetry (`client_telemetry`) | Platform | `platform.config.view` | `platform.config.manage` | none |
 | Native clients (`native_clients`), Native client policy (`native_client_policy`), Cloud executor (`cloud_executor`) | Platform | `configuration.native_clients` | `configuration.native_clients` | `configuration.native_clients` |
 | Branding (`branding`) | Platform | `configuration.branding` | `configuration.branding` | `configuration.branding` |
 | Microsoft apps (`microsoft_apps`) | Platform | `configuration.microsoft_apps` | `configuration.microsoft_apps` | `configuration.microsoft_apps` |

@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.130
+ * client contract:    1.131
  * operations sha256:  d2abab2f9673b3c3fc4fa4a55cbf8adaa9061bbfefb470b2ed00cbcbfad19d93
  */
 export interface paths {
@@ -4504,6 +4504,8 @@ export interface components {
             forked_messages?: {
                 [key: string]: string;
             };
+            /** @description Whether a message of the conversation carries a file (an upload or an agent-produced file). Only the conversation list rows of the rail carry it (issue 3748); the row menu enables "Export with attachments (.zip)" on it. Absent means false. */
+            has_attachments?: boolean;
             id: number;
             /** @description Client contract 1.10. The conversation is archived in its project (archiveConversation). The archive is shared by the project, as the pin is: every member who can see the row sees the same value. An archived row keeps its `is_pinned`; a client leaves archived rows out of its pinned section. An archive or unarchive re-delivers the row in the `changes_since` delta of every member who can see it; it does not change `updated_at`. A server before 1.10 omits the field, which means not archived. */
             is_archived: boolean;
@@ -8005,8 +8007,8 @@ export interface operations {
     exportConversation: {
         parameters: {
             query?: {
-                /** @description `md` (the default) is the readable document — a title, a short header block and one section per message. `json` is the faithful one, carrying every field the transcript read returns. Any other value is a 400 rather than a silent fallback, because a client that asked for a format it did not get would save the wrong extension. */
-                format?: "md" | "markdown" | "json";
+                /** @description `md` (the default) is the readable document — a title, a short header block and one section per message. `json` is the faithful one, carrying every field the transcript read returns. `zip` (issue 3748) is `transcript.json` plus the conversation's attachments and agent-produced files, each under `attachments/<name>`; every message lists its files under `attachments` with that path, and `included: false` for a file the caller cannot be given. Only files in the conversation's own attachment space are added. The archive is streamed. A conversation with more than 200 files, or more than 256 MiB of files, is refused with 413 `export_too_large` before anything is sent. Any other value is a 400 rather than a silent fallback, because a client that asked for a format it did not get would save the wrong extension. */
+                format?: "md" | "markdown" | "json" | "zip";
             };
             header?: {
                 /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
@@ -8022,7 +8024,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The transcript document. `text/markdown` for `format=md`, `application/json` for `format=json`. */
+            /** @description The transcript document. `text/markdown` for `format=md`, `application/json` for `format=json`, `application/zip` for `format=zip`. */
             200: {
                 headers: {
                     /** @description `attachment` plus the derived filename. Exposed to browser fetch through Access-Control-Expose-Headers, because the web client names the saved file from it. */
@@ -8031,6 +8033,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationExport"];
+                    "application/zip": string;
                     "text/markdown": string;
                 };
             };
@@ -8046,6 +8049,15 @@ export interface operations {
             401: components["responses"]["401"];
             403: components["responses"]["403"];
             404: components["responses"]["404"];
+            /** @description `export_too_large`: `format=zip` and the conversation's files are more than 200 or more than 256 MiB. Nothing was sent; use `json` or `md` for the transcript alone. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             426: components["responses"]["ClientUpgradeRequired"];
             500: components["responses"]["500"];
         };

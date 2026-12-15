@@ -858,6 +858,32 @@ Under **Configuration › Markdown Image Hosts**, an administrator with `platfor
 - Keep the list to hosts you control. A listed host that itself forwards requests, or that serves content anyone can upload, lets an image carry data out through it.
 - Decide whether an upgraded deployment switches to `allowlist`, and when.
 
+## Share links
+
+### The risk
+
+A share link is a bearer credential for conversation content: anyone who holds the link reads the conversation, with no sign-in, until the link expires or its owner revokes it. A link with no end date is one its owner stops thinking about within a day.
+
+### What is enforced
+
+The longest lifetime of a link is a platform setting, **Configuration › Share Links › Longest share-link lifetime**: `1d`, `7d`, `30d`, `90d`, `1y` or `never`. A workspace that never saved it uses `30d`. The share dialog offers only the expiries up to the setting and offers **Never expires** only when the setting is `never`. The server enforces the same limit when a link is created and refuses a longer expiry with 400, whatever a client sends. A read of the setting that fails counts as `30d`, never `never`.
+
+**`never` is an opt-in by the administrator.** Only while the setting is `never` can a link be created with no expiry. Choose it only if you accept links that stay readable until someone revokes them. Every other value keeps an end date on every new link.
+
+**Lowering the setting does not shorten a link already issued.** The limit applies to links created from then on; an existing link keeps the date it was given, including a link with no expiry. To end an existing link, revoke it from the conversation's share dialog. An expired or revoked link, and one that never existed, all answer with the same "unavailable" page.
+
+### Configure
+
+**Configuration › Share Links** needs `platform.config.manage` to save and `platform.config.view` to read. See [Features and configuration](/admin/features-and-configuration).
+
+### Evidence
+
+Each save writes one `ai.elitea.security.v1.config.changed` event (action `config.share_links.changed`) naming the changed key and the longest lifetime in effect (`max_lifetime:<value>`).
+
+### Customer responsibility
+
+Choose the longest lifetime your data-handling rules allow, review the links your users keep open, and treat `never` as an exception.
+
 ## Untrusted content
 
 ### The risk

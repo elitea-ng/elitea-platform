@@ -28,6 +28,7 @@ type activityRow struct {
 	} `json:"activity"`
 	LastActivityAt string `json:"last_activity_at"`
 	Unread         bool   `json:"unread"`
+	HasAttachments bool   `json:"has_attachments"`
 }
 
 type activityListing struct {
@@ -87,6 +88,11 @@ func TestGroupedListingCarriesTheActivityAndCountsNeedsYou(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A file rode a message of the finished conversation only (issue 3748).
+	if _, err := pool.Exec(ctx, `INSERT INTO p_1.chat_message_items (message_group_id, item_type)
+		SELECT id, 'attachment_message' FROM p_1.chat_message_group WHERE conversation_id = $1 LIMIT 1`, done); err != nil {
+		t.Fatal(err)
+	}
 	// User 7 read the finished conversation.
 	if _, err := pool.Exec(ctx, `INSERT INTO p_1.chat_conversation_reads (conversation_id, user_id) VALUES ($1, 7)`, done); err != nil {
 		t.Fatal(err)
@@ -103,6 +109,11 @@ func TestGroupedListingCarriesTheActivityAndCountsNeedsYou(t *testing.T) {
 	}
 	if needsYou != 1 {
 		t.Fatalf("needs_you over the date groups = %d, want 1", needsYou)
+	}
+	for id, row := range rows {
+		if row.HasAttachments != (id == done) {
+			t.Errorf("conversation %d has_attachments = %v, want %v", id, row.HasAttachments, id == done)
+		}
 	}
 	want := map[int]struct {
 		state  string
