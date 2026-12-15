@@ -37,6 +37,15 @@ interface CatalogueRow {
   type?: unknown;
   description?: unknown;
   supports_reasoning?: unknown;
+  reasoning_control?: unknown;
+}
+
+const VALID_CONTROLS = new Set<string>(['effort', 'budget', 'toggle', 'fixed_on', 'fixed_off']);
+
+type ModelReasoningControl = NonNullable<ModelOption['reasoningControl']>;
+
+function toControl(raw: unknown): ModelReasoningControl | undefined {
+  return typeof raw === 'string' && VALID_CONTROLS.has(raw) ? (raw as ModelReasoningControl) : undefined;
 }
 
 /** The catalogue's chat models, by name, the first of each name kept (the project's own come first). */
@@ -48,7 +57,13 @@ export function chatModels(body: unknown): ModelOption[] {
     if (typeof row.name !== 'string' || row.name === '' || seen.has(row.name)) continue;
     if (row.type !== undefined && row.type !== 'llm_model') continue;
     seen.add(row.name);
-    out.push({ name: row.name, description: typeof row.description === 'string' && row.description !== '' ? row.description : undefined, supportsReasoning: row.supports_reasoning === true });
+    const reasoningControl = toControl(row.reasoning_control);
+    out.push({
+      name: row.name,
+      description: typeof row.description === 'string' && row.description !== '' ? row.description : undefined,
+      supportsReasoning: row.supports_reasoning === true,
+      ...(reasoningControl !== undefined ? { reasoningControl } : {}),
+    });
   }
   return out;
 }

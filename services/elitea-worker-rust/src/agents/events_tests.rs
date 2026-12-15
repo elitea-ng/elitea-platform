@@ -4272,3 +4272,100 @@ fn inline_code_fanout_member_projects_lifecycle_and_result_with_hierarchy_under_
         }
     }
 }
+
+#[test]
+fn pipeline_state_writers_v1_disabled_omits_writers_while_keeping_keys() {
+    let mut projector = AgentEventProjector::new(
+        AgentEventProjectionContext::pipeline_fixture(json!({}))
+            .with_pipeline_trace_v1(true)
+            .with_pipeline_state_writers_v1(false),
+    )
+    .unwrap();
+    projector.start(timestamp(0)).unwrap();
+
+    let mut state = adk_rust::graph::State::new();
+    state.insert("summary".into(), json!("ok"));
+    state.insert(
+        "__elitea_pipeline_state_writers_v1".into(),
+        json!({"summary": "WriterNode"}),
+    );
+    let mut ps_ev =
+        crate::agents::graph::pipeline_node_trace::PipelineStateEvent::build_event("p", &state)
+            .unwrap();
+    ps_ev.author = "root-agent".to_owned();
+    ps_ev.invocation_id = "inv-1".to_owned();
+
+    let batch: Vec<_> = projector
+        .project(&ps_ev)
+        .unwrap()
+        .into_iter()
+        .map(|ev| current(&ev))
+        .collect();
+    assert_eq!(batch.len(), 2);
+    let end_meta = &batch[0]["response_metadata"]["metadata"]["pipeline_state_v1"];
+    assert_eq!(end_meta["keys"], json!(["summary"]));
+    assert!(end_meta.get("writers").is_none());
+}
+
+#[test]
+fn six_tier_child_pipeline_state_with_many_keys_and_writers_stays_under_2048b_after_overlay() {
+    let mut projector = AgentEventProjector::new(
+        AgentEventProjectionContext::pipeline_fixture(json!({}))
+            .with_pipeline_trace_v1(true)
+            .with_pipeline_state_writers_v1(true),
+    )
+    .unwrap();
+    projector.start(timestamp(0)).unwrap();
+
+    let mut state = adk_rust::graph::State::new();
+    let mut writers = serde_json::Map::new();
+    for i in 0..45 {
+        let key = format!("pipeline_state_output_field_{i:02}_extra_name");
+        state.insert(key.clone(), json!(i));
+        writers.insert(key, json!(format!("worker_node_{i:02}")));
+    }
+    state.insert(
+        "__elitea_pipeline_state_writers_v1".into(),
+        Value::Object(writers),
+    );
+    let mut ps_ev = crate::agents::graph::pipeline_node_trace::PipelineStateEvent::build_event(
+        "deep_child_pipe",
+        &state,
+    )
+    .unwrap();
+    ps_ev.author = "root-agent".to_owned();
+    ps_ev.invocation_id = "inv-1".to_owned();
+
+    let mut batch = projector.project(&ps_ev).unwrap();
+    // Apply 6 nested tiers one by one from inner to outer, matching nested ChildProjector folding.
+    for tier_idx in (1..=6).rev() {
+        let tier = super::events::AgentPathTier {
+            name: format!("tier_{tier_idx}_saved_pipeline_runner"),
+            call_id: format!("call_tier_{tier_idx:02}_abcdef123456"),
+            sibling_ordinal: Some(tier_idx),
+        };
+        batch = super::events::overlay_batch_hierarchy(batch, std::slice::from_ref(&tier)).unwrap();
+    }
+
+    let frames: Vec<_> = batch.into_iter().map(|ev| current(&ev)).collect();
+    assert_eq!(frames.len(), 2);
+    let end_rm = &frames[0]["response_metadata"];
+    let end_meta = &end_rm["metadata"];
+    let end_tool_meta = &end_rm["tool_meta"]["metadata"];
+    assert_eq!(end_meta, end_tool_meta);
+    assert!(
+        serde_json::to_vec(end_meta).unwrap().len() <= 2048,
+        "end metadata len = {}",
+        serde_json::to_vec(end_meta).unwrap().len()
+    );
+    assert!(
+        serde_json::to_vec(end_tool_meta).unwrap().len() <= 2048,
+        "end tool_meta.metadata len = {}",
+        serde_json::to_vec(end_tool_meta).unwrap().len()
+    );
+    assert_eq!(end_meta["pipeline_state_v1"]["truncated"], json!(true));
+    assert_eq!(
+        end_meta["parent_agent_path"].as_array().map(Vec::len),
+        Some(6)
+    );
+}

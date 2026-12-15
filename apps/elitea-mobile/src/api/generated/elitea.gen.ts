@@ -2721,7 +2721,7 @@ export interface components {
                  * @description ADR-0038 decision 1. auto lets the runtime choose per step; off asks for no thinking. Absent means auto on a model whose catalogue row declares a reasoning_control.
                  * @enum {string}
                  */
-                reasoning_effort?: "auto" | "off" | "low" | "medium" | "high";
+                reasoning_effort?: "auto" | "high" | "low" | "max" | "medium" | "off" | "xhigh";
                 temperature?: number;
             };
             /** @description A short, specific name. */
@@ -4772,7 +4772,7 @@ export interface components {
             max_tokens?: number;
             model_name?: string;
             /**
-             * @description The thinking setting (ADR-0038 decision 1): auto, off, low, medium or high. A stored none reads as off. Not an enum in this schema, because the field was a free string in client contract 1 and an enum would narrow it. The model's catalogue reasoning_control translates it: reasoning_effort for effort and budget, chat_template_kwargs.enable_thinking for toggle, nothing for a fixed form. auto thinks at the medium level, as one call has no steps. 400 for any other value, for off on a model that always thinks, and for a level on a model that cannot think (internal/api/v2/predict/reasoning.go). Absent sends nothing.
+             * @description The thinking setting (ADR-0038 decision 1): auto, off, low, medium, high, xhigh or max. A stored none reads as off. Not an enum in this schema, because the field was a free string in client contract 1 and an enum would narrow it. The model's catalogue reasoning_control translates it: reasoning_effort for effort and budget, chat_template_kwargs.enable_thinking for toggle, nothing for a fixed form. auto thinks at the medium level, as one call has no steps. 400 for any other value, for off on a model that always thinks, and for a level on a model that cannot think (internal/api/v2/predict/reasoning.go). Absent sends nothing.
              * @example auto
              */
             reasoning_effort?: string;
@@ -4943,7 +4943,7 @@ export interface components {
             model_name?: string;
             /** @description Stored as string or number depending on writer; ExportImportGet normalizes float64 to a numeric string (internal/api/v2/eliteacore/handler.go:2590-2597). */
             model_project_id?: string | number;
-            /** @description One of auto, off, low, medium or high (ADR-0038 decision 1). A stored none reads as off. auto lets the runtime choose per step from the model's reasoning_control. A save refuses off on a fixed_on model and a level on a fixed_off model. A model whose reasoning_control is effort, budget or undeclared takes no temperature beside a thinking setting (anything other than off): the native worker refuses a profile carrying both (services/ elitea-worker-rust/src/agents/assembly.rs, parse_reasoning_effort), and the web write path encodes the same rule (apps/elitea-web/src/ shared/api/agentLlmSettings.ts, selectEffortAndTemperature). A toggle or fixed model takes both. */
+            /** @description One of auto, off, low, medium, high, xhigh or max (ADR-0038 decision 1). A stored none reads as off. auto lets the runtime choose per step from the model's reasoning_control. A save refuses off on a fixed_on model and a level on a fixed_off model. A model whose reasoning_control is effort, budget or undeclared takes no temperature beside a thinking setting (anything other than off): the native worker refuses a profile carrying both (services/ elitea-worker-rust/src/agents/assembly.rs, parse_reasoning_effort), and the web write path encodes the same rule (apps/elitea-web/src/ shared/api/agentLlmSettings.ts, selectEffortAndTemperature). A toggle or fixed model takes both. */
             reasoning_effort?: string;
             temperature?: number;
             top_p?: number;
