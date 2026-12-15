@@ -112,7 +112,7 @@ export const PlatformSettings = zod
       .string()
       .optional()
       .describe(
-        "Client contract 1.98 (ADR-0058 E3.13, issue 2658). The mode of the image host list: `allowlist` or `open`. In `allowlist` a client loads a markdown image only from the deployment's own origin and the hosts in `markdown_image_hosts`, and shows any other image as a link; in `open` it loads images from any host. A deployment that never saved the setting is `open`; a fresh install starts in `allowlist`. While the setting cannot be read the server answers `allowlist`. Written by the admin Configuration page's Markdown Image Hosts section (`markdown_images`) and added after the project overlay, so a project's settings cannot change it. A client must treat a value it does not know as `allowlist`. Optional for the same reason as mcp_in_menu_enabled.",
+        "Client contract 1.98 (ADR-0058 E3.13, issue 2658). The mode of the image host list: `allowlist` or `open`. In `allowlist` a client loads a markdown image only from the deployment's own origin and the hosts in `markdown_image_hosts`, and shows any other image as a link; in `open` it loads images from any host. A deployment that never saved the setting is `open`; a fresh install starts in `allowlist`. While the setting cannot be read the server answers `allowlist`. Written by the admin Configuration page's Markdown Image Hosts section (`markdown_images`) and added after the project overlay, so a project's settings cannot change it. A client fails closed: a missing, null, unknown or unreadable value is `allowlist`, and only an explicit `open` opens. Optional for the same reason as mcp_in_menu_enabled.",
       ),
     markdown_image_hosts: zod
       .array(zod.string())

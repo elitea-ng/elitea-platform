@@ -18985,8 +18985,9 @@ components:
             `allowlist`. While the setting cannot be read the server answers
             `allowlist`. Written by the admin Configuration page's Markdown
             Image Hosts section (`markdown_images`) and added after the project
-            overlay, so a project's settings cannot change it. A client must
-            treat a value it does not know as `allowlist`. Optional for the
+            overlay, so a project's settings cannot change it. A client fails
+            closed: a missing, null, unknown or unreadable value is
+            `allowlist`, and only an explicit `open` opens. Optional for the
             same reason as mcp_in_menu_enabled.
         markdown_image_hosts:
           type: array
