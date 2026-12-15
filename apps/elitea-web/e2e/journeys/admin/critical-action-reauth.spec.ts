@@ -34,6 +34,7 @@ import { API_BASE } from '../../fixtures/api';
 import { confirmDangerousAction } from '../../fixtures/dangerousAction';
 import { signInThroughOidc } from '../../fixtures/session';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
@@ -116,7 +117,7 @@ test('a critical action from an older sign-in goes through the sign-in and comes
     });
     await expect(pickers).toHaveCount(1, { timeout: 20_000 });
     await expect(picker).toHaveText('None');
-    await picker.click();
+    await openMuiSelect(picker);
     await page.getByRole('option', { name: /^Security auditor/ }).click();
     await page.keyboard.press('Escape');
     await confirmDangerousAction(page, subject, { code: 'request', text: 'e2e recent sign-in journey' });

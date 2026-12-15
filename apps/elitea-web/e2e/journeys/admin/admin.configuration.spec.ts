@@ -42,6 +42,7 @@ import { test as adminTest, expect, type Page } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
@@ -600,7 +601,7 @@ adminTest('J34n: a platform model cannot be authored without a platform provider
   // created here), so the correct list is EMPTY and waiting for an option would
   // wait for ever. What must not be in it is the one entry that never depended
   // on the platform having a provider.
-  await dialog.getByRole('combobox', { name: /Platform provider/ }).click();
+  await openMuiSelect(dialog.getByRole('combobox', { name: /Platform provider/ }));
   await expect(page.getByRole('listbox')).toBeVisible();
   await expect(page.getByRole('option', { name: /None/ })).toHaveCount(0);
   await expect(page.getByRole('option', { name: /infer/i })).toHaveCount(0);
@@ -637,7 +638,7 @@ adminTest('J34n: a platform model cannot be authored without a platform provider
   const scope = dialog.getByRole('combobox', { name: /Available to/ });
   await expect(scope).toHaveText('All projects');
   await expect(dialog.getByTestId('platform-model-shared-with')).toHaveCount(0);
-  await scope.click();
+  await openMuiSelect(scope);
   await expect(page.getByRole('option', { name: 'Selected projects' })).toBeVisible();
   await expect(page.getByRole('option', { name: 'No project' })).toBeVisible();
   await page.keyboard.press('Escape');

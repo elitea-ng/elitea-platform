@@ -75,6 +75,7 @@ import { test as adminTest, expect, request as apiRequest, type APIRequestContex
 
 import { checkA11y } from '../../fixtures/axe';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
@@ -710,7 +711,7 @@ async function selectIssueType(page: Page, issueType: string) {
       { timeout: 20_000 },
     ),
     (async () => {
-      await filter.getByRole('combobox').click();
+      await openMuiSelect(filter.getByRole('combobox'));
       await page.getByRole('option', { name: issueType, exact: true }).click();
     })(),
   ]);

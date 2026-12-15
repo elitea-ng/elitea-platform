@@ -58,6 +58,7 @@ import {
 import { createConfiguration, deleteConfiguration } from '../fixtures/configurations';
 
 import type { LiveToolkitProvider } from './liveEnv';
+import { openMuiSelect } from '../fixtures/muiSelect';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
@@ -278,7 +279,7 @@ async function runToolFromTestPane(
 
   const picker = pane.getByRole('combobox').first();
   await expect(picker, 'the Test settings pane must offer a tool picker').toBeVisible({ timeout: 60_000 });
-  await picker.click();
+  await openMuiSelect(picker);
   // By the tool's own runtime name as the picker spells it: the label is the
   // name humanised (`toToolOption`, `TestToolSettings.tsx`).
   const option = page.getByRole('option', { name: new RegExp(provider.probeTool.replaceAll('_', '[ _]'), 'i') });

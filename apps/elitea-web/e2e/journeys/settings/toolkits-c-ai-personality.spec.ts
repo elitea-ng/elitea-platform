@@ -133,6 +133,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { BASE_URL } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX } from '../../fixtures/api';
 import { acquireNamedLock } from '../../fixtures/mutex';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 /** The subset of `GET /social/author` this file reads and carries forward. */
 interface AuthorRecord {
@@ -217,11 +218,11 @@ async function clickAndAwaitAuthorSave(page: Page, click: () => Promise<void>, c
 async function selectPersona(page: Page, label: string): Promise<void> {
   const combobox = personaCombobox(page);
   if (((await combobox.textContent()) ?? '').trim() === label) {
-    await combobox.click();
+    await openMuiSelect(combobox);
     const decoy = page.getByRole('option').filter({ hasNotText: label }).first();
     await clickAndAwaitAuthorSave(page, () => decoy.click(), `ELITEA-2495: decoy persona nudge away from ${label}`);
   }
-  await combobox.click();
+  await openMuiSelect(combobox);
   const option = page.getByRole('option').filter({ hasText: label });
   await expect(option).toHaveCount(1, { timeout: 10_000 });
   await clickAndAwaitAuthorSave(

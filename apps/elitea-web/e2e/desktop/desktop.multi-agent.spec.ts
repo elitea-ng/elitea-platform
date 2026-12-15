@@ -243,8 +243,15 @@ test('the @ menu addresses an agent, and Stop exchange starts no later agent', a
   const menu = page.getByTestId('workspace-file-menu');
   await expect(menu.getByRole('option').first()).toHaveAccessibleName('@Reviewer');
   await menu.getByRole('option', { name: '@Reviewer' }).click();
+  // Wait for the pick to land in the composer before typing on: the chip already reads "To: Reviewer (lead)" for any
+  // message that names no agent (Reviewer leads), so the chip alone does not say the mention was inserted, and a send
+  // before it is would start the turn with no `addressed_to` (#3210).
+  await expect(input).toContainText('@Reviewer');
   await input.pressSequentially('check the fix');
+  await expect(input).toContainText('@Reviewer check the fix');
+  // Addressed, not the lead's default: the label loses "(lead)" once the draft names Reviewer.
   await expect(chip).toContainText('To: Reviewer');
+  await expect(chip).not.toContainText('(lead)');
   await page.getByTestId('workspace-send-button').click();
   await expect.poll(async () => (await h.started()).length).toBe(2);
   expect((await h.started())[1]?.['addressed_to']).toEqual([88]);

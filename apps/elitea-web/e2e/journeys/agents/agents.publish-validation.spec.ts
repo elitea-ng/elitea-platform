@@ -42,6 +42,7 @@ import {
 import { neverOnLiveTarget } from '../../fixtures/deployment';
 
 import type { APIRequestContext, APIResponse } from '@playwright/test';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 function uniqueName(stem: string): string {
   return `${AUTOTEST_PREFIX}pubval-${stem}-${String(Date.now()).slice(-7)}`;
@@ -528,7 +529,7 @@ test.describe('publish validation: code-based rules', () => {
 
       // Agreement unchecked again, name + category — still incomplete.
       await page.getByTestId('publish-terms-agree').uncheck();
-      await dialog.getByRole('combobox').click();
+      await openMuiSelect(dialog.getByRole('combobox'));
       await page.getByRole('option', { name: 'Development', exact: true }).click();
       await clickAndExpectNoOp();
 

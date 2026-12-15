@@ -96,6 +96,7 @@ import {
 } from '../fixtures/securitySignalsExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, settle, volatileRegions } from './lib/settle';
+import { openMuiSelect } from '../fixtures/muiSelect';
 
 
 /**
@@ -1128,7 +1129,7 @@ for (const scheme of ['dark', 'light'] as const) {
     await page.getByTestId(`security-signal-row-${SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id}`).click({ timeout: 20_000 });
     await page.getByTestId('security-signal-reidentify-actor').click({ timeout: 20_000 });
     const dialog = page.getByTestId('security-signal-reidentify-dialog');
-    await dialog.getByRole('combobox').click();
+    await openMuiSelect(dialog.getByRole('combobox'));
     await page.getByRole('option', { name: 'Incident investigation' }).click();
     await dialog.getByRole('button', { name: 'Resolve' }).click();
     await expect(dialog).toBeHidden({ timeout: 20_000 });

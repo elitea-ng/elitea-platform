@@ -14,6 +14,7 @@ import { checkA11y } from '../../fixtures/axe';
 import { confirmDangerousAction } from '../../fixtures/dangerousAction';
 import { API_BASE } from '../../fixtures/api';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 
@@ -62,7 +63,7 @@ adminTest('a global administrator gives a person two roles, and both survive a r
     });
     await expect(pickers).toHaveCount(1, { timeout: 20_000 });
     await expect(picker).toHaveText('None');
-    await picker.click();
+    await openMuiSelect(picker);
     await page.getByRole('option', { name: /^LLM manager/ }).click();
     await page.getByRole('option', { name: /^Security auditor/ }).click();
 

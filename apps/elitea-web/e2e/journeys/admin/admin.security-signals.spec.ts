@@ -29,6 +29,7 @@ import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { SECURITY_SIGNAL_DETAIL_EXAMPLE, SECURITY_SIGNAL_LIST_EXAMPLE } from '../../fixtures/securitySignalListExample';
 import { SEEDED_SIGNAL_TYPE, seededSignalId } from '../../fixtures/securitySignalSeed';
 import { SECURITY_SIGNAL_AGGREGATES_EXAMPLE } from '../../fixtures/securitySignalsExample';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 test.use({ storageState: STORAGE_STATE.admin });
 
@@ -265,7 +266,7 @@ test('marking a signal a false positive removes it from the overview count and s
   const drawer = page.getByTestId('security-signal-drawer');
   await drawer.getByTestId('security-signal-action-false_positive').click();
   const dialog = page.getByTestId('security-signal-action-dialog');
-  await dialog.getByRole('combobox').click();
+  await openMuiSelect(dialog.getByRole('combobox'));
   await page.getByRole('option', { name: 'Test traffic' }).click();
   await dialog.getByRole('button', { name: 'Mark as false positive' }).click();
   expect((await acted).postDataJSON()).toEqual({ reason_code: 'test_traffic' });
@@ -388,7 +389,7 @@ test('resolving a pseudonym needs the action and a reason, and shows the person 
   expect(granted).toBe(true);
   const dialog = page.getByTestId('security-signal-reidentify-dialog');
   await expect(dialog.getByRole('button', { name: 'Resolve' })).toBeDisabled();
-  await dialog.getByRole('combobox').click();
+  await openMuiSelect(dialog.getByRole('combobox'));
   await page.getByRole('option', { name: 'Incident investigation' }).click();
   await dialog.getByRole('button', { name: 'Resolve' }).click();
   const request = await resolved;
