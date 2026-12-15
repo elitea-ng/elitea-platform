@@ -10,6 +10,37 @@ Read and write files, branches, issues and pull requests in a GitHub repository.
 - An account at GitHub with permission to issue an API token or credential, saved in Elitea as a **`github`** credential (`/credentials/create-credential/<type>`).
 - If you plan to index content for retrieval: an embedding model, configured under AI providers.
 
+## Use a GitHub App instead of a personal token
+
+A GitHub App is the safer way to give an agent access to a repository: its tokens last about an hour, it is installed on only the repositories you choose, and it acts as its own bot identity instead of a person.
+
+<Steps>
+<Step title="Create the App">
+In GitHub, open **Settings**, then **Developer settings**, then **GitHub Apps**, and select **New GitHub App** (for an organization, use the organization's settings). Give it a name and a homepage URL, and turn **Webhook** off.
+</Step>
+
+<Step title="Grant only the permissions the toolkit needs">
+Under **Repository permissions** set **Metadata** to read-only (GitHub requires it), **Contents** to read and write, **Pull requests** to read and write, **Issues** to read and write, and **Actions** to read-only. Leave **Workflows** and **Administration** at *No access*: with them the App could change CI workflows or repository settings, and the toolkit never needs either. Set **Contents** to read-only if the toolkit should not write files or push branches.
+</Step>
+
+<Step title="Install it on selected repositories only">
+Select **Install App**, then **Only select repositories**, and pick the repositories the toolkit works on. Do not install it on all repositories.
+</Step>
+
+<Step title="Enter the App ID and private key">
+On the App's settings page copy the **App ID**, then under **Private keys** select **Generate a private key** and keep the downloaded `.pem` file. In Elitea, create or edit the **github** credential: fill **App ID** and paste the whole private key (including the `-----BEGIN ... PRIVATE KEY-----` lines) into **App private key**. Leave the access token, username and password empty (a token or a username with its password, if present, is used first). For GitHub Enterprise Server, set **Base URL** to your `https://<host>/api/v3` URL.
+</Step>
+</Steps>
+
+At run time the platform signs a short-lived request with the private key, finds the App's installation for the toolkit's repository, and asks GitHub for an installation token limited to that one repository. It keeps the token in memory only, reuses it until five minutes before it expires, and asks for a new one if GitHub refuses it. The token is never shown to the agent, logged or stored. It is used for the repository tools (reading, writing, indexing) and for pushing a cloud workspace's changes to a new branch.
+
+**Test connection** on a credential checks the App id and key (a credential names no repository). Checking a toolkit also checks that the App is installed on the toolkit's repository. Two errors are specific to Apps:
+
+- *The GitHub App is not installed on the configured repository.* Install the App on that repository (or pick a repository it is installed on).
+- *The GitHub App lacks permission for this repository.* Grant the App the permission the action needs, then accept the new permissions on the installation (GitHub asks the installation's owner to approve a change).
+
+The tool that shows the authenticated user is not available with a GitHub App (an installation has no user). Tools that change GitHub Projects need the organization's **Projects** permission on the App as well. A GitHub App acts on one repository per toolkit. A tool call that names a different repository than the toolkit's is not covered by the toolkit's installation token.
+
 ## Connect the toolkit
 
 <Steps>
