@@ -43,7 +43,7 @@ func TestOnlySuperAdminHoldsTheSuperAdminPermission(t *testing.T) {
 		pool func(*testing.T) *pgxpool.Pool
 		want []string
 	}{
-		"fresh":  {newFreshDatabase, []string{"administration:super_admin"}},
+		"fresh": {newFreshDatabase, []string{"administration:super_admin"}},
 		// The legacy platform also granted it to its super_admin and system
 		// roles of the default and developer modes. The guard reads the
 		// administration mode only (adminaccess.Caller.SuperAdmin), and every

@@ -23,3 +23,22 @@ export function skillsGuardBeforeLoad({ context }: { context: RouterContext }): 
     throw redirect({ to: '/chat' });
   }
 }
+
+/**
+ * `/skills/<id>` with a numeric id where the tab belongs (#3695): the link a
+ * chat's Skills Builder wrote before it named the tab. A Skills tab is a word
+ * (`all`), never a number, so a number there is a skill id: send it to that
+ * skill's editor rather than reading the id as a tab and showing the list.
+ */
+export function skillsLegacyIdRedirect(tab: string): void {
+  if (/^\d+$/.test(tab)) {
+    // `search: true` keeps the link's query (`return_url`, `view`, ...).
+    redirect({
+      to: '/skills/$tab/$skillId',
+      params: { tab: 'all', skillId: tab },
+      search: true,
+      replace: true,
+      throw: true,
+    });
+  }
+}

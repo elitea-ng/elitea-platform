@@ -2,6 +2,7 @@ package eliteacore
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -47,5 +48,30 @@ func TestValidateImportedEvaluationBoundsDatasets(t *testing.T) {
 	}
 	if failure := validateImportedEvaluation("evaluation", map[string]any{"datasets": datasets[:maxImportedDatasets]}); failure != nil {
 		t.Fatalf("refused %d datasets: %v", maxImportedDatasets, failure)
+	}
+}
+
+// #3754: an imported meta.notes the editor could not save is refused at import.
+func TestValidateImportedMetaChecksNotes(t *testing.T) {
+	for name, tc := range map[string]struct {
+		notes any
+		ok    bool
+	}{
+		"absent":   {nil, true},
+		"short":    {"Owner: support", true},
+		"at limit": {strings.Repeat("é", 1000), true},
+		"too long": {strings.Repeat("x", 1001), false},
+		"number":   {float64(5), false},
+		"list":     {[]any{"a"}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			failure := validateImportedMeta("meta", "agent", map[string]any{"notes": tc.notes}, "")
+			if tc.ok && failure != nil {
+				t.Fatalf("refused: %v", failure)
+			}
+			if !tc.ok && (failure == nil || failure.field != "meta.notes") {
+				t.Fatalf("accepted (failure %v)", failure)
+			}
+		})
 	}
 }

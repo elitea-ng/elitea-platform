@@ -166,9 +166,9 @@ func TestReadSkillFileEndToEndThroughInternalSkillRoute(t *testing.T) {
 	reader := &fakeVerifiedSkillReader{
 		manifestSHA: manifest,
 		files: map[string]skillFileFixture{
-			"references/guide.md":         {contentType: "text/markdown", isText: true, body: guideBytes},
-			"scripts/generate.py":         {contentType: "text/x-python", isText: true, body: []byte("print('ok')\n")},
-			"assets/template-banner.png":  {contentType: "image/png", isText: false, body: binaryBytes},
+			"references/guide.md":        {contentType: "text/markdown", isText: true, body: guideBytes},
+			"scripts/generate.py":        {contentType: "text/x-python", isText: true, body: []byte("print('ok')\n")},
+			"assets/template-banner.png": {contentType: "image/png", isText: false, body: binaryBytes},
 		},
 	}
 

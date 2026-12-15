@@ -44,16 +44,17 @@ export function closedImagePolicy(origins: readonly string[]): ImagePolicy {
 }
 
 /**
- * The policy the platform settings name. A mode the client does not know reads
- * as `allowlist` (the contract's rule); a server that sends no mode at all
- * predates the setting and keeps the behaviour of that time, `open`.
+ * The policy the platform settings name. Only an explicit `open` opens: a mode
+ * that is missing, null or one the client does not know reads as `allowlist`
+ * (fail closed, issue 3758), so a server that predates the setting, or one
+ * that answers without the key, never turns images on by omission.
  */
 export function imagePolicyFromSettings(
-  mode: string | undefined,
-  hosts: readonly string[] | undefined,
+  mode: string | null | undefined,
+  hosts: readonly string[] | null | undefined,
   origins: readonly string[],
 ): ImagePolicy {
-  if (mode === undefined || mode === 'open') return OPEN_IMAGE_POLICY;
+  if (mode === 'open') return OPEN_IMAGE_POLICY;
   return { mode: 'allowlist', origins, hosts: hosts ?? [] };
 }
 

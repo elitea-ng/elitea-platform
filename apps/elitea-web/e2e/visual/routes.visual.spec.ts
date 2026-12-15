@@ -75,6 +75,7 @@ import { test } from './lib/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../playwright.config';
 import { PROJECT_SIEM_SETTINGS_EXAMPLE, PROJECT_SIEM_SINK_EXAMPLE } from '../fixtures/projectSiemExportExample';
+import { SECURITY_SIGNAL_LIST_EXAMPLE } from '../fixtures/securitySignalListExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
 import { SNAPSHOT_TOLERANCE, chatLandmark, selectProject, settle, shellSettled, volatileRegions } from './lib/settle';
 
@@ -795,3 +796,57 @@ test('@visual chat-empty-rail-collapsed', async ({ page }) => {
  *    index carries are covered; the rest would be more baselines without more
  *    theme surface, and PNGs do not delta-compress.
  */
+
+/*
+ * Settings › Security (ADR-0058 E5.11, issue 2413), in both schemes: the
+ * project's security signals, the console's list bound to the selected
+ * project. The list route of the project answers the `v2.yaml` list example
+ * (`../fixtures/securitySignalListExample`), registered before the page
+ * loads, so the rows do not follow the journeys that ran before.
+ *
+ * The ADMIN persona, not this file's member: the page is for
+ * `security.signals.project.view`. Project 1 carries per-project rows, which
+ * suppress the central grant of shared 0327, so the e2e seed
+ * (`scripts/e2e-stack.sh`) lists it for project 1's admin role only; the
+ * member is project 1's editor, so its drawer has no Security row and a
+ * direct link redirects to General.
+ *
+ * The administrator's notifications are marked seen once, in auth.setup, for
+ * every administrator test: a per-test clear would change the other admin
+ * screenshots by test order.
+ */
+test.describe('project security viewer', () => {
+  test.use({ storageState: STORAGE_STATE.admin });
+
+  for (const scheme of ['dark', 'light'] as const) {
+    const name = `settings-security${scheme === 'light' ? '-light' : ''}`;
+    test(`@visual ${name}`, async ({ page }) => {
+      // @covers /settings/security
+      if (scheme === 'light') await useLightScheme(page);
+      const projectName = await selectProject(page, undefined);
+      // The page's own read: GET /api/v2/elitea_core/security_signals/prompt_lib/{project_id}.
+      await page.route(
+        (url) => /\/api\/v2\/elitea_core\/security_signals\/prompt_lib\/\d+$/.test(url.pathname),
+        (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
+      );
+      await page.goto(BASE_URL + '/app/settings/security', { waitUntil: 'domcontentloaded' });
+      await shellSettled(page, projectName);
+      await expect(page.getByTestId('settings-security')).toBeVisible({ timeout: 20_000 });
+      // A ROW of the served list: the table renders only after the project
+      // read answered; the loading state is a bar and an empty list a sentence.
+      const first = SECURITY_SIGNAL_LIST_EXAMPLE.signals[0]!.signal_id;
+      await expect(page.getByTestId(`security-signal-row-${first}`)).toBeVisible({ timeout: 20_000 });
+      if (scheme === 'light') {
+        await expect
+          .poll(() => page.evaluate(() => document.documentElement.getAttribute('data-el-scheme')), { timeout: 10_000 })
+          .toBe('light');
+      }
+      await settle(page);
+      await expect(page).toHaveScreenshot(`${name}.png`, {
+        fullPage: false,
+        mask: volatileRegions(page),
+        ...SNAPSHOT_TOLERANCE,
+      });
+    });
+  }
+});

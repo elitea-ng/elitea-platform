@@ -39,10 +39,23 @@ export interface SettingsSectionGates {
    * server refuses its reads to anyone else.
    */
   readonly workforceManager: boolean;
+  /**
+   * The caller holds `security.signals.project.view` in the selected project
+   * (ADR-0058 E5.11, issue 2413): the project's security signals are its
+   * holders', and the server refuses the project signal routes to anyone
+   * else.
+   */
+  readonly securityViewer: boolean;
 }
 
 /** The permission the Agent workforce page requires. */
 export const WORKFORCE_MANAGE_PERMISSION = 'agents.workforce.manage';
+
+/** The permission the project Security page requires. */
+export const SECURITY_VIEW_PERMISSION = 'security.signals.project.view';
+
+/** The tabs whose gate is a permission of the selected project: they wait for the permission list. */
+export const PERMISSION_GATED_TABS: readonly string[] = ['agent-workforce', 'security'];
 
 /** Tabs that exist only in the public project (`publicOnly` in the reference). */
 const PUBLIC_ONLY_TABS = ['prompts', 'environment'] as const;
@@ -61,11 +74,12 @@ export function isTabHidden(tab: string | undefined, gates: SettingsSectionGates
   if (tab === 'users') return gates.isPersonalProject;
   if (tab === 'project-params') return gates.isPublicProject;
   if (tab === 'agent-workforce') return !gates.workforceManager;
+  if (tab === 'security') return !gates.securityViewer;
   return false;
 }
 
 export function buildSettingsSections(gates: SettingsSectionGates): SettingsSection[] {
-  const { isPublicProject, isPersonalProject, analyticsVisible, usageVisible, workforceManager } = gates;
+  const { isPublicProject, isPersonalProject, analyticsVisible, usageVisible, workforceManager, securityViewer } = gates;
 
   const projectTabs = [
     { id: 'project-general', label: 'General' },
@@ -82,6 +96,9 @@ export function buildSettingsSections(gates: SettingsSectionGates): SettingsSect
     // ADR-0050 decisions 5c and 5k (issue 1617): the automatic hiring and
     // dismissal policy, for agent managers only.
     ...(workforceManager ? [{ id: 'agent-workforce', label: 'Agent workforce' }] : []),
+    // ADR-0058 E5.11 (issue 2413): the project's security signals, for a
+    // holder of security.signals.project.view only.
+    ...(securityViewer ? [{ id: 'security', label: 'Security' }] : []),
     { id: 'http-actions', label: 'HTTP actions' },
     { id: 'db-actions', label: 'DB actions' },
     ...(isPersonalProject ? [] : [{ id: 'users', label: 'Users' }]),

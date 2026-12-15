@@ -152,7 +152,7 @@ var ownedRowTables = map[string]string{
 	"elitea_runtime.http_action_rule_audit": `SELECT count(*) FROM elitea_runtime.http_action_rule_audit WHERE project_id = $1`,
 	"elitea_runtime.db_action_rules":        `SELECT count(*) FROM elitea_runtime.db_action_rules WHERE project_id = $1`,
 	"elitea_runtime.db_action_rule_audit":   `SELECT count(*) FROM elitea_runtime.db_action_rule_audit WHERE project_id = $1`,
-	"elitea_runtime.approval_ledger":         `SELECT count(*) FROM elitea_runtime.approval_ledger WHERE project_id = $1`,
+	"elitea_runtime.approval_ledger":        `SELECT count(*) FROM elitea_runtime.approval_ledger WHERE project_id = $1`,
 	"elitea_runtime.audit_export_dead_letters": `SELECT count(*) FROM elitea_runtime.audit_export_dead_letters WHERE project_id = $1
 	    OR (event #>> '{tenant,project_id}') = ($1::bigint)::text`,
 }

@@ -34,6 +34,7 @@ import { test as adminTest, expect, type Page } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
 import { confirmDangerousAction } from '../../fixtures/dangerousAction';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
@@ -533,6 +534,7 @@ adminTest('J39: a bulk invite writes every pair and the second run reports them 
   await page.getByTestId('admin-bulk-invite-open').click();
 
   const usersField = page.getByTestId('bulk-invite-users').getByRole('combobox');
+  // mui-select-click-ok: Users is an Autocomplete; it opens by click and has no opening-mouseup path
   await usersField.click();
   await usersField.fill(BULK_INVITEE_A);
   await page.getByRole('option').filter({ hasText: BULK_INVITEE_A }).first().click();
@@ -546,12 +548,13 @@ adminTest('J39: a bulk invite writes every pair and the second run reports them 
   await dismissOptionList(page);
 
   const projectsField = page.getByTestId('bulk-invite-projects').getByRole('combobox');
+  // mui-select-click-ok: Projects is an Autocomplete; it opens by click and has no opening-mouseup path
   await projectsField.click();
   await projectsField.fill(projectName);
   await page.getByRole('option').filter({ hasText: projectName }).first().click();
   await dismissOptionList(page);
 
-  await page.getByTestId('bulk-invite-role').getByRole('combobox').click();
+  await openMuiSelect(page.getByTestId('bulk-invite-role').getByRole('combobox'));
   await page.getByRole('option', { name: 'editor' }).click();
 
   const [inviteResponse] = await Promise.all([

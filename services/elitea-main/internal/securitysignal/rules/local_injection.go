@@ -39,6 +39,7 @@ const (
 func LocalInjection() Rule {
 	return Rule{
 		ID:            securitysignal.TypeLocalInjection,
+		GroupBy:       GroupByUser,
 		Title:         "Injections in one person's desktop turns",
 		Types:         []string{securitysignal.TypePromptInjection},
 		Groups:        localInjectionGroups,

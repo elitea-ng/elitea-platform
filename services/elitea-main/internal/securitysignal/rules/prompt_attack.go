@@ -46,6 +46,7 @@ const (
 func RepeatedPromptAttack() Rule {
 	return Rule{
 		ID:            securitysignal.TypeRepeatedPromptAttack,
+		GroupBy:       GroupByUser,
 		Title:         "One user's prompt attacks in several runs",
 		Types:         []string{securitysignal.TypeJailbreak},
 		Groups:        repeatedPromptAttackGroups,
@@ -68,6 +69,7 @@ func repeatedPromptAttackGroups(e securitysignal.Entry) []Group {
 func InjectionSource() Rule {
 	return Rule{
 		ID:            securitysignal.TypeInjectionSource,
+		GroupBy:       GroupBySource,
 		Title:         "One source or one content injected into several runs",
 		Types:         []string{securitysignal.TypePromptInjection},
 		Groups:        injectionSourceGroups,

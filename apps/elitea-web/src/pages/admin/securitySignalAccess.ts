@@ -7,6 +7,7 @@
  *   safety_suspend              Suspend agent (also needs the review action)
  *   runs_evidence_read          the central evidence read of a non-member
  *   security_signals_reidentify Open user (no built-in role holds it)
+ *   llm_policy_manage           Throttle user (also needs the review action)
  *
  * Presentation only: the server stays the gate of every route, and its
  * refusal is shown as a message. A control is disabled, never hidden, when
@@ -25,6 +26,7 @@ export const SIGNAL_ACTION = {
   suspend: ADMIN_ACTION.safetySuspend,
   evidenceRead: ADMIN_ACTION.runsEvidenceRead,
   reidentify: ADMIN_ACTION.securitySignalsReidentify,
+  throttle: ADMIN_ACTION.llmPolicyManage,
 } as const;
 
 type SignalActionId = (typeof SIGNAL_ACTION)[keyof typeof SIGNAL_ACTION];
@@ -78,6 +80,26 @@ export function openUserGate(holds: HoldsSignalAction, namesPerson: boolean): Ac
   }
   if (!namesPerson) {
     return off(t('pages.admin.securitySignals.respond.noPerson', 'The signal names no person.'));
+  }
+  return ENABLED;
+}
+
+/**
+ * Throttle user: the review action and llm.policy.manage; the signal's actor
+ * must be a person named as its subject, never as affected (the response
+ * engine refuses the same).
+ */
+export function throttleGate(holds: HoldsSignalAction, actor: { readonly type: string; readonly role: string }): ActionGate {
+  const review = reviewGate(holds);
+  if (review.disabled) return review;
+  if (!holds(SIGNAL_ACTION.throttle)) {
+    return off(t('pages.admin.securitySignals.respond.noThrottle', 'Throttling a person also needs the LLM policy permission.'));
+  }
+  if (!isPersonType(actor.type)) {
+    return off(t('pages.admin.securitySignals.respond.noPerson', 'The signal names no person.'));
+  }
+  if (actor.role === 'affected') {
+    return off(t('pages.admin.securitySignals.respond.affected', 'The signal names this person as affected, not as the one who acted: a response never acts on them.'));
   }
   return ENABLED;
 }

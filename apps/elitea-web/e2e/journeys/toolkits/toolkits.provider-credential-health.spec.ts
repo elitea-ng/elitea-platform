@@ -53,6 +53,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 
 import { BASE_URL } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID } from '../../fixtures/api';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 const STORED_BATCH_CHECK_PATH = '/configurations/check_stored_connections/';
 const STORED_SINGLE_CHECK_PATH = '/configurations/check_stored_connection/';
@@ -137,7 +138,9 @@ async function openPickerRow(page: Page, credentialTitle: string): Promise<Locat
 
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     await expect(picker, 'the toolkit form must render a credential picker').toBeVisible({ timeout: 30_000 });
-    await picker.click();
+    // An empty list still opens: `SingleSelect` renders a disabled "No options" row, so the listbox is there and
+    // only the credential's option is what the loop below waits for (and retries on).
+    await openMuiSelect(picker);
     const found = await option
       .first()
       .waitFor({ state: 'attached', timeout: attempt === 3 ? 20_000 : 8_000 })
@@ -345,7 +348,7 @@ test('ELITEA-1189: a same-named credential of the WRONG type is not silently app
     // the jira row was filtered out by type before the picker ever rendered.
     const picker = page.getByRole('combobox').first();
     if (await picker.isVisible().catch(() => false)) {
-      await picker.click();
+      await openMuiSelect(picker);
       await expect(page.getByRole('option').filter({ hasText: sharedTitle })).toHaveCount(0);
       await page.keyboard.press('Escape');
     }

@@ -14,7 +14,7 @@ import { ComposerIconButton } from '@/shared/ui/native-composer';
 
 import { AttachmentButton } from './AttachmentButton';
 import type { AttachmentButtonHandle } from './AttachmentButton';
-import { AttachmentsPanel, MainMenuList, MenuPaper } from './PlusChatButton.parts';
+import { AttachmentsPanel, InviteRow, MainMenuList, MenuPaper } from './PlusChatButton.parts';
 import {
   createRowLabel,
   resolveActiveSubmenuView,
@@ -73,7 +73,7 @@ import { PlusChatSubmenu } from './PlusChatSubmenu';
  *     hidden mount `useNewChatInputAttachmentBridge` (features/chat-input) finds `ref.current === null`
  *     and silently discards every file dropped or pasted onto the chat surface.
  */
-export type { PlusChatButtonEntitySubmenus, PlusChatButtonSkills } from './PlusChatButton.helpers';
+export type { PlusChatButtonEntitySubmenus, PlusChatButtonInvite, PlusChatButtonSkills } from './PlusChatButton.helpers';
 
 export interface PlusChatButtonProps {
   onAttachFiles?: (files: readonly File[]) => void;
@@ -103,6 +103,9 @@ export interface PlusChatButtonProps {
  * under the pointer; the popper's own `pointer-events: none` stops it catching
  * a click while it is shown.
  */
+/** No bundle supplied: nothing to open and no invite row. */
+const NO_SUBMENUS: PlusChatButtonEntitySubmenus = {};
+
 const TOOLTIP_SLOT_PROPS = { popper: { style: { pointerEvents: 'none' as const } } };
 
 interface PlusTriggerProps {
@@ -180,7 +183,7 @@ export const PlusChatButton = memo(
     const availableTools = agentEditorHooks.useAvailableInternalTools();
     const isMcpVisible = agentEditorHooks.useIsMcpVisible();
 
-    const onOpen = entitySubmenus?.onOpen;
+    const { onOpen, invite } = entitySubmenus ?? NO_SUBMENUS;
     // `onOpen` is called OUTSIDE the `setMenuOpen` updater on purpose: React
     // may invoke an updater twice (StrictMode double-render), and this one
     // starts network requests.
@@ -334,6 +337,7 @@ export const PlusChatButton = memo(
                 <MainMenuList
                   items={visibleMenuItems(isMcpVisible, skills)}
                   onSelectSubmenu={handleSubmenuOpen}
+                  inviteRow={<InviteRow invite={invite} onHover={closeSubmenu} onPicked={closeMenu} />}
                   attachRow={
                     <Box onMouseEnter={closeSubmenu}>
                       <AttachmentButton

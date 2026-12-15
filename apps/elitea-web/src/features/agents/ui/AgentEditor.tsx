@@ -273,7 +273,7 @@ export function AgentEditor({
   // See `resolveValidateProjectId`'s own doc comment (`../lib/agentEditorViewState.ts`) for the baseline line this restores.
   const validateProjectId = resolveValidateProjectId(entityProjectId, projectId);
 
-  const create = useAgentEditorCreate(projectId);
+  const create = useAgentEditorCreate(projectId, isCreateMode);
   const isDirty = whenCreateMode(isCreateMode, create.isDirty, deps.isConfigurationDirty === true);
 
   const handleClose = useCallback(() => {

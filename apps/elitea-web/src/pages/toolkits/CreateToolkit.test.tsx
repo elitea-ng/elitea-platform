@@ -189,6 +189,70 @@ describe('CreateToolkit', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: getListToolkitInstancesQueryKey('proj-1') });
   });
 
+  // Issue 3684: "Create new" from an agent's + Toolkit menu must come back to
+  // that agent with the toolkit to attach (`ToolMenu` reads `newToolkitId`).
+  it('a successful Save opened from an agent goes back to its return_url with newToolkitId', async () => {
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })));
+    const user = userEvent.setup();
+    const createToolkit = vi.fn().mockResolvedValue({ id: 77, type: 'github', name: 'GitHub' });
+    const returnUrl = encodeURIComponent('/agents/all/5?name=Agent&destTab=Configuration');
+
+    const { router } = renderToolkitsRoute(
+      <CreateToolkit deps={{ createToolkit }} />,
+      `/toolkits/create?source_application_id=5&return_url=${returnUrl}`,
+      { projectId: 'proj-1' },
+    );
+
+    await user.click(await screen.findByText('GitHub'));
+    const saveButton = await screen.findByRole('button', { name: /save/i });
+    await waitFor(() => expect(saveButton).not.toBeDisabled());
+    await user.click(saveButton);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/agents/all/5'));
+    expect(router.state.location.search).toMatchObject({ name: 'Agent', destTab: 'Configuration', newToolkitId: 77 });
+  });
+
+  it('ignores a return_url that would leave the app and opens the created toolkit instead (issue 3684)', async () => {
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })));
+    const user = userEvent.setup();
+    const createToolkit = vi.fn().mockResolvedValue({ id: 'tk-new', type: 'github', name: 'GitHub' });
+
+    const { router } = renderToolkitsRoute(
+      <CreateToolkit deps={{ createToolkit }} />,
+      `/toolkits/create?return_url=${encodeURIComponent('//evil.example/agents')}`,
+      { projectId: 'proj-1' },
+    );
+
+    await user.click(await screen.findByText('GitHub'));
+    const saveButton = await screen.findByRole('button', { name: /save/i });
+    await waitFor(() => expect(saveButton).not.toBeDisabled());
+    await user.click(saveButton);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/toolkits/all/tk-new'));
+  });
+
+  it('an application create keeps its own destination even with a return_url (issue 3684 review)', async () => {
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub', application: true } } })));
+    const user = userEvent.setup();
+    const createToolkit = vi.fn().mockResolvedValue({ id: 12, type: 'github', name: 'GitHub' });
+
+    const { router } = renderToolkitsRoute(
+      <CreateToolkit
+        isApplication
+        deps={{ createToolkit }}
+      />,
+      `/toolkits/create?return_url=${encodeURIComponent('/agents/all/5')}`,
+      { projectId: 'proj-1' },
+    );
+
+    await user.click(await screen.findByText('GitHub'));
+    const saveButton = await screen.findByRole('button', { name: /save/i });
+    await waitFor(() => expect(saveButton).not.toBeDisabled());
+    await user.click(saveButton);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/apps/all/12'));
+  });
+
   it('a failed Save stays on the create route and shows the error', async () => {
     server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })));
     const user = userEvent.setup();

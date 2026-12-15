@@ -562,6 +562,14 @@
       "owner": "elitea-main"
     },
     {
+      "code": "audit.event_type_unknown",
+      "sentence": "The Audit Trail event type filter names a type the Audit Trail does not have.",
+      "action": "Choose an event type from the Audit Trail type list, or clear the filter.",
+      "audience": "user",
+      "retryable": "no",
+      "owner": "elitea-main"
+    },
+    {
       "code": "audit.activity_source_absent",
       "sentence": "This deployment has no gateway request log, so there are no model calls to summarise.",
       "action": "Apply the shared database migrations (the request log is shared migration 0099), then reload.",

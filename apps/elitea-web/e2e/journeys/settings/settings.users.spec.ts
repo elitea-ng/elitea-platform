@@ -105,6 +105,7 @@ import { test, expect } from '@playwright/test';
 import { checkA11y } from '../../fixtures/axe';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { AUTOTEST_PREFIX, API_BASE, DEFAULT_PROJECT_ID } from '../../fixtures/api';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 /** Roles seeded into project 1 by scripts/e2e-stack.sh (`admin`, `editor`, `viewer`). */
 const SEEDED_ROLES = ['admin', 'editor', 'viewer'] as const;
@@ -222,7 +223,7 @@ test('J22c: roles dropdown is populated from the seeded server roles', async ({ 
   const dlg = inviteDialog(page);
   await expect(dlg).toBeVisible({ timeout: 15_000 });
 
-  await dlg.getByRole('combobox', { name: /roles/i }).click();
+  await openMuiSelect(dlg.getByRole('combobox', { name: /roles/i }));
 
   // The dropdown portals to the body, so options are located on `page`.
   // `select-option-<value>` is stamped by SingleSelectDropdown.tsx:33 with the
@@ -421,7 +422,7 @@ async function inviteMembers(
  */
 async function pickInviteRole(page: import('@playwright/test').Page, role: string): Promise<void> {
   const dlg = inviteDialog(page);
-  await dlg.getByRole('combobox', { name: /roles/i }).click();
+  await openMuiSelect(dlg.getByRole('combobox', { name: /roles/i }));
   await page.locator(`[data-testid="select-option-${role}"]`).click();
   await expect(page.locator(`[data-testid="select-option-${role}"]`)).toHaveCount(0);
 }
@@ -558,7 +559,7 @@ test.describe('#130 write path', () => {
     // callbacks each render. Unit cover: `EditUserRolesDialog.test.tsx`. If
     // this assertion starts timing out again, that is a real regression — do
     // not paper over it by retrying the ticks.
-    await editDialog.getByRole('combobox').click();
+    await openMuiSelect(editDialog.getByRole('combobox'));
     await page.getByRole('option', { name: 'editor' }).click();
     await page.getByRole('option', { name: 'viewer' }).click();
     await page.keyboard.press('Escape');
@@ -744,7 +745,7 @@ test.describe('#130 write path', () => {
       const save = editDialog.getByRole('button', { name: /^save$/i });
       await expect(save).toBeDisabled();
 
-      await editDialog.getByRole('combobox').click();
+      await openMuiSelect(editDialog.getByRole('combobox'));
       for (const role of SEEDED_ROLES) {
         await expect(
           page.getByRole('option', { name: role, exact: true }).getByRole('checkbox'),

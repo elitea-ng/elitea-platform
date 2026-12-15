@@ -21,8 +21,10 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/projectskills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -608,6 +610,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
+			if !checkAgentType(w, vBody, "") {
+				return
+			}
 			if err := validateConversationStarters(vBody["conversation_starters"]); err != nil {
 				apierr.Write(w, err)
 				return
@@ -758,6 +763,8 @@ func versionFromBody(vBody map[string]any, authorID int64) *applications.Version
 	if _, ok := meta["step_limit"]; !ok {
 		meta["step_limit"] = defaultStepLimit
 	}
+	// #3751 — a deployment without the Code sandbox stores no switch for it.
+	internaltools.DropUnavailable(meta)
 	if vars, ok := vBody["variables"].([]any); ok && len(vars) > 0 {
 		meta["variables"] = vars
 	}
@@ -1349,6 +1356,20 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	userID := strconv.FormatInt(ownerID, 10)
 
+	if value, _ := body["agent_type"].(string); value != "" {
+		if _, accepted := agenttype.Normalize(value); accepted {
+			_ = checkAgentType(w, body, "") // normalizes `agent` to `openai`
+		} else {
+			stored := ""
+			if h.applicationHasAgentType(r.Context(), projectID, applicationID, value) {
+				stored = value
+			}
+			if !checkAgentType(w, body, stored) {
+				return
+			}
+		}
+	}
+
 	// #898 — the same ceiling the save path applies, on a new version.
 	if _, _, notesErr := validateNotes(body); notesErr != nil {
 		apierr.Write(w, notesErr)
@@ -1527,6 +1548,10 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 			apierr.Write(w, apierr.BadRequest("agent_type cannot be empty"))
 			return
 		}
+		if !checkAgentType(w, body, storedAgentType) {
+			return
+		}
+		agentType, _ = body["agent_type"].(string)
 		v.AgentType = agentType
 		v.Present.AgentType = true
 	}
@@ -1572,6 +1597,8 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 		if !h.checkRunCaps(w, r, projectID, applicationID, body) || !h.checkMemoryAuto(w, r, projectID, applicationID, body) {
 			return
 		}
+		// #3751 — as on create: no sandbox switch where there is no sandbox.
+		internaltools.DropUnavailable(meta)
 		v.Meta = meta
 	}
 	// #307 — `variables` had NO branch here at all, so the agent editor's

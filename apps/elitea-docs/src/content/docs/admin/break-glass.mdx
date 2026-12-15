@@ -376,8 +376,12 @@ The table lists every action whose value is not `allow`, reads included (reading
 | `-` | `DELETE /api/v2/admin/scim_group_bindings/administration/{id}` | refused (`deny`) |
 | `-` | `PUT /api/v2/admin/scim_group_bindings/administration/{id}` | refused (`deny`) |
 | `-` | `POST /api/v2/admin/security_signal_responses/{response_id}:end` | allowed and flagged (`flag`) |
+| `-` | `POST /api/v2/admin/security_signal_routes` | refused (`deny`) |
+| `-` | `DELETE /api/v2/admin/security_signal_routes/{route_id}` | refused (`deny`) |
+| `-` | `PUT /api/v2/admin/security_signal_routes/{route_id}` | refused (`deny`) |
 | `-` | `PUT /api/v2/admin/security_signal_rules/{rule_id}` | refused (`deny`) |
 | `-` | `POST /api/v2/admin/security_signal_rules/{rule_id}/reset` | refused (`deny`) |
+| `-` | `POST /api/v2/admin/security_signal_rules/{rule_id}:dry_run` | refused (`deny`) |
 | `-` | `POST /api/v2/admin/security_signals/administration/reidentify` | refused (`deny`) |
 | `-` | `POST /api/v2/admin/security_signals/{signal_id}/actions/{action}` | allowed and flagged (`flag`) |
 | `-` | `PUT /api/v2/admin/security_signals/{signal_id}/review` | allowed and flagged (`flag`) |

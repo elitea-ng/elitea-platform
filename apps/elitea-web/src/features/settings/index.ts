@@ -45,7 +45,6 @@ import { DbActionRulesTable } from './ui/db-actions/DbActionRulesTable';
 
 
 import { ProjectContextBody, ProjectContextToasts } from './ui/project-context/ProjectContextBody';
-import { AgentPipelineBuilder } from './ui/project-general/AgentPipelineBuilder';
 import { ProjectAIConfigurationSection } from './ui/project-general/ProjectAIConfigurationSection';
 import { hasSavedProjectContext } from './lib/project-context/hasSavedContent';
 import { readMarkdownImport } from './lib/project-context/readMarkdownImport';
@@ -126,7 +125,7 @@ export const projectContextFeature = { ProjectContextBody, ProjectContextEmptySt
  * project-context bundle because that is where the file sits, and General
  * reaches it through `projectContextFeature`. One export per component.
  */
-export const projectGeneralFeature = { AgentPipelineBuilder, ProjectAIConfigurationSection };
+export const projectGeneralFeature = { ProjectAIConfigurationSection };
 
 /**
  * Profile + Personalization tabs (`pages/settings/Profile.tsx`,

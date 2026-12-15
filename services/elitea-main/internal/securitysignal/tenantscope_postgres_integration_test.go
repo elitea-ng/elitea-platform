@@ -50,6 +50,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -448,7 +449,15 @@ func (tsAuth) ResolvePermissions(_ context.Context, user auth.User, mode, projec
 	return auth.PermissionResolution{}, fmt.Errorf("tenant scope: unknown user %s", user.ID)
 }
 
+// ResolveMembershipPermissions is the union over the principal's projects
+// (the live feed's gate, E5.12): a project viewer holds
+// security.signals.project.view in some project.
 func (a tsAuth) ResolveMembershipPermissions(ctx context.Context, user auth.User, mode string) (auth.PermissionResolution, error) {
+	for _, p := range tsPrincipals {
+		if strconv.FormatInt(p.userID, 10) == user.ID && p.project != 0 {
+			return a.ResolvePermissions(ctx, user, mode, strconv.FormatInt(p.project, 10))
+		}
+	}
 	return a.ResolvePermissions(ctx, user, mode, "")
 }
 
@@ -459,6 +468,8 @@ func tenantScopeRouter(store v2security.Store) chi.Router {
 		PrincipalValidator:  tsAuth{},
 		PermissionResolver:  tsAuth{},
 		SecuritySignalStore: store,
+		// The live feed's bus (tenantscope_stream_postgres_integration_test.go).
+		SecuritySignalFeed: tsStreamBus,
 	})
 }
 
@@ -529,7 +540,7 @@ type tsSurface struct {
 // that holds the response open): add its entry to tenantScopeSurfaces with
 // probe: tsStreamProbe(window), for example
 //
-//	{route: adminRoute(v2security.AdminStreamPath), central: true, probe: tsStreamProbe(2 * time.Second)},
+//	{route: adminRoute(v2security.StreamPath), central: true, probe: tsStreamProbe(2 * time.Second)},
 //
 // The probe requests every expanded path (and every s.queries query) as
 // the principal, with a context that ends after window, so the handler
@@ -538,10 +549,18 @@ type tsSurface struct {
 // call per server-sent event: each "data:" payload goes through the same
 // token search and project_id check as a read route's body, and an
 // empty stream is reported, so the probe cannot pass vacuously. The
-// fixture is written before the probe runs: a feed that sends only events
-// newer than the connection must be asked for its backlog (a cursor or
-// since query in s.queries) or the fixture must append during the window.
+// fixture is written before the probe runs. A feed that sends only events
+// newer than the connection is either asked for its backlog (a cursor or
+// since query in s.queries) or registered with tsStreamProbeWriting, whose
+// write runs once the stream has answered (its subscription is open) and
+// appends signals during the window.
 func tsStreamProbe(window time.Duration) func(t *testing.T, f *tsFixture, router http.Handler, s *tsSurface, p tsPrincipal) []tsCall {
+	return tsStreamProbeWriting(window, nil)
+}
+
+// tsStreamProbeWriting is tsStreamProbe with write, run while each
+// accepted stream is open (nil writes nothing).
+func tsStreamProbeWriting(window time.Duration, write func(t *testing.T, f *tsFixture)) func(t *testing.T, f *tsFixture, router http.Handler, s *tsSurface, p tsPrincipal) []tsCall {
 	return func(t *testing.T, f *tsFixture, router http.Handler, s *tsSurface, p tsPrincipal) []tsCall {
 		t.Helper()
 		reqs, err := f.expand(s.route)
@@ -555,41 +574,113 @@ func tsStreamProbe(window time.Duration) func(t *testing.T, f *tsFixture, router
 		var calls []tsCall
 		for _, r := range reqs {
 			for _, q := range queries {
-				target := r.path
-				if len(q) > 0 {
-					target += "?" + q.Encode()
-				}
-				ctx, cancel := context.WithTimeout(context.Background(), window)
-				req := httptest.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-				req.Header.Set("Authorization", "Bearer "+p.token())
-				req.Header.Set("Accept", "text/event-stream")
-				rec := httptest.NewRecorder()
-				router.ServeHTTP(rec, req)
-				cancel()
-				call := tsCall{surface: s, principal: p, target: target, params: r.params, query: q,
-					pathProject: r.pathProject, status: rec.Code, body: rec.Body.Bytes()}
-				if rec.Code != http.StatusOK {
-					calls = append(calls, call)
-					continue
-				}
-				frames := 0
-				for _, line := range strings.Split(rec.Body.String(), "\n") {
-					data, ok := strings.CutPrefix(line, "data:")
-					if !ok {
-						continue
-					}
-					frame := call
-					frame.body = []byte(strings.TrimSpace(data))
-					calls = append(calls, frame)
-					frames++
-				}
-				if frames == 0 && p.central {
-					t.Errorf("%s: the stream sent no event within %v to a principal that sees every partition", call, window)
-				}
+				calls = append(calls, tsStreamCall(t, f, router, s, p, r, q, window, write)...)
 			}
 		}
 		return calls
 	}
+}
+
+// tsStreamCall requests one stream for window: a refusal is one call, an
+// accepted stream one call per server-sent event.
+func tsStreamCall(t *testing.T, f *tsFixture, router http.Handler, s *tsSurface, p tsPrincipal, r tsRequest, q url.Values,
+	window time.Duration, write func(t *testing.T, f *tsFixture)) []tsCall {
+	t.Helper()
+	target := r.path
+	if len(q) > 0 {
+		target += "?" + q.Encode()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), window)
+	defer cancel()
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	req.Header.Set("Authorization", "Bearer "+p.token())
+	req.Header.Set("Accept", "text/event-stream")
+	rec := newTSStreamRecorder()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		router.ServeHTTP(rec, req)
+	}()
+	select {
+	case <-rec.started:
+		if write != nil && rec.status() == http.StatusOK {
+			write(t, f)
+		}
+	case <-done:
+	}
+	<-done
+	status, body := rec.status(), rec.bytes()
+	call := tsCall{surface: s, principal: p, target: target, params: r.params, query: q,
+		pathProject: r.pathProject, status: status, body: body}
+	if status != http.StatusOK {
+		return []tsCall{call}
+	}
+	var calls []tsCall
+	for _, line := range strings.Split(string(body), "\n") {
+		data, ok := strings.CutPrefix(line, "data:")
+		if !ok {
+			continue
+		}
+		frame := call
+		frame.body = []byte(strings.TrimSpace(data))
+		calls = append(calls, frame)
+	}
+	if len(calls) == 0 && p.central {
+		t.Errorf("%s: the stream sent no event within %v to a principal that sees every partition", call, window)
+	}
+	return calls
+}
+
+// tsStreamRecorder is a response writer a stream may write to while the
+// probe waits: safe for the two goroutines, a Flusher (an SSE writer
+// refuses a writer that cannot flush), and started closes at the first
+// header or byte.
+type tsStreamRecorder struct {
+	mu      sync.Mutex
+	header  http.Header
+	code    int
+	buf     bytes.Buffer
+	once    sync.Once
+	started chan struct{}
+}
+
+func newTSStreamRecorder() *tsStreamRecorder {
+	return &tsStreamRecorder{header: http.Header{}, started: make(chan struct{})}
+}
+
+func (r *tsStreamRecorder) Header() http.Header { return r.header }
+
+func (r *tsStreamRecorder) WriteHeader(code int) {
+	r.mu.Lock()
+	if r.code == 0 {
+		r.code = code
+	}
+	r.mu.Unlock()
+	r.once.Do(func() { close(r.started) })
+}
+
+func (r *tsStreamRecorder) Write(b []byte) (int, error) {
+	r.WriteHeader(http.StatusOK)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.buf.Write(b)
+}
+
+func (r *tsStreamRecorder) Flush() {}
+
+func (r *tsStreamRecorder) status() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.code == 0 {
+		return http.StatusOK
+	}
+	return r.code
+}
+
+func (r *tsStreamRecorder) bytes() []byte {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return bytes.Clone(r.buf.Bytes())
 }
 
 func adminRoute(path string) string { return "/api/v2/admin" + path }
@@ -618,6 +709,15 @@ var tenantScopeSurfaces = []tsSurface{
 	{route: adminRoute(v2telemetry.HealthPath), central: true},
 	{route: adminRoute(v2security.AdminRulesPath), central: true},
 	{route: adminRoute(v2security.AdminResponsesPath), central: true},
+	// The notification routes (E5.6d): configuration, not signals; the
+	// gate admits a central viewer only.
+	{route: adminRoute(v2security.AdminRoutesPath), central: true},
+	{route: adminRoute(v2security.AdminRoutePath), central: true},
+	// The live feed (E5.12): a stream with no backlog, so its probe writes
+	// signals in A, B and the platform once each stream is open
+	// (tenantscope_stream_postgres_integration_test.go). Its gate admits a
+	// central viewer and a project viewer.
+	{route: adminRoute(v2security.StreamPath), central: true, probe: tsLiveFeedProbe},
 }
 
 // tsListQueries: the whole scope on one page; on the admin surface also
@@ -796,6 +896,24 @@ func (f *tsFixture) expand(route string) ([]tsRequest, error) {
 				out = append(out, r.eventID)
 			}
 			return out, nil
+		case "route_id":
+			// Every stored route (the migration seeds the default one), and
+			// one never issued.
+			out := []string{"999999"}
+			rows, err := f.pool.Query(context.Background(),
+				`SELECT id::text FROM elitea_runtime.security_signal_notification_routes ORDER BY id`)
+			if err != nil {
+				return nil, err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var id string
+				if err := rows.Scan(&id); err != nil {
+					return nil, err
+				}
+				out = append(out, id)
+			}
+			return out, rows.Err()
 		case v2security.ReferenceParam:
 			out := []string{securitysignal.NewReference()}
 			for ref := range f.references {

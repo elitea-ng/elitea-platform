@@ -1797,6 +1797,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"DELETE /api/v2/admin/roles/{scope}/{mode}",
 		"DELETE /api/v2/admin/scim_clients/administration/{id}",
 		"DELETE /api/v2/admin/scim_group_bindings/administration/{id}",
+		"DELETE /api/v2/admin/security_signal_routes/{route_id}",
 		"DELETE /api/v2/admin/toolkit_types/administration/{type}/projects/{projectID}",
 		"DELETE /api/v2/admin/users/administration/{projectID}",
 		"DELETE /api/v2/admin/users/{mode}/{projectID}",
@@ -1878,6 +1879,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/admin/access/sealed_credentials",
 		"GET /api/v2/admin/access/tokens",
 		"GET /api/v2/admin/agent_registry",
+		"GET /api/v2/admin/audit/event_types",
 		"GET /api/v2/admin/audit_export/chain_state",
 		"GET /api/v2/admin/audit_export/settings",
 		"GET /api/v2/admin/audit_export/sinks",
@@ -1935,12 +1937,15 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/admin/scim_group_bindings/administration/administration_roles",
 		"GET /api/v2/admin/scim_group_bindings/administration/project_roles/{projectID}",
 		"GET /api/v2/admin/security_signal_responses",
+		"GET /api/v2/admin/security_signal_routes",
+		"GET /api/v2/admin/security_signal_routes/{route_id}",
 		"GET /api/v2/admin/security_signal_rules",
 		"GET /api/v2/admin/security_signals",
 		"GET /api/v2/admin/security_signals/aggregates",
 		"GET /api/v2/admin/security_signals/client_health",
 		"GET /api/v2/admin/security_signals/posture",
 		"GET /api/v2/admin/security_signals/references/{reference}",
+		"GET /api/v2/admin/security_signals/stream",
 		"GET /api/v2/admin/security_signals/{signal_id}",
 		"GET /api/v2/admin/system_info/prompt_lib",
 		"GET /api/v2/admin/system_info/{mode}",
@@ -2293,7 +2298,9 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"POST /api/v2/admin/scim_clients/administration/{id}/rotate",
 		"POST /api/v2/admin/scim_group_bindings/administration",
 		"POST /api/v2/admin/security_signal_responses/{response_id}:end",
+		"POST /api/v2/admin/security_signal_routes",
 		"POST /api/v2/admin/security_signal_rules/{rule_id}/reset",
+		"POST /api/v2/admin/security_signal_rules/{rule_id}:dry_run",
 		"POST /api/v2/admin/security_signals/administration/reidentify",
 		"POST /api/v2/admin/security_signals/{signal_id}/actions/{action}",
 		"POST /api/v2/admin/toolkit_types/administration/bulk",
@@ -2503,6 +2510,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"PUT /api/v2/admin/project_suspend/{mode}/{projectID}",
 		"PUT /api/v2/admin/roles/{scope}/{mode}",
 		"PUT /api/v2/admin/scim_group_bindings/administration/{id}",
+		"PUT /api/v2/admin/security_signal_routes/{route_id}",
 		"PUT /api/v2/admin/security_signal_rules/{rule_id}",
 		"PUT /api/v2/admin/security_signals/{signal_id}/review",
 		"PUT /api/v2/admin/toolkit_types/administration/{type}",
@@ -3263,6 +3271,37 @@ func TestAuditChainRoutesAnswerTheirGate(t *testing.T) {
 			if got := serve(router, rt[0], rt[1]); got != http.StatusForbidden {
 				t.Fatalf("%s %s without security.signals.manage: %d, want 403", rt[0], rt[1], got)
 			}
+		}
+	}
+}
+
+// The Audit Trail event-type read's gate (ADR-0058 E10.8, issue 3646)
+// through the production router: models.admin.audit_trail.view, the trail's
+// own permission, answers the vocabulary; another administration permission
+// alone, and no grant, are refused 403.
+func TestAuditEventTypesRouteAnswersTheAuditTrailGate(t *testing.T) {
+	routerFor := func(granted ...string) chi.Router {
+		return NewRouter(RouterConfig{
+			AuthValidator:      testTokenValidator{user: authenticatedTestUser()},
+			PrincipalValidator: testPrincipalValidator{},
+			PermissionResolver: platformGateResolver{granted: granted},
+		})
+	}
+	serve := func(router http.Handler) (int, string) {
+		req := testAuthHeader(httptest.NewRequestWithContext(context.Background(), http.MethodGet,
+			"/api/v2/admin/audit/event_types", nil))
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		return rec.Code, rec.Body.String()
+	}
+	code, body := serve(routerFor(adminaccess.ModelsAdminAuditTrailView))
+	if code != http.StatusOK || !strings.Contains(body, `"event_type":"retention"`) ||
+		!strings.Contains(body, `"legacy":true`) {
+		t.Fatalf("models.admin.audit_trail.view: %d %s, want 200 with the vocabulary", code, body)
+	}
+	for _, router := range []chi.Router{routerFor(adminaccess.SecuritySignalsView), routerFor()} {
+		if code, body := serve(router); code != http.StatusForbidden {
+			t.Fatalf("without models.admin.audit_trail.view: %d %s, want 403", code, body)
 		}
 	}
 }

@@ -40,6 +40,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth/browsersession"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/credentialchange"
 	dbrepos "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/nativeauth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securityaudit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal/notify"
@@ -177,6 +178,11 @@ func ComposedRouter() (Composed, error) {
 		// list and early end (ADR-0058 E5.14a, E5.14b), over the refused
 		// pool and never started, as cmd/elitea-main composes it.
 		SecuritySignalResponses: surfaceSignalResponses(pool),
+		// The live feed's bus (ADR-0058 E5.12): cmd/elitea-main gives the
+		// stream route its NATS live-update bus. This one has no server:
+		// the stream decides its gate first, then answers 503 when the
+		// subscription fails, so Drive sees the gate and no stream opens.
+		SecuritySignalFeed: surfaceNoBus{},
 		// The client telemetry route (ADR-0058 E9.1c) is mounted either way
 		// and makes no administration decision; production's sink forwards
 		// to the collector and writes the recent window, this one discards.
@@ -717,6 +723,14 @@ func (yesRow) Scan(dest ...any) error {
 type endingSessions struct{}
 
 func (endingSessions) EndsSessionElevations() bool { return true }
+
+// surfaceNoBus is a live-update bus with no server: every subscription
+// fails.
+type surfaceNoBus struct{}
+
+func (surfaceNoBus) Raw(context.Context, string) (<-chan natsbus.Event, func(), error) {
+	return nil, nil, errors.New("adminsurface: the composed router has no live-update bus")
+}
 
 // surfaceSignalRules is the rules manager over the platform rule set, the
 // override cache and pool. Its reads and writes reach the refused pool.
