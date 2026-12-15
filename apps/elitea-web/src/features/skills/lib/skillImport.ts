@@ -108,6 +108,10 @@ function headerDisplayName(header: Readonly<Record<string, unknown>>): string | 
   return typeof raw === 'string' && raw.trim() !== '' ? raw : undefined;
 }
 
+function isEmptyRecord(value: unknown): boolean {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0;
+}
+
 /** A header `metadata` mapping without the display name, which is the skill's Name, not frontmatter. */
 function withoutDisplayName(raw: unknown): unknown {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return raw;
@@ -183,7 +187,10 @@ function mergeHeaderFrontmatter(
   let added = false;
   for (const [key, raw] of Object.entries(header)) {
     if (HEADER_FORM_KEYS.has(key) || Object.hasOwn(merged, key)) continue;
-    merged[key] = key === 'metadata' ? withoutDisplayName(raw) : raw;
+    const value = key === 'metadata' ? withoutDisplayName(raw) : raw;
+    // A `metadata` that held only the display name is nothing to keep, as on the server.
+    if (key === 'metadata' && isEmptyRecord(value)) continue;
+    merged[key] = value;
     added = true;
   }
   return added ? merged : undefined;

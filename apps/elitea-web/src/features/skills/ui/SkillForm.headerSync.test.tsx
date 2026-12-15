@@ -99,9 +99,9 @@ describe('SkillForm SKILL.md header view', () => {
 
   it('shows the field error and refuses to save a header name that breaks the name rule', () => {
     renderWithProviders(<Harness initial={seed} />);
-    const long = 'n'.repeat(65);
+    const long = 'n'.repeat(129);
     fireEvent.change(editor(), { target: { value: `---\nname: ${long}\ndescription: x\n---\n\nBody` } });
-    expect(screen.getByText('Name must be 64 characters or fewer.')).toBeInTheDocument();
+    expect(screen.getByText('Name must be 128 characters or fewer.')).toBeInTheDocument();
     expect(isSkillValid(latest)).toBe(false);
     fireEvent.change(editor(), { target: { value: '---\ndescription: x\n---\n\nBody' } });
     expect(screen.getByText('Name is required.')).toBeInTheDocument();

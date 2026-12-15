@@ -127,6 +127,14 @@ describe('liftSkillHeader', () => {
     expect(lifted?.value.frontmatter_json).toEqual({ metadata: { owner: 'me' } });
   });
 
+  it('adds no empty metadata when the header held only the display name (#3775)', () => {
+    const lifted = liftSkillHeader({
+      ...base,
+      instructions: '---\nname: a-b\ndescription: d\nmetadata:\n  display_name: A B\n---\nBody',
+    });
+    expect(lifted?.value.frontmatter_json).toBeUndefined();
+  });
+
   it('previews the display name of an exported SKILL.md (#3775)', () => {
     const draft = parseSkillMarkdown(
       '---\nname: my-review-helper-v2\ndescription: d\nmetadata:\n  display_name: My Review Helper (v2)\n---\nBody',

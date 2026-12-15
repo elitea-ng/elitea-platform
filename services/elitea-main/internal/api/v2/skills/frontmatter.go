@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
@@ -276,6 +277,9 @@ func skillDisplayName(rawFM map[string]any) (string, error) {
 		return "", apierr.BadRequest(fmt.Sprintf(`"metadata.%s" must be a string`, DisplayNameMetadataKey))
 	}
 	display = strings.TrimSpace(display)
+	if strings.IndexFunc(display, unicode.IsControl) >= 0 {
+		return "", apierr.BadRequest(fmt.Sprintf(`"metadata.%s" must not contain control characters`, DisplayNameMetadataKey))
+	}
 	if err := entitylimits.CheckName("metadata."+DisplayNameMetadataKey, display); err != nil {
 		return "", err
 	}

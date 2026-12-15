@@ -80,6 +80,10 @@ func TestSkillImport_RejectsBadDisplayName(t *testing.T) {
 	if _, err := handler.ParseAndValidateSkillMarkdown(md); err == nil {
 		t.Error("want an error for a 200-character display name")
 	}
+	md = "---\nname: ok\ndescription: d\nmetadata:\n  display_name: |\n    line1\n    line2\n---\n\nbody"
+	if _, err := handler.ParseAndValidateSkillMarkdown(md); err == nil {
+		t.Error("want an error for a display name with a newline")
+	}
 	md = "---\nname: Not A Slug\ndescription: d\nmetadata:\n  display_name: Fine\n---\n\nbody"
 	if _, err := handler.ParseAndValidateSkillMarkdown(md); err == nil {
 		t.Error("want the header name still checked as a spec name")
