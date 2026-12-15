@@ -2764,7 +2764,7 @@ fn recall_round3_generic_receivers_trait_returns_and_unit_structs() {
         &[
             (
                 "Cargo.toml",
-                "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\ndocx = { path = \"../docx\" }\n",
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[dependencies]\ndocx = { path = \"docx\" }\n",
             ),
             (
                 "docx/Cargo.toml",
@@ -4170,4 +4170,406 @@ pub async fn check_unawaited_and_awaited() {
         .filter(|r| r.target_symbol == "Other.m")
         .collect();
     assert_eq!(m_calls.len(), 2, "awaited calls must resolve: {rels:?}");
+}
+
+#[test]
+fn associated_error_types_do_not_bind_to_local_error_or_err_structs() {
+    let err_defs = r"
+pub struct Error;
+impl Error {
+    pub fn code(&self) -> u8 { 1 }
+}
+pub struct Err;
+impl Err {
+    pub fn code(&self) -> u8 { 2 }
+}
+";
+    let body_src = r"
+use std::str::FromStr;
+use crate::{Error, Err as LocalErr};
+
+pub trait Svc {
+    type Error;
+    fn call(&self) -> Result<u8, Self::Error>;
+}
+
+pub struct S1;
+impl Svc for S1 {
+    type Error = LocalErr;
+    fn call(&self) -> Result<u8, Self::Error> {
+        Err(LocalErr)
+    }
+}
+
+pub struct Xx;
+impl TryFrom<u8> for Xx {
+    type Error = Error;
+    fn try_from(v: u8) -> Result<Self, Self::Error> {
+        let _ = v;
+        Err(Error)
+    }
+}
+
+impl FromStr for Xx {
+    type Err = LocalErr;
+    fn from_str(_s: &str) -> Result<Self, <Self as FromStr>::Err> {
+        Err(LocalErr)
+    }
+}
+
+pub fn check_try_from_assoc() {
+    if let Err(e) = Xx::try_from(1) {
+        let _ = e.code();
+    }
+}
+
+pub fn check_self_assoc_impl(s: &S1) {
+    if let Err(e) = s.call() {
+        let _ = e.code();
+    }
+}
+
+pub fn check_trait_assoc<T: Svc>(t: &T) {
+    if let Err(e) = t.call() {
+        let _ = e.code();
+    }
+}
+
+pub fn check_qualified_from_str(s: &str) {
+    if let Err(e) = Xx::from_str(s) {
+        let _ = e.code();
+    }
+}
+
+pub fn check_annotated_qualified_result(res: Result<u8, <Xx as TryFrom<u8>>::Error>) {
+    let r: Result<u8, <Xx as TryFrom<u8>>::Error> = res;
+    if let Err(e) = r {
+        let _ = e.code();
+    }
+}
+";
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"assoc_err_checks\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", &format!("{err_defs}\npub mod body;\n")),
+            ("src/body.rs", body_src),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let rels = &out["src/body.rs"].relationships;
+    for fn_name in [
+        "check_try_from_assoc",
+        "check_self_assoc_impl",
+        "check_trait_assoc",
+        "check_qualified_from_str",
+        "check_annotated_qualified_result",
+    ] {
+        let code_call = rels
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == fn_name
+                    && r.target_symbol.ends_with("code")
+            })
+            .unwrap_or_else(|| panic!("missing .code() call in {fn_name}: {rels:?}"));
+        assert_eq!(
+            code_call.target_file, None,
+            "associated error type in {fn_name} must stay unresolved: {code_call:?}"
+        );
+        assert_ne!(code_call.target_symbol, "Error.code");
+        assert_ne!(code_call.target_symbol, "Err.code");
+    }
+}
+
+#[test]
+fn block_scoped_use_and_type_aliases_shadow_module_result_alias() {
+    let err_defs = r"
+pub struct LocalErr;
+impl LocalErr {
+    pub fn kind(&self) -> u8 { 1 }
+    pub fn code(&self) -> u8 { 2 }
+}
+pub struct FnErr;
+impl FnErr {
+    pub fn code(&self) -> u8 { 3 }
+}
+";
+    let body_src = r#"
+use crate::{FnErr, LocalErr};
+
+pub type Result<T> = std::result::Result<T, LocalErr>;
+
+pub fn shadow_use_in_block(path: &str) {
+    use std::io::Result;
+    let r: Result<Vec<u8>> = std::fs::read(path);
+    if let Err(e) = r {
+        let _ = e.kind();
+    }
+}
+
+pub fn shadow_use_with_combinator_scrutinee(path: &str) {
+    use std::io::Result;
+    let r: Result<usize> = std::fs::read(path).map(|b| b.len());
+    match r {
+        Ok(_) => {}
+        Err(e) => {
+            let _ = e.kind();
+        }
+    }
+}
+
+pub fn shadow_type_alias_in_block(r: std::result::Result<u8, FnErr>) {
+    type Result<T> = std::result::Result<T, FnErr>;
+    let local_r: Result<u8> = r;
+    if let Err(e) = local_r {
+        let _ = e.code();
+    }
+}
+
+pub fn nested_fn_inherits_shadowed_use(path: &str) {
+    fn inner(r: Result<u8>) {
+        if let Err(e) = r {
+            let _ = e.kind();
+        }
+    }
+    use std::io::Result;
+    let _ = path;
+}
+"#;
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"block_alias_checks\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", &format!("{err_defs}\npub mod body;\n")),
+            ("src/body.rs", body_src),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let rels = &out["src/body.rs"].relationships;
+    let find_call = |fn_name: &str, meth: &str| {
+        rels.iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == fn_name
+                    && r.target_symbol.ends_with(meth)
+            })
+            .unwrap_or_else(|| panic!("missing {meth} call in {fn_name}: {rels:?}"))
+    };
+
+    for fn_name in [
+        "shadow_use_in_block",
+        "shadow_use_with_combinator_scrutinee",
+    ] {
+        let rel = find_call(fn_name, "kind");
+        assert_eq!(
+            rel.target_file, None,
+            "block `use std::io::Result` in {fn_name} must shadow module LocalErr alias: {rel:?}"
+        );
+        assert_ne!(rel.target_symbol, "LocalErr.kind");
+    }
+
+    let inner_rel = find_call("nested_fn_inherits_shadowed_use", "kind");
+    assert_eq!(
+        inner_rel.target_file, None,
+        "nested fn under block `use std::io::Result` must not leak module alias: {inner_rel:?}"
+    );
+    assert_ne!(inner_rel.target_symbol, "LocalErr.kind");
+
+    let fn_alias_rel = find_call("shadow_type_alias_in_block", "code");
+    assert_eq!(fn_alias_rel.target_symbol, "FnErr.code");
+    assert_eq!(fn_alias_rel.target_file.as_deref(), Some("src/lib.rs"));
+}
+
+#[test]
+fn cargo_patch_respects_dep_source_workspace_root_and_repo_bounds() {
+    let out = parse_rust_repo(
+        &[
+            // Root workspace with crates-io patch applied to a git dep (must NOT apply) + git patch that DOES apply
+            (
+                "app_git/Cargo.toml",
+                r#"
+[package]
+name = "app_git"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+vfoo = { git = "https://example.invalid/org/vfoo.git" }
+gfoo = { git = "https://example.invalid/org/gfoo.git" }
+
+[patch.crates-io]
+vfoo = { path = "vendor/vfoo" }
+
+[patch."https://example.invalid/org/gfoo"]
+gfoo = { path = "vendor/gfoo" }
+"#,
+            ),
+            (
+                "app_git/src/lib.rs",
+                r"
+use vfoo::X;
+use gfoo::Y;
+pub fn go() {
+    let x = X::new();
+    x.ping();
+    let y = Y::new();
+    y.pong();
+}
+",
+            ),
+            (
+                "app_git/vendor/vfoo/Cargo.toml",
+                "[package]\nname = \"vfoo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "app_git/vendor/vfoo/src/lib.rs",
+                "pub struct X;\nimpl X { pub fn new() -> Self { Self } pub fn ping(&self) {} }\n",
+            ),
+            (
+                "app_git/vendor/gfoo/Cargo.toml",
+                "[package]\nname = \"gfoo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "app_git/vendor/gfoo/src/lib.rs",
+                "pub struct Y;\nimpl Y { pub fn new() -> Self { Self } pub fn pong(&self) {} }\n",
+            ),
+            // Workspace member with non-root [patch.crates-io] (ignored) vs excluded standalone pkg (applied)
+            (
+                "ws_mem/Cargo.toml",
+                "[workspace]\nmembers = [\"crates/mem\"]\nexclude = [\"solo\"]\n",
+            ),
+            (
+                "ws_mem/crates/mem/Cargo.toml",
+                r#"
+[package]
+name = "mem"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+cfoo = "0.1.0"
+
+[patch.crates-io]
+cfoo = { path = "../../vendor/cfoo" }
+"#,
+            ),
+            (
+                "ws_mem/crates/mem/src/lib.rs",
+                "use cfoo::Z;\npub fn call_mem() { let z = Z::new(); z.hit(); }\n",
+            ),
+            (
+                "ws_mem/solo/Cargo.toml",
+                r#"
+[package]
+name = "solo"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+cfoo = "0.1.0"
+
+[patch.crates-io]
+cfoo = { path = "../vendor/cfoo" }
+"#,
+            ),
+            (
+                "ws_mem/solo/src/lib.rs",
+                "use cfoo::Z;\npub fn call_solo() { let z = Z::new(); z.hit(); }\n",
+            ),
+            (
+                "ws_mem/vendor/cfoo/Cargo.toml",
+                "[package]\nname = \"cfoo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "ws_mem/vendor/cfoo/src/lib.rs",
+                "pub struct Z;\nimpl Z { pub fn new() -> Self { Self } pub fn hit(&self) {} }\n",
+            ),
+            // Escaped relative paths (`../../..`) must not clamp onto same-named in-repo folders
+            (
+                "esc_app/Cargo.toml",
+                r#"
+[package]
+name = "esc_app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+escp = "0.1.0"
+pdep = { path = "../../../ext/pdep" }
+
+[patch.crates-io]
+escp = { path = "../../../ext/esc" }
+"#,
+            ),
+            (
+                "esc_app/src/lib.rs",
+                "use escp::esc_fn;\nuse pdep::helper;\npub fn check_esc() { esc_fn(); helper(); }\n",
+            ),
+            (
+                "ext/esc/Cargo.toml",
+                "[package]\nname = \"escp\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("ext/esc/src/lib.rs", "pub fn esc_fn() {}\n"),
+            (
+                "ext/pdep/Cargo.toml",
+                "[package]\nname = \"pdep\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("ext/pdep/src/lib.rs", "pub fn helper() {}\n"),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let find_call_short = |file: &str, src_fn: &str, short: &str| {
+        out[file]
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == src_fn
+                    && (r.target_symbol == short
+                        || r.target_symbol.rsplit('.').next() == Some(short))
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing {short} call in {file}:{src_fn}: {:?}",
+                    out[file].relationships
+                )
+            })
+    };
+
+    let vfoo_rel = find_call_short("app_git/src/lib.rs", "go", "ping");
+    assert_eq!(vfoo_rel.target_file, None);
+    assert_ne!(vfoo_rel.target_symbol, "X.ping");
+    let gfoo_rel = find_call_short("app_git/src/lib.rs", "go", "pong");
+    assert_eq!(gfoo_rel.target_symbol, "Y.pong");
+    assert_eq!(
+        gfoo_rel.target_file.as_deref(),
+        Some("app_git/vendor/gfoo/src/lib.rs")
+    );
+
+    let mem_rel = find_call_short("ws_mem/crates/mem/src/lib.rs", "call_mem", "hit");
+    assert_eq!(mem_rel.target_file, None);
+    assert_ne!(mem_rel.target_symbol, "Z.hit");
+    let solo_rel = find_call_short("ws_mem/solo/src/lib.rs", "call_solo", "hit");
+    assert_eq!(solo_rel.target_symbol, "Z.hit");
+    assert_eq!(
+        solo_rel.target_file.as_deref(),
+        Some("ws_mem/vendor/cfoo/src/lib.rs")
+    );
+
+    assert_eq!(
+        find_call_short("esc_app/src/lib.rs", "check_esc", "esc_fn").target_file,
+        None
+    );
+    assert_eq!(
+        find_call_short("esc_app/src/lib.rs", "check_esc", "helper").target_file,
+        None
+    );
 }

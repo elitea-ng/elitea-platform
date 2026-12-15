@@ -235,6 +235,12 @@ pub(super) type FnSignatureInfo = (Option<String>, Option<String>, Option<String
 pub(super) type ModuleAliasErrMap =
     HashMap<(Vec<String>, String), Option<(super::ScopedTypeRef, String)>>;
 
+#[derive(Clone, Default)]
+pub(super) struct BlockTypeAliasFrame {
+    pub(super) use_names: HashMap<String, bool>,
+    pub(super) type_alias_errs: HashMap<String, Option<(super::ScopedTypeRef, String)>>,
+}
+
 pub(super) struct Visitor<'s> {
     pub(super) file: &'s str,
     source: &'s str,
@@ -270,6 +276,7 @@ pub(super) struct Visitor<'s> {
     pub(super) same_file_struct_fields: HashMap<(String, String), super::ScopedTypeRef>,
     pub(super) module_type_alias_errs: ModuleAliasErrMap,
     pub(super) module_use_names: HashMap<(Vec<String>, String), bool>,
+    pub(super) block_alias_stack: Vec<BlockTypeAliasFrame>,
     pub(super) local_macro_defs: HashMap<String, bool>,
     pub(super) macro_reparse_depth: usize,
     pub(super) macro_row_offset: Option<usize>,
@@ -325,6 +332,7 @@ impl<'s> Visitor<'s> {
             same_file_struct_fields: HashMap::new(),
             module_type_alias_errs: HashMap::new(),
             module_use_names: HashMap::new(),
+            block_alias_stack: Vec::new(),
             local_macro_defs: HashMap::new(),
             macro_reparse_depth: 0,
             macro_row_offset: None,

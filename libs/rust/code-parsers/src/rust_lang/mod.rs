@@ -879,25 +879,83 @@ fn rel_path_to_mod_segs(rel: &str) -> Vec<String> {
     segs
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum DepSource {
+    CratesIo,
+    Registry(String),
+    Git(String),
+}
+
+fn normalize_git_url(url: &str) -> String {
+    let bytes = AsRef::<[u8]>::as_ref(url);
+    let mut start = 0usize;
+    if bytes.first().copied() == Some(b'g')
+        && bytes.get(1).copied() == Some(b'i')
+        && bytes.get(2).copied() == Some(b't')
+        && bytes.get(3).copied() == Some(b'+')
+    {
+        start = 4;
+    }
+    let mut end = bytes.len();
+    while end > start && bytes.get(end - 1).copied() == Some(b'/') {
+        end -= 1;
+    }
+    if end >= start + 4
+        && bytes.get(end - 4).copied() == Some(b'.')
+        && bytes.get(end - 3).copied() == Some(b'g')
+        && bytes.get(end - 2).copied() == Some(b'i')
+        && bytes.get(end - 1).copied() == Some(b't')
+    {
+        end -= 4;
+    }
+    while end > start && bytes.get(end - 1).copied() == Some(b'/') {
+        end -= 1;
+    }
+    let mut out = Vec::with_capacity(end.saturating_sub(start));
+    for k in start..end {
+        if let Some(b) = bytes.get(k).copied() {
+            out.push(b);
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| url.to_owned())
+}
+
+fn looks_like_git_url(s: &str) -> bool {
+    let bytes = AsRef::<[u8]>::as_ref(s);
+    bytes.windows(3).any(|w| w == b"://")
+        || (bytes.first().copied() == Some(b'g')
+            && bytes.get(1).copied() == Some(b'i')
+            && bytes.get(2).copied() == Some(b't')
+            && bytes.get(3).copied() == Some(b'@'))
+}
+
 #[derive(Clone, Default)]
 struct ParsedCargoToml {
     has_manifest: bool,
     has_toml: bool,
     has_workspace: bool,
     ws_root: Option<String>,
+    ws_members: Option<Vec<String>>,
+    ws_exclude: Vec<String>,
+    explicit_workspace: Option<String>,
     pkg_name: Option<String>,
     dep_aliases: HashMap<String, String>,
     dep_crates: HashMap<String, bool>,
+    dep_sources: HashMap<String, DepSource>,
     dep_rel_paths: HashMap<String, String>,
-    patch_rel_paths: HashMap<String, String>,
+    patch_rel_paths: HashMap<(DepSource, String), String>,
     ws_dep_aliases: HashMap<String, String>,
+    ws_dep_sources: HashMap<String, DepSource>,
     ws_dep_rel_paths: HashMap<String, String>,
     dep_ws_flags: HashMap<String, bool>,
     dep_path_dirs: HashMap<String, String>,
     dep_registry_only: HashMap<String, bool>,
 }
 
-fn normalize_manifest_rel_dir(base_dir: &str, rel: &str) -> String {
+fn normalize_manifest_rel_dir(base_dir: &str, rel: &str) -> Option<String> {
+    if rel.is_empty() || std::path::Path::new(rel).is_absolute() {
+        return None;
+    }
     let mut stack: Vec<String> = Vec::new();
     for comp in std::path::Path::new(base_dir)
         .components()
@@ -905,21 +963,19 @@ fn normalize_manifest_rel_dir(base_dir: &str, rel: &str) -> String {
     {
         match comp {
             std::path::Component::Normal(os) => {
-                if let Some(s) = os.to_str()
-                    && !s.is_empty()
-                {
+                let s = os.to_str()?;
+                if !s.is_empty() {
                     stack.push(s.to_owned());
                 }
             }
             std::path::Component::ParentDir => {
-                stack.pop();
+                stack.pop()?;
             }
-            std::path::Component::CurDir
-            | std::path::Component::RootDir
-            | std::path::Component::Prefix(_) => {}
+            std::path::Component::CurDir => {}
+            std::path::Component::RootDir | std::path::Component::Prefix(_) => return None,
         }
     }
-    stack.join("/")
+    Some(stack.join("/"))
 }
 
 fn norm_cargo_ident(s: &str) -> String {
@@ -932,7 +988,7 @@ fn collect_toml_deps(out: &mut ParsedCargoToml, deps: &toml::Table, is_ws: bool)
         if alias.is_empty() {
             continue;
         }
-        let (explicit_pkg, rel_path, uses_ws) = if let Some(sub) = dep_val.as_table() {
+        let (explicit_pkg, rel_path, uses_ws, dep_source) = if let Some(sub) = dep_val.as_table() {
             let pkg = sub
                 .get("package")
                 .and_then(toml::Value::as_str)
@@ -948,20 +1004,44 @@ fn collect_toml_deps(out: &mut ParsedCargoToml, deps: &toml::Table, is_ws: bool)
                     .get("workspace")
                     .and_then(toml::Value::as_bool)
                     .unwrap_or(false);
-            (pkg, path, ws)
+            let source = if let Some(git_u) = sub
+                .get("git")
+                .and_then(toml::Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
+                DepSource::Git(normalize_git_url(git_u))
+            } else if let Some(reg_n) = sub
+                .get("registry")
+                .and_then(toml::Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
+                DepSource::Registry(reg_n.to_owned())
+            } else if let Some(reg_idx) = sub
+                .get("registry-index")
+                .and_then(toml::Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
+                DepSource::Git(normalize_git_url(reg_idx))
+            } else {
+                DepSource::CratesIo
+            };
+            (pkg, path, ws, source)
         } else {
-            (None, None, false)
+            (None, None, false, DepSource::CratesIo)
         };
         let target_pkg = explicit_pkg.unwrap_or_else(|| alias.clone());
         if is_ws {
             out.ws_dep_aliases.insert(alias.clone(), target_pkg);
+            out.ws_dep_sources.insert(alias.clone(), dep_source);
             if let Some(p) = rel_path {
                 out.ws_dep_rel_paths.insert(alias, p);
             }
         } else {
             out.dep_aliases.insert(alias.clone(), target_pkg.clone());
             out.dep_crates.insert(alias.clone(), true);
-            out.dep_crates.insert(target_pkg, true);
+            out.dep_crates.insert(target_pkg.clone(), true);
+            out.dep_sources.insert(alias.clone(), dep_source.clone());
+            out.dep_sources.entry(target_pkg).or_insert(dep_source);
             if uses_ws {
                 out.dep_ws_flags.insert(alias.clone(), true);
             }
@@ -972,11 +1052,48 @@ fn collect_toml_deps(out: &mut ParsedCargoToml, deps: &toml::Table, is_ws: bool)
     }
 }
 
+fn parse_replace_spec(left: &str) -> (DepSource, String) {
+    let bytes = AsRef::<[u8]>::as_ref(left);
+    if let Some(hash_idx) = bytes.iter().position(|&b| b == b'#') {
+        let mut url_bytes = Vec::with_capacity(hash_idx);
+        for k in 0..hash_idx {
+            if let Some(b) = bytes.get(k).copied() {
+                url_bytes.push(b);
+            }
+        }
+        let mut pkg_bytes = Vec::with_capacity(bytes.len().saturating_sub(hash_idx + 1));
+        for k in (hash_idx + 1)..bytes.len() {
+            if let Some(b) = bytes.get(k).copied() {
+                pkg_bytes.push(b);
+            }
+        }
+        if let (Ok(url_s), Ok(pkg_s)) = (String::from_utf8(url_bytes), String::from_utf8(pkg_bytes))
+            && !pkg_s.is_empty()
+        {
+            let norm_u = normalize_git_url(&url_s);
+            let src = if norm_u == "https://github.com/rust-lang/crates.io-index" {
+                DepSource::CratesIo
+            } else {
+                DepSource::Git(norm_u)
+            };
+            return (src, pkg_s);
+        }
+    }
+    (DepSource::CratesIo, left.to_owned())
+}
+
 fn collect_toml_patches(out: &mut ParsedCargoToml, table: &toml::Table) {
     if let Some(patches) = table.get("patch").and_then(toml::Value::as_table) {
-        for source_val in patches.values() {
+        for (source_key, source_val) in patches {
             let Some(source_tbl) = source_val.as_table() else {
                 continue;
+            };
+            let patch_source = if source_key == "crates-io" {
+                DepSource::CratesIo
+            } else if looks_like_git_url(source_key) {
+                DepSource::Git(normalize_git_url(source_key))
+            } else {
+                DepSource::Registry(source_key.clone())
             };
             for (patch_key, patch_val) in source_tbl {
                 let Some(sub) = patch_val.as_table() else {
@@ -996,7 +1113,8 @@ fn collect_toml_patches(out: &mut ParsedCargoToml, table: &toml::Table) {
                     .filter(|s| !s.is_empty())
                     .unwrap_or_else(|| norm_cargo_ident(patch_key));
                 if !pkg.is_empty() {
-                    out.patch_rel_paths.insert(pkg, rel_p.to_owned());
+                    out.patch_rel_paths
+                        .insert((patch_source.clone(), pkg), rel_p.to_owned());
                 }
             }
         }
@@ -1013,10 +1131,11 @@ fn collect_toml_patches(out: &mut ParsedCargoToml, table: &toml::Table) {
             else {
                 continue;
             };
-            let pkg_raw = rep_key.split_once(':').map_or(rep_key.as_str(), |(n, _)| n);
-            let pkg = norm_cargo_ident(pkg_raw);
+            let left = rep_key.split_once(':').map_or(rep_key.as_str(), |(n, _)| n);
+            let (rep_src, pkg_raw) = parse_replace_spec(left);
+            let pkg = norm_cargo_ident(&pkg_raw);
             if !pkg.is_empty() {
-                out.patch_rel_paths.insert(pkg, rel_p.to_owned());
+                out.patch_rel_paths.insert((rep_src, pkg), rel_p.to_owned());
             }
         }
     }
@@ -1026,8 +1145,38 @@ fn parse_cargo_toml_meta(toml_text: &str) -> ParsedCargoToml {
     let Ok(table) = toml::from_str::<toml::Table>(toml_text) else {
         return ParsedCargoToml::default();
     };
+    let ws_tbl = table.get("workspace").and_then(toml::Value::as_table);
+    let ws_members = ws_tbl
+        .and_then(|ws| ws.get("members"))
+        .and_then(toml::Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(toml::Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        });
+    let ws_exclude = ws_tbl
+        .and_then(|ws| ws.get("exclude"))
+        .and_then(toml::Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(toml::Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    let explicit_workspace = table
+        .get("package")
+        .and_then(toml::Value::as_table)
+        .and_then(|t| t.get("workspace"))
+        .and_then(toml::Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
     let mut out = ParsedCargoToml {
-        has_workspace: table.get("workspace").is_some_and(toml::Value::is_table),
+        has_workspace: ws_tbl.is_some(),
+        ws_members,
+        ws_exclude,
+        explicit_workspace,
         ..ParsedCargoToml::default()
     };
     let pkg_name = table
@@ -1230,10 +1379,127 @@ fn read_pkg_toml_cached(
     parsed
 }
 
+fn glob_match_segment(pat: &str, seg: &str) -> bool {
+    let pb = AsRef::<[u8]>::as_ref(pat);
+    let sb = AsRef::<[u8]>::as_ref(seg);
+    let mut dp = vec![false; sb.len() + 1];
+    dp[0] = true;
+    for &pc in pb {
+        if pc == b'*' {
+            for j in 1..=sb.len() {
+                dp[j] = dp[j] || dp[j - 1];
+            }
+        } else {
+            let mut next = vec![false; sb.len() + 1];
+            for j in 0..sb.len() {
+                if dp[j] && sb.get(j).copied() == Some(pc) {
+                    next[j + 1] = true;
+                }
+            }
+            dp = next;
+        }
+    }
+    dp[sb.len()]
+}
+
+fn glob_match_segments(pat: &[String], path: &[String]) -> bool {
+    let mut dp = vec![false; path.len() + 1];
+    dp[0] = true;
+    for pseg in pat {
+        if pseg == "**" {
+            for j in 1..=path.len() {
+                dp[j] = dp[j] || dp[j - 1];
+            }
+        } else {
+            let mut next = vec![false; path.len() + 1];
+            for j in 0..path.len() {
+                if dp[j] && glob_match_segment(pseg, &path[j]) {
+                    next[j + 1] = true;
+                }
+            }
+            dp = next;
+        }
+    }
+    dp[path.len()]
+}
+
+fn is_workspace_member(
+    ws_dir: &str,
+    ws_meta: &ParsedCargoToml,
+    pkg_dir: &str,
+    pkg_meta: &ParsedCargoToml,
+) -> bool {
+    if let Some(exp_ws) = &pkg_meta.explicit_workspace {
+        return normalize_manifest_rel_dir(pkg_dir, exp_ws).as_deref() == Some(ws_dir);
+    }
+    let ws_comps = path_normal_comps(ws_dir);
+    let pkg_comps = path_normal_comps(pkg_dir);
+    if pkg_comps.len() < ws_comps.len()
+        || !ws_comps.iter().zip(pkg_comps.iter()).all(|(a, b)| a == b)
+    {
+        return false;
+    }
+    let rel: Vec<String> = pkg_comps.into_iter().skip(ws_comps.len()).collect();
+    for ex in &ws_meta.ws_exclude {
+        let ex_pats = path_normal_comps(ex);
+        if ex_pats.is_empty() {
+            if rel.is_empty() {
+                return false;
+            }
+        } else {
+            let rel_prefix: Vec<String> = rel.iter().take(ex_pats.len()).cloned().collect();
+            if (rel.len() >= ex_pats.len() && glob_match_segments(&ex_pats, &rel_prefix))
+                || glob_match_segments(&ex_pats, &rel)
+            {
+                return false;
+            }
+        }
+    }
+    if rel.is_empty() {
+        return true;
+    }
+    ws_meta.ws_members.as_ref().is_some_and(|members| {
+        members.iter().any(|m| {
+            let mp = path_normal_comps(m);
+            !mp.is_empty() && glob_match_segments(&mp, &rel)
+        })
+    })
+}
+
+fn is_owned_by_ancestor_workspace(
+    pkg_dir: &str,
+    pkg_meta: &ParsedCargoToml,
+    sources: Sources<'_>,
+    cache: &mut HashMap<String, ParsedCargoToml>,
+) -> bool {
+    if pkg_meta.has_workspace {
+        return false;
+    }
+    let comps = path_normal_comps(pkg_dir);
+    for anc_depth in (0..comps.len()).rev() {
+        let anc_dir = comps
+            .iter()
+            .take(anc_depth)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("/");
+        let anc_meta = read_pkg_toml_cached(&anc_dir, sources, cache);
+        if anc_meta.has_workspace {
+            if is_workspace_member(&anc_dir, &anc_meta, pkg_dir, pkg_meta) {
+                return true;
+            }
+            if pkg_meta.explicit_workspace.is_none() {
+                return false;
+            }
+        }
+    }
+    false
+}
+
 fn apply_patches_to_pkg_meta(
     meta: &mut ParsedCargoToml,
     patch_base_dir: &str,
-    patches: &HashMap<String, String>,
+    patches: &HashMap<(DepSource, String), String>,
 ) {
     if patches.is_empty() {
         return;
@@ -1248,8 +1514,16 @@ fn apply_patches_to_pkg_meta(
         if meta.dep_path_dirs.contains_key(&dep) || meta.dep_path_dirs.contains_key(&target_pkg) {
             continue;
         }
-        if let Some(rel_p) = patches.get(&target_pkg).or_else(|| patches.get(&dep)) {
-            let norm_dir = normalize_manifest_rel_dir(patch_base_dir, rel_p);
+        let dep_src = meta
+            .dep_sources
+            .get(&dep)
+            .cloned()
+            .unwrap_or(DepSource::CratesIo);
+        if let Some(rel_p) = patches
+            .get(&(dep_src.clone(), target_pkg.clone()))
+            .or_else(|| patches.get(&(dep_src, dep.clone())))
+            && let Some(norm_dir) = normalize_manifest_rel_dir(patch_base_dir, rel_p)
+        {
             meta.dep_path_dirs.insert(target_pkg, norm_dir.clone());
             meta.dep_path_dirs.insert(dep, norm_dir);
         }
@@ -1273,19 +1547,20 @@ fn find_pkg_prefix_for_file(
         let mut meta = read_pkg_toml_cached(&dir, sources, cache);
         if meta.has_toml {
             for (dep_key, rel_p) in &meta.dep_rel_paths {
-                let norm_dir = normalize_manifest_rel_dir(&dir, rel_p);
-                let target_pkg = meta
-                    .dep_aliases
-                    .get(dep_key)
-                    .cloned()
-                    .unwrap_or_else(|| dep_key.clone());
-                meta.dep_path_dirs.insert(target_pkg, norm_dir.clone());
-                meta.dep_path_dirs.insert(dep_key.clone(), norm_dir);
+                if let Some(norm_dir) = normalize_manifest_rel_dir(&dir, rel_p) {
+                    let target_pkg = meta
+                        .dep_aliases
+                        .get(dep_key)
+                        .cloned()
+                        .unwrap_or_else(|| dep_key.clone());
+                    meta.dep_path_dirs.insert(target_pkg, norm_dir.clone());
+                    meta.dep_path_dirs.insert(dep_key.clone(), norm_dir);
+                }
             }
             let own_patches = meta.patch_rel_paths.clone();
-            apply_patches_to_pkg_meta(&mut meta, &dir, &own_patches);
             if meta.has_workspace {
                 meta.ws_root = Some(dir.clone());
+                apply_patches_to_pkg_meta(&mut meta, &dir, &own_patches);
             } else {
                 for anc_depth in (0..depth).rev() {
                     let anc_dir = comps
@@ -1295,30 +1570,45 @@ fn find_pkg_prefix_for_file(
                         .collect::<Vec<_>>()
                         .join("/");
                     let anc_meta = read_pkg_toml_cached(&anc_dir, sources, cache);
-                    let dep_names: Vec<String> = meta.dep_crates.keys().cloned().collect();
-                    for dep in dep_names {
-                        let uses_ws = meta.dep_ws_flags.get(&dep).copied().unwrap_or(false);
-                        if uses_ws && let Some(target_pkg) = anc_meta.ws_dep_aliases.get(&dep) {
-                            meta.dep_aliases.insert(dep.clone(), target_pkg.clone());
-                            meta.dep_crates.insert(target_pkg.clone(), true);
-                            if let Some(ws_rel) = anc_meta.ws_dep_rel_paths.get(&dep) {
-                                let norm_dir = normalize_manifest_rel_dir(&anc_dir, ws_rel);
-                                meta.dep_path_dirs
-                                    .insert(target_pkg.clone(), norm_dir.clone());
-                                meta.dep_path_dirs.insert(dep, norm_dir);
-                            }
-                        } else if !meta.dep_aliases.contains_key(&dep)
-                            && let Some(target_pkg) = anc_meta.ws_dep_aliases.get(&dep)
-                        {
-                            meta.dep_aliases.insert(dep, target_pkg.clone());
-                            meta.dep_crates.insert(target_pkg.clone(), true);
-                        }
+                    if !anc_meta.has_workspace {
+                        continue;
                     }
-                    if anc_meta.has_workspace {
+                    if is_workspace_member(&anc_dir, &anc_meta, &dir, &meta) {
+                        let dep_names: Vec<String> = meta.dep_crates.keys().cloned().collect();
+                        for dep in dep_names {
+                            let uses_ws = meta.dep_ws_flags.get(&dep).copied().unwrap_or(false);
+                            if uses_ws && let Some(target_pkg) = anc_meta.ws_dep_aliases.get(&dep) {
+                                meta.dep_aliases.insert(dep.clone(), target_pkg.clone());
+                                meta.dep_crates.insert(target_pkg.clone(), true);
+                                if let Some(ws_src) = anc_meta.ws_dep_sources.get(&dep) {
+                                    meta.dep_sources.insert(dep.clone(), ws_src.clone());
+                                    meta.dep_sources.insert(target_pkg.clone(), ws_src.clone());
+                                }
+                                if let Some(ws_rel) = anc_meta.ws_dep_rel_paths.get(&dep)
+                                    && let Some(norm_dir) =
+                                        normalize_manifest_rel_dir(&anc_dir, ws_rel)
+                                {
+                                    meta.dep_path_dirs
+                                        .insert(target_pkg.clone(), norm_dir.clone());
+                                    meta.dep_path_dirs.insert(dep, norm_dir);
+                                }
+                            } else if !meta.dep_aliases.contains_key(&dep)
+                                && let Some(target_pkg) = anc_meta.ws_dep_aliases.get(&dep)
+                            {
+                                meta.dep_aliases.insert(dep, target_pkg.clone());
+                                meta.dep_crates.insert(target_pkg.clone(), true);
+                            }
+                        }
                         apply_patches_to_pkg_meta(&mut meta, &anc_dir, &anc_meta.patch_rel_paths);
                         meta.ws_root = Some(anc_dir);
                         break;
                     }
+                    if meta.explicit_workspace.is_none() {
+                        break;
+                    }
+                }
+                if meta.ws_root.is_none() {
+                    apply_patches_to_pkg_meta(&mut meta, &dir, &own_patches);
                 }
             }
             let dep_names: Vec<String> = meta.dep_crates.keys().cloned().collect();
@@ -1565,31 +1855,93 @@ fn record_unique_lib<K: Eq + std::hash::Hash>(
     }
 }
 
-fn propagate_host_patches_to_pkgs(
-    toml_cache: &HashMap<String, ParsedCargoToml>,
-    resolved_pkgs: &mut [(String, Vec<String>, ParsedCargoToml)],
-) {
-    let mut inherited_patches: HashMap<String, HashMap<String, Option<String>>> = HashMap::new();
-    for (host_dir, host_toml) in toml_cache {
-        if host_toml.patch_rel_paths.is_empty() {
+type InheritedPatchMap = HashMap<String, HashMap<(DepSource, String), Option<String>>>;
+
+fn collect_inherited_host_patches(
+    sources: Sources<'_>,
+    toml_cache: &mut HashMap<String, ParsedCargoToml>,
+    resolved_pkgs: &[(String, Vec<String>, ParsedCargoToml)],
+) -> InheritedPatchMap {
+    let mut member_dirs_by_ws: HashMap<String, Vec<String>> = HashMap::new();
+    for (prefix, _, meta) in resolved_pkgs {
+        if let Some(ws_r) = &meta.ws_root
+            && prefix != ws_r
+        {
+            member_dirs_by_ws
+                .entry(ws_r.clone())
+                .or_default()
+                .push(prefix.clone());
+        }
+    }
+    let cache_snapshot: Vec<(String, ParsedCargoToml)> = toml_cache
+        .iter()
+        .filter(|(_, m)| !m.patch_rel_paths.is_empty())
+        .map(|(d, m)| (d.clone(), m.clone()))
+        .collect();
+    let mut inherited_patches: InheritedPatchMap = HashMap::new();
+    for (host_dir, host_toml) in cache_snapshot {
+        if is_owned_by_ancestor_workspace(&host_dir, &host_toml, sources, toml_cache) {
             continue;
         }
-        let norm_patches: Vec<(String, String)> = host_toml
+        let norm_patches: Vec<((DepSource, String), String)> = host_toml
             .patch_rel_paths
             .iter()
-            .map(|(pkg, rel)| (pkg.clone(), normalize_manifest_rel_dir(host_dir, rel)))
+            .filter_map(|(key, rel)| {
+                normalize_manifest_rel_dir(&host_dir, rel).map(|nd| (key.clone(), nd))
+            })
             .collect();
+        if norm_patches.is_empty() {
+            continue;
+        }
         let mut target_dirs: Vec<String> = norm_patches.iter().map(|(_, d)| d.clone()).collect();
         for rel in host_toml.dep_rel_paths.values() {
-            target_dirs.push(normalize_manifest_rel_dir(host_dir, rel));
+            if let Some(nd) = normalize_manifest_rel_dir(&host_dir, rel) {
+                target_dirs.push(nd);
+            }
         }
         for rel in host_toml.ws_dep_rel_paths.values() {
-            target_dirs.push(normalize_manifest_rel_dir(host_dir, rel));
+            if let Some(nd) = normalize_manifest_rel_dir(&host_dir, rel) {
+                target_dirs.push(nd);
+            }
+        }
+        if let Some(mems) = member_dirs_by_ws.get(&host_dir) {
+            for mdir in mems {
+                let m_meta = read_pkg_toml_cached(mdir, sources, toml_cache);
+                for rel in m_meta.dep_rel_paths.values() {
+                    if let Some(nd) = normalize_manifest_rel_dir(mdir, rel) {
+                        target_dirs.push(nd);
+                    }
+                }
+            }
+        }
+        let mut seen_tdirs: std::collections::HashSet<String> =
+            target_dirs.iter().cloned().collect();
+        let mut frontier = target_dirs.clone();
+        for _ in 0..2 {
+            let mut next_frontier = Vec::new();
+            for cur_dir in frontier {
+                let dep_meta = read_pkg_toml_cached(&cur_dir, sources, toml_cache);
+                if dep_meta.has_workspace && cur_dir != host_dir {
+                    continue;
+                }
+                for rel in dep_meta.dep_rel_paths.values() {
+                    if let Some(nd) = normalize_manifest_rel_dir(&cur_dir, rel)
+                        && seen_tdirs.insert(nd.clone())
+                    {
+                        target_dirs.push(nd.clone());
+                        next_frontier.push(nd);
+                    }
+                }
+            }
+            if next_frontier.is_empty() {
+                break;
+            }
+            frontier = next_frontier;
         }
         for tdir in target_dirs {
             let entry = inherited_patches.entry(tdir).or_default();
-            for (pkg, pdir) in &norm_patches {
-                match entry.entry(pkg.clone()) {
+            for ((src_kind, pkg), pdir) in &norm_patches {
+                match entry.entry((src_kind.clone(), pkg.clone())) {
                     std::collections::hash_map::Entry::Vacant(v) => {
                         v.insert(Some(pdir.clone()));
                     }
@@ -1602,6 +1954,15 @@ fn propagate_host_patches_to_pkgs(
             }
         }
     }
+    inherited_patches
+}
+
+fn propagate_host_patches_to_pkgs(
+    sources: Sources<'_>,
+    toml_cache: &mut HashMap<String, ParsedCargoToml>,
+    resolved_pkgs: &mut [(String, Vec<String>, ParsedCargoToml)],
+) {
+    let inherited_patches = collect_inherited_host_patches(sources, toml_cache, resolved_pkgs);
     for (prefix, _, meta) in resolved_pkgs {
         if !meta.has_toml {
             continue;
@@ -1621,9 +1982,14 @@ fn propagate_host_patches_to_pkgs(
             {
                 continue;
             }
+            let dep_src = meta
+                .dep_sources
+                .get(&dep)
+                .cloned()
+                .unwrap_or(DepSource::CratesIo);
             if let Some(Some(pdir)) = pkg_patches
-                .get(&target_pkg)
-                .or_else(|| pkg_patches.get(&dep))
+                .get(&(dep_src.clone(), target_pkg.clone()))
+                .or_else(|| pkg_patches.get(&(dep_src, dep.clone())))
             {
                 meta.dep_path_dirs.insert(target_pkg, pdir.clone());
                 meta.dep_path_dirs.insert(dep, pdir.clone());
@@ -1671,7 +2037,7 @@ impl CargoLayout {
             resolved_pkgs.push((prefix, rel_comps, meta));
         }
 
-        propagate_host_patches_to_pkgs(&toml_cache, &mut resolved_pkgs);
+        propagate_host_patches_to_pkgs(sources, &mut toml_cache, &mut resolved_pkgs);
         strip_synthetic_common_dir(&mut resolved_pkgs, &mut pkg_has_lib);
 
         let mut unit_to_id: HashMap<(String, UnitKey), usize> = HashMap::new();

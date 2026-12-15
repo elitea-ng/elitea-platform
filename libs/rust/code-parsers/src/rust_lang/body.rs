@@ -20,6 +20,11 @@ type RawAliasEntry = (
     Option<(super::ScopedTypeRef, String)>,
     Option<String>,
 );
+type TypeItemAliasEntry = (
+    String,
+    Option<(super::ScopedTypeRef, String)>,
+    Option<String>,
+);
 type AliasErrUpdate = ((Vec<String>, String), (super::ScopedTypeRef, String));
 
 const WRAPPER_UNWRAP_TYPES: &[&str] = &[
@@ -590,12 +595,109 @@ fn ends_return_search(kind: &str) -> bool {
 }
 
 impl Visitor<'_> {
+    fn is_associated_or_param_type_node(&self, mut node: Node<'_>) -> bool {
+        let src = self.source_text();
+        for _ in 0..8 {
+            match node.kind() {
+                "qualified_type" | "bracketed_type" => return true,
+                "reference_type" | "pointer_type" => {
+                    let Some(inner) = node.child_by_field_name("type") else {
+                        return false;
+                    };
+                    node = inner;
+                }
+                "bounded_type" | "parenthesized_type" => {
+                    let Some(inner) = children(node)
+                        .into_iter()
+                        .find(|c| c.is_named() && !is_non_type_arg_kind(c.kind()))
+                    else {
+                        return false;
+                    };
+                    node = inner;
+                }
+                "tuple_type" => {
+                    let elems: Vec<Node<'_>> =
+                        children(node).into_iter().filter(Node::is_named).collect();
+                    if elems.len() == 1 {
+                        node = elems[0];
+                    } else {
+                        return false;
+                    }
+                }
+                "generic_type" => {
+                    let Some(head) = node.child_by_field_name("type") else {
+                        return false;
+                    };
+                    if matches!(
+                        head.kind(),
+                        "qualified_type"
+                            | "bracketed_type"
+                            | "scoped_type_identifier"
+                            | "scoped_identifier"
+                    ) {
+                        node = head;
+                        continue;
+                    }
+                    let short = type_short_name(src, head);
+                    if classify_wrapper_type(short).is_some()
+                        && short != "Result"
+                        && let Some(args) = node.child_by_field_name("type_arguments")
+                        && let Some(arg) = first_type_arg(args)
+                    {
+                        node = arg;
+                        continue;
+                    }
+                    node = head;
+                    break;
+                }
+                _ => break,
+            }
+        }
+        match node.kind() {
+            "qualified_type" | "bracketed_type" => true,
+            "type_identifier" | "identifier" => {
+                let id = super::strip_raw_ident(slice_of(src, node));
+                id != "Self" && self.type_param_names.contains_key(id)
+            }
+            "scoped_type_identifier" | "scoped_identifier" => {
+                let mut cur = node;
+                for _ in 0..super::MAX_RUST_PATH_SEGMENTS {
+                    match cur.kind() {
+                        "qualified_type" | "bracketed_type" => return true,
+                        "generic_type" => {
+                            let Some(head) = cur.child_by_field_name("type") else {
+                                return false;
+                            };
+                            cur = head;
+                        }
+                        "scoped_type_identifier" | "scoped_identifier" => {
+                            let Some(p) = cur.child_by_field_name("path") else {
+                                return false;
+                            };
+                            cur = p;
+                        }
+                        "type_identifier" | "identifier" => {
+                            let id = super::strip_raw_ident(slice_of(src, cur));
+                            return id == "Self" || self.type_param_names.contains_key(id);
+                        }
+                        _ => return false,
+                    }
+                }
+                false
+            }
+            _ => false,
+        }
+    }
+
     fn extract_result_err_type_node(
         &self,
         ret_node: Node<'_>,
         impl_target: Option<&str>,
     ) -> Option<String> {
         if let Some(err_node) = unwrap_rust_result_err_arg_node(self.source_text(), ret_node) {
+            if self.is_associated_or_param_type_node(err_node) {
+                return None;
+            }
             let err_clean = clean_rust_type_node(self.source_text(), err_node, impl_target);
             return (!err_clean.is_empty() && !is_builtin_type(&err_clean)).then_some(err_clean);
         }
@@ -603,16 +705,28 @@ impl Visitor<'_> {
             .map(|(_, disp)| disp.clone())
     }
 
-    fn lookup_local_alias_err(&self, ty_node: Node<'_>) -> Option<&(super::ScopedTypeRef, String)> {
-        let head = unqualified_type_head_ident(self.source_text(), ty_node)?;
+    fn lookup_alias_err_by_head(&self, head: &str) -> Option<&(super::ScopedTypeRef, String)> {
         if head.is_empty() || self.type_param_names.contains_key(head) {
             return None;
+        }
+        for frame in self.block_alias_stack.iter().rev() {
+            if frame.use_names.contains_key(head) {
+                return None;
+            }
+            if let Some(entry) = frame.type_alias_errs.get(head) {
+                return entry.as_ref();
+            }
         }
         let key = (self.inline_mod_stack.clone(), head.to_owned());
         if self.module_use_names.contains_key(&key) {
             return None;
         }
         self.module_type_alias_errs.get(&key)?.as_ref()
+    }
+
+    fn lookup_local_alias_err(&self, ty_node: Node<'_>) -> Option<&(super::ScopedTypeRef, String)> {
+        let head = unqualified_type_head_ident(self.source_text(), ty_node)?;
+        self.lookup_alias_err_by_head(head)
     }
 
     /// `_has_self_parameter`: a `self_parameter`, or a parameter whose text
@@ -990,46 +1104,14 @@ impl Visitor<'_> {
                     }
                 }
                 "type_item" => {
-                    if let Some(name_n) = child_of_kind(child, "type_identifier") {
-                        let alias = super::strip_raw_ident(self.text(name_n)).to_owned();
-                        if let Some(ty_node) = child.child_by_field_name("type").or_else(|| {
-                            children(child).into_iter().rev().find(|c| {
-                                c.is_named()
-                                    && c.id() != name_n.id()
-                                    && !matches!(c.kind(), "where_clause" | "type_parameters")
-                            })
-                        }) {
-                            let saved_tps = self.push_type_param_scope(child);
-                            let mut err_opt = None;
-                            let mut chain_head = None;
-                            if let Some(err_arg) =
-                                unwrap_rust_result_err_arg_node(self.source_text(), ty_node)
-                            {
-                                let disp = clean_rust_type_node(self.source_text(), err_arg, None);
-                                if !disp.is_empty() && !is_builtin_type(&disp) {
-                                    err_opt = self
-                                        .scoped_type_ref_from_node(err_arg, None)
-                                        .filter(|t| !t.is_type_param)
-                                        .map(|t| (t, disp));
-                                }
-                            } else if let Some(head) =
-                                unqualified_type_head_ident(self.source_text(), ty_node)
-                                && !head.is_empty()
-                                && head != alias
-                                && !self.type_param_names.contains_key(head)
-                            {
-                                chain_head = Some(head.to_owned());
-                            }
-                            self.type_param_names = saved_tps;
-                            if !alias.is_empty() {
-                                raw_aliases.push((
-                                    self.inline_mod_stack.clone(),
-                                    alias,
-                                    err_opt,
-                                    chain_head,
-                                ));
-                            }
-                        }
+                    if let Some((alias, err_opt, chain_head)) = self.extract_type_item_alias(child)
+                    {
+                        raw_aliases.push((
+                            self.inline_mod_stack.clone(),
+                            alias,
+                            err_opt,
+                            chain_head,
+                        ));
                     }
                 }
                 "mod_item" => {
@@ -1278,12 +1360,52 @@ impl Visitor<'_> {
         })
     }
 
+    fn extract_type_item_alias(&mut self, child: Node<'_>) -> Option<TypeItemAliasEntry> {
+        let name_n = child_of_kind(child, "type_identifier")?;
+        let alias = super::strip_raw_ident(self.text(name_n)).to_owned();
+        if alias.is_empty() {
+            return None;
+        }
+        let ty_node = child.child_by_field_name("type").or_else(|| {
+            children(child).into_iter().rev().find(|c| {
+                c.is_named()
+                    && c.id() != name_n.id()
+                    && !matches!(c.kind(), "where_clause" | "type_parameters")
+            })
+        })?;
+        let saved_tps = self.push_type_param_scope(child);
+        let mut err_opt = None;
+        let mut chain_head = None;
+        if let Some(err_arg) = unwrap_rust_result_err_arg_node(self.source_text(), ty_node) {
+            if !self.is_associated_or_param_type_node(err_arg) {
+                let disp = clean_rust_type_node(self.source_text(), err_arg, None);
+                if !disp.is_empty() && !is_builtin_type(&disp) {
+                    err_opt = self
+                        .scoped_type_ref_from_node(err_arg, None)
+                        .filter(|t| !t.is_type_param)
+                        .map(|t| (t, disp));
+                }
+            }
+        } else if let Some(head) = unqualified_type_head_ident(self.source_text(), ty_node)
+            && !head.is_empty()
+            && head != alias
+            && !self.type_param_names.contains_key(head)
+        {
+            chain_head = Some(head.to_owned());
+        }
+        self.type_param_names = saved_tps;
+        Some((alias, err_opt, chain_head))
+    }
+
     fn scoped_err_ref_from_node(
         &self,
         node: Node<'_>,
         owner_override: Option<(&str, Option<&[super::AstPathSeg]>)>,
     ) -> Option<super::ScopedTypeRef> {
         if let Some(err_arg) = unwrap_rust_result_err_arg_node(self.source_text(), node) {
+            if self.is_associated_or_param_type_node(err_arg) {
+                return None;
+            }
             return self.scoped_type_ref_from_node(err_arg, owner_override);
         }
         self.lookup_local_alias_err(node)
@@ -1725,7 +1847,12 @@ impl Visitor<'_> {
             }
             "scoped_identifier" | "scoped_type_identifier" => {
                 if let Some(p) = node.child_by_field_name("path") {
+                    let before = segs.len();
                     self.collect_ast_path_segs(p, segs, saw_turbofish);
+                    if before < super::MAX_RUST_PATH_SEGMENTS && segs.len() == before {
+                        segs.clear();
+                        return;
+                    }
                 } else {
                     segs.push(super::AstPathSeg::ExternRoot);
                 }
@@ -2442,6 +2569,8 @@ impl Visitor<'_> {
                 .into_iter()
                 .find(|c| PARAMETER_TYPE_KINDS.contains(&c.kind()))
         });
+        let has_concrete_explicit_ty =
+            explicit_ty_node.is_some_and(|t| t.kind() != "inferred_type" && self.text(t) != "_");
         let explicit_ty = explicit_ty_node
             .map(|t| clean_rust_type_node(self.source_text(), t, self.impl_target.as_deref()))
             .filter(|t| !t.is_empty() && !is_builtin_type(t));
@@ -2453,12 +2582,17 @@ impl Visitor<'_> {
         } else {
             val_node.and_then(|v| self.infer_expr_init(v))
         };
-        let inferred_rfact = if explicit_ty_ref.is_some() {
+        let inferred_rfact = if has_concrete_explicit_ty {
             None
         } else {
             val_node.and_then(|v| self.infer_expr_receiver_fact(v, 0))
         };
-        let err_ty = val_node.and_then(|v| self.infer_expr_err_type(v));
+        let err_ty = if has_concrete_explicit_ty {
+            explicit_ty_node
+                .and_then(|t| self.extract_result_err_type_node(t, self.impl_target.as_deref()))
+        } else {
+            val_node.and_then(|v| self.infer_expr_err_type(v))
+        };
         if let Some(p) = pattern {
             self.clear_pattern_bindings(p);
             if p.kind() == "tuple_struct_pattern"
@@ -2514,22 +2648,24 @@ impl Visitor<'_> {
     }
 
     fn walk_block_node(&mut self, node: Node<'_>, source: &str) {
-        let has_local_scope_items = node.kind() == "block"
-            && children(node).iter().any(|c| {
-                matches!(
-                    c.kind(),
-                    "use_declaration"
-                        | "mod_item"
-                        | "struct_item"
-                        | "enum_item"
-                        | "trait_item"
-                        | "type_item"
-                        | "union_item"
-                        | "function_item"
-                        | "const_item"
-                        | "static_item"
-                )
-            });
+        let has_local_scope_items = matches!(
+            node.kind(),
+            "block" | "unsafe_block" | "async_block" | "try_block" | "const_block" | "gen_block"
+        ) && children(node).iter().any(|c| {
+            matches!(
+                c.kind(),
+                "use_declaration"
+                    | "mod_item"
+                    | "struct_item"
+                    | "enum_item"
+                    | "trait_item"
+                    | "type_item"
+                    | "union_item"
+                    | "function_item"
+                    | "const_item"
+                    | "static_item"
+            )
+        });
         if !has_local_scope_items {
             let needs_save = block_can_mutate_current_locals(node);
             let saved = needs_save.then(|| self.save_local_env());
@@ -2632,10 +2768,80 @@ impl Visitor<'_> {
         }
     }
 
+    fn build_block_alias_frame(&mut self, node: Node<'_>) -> super::visitor::BlockTypeAliasFrame {
+        let mut alias_frame = super::visitor::BlockTypeAliasFrame::default();
+        let mut raw_block_aliases: Vec<TypeItemAliasEntry> = Vec::new();
+        for child in children(node) {
+            match child.kind() {
+                "use_declaration" => {
+                    let mut names = Vec::new();
+                    collect_use_bound_names_ast(child, self.source_text(), &mut names);
+                    for nm in names {
+                        alias_frame.use_names.insert(nm, true);
+                    }
+                }
+                "type_item" => {
+                    if let Some(entry) = self.extract_type_item_alias(child) {
+                        raw_block_aliases.push(entry);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut block_counts: HashMap<String, usize> = HashMap::new();
+        for (alias, _, _) in &raw_block_aliases {
+            *block_counts.entry(alias.clone()).or_insert(0) += 1;
+        }
+        let mut block_chains: HashMap<String, String> = HashMap::new();
+        for (alias, err_opt, chain_head) in raw_block_aliases {
+            if block_counts.get(&alias).copied().unwrap_or(0) > 1 {
+                alias_frame.type_alias_errs.insert(alias, None);
+                continue;
+            }
+            if let Some(pair) = err_opt {
+                alias_frame.type_alias_errs.insert(alias, Some(pair));
+            } else {
+                alias_frame.type_alias_errs.insert(alias.clone(), None);
+                if let Some(head) = chain_head {
+                    block_chains.insert(alias, head);
+                }
+            }
+        }
+        for _ in 0..MAX_ALIAS_HOPS {
+            let mut updates: Vec<(String, (super::ScopedTypeRef, String))> = Vec::new();
+            for (alias, next_head) in &block_chains {
+                if alias_frame
+                    .type_alias_errs
+                    .get(alias)
+                    .is_some_and(Option::is_some)
+                    || alias_frame.use_names.contains_key(next_head)
+                {
+                    continue;
+                }
+                if let Some(entry) = alias_frame.type_alias_errs.get(next_head) {
+                    if let Some(pair) = entry {
+                        updates.push((alias.clone(), pair.clone()));
+                    }
+                } else if let Some(pair) = self.lookup_alias_err_by_head(next_head) {
+                    updates.push((alias.clone(), pair.clone()));
+                }
+            }
+            if updates.is_empty() {
+                break;
+            }
+            for (k, v) in updates {
+                alias_frame.type_alias_errs.insert(k, Some(v));
+            }
+        }
+        alias_frame
+    }
+
     fn walk_scoped_block(&mut self, node: Node<'_>, source: &str) {
         self.next_block_scope_id = self.next_block_scope_id.saturating_add(1);
         let id = self.next_block_scope_id;
         self.block_scope_stack.push(id);
+        let alias_frame = self.build_block_alias_frame(node);
+        self.block_alias_stack.push(alias_frame);
         let saved = self.save_local_env();
 
         for child in children(node) {
@@ -2712,6 +2918,7 @@ impl Visitor<'_> {
         }
 
         self.restore_local_env(saved);
+        self.block_alias_stack.pop();
         self.block_scope_stack.pop();
     }
 
@@ -3541,6 +3748,7 @@ impl Visitor<'_> {
         sub.module_type_alias_errs
             .clone_from(&self.module_type_alias_errs);
         sub.module_use_names.clone_from(&self.module_use_names);
+        sub.block_alias_stack.clone_from(&self.block_alias_stack);
         sub.local_macro_defs.clone_from(&self.local_macro_defs);
         if short == "select" {
             for arm_ident in collect_select_arm_idents(tt, self.source_text()) {
