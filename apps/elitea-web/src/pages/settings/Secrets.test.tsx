@@ -248,6 +248,43 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
     expect(created[0]!.url).toContain('/api/v2/secrets/secrets/default/proj-1');
     expect(created[0]!.body).toEqual({ name: 'API_KEY', value: 's3cret' });
   }, testTimeout(20_000));
+
+  /**
+   * #3798: the MCP create_secret tool answers with
+   * `/settings/secrets?createSecret=1&name=NAME`, so the person types only the
+   * value here, never in the conversation. A name that is not a valid secret
+   * name is not carried into the row.
+   */
+  it.each([
+    ['a valid name', 'API_TOKEN', 'API_TOKEN'],
+    ['an invalid name', '../TOKEN', ''],
+  ])('opens the new row named from the secure-entry link (%s)', async (_case, createName, expected) => {
+    useSelectedProjectStore.setState({ project: { id: 'proj-1', name: 'Acme' } });
+    let listCalls = 0;
+    server.use(
+      permissionsHandler(),
+      http.get(SECRETS_PATH, () => {
+        listCalls += 1;
+        return HttpResponse.json([]);
+      }),
+    );
+
+    render(
+      <AppProviders>
+        <SecretsContent shouldCreate createName={createName} search="" onSearchChange={noop} />
+      </AppProviders>,
+    );
+
+    await waitFor(() => {
+      expect(listCalls).toBeGreaterThan(0);
+    });
+    await waitFor(() => {
+      expect(within(screen.getByRole('grid')).getAllByRole('textbox')).toHaveLength(2);
+    });
+    const [nameInput, valueInput] = within(screen.getByRole('grid')).getAllByRole('textbox');
+    expect(nameInput).toHaveValue(expected);
+    expect(valueInput).toHaveValue('');
+  }, testTimeout(20_000));
 });
 
 /**

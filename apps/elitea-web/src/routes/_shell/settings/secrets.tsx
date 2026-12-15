@@ -16,6 +16,12 @@
  * `?search=` param would invent URL surface the baseline does not have.
  * The filter itself is client-side over already-fetched rows
  * (`Secrets.tsx:197-202`), so component state is also the faithful shape.
+ *
+ * `?name=NAME` (the shell-wide `name` key, no new URL surface) is the secure
+ * entry link of the MCP secret tools (#3798): the filter starts on NAME, so
+ * a "replace secret NAME" link shows that one row, and with
+ * `?createSecret=1` the new row's name is NAME. The value is typed here,
+ * never in the conversation.
  */
 import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
@@ -27,17 +33,18 @@ import { RouteError, RoutePending } from '@/routes/-ui/RouteStatus';
 export const Route = createFileRoute('/_shell/settings/secrets')({
   pendingComponent: RoutePending,
   errorComponent: RouteError,
-  validateSearch: pickParams('createSecret'),
+  validateSearch: pickParams('createSecret', 'name'),
   component: SecretsPage,
 });
 
 function SecretsPage() {
-  const { createSecret } = Route.useSearch();
-  const [search, setSearch] = useState('');
+  const { createSecret, name } = Route.useSearch();
+  const [search, setSearch] = useState(name);
 
   return (
     <SecretsContent
       shouldCreate={createSecret === '1'}
+      createName={name}
       search={search}
       onSearchChange={setSearch}
     />

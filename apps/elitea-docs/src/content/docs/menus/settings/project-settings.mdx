@@ -48,6 +48,20 @@ Settings › Secrets is the project's vault for sensitive values — passwords, 
 - **Delete** removes it permanently — any credential using it fails authentication immediately.
 - Every mutation is applied under a row lock, so two people editing the same secret at once no longer clobber each other's change.
 
+### Secrets and AI assistants (MCP)
+
+A secret's value is always typed on this page, never in a conversation. A value typed in a chat goes to the model provider and stays in the conversation's history and traces.
+
+The project's MCP secret tools work with names only:
+
+- **List** (`get_secrets_secrets`) returns names and `{{secret.NAME}}` references, never values.
+- **Create** (`post_secrets_secrets`) stores nothing. It answers with a link that opens this page with a new row named for the secret, and the `{{secret.NAME}}` reference to use once you save it. Open the link, type the value, and save.
+- **Replace** (`put_secrets_secret`) changes nothing. It answers with a link that opens this page filtered to that secret. Choose **Edit** on the row, type the new value, and save.
+
+The link opens the project selected in the app, and the tool result names the project the secret belongs to. Check that it is the selected project before you save.
+
+A call that still sends a `value` argument is refused with `CREDENTIALS_VIA_FORM`, the code the agent builder uses for raw credentials, and the value is not stored. The refusal includes the link but never repeats the value. If a value was sent this way, treat it as exposed: replace it here and rotate it where it was issued.
+
 ## Users
 
 Settings › Users lists project members with their role and last login; it is hidden for a personal project. Only Admin can invite, edit roles for, or remove members.

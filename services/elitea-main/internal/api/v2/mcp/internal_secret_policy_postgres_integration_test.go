@@ -3,9 +3,10 @@ package mcp
 import (
 	"bytes"
 	"context"
-	secretsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 	"net/http"
 	"testing"
+
+	secretsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 )
 
 func TestInternalSecretPolicyUsesSharedVaultHandler(t *testing.T) {
@@ -13,7 +14,8 @@ func TestInternalSecretPolicyUsesSharedVaultHandler(t *testing.T) {
 	ctx := context.Background()
 	handler := secretsapi.NewHandler(pool, secretsapi.WithPlatformDefaultSecretPolicy(pool))
 	executor := newHandlerInternalSecretExecutor(handler)
-	created, err := executor.Execute(ctx, 1, 73, internalCreateSecret, map[string]any{"name": "protected", "value": "private-marker"})
+	created, err := invokeInternalHandler(ctx, http.MethodPost, nil,
+		map[string]any{"name": "protected", "value": "private-marker"}, map[string]string{"projectID": "1"}, handler.Create)
 	if err != nil || created.status != http.StatusCreated {
 		t.Fatalf("seed status=%d error=%v", created.status, err)
 	}
@@ -21,23 +23,18 @@ func TestInternalSecretPolicyUsesSharedVaultHandler(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var before []byte
-	if err := pool.QueryRow(ctx, `SELECT data FROM centry.secrets_data WHERE id='project-1'`).Scan(&before); err != nil {
-		t.Fatal(err)
-	}
+	before := readProjectVault(ctx, t, pool)
 	listed, err := executor.Execute(ctx, 1, 73, internalListSecrets, nil)
 	if err != nil || listed.status != http.StatusOK || string(listed.body) != "[]" {
 		t.Fatalf("list status=%d error=%v body=%s", listed.status, err, listed.body)
 	}
+	// The policy is enforced where the value is entered (the form's vault
+	// handler); the MCP tool stores nothing, with or without a value.
 	changed, err := executor.Execute(ctx, 1, 73, internalUpdateSecret, map[string]any{"secret": "protected", "value": "replacement"})
-	if err != nil || changed.status != http.StatusBadRequest {
+	if err != nil || changed.status != http.StatusForbidden {
 		t.Fatalf("update status=%d error=%v", changed.status, err)
 	}
-	var after []byte
-	if err := pool.QueryRow(ctx, `SELECT data FROM centry.secrets_data WHERE id='project-1'`).Scan(&after); err != nil {
-		t.Fatal(err)
-	}
-	if !bytes.Equal(before, after) {
+	if !bytes.Equal(before, readProjectVault(ctx, t, pool)) {
 		t.Fatal("MCP refusal changed encrypted vault bytes")
 	}
 }

@@ -4,15 +4,17 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
+// internalSecretHandler is the vault handler the secrets category reads
+// through. Only listing goes through it: create and update never write from a
+// tool call (#3798).
 type internalSecretHandler interface {
 	List(http.ResponseWriter, *http.Request)
-	Create(http.ResponseWriter, *http.Request)
-	Update(http.ResponseWriter, *http.Request)
 }
 
 type internalSecretExecutor interface {
@@ -61,29 +63,9 @@ func (executor *handlerInternalSecretExecutor) Execute(
 	case internalListSecrets:
 		return invokeInternalHandler(ctx, http.MethodGet, nil, nil, params, executor.handler.List)
 	case internalCreateSecret:
-		name, result := internalSecretName(arguments, "name")
-		if result != nil {
-			return *result, nil
-		}
-		body := map[string]any{"name": name}
-		if value, present := arguments["value"]; present {
-			body["value"] = value
-		}
-		return invokeInternalHandler(ctx, http.MethodPost, nil, body, params, executor.handler.Create)
+		return internalSecretEntry(projectID, arguments, "name", true)
 	case internalUpdateSecret:
-		name, result := internalSecretName(arguments, "secret")
-		if result != nil {
-			return *result, nil
-		}
-		params["name"] = name
-		// The legacy runtime overwrites the request body's name with the path
-		// secret. Pinning it here preserves value-rotation semantics and keeps
-		// a model-supplied body field from becoming an implicit rename.
-		body := map[string]any{"name": name}
-		if value, present := arguments["value"]; present {
-			body["value"] = value
-		}
-		return invokeInternalHandler(ctx, http.MethodPut, nil, body, params, executor.handler.Update)
+		return internalSecretEntry(projectID, arguments, "secret", false)
 	default:
 		return internalApplicationExecution{}, errors.New("unknown internal secret operation")
 	}
@@ -108,4 +90,82 @@ func internalSecretName(arguments map[string]any, field string) (string, *intern
 
 func internalSecretBadRequest(message string) (internalApplicationExecution, error) {
 	return jsonExecution(http.StatusBadRequest, map[string]any{"error": message})
+}
+
+// secretsSettingsLink is the web route of the project's Secrets settings, the
+// form a person enters a secret's value in. `/app` is the web app's base path,
+// as in the builder's entity links (builder_apply_link.go).
+const secretsSettingsLink = "/app/settings/secrets"
+
+// internalSecretEntry answers create_secret and update_secret (#3798). It
+// stores nothing: it returns the link to the Secrets settings form where the
+// person enters the value, and the {{secret.NAME}} reference to use once they
+// have saved it. Reserving the name instead would store an empty secret that
+// every {{secret.NAME}} reference would silently resolve to until the person
+// came back.
+//
+// A call that still sends `value` is refused with CREDENTIALS_VIA_FORM before
+// anything else: the value is not stored, and neither the refusal nor any
+// other output repeats it.
+func internalSecretEntry(
+	projectID int64,
+	arguments map[string]any,
+	field string,
+	create bool,
+) (internalApplicationExecution, error) {
+	_, sentValue := arguments["value"]
+	if sentValue {
+		body := map[string]any{
+			"status": "refused",
+			"code":   ErrCodeCredentialsViaForm,
+			"message": "Secret values are never passed to this tool, so the value was not stored. " +
+				"The person enters it in the project's Secrets settings; do not ask them to paste it here.",
+			"link": secretsSettingsLink,
+		}
+		if name, invalid := internalSecretName(arguments, field); invalid == nil {
+			body["name"] = name
+			body["secret_name"] = secretReference(name)
+			body["link"] = internalSecretEntryLink(name, create)
+		}
+		return jsonExecution(http.StatusForbidden, body)
+	}
+	name, result := internalSecretName(arguments, field)
+	if result != nil {
+		return *result, nil
+	}
+	link := internalSecretEntryLink(name, create)
+	reference := secretReference(name)
+	tellUser := "Open [Replace secret " + name + "](" + link + ") to enter the new value of " + name +
+		" in project " + strconv.FormatInt(projectID, 10) +
+		"'s Secrets settings (that project must be the selected one). The value is not entered in this chat. " +
+		"References to " + reference + " use the new value once it is saved."
+	if create {
+		tellUser = "Open [Create secret " + name + "](" + link + ") to enter its value in project " +
+			strconv.FormatInt(projectID, 10) + "'s Secrets settings (that project must be the selected one). " +
+			"The value is not entered in this chat. Once it is saved, refer to it as " + reference + "."
+	}
+	return jsonExecution(http.StatusOK, map[string]any{
+		"status":      "needs_user_input",
+		"stored":      false,
+		"project_id":  projectID,
+		"name":        name,
+		"secret_name": reference,
+		"link":        link,
+		"tell_user":   tellUser,
+	})
+}
+
+// internalSecretEntryLink is the Secrets settings link that opens a new row
+// named name (create) or shows only the existing secret name (replace).
+func internalSecretEntryLink(name string, create bool) string {
+	query := url.Values{"name": {name}}
+	if create {
+		query.Set("createSecret", "1")
+	}
+	return secretsSettingsLink + "?" + query.Encode()
+}
+
+// secretReference is the placeholder a secret is referenced by.
+func secretReference(name string) string {
+	return "{{secret." + name + "}}"
 }
