@@ -177,6 +177,26 @@ describe('PipelineEditor', () => {
     expect(button?.hasAttribute('disabled')).toBe(false);
   });
 
+  it('edit mode: a saved version says so (#3790)', async () => {
+    const onSaveVersion = vi.fn((onSuccess: (saved: unknown) => void) => onSuccess({}));
+    const deps = buildDeps({ onSaveVersion, isConfigurationDirty: true });
+
+    const { findByTestId } = renderWithRouterAndProject(
+      <PipelineEditor
+        pipeline={{ id: 'p1', entity_meta: { id: 'p1' }, entity_settings: { version_id: 'v1' } }}
+        isVisible
+        isCreateMode={false}
+        deps={deps}
+      />,
+      'proj1',
+    );
+
+    const saveButtonSlot = await findByTestId('shell-save-button');
+    (saveButtonSlot.querySelector('[data-testid="pipeline-save-button"]') as HTMLElement).click();
+
+    expect((await findByTestId('pipeline-saved-notice')).textContent).toBe('The pipeline has been updated');
+  });
+
   it('imperative handle: onRcvAgentEvent is a no-op when activeParticipantId does not match the pipeline', () => {
     const deps = buildDeps();
     const ref = createRef<PipelineEditorHandle>();

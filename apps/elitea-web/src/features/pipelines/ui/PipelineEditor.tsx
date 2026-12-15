@@ -5,6 +5,7 @@ import type { ApplicationCreatedResponse } from '@/shared/api/generated/model';
 import { t } from '@/shared/i18n';
 import { PERMISSIONS } from '@/shared/lib/permissions';
 
+import { PipelineNoticeToast, useSavedNotice } from './PipelineNoticeToast';
 import { PipelineEditorBody, PipelineEditorSaveButton, PipelineEditorTabs, type EditorPanelHandle, type PipelineEditorDeps } from './PipelineEditorParts';
 import {
   usePipelineConversationStartersSync,
@@ -312,7 +313,7 @@ const PipelineEditorInner = (
 
   const create = usePipelineEditorCreate(projectId);
 
-  const { canSaveCreate, handleCreateSubmit, handleDiscard, handleSaveSuccess, handleAttachmentToolChange } = usePipelineEditorActions({
+  const { canSaveCreate, handleCreateSubmit, handleDiscard, handleSaveSuccess: onVersionSaved, handleAttachmentToolChange } = usePipelineEditorActions({
     isCreateMode,
     pipelineEntityId: pipeline?.entity_meta?.id,
     create,
@@ -324,14 +325,11 @@ const PipelineEditorInner = (
     setIsYamlDirty,
   });
 
-  const handleTabChange = useCallback((_event: SyntheticEvent, newValue: number) => {
-    setActiveTab(newValue);
-  }, []);
+  const { savedNotice, clearSavedNotice, handleSaveSuccess } = useSavedNotice(onVersionSaved);
 
-  const handleClose = useCallback(() => {
-    onClosePipelineEditor?.();
-    deps.onEditorClosed?.();
-  }, [onClosePipelineEditor, deps]);
+  const handleTabChange = useCallback((_event: SyntheticEvent, newValue: number) => setActiveTab(newValue), []);
+
+  const handleClose = useCallback(() => { onClosePipelineEditor?.(); deps.onEditorClosed?.(); }, [onClosePipelineEditor, deps]);
 
   usePipelineConversationStartersSync(deps.useConversationStartersSync, onConversationStartersChange);
 
@@ -393,7 +391,7 @@ const PipelineEditorInner = (
     formContent,
     saveButton,
     isPublic: !canEditIt,
-    children: body,
+    children: <>{body}<PipelineNoticeToast message={savedNotice} onClose={clearSavedNotice} testId="pipeline-saved-notice" /></>,
   });
 };
 

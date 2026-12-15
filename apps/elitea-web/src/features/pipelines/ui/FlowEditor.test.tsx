@@ -273,6 +273,21 @@ describe('FlowEditor', () => {
     ).toBe(true);
   });
 
+  it('says so when a node is duplicated (#3790)', async () => {
+    const ref = createRef<FlowEditorHandle>();
+    const userNode = { id: 'Printer_1', type: 'printer', position: { x: 10, y: 20 }, data: { label: 'Printer_1' } };
+    renderFlowEditor(
+      baseProps({ yamlJsonObject: { nodes: [{ id: 'Printer_1', type: 'printer', transition: 'END', content: 'hi' }] }, initialNodes: [userNode] }),
+      ref,
+    );
+
+    act(() => {
+      ref.current?.onDuplicateNode('Printer_1');
+    });
+
+    expect((await screen.findByTestId('pipeline-duplicate-notice')).textContent).toBe('Printer_1 duplicated as Printer_1_copy');
+  });
+
   it('refuses ref.onDuplicateNode when disabled (read-only guard)', () => {
     const ref = createRef<FlowEditorHandle>();
     const setYamlJsonObject = vi.fn();

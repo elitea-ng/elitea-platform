@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { serializePipelineYaml } from '../../dumpYaml.helpers';
 import type { YamlPipelineDocument } from './pipelineFlow.types';
 import type { FlowEdge, FlowNode } from '../reactFlowTypes';
 import {
@@ -33,6 +34,48 @@ describe('getConfirmContent', () => {
   });
   it('empty selection', () => {
     expect(getConfirmContent([], [])).toBe('');
+  });
+});
+
+describe('deleting a node writes pipeline YAML (#3788)', () => {
+  const doc = (nodes: unknown[], entry = 'LLM_1') =>
+    ({ state: { input: { type: 'str' } }, entry_point: entry, nodes }) as unknown as YamlPipelineDocument;
+
+  it('a HITL node survives the removal of its neighbour', () => {
+    const next = handleNormalNodeDeletion(
+      flowNode('HITL_2', 'hitl'),
+      doc([
+        { id: 'LLM_1', type: 'llm', transition: 'HITL_1' },
+        { id: 'HITL_1', type: 'hitl', routes: { approve: 'HITL_2', reject: 'END' } },
+        { id: 'HITL_2', type: 'hitl', routes: { approve: 'END', reject: 'END' } },
+      ]),
+    );
+    expect(() => serializePipelineYaml(next)).not.toThrow();
+  });
+
+  it('a decision/router neighbour and a condition node can be removed', () => {
+    for (const neighbour of [
+      { id: 'D', type: 'decision', decision: { nodes: ['X', 'Y'], default_output: 'X' } },
+      { id: 'D', type: 'router', routes: ['X', 'Y'], default_output: 'X' },
+      { id: 'D', type: 'agent', condition: { conditional_outputs: ['X'], default_output: 'X' } },
+    ]) {
+      const next = handleNormalNodeDeletion(
+        flowNode('X'),
+        doc([neighbour, { id: 'X', type: 'agent', transition: 'Y' }, { id: 'Y', type: 'agent', transition: 'END' }], 'D'),
+      );
+      expect(() => serializePipelineYaml(next)).not.toThrow();
+    }
+  });
+
+  it('the entry point can be removed', () => {
+    const next = handleNormalNodeDeletion(
+      flowNode('LLM_1', 'llm'),
+      doc([
+        { id: 'LLM_1', type: 'llm', transition: 'HITL_1' },
+        { id: 'HITL_1', type: 'hitl', routes: { approve: 'END', reject: 'END' } },
+      ]),
+    );
+    expect(() => serializePipelineYaml(next)).not.toThrow();
   });
 });
 
@@ -84,6 +127,11 @@ describe('cleanupNodeReferences', () => {
     const result = cleanupNodeReferences({ id: 'H', type: 'hitl' }, 'B');
     expect(result.routes).toBeUndefined();
     expect(result.transition).toBeUndefined();
+  });
+
+  it('for a Hitl node, leaves no own transition key behind (#3788)', () => {
+    const result = cleanupNodeReferences({ id: 'H', type: 'hitl', transition: 'B', routes: { approve: 'END' } }, 'B');
+    expect('transition' in result).toBe(false);
   });
 
   it('for a Hitl node, repairs a route pointing at the deleted node to END and clears transition', () => {
