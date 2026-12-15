@@ -1,0 +1,298 @@
+//! GitHub App installation access tokens.
+//!
+//! A GitHub App signs an RS256 JWT that GitHub accepts only for the App's own
+//! endpoints (`/app`, the installation lookup, the token mint). Every other
+//! request uses an installation access token minted from that JWT:
+//!
+//! 1. `GET /repos/{owner}/{repo}/installation` (App JWT) names the
+//!    installation the repository belongs to;
+//! 2. `POST /app/installations/{id}/access_tokens` (App JWT), narrowed to that
+//!    one repository, returns a token valid for about an hour.
+//!
+//! The token is cached in this process (never persisted, never logged, never
+//! returned to a tool or an audit record) per credential, host and
+//! repository until five minutes before it expires, and is zeroized when it
+//! is dropped. A request GitHub answers 401 forgets it and mints one more.
+//! GitHub Enterprise Server uses the same endpoints under the credential's
+//! `base_url`.
+//!
+//! The cache key holds a SHA-256 of the private key, not the key: a request
+//! that names a known App id with a different key finds nothing cached.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use ring::digest::{SHA256, digest};
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+use super::client::{
+    GitHubClientError, GitHubClientErrorCode, GitHubRest, REQUEST_TIMEOUT, error, github_app_jwt,
+    github_rate_limited, invalid_configuration, invalid_response, map_transport_error,
+    secret_header, validate_repository,
+};
+use crate::transport::header::{
+    ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue,
+};
+use crate::transport::{Method, Request, StatusCode};
+
+/// A token is replaced this long before GitHub expires it.
+const REFRESH_MARGIN: Duration = Duration::from_mins(5);
+/// The most tokens held; the soonest to expire goes first.
+const MAX_CACHED: usize = 256;
+const MAX_ANSWER_BYTES: usize = 64 * 1_024;
+const MAX_TOKEN_BYTES: usize = 4 * 1_024;
+const ACCEPT_VALUE: &str = "application/vnd.github+json";
+const API_VERSION: &str = "2022-11-28";
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct CacheKey {
+    base_url: String,
+    app_id: String,
+    key_digest: [u8; 32],
+    repository: String,
+}
+
+struct Cached {
+    token: Zeroizing<String>,
+    /// Reuse stops here (`expires_at` minus the margin).
+    refresh_at: SystemTime,
+    /// GitHub stops accepting it here.
+    expires_at: SystemTime,
+}
+
+fn cache() -> &'static Mutex<HashMap<CacheKey, Cached>> {
+    static CACHE: OnceLock<Mutex<HashMap<CacheKey, Cached>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stage {
+    Lookup,
+    Mint,
+}
+
+impl GitHubRest {
+    /// Whether this credential is a GitHub App.
+    #[must_use]
+    pub fn uses_app(&self) -> bool {
+        self.config.auth().app().is_some()
+    }
+
+    fn cache_key(&self) -> Option<CacheKey> {
+        let (app_id, private_key) = self.config.auth().app()?;
+        let mut key_digest = [0_u8; 32];
+        key_digest.copy_from_slice(digest(&SHA256, private_key.as_bytes()).as_ref());
+        Some(CacheKey {
+            base_url: self.config.base_url().as_str().to_owned(),
+            app_id: app_id.to_owned(),
+            key_digest,
+            repository: self.config.repository().to_ascii_lowercase(),
+        })
+    }
+
+    /// The cached installation token while GitHub still accepts it.
+    pub(super) fn cached_installation_token(&self, now: SystemTime) -> Option<Zeroizing<String>> {
+        let key = self.cache_key()?;
+        let guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+        guard
+            .get(&key)
+            .filter(|entry| now < entry.expires_at)
+            .map(|entry| entry.token.clone())
+    }
+
+    /// Drop the cached token (GitHub refused it).
+    pub fn forget_installation_token(&self) {
+        if let Some(key) = self.cache_key() {
+            cache()
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&key);
+        }
+    }
+
+    /// `true` for a 401 under a GitHub App: the installation token is stale.
+    pub(super) fn token_was_refused(&self, failure: &GitHubClientError) -> bool {
+        self.uses_app() && failure.code() == GitHubClientErrorCode::Authentication
+    }
+
+    /// Make sure an installation token that lasts is cached. A no-op for a
+    /// token, basic or anonymous credential. Call it before building a
+    /// repository request.
+    pub async fn prepare(&self) -> Result<(), GitHubClientError> {
+        self.prepare_at(SystemTime::now()).await
+    }
+
+    pub(super) async fn prepare_at(&self, now: SystemTime) -> Result<(), GitHubClientError> {
+        let Some(key) = self.cache_key() else {
+            return Ok(());
+        };
+        let fresh = cache()
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&key)
+            .is_some_and(|entry| now < entry.refresh_at);
+        if fresh {
+            return Ok(());
+        }
+        let entry = self.mint(now).await?;
+        let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
+        if guard.len() >= MAX_CACHED && !guard.contains_key(&key) {
+            guard.retain(|_, entry| now < entry.expires_at);
+        }
+        if guard.len() >= MAX_CACHED && !guard.contains_key(&key) {
+            let soonest = guard
+                .iter()
+                .min_by_key(|(_, entry)| entry.expires_at)
+                .map(|(key, _)| key.clone());
+            if let Some(soonest) = soonest {
+                guard.remove(&soonest);
+            }
+        }
+        guard.insert(key, entry);
+        Ok(())
+    }
+
+    /// The secret a git client presents (user `x-access-token`) for this App's
+    /// repository: an installation token with time left. `None` for any
+    /// other credential.
+    pub async fn app_git_secret(&self) -> Result<Option<Zeroizing<String>>, GitHubClientError> {
+        if !self.uses_app() {
+            return Ok(None);
+        }
+        self.prepare().await?;
+        self.cached_installation_token(SystemTime::now())
+            .map(Some)
+            .ok_or_else(|| error(GitHubClientErrorCode::Authentication))
+    }
+
+    fn app_request(
+        &self,
+        method: Method,
+        path: &[&str],
+        body: Option<&Value>,
+        now: SystemTime,
+    ) -> Result<Request, GitHubClientError> {
+        let (app_id, private_key) = self.config.auth().app().ok_or_else(invalid_configuration)?;
+        let jwt = github_app_jwt(app_id, private_key, now)?;
+        let mut request = Request::new(method, self.endpoint(path)?);
+        let headers = request.headers_mut();
+        headers.insert(ACCEPT, HeaderValue::from_static(ACCEPT_VALUE));
+        headers.insert(
+            HeaderName::from_static("x-github-api-version"),
+            HeaderValue::from_static(API_VERSION),
+        );
+        headers.insert(AUTHORIZATION, secret_header("Bearer ", &jwt)?);
+        if let Some(body) = body {
+            headers.insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+            *request.body_mut() = Some(
+                serde_json::to_vec(body)
+                    .map_err(|_| invalid_configuration())?
+                    .into(),
+            );
+        }
+        *request.timeout_mut() = Some(REQUEST_TIMEOUT);
+        Ok(request)
+    }
+
+    async fn app_call(&self, request: Request, stage: Stage) -> Result<Value, GitHubClientError> {
+        let mut response = self
+            .transport
+            .execute(request)
+            .await
+            .map_err(map_transport_error)?;
+        map_app_status(response.status(), response.headers(), stage)?;
+        if response.declares_more_than(MAX_ANSWER_BYTES) {
+            return Err(error(GitHubClientErrorCode::ResourceExhausted));
+        }
+        let body = response
+            .bytes_within(MAX_ANSWER_BYTES)
+            .await
+            .map_err(map_transport_error)?
+            .ok_or_else(|| error(GitHubClientErrorCode::ResourceExhausted))?;
+        serde_json::from_slice(&body).map_err(|_| invalid_response())
+    }
+
+    /// Look the installation up and mint a token narrowed to the repository.
+    async fn mint(&self, now: SystemTime) -> Result<Cached, GitHubClientError> {
+        let (owner, name) = validate_repository(self.config.repository())?;
+        let lookup = self.app_request(
+            Method::GET,
+            &["repos", owner, name, "installation"],
+            None,
+            now,
+        )?;
+        let installation = self.app_call(lookup, Stage::Lookup).await?;
+        let id = installation
+            .get("id")
+            .and_then(Value::as_u64)
+            .ok_or_else(invalid_response)?
+            .to_string();
+        let mint = self.app_request(
+            Method::POST,
+            &["app", "installations", &id, "access_tokens"],
+            Some(&json!({"repositories": [name]})),
+            now,
+        )?;
+        let answer = self.app_call(mint, Stage::Mint).await?;
+        let token = answer
+            .get("token")
+            .and_then(Value::as_str)
+            .filter(|token| {
+                !token.is_empty()
+                    && token.len() <= MAX_TOKEN_BYTES
+                    && token.bytes().all(|byte| byte.is_ascii_graphic())
+            })
+            .map(|token| Zeroizing::new(token.to_owned()))
+            .ok_or_else(invalid_response)?;
+        let expires_at = answer
+            .get("expires_at")
+            .and_then(Value::as_str)
+            .and_then(parse_expiry)
+            .ok_or_else(invalid_response)?;
+        Ok(Cached {
+            token,
+            refresh_at: expires_at.checked_sub(REFRESH_MARGIN).unwrap_or(UNIX_EPOCH),
+            expires_at,
+        })
+    }
+}
+
+fn parse_expiry(text: &str) -> Option<SystemTime> {
+    let seconds = chrono::DateTime::parse_from_rfc3339(text).ok()?.timestamp();
+    UNIX_EPOCH.checked_add(Duration::from_secs(u64::try_from(seconds).ok()?))
+}
+
+/// The failure for a lookup or mint answer; GitHub's body is never read for
+/// it.
+fn map_app_status(
+    status: StatusCode,
+    headers: &HeaderMap,
+    stage: Stage,
+) -> Result<(), GitHubClientError> {
+    let expected = match stage {
+        Stage::Lookup => StatusCode::OK,
+        Stage::Mint => StatusCode::CREATED,
+    };
+    if status == expected {
+        return Ok(());
+    }
+    Err(error(match status {
+        StatusCode::UNAUTHORIZED => GitHubClientErrorCode::Authentication,
+        StatusCode::FORBIDDEN if github_rate_limited(headers) => GitHubClientErrorCode::RateLimited,
+        StatusCode::FORBIDDEN => GitHubClientErrorCode::AppLacksPermission,
+        StatusCode::NOT_FOUND => GitHubClientErrorCode::AppNotInstalled,
+        // The mint names a repository the installation does not include.
+        StatusCode::UNPROCESSABLE_ENTITY if stage == Stage::Mint => {
+            GitHubClientErrorCode::AppNotInstalled
+        }
+        StatusCode::UNPROCESSABLE_ENTITY => GitHubClientErrorCode::InvalidInput,
+        StatusCode::TOO_MANY_REQUESTS => GitHubClientErrorCode::RateLimited,
+        status if status.is_server_error() => GitHubClientErrorCode::DependencyUnavailable,
+        _ => GitHubClientErrorCode::InvalidResponse,
+    }))
+}
+
+#[cfg(test)]
+mod tests;

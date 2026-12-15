@@ -167,6 +167,22 @@ impl Transport for Forge {
                 self.receive(&body),
             ));
         }
+        if path.ends_with("/installation") {
+            return Ok(reply(
+                200,
+                "application/json",
+                json!({"id": 5}).to_string().into_bytes(),
+            ));
+        }
+        if path.ends_with("/access_tokens") {
+            return Ok(reply(
+                201,
+                "application/json",
+                json!({"token": "ghs_fixture_push", "expires_at": "2099-01-01T00:00:00Z"})
+                    .to_string()
+                    .into_bytes(),
+            ));
+        }
         if path.ends_with("/pulls") {
             return Ok(reply(
                 201,
@@ -563,6 +579,62 @@ async fn an_ssh_alias_is_never_taken_for_the_credentials_host() {
         *rig.source.calls.lock().expect("calls"),
         0,
         "nothing was prepared"
+    );
+}
+
+/// A GitHub App credential pushes over git like a token one, with an
+/// installation token minted for the push (it used to be refused as "cannot
+/// push over git").
+#[tokio::test]
+async fn a_github_app_credential_pushes_with_an_installation_token() {
+    let forge = Forge::with_branches(&["main"]);
+    let credential = Arc::new(Credential {
+        forge: ForgeKind::GitHub,
+        json: Mutex::new(Ok(json!({
+            "base_url": "https://github.example.test/api/v3",
+            "app_id": "7002",
+            "app_private_key": format!(
+                "-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----",
+                super::github_tests::TEST_PKCS8_KEY_BODY
+            ),
+        })
+        .to_string())),
+        calls: Mutex::new(0),
+    });
+    let rig = Rig::new(
+        &forge,
+        Some(credential),
+        Vec::new(),
+        source("https://github.example.test/EliteaAI/app-push.git"),
+    )
+    .await;
+    let result = rig.call("git_push", json!({"branch": "change"})).await;
+    assert_eq!(result["status"], "ok", "{result}");
+    let hits = forge.hits();
+    let lines: Vec<String> = hits
+        .iter()
+        .map(|hit| format!("{} {}", hit.method, hit.url))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "GET https://github.example.test/api/v3/repos/EliteaAI/app-push/installation",
+            "POST https://github.example.test/api/v3/app/installations/5/access_tokens",
+            "GET https://github.example.test/EliteaAI/app-push.git/info/refs?service=git-receive-pack",
+            "POST https://github.example.test/EliteaAI/app-push.git/git-receive-pack",
+        ]
+    );
+    for hit in &hits[2..] {
+        assert_eq!(
+            hit.authorization.as_deref(),
+            Some(basic("x-access-token", "ghs_fixture_push").as_str())
+        );
+        assert!(hit.authorization_sensitive);
+    }
+    let recorded = format!("{:?}{result}", rig.audit.pushed.lock().expect("audit"));
+    assert!(
+        !recorded.contains("ghs_fixture_push"),
+        "no token in the audit or the answer"
     );
 }
 

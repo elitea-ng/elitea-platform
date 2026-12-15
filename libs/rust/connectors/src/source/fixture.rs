@@ -33,6 +33,11 @@ impl Reply {
         }
     }
 
+    pub(crate) fn with_status(mut self, status: StatusCode) -> Self {
+        self.status = status;
+        self
+    }
+
     pub(crate) fn bytes(body: &[u8]) -> Self {
         Self {
             status: StatusCode::OK,
