@@ -193,13 +193,13 @@ assert gw['GATEWAY_FIRST_PARTY_ENGINES']['value'] == 'inventory', gw['GATEWAY_FI
 refuse "a publicUrl with a path" "/global/publicUrl" "${BASE[@]}" --set-string global.publicUrl=https://elitea.example.test/app
 
 echo "== OpenTelemetry defaults"
-render otel-on "${BASE[@]}" --set-string scheduler.env.OTEL_EXPORTER_OTLP_ENDPOINT=http://mine:4318
+render otel-on "${BASE[@]}" --set-string scheduler.env.OTEL_EXPORTER_OTLP_ENDPOINT=https://mine:4317
 # otelCollector.mtls.enabled is true by default (#3649): OTLP/gRPC over mTLS
 # on the collector's gRPC port.
 check "otelCollector on: every component exports to it; an explicit value wins" otel-on "
 want = 'https://elitea-otel-collector:4317'
 assert cm('elitea-main-config')['OTEL_EXPORTER_OTLP_ENDPOINT'] == want
-assert cm('elitea-scheduler-config')['OTEL_EXPORTER_OTLP_ENDPOINT'] == 'http://mine:4318'
+assert cm('elitea-scheduler-config')['OTEL_EXPORTER_OTLP_ENDPOINT'] == 'https://mine:4317'
 for kind, name, c in [('Deployment', 'elitea-llm-gateway', 'elitea-llm-gateway'), ('Deployment', 'elitea-worker', 'worker'),
                       ('Deployment', 'elitea-vector', 'elitea-vector')]:
     e = env_of(kind, name, c)
