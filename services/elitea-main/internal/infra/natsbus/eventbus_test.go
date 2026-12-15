@@ -101,6 +101,8 @@ func (f *fakeConn) Drain() error {
 	}
 	return f.drainErr
 }
+func (f *fakeConn) IsConnected() bool { return !f.IsClosed() }
+
 func (f *fakeConn) IsClosed() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()

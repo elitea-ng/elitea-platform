@@ -26,6 +26,12 @@ var CredentialRefusalCodes = []string{
 // can be lost while it is down).
 var CredentialChangeOutcomes = []string{"applied", "malformed", "flushed"}
 
+// LiteralCredentialOutcomes are the outcomes of the literal check of one
+// selected credential row that holds a secret in plain text (issue #3719):
+// accepted (ELITEA_GATEWAY_LITERAL_CREDENTIALS=accept used it) and rejected
+// (=reject refused the row).
+var LiteralCredentialOutcomes = []string{"accepted", "rejected"}
+
 // CredentialResolveBuckets are the upper bounds (seconds) of
 // gateway_credential_resolve_duration_seconds: one in-cluster round trip.
 var CredentialResolveBuckets = []float64{0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5}
@@ -49,6 +55,11 @@ var (
 		Name: "gateway_credential_refusals_total", Kind: "counter",
 		Help:   "Provider credential rows and guardrail secrets that did not resolve, by code: grant_refused, not_found, not_permitted, secret_missing, literal_refused, unavailable.",
 		Labels: []Label{{Name: "code", Values: CredentialRefusalCodes, Exhaustive: true}},
+	})
+	LiteralCredentials = newFamily(&Family{
+		Name: "elitea_gateway_literal_credentials_total", Kind: "counter",
+		Help:   "Selected provider credential rows that hold a secret in plain text instead of a {{secret.NAME}} reference, by outcome: accepted (used as it is) and rejected (refused by ELITEA_GATEWAY_LITERAL_CREDENTIALS=reject). Never labelled by project, row or value.",
+		Labels: []Label{{Name: "outcome", Values: LiteralCredentialOutcomes, Exhaustive: true}},
 	})
 	CredentialChangeEvents = newFamily(&Family{
 		Name: "gateway_credential_change_events_total", Kind: "counter",

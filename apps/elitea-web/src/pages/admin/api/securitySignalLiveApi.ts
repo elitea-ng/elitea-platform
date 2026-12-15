@@ -21,12 +21,20 @@
  * comes back after a drop. The list never changes under the reader while the
  * stream is up; only a stream that failed for good (no permission, the
  * live-update plane off) leaves a timer that reads the list again.
+ *
+ * A stream can also stay open and carry nothing: the server's feed cannot
+ * publish (for example the live-update server refuses its subject) or its
+ * connection is down. The server then sends a `security_signal.degraded`
+ * frame when the stream opens and on every heartbeat (issue 3760). While
+ * those arrive, or until a signal frame does, the same timer reads the list
+ * and the hook reports `degraded` so the list says so.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 
 import { getListSecuritySignalsQueryKey } from '@/shared/api/generated/admin/admin';
+import { SecuritySignalStreamDegraded } from '@/shared/api/generated/model/securitySignalStreamDegraded.zod';
 import { SecuritySignalStreamFrame, type SecuritySignalStreamFrameOutput } from '@/shared/api/generated/model/securitySignalStreamFrame.zod';
 import { useSharedEventSource } from '@/shared/api/sse';
 import { getConfig } from '@/shared/config';
@@ -36,8 +44,18 @@ import type { SecuritySignalFilters } from './securitySignalListApi';
 /** The SSE event name of a frame. */
 const SECURITY_SIGNAL_STREAM_EVENT = 'security_signal.recorded';
 
-/** How often the list is read again while the stream is closed for good. */
+/** The SSE event name of a degraded report: the stream is open but cannot be trusted to carry a signal. */
+const SECURITY_SIGNAL_DEGRADED_EVENT = 'security_signal.degraded';
+
+/** How often the list is read again while the stream is closed for good or degraded. */
 const SECURITY_SIGNAL_LIVE_REFRESH_MS = 120_000;
+
+/**
+ * How long a degraded report holds without another: the server repeats it on
+ * every 30 second heartbeat, so three missed beats mean the report ended (the
+ * feed works again, or the stream was replaced by one that does not repeat it).
+ */
+const SECURITY_SIGNAL_DEGRADED_HOLD_MS = 90_000;
 
 /** A frame (the generated `SecuritySignalStreamFrame` schema), or null for anything that is not one. */
 function parseSecuritySignalFrame(data: string): SecuritySignalStreamFrameOutput | null {
@@ -102,6 +120,8 @@ interface SecuritySignalLiveOptions {
 }
 
 interface SecuritySignalLive {
+  /** The stream is open but the server says it cannot carry new signals: the list reads on a timer. */
+  readonly degraded: boolean;
   /** How many new signals arrived since the list was last read. */
   readonly fresh: number;
   /** Reads the list again, which shows them. */
@@ -118,6 +138,9 @@ export function useSecuritySignalLive({ filters, readAt }: SecuritySignalLiveOpt
   const dropped = useRef(false);
   // The stream failed for good: the timer reads the list instead.
   const [closed, setClosed] = useState(false);
+  // The server reported a feed that cannot publish: the timer reads the list
+  // until a signal frame arrives or the report stops repeating.
+  const [degraded, setDegraded] = useState(false);
   // The latest filters, for the frame handler the shared source keeps.
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
@@ -136,6 +159,21 @@ export function useSecuritySignalLive({ filters, readAt }: SecuritySignalLiveOpt
     void queryClient.invalidateQueries({ queryKey: listKey });
   }, [queryClient, listKey]);
 
+  // A degraded feed has lost frames by definition, so when the report ends
+  // (a signal frame arrived, or it stopped repeating) the list is read once
+  // more: whatever was missed meanwhile shows up.
+  const degradedTimer = useRef<number | undefined>(undefined);
+  const isDegraded = useRef(false);
+  const endDegraded = useCallback(() => {
+    window.clearTimeout(degradedTimer.current);
+    degradedTimer.current = undefined;
+    if (!isDegraded.current) return;
+    isDegraded.current = false;
+    setDegraded(false);
+    readAgain();
+  }, [readAgain]);
+  useEffect(() => () => window.clearTimeout(degradedTimer.current), []);
+
   useSharedEventSource(
     url,
     'security-signals:all',
@@ -143,10 +181,29 @@ export function useSecuritySignalLive({ filters, readAt }: SecuritySignalLiveOpt
       [SECURITY_SIGNAL_STREAM_EVENT]: (event: MessageEvent) => {
         const frame = parseSecuritySignalFrame(String(event.data));
         if (frame === null) return;
+        // A frame arrived: the feed carries signals again, and the read that
+        // ends the report also lists this signal.
+        if (isDegraded.current) {
+          endDegraded();
+          return;
+        }
         if (!frameMatchesFilters(frame, filtersRef.current, true)) return;
         if (seen.current.has(frame.signal_id)) return;
         seen.current.add(frame.signal_id);
         setFresh(seen.current.size);
+      },
+      [SECURITY_SIGNAL_DEGRADED_EVENT]: (event: MessageEvent) => {
+        let raw: unknown;
+        try {
+          raw = JSON.parse(String(event.data));
+        } catch {
+          return;
+        }
+        if (!SecuritySignalStreamDegraded.safeParse(raw).success) return;
+        isDegraded.current = true;
+        setDegraded(true);
+        window.clearTimeout(degradedTimer.current);
+        degradedTimer.current = window.setTimeout(endDegraded, SECURITY_SIGNAL_DEGRADED_HOLD_MS);
       },
     },
     {
@@ -165,13 +222,15 @@ export function useSecuritySignalLive({ filters, readAt }: SecuritySignalLiveOpt
     },
   );
 
-  // The timer runs only without a stream: while the stream is up the list
-  // changes only when the reader asks ("Show") or after a reconnect.
+  // The timer runs only without a working stream: while the stream is up and
+  // healthy the list changes only when the reader asks ("Show") or after a
+  // reconnect.
+  const timed = closed || degraded;
   useEffect(() => {
-    if (!closed) return undefined;
+    if (!timed) return undefined;
     const timer = window.setInterval(readAgain, SECURITY_SIGNAL_LIVE_REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [closed, readAgain]);
+  }, [timed, readAgain]);
 
-  return { fresh, showNew: readAgain };
+  return { degraded, fresh, showNew: readAgain };
 }
