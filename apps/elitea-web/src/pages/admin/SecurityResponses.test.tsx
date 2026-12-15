@@ -34,6 +34,16 @@ const TUNED = getUpdateSecuritySignalRuleResponseMock();
 const SUBJECT = { type: 'user', id: '3f2b8c1e-5a7d-4e2f-9b1c-6d0e4a8f2c31', role: 'subject' };
 const SIGNAL: SecuritySignalDetail = { ...getGetSecuritySignalResponseMock(), derived: false, triage_state: 'new', actor: SUBJECT };
 
+/**
+ * Picks `name` in the MUI select whose hidden input carries the test id: a
+ * change event on that input does not reach a select with a numeric value,
+ * so the test opens the list and clicks the option, as a person does.
+ */
+async function pickOption(input: HTMLElement, name: string): Promise<void> {
+  fireEvent.mouseDown(within(input.parentElement!).getByRole('combobox'));
+  fireEvent.click(await screen.findByRole('option', { name }));
+}
+
 interface Sent {
   readonly method: string;
   readonly path: string;
@@ -94,8 +104,8 @@ describe('Throttle user in the signal drawer', () => {
     const confirm = within(dialog).getByRole('button', { name: 'Throttle user' });
     expect(confirm).toBeDisabled();
     fireEvent.change(screen.getByTestId('security-signal-throttle-reason'), { target: { value: 'confirmed_abuse' } });
-    fireEvent.change(screen.getByTestId('security-signal-throttle-duration'), { target: { value: '14400' } });
-    fireEvent.change(screen.getByTestId('security-signal-throttle-rate'), { target: { value: '2' } });
+    await pickOption(screen.getByTestId('security-signal-throttle-duration'), '4 h');
+    await pickOption(screen.getByTestId('security-signal-throttle-rate'), '2');
     fireEvent.click(confirm);
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual({
@@ -116,10 +126,10 @@ describe('a rule’s response bindings', () => {
     );
     await mountAdmin('/security/signals/rules', 0, 'security-rules');
     fireEvent.click(await screen.findByTestId(`security-rule-row-${TUNED.rule_id}`, undefined, { timeout: 15_000 }));
-    const drawer = await screen.findByTestId('security-rule-drawer');
+    const drawer = await screen.findByTestId('security-rule-drawer', undefined, { timeout: 15_000 });
     expect(within(drawer).getByTestId('security-rule-responses-limits')).toHaveTextContent('never on a person named as affected');
     fireEvent.click(within(drawer).getByTestId('security-rule-response-require_approval-on'));
-    fireEvent.change(within(drawer).getByTestId('security-rule-response-require_approval-duration'), { target: { value: '43200' } });
+    await pickOption(within(drawer).getByTestId('security-rule-response-require_approval-duration'), '12 h');
     fireEvent.click(within(drawer).getByTestId('security-rule-responses-save'));
     await waitFor(() => expect(sent).toHaveLength(1));
     const stored = (TUNED as SecuritySignalRule).override!;
@@ -155,14 +165,18 @@ describe('a rule’s response bindings after a save', () => {
       }),
     );
     await mountAdmin('/security/signals/rules', 0, 'security-rules');
+    // Wait for this test's own read: before it lands, the table can still
+    // render the previous test's save, and a click on that row is lost when
+    // the table re-renders with this test's list.
+    await waitFor(() => expect(reads).toBe(1), { timeout: 15_000 });
     fireEvent.click(await screen.findByTestId(`security-rule-row-${TUNED.rule_id}`, undefined, { timeout: 15_000 }));
-    const drawer = await screen.findByTestId('security-rule-drawer');
+    const drawer = await screen.findByTestId('security-rule-drawer', undefined, { timeout: 15_000 });
     fireEvent.click(within(drawer).getByTestId('security-rule-response-throttle_user-on'));
     fireEvent.click(within(drawer).getByTestId('security-rule-responses-save'));
     expect(await within(drawer).findByTestId('security-rule-responses-saved')).toBeInTheDocument();
     // The save refreshes the rules list; the section must survive it.
-    await waitFor(() => expect(reads).toBeGreaterThan(1));
-    await waitFor(() => expect(screen.getByTestId('security-rule-drawer')).toBeInTheDocument());
+    await waitFor(() => expect(reads).toBeGreaterThan(1), { timeout: 15_000 });
+    await waitFor(() => expect(screen.getByTestId('security-rule-drawer')).toBeInTheDocument(), { timeout: 15_000 });
     const after = screen.getByTestId('security-rule-drawer');
     expect(within(after).getByTestId('security-rule-responses-saved')).toBeInTheDocument();
     expect(within(after).getByTestId('security-rule-response-throttle_user-on')).toBeChecked();

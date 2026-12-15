@@ -29,6 +29,16 @@ const [SPREAD] = getListSecuritySignalRulesResponseMock().rules as [SecuritySign
 const TUNED = getUpdateSecuritySignalRuleResponseMock();
 const DRY_RUN = getDryRunSecuritySignalRuleResponseMock();
 
+/**
+ * Picks `name` in the MUI select whose hidden input carries the test id: a
+ * change event on that input does not reach a select with a numeric value,
+ * so the test opens the list and clicks the option, as a person does.
+ */
+async function pickOption(input: HTMLElement, name: string): Promise<void> {
+  fireEvent.mouseDown(within(input.parentElement!).getByRole('combobox'));
+  fireEvent.click(await screen.findByRole('option', { name }));
+}
+
 interface Sent {
   readonly method: string;
   readonly path: string;
@@ -248,7 +258,7 @@ describe('the Security signals rules tab', () => {
     await openRules();
     const drawer = await openRule(SPREAD.rule_id);
     fireEvent.change(within(drawer).getByTestId('security-rule-threshold'), { target: { value: '4' } });
-    fireEvent.change(within(drawer).getByTestId('security-rule-dry-run-range'), { target: { value: '14' } });
+    await pickOption(within(drawer).getByTestId('security-rule-dry-run-range'), '14 days');
     fireEvent.click(within(drawer).getByTestId('security-rule-dry-run-start'));
     const result = await within(drawer).findByTestId('security-rule-dry-run-result');
     expect(sent).toHaveLength(1);

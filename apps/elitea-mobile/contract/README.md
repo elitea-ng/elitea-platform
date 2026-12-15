@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.128
+
+| Area | What |
+|---|---|
+| Security signal routes, responses and rule dry run (ADR-0058 E5.6d, E5.14c and E5.15, issues 2673, 2677 and 2417) | Admin only: the notification routes API (`listSecuritySignalRoutes`, `getSecuritySignalRoute`, `createSecuritySignalRoute`, `updateSecuritySignalRoute`, `deleteSecuritySignalRoute`), the rule dry run `dryRunSecuritySignalRule` and the console action `llm_policy_manage`. No operation the app uses changes; the generated header moves. |
+
 ## Client contract 1.127
 
 | Area | What |
