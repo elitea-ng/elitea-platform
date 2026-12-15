@@ -309,6 +309,8 @@ func (h *Handler) usersCreate(w http.ResponseWriter, r *http.Request, mode strin
 
 	results := make([]inviteResult, 0, len(body.Emails))
 	hasErrors := false
+	// The people this request made members, told once the loop is done.
+	var added []int64
 
 	for _, raw := range body.Emails {
 		email := normalizeEmail(raw)
@@ -342,6 +344,9 @@ func (h *Handler) usersCreate(w http.ResponseWriter, r *http.Request, mode strin
 				Outcome: inviteOutcomeAlreadyMember,
 			})
 		default:
+			if provisional == nil {
+				added = append(added, int64(userID))
+			}
 			delivered := h.deliverProjectInvitation(r, projectID, email)
 			results = append(results, inviteResult{
 				Msg:                 fmt.Sprintf("user %s added to project %d", email, projectID),
@@ -354,6 +359,8 @@ func (h *Handler) usersCreate(w http.ResponseWriter, r *http.Request, mode strin
 			})
 		}
 	}
+
+	h.notifyInvited(r.Context(), projectID, added)
 
 	status := http.StatusOK
 	if hasErrors {

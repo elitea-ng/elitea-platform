@@ -24,10 +24,11 @@ import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { useGenerateProjectContextDraftMutation } from '@/entities/project';
 
 import {
-  APPLY_MODE,
-  type ApplyMode,
   GenerateProjectContextReviewForm,
 } from './GenerateProjectContextReviewForm';
+
+/** The server's `projectBackgroundMaxLength` and the editor's own cap. */
+const PROJECT_BACKGROUND_MAX_LENGTH = 2500;
 
 type Step = 'input' | 'loading' | 'review';
 
@@ -79,10 +80,8 @@ export function GenerateProjectContextModal({
   const [description, setDescription] = useState('');
   const [draft, setDraft] = useState<{ project_background?: string }>({ project_background: '' });
   const [isDraftValid, setIsDraftValid] = useState(true);
-  const [applyMode, setApplyMode] = useState<ApplyMode>(APPLY_MODE.REPLACE);
 
   const hasExistingContent = Boolean(existingContent?.trim());
-  const existingContentLength = existingContent?.trimEnd().length ?? 0;
 
   /* ── step transitions ──────────────────────────────────────────────── */
 
@@ -90,7 +89,6 @@ export function GenerateProjectContextModal({
     setStep('input');
     setDescription('');
     setDraft({ project_background: '' });
-    setApplyMode(APPLY_MODE.REPLACE);
     onClose();
   }, [onClose]);
 
@@ -107,25 +105,30 @@ export function GenerateProjectContextModal({
     setStep('loading');
 
     try {
-      const response = await generateDraft({ user_description: description });
+      // An existing context is sent so the draft REFINES it (server EDIT mode) rather than ignoring it. The
+      // server truncates to the same bound the editor enforces, so cut here too and the request says what is used.
+      const response = await generateDraft({
+        user_description: description,
+        ...(hasExistingContent
+          ? { current_project_background: Array.from(existingContent.trim()).slice(0, PROJECT_BACKGROUND_MAX_LENGTH).join('') }
+          : {}),
+      });
       setDraft({ project_background: response.project_background || '' });
       setStep('review');
     } catch {
       setStep('input');
     }
-  }, [description, generateDraft]);
+  }, [description, generateDraft, hasExistingContent, existingContent]);
 
   const handleApprove = useCallback(() => {
     const generated = draft.project_background || '';
 
-    if (hasExistingContent && applyMode === APPLY_MODE.APPEND) {
-      onApply(existingContent.trimEnd() + '\n\n' + generated);
-    } else {
-      onApply(generated);
-    }
+    // The draft was generated FROM the existing context (refine mode), so it already contains it: appending would
+    // write it twice. Applying always replaces.
+    onApply(generated);
 
     handleClose();
-  }, [draft, hasExistingContent, applyMode, existingContent, onApply, handleClose]);
+  }, [draft, onApply, handleClose]);
 
   /* ── render ────────────────────────────────────────────────────────── */
 
@@ -154,10 +157,6 @@ export function GenerateProjectContextModal({
         draft={draft}
         onChange={setDraft}
         onValidationChange={setIsDraftValid}
-        hasExistingContent={hasExistingContent}
-        existingContentLength={existingContentLength}
-        applyMode={applyMode}
-        onApplyModeChange={setApplyMode}
       />
     ) : (
       <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '16rem' }}>

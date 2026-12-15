@@ -365,7 +365,8 @@ impl OrdinaryNativeAgentAssembler {
             root_budget,
         } = redeemed;
         // Client contract 1.27: the claim's live lease also fences the
-        // steering queue of this turn.
+        // steering queue of this turn (and ordinary subagents/saved agents).
+        let steering_lease = Arc::clone(&state_writer_lease);
         let steering = state_writer_lease.steering_source();
         let (sessions, model_scopes, event_source) = self
             .sessions
@@ -549,6 +550,7 @@ impl OrdinaryNativeAgentAssembler {
                 plan.execution_deadline().ok(),
                 orchestrator_enabled,
                 skill_executor,
+                Some(Arc::clone(&steering_lease)),
             )
             .await?;
         let runtime = runtime
@@ -751,6 +753,7 @@ impl OrdinaryNativeAgentAssembler {
             let binding = runtime_context.redemption_binding();
             let ledger = crate::protocol::ephemeral_agents::EphemeralAgentRegistry::global()
                 .ledger(binding.execution_id, binding.generation);
+            let subagent_steering_lease = Arc::clone(&steering_lease);
             runtime.with_worker_subagents(
                 interactive,
                 move |toolsets,
@@ -778,6 +781,7 @@ impl OrdinaryNativeAgentAssembler {
                         child_models: std::sync::Mutex::default(),
                         grant: grant.clone(),
                         excluded: excluded.iter().cloned().collect(),
+                        steering_lease: Some(subagent_steering_lease),
                     });
                     let toolset = super::subagents::toolset_from_arc(
                         Arc::clone(&host),
@@ -853,6 +857,7 @@ impl OrdinaryNativeAgentAssembler {
         execution_deadline: Option<tokio::time::Instant>,
         orchestrator_enabled: bool,
         skill_executor: Option<Arc<dyn super::skills_runtime::SkillScriptExecutor>>,
+        steering_lease: Option<Arc<dyn crate::state::StateWriterLease>>,
     ) -> Result<
         (
             OrdinaryRuntimeBindings,
@@ -1284,7 +1289,8 @@ impl OrdinaryNativeAgentAssembler {
             ))
             // A governed run (#1474): nested agents and saved pipelines
             // redeem through the same seam as this agent's own toolkits.
-            .with_governed(governed),
+            .with_governed(governed)
+            .with_steering_lease(steering_lease),
         )
         .await?;
         // #990 review 4: named whether or not a single child survived — an
@@ -1357,6 +1363,23 @@ impl OrdinaryNativeAgentAssembler {
                 event = "agent_tool_envelope_limits",
                 limited,
                 "tools of this turn are counted against their envelope limits"
+            );
+        }
+        let allowed_tool_ceilings = instruction_plan.active_allowed_tool_ceilings();
+        if !allowed_tool_ceilings.is_empty() {
+            let (kept, dropped);
+            (frozen, kept, dropped) =
+                elitea_agent_runtime::tool_envelope::narrow_toolsets_by_allowed_tools(
+                    frozen,
+                    &allowed_tool_ceilings,
+                    toolkit_kinds,
+                );
+            tracing::info!(
+                event = "agent_skill_allowed_tools_narrowed",
+                kept,
+                dropped,
+                ceilings = allowed_tool_ceilings.len(),
+                "active skill allowed-tools narrowed bound toolsets"
             );
         }
         // The hand-off tool is bound after the filter, so an unattended turn
@@ -2254,6 +2277,8 @@ fn continuation_reasoning_effort(
         elitea_llm_wire::thinking::Thinking::Low => ModelReasoningEffort::Low,
         elitea_llm_wire::thinking::Thinking::Medium => ModelReasoningEffort::Medium,
         elitea_llm_wire::thinking::Thinking::High => ModelReasoningEffort::High,
+        elitea_llm_wire::thinking::Thinking::XHigh => ModelReasoningEffort::XHigh,
+        elitea_llm_wire::thinking::Thinking::Max => ModelReasoningEffort::Max,
         elitea_llm_wire::thinking::Thinking::Auto => ModelReasoningEffort::Auto,
     }
 }
@@ -2263,6 +2288,8 @@ const fn model_reasoning_effort(effort: ReasoningEffort) -> ModelReasoningEffort
         ReasoningEffort::Low => ModelReasoningEffort::Low,
         ReasoningEffort::Medium => ModelReasoningEffort::Medium,
         ReasoningEffort::High => ModelReasoningEffort::High,
+        ReasoningEffort::XHigh => ModelReasoningEffort::XHigh,
+        ReasoningEffort::Max => ModelReasoningEffort::Max,
         ReasoningEffort::None => ModelReasoningEffort::None,
         ReasoningEffort::Auto => ModelReasoningEffort::Auto,
     }

@@ -121,7 +121,7 @@ func TestSteeringRouteQueuesWithTheSendPermissionAndAuditsADigest(t *testing.T) 
 	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	for _, field := range []string{"id", "response_message_id", "author_id", "content", "state", "revision", "created_at", "updated_at", "injected_at", "message_id"} {
+	for _, field := range []string{"id", "response_message_id", "author_id", "target_call_id", "content", "state", "revision", "created_at", "updated_at", "injected_at", "message_id"} {
 		if _, ok := body[field]; !ok {
 			t.Fatalf("body has no %q: %v", field, body)
 		}
@@ -129,6 +129,13 @@ func TestSteeringRouteQueuesWithTheSendPermissionAndAuditsADigest(t *testing.T) 
 	if len(recorder.events) != 1 || strings.Contains(recorder.events[0].Action, "skip the tests") ||
 		!strings.Contains(recorder.events[0].Action, "sha256") {
 		t.Fatalf("audit=%+v", recorder.events)
+	}
+
+	// Child-targeted steering propagates target_call_id.
+	childResp := httptest.NewRecorder()
+	route.ServeHTTP(childResp, steeringRequest(http.MethodPost, "", `{"content":"check edge cases","target_call_id":"a_1234abcd"}`, "key-child-1"))
+	if childResp.Code != http.StatusAccepted || len(useCase.queued) != 2 || useCase.queued[1].TargetCallID != "a_1234abcd" {
+		t.Fatalf("child status=%d body=%q queued=%+v", childResp.Code, childResp.Body.String(), useCase.queued)
 	}
 }
 
@@ -145,6 +152,10 @@ func TestSteeringRouteRefusesBeforeTheUseCase(t *testing.T) {
 		{name: "no permission", method: http.MethodPost, body: `{"content":"x"}`, want: http.StatusForbidden},
 		{name: "empty content", method: http.MethodPost, body: `{"content":"   "}`, permissions: []string{CurrentAgentSteeringPermission}, want: http.StatusBadRequest, wantCode: "steering_invalid"},
 		{name: "too large", method: http.MethodPost, body: `{"content":"` + strings.Repeat("a", agentexecutionapp.MaxSteeringContentBytes+1) + `"}`, permissions: []string{CurrentAgentSteeringPermission}, want: http.StatusBadRequest, wantCode: "steering_invalid"},
+		{name: "empty target call id", method: http.MethodPost, body: `{"content":"x","target_call_id":""}`, permissions: []string{CurrentAgentSteeringPermission}, want: http.StatusBadRequest, wantCode: "steering_invalid"},
+		{name: "whitespace target call id", method: http.MethodPost, body: `{"content":"x","target_call_id":"call 1"}`, permissions: []string{CurrentAgentSteeringPermission}, want: http.StatusBadRequest, wantCode: "steering_invalid"},
+		{name: "oversized target call id", method: http.MethodPost, body: `{"content":"x","target_call_id":"` + strings.Repeat("c", agentexecutionapp.MaxSteeringTargetCallIDBytes+1) + `"}`, permissions: []string{CurrentAgentSteeringPermission}, want: http.StatusBadRequest, wantCode: "steering_invalid"},
+		{name: "bad list target call id", method: http.MethodGet, suffix: "?target_call_id=../bad", permissions: []string{CurrentAgentSteeringPermission}, want: http.StatusBadRequest, wantCode: "steering_invalid"},
 		{name: "bad steering id", method: http.MethodDelete, suffix: "/not-a-uuid", permissions: []string{CurrentAgentSteeringPermission}, want: http.StatusBadRequest, wantCode: "steering_invalid"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

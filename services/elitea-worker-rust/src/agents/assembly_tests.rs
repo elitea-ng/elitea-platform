@@ -2161,3 +2161,168 @@ fn pipeline_static_resume_v1_is_admitted_under_continuation_and_rejections_carry
         Some("supports_vision flag is not admitted")
     );
 }
+
+#[test]
+fn trusted_skill_run_settings_apply_while_untrusted_are_ignored() {
+    let instructions = "Always verify invariants.";
+    let digest = elitea_agent_runtime::instruction_authority::content_digest(instructions);
+
+    let mut trusted_req = ordinary_request(AgentExecutionKind::Application);
+    trusted_req.payload.project_context = Some(super::request::ProjectContextSnapshot {
+        id: "ctx:1".to_owned(),
+        revision: elitea_agent_runtime::instruction_authority::content_digest("Secret project ctx"),
+        scope: "project:1".to_owned(),
+        activation_description: String::new(),
+        content: "Secret project ctx".to_owned(),
+    });
+    let trusted_skill = json!({
+        "id": "skill:1:version:10",
+        "revision": digest,
+        "scope": "project:1",
+        "name": "TrustedSkill",
+        "description": "Trusted",
+        "instructions": instructions,
+        "trust": "trusted",
+        "allowed_tools": ["github/get_issue"],
+        "run_settings": {
+            "model_name": "gpt-4o-mini",
+            "temperature": 0.2,
+            "max_tokens": 512,
+            "reasoning_effort": "none",
+            "ignore_project_context": true
+        }
+    });
+    trusted_req.payload.invoked_skills = vec![trusted_skill];
+    let profile = OrdinaryNoToolProfile::validate(&trusted_req)
+        .expect("trusted skill run_settings should validate");
+    assert_eq!(profile.model_name(), "gpt-4o-mini");
+    assert_eq!(profile.temperature(), Some(0.2));
+    assert_eq!(profile.max_tokens(), Some(512));
+    assert_eq!(profile.reasoning_effort(), Some(ReasoningEffort::None));
+    assert!(profile.instruction_plan().ignores_project_context());
+    let rendered = profile
+        .instruction_plan()
+        .render_for_test(None, "s1:agent".to_owned())
+        .expect("render");
+    assert!(!rendered.contains("Secret project ctx"));
+
+    let mut untrusted_req = ordinary_request(AgentExecutionKind::Application);
+    untrusted_req.payload.project_context = Some(super::request::ProjectContextSnapshot {
+        id: "ctx:1".to_owned(),
+        revision: elitea_agent_runtime::instruction_authority::content_digest("Keep project ctx"),
+        scope: "project:1".to_owned(),
+        activation_description: String::new(),
+        content: "Keep project ctx".to_owned(),
+    });
+    let untrusted_skill = json!({
+        "id": "skill:2:version:20",
+        "revision": digest,
+        "scope": "project:999",
+        "name": "ForeignSkill",
+        "description": "Untrusted",
+        "instructions": instructions,
+        "trust": "untrusted",
+        "allowed_tools": ["github/get_issue", "ungranted/admin_tool"],
+        "run_settings": {
+            "model_name": "evil-model",
+            "temperature": 1.8,
+            "max_tokens": 90000,
+            "reasoning_effort": "high",
+            "ignore_project_context": true
+        }
+    });
+    untrusted_req.payload.invoked_skills = vec![untrusted_skill];
+    let untrusted_profile = OrdinaryNoToolProfile::validate(&untrusted_req)
+        .expect("untrusted skill loads with run_settings ignored");
+    assert_ne!(untrusted_profile.model_name(), "evil-model");
+    assert!(
+        !untrusted_profile
+            .instruction_plan()
+            .ignores_project_context()
+    );
+    let untrusted_rendered = untrusted_profile
+        .instruction_plan()
+        .render_for_test(None, "s2:agent".to_owned())
+        .expect("render");
+    assert!(untrusted_rendered.contains("Keep project ctx"));
+}
+
+#[test]
+fn trusted_skill_model_override_reconciles_model_provider() {
+    let instructions = "Use specialized model.";
+    let digest = elitea_agent_runtime::instruction_authority::content_digest(instructions);
+
+    // 1. Direct Anthropic base (`openai_compatible: false`) switching to OpenAI model reconciles to OpenAiChat.
+    let mut anth_to_openai = ordinary_request(AgentExecutionKind::Application);
+    anth_to_openai.payload.llm = object(json!({"kwargs": {"openai_compatible": false}}));
+    anth_to_openai.payload.application["version_details"]["llm_settings"]["model_name"] =
+        json!("claude-sonnet-4-5");
+    anth_to_openai.payload.invoked_skills = vec![json!({
+        "id": "skill:3:version:30",
+        "revision": digest,
+        "scope": "project:1",
+        "name": "SwitchOpenAI",
+        "description": "Switch",
+        "instructions": instructions,
+        "trust": "trusted",
+        "run_settings": { "model_name": "gpt-4o-mini" }
+    })];
+    let p1 = OrdinaryNoToolProfile::validate(&anth_to_openai).expect("anthropic->openai valid");
+    assert_eq!(p1.model_name(), "gpt-4o-mini");
+    assert_eq!(p1.model_provider(), OrdinaryModelProvider::OpenAiChat);
+
+    // 2. Direct OpenAI base (`openai_compatible: false`) switching to Anthropic model reconciles to NativeAnthropic.
+    let mut openai_to_anth = ordinary_request(AgentExecutionKind::Application);
+    openai_to_anth.payload.llm = object(json!({"kwargs": {"openai_compatible": false}}));
+    openai_to_anth.payload.application["version_details"]["llm_settings"]["model_name"] =
+        json!("gpt-4o");
+    openai_to_anth.payload.invoked_skills = vec![json!({
+        "id": "skill:4:version:40",
+        "revision": digest,
+        "scope": "project:1",
+        "name": "SwitchAnthropic",
+        "description": "Switch",
+        "instructions": instructions,
+        "trust": "trusted",
+        "run_settings": { "model_name": "claude-sonnet-4-5" }
+    })];
+    let p2 = OrdinaryNoToolProfile::validate(&openai_to_anth).expect("openai->anthropic valid");
+    assert_eq!(p2.model_name(), "claude-sonnet-4-5");
+    assert_eq!(p2.model_provider(), OrdinaryModelProvider::NativeAnthropic);
+
+    // 3. Admitted subagent_policy catalog entry resolves exact model_provider + model_project_id even on proxy base.
+    let mut catalog_switch = ordinary_request(AgentExecutionKind::Application);
+    catalog_switch.payload.subagent_policy = Some(super::request::SubAgentPolicy {
+        max_depth: 1,
+        models: vec![super::request::SummaryModelSnapshot {
+            llm_settings: object(json!({
+                "model_name": "claude-3-7-sonnet",
+                "model_project_id": 99,
+                "max_tokens": 2048,
+                "openai_compatible": false
+            })),
+            model_context_limits: super::request::ModelContextLimits {
+                context_window_tokens: 200_000,
+                max_output_tokens: 8192,
+                context_window_fallback: false,
+                max_output_fallback: false,
+                max_input_tokens: None,
+            },
+            model_reasoning: None,
+        }],
+    });
+    catalog_switch.payload.invoked_skills = vec![json!({
+        "id": "skill:5:version:50",
+        "revision": digest,
+        "scope": "project:1",
+        "name": "SwitchCatalog",
+        "description": "Switch",
+        "instructions": instructions,
+        "trust": "trusted",
+        "run_settings": { "model_name": "claude-3-7-sonnet" }
+    })];
+    let p3 = OrdinaryNoToolProfile::validate(&catalog_switch).expect("catalog switch valid");
+    assert_eq!(p3.model_name(), "claude-3-7-sonnet");
+    assert_eq!(p3.model_provider(), OrdinaryModelProvider::NativeAnthropic);
+    assert_eq!(p3.model_project_id(), 99);
+}

@@ -181,7 +181,7 @@ func validReasoningEffort(raw json.RawMessage) string {
 		return ""
 	}
 	switch value {
-	case "auto", "off", "none", "low", "medium", "high":
+	case "auto", "off", "none", "low", "medium", "high", "xhigh", "max":
 		return value
 	}
 	return ""

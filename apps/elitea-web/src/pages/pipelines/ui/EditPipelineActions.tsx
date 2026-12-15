@@ -55,6 +55,11 @@ export interface EditPipelineActionsProps {
   readonly tab: string | undefined;
 }
 
+/** The open version's Editor notes; a function of its own to keep the component under its complexity budget. */
+function notesOf(version: ApplicationVersionDetail | undefined): string | undefined {
+  return version?.notes;
+}
+
 export function EditPipelineActions({ applicationId, detail, activeVersion, projectId, tab }: EditPipelineActionsProps): ReactNode {
   const forkTargets = useForkTargetProjects(projectId);
   const [error, setError] = useState<string | undefined>(undefined);
@@ -121,6 +126,7 @@ export function EditPipelineActions({ applicationId, detail, activeVersion, proj
         tab={tab}
         activeVersionId={activeVersion?.id}
         activeVersionStatus={activeVersion?.status}
+        activeVersionNotes={notesOf(activeVersion)}
         onExport={() => {
           setError(undefined);
           void actions.exportPipeline();

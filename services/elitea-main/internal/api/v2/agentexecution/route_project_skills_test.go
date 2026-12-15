@@ -3,6 +3,7 @@ package agentexecution
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -147,5 +148,17 @@ func TestWriteStartErrorNamesTheProjectSkillRefusals(t *testing.T) {
 		if response.Code != want.status || !strings.Contains(response.Body.String(), want.code) {
 			t.Fatalf("%v: status=%d body=%s", err, response.Code, response.Body.String())
 		}
+	}
+}
+
+// TestWriteStartErrorNamesTheMentionCount is #3711: a message with six `~name`
+// skills is refused with the same code and a message that names the count.
+func TestWriteStartErrorNamesTheMentionCount(t *testing.T) {
+	response := httptest.NewRecorder()
+	writeStartError(response, fmt.Errorf("start: %w", &agentexecutionapp.SkillInvocationLimitError{Count: 6}))
+	body := response.Body.String()
+	if response.Code != http.StatusUnprocessableEntity || !strings.Contains(body, `"project_skills_limit"`) ||
+		!strings.Contains(body, "uses 6 skills") || !strings.Contains(body, "at most 5") {
+		t.Fatalf("status=%d body=%s", response.Code, body)
 	}
 }

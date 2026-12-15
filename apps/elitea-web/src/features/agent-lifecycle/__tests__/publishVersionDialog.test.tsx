@@ -37,4 +37,31 @@ describe('PublishVersionDialog on a failed validation', () => {
     expect(onPublish).not.toHaveBeenCalled();
     expect(screen.getByTestId('publish-blocked-reason')).toHaveTextContent('The model has no provider.');
   });
+
+  // #3755: the finding names the agent or sub-agent and the model it is about.
+  it('names the sub-agent and the model in the report and in the blocked reason', async () => {
+    const validation: NormalizedPublishValidation = {
+      status: 'FAIL',
+      criticalIssues: [{ id: 'c1', text: 'model is not shared', context: 'sub-agent: Planner (v2), model: gpt-4o' }],
+      warnings: [],
+      recommendations: [],
+    };
+    renderWithProviders(
+      <PublishVersionDialog
+        open
+        validation={validation}
+        isValidating={false}
+        isPublishing={false}
+        error={undefined}
+        onClose={vi.fn()}
+        onValidate={vi.fn()}
+        onPublish={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('sub-agent: Planner (v2), model: gpt-4o')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Publish' }));
+    expect(screen.getByTestId('publish-blocked-reason')).toHaveTextContent(
+      'sub-agent: Planner (v2), model: gpt-4o: model is not shared',
+    );
+  });
 });

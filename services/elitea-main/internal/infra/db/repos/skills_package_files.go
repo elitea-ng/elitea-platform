@@ -28,7 +28,7 @@ import (
 )
 
 var (
-	_ skills.PackageFileRepository  = (*SkillsRepo)(nil)
+	_ skills.PackageFileRepository   = (*SkillsRepo)(nil)
 	_ skills.VerifiedSkillFileReader = (*SkillsRepo)(nil)
 )
 
@@ -998,6 +998,27 @@ func (r *SkillsRepo) ExportVersionPackage(ctx context.Context, projectID, skillI
 	return skills.SkillExportPackage{Skill: sk, Files: files}, nil
 }
 
+// DefaultSkillSweepBatchLimit bounds one SweepOrphanSkillFiles transaction so
+// storage deletes never hold a long database transaction or advisory lock.
+const DefaultSkillSweepBatchLimit = 128
+
+// SkillFileTenantProjects lists every numeric tenant project schema carrying
+// skill_file_content_refs without opening an outer transaction across tenants.
+func (r *SkillsRepo) SkillFileTenantProjects(ctx context.Context) ([]int64, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT substring(namespace.nspname FROM 3)::bigint AS project_id
+		FROM pg_class AS relation
+		JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace
+		WHERE relation.relname = 'skill_file_content_refs'
+		  AND relation.relkind = 'r'
+		  AND namespace.nspname ~ '^p_[0-9]+$'
+		ORDER BY 1`)
+	if err != nil {
+		return nil, fmt.Errorf("skills: list tenant schemas: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
 // SweepOrphanSkillFiles reclaims unreferenced skill file blobs older than minAge
 // under a per-project non-blocking PostgreSQL advisory lock.
 func (r *SkillsRepo) SweepOrphanSkillFiles(ctx context.Context, projectID string, minAge time.Duration, dryRun bool) (skills.SweepResult, error) {
@@ -1030,7 +1051,8 @@ func (r *SkillsRepo) SweepOrphanSkillFiles(ctx context.Context, projectID string
 		SELECT sha256
 		FROM %s.skill_file_content_refs
 		WHERE project_id = $1 AND ref_count = 0 AND orphan_since IS NOT NULL AND orphan_since < $2
-		ORDER BY sha256 ASC`, s), pid, cutoff)
+		ORDER BY sha256 ASC
+		LIMIT $3`, s), pid, cutoff, DefaultSkillSweepBatchLimit)
 	if err != nil {
 		return skills.SweepResult{}, fmt.Errorf("skills: sweep query: %w", err)
 	}
@@ -1049,23 +1071,41 @@ func (r *SkillsRepo) SweepOrphanSkillFiles(ctx context.Context, projectID string
 	}
 	rows.Close()
 
+	deleted := stale
+	var storeErr error
 	if !dryRun && len(stale) > 0 {
 		if r.store != nil {
+			deleted = make([]string, 0, len(stale))
 			for _, sha := range stale {
 				ref, refErr := storage.NewObjectRef(projectID, skills.SkillFilesBucket, sha)
-				if refErr == nil {
-					_ = r.store.Delete(ctx, ref)
+				if refErr != nil {
+					if storeErr == nil {
+						storeErr = refErr
+					}
+					continue
 				}
+				if delErr := r.store.Delete(ctx, ref); delErr != nil && !errors.Is(delErr, storage.ErrNotFound) {
+					if storeErr == nil {
+						storeErr = delErr
+					}
+					continue
+				}
+				deleted = append(deleted, sha)
 			}
 		}
-		if _, err := tx.Exec(ctx, fmt.Sprintf(`
-			DELETE FROM %s.skill_file_content_refs
-			WHERE project_id = $1 AND sha256 = ANY($2::char(64)[])`, s), pid, stale); err != nil {
-			return skills.SweepResult{}, fmt.Errorf("skills: sweep delete refs: %w", err)
+		if len(deleted) > 0 {
+			if _, err := tx.Exec(ctx, fmt.Sprintf(`
+				DELETE FROM %s.skill_file_content_refs
+				WHERE project_id = $1 AND sha256 = ANY($2::char(64)[])`, s), pid, deleted); err != nil {
+				return skills.SweepResult{}, fmt.Errorf("skills: sweep delete refs: %w", err)
+			}
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return skills.SweepResult{}, fmt.Errorf("skills: sweep commit: %w", err)
 	}
-	return skills.SweepResult{ProjectID: projectID, Deleted: stale, DryRun: dryRun}, nil
+	if storeErr != nil {
+		return skills.SweepResult{ProjectID: projectID, Deleted: deleted, DryRun: dryRun}, fmt.Errorf("skills: sweep object delete: %w", storeErr)
+	}
+	return skills.SweepResult{ProjectID: projectID, Deleted: deleted, DryRun: dryRun}, nil
 }

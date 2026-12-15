@@ -57,6 +57,7 @@ export { useSyncChatMessage } from './model/useSyncChatMessage';
 
 // REST-start + SSE-replay chat transport (issue #93) — waived, see budgets-core.mjs.
 export { useChatStreamTransport } from './model/useChatStreamTransport';
+export { useBuilderResultRefresh } from './model/useBuilderResultRefresh';
 export type { UseChatStreamTransportParams, UseChatStreamTransportResult } from './model/useChatStreamTransport';
 export type { ChatStreamContext } from './lib/chatStreamReducer';
 // Steering during execution (client contract 1.27): send while a cloud turn runs.
@@ -160,6 +161,7 @@ export type { UserMessageProps } from './ui/chat-box/UserMessage';
  * `processes/chat/ui/ChatPlayback.tsx` is the mount that needs them.
  */
 export { PlaybackChatBox } from './ui/playback/PlaybackChatBox';
+export { usePlaybackConversation } from './model/usePlaybackConversation';
 export type { PlaybackChatBoxHandle, PlaybackChatBoxProps, PlaybackChatMessage } from './ui/playback/PlaybackChatBox';
 
 // ---------------------------------------------------------------------------

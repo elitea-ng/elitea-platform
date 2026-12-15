@@ -756,17 +756,7 @@ impl Tool for SkillsBuilderTool {
             instructions,
         };
         match self.authority.writer.write_skill(&request).await {
-            Ok(outcome) => {
-                let verb = if outcome.created {
-                    "Created"
-                } else {
-                    "Updated"
-                };
-                Ok(Value::String(format!(
-                    "{verb} Skill: [{}](/app/skills/{}). Tell the user by that name and link.",
-                    outcome.name, outcome.skill_id
-                )))
-            }
+            Ok(outcome) => Ok(Value::String(skill_saved_text(&outcome, &request))),
             Err(error) => {
                 tracing::warn!(
                     event = "agent_internal_tool_failed",
@@ -778,6 +768,53 @@ impl Tool for SkillsBuilderTool {
             }
         }
     }
+}
+
+/// How many characters of a saved free-text field (the description, the
+/// instructions) the builder's answer echoes. The instructions can be
+/// 48 KiB; the head is enough to show what was saved, and the answer stays
+/// short enough for the run check's view of a tool output.
+const SKILL_FIELD_ECHO_CHARS: usize = 300;
+
+/// One saved field for the builder's answer: JSON-quoted (plain escapes a
+/// model reads as the original text), cut to `SKILL_FIELD_ECHO_CHARS` with the
+/// total length named when it is longer.
+fn echo_skill_field(text: &str) -> String {
+    if text.is_empty() {
+        return "(none)".to_owned();
+    }
+    let total = text.chars().count();
+    if total <= SKILL_FIELD_ECHO_CHARS {
+        return Value::String(text.to_owned()).to_string();
+    }
+    let head: String = text.chars().take(SKILL_FIELD_ECHO_CHARS).collect();
+    format!(
+        "{} (first {SKILL_FIELD_ECHO_CHARS} of {total} characters)",
+        Value::String(head)
+    )
+}
+
+/// The builder's answer after a save: the skill's name and link, then the
+/// fields as saved, so the transcript itself shows what the skill holds
+/// (the run check reads the transcript, #3696). The link is the skill
+/// editor's route, `/app/skills/<tab>/<id>` (#3695).
+fn skill_saved_text(
+    outcome: &elitea_agent_runtime::platform::SkillWriteOutcome,
+    request: &SkillWriteRequest,
+) -> String {
+    let verb = if outcome.created {
+        "Created"
+    } else {
+        "Updated"
+    };
+    format!(
+        "{verb} Skill: [{}](/app/skills/all/{}). Saved description: {}. \
+         Saved instructions: {}. Tell the user by that name and link.",
+        outcome.name,
+        outcome.skill_id,
+        echo_skill_field(&request.description),
+        echo_skill_field(&request.instructions)
+    )
 }
 
 struct ProjectContextBuilderTool {
@@ -1771,6 +1808,56 @@ mod tests {
         }
     }
 
+    /// #3695: the link opens the skill editor (`/app/skills/<tab>/<id>`), not
+    /// the Skills list. #3696: the answer echoes the saved fields, so the run
+    /// check finds them in the transcript; long instructions only as a head.
+    #[tokio::test]
+    async fn skills_builder_answer_links_the_editor_and_echoes_the_saved_fields() {
+        let writer = FakeWriter::new(None);
+        let skill = SkillsBuilderTool {
+            authority: BuilderToolAuthority::new(writer),
+        };
+        let long = "x".repeat(SKILL_FIELD_ECHO_CHARS + 50);
+        let Value::String(text) = run_builder(
+            &skill,
+            json!({"name": "Changelog", "instructions": long.as_str()}),
+        )
+        .await
+        else {
+            panic!("the builder answers with text");
+        };
+        assert!(text.contains("[Changelog](/app/skills/all/41)"), "{text}");
+        assert!(!text.contains("/app/skills/41)"), "{text}");
+        assert!(text.contains("Saved description: (none)."), "{text}");
+        let Value::String(described) = run_builder(
+            &skill,
+            json!({"name": "Notes", "instructions": "Line one.\nLine \u{e9}.", "description": long.as_str()}),
+        )
+        .await
+        else {
+            panic!("the builder answers with text");
+        };
+        assert!(
+            described.contains(r#"Saved instructions: "Line one.\nLine é.". "#),
+            "{described}"
+        );
+        assert!(
+            !described.contains(&long),
+            "the whole description is not echoed"
+        );
+        assert!(
+            text.contains(&format!(
+                "(first {SKILL_FIELD_ECHO_CHARS} of {} characters)",
+                SKILL_FIELD_ECHO_CHARS + 50
+            )),
+            "{text}"
+        );
+        assert!(
+            !text.contains(&long),
+            "the whole instructions are not echoed"
+        );
+    }
+
     async fn run_builder(tool: &dyn Tool, arguments: Value) -> Value {
         let context: Arc<dyn ToolContext> = Arc::new(SimpleToolContext::new("builder_test"));
         tool.execute(context, arguments)
@@ -1794,7 +1881,8 @@ mod tests {
             )
             .await,
             Value::String(
-                "Created Skill: [Review](/app/skills/41). Tell the user by that name and link."
+                "Created Skill: [Review](/app/skills/all/41). Saved description: \"d\". \
+                 Saved instructions: \"Check it.\". Tell the user by that name and link."
                     .to_owned()
             )
         );

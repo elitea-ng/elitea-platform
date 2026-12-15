@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
@@ -13,33 +14,13 @@ import (
 
 type recordingInternalSecretHandler struct {
 	request   *http.Request
-	body      map[string]any
 	operation string
+	listBody  string
 	calls     int
 }
 
 func (handler *recordingInternalSecretHandler) List(writer http.ResponseWriter, request *http.Request) {
 	handler.record(writer, request, "list")
-}
-
-func (handler *recordingInternalSecretHandler) Create(writer http.ResponseWriter, request *http.Request) {
-	handler.decodeAndRecord(writer, request, "create")
-}
-
-func (handler *recordingInternalSecretHandler) Update(writer http.ResponseWriter, request *http.Request) {
-	handler.decodeAndRecord(writer, request, "update")
-}
-
-func (handler *recordingInternalSecretHandler) decodeAndRecord(
-	writer http.ResponseWriter,
-	request *http.Request,
-	operation string,
-) {
-	if err := json.NewDecoder(request.Body).Decode(&handler.body); err != nil {
-		http.Error(writer, "invalid body", http.StatusBadRequest)
-		return
-	}
-	handler.record(writer, request, operation)
 }
 
 func (handler *recordingInternalSecretHandler) record(
@@ -51,54 +32,152 @@ func (handler *recordingInternalSecretHandler) record(
 	handler.request = request
 	handler.operation = operation
 	writer.Header().Set("Content-Type", "application/json")
-	_, _ = writer.Write([]byte(`{"ok":true}`))
+	body := handler.listBody
+	if body == "" {
+		body = "[]"
+	}
+	_, _ = writer.Write([]byte(body))
 }
 
-func TestInternalSecretOperationsUsePathProjectAndAuthenticatedActor(t *testing.T) {
+func TestInternalSecretListUsesPathProjectAndAuthenticatedActor(t *testing.T) {
+	handler := &recordingInternalSecretHandler{}
+	executor := newHandlerInternalSecretExecutor(handler)
+	result, err := executor.Execute(context.Background(), 7, 41, internalListSecrets, nil)
+	if err != nil || result.status != http.StatusOK || handler.calls != 1 ||
+		handler.operation != "list" || handler.request.Method != http.MethodGet {
+		t.Fatalf("status=%d error=%v calls=%d operation=%q", result.status, err, handler.calls, handler.operation)
+	}
+	if got := chi.URLParam(handler.request, "projectID"); got != "7" {
+		t.Fatalf("project path ID = %q, want 7", got)
+	}
+	user, ok := auth.UserFromContext(handler.request.Context())
+	if !ok || user.UserID != "41" {
+		t.Fatalf("request actor = %+v/%v, want user 41", user, ok)
+	}
+}
+
+// #3798: create and update store nothing. They answer with the Secrets
+// settings link and the {{secret.NAME}} reference, and never reach the vault.
+func TestInternalSecretCreateAndUpdateReturnSecureEntryLinkAndStoreNothing(t *testing.T) {
 	for _, test := range []struct {
-		operation internalSecretOperation
-		method    string
 		name      string
+		operation internalSecretOperation
 		arguments map[string]any
+		listed    string
+		link      string
+		label     string
 	}{
-		{internalListSecrets, http.MethodGet, "list", nil},
-		{internalCreateSecret, http.MethodPost, "create", map[string]any{
-			"name": "API_TOKEN", "value": "private-marker", "unexpected": "blocked",
-		}},
-		{internalUpdateSecret, http.MethodPut, "update", map[string]any{
-			"secret": "API_TOKEN", "name": "RENAMED", "value": "new-private-marker", "unexpected": "blocked",
-		}},
+		{
+			name: "create", operation: internalCreateSecret,
+			arguments: map[string]any{"name": "API_TOKEN"}, listed: `[{"name":"OTHER"}]`,
+			link:  "/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7",
+			label: "[Create secret API_TOKEN](/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7)",
+		},
+		{
+			name: "update", operation: internalUpdateSecret,
+			arguments: map[string]any{"secret": "API_TOKEN", "name": "RENAMED"},
+			listed:    `[{"name":"API_TOKEN","secret_name":"{{secret.API_TOKEN}}"}]`,
+			link:      "/app/settings/secrets?name=API_TOKEN&project_id=7",
+			label:     "[Replace secret API_TOKEN](/app/settings/secrets?name=API_TOKEN&project_id=7)",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			handler := &recordingInternalSecretHandler{listBody: test.listed}
+			executor := newHandlerInternalSecretExecutor(handler)
+			result, err := executor.Execute(context.Background(), 7, 41, test.operation, test.arguments)
+			// The one vault call is the name check's list; nothing is written.
+			if err != nil || result.status != http.StatusOK || handler.calls != 1 || handler.operation != "list" {
+				t.Fatalf("status=%d error=%v handler calls=%d body=%s", result.status, err, handler.calls, result.body)
+			}
+			var body map[string]any
+			if err := json.Unmarshal(result.body, &body); err != nil {
+				t.Fatalf("decode body: %v; %s", err, result.body)
+			}
+			if body["status"] != "needs_user_input" || body["stored"] != false ||
+				body["name"] != "API_TOKEN" || body["secret_name"] != "{{secret.API_TOKEN}}" ||
+				body["link"] != test.link || body["project_id"] != float64(7) {
+				t.Fatalf("entry body = %#v", body)
+			}
+			tell, _ := body["tell_user"].(string)
+			if !strings.Contains(tell, test.label) || !strings.Contains(tell, "{{secret.API_TOKEN}}") {
+				t.Fatalf("tell_user = %q", tell)
+			}
+			if _, has := body["value"]; has || strings.Contains(string(result.body), "RENAMED") {
+				t.Fatalf("entry body carries a value or a rename: %s", result.body)
+			}
+		})
+	}
+}
+
+// A create for a name the project already has, and a replace for one it does
+// not, answer with the other link instead of sending the person to a form that
+// cannot work.
+func TestInternalSecretEntryChecksTheNameAgainstTheProject(t *testing.T) {
+	for _, test := range []struct {
+		name      string
+		operation internalSecretOperation
+		arguments map[string]any
+		listed    string
+		status    int
+		state     string
+		link      string
+	}{
+		{"create existing", internalCreateSecret, map[string]any{"name": "API_TOKEN"}, `[{"name":"API_TOKEN"}]`,
+			http.StatusConflict, "exists", "/app/settings/secrets?name=API_TOKEN&project_id=7"},
+		{"update missing", internalUpdateSecret, map[string]any{"secret": "API_TOKEN"}, `[{"name":"API_TOKEN_2"}]`,
+			http.StatusNotFound, "not_found", "/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			handler := &recordingInternalSecretHandler{listBody: test.listed}
+			result, err := newHandlerInternalSecretExecutor(handler).Execute(
+				context.Background(), 7, 41, test.operation, test.arguments)
+			var body map[string]any
+			if err != nil || result.status != test.status || json.Unmarshal(result.body, &body) != nil ||
+				body["status"] != test.state || body["link"] != test.link {
+				t.Fatalf("status=%d error=%v body=%s", result.status, err, result.body)
+			}
+		})
+	}
+}
+
+// #3798: an old caller that still sends `value` is refused with
+// CREDENTIALS_VIA_FORM. Nothing reaches the vault and the refusal never
+// repeats the value, whatever its type.
+func TestInternalSecretValueArgumentIsRefusedNotStoredNotEchoed(t *testing.T) {
+	const marker = "sk-private-marker-3798"
+	for _, test := range []struct {
+		name      string
+		operation internalSecretOperation
+		arguments map[string]any
+		link      string
+	}{
+		{"create", internalCreateSecret, map[string]any{"name": "API_TOKEN", "value": marker},
+			"/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7"},
+		{"update", internalUpdateSecret, map[string]any{"secret": "API_TOKEN", "value": marker},
+			"/app/settings/secrets?name=API_TOKEN&project_id=7"},
+		{"create null value", internalCreateSecret, map[string]any{"name": "API_TOKEN", "value": nil},
+			"/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7"},
+		{"create invalid name", internalCreateSecret, map[string]any{"name": "bad-name", "value": marker},
+			"/app/settings/secrets?project_id=7"},
+		{"update nested value", internalUpdateSecret, map[string]any{"secret": "API_TOKEN", "value": map[string]any{"v": marker}},
+			"/app/settings/secrets?name=API_TOKEN&project_id=7"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalSecretHandler{}
 			executor := newHandlerInternalSecretExecutor(handler)
 			result, err := executor.Execute(context.Background(), 7, 41, test.operation, test.arguments)
-			if err != nil || result.status != http.StatusOK || handler.calls != 1 ||
-				handler.operation != test.name || handler.request.Method != test.method {
-				t.Fatalf("status=%d error=%v calls=%d operation=%q method=%q",
-					result.status, err, handler.calls, handler.operation, handler.request.Method)
+			if err != nil || result.status != http.StatusForbidden || handler.calls != 0 {
+				t.Fatalf("status=%d error=%v handler calls=%d", result.status, err, handler.calls)
 			}
-			if got := chi.URLParam(handler.request, "projectID"); got != "7" {
-				t.Fatalf("project path ID = %q, want 7", got)
+			if strings.Contains(string(result.body), marker) || strings.Contains(string(result.body), "private") {
+				t.Fatalf("refusal echoed the value: %s", result.body)
 			}
-			user, ok := auth.UserFromContext(handler.request.Context())
-			if !ok || user.UserID != "41" {
-				t.Fatalf("request actor = %+v/%v, want user 41", user, ok)
+			var body map[string]any
+			if err := json.Unmarshal(result.body, &body); err != nil {
+				t.Fatalf("decode body: %v; %s", err, result.body)
 			}
-			if test.operation == internalUpdateSecret {
-				if got := chi.URLParam(handler.request, "name"); got != "API_TOKEN" {
-					t.Fatalf("secret path name = %q, want API_TOKEN", got)
-				}
-				if handler.body["name"] != "API_TOKEN" || handler.body["value"] != "new-private-marker" {
-					t.Fatalf("update body = %#v", handler.body)
-				}
-			}
-			if test.operation == internalCreateSecret &&
-				(handler.body["name"] != "API_TOKEN" || handler.body["value"] != "private-marker") {
-				t.Fatalf("create body = %#v", handler.body)
-			}
-			if _, crossed := handler.body["unexpected"]; crossed {
-				t.Fatalf("unexpected field crossed into request: %#v", handler.body)
+			if body["code"] != ErrCodeCredentialsViaForm || body["status"] != "refused" || body["link"] != test.link {
+				t.Fatalf("refusal body = %#v", body)
 			}
 		})
 	}

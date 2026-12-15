@@ -39,7 +39,7 @@ describe('useValidateApplicationVersion', () => {
   });
 
   it('reports isError=false when the real endpoint responds {valid: true}', async () => {
-    server.use(getValidateApplicationVersionMockHandler({ valid: true }));
+    server.use(getValidateApplicationVersionMockHandler({ valid: true, toolkit_errors: [] }));
     const { result } = renderHookWithProviders(() =>
       useValidateApplicationVersion({ projectId: 'p1', applicationId: 3, versionId: 7 }),
     );
@@ -47,7 +47,7 @@ describe('useValidateApplicationVersion', () => {
   });
 
   it('reports isError=false even when {valid: false} — the endpoint always 200s (see module doc: existence check only)', async () => {
-    server.use(getValidateApplicationVersionMockHandler({ valid: false }));
+    server.use(getValidateApplicationVersionMockHandler({ valid: false, toolkit_errors: [] }));
     const { result } = renderHookWithProviders(() =>
       useValidateApplicationVersion({ projectId: 'p1', applicationId: 3, versionId: 7 }),
     );
@@ -88,7 +88,7 @@ describe('useManualValidateApplicationVersion', () => {
   });
 
   it('resolves {kind: "skipped"} when needValidateTheWholeAgent is false, after validating', async () => {
-    server.use(getValidateApplicationVersionMockHandler({ valid: true }));
+    server.use(getValidateApplicationVersionMockHandler({ valid: true, toolkit_errors: [] }));
     const { result } = renderHookWithProviders(() =>
       useManualValidateApplicationVersion(
         { applicationId: 3, projectId: 'p1', versionId: 7, tools, toolId: 'tool-1', needValidateTheWholeAgent: false },
@@ -104,7 +104,7 @@ describe('useManualValidateApplicationVersion', () => {
 
   it('resolves {kind: "toolsReplacement"} with the refetched tools when the form is clean (not dirty)', async () => {
     server.use(
-      getValidateApplicationVersionMockHandler({ valid: true }),
+      getValidateApplicationVersionMockHandler({ valid: true, toolkit_errors: [] }),
       getGetApplicationVersionDetailMockHandler({
         id: '7',
         application_id: '3',
@@ -125,7 +125,7 @@ describe('useManualValidateApplicationVersion', () => {
 
   it('resolves {kind: "availableToolsPatch"} for the edited tool when the form is dirty', async () => {
     server.use(
-      getValidateApplicationVersionMockHandler({ valid: true }),
+      getValidateApplicationVersionMockHandler({ valid: true, toolkit_errors: [] }),
       getGetApplicationVersionDetailMockHandler({
         id: '7',
         application_id: '3',
@@ -152,7 +152,7 @@ describe('useManualValidateApplicationVersion', () => {
     server.use(
       getValidateApplicationVersionMockHandler(() => {
         calls += 1;
-        return { valid: true };
+        return { valid: true, toolkit_errors: [] };
       }),
       getGetApplicationVersionDetailMockHandler({
         id: '7',
@@ -176,10 +176,32 @@ describe('useManualValidateApplicationVersion', () => {
   });
 });
 
+describe('issue 3721: the manual validation records toolkit_errors', () => {
+  it('stores the answer so useToolValidationInfo reads the toolkit message', async () => {
+    server.use(
+      getValidateApplicationVersionMockHandler({
+        valid: true,
+        toolkit_errors: [{ type: 'connection_error', loc: ['tools', 41, '__root__'], msg: 'Authentication failed.', reason: 'auth_failed' }],
+      }),
+    );
+    const { result } = renderHookWithProviders(() =>
+      useManualValidateApplicationVersion(
+        { applicationId: 3, projectId: 'p1', versionId: 7, tools: [], toolId: 41, needValidateTheWholeAgent: false },
+        false,
+      ),
+    );
+    await act(async () => {
+      await result.current.doValidateVersion();
+    });
+    const info = renderHook(() => useToolValidationInfo({ applicationId: 3, projectId: 'p1', versionId: 7, toolId: 41 }));
+    expect(info.result.current).toBe('Authentication failed.');
+  });
+});
+
 describe('useToolsValidationInfo / useToolValidationInfo', () => {
   const tools: AgentToolAssociation[] = [{ id: 'tool-1', type: 'toolkit' }];
 
-  it('return empty when there is no stored validation info (the real backend never populates it)', () => {
+  it('return empty when there is no stored validation info', () => {
     const { result } = renderHook(() => useToolsValidationInfo({ applicationId: 3, projectId: 'p1', versionId: 7, tools }));
     expect(result.current.toolsValidationInfo).toEqual({});
     expect(result.current.totalValidationInfo).toEqual([]);

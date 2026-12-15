@@ -7,7 +7,7 @@
  *
  *  - Fetching secrets via `useListSecretsQuery`
  *  - Search filtering (client-side, matches old-app pattern)
- *  - Creating new secret rows (button + `?createSecret=1` flag)
+ *  - Creating new secret rows (button + `?createSecret=1` flag; MCP links, #3798)
  *  - Wiring API mutations to the actions hook
  *  - Error toasts on API failures
  *  - Permission gating (`PERMISSIONS.secrets.list` / `.unsecret`)
@@ -48,6 +48,7 @@ import { DrawerPageHeader } from '@/shared/ui/settings/DrawerPageHeader';
 import { secretsFeature } from '@/features/settings';
 import { handleCopy } from '@/shared/lib/clipboard';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
+import { SecretsLinkProjectNotice, useSecretsLinkProject } from './SecretsLinkProject';
 
 const { SecretsTable, SecretsLoadError, useSecretPermissions } = secretsFeature;
 import { t } from '@/shared/i18n';
@@ -74,6 +75,9 @@ const EMPTY_SECRETS: Secret[] = [];
 export interface SecretsContentProps {
   /** Whether `?createSecret=1` is in the URL. */
   shouldCreate: boolean;
+  /** MCP link (#3798): `?name=` names the `?createSecret=1` row; `?project_id=` is the link's project. */
+  createName?: string;
+  linkProjectId?: string;
   /** Search query from the header's search input. */
   search: string;
   /** Update the search query. */
@@ -92,9 +96,11 @@ function isForbiddenError(error: unknown): boolean {
   return (failure.kind === 'http' || failure.kind === 'auth') && failure.status === 403;
 }
 
-/** A blank, editable row for a secret not saved yet. */
-function newSecretRow(): SecretRow {
-  return { id: `new-${Date.now()}`, name: '', secretName: '', isDefault: false, secretValue: '', isNew: true };
+const SECRET_NAME_RE = /^[A-Za-z0-9_]{1,128}$/;
+/** A blank, editable row for a secret not saved yet, named `name` when that is a valid secret name. */
+function newSecretRow(name = ''): SecretRow {
+  const initialName = SECRET_NAME_RE.test(name) ? name : '';
+  return { id: `new-${Date.now()}`, name: initialName, secretName: '', isDefault: false, secretValue: '', isNew: true };
 }
 
 /** Split out purely to keep `SecretsContent`'s own `useEffect` count within the §3.5 budget (3) — syncs the memoized mutations wrapper into the actions hook whenever either reference changes. */
@@ -106,6 +112,8 @@ function useSyncSecretMutations(setMutations: (m: SecretMutations) => void, muta
 
 export const SecretsContent = memo(function SecretsContent({
   shouldCreate,
+  createName = '',
+  linkProjectId = '',
   search,
   onSearchChange,
 }: SecretsContentProps) {
@@ -126,6 +134,9 @@ export const SecretsContent = memo(function SecretsContent({
   const secrets = data ?? EMPTY_SECRETS;
   // A FAILED list offers no create: its error state renders no table.
   const canAddSecret = canCreate && !isError;
+  // #3798: a link for another project opens no row until a switch or dismiss.
+  const linkProject = useSecretsLinkProject(linkProjectId);
+  const prefillName = linkProject.dismissed ? '' : createName;
 
   /* ── API mutations ────────────────────────────────────────────────── */
   const createMutation = useCreateSecretMutation(projectId);
@@ -187,17 +198,17 @@ export const SecretsContent = memo(function SecretsContent({
       flagOpenedFor.current = null;
       return;
     }
-    if (projectId && canAddSecret && !isFetching && flagOpenedFor.current !== projectId) {
+    if (projectId && canAddSecret && !isFetching && !linkProject.mismatch && flagOpenedFor.current !== projectId) {
       flagOpenedFor.current = projectId;
-      setRows((prev) => [newSecretRow(), ...prev]);
+      setRows((prev) => [newSecretRow(prefillName), ...prev]);
     }
-  }, [shouldCreate, projectId, canAddSecret, isFetching, setRows]);
+  }, [shouldCreate, prefillName, projectId, canAddSecret, isFetching, linkProject.mismatch, setRows]);
 
   // Filtered rows — client-side search filter (matches old-app pattern)
   const filteredRows = useMemo(() => {
     if (!search.trim()) return rows;
     const needle = search.trim().toLowerCase();
-    return rows.filter((r) => r.name.toLowerCase().includes(needle));
+    return rows.filter((r) => r.isNew || r.name.toLowerCase().includes(needle)); // unsaved rows always show
   }, [rows, search]);
 
   // Fall back to an empty row set on a list-fetch error rather than
@@ -316,6 +327,7 @@ export const SecretsContent = memo(function SecretsContent({
           },
         }}
       />
+      {linkProject.mismatch ? <SecretsLinkProjectNotice {...linkProject.notice} /> : null}
       <Box sx={styles.content}>
         {showLoadError ? (
           <SecretsLoadError forbidden={isForbiddenError(error)} onRetry={retryList} />

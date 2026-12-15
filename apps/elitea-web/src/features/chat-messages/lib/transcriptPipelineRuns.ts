@@ -2,7 +2,7 @@ import type { ToolActionDraft } from '@/entities/message/lib/toolActions';
 
 import type { ChatMessage } from './convertMessagesToChatHistory.types';
 import { getSubAgentInstanceKey } from './executionHierarchy';
-import { ownProp } from './pipelineStateView';
+import { ownProp, type ChildPipelineStateEntry } from './pipelineStateView';
 import { formatActionsDuration } from './stepCategory';
 import type { ExecutionRunNode, ExecutionRunStatus, ExecutionRunStep } from './transcriptRuns.types';
 
@@ -85,15 +85,15 @@ export function extractMapGroupKey(drafts: readonly ToolActionDraft[], fallbackN
 export function extractNodeChildPipelineState(
   message: ChatMessage,
   drafts: readonly ToolActionDraft[],
-): { readonly state: Readonly<Record<string, unknown>>; readonly writers: Readonly<Record<string, string>> } | undefined {
-  const map = message.childPipelineStates as Readonly<Record<string, { readonly state: Readonly<Record<string, unknown>>; readonly writers: Readonly<Record<string, string>> }>> | undefined;
+): ChildPipelineStateEntry | undefined {
+  const map = message.childPipelineStates as Readonly<Record<string, ChildPipelineStateEntry>> | undefined;
   if (!map) return undefined;
   for (const draft of drafts) {
     const instanceKey = getSubAgentInstanceKey(draft);
-    const hitByPath = instanceKey ? (ownProp(map, instanceKey) as { readonly state: Readonly<Record<string, unknown>>; readonly writers: Readonly<Record<string, string>> } | undefined) : undefined;
+    const hitByPath = instanceKey ? (ownProp(map, instanceKey) as ChildPipelineStateEntry | undefined) : undefined;
     if (hitByPath) return hitByPath;
     const callId = draft.parent_agent_call_id || draft.id;
-    const hitByCallId = callId ? (ownProp(map, callId) as { readonly state: Readonly<Record<string, unknown>>; readonly writers: Readonly<Record<string, string>> } | undefined) : undefined;
+    const hitByCallId = callId ? (ownProp(map, callId) as ChildPipelineStateEntry | undefined) : undefined;
     if (hitByCallId) return hitByCallId;
   }
   return undefined;
@@ -216,11 +216,13 @@ export function finalizePipelineRunSemantics(
         ? 'stopping'
         : run.status;
     const baseSteerable = run.steerable && streamingMessageIds.has(run.messageId);
+    const targetCallId = run.isPipeline || inPipelineSubtree ? undefined : run.targetCallId;
     return {
       ...run,
       inPipelineSubtree,
+      targetCallId,
       status,
-      steerable: baseSteerable && !run.isPipeline && !inPipelineSubtree && status === 'running',
+      steerable: baseSteerable && !run.isPipeline && !inPipelineSubtree && status === 'running' && (run.tier === 0 || Boolean(targetCallId)),
     };
   });
 }

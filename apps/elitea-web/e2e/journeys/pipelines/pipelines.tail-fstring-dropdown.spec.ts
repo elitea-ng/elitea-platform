@@ -35,6 +35,7 @@ import {
   resolveLatestPipelineVersionId,
   type CreatedPipeline,
 } from '../../fixtures/pipelines';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 const LLM_NODE_ID = 'LLM_1';
 
@@ -78,7 +79,7 @@ function taskValueField(card: Locator): Locator {
 }
 
 async function setTaskType(card: Locator, page: Page, label: 'Fixed' | 'Variable' | 'F-String'): Promise<void> {
-  await taskType(card).click();
+  await openMuiSelect(taskType(card));
   await page.getByRole('option', { name: label, exact: true }).click();
 }
 

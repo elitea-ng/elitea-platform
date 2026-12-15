@@ -2,7 +2,7 @@
  * A conversation row's actions, once, for both menus (the hover "⋯" and, on
  * the desktop, the native context menu): Open; Pin / Unpin, Rename, Move to
  * folder…, Duplicate, Fork, Save as team… (with the teams create right,
- * ADR-0050 decision 8), Export (Markdown or JSON), Playback; Make public
+ * ADR-0050 decision 8), Export (Markdown, JSON, or a zip with the attachments), Playback; Make public
  * or Restrict access (not in the public project or the person's own), Share
  * by link…, Copy Link; Archive and Delete…. Rename and Delete are the
  * author's. A pinned chat is not moved.
@@ -12,7 +12,7 @@ import { t } from '@/shared/i18n';
 
 import type { ContextAction } from '../model/contextAction';
 
-type ConversationExportFormat = 'md' | 'json';
+type ConversationExportFormat = 'md' | 'json' | 'zip';
 
 export interface FolderChoice {
   readonly id: string;
@@ -92,6 +92,12 @@ export function conversationActions(conversation: Conversation, actions: Convers
       submenu: [
         { id: 'export-md', label: t('desktop.chats.exportMarkdown', 'Markdown (.md)'), run: () => actions.exportAs(conversation, 'md') },
         { id: 'export-json', label: t('desktop.chats.exportJson', 'JSON (.json)'), run: () => actions.exportAs(conversation, 'json') },
+        {
+          id: 'export-zip',
+          label: t('desktop.chats.exportZip', 'Export with attachments (.zip)'),
+          enabled: conversation.hasAttachments === true,
+          run: () => actions.exportAs(conversation, 'zip'),
+        },
       ],
     },
     { id: 'playback', label: t('desktop.chats.playback', 'Playback'), run: () => actions.playback(conversation) },

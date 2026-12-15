@@ -255,6 +255,15 @@ func NewConversationsPublisher(bus Bus) *Publisher {
 	return &Publisher{bus: bus, channel: ConversationsChannel}
 }
 
+// SecuritySignalsChannel is the logical channel of the security signal live
+// feed (ADR-0058 E5.12): NATS subject elitea.events.security.signals, one
+// platform-wide subject in elitea-main's own NATS account (MAIN), published
+// by elitea-main alone after a signal commits. A frame carries ids and enums
+// only (signal id, project id or null, type, severity); the stream route
+// (internal/api/v2/security, Stream) relays it to a viewer who may see that
+// project, and the viewer's list reads the signal through the read routes.
+const SecuritySignalsChannel = "security:signals"
+
 type DomainEvent struct {
 	ProjectID  string `json:"project_id"`
 	EntityID   string `json:"entity_id"`

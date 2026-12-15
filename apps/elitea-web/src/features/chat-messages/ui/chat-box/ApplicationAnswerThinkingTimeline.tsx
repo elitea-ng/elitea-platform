@@ -83,10 +83,11 @@ function renderTimelineAction(
 export function isNonThinkingStep(draft: ToolActionDraft, hasFollowingWork = false): boolean {
   if (!isReasoningAction(draft) || isLlmPipelineAction(draft)) return false;
   if (draft.isError || draft.status === 'error') return false;
+  const hasText = typeof draft.content === 'string' && draft.content.trim() !== '';
+  const hasThink = typeof draft.thinking === 'string' && draft.thinking.trim() !== '';
+  if (hasThink) return false;
   if (hasFollowingWork) {
-    const hasText = typeof draft.content === 'string' && draft.content.trim() !== '';
-    const hasThink = typeof draft.thinking === 'string' && draft.thinking.trim() !== '';
-    if (draft.traceStepId !== undefined || hasText || hasThink) return false;
+    if (hasText || (draft.traceStepId !== undefined && draft['hasThinking'] !== false)) return false;
   }
   if (draft['hasThinking'] === false) return true;
   if (draft.parent_agent_name || draft.parent_agent_call_id) return false;

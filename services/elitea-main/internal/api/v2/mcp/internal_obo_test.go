@@ -207,14 +207,27 @@ func TestInternalOBOEndpointAllowlistAndMaterialRefusal(t *testing.T) {
 		Epoch:             1,
 	}
 
-	// Secret material tools must ALWAYS be refused with CREDENTIALS_VIA_FORM even when all 4 ops granted.
+	// Any other secrets mutator is material and ALWAYS refused with
+	// CREDENTIALS_VIA_FORM, even when all 4 ops are granted.
+	if refusal := mcp.AuthorizeOBOOperation(claims, 7, "secrets", mcp.Tool{Name: "delete_secrets_secret"}); refusal == nil ||
+		refusal.Code != mcp.ErrCodeCredentialsViaForm {
+		t.Fatalf("expected CREDENTIALS_VIA_FORM for an unlisted secrets mutator, got %+v", refusal)
+	}
+	// #3798: create and replace carry no material (they return the Secrets
+	// settings link), so a credentials-scoped run token reaches them and a
+	// token without the credentials scope does not.
+	noCredentials := claims
+	noCredentials.AllowedOperations = []string{mcp.OBOOpRead, mcp.OBOOpBuild, mcp.OBOOpRun}
 	for _, secretTool := range []mcp.Tool{
 		{Name: "post_secrets_secrets"},
 		{Name: "put_secrets_secret"},
 	} {
-		refusal := mcp.AuthorizeOBOOperation(claims, 7, "secrets", secretTool)
-		if refusal == nil || refusal.Code != mcp.ErrCodeCredentialsViaForm {
-			t.Fatalf("expected CREDENTIALS_VIA_FORM for %s, got %+v", secretTool.Name, refusal)
+		if refusal := mcp.AuthorizeOBOOperation(claims, 7, "secrets", secretTool); refusal != nil {
+			t.Fatalf("expected %s allowed for a credentials-scoped token, got %+v", secretTool.Name, refusal)
+		}
+		if refusal := mcp.AuthorizeOBOOperation(noCredentials, 7, "secrets", secretTool); refusal == nil ||
+			refusal.Code != "OBO_OPERATION_SCOPE_DENIED" {
+			t.Fatalf("expected scope refusal for %s without credentials, got %+v", secretTool.Name, refusal)
 		}
 	}
 

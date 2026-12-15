@@ -576,6 +576,22 @@ describe('fork', () => {
     expect(write?.body).toMatchObject({ applications: [{ id: '7', name: 'Audit Agent' }] });
   });
 
+  // #3756: the old UI showed the version's Editor notes in the dialog.
+  it('shows the open version\'s Editor notes, read-only, and nothing when there are none', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderWithProviders(controls({ activeVersionNotes: 'Owner: support team' }));
+    await openMenu(user);
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    expect(await screen.findByTestId('fork-entity-notes')).toHaveTextContent('Owner: support team');
+    unmount();
+
+    renderWithProviders(controls({ activeVersionNotes: '  ' }));
+    await openMenu(user);
+    await user.click(await screen.findByTestId('agent-fork-menuitem'));
+    await screen.findByTestId('fork-entity-dialog');
+    expect(screen.queryByTestId('fork-entity-notes')).not.toBeInTheDocument();
+  });
+
   it('writes nothing until a target project is chosen', async () => {
     const user = userEvent.setup();
     // The source project stays set: Fork is offered only with the fork grant, which is read for that project

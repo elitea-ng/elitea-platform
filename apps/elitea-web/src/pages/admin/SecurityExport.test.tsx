@@ -104,6 +104,34 @@ describe('the Security signals export tab', () => {
     expect(within(row).queryByTestId('security-export-redrive')).toBeNull();
   }, testTimeout(30_000));
 
+  it('shows each sink\'s lag and backlog beside the last delivery (issue 3634)', async () => {
+    const NO_POSITION: AuditExportSink = {
+      ...OK,
+      id: '33333333-3333-4333-8333-333333333333',
+      name: 'new_siem',
+      backlog: null,
+      lag_seconds: null,
+      backlog_streams: [],
+    };
+    // The contract examples: the paused sink is behind, the listed one at the head.
+    const [listed] = getListAuditExportSinksResponseMock().sinks;
+    const AT_HEAD: AuditExportSink = { ...listed!, name: 'head_siem', origin: 'operator' };
+    serveSinks([AT_HEAD, PAUSED, NO_POSITION]);
+    await openExport();
+    // Behind the head: 42 events, the oldest waiting 6 h 50 min.
+    const behind = await screen.findByTestId(`security-export-sink-${PAUSED.name}`);
+    expect(within(behind).getByTestId('security-export-backlog')).toHaveTextContent('42 waiting');
+    expect(within(behind).getByTestId('security-export-lag')).toHaveTextContent('6 h');
+    // At the head.
+    const atHead = screen.getByTestId('security-export-sink-head_siem');
+    expect(within(atHead).getByTestId('security-export-backlog')).toHaveTextContent('0 waiting');
+    expect(within(atHead).getByTestId('security-export-lag')).toHaveTextContent('Up to date');
+    // No position yet: neither is known, and neither reads as zero.
+    const fresh = screen.getByTestId('security-export-sink-new_siem');
+    expect(within(fresh).getByTestId('security-export-backlog')).toHaveTextContent('—');
+    expect(within(fresh).getByTestId('security-export-lag')).toHaveTextContent('—');
+  }, testTimeout(30_000));
+
   it('shows the signals-off banner from the posture entry of the sink', async () => {
     serveSinks([OK, FAILING]);
     server.use(getGetSecuritySignalPostureMockHandler({ entries: [signalsOffEntry('ok_siem', 'upgrade_default')] }));

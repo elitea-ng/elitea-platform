@@ -37,7 +37,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # Minimal runner verification target. The Deno language target extends it below.
 FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS verification
 COPY --from=builder /usr/local/bin/elitea-code-runner /usr/local/bin/elitea-code-runner
-RUN mkdir -p /workspace/repository && chown -R 10001:10001 /workspace
+COPY adapters/prepare_skill_python.py /opt/elitea-code/prepare_skill_python.py
+RUN mkdir -p /workspace/repository && chown -R 10001:10001 /workspace && chmod -R a+rX /opt/elitea-code
 WORKDIR /workspace
 USER 10001:10001
 CMD ["/usr/local/bin/elitea-code-runner"]

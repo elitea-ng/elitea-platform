@@ -96,7 +96,8 @@ func TestPrepareReasoningReadsTheControlAndRefusesAConflict(t *testing.T) {
 		{model: "gpt-4o", setting: "none", wantControl: "fixed_off", wantSetting: "off"},
 		{model: "mystery", setting: "high", wantControl: "", wantSetting: "high"},
 		{model: "not-listed", setting: "medium", wantControl: "", wantSetting: "medium"},
-		{model: "qwen3", setting: "max", refusal: "reasoning_effort must be one of"},
+		{model: "qwen3", setting: "max", wantControl: "fixed_on", wantSetting: "max"},
+		{model: "qwen3", setting: "extreme", refusal: "reasoning_effort must be one of"},
 	} {
 		req := CompletionRequest{ProjectID: "7", Model: tc.model, ReasoningEffort: tc.setting}
 		got, err := PrepareReasoning(context.Background(), completer, req)
@@ -138,7 +139,7 @@ func TestPredictLLMRefusesASettingTheModelCannotHonour(t *testing.T) {
 	}
 	for body, want := range map[string]string{
 		`{"user_input":"x","llm_settings":{"model_name":"qwq","reasoning_effort":"off"}}`:     "this model always thinks",
-		`{"user_input":"x","llm_settings":{"model_name":"qwq","reasoning_effort":"minimal"}}`: "reasoning_effort must be one of",
+		`{"user_input":"x","llm_settings":{"model_name":"qwq","reasoning_effort":"extreme"}}`: "reasoning_effort must be one of",
 	} {
 		recorder := serve(t, NewHandler(completer), body)
 		if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), want) {

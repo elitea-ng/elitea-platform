@@ -15,7 +15,13 @@
  */
 import type { ConfigModel } from '@/shared/api/configurationsApi';
 
-import type { LLMModel } from './types';
+import type { LLMModel, ReasoningControl } from './types';
+
+const REASONING_CONTROLS = new Set<string>(['effort', 'budget', 'toggle', 'fixed_on', 'fixed_off']);
+
+function toReasoningControl(raw: unknown): ReasoningControl | undefined {
+  return typeof raw === 'string' && REASONING_CONTROLS.has(raw) ? (raw as ReasoningControl) : undefined;
+}
 
 /**
  * Every optional field is spread conditionally rather than assigned, because
@@ -25,6 +31,7 @@ import type { LLMModel } from './types';
  * one is `typeof`-checked before it is carried.
  */
 export function toLlmModel(raw: ConfigModel): LLMModel {
+  const reasoningControl = toReasoningControl(raw['reasoning_control']);
   return {
     id: raw.id !== undefined ? String(raw.id) : raw.name,
     name: raw.name,
@@ -37,6 +44,7 @@ export function toLlmModel(raw: ConfigModel): LLMModel {
     ...(typeof raw['shared'] === 'boolean' ? { shared: raw['shared'] } : {}),
     ...(typeof raw['supports_vision'] === 'boolean' ? { supports_vision: raw['supports_vision'] } : {}),
     ...(typeof raw['supports_reasoning'] === 'boolean' ? { supports_reasoning: raw['supports_reasoning'] } : {}),
+    ...(reasoningControl !== undefined ? { reasoning_control: reasoningControl } : {}),
     ...(typeof raw['max_output_tokens'] === 'number' ? { max_output_tokens: raw['max_output_tokens'] } : {}),
   };
 }

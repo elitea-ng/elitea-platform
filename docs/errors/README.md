@@ -75,6 +75,7 @@ Panics and unexpected errors also carry a bounded stack (Go `stack`, Rust `backt
 | `audit.activity_user_not_found` | No account exists for this user, so there is no activity summary to show. | Reload the Users page; the account was deleted or erased. | user | no | elitea-main |
 | `audit.activity_window_invalid` | The activity summary needs a window with both dates that spans at most 90 days. | Choose a shorter range in the drawer, then try again. | user | no | elitea-main |
 | `audit.cursor_invalid` | The Audit Trail page cursor is not one this list gave out, or does not fit the requested sort. | Go back to the first page of the Audit Trail and page from there. | user | no | elitea-main |
+| `audit.event_type_unknown` | The Audit Trail event type filter names a type the Audit Trail does not have. | Choose an event type from the Audit Trail type list, or clear the filter. | user | no | elitea-main |
 
 ### auth
 

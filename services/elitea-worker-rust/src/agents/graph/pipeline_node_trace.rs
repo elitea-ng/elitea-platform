@@ -394,6 +394,8 @@ pub(crate) struct PipelineStateV1 {
     pub(crate) keys: Vec<String>,
     pub(crate) internal_keys: Vec<String>,
     pub(crate) truncated: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) writers: Option<BTreeMap<String, String>>,
 }
 
 impl PipelineStateV1 {
@@ -424,6 +426,17 @@ impl PipelineStateV1 {
                 return Err(invalid());
             }
         }
+        if let Some(writers) = &self.writers {
+            if writers.is_empty() || writers.len() > MAX_STATE_KEYS {
+                return Err(invalid());
+            }
+            for (key, writer) in writers {
+                if !identity(key, 128) || is_omitted_trace_state_key(key) || !identity(writer, 128)
+                {
+                    return Err(invalid());
+                }
+            }
+        }
         let wrapped = serde_json::json!({
             "node_type": "pipeline_state",
             "pipeline_state_v1": self,
@@ -433,6 +446,27 @@ impl PipelineStateV1 {
             return Err(invalid());
         }
         Ok(())
+    }
+
+    pub(in crate::agents) fn shrink_step(&mut self) -> bool {
+        if let Some(writers) = self.writers.as_mut() {
+            let _ = writers.pop_last();
+            if writers.is_empty() {
+                self.writers = None;
+            }
+            self.truncated = true;
+            true
+        } else if !self.internal_keys.is_empty() {
+            self.internal_keys.pop();
+            self.truncated = true;
+            true
+        } else if !self.keys.is_empty() {
+            self.keys.pop();
+            self.truncated = true;
+            true
+        } else {
+            false
+        }
     }
 }
 
@@ -474,6 +508,9 @@ impl PipelineStateEvent {
         let mut internal_keys = Vec::new();
         let mut truncated = false;
         for (key, value) in state {
+            if key == super::compiler::PIPELINE_STATE_WRITERS_STATE_KEY {
+                continue;
+            }
             if !identity(key, 128) {
                 truncated = true;
                 continue;
@@ -494,6 +531,19 @@ impl PipelineStateEvent {
             keys.truncate(MAX_STATE_KEYS);
             truncated = true;
         }
+        let mut writers = BTreeMap::new();
+        if let Some(raw_writers) = state
+            .get(super::compiler::PIPELINE_STATE_WRITERS_STATE_KEY)
+            .and_then(Value::as_object)
+        {
+            for key in &keys {
+                if let Some(writer) = raw_writers.get(key).and_then(Value::as_str)
+                    && identity(writer, 128)
+                {
+                    writers.insert(key.clone(), writer.to_owned());
+                }
+            }
+        }
         let (sanitized, map_truncated) =
             sanitize_and_bound_json_map(&user_entries, MAX_PIPELINE_STATE_OUTPUT_BYTES);
         truncated |= map_truncated;
@@ -509,15 +559,10 @@ impl PipelineStateEvent {
             keys,
             internal_keys,
             truncated,
+            writers: (!writers.is_empty()).then_some(writers),
         };
         while trace_state.validate().is_err() {
-            if !trace_state.internal_keys.is_empty() {
-                trace_state.internal_keys.pop();
-                trace_state.truncated = true;
-            } else if !trace_state.keys.is_empty() {
-                trace_state.keys.pop();
-                trace_state.truncated = true;
-            } else {
+            if !trace_state.shrink_step() {
                 return None;
             }
         }
@@ -763,6 +808,7 @@ mod tests {
                 keys: state_keys.clone(),
                 internal_keys: Vec::new(),
                 truncated: false,
+                writers: None,
             };
             let raw = serde_json::to_vec(&ps).unwrap().len();
             let wrapped = serde_json::to_vec(&serde_json::json!({
@@ -786,5 +832,33 @@ mod tests {
         let event = PipelineStateEvent::build_event("escaped_pipe", &state).expect("state event");
         let parsed = PipelineStateEvent::from_event(&event).unwrap().unwrap();
         assert!(parsed.output_json.len() <= MAX_PIPELINE_STATE_OUTPUT_BYTES);
+    }
+
+    #[test]
+    fn pipeline_state_writers_are_validated_and_trimmed_before_keys() {
+        let mut state = State::new();
+        let mut writers_map = serde_json::Map::new();
+        for i in 0..32 {
+            let key = format!("writer_key_{i:02}_{}", "k".repeat(40));
+            state.insert(key.clone(), json!(i));
+            writers_map.insert(key, json!(format!("node_{i:02}_{}", "n".repeat(40))));
+        }
+        state.insert(
+            super::super::compiler::PIPELINE_STATE_WRITERS_STATE_KEY.to_owned(),
+            Value::Object(writers_map),
+        );
+        let event = PipelineStateEvent::build_event("writers_pipe", &state).expect("state event");
+        let parsed = PipelineStateEvent::from_event(&event).unwrap().unwrap();
+        parsed
+            .state
+            .validate()
+            .expect("trimmed writers stay within 2048B");
+        assert!(parsed.state.truncated);
+        assert_eq!(parsed.state.keys.len(), 32);
+        assert!(
+            parsed.state.writers.as_ref().is_none_or(|w| w.len() < 32),
+            "writers must trim before keys: {:?}",
+            parsed.state.writers
+        );
     }
 }

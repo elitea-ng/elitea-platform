@@ -72,6 +72,11 @@ var surfaceRouterUnsetFields = map[string]string{
 	"PostureBreakGlass": "the start-time configuration the break-glass access posture checks read (sign-in " +
 		"planes, trusted proxies, sealed range, notice webhook); the posture route mounts without it behind " +
 		"the same access.roles.view gate, no permission decision",
+	"PosturePlaintextCredentials": "the reader of one access posture check (plain-text AI provider credential " +
+		"rows, counts per project); the posture route mounts without it behind the same access.roles.view " +
+		"gate, and the check then says it did not look, no permission decision",
+	"SecuritySignalFeedHealth": "tells the signal stream whether this replica's feed failed to publish, so it " +
+		"sends a degraded frame; the stream's gate is decided before it is read, no permission decision",
 	"AccessRefusals": "the sink of the access refusal signals (ADR-0058 E2.6a, E2.9): it receives a refusal " +
 		"the gates and the role policy already decided, never decides one, and changes no answer",
 	"CSPSignals": "the signal buffer of the public CSP report route (ADR-0058 E9.9a): it receives a report's " +

@@ -9,9 +9,11 @@ package signaltest
 // sequence; neither the stored nor the changed content may reach it.
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
@@ -59,7 +61,12 @@ VALUES (now() AT TIME ZONE 'UTC', 'api', $1, 1.5, false, $2) RETURNING id`,
 // chainVerifierPass runs one pass of the production verifier over the audit
 // trail chain only and returns the event ids it raised.
 func chainVerifierPass(ctx context.Context, env Env) ([]string, error) {
-	v, err := securitysignal.NewChainVerifier(securitysignal.ChainVerifierConfig{DB: env.DB, Ingester: env.Ingester})
+	// The verifier's own log lines name what a check that could not run was;
+	// they are in the failure, whatever the process's default logger is.
+	var logs bytes.Buffer
+	v, err := securitysignal.NewChainVerifier(securitysignal.ChainVerifierConfig{
+		DB: env.DB, Ingester: env.Ingester, Logger: slog.New(slog.NewTextHandler(&logs, nil)),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +91,7 @@ func chainVerifierPass(ctx context.Context, env Env) ([]string, error) {
 		return nil, err
 	}
 	if result.Raised != 1 || result.Errors != 0 {
-		return nil, fmt.Errorf("chain verifier: pass %s, want one break raised", result)
+		return nil, fmt.Errorf("chain verifier: pass %s, want one break raised\nverifier log:\n%s", result, logs.String())
 	}
 	return ids, nil
 }

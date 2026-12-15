@@ -301,6 +301,12 @@ only its own event types from each:
 | conversations | `elitea.events.project.<id>.conversations` | MAIN | elitea-main only | `conversation_activity`, and the per-interrupt HITL frames `agent_hitl_resolved`, `agent_fanout_wake_admitted` (relayed only to each frame's audience, to a caller who may list conversations) |
 | gateway | `gateway.events.project.<id>.events` | GATEWAY, imported into MAIN | elitea-llm-gateway only | `budget.soft_alert` |
 
+The security signal stream route (`GET /api/v2/admin/security_signals/stream`,
+ADR-0058 E5.12) reads one more subject, `elitea.events.security.signals` in
+MAIN: elitea-main publishes there each signal after it commits (ids and enums
+only), and each replica subscribes once and relays a frame only to a viewer who
+may see its project. Only `elitea-main` publishes or reads it.
+
 So the gateway cannot forge a `canvas.editors` roster into a project's stream
 (its subject is the gateway's, and the route drops that type there), and
 elitea-main cannot publish on the gateway's family at all.
@@ -322,7 +328,7 @@ subject), and the gateway holds no consumer grant at all.
 
 | Account | Identity | May publish | May subscribe |
 |---|---|---|---|
-| MAIN | `elitea-main` | `elitea.events.project.*.presence` (its presence family); `elitea.events.project.*.workspace` (its workspace handoff family); `elitea.events.project.*.conversations` (its conversation activity family); `$KV.ELITEA_CANVAS_PRESENCE.>`; `$JS.API.STREAM.INFO.KV_ELITEA_CANVAS_PRESENCE`; `$JS.API.CONSUMER.{CREATE.KV_ELITEA_CANVAS_PRESENCE.>,DELETE.KV_ELITEA_CANVAS_PRESENCE.*}` (the presence watcher); `$JS.FC.KV_ELITEA_CANVAS_PRESENCE.>`; `$KV.ELITEA_PLATFORM_MCP_REPLAY.>`, `$JS.API.STREAM.INFO.KV_ELITEA_PLATFORM_MCP_REPLAY`, `$JS.API.DIRECT.GET.KV_ELITEA_PLATFORM_MCP_REPLAY.>` (the platform MCP replay: claim, answer, release, read back; no consumer); `elitea.credentials.v1.changed` (credential change events, exported to GATEWAY; publish only). Denied: `gateway.>` (it never speaks for the gateway), stream admin | `elitea.events.project.*.presence`, `elitea.events.project.*.workspace`, `elitea.events.project.*.conversations`, `gateway.events.project.*.events` (imported), `_INBOX_elitea-main.>` |
+| MAIN | `elitea-main` | `elitea.events.project.*.presence` (its presence family); `elitea.events.project.*.workspace` (its workspace handoff family); `elitea.events.project.*.conversations` (its conversation activity family); `elitea.events.security.signals` (the security signal live feed); `$KV.ELITEA_CANVAS_PRESENCE.>`; `$JS.API.STREAM.INFO.KV_ELITEA_CANVAS_PRESENCE`; `$JS.API.CONSUMER.{CREATE.KV_ELITEA_CANVAS_PRESENCE.>,DELETE.KV_ELITEA_CANVAS_PRESENCE.*}` (the presence watcher); `$JS.FC.KV_ELITEA_CANVAS_PRESENCE.>`; `$KV.ELITEA_PLATFORM_MCP_REPLAY.>`, `$JS.API.STREAM.INFO.KV_ELITEA_PLATFORM_MCP_REPLAY`, `$JS.API.DIRECT.GET.KV_ELITEA_PLATFORM_MCP_REPLAY.>` (the platform MCP replay: claim, answer, release, read back; no consumer); `elitea.credentials.v1.changed` (credential change events, exported to GATEWAY; publish only). Denied: `gateway.>` (it never speaks for the gateway), stream admin | `elitea.events.project.*.presence`, `elitea.events.project.*.workspace`, `elitea.events.project.*.conversations`, `gateway.events.project.*.events` (imported), `elitea.events.security.signals`, `_INBOX_elitea-main.>` |
 | MAIN | `elitea-nats-bootstrap-main` | `$JS.API.INFO`, `STREAM.{NAMES,LIST}`, `STREAM.{INFO,CREATE,UPDATE}.KV_{ELITEA_CANVAS_PRESENCE,ELITEA_PLATFORM_MCP_REPLAY}` | `_INBOX_elitea-nats-bootstrap-main.>` |
 | GATEWAY | `elitea-llm-gateway` | `gateway.budget.counter.>`, `gateway.ratelimit.counter.>`, `gateway.budget.delta`, `gateway.events.project.*.events`, `gateway.events.ops.>`, `$KV.GATEWAY_ALERT_COOLDOWN.>`; `STREAM.INFO` on its four assets; `DIRECT.GET` on `GATEWAY_BUDGET`, `GATEWAY_RATELIMIT`, `KV_GATEWAY_ALERT_COOLDOWN`. Denied: stream admin, every `$JS.API.CONSUMER.>`. Nothing in `elitea.>` | `_INBOX_elitea-llm-gateway.>`, `elitea.credentials.v1.changed` (imported from MAIN) |
 | GATEWAY | `elitea-nats-bootstrap-gateway` | `$JS.API.INFO`, `STREAM.{NAMES,LIST}`, `STREAM.{INFO,CREATE,UPDATE}` on its four assets, `CONSUMER.{CREATE,INFO}` on `GATEWAY_BUDGET_DELTAS.budget-writeback` | `_INBOX_elitea-nats-bootstrap-gateway.>` |

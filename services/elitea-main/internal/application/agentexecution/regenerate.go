@@ -327,6 +327,8 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 			ConversationUUID:    target.ConversationUUID,
 			TargetParticipantID: target.TargetParticipantID,
 			QuestionID:          target.QuestionID, UserInput: userInput,
+			// An edited question is new text and is refused like a send.
+			replayedInput: !request.EditedQuestion.Requested(),
 		}
 		resolved, err := service.resolver.ResolveCurrentApplication(ctx, start)
 		if err != nil {
@@ -351,6 +353,10 @@ func (service *CurrentApplicationStartService) currentRegenerationInput(
 			return nil, nil, "", err
 		}
 		resolved.VersionDetails = frozen
+		start.attachedSkillPackages, err = service.resolveAttachedSkillPackages(ctx, request.ProjectID, resolved.VersionDetails)
+		if err != nil {
+			return nil, nil, "", err
+		}
 		start.QuestionID = request.RegenerationID
 		// #870: the person's memories are recalled on turn START only (see
 		// continue.go's call site), so "" for them. #1659: the agent's own

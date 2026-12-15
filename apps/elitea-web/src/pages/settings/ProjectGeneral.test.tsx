@@ -102,3 +102,18 @@ describe('Settings › General — project identity edit gate', () => {
     expect(await editControlAfterLoad(served)).toBeNull();
   });
 });
+
+// #3716: the page has a Default Modules section after AI Configurations; Agent & Pipeline Builder is one of its rows,
+// as in v1, not a section of its own.
+describe('Settings › General — Default Modules section (#3716)', () => {
+  it('renders Default Modules in place of the Agent & Pipeline Builder section', async () => {
+    grant(['models.project_context.edit']);
+    mount('Team Alpha');
+    expect(await screen.findByTestId('default-modules-section')).toBeInTheDocument();
+    expect(screen.getByText('Default Modules')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-pipeline-builder-section')).toBeNull();
+    const sections = [...document.querySelectorAll('[data-testid$="-section"], [data-testid="ai-configurations"]')]
+      .map((node) => node.getAttribute('data-testid'));
+    expect(sections.indexOf('default-modules-section')).toBe(sections.indexOf('ai-configurations') + 1);
+  });
+});

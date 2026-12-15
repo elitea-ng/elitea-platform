@@ -14,6 +14,12 @@
  *     assertion has to be on the counts.
  *  3. Opening the drawer for a SECOND project does not inherit the first's
  *     state. The reference resets some fields on close and leaks the rest.
+ *
+ * The audit and activity data is the contract's (issue 3645): every audit
+ * handler and body is the generated MSW mock of its operation, built from the
+ * `v2.yaml` examples. auditContractMocks.test.ts fails this file if it writes
+ * an audit row inline. Only the member list, which no audit read answers, is a
+ * typed constant here.
  */
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -21,6 +27,18 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 
+import {
+  getGetAuditSpanHeatmapMockHandler,
+  getGetAuditSpanHeatmapResponseMock,
+  getGetAuditTraceHeatmapMockHandler,
+  getGetAuditTraceHeatmapResponseMock,
+  getListAuditSpansMockHandler,
+  getListAuditSpansResponseMock,
+  getListAuditTracesMockHandler,
+  getListAuditTracesResponseMock,
+  getListProjectUserActivityMockHandler,
+  getListProjectUserActivityResponseMock,
+} from '@/shared/api/generated/admin/admin.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
@@ -42,62 +60,54 @@ function project(id: number, name: string): AdminProjectRow {
   };
 }
 
-const TRACES = {
-  rows: [
-    {
-      trace_id: 'trace-aaaa-bbbb',
-      start_time: '2026-08-01T10:00:00',
-      duration_ms: 1250,
-      span_count: 4,
-      error_count: 0,
-      has_error: false,
-      user_email: 'ada@example.com',
-      project_id: 41,
-      event_types: ['api'],
-      root_action: 'list_prompts',
-      root_event_type: 'api',
-      root_http_method: 'GET',
-      root_status_code: 200,
-    },
-  ],
-  total: 1,
-};
+/** The contract example of the activity read: its busiest person. */
+const BUSIEST = getListProjectUserActivityResponseMock().rows[0]!;
 
-const MEMBERS = {
+interface MemberRow {
+  readonly id: string;
+  readonly email: string;
+  readonly name: string;
+  readonly roles: readonly string[];
+}
+
+/**
+ * The project's members: the busiest person of the activity example, and one
+ * member the example has no row for. Not an audit read, so not a contract mock.
+ */
+const MEMBERS: { readonly rows: readonly MemberRow[]; readonly total: number } = {
   rows: [
-    { id: '77', email: 'busy@example.com', name: 'Busy Person', roles: ['admin'] },
-    { id: '78', email: 'idle@example.com', name: 'Idle Person', roles: ['viewer'] },
+    { id: String(BUSIEST.user_id), email: 'busy@example.com', name: 'Busy Person', roles: ['admin'] },
+    { id: '9078', email: 'idle@example.com', name: 'Idle Person', roles: ['viewer'] },
   ],
   total: 2,
 };
 
-const ACTIVITY = {
-  rows: [{ user_id: 77, user_email: 'busy@example.com', event_count: 42 }],
-};
+/** The server's answer to a read that failed (ErrorResponse). */
+const FAILED_READ: { readonly error: string } = { error: 'failed to read the audit trail' };
 
 let requestedUrls: string[] = [];
 
 function useDrawerHandlers(): void {
   server.use(
-    http.get('*/elitea_core/audit_traces/administration', ({ request }) => {
+    getListAuditTracesMockHandler(({ request }) => {
       requestedUrls.push(request.url);
-      return HttpResponse.json(TRACES);
+      return getListAuditTracesResponseMock();
     }),
-    http.get('*/elitea_core/audit/administration', ({ request }) => {
+    getListAuditSpansMockHandler(({ request }) => {
       requestedUrls.push(request.url);
-      return HttpResponse.json({ rows: [], total: 0 });
+      return getListAuditSpansResponseMock();
     }),
-    http.get('*/elitea_core/audit_trace_heatmap/administration', ({ request }) => {
+    getGetAuditTraceHeatmapMockHandler(({ request }) => {
       requestedUrls.push(request.url);
-      return HttpResponse.json({ data: [], metadata: null });
+      return getGetAuditTraceHeatmapResponseMock();
     }),
-    http.get('*/elitea_core/audit_heatmap/administration', ({ request }) => {
+    getGetAuditSpanHeatmapMockHandler(({ request }) => {
       requestedUrls.push(request.url);
-      return HttpResponse.json({ data: [], metadata: null });
+      return getGetAuditSpanHeatmapResponseMock();
     }),
-    http.get('*/elitea_core/project_user_activity/administration', ({ request }) => {
+    getListProjectUserActivityMockHandler(({ request }) => {
       requestedUrls.push(request.url);
-      return HttpResponse.json(ACTIVITY);
+      return getListProjectUserActivityResponseMock();
     }),
     http.get('*/admin/users/administration/*', ({ request }) => {
       requestedUrls.push(request.url);
@@ -142,7 +152,8 @@ describe('Admin › Projects › activity drawer', () => {
   it('renders trace rows from the shared audit endpoint', async () => {
     renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
 
-    expect(await screen.findByText('ada@example.com')).toBeInTheDocument();
+    // The root action of the example's legal hold trace.
+    expect(await screen.findByText('legal_hold.create')).toBeInTheDocument();
   });
 
   it('shades the per-member squares from the activity counts', async () => {
@@ -152,7 +163,7 @@ describe('Admin › Projects › activity drawer', () => {
     // One square per MEMBER, labelled with that member's count — so the strip
     // distinguishes the busy member from the idle one. The stub this endpoint
     // used to be returned an empty array, which renders both as 0.
-    expect(within(strip).getByLabelText('Busy Person: 42')).toBeInTheDocument();
+    expect(within(strip).getByLabelText(`Busy Person: ${BUSIEST.event_count}`)).toBeInTheDocument();
     expect(within(strip).getByLabelText('Idle Person: 0')).toBeInTheDocument();
     expect(screen.getByText(/1 \/ 2 active/)).toBeInTheDocument();
   });
@@ -220,7 +231,7 @@ describe('Admin › Projects › activity drawer', () => {
   it('reports a failed listing instead of rendering it as a quiet project', async () => {
     server.use(
       http.get('*/elitea_core/audit_traces/administration', () =>
-        HttpResponse.json({ error: 'failed to query audit traces' }, { status: 500 }),
+        HttpResponse.json(FAILED_READ, { status: 500 }),
       ),
     );
     renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);
@@ -233,7 +244,7 @@ describe('Admin › Projects › activity drawer', () => {
   it('reports a failed per-user activity read rather than greying every square', async () => {
     server.use(
       http.get('*/elitea_core/project_user_activity/administration', () =>
-        HttpResponse.json({ error: 'failed to query project user activity' }, { status: 500 }),
+        HttpResponse.json(FAILED_READ, { status: 500 }),
       ),
     );
     renderAdminRoute(<ProjectActivityDrawer project={project(41, 'atlas')} onClose={() => {}} />);

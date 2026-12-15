@@ -292,6 +292,11 @@ test('ELITEA-2881/2887: Save & Reindex saves FIRST, then runs — and the run ca
 
   await field.fill('autotest changed value');
   await saveAndReindex(panel).click();
+  // Issue 3689: Save & Reindex asks the same "Reindex confirmation" as Reindex; nothing is sent before Confirm.
+  const confirm = page.getByRole('dialog', { name: 'Reindex confirmation' });
+  await expect(confirm).toBeVisible({ timeout: 10_000 });
+  expect(order, 'nothing may be saved or run before the user confirms').toEqual([]);
+  await confirm.getByRole('button', { name: 'Save & Reindex' }).click();
 
   await expect.poll(() => order.join(','), { message: 'the save has to commit before the run reads it', timeout: 20_000 }).toBe('save,run');
   expect(savedConfiguration?.[fixture.editableField]).toBe('autotest changed value');
@@ -329,6 +334,7 @@ test('ELITEA-2882: an invalid configuration blocks BOTH the save and the reindex
 
   await saveAndReindex(panel).click();
   await expect(page.getByText(/configuration is not valid/i)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('dialog', { name: 'Reindex confirmation' }), 'an invalid form is refused before the confirmation').toHaveCount(0);
   expect(runs, 'no reindex may start from an invalid configuration').toBe(0);
   expect(saves, 'no configuration may be stored that the form itself rejects').toBe(0);
 

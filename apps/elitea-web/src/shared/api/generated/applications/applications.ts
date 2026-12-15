@@ -34051,9 +34051,14 @@ export const getValidateApplicationVersionUrl = (
 };
 
 /**
- * NOTE(W2): internal/api/v2/eliteacore/handler.go:1239-1249 — existence
- * check only; responds {"valid": bool}.
- * @summary Validate that a version belongs to the application
+ * NOTE(W2): internal/api/v2/eliteacore/handler.go VersionValidator.
+ * Always 200. `valid` says the version belongs to the application.
+ * `toolkit_errors` (issue 3721) lists each attached toolkit whose
+ * credential does not resolve or that the provider rejected, checked
+ * with the toolkit page's own connection check: at most 20 credential
+ * references, 4 at a time, under one deadline. A check that reaches no
+ * verdict about the credential reports nothing.
+ * @summary Validate a version and the credentials of its toolkits
  */
 export const validateApplicationVersion = async (
   projectId: string,
@@ -34216,7 +34221,7 @@ export function useValidateApplicationVersion<
   queryKey: DataTag<QueryKey, TData, TError>;
 };
 /**
- * @summary Validate that a version belongs to the application
+ * @summary Validate a version and the credentials of its toolkits
  */
 
 export function useValidateApplicationVersion<

@@ -141,15 +141,40 @@ func decodeSteeringBody(writer http.ResponseWriter, request *http.Request) (stri
 	return *body.Content, true
 }
 
+func decodeSteeringQueueBody(writer http.ResponseWriter, request *http.Request) (string, string, bool) {
+	raw, err := io.ReadAll(http.MaxBytesReader(writer, request.Body, maxSteeringBodyBytes))
+	var body struct {
+		Content      *string `json:"content"`
+		TargetCallID *string `json:"target_call_id"`
+	}
+	if err != nil || json.Unmarshal(raw, &body) != nil || body.Content == nil ||
+		!agentexecutionapp.ValidSteeringContent(*body.Content) {
+		writeSteeringCode(writer, http.StatusBadRequest, "steering_invalid",
+			"The steering message must be text of at most 16 KiB.")
+		return "", "", false
+	}
+	targetCallID := ""
+	if body.TargetCallID != nil {
+		if !agentexecutionapp.ValidTargetCallID(*body.TargetCallID) {
+			writeSteeringCode(writer, http.StatusBadRequest, "steering_invalid",
+				"The steering target_call_id is not valid.")
+			return "", "", false
+		}
+		targetCallID = *body.TargetCallID
+	}
+	return *body.Content, targetCallID, true
+}
+
 func (handler *steeringHandler) queue(writer http.ResponseWriter, request *http.Request) {
 	target, ok := handler.target(writer, request)
 	if !ok {
 		return
 	}
-	content, ok := decodeSteeringBody(writer, request)
+	content, targetCallID, ok := decodeSteeringQueueBody(writer, request)
 	if !ok {
 		return
 	}
+	target.TargetCallID = targetCallID
 	limitKey := "actor:" + strconv.FormatInt(target.ActorUserID, 10)
 	if admitted, retry := handler.limiter.Take(limitKey); !admitted {
 		writer.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retry.Seconds()))))
@@ -179,6 +204,15 @@ func (handler *steeringHandler) list(writer http.ResponseWriter, request *http.R
 	target, ok := handler.target(writer, request)
 	if !ok {
 		return
+	}
+	if request.URL.Query().Has("target_call_id") {
+		targetCallID := request.URL.Query().Get("target_call_id")
+		if !agentexecutionapp.ValidTargetCallID(targetCallID) {
+			writeSteeringCode(writer, http.StatusBadRequest, "steering_invalid",
+				"The steering target_call_id is not valid.")
+			return
+		}
+		target.TargetCallID = targetCallID
 	}
 	messages, err := handler.steering.List(request.Context(), target)
 	if err != nil {
@@ -296,7 +330,11 @@ func (handler *steeringHandler) record(request *http.Request, target agentexecut
 	if err != nil {
 		outcome = steeringCode(err)
 	}
-	action := "steering " + verb + " for response " + target.ResponseMessageID + ": " + outcome
+	action := "steering " + verb + " for response " + target.ResponseMessageID
+	if target.TargetCallID != "" {
+		action += " target " + target.TargetCallID
+	}
+	action += ": " + outcome
 	if content != "" {
 		digest := sha256.Sum256([]byte(content))
 		action += "; content sha256 " + hex.EncodeToString(digest[:]) + ", " + strconv.Itoa(len(content)) + " bytes"
@@ -320,6 +358,7 @@ func steeringView(message agentexecutionapp.SteeringMessage) map[string]any {
 		"id":                  message.ID,
 		"response_message_id": message.ResponseMessageID,
 		"author_id":           message.AuthorUserID,
+		"target_call_id":      nil,
 		"content":             message.Content,
 		"state":               string(message.State),
 		"revision":            message.Revision,
@@ -328,6 +367,9 @@ func steeringView(message agentexecutionapp.SteeringMessage) map[string]any {
 		"updated_at":          message.UpdatedAt.UTC().Format(time.RFC3339Nano),
 		"injected_at":         nil,
 		"message_id":          nil,
+	}
+	if message.TargetCallID != "" {
+		view["target_call_id"] = message.TargetCallID
 	}
 	if message.InjectedAt != nil {
 		view["injected_at"] = message.InjectedAt.UTC().Format(time.RFC3339Nano)

@@ -1429,6 +1429,8 @@ pub(crate) struct AuthorizedNativeCommandBinding {
     root_budget: Option<std::sync::Arc<super::orchestrator::RootBudgetTracker>>,
     /// Main advertised `runtime.pipeline_trace.v1` on `ClaimReceiptV1.server_capabilities`.
     pipeline_trace_v1: bool,
+    /// Main advertised `runtime.pipeline_state_writers.v1` on `ClaimReceiptV1.server_capabilities`.
+    pipeline_state_writers_v1: bool,
 }
 
 impl AuthorizedNativeCommandBinding {
@@ -1494,6 +1496,7 @@ impl AuthorizedNativeCommandBinding {
             orchestrator: None,
             root_budget: None,
             pipeline_trace_v1: false,
+            pipeline_state_writers_v1: false,
         }
     }
 
@@ -1506,9 +1509,23 @@ impl AuthorizedNativeCommandBinding {
         }
     }
 
+    /// Record whether Main advertised `runtime.pipeline_state_writers.v1`.
+    #[must_use]
+    pub(crate) fn with_pipeline_state_writers_v1(self, pipeline_state_writers_v1: bool) -> Self {
+        Self {
+            pipeline_state_writers_v1,
+            ..self
+        }
+    }
+
     #[must_use]
     pub(crate) const fn pipeline_trace_v1(&self) -> bool {
         self.pipeline_trace_v1
+    }
+
+    #[must_use]
+    pub(crate) const fn pipeline_state_writers_v1(&self) -> bool {
+        self.pipeline_state_writers_v1
     }
 
     /// Set the run's Orchestrator Stage 1 config (Track E).
@@ -1627,6 +1644,7 @@ impl AuthorizedNativeCommandBinding {
             orchestrator: None,
             root_budget: None,
             pipeline_trace_v1: true,
+            pipeline_state_writers_v1: true,
         }
     }
 
@@ -1955,7 +1973,8 @@ impl OrdinaryNativeAgentPlan {
         };
         let projection = projection
             .with_instruction_skills(profile.instruction_plan().public_active())
-            .with_pipeline_trace_v1(binding.pipeline_trace_v1());
+            .with_pipeline_trace_v1(binding.pipeline_trace_v1())
+            .with_pipeline_state_writers_v1(binding.pipeline_state_writers_v1());
         // #606: the turn's own attachments are spliced into the human message
         // after the user's text by `ordinary_user_content`.
         let user_content = ordinary_user_content(
@@ -4283,6 +4302,7 @@ async fn resolve_pipeline_start(
             } else {
                 reconcile_history(
                     state.sessions.as_ref(),
+                    state.event_source.as_deref(),
                     &identity,
                     session.as_ref(),
                     &plan.chat_history,
@@ -4355,7 +4375,7 @@ async fn resolve_pipeline_start(
                 journal
                     .record_continuing(&interrupt.id, &interrupt.invocation_id, card)
                     .await
-                    .map_err(|_| dependency_unavailable())?;
+                    .map_err(session_store_failure("dispatch_journal_continuing"))?;
                 continuing_written = true;
             }
             Some(super::graph::resume::PipelineResume::empty())
@@ -4433,7 +4453,7 @@ async fn resolve_pipeline_start(
                     plan.dispatch_journal(Arc::clone(&state.sessions))?
                         .record_continuing(&pause_id, &pause_invocation_id, &card)
                         .await
-                        .map_err(|_| dependency_unavailable())?;
+                        .map_err(session_store_failure("dispatch_journal_continuing"))?;
                     continuing_written = true;
                 }
             }
@@ -4511,7 +4531,7 @@ async fn resolve_pipeline_start(
         plan.dispatch_journal(Arc::clone(&state.sessions))?
             .record_continuing(&pause.pause_id, &pause.pause_invocation_id, &pause.card)
             .await
-            .map_err(|_| dependency_unavailable())?;
+            .map_err(session_store_failure("dispatch_journal_continuing"))?;
     }
     Ok(resume)
 }
@@ -4589,7 +4609,7 @@ async fn restore_pipeline_session(
             after: None,
         })
         .await
-        .map_err(|_| dependency_unavailable())
+        .map_err(session_store_failure("session_get"))
 }
 
 /// Build one fresh ADK session, direct `LlmAgent`, and exclusive Runner.
@@ -4823,7 +4843,7 @@ where
                 after: None,
             })
             .await
-            .map_err(|_| dependency_unavailable())?;
+            .map_err(session_store_failure("session_get"))?;
         HistorySession {
             session,
             created: false,
@@ -4869,6 +4889,7 @@ where
     } else if !checkpoint_recovery {
         reconcile_history(
             sessions.as_ref(),
+            event_source.as_deref(),
             &identity,
             session.as_ref(),
             &chat_history,
@@ -5664,7 +5685,7 @@ where
             after: None,
         })
         .await
-        .map_err(|_| dependency_unavailable())?;
+        .map_err(session_store_failure("session_get"))?;
     let prepared = prepare_direct_resume(
         model.provider_model(),
         stored.as_ref(),
@@ -5779,7 +5800,7 @@ async fn delete_present_session(
             session_id: session_id.to_owned(),
         })
         .await
-        .map_err(|_| dependency_unavailable())
+        .map_err(session_store_failure("session_delete"))
 }
 
 /// Create the session a re-seed has just deleted (#1904): no probe first.
@@ -5796,7 +5817,7 @@ async fn create_session(
             state: HashMap::new(),
         })
         .await
-        .map_err(|_| dependency_unavailable())
+        .map_err(session_store_failure("session_create"))
 }
 
 /// How a fresh turn opens the reader's durable session (#1672, #1904,
@@ -5928,7 +5949,7 @@ async fn append_history_event(
             event,
         })
         .await
-        .map_err(|_| dependency_unavailable())
+        .map_err(session_store_failure("session_append"))
 }
 
 /// The session state key that says its history entries are named by message
@@ -6189,7 +6210,7 @@ async fn append_reconciliation_marker(
             event,
         })
         .await
-        .map_err(|_| dependency_unavailable())
+        .map_err(session_store_failure("session_append"))
 }
 
 /// ADR-0050 decision 9c (#1603): a restored session holds the history it was
@@ -6201,9 +6222,16 @@ async fn append_reconciliation_marker(
 /// reconciliation treats the seeded prefix and everything up to the
 /// reader's last own entry as seen, records those messages in the marker,
 /// and appends only what came after; later turns match by message.
+///
+/// #3692: `session` holds the active view only. Once a model call wrote a
+/// history snapshot, the durable store hides the seeded messages the
+/// snapshot carries, yet still holds them under their ids; `stored` is that
+/// store, asked which of the messages this turn would append it already
+/// holds. Without it (an invocation-local session) the view is complete.
 #[allow(clippy::too_many_arguments)]
 async fn reconcile_history(
     sessions: &dyn SessionService,
+    stored: Option<&PostgresSessionService>,
     identity: &AdkIdentity,
     session: &dyn adk_rust::session::Session,
     chat_history: &[Content],
@@ -6250,12 +6278,28 @@ async fn reconcile_history(
             .collect();
         (start, covered)
     };
-    for (reference, content) in refs.iter().zip(chat_history).skip(start) {
-        if reference.readers_own || covered.contains(&reference.message_id) {
-            continue;
-        }
-        let id = history_message_event_id(definition_digest, &reference.message_id);
-        if !present.contains(id.as_str()) {
+    let missing = refs
+        .iter()
+        .zip(chat_history)
+        .skip(start)
+        .filter(|(reference, _)| !reference.readers_own && !covered.contains(&reference.message_id))
+        .map(|(reference, content)| {
+            (
+                history_message_event_id(definition_digest, &reference.message_id),
+                content,
+            )
+        })
+        .filter(|(id, _)| !present.contains(id.as_str()))
+        .collect::<Vec<_>>();
+    let hidden = match stored {
+        Some(stored) if !missing.is_empty() => stored
+            .stored_event_ids(missing.iter().map(|(id, _)| id.clone()).collect())
+            .await
+            .map_err(session_store_failure("history_lookup"))?,
+        _ => BTreeSet::new(),
+    };
+    for (id, content) in missing {
+        if !hidden.contains(&id) {
             append_history_event(sessions, identity, id, content.clone()).await?;
         }
     }
@@ -6323,7 +6367,7 @@ async fn seed_skipped_internal_tools_notice(
             event,
         })
         .await
-        .map_err(|_| dependency_unavailable())
+        .map_err(session_store_failure("session_append"))
 }
 
 /// The non-`Copy` half of what a fresh session's notices are built from,
@@ -6408,7 +6452,7 @@ async fn seed_left_out_toolkits_notice(
             event,
         })
         .await
-        .map_err(|_| dependency_unavailable())
+        .map_err(session_store_failure("session_append"))
 }
 
 /// #983: append ONE role-`"tool"` event naming every tool this invocation had
@@ -6441,7 +6485,7 @@ async fn seed_renamed_tools_notice(
             event,
         })
         .await
-        .map_err(|_| dependency_unavailable())
+        .map_err(session_store_failure("session_append"))
 }
 
 /// #973: append ONE role-`"tool"` event naming every attached application
@@ -6472,7 +6516,7 @@ async fn seed_skipped_application_children_notice(
             event,
         })
         .await
-        .map_err(|_| dependency_unavailable())
+        .map_err(session_store_failure("session_append"))
 }
 
 /// One message's history event in a reader's session (ADR-0050 decision 9c).
@@ -6636,6 +6680,26 @@ fn dependency_unavailable() -> NativeAgentAssemblyError {
         NativeAgentAssemblyErrorCode::DependencyUnavailable,
         "the invocation-local native agent session is unavailable",
     )
+}
+
+/// A session-store failure of `operation`, as the turn reports it.
+///
+/// #3692: the turn still fails as a dependency that is unavailable, but the
+/// store's own code and category are logged first: before, every store
+/// error (a conflicting event among them) reached the log as that one code.
+fn session_store_failure(
+    operation: &'static str,
+) -> impl FnOnce(AdkError) -> NativeAgentAssemblyError {
+    move |error| {
+        tracing::warn!(
+            event = "agent_session_store_failed",
+            operation,
+            error_code = error.code,
+            error_category = ?error.category,
+            "the agent session store refused an operation of this turn"
+        );
+        dependency_unavailable()
+    }
 }
 
 fn session_activation_error(error: &PostgresSessionError) -> NativeAgentAssemblyError {
@@ -7152,6 +7216,10 @@ mod message_ref_tests {
 }
 
 #[cfg(test)]
+#[path = "session_history_reconcile_pg_tests.rs"]
+mod history_reconcile_pg_tests;
+
+#[cfg(test)]
 mod history_binding_tests {
     use super::super::request::ChatHistoryRef;
     use super::{
@@ -7311,6 +7379,7 @@ mod history_binding_tests {
         let refs = [reference(301, false)];
         reconcile_history(
             &sessions,
+            None,
             &identity,
             session.as_ref(),
             &history,

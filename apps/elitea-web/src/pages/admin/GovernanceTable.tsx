@@ -186,7 +186,8 @@ export const GovernanceTable = memo(function GovernanceTable({
         // violation (caught by checkA11y in journey J37b), and the sibling admin
         // tables label theirs the same way. `common.actions` already exists.
         headerName: t('common.actions', 'Actions'),
-        width: 96,
+        // Two 1.75rem buttons, a gap and the cell's padding, with room to spare.
+        width: 104,
         sortable: false,
         filterable: false,
         renderCell: (params: GridRenderCellParams<GovernanceGridRow>) => {
@@ -216,7 +217,10 @@ export const GovernanceTable = memo(function GovernanceTable({
             );
           }
           return (
-            <Box>
+            // The theme's IconButton is `display: flex`, a block-level box, so in a plain wrapper the two buttons stack:
+            // 2 x 1.75rem does not fit a compact row and the second one overlapped the next row (issue 3309). A flex row
+            // that does not wrap keeps them side by side inside the column's width.
+            <Box sx={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: 0.5 }} data-testid="governance-row-actions">
               <Tooltip title={t('common.edit', 'Edit')}>
                 <IconButton
                   size="small"
@@ -246,7 +250,7 @@ export const GovernanceTable = memo(function GovernanceTable({
   );
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       <SimpleSearchBar
         value={search}
         onChange={onSearchChange}

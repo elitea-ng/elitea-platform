@@ -161,11 +161,11 @@ WHERE id = (SELECT conversation_id FROM chat_message_group WHERE uuid = $1::uuid
 	var claimed []agentexecutionapp.ClaimedSteeringMessage
 	err = repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
 		var err error
-		claimed, err = claimWaitingSteering(t.Context(), tx, "execution-steer-inject", 1, 1)
+		claimed, err = claimWaitingSteering(t.Context(), tx, "execution-steer-inject", 1, 1, "")
 		if err != nil {
 			return err
 		}
-		_, err = injectAcknowledgedSteering(t.Context(), tx, 1, "execution-steer-inject", 1,
+		_, err = injectAcknowledgedSteering(t.Context(), tx, 1, "execution-steer-inject", 1, "",
 			[]string{claimed[0].ID, claimed[1].ID})
 		return err
 	})
@@ -431,7 +431,7 @@ func TestPostgresSteeringReplacementClaimAcknowledgesItsCheckpoint(t *testing.T)
 	}
 	// An earlier epoch claimed it, then stopped after its checkpoint.
 	err = repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
-		_, err := claimWaitingSteering(t.Context(), tx, executionID, 1, 1)
+		_, err := claimWaitingSteering(t.Context(), tx, executionID, 1, 1, "")
 		return err
 	})
 	if err != nil {
@@ -462,5 +462,175 @@ INSERT INTO elitea_runtime.execution_claims (
 	})
 	if err != nil || len(claimed) != 0 || len(effects) != 1 {
 		t.Fatalf("claimed=%+v effects=%+v err=%v", claimed, effects, err)
+	}
+}
+
+func TestPostgresSteeringSubagentTargetedIsolationAndFailClosed(t *testing.T) {
+	repository, pool := newSteeringIntegrationRepository(t)
+	const executionID = "execution-steer-subagent"
+	response := seedSteeringTurn(t, pool, "07", executionID, "RUNNING")
+
+	// Seed running ephemeral subagent, running saved agent, finished saved agent,
+	// pipeline child, and saved agent inside pipeline subtree.
+	err := repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
+		var groupID int64
+		if err := tx.QueryRow(t.Context(), `SELECT id FROM chat_message_group WHERE uuid = $1::uuid`, response).Scan(&groupID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(t.Context(), `
+INSERT INTO chat_message_subagent_lanes (message_group_id, agent_id, ordinal, lane)
+VALUES ($1, 'a_11223344', 1, '{"agent_id":"a_11223344","parent_call_id":"call_spawn_1","ordinal":1,"status":"running","display_name":"Researcher","items":[]}'::jsonb)`,
+			groupID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(t.Context(), `
+INSERT INTO chat_message_trace_step (message_group_id, kind, run_id, parent_agent_name, parent_agent_call_id, started_at, finished_at, tool_name, attrs) VALUES
+($1, 'tool_call', 'call_saved_1', NULL, NULL, now(), NULL, 'SavedHelper', '{"metadata":{"toolkit_type":"application","original_name":"SavedHelper"}}'::jsonb),
+($1, 'tool_call', 'call_done_1', NULL, NULL, now(), now(), 'DoneHelper', '{"metadata":{"toolkit_type":"application","original_name":"DoneHelper"}}'::jsonb),
+($1, 'tool_call', 'call_pipe_1', NULL, NULL, now(), NULL, 'PipeChild', '{"metadata":{"toolkit_type":"pipeline","original_name":"PipeChild"}}'::jsonb),
+($1, 'tool_call', 'call_nested_in_pipe', 'PipeChild', 'call_pipe_1', now(), NULL, 'NestedAgent', '{"metadata":{"toolkit_type":"application","original_name":"NestedAgent","parent_agent_path":[{"name":"PipeChild","call_id":"call_pipe_1"}]}}'::jsonb)`,
+			groupID); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Foreign actor refused.
+	foreign := steeringTarget(response)
+	foreign.ActorUserID = 12
+	foreign.TargetCallID = "a_11223344"
+	if _, _, err := repository.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
+		SteeringTarget: foreign, IdempotencyKey: "sub-foreign", Content: "hi",
+	}); !errors.Is(err, agentexecutionapp.ErrSteeringTurnNotRunning) {
+		t.Fatalf("foreign actor err=%v", err)
+	}
+
+	// Pipeline child, saved agent in pipeline subtree, finished child, and unknown target fail closed.
+	for _, tc := range []struct {
+		target string
+		want   error
+	}{
+		{"call_pipe_1", agentexecutionapp.ErrSteeringNotSupported},
+		{"call_nested_in_pipe", agentexecutionapp.ErrSteeringNotSupported},
+		{"call_done_1", agentexecutionapp.ErrSteeringTurnNotRunning},
+		{"call_unknown", agentexecutionapp.ErrSteeringTurnNotRunning},
+	} {
+		targetReq := steeringTarget(response)
+		targetReq.TargetCallID = tc.target
+		if _, _, err := repository.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
+			SteeringTarget: targetReq, IdempotencyKey: "bad-" + tc.target, Content: "steer",
+		}); !errors.Is(err, tc.want) {
+			t.Fatalf("target=%s err=%v want=%v", tc.target, err, tc.want)
+		}
+	}
+
+	// Queue root, ephemeral subagent, and saved agent steering messages.
+	rootTarget := steeringTarget(response)
+	ephemeralTarget := steeringTarget(response)
+	ephemeralTarget.TargetCallID = "a_11223344"
+	savedTarget := steeringTarget(response)
+	savedTarget.TargetCallID = "call_saved_1"
+
+	qRoot, _, err := repository.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
+		SteeringTarget: rootTarget, IdempotencyKey: "q-root", Content: "root guidance",
+	})
+	if err != nil || qRoot.TargetCallID != "" {
+		t.Fatalf("qRoot=%+v err=%v", qRoot, err)
+	}
+	qEph, _, err := repository.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
+		SteeringTarget: ephemeralTarget, IdempotencyKey: "q-eph", Content: "focus on auth",
+	})
+	if err != nil || qEph.TargetCallID != "a_11223344" {
+		t.Fatalf("qEph=%+v err=%v", qEph, err)
+	}
+	qSaved, _, err := repository.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
+		SteeringTarget: savedTarget, IdempotencyKey: "q-saved", Content: "use strict schema",
+	})
+	if err != nil || qSaved.TargetCallID != "call_saved_1" {
+		t.Fatalf("qSaved=%+v err=%v", qSaved, err)
+	}
+
+	// Seed live claim fence.
+	fence := runtimedomain.Fence{
+		CommandID: "command-" + executionID, ExecutionID: executionID, Generation: 1,
+		WorkloadIdentity: "spiffe://elitea.test/runtime/rust-worker", WorkloadSessionID: "session-" + executionID,
+		ProducerID: "rust-worker-1", ClaimAttempt: 1, LeaseEpoch: 1,
+	}
+	copy(fence.Token[:], strings.Repeat("k", 32))
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO elitea_runtime.workload_sessions (workload_session_id, workload_identity, producer_id, issued_at, expires_at)
+VALUES ($1, $2, 'rust-worker-1', clock_timestamp() - interval '1 minute', clock_timestamp() + interval '1 hour')`,
+		fence.WorkloadSessionID, fence.WorkloadIdentity); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(t.Context(), `
+INSERT INTO elitea_runtime.execution_claims (
+    claim_id, execution_id, generation, workload_session_id, workload_identity, producer_id,
+    claim_attempt, lease_epoch, fence_token, claimed_at, lease_expires_at
+) VALUES ('claim-' || $3, $3, 1, $1, $2, 'rust-worker-1', 1, 1, $4, clock_timestamp(), clock_timestamp() + interval '10 minutes')`,
+		fence.WorkloadSessionID, fence.WorkloadIdentity, executionID, fence.Token[:]); err != nil {
+		t.Fatal(err)
+	}
+
+	// Root claim MUST ONLY see root message; child claims MUST ONLY see their own.
+	claimedRoot, _, err := repository.ClaimSteering(t.Context(), agentexecutionapp.SteeringClaimRequest{Fence: fence})
+	if err != nil || len(claimedRoot) != 1 || claimedRoot[0].ID != qRoot.ID {
+		t.Fatalf("claimedRoot=%+v err=%v", claimedRoot, err)
+	}
+	claimedEph, _, err := repository.ClaimSteering(t.Context(), agentexecutionapp.SteeringClaimRequest{Fence: fence, TargetCallID: "a_11223344"})
+	if err != nil || len(claimedEph) != 1 || claimedEph[0].ID != qEph.ID {
+		t.Fatalf("claimedEph=%+v err=%v", claimedEph, err)
+	}
+	// Acknowledge ephemeral child steering: NO top-level chat_message_group created!
+	_, ackEffects, err := repository.ClaimSteering(t.Context(), agentexecutionapp.SteeringClaimRequest{
+		Fence: fence, TargetCallID: "a_11223344", Acknowledged: []string{qEph.ID}, AcknowledgeOnly: true,
+	})
+	if err != nil || len(ackEffects) != 1 {
+		t.Fatalf("ackEffects=%+v err=%v", ackEffects, err)
+	}
+	var rootGroups int
+	err = repository.projects.WithinProjectTx(t.Context(), 1, steeringWriteTx, func(tx sqlExecutor) error {
+		return tx.QueryRow(t.Context(), `SELECT count(*) FROM chat_message_group WHERE meta -> 'steering' ->> 'steering_id' = $1`, qEph.ID).Scan(&rootGroups)
+	})
+	if err != nil || rootGroups != 0 {
+		t.Fatalf("child steering created root chat_message_group=%d err=%v", rootGroups, err)
+	}
+
+	// Idempotency-Key conflict when target_call_id differs for the same key/content.
+	conflictTarget := steeringTarget(response)
+	conflictTarget.TargetCallID = "call_saved_1"
+	if _, _, err := repository.QueueSteering(t.Context(), agentexecutionapp.SteeringQueueRequest{
+		SteeringTarget: conflictTarget, IdempotencyKey: "q-eph", Content: "focus on auth",
+	}); !errors.Is(err, agentexecutionapp.ErrSteeringIdempotencyConflict) {
+		t.Fatalf("idempotency conflict on target_call_id err=%v", err)
+	}
+
+	// ListSteering filters by target_call_id and denies foreign actors.
+	filteredSaved, err := repository.ListSteering(t.Context(), conflictTarget)
+	if err != nil || len(filteredSaved) != 1 || filteredSaved[0].ID != qSaved.ID {
+		t.Fatalf("filteredSaved=%+v err=%v", filteredSaved, err)
+	}
+	foreignListTarget := conflictTarget
+	foreignListTarget.ActorUserID = 9999
+	foreignListed, err := repository.ListSteering(t.Context(), foreignListTarget)
+	if err != nil || len(foreignListed) != 0 {
+		t.Fatalf("foreignListed=%+v err=%v", foreignListed, err)
+	}
+
+	// EditSteering and RemoveSteering on a pending child row preserve hierarchy on events.
+	editedSaved, editEffects, err := repository.EditSteering(t.Context(), agentexecutionapp.SteeringEditRequest{
+		SteeringTarget: savedTarget, SteeringID: qSaved.ID, Content: "use updated schema",
+	})
+	if err != nil || editedSaved.TargetCallID != "call_saved_1" || editedSaved.ParentAgentCallID != "call_saved_1" || len(editEffects) != 1 {
+		t.Fatalf("editedSaved=%+v effects=%+v err=%v", editedSaved, editEffects, err)
+	}
+	remEffects, err := repository.RemoveSteering(t.Context(), agentexecutionapp.SteeringRemoveRequest{
+		SteeringTarget: savedTarget, SteeringID: qSaved.ID,
+	})
+	if err != nil || len(remEffects) != 1 {
+		t.Fatalf("RemoveSteering err=%v effects=%+v", err, remEffects)
 	}
 }

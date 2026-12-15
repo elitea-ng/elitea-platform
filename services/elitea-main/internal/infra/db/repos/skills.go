@@ -14,6 +14,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilllimit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/storage"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
@@ -252,14 +253,11 @@ func (r *SkillsRepo) AttachSkill(
 		return skills.SkillAttachment{}, err
 	}
 
-	var attached int
-	if err := tx.QueryRow(ctx, fmt.Sprintf(`
-		SELECT COUNT(*) FROM %s.entity_skill_mapping
-		WHERE entity_version_id = $1 AND entity_type = $2`, s),
-		relation.EntityVersionID, relation.EntityType).Scan(&attached); err != nil {
-		return skills.SkillAttachment{}, fmt.Errorf("skills: attach: count: %w", err)
+	attached, err := skilllimit.CheckRoom(ctx, tx, s, relation.EntityVersionID, relation.EntityType)
+	if err != nil && !errors.Is(err, skilllimit.ErrLimitReached) {
+		return skills.SkillAttachment{}, fmt.Errorf("skills: attach: %w", err)
 	}
-	if attached >= skills.MaxSkillsPerEntityVersion {
+	if errors.Is(err, skilllimit.ErrLimitReached) {
 		return skills.SkillAttachment{}, apierr.BadRequest(fmt.Sprintf(
 			"Agent version %s already has %d skills attached. Maximum allowed is %d.",
 			relation.EntityVersionID, attached, skills.MaxSkillsPerEntityVersion))
@@ -282,7 +280,7 @@ func (r *SkillsRepo) AttachSkill(
 	// name from skill_id.
 	var versionName string
 	err = tx.QueryRow(ctx, fmt.Sprintf(`
-		SELECT name FROM %s.skill_versions WHERE id = $1 AND skill_id = $2`, s),
+		SELECT name FROM %s.skill_versions WHERE id = $1 AND skill_id = $2 AND status <> 'embedded'`, s),
 		relation.SkillVersionID, skillID).Scan(&versionName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return skills.SkillAttachment{}, apierr.NotFound(fmt.Sprintf(
@@ -510,7 +508,9 @@ func (r *SkillsRepo) getSkillWithVersions(ctx context.Context, projectID, skillI
 		-- makes for the identical dropdown. auth_core__user is a PUBLIC
 		-- table, not a tenant one, so the schema format args stay three.
 		LEFT JOIN public.auth_core__user u ON u.id = sv.author_id
-		WHERE sv.skill_id = $1
+		-- #3714: the copies an agent publish froze are not versions of the
+		-- skill anyone can open or edit (skill_freeze.go).
+		WHERE sv.skill_id = $1 AND sv.status <> 'embedded'
 		GROUP BY sv.id, u.email, u.name
 		ORDER BY (sv.name = 'base') DESC, sv.created_at ASC, sv.id ASC`, s, s, s), skillID)
 	if err != nil {
@@ -886,7 +886,7 @@ func (r *SkillsRepo) CreateVersion(ctx context.Context, projectID, skillID strin
 		if err := tx.QueryRow(ctx, fmt.Sprintf(`
 			SELECT id, COALESCE(instructions, ''), COALESCE(manifest_sha256, ''), frontmatter_json, run_settings
 			FROM %s.skill_versions
-			WHERE id = $1 AND skill_id = $2
+			WHERE id = $1 AND skill_id = $2 AND status <> 'embedded'
 			FOR UPDATE`, s), srcParsed, skillID).Scan(&srcID, &srcInstructions, &srcManifest, &srcFM, &srcRS); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return skills.Skill{}, apierr.NotFound(fmt.Sprintf("source skill version %s not found for skill %s", input.SourceVersionID, skillID))
@@ -1169,6 +1169,9 @@ func (r *SkillsRepo) DeleteVersion(ctx context.Context, projectID, skillID, vers
 	if status == "published" {
 		return apierr.Conflict("Unpublish first. Cannot delete a published version.")
 	}
+	if status == FrozenSkillVersionStatus {
+		return apierr.Conflict("Cannot delete an embedded version.")
+	}
 
 	if defaultID, ok := meta["default_version_id"].(string); ok && defaultID == versionID {
 		return apierr.BadRequest("cannot delete the default version; set a different default first")
@@ -1231,7 +1234,7 @@ func (r *SkillsRepo) RestoreVersion(ctx context.Context, projectID, skillID, ver
 	lockRows, err := tx.Query(ctx, fmt.Sprintf(`
 		SELECT id, name, status, COALESCE(instructions, ''), COALESCE(manifest_sha256, ''), frontmatter_json, run_settings
 		FROM %s.skill_versions
-		WHERE skill_id = $1 AND (id = $2 OR name = 'base')
+		WHERE skill_id = $1 AND (id = $2 OR name = 'base') AND status <> 'embedded'
 		ORDER BY id ASC
 		FOR UPDATE`, s), skillID, sourceID)
 	if err != nil {
@@ -1341,7 +1344,7 @@ func (r *SkillsRepo) SetDefaultVersion(ctx context.Context, projectID, skillID, 
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var exists int
-	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT 1 FROM %s.skill_versions WHERE id = $1 AND skill_id = $2`, s),
+	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT 1 FROM %s.skill_versions WHERE id = $1 AND skill_id = $2 AND status <> 'embedded'`, s),
 		versionID, skillID).Scan(&exists)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return skills.Skill{}, apierr.NotFound(fmt.Sprintf("skill version %s not found for skill %s", versionID, skillID))

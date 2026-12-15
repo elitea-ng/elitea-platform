@@ -150,14 +150,12 @@ export function ChatMessageList({
     if (store.unsupported[targetRun.messageId]) {
       throw new Error(t('features.chatMessages.steerNotSupported', 'Live steering is not supported for this run.'));
     }
-    const safeName = targetRun.name.replace(/[\r\n\t[\]]+/g, ' ').trim() || 'subagent';
-    const content = targetRun.tier > 0 ? `[Guidance for ${safeName}]: ${text}` : text;
-    const result = await queueSteering({ projectId, responseMessageId: targetRun.messageId }, content, newSteeringKey());
+    const targetCallId = targetRun.tier > 0 ? targetRun.targetCallId : undefined;
+    if (targetRun.tier > 0 && !targetCallId) throw new Error(t('features.chatMessages.steerNotSupported', 'Live steering is not supported for this run.'));
+    const result = await queueSteering({ projectId, responseMessageId: targetRun.messageId }, text, newSteeringKey(), targetCallId);
     if (result.ok) {
       if (result.item) {
-        if (conversationUuid) {
-          store.addOwn(targetRun.messageId, { projectId: String(projectId), conversationKey: conversationUuid }, result.item.id);
-        }
+        if (!targetCallId && conversationUuid) store.addOwn(targetRun.messageId, { projectId: String(projectId), conversationKey: conversationUuid }, result.item.id);
         store.apply(targetRun.messageId, [result.item]);
       }
       return;
@@ -221,6 +219,7 @@ export function ChatMessageList({
       onHitlResume={!hideHitlActions ? onHitlResume : undefined}
       staticPause={hideHitlActions ? undefined : staticPause}
       staticPauseMessageId={hideHitlActions ? undefined : staticPause?.pause.messageId}
+      projectId={projectId}
       footer={footer}
       centered={centered && !hasMessages}
     >

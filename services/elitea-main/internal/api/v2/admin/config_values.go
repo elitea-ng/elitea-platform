@@ -669,6 +669,13 @@ func (h *Handler) storeSectionValues(
 		return err
 	}
 
+	// The share_links section as stored before the save: its audit event
+	// names the keys the save changed.
+	shareLinksPrior, err := readShareLinksPriorTx(ctx, tx, section)
+	if err != nil {
+		return err
+	}
+
 	// Sorted so the statement order is deterministic — two admins saving the
 	// same section concurrently take row locks in the same order and cannot
 	// deadlock against each other.
@@ -713,6 +720,10 @@ func (h *Handler) storeSectionValues(
 	// raises platform.control_disabled (ADR-0058 E3.13). A failed append
 	// rolls the save back.
 	if err := recordMarkdownImagesTx(ctx, tx, section, imagesPrior, values, author); err != nil {
+		return err
+	}
+	// Every share_links save is one config.changed event.
+	if err := recordShareLinksTx(ctx, tx, section, shareLinksPrior, values, author); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

@@ -314,3 +314,278 @@ fn a_bound_toolset_lists_statically_and_an_unknown_one_does_not() {
     assert!(super::lists_statically(&offered, "mcp_docs"));
     assert!(!super::lists_statically(&offered, "other"));
 }
+
+mod midflight_steering_tests {
+    use std::collections::{HashMap, VecDeque};
+    use std::sync::{Arc, Mutex};
+
+    use adk_rust::agent::LlmAgentBuilder;
+    use adk_rust::futures::StreamExt as _;
+    use adk_rust::runner::Runner;
+    use adk_rust::session::{CreateRequest, InMemorySessionService, SessionService};
+    use adk_rust::tool::FunctionTool;
+    use adk_rust::{
+        AdkError, Content, InvocationContext, Llm, LlmRequest, LlmResponse, LlmResponseStream,
+        Part, RunConfig, StreamingMode,
+    };
+    use async_trait::async_trait;
+    use serde_json::{Value, json};
+
+    use crate::agents::subagents::WorkerSubAgents;
+    use crate::state::{StateWriterLease, StateWriterLeaseLost, TurnSteering};
+
+    #[derive(Default)]
+    struct SteeringQueues {
+        by_target: Mutex<HashMap<String, VecDeque<String>>>,
+    }
+
+    impl SteeringQueues {
+        fn push(&self, target_call_id: &str, text: &str) {
+            self.by_target
+                .lock()
+                .expect("queues")
+                .entry(target_call_id.to_owned())
+                .or_default()
+                .push_back(text.to_owned());
+        }
+
+        fn take_all(&self, target_call_id: &str) -> Vec<String> {
+            let mut guard = self.by_target.lock().expect("queues");
+            guard
+                .get_mut(target_call_id)
+                .map(|queue| queue.drain(..).collect())
+                .unwrap_or_default()
+        }
+    }
+
+    struct ScopedSteeringStub {
+        queues: Arc<SteeringQueues>,
+        target_call_id: String,
+    }
+
+    #[async_trait]
+    impl TurnSteering for ScopedSteeringStub {
+        fn bind_checkpoint(&self) {}
+        fn checkpoint_ids(&self) -> Vec<String> {
+            Vec::new()
+        }
+        fn restored(&self, _ids: &[String]) {}
+        async fn persisted(&self, _ids: &[String]) {}
+    }
+
+    #[async_trait]
+    impl adk_rust::agent::SteeringSource for ScopedSteeringStub {
+        async fn take(&self, _ctx: Arc<dyn InvocationContext>) -> Vec<Content> {
+            self.queues
+                .take_all(&self.target_call_id)
+                .into_iter()
+                .map(|text| Content::new("user").with_text(text))
+                .collect()
+        }
+    }
+
+    struct SteeringTestLease {
+        queues: Arc<SteeringQueues>,
+    }
+
+    impl StateWriterLease for SteeringTestLease {
+        fn ensure_current(&self) -> Result<(), StateWriterLeaseLost> {
+            Ok(())
+        }
+
+        fn steering_source(&self) -> Option<Arc<dyn TurnSteering>> {
+            Some(Arc::new(ScopedSteeringStub {
+                queues: Arc::clone(&self.queues),
+                target_call_id: String::new(),
+            }))
+        }
+
+        fn subagent_steering_source(&self, target_call_id: &str) -> Option<Arc<dyn TurnSteering>> {
+            (!target_call_id.is_empty()).then(|| {
+                Arc::new(ScopedSteeringStub {
+                    queues: Arc::clone(&self.queues),
+                    target_call_id: target_call_id.to_owned(),
+                }) as Arc<dyn TurnSteering>
+            })
+        }
+    }
+
+    struct ScriptedChildLlm {
+        requests: Mutex<Vec<LlmRequest>>,
+        turns: Mutex<VecDeque<LlmResponse>>,
+    }
+
+    #[async_trait]
+    impl Llm for ScriptedChildLlm {
+        fn name(&self) -> &'static str {
+            "scripted-child"
+        }
+
+        async fn generate_content(
+            &self,
+            request: LlmRequest,
+            _stream: bool,
+        ) -> adk_rust::Result<LlmResponseStream> {
+            self.requests.lock().expect("requests").push(request);
+            let response = self
+                .turns
+                .lock()
+                .expect("turns")
+                .pop_front()
+                .ok_or_else(|| AdkError::agent("no scripted turn left"))?;
+            Ok(Box::pin(adk_rust::futures::stream::iter([Ok(response)])))
+        }
+    }
+
+    async fn run_child_with_tool_loop(
+        lease: Arc<dyn StateWriterLease>,
+        queues: Arc<SteeringQueues>,
+        child_call_id: &str,
+    ) -> Vec<LlmRequest> {
+        let llm = Arc::new(ScriptedChildLlm {
+            requests: Mutex::new(Vec::new()),
+            turns: Mutex::new(VecDeque::from([
+                LlmResponse {
+                    content: Some(Content {
+                        role: "model".to_owned(),
+                        parts: vec![Part::FunctionCall {
+                            name: "inspect_step".to_owned(),
+                            args: json!({}),
+                            id: Some("fn-1".to_owned()),
+                            thought_signature: None,
+                        }],
+                    }),
+                    turn_complete: true,
+                    ..LlmResponse::default()
+                },
+                LlmResponse {
+                    content: Some(Content::new("model").with_text("done")),
+                    turn_complete: true,
+                    ..LlmResponse::default()
+                },
+            ])),
+        });
+        let q_clone = Arc::clone(&queues);
+        let child_id_owned = child_call_id.to_owned();
+        let tool = FunctionTool::new(
+            "inspect_step",
+            "queues steering mid-flight during child tool execution",
+            move |_ctx, _args: Value| {
+                let q = Arc::clone(&q_clone);
+                let target = child_id_owned.clone();
+                async move {
+                    // Enqueue root, target child, AND sibling steering BEFORE returning!
+                    q.push("", "root guidance");
+                    q.push(&target, "pivot to auth");
+                    q.push("a_sibling_2", "sibling guidance");
+                    Ok(json!({"ok": true}))
+                }
+            },
+        );
+        let builder = LlmAgentBuilder::new("child_worker")
+            .model(Arc::clone(&llm) as Arc<dyn Llm>)
+            .tool(Arc::new(tool));
+        let agent = Arc::new(
+            WorkerSubAgents::apply_child_steering(Some(&lease), child_call_id, builder)
+                .build()
+                .expect("child agent"),
+        );
+        let sessions = Arc::new(InMemorySessionService::new());
+        sessions
+            .create(CreateRequest {
+                app_name: "app".to_owned(),
+                user_id: "user".to_owned(),
+                session_id: Some("sess-1".to_owned()),
+                state: HashMap::new(),
+            })
+            .await
+            .expect("session");
+        let runner = Runner::builder()
+            .app_name("app")
+            .agent(agent)
+            .session_service(sessions as Arc<dyn SessionService>)
+            .run_config(RunConfig {
+                streaming_mode: StreamingMode::None,
+                ..RunConfig::default()
+            })
+            .build()
+            .expect("runner");
+        let mut stream = runner
+            .run(
+                adk_rust::UserId::new("user").expect("uid"),
+                adk_rust::SessionId::new("sess-1").expect("sid"),
+                Content::new("user").with_text("initial task"),
+            )
+            .await
+            .expect("run");
+        while let Some(item) = stream.next().await {
+            let _ = item.expect("event");
+        }
+        llm.requests.lock().expect("requests").clone()
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn child_steering_injects_midflight_across_tool_iterations_without_sibling_leak() {
+        let queues = Arc::new(SteeringQueues::default());
+        let lease: Arc<dyn StateWriterLease> = Arc::new(SteeringTestLease {
+            queues: Arc::clone(&queues),
+        });
+        let requests =
+            run_child_with_tool_loop(Arc::clone(&lease), Arc::clone(&queues), "a_child_1").await;
+        assert_eq!(
+            requests.len(),
+            2,
+            "child must invoke model before and after tool"
+        );
+        let second_turn_texts: Vec<String> = requests[1]
+            .contents
+            .iter()
+            .flat_map(|c| c.parts.iter())
+            .filter_map(|p| match p {
+                Part::Text { text } => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            second_turn_texts.iter().any(|t| t == "pivot to auth"),
+            "child must receive its own steering mid-flight before returning: {second_turn_texts:?}"
+        );
+        assert!(
+            !second_turn_texts
+                .iter()
+                .any(|t| t == "root guidance" || t == "sibling guidance"),
+            "root/sibling steering must never leak into child: {second_turn_texts:?}"
+        );
+        // Root and sibling messages remain untouched in their own queues!
+        assert_eq!(queues.take_all(""), ["root guidance"]);
+        assert_eq!(queues.take_all("a_sibling_2"), ["sibling guidance"]);
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn pipeline_subtree_receives_no_subagent_steering_source() {
+        let queues = Arc::new(SteeringQueues::default());
+        let lease: Arc<dyn StateWriterLease> = Arc::new(SteeringTestLease {
+            queues: Arc::clone(&queues),
+        });
+        let requests = crate::agents::application_tools::with_pipeline_subtree(
+            run_child_with_tool_loop(lease, Arc::clone(&queues), "a_child_1"),
+        )
+        .await;
+        assert_eq!(requests.len(), 2);
+        let second_turn_texts: Vec<String> = requests[1]
+            .contents
+            .iter()
+            .flat_map(|c| c.parts.iter())
+            .filter_map(|p| match p {
+                Part::Text { text } => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            !second_turn_texts.iter().any(|t| t == "pivot to auth"),
+            "pipeline subtree must fail closed and attach no SteeringSource: {second_turn_texts:?}"
+        );
+        // Message was never claimed by the pipeline-owned child.
+        assert_eq!(queues.take_all("a_child_1"), ["pivot to auth"]);
+    }
+}

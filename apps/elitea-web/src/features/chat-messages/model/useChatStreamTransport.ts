@@ -65,6 +65,8 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
   onAgentEventRef.current = onAgentEvent;
   const onStreamErrorRef = useRef(onStreamError);
   onStreamErrorRef.current = onStreamError;
+  const onToolSettledRef = useRef(params.onToolSettled);
+  onToolSettledRef.current = params.onToolSettled;
   const onSteerRef = useRef(params.onSteerEvent); // contract 1.27 steering frames of the owned run
   onSteerRef.current = params.onSteerEvent;
   // The conversation on screen NOW, and the one the open stream was started
@@ -156,6 +158,7 @@ export function useChatStreamTransport(params: UseChatStreamTransportParams): Us
         question_id: frameQuestionId ?? questionIdRef.current,
         execution_generation: generation ?? generationRef.current,
       };
+      onToolSettledRef.current?.(contextProjectRef.current, identifiedFrame);
       const entry: QueuedChatStreamFrame = {
         frame: identifiedFrame,
         replayInto: takePendingReplay(),

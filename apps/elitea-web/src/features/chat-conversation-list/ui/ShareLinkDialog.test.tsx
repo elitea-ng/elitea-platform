@@ -11,7 +11,7 @@
 import CssBaseline from '@mui/material/CssBaseline';
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -134,19 +134,177 @@ describe('ShareLinkDialog', () => {
 
     mount();
     await userEvent.click(await screen.findByTestId('share-link-revoke'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Revoke', hidden: false }));
 
     await waitFor(() => {
       expect(revokedPath).toContain('/shared_chat_link/prompt_lib/7/42/1');
     });
   });
 
-  it('offers no "never expires" option', async () => {
-    server.use(http.get(LINKS, () => HttpResponse.json([])));
+  it('asks before revoking, and Cancel revokes nothing (#3747)', async () => {
+    let revoked = false;
+    server.use(
+      http.get(LINKS, () => HttpResponse.json([activeLink])),
+      http.delete(LINK, () => {
+        revoked = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
 
     mount();
+    await userEvent.click(await screen.findByTestId('share-link-revoke'));
 
+    const confirm = await screen.findByTestId('share-link-revoke-confirm');
+    expect(confirm).toHaveTextContent('Revoke this link? People with the link can no longer open the chat.');
+    expect(revoked).toBe(false);
+
+    await userEvent.click(within(confirm).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByTestId('share-link-revoke-confirm')).toBeNull();
+    });
+    expect(revoked).toBe(false);
+  });
+
+  it('shares every message by default, naming the scope', async () => {
+    let body: Record<string, unknown> = {};
+    server.use(
+      http.get(LINKS, () => HttpResponse.json([])),
+      http.post(LINKS, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ ...activeLink, token: 't' }, { status: 201 });
+      }),
+    );
+
+    mount();
+    await userEvent.click(screen.getByTestId('share-link-create'));
+
+    await waitFor(() => {
+      expect(body.scope).toBe('all');
+    });
+    expect(body).not.toHaveProperty('message_group_ids');
+  });
+
+  it('says so when the message list cannot be loaded, and offers more when the chat exceeds one page', async () => {
+    server.use(
+      http.get(LINKS, () => HttpResponse.json([])),
+      http.get('*/elitea_core/messages/prompt_lib/:projectId/:conversationId', () => HttpResponse.json({ error: 'nope' }, { status: 500 })),
+    );
+    mount();
+    await userEvent.click(screen.getByLabelText('Selected messages'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the messages');
+    expect(screen.queryByText('This conversation has no messages to share.')).toBeNull();
+  });
+
+  it('offers Load more when the conversation has more messages than one page', async () => {
+    const limits: string[] = [];
+    server.use(
+      http.get(LINKS, () => HttpResponse.json([])),
+      http.get('*/elitea_core/messages/prompt_lib/:projectId/:conversationId', ({ request }) => {
+        limits.push(new URL(request.url).searchParams.get('limit') ?? '');
+        return HttpResponse.json({ items: [{ id: 1, uuid: 'u', content: 'only', created_at: '2026-08-01 10:00:00' }], total: 250, page: 1, page_size: 100, total_pages: 3 });
+      }),
+    );
+    mount();
+    await userEvent.click(screen.getByLabelText('Selected messages'));
+    await userEvent.click(await screen.findByTestId('share-link-picker-more'));
+    await waitFor(() => {
+      expect(limits).toContain('200');
+    });
+  });
+
+  it('sends only the picked messages for a partial share, and blocks Create until one is picked (#3750)', async () => {
+    let body: Record<string, unknown> = {};
+    server.use(
+      http.get(LINKS, () => HttpResponse.json([])),
+      http.get('*/elitea_core/messages/prompt_lib/:projectId/:conversationId', () =>
+        HttpResponse.json({
+          items: [
+            { id: 11, uuid: 'u1', content: 'first question', created_at: '2026-08-01 10:00:00' },
+            { id: 12, uuid: 'u2', content: 'second question', created_at: '2026-08-01 10:01:00' },
+          ],
+          total: 2,
+          page: 1,
+          page_size: 100,
+          total_pages: 1,
+        }),
+      ),
+      http.post(LINKS, async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ ...activeLink, scope: 'partial', token: 't' }, { status: 201 });
+      }),
+    );
+
+    mount();
+    await userEvent.click(screen.getByLabelText('Selected messages'));
+    const items = await screen.findAllByTestId('share-link-picker-item');
+    expect(items).toHaveLength(2);
+    expect(screen.getByTestId('share-link-create')).toBeDisabled();
+
+    await userEvent.click(within(items[1] as HTMLElement).getByRole('checkbox'));
+    expect(screen.getByTestId('share-link-create')).toBeEnabled();
+    await userEvent.click(screen.getByTestId('share-link-create'));
+
+    await waitFor(() => {
+      expect(body.scope).toBe('partial');
+    });
+    expect(body.message_group_ids).toEqual([12]);
+  });
+
+  const SETTINGS = '*/elitea_core/platform_settings/prompt_lib';
+
+  async function offeredExpiries(maxLifetime: string | undefined): Promise<(string | null)[]> {
+    server.use(
+      http.get(LINKS, () => HttpResponse.json([])),
+      http.get(SETTINGS, () => HttpResponse.json(maxLifetime === undefined ? {} : { share_link_max_lifetime: maxLifetime })),
+    );
+    mount();
+    // Wait for the settings: the options only change once they are read.
+    if (maxLifetime !== undefined) await new Promise((resolve) => setTimeout(resolve, 50));
     await userEvent.click(screen.getByTestId('share-link-expiry').querySelector('[role="combobox"]') ?? screen.getByTestId('share-link-expiry'));
-    const options = await screen.findAllByRole('option');
-    expect(options.map((option) => option.textContent)).toEqual(['1 hour', '1 day', '7 days', '30 days']);
+    return (await screen.findAllByRole('option')).map((option) => option.textContent);
+  }
+
+  it('offers no "never expires" option under the default setting (30 days)', async () => {
+    expect(await offeredExpiries(undefined)).toEqual(['1 hour', '1 day', '7 days', '30 days']);
+  });
+
+  it('offers only the expiries up to a lower setting', async () => {
+    expect(await offeredExpiries('1d')).toEqual(['1 hour', '1 day']);
+  });
+
+  it('offers longer expiries when the setting allows, but "never" only for never', async () => {
+    expect(await offeredExpiries('1y')).toEqual(['1 hour', '1 day', '7 days', '30 days', '90 days', '1 year']);
+  });
+
+  it('offers "Never expires" when the setting is never', async () => {
+    expect(await offeredExpiries('never')).toEqual(['1 hour', '1 day', '7 days', '30 days', '90 days', '1 year', 'Never expires']);
+  });
+
+  it('treats a setting it does not know as 30 days', async () => {
+    expect(await offeredExpiries('forever')).toEqual(['1 hour', '1 day', '7 days', '30 days']);
+  });
+
+  it('sends the longest allowed expiry when the setting is below the 7-day default', async () => {
+    let body: { expiry?: string } = {};
+    server.use(
+      http.get(LINKS, () => HttpResponse.json([])),
+      http.get(SETTINGS, () => HttpResponse.json({ share_link_max_lifetime: '1d' })),
+      http.post(LINKS, async ({ request }) => {
+        body = (await request.json()) as { expiry?: string };
+        return HttpResponse.json({ ...activeLink, token: 't' }, { status: 201 });
+      }),
+    );
+    mount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await userEvent.click(screen.getByTestId('share-link-create'));
+    await screen.findByTestId('share-link-created');
+    expect(body.expiry).toBe('1d');
+  });
+
+  it('lists a link with no expiry as never expiring', async () => {
+    server.use(http.get(LINKS, () => HttpResponse.json([{ ...activeLink, expires_at: null }])));
+    mount();
+    const row = await screen.findByTestId('share-link-row');
+    expect(row).toHaveTextContent(/Expires never/);
   });
 });

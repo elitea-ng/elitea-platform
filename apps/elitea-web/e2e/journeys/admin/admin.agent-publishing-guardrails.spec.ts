@@ -71,6 +71,7 @@ import { expect, test as adminTest, type APIRequestContext, type Page } from '@p
 
 import { API_BASE } from '../../fixtures/api';
 import { withPlatformFlagLock } from '../../fixtures/platformFlags';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
@@ -223,8 +224,9 @@ adminTest(
         await page.reload({ waitUntil: 'domcontentloaded' });
         await openFeatures(page);
         await expect(editor.locator('.MuiChip-root')).toHaveCount(1);
-        await editor.getByRole('combobox', { name: 'Show' }).click();
+        await openMuiSelect(editor.getByRole('combobox', { name: 'Show' }));
         await page.getByRole('option', { name: 'Public' }).click();
+        // mui-select-click-ok: the project picker is an Autocomplete; it opens by click and has no opening-mouseup path
         await combobox.click();
         await expect(page.getByRole('option', { name: 'e2e-publish-author' })).toHaveCount(0);
       } finally {

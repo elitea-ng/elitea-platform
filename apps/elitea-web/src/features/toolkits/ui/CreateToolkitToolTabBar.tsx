@@ -68,7 +68,8 @@ export interface CreateToolkitToolTabBarProps {
  *    endpoint to call itself — see `../api/toolkits.ts`).
  *  - Post-save navigation, including the baseline's
  *    return-to-source-application flow (`SearchParams.ReturnUrl`/
- *    `SourceApplicationId`) — router/page-layer concern, not this bar's.
+ *    `SourceApplicationId`) — `pages/toolkits/CreateToolkit.tsx` does it
+ *    (issue 3684), not this bar.
  *  - GA event tracking (`MCP_CREATED`/`APPLICATION_CREATED`/
  *    `TOOLKIT_CREATED`) — dropped outright, same documented gap this
  *    session's other editors give (no analytics-event SDK exists).

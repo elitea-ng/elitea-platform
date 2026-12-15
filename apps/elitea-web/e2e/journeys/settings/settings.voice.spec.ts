@@ -64,6 +64,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 /** `shared/lib/storage.ts`'s namespace + `voiceConfig.helpers.ts`'s `STORAGE_KEY`. */
 const VOICE_CONFIG_KEY = 'el.chat-input.voice-config';
@@ -208,7 +209,7 @@ test('V1: the voice list is offered and the chosen voice persists (legacy test_v
   const voiceSelect = section.getByRole('combobox');
   await expect(voiceSelect).toBeVisible({ timeout: 30_000 });
 
-  await voiceSelect.click();
+  await openMuiSelect(voiceSelect);
 
   // BOTH voices, and the "(online)" suffix — `toVoiceOptions` appends it for
   // a voice the engine reports as non-local, so this is the label the panel
@@ -308,7 +309,7 @@ test('V3: the preference the settings page writes is the one the chat slice read
 
   const voiceSelect = section.getByRole('combobox');
   await expect(voiceSelect).toBeVisible({ timeout: 30_000 });
-  await voiceSelect.click();
+  await openMuiSelect(voiceSelect);
   await page.getByRole('option', { name: LOCAL_VOICE, exact: true }).click();
   await section.getByRole('slider', { name: 'Speed' }).press('Home');
 

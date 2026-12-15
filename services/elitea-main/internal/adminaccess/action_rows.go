@@ -354,6 +354,14 @@ func actionRows() []Action {
 		// rule 7). There is no delete route.
 		put(admin("/security_signal_rules/{rule_id}"), SecuritySignalsManage).elevation(deny),
 		post(admin("/security_signal_rules/{rule_id}/reset"), SecuritySignalsManage).elevation(deny),
+		// The dry run (E5.15, issue 2417) writes nothing, but it is an
+		// action of security.signals.manage: `deny`, as every other.
+		post(admin("/security_signal_rules/{rule_id}:dry_run"), SecuritySignalsManage).elevation(deny),
+		// The notification routes (E5.6d, issue 2673): the writes of
+		// security.signals.manage, `deny` under an elevation.
+		post(admin("/security_signal_routes"), SecuritySignalsManage).elevation(deny),
+		put(admin("/security_signal_routes/{route_id}"), SecuritySignalsManage).elevation(deny),
+		del(admin("/security_signal_routes/{route_id}"), SecuritySignalsManage).elevation(deny),
 		// The triage (ADR-0058 E5.5a, issue 2407): the actions of
 		// security.signals.review are `flag` under an elevation (decision 8
 		// rule 7). suspend_agent also needs safety.suspend, checked in the
@@ -518,6 +526,9 @@ func actionRows() []Action {
 		// The clients' image host list (ADR-0058 E3.13): a platform section
 		// with no narrower permission, like client_telemetry.
 		section("markdown_images", RuntimePlugins),
+		// The longest share-link lifetime (issue 3749): a platform section
+		// with no narrower permission, like markdown_images.
+		section("share_links", RuntimePlugins),
 		section("mcp_configuration", RuntimePlugins),
 		section("mcp_servers", RuntimePlugins),
 		section("microsoft_apps", ConfigurationMicrosoftApps),

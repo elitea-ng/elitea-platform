@@ -101,6 +101,8 @@ func (f *fakeConn) Drain() error {
 	}
 	return f.drainErr
 }
+func (f *fakeConn) IsConnected() bool { return !f.IsClosed() }
+
 func (f *fakeConn) IsClosed() bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -161,12 +163,15 @@ func TestSubjectFor(t *testing.T) {
 		"project:123:workspace": "elitea.events.project.123.workspace",
 		// And the conversation activity family (client contract 1.12).
 		"project:123:conversations": "elitea.events.project.123.conversations",
-		"project:*":                 "gateway.events.project.>",
-		"elitea:*":                  "gateway.events.elitea.>",
-		"*":                         "gateway.events.>",
-		"":                          "gateway.events",
-		"simple":                    "gateway.events.simple",
-		"a:b:c":                     "gateway.events.a.b.c",
+		// The security signal live feed (ADR-0058 E5.12): one
+		// platform-wide subject in elitea-main's own space.
+		"security:signals": "elitea.events.security.signals",
+		"project:*":        "gateway.events.project.>",
+		"elitea:*":         "gateway.events.elitea.>",
+		"*":                "gateway.events.>",
+		"":                 "gateway.events",
+		"simple":           "gateway.events.simple",
+		"a:b:c":            "gateway.events.a.b.c",
 	}
 	for in, want := range cases {
 		if got := subjectFor(in); got != want {

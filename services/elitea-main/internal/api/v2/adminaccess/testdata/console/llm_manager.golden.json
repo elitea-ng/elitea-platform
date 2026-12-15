@@ -53,7 +53,9 @@
       ]
     }
   ],
-  "actions": [],
+  "actions": [
+    "llm_policy_manage"
+  ],
   "roles": [
     {
       "name": "llm_manager",
