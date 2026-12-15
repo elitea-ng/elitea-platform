@@ -3796,6 +3796,7 @@
   "features.agentLifecycle.fork.confirm": "Fork",
   "features.agentLifecycle.fork.entityType": "Type",
   "features.agentLifecycle.fork.mainEntity": "MAIN ENTITY",
+  "features.agentLifecycle.fork.notes": "EDITOR NOTES",
   "features.agentLifecycle.fork.project": "PROJECT",
   "features.agentLifecycle.fork.selectProject": "Select project",
   "features.agentLifecycle.fork.title": "Fork parameters",
