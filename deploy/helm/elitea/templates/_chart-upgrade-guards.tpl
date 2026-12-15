@@ -17,7 +17,8 @@ checked: the worker and the egress proxy take the derived endpoint alone.
 {{- range $c := list "main" "scheduler" "llmGateway" "deepwiki" "inventory" "vector" -}}
 {{- $comp := get $.Values $c | default dict -}}
 {{- $env := get $comp "env" | default dict -}}
-{{- if kindIs "map" $env -}}
+{{- /* A component that is off renders no pod, and OTEL_SDK_DISABLED stops the exporter: nothing can crash. */ -}}
+{{- if and (kindIs "map" $env) (get $comp "enabled") (ne (lower (toString (get $env "OTEL_SDK_DISABLED"))) "true") -}}
 {{- range $k := list "OTEL_EXPORTER_OTLP_ENDPOINT" "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT" "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT" "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT" -}}
 {{- $v := toString (get $env $k | default "") -}}
 {{- if hasPrefix "http://" (lower (trim $v)) -}}
@@ -69,18 +70,21 @@ all name their issuer is touched, and no certificate's issuer changes.
 {{- include "elitea.collectIssuerRefs" (dict "node" .Values "path" "" "acc" $acc) -}}
 {{- $reliant := dict -}}
 {{- if and (include "elitea.otelMtls" .) (not (dig "mtls" "issuerRef" "name" "" (.Values.otelCollector | default dict))) -}}
-{{- $_ := set $reliant "internal" "the otel collector's server and client certificates" -}}
+{{- $_ := set $reliant "internal" "The OTel collector's server and client certificates" -}}
 {{- end -}}
 {{- if and (.Values.llmGateway | default dict).enabled (include "elitea-main.providerCredentialClients" .) (not (dig "credentialClient" "issuerRef" "name" "" (.Values.llmGateway | default dict))) -}}
-{{- $_ := set $reliant "runtime" "the LLM gateway's credential client certificate" -}}
+{{- $_ := set $reliant "runtime" "The LLM gateway's credential client certificate" -}}
 {{- end -}}
 {{- range $ca, $what := $reliant -}}
 {{- $shared := get $issuers $ca | default dict -}}
 {{- $kind := $shared.kind | default "ClusterIssuer" -}}
 {{- if eq $kind "ClusterIssuer" -}}
 {{- range $f := $acc.found -}}
-{{- if and (eq $f.name (toString (get $shared "name"))) (not (hasPrefix "certManager." $f.path)) -}}
-{{- fail (printf "%s sets an issuerRef of kind Issuer named %q, the same CA as certManager.issuers.%s, but certManager.issuers.create is false and certManager.issuers.%s.kind is still ClusterIssuer (the default). %s take that chart-wide default, so they would name a ClusterIssuer %q that does not exist and never be issued. Set certManager.issuers.%s.kind to Issuer (your issuers are namespaced), or set an issuerRef on %s explicitly." $f.path $f.name $ca $ca (title $what) $f.name $ca (ternary "otelCollector.mtls.issuerRef" "llmGateway.credentialClient.issuerRef" (eq $ca "internal"))) -}}
+{{- /* The ref names this CA, or an issuer of the operator's own (neither CA's name): a namespaced install names its issuer on every component, and the CA of such a ref is unknowable. NATS refs are the NATS CA, not these. */ -}}
+{{- $other := ternary "runtime" "internal" (eq $ca "internal") -}}
+{{- $otherName := toString (get (get $issuers $other | default dict) "name") -}}
+{{- if and (or (eq $f.name (toString (get $shared "name"))) (ne $f.name $otherName)) (not (hasPrefix "certManager." $f.path)) (not (hasPrefix "nats" $f.path)) (not (hasPrefix "qdrant" $f.path)) -}}
+{{- fail (printf "%s sets an issuerRef of kind Issuer named %q (this CA, or an issuer of your own), while certManager.issuers.create is false and certManager.issuers.%s.kind is still ClusterIssuer (the default). %s take that chart-wide default, so they name a ClusterIssuer %q that does not exist and never be issued. Set certManager.issuers.%s.kind to Issuer (your issuers are namespaced), or set an issuerRef on %s explicitly." $f.path $f.name $ca $what $f.name $ca (ternary "otelCollector.mtls.issuerRef" "llmGateway.credentialClient.issuerRef" (eq $ca "internal"))) -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}

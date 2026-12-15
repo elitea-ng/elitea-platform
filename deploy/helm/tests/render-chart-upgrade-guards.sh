@@ -45,6 +45,8 @@ http=http://elitea-otel-collector:4318
 refuses "main.env http endpoint" "main.env.OTEL_EXPORTER_OTLP_ENDPOINT" --set "main.env.OTEL_EXPORTER_OTLP_ENDPOINT=$http"
 refuses "scheduler.env http endpoint" "Remove scheduler.env.OTEL_EXPORTER_OTLP_ENDPOINT" --set "scheduler.env.OTEL_EXPORTER_OTLP_ENDPOINT=$http"
 refuses "vector.env http traces endpoint" "vector.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT" --set "vector.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=$http"
+renders "http override on a component that is off" --set deepwiki.enabled=false --set "deepwiki.env.OTEL_EXPORTER_OTLP_ENDPOINT=$http"
+renders "http override with OTEL_SDK_DISABLED" --set-string main.env.OTEL_SDK_DISABLED=true --set "main.env.OTEL_EXPORTER_OTLP_ENDPOINT=$http"
 renders "no override" 
 renders "https override" --set "main.env.OTEL_EXPORTER_OTLP_ENDPOINT=https://elitea-otel-collector:4317"
 renders "http override with otelCollector.mtls.enabled=false" --set otelCollector.mtls.enabled=false --set "main.env.OTEL_EXPORTER_OTLP_ENDPOINT=$http"
@@ -62,7 +64,8 @@ renders "runtime.kind set to Issuer" --set vector.mtls.issuerRef.name=elitea-run
 renders "the collector names its own issuer" --set llmGateway.mtls.issuerRef.name=elitea-internal-ca \
   --set llmGateway.mtls.issuerRef.kind=Issuer --set otelCollector.mtls.issuerRef.name=elitea-internal-ca \
   --set otelCollector.mtls.issuerRef.kind=Issuer
-renders "an Issuer of another name" --set llmGateway.mtls.issuerRef.name=team-issuer --set llmGateway.mtls.issuerRef.kind=Issuer
+refuses "an Issuer of the operator's own name, the default still ClusterIssuer" "certManager.issuers.internal.kind to Issuer" --set llmGateway.mtls.issuerRef.name=team-issuer --set llmGateway.mtls.issuerRef.kind=Issuer
+renders "a NATS Issuer ref is not a CA of these certificates" --set natsClient.tls.issuerRef.name=nats-ca --set natsClient.tls.issuerRef.kind=Issuer
 renders "ClusterIssuer per component" --set llmGateway.mtls.issuerRef.name=elitea-internal-ca --set llmGateway.mtls.issuerRef.kind=ClusterIssuer
 renders "the chart creates the issuers" --set certManager.issuers.create=true \
   --set certManager.issuers.runtime.caSecretName=elitea-runtime-ca \

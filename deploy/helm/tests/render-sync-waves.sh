@@ -38,9 +38,10 @@ render() { # name, args...
 }
 render default
 render mtls "${issuers[@]}" --set otelCollector.enabled=true --set otelCollector.mtls.enabled=true
+render extractor "${issuers[@]}" --set worker.enabled=true --set worker.implementation=rust --set worker.indexingRuntime=rust --set worker.extractor.enabled=true
 render egress "${issuers[@]}" -f "$HERE/fixtures/egress-proxy-values.yaml" --set otelCollector.enabled=true
 
-python3 - "$work"/default.yaml "$work"/mtls.yaml "$work"/egress.yaml <<'PY'
+python3 - "$work"/default.yaml "$work"/mtls.yaml "$work"/extractor.yaml "$work"/egress.yaml <<'PY'
 import sys
 import yaml
 
@@ -59,10 +60,10 @@ def pod_spec(doc):
 def mounted_secrets(ps):
     names = set()
     for v in ps.get("volumes") or []:
-        if "secret" in v:
+        if "secret" in v and not v["secret"].get("optional"):
             names.add(v["secret"].get("secretName"))
         for src in ((v.get("projected") or {}).get("sources")) or []:
-            if "secret" in src:
+            if "secret" in src and not src["secret"].get("optional"):
                 names.add(src["secret"].get("name"))
     for c in (ps.get("containers") or []) + (ps.get("initContainers") or []):
         for e in c.get("env") or []:
@@ -109,6 +110,15 @@ for path in sys.argv[1:]:
                 failures += 1
                 print(f"FAIL [{path.rsplit('/', 1)[-1]}]: Certificate/{d['metadata']['name']} (wave {wave(d)}) "
                       f"names Issuer {ref['name']} in wave {issuers[ref['name']]}", file=sys.stderr)
+    # Absence must not read as correctness: the vector Deployment mounting the
+    # otel client Secret, and its Certificate, have to be in every render.
+    if not any(k == "Certificate" and n == "elitea-otel-collector-client-vector"
+               for ps in producers.values() for k, n, _ in ps):
+        failures += 1
+        print(f"FAIL [{path.rsplit('/', 1)[-1]}]: no Certificate/elitea-otel-collector-client-vector rendered; the test checks nothing", file=sys.stderr)
+    if checked == 0:
+        failures += 1
+        print(f"FAIL [{path.rsplit('/', 1)[-1]}]: no negative-wave workload mounted a produced Secret; the test checks nothing", file=sys.stderr)
     print(f"  {path.rsplit('/', 1)[-1]}: {checked} negative-wave Secret mounts checked")
 sys.exit(1 if failures else 0)
 PY
