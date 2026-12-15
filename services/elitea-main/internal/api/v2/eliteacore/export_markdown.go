@@ -460,7 +460,9 @@ func applicationToMarkdown(app map[string]any, toolkits, skills []any, nested ne
 		front.set("internal_tools", meta["internal_tools"])
 		// #3754: the editor's Notes field lives at meta.notes. The import
 		// reads the same key back, so a round trip keeps it.
-		front.set("notes", meta["notes"])
+		if notes, ok := meta["notes"].(string); ok && strings.TrimSpace(notes) != "" {
+			front.set("notes", notes)
+		}
 	}
 
 	front.set("tags", versionTagNames(version))

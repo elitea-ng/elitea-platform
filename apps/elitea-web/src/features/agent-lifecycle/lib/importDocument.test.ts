@@ -130,6 +130,13 @@ describe('markdown import carries what the file holds (#2032)', () => {
     expect(entry.versions[0]?.meta).toEqual({ step_limit: 5, notes: 'Owner: support\nRevisit in Q3' });
   });
 
+  it('does not carry a notes value the editor could not save (#3754)', () => {
+    const long = parseMarkdownAgent(`---\nname: A\nnotes: ${'x'.repeat(1001)}\n---\nx`) as unknown as Entry;
+    const list = parseMarkdownAgent('---\nname: A\nnotes: [1, 2]\n---\nx') as unknown as Entry;
+    expect(long.versions[0]?.meta).not.toHaveProperty('notes');
+    expect(list.versions[0]?.meta).not.toHaveProperty('notes');
+  });
+
   it('gives non-Latin and punctuation-different names distinct keys and does not claim an export', () => {
     const entries = ['日本語', '中文', 'A-B', 'A B'].map(
       (n) => parseMarkdownAgent(`---\nname: ${n}\n---\nx`) as unknown as Entry,

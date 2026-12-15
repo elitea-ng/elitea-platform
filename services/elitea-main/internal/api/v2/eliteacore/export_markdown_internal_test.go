@@ -349,8 +349,10 @@ func TestMarkdownExportWritesTheEditorNotes(t *testing.T) {
 		t.Errorf("notes did not survive the export: %#v\n%s", got, front)
 	}
 
-	version["meta"] = map[string]any{"step_limit": float64(12), "notes": ""}
-	if strings.Contains(renderOne(t, agentDocument(version)).content, "notes:") {
-		t.Errorf("an empty note was written")
+	for _, blank := range []string{"", "  ", "\n"} {
+		version["meta"] = map[string]any{"step_limit": float64(12), "notes": blank}
+		if strings.Contains(renderOne(t, agentDocument(version)).content, "notes:") {
+			t.Errorf("a blank note %q was written", blank)
+		}
 	}
 }
