@@ -40,9 +40,9 @@ import {
   unpublishAllVersions,
 } from '../../fixtures/api';
 import { neverOnLiveTarget } from '../../fixtures/deployment';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 import type { APIRequestContext, APIResponse } from '@playwright/test';
-import { openMuiSelect } from '../../fixtures/muiSelect';
 
 function uniqueName(stem: string): string {
   return `${AUTOTEST_PREFIX}pubval-${stem}-${String(Date.now()).slice(-7)}`;

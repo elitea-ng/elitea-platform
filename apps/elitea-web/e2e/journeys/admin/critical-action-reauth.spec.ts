@@ -33,8 +33,8 @@ import { test, expect, type APIRequestContext } from '@playwright/test';
 import { API_BASE } from '../../fixtures/api';
 import { confirmDangerousAction } from '../../fixtures/dangerousAction';
 import { signInThroughOidc } from '../../fixtures/session';
-import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { openMuiSelect } from '../../fixtures/muiSelect';
+import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 test.use({ storageState: STORAGE_STATE.admin });
 

@@ -95,8 +95,8 @@ import {
   SECURITY_SIGNAL_POSTURE_EXAMPLE,
 } from '../fixtures/securitySignalsExample';
 import { keepThemeOffTheServer } from '../fixtures/serverTheme';
-import { SNAPSHOT_TOLERANCE, settle, volatileRegions } from './lib/settle';
 import { openMuiSelect } from '../fixtures/muiSelect';
+import { SNAPSHOT_TOLERANCE, settle, volatileRegions } from './lib/settle';
 
 
 /**

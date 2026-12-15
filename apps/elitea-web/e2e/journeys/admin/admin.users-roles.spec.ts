@@ -13,8 +13,8 @@ import { test as adminTest, expect, type APIRequestContext } from '@playwright/t
 import { checkA11y } from '../../fixtures/axe';
 import { confirmDangerousAction } from '../../fixtures/dangerousAction';
 import { API_BASE } from '../../fixtures/api';
-import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { openMuiSelect } from '../../fixtures/muiSelect';
+import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 

@@ -52,6 +52,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
 import { API_BASE } from '../fixtures/api';
+import { openMuiSelect } from '../fixtures/muiSelect';
 
 import { LIVE_TOOLKIT_PROVIDERS } from './liveEnv';
 import {
@@ -61,7 +62,6 @@ import {
   selectedProjectId,
   type ProvisionedLiveToolkit,
 } from './liveToolkits';
-import { openMuiSelect } from '../fixtures/muiSelect';
 
 const provider = LIVE_TOOLKIT_PROVIDERS.jira;
 

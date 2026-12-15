@@ -56,9 +56,9 @@ import {
   readStoredAssistantAnswer,
 } from '../fixtures/api';
 import { createConfiguration, deleteConfiguration } from '../fixtures/configurations';
+import { openMuiSelect } from '../fixtures/muiSelect';
 
 import type { LiveToolkitProvider } from './liveEnv';
-import { openMuiSelect } from '../fixtures/muiSelect';
 
 /** Matched WITHOUT a project id: the chat persona works inside its own personal project (#290). */
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;

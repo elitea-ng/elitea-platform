@@ -34,8 +34,8 @@ import { test as adminTest, expect, type Page } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
 import { confirmDangerousAction } from '../../fixtures/dangerousAction';
-import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { openMuiSelect } from '../../fixtures/muiSelect';
+import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 

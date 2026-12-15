@@ -138,6 +138,8 @@ async function openPickerRow(page: Page, credentialTitle: string): Promise<Locat
 
   for (let attempt = 1; attempt <= 3; attempt += 1) {
     await expect(picker, 'the toolkit form must render a credential picker').toBeVisible({ timeout: 30_000 });
+    // An empty list still opens: `SingleSelect` renders a disabled "No options" row, so the listbox is there and
+    // only the credential's option is what the loop below waits for (and retries on).
     await openMuiSelect(picker);
     const found = await option
       .first()

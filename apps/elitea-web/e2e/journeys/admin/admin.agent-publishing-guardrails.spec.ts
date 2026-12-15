@@ -71,8 +71,8 @@ import { expect, test as adminTest, type APIRequestContext, type Page } from '@p
 
 import { API_BASE } from '../../fixtures/api';
 import { withPlatformFlagLock } from '../../fixtures/platformFlags';
-import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 import { openMuiSelect } from '../../fixtures/muiSelect';
+import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
 
 adminTest.use({ storageState: STORAGE_STATE.admin });
 

@@ -35,9 +35,9 @@ import {
   skipWhenApplicationSkillsAbsent,
   skipWhenDeploymentLacks,
 } from '../../fixtures/deployment';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 import type { APIRequestContext, Page } from '@playwright/test';
-import { openMuiSelect } from '../../fixtures/muiSelect';
 
 /** A name unique per run, so two runs on one stack cannot collide on the version-name UNIQUE. */
 function uniqueName(stem: string): string {
