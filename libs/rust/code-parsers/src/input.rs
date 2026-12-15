@@ -59,6 +59,45 @@ impl std::fmt::Debug for Sources<'_> {
 }
 
 impl<'a> Sources<'a> {
+    /// The bytes of `path`, failing closed if the payload exceeds `max_bytes`.
+    pub(crate) fn read_bounded(self, path: &str, max_bytes: usize) -> io::Result<Cow<'a, [u8]>> {
+        use std::io::Read;
+        match self {
+            Self::Disk => {
+                let file = std::fs::File::open(path)?;
+                let cap = max_bytes.min(64 * 1024);
+                let mut buf = Vec::with_capacity(cap);
+                let limit = u64::try_from(max_bytes)
+                    .unwrap_or(u64::MAX)
+                    .saturating_add(1);
+                file.take(limit).read_to_end(&mut buf)?;
+                if buf.len() > max_bytes {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "config exceeds maximum byte size",
+                    ));
+                }
+                Ok(Cow::Owned(buf))
+            }
+            Self::MemoryUntil(_, stop) if stop() => {
+                Err(io::Error::new(io::ErrorKind::Interrupted, STOPPED))
+            }
+            Self::Memory(files) | Self::MemoryUntil(files, _) | Self::MemoryOnly(files) => {
+                let bytes = files
+                    .get(path)
+                    .copied()
+                    .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+                if bytes.len() > max_bytes {
+                    return Err(io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "config exceeds maximum byte size",
+                    ));
+                }
+                Ok(Cow::Borrowed(bytes))
+            }
+        }
+    }
+
     /// The bytes of `path`.
     pub(crate) fn read(self, path: &str) -> io::Result<Cow<'a, [u8]>> {
         let memory = |files: &'a BTreeMap<String, &'a [u8]>| {

@@ -447,7 +447,17 @@ fn parse_repo(
     options: ParseOptions,
 ) -> BTreeMap<String, ParseResult> {
     let parser = parser_for(lang).unwrap();
-    let paths: Vec<String> = files.iter().map(|(p, _)| (*p).to_owned()).collect();
+    let paths: Vec<String> = files
+        .iter()
+        .map(|(p, _)| (*p).to_owned())
+        .filter(|p| {
+            !matches!(p.rsplit('/').next(), Some("go.mod" | "Cargo.toml"))
+                && !std::path::Path::new(p)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+        })
+        .collect();
     let texts: BTreeMap<String, String> = files
         .iter()
         .map(|(p, c)| ((*p).to_owned(), (*c).to_owned()))
@@ -718,6 +728,7 @@ fn go_enhanced_graph_isolates_packages_and_augments_cross_file_receivers() {
     let parsed = parse_repo(
         "go",
         &[
+            ("go.mod", "module example.com/shop\n\ngo 1.23\n"),
             (
                 "frontend/money/money.go",
                 "package money\nfunc Sum(a, b int) int { return a + b }\n",
@@ -771,6 +782,10 @@ fn typescript_enhanced_graph_aliases_barrels_memo_top_level_and_no_double_walk()
     let parsed = parse_repo(
         "typescript",
         &[
+            (
+                "tsconfig.json",
+                "{\"compilerOptions\":{\"paths\":{\"@/*\":[\"./src/*\"]}}}\n",
+            ),
             (
                 "src/core/calc.ts",
                 "export const helper = (x: number) => x + 1;\n",

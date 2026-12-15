@@ -20,7 +20,17 @@ fn parse_repo(
         .iter()
         .map(|(k, v)| ((*k).to_owned(), v.as_bytes()))
         .collect();
-    let files: Vec<String> = map.keys().cloned().collect();
+    let files: Vec<String> = map
+        .keys()
+        .filter(|p| {
+            !matches!(p.rsplit('/').next(), Some("go.mod" | "Cargo.toml"))
+                && !std::path::Path::new(p)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+        })
+        .cloned()
+        .collect();
     parser.parse_with(&files, Sources::MemoryOnly(&map), options)
 }
 
@@ -315,6 +325,7 @@ public class Child extends Base {
 #[test]
 fn p3a_go_clean_names_not_expression_or_type_text() {
     let entries = [
+        ("pkg/go.mod", "module pkg\n\ngo 1.23\n"),
         (
             "pkg/pb/cart.go",
             "package pb\n\ntype CartItem struct{}\n\nfunc (c *CartItem) GetProductId() string { return \"\" }\n",
@@ -518,6 +529,10 @@ fn review_js_barrel_probe_ambiguity_unexported_ns_refs_and_trailing_slash() {
         (
             "ui/memoComp.js",
             "function SendButton() { return null; }\nexport default memo(SendButton);\n",
+        ),
+        (
+            "client/jsconfig.json",
+            "{\"compilerOptions\":{\"paths\":{\"@/*\":[\"./src/*\"]}}}\n",
         ),
         (
             "client/src/[fsd]/widgets/llm-model-selector/lib/index.js",

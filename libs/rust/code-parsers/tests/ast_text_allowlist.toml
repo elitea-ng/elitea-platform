@@ -3265,7 +3265,7 @@ fn = "link_enhanced"
 pattern = "ends_with"
 max_hits = 4
 class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `go/mod.rs::link_enhanced` via `ends_with`."
+reason = "Normalizes or matches filesystem paths, module specifiers, or package/test suffixes in `go/mod.rs::link_enhanced` via `ends_with`."
 test = "interfaces_record_methods_and_embedding"
 
 [[allow]]
@@ -3302,15 +3302,6 @@ pattern = "split_once"
 max_hits = 4
 class = "A-ident"
 reason = "Splits parser-constructed qualified symbol/module segments in `go/mod.rs::link_enhanced` via `split_once`."
-test = "interfaces_record_methods_and_embedding"
-
-[[allow]]
-file = "go/mod.rs"
-fn = "link_enhanced"
-pattern = "trim_end_matches"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `go/mod.rs::link_enhanced` via `trim_end_matches`."
 test = "interfaces_record_methods_and_embedding"
 
 [[allow]]
@@ -4099,11 +4090,11 @@ test = "listed_paths_are_all_that_exist"
 
 [[allow]]
 file = "javascript/resolve.rs"
-fn = "enhance_with_bindings"
+fn = "enhance_js_import_rel"
 pattern = "contains"
 max_hits = 1
 class = "A-ident"
-reason = "Checks collection membership or delimiter presence on constructed symbol data in `javascript/resolve.rs::enhance_with_bindings`."
+reason = "Checks collection membership or delimiter presence on constructed symbol data in `javascript/resolve.rs::enhance_js_import_rel`."
 test = "listed_paths_are_all_that_exist"
 
 [[allow]]
@@ -5236,9 +5227,9 @@ test = "the_output_does_not_depend_on_scheduling"
 file = "python/mod.rs"
 fn = "index_python_module_paths"
 pattern = "ends_with"
-max_hits = 1
+max_hits = 2
 class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `python/mod.rs::index_python_module_paths` via `ends_with`."
+reason = "Matches package `__init__.py` and `__init__.pyi` marker files in `python/mod.rs::index_python_module_paths` via `ends_with`."
 test = "the_output_does_not_depend_on_scheduling"
 
 [[allow]]
@@ -6998,69 +6989,6 @@ test = "pb2_pb5_pb7_pb8_typescript_receivers_chains_and_locals"
 
 [[allow]]
 file = "typescript/mod.rs"
-fn = "resolve_module_specifier"
-pattern = "ends_with"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `typescript/mod.rs::resolve_module_specifier` via `ends_with`."
-test = "a_later_file_wins_the_cross_file_registry"
-
-[[allow]]
-file = "typescript/mod.rs"
-fn = "resolve_module_specifier"
-pattern = "rsplit_once"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `typescript/mod.rs::resolve_module_specifier` via `rsplit_once`."
-test = "a_later_file_wins_the_cross_file_registry"
-
-[[allow]]
-file = "typescript/mod.rs"
-fn = "resolve_module_specifier"
-pattern = "split"
-max_hits = 2
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `typescript/mod.rs::resolve_module_specifier` via `split`."
-test = "a_later_file_wins_the_cross_file_registry"
-
-[[allow]]
-file = "typescript/mod.rs"
-fn = "resolve_module_specifier"
-pattern = "starts_with"
-max_hits = 2
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `typescript/mod.rs::resolve_module_specifier` via `starts_with`."
-test = "a_later_file_wins_the_cross_file_registry"
-
-[[allow]]
-file = "typescript/mod.rs"
-fn = "resolve_module_specifier"
-pattern = "strip_prefix"
-max_hits = 2
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `typescript/mod.rs::resolve_module_specifier` via `strip_prefix`."
-test = "a_later_file_wins_the_cross_file_registry"
-
-[[allow]]
-file = "typescript/mod.rs"
-fn = "resolve_module_specifier"
-pattern = "strip_suffix"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `typescript/mod.rs::resolve_module_specifier` via `strip_suffix`."
-test = "a_later_file_wins_the_cross_file_registry"
-
-[[allow]]
-file = "typescript/mod.rs"
-fn = "resolve_module_specifier"
-pattern = "trim_end_matches"
-max_hits = 2
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `typescript/mod.rs::resolve_module_specifier` via `trim_end_matches`."
-test = "a_later_file_wins_the_cross_file_registry"
-
-[[allow]]
-file = "typescript/mod.rs"
 fn = "ts_awaited_single_named_type"
 pattern = "range_slice"
 max_hits = 1
@@ -7371,4 +7299,184 @@ class = "B-tracked"
 reason = "Legacy helper stripping whitespace inside flattened Kotlin/Swift user_type names."
 test = "type_names_drop_generics_and_spaces"
 issue = "#3575"
+
+[[allow]]
+file = "go/gomod.rs"
+fn = "is_go_local_fs_path"
+pattern = "starts_with"
+max_hits = 3
+class = "A-path"
+reason = "Detects relative and root filesystem replacement paths in `go/gomod.rs::is_go_local_fs_path` via `starts_with`."
+test = "go_gomod_module_prefix_nested_modules_and_replace_directives"
+
+[[allow]]
+file = "go/gomod.rs"
+fn = "resolve_replace"
+pattern = "range_slice"
+max_hits = 2
+class = "A-path"
+reason = "Slices Go import paths at segment boundaries for longest-prefix replace matching in `go/gomod.rs::resolve_replace`."
+test = "go_gomod_module_prefix_nested_modules_and_replace_directives"
+
+[[allow]]
+file = "go/gomod.rs"
+fn = "resolve_replace"
+pattern = "rfind"
+max_hits = 1
+class = "A-path"
+reason = "Walks Go import path slash boundaries in `go/gomod.rs::resolve_replace` via `rfind`."
+test = "go_gomod_module_prefix_nested_modules_and_replace_directives"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "is_build_ignore_comment"
+pattern = "split"
+max_hits = 1
+class = "A-literal"
+reason = "Parses `// +build` directive tokens in leading Go comment AST nodes in `go/visitor.rs::is_build_ignore_comment` via `split`."
+test = "go_import_skips_build_ignore_and_checks_require_versions_for_replace"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "is_build_ignore_comment"
+pattern = "split_whitespace"
+max_hits = 1
+class = "A-literal"
+reason = "Parses `//go:build` directive tokens in leading Go comment AST nodes in `go/visitor.rs::is_build_ignore_comment` via `split_whitespace`."
+test = "go_import_skips_build_ignore_and_checks_require_versions_for_replace"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "is_build_ignore_comment"
+pattern = "strip_prefix"
+max_hits = 2
+class = "A-literal"
+reason = "Matches `//go:build` and `// +build` prefixes on leading comment nodes in `go/visitor.rs::is_build_ignore_comment`."
+test = "go_import_skips_build_ignore_and_checks_require_versions_for_replace"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "is_allowed_bare_pkg_root"
+pattern = "ends_with"
+max_hits = 1
+class = "A-path"
+reason = "Matches declared `src` source-root suffixes in `python/mod.rs::is_allowed_bare_pkg_root` via `ends_with`."
+test = "python_namespace_and_script_folders_do_not_hijack_bare_stdlib_imports"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "pick_unique_file_with"
+pattern = "contains"
+max_hits = 1
+class = "A-path"
+reason = "Distinguishes dotted module specifiers from bare top-level imports in `python/mod.rs::pick_unique_file_with` via `contains`."
+test = "python_namespace_and_script_folders_do_not_hijack_bare_stdlib_imports"
+
+[[allow]]
+file = "python/mod.rs"
+fn = "resolve_raw_targets_filtered"
+pattern = "contains"
+max_hits = 2
+class = "A-path"
+reason = "Distinguishes dotted module specifiers from bare top-level imports in `python/mod.rs::resolve_raw_targets_filtered` via `contains`."
+test = "python_namespace_and_script_folders_do_not_hijack_bare_stdlib_imports"
+
+[[allow]]
+file = "typescript/tsconfig.rs"
+fn = "classify_explicit_ext"
+pattern = "ends_with"
+max_hits = 1
+class = "A-path"
+reason = "Matches explicit TypeScript extensions on normalized import paths in `typescript/tsconfig.rs::classify_explicit_ext`."
+test = "ts_prefers_source_over_dts_and_maps_esm_cjs_extensions"
+
+[[allow]]
+file = "typescript/tsconfig.rs"
+fn = "classify_explicit_ext"
+pattern = "strip_suffix"
+max_hits = 4
+class = "A-path"
+reason = "Maps explicit `.js`, `.jsx`, `.mjs`, and `.cjs` specifier extensions to TypeScript source stems in `typescript/tsconfig.rs::classify_explicit_ext`."
+test = "ts_prefers_source_over_dts_and_maps_esm_cjs_extensions"
+
+[[allow]]
+file = "typescript/tsconfig.rs"
+fn = "has_alias_prefix"
+pattern = "starts_with"
+max_hits = 3
+class = "A-path"
+reason = "Classifies alias specifier prefixes in `typescript/tsconfig.rs::has_alias_prefix` via `starts_with`."
+test = "ts_and_js_specifier_kind_tsconfig_extends_and_monorepo_isolation"
+
+[[allow]]
+file = "typescript/tsconfig.rs"
+fn = "has_json_suffix"
+pattern = "eq_ignore_ascii_case"
+max_hits = 1
+class = "A-path"
+reason = "Matches `.json` extension case-insensitively when probing tsconfig `extends` targets in `typescript/tsconfig.rs::has_json_suffix`."
+test = "ts_and_js_specifier_kind_tsconfig_extends_and_monorepo_isolation"
+
+[[allow]]
+file = "typescript/tsconfig.rs"
+fn = "is_relative_specifier"
+pattern = "starts_with"
+max_hits = 2
+class = "A-path"
+reason = "Classifies relative module specifiers (`./` and `../`) in `typescript/tsconfig.rs::is_relative_specifier`."
+test = "ts_and_js_specifier_kind_tsconfig_extends_and_monorepo_isolation"
+
+[[allow]]
+file = "typescript/tsconfig.rs"
+fn = "match_pattern"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-path"
+reason = "Matches `tsconfig.json` `paths` wildcard prefixes in `typescript/tsconfig.rs::match_pattern` via `strip_prefix`."
+test = "ts_paths_longest_prefix_match_does_not_fall_through"
+
+[[allow]]
+file = "typescript/tsconfig.rs"
+fn = "match_pattern"
+pattern = "strip_suffix"
+max_hits = 1
+class = "A-path"
+reason = "Matches `tsconfig.json` `paths` wildcard suffixes in `typescript/tsconfig.rs::match_pattern` via `strip_suffix`."
+test = "ts_paths_longest_prefix_match_does_not_fall_through"
+
+[[allow]]
+file = "typescript/tsconfig.rs"
+fn = "split_at_single_star"
+pattern = "contains"
+max_hits = 1
+class = "A-path"
+reason = "Rejects multi-wildcard `tsconfig.json` `paths` templates in `typescript/tsconfig.rs::split_at_single_star` via `contains`."
+test = "ts_paths_longest_prefix_match_does_not_fall_through"
+
+[[allow]]
+file = "typescript/tsconfig.rs"
+fn = "split_at_single_star"
+pattern = "split_once"
+max_hits = 1
+class = "A-path"
+reason = "Splits single-wildcard `tsconfig.json` `paths` patterns in `typescript/tsconfig.rs::split_at_single_star` via `split_once`."
+test = "ts_paths_longest_prefix_match_does_not_fall_through"
+
+[[allow]]
+file = "typescript/tsconfig.rs"
+fn = "within_disk_root"
+pattern = "starts_with"
+max_hits = 2
+class = "A-path"
+reason = "Verifies candidate paths remain under the repository root in `typescript/tsconfig.rs::within_disk_root` via `starts_with`."
+test = "config_loading_rejects_absolute_extends_and_oversized_files"
+
+[[allow]]
+file = "typescript/tsconfig.rs"
+fn = "within_disk_root"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-path"
+reason = "Verifies candidate paths stay confined within the repository root in `typescript/tsconfig.rs::within_disk_root` via `strip_prefix`."
+test = "config_loading_rejects_absolute_extends_and_oversized_files"
 

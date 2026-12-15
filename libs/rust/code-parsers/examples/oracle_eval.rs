@@ -125,12 +125,30 @@ fn main() {
             .unwrap_or(&abs)
             .to_string_lossy()
             .replace('\\', "/");
-        let is_cargo = abs.file_name().and_then(|n| n.to_str()) == Some("Cargo.toml");
+        let file_name = abs.file_name().and_then(|n| n.to_str());
+        let is_cargo = file_name == Some("Cargo.toml");
+        let is_gomod = file_name == Some("go.mod");
+        let is_json = abs
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+            && std::fs::metadata(&abs).is_ok_and(|m| m.len() <= 262_144);
         if target_lang != "polyglot" {
-            if lang_for_ext(&abs) != Some(target_lang) && !(target_lang == "rust" && is_cargo) {
+            let keep_manifest = match target_lang {
+                "rust" => is_cargo,
+                "go" => is_gomod,
+                "typescript" | "javascript" => is_json,
+                _ => false,
+            };
+            if lang_for_ext(&abs) != Some(target_lang) && !keep_manifest {
                 continue;
             }
-        } else if lang_for_ext(&abs).is_none() && !is_text_sidecar(&abs) && !is_cargo {
+        } else if lang_for_ext(&abs).is_none()
+            && !is_text_sidecar(&abs)
+            && !is_cargo
+            && !is_gomod
+            && !is_json
+        {
             continue;
         }
         let Ok(raw_bytes) = std::fs::read(&abs) else {
