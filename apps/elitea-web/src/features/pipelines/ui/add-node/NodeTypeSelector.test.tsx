@@ -1,7 +1,10 @@
-import { cleanup, fireEvent, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { HttpResponse, http } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { renderWithTheme } from '@/shared/ui/lib/testTheme';
+import { server } from '@/test/setup';
 
 import { FlowEditorConstants } from '../../lib/flow-editor/constants';
 import { PipelineNodeDescriptions } from './nodeTypeDescriptions';
@@ -23,9 +26,37 @@ function renderSelector(props: Partial<NodeTypeSelectorProps> = {}) {
 }
 
 describe('NodeTypeSelector', () => {
+  beforeEach(() => {
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+  });
+
   afterEach(() => {
+    resetGeneratedClient();
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it('does not offer the Code node where the deployment has no code sandbox (#3780)', async () => {
+    server.use(
+      http.get('/api/v2/elitea_core/runtime_capabilities', () =>
+        HttpResponse.json({ worker: 'rust', internal_tools: {}, hidden_toolkit_types: [], code_sandbox_languages: [] }),
+      ),
+    );
+    renderSelector();
+
+    await waitFor(() => expect(screen.queryByTestId('pipeline-add-node-menu-item-code')).toBeNull());
+    expect(screen.getAllByTestId(/^pipeline-add-node-menu-item-/)).toHaveLength(15);
+  });
+
+  it('offers the Code node where the sandbox serves a language', async () => {
+    server.use(
+      http.get('/api/v2/elitea_core/runtime_capabilities', () =>
+        HttpResponse.json({ worker: 'rust', internal_tools: {}, hidden_toolkit_types: [], code_sandbox_languages: ['python'] }),
+      ),
+    );
+    renderSelector();
+
+    expect(await screen.findByTestId('pipeline-add-node-menu-item-code')).toBeInTheDocument();
   });
 
   it('renders the title and all 16 compiler-admitted node types with their descriptions', () => {

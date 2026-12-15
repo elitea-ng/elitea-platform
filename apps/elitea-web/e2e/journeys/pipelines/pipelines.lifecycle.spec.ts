@@ -32,7 +32,7 @@ import { test, expect, type Page } from '@playwright/test';
 
 import { checkA11y } from '../../fixtures/axe';
 import { BASE_URL } from '../../../playwright.config';
-import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, clickCreateButton, deleteAgent } from '../../fixtures/api';
+import { AUTOTEST_PREFIX, DEFAULT_PROJECT_ID, clickCreateButton, codeSandboxAvailable, deleteAgent } from '../../fixtures/api';
 import {
   COMPILER_LEGAL_NODE_ID,
   addNodeThroughMenu,
@@ -93,6 +93,12 @@ const ADMITTED_NODE_LABELS = [
 // (Agent nodes) first, Map needs its owned worker, and HTTP Request requires a
 // configured rule operation name before saving (same as Agent/Toolkit/MCP/Code).
 // The id-minting test still adds them.
+/** The menu labels this deployment offers: Code only where a code sandbox is served (#3780). */
+async function offeredNodeLabels(page: Page): Promise<readonly string[]> {
+  const withCode = await codeSandboxAvailable(page.request);
+  return ADMITTED_NODE_LABELS.filter(label => withCode || label !== 'Code');
+}
+
 const SAVEABLE_NODE_LABELS = ADMITTED_NODE_LABELS.filter(
   label =>
     label !== 'Agent' &&
@@ -439,6 +445,7 @@ test('J16: the Add-node menu offers exactly the node types the pipeline compiler
    * The compiler admits Code through CodeNodeDefinition::from_yaml.
    * Custom has no parse_pipeline_node arm and remains unavailable for authoring.
    */
+  const offered = await offeredNodeLabels(page);
   const name = `${AUTOTEST_PREFIX}menu-${Date.now() % 1e9}`;
   await createPipelineThroughUi(page, name);
   await expect(page.getByTestId('rf__wrapper')).toBeVisible({ timeout: 15_000 });
@@ -447,12 +454,15 @@ test('J16: the Add-node menu offers exactly the node types the pipeline compiler
   const menu = page.getByRole('menu');
   await expect(menu).toBeVisible({ timeout: 10_000 });
 
-  for (const label of ADMITTED_NODE_LABELS) {
+  for (const label of offered) {
     await expect(menu.getByRole('menuitem', { name: label, exact: true })).toBeVisible();
+  }
+  if (!offered.includes('Code')) {
+    await expect(menu.getByRole('menuitem', { name: 'Code', exact: true })).toHaveCount(0);
   }
   await expect(menu.getByRole('menuitem', { name: 'Custom', exact: true })).toHaveCount(0);
   // Nothing else either — the menu is exactly the compiler's allow-list.
-  await expect(menu.getByRole('menuitem')).toHaveCount(ADMITTED_NODE_LABELS.length);
+  await expect(menu.getByRole('menuitem')).toHaveCount(offered.length);
 });
 
 test('J16: every node type the menu offers mints a compiler-legal id', async ({ page }) => {
@@ -474,6 +484,7 @@ test('J16: every node type the menu offers mints a compiler-legal id', async ({ 
    * stored-document gate is the test after this one.
    */
   test.slow();
+  const offered = await offeredNodeLabels(page);
   const name = `${AUTOTEST_PREFIX}mint-${Date.now() % 1e9}`;
   await createPipelineThroughUi(page, name);
   await expect(page.locator('.react-flow__node[data-id="END"]')).toBeVisible({ timeout: 15_000 });
@@ -482,17 +493,17 @@ test('J16: every node type the menu offers mints a compiler-legal id', async ({ 
   // is taken against. See `canvasNodeIds`.
   const starterIds = await canvasNodeIds(page);
 
-  for (const label of ADMITTED_NODE_LABELS) {
+  for (const label of offered) {
     await addNodeThroughMenu(page, label);
   }
 
   const canvasIds = await canvasNodeIds(page);
   // Exactly one node per menu item was added. Counted over the whole canvas,
-  // `>= ADMITTED_NODE_LABELS.length` now counts the starter node and `END`
+  // `>= offered.length` now counts the starter node and `END`
   // towards a total the MENU is supposed to have produced, so two menu items
   // could stop adding anything and the count would still pass.
   const addedIds = canvasIds.filter(nodeId => !starterIds.includes(nodeId));
-  expect(addedIds.length, 'every menu item must add exactly one node').toBe(ADMITTED_NODE_LABELS.length);
+  expect(addedIds.length, 'every menu item must add exactly one node').toBe(offered.length);
   expect(canvasIds).not.toContain('Agent 1');
   for (const nodeId of canvasIds) {
     expect(nodeId, `minted node id "${nodeId}" is not addressable by the pipeline compiler`).toMatch(

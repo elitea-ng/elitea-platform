@@ -323,7 +323,22 @@ export async function createApplication(
   fixture: ApplicationFixture,
 ): Promise<string> {
   const url = `${API_BASE}/elitea_core/applications/prompt_lib/${DEFAULT_PROJECT_ID}`;
-  const resp = await request.post(url, {
+  const resp = await postApplication(request, fixture);
+  if (!resp.ok()) await refuse('createApplication', 'POST', url, resp);
+  const body = (await resp.json()) as { id?: unknown };
+  if (typeof body.id !== 'string') {
+    throw new Error(`createApplication: the create answered no id: ${JSON.stringify(body).slice(0, 300)}`);
+  }
+  return body.id;
+}
+
+/** The raw create call, so a journey can assert a refusal. {@link createApplication} throws on one. */
+export async function postApplication(
+  request: APIRequestContext,
+  fixture: ApplicationFixture,
+): Promise<APIResponse> {
+  const url = `${API_BASE}/elitea_core/applications/prompt_lib/${DEFAULT_PROJECT_ID}`;
+  return request.post(url, {
     data: {
       name: fixture.name,
       description: fixture.description ?? '',
@@ -348,12 +363,6 @@ export async function createApplication(
       ],
     },
   });
-  if (!resp.ok()) await refuse('createApplication', 'POST', url, resp);
-  const body = (await resp.json()) as { id?: unknown };
-  if (typeof body.id !== 'string') {
-    throw new Error(`createApplication: the create answered no id: ${JSON.stringify(body).slice(0, 300)}`);
-  }
-  return body.id;
 }
 
 /** Read one application back. Throws on any non-2xx, naming the refusal. */

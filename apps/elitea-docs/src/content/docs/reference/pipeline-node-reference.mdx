@@ -18,8 +18,8 @@ The Flow editor's Add-node menu offers more node types than the runtime compiler
   <Tab title="Render-only / deprecated">
     `tool`, `pipeline`, `function`, `loop`, `loop_from_tool`, and `condition` still appear in some existing flows for backward compatibility, but the compiler has no execution arm for them — their editor tooltips still point at older migration material that this documentation set does not carry forward. Rebuild any flow that still uses one of these with an admitted node type instead.
   </Tab>
-  <Tab title="No compiler arm yet">
-    `code` and `custom` render in the editor but have no compiler arm either, so the Add-node menu withholds them.
+  <Tab title="Code and custom">
+    `code` has a compiler arm and runs in the deployment's code sandbox. A deployment with no code sandbox does not offer the Code node in the Add-node menu, and refuses to save or run a pipeline that has one, with the message "this deployment has no code sandbox". `custom` has no compiler arm, so the Add-node menu withholds it.
   </Tab>
   <Tab title="Sentinels">
     `END` marks a pipeline's completion point; `ghost` and `defaultType` are internal placeholders you will not select directly.
