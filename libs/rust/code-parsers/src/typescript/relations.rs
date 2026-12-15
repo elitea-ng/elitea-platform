@@ -117,29 +117,56 @@ fn is_non_callable_keyword(name: &str) -> bool {
     is_keyword(name) && !matches!(name, "get" | "set" | "delete" | "from" | "of")
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TsParentKind {
+    Object,
+    TypeMemberContainer,
+    ExportStatement,
+    Other,
+}
+
+impl TsParentKind {
+    fn from_kind(kind: &str) -> Self {
+        match kind {
+            "object" => Self::Object,
+            "interface_body" | "class_body" => Self::TypeMemberContainer,
+            "export_statement" => Self::ExportStatement,
+            _ => Self::Other,
+        }
+    }
+}
+
+type TypeUndoFrame = Vec<(String, Option<String>)>;
+type CallUndoFrame = Vec<(String, Option<(String, bool)>)>;
+
 pub(super) struct RelationshipExtractor<'a> {
     source: &'a Source,
     file_path: &'a str,
     symbols: &'a [Symbol],
     by_name: HashMap<&'a str, usize>,
     by_full_name: HashMap<&'a str, usize>,
+    by_range: HashMap<Range, usize>,
     pub(super) relationships: Vec<Relationship>,
     scope_stack: Vec<String>,
     class_scope_stack: Vec<String>,
     current: Option<usize>,
-    /// The interned id of (scope stack, current symbol).
+    /// The interned id of (scope stack, current symbol, `inside_function`).
     state: u32,
-    states: HashMap<(String, Option<usize>), u32>,
+    states: HashMap<(String, Option<usize>, bool), u32>,
     visited: HashSet<(usize, u32)>,
     /// Add each call's receiver ([`crate::ParseOptions::call_receivers`]).
     pub(super) call_receivers: bool,
     pub(super) enhanced_graph: bool,
+    fn_depth: usize,
+    parent_kinds: Vec<TsParentKind>,
+    claimed_callables: HashMap<usize, bool>,
     local_var_types: HashMap<String, String>,
     local_var_call_sources: HashMap<String, (String, bool)>,
+    type_undo: Vec<TypeUndoFrame>,
+    call_undo: Vec<CallUndoFrame>,
     local_var_bindings: Vec<HashSet<String>>,
     type_param_scopes: Vec<HashSet<String>>,
     class_field_types: HashMap<(String, String), String>,
-    callable_symbol_ranges: HashSet<Range>,
 }
 
 impl<'a> RelationshipExtractor<'a> {
@@ -154,21 +181,17 @@ impl<'a> RelationshipExtractor<'a> {
     ) -> Self {
         let mut by_name = HashMap::new();
         let mut by_full_name = HashMap::new();
-        let mut callable_symbol_ranges = HashSet::new();
+        let mut by_range = HashMap::new();
         for (index, symbol) in symbols.iter().enumerate() {
             by_name.entry(symbol.name.as_str()).or_insert(index);
             if let Some(full) = symbol.full_name.as_deref().filter(|f| !f.is_empty()) {
                 by_full_name.entry(full).or_insert(index);
             }
-            if matches!(
+            if !matches!(
                 symbol.symbol_type,
-                SymbolType::Function
-                    | SymbolType::Class
-                    | SymbolType::Interface
-                    | SymbolType::Enum
-                    | SymbolType::TypeAlias
+                SymbolType::Module | SymbolType::Parameter
             ) {
-                callable_symbol_ranges.insert(symbol.range);
+                by_range.entry(symbol.range).or_insert(index);
             }
         }
         let mut extractor = Self {
@@ -177,6 +200,7 @@ impl<'a> RelationshipExtractor<'a> {
             symbols,
             by_name,
             by_full_name,
+            by_range,
             relationships: Vec::new(),
             scope_stack: Vec::new(),
             class_scope_stack: Vec::new(),
@@ -186,15 +210,59 @@ impl<'a> RelationshipExtractor<'a> {
             visited: HashSet::new(),
             call_receivers: false,
             enhanced_graph,
+            fn_depth: 0,
+            parent_kinds: Vec::new(),
+            claimed_callables: HashMap::new(),
             local_var_types: HashMap::new(),
             local_var_call_sources: HashMap::new(),
+            type_undo: Vec::new(),
+            call_undo: Vec::new(),
             local_var_bindings: Vec::new(),
             type_param_scopes: Vec::new(),
             class_field_types,
-            callable_symbol_ranges,
         };
         extractor.refresh_state();
         extractor
+    }
+
+    fn push_undo_frame(&mut self) {
+        self.type_undo.push(Vec::new());
+        self.call_undo.push(Vec::new());
+    }
+
+    fn pop_undo_frame(&mut self) {
+        if let Some(entries) = self.type_undo.pop() {
+            for (k, prev) in entries.into_iter().rev() {
+                if let Some(v) = prev {
+                    self.local_var_types.insert(k, v);
+                } else {
+                    self.local_var_types.remove(&k);
+                }
+            }
+        }
+        if let Some(entries) = self.call_undo.pop() {
+            for (k, prev) in entries.into_iter().rev() {
+                if let Some(v) = prev {
+                    self.local_var_call_sources.insert(k, v);
+                } else {
+                    self.local_var_call_sources.remove(&k);
+                }
+            }
+        }
+    }
+
+    fn insert_local_var_type(&mut self, key: String, val: String) {
+        let prev = self.local_var_types.insert(key.clone(), val);
+        if let Some(frame) = self.type_undo.last_mut() {
+            frame.push((key, prev));
+        }
+    }
+
+    fn insert_local_call_source(&mut self, key: String, val: (String, bool)) {
+        let prev = self.local_var_call_sources.insert(key.clone(), val);
+        if let Some(frame) = self.call_undo.last_mut() {
+            frame.push((key, prev));
+        }
     }
 
     fn is_type_parameter(&self, name: &str) -> bool {
@@ -319,7 +387,11 @@ impl<'a> RelationshipExtractor<'a> {
     }
 
     fn refresh_state(&mut self) {
-        let key = (self.scope_stack.join("\u{0}"), self.current);
+        let key = (
+            self.scope_stack.join("\u{0}"),
+            self.current,
+            self.fn_depth > 0,
+        );
         let next = u32::try_from(self.states.len()).unwrap_or(u32::MAX);
         self.state = *self.states.entry(key).or_insert(next);
     }
@@ -406,17 +478,32 @@ impl<'a> RelationshipExtractor<'a> {
                 annotations.insert("local".to_owned(), Value::Bool(true));
             }
         }
+        if self.enhanced_graph
+            && matches!(
+                rel_type,
+                RelationshipType::Calls | RelationshipType::Creates
+            )
+        {
+            annotations.insert("inside_function".to_owned(), Value::Bool(self.fn_depth > 0));
+        }
         let mut rel = Relationship::new(self.source_name(source), target, rel_type, self.file_path);
         rel.source_range = Some(range(node));
         rel.annotations = annotations;
         self.relationships.push(rel);
     }
 
-    #[allow(clippy::too_many_lines)]
     pub(super) fn visit(&mut self, node: Node<'_>) {
         if !self.visited.insert((node.id(), self.state)) {
             return;
         }
+        let parent_kind = self.parent_kinds.last().copied();
+        self.parent_kinds.push(TsParentKind::from_kind(node.kind()));
+        self.visit_inner(node, parent_kind);
+        self.parent_kinds.pop();
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn visit_inner(&mut self, node: Node<'_>, parent_kind: Option<TsParentKind>) {
         match node.kind() {
             "program" if self.enhanced_graph => {
                 let file_stem = stem(self.file_path);
@@ -438,11 +525,30 @@ impl<'a> RelationshipExtractor<'a> {
                     return;
                 }
             }
+            "class" if self.enhanced_graph && self.by_range.contains_key(&range(node)) => {
+                self.visit_scope(node);
+                return;
+            }
             "function_declaration" => {
                 self.visit_function(node, &["identifier"]);
                 if self.enhanced_graph {
                     return;
                 }
+            }
+            "generator_function_declaration" if self.enhanced_graph => {
+                self.visit_function(node, &["identifier"]);
+                return;
+            }
+            "function_signature" if self.enhanced_graph => {
+                if let Some(symbol) = self.by_range.get(&range(node)).copied() {
+                    self.push_type_params(node);
+                    if let Some(params) = find_child(node, &["formal_parameters"]) {
+                        self.parameter_references(params, symbol);
+                    }
+                    self.return_type_references(node, symbol);
+                    self.pop_type_params();
+                }
+                return;
             }
             "method_definition" => {
                 self.visit_function(node, &["property_identifier", "identifier"]);
@@ -452,47 +558,43 @@ impl<'a> RelationshipExtractor<'a> {
             }
             "lexical_declaration" => {
                 if self.enhanced_graph {
-                    if self.visit_lexical_declaration_enhanced(node) {
-                        return;
-                    }
-                } else {
-                    self.visit_lexical_declaration(node);
+                    self.visit_ts_var_decl_enhanced(node);
+                    return;
+                }
+                self.visit_lexical_declaration(node);
+            }
+            "variable_declaration" if self.enhanced_graph => {
+                self.visit_ts_var_decl_enhanced(node);
+                return;
+            }
+            "pair" if self.enhanced_graph && parent_kind == Some(TsParentKind::Object) => {
+                if self.visit_ts_pair_enhanced(node) {
+                    return;
                 }
             }
-            "arrow_function" | "function_expression"
-                if self.enhanced_graph
-                    && node
-                        .parent()
-                        .is_some_and(|p| p.kind() != "variable_declarator") =>
+            "assignment_expression" if self.enhanced_graph => {
+                if self.visit_ts_assignment_enhanced(node) {
+                    return;
+                }
+            }
+            "export_statement" if self.enhanced_graph && super::ast::has_child(node, "default") => {
+                if self.visit_ts_default_export_enhanced(node) {
+                    return;
+                }
+            }
+            "arrow_function" | "function_expression" | "generator_function"
+                if self.enhanced_graph =>
             {
-                let saved_locals = self.local_var_types.clone();
-                let saved_calls = self.local_var_call_sources.clone();
-                self.push_type_params(node);
-                self.local_var_bindings.push(HashSet::new());
-                self.seed_param_bindings(node);
-                if let Some(params) = find_child(node, &["formal_parameters"]) {
-                    if let Some(cur) = self.current {
-                        self.parameter_references(params, cur);
-                    }
-                    self.seed_ts_params(params);
+                if self.claimed_callables.contains_key(&node.id()) {
+                    return;
                 }
-                if let Some(cur) = self.current {
-                    self.return_type_references(node, cur);
-                }
-                for child in children(node) {
-                    self.visit(child);
-                }
-                self.local_var_bindings.pop();
-                self.pop_type_params();
-                self.local_var_call_sources = saved_calls;
-                self.local_var_types = saved_locals;
+                self.visit_ts_unclaimed_callable(node);
                 return;
             }
             "statement_block" | "for_statement" | "for_in_statement" | "catch_clause"
                 if self.enhanced_graph && !self.local_var_bindings.is_empty() =>
             {
-                let saved_locals = self.local_var_types.clone();
-                let saved_calls = self.local_var_call_sources.clone();
+                self.push_undo_frame();
                 let mut block_bindings = HashSet::new();
                 let mut names = Vec::new();
                 if node.kind() == "catch_clause"
@@ -512,8 +614,7 @@ impl<'a> RelationshipExtractor<'a> {
                     self.visit(child);
                 }
                 self.local_var_bindings.pop();
-                self.local_var_call_sources = saved_calls;
-                self.local_var_types = saved_locals;
+                self.pop_undo_frame();
                 return;
             }
             "call_expression" => self.visit_call(node),
@@ -543,13 +644,18 @@ impl<'a> RelationshipExtractor<'a> {
 
     /// A class or interface: walk the children with its name pushed.
     fn visit_scope(&mut self, node: Node<'_>) {
-        let Some(name_node) = find_child(node, &["type_identifier"]) else {
+        let name = if let Some(name_node) = find_child(node, &["type_identifier"]) {
+            self.text(name_node)
+        } else if self.enhanced_graph
+            && let Some(sym_idx) = self.by_range.get(&range(node)).copied()
+        {
+            self.symbols[sym_idx].name.clone()
+        } else {
             return;
         };
-        let name = self.text(name_node);
         let is_class = matches!(
             node.kind(),
-            "class_declaration" | "abstract_class_declaration"
+            "class_declaration" | "abstract_class_declaration" | "class"
         );
         if is_class {
             self.class_scope_stack.push(name.clone());
@@ -568,91 +674,255 @@ impl<'a> RelationshipExtractor<'a> {
         self.refresh_state();
     }
 
+    fn visit_param_default_exprs(&mut self, params: Node<'_>) {
+        for param in children(params) {
+            if matches!(
+                param.kind(),
+                "required_parameter" | "optional_parameter" | "assignment_pattern"
+            ) {
+                let val = param.child_by_field_name("value").or_else(|| {
+                    let mut after_eq = false;
+                    for c in children(param) {
+                        if c.kind() == "=" {
+                            after_eq = true;
+                        } else if after_eq && c.is_named() {
+                            return Some(c);
+                        }
+                    }
+                    None
+                });
+                if let Some(v) = val {
+                    self.visit(v);
+                }
+            }
+        }
+    }
+
+    fn walk_callable_body(&mut self, fn_node: Node<'_>, ref_owner: Option<usize>) {
+        self.push_undo_frame();
+        self.push_type_params(fn_node);
+        self.local_var_bindings.push(HashSet::new());
+        self.seed_param_bindings(fn_node);
+        let params = find_child(fn_node, &["formal_parameters"]);
+        if let Some(owner) = ref_owner {
+            if let Some(p) = params {
+                self.parameter_references(p, owner);
+            }
+            self.return_type_references(fn_node, owner);
+        }
+        if let Some(p) = params {
+            self.seed_ts_params(p);
+        }
+        self.fn_depth += 1;
+        self.refresh_state();
+        if let Some(p) = params {
+            self.visit_param_default_exprs(p);
+        }
+        if let Some(body) = find_child(fn_node, &["statement_block"]) {
+            for child in children(body) {
+                self.visit(child);
+            }
+        } else {
+            let single_param_id = fn_node.child_by_field_name("parameter").map(|p| p.id());
+            for child in children(fn_node) {
+                if !matches!(
+                    child.kind(),
+                    "formal_parameters" | "=>" | "async" | "type_annotation" | "type_parameters"
+                ) && Some(child.id()) != single_param_id
+                {
+                    self.visit(child);
+                }
+            }
+        }
+        self.fn_depth -= 1;
+        self.local_var_bindings.pop();
+        self.pop_type_params();
+        self.pop_undo_frame();
+    }
+
     /// A function declaration or a method: parameter and return-type
     /// references, then the body with the symbol current.
     fn visit_function(&mut self, node: Node<'_>, name_kinds: &[&str]) {
-        let Some(name_node) = find_child(node, name_kinds) else {
-            return;
-        };
-        let name = self.text(name_node);
-        let is_obj_literal_method = self.enhanced_graph
-            && node.kind() == "method_definition"
-            && node.parent().is_some_and(|p| p.kind() == "object");
-        let symbol = if self.enhanced_graph {
-            if is_obj_literal_method {
-                None
-            } else {
-                self.find_symbol(&self.qualified(&name), &name)
-                    .filter(|&idx| self.symbols[idx].range == range(node))
-            }
-        } else {
-            self.find_symbol(&self.qualified(&name), &name)
-        };
-        self.push_type_params(node);
-        if let Some(symbol) = symbol {
-            if let Some(params) = find_child(node, &["formal_parameters"]) {
-                self.parameter_references(params, symbol);
-            }
-            self.return_type_references(node, symbol);
-        }
-        let old = self.current;
-        if self.enhanced_graph && symbol.is_none() {
-            let saved_locals = self.local_var_types.clone();
-            let saved_calls = self.local_var_call_sources.clone();
-            self.local_var_bindings.push(HashSet::new());
-            self.seed_param_bindings(node);
-            if let Some(params) = find_child(node, &["formal_parameters"]) {
-                if let Some(cur) = self.current {
-                    self.parameter_references(params, cur);
+        let name_node = find_child(node, name_kinds);
+        if self.enhanced_graph && node.kind() == "method_definition" {
+            for child in children(node) {
+                if matches!(child.kind(), "decorator" | "computed_property_name") {
+                    self.visit(child);
                 }
-                self.seed_ts_params(params);
             }
-            if let Some(cur) = self.current {
-                self.return_type_references(node, cur);
+        }
+        if !self.enhanced_graph {
+            let Some(name_node) = name_node else {
+                return;
+            };
+            let name = self.text(name_node);
+            let symbol = self.find_symbol(&self.qualified(&name), &name);
+            self.push_type_params(node);
+            if let Some(symbol) = symbol {
+                if let Some(params) = find_child(node, &["formal_parameters"]) {
+                    self.parameter_references(params, symbol);
+                }
+                self.return_type_references(node, symbol);
             }
+            let old = self.current;
+            self.set_current(symbol);
             if let Some(body) = find_child(node, &["statement_block"]) {
                 for child in children(body) {
                     self.visit(child);
                 }
             }
-            self.local_var_bindings.pop();
             self.pop_type_params();
-            self.local_var_call_sources = saved_calls;
-            self.local_var_types = saved_locals;
-            self.refresh_state();
+            self.set_current(old);
             return;
         }
-        let saved_state = if self.enhanced_graph {
-            let saved_locals = std::mem::take(&mut self.local_var_types);
-            let saved_calls = std::mem::take(&mut self.local_var_call_sources);
-            self.local_var_bindings.push(HashSet::new());
-            self.seed_param_bindings(node);
-            if let Some(params) = find_child(node, &["formal_parameters"]) {
-                self.seed_ts_params(params);
+
+        let symbol = self.by_range.get(&range(node)).copied();
+        let name = name_node
+            .map(|n| self.text(n))
+            .or_else(|| symbol.map(|idx| self.symbols[idx].name.clone()));
+        let old = self.current;
+        if symbol.is_some() {
+            if let Some(ref n) = name {
+                self.scope_stack.push(n.clone());
             }
-            Some((saved_locals, saved_calls))
+            self.current = symbol;
+            self.walk_callable_body(node, symbol);
+            if name.is_some() {
+                self.scope_stack.pop();
+            }
+            self.set_current(old);
         } else {
+            self.walk_callable_body(node, self.current);
+            self.refresh_state();
+        }
+    }
+
+    fn visit_ts_unclaimed_callable(&mut self, node: Node<'_>) {
+        let symbol = self.by_range.get(&range(node)).copied();
+        let old = self.current;
+        if let Some(sym_idx) = symbol {
+            let name = self.symbols[sym_idx].name.clone();
+            self.scope_stack.push(name);
+            self.current = Some(sym_idx);
+            self.walk_callable_body(node, Some(sym_idx));
+            self.scope_stack.pop();
+            self.set_current(old);
+        } else {
+            self.walk_callable_body(node, self.current);
+            self.refresh_state();
+        }
+    }
+
+    fn visit_ts_pair_enhanced(&mut self, node: Node<'_>) -> bool {
+        let Some(sym_idx) = self.by_range.get(&range(node)).copied() else {
+            return false;
+        };
+        let Some(val) = node.child_by_field_name("value") else {
+            return false;
+        };
+        let Some(callable) = self.unwrap_ts_callable(val) else {
+            return false;
+        };
+        if let Some(key) = node.child_by_field_name("key")
+            && key.kind() == "computed_property_name"
+        {
+            self.visit(key);
+        }
+        self.claimed_callables.insert(callable.id(), true);
+        let old = self.current;
+        let sym_name = self.symbols[sym_idx].name.clone();
+        self.scope_stack.push(sym_name);
+        self.current = Some(sym_idx);
+        self.walk_callable_body(callable, Some(sym_idx));
+        self.scope_stack.pop();
+        self.set_current(old);
+        if val.id() != callable.id() {
+            self.visit(val);
+        }
+        true
+    }
+
+    fn visit_ts_assignment_enhanced(&mut self, node: Node<'_>) -> bool {
+        let Some(sym_idx) = self.by_range.get(&range(node)).copied() else {
+            return false;
+        };
+        let (Some(lhs), Some(rhs)) = (
+            node.child_by_field_name("left"),
+            node.child_by_field_name("right"),
+        ) else {
+            return false;
+        };
+        let Some(callable) = self.unwrap_ts_callable(rhs) else {
+            return false;
+        };
+        self.visit(lhs);
+        self.claimed_callables.insert(callable.id(), true);
+        let old = self.current;
+        let sym_name = self.symbols[sym_idx].name.clone();
+        let custom_parent = self.symbols[sym_idx].parent_symbol.clone();
+        let saved_scope = if let Some(cp) = custom_parent {
+            let mut next_scope = vec![cp, sym_name];
+            std::mem::swap(&mut self.scope_stack, &mut next_scope);
+            Some(next_scope)
+        } else {
+            self.scope_stack.push(sym_name);
             None
         };
-        if self.enhanced_graph {
-            self.scope_stack.push(name.clone());
-        }
-        self.set_current(symbol);
-        if let Some(body) = find_child(node, &["statement_block"]) {
-            for child in children(body) {
-                self.visit(child);
-            }
-        }
-        if self.enhanced_graph {
+        self.current = Some(sym_idx);
+        self.walk_callable_body(callable, Some(sym_idx));
+        if let Some(prev) = saved_scope {
+            self.scope_stack = prev;
+        } else {
             self.scope_stack.pop();
         }
-        if let Some((saved_locals, saved_calls)) = saved_state {
-            self.local_var_bindings.pop();
-            self.local_var_types = saved_locals;
-            self.local_var_call_sources = saved_calls;
-        }
-        self.pop_type_params();
         self.set_current(old);
+        if rhs.id() != callable.id() {
+            self.visit(rhs);
+        }
+        true
+    }
+
+    fn visit_ts_default_export_enhanced(&mut self, node: Node<'_>) -> bool {
+        let mut val_node = None;
+        for c in children(node) {
+            if c.is_named() && c.kind() != "comment" {
+                val_node = Some(c);
+                break;
+            }
+        }
+        let Some(val) = val_node else {
+            return false;
+        };
+        let Some(sym_idx) = self.by_range.get(&range(val)).copied() else {
+            return false;
+        };
+        if self.symbols[sym_idx].symbol_type != SymbolType::Function
+            || self.symbols[sym_idx].name != "default"
+        {
+            return false;
+        }
+        let callable = if matches!(
+            val.kind(),
+            "function_declaration" | "generator_function_declaration"
+        ) {
+            val
+        } else {
+            let Some(c) = self.unwrap_ts_callable(val) else {
+                return false;
+            };
+            c
+        };
+        self.claimed_callables.insert(callable.id(), true);
+        let old = self.current;
+        self.scope_stack.push("default".to_owned());
+        self.current = Some(sym_idx);
+        self.walk_callable_body(callable, Some(sym_idx));
+        self.scope_stack.pop();
+        self.set_current(old);
+        if val.id() != callable.id() {
+            self.visit(val);
+        }
+        true
     }
 
     fn seed_ts_params(&mut self, params: Node<'_>) {
@@ -669,8 +939,34 @@ impl<'a> RelationshipExtractor<'a> {
         }
     }
 
-    fn unwrap_ts_callable<'n>(&self, init: Node<'n>) -> Option<Node<'n>> {
-        if matches!(init.kind(), "arrow_function" | "function_expression") {
+    fn unwrap_ts_callable<'n>(&self, mut init: Node<'n>) -> Option<Node<'n>> {
+        let mut steps = 0usize;
+        while steps < 8
+            && matches!(
+                init.kind(),
+                "parenthesized_expression"
+                    | "as_expression"
+                    | "satisfies_expression"
+                    | "type_assertion"
+                    | "non_null_expression"
+                    | "instantiation_expression"
+            )
+        {
+            let mut next = None;
+            for c in children(init) {
+                if c.is_named() && !matches!(c.kind(), "type_arguments" | "type_annotation") {
+                    next = Some(c);
+                    break;
+                }
+            }
+            let Some(n) = next else { break };
+            init = n;
+            steps += 1;
+        }
+        if matches!(
+            init.kind(),
+            "arrow_function" | "function_expression" | "generator_function"
+        ) {
             return Some(init);
         }
         if init.kind() != "call_expression" {
@@ -682,9 +978,15 @@ impl<'a> RelationshipExtractor<'a> {
             return None;
         }
         let args = find_child(init, &["arguments"])?;
-        children(args)
-            .into_iter()
-            .find(|c| matches!(c.kind(), "arrow_function" | "function_expression"))
+        for c in children(args) {
+            if matches!(
+                c.kind(),
+                "arrow_function" | "function_expression" | "generator_function"
+            ) {
+                return Some(c);
+            }
+        }
+        None
     }
 
     fn unwrap_ts_value(mut node: Node<'_>) -> Node<'_> {
@@ -709,63 +1011,38 @@ impl<'a> RelationshipExtractor<'a> {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn visit_lexical_declaration_enhanced(&mut self, node: Node<'_>) -> bool {
-        let mut handled_callable = false;
+    fn visit_ts_var_decl_enhanced(&mut self, node: Node<'_>) {
         for declarator in children(node) {
             if declarator.kind() != "variable_declarator" {
                 continue;
             }
-            let callable = children(declarator)
-                .into_iter()
-                .find_map(|c| self.unwrap_ts_callable(c));
-            if let Some(arrow) = callable
-                && let Some(identifier) = find_child(declarator, &["identifier"])
+            if let Some(identifier) = declarator
+                .child_by_field_name("name")
+                .filter(|n| n.kind() == "identifier")
+                && let Some(val) = declarator.child_by_field_name("value")
+                && let Some(arrow) = self.unwrap_ts_callable(val)
             {
                 let var_name = self.text(identifier);
-                handled_callable = true;
-                let symbol = self.find_symbol(&self.qualified(&var_name), &var_name);
-                let saved_locals = std::mem::take(&mut self.local_var_types);
-                let saved_calls = std::mem::take(&mut self.local_var_call_sources);
-                self.push_type_params(arrow);
-                self.local_var_bindings.push(HashSet::new());
-                self.seed_param_bindings(arrow);
-                if let Some(symbol) = symbol {
-                    if let Some(params) = find_child(arrow, &["formal_parameters"]) {
-                        self.parameter_references(params, symbol);
-                        self.seed_ts_params(params);
-                    }
-                    self.return_type_references(declarator, symbol);
-                } else if let Some(params) = find_child(arrow, &["formal_parameters"]) {
-                    self.seed_ts_params(params);
-                }
+                self.claimed_callables.insert(arrow.id(), true);
+                let symbol = self.by_range.get(&range(declarator)).copied();
                 let old = self.current;
                 self.scope_stack.push(var_name);
                 if symbol.is_some() {
-                    self.set_current(symbol);
-                } else {
-                    self.refresh_state();
+                    self.current = symbol;
                 }
-                if let Some(body) = find_child(arrow, &["statement_block"]) {
-                    for child in children(body) {
-                        self.visit(child);
-                    }
-                } else {
-                    for child in children(arrow) {
-                        if !matches!(child.kind(), "formal_parameters" | "=>" | "async") {
-                            self.visit(child);
-                        }
-                    }
+                if let Some(sym) = symbol {
+                    self.return_type_references(declarator, sym);
                 }
+                self.walk_callable_body(arrow, symbol);
                 self.scope_stack.pop();
                 self.set_current(old);
-                self.local_var_bindings.pop();
-                self.pop_type_params();
-                self.local_var_types = saved_locals;
-                self.local_var_call_sources = saved_calls;
+                if val.id() != arrow.id() {
+                    self.visit(val);
+                }
                 continue;
             }
             if !self.local_var_bindings.is_empty()
-                && !self.callable_symbol_ranges.contains(&range(declarator))
+                && !self.by_range.contains_key(&range(declarator))
                 && let Some(lhs) = declarator.child_by_field_name("name")
             {
                 let mut names = Vec::new();
@@ -776,7 +1053,10 @@ impl<'a> RelationshipExtractor<'a> {
                     }
                 }
             }
-            if let Some(identifier) = find_child(declarator, &["identifier"]) {
+            if let Some(identifier) = declarator
+                .child_by_field_name("name")
+                .filter(|n| n.kind() == "identifier")
+            {
                 let var_name = self.text(identifier);
                 let explicit = find_child(declarator, &["type_annotation"])
                     .and_then(|a| super::ts_single_named_type(a, self.source))
@@ -787,7 +1067,7 @@ impl<'a> RelationshipExtractor<'a> {
                         .filter(|t| !self.is_type_parameter(t))
                 });
                 if let Some(ty) = explicit.or(from_new) {
-                    self.local_var_types.insert(var_name, ty);
+                    self.insert_local_var_type(var_name, ty);
                 } else if let Some(val) = declarator.child_by_field_name("value") {
                     let mut val = Self::unwrap_ts_value(val);
                     let is_awaited = val.kind() == "await_expression";
@@ -804,13 +1084,14 @@ impl<'a> RelationshipExtractor<'a> {
                             .or_else(|| children(val).into_iter().next())
                         && let Some(chain) = self.dotted_member_chain(callee)
                     {
-                        self.local_var_call_sources
-                            .insert(var_name, (chain, is_awaited));
+                        self.insert_local_call_source(var_name, (chain, is_awaited));
                     }
                 }
             }
+            for child in children(declarator) {
+                self.visit(child);
+            }
         }
-        handled_callable
     }
 
     /// `const f = (...) => ...` anywhere (not only at the top level).

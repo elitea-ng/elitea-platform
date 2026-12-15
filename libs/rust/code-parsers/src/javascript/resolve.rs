@@ -35,6 +35,7 @@ struct Index<'a> {
     reexports: &'a [Vec<JsReExport>],
     /// `declared_top`: per-file top-level `Class | Function | Constant | Variable` bare names.
     declared_top: Vec<HashSet<String>>,
+    has_default_symbol: Vec<bool>,
     /// `global_exports`: export name → `(file, entry)`, file order.
     global_exports: HashMap<&'a str, Vec<(usize, usize)>>,
     /// `per_file_method_index`: per file, class name → method names.
@@ -121,9 +122,11 @@ pub(super) fn resolve_cross_file(
     }
 
     let mut declared_top: Vec<HashSet<String>> = Vec::with_capacity(results.len());
+    let mut has_default_symbol: Vec<bool> = Vec::with_capacity(results.len());
     for result in &results {
         let prefix = format!("{}.", file_stem(&result.file_path));
         let mut names = HashSet::new();
+        let mut has_def = false;
         for symbol in &result.symbols {
             if matches!(
                 symbol.symbol_type,
@@ -137,10 +140,14 @@ pub(super) fn resolve_cross_file(
                 .and_then(|f| f.strip_prefix(&prefix))
                 == Some(symbol.name.as_str())
             {
+                if symbol.name == "default" {
+                    has_def = true;
+                }
                 names.insert(symbol.name.clone());
             }
         }
         declared_top.push(names);
+        has_default_symbol.push(has_def);
     }
 
     let mut global_exports: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
@@ -204,6 +211,7 @@ pub(super) fn resolve_cross_file(
         imports_by_file: &imports,
         reexports: &reexports,
         declared_top,
+        has_default_symbol,
         global_exports,
         methods,
         method_files,
@@ -552,7 +560,8 @@ fn apply_dotted_js_binding(
                         annotate(rel, "call_kind", "namespace_function");
                     }
                     rel.target_symbol = if !symbol.is_empty()
-                        && symbol != "default"
+                        && (symbol != "default"
+                            || (index.enhanced_graph && index.has_default_symbol[tf]))
                         && symbol != super::visitor::DEFAULT_EXPORT
                     {
                         symbol
@@ -641,7 +650,8 @@ fn apply_js_binding_to_rel(
                     annotate(rel, "call_kind", "imported_function");
                 }
                 if !symbol.is_empty()
-                    && symbol != "default"
+                    && (symbol != "default"
+                        || (index.enhanced_graph && index.has_default_symbol[*tf]))
                     && symbol != super::visitor::DEFAULT_EXPORT
                 {
                     rel.target_symbol.clone_from(symbol);
