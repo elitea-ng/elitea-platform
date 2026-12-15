@@ -31,7 +31,7 @@
 //! `https://ghe.example.com/api/v3`) clones from its own host. That clone
 //! host is admitted BEFORE the App is asked for anything, and the API host
 //! must then be the admitted host itself or, for `github.com` only,
-//! `api.github.com` ([`api_host_matches`]); anything else is refused. So
+//! `api.github.com` (`api_host_matches`); anything else is refused. So
 //! the usual `github.com` entry admits a github.com App source, a GHE source
 //! needs its own host listed (as its clone already did), and no entry admits
 //! a request to a host the clone could not reach anyway. This is safe
