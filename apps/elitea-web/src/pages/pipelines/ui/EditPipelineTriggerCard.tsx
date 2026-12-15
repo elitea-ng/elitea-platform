@@ -29,8 +29,8 @@ const urlSx: SxProps<Theme> = {
   wordBreak: 'break-all',
   padding: '0.5rem',
   borderRadius: (theme: Theme) => theme.vars.shape.radiusMd,
-  backgroundColor: 'background.default',
-  color: 'text.secondary',
+  backgroundColor: 'role.bg',
+  color: 'role.textMuted',
 };
 
 /** What the card may offer, decided once so the JSX below reads as a layout. */
@@ -76,11 +76,11 @@ function WebhookTypeSection({ type, storedType, signatureHeader, live, disabled,
         onChange={(value) => onChange(webhookTypeFromValue(value))}
         disabled={disabled}
       />
-      <Typography variant="bodySmall" color="text.secondary" data-testid="pipeline-trigger-type-help">
+      <Typography variant="bodySmall" color="role.textMuted" data-testid="pipeline-trigger-type-help">
         {webhookTypeHelp(type, signatureHeader)}
       </Typography>
       {live && type !== storedType && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="pipeline-trigger-type-pending">
+        <Typography variant="bodySmall" color="role.textMuted" data-testid="pipeline-trigger-type-pending">
           {t(
             'pipelines.pipelineWebhookModal.modePending',
             'Applying this type rotates the credential: the current secret stops working and the sender has to be given the new one.',
@@ -175,7 +175,7 @@ export function EditPipelineTriggerCard(props: EditPipelineTriggerCardProps): Re
 
   return (
     <Box sx={rowSx} data-testid="pipeline-trigger-card">
-      <Typography variant="bodyMedium" color="text.secondary">
+      <Typography variant="bodyMedium" color="role.textMuted">
         {t(
           'pages.pipelines.editPipeline.triggers.trigger.description',
           'An external system can start this pipeline version by calling this URL with its secret.',
@@ -205,7 +205,7 @@ export function EditPipelineTriggerCard(props: EditPipelineTriggerCardProps): Re
       )}
 
       {state.live && typeof lastUsed === 'string' && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="pipeline-trigger-last-used">
+        <Typography variant="bodySmall" color="role.textMuted" data-testid="pipeline-trigger-last-used">
           {t('pages.pipelines.editPipeline.triggers.trigger.lastUsed', 'Last called: {{when}}', {
             when: new Date(lastUsed).toLocaleString(),
           })}

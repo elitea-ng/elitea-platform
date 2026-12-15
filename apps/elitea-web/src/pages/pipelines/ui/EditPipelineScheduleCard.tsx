@@ -80,14 +80,14 @@ function ScheduleStatus(props: {
   return (
     <>
       {typeof nextRun === 'string' && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="pipeline-schedule-next-run">
+        <Typography variant="bodySmall" color="role.textMuted" data-testid="pipeline-schedule-next-run">
           {t('pages.pipelines.editPipeline.triggers.schedule.nextRun', 'Next run: {{when}}', {
             when: new Date(nextRun).toLocaleString(),
           })}
         </Typography>
       )}
       {outcome !== undefined && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="pipeline-schedule-last-result">
+        <Typography variant="bodySmall" color="role.textMuted" data-testid="pipeline-schedule-last-result">
           {outcome}
         </Typography>
       )}
@@ -150,7 +150,7 @@ export function EditPipelineScheduleCard(props: EditPipelineScheduleCardProps): 
 
   return (
     <Box sx={rowSx} data-testid="pipeline-schedule-card">
-      <Typography variant="bodyMedium" color="text.secondary">
+      <Typography variant="bodyMedium" color="role.textMuted">
         {t(
           'pages.pipelines.editPipeline.triggers.schedule.description',
           'The platform runs this pipeline version on a schedule, as the person who last saved it.',
