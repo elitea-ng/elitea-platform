@@ -9273,5 +9273,7 @@
   "pages.admin.securityExport.lag.none": "Up to date",
   "pages.admin.securityExport.lag.seconds": "{{count}} s",
   "pages.admin.securitySignals.live.new": "New signals: {{count}}",
-  "pages.admin.securitySignals.live.show": "Show"
+  "pages.admin.securitySignals.live.show": "Show",
+  "widgets.chat.plusChatButton.menuInvite": "Invite Users",
+  "widgets.chatBox.inviteFailed": "The people could not be added to this chat. Add them from Participants."
 }

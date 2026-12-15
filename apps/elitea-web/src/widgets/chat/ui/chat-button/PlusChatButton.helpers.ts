@@ -31,6 +31,17 @@ export interface PlusChatButtonEntitySubmenus {
    * and this widget, and the two travel together by definition.
    */
   readonly onOpen?: () => void;
+  /**
+   * "Invite Users" (issue 3708): a direct action row at the foot of the menu, offered only to a new chat in a team
+   * project, before its first message. Absent: no row.
+   */
+  readonly invite?: PlusChatButtonInvite | undefined;
+}
+
+/** The "Invite Users" row: `count` people are already waiting to join the chat, `onOpen` opens the picker. */
+export interface PlusChatButtonInvite {
+  readonly count: number;
+  readonly onOpen: () => void;
 }
 
 /** One project skill in the "+" menu's Skills submenu (ADR-0050 amendment 3, decision 9). */

@@ -62,6 +62,8 @@ import { useResolvedTarget } from './hooks/useResolvedTarget';
 import { useChatBoxModelSelection } from './hooks/useChatBoxModelSelection';
 import { usePublicAgentModel } from './hooks/usePublicAgentModel';
 import { useChatBoxInternalTools } from './hooks/useChatBoxInternalTools';
+import { ChatBoxInvitePicker } from './ChatBoxInvitePicker';
+import { useChatBoxInvite } from './hooks/useChatBoxInvite';
 import { useChatBoxVersioning } from './hooks/useChatBoxVersioning';
 import { useAddEntityParticipant } from './hooks/useAddEntityParticipant';
 import { useActiveParticipantSelection } from './hooks/useActiveParticipantSelection';
@@ -106,6 +108,9 @@ const ChatBoxInner = memo(function ChatBox({
 
   const data = useChatBoxData(buildChatBoxDataParams({ activeConversation, activeParticipant, projectId, userId, userName, userAvatar, isAgentsPage, screenKey }));
   const messages = data.messageList.messages;
+  const hasMessages = messages.some((message) => message.id !== WELCOME_MESSAGE_ID); // the client-only welcome row is not history
+  const invite = useChatBoxInvite({ projectId, conversationId, hasMessages, isAgentsPage, editorTest }); // issue 3708
+  const onCreatedWithInvite = invite.wrapCreated(onConversationCreated);
   // ADR-0050 D7c: who an unaddressed message goes to, derived once for the send, the stream identity, the attachments gate and "To:".
   const target = useResolvedTarget(activeParticipant, conversationParticipants, messages, conversationMeta);
   const { participantForEditor, normalisedParticipants, agentEditorParticipantDetails, isFetchingParticipantDetails, assistantName, areAttachmentsGated, grantableTools, canOfferUnattended, isPipelineTarget, welcomeMessage, participantStarters, targetVersionDetails } = useChatBoxParticipant({ activeParticipant, conversationParticipants, target, isAgentsPage, editorTest });
@@ -215,9 +220,8 @@ const ChatBoxInner = memo(function ChatBox({
     participants: normalisedParticipants,
     onChangeParticipant,
     createConversation: () => createConversationForSend(''),
-    onConversationCreated,
-    // the client-only welcome row is not history
-    hasMessages: messages.some((message) => message.id !== WELCOME_MESSAGE_ID),
+    onConversationCreated: onCreatedWithInvite,
+    hasMessages,
     createdParticipants: createdParticipantsOf(editorCallbacks),
   });
   // `isStreamingNow` is derived from the PERSISTED message groups, which carry no
@@ -310,7 +314,7 @@ const ChatBoxInner = memo(function ChatBox({
     conversationUuid,
     editorTest,
     readAloud,
-    onConversationCreated,
+    onConversationCreated: onCreatedWithInvite,
     onSkillsUnavailable: voiceFeedback.onError,
     send: sendTransport,
     stopTask: stopChatTaskMutateAsync,
@@ -346,7 +350,7 @@ const ChatBoxInner = memo(function ChatBox({
             inputState={{ ...inputState, isStreaming, isStopping: composer.isStopping, areAttachmentsDisabled }}
             media={{ readAloud, voiceFeedback }}
             tools={{ internal: internalTools, model: modelSelection, llmSettings: effectiveLlmSettings, onSetLLMSettings: chatModel.onSetSettings, onResetLLMSettings: chatModel.onReset, onEditLlmSettings: llmSettingsDialog.onEdit, unattended, orchestrator: orchestrator.binding }}
-            extensions={{ contextIndicator, editorCallbacks, entitySubmenus }}
+            extensions={{ contextIndicator, editorCallbacks, entitySubmenus, invite: invite.menu }}
           />
         )}
       </Box>
@@ -384,6 +388,7 @@ const ChatBoxInner = memo(function ChatBox({
       {llmSettingsDialog.dialog}
       <ErrorToast message={chatModel.error} onClose={() => chatModel.clearError?.()} testId="chat-public-agent-model-error" />
       {voiceFeedback.alert}
+      <ChatBoxInvitePicker invite={invite} />
     </Box>
   );
 });
