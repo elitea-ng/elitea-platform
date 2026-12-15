@@ -1564,6 +1564,47 @@ func participantDisplayMeta(entityName string, entityMeta map[string]any) []byte
 	return encoded
 }
 
+// toolkitNameForParticipant fills the display name of a toolkit participant a
+// client added without one (issue 3363: the toolkit Test chat sent only id and
+// project_id, so the participant rendered as the fallback "Elitea"). The name
+// comes from the toolkit row in the conversation's own project; a missing row,
+// an unreadable id or a name already sent leave the participant as it was. The
+// returned map is a copy: entity_meta, which identifies the participant, is
+// never changed.
+func toolkitNameForParticipant(ctx context.Context, transaction pgx.Tx, s, entityName string, entityMeta map[string]any) (map[string]any, bool) {
+	if entityName != "toolkit" {
+		return nil, false
+	}
+	if name, _ := entityMeta["name"].(string); strings.TrimSpace(name) != "" {
+		return nil, false
+	}
+	toolkitID := intFromAny(entityMeta["id"])
+	if toolkitID == 0 {
+		if text, ok := entityMeta["id"].(string); ok {
+			toolkitID, _ = strconv.Atoi(strings.TrimSpace(text))
+		}
+	}
+	if toolkitID <= 0 {
+		return nil, false
+	}
+	// elitea_tools is legacy-owned, so a corpus-only database has none, and a
+	// failed SELECT would abort the caller's transaction: probe, never assume.
+	var table *string
+	if err := transaction.QueryRow(ctx, `SELECT to_regclass($1)::text`, s+".elitea_tools").Scan(&table); err != nil || table == nil {
+		return nil, false
+	}
+	var name *string
+	if err := transaction.QueryRow(ctx, fmt.Sprintf(`SELECT name FROM %s.elitea_tools WHERE id = $1`, s), toolkitID).Scan(&name); err != nil || name == nil || strings.TrimSpace(*name) == "" {
+		return nil, false
+	}
+	filled := make(map[string]any, len(entityMeta)+1)
+	for key, value := range entityMeta {
+		filled[key] = value
+	}
+	filled["name"] = *name
+	return filled, true
+}
+
 // AddParticipant attaches one entity to a conversation.
 //
 // DEFECT this shape corrects: the previous version always INSERTed a new
@@ -3618,8 +3659,12 @@ func addConversationParticipant(ctx context.Context, transaction pgx.Tx, s strin
 	if errors.Is(err, pgx.ErrNoRows) {
 		insert := fmt.Sprintf(`INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
 			VALUES (gen_random_uuid(), $1, $2::jsonb, $3::json) RETURNING id`, s)
+		displayMeta := participantDisplayMeta(entityName, entityMetaMap)
+		if filled, ok := toolkitNameForParticipant(ctx, transaction, s, entityName, entityMetaMap); ok {
+			displayMeta = participantDisplayMeta(entityName, filled)
+		}
 		if err = transaction.QueryRow(ctx, insert,
-			entityName, entityMeta, participantDisplayMeta(entityName, entityMetaMap),
+			entityName, entityMeta, displayMeta,
 		).Scan(&participantID); err != nil {
 			return 0, fmt.Errorf("conversations: create participant: %w", err)
 		}

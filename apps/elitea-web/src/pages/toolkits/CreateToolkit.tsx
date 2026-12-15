@@ -21,7 +21,7 @@ import { useMcpLoadTools } from './lib/useMcpLoadTools';
 import { SHAREPOINT_AUTH_MODALS } from './lib/sharepointAuthModals';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { useProjectScopeIsTeam } from './lib/usePersonalProjectId';
-import type { EditToolDetail } from './lib/toolkitFormTypes';
+import { CLEAN_VALIDATION, type EditToolDetail, type ToolkitValidationState } from './lib/toolkitFormTypes';
 
 /**
  * The TYPE PICKER paints its own full-bleed filter band and divider
@@ -196,6 +196,7 @@ export function CreateToolkit({ isMCP = false, isApplication = false, deps }: Cr
   const [formValues, setFormValues] = useState<Readonly<Record<string, unknown>>>({ type: params.toolkitType ?? '' });
   const [isDirty, setIsDirty] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+  const [validation, setValidation] = useState<ToolkitValidationState>(CLEAN_VALIDATION);
   const [createError, setCreateError] = useState<unknown>(undefined);
   /**
    * #613. The server now refuses a save whose credential reference does not
@@ -296,13 +297,13 @@ export function CreateToolkit({ isMCP = false, isApplication = false, deps }: Cr
     // changed, so the answer would not either. Any real edit drops it
     // (handleChangeToolDetail below), which is what re-arms Save.
     //
-    // DISCLOSED, NOT FIXED HERE: this page still passes no
-    // `onValidationStateChange`, so LOCAL field errors — a blank name on a type
-    // whose schema requires one — do not gate Save the way they do on the other
-    // two save paths (`SaveToolkitButton`/`CreateToolkitButton`). Wiring that
-    // gate makes a nameless create impossible, which is a separate behaviour
-    // change from this one and breaks three existing tests that deliberately
-    // save without a name.
+    // LOCAL field errors (a blank required name, a name past its limit) stop
+    // the save here and are revealed on their fields (#3779, #3777); the bar
+    // also keeps Save off while a field is over its limit.
+    if (validation.hasErrors) {
+      validation.triggerValidation();
+      return;
+    }
     if (saveValidation.toolkitValidation.isError) return;
     setIsCreating(true);
     setCreateError(undefined);
@@ -334,7 +335,7 @@ export function CreateToolkit({ isMCP = false, isApplication = false, deps }: Cr
     } finally {
       setIsCreating(false);
     }
-  }, [projectId, editToolDetail, formValues, createToolkitMutation, navigateToCreated, saveValidation]);
+  }, [projectId, editToolDetail, formValues, createToolkitMutation, navigateToCreated, saveValidation, validation]);
 
   // The page's name is the shell's crumb (`Toolkits ▸ New Toolkit`): the section crumb leads back to the list.
   usePageCrumbs([{ label: resolveCreateTitle(isApplication, isMCP) }]);
@@ -347,7 +348,7 @@ export function CreateToolkit({ isMCP = false, isApplication = false, deps }: Cr
           secondaryActions={
             <CreateToolkitToolTabBar
               toolkitType={editToolDetail.type}
-              isDirty={isDirty}
+              isDirty={isDirty && validation.overLimit !== true}
               isSaving={isCreating}
               isMCP={isMCP}
               isApplication={isApplication}
@@ -380,6 +381,7 @@ export function CreateToolkit({ isMCP = false, isApplication = false, deps }: Cr
             hideOperationButtons
             isMCP={isMCP}
             onSave={noopSave}
+            onValidationStateChange={setValidation}
             toolkitValidation={saveValidation.toolkitValidation}
             slots={toolkitFormSlots}
           />

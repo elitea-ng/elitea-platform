@@ -44,6 +44,9 @@ class ResizeObserverStub {
   }
 }
 
+/** Carries a `type`, so the page mounts the real schema-driven form (and its Toolkit Name field). */
+const GITHUB_SCHEMA = { type: 'object', metadata: { label: 'GitHub' }, properties: { selected_tools: { args_schemas: { search_code: { type: 'object' } } } } };
+
 beforeEach(() => {
   configureGeneratedClient({ baseUrl: '/api/v2' });
   vi.stubGlobal('ResizeObserver', ResizeObserverStub);
@@ -56,7 +59,7 @@ afterEach(() => {
 
 describe('CreateToolkit', () => {
   it('shows the type selector first, then the toolkit form once a type is picked', async () => {
-    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })));
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: GITHUB_SCHEMA })));
     const user = userEvent.setup();
     const createToolkit = vi.fn().mockResolvedValue({ id: 'tk-new', type: 'github', name: 'GitHub' });
 
@@ -82,7 +85,7 @@ describe('CreateToolkit', () => {
    * with every unit test still green and five journeys failing at once.
    */
   it('offers the chooser search box the journeys address it by', async () => {
-    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })));
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: GITHUB_SCHEMA })));
 
     renderToolkitsRoute(<CreateToolkit deps={{ createToolkit: vi.fn() }} />, '/toolkits/create', { projectId: 'proj-1' });
 
@@ -125,7 +128,7 @@ describe('CreateToolkit', () => {
   });
 
   it('does not render the save/cancel tab bar before a type is picked', async () => {
-    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })));
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: GITHUB_SCHEMA })));
     const createToolkit = vi.fn();
 
     renderToolkitsRoute(<CreateToolkit deps={{ createToolkit }} />, '/toolkits/create', { projectId: 'proj-1' });
@@ -135,7 +138,7 @@ describe('CreateToolkit', () => {
   });
 
   it('clicking Save after picking a type calls deps.createToolkit with the real project id and selected type', async () => {
-    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })));
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: GITHUB_SCHEMA })));
     const user = userEvent.setup();
     const createToolkit = vi.fn().mockResolvedValue({ id: 'tk-new', type: 'github', name: 'GitHub' });
 
@@ -143,6 +146,7 @@ describe('CreateToolkit', () => {
 
     await user.click(await screen.findByText('GitHub'));
 
+    await user.type(await screen.findByRole('textbox', { name: /toolkit name/i }), 'My toolkit');
     const saveButton = await screen.findByRole('button', { name: /save/i });
     await waitFor(() => expect(saveButton).not.toBeDisabled());
     await user.click(saveButton);
@@ -154,7 +158,7 @@ describe('CreateToolkit', () => {
   // Regression: a successful create used to be silently discarded — no
   // navigation, form still dirty, a second Save duplicated the toolkit.
   it('a successful Save REPLACES the create route with the created toolkit detail route', async () => {
-    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })));
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: GITHUB_SCHEMA })));
     const user = userEvent.setup();
     const createToolkit = vi.fn().mockResolvedValue({ id: 'tk-new', type: 'github', name: 'GitHub' });
 
@@ -162,6 +166,7 @@ describe('CreateToolkit', () => {
     const replaceSpy = vi.spyOn(router.history, 'replace');
 
     await user.click(await screen.findByText('GitHub'));
+    await user.type(await screen.findByRole('textbox', { name: /toolkit name/i }), 'My toolkit');
     const saveButton = await screen.findByRole('button', { name: /save/i });
     await waitFor(() => expect(saveButton).not.toBeDisabled());
     await user.click(saveButton);
@@ -173,7 +178,7 @@ describe('CreateToolkit', () => {
 
   // #2144: the list the user returns to must not serve its pre-create page.
   it('a successful Save marks the toolkits list stale so it refetches', async () => {
-    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })));
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: GITHUB_SCHEMA })));
     const user = userEvent.setup();
     const createToolkit = vi.fn().mockResolvedValue({ id: 'tk-new', type: 'github', name: 'GitHub' });
 
@@ -181,6 +186,7 @@ describe('CreateToolkit', () => {
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
 
     await user.click(await screen.findByText('GitHub'));
+    await user.type(await screen.findByRole('textbox', { name: /toolkit name/i }), 'My toolkit');
     const saveButton = await screen.findByRole('button', { name: /save/i });
     await waitFor(() => expect(saveButton).not.toBeDisabled());
     await user.click(saveButton);
@@ -192,7 +198,7 @@ describe('CreateToolkit', () => {
   // Issue 3684: "Create new" from an agent's + Toolkit menu must come back to
   // that agent with the toolkit to attach (`ToolMenu` reads `newToolkitId`).
   it('a successful Save opened from an agent goes back to its return_url with newToolkitId', async () => {
-    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })));
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: GITHUB_SCHEMA })));
     const user = userEvent.setup();
     const createToolkit = vi.fn().mockResolvedValue({ id: 77, type: 'github', name: 'GitHub' });
     const returnUrl = encodeURIComponent('/agents/all/5?name=Agent&destTab=Configuration');
@@ -204,6 +210,7 @@ describe('CreateToolkit', () => {
     );
 
     await user.click(await screen.findByText('GitHub'));
+    await user.type(await screen.findByRole('textbox', { name: /toolkit name/i }), 'My toolkit');
     const saveButton = await screen.findByRole('button', { name: /save/i });
     await waitFor(() => expect(saveButton).not.toBeDisabled());
     await user.click(saveButton);
@@ -213,7 +220,7 @@ describe('CreateToolkit', () => {
   });
 
   it('ignores a return_url that would leave the app and opens the created toolkit instead (issue 3684)', async () => {
-    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })));
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: GITHUB_SCHEMA })));
     const user = userEvent.setup();
     const createToolkit = vi.fn().mockResolvedValue({ id: 'tk-new', type: 'github', name: 'GitHub' });
 
@@ -224,6 +231,7 @@ describe('CreateToolkit', () => {
     );
 
     await user.click(await screen.findByText('GitHub'));
+    await user.type(await screen.findByRole('textbox', { name: /toolkit name/i }), 'My toolkit');
     const saveButton = await screen.findByRole('button', { name: /save/i });
     await waitFor(() => expect(saveButton).not.toBeDisabled());
     await user.click(saveButton);
@@ -232,7 +240,7 @@ describe('CreateToolkit', () => {
   });
 
   it('an application create keeps its own destination even with a return_url (issue 3684 review)', async () => {
-    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub', application: true } } })));
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { ...GITHUB_SCHEMA, metadata: { label: 'GitHub', application: true } } })));
     const user = userEvent.setup();
     const createToolkit = vi.fn().mockResolvedValue({ id: 12, type: 'github', name: 'GitHub' });
 
@@ -246,6 +254,7 @@ describe('CreateToolkit', () => {
     );
 
     await user.click(await screen.findByText('GitHub'));
+    await user.type(await screen.findByRole('textbox', { name: /toolkit name/i }), 'My toolkit');
     const saveButton = await screen.findByRole('button', { name: /save/i });
     await waitFor(() => expect(saveButton).not.toBeDisabled());
     await user.click(saveButton);
@@ -254,19 +263,57 @@ describe('CreateToolkit', () => {
   });
 
   it('a failed Save stays on the create route and shows the error', async () => {
-    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: { metadata: { label: 'GitHub' } } })));
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: GITHUB_SCHEMA })));
     const user = userEvent.setup();
     const createToolkit = vi.fn().mockRejectedValue(new Error('boom'));
 
     const { router } = renderToolkitsRoute(<CreateToolkit deps={{ createToolkit }} />, '/toolkits/create', { projectId: 'proj-1' });
 
     await user.click(await screen.findByText('GitHub'));
+    await user.type(await screen.findByRole('textbox', { name: /toolkit name/i }), 'My toolkit');
     const saveButton = await screen.findByRole('button', { name: /save/i });
     await waitFor(() => expect(saveButton).not.toBeDisabled());
     await user.click(saveButton);
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/failed to create/i);
     expect(router.state.location.pathname).toBe('/toolkits/create');
+  });
+
+  // #3779: a blank name is refused on the page and revealed on its field, as v1 does.
+  it('does not create a toolkit with an empty name and says the name is required', async () => {
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: GITHUB_SCHEMA })));
+    const user = userEvent.setup();
+    const createToolkit = vi.fn().mockResolvedValue({ id: 'tk-new', type: 'github', name: '' });
+
+    const { router } = renderToolkitsRoute(<CreateToolkit deps={{ createToolkit }} />, '/toolkits/create', { projectId: 'proj-1' });
+
+    await user.click(await screen.findByText('GitHub'));
+    const description = await screen.findByRole('textbox', { name: /description/i });
+    await user.type(description, 'x');
+    await user.click(await screen.findByRole('button', { name: /save/i }));
+
+    expect(await screen.findByText('Field is required')).toBeInTheDocument();
+    expect(createToolkit).not.toHaveBeenCalled();
+    expect(router.state.location.pathname).toBe('/toolkits/create');
+  });
+
+  // #3777: past the server's limit (128) Save is off; at the old UI limit (32+) it is not.
+  it('turns Save off while the name is over 128 characters and accepts 40', async () => {
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ github: GITHUB_SCHEMA })));
+    const user = userEvent.setup();
+    const createToolkit = vi.fn().mockResolvedValue({ id: 'tk-new', type: 'github', name: 'x' });
+
+    renderToolkitsRoute(<CreateToolkit deps={{ createToolkit }} />, '/toolkits/create', { projectId: 'proj-1' });
+
+    await user.click(await screen.findByText('GitHub'));
+    const name = await screen.findByRole('textbox', { name: /toolkit name/i });
+    await user.click(name);
+    await user.paste('n'.repeat(40));
+    const save = await screen.findByRole('button', { name: /save/i });
+    await waitFor(() => expect(save).not.toBeDisabled());
+    await user.paste('n'.repeat(89));
+    await waitFor(() => expect(save).toBeDisabled());
+    expect(createToolkit).not.toHaveBeenCalled();
   });
 });
 

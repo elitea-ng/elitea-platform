@@ -157,7 +157,7 @@ export interface ConfigurationTabProps {
    * modal could never open for anyone, on any project.
    */
   readonly isTeamProject?: boolean;
-  readonly onValidationStateChange?: (state: { readonly hasErrors: boolean; readonly triggerValidation: () => void }) => void;
+  readonly onValidationStateChange?: (state: { readonly hasErrors: boolean; readonly overLimit?: boolean; readonly triggerValidation: () => void }) => void;
   readonly saveHandlers: ToolkitSaveHandlers;
   readonly slots: ConfigurationTabSlots;
 }

@@ -38,6 +38,8 @@ import type { CredentialSaveGate } from './useCredentialSaveGate';
 /** `ToolkitForm`'s own validation report, republished by `ConfigurationTab`. Not exported: `ToolkitSaveControls` names it structurally and nothing outside this file needs the name. */
 interface ToolkitValidationState {
   readonly hasErrors: boolean;
+  /** A name or description past its limit: Save is off until it is shortened (a blank required name stays clickable so the click can reveal it). */
+  readonly overLimit?: boolean;
   readonly triggerValidation: () => void;
 }
 
@@ -110,11 +112,11 @@ export function useToolkitSaveControls({ isDirty, onSaved, onDiscarded }: UseToo
   // page destructures every field, and each field is already stable on its
   // own.
   return {
-    // Dirty ONLY — `SaveToolkitButton`'s own gate. An invalid form keeps a
-    // clickable Save so the click can REVEAL the errors (`onSave` above);
-    // disabling it there leaves the user with a refused button and no
-    // statement of what is wrong.
-    canSave: isDirty,
+    // Dirty and not over a limit (#3777). A form with other errors (a blank
+    // required name) keeps a clickable Save so the click can REVEAL them
+    // (`onSave` above); an over-limit field already says what is wrong, and a
+    // click that sent nothing was the bug.
+    canSave: isDirty && validation.overLimit !== true,
     isSaving,
     credentialWarning: gate.warning,
     onSave,

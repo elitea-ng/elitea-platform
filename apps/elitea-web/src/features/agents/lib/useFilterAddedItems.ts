@@ -23,7 +23,10 @@ import { useMemo } from 'react';
  * client-side before a save round-trip.
  */
 export interface FilterableToolRef {
+  /** The attachment row's own id (`entity_tool_mapping.id`) — NOT the toolkit's. */
   readonly id?: string | number | undefined;
+  /** The toolkit instance id (`elitea_tools.id`), the one the menu's rows are keyed by (#3776). */
+  readonly tool_id?: string | number | undefined;
   readonly type?: string | undefined;
   readonly settings?: { readonly application_id?: string | number | undefined } | undefined;
 }
@@ -43,7 +46,7 @@ export function addedToolkitIds(tools: readonly FilterableToolRef[]): ReadonlySe
   return new Set(
     tools
       .filter((tool) => tool.type !== 'agent' && tool.type !== 'pipeline')
-      .map((tool) => tool.id)
+      .map((tool) => tool.tool_id ?? tool.id)
       .filter((id): id is string | number => id !== undefined && id !== null && id !== ''),
   );
 }
