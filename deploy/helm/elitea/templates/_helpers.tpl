@@ -246,6 +246,20 @@ value for a deployment that did not ask for one.
 {{- end }}
 
 {{/*
+  "true" when the worker pod carries the document extraction sidecar
+  (elitea-doc-extractor). worker.extractor.enabled is tri-state: unset (null)
+  follows indexing, so every deployment that indexes can read PDF and Office
+  documents; true and false are the operator's explicit choice. Explicit true
+  without indexing is refused by guards.yaml.
+*/}}
+{{- define "elitea.extractorEnabled" -}}
+{{- $v := (.Values.worker.extractor | default dict).enabled -}}
+{{- if kindIs "bool" $v -}}
+{{- if $v -}}true{{- end -}}
+{{- else if and .Values.worker.enabled (include "elitea.indexingEnabled" .) -}}true{{- end -}}
+{{- end }}
+
+{{/*
   What indexing is missing, one requirement per line; empty when it has
   everything. Checked when this release runs the worker with indexing on
   (guards.yaml): the worker needs a vector store, and elitea-main its

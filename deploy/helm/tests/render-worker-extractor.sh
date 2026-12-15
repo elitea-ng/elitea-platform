@@ -7,9 +7,12 @@
 # thing.
 #
 # What is asserted, and why it would fail silently otherwise:
-#   * extractor off (the default) renders no second container and writes no
-#     `extractor_socket`: the worker keeps reporting PDF/Office documents
-#     `unsupported_type`, as before the sidecar existed;
+#   * worker.extractor.enabled is tri-state (#3796). Unset (null, the default)
+#     FOLLOWS indexing: the sidecar renders on a release that indexes and not
+#     on one that does not; an explicit false renders none even while indexing
+#     (the worker then reports PDF/Office documents `extractor_not_enabled`);
+#     an explicit true renders it, and is refused without indexing. An
+#     explicit-off render writes no second container and no `extractor_socket`;
 #   * extractor on renders the container with its image, its socket env, the
 #     caps from values, the peer uid (the worker's runAsUser unless listed),
 #     a concurrency not below the worker's document concurrency, probes whose
@@ -81,16 +84,55 @@ RUST=(
   --set vector.enabled=true --set qdrant.enabled=true
 )
 
-"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" >"$TMP/off.yaml" 2>"$TMP/off.err" \
-  && ok "rust indexing without the extractor renders" \
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" --set worker.extractor.enabled=false \
+  >"$TMP/off.yaml" 2>"$TMP/off.err" \
+  && ok "rust indexing with the extractor explicitly off renders" \
   || bad "rust indexing does not render: $(tail -1 "$TMP/off.err")"
 "$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" --set worker.extractor.enabled=true \
   >"$TMP/on.yaml" 2>"$TMP/on.err" \
   && ok "rust indexing with worker.extractor.enabled renders" \
   || bad "the extractor does not render: $(tail -1 "$TMP/on.err")"
 
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" >"$TMP/follow.yaml" 2>"$TMP/follow.err" \
+  && ok "rust indexing with worker.extractor.enabled unset renders" \
+  || bad "the default render fails: $(tail -1 "$TMP/follow.err")"
+"$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" \
+  --set main.runtime.indexIngestDispatch.enabled=false --set-string main.runtime.indexIngestDispatch.commandStream= \
+  >"$TMP/noindex.yaml" 2>"$TMP/noindex.err" \
+  && ok "a release without indexing and with worker.extractor.enabled unset renders" \
+  || bad "the no-indexing render fails: $(tail -1 "$TMP/noindex.err")"
+
+echo "== extractor unset follows indexing; explicit false wins =="
+python3 - "$TMP/follow.yaml" "$TMP/on.yaml" <<'PY' && ok "unset with indexing on: the sidecar renders exactly as with enabled=true" || bad "unset with indexing on: no sidecar, or one that differs from enabled=true"
+import json, sys, yaml
+
+def load(path):
+    docs = [d for d in yaml.safe_load_all(open(path)) if d]
+    dep = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "elitea-worker")
+    cm = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "elitea-worker-runtime")
+    return dep["spec"]["template"]["spec"], json.loads(cm["data"]["runtime.json"])
+
+follow, follow_rt = load(sys.argv[1])
+explicit, explicit_rt = load(sys.argv[2])
+names = sorted(c["name"] for c in follow["containers"])
+assert names == ["doc-extractor", "worker"], names
+assert follow_rt["extractor_socket"] == "/run/elitea-extract/extractor.sock", follow_rt
+assert follow == explicit and follow_rt == explicit_rt, "unset must render exactly what enabled=true renders"
+x = next(c for c in follow["containers"] if c["name"] == "doc-extractor")
+req = x["resources"]["requests"]
+assert req["cpu"] == "100m" and req["memory"] == "512Mi", req  # above the GKE Autopilot floor (50m / 52Mi)
+PY
+python3 - "$TMP/noindex.yaml" <<'PY' && ok "unset with indexing off: no sidecar and no extractor_socket" || bad "unset with indexing off: the sidecar rendered"
+import json, sys, yaml
+docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
+dep = next(d for d in docs if d["kind"] == "Deployment" and d["metadata"]["name"] == "elitea-worker")
+cm = next(d for d in docs if d["kind"] == "ConfigMap" and d["metadata"]["name"] == "elitea-worker-runtime")
+assert [c["name"] for c in dep["spec"]["template"]["spec"]["containers"]] == ["worker"]
+assert "extractor_socket" not in json.loads(cm["data"]["runtime.json"])
+PY
+
 echo "== extractor off: nothing of it renders =="
-python3 - "$TMP/off.yaml" <<'PY' && ok "off: no doc-extractor container, no extractor_socket, no socket volume" || bad "off: something of the extractor rendered"
+python3 - "$TMP/off.yaml" <<'PY' && ok "explicit false (indexing on): no doc-extractor container, no extractor_socket, no socket volume" || bad "off: something of the extractor rendered"
 import json, sys, yaml
 
 docs = [d for d in yaml.safe_load_all(open(sys.argv[1])) if d]
@@ -239,6 +281,24 @@ refused "is no longer supported" --set worker.implementation=python --set worker
 refused "is no longer supported" --set worker.implementation=rust --set worker.indexingRuntime=python --set worker.extractor.enabled=true \
   && ok "the retired python indexing runtime is refused, extractor or not" \
   || bad "python indexing with the extractor: $(tail -1 "$TMP/refused.err")"
+
+# A string is neither true, false nor null: refused, not silently followed.
+if "$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" --set-string worker.extractor.enabled=false >/dev/null 2>"$TMP/str.err"; then
+  bad "a string worker.extractor.enabled rendered"
+else
+  grep -qF "worker.extractor.enabled must be true, false or null" "$TMP/str.err" \
+    && ok "a string worker.extractor.enabled is refused" \
+    || bad "string refusal wrong: $(tail -1 "$TMP/str.err")"
+fi
+# An explicit true without indexing is still refused; unset is not.
+if "$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" --set worker.extractor.enabled=true \
+  --set main.runtime.indexIngestDispatch.enabled=false --set-string main.runtime.indexIngestDispatch.commandStream= >/dev/null 2>"$TMP/true-noindex.err"; then
+  bad "extractor enabled=true without indexing rendered"
+else
+  grep -qF "worker.extractor.enabled needs indexing" "$TMP/true-noindex.err" \
+    && ok "explicit true without indexing is refused" \
+    || bad "explicit true without indexing: wrong refusal: $(tail -1 "$TMP/true-noindex.err")"
+fi
 
 echo
 RAN=$((PASS+FAIL))

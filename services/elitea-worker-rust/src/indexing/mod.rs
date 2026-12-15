@@ -108,7 +108,7 @@ pub(crate) struct IndexIngestRuntime {
     pub(crate) limits: IndexRunLimits,
     /// The document extraction sidecar (`elitea-doc-extractor`), when the
     /// deployment names its socket; `None` reports a PDF or Office document
-    /// skipped `unsupported_type`.
+    /// skipped `extractor_not_enabled`.
     pub(crate) extractor: Option<Arc<ExtractorClient>>,
     /// Binds the chat model of the steps that call one (the proposal
     /// chunker, ADR-0030 I4); `None` skips such documents `no_model`.
