@@ -222,6 +222,7 @@ import type {
   PipelineInboundTriggerRunAccepted,
   PipelineInboundTriggerRunRequest,
   PipelineSchedule,
+  PipelineScheduleRefusal,
   PipelineScheduleUpdate,
   PipelineThreadTargetRefusal,
   PredictLLMRequest,
@@ -43897,7 +43898,7 @@ export type savePipelineScheduleResponse200 = {
 };
 
 export type savePipelineScheduleResponse400 = {
-  data: ErrorResponse;
+  data: PipelineScheduleRefusal;
   status: 400;
 };
 
@@ -44024,7 +44025,11 @@ export const getSavePipelineScheduleQueryKey = (
 
 export const getSavePipelineScheduleQueryOptions = <
   TData = Awaited<ReturnType<typeof savePipelineSchedule>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError =
+    | PipelineScheduleRefusal
+    | ErrorResponse
+    | MandateRefusal
+    | PipelineThreadTargetRefusal,
 >(
   projectId: number,
   versionId: number,
@@ -44078,11 +44083,18 @@ export type SavePipelineScheduleQueryResult = NonNullable<
   Awaited<ReturnType<typeof savePipelineSchedule>>
 >;
 export type SavePipelineScheduleQueryError =
-  ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal;
+  | PipelineScheduleRefusal
+  | ErrorResponse
+  | MandateRefusal
+  | PipelineThreadTargetRefusal;
 
 export function useSavePipelineSchedule<
   TData = Awaited<ReturnType<typeof savePipelineSchedule>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError =
+    | PipelineScheduleRefusal
+    | ErrorResponse
+    | MandateRefusal
+    | PipelineThreadTargetRefusal,
 >(
   projectId: number,
   versionId: number,
@@ -44111,7 +44123,11 @@ export function useSavePipelineSchedule<
 };
 export function useSavePipelineSchedule<
   TData = Awaited<ReturnType<typeof savePipelineSchedule>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError =
+    | PipelineScheduleRefusal
+    | ErrorResponse
+    | MandateRefusal
+    | PipelineThreadTargetRefusal,
 >(
   projectId: number,
   versionId: number,
@@ -44140,7 +44156,11 @@ export function useSavePipelineSchedule<
 };
 export function useSavePipelineSchedule<
   TData = Awaited<ReturnType<typeof savePipelineSchedule>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError =
+    | PipelineScheduleRefusal
+    | ErrorResponse
+    | MandateRefusal
+    | PipelineThreadTargetRefusal,
 >(
   projectId: number,
   versionId: number,
@@ -44165,7 +44185,11 @@ export function useSavePipelineSchedule<
 
 export function useSavePipelineSchedule<
   TData = Awaited<ReturnType<typeof savePipelineSchedule>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError =
+    | PipelineScheduleRefusal
+    | ErrorResponse
+    | MandateRefusal
+    | PipelineThreadTargetRefusal,
 >(
   projectId: number,
   versionId: number,

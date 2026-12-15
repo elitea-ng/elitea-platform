@@ -227,8 +227,9 @@ export function TriggerTypeSelector(props: TriggerTypeSelectorProps): ReactNode 
       <PipelineScheduleModal
         open={surface.isScheduleModalOpen}
         onClose={surface.closeScheduleModal}
-        onSubmit={(cronExpression, target) => surface.actions.handleScheduleSubmit(cronExpression, target)}
+        onSubmit={(cronExpression, target, timezone) => surface.actions.handleScheduleSubmit(cronExpression, target, timezone)}
         cron={surface.cron}
+        timezone={surface.schedule?.timezone}
         isLoading={surface.isUpdating}
         projectId={surface.projectId}
         target={surface.schedule}
