@@ -59,7 +59,7 @@ export interface UsePipelineTriggersResult {
    * names the `workspace_thread` target or clears it; absent keeps the stored
    * target (ADR-0045 decision 9).
    */
-  readonly saveSchedule: (cron: string, target?: ThreadTargetFieldsBody) => Promise<void>;
+  readonly saveSchedule: (cron: string, target?: ThreadTargetFieldsBody, timezone?: string) => Promise<void>;
   readonly removeSchedule: () => Promise<void>;
   /**
    * Create the trigger, or rotate an existing one. Answers WITH the new
@@ -130,9 +130,14 @@ export function usePipelineTriggers(projectId: string | undefined, versionId: nu
   );
 
   const saveSchedule = useCallback(
-    async (cron: string, threadTarget?: ThreadTargetFieldsBody): Promise<void> => {
+    async (cron: string, threadTarget?: ThreadTargetFieldsBody, timezone?: string): Promise<void> => {
       const target = requireScope();
-      await savePipelineSchedule(target.projectId, target.versionId, { cron, active: true, ...threadTarget });
+      await savePipelineSchedule(target.projectId, target.versionId, {
+        cron,
+        active: true,
+        ...(timezone === undefined ? {} : { timezone }),
+        ...threadTarget,
+      });
       await invalidate(target, 'schedule');
     },
     [requireScope, invalidate],

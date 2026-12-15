@@ -190,15 +190,25 @@ func (h *Handler) runTenantSchedules(
 // holding one arrived some other way; firing it on an unknown cadence would be
 // worse than not firing it, and `last_result` is not touched because nothing
 // about the row changed.
+//
+// The cron is evaluated in the schedule's own time zone (0261, nil is UTC), and
+// a schedule never fires twice inside minScheduleInterval: the save refuses a
+// cron that could, so this only holds back a row saved before the rule existed.
+// The gap is measured from the minute last_run fell in, because the tick stamps
+// the moment it ran and a fire a few seconds late must not push the next
+// five-minute fire a whole tick later.
 func timeToRun(schedule scheduleRow, now time.Time) bool {
 	if schedule.LastRun == nil {
 		return true
 	}
-	parsed, err := scheduleCronParser.Parse(schedule.Cron)
-	if err != nil {
+	if now.Sub(schedule.LastRun.Truncate(time.Minute)) < minScheduleInterval {
 		return false
 	}
-	return !parsed.Next(*schedule.LastRun).After(now)
+	next, ok := nextRunIn(schedule.Cron, scheduleZoneOf(schedule.Timezone), *schedule.LastRun)
+	if !ok {
+		return false
+	}
+	return !next.After(now)
 }
 
 func (h *Handler) fireSchedule(
@@ -263,7 +273,7 @@ func (h *Handler) fireSchedule(
 		ProjectID:   tenant.ProjectID,
 		ActorUserID: schedule.AuthorID,
 		VersionID:   schedule.VersionID,
-		Input:       schedule.UserInput,
+		Input:       scheduledPipelineInput(schedule.UserInput),
 		Origin:      OriginSchedule,
 		ScheduleID:  schedule.ID,
 		Authority:   authority,
@@ -428,4 +438,18 @@ func (h *Handler) recordScheduleAudit(
 		EntityType: "pipeline",
 		EntityID:   audit.ID(schedule.VersionID),
 	})
+}
+
+// scheduledFirstMessage is the first message of a pipeline run a schedule
+// started when the schedule has no input of its own (issue 3782, v1 parity),
+// the counterpart of `[Webhook triggered: <provider>]`.
+const scheduledFirstMessage = "[Scheduled execution triggered]"
+
+// scheduledPipelineInput is the text a scheduled run starts with: the
+// schedule's own input as written, else the fixed label.
+func scheduledPipelineInput(input string) string {
+	if strings.TrimSpace(input) != "" {
+		return input
+	}
+	return scheduledFirstMessage
 }

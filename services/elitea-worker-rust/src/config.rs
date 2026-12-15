@@ -125,8 +125,7 @@ pub struct RuntimeDeployConfig {
     /// The Unix socket of `elitea-doc-extractor`, the document extraction
     /// sidecar (ADR-0030 I1): where an index run sends a PDF or Office
     /// document to be read, over `elitea.extract.v1`. Absent, such documents
-    /// are reported skipped `unsupported_type`, as before the sidecar
-    /// existed. An absolute path in a directory the two containers share.
+    /// are reported skipped `extractor_not_enabled`. An absolute path in a directory the two containers share.
     #[serde(default)]
     pub extractor_socket: Option<PathBuf>,
     /// The model calls one index run may make in its model steps (a chat

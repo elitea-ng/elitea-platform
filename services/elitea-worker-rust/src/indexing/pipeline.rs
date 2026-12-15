@@ -104,6 +104,10 @@ const EMBEDDING_ATTEMPTS: u32 = 3;
 pub(crate) const MAX_CONSECUTIVE_EMBEDDING_FAILURES: u32 = 5;
 /// Closed skip reasons (`IndexIngestSummaryV1.skipped`).
 const SKIP_UNSUPPORTED: &str = "unsupported_type";
+/// A PDF or Office document on a deployment with no extraction sidecar: the
+/// type is supported, the add-on that reads it is not turned on. Distinct from
+/// `unsupported_type` so the report says what to switch on.
+pub(super) const SKIP_EXTRACTOR_NOT_ENABLED: &str = "extractor_not_enabled";
 pub(super) const SKIP_UNREADABLE: &str = "unreadable";
 const SKIP_NEEDS_MODEL: &str = "needs_model";
 /// A step that calls a chat model has no model bound (ADR-0030 I4).
@@ -162,6 +166,7 @@ pub(super) fn skip_loses_document(reason: &str, plan: Plan, explicit_model: bool
     }
     match reason {
         SKIP_UNSUPPORTED
+        | SKIP_EXTRACTOR_NOT_ENABLED
         | SKIP_EMPTY
         | SKIP_TOO_LARGE
         | SKIP_TOO_MANY_PAGES
@@ -2492,7 +2497,7 @@ pub(super) fn dependent_chunking(chunking: &ChunkingConfig) -> ChunkingConfig {
 /// Fetch, extract and chunk one document. Runs as its own task; the CPU
 /// work (extraction, tokenising) is on a blocking thread. A PDF or Office
 /// document is read by the extraction sidecar when the run has one
-/// (`extractor`), and skipped `unsupported_type` otherwise.
+/// (`extractor`), and skipped `extractor_not_enabled` otherwise.
 #[allow(clippy::too_many_lines)] // One linear pass: fetch, extract, chunk.
 async fn prepare(
     source: Arc<IndexSource>,
@@ -2888,7 +2893,7 @@ pub(super) async fn hashed_off_executor(
 }
 
 /// One document's text from the extraction sidecar, or the summary label
-/// it is skipped under: `unsupported_type` without a sidecar, the sidecar's
+/// it is skipped under: `extractor_not_enabled` without a sidecar, the sidecar's
 /// own reason, or `extract_failed` when it did not answer about the
 /// document. The bytes move into the client; nothing copies them here.
 async fn sidecar_text(
@@ -2900,7 +2905,7 @@ async fn sidecar_text(
     pictures: Option<PictureRequest>,
 ) -> Result<ExtractedDocument, &'static str> {
     let Some(extractor) = extractor else {
-        return Err(SKIP_UNSUPPORTED);
+        return Err(SKIP_EXTRACTOR_NOT_ENABLED);
     };
     let extracted = extractor
         .extract(
