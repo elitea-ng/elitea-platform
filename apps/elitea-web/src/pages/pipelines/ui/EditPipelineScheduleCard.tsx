@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useCallback, useEffect, useState } from 'react';
 
+import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import FormControlLabel from '@mui/material/FormControlLabel';
@@ -79,14 +80,14 @@ function ScheduleStatus(props: {
   return (
     <>
       {typeof nextRun === 'string' && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="pipeline-schedule-next-run">
+        <Typography variant="bodySmall" color="role.textMuted" data-testid="pipeline-schedule-next-run">
           {t('pages.pipelines.editPipeline.triggers.schedule.nextRun', 'Next run: {{when}}', {
             when: formatInTimeZone(nextRun, storedTimeZone(schedule?.timezone)),
           })}
         </Typography>
       )}
       {outcome !== undefined && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="pipeline-schedule-last-result">
+        <Typography variant="bodySmall" color="role.textMuted" data-testid="pipeline-schedule-last-result">
           {outcome}
         </Typography>
       )}
@@ -101,6 +102,8 @@ export interface EditPipelineScheduleCardProps {
   readonly schedule: PipelineSchedule | undefined;
   readonly isBusy: boolean;
   readonly isReadOnly: boolean;
+  /** The pipeline holds a HITL/Printer node or an interrupt: a scheduled run would stall at it. Warns; never blocks. */
+  readonly hasInteractiveElements?: boolean | undefined;
   /** `timezone` is the IANA zone the cron runs in (issue 3782). */
   readonly onSave: (cron: string, active: boolean, timezone: string) => void;
   readonly onRemove: () => void;
@@ -153,7 +156,7 @@ export function EditPipelineScheduleCard(props: EditPipelineScheduleCardProps): 
 
   return (
     <Box sx={rowSx} data-testid="pipeline-schedule-card">
-      <Typography variant="bodyMedium" color="text.secondary">
+      <Typography variant="bodyMedium" color="role.textMuted">
         {t(
           'pages.pipelines.editPipeline.triggers.schedule.description',
           'The platform runs this pipeline version on a schedule, as the person who last saved it.',
@@ -175,6 +178,15 @@ export function EditPipelineScheduleCard(props: EditPipelineScheduleCardProps): 
         }
         label={t('pages.pipelines.editPipeline.triggers.schedule.enable', 'Enabled')}
       />
+
+      {props.hasInteractiveElements === true && (
+        <Alert severity="warning" data-testid="pipeline-schedule-interactive-warning">
+          {t(
+            'pages.pipelines.editPipeline.triggers.schedule.interactiveWarning',
+            'This pipeline has a human-input (HITL) or Printer node, or an interrupt. A scheduled run has nobody to answer it and will stall there. You can still save the schedule.',
+          )}
+        </Alert>
+      )}
 
       <ThreadTargetLine projectId={props.projectId} target={schedule} testId="pipeline-schedule-thread" />
 

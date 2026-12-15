@@ -94,7 +94,7 @@ func signalRefusalPresented(r *http.Request, reason string) {
 }
 
 // anyCredentialPresented reports a request that carries a secret on one of
-// the four carriers or a provider preset's signature header.
+// the bearer carriers or a provider preset's signature header.
 func anyCredentialPresented(r *http.Request) bool {
 	if presentedSecret(r) != "" {
 		return true

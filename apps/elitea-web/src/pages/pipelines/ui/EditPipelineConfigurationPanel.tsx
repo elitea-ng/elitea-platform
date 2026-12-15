@@ -142,6 +142,7 @@ export function EditPipelineConfigurationPanel(props: EditPipelineConfigurationP
               projectId={projectId}
               versionId={activeVersion === undefined ? undefined : Number(activeVersion.id)}
               isReadOnly={isReadOnly}
+              versionInstructions={activeVersion?.instructions}
             />
           ),
         }}

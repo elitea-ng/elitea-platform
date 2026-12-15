@@ -110,9 +110,9 @@ function serve(fixtures: Fixtures = {}): Recorded {
   return recorded;
 }
 
-function renderPanel(isReadOnly = false): void {
+function renderPanel(isReadOnly = false, versionInstructions?: string): void {
   renderPipelinesRoute(
-    <EditPipelineTriggersPanel projectId="9" versionId={1} isReadOnly={isReadOnly} />,
+    <EditPipelineTriggersPanel projectId="9" versionId={1} isReadOnly={isReadOnly} versionInstructions={versionInstructions} />,
     '/pipelines/all/42',
     { projectId: '9' },
   );
@@ -372,5 +372,50 @@ describe('EditPipelineTriggersPanel', () => {
     expect(screen.getByTestId('pipeline-trigger-thread')).toHaveTextContent('Runs on Nightly checks');
     const link = screen.getAllByRole('link', { name: 'Nightly checks' })[0];
     expect(link).toHaveAttribute('href', expect.stringContaining(`conversation=${thread}`));
+  });
+
+  // Issue 3782: the help follows the stored type instead of always naming a bearer header.
+  it('shows the sender help of the stored webhook type', async () => {
+    serve({ trigger: { ...CONFIGURED_TRIGGER, auth_mode: 'hmac_sha256', provider: 'github', signature_header: 'X-Hub-Signature-256' } });
+    renderPanel();
+
+    await waitFor(() => expect(screen.getByTestId('pipeline-trigger-type-help')).toHaveTextContent('X-Hub-Signature-256'));
+    expect(screen.getByTestId('pipeline-trigger-type-help').textContent).not.toContain('Bearer');
+  });
+
+  it('creates the trigger as the selected webhook type', async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    serve();
+    server.use(
+      http.post('*/pipeline_triggers/prompt_lib/:projectId/:versionId', async ({ request }) => {
+        bodies.push(await request.json().catch(() => undefined));
+        return HttpResponse.json({ ...CONFIGURED_TRIGGER, secret: 'fresh-secret', secret_url: `${CONFIGURED_TRIGGER.url}?token=fresh-secret` });
+      }),
+    );
+    renderPanel();
+
+    await user.click(await screen.findByRole('combobox', { name: /webhook type/i }));
+    await user.click(await screen.findByRole('option', { name: /GitLab \(secret token\)/ }));
+    await user.click(screen.getByTestId('pipeline-trigger-rotate'));
+    await waitFor(() => expect(bodies).toEqual([{ type: 'gitlab' }]));
+  });
+
+  it('warns, without blocking, when a schedule is set on a pipeline with a human-input node', async () => {
+    const user = userEvent.setup();
+    const recorded = serve();
+    renderPanel(false, 'nodes:\n  - id: ask\n    type: hitl\n');
+
+    expect(await screen.findByTestId('pipeline-schedule-interactive-warning')).toBeInTheDocument();
+    await user.click(screen.getByTestId('pipeline-schedule-save'));
+    await waitFor(() => expect(recorded.saved).toHaveLength(1));
+  });
+
+  it('shows no schedule warning for a pipeline that runs unattended', async () => {
+    serve();
+    renderPanel(false, 'nodes:\n  - id: a\n    type: llm\n');
+
+    await screen.findByTestId('pipeline-schedule-card');
+    expect(screen.queryByTestId('pipeline-schedule-interactive-warning')).not.toBeInTheDocument();
   });
 });

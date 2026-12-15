@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useCallback } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -8,8 +8,18 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import { ThreadTargetLine } from '@/entities/thread-target';
 import { t } from '@/shared/i18n';
-import type { PipelineInboundTrigger } from '@/shared/api/generated/model';
+import type { PipelineInboundTrigger, PipelineInboundTriggerModeRequest } from '@/shared/api/generated/model';
 import { handleCopy } from '@/shared/lib/clipboard';
+import { SingleSelect } from '@/shared/ui/SingleSelect';
+
+import {
+  selectableWebhookTypes,
+  webhookRotateRequest,
+  webhookTypeFromValue,
+  webhookTypeHelp,
+  webhookTypeOf,
+  type PipelineWebhookType,
+} from '../lib/pipelineWebhookType';
 
 import { LastRunOutcome } from './LastRunOutcome';
 
@@ -19,8 +29,8 @@ const urlSx: SxProps<Theme> = {
   wordBreak: 'break-all',
   padding: '0.5rem',
   borderRadius: (theme: Theme) => theme.vars.shape.radiusMd,
-  backgroundColor: 'background.default',
-  color: 'text.secondary',
+  backgroundColor: 'role.bg',
+  color: 'role.textMuted',
 };
 
 /** What the card may offer, decided once so the JSX below reads as a layout. */
@@ -44,6 +54,43 @@ function triggerState(props: EditPipelineTriggerCardProps): TriggerState {
   };
 }
 
+interface WebhookTypeSectionProps {
+  readonly type: PipelineWebhookType;
+  readonly storedType: PipelineWebhookType;
+  readonly signatureHeader: string | undefined;
+  readonly live: boolean;
+  readonly disabled: boolean;
+  readonly onChange: (type: PipelineWebhookType) => void;
+}
+
+/** The webhook type choice (issue 3782), the help for what that type's sender must send, and the rotate warning once it differs from the stored one. */
+function WebhookTypeSection({ type, storedType, signatureHeader, live, disabled, onChange }: WebhookTypeSectionProps): ReactNode {
+  const options = useMemo(() => selectableWebhookTypes(storedType), [storedType]);
+  return (
+    <>
+      <SingleSelect
+        id="pipeline-trigger-type"
+        label={t('pipelines.pipelineWebhookModal.modeLabel', 'Webhook type')}
+        value={type}
+        options={options}
+        onChange={(value) => onChange(webhookTypeFromValue(value))}
+        disabled={disabled}
+      />
+      <Typography variant="bodySmall" color="role.textMuted" data-testid="pipeline-trigger-type-help">
+        {webhookTypeHelp(type, signatureHeader)}
+      </Typography>
+      {live && type !== storedType && (
+        <Typography variant="bodySmall" color="role.textMuted" data-testid="pipeline-trigger-type-pending">
+          {t(
+            'pipelines.pipelineWebhookModal.modePending',
+            'Applying this type rotates the credential: the current secret stops working and the sender has to be given the new one.',
+          )}
+        </Typography>
+      )}
+    </>
+  );
+}
+
 export interface EditPipelineTriggerCardProps {
   /** The project: a `workspace_thread` target links to its thread's conversation. */
   readonly projectId?: string | undefined;
@@ -51,22 +98,23 @@ export interface EditPipelineTriggerCardProps {
   readonly secretUrl: string | undefined;
   readonly isBusy: boolean;
   readonly isReadOnly: boolean;
-  readonly onRotate: () => void;
+  /** `mode`: the webhook type to write; absent keeps the stored one. */
+  readonly onRotate: (mode?: PipelineInboundTriggerModeRequest) => void;
   readonly onReveal: () => void;
   readonly onRevoke: () => void;
   readonly onHideSecret: () => void;
 }
 
 /** The buttons, split out to keep both this file and the card inside the §3.5 complexity budget. */
-function TriggerActions(props: EditPipelineTriggerCardProps & { readonly state: TriggerState }): ReactNode {
-  const { state, secretUrl, onRotate, onReveal, onRevoke, onHideSecret } = props;
+function TriggerActions(props: EditPipelineTriggerCardProps & { readonly state: TriggerState; readonly onRotateAs: () => void }): ReactNode {
+  const { state, secretUrl, onRotateAs, onReveal, onRevoke, onHideSecret } = props;
   const onCopy = useCallback(() => {
     if (secretUrl !== undefined) void handleCopy(secretUrl);
   }, [secretUrl]);
 
   return (
     <Box sx={actionsSx}>
-      <Button variant="contained" size="small" disabled={state.disabled} onClick={onRotate} data-testid="pipeline-trigger-rotate">
+      <Button variant="contained" size="small" disabled={state.disabled} onClick={onRotateAs} data-testid="pipeline-trigger-rotate">
         {state.live
           ? t('pages.pipelines.editPipeline.triggers.trigger.rotate', 'Rotate')
           : t('pages.pipelines.editPipeline.triggers.trigger.create', 'Create trigger URL')}
@@ -119,10 +167,16 @@ export function EditPipelineTriggerCard(props: EditPipelineTriggerCardProps): Re
   const { trigger, secretUrl } = props;
   const state = triggerState(props);
   const lastUsed = trigger?.last_used_at;
+  const storedType = webhookTypeOf(trigger);
+  const [type, setType] = useState<PipelineWebhookType>(storedType);
+  // A rotate answers with the stored type; the selection follows it.
+  useEffect(() => setType(storedType), [storedType]);
+  const { onRotate } = props;
+  const onRotateAs = useCallback(() => onRotate(webhookRotateRequest(trigger, type)), [onRotate, trigger, type]);
 
   return (
     <Box sx={rowSx} data-testid="pipeline-trigger-card">
-      <Typography variant="bodyMedium" color="text.secondary">
+      <Typography variant="bodyMedium" color="role.textMuted">
         {t(
           'pages.pipelines.editPipeline.triggers.trigger.description',
           'An external system can start this pipeline version by calling this URL with its secret.',
@@ -134,6 +188,8 @@ export function EditPipelineTriggerCard(props: EditPipelineTriggerCardProps): Re
           {t('pages.pipelines.editPipeline.triggers.trigger.absent', 'This pipeline has no trigger URL.')}
         </Typography>
       )}
+
+      <WebhookTypeSection type={type} storedType={storedType} signatureHeader={trigger?.signature_header} live={state.live} disabled={state.disabled} onChange={setType} />
 
       {state.configured && (
         <Typography variant="bodySmall" sx={urlSx} data-testid="pipeline-trigger-url">
@@ -150,7 +206,7 @@ export function EditPipelineTriggerCard(props: EditPipelineTriggerCardProps): Re
       )}
 
       {state.live && typeof lastUsed === 'string' && (
-        <Typography variant="bodySmall" color="text.secondary" data-testid="pipeline-trigger-last-used">
+        <Typography variant="bodySmall" color="role.textMuted" data-testid="pipeline-trigger-last-used">
           {t('pages.pipelines.editPipeline.triggers.trigger.lastUsed', 'Last called: {{when}}', {
             when: new Date(lastUsed).toLocaleString(),
           })}
@@ -159,16 +215,7 @@ export function EditPipelineTriggerCard(props: EditPipelineTriggerCardProps): Re
 
       {state.configured && <LastRunOutcome projectId={props.projectId} fields={trigger} testId="pipeline-trigger-last-run" />}
 
-      <TriggerActions {...props} state={state} />
-
-      {state.live && (
-        <Typography variant="bodySmall" color="text.secondary">
-          {t(
-            'pages.pipelines.editPipeline.triggers.trigger.headerHint',
-            'Send the secret as an Authorization: Bearer header where you can. A URL is written to proxy logs.',
-          )}
-        </Typography>
-      )}
+      <TriggerActions {...props} state={state} onRotateAs={onRotateAs} />
     </Box>
   );
 }
