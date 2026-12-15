@@ -2674,6 +2674,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithDelegationGrants(delegationHook),
 		v2core.WithImportModelCatalog(cfg.AgentImportModels),
 		v2core.WithChainLinkKeys(cfg.ChainLinkKeys),
+		// Issue 3721: the version validator's toolkit_errors use the toolkit
+		// page's own credential check, from the one configurations handler.
+		v2core.WithToolkitCredentialChecker(configurationsHandler),
 	)
 	agentLifecycle.ComposePublisher(coreHandler)
 	// An approved upgrade or upstream merge is applied by the handler that owns

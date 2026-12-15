@@ -98,6 +98,10 @@ type Handler struct {
 	// chainLinkKeys verify the re-anchor links of the audit chain
 	// (audit_chain.go); nil holds none.
 	chainLinkKeys chainlink.KeySource
+	// toolkitCredentials checks the credentials an agent's toolkits name, for
+	// the version validator's toolkit_errors (version_toolkit_errors.go); nil
+	// reports none.
+	toolkitCredentials ToolkitCredentialChecker
 	// accessAudit appends the admin.access.changed events of the central
 	// member routes (users_write_events.go); nil is the PostgreSQL appender.
 	accessAudit securityaudit.Appender
@@ -2482,7 +2486,14 @@ func (h *Handler) VersionValidator(w http.ResponseWriter, r *http.Request) {
 	q := fmt.Sprintf(`SELECT EXISTS(SELECT 1 FROM %s.application_versions WHERE id = $1 AND application_id = $2)`, s)
 	var valid bool
 	_ = h.pool.QueryRow(ctx, q, versionID, applicationID).Scan(&valid) // failure leaves valid=false, which is correct (not found)
-	writeJSON(w, http.StatusOK, map[string]any{"valid": valid})
+	// Issue 3721: the toolkit card on the agent page warns from
+	// toolkit_errors. `valid` keeps meaning "the version exists", and the
+	// answer stays 200, so a reader of `valid` sees no change.
+	toolkitErrors := []map[string]any{}
+	if valid {
+		toolkitErrors = h.versionToolkitErrors(ctx, s, projectID, versionID)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"valid": valid, "toolkit_errors": toolkitErrors})
 }
 
 func (h *Handler) publicApplicationDetail(w http.ResponseWriter, r *http.Request, ctx context.Context, applicationID string) {

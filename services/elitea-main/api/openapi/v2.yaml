@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.128"
+  x-elitea-client-contract: "1.129"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -21117,11 +21117,53 @@ components:
 
     VersionValidatorResponse:
       type: object
-      required: [valid]
+      required: [valid, toolkit_errors]
       properties:
-        valid: { type: boolean }
+        valid:
+          type: boolean
+          description: The version exists and belongs to the application.
+        toolkit_errors:
+          type: array
+          description: >
+            One entry per attached toolkit whose credential fails (issue 3721),
+            in the first platform's shape. Empty when the version does not
+            exist, when every credential passes or when no check reached a
+            verdict. Sub-agents and MCP toolkits are not checked.
+          items: { $ref: '#/components/schemas/VersionToolkitError' }
       description: >
-        NOTE(W2): internal/api/v2/eliteacore/handler.go:1239-1249.
+        NOTE(W2): internal/api/v2/eliteacore/handler.go VersionValidator and
+        version_toolkit_errors.go.
+      example:
+        valid: true
+        toolkit_errors: []
+
+    VersionToolkitError:
+      type: object
+      required: [type, loc, msg]
+      properties:
+        type:
+          type: string
+          description: >
+            connection_error when the provider rejected the credential;
+            value_error when the credential, or a secret it names, does not
+            resolve.
+        loc:
+          type: array
+          description: >
+            ["tools", <tool id>, "__root__"]. The second item is the attached
+            toolkit's id (an integer); the other two are strings.
+          items:
+            oneOf:
+              - { type: string }
+              - { type: integer }
+        msg:
+          type: string
+          description: >
+            A fixed sentence to show on the toolkit card. It never carries
+            provider text or secret material.
+        reason:
+          type: string
+          description: The connection check's reason for a connection_error (auth_failed).
 
     ApplicationRelationList:
       type: object
@@ -55952,10 +55994,15 @@ paths:
 
     get:
       operationId: validateApplicationVersion
-      summary: Validate that a version belongs to the application
+      summary: Validate a version and the credentials of its toolkits
       description: |
-        NOTE(W2): internal/api/v2/eliteacore/handler.go:1239-1249 — existence
-        check only; responds {"valid": bool}.
+        NOTE(W2): internal/api/v2/eliteacore/handler.go VersionValidator.
+        Always 200. `valid` says the version belongs to the application.
+        `toolkit_errors` (issue 3721) lists each attached toolkit whose
+        credential does not resolve or that the provider rejected, checked
+        with the toolkit page's own connection check: at most 20 credential
+        references, 4 at a time, under one deadline. A check that reaches no
+        verdict about the credential reports nothing.
       tags: [applications]
       responses:
         '200':

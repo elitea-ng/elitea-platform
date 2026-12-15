@@ -16,43 +16,30 @@ import { buildVersionValidationKey, useApplicationsStore, type VersionValidation
 /**
  * Port of `apps/elitea-ui/src/hooks/application/useValidateApplicationVersion.js`.
  *
- * **`useValidateApplicationVersion` — real, narrower endpoint, same
- * conclusion `entities/application-form/model/validationStatus.ts` already
- * reached for this exact baseline hook, applied here to actually build the
- * hook that entity file's own doc comment says a caller must supply.** The
- * baseline drives per-tool error badges from `useValidateApplicationVersionQuery`,
- * whose 400 response carries `toolkit_errors`. The generated
- * `useValidateApplicationVersion` (`shared/api/generated/applications/
- * applications.ts`) is `GET .../version_validator/prompt_lib/...`, and
- * reading the Go handler directly
- * (`services/elitea-main/internal/api/v2/eliteacore/handler.go:1239-1249`,
- * `VersionValidator`) confirms it: a single `SELECT EXISTS(...)` existence
- * check, ALWAYS `writeJSON(w, http.StatusOK, ...)` — 200, never 400/422,
- * regardless of the result. `{valid: bool}` carries no `toolkit_errors`, and
- * this endpoint structurally CANNOT produce an "error" the way the baseline
- * expects (its only failure mode is network/auth, surfaced as `isError`
- * below). This function's shape (`{isError, error}` for
+ * **`useValidateApplicationVersion` — 200, never 400.** The baseline drives
+ * per-tool error badges from `useValidateApplicationVersionQuery`, whose 400
+ * response carries `toolkit_errors`. The Go handler
+ * (`services/elitea-main/internal/api/v2/eliteacore/handler.go`,
+ * `VersionValidator`) always answers 200 with `{valid, toolkit_errors}`:
+ * `valid` says the version exists, and `toolkit_errors` (issue 3721) lists
+ * each attached toolkit whose credential fails, in the baseline's entry shape
+ * (`loc[1]` = the toolkit id, `msg`). So this hook's `isError` is a
+ * network/auth failure only. This function's shape (`{isError, error}` for
  * `{projectId, applicationId, versionId}` args, all possibly `undefined`,
  * `enabled` gated internally) matches `entities/application-form/ui/
  * ApplicationValidator.tsx`'s `UseValidateVersion` injection-point type
  * exactly, verified by conforming to it via `Parameters`/`ReturnType`
  * rather than restating the shape by hand.
  *
- * **`versionValidationInfo` (baseline: `slices/applications.js`, read via
- * `useToolsValidationInfo`/`useToolValidationInfo`) will always be empty
- * against the real backend.** It is still ported (onto
+ * **`versionValidationInfo`** (baseline: `slices/applications.js`, read via
+ * `useToolsValidationInfo`/`useToolValidationInfo`) is ported onto
  * `applicationsStore.ts`, this unit's zustand replacement for the baseline
- * Redux slice) because the READ side (`useToolsValidationInfo`/
- * `useToolValidationInfo`) has real value the moment a real
- * toolkit-validation endpoint exists to WRITE into it — nothing here
- * invents that endpoint; this hook simply never calls
- * `setVersionValidationInfo` with non-empty content, because the real
- * `{valid: boolean}` response never gives it anything to write.
+ * Redux slice. `useManualValidateApplicationVersion` writes each answer's
+ * `toolkit_errors` into it. The agent page's toolkit card does not read the
+ * store: it reads the query directly (`lib/hooks/useToolkitValidationError.ts`).
  *
  * **Two more pieces of the baseline's read-side logic are silently dropped
- * here, on top of the always-empty-store gap above** (currently dead code
- * either way, since nothing ever populates the store with real entries —
- * disclosed for completeness, not because it changes today's behaviour):
+ * here** (disclosed for completeness):
  * - `getSubAgentValidationKey` (baseline `useValidateApplicationVersion.js:
  *   18-27`): for an `application`-typed tool with no direct entry under the
  *   parent version's own validation key, the baseline falls back to that
@@ -180,11 +167,11 @@ export function useManualValidateApplicationVersion(
   const validateOne = useCallback(
     async (pid: string, appId: number, verId: number): Promise<void> => {
       try {
-        await queryClient.query(getValidateApplicationVersionQueryOptions(pid, appId, verId));
-        recordValidation(pid, appId, verId, []);
+        const response = await queryClient.query({ ...getValidateApplicationVersionQueryOptions(pid, appId, verId), staleTime: 0 });
+        recordValidation(pid, appId, verId, response.status === 200 ? (response.data.toolkit_errors ?? []) : []);
       } catch {
-        // The real endpoint's only failure mode is network/auth (see the
-        // module doc comment) — there is no `toolkit_errors` body to record.
+        // The endpoint's only failure mode is network/auth (see the module
+        // doc comment) — there is no `toolkit_errors` body to record.
         recordValidation(pid, appId, verId, []);
       }
     },
@@ -228,7 +215,7 @@ export interface UseToolsValidationInfoInput {
   readonly tools: readonly AgentToolAssociation[] | undefined;
 }
 
-/** Port of `useToolsValidationInfo` — reads the (currently always-empty; see module doc) shared validation-info store. */
+/** Port of `useToolsValidationInfo` — reads the shared validation-info store `useManualValidateApplicationVersion` writes. */
 export function useToolsValidationInfo(
   input: UseToolsValidationInfoInput,
 ): { readonly toolsValidationInfo: Readonly<Record<string, string>>; readonly totalValidationInfo: readonly string[] } {

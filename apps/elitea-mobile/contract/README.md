@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.129
+
+| Area | What |
+|---|---|
+| Version validator toolkit errors (issue 3721) | Web agent editor only: `VersionValidatorResponse` adds `toolkit_errors` (`VersionToolkitError`). No operation the app uses changes; the generated header moves. |
+
 ## Client contract 1.128
 
 | Area | What |
