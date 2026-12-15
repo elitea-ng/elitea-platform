@@ -521,6 +521,9 @@ async fn clone(
     source: &Source,
     context: &Context,
 ) -> Result<(JobScratch, elitea_repo_ingest::ClonedRepository), EngineError> {
+    // A GitHub App source clones with an installation token (#3886).
+    let config =
+        source::github_app::clone_config(source, repo_config, &settings.git_allowlist).await?;
     let scratch = JobScratch(settings.scratch_path.join(format!(
         "inventory-{}-{}-{}",
         key.project_id,
@@ -543,9 +546,10 @@ async fn clone(
         })
     };
     context.thinking(format!("[fetch] Cloning {}", source.active_branch()));
-    let cloned = elitea_repo_ingest::ingest(repo_config, settings, &scratch.0, cancel).await;
+    let cloned =
+        elitea_repo_ingest::ingest(config.repo_config(), settings, &scratch.0, cancel).await;
     watcher.abort();
-    let cloned = cloned?;
+    let cloned = cloned.map_err(|error| config.explain(source, error))?;
     context.checkpoint()?;
     Ok((scratch, cloned))
 }

@@ -36,6 +36,12 @@ elitea-conversation = { path = "../../libs/rust/conversation" }
 elitea-model-client = { path = "../../libs/rust/model-client" }
 elitea-pg-migrate = { path = "../../libs/rust/pg-migrate" }
 elitea-repo-ingest = { path = "../../libs/rust/repo-ingest" }
+# A GitHub App source's clone credential (#3886): the connectors' GitHub
+# client mints the installation token (#3855), over reqwest 0.13 like the
+# rest of this engine.
+elitea-connectors = { path = "../../libs/rust/connectors", default-features = false, features = ["providers", "reqwest-013"] }
+# Wiping the installation token from the clone's configuration.
+zeroize = "=1.9.1"
 # The graph's node and edge order is insertion order (graph.json, search ties).
 # join_all for the per-file model calls.
 futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
@@ -78,6 +84,8 @@ documents = ["elitea-doc-extract/documents"]
 loopback-git-http = ["elitea-repo-ingest/loopback-git-http"]
 
 [dev-dependencies]
+# The fake GitHub API of the App clone tests (a connectors `Transport`).
+async-trait = "=0.1.92"
 # The shared GraphStore conformance suite, run against the PostgreSQL store
 # (tests/graph_store.rs).
 elitea-inventory-core = { path = "../../libs/rust/inventory-core", features = ["test-support"] }
