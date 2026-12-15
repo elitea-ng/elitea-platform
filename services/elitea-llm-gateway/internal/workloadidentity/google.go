@@ -126,7 +126,15 @@ func (f *Federation) google(ctx context.Context, provider, serviceAccount string
 // gateway's. It holds no secret (a file path and resource names only). The
 // account runs the gateway's own exchange first (VertexToken), so a refused
 // exchange fails with a named reason before bifrost tries.
-func (f *Federation) VertexExternalAccount(r VertexRequest) (string, error) {
+//
+// bifrost refreshes this token itself, with its own HTTP client, so the
+// gateway's egress check cannot run at bifrost's refresh. Instead the check
+// runs HERE, on every key build (every request), for the two URLs written
+// into the document. bifrost can contact no other host from it, and a host
+// removed from the allowlist refuses the next request before bifrost gets
+// the key. The residual gap: a refresh inside one request that is already
+// running uses the hosts that request admitted.
+func (f *Federation) VertexExternalAccount(ctx context.Context, r VertexRequest) (string, error) {
 	if err := f.CheckVertex(r); err != nil {
 		return "", err
 	}
@@ -134,6 +142,9 @@ func (f *Federation) VertexExternalAccount(r VertexRequest) (string, error) {
 		return "", fmt.Errorf("%w: only the kubernetes source federates vertex_ai", ErrSourceUnsupported)
 	}
 	provider, _ := NormalizeWIFProvider(r.Provider)
+	if err := f.checkEgress(ctx, TargetGCP, "GoogleSTS", googleSTSURL); err != nil {
+		return "", err
+	}
 	doc := map[string]any{
 		"type":               "external_account",
 		"audience":           "//iam.googleapis.com/" + provider,
@@ -145,7 +156,11 @@ func (f *Federation) VertexExternalAccount(r VertexRequest) (string, error) {
 		},
 	}
 	if r.ServiceAccount != "" {
-		doc["service_account_impersonation_url"] = DefaultEndpoints().IAMCredentials(r.ServiceAccount)
+		impersonation := DefaultEndpoints().IAMCredentials(r.ServiceAccount)
+		if err := f.checkEgress(ctx, TargetGCP, "GenerateAccessToken", impersonation); err != nil {
+			return "", err
+		}
+		doc["service_account_impersonation_url"] = impersonation
 	}
 	raw, err := json.Marshal(doc)
 	if err != nil {

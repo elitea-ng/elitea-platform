@@ -2,7 +2,8 @@
 
 **What changed.** A platform LLM provider can sign in with the identity of the
 gateway's pod on more than Google Cloud. The gateway now has six identity
-sources, and one provider type per cloud can use them.
+sources, and one provider type per cloud can use them. This applies from the
+first chart release after 7.11.0 (the one whose changelog lists #3887).
 
 - New chart values under `llmGateway.workloadIdentity`: `source`, `gcp`
   (`serviceAccount`, `awsAudience`, `azureAudience`), `kubernetes`

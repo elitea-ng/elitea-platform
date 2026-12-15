@@ -3,7 +3,7 @@ title: "Keyless LLM providers (workload identity)"
 description: "Let the LLM gateway sign in to Amazon Bedrock, Azure OpenAI, Vertex AI or AI DIAL with the identity of its own pod, on GKE, EKS, AKS or any Kubernetes cluster, with no stored key."
 ---
 
-A platform LLM provider can hold no key. The LLM gateway then signs in with the identity of its own pod. This page shows which identity source to choose, how to set up the cloud side, and what to do when the gateway refuses a request. It needs chart **4.60.0 or newer**, and a chart that has the `llmGateway.workloadIdentity.source` value.
+A platform LLM provider can hold no key. The LLM gateway then signs in with the identity of its own pod. This page shows which identity source to choose, how to set up the cloud side, and what to do when the gateway refuses a request. It needs the first chart release after 7.11.0 (the one whose changelog lists #3887). Older charts have no `llmGateway.workloadIdentity.source` value.
 
 ## How it works
 
@@ -324,7 +324,9 @@ If you set `GATEWAY_EGRESS_ALLOWLIST` (`llmGateway.env`), or `egress_allowlist` 
 | Azure | `login.microsoftonline.com`; `<RESOURCE>.openai.azure.com` |
 | Google | `sts.googleapis.com`; `iamcredentials.googleapis.com`; `<LOCATION>-aiplatform.googleapis.com` |
 
-Add only the hosts of the clouds that you use. A missing host fails the request with `EGRESS_HOST_NOT_ALLOWED`.
+Add only the hosts of the clouds that you use. A missing host fails the request with `EGRESS_HOST_NOT_ALLOWED`. The gateway checks these hosts on every request, also when it serves a cached credential. If you remove a host, the next request that needs it fails.
+
+For Vertex AI with the `kubernetes` source, the gateway's Vertex client gets and refreshes the access token itself, from a configuration that the gateway builds. That client does not go through the egress check. To make up for this, the gateway checks `sts.googleapis.com` and, when the row names a service account, `iamcredentials.googleapis.com` on every request before it gives the configuration to the client. The configuration names no other host. You must add both hosts to the allowlist. A refresh that starts during a request that was already admitted uses the hosts that request admitted.
 
 The link-local identity endpoints (`169.254.169.254`, `169.254.170.23`) are not in the allowlist. The chart opens them in the gateway's NetworkPolicy for the source that you chose. The in-process egress guard still refuses any provider address that resolves to a link-local address, so a tenant cannot reach them.
 

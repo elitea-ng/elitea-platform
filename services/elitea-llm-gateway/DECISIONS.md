@@ -945,9 +945,20 @@ in a release note.**
     `sts.googleapis.com`, the projected token FILE, the impersonation URL),
     not an ambient lookup, and it runs its OWN exchange first so a refused
     federation fails with `WORKLOAD_IDENTITY_EXCHANGE_FAILED` before bifrost
-    tries. Known gap: bifrost's own token refresh goes through its own HTTP
-    client, so the egress allowlist is enforced at key build, not at bifrost's
-    refresh. Lift when bifrost accepts a token source.
+    tries. Known gap: bifrost 1.20 accepts no injected `http.Client`, no
+    transport and no `oauth2.TokenSource` for Vertex (its auth client is
+    built inside `NewVertexProvider` from `ProxyConfig` only), so its own
+    token refresh skips the gateway's egress check. To close what we can
+    without a bifrost patch, `VertexExternalAccount` checks the two URLs it
+    writes (`sts.googleapis.com`, and `iamcredentials.googleapis.com` when
+    the row names a service account) on EVERY key build, that is every
+    request; the document names no other host. A host removed from the
+    allowlist refuses the next request. Residual: a refresh inside a request
+    already admitted. Operators must allow both hosts. Lift when bifrost
+    accepts a token source.
+  - **The egress check runs on every call, not only on a cache miss.** A
+    cached credential is not served once its token endpoint is removed from
+    the allowlist (Bedrock STS, Entra, Google STS and IAM Credentials).
   **The one deliberate "own identity" exception, per source.** Each source
   reads exactly the named inputs, never an SDK default chain:
   `gcp` the GKE metadata server (ADC; ID tokens for AWS/Azure targets);

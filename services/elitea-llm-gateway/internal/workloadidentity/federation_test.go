@@ -732,7 +732,9 @@ func TestSourceConfigFromEnv(t *testing.T) {
 
 func TestVertexExternalAccountIsExplicit(t *testing.T) {
 	f := NewFederation(FederationConfig{Source: SourceConfig{Kind: SourceKubernetes, TokenDir: "/var/run/x"}})
-	raw, err := f.VertexExternalAccount(VertexRequest{Provider: wifProvider, ServiceAccount: impersonated})
+	var asked []string
+	f.BindEgress(func(u string) bool { asked = append(asked, u); return true })
+	raw, err := f.VertexExternalAccount(context.Background(), VertexRequest{Provider: wifProvider, ServiceAccount: impersonated})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -746,8 +748,72 @@ func TestVertexExternalAccountIsExplicit(t *testing.T) {
 		!strings.HasSuffix(fmt.Sprint(doc["service_account_impersonation_url"]), impersonated+":generateAccessToken") {
 		t.Errorf("external account = %s", raw)
 	}
+	// Both URLs handed to bifrost passed the egress allowlist on this build.
+	if len(asked) != 2 || asked[0] != doc["token_url"] || asked[1] != doc["service_account_impersonation_url"] {
+		t.Errorf("egress checked %v, want the token_url and the impersonation URL", asked)
+	}
 	g := NewFederation(FederationConfig{Source: SourceConfig{Kind: SourceGCP}})
-	if _, err := g.VertexExternalAccount(VertexRequest{}); !errors.Is(err, ErrSourceUnsupported) {
+	if _, err := g.VertexExternalAccount(context.Background(), VertexRequest{}); !errors.Is(err, ErrSourceUnsupported) {
 		t.Errorf("gcp source: err = %v, want ErrSourceUnsupported", err)
+	}
+}
+
+// TestVertexExternalAccountRefusedOffTheAllowlist: bifrost refreshes from
+// the document with its own client, so the document is not built when its
+// hosts are off the allowlist (an unbound gate refuses too).
+func TestVertexExternalAccountRefusedOffTheAllowlist(t *testing.T) {
+	f := NewFederation(FederationConfig{Source: SourceConfig{Kind: SourceKubernetes, TokenDir: "/var/run/x"}})
+	if _, err := f.VertexExternalAccount(context.Background(), VertexRequest{Provider: wifProvider}); !errors.Is(err, ErrEgress) {
+		t.Fatalf("unbound gate: err = %v, want ErrEgress", err)
+	}
+	f.BindEgress(func(u string) bool { return !strings.Contains(u, "iamcredentials") })
+	if _, err := f.VertexExternalAccount(context.Background(), VertexRequest{Provider: wifProvider}); err != nil {
+		t.Fatalf("no impersonation: err = %v", err)
+	}
+	if _, err := f.VertexExternalAccount(context.Background(),
+		VertexRequest{Provider: wifProvider, ServiceAccount: impersonated}); !errors.Is(err, ErrEgress) {
+		t.Fatalf("impersonation host refused: err = %v, want ErrEgress", err)
+	}
+}
+
+// TestCachedCredentialsStopWhenTheHostLeavesTheAllowlist: the allowlist is
+// checked on every call, so a cached credential is not served once its
+// token endpoint is removed from the allowlist.
+func TestCachedCredentialsStopWhenTheHostLeavesTheAllowlist(t *testing.T) {
+	h := newHarness(t, SourceConfig{Kind: SourceKubernetes})
+	for _, target := range []string{"aws", "azure", "gcp"} {
+		h.writeToken(t, target, sourceToken)
+	}
+	h.sts.reply = func(int, recorded) (int, string) {
+		return 200, stsXML("AssumeRoleWithWebIdentity", "ASIA", h.clock.now().Add(time.Hour))
+	}
+	h.entra.reply = func(int, recorded) (int, string) {
+		return 200, `{"expires_in":3599,"access_token":"` + accessSecret + `"}`
+	}
+	h.gsts.reply = func(int, recorded) (int, string) {
+		return 200, `{"access_token":"` + accessSecret + `","token_type":"Bearer","expires_in":3600}`
+	}
+	ctx := context.Background()
+	bedrock := BedrockRequest{CacheKey: "k", RoleARN: rowRole, Region: "us-east-1"}
+	azure := AzureRequest{CacheKey: "k", TenantID: testTenant, ClientID: testClient}
+	vertex := VertexRequest{CacheKey: "k", Provider: wifProvider}
+	if _, err := h.fed.Bedrock(ctx, bedrock); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.fed.AzureToken(ctx, azure); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.fed.VertexToken(ctx, vertex); err != nil {
+		t.Fatal(err)
+	}
+	h.denied.Store("/")
+	if _, err := h.fed.Bedrock(ctx, bedrock); !errors.Is(err, ErrEgress) {
+		t.Errorf("bedrock: err = %v, want ErrEgress for a cached credential", err)
+	}
+	if _, err := h.fed.AzureToken(ctx, azure); !errors.Is(err, ErrEgress) {
+		t.Errorf("azure: err = %v, want ErrEgress for a cached token", err)
+	}
+	if _, err := h.fed.VertexToken(ctx, vertex); !errors.Is(err, ErrEgress) {
+		t.Errorf("vertex: err = %v, want ErrEgress for a cached token", err)
 	}
 }

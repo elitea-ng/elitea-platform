@@ -322,6 +322,13 @@ func (f *Federation) Bedrock(ctx context.Context, r BedrockRequest) (AWSCredenti
 	if r.SessionName == "" {
 		r.SessionName = DefaultSessionName
 	}
+	// The allowlist is checked on every call, not only on a cache miss: a
+	// host removed from it stops cached credentials from being served too.
+	if f.source.Kind != SourceAWSPodIdentity || r.RoleARN != "" {
+		if err := f.checkEgress(ctx, TargetAWS, "STS", f.endpoints.AWSSTS(r.Region)); err != nil {
+			return AWSCredentials{}, err
+		}
+	}
 	key := cacheKey(TargetAWS, string(f.source.Kind), r.CacheKey, r.RoleARN, r.Region, r.SessionName)
 	parts, exp, err := f.cache.get(ctx, key, func(ctx context.Context) (*material, error) {
 		c, err := f.exchangeAWS(ctx, r)
@@ -345,6 +352,11 @@ func (f *Federation) AzureToken(ctx context.Context, r AzureRequest) (string, er
 		return "", err
 	}
 	tenant, client := f.azureIdentity(r)
+	if f.source.Kind != SourceAzureManagedIdentity {
+		if err := f.checkEgress(ctx, TargetAzure, "EntraToken", f.endpoints.EntraToken(tenant)); err != nil {
+			return "", err
+		}
+	}
 	key := cacheKey(TargetAzure, string(f.source.Kind), r.CacheKey, tenant, client)
 	parts, _, err := f.cache.get(ctx, key, func(ctx context.Context) (*material, error) {
 		if f.source.Kind == SourceAzureManagedIdentity {
@@ -371,6 +383,14 @@ func (f *Federation) VertexToken(ctx context.Context, r VertexRequest) (string, 
 		return "", fmt.Errorf("%w: the gcp source uses the pod's Google identity", ErrSourceUnsupported)
 	}
 	provider, _ := NormalizeWIFProvider(r.Provider)
+	if err := f.checkEgress(ctx, TargetGCP, "GoogleSTS", f.endpoints.GoogleSTS); err != nil {
+		return "", err
+	}
+	if r.ServiceAccount != "" {
+		if err := f.checkEgress(ctx, TargetGCP, "GenerateAccessToken", f.endpoints.IAMCredentials(r.ServiceAccount)); err != nil {
+			return "", err
+		}
+	}
 	key := cacheKey(TargetGCP, string(f.source.Kind), r.CacheKey, provider, r.ServiceAccount)
 	parts, _, err := f.cache.get(ctx, key, func(ctx context.Context) (*material, error) {
 		return f.google(ctx, provider, r.ServiceAccount)

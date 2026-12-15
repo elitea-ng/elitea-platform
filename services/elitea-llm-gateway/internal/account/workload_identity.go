@@ -283,7 +283,7 @@ func (a *EliteaAccount) prepareWorkloadIdentity(
 		if _, err := f.VertexToken(ctx, vertexRequest(*c)); err != nil {
 			return federationError(err)
 		}
-		doc, err := f.VertexExternalAccount(vertexRequest(*c))
+		doc, err := f.VertexExternalAccount(ctx, vertexRequest(*c))
 		if err != nil {
 			return federationError(err)
 		}
