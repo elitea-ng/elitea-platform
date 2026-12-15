@@ -44556,7 +44556,8 @@ export const getRunPipelineInboundTriggerUrl = (
  * shared-chat routes. Its ONLY credential is the per-pipeline secret,
  * presented as `Authorization: Bearer <secret>`, as
  * `X-Elitea-Trigger-Token`, as `X-Gitlab-Token` (what a GitLab webhook
- * with a secret token sends), or as the `token` query parameter. The
+ * with a secret token sends), as `X-Webhook-Token`, or as the `token`
+ * query parameter. The
  * header forms are preferred: a URL is written to proxy and browser logs,
  * and a credential in one outlives the request.
  *
