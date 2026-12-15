@@ -1946,6 +1946,12 @@ func (h *Handler) runPublishValidation(
 		return nil, 0
 	}
 
+	// The fingerprint BEFORE the checks read anything: the token is issued
+	// only when the agent still hashes the same afterwards, so a write that
+	// lands while the check runs is not covered by a token for text the check
+	// never saw.
+	hashBefore := h.publishTokenContentHash(ctx, s, versionID)
+
 	if vStatus == "published" {
 		criticalIssues = append(criticalIssues, map[string]any{"field": "version", "issue": "version is already published", "source": "deterministic"})
 	}
@@ -2178,6 +2184,12 @@ func (h *Handler) runPublishValidation(
 					continue
 				}
 				saContext := fmt.Sprintf("sub-agent: %s (%s)", saAppName, saVerName)
+				// The model findings of the sub-agent say which model (#3755);
+				// the sub-agent's other findings keep the plain context.
+				saModelContext := saContext
+				if model := h.versionModelName(ctx, s, ref.VersionID); model != "" {
+					saModelContext += ", model: " + model
+				}
 				if len(strings.TrimSpace(saInstr)) < 50 {
 					criticalIssues = append(criticalIssues, map[string]any{
 						"field":   "instructions",
@@ -2246,7 +2258,7 @@ func (h *Handler) runPublishValidation(
 							"field":   "llm_settings",
 							"issue":   "LLM model settings are incomplete (missing model_project_id) — re-select the LLM model in the agent editor before publishing",
 							"source":  "deterministic",
-							"context": saContext,
+							"context": saModelContext,
 						})
 					} else if mpid, ok := saLlm["model_project_id"]; ok && mpid != nil {
 						if fmt.Sprintf("%v", mpid) != publicproject.IDString() {
@@ -2254,7 +2266,7 @@ func (h *Handler) runPublishValidation(
 								"field":   "llm_settings",
 								"issue":   "model is not shared and cannot be used in published agents",
 								"source":  "deterministic",
-								"context": saContext,
+								"context": saModelContext,
 							})
 						}
 					}
@@ -2308,6 +2320,29 @@ func (h *Handler) runPublishValidation(
 		}
 	}
 
+	// The agent's own findings name the agent (#3755), the way a sub-agent's
+	// findings name the sub-agent in `context`; the model findings add the
+	// model, so a check of an agent that wires several models and sub-agents
+	// does not say "model is not shared" without saying whose. A finding that
+	// already names a skill or a sub-agent keeps its own context.
+	parentContext := fmt.Sprintf("agent: %s (%s)", appName, vName)
+	parentModelContext := parentContext
+	if model := h.versionModelName(ctx, s, versionID); model != "" {
+		parentModelContext += ", model: " + model
+	}
+	for _, list := range [][]map[string]any{criticalIssues, warnings} {
+		for _, issue := range list {
+			if existing, present := issue["context"]; present && existing != nil {
+				continue
+			}
+			if issue["field"] == "llm_settings" {
+				issue["context"] = parentModelContext
+			} else {
+				issue["context"] = parentContext
+			}
+		}
+	}
+
 	status := "PASS"
 	httpStatus := http.StatusOK
 	if len(criticalIssues) > 0 {
@@ -2325,7 +2360,7 @@ func (h *Handler) runPublishValidation(
 	// (issue 855).
 	var token *string
 	if status != "FAIL" {
-		if hash := h.publishTokenContentHash(ctx, s, versionID); hash != "" {
+		if hash := h.publishTokenContentHash(ctx, s, versionID); hash != "" && hash == hashBefore {
 			t := issuePublishValidationToken(versionID, hash, time.Now().Add(publishValidationTokenTTL))
 			token = &t
 		}
@@ -2360,6 +2395,20 @@ func (h *Handler) runPublishValidation(
 	}
 
 	return resp, httpStatus
+}
+
+// versionModelName is the model_name of a version's llm_settings, or "" when
+// it names none.
+func (h *Handler) versionModelName(ctx context.Context, schema, versionID string) string {
+	var raw *string
+	_ = h.pool.QueryRow(ctx, fmt.Sprintf(`SELECT llm_settings::text FROM %s.application_versions WHERE id = $1`, schema), versionID).Scan(&raw) // failure leaves nil, safe
+	if raw == nil {
+		return ""
+	}
+	var llm map[string]any
+	_ = json.Unmarshal([]byte(*raw), &llm) // DB jsonb column; malformed means no model
+	name, _ := llm["model_name"].(string)
+	return strings.TrimSpace(name)
 }
 
 func (h *Handler) PublishValidate(w http.ResponseWriter, r *http.Request) {

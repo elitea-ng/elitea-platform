@@ -89,7 +89,7 @@ function PublishBlockedReason({ validation }: { readonly validation: NormalizedP
           key={finding.id}
           variant="bodySmall"
         >
-          {finding.text}
+          {finding.context === undefined ? finding.text : `${finding.context}: ${finding.text}`}
         </Typography>
       ))}
       {(validation?.criticalIssues.length ?? 0) === 0 && validation?.summary !== undefined && (
