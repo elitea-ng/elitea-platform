@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 
 import Box from '@mui/material/Box';
+import LinearProgress from '@mui/material/LinearProgress';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { useNavigate } from '@tanstack/react-router';
@@ -71,6 +72,8 @@ interface UseToolkitsListDataResult {
   readonly onLoadMore: () => void;
   readonly isLoading: boolean;
   readonly isFetchingMore: boolean;
+  /** A new search or filter is loading; the previous results are still listed. */
+  readonly isRefreshing: boolean;
   readonly isError: boolean;
   readonly hasMore: boolean;
   readonly totalCount: number;
@@ -138,6 +141,7 @@ function useToolkitsListData(projectId: string | undefined, isMCP: boolean, isPu
     onLoadMore: paged.onLoadMore,
     isLoading: paged.isLoading,
     isFetchingMore: paged.isFetchingMore,
+    isRefreshing: paged.isRefreshing,
     isError: paged.isError,
     hasMore: paged.hasMore,
     totalCount: paged.totalCount,
@@ -244,7 +248,8 @@ export function Toolkits({ isMCP = false }: ToolkitsProps): ReactNode {
         types={{ tagList: list.tagList, selected: list.selectedTypes, onSelect: list.onSelectType, onClear: list.onClearTypes, isLoading: list.isLoading }}
       />
       <Box sx={pageBodySx}>
-        <Box data-testid={copy.listTestId}>
+        <Box data-testid={copy.listTestId} aria-busy={list.isRefreshing}>
+          {list.isRefreshing ? <LinearProgress data-testid="toolkits-refreshing" sx={{ height: 2 }} /> : null}
           <EntitySelectionProvider value={selected.selection}>
             <EntityFolderScope
             projectId={isPublic ? undefined : projectId}

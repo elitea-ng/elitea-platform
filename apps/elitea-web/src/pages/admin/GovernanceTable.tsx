@@ -220,7 +220,7 @@ export const GovernanceTable = memo(function GovernanceTable({
             // The theme's IconButton is `display: flex`, a block-level box, so in a plain wrapper the two buttons stack:
             // 2 x 1.75rem does not fit a compact row and the second one overlapped the next row (issue 3309). A flex row
             // that does not wrap keeps them side by side inside the column's width.
-            <Box sx={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: '0.25rem' }} data-testid="governance-row-actions">
+            <Box sx={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', gap: 0.5 }} data-testid="governance-row-actions">
               <Tooltip title={t('common.edit', 'Edit')}>
                 <IconButton
                   size="small"
@@ -250,7 +250,7 @@ export const GovernanceTable = memo(function GovernanceTable({
   );
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       <SimpleSearchBar
         value={search}
         onChange={onSearchChange}

@@ -51,6 +51,29 @@ function derivePagedIsLoading(queryIsLoading: boolean, resolvedPage: number, pro
   return queryIsLoading && resolvedPage === 0;
 }
 
+interface PageTotalsInput {
+  readonly wire: { readonly total: number } | undefined;
+  readonly resolvedPage: number;
+  readonly isError: boolean;
+  readonly isFetching: boolean;
+  /** A new search or filter is loading over the previous results: their total stays until the new one arrives. */
+  readonly isRefiltering: boolean;
+  readonly lastTotal: number;
+}
+
+/** The list's total and whether more pages are held by the server. */
+function pageTotals(input: PageTotalsInput): { totalCount: number; hasMoreRawPages: boolean; hasMore: boolean } {
+  const { wire, resolvedPage, isError, isFetching, isRefiltering, lastTotal } = input;
+  const totalCount = wire?.total ?? (isRefiltering ? lastTotal : 0);
+  // `hasMore` hides "load more" while a fetch is in flight; the redirect gate must not inherit that,
+  // or a refetch on re-entry reads as an empty project and sends the person to Create (#2000).
+  // While a later page is in flight `wire` is undefined and `totalCount` reads 0: that is "not known yet",
+  // never "no more rows", or the redirect gate sends the person to Create mid load-more (#2092).
+  const nextPageUnknown = resolvedPage > 0 && wire === undefined && !isError;
+  const hasMoreRawPages = nextPageUnknown || (resolvedPage + 1) * PAGE_SIZE < totalCount;
+  return { totalCount, hasMoreRawPages, hasMore: !isFetching && hasMoreRawPages };
+}
+
 interface UsePagedToolkitRowsResult {
   readonly rows: readonly ToolkitInstance[];
   readonly isLoading: boolean;
@@ -61,6 +84,8 @@ interface UsePagedToolkitRowsResult {
   readonly hasMoreRawPages: boolean;
   readonly totalCount: number;
   readonly onLoadMore: () => void;
+  /** A new search or filter is loading and the previous results are still shown (issue 2910). */
+  readonly isRefreshing: boolean;
 }
 
 /**
@@ -84,17 +109,32 @@ export function usePagedToolkitRows(projectId: string | undefined, isMCP: boolea
   const [page, setPage] = useState(0);
   const [accumulatedRows, setAccumulatedRows] = useState<readonly ToolkitInstance[]>([]);
 
-  // A new search or type filter is a new list: paging starts over from its first page (issue 2910).
-  const scopeKey = JSON.stringify([safeProjectId, isMCP, filter.query, filter.types]);
+  // Another project or kind is a different list: rows start empty. A new search or type filter (issue 2910) starts over
+  // from the first page too, but the previous results stay on screen until the new ones arrive.
+  const scopeKey = `${safeProjectId}|${String(isMCP)}`;
+  const filterKey = JSON.stringify([filter.query, filter.types]);
   const [prevScopeKey, setPrevScopeKey] = useState(scopeKey);
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  const [refiltering, setRefiltering] = useState(false);
+  const [lastTotal, setLastTotal] = useState(0);
   let resolvedPage = page;
   let resolvedRows = accumulatedRows;
+  let isRefiltering = refiltering;
   if (scopeKey !== prevScopeKey) {
     setPrevScopeKey(scopeKey);
+    setPrevFilterKey(filterKey);
     setPage(0);
     setAccumulatedRows([]);
+    setRefiltering(false);
     resolvedPage = 0;
     resolvedRows = [];
+    isRefiltering = false;
+  } else if (filterKey !== prevFilterKey) {
+    setPrevFilterKey(filterKey);
+    setPage(0);
+    setRefiltering(true);
+    resolvedPage = 0;
+    isRefiltering = true;
   }
 
   const query = useListToolkitInstances(
@@ -122,22 +162,20 @@ export function usePagedToolkitRows(projectId: string | undefined, isMCP: boolea
     if (wire !== undefined) {
       resolvedRows = nextRowsAfterFetch(resolvedPage, resolvedRows, wire.rows);
       setAccumulatedRows(resolvedRows);
+      setLastTotal(wire.total);
+      setRefiltering(false);
+      isRefiltering = false;
     }
   }
 
-  const totalCount = wire?.total ?? 0;
-  // `hasMore` hides "load more" while a fetch is in flight; the redirect gate must not inherit that,
-  // or a refetch on re-entry reads as an empty project and sends the person to Create (#2000).
-  // While a later page is in flight `wire` is undefined and `totalCount` reads 0: that is "not known yet",
-  // never "no more rows", or the redirect gate sends the person to Create mid load-more (#2092).
-  const nextPageUnknown = resolvedPage > 0 && wire === undefined && !query.isError;
-  const hasMoreRawPages = nextPageUnknown || (resolvedPage + 1) * PAGE_SIZE < totalCount;
-  const hasMore = !query.isFetching && hasMoreRawPages;
+  isRefiltering = isRefiltering && !query.isError;
+  const { totalCount, hasMoreRawPages, hasMore } = pageTotals({ wire, resolvedPage, isError: query.isError, isFetching: query.isFetching, isRefiltering, lastTotal });
   const onLoadMore = useCallback(() => setPage((prev) => prev + 1), []);
 
   return {
     rows: resolvedRows,
-    isLoading: derivePagedIsLoading(query.isLoading, resolvedPage, projectId),
+    isLoading: derivePagedIsLoading(query.isLoading && !isRefiltering, resolvedPage, projectId),
+    isRefreshing: isRefiltering,
     isFetchingMore: query.isFetching && resolvedPage > 0,
     isError: query.isError,
     hasMore,

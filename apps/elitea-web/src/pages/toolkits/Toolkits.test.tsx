@@ -426,6 +426,36 @@ describe('Toolkits', () => {
       }
     });
 
+    it('keeps the previous results on screen, with a busy indicator, while a new search loads', async () => {
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      server.use(
+        getListToolkitInstancesMockHandler(async ({ request }) => {
+          const query = new URL(request.url).searchParams.get('query');
+          if (query !== null) await gate;
+          const rows = [toolkitRow({ id: 'tk-1', name: 'My GitHub', type: 'github' }), toolkitRow({ id: 'tk-2', name: 'Team Jira', type: 'jira' })];
+          const kept = query === null ? rows : rows.filter((row) => row.name.toLowerCase().includes(query.toLowerCase()));
+          return { rows: kept, total: kept.length };
+        }),
+      );
+      setPublicProjectConfig('proj-1');
+      renderToolkitsPage(<SidePanelHarness><Toolkits /></SidePanelHarness>, '/toolkits/all', 'proj-1');
+      await screen.findByText('My GitHub');
+
+      const tab = await screen.findByTestId('side-panel-tab-list');
+      await userEvent.setup().type(await within(tab).findByRole('textbox', { name: 'Search toolkits' }), 'jira');
+
+      // The new search is in flight: the old cards are still there and the list says it is refreshing.
+      expect(await screen.findByTestId('toolkits-refreshing')).toBeInTheDocument();
+      expect(screen.getByText('My GitHub')).toBeInTheDocument();
+      expect(screen.getByText('Team Jira')).toBeInTheDocument();
+
+      release();
+      await waitFor(() => expect(screen.queryByText('My GitHub')).not.toBeInTheDocument());
+      expect(screen.getByText('Team Jira')).toBeInTheDocument();
+      expect(screen.queryByTestId('toolkits-refreshing')).not.toBeInTheDocument();
+    });
+
     it('does not send an auto-redirect to Create when a search matches nothing in a project that has toolkits', async () => {
       const seen: Seen[] = [];
       serveFiltered(seen);
