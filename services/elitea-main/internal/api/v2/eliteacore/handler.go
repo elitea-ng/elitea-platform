@@ -3600,7 +3600,8 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			dropUnavailableImportedTools(v)
 			metaJSON, metaErr := importedJSONObject(v, "meta")
 			soulJSON, soulErr := importedSoul(v)
-			if columnErr := errors.Join(llmErr, startersErr, metaErr, soulErr, avatarPackErr); columnErr != nil {
+			pipelineSettingsJSON, pipelineSettingsErr := importedJSONObject(v, "pipeline_settings")
+			if columnErr := errors.Join(llmErr, startersErr, metaErr, soulErr, avatarPackErr, pipelineSettingsErr); columnErr != nil {
 				errorAgents = append(errorAgents, map[string]any{
 					"index": ae.entityIdx,
 					"name":  name,
@@ -3612,8 +3613,8 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			var vID int
 			err = q.QueryRow(ctx, fmt.Sprintf(`
 				INSERT INTO %s.application_versions (application_id, name, status, agent_type, instructions, welcome_message, llm_settings, conversation_starters, author_id, meta, pipeline_settings, soul, avatar_pack, created_at)
-				VALUES ($1, $2, 'draft', $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::jsonb, '{}'::jsonb, $10::jsonb, $11::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, s),
-				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.Int64(), metaJSON, soulJSON, avatarPackJSON).Scan(&vID)
+				VALUES ($1, $2, 'draft', $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::jsonb, $12::jsonb, $10::jsonb, $11::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, s),
+				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.Int64(), metaJSON, soulJSON, avatarPackJSON, pipelineSettingsJSON).Scan(&vID)
 			if err != nil {
 				// Sibling of the tool-link defect below (#420). The bare
 				// `continue` dropped the version and told nobody. The insert
@@ -4585,6 +4586,14 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 				})
 				continue
 			}
+			pipelineSettingsJSON, err := importedJSONObject(v, "pipeline_settings")
+			if err != nil {
+				errorAgents = append(errorAgents, map[string]any{
+					"index": entityIdx, "name": name,
+					"msg": "Fork function has been failed: unable to fork version " + vName + ": " + err.Error(),
+				})
+				continue
+			}
 
 			var vID int
 			// The bare `continue` this replaces dropped the version and told
@@ -4593,8 +4602,8 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			// version at all.
 			if err := h.pool.QueryRow(ctx, fmt.Sprintf(`
 				INSERT INTO %s.application_versions (application_id, name, status, agent_type, instructions, welcome_message, llm_settings, conversation_starters, author_id, meta, pipeline_settings, soul, avatar_pack, created_at)
-				VALUES ($1, $2, 'draft', $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::jsonb, '{}'::jsonb, $10::jsonb, $11::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, s),
-				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.Int64(), metaJSON, soulJSON, avatarPackJSON).Scan(&vID); err != nil {
+				VALUES ($1, $2, 'draft', $3, $4, $5, $6::jsonb, $7::jsonb, $8, $9::jsonb, $12::jsonb, $10::jsonb, $11::jsonb, now() AT TIME ZONE 'UTC') RETURNING id`, s),
+				appID, vName, agentType, instructions, welcomeMsg, llmJSON, startersJSON, userID.Int64(), metaJSON, soulJSON, avatarPackJSON, pipelineSettingsJSON).Scan(&vID); err != nil {
 				slog.ErrorContext(ctx, "fork: application version insert failed",
 					"schema", s, "application_id", appID, "version_name", vName, "error", err)
 				errorAgents = append(errorAgents, map[string]any{

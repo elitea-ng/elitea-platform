@@ -119,6 +119,9 @@ type exportedVersionRow struct {
 	// avatarPackText is the pack (ADR-0050 decision 6, tenant 0165); nil
 	// for none.
 	avatarPackText *string
+	// pipelineSettingsText is the pipeline_settings column, the layout of the
+	// flow editor (#3787); nil for none.
+	pipelineSettingsText *string
 }
 
 // exportedVersions reads every version of one application, with its tools,
@@ -205,6 +208,18 @@ func (h *Handler) exportedVersions(
 				entry["soul"] = soul
 			}
 		}
+		// #3787: the layout of a pipeline (nodes' positions, edges, orientation)
+		// was left out, so an export then an import rebuilt it from the YAML.
+		// Written only when the version has one, so an agent's file is unchanged.
+		if row.pipelineSettingsText != nil {
+			var settings map[string]any
+			if err := json.Unmarshal([]byte(*row.pipelineSettingsText), &settings); err != nil {
+				return nil, fmt.Errorf("decode pipeline_settings of version %d in %q: %w", row.id, schema, err)
+			}
+			if len(settings) > 0 {
+				entry["pipeline_settings"] = settings
+			}
+		}
 		// #1853: the pack used to be left out, so an export then an import
 		// lost it silently while meta.icon_meta kept the source's still URL.
 		if err := h.exportedAvatarPack(ctx, projectID, entry, row.avatarPackText, metaMap); err != nil {
@@ -222,7 +237,8 @@ func (h *Handler) exportedVersionRows(ctx context.Context, schema, applicationID
 			COALESCE(llm_settings::text, '{}'), COALESCE(conversation_starters::text, '[]'),
 			COALESCE(meta::text, '{}'), COALESCE(uuid::text, ''), application_id, COALESCE(author_id, 0),
 			soul::text,
-			CASE WHEN jsonb_typeof(avatar_pack) = 'object' THEN avatar_pack::text END
+			CASE WHEN jsonb_typeof(avatar_pack) = 'object' THEN avatar_pack::text END,
+			CASE WHEN jsonb_typeof(pipeline_settings) = 'object' AND pipeline_settings <> '{}'::jsonb THEN pipeline_settings::text END
 		FROM %s.application_versions WHERE application_id = $1
 		ORDER BY created_at`, schema), applicationID)
 	if err != nil {
@@ -235,7 +251,7 @@ func (h *Handler) exportedVersionRows(ctx context.Context, schema, applicationID
 		var row exportedVersionRow
 		if err := rows.Scan(&row.id, &row.name, &row.status, &row.agentType,
 			&row.instructions, &row.welcomeMsg, &row.llmText, &row.startersText,
-			&row.metaText, &row.uuid, &row.applicationID, &row.authorID, &row.soulText, &row.avatarPackText); err != nil {
+			&row.metaText, &row.uuid, &row.applicationID, &row.authorID, &row.soulText, &row.avatarPackText, &row.pipelineSettingsText); err != nil {
 			return nil, fmt.Errorf("scan a version of application %q in %q: %w", applicationID, schema, err)
 		}
 		collected = append(collected, row)

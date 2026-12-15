@@ -36,6 +36,8 @@ Import checks every agent with the rules of a save in the editor before it creat
 
 After an import, the summary lists what is left to do: the toolkits to connect, the memory notes that wait for your review on the **Memory** tab, and the agents whose heartbeat schedule you can turn on in the **Heartbeat** tab after you publish them. Import never turns a heartbeat on.
 
+A pipeline's layout travels with it: the export writes `pipeline_settings` (the node positions, the edges and the orientation) into the file, and import stores it, so the canvas opens as you saved it. A file without it, such as one from an older release, gets its layout from the pipeline's YAML. A fork keeps the layout too.
+
 The toolkits a file carries are created in the project and linked to the agents that use them. Credentials are still yours to add.
 
 The agents and pipelines an agent uses come with it. The summary lists each of them as an agent of the file, and the import creates every one and attaches it to the agent that uses it, under **Tools**. A file that names an attached agent or pipeline it does not carry (a single `.agent.md` from an `.agent.zip`, for example) imports the agent without it, and the summary names the one left out. The JSON export (**Export** in a list's bulk actions) carries the attached agents and pipelines too.
