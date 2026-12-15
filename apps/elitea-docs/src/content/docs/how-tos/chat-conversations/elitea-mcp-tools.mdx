@@ -19,6 +19,8 @@ Agent & Pipeline Builder (formerly listed in chat as Elitea MCP Tools) connects 
 - **Other agents**, if they carry the `mcp` tag. Each one becomes a callable that takes a single task description and returns that agent's final response. Agents without the tag are never listed, published or not.
 - **Toolkit tools**, for any toolkit with its MCP option turned on. Each enabled tool becomes an individual callable with the toolkit's native input and output shape.
 
+The builder creates agents of two types only: a plain agent (omit `agent_type`, or `openai`) and `pipeline`. A request for any other `agent_type` is refused with a message that names the allowed values, because the platform does not run other types.
+
 ## Enable it
 
 <Steps>

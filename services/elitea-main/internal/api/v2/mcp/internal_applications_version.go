@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/citations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/outputcontract"
@@ -327,8 +328,8 @@ func parseInternalVersionUpdate(
 	}
 	if raw, present := arguments["agent_type"]; present {
 		agentType, ok := raw.(string)
-		if !ok || !validInternalAgentType(agentType) {
-			problem, _ := internalApplicationBadRequest("agent_type is invalid")
+		if !ok || (!validInternalAgentType(agentType) && agentType != state.agentType) {
+			problem, _ := internalApplicationBadRequest(agenttype.Message(fmt.Sprint(raw)))
 			return internalVersionUpdate{}, &problem
 		}
 		appendValue("agent_type", agentType)
@@ -785,14 +786,7 @@ func parsePositiveInt64(value string) (int64, bool) {
 	return parsed, err == nil && parsed > 0
 }
 
-func validInternalAgentType(value string) bool {
-	switch value {
-	case "react", "elitea", "dial", "openai", "codemie", "raw", "autogen", "llama", "pipeline", "xml":
-		return true
-	default:
-		return false
-	}
-}
+func validInternalAgentType(value string) bool { return agenttype.Valid(value) }
 
 // refuseInternalComposition answers the 400 a write whose result breaks a
 // composition bound gets (FU-244), the same body as the REST relation route.

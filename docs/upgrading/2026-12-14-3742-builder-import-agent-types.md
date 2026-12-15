@@ -1,0 +1,25 @@
+# Agents: the builder, import and fork refuse agent types the runtime cannot run (#3742)
+
+**What changed.** The Agent & Pipeline Builder offered ten agent types
+(`react`, `elitea`, `dial`, `openai`, `codemie`, `raw`, `autogen`, `llama`,
+`pipeline`, `xml`), and import and fork also stored `react` and `dial`. The
+runtime runs only a plain agent (stored as `openai`) and `pipeline`, so an
+agent created with any other type answered "Request refused: Configuration
+type is not supported". The builder tool schema, the internal version update,
+the internal application create, import and fork now share one list
+(`openai`, `pipeline`). A write with another `agent_type` is refused with an
+error that names the allowed values; omit `agent_type` for a plain agent.
+
+**Who is affected.** API clients and files that set `agent_type`:
+
+- Importing a file (or forking) whose `agent_type` is anything other than
+  `agent`, `openai`, `pipeline` or empty is now refused on the agents error
+  channel: `Import function has been failed: invalid agent_type: ...`.
+- Builder create and update changesets, and the internal create and update
+  version tools, answer 400 for another type.
+- Agents already stored with another type are not changed, and editing them
+  without changing `agent_type` still works. The REST version routes are not
+  changed by this note.
+
+**What to do.** Nothing on upgrade. Change `agent_type` in files you import to
+`agent` or `pipeline`.

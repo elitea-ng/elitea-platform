@@ -31,7 +31,7 @@ Every key except `name` is optional. Export writes a key only when it has a valu
 | `max_tokens` | integer | `llm_settings.max_tokens` | |
 | `top_p` | number | `llm_settings.top_p` | |
 | `reasoning_effort` | string | `llm_settings.reasoning_effort` | `auto`, `off`, `low`, `medium` or `high`. |
-| `agent_type` | string | Agent type | `agent` or `pipeline`. |
+| `agent_type` | string | Agent type | `agent` or `pipeline`. Import (and fork) refuse any other value, for example `react`, and name the allowed values: the platform's runtime does not run other types. An agent already stored with another type is not changed. |
 | `step_limit` | integer | `meta.step_limit` | |
 | `internal_tools` | list of strings | `meta.internal_tools` | For example `attachments`, `planner`, `data_analysis`, `pyodide`, `ask_user`, `subagents`. |
 | `tags` | list of strings | Version tags | |

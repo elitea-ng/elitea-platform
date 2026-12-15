@@ -16,6 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/entitydiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -1179,6 +1180,9 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID, actorID 
 		}
 	}
 
+	if errMsg := builderAgentTypeRefusal(beforeState, afterState); errMsg != "" {
+		return jsonExecution(http.StatusBadRequest, map[string]any{"status": "invalid", "message": errMsg})
+	}
 	if errMsg := h.validateBuilderLimitsAndComposition(ctx, projectID, entityType, eidPtr, vidPtr, entityName, afterState); errMsg != "" {
 		return jsonExecution(http.StatusBadRequest, map[string]any{
 			"status":  "invalid",
@@ -2001,3 +2005,22 @@ func (h *Handler) ConfirmChangeset(w http.ResponseWriter, r *http.Request) {
 }
 
 var _ = pgxpool.Pool{}
+
+// builderAgentTypeRefusal refuses a changeset that sets an agent_type the
+// runtime cannot run (#3742). A value the stored agent already has is left
+// alone, so an agent stored with an older type can still be edited; only a
+// change to a value that is not runnable is refused.
+func builderAgentTypeRefusal(before, after map[string]any) string {
+	raw, present := after["agent_type"]
+	if !present || raw == nil {
+		return ""
+	}
+	value, _ := raw.(string)
+	if agenttype.Valid(value) {
+		return ""
+	}
+	if stored, ok := before["agent_type"].(string); ok && stored == value {
+		return ""
+	}
+	return agenttype.Message(fmt.Sprint(raw))
+}

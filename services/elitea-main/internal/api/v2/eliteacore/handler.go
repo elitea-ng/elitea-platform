@@ -41,6 +41,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
@@ -3185,9 +3186,9 @@ func (h *Handler) DeleteIcon(w http.ResponseWriter, r *http.Request) {
 // path applied before, and an entry that names no type is a plain agent.
 func storedAgentType(raw string) (string, bool) {
 	switch raw {
-	case "", "agent", "openai":
-		return "openai", true
-	case "react", "dial", "pipeline":
+	case "", "agent", agenttype.Agent:
+		return agenttype.Agent, true
+	case agenttype.Pipeline:
 		return raw, true
 	default:
 		return "", false
@@ -3439,7 +3440,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		if firstVer, ok := versions[0].(map[string]any); ok {
 			at, _ := firstVer["agent_type"].(string)
 			if _, ok := storedAgentType(at); !ok {
-				errorAgents = append(errorAgents, map[string]any{"index": ae.entityIdx, "name": name, "msg": "Import function has been failed: invalid agent_type"})
+				errorAgents = append(errorAgents, map[string]any{"index": ae.entityIdx, "name": name, "msg": "Import function has been failed: invalid agent_type: " + agenttype.Message(at)})
 				importedAgents = append(importedAgents, importedAgentInfo{appID: -1})
 				continue
 			}
@@ -4399,8 +4400,14 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 				vName = "latest"
 			}
 			agentType, _ := v["agent_type"].(string)
-			if agentType == "" {
-				agentType = "openai"
+			if stored, ok := storedAgentType(agentType); ok {
+				agentType = stored
+			} else {
+				errorAgents = append(errorAgents, map[string]any{
+					"index": entityIdx, "name": name,
+					"msg": "Fork function has been failed: invalid agent_type: " + agenttype.Message(agentType),
+				})
+				continue
 			}
 			instructions, _ := v["instructions"].(string)
 			welcomeMsg, _ := v["welcome_message"].(string)

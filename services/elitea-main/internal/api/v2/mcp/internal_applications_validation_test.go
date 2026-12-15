@@ -16,9 +16,18 @@ func TestParseInternalVersionUpdateValidatesCurrentApplicationShapes(t *testing.
 		valid     bool
 	}{
 		{
-			name:      "current react agent type",
+			name:      "unchanged stored type stays editable",
 			arguments: map[string]any{"agent_type": "react"},
 			valid:     true,
+		},
+		{
+			name:      "runnable direct agent type",
+			arguments: map[string]any{"agent_type": "openai"},
+			valid:     true,
+		},
+		{
+			name:      "change to a type the runtime cannot run (#3742)",
+			arguments: map[string]any{"agent_type": "dial"},
 		},
 		{
 			name:      "invented agent type",
