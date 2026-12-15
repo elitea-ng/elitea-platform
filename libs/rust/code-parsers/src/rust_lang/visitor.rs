@@ -232,6 +232,9 @@ pub(super) struct MethodContext<'a> {
 pub(super) type FnSignatureInfo = (Option<String>, Option<String>, Option<String>, bool);
 
 /// Per-file visitor state (the Python parser's `_current_*` / `_pending_*`).
+pub(super) type ModuleAliasErrMap =
+    HashMap<(Vec<String>, String), Option<(super::ScopedTypeRef, String)>>;
+
 pub(super) struct Visitor<'s> {
     pub(super) file: &'s str,
     source: &'s str,
@@ -265,7 +268,9 @@ pub(super) struct Visitor<'s> {
     pub(super) struct_typed_fields: Vec<(Vec<String>, String, String, super::ScopedTypeRef)>,
     pub(super) typed_fn_returns: Vec<super::TypedFnReturn>,
     pub(super) same_file_struct_fields: HashMap<(String, String), super::ScopedTypeRef>,
-    pub(super) file_type_aliases: HashMap<String, String>,
+    pub(super) module_type_alias_errs: ModuleAliasErrMap,
+    pub(super) module_use_names: HashMap<(Vec<String>, String), bool>,
+    pub(super) local_macro_defs: HashMap<String, bool>,
     pub(super) macro_reparse_depth: usize,
     pub(super) macro_row_offset: Option<usize>,
     pub(super) fn_sig_types: Vec<(String, String, crate::model::Range)>,
@@ -318,7 +323,9 @@ impl<'s> Visitor<'s> {
             struct_typed_fields: Vec::new(),
             typed_fn_returns: Vec::new(),
             same_file_struct_fields: HashMap::new(),
-            file_type_aliases: HashMap::new(),
+            module_type_alias_errs: HashMap::new(),
+            module_use_names: HashMap::new(),
+            local_macro_defs: HashMap::new(),
             macro_reparse_depth: 0,
             macro_row_offset: None,
             fn_sig_types: Vec::new(),

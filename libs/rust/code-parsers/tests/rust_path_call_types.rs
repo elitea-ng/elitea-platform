@@ -3136,6 +3136,7 @@ fn neg_round4_p2_s1_s3_workspaces_wrappers_ctor_and_toml() {
                     "[package]\nname = \"solo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n",
                     "[dependencies]\n",
                     "beta = { git = \"https://example.invalid/repo.git#main\", package = 'alpha' }\n",
+                    "gamma = { path = \"../delta\", features = [\"feat#main\"], package = 'delta' }\n",
                 ),
             ),
             (
@@ -3145,6 +3146,14 @@ fn neg_round4_p2_s1_s3_workspaces_wrappers_ctor_and_toml() {
             (
                 "alpha/src/lib.rs",
                 "pub struct Item;\nimpl Item { pub fn run() {} }\n",
+            ),
+            (
+                "delta/Cargo.toml",
+                "[package]\nname = 'delta'\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "delta/src/lib.rs",
+                "pub struct DeltaItem;\nimpl DeltaItem { pub fn run() {} }\n",
             ),
             (
                 "solo/src/lib.rs",
@@ -3209,7 +3218,7 @@ fn neg_round4_p2_s1_s3_workspaces_wrappers_ctor_and_toml() {
                     "    let x = Store::open_stream(s);\n",
                     "    x.close();\n",
                     "}\n",
-                    "pub fn check_toml() { beta::Item::run(); }\n",
+                    "pub fn check_toml() { beta::Item::run(); gamma::DeltaItem::run(); }\n",
                 ),
             ),
         ],
@@ -3301,9 +3310,11 @@ fn neg_round4_p2_s1_s3_workspaces_wrappers_ctor_and_toml() {
         ctor_calls[0]
     );
 
-    // v10 TOML string `#` and single-quote assertions
-    let toml_call = find_call(&out["solo/src/check.rs"], "check_toml", "Item.run");
-    assert_eq!(toml_call.target_file.as_deref(), Some("alpha/src/lib.rs"));
+    // TOML string `#` and single-quote assertions plus unpatched git isolation
+    let git_call = find_call(&out["solo/src/check.rs"], "check_toml", "beta.Item.run");
+    assert_eq!(git_call.target_file, None, "{git_call:?}");
+    let toml_call = find_call(&out["solo/src/check.rs"], "check_toml", "DeltaItem.run");
+    assert_eq!(toml_call.target_file.as_deref(), Some("delta/src/lib.rs"));
 }
 
 #[test]
@@ -3543,4 +3554,620 @@ fn neg_round5_err_bindings_nested_fn_macro_await_and_registry_dep() {
             "registry/oversized dep must not link workspace common: {rel:?}"
         );
     }
+}
+
+#[test]
+fn qualified_one_arg_result_ignores_local_result_alias() {
+    let errs_src = r"
+pub struct AliasErr;
+impl AliasErr { pub fn kind(&self) {} }
+pub struct LocalErr;
+impl LocalErr { pub fn kind(&self) {} }
+pub struct AppErr;
+impl AppErr { pub fn kind(&self) {} }
+pub struct IoErr;
+impl IoErr { pub fn kind(&self) {} }
+pub struct Other;
+";
+    let app_src = r"
+use crate::errs::{AliasErr, AppErr, IoErr, LocalErr, Other};
+use crate::ext_io as io;
+use crate::ext_anyhow as anyhow;
+use crate::ext_rusqlite as rusqlite;
+
+pub fn before_alias() -> Result<Other> {
+    Ok(Other)
+}
+
+pub type Result<T> = std::result::Result<T, AliasErr>;
+pub type Res<T, E = AliasErr> = std::result::Result<T, E>;
+pub struct E;
+
+pub fn rd_std() -> std::io::Result<Other> { unreachable!() }
+pub fn rd_io() -> io::Result<Other> { unreachable!() }
+pub fn rd_anyhow() -> anyhow::Result<Other> { unreachable!() }
+pub fn rd_rusqlite() -> rusqlite::Result<Other> { unreachable!() }
+
+pub fn caller_qualified_results() -> std::result::Result<(), AppErr> {
+    match rd_std() {
+        Ok(_) => {}
+        Err(e) => { e.kind(); }
+    }
+    if let Err(e) = rd_io() {
+        e.kind();
+    }
+    rd_anyhow().unwrap_err().kind();
+    rd_rusqlite().unwrap_err().kind();
+    match before_alias() {
+        Ok(_) => {}
+        Err(e) => { e.kind(); }
+    }
+    Ok(())
+}
+
+pub mod sub {
+    use crate::errs::Other;
+    pub fn sub_fn() -> Result<Other> { unreachable!() }
+    pub fn sub_caller() {
+        if let Err(e) = sub_fn() {
+            e.kind();
+        }
+    }
+}
+
+pub fn check_generic_alias() {
+    fn mk_res1() -> Res<Other, IoErr> { unreachable!() }
+    fn mk_res2() -> Res<Other> { unreachable!() }
+    if let Err(e) = mk_res1() {
+        e.kind();
+    }
+    if let Err(e) = mk_res2() {
+        e.kind();
+    }
+}
+
+pub fn check_local_and_field_qualified(h: Holder) {
+    let r: io::Result<u8> = make_io_u8();
+    match r {
+        Ok(_) => {}
+        Err(e) => { e.kind(); }
+    }
+    if let Err(e) = h.r {
+        e.kind();
+    }
+}
+
+pub struct Holder {
+    pub r: io::Result<u8>,
+}
+
+fn make_io_u8() -> io::Result<u8> { unreachable!() }
+";
+    let local_alias_src = r"
+use crate::errs::LocalErr;
+use crate::ext_io as io;
+
+type Result<T> = std::result::Result<T, LocalErr>;
+
+pub struct H {
+    pub r: io::Result<u8>,
+}
+
+pub fn check_p2_p3(h: H) {
+    let r: io::Result<u8> = make_u8();
+    match r {
+        Ok(_) => {}
+        Err(e) => { e.kind(); }
+    }
+    if let Err(e) = h.r {
+        e.kind();
+    }
+}
+
+fn make_u8() -> io::Result<u8> { unreachable!() }
+";
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"alias_neg\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod errs;\npub mod ext_io;\npub mod ext_anyhow;\npub mod ext_rusqlite;\npub mod app;\npub mod local_alias;\n",
+            ),
+            ("src/errs.rs", errs_src),
+            (
+                "src/ext_io.rs",
+                "pub type Result<T> = std::result::Result<T, u8>;\n",
+            ),
+            (
+                "src/ext_anyhow.rs",
+                "pub type Result<T> = std::result::Result<T, u8>;\n",
+            ),
+            (
+                "src/ext_rusqlite.rs",
+                "pub type Result<T> = std::result::Result<T, u8>;\n",
+            ),
+            ("src/app.rs", app_src),
+            ("src/local_alias.rs", local_alias_src),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let qual_kinds: Vec<&Relationship> = out["src/app.rs"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "caller_qualified_results"
+                && r.target_symbol.ends_with("kind")
+        })
+        .collect();
+    assert_eq!(qual_kinds.len(), 5, "{qual_kinds:?}");
+    for (idx, rel) in qual_kinds.iter().take(4).enumerate() {
+        assert_eq!(
+            rel.target_file, None,
+            "qualified one-arg Result call #{idx} must stay unresolved: {rel:?}"
+        );
+        assert!(
+            !rel.target_symbol.contains("AliasErr") && !rel.target_symbol.contains("AppErr"),
+            "unexpected alias/app error leak #{idx}: {rel:?}"
+        );
+    }
+    assert_eq!(
+        qual_kinds[4].target_symbol, "AliasErr.kind",
+        "same-module unqualified Result alias must still resolve: {:?}",
+        qual_kinds[4]
+    );
+    assert_eq!(qual_kinds[4].target_file.as_deref(), Some("src/errs.rs"));
+
+    for rel in out["src/app.rs"].relationships.iter().filter(|r| {
+        r.relationship_type == RelationshipType::Calls
+            && matches!(
+                r.source_symbol.as_str(),
+                "sub_caller" | "check_generic_alias" | "check_local_and_field_qualified"
+            )
+            && r.target_symbol.ends_with("kind")
+    }) {
+        assert_eq!(
+            rel.target_file, None,
+            "inline mod / generic default / local-and-field qualified Result must stay unresolved: {rel:?}"
+        );
+    }
+
+    for rel in out["src/local_alias.rs"].relationships.iter().filter(|r| {
+        r.relationship_type == RelationshipType::Calls
+            && r.source_symbol == "check_p2_p3"
+            && r.target_symbol.ends_with("kind")
+    }) {
+        assert_eq!(
+            rel.target_file, None,
+            "caller local Result alias must not type io::Result local or field: {rel:?}"
+        );
+        assert_ne!(rel.target_symbol, "LocalErr.kind");
+    }
+}
+
+#[test]
+fn cargo_patch_and_replace_resolve_vendored_crates_while_git_stays_external() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "ws/Cargo.toml",
+                r#"
+[workspace]
+members = ["crates/app", "crates/repl"]
+exclude = ["vendor"]
+
+[patch.crates-io]
+vendored-dep = { path = "vendor/vendored-dep" }
+inner-opc = { path = "vendor/inner-opc" }
+
+[replace]
+"legacy-dep:1.0.0" = { path = "vendor/legacy-dep" }
+"#,
+            ),
+            (
+                "ws/crates/app/Cargo.toml",
+                r#"
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+vendored-dep = "0.2.0"
+"#,
+            ),
+            (
+                "ws/crates/app/src/lib.rs",
+                "pub fn run_app() { vendored_dep::serve(); }\n",
+            ),
+            (
+                "ws/crates/repl/Cargo.toml",
+                r#"
+[package]
+name = "repl"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+legacy-dep = "1.0.0"
+"#,
+            ),
+            (
+                "ws/crates/repl/src/lib.rs",
+                "pub fn run_repl() { legacy_dep::go(); }\n",
+            ),
+            (
+                "ws/vendor/vendored-dep/Cargo.toml",
+                r#"
+[package]
+name = "vendored-dep"
+version = "0.2.0"
+edition = "2021"
+
+[dependencies]
+inner-opc = "0.1.0"
+"#,
+            ),
+            (
+                "ws/vendor/vendored-dep/src/lib.rs",
+                "pub fn serve() { inner_opc::step(); }\n",
+            ),
+            (
+                "ws/vendor/inner-opc/Cargo.toml",
+                "[package]\nname = \"inner-opc\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("ws/vendor/inner-opc/src/lib.rs", "pub fn step() {}\n"),
+            (
+                "ws/vendor/legacy-dep/Cargo.toml",
+                "[package]\nname = \"legacy-dep\"\nversion = \"1.0.0\"\nedition = \"2021\"\n",
+            ),
+            ("ws/vendor/legacy-dep/src/lib.rs", "pub fn go() {}\n"),
+            // Separate non-workspace service patching both runner and sandbox
+            (
+                "svc/Cargo.toml",
+                r#"
+[package]
+name = "svc"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+host-runner = "1.0.0"
+
+[patch.crates-io]
+host-runner = { path = "../ws/vendor/host-runner" }
+host-sandbox = { path = "../ws/vendor/host-sandbox" }
+"#,
+            ),
+            (
+                "svc/src/lib.rs",
+                "pub fn start() { host_runner::launch(); }\n",
+            ),
+            (
+                "ws/vendor/host-runner/Cargo.toml",
+                "[package]\nname = \"host-runner\"\nversion = \"1.0.0\"\nedition = \"2021\"\n\n[dependencies]\nhost-sandbox = \"1.0.0\"\n",
+            ),
+            (
+                "ws/vendor/host-runner/src/lib.rs",
+                "pub fn launch() { host_sandbox::enter(); }\n",
+            ),
+            (
+                "ws/vendor/host-sandbox/Cargo.toml",
+                "[package]\nname = \"host-sandbox\"\nversion = \"1.0.0\"\nedition = \"2021\"\n",
+            ),
+            ("ws/vendor/host-sandbox/src/lib.rs", "pub fn enter() {}\n"),
+            // Standalone package outside any workspace with git dependency (must stay unresolved)
+            (
+                "solo_app/Cargo.toml",
+                r#"
+[package]
+name = "solo_app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+solo_lib = { git = "https://example.invalid/other-org/solo_lib.git" }
+"#,
+            ),
+            (
+                "solo_app/src/lib.rs",
+                r"
+use solo_lib::X;
+pub fn run_solo() {
+    let x = X::new();
+    x.go();
+}
+",
+            ),
+            (
+                "solo_lib/Cargo.toml",
+                "[package]\nname = \"solo_lib\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "solo_lib/src/lib.rs",
+                "pub struct X;\nimpl X { pub fn new() -> Self { Self } pub fn go(&self) {} }\n",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let check_call = |file: &str, src_fn: &str, tgt: &str, expected_file: Option<&str>| {
+        let hit = out[file]
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == src_fn
+                    && r.target_symbol == tgt
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "missing call {src_fn} -> {tgt} in {file}: {:?}",
+                    out[file].relationships
+                )
+            });
+        assert_eq!(
+            hit.target_file.as_deref(),
+            expected_file,
+            "wrong target_file for {src_fn} -> {tgt} in {file}: {hit:?}"
+        );
+    };
+
+    check_call(
+        "ws/crates/app/src/lib.rs",
+        "run_app",
+        "serve",
+        Some("ws/vendor/vendored-dep/src/lib.rs"),
+    );
+    check_call(
+        "ws/vendor/vendored-dep/src/lib.rs",
+        "serve",
+        "step",
+        Some("ws/vendor/inner-opc/src/lib.rs"),
+    );
+    check_call(
+        "ws/crates/repl/src/lib.rs",
+        "run_repl",
+        "go",
+        Some("ws/vendor/legacy-dep/src/lib.rs"),
+    );
+    check_call(
+        "svc/src/lib.rs",
+        "start",
+        "launch",
+        Some("ws/vendor/host-runner/src/lib.rs"),
+    );
+    check_call(
+        "ws/vendor/host-runner/src/lib.rs",
+        "launch",
+        "enter",
+        Some("ws/vendor/host-sandbox/src/lib.rs"),
+    );
+
+    for rel in out["solo_app/src/lib.rs"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls && r.source_symbol == "run_solo")
+    {
+        assert_eq!(
+            rel.target_file, None,
+            "git dependency outside workspace must stay unresolved: {rel:?}"
+        );
+    }
+}
+
+#[test]
+fn macro_tokens_keep_function_calls_and_respect_local_macro_rules_paste_and_select() {
+    let helper_defs = r"
+pub struct U;
+impl U {
+    pub fn m(&self) {}
+    pub fn m2(&self) -> u8 { 1 }
+}
+pub struct Other;
+impl Other { pub fn m(&self) {} }
+pub struct Rx;
+impl Rx { pub async fn recv(&self) -> Other { Other } }
+pub fn mku() -> U { U }
+pub fn mk_other() -> Other { Other }
+pub fn helper_fn(_x: u8) -> u8 { 2 }
+";
+    let local_macros_src = r#"
+use crate::{helper_fn, mk_other, mku, Rx};
+
+macro_rules! noop { ($($t:tt)*) => {}; }
+macro_rules! json { ($($t:tt)*) => { 0 }; }
+macro_rules! debug { ($x:ident) => { let $x = mk_other(); }; }
+macro_rules! write { ($x:ident) => { let $x = mk_other(); }; }
+
+pub fn test_recall_and_clearing() {
+    let x = 1;
+    let _ = json!({ "k": helper_fn(x) });
+    noop!(mku);
+    mku();
+    helper_fn(x);
+}
+
+pub fn test_local_macro_shadowing() {
+    let s = mku();
+    debug!(s);
+    s.m();
+
+    let s2 = mku();
+    write!(s2);
+    s2.m();
+}
+
+pub fn test_paste_invalidation() {
+    let s_x = mku();
+    paste::paste! { let [<s _x>] = mk_other(); }
+    s_x.m();
+}
+
+pub async fn test_select_arm_binding(rx: Rx) {
+    let s = mku();
+    tokio::select! {
+        s = rx.recv() => {
+            s.m();
+        }
+    }
+    let _ = s;
+}
+"#;
+    let clean_debug_src = r#"
+use crate::mku;
+
+pub fn test_builtin_debug_preserved() {
+    let s = mku();
+    tracing::debug!(?s);
+    debug!("{}", s.m2());
+    s.m();
+}
+"#;
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"macro_checks\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                &format!(
+                    "{helper_defs}\npub fn json_val() -> u8 {{ 0 }}\npub mod local_macros;\npub mod clean_debug;\n"
+                ),
+            ),
+            ("src/local_macros.rs", local_macros_src),
+            ("src/clean_debug.rs", clean_debug_src),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let local_rels = &out["src/local_macros.rs"].relationships;
+    let find_call = |fn_name: &str, tgt_end: &str| {
+        local_rels
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == fn_name
+                    && r.target_symbol.ends_with(tgt_end)
+            })
+            .unwrap_or_else(|| panic!("missing {tgt_end} in {fn_name}: {local_rels:?}"))
+    };
+
+    assert_eq!(
+        find_call("test_recall_and_clearing", "mku")
+            .target_file
+            .as_deref(),
+        Some("src/lib.rs")
+    );
+    assert_eq!(
+        find_call("test_recall_and_clearing", "helper_fn")
+            .target_file
+            .as_deref(),
+        Some("src/lib.rs")
+    );
+
+    for fn_name in [
+        "test_local_macro_shadowing",
+        "test_paste_invalidation",
+        "test_select_arm_binding",
+    ] {
+        for rel in local_rels.iter().filter(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == fn_name
+                && r.target_symbol.rsplit('.').next() == Some("m")
+        }) {
+            assert_eq!(
+                rel.target_file, None,
+                "shadowed macro / paste / select arm must invalidate outer U.m in {fn_name}: {rel:?}"
+            );
+            assert_ne!(rel.target_symbol, "U.m");
+        }
+    }
+    assert_eq!(
+        find_call("test_select_arm_binding", "Rx.recv")
+            .target_file
+            .as_deref(),
+        Some("src/lib.rs")
+    );
+
+    let clean_m = out["src/clean_debug.rs"]
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "test_builtin_debug_preserved"
+                && r.target_symbol == "U.m"
+        })
+        .expect("unshadowed debug! must keep U.m");
+    assert_eq!(clean_m.target_file.as_deref(), Some("src/lib.rs"));
+}
+
+#[test]
+fn unawaited_async_fn_call_does_not_dispatch_output_methods() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"async_w3\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                r"
+pub struct Other;
+impl Other {
+    pub fn boxed(&self) {}
+    pub fn m(&self) {}
+}
+
+pub async fn make_other() -> Other {
+    Other
+}
+
+pub async fn check_unawaited_and_awaited() {
+    let _ = make_other().boxed();
+    let g = make_other();
+    g.boxed();
+
+    make_other().await.m();
+    let f = make_other();
+    f.await.m();
+}
+",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let rels: Vec<&Relationship> = out["src/lib.rs"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "check_unawaited_and_awaited"
+        })
+        .collect();
+    let boxed_calls: Vec<&&Relationship> = rels
+        .iter()
+        .filter(|r| r.target_symbol.ends_with("boxed"))
+        .collect();
+    assert_eq!(boxed_calls.len(), 2, "{boxed_calls:?}");
+    for rel in boxed_calls {
+        assert_eq!(
+            rel.target_file, None,
+            "un-awaited async call must stay unresolved: {rel:?}"
+        );
+        assert_ne!(rel.target_symbol, "Other.boxed");
+        assert!(rel.annotations.get("receiver_type").is_none(), "{rel:?}");
+    }
+
+    let m_calls: Vec<&&Relationship> = rels
+        .iter()
+        .filter(|r| r.target_symbol == "Other.m")
+        .collect();
+    assert_eq!(m_calls.len(), 2, "awaited calls must resolve: {rels:?}");
 }

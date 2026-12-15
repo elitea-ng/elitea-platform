@@ -713,6 +713,7 @@ impl<'a, T> CountedSlice<'a, T> {
 
     #[allow(dead_code)]
     fn len(self) -> usize {
+        inc_link_work_steps(1);
         self.0.len()
     }
 
@@ -761,6 +762,24 @@ impl<K: Eq + std::hash::Hash, V> CountedMap<K, V> {
     fn insert(&mut self, k: K, v: V) -> Option<V> {
         inc_link_work_steps(1);
         self.0.insert(k, v)
+    }
+
+    #[allow(dead_code)]
+    fn with_capacity(cap: usize) -> Self {
+        Self(HashMap::with_capacity(cap))
+    }
+
+    #[allow(dead_code)]
+    fn len(&self) -> usize {
+        inc_link_work_steps(1);
+        self.0.len()
+    }
+
+    #[allow(dead_code)]
+    fn values(&self) -> impl Iterator<Item = &V> {
+        self.0.values().inspect(|_| {
+            inc_link_work_steps(1);
+        })
     }
 
     fn entry(&mut self, k: K) -> std::collections::hash_map::Entry<'_, K, V> {
@@ -815,11 +834,11 @@ struct CargoLayout {
     file_mod_path: Vec<Vec<String>>,
     file_unit_mods: Vec<Vec<(usize, Vec<String>)>>,
     exact_crate_mods: CountedMap<(usize, Vec<String>), ModLoc>,
-    lib_by_pkg_dir: HashMap<String, usize>,
-    lib_by_ws_ident: HashMap<(String, String), Option<usize>>,
-    lib_by_no_ws_ident_unique: HashMap<String, Option<usize>>,
-    lib_by_ident_unique: HashMap<String, Option<usize>>,
-    ambiguous_mod_names: HashMap<(usize, Vec<String>, String), bool>,
+    lib_by_pkg_dir: CountedMap<String, usize>,
+    lib_by_ws_ident: CountedMap<(String, String), Option<usize>>,
+    lib_by_no_ws_ident_unique: CountedMap<String, Option<usize>>,
+    lib_by_ident_unique: CountedMap<String, Option<usize>>,
+    ambiguous_mod_names: CountedMap<(usize, Vec<String>, String), bool>,
 }
 
 fn clean_crate_prefix_and_rel(path: &str) -> (String, String) {
@@ -870,7 +889,7 @@ struct ParsedCargoToml {
     dep_aliases: HashMap<String, String>,
     dep_crates: HashMap<String, bool>,
     dep_rel_paths: HashMap<String, String>,
-    dep_has_git: HashMap<String, bool>,
+    patch_rel_paths: HashMap<String, String>,
     ws_dep_aliases: HashMap<String, String>,
     ws_dep_rel_paths: HashMap<String, String>,
     dep_ws_flags: HashMap<String, bool>,
@@ -903,35 +922,35 @@ fn normalize_manifest_rel_dir(base_dir: &str, rel: &str) -> String {
     stack.join("/")
 }
 
+fn norm_cargo_ident(s: &str) -> String {
+    s.replace('-', "_")
+}
+
 fn collect_toml_deps(out: &mut ParsedCargoToml, deps: &toml::Table, is_ws: bool) {
     for (dep_key, dep_val) in deps {
-        let alias = dep_key.replace('-', "_");
+        let alias = norm_cargo_ident(dep_key);
         if alias.is_empty() {
             continue;
         }
-        let (explicit_pkg, rel_path, has_git, uses_ws) = if let Some(sub) = dep_val.as_table() {
+        let (explicit_pkg, rel_path, uses_ws) = if let Some(sub) = dep_val.as_table() {
             let pkg = sub
                 .get("package")
                 .and_then(toml::Value::as_str)
-                .map(|s| s.replace('-', "_"))
+                .map(norm_cargo_ident)
                 .filter(|s| !s.is_empty());
             let path = sub
                 .get("path")
                 .and_then(toml::Value::as_str)
                 .filter(|s| !s.is_empty())
                 .map(str::to_owned);
-            let git = sub
-                .get("git")
-                .and_then(toml::Value::as_str)
-                .is_some_and(|s| !s.is_empty());
             let ws = !is_ws
                 && sub
                     .get("workspace")
                     .and_then(toml::Value::as_bool)
                     .unwrap_or(false);
-            (pkg, path, git, ws)
+            (pkg, path, ws)
         } else {
-            (None, None, false, false)
+            (None, None, false)
         };
         let target_pkg = explicit_pkg.unwrap_or_else(|| alias.clone());
         if is_ws {
@@ -942,16 +961,62 @@ fn collect_toml_deps(out: &mut ParsedCargoToml, deps: &toml::Table, is_ws: bool)
         } else {
             out.dep_aliases.insert(alias.clone(), target_pkg.clone());
             out.dep_crates.insert(alias.clone(), true);
-            out.dep_crates.insert(target_pkg.clone(), true);
-            if has_git {
-                out.dep_has_git.insert(alias.clone(), true);
-                out.dep_has_git.insert(target_pkg, true);
-            }
+            out.dep_crates.insert(target_pkg, true);
             if uses_ws {
                 out.dep_ws_flags.insert(alias.clone(), true);
             }
             if let Some(p) = rel_path {
                 out.dep_rel_paths.insert(alias, p);
+            }
+        }
+    }
+}
+
+fn collect_toml_patches(out: &mut ParsedCargoToml, table: &toml::Table) {
+    if let Some(patches) = table.get("patch").and_then(toml::Value::as_table) {
+        for source_val in patches.values() {
+            let Some(source_tbl) = source_val.as_table() else {
+                continue;
+            };
+            for (patch_key, patch_val) in source_tbl {
+                let Some(sub) = patch_val.as_table() else {
+                    continue;
+                };
+                let Some(rel_p) = sub
+                    .get("path")
+                    .and_then(toml::Value::as_str)
+                    .filter(|s| !s.is_empty())
+                else {
+                    continue;
+                };
+                let pkg = sub
+                    .get("package")
+                    .and_then(toml::Value::as_str)
+                    .map(norm_cargo_ident)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| norm_cargo_ident(patch_key));
+                if !pkg.is_empty() {
+                    out.patch_rel_paths.insert(pkg, rel_p.to_owned());
+                }
+            }
+        }
+    }
+    if let Some(replaces) = table.get("replace").and_then(toml::Value::as_table) {
+        for (rep_key, rep_val) in replaces {
+            let Some(sub) = rep_val.as_table() else {
+                continue;
+            };
+            let Some(rel_p) = sub
+                .get("path")
+                .and_then(toml::Value::as_str)
+                .filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
+            let pkg_raw = rep_key.split_once(':').map_or(rep_key.as_str(), |(n, _)| n);
+            let pkg = norm_cargo_ident(pkg_raw);
+            if !pkg.is_empty() {
+                out.patch_rel_paths.insert(pkg, rel_p.to_owned());
             }
         }
     }
@@ -970,14 +1035,14 @@ fn parse_cargo_toml_meta(toml_text: &str) -> ParsedCargoToml {
         .and_then(toml::Value::as_table)
         .and_then(|t| t.get("name"))
         .and_then(toml::Value::as_str)
-        .map(|s| s.replace('-', "_"))
+        .map(norm_cargo_ident)
         .filter(|s| !s.is_empty());
     let lib_name = table
         .get("lib")
         .and_then(toml::Value::as_table)
         .and_then(|t| t.get("name"))
         .and_then(toml::Value::as_str)
-        .map(|s| s.replace('-', "_"))
+        .map(norm_cargo_ident)
         .filter(|s| !s.is_empty());
 
     for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
@@ -986,7 +1051,7 @@ fn parse_cargo_toml_meta(toml_text: &str) -> ParsedCargoToml {
         }
     }
     if let Some(targets) = table.get("target").and_then(toml::Value::as_table) {
-        for (_, target_val) in targets {
+        for target_val in targets.values() {
             if let Some(tt) = target_val.as_table() {
                 for section in ["dependencies", "dev-dependencies", "build-dependencies"] {
                     if let Some(deps) = tt.get(section).and_then(toml::Value::as_table) {
@@ -1004,6 +1069,7 @@ fn parse_cargo_toml_meta(toml_text: &str) -> ParsedCargoToml {
     {
         collect_toml_deps(&mut out, ws_deps, true);
     }
+    collect_toml_patches(&mut out, &table);
 
     let resolved_name = lib_name.or(pkg_name);
     out.has_manifest = true;
@@ -1164,6 +1230,32 @@ fn read_pkg_toml_cached(
     parsed
 }
 
+fn apply_patches_to_pkg_meta(
+    meta: &mut ParsedCargoToml,
+    patch_base_dir: &str,
+    patches: &HashMap<String, String>,
+) {
+    if patches.is_empty() {
+        return;
+    }
+    let dep_names: Vec<String> = meta.dep_crates.keys().cloned().collect();
+    for dep in dep_names {
+        let target_pkg = meta
+            .dep_aliases
+            .get(&dep)
+            .cloned()
+            .unwrap_or_else(|| dep.clone());
+        if meta.dep_path_dirs.contains_key(&dep) || meta.dep_path_dirs.contains_key(&target_pkg) {
+            continue;
+        }
+        if let Some(rel_p) = patches.get(&target_pkg).or_else(|| patches.get(&dep)) {
+            let norm_dir = normalize_manifest_rel_dir(patch_base_dir, rel_p);
+            meta.dep_path_dirs.insert(target_pkg, norm_dir.clone());
+            meta.dep_path_dirs.insert(dep, norm_dir);
+        }
+    }
+}
+
 fn find_pkg_prefix_for_file(
     path: &str,
     sources: Sources<'_>,
@@ -1190,6 +1282,8 @@ fn find_pkg_prefix_for_file(
                 meta.dep_path_dirs.insert(target_pkg, norm_dir.clone());
                 meta.dep_path_dirs.insert(dep_key.clone(), norm_dir);
             }
+            let own_patches = meta.patch_rel_paths.clone();
+            apply_patches_to_pkg_meta(&mut meta, &dir, &own_patches);
             if meta.has_workspace {
                 meta.ws_root = Some(dir.clone());
             } else {
@@ -1221,6 +1315,7 @@ fn find_pkg_prefix_for_file(
                         }
                     }
                     if anc_meta.has_workspace {
+                        apply_patches_to_pkg_meta(&mut meta, &anc_dir, &anc_meta.patch_rel_paths);
                         meta.ws_root = Some(anc_dir);
                         break;
                     }
@@ -1235,9 +1330,7 @@ fn find_pkg_prefix_for_file(
                     .unwrap_or_else(|| dep.clone());
                 let has_path = meta.dep_path_dirs.contains_key(&dep)
                     || meta.dep_path_dirs.contains_key(&target_pkg);
-                let has_git = meta.dep_has_git.get(&dep).copied().unwrap_or(false)
-                    || meta.dep_has_git.get(&target_pkg).copied().unwrap_or(false);
-                if !has_path && !has_git {
+                if !has_path {
                     meta.dep_registry_only.insert(dep, true);
                     meta.dep_registry_only.insert(target_pkg, true);
                 }
@@ -1456,7 +1549,7 @@ fn build_exact_crate_mods(
 }
 
 fn record_unique_lib<K: Eq + std::hash::Hash>(
-    map: &mut HashMap<K, Option<usize>>,
+    map: &mut CountedMap<K, Option<usize>>,
     key: K,
     cid: usize,
 ) {
@@ -1467,6 +1560,91 @@ fn record_unique_lib<K: Eq + std::hash::Hash>(
         std::collections::hash_map::Entry::Occupied(mut o) => {
             if *o.get() != Some(cid) {
                 o.insert(None);
+            }
+        }
+    }
+}
+
+fn propagate_host_patches_to_pkgs(
+    toml_cache: &HashMap<String, ParsedCargoToml>,
+    resolved_pkgs: &mut [(String, Vec<String>, ParsedCargoToml)],
+) {
+    let mut inherited_patches: HashMap<String, HashMap<String, Option<String>>> = HashMap::new();
+    for (host_dir, host_toml) in toml_cache {
+        if host_toml.patch_rel_paths.is_empty() {
+            continue;
+        }
+        let norm_patches: Vec<(String, String)> = host_toml
+            .patch_rel_paths
+            .iter()
+            .map(|(pkg, rel)| (pkg.clone(), normalize_manifest_rel_dir(host_dir, rel)))
+            .collect();
+        let mut target_dirs: Vec<String> = norm_patches.iter().map(|(_, d)| d.clone()).collect();
+        for rel in host_toml.dep_rel_paths.values() {
+            target_dirs.push(normalize_manifest_rel_dir(host_dir, rel));
+        }
+        for rel in host_toml.ws_dep_rel_paths.values() {
+            target_dirs.push(normalize_manifest_rel_dir(host_dir, rel));
+        }
+        for tdir in target_dirs {
+            let entry = inherited_patches.entry(tdir).or_default();
+            for (pkg, pdir) in &norm_patches {
+                match entry.entry(pkg.clone()) {
+                    std::collections::hash_map::Entry::Vacant(v) => {
+                        v.insert(Some(pdir.clone()));
+                    }
+                    std::collections::hash_map::Entry::Occupied(mut o) => {
+                        if o.get().as_deref() != Some(pdir.as_str()) {
+                            o.insert(None);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (prefix, _, meta) in resolved_pkgs {
+        if !meta.has_toml {
+            continue;
+        }
+        let Some(pkg_patches) = inherited_patches.get(prefix) else {
+            continue;
+        };
+        let dep_names: Vec<String> = meta.dep_crates.keys().cloned().collect();
+        let mut changed = false;
+        for dep in dep_names {
+            let target_pkg = meta
+                .dep_aliases
+                .get(&dep)
+                .cloned()
+                .unwrap_or_else(|| dep.clone());
+            if meta.dep_path_dirs.contains_key(&dep) || meta.dep_path_dirs.contains_key(&target_pkg)
+            {
+                continue;
+            }
+            if let Some(Some(pdir)) = pkg_patches
+                .get(&target_pkg)
+                .or_else(|| pkg_patches.get(&dep))
+            {
+                meta.dep_path_dirs.insert(target_pkg, pdir.clone());
+                meta.dep_path_dirs.insert(dep, pdir.clone());
+                changed = true;
+            }
+        }
+        if changed {
+            meta.dep_registry_only.clear();
+            let all_deps: Vec<String> = meta.dep_crates.keys().cloned().collect();
+            for dep in all_deps {
+                let target_pkg = meta
+                    .dep_aliases
+                    .get(&dep)
+                    .cloned()
+                    .unwrap_or_else(|| dep.clone());
+                let has_path = meta.dep_path_dirs.contains_key(&dep)
+                    || meta.dep_path_dirs.contains_key(&target_pkg);
+                if !has_path {
+                    meta.dep_registry_only.insert(dep, true);
+                    meta.dep_registry_only.insert(target_pkg, true);
+                }
             }
         }
     }
@@ -1493,14 +1671,15 @@ impl CargoLayout {
             resolved_pkgs.push((prefix, rel_comps, meta));
         }
 
+        propagate_host_patches_to_pkgs(&toml_cache, &mut resolved_pkgs);
         strip_synthetic_common_dir(&mut resolved_pkgs, &mut pkg_has_lib);
 
         let mut unit_to_id: HashMap<(String, UnitKey), usize> = HashMap::new();
         let mut crates: Vec<CrateMeta> = Vec::new();
-        let mut lib_by_pkg_dir: HashMap<String, usize> = HashMap::new();
-        let mut lib_by_ws_ident: HashMap<(String, String), Option<usize>> = HashMap::new();
-        let mut lib_by_no_ws_ident_unique: HashMap<String, Option<usize>> = HashMap::new();
-        let mut lib_by_ident_unique: HashMap<String, Option<usize>> = HashMap::new();
+        let mut lib_by_pkg_dir: CountedMap<String, usize> = CountedMap::new();
+        let mut lib_by_ws_ident: CountedMap<(String, String), Option<usize>> = CountedMap::new();
+        let mut lib_by_no_ws_ident_unique: CountedMap<String, Option<usize>> = CountedMap::new();
+        let mut lib_by_ident_unique: CountedMap<String, Option<usize>> = CountedMap::new();
         let mut file_crate: Vec<usize> = Vec::with_capacity(files.len());
         let mut file_mod_path: Vec<Vec<String>> = Vec::with_capacity(files.len());
         let mut file_unit_keys: Vec<UnitKey> = Vec::with_capacity(files.len());
@@ -1755,7 +1934,7 @@ type LocalSelfMethodKey = (usize, Vec<String>, Vec<AstPathSeg>, String);
 fn collect_ambiguous_mod_names(
     sidecars: CountedSlice<'_, RustFileSidecar>,
     declared_mod_links: &[DeclaredModLink],
-) -> HashMap<(usize, Vec<String>, String), bool> {
+) -> CountedMap<(usize, Vec<String>, String), bool> {
     let mut declared_child_mods: HashMap<(usize, Vec<String>, String), bool> = HashMap::new();
     for link in declared_mod_links {
         declared_child_mods.insert(
@@ -1777,7 +1956,7 @@ fn collect_ambiguous_mod_names(
             }
         }
     }
-    let mut ambiguous_mod_names: HashMap<(usize, Vec<String>, String), bool> = HashMap::new();
+    let mut ambiguous_mod_names: CountedMap<(usize, Vec<String>, String), bool> = CountedMap::new();
     for (idx, sc) in sidecars.iter().enumerate() {
         for uf in &sc.use_facts {
             if !uf.is_glob
@@ -1801,18 +1980,18 @@ fn collect_ambiguous_mod_names(
 struct LinkTables<'a> {
     layout: &'a CargoLayout,
     sidecars: CountedSlice<'a, RustFileSidecar>,
-    type_methods: &'a HashMap<(TypeKey, String), MethodImplTarget>,
-    local_self_methods: &'a HashMap<LocalSelfMethodKey, MethodImplTarget>,
-    trait_methods: &'a HashMap<(TypeKey, String), usize>,
-    type_defs_unique_in_crate: &'a HashMap<(usize, String), Option<TypeKey>>,
-    func_defs_unique_in_crate: &'a HashMap<(usize, String), Option<ModLoc>>,
-    scoped_use_bindings: &'a [HashMap<(LexicalScope, String), UseBinding>],
+    type_methods: &'a CountedMap<(TypeKey, String), MethodImplTarget>,
+    local_self_methods: &'a CountedMap<LocalSelfMethodKey, MethodImplTarget>,
+    trait_methods: &'a CountedMap<(TypeKey, String), usize>,
+    type_defs_unique_in_crate: &'a CountedMap<(usize, String), Option<TypeKey>>,
+    func_defs_unique_in_crate: &'a CountedMap<(usize, String), Option<ModLoc>>,
+    scoped_use_bindings: CountedSlice<'a, CountedMap<(LexicalScope, String), UseBinding>>,
     reexports: &'a ReexportMap,
     pub_glob_edges: &'a GlobEdgeMap,
     glob_memo: &'a GlobMemoMap,
-    local_mod_globs: &'a [Vec<(LexicalScope, ModLoc)>],
-    local_enum_globs: &'a [Vec<(LexicalScope, ModLoc, String)>],
-    external_globs: &'a [Vec<LexicalScope>],
+    local_mod_globs: CountedSlice<'a, Vec<(LexicalScope, ModLoc)>>,
+    local_enum_globs: CountedSlice<'a, Vec<(LexicalScope, ModLoc, String)>>,
+    external_globs: CountedSlice<'a, Vec<LexicalScope>>,
 }
 
 fn segs_to_strings<'a>(iter: impl Iterator<Item = &'a AstPathSeg>) -> Vec<String> {
@@ -1826,12 +2005,12 @@ fn is_std_or_prelude_root(name: &str) -> bool {
 }
 
 fn lookup_use_binding<'a>(
-    scoped_bindings: &'a [HashMap<(LexicalScope, String), UseBinding>],
+    scoped_bindings: CountedSlice<'a, CountedMap<(LexicalScope, String), UseBinding>>,
     file_idx: usize,
     scope: &LexicalScope,
     name: &str,
 ) -> Option<&'a UseBinding> {
-    let map = &scoped_bindings[file_idx];
+    let map = scoped_bindings.get(file_idx)?;
     let mut cur_blocks = scope.block_ids.clone();
     loop {
         inc_link_work_steps(1);
@@ -2567,7 +2746,7 @@ fn propagate_out_of_file_module_cfgs(
 }
 
 struct UseTables {
-    scoped_use_bindings: Vec<HashMap<(LexicalScope, String), UseBinding>>,
+    scoped_use_bindings: Vec<CountedMap<(LexicalScope, String), UseBinding>>,
     reexports: ReexportMap,
     pub_glob_edges: GlobEdgeMap,
     glob_memo: GlobMemoMap,
@@ -2577,7 +2756,7 @@ struct UseTables {
 }
 
 struct UsePassState {
-    scoped_use_bindings: Vec<HashMap<(LexicalScope, String), UseBinding>>,
+    scoped_use_bindings: Vec<CountedMap<(LexicalScope, String), UseBinding>>,
     reexports: ReexportMap,
     pub_glob_edges: GlobEdgeMap,
     glob_seen: HashMap<(ModId, ModLoc), bool>,
@@ -2588,7 +2767,7 @@ struct UsePassState {
 }
 
 fn insert_use_binding_conflict_aware(
-    map: &mut HashMap<(LexicalScope, String), UseBinding>,
+    map: &mut CountedMap<(LexicalScope, String), UseBinding>,
     key: (LexicalScope, String),
     binding: UseBinding,
 ) {
@@ -2618,7 +2797,7 @@ fn insert_reexport_conflict_aware(
 fn seed_extern_crate_bindings(
     layout: &CargoLayout,
     sidecars: CountedSlice<'_, RustFileSidecar>,
-    scoped_use_bindings: &mut [HashMap<(LexicalScope, String), UseBinding>],
+    scoped_use_bindings: &mut [CountedMap<(LexicalScope, String), UseBinding>],
 ) {
     for (idx, sidecar) in sidecars.iter().enumerate() {
         let src_cid = layout.file_crate[idx];
@@ -2648,7 +2827,7 @@ fn resolve_use_alias_prefix(
     uf: &AstUseFact,
     layout: &CargoLayout,
     empty_ctx: &ReexportCtx<'_>,
-    scoped_use_bindings: &[HashMap<(LexicalScope, String), UseBinding>],
+    scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
 ) -> Option<UseBinding> {
     let AstPathSeg::Ident {
         name: head,
@@ -2802,7 +2981,13 @@ fn register_one_use_fact(
         return true;
     }
     let alias_binding = if resolved.is_none() && allow_local_alias {
-        resolve_use_alias_prefix(idx, uf, layout, empty_ctx, &state.scoped_use_bindings)
+        resolve_use_alias_prefix(
+            idx,
+            uf,
+            layout,
+            empty_ctx,
+            CountedSlice::new(&state.scoped_use_bindings),
+        )
     } else {
         None
     };
@@ -2886,8 +3071,8 @@ fn resolve_reexports_map(
 fn resolve_pending_enum_globs(
     layout: &CargoLayout,
     pending: Vec<Vec<(LexicalScope, ModLoc, String)>>,
-    scoped_use_bindings: &[HashMap<(LexicalScope, String), UseBinding>],
-    local_mod_globs: &[Vec<(LexicalScope, ModLoc)>],
+    scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
+    local_mod_globs: CountedSlice<'_, Vec<(LexicalScope, ModLoc)>>,
     ctx: &ReexportCtx<'_>,
 ) -> Vec<Vec<(LexicalScope, ModLoc, String)>> {
     let mut out = vec![Vec::new(); pending.len()];
@@ -2958,8 +3143,8 @@ fn ancestor_private_binding_for_head(
     caller: (usize, &[String]),
     loc: &ModLoc,
     head_name: &str,
-    scoped_use_bindings: &[HashMap<(LexicalScope, String), UseBinding>],
-    local_mod_globs: &[Vec<(LexicalScope, ModLoc)>],
+    scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
+    local_mod_globs: CountedSlice<'_, Vec<(LexicalScope, ModLoc)>>,
     ctx: &ReexportCtx<'_>,
 ) -> Option<UseBinding> {
     let (caller_idx, caller_inline) = caller;
@@ -3013,8 +3198,8 @@ fn follow_reexport_from_caller(
     caller: (usize, &[String]),
     start_loc: &ModLoc,
     item_segs: &[String],
-    scoped_use_bindings: &[HashMap<(LexicalScope, String), UseBinding>],
-    local_mod_globs: &[Vec<(LexicalScope, ModLoc)>],
+    scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
+    local_mod_globs: CountedSlice<'_, Vec<(LexicalScope, ModLoc)>>,
     ctx: &ReexportCtx<'_>,
 ) -> ReexportOutcome {
     if item_segs.is_empty() {
@@ -3094,8 +3279,8 @@ fn follow_binding_from_caller(
     caller_idx: usize,
     caller_inline: &[String],
     binding: UseBinding,
-    scoped_use_bindings: &[HashMap<(LexicalScope, String), UseBinding>],
-    local_mod_globs: &[Vec<(LexicalScope, ModLoc)>],
+    scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
+    local_mod_globs: CountedSlice<'_, Vec<(LexicalScope, ModLoc)>>,
     ctx: &ReexportCtx<'_>,
 ) -> UseBinding {
     match binding {
@@ -3157,7 +3342,7 @@ fn build_use_binding_tables(
 ) -> UseTables {
     let n = files.len();
     let mut state = UsePassState {
-        scoped_use_bindings: vec![HashMap::new(); n],
+        scoped_use_bindings: vec![CountedMap::new(); n],
         reexports: CountedMap::new(),
         pub_glob_edges: CountedMap::new(),
         glob_seen: HashMap::new(),
@@ -3205,23 +3390,23 @@ fn build_use_binding_tables(
         results,
         layout,
         sidecars,
-        &state.scoped_use_bindings,
-        &state.local_mod_globs,
+        CountedSlice::new(&state.scoped_use_bindings),
+        CountedSlice::new(&state.local_mod_globs),
         &ctx,
     );
 
-    let mut finalized_bindings: Vec<HashMap<(LexicalScope, String), UseBinding>> =
+    let mut finalized_bindings: Vec<CountedMap<(LexicalScope, String), UseBinding>> =
         Vec::with_capacity(n);
     for (idx, bindings) in state.scoped_use_bindings.iter().enumerate() {
-        let mut resolved_map = HashMap::with_capacity(bindings.len());
+        let mut resolved_map = CountedMap::with_capacity(bindings.len());
         for ((scope, name), binding) in bindings {
             let next = follow_binding_from_caller(
                 layout,
                 idx,
                 &scope.inline_mods,
                 binding.clone(),
-                &state.scoped_use_bindings,
-                &state.local_mod_globs,
+                CountedSlice::new(&state.scoped_use_bindings),
+                CountedSlice::new(&state.local_mod_globs),
                 &ctx,
             );
             resolved_map.insert((scope.clone(), name.clone()), next);
@@ -3231,8 +3416,8 @@ fn build_use_binding_tables(
     let local_enum_globs = resolve_pending_enum_globs(
         layout,
         state.pending_enum_globs,
-        &finalized_bindings,
-        &state.local_mod_globs,
+        CountedSlice::new(&finalized_bindings),
+        CountedSlice::new(&state.local_mod_globs),
         &ctx,
     );
 
@@ -3261,8 +3446,8 @@ fn update_import_edge_targets(
     results: &mut [ParseResult],
     layout: &CargoLayout,
     sidecars: CountedSlice<'_, RustFileSidecar>,
-    scoped_use_bindings: &[HashMap<(LexicalScope, String), UseBinding>],
-    local_mod_globs: &[Vec<(LexicalScope, ModLoc)>],
+    scoped_use_bindings: CountedSlice<'_, CountedMap<(LexicalScope, String), UseBinding>>,
+    local_mod_globs: CountedSlice<'_, Vec<(LexicalScope, ModLoc)>>,
     ctx: &ReexportCtx<'_>,
 ) {
     for (idx, result) in results.iter_mut().enumerate() {
@@ -3313,8 +3498,8 @@ fn block_scope_encloses(outer: &[u32], inner: &[u32]) -> bool {
 struct GlobLookupCtx<'a> {
     layout: &'a CargoLayout,
     ctx: &'a ReexportCtx<'a>,
-    scoped_use_bindings: &'a [HashMap<(LexicalScope, String), UseBinding>],
-    local_mod_globs: &'a [Vec<(LexicalScope, ModLoc)>],
+    scoped_use_bindings: CountedSlice<'a, CountedMap<(LexicalScope, String), UseBinding>>,
+    local_mod_globs: CountedSlice<'a, Vec<(LexicalScope, ModLoc)>>,
 }
 
 fn use_bindings_equal(a: &UseBinding, b: &UseBinding) -> bool {
@@ -3483,14 +3668,14 @@ fn resolve_ident_through_local_globs(
 }
 
 struct TypeAndMethodRegistries {
-    type_methods: HashMap<(TypeKey, String), MethodImplTarget>,
-    local_self_methods: HashMap<(usize, Vec<String>, Vec<AstPathSeg>, String), MethodImplTarget>,
-    trait_methods: HashMap<(TypeKey, String), usize>,
-    type_defs_unique_in_crate: HashMap<(usize, String), Option<TypeKey>>,
-    func_defs_unique_in_crate: HashMap<(usize, String), Option<ModLoc>>,
-    typed_struct_fields: HashMap<(TypeKey, String), (usize, ScopedTypeRef)>,
-    typed_free_fn_returns: HashMap<(usize, Vec<String>, String), TypedFnReturn>,
-    typed_method_returns: HashMap<(TypeKey, String), Option<(usize, TypedFnReturn)>>,
+    type_methods: CountedMap<(TypeKey, String), MethodImplTarget>,
+    local_self_methods: CountedMap<(usize, Vec<String>, Vec<AstPathSeg>, String), MethodImplTarget>,
+    trait_methods: CountedMap<(TypeKey, String), usize>,
+    type_defs_unique_in_crate: CountedMap<(usize, String), Option<TypeKey>>,
+    func_defs_unique_in_crate: CountedMap<(usize, String), Option<ModLoc>>,
+    typed_struct_fields: CountedMap<(TypeKey, String), (usize, ScopedTypeRef)>,
+    typed_free_fn_returns: CountedMap<(usize, Vec<String>, String), TypedFnReturn>,
+    typed_method_returns: CountedMap<(TypeKey, String), Option<(usize, TypedFnReturn)>>,
     cross_file_impls: Vec<(usize, usize, String, String)>,
 }
 
@@ -3499,7 +3684,7 @@ fn resolve_type_segs_to_tkey(
     src_file: usize,
     scope: &LexicalScope,
     target_segs: &[AstPathSeg],
-    unique_types: &HashMap<(usize, String), Option<TypeKey>>,
+    unique_types: &CountedMap<(usize, String), Option<TypeKey>>,
     allow_trait: bool,
 ) -> Option<TypeKey> {
     if target_segs.is_empty() {
@@ -3573,7 +3758,7 @@ fn resolve_impl_target_type_key(
     gctx: &GlobLookupCtx<'_>,
     impl_file: usize,
     rec: &ImplRecord,
-    unique_types: &HashMap<(usize, String), Option<TypeKey>>,
+    unique_types: &CountedMap<(usize, String), Option<TypeKey>>,
 ) -> Option<TypeKey> {
     if rec.target_name.is_empty() || is_builtin_type(&rec.target_name) {
         return None;
@@ -3589,7 +3774,7 @@ fn resolve_impl_target_type_key(
 }
 
 fn record_method_target(
-    map: &mut HashMap<(TypeKey, String), MethodImplTarget>,
+    map: &mut CountedMap<(TypeKey, String), MethodImplTarget>,
     key: (TypeKey, String),
     impl_file: usize,
 ) {
@@ -3607,7 +3792,7 @@ fn record_method_target(
 }
 
 fn record_local_self_method(
-    map: &mut HashMap<LocalSelfMethodKey, MethodImplTarget>,
+    map: &mut CountedMap<LocalSelfMethodKey, MethodImplTarget>,
     key: LocalSelfMethodKey,
     impl_file: usize,
 ) {
@@ -3625,7 +3810,7 @@ fn record_local_self_method(
 }
 
 fn record_typed_method_return(
-    map: &mut HashMap<(TypeKey, String), Option<(usize, TypedFnReturn)>>,
+    map: &mut CountedMap<(TypeKey, String), Option<(usize, TypedFnReturn)>>,
     key: (TypeKey, String),
     impl_file: usize,
     ret: TypedFnReturn,
@@ -3711,14 +3896,14 @@ fn build_type_and_method_registries(
     use_tables: &UseTables,
 ) -> TypeAndMethodRegistries {
     let mut reg = TypeAndMethodRegistries {
-        type_methods: HashMap::new(),
-        local_self_methods: HashMap::new(),
-        trait_methods: HashMap::new(),
-        type_defs_unique_in_crate: HashMap::new(),
-        func_defs_unique_in_crate: HashMap::new(),
-        typed_struct_fields: HashMap::new(),
-        typed_free_fn_returns: HashMap::new(),
-        typed_method_returns: HashMap::new(),
+        type_methods: CountedMap::new(),
+        local_self_methods: CountedMap::new(),
+        trait_methods: CountedMap::new(),
+        type_defs_unique_in_crate: CountedMap::new(),
+        func_defs_unique_in_crate: CountedMap::new(),
+        typed_struct_fields: CountedMap::new(),
+        typed_free_fn_returns: CountedMap::new(),
+        typed_method_returns: CountedMap::new(),
         cross_file_impls: Vec::new(),
     };
 
@@ -3746,8 +3931,8 @@ fn build_type_and_method_registries(
     let gctx = GlobLookupCtx {
         layout,
         ctx: &rctx,
-        scoped_use_bindings: &use_tables.scoped_use_bindings,
-        local_mod_globs: &use_tables.local_mod_globs,
+        scoped_use_bindings: CountedSlice::new(&use_tables.scoped_use_bindings),
+        local_mod_globs: CountedSlice::new(&use_tables.local_mod_globs),
     };
 
     for (impl_file, sc) in sidecars.iter().enumerate() {
@@ -4019,7 +4204,7 @@ fn glob_ctx_from_tables<'a>(
 }
 
 fn scope_has_external_glob(
-    external_globs: &[Vec<LexicalScope>],
+    external_globs: CountedSlice<'_, Vec<LexicalScope>>,
     file_idx: usize,
     scope: &LexicalScope,
 ) -> bool {
@@ -5196,7 +5381,8 @@ fn resolve_fn_call_return_receiver(
 }
 
 fn apply_result_err_unwrap(tables: &LinkTables<'_>, base_recv: &ResolvedRecv) -> ResolvedRecv {
-    if base_recv.wrappers.first() == Some(&WrapperKind::Result)
+    if (base_recv.wrappers.first() == Some(&WrapperKind::Result)
+        || (base_recv.wrappers.is_empty() && base_recv.err_ref.is_some()))
         && let Some((err_file, err_tref)) = base_recv.err_ref.clone()
     {
         return ResolvedRecv {
@@ -5232,6 +5418,9 @@ fn apply_unwrap_op(
                 base_recv.from_async_fn = false;
                 return Some(base_recv.clone());
             }
+            return Some(ResolvedRecv::external());
+        }
+        _ if base_recv.from_async_fn => {
             return Some(ResolvedRecv::external());
         }
         UnwrapOp::ResultErr => return Some(apply_result_err_unwrap(tables, base_recv)),
@@ -5409,12 +5598,14 @@ fn resolve_method_receiver_fact(
         }
         MethodReceiverFact::Field { base, field } => {
             let base_recv = resolve_method_receiver_fact(tables, reg, src_idx, base, depth + 1);
-            if !base_recv.wrappers.iter().all(|w| {
-                matches!(
-                    w,
-                    WrapperKind::SmartPtr | WrapperKind::Guard | WrapperKind::LockGuardOrResult
-                )
-            }) {
+            if base_recv.from_async_fn
+                || !base_recv.wrappers.iter().all(|w| {
+                    matches!(
+                        w,
+                        WrapperKind::SmartPtr | WrapperKind::Guard | WrapperKind::LockGuardOrResult
+                    )
+                })
+            {
                 return ResolvedRecv::external();
             }
             let ReceiverResolution::Known(base_tkey) = base_recv.res else {
@@ -5451,7 +5642,9 @@ fn resolve_method_receiver_fact(
             is_iter,
         } => {
             let base_recv = resolve_method_receiver_fact(tables, reg, src_idx, base, depth + 1);
-            if !can_dispatch_through_wrappers(&base_recv.wrappers, method) {
+            if base_recv.from_async_fn
+                || !can_dispatch_through_wrappers(&base_recv.wrappers, method)
+            {
                 return ResolvedRecv::external();
             }
             let ReceiverResolution::Known(base_tkey) = base_recv.res else {
@@ -5498,7 +5691,8 @@ fn resolve_method_call_rel_fact(
         return None;
     };
     let resolved_recv = resolve_method_receiver_fact(tables, reg, src_idx, receiver, 0);
-    let dispatch_ok = can_dispatch_through_wrappers(&resolved_recv.wrappers, method);
+    let dispatch_ok = !resolved_recv.from_async_fn
+        && can_dispatch_through_wrappers(&resolved_recv.wrappers, method);
     if dispatch_ok
         && let Some(disp) = resolved_recv.display
         && !disp.is_empty()
@@ -5744,13 +5938,13 @@ fn link_enhanced(
         trait_methods: &reg.trait_methods,
         type_defs_unique_in_crate: &reg.type_defs_unique_in_crate,
         func_defs_unique_in_crate: &reg.func_defs_unique_in_crate,
-        scoped_use_bindings: &use_tables.scoped_use_bindings,
+        scoped_use_bindings: CountedSlice::new(&use_tables.scoped_use_bindings),
         reexports: &use_tables.reexports,
         pub_glob_edges: &use_tables.pub_glob_edges,
         glob_memo: &use_tables.glob_memo,
-        local_mod_globs: &use_tables.local_mod_globs,
-        local_enum_globs: &use_tables.local_enum_globs,
-        external_globs: &use_tables.external_globs,
+        local_mod_globs: CountedSlice::new(&use_tables.local_mod_globs),
+        local_enum_globs: CountedSlice::new(&use_tables.local_enum_globs),
+        external_globs: CountedSlice::new(&use_tables.external_globs),
     };
 
     for (idx, result) in results.iter_mut().enumerate() {
