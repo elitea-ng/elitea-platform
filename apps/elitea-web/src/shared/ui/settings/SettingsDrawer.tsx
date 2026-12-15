@@ -4,6 +4,7 @@ import { useLocation } from '@tanstack/react-router';
 
 import DevicesOutlinedIcon from '@mui/icons-material/DevicesOutlined';
 import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined';
+import ShieldOutlinedIcon from '@mui/icons-material/ShieldOutlined';
 
 import Box from '@mui/material/Box';
 import Divider from '@mui/material/Divider';
@@ -108,6 +109,8 @@ const ICON_COMPONENTS: Record<string, React.ComponentType> = {
   // Issue 1617: the agent workforce (hiring and dismissal), not the generic
   // gear Webhooks above it falls back to; no other row uses it.
   'agent-workforce': GroupsOutlinedIcon,
+  // ADR-0058 E5.11 (issue 2413): the project's security signals.
+  security: ShieldOutlinedIcon,
   logout: LogoutIcon,
 };
 

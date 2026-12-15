@@ -156,6 +156,15 @@ does not hold. The refusal lists every component's share. Exhaustion does not sh
 
 The worker's pool is **not** `delivery_max_concurrency`. A turn holds an AgentState connection only for a short transaction, never across a model or tool call, so 32 turns in flight share 8 connections. A turn that finds none free waits up to `limits.agentstate_acquire_timeout_millis` (30 000). `agentstate_max_connections` above `delivery_max_concurrency` is refused: the extra connections could never be used.
 
+elitea-main's audit export also holds a few sessions outside its pool, so a slow or refusing export sink never takes connections from requests. Only the replica that leads a stream or stage holds them, so they count once per install, not per replica:
+
+- two per export stream with a relay (four streams): one for the stream lock, one for the sinks it is delivering to;
+- one per security audit relay stage (export and catch-up);
+- one each, while they run, for the security audit delivery and catch-up;
+- one per backfill or test send in progress.
+
+That is at most 12, plus the administrator requests in flight. They come out of `reservedConnections`. A pass that finds its sink busy skips it until the next tick; it never waits while holding a connection.
+
 `reservedConnections` (25) covers what the chart does not model: hook Jobs, an interactive `psql`, backups. A pool left unset is refused rather than guessed: each service then falls back to pgx's `max(4, numCPU)`, which depends on the node the pod lands on.
 
 With the shipped defaults, every autoscaler at its ceiling: main 8 × 44 = 352, gateway 4 × 8 = 32, scheduler 2 × 4 = 8, DeepWiki host 3 × 5 = 15, DeepWiki engine 3 × 16 = 48, Inventory host 3 × 3 = 9, Inventory engine 3 × 8 = 24, worker 10 × 8 = 80. That totals **568**. `postgresql.maxConnections` defaults to **600**, so 575 are available. To raise a ceiling, size the server with it, put elitea-main behind PgBouncer, or move the agent-state database to another server (`postgresql.agentStateSharesServer: false`).

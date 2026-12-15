@@ -8,6 +8,8 @@ package mcp
 // route: that would publish delete, publish, and execution operations that the
 // current platform deliberately keeps out of this category.
 
+import "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
+
 const internalApplicationsCategory = "elitea_core/applications"
 
 type internalApplicationOperation string
@@ -197,8 +199,8 @@ func applicationVersionIdentitySchema() map[string]any {
 func versionWriteSchema(includeInstructions bool) map[string]any {
 	properties := map[string]any{
 		"name": stringProperty("Version name."),
-		"agent_type": enumProperty("Agent type.",
-			"react", "elitea", "dial", "openai", "codemie", "raw", "autogen", "llama", "pipeline", "xml"),
+		"agent_type": enumProperty("Agent type. Omit it for a plain agent; `pipeline` makes a pipeline.",
+			agenttype.Allowed()...),
 		"welcome_message":       stringProperty("Optional welcome message."),
 		"llm_settings":          map[string]any{"type": "object", "additionalProperties": true},
 		"conversation_starters": map[string]any{"type": "array", "maxItems": 4, "items": map[string]any{"type": "string"}},

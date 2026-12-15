@@ -1019,8 +1019,13 @@ mod author_lock_tests {
         ] {
             let refused = check_author_lock(LOCK.as_bytes(), &lock(key, value)).unwrap_err();
             assert!(
-                matches!(refused.code, ErrorCode::IntegrityMismatch),
+                matches!(refused.code, ErrorCode::AuthorLockMismatch),
                 "{key}"
+            );
+            // #3667: the receipt names the typed code the supervisor carries.
+            assert_eq!(
+                serde_json::to_value(refused.code).unwrap(),
+                "author_lock_mismatch"
             );
         }
         assert!(matches!(

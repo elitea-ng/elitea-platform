@@ -1306,6 +1306,11 @@ const codeDeadlineInsufficientSafeMessage = "The Code node could not start: too 
 // (#2969). It names no package: the operator log of the worker does.
 const codePackageNotAllowedSafeMessage = "The Code node did not run because it declares a package that the platform's Code package allowlist does not name."
 
+// codePackageLockMismatchSafeMessage is the preparer's refusal of a Code
+// node whose resolved package differs from its author's package lock
+// (#3667). It names no package: the operator log of the worker does.
+const codePackageLockMismatchSafeMessage = "The Code node did not run because a package it resolves differs from the integrity its package lock pins."
+
 // W3-1 registers it, W3-2 raises it: a fan-out of Code items that cannot
 // finish before the run's deadline (registry runtime.fanout_deadline_insufficient).
 const fanoutDeadlineInsufficientSafeMessage = "The fan-out node could not start: too little time was left before the run's deadline for its items."
@@ -1350,7 +1355,8 @@ func runtimeFailurePolicyForError(payload *runtimev1.RuntimeErrorV1) (runtimeFai
 			"Code dependency preparation was cancelled. Later nodes did not run. Review the existing attempt before retrying.",
 			"Code dependency preparation could not be confirmed. The preparation job was not restarted. Later nodes did not run. Ask your administrator to reconcile the existing attempt before retrying. Share the support reference.",
 			codeDeadlineInsufficientSafeMessage,
-			codePackageNotAllowedSafeMessage:
+			codePackageNotAllowedSafeMessage,
+			codePackageLockMismatchSafeMessage:
 			return runtimeFailurePolicy{Code: "PIPELINE_CODE_FAILED", SafeMessage: payload.GetSafeMessage()}, true
 		}
 	}

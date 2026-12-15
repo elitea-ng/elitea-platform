@@ -91,10 +91,10 @@ func TestPublishValidationFlagsPlaceholderAndSecretInInstructions(t *testing.T) 
 	if result.Status != "FAIL" {
 		t.Fatalf("status = %q, want FAIL; critical: %+v", result.Status, result.CriticalIssues)
 	}
-	if !findPubContent(result.CriticalIssues, "instructions", "placeholder text", "") {
+	if !findPubContent(result.CriticalIssues, "instructions", "placeholder text", "agent: content instructions agent (base)") {
 		t.Fatalf("expected a critical placeholder finding on the instructions, got: %+v", result.CriticalIssues)
 	}
-	if !findPubContent(result.CriticalIssues, "instructions", "secret or API key", "") {
+	if !findPubContent(result.CriticalIssues, "instructions", "secret or API key", "agent: content instructions agent (base)") {
 		t.Fatalf("expected a critical secret finding on the instructions, got: %+v", result.CriticalIssues)
 	}
 	assertPubContentNoEcho(t, recorder.Body.String())

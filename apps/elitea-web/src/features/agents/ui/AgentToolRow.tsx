@@ -3,18 +3,22 @@ import { useCallback, useMemo } from 'react';
 
 import { CredentialWarningBanner } from '@/entities/credential';
 import type { DelegationGrant } from '@/shared/api/generated/model';
+import { BannerMessage } from '@/shared/ui/BannerMessage';
 
 import { useBlockedToolkitTypes } from '../api/useBlockedToolkitTypes';
 import { useToolkitTypeSchemas } from '../api/useToolkitTypeSchemas';
 import { useDisassociateToolkit } from '../lib/hooks/useDisassociateToolkit.hooks';
 import type { ToolRemovalUpdate } from '../lib/hooks/useDisassociateToolkit.hooks';
 import { useSaveSelectedTools } from '../lib/hooks/useSaveSelectedTools.hooks';
-import { useToolkitCredentialIssue } from '../lib/hooks/useToolkitCredentialIssue';
+import { useToolkitCredentialIssue, type ToolkitCredentialIssue } from '../lib/hooks/useToolkitCredentialIssue';
+import { useToolkitValidationError, type ToolkitValidationError } from '../lib/hooks/useToolkitValidationError';
 import { toolkitAvailableTools } from '../lib/toolkitTypeToolNames';
+import { resolveToolkitId } from '../lib/toolRelation';
 import type { AgentToolAssociation } from '../lib/types';
 
 import { DelegationGrantStatus } from './DelegationGrantStatus';
 import { ToolCard } from './ToolCard';
+import type { ToolCardValidationProps } from './ToolCard.types';
 
 /**
  * ONE attached tool, as a component rather than a `renderToolCard` inline
@@ -37,15 +41,12 @@ import { ToolCard } from './ToolCard';
  *    version is `useApplicationChatSwitchVersion`/`useSaveChangedTools`
  *    territory and needs a version LIST per attached sub-agent, which no
  *    endpoint on this page's fetch returns.
- *  - `validation.onRevalidate` — still omitted: this app's generated
- *    validate-version endpoint returns a plain `{valid}` with none of the
- *    per-toolkit detail a re-check could report (disclosed in
- *    `ToolCard.types.ts`). **`validation.banner` IS filled now (#937)**, from
- *    the one signal that does not need that endpoint: whether the credential
- *    this toolkit names still exists — see `useToolkitCredentialIssue`. Until
- *    it was, the slot had no caller anywhere, so "Credential setup required:"
- *    could not appear on an Agent's, a Pipeline's or a Chat participant's tool
- *    card at all.
+ *  - `validation` is filled from two signals. A credential this toolkit names
+ *    that no longer exists (#937, `useToolkitCredentialIssue`) shows
+ *    "Credential setup required:". A credential that exists but fails
+ *    (issue 3721: it does not resolve, or the provider rejected it) shows the
+ *    version validator's `toolkit_errors` message, with the attention icon and
+ *    a refresh button that re-runs the check (`useToolkitValidationError`).
  *  - `delegatedAuth` — `features/mcps`/`features/sharepoint`/`features/openapi`
  *    slots; `no-sideways-features` forbids reaching them from here, and a
  *    page-level composition would have to inject them.
@@ -126,6 +127,42 @@ function hasStaticToolList(tool: AgentToolAssociation): boolean {
   return tool.type !== 'mcp' && !tool.type?.startsWith('mcp_');
 }
 
+/**
+ * The card's `validation` group. A missing credential wins: its banner offers
+ * to create one, which is the fix. Otherwise the server's message for a
+ * credential that fails.
+ */
+function toolCardValidation(
+  credentialIssue: ToolkitCredentialIssue | null,
+  validationError: ToolkitValidationError | null,
+): { validation?: ToolCardValidationProps } {
+  if (credentialIssue !== null) {
+    return {
+      validation: {
+        hasIssue: true,
+        banner: (
+          <CredentialWarningBanner
+            credentialId={credentialIssue.reference.eliteaTitle}
+            credentialType={credentialIssue.reference.credentialType}
+            section="credentials"
+            createHref={credentialIssue.createHref}
+          />
+        ),
+      },
+    };
+  }
+  if (validationError !== null) {
+    return {
+      validation: {
+        hasIssue: true,
+        banner: <BannerMessage message={validationError.message} />,
+        onRevalidate: validationError.revalidate,
+      },
+    };
+  }
+  return {};
+}
+
 export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, entity, toolsState, delegation }: AgentToolRowProps): ReactNode {
   const { onDisassociateTool, isLoading } = useDisassociateToolkit({
     applicationId: entity.applicationId,
@@ -173,6 +210,8 @@ export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, ent
   // would hold it. `null` whenever there is no reference, no verdict, or the
   // credential resolves — the banner is a claim, not a default.
   const credentialIssue = useToolkitCredentialIssue(tool.settings, entity.projectId);
+  // Issue 3721: the server's verdict on this toolkit's credential.
+  const validationError = useToolkitValidationError(entity, resolveToolkitId(tool));
 
   const handleDisassociate = useCallback(
     ({ isAttachmentToolkit }: { readonly isAttachmentToolkit: boolean }) => {
@@ -196,21 +235,7 @@ export function AgentToolRow({ tool, index, isDuplicate, disabled, viewMode, ent
       icon={{ url: tool.icon_meta?.url }}
       disassociate={{ onDisassociateTool: handleDisassociate, isDisassociating: isLoading }}
       toolSelection={{ onSelectedToolsChange, availableTools }}
-      {...(credentialIssue === null
-        ? {}
-        : {
-            validation: {
-              hasIssue: true,
-              banner: (
-                <CredentialWarningBanner
-                  credentialId={credentialIssue.reference.eliteaTitle}
-                  credentialType={credentialIssue.reference.credentialType}
-                  section="credentials"
-                  createHref={credentialIssue.createHref}
-                />
-              ),
-            },
-          })}
+      {...toolCardValidation(credentialIssue, validationError)}
     />
   );
 

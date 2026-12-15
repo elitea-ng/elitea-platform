@@ -1053,29 +1053,68 @@ pub(super) fn validate_llm_request<'a>(
     stream: bool,
     invocation: &ModelFacadeInvocation,
 ) -> Result<&'a [Content], AdkError> {
-    let config = request.config.as_ref().ok_or_else(invalid_llm_request)?;
-    if !stream
-        || request.model != invocation.model_name
-        || request.tools.len() > MAX_TOOL_DECLARATIONS
-        || request.previous_response_id.is_some()
-        || request.contents.is_empty()
-        || !generation_config_matches(config, invocation)
-    {
-        return Err(invalid_llm_request());
+    let config = request
+        .config
+        .as_ref()
+        .ok_or_else(|| refused_locally("no_generation_config", None))?;
+    for (outside, reason) in [
+        (!stream, "not_streaming"),
+        (request.model != invocation.model_name, "model_mismatch"),
+        (
+            request.tools.len() > MAX_TOOL_DECLARATIONS,
+            "too_many_tool_declarations",
+        ),
+        (
+            request.previous_response_id.is_some(),
+            "previous_response_id",
+        ),
+        (request.contents.is_empty(), "no_contents"),
+        (
+            !generation_config_matches(config, invocation),
+            "generation_config_mismatch",
+        ),
+    ] {
+        if outside {
+            return Err(refused_locally(reason, None));
+        }
     }
     let Some(current) = request.contents.last() else {
-        return Err(invalid_llm_request());
+        return Err(refused_locally("no_contents", None));
     };
     if !matches!(current.role.as_str(), "user" | "function" | "tool") {
-        return Err(invalid_llm_request());
+        return Err(refused_locally("last_content_role", None));
     }
     for content in &request.contents {
-        validate_openai_content(content)?;
+        validate_openai_content(content)
+            .map_err(|_| refused_locally("content", Some(content.role.as_str())))?;
     }
     for (name, declaration) in &request.tools {
-        validate_tool_declaration(name, declaration)?;
+        validate_tool_declaration(name, declaration)
+            .map_err(|_| refused_locally("tool_declaration", Some(name.as_str())))?;
     }
     Ok(&request.contents)
+}
+
+/// #3694: the worker's own refusal of a model request it built reached the
+/// chat as the same "Request refused by policy" as a provider's 400, with no
+/// line naming what was refused. Log which check refused it (and the content
+/// role or tool name it refused: neither is a secret nor user text, and a
+/// refused name is cut to one bounded line), then return the unchanged
+/// caller-facing error.
+fn refused_locally(reason: &'static str, subject: Option<&str>) -> AdkError {
+    let subject = subject
+        .unwrap_or_default()
+        .chars()
+        .filter(|character| !character.is_control())
+        .take(128)
+        .collect::<String>();
+    tracing::warn!(
+        event = "model_request_refused_locally",
+        reason,
+        subject = %subject,
+        "the worker refused its own model request before sending it"
+    );
+    invalid_llm_request()
 }
 
 fn validate_openai_content(content: &Content) -> Result<(), AdkError> {
@@ -1231,6 +1270,20 @@ pub(super) fn without_thinking(content: &Content) -> Option<std::borrow::Cow<'_,
 fn validate_tool_declaration(name: &str, declaration: &serde_json::Value) -> Result<(), AdkError> {
     if !valid_tool_name(name) {
         return Err(invalid_llm_request());
+    }
+    // #3694: the toolkit binding bounds every name it gives a configured
+    // tool, so a longer one comes from a path that does not bind (a direct
+    // pipeline node). OpenAI, Anthropic, Bedrock and Gemini refuse it with a
+    // bare 400; a self-hosted server may accept it, so it is not refused
+    // here, but the line names it before the provider answers.
+    if name.len() > elitea_agent_runtime::toolkits::MAX_PROVIDER_TOOL_NAME_LENGTH {
+        tracing::warn!(
+            event = "model_request_tool_name_over_provider_limit",
+            length = name.len(),
+            limit = elitea_agent_runtime::toolkits::MAX_PROVIDER_TOOL_NAME_LENGTH,
+            tool = %name.chars().take(128).collect::<String>(),
+            "a declared tool name is longer than most model providers accept"
+        );
     }
     let object = declaration.as_object().ok_or_else(invalid_llm_request)?;
     if object.len() > 4

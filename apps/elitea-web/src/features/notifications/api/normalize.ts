@@ -46,6 +46,8 @@ interface LegacyNotificationMeta {
   readonly updated?: number;
   readonly reindex?: boolean;
   readonly initiator?: string;
+  /** `chat_user_mentioned`: the display name of `meta.sender` (client contract 1.1). */
+  readonly senderName?: string;
 }
 
 /** `run_finished` meta (ADR-0045 decision 5): how a chain of runs ended, and where it ran. */
@@ -152,6 +154,7 @@ function normalizeMeta(meta: NotificationMetaWire | undefined): FullNotification
     updated: meta.updated,
     reindex: meta.reindex,
     initiator: meta.initiator,
+    senderName: typeof meta.sender?.name === 'string' ? meta.sender.name : undefined,
     outcome: meta.outcome,
     limit: meta.limit,
     conversationUuid: meta.conversation_uuid,

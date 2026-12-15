@@ -493,7 +493,12 @@ async fn a_transitive_crate_outside_the_allowlist_fails_before_publication() {
     )
     .await
     .expect_err("an unlisted transitive crate must fail preparation");
-    assert_eq!(refused.code, ErrorCode::InvalidDeclaration);
+    assert_eq!(refused.code, ErrorCode::PackageNotAllowed);
+    // #3667: the receipt names the typed code the supervisor carries.
+    assert_eq!(
+        serde_json::to_value(refused.code).unwrap(),
+        "package_not_allowed"
+    );
     assert!(!output.exists(), "nothing is published");
     let commands = std::fs::read_to_string(workspace.join("commands")).unwrap();
     assert_eq!(commands, "generate-lockfile\n", "no crate is vendored");

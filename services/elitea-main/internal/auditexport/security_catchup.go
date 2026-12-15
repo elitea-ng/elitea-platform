@@ -58,17 +58,20 @@ const (
 // (a project sink: its own project's only), starting at
 // securityCursorStartSQL. Without it a sink that never had a position on a
 // partition would miss the rows written there while it was not served
-// until that partition is written to again.
-const ensureSinkPartitionsSQL = `
-INSERT INTO elitea_runtime.audit_export_cursors (stream, sink_id, partition_key, last_txid, last_id)
-SELECT 'security_audit', k.id, p.partition_key, 0, ` + securityCursorStartSQL + `
-  FROM elitea_runtime.audit_export_sinks k
-  JOIN elitea_runtime.security_audit_heads p
-    ON p.updated_at >= ` + securitySinkStartSQL + ` AND (k.origin <> 'project' OR p.partition_key = k.project_id::text)
- WHERE k.name = ANY($1::text[])
-   AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_cursors c
-                    WHERE c.stream = 'security_audit' AND c.sink_id = k.id AND c.partition_key = p.partition_key)
-ON CONFLICT (stream, sink_id, partition_key) DO NOTHING`
+// until that partition is written to again. The positions are created
+// through the owner function of shared 0391 (positionStartSQL, issue 3673).
+var ensureSinkPartitionsSQL = `
+WITH wanted AS MATERIALIZED (
+    SELECT k.id AS sink_id, p.partition_key, ` + securityCursorStartSQL + ` AS start_id
+      FROM elitea_runtime.audit_export_sinks k
+      JOIN elitea_runtime.security_audit_heads p
+        ON p.updated_at >= ` + securitySinkStartSQL + ` AND (k.origin <> 'project' OR p.partition_key = k.project_id::text)
+     WHERE k.name = ANY($1::text[])
+       AND NOT EXISTS (SELECT 1 FROM elitea_runtime.audit_export_cursors c
+                        WHERE c.stream = 'security_audit' AND c.sink_id = k.id AND c.partition_key = p.partition_key)
+)
+SELECT 1 FROM wanted AS w
+ WHERE ` + positionStartSQL("'security_audit'", "w.sink_id", "w.partition_key", "0", "w.start_id")
 
 // behindSinksSQL names the sinks ($1 names) with a position the outbox will
 // not move: the next row of the partition is stored and no longer pending.
@@ -160,6 +163,9 @@ func (d securityDelivery) catchUp(ctx context.Context, sinks []Sink) error {
 	now := time.Now()
 	if due := d.state.ensureDue(names, now); len(due) > 0 {
 		if _, err := d.db.Exec(ctx, ensureSinkPartitionsSQL, due); err != nil {
+			if sinkWentAway(err) {
+				return nil // a sink was deleted mid-pass: the next tick reads the set again
+			}
 			return fmt.Errorf("security audit catch-up: ensure positions: %w", err)
 		}
 		d.state.markEnsured(due, now)
@@ -183,6 +189,7 @@ func (d securityDelivery) catchUp(ctx context.Context, sinks []Sink) error {
 	}
 	for _, s := range sinks {
 		if !behind[s.Name()] {
+			releaseTurn(d.db, s.Name(), catchUpPass) // nothing to catch up
 			continue
 		}
 		if ctx.Err() != nil {
@@ -193,7 +200,9 @@ func (d securityDelivery) catchUp(ctx context.Context, sinks []Sink) error {
 		case err == nil:
 			d.logger.Info("auditexport: security audit sink caught up from the durable store",
 				"sink", s.Name(), "events", n)
-		case isHeld(err):
+		case sinkWentAway(err):
+			// Deleted during the pass: nothing left to catch up.
+		case isHeld(err), sinkBusy(err):
 			d.logger.Debug("auditexport: security audit catch-up held by the sink; it goes on next pass",
 				"sink", s.Name(), "events", n, "err", err)
 		default:
@@ -209,7 +218,7 @@ func (d securityDelivery) catchUp(ctx context.Context, sinks []Sink) error {
 // catchUpSink sends one sink pages of what it missed, under the sink lock,
 // until it has none left or catchUpPagesPerPass. It answers the rows sent.
 func (d securityDelivery) catchUpSink(ctx context.Context, sink Sink) (int, error) {
-	unlock, err := lockSinkSession(ctx, d.db, sink.Name(), 2*d.timeout+30*time.Second)
+	unlock, err := lockSinkFor(ctx, d.db, sink.Name(), catchUpPass)
 	if err != nil {
 		return 0, err
 	}

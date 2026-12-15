@@ -41,6 +41,7 @@
  * OpenAPI spec version: 2.0.0
  */
 import * as zod from "zod";
+import { AuditExportSinkBacklog } from "./auditExportSinkBacklog.zod";
 import { AuditExportSinkFilter } from "./auditExportSinkFilter.zod";
 import { AuditExportSinkSecretStatus } from "./auditExportSinkSecretStatus.zod";
 
@@ -143,6 +144,23 @@ export const AuditExportSink = zod
     dead_letters_redriving: zod
       .int()
       .describe("How many of them wait for a requested re-drive."),
+    backlog: zod
+      .int()
+      .nullable()
+      .describe(
+        "The events waiting across the sink's stream positions, summed over backlog_streams (issue 3634); read with the record and kept for up to 5 seconds. Null while no relay has given the sink a position, or when the figures could not be read in time (the sink is listed without them). The security audit outbox is not counted: its own deliverer sends it.\n",
+      ),
+    lag_seconds: zod
+      .int()
+      .nullable()
+      .describe(
+        "The age of the oldest event the sink has not received, in seconds: the largest of backlog_streams; 0 at the head. Null while the sink has no position.\n",
+      ),
+    backlog_streams: zod
+      .array(AuditExportSinkBacklog)
+      .describe(
+        "The lag and backlog per stream; empty while the sink has no position.",
+      ),
   })
   .describe(
     "One export sink record (ADR-0058 section 6). It never holds a secret value, a header value or a ciphertext: `secrets` and `secrets_set` name the secrets that are set.\n",

@@ -320,8 +320,8 @@ pub use snapshot::{
     FrozenToolSnapshotErrorCode,
 };
 pub use tool_binding::{
-    FrozenToolset, ToolBindingError, ToolBindingPlan, bind_frozen_toolsets, bind_toolsets,
-    freeze_toolsets,
+    FrozenToolset, MAX_PROVIDER_TOOL_NAME_LENGTH, ToolBindingError, ToolBindingPlan,
+    bind_frozen_toolsets, bind_toolsets, freeze_toolsets,
 };
 
 /// Identity header names an edge used to project for Main. No edge projects

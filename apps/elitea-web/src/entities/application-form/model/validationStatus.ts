@@ -5,25 +5,11 @@
  * full per-file judgment).
  *
  * **What is deliberately NOT here: a `useValidateApplicationVersion` hook.**
- * The baseline hook drives per-tool "this toolkit is misconfigured" error
- * badges from `useValidateApplicationVersionQuery`, whose 400 response body
- * carries `toolkit_errors`. This app's generated client DOES export a
- * same-named hook — `useValidateApplicationVersion` in
- * `shared/api/generated/applications/applications.ts` — but it is a
- * different, narrower endpoint: `GET .../version_validator/prompt_lib/...`,
- * documented in its own generated comment as "internal/api/v2/eliteacore/
- * handler.go:1239-1249 — existence check only; responds {"valid": bool}"
- * (`VersionValidatorResponse = { valid: boolean }`, verified by reading
- * `versionValidatorResponse.zod.ts` directly — no `toolkit_errors` field
- * anywhere on it). Grepping the entire generated client for
- * `toolkit_errors`/`ToolkitError` turns up zero hits. There is currently NO
- * generated endpoint that reproduces the baseline's toolkit-validation
- * behaviour — a real backend gap, not a porting shortcut. Wrapping the
- * `valid: boolean` endpoint and pretending it were the old one would be
- * actively wrong, so no hook is exported here. Only the transport-agnostic
- * parsing/keying logic — useful the moment a real endpoint exists — is
- * ported. `ui/ApplicationValidator.tsx` takes the validation call as an
- * injected prop for the same reason.
+ * The endpoint is `GET .../version_validator/prompt_lib/...`; it answers 200
+ * with `{valid, toolkit_errors}` (issue 3721), not the baseline's 400. The
+ * agents slice owns the hooks that read it (`features/agents/model/
+ * useValidateApplicationVersion.ts`, `lib/hooks/useToolkitValidationError.ts`);
+ * only the transport-agnostic keying logic lives here.
  */
 
 /** Cache/lookup key for one application-version's validation info. */

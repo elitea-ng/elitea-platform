@@ -385,7 +385,7 @@ func TestBackfillNotStartedLockAndLegacyRows(t *testing.T) {
 	}
 
 	// A batch in flight holds the sink lock: the backfill waits for it.
-	release, err := lockSinkSession(ctx, h.pool, "siem", time.Second)
+	release, err := trySinkSession(ctx, h.pool, "siem")
 	if err != nil {
 		t.Fatal(err)
 	}

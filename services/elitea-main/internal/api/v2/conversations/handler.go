@@ -25,6 +25,7 @@ import (
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/changesync"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/delegationnotice"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/contextsettings"
@@ -391,6 +392,9 @@ type Handler struct {
 	// delegationReviewer stamps what the viewer may do about a refused or
 	// narrowed delegation's notice on a served transcript (#2161).
 	delegationReviewer delegationnotice.Reviewer
+	// membership tells a user another user added to a conversation
+	// (issue 3706, membership_notify.go). Nil tells nobody.
+	membership notifications.MembershipNotifier
 }
 
 // WithDelegationReviewer sets who answers what a viewer may do about the
@@ -936,6 +940,9 @@ func (h *Handler) CreateConversation(r *http.Request, projectID string, conv Con
 			payload["source"] = LocalWorkSource
 		}
 		h.events.Emit(r.Context(), projectID, "conversation.created", payload)
+	}
+	if !created.Replayed && created.Source != EditorTestSource {
+		h.notifyCreatedParticipants(r.Context(), projectID, created, conv.Participants)
 	}
 	return created, nil
 }
@@ -1645,10 +1652,14 @@ func (h *Handler) AddParticipant(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	existingUsers, notify := h.existingUserParticipants(r.Context(), projectID, conversationID, bodyList)
 	addedIDs, err := h.repo.AddParticipants(r.Context(), projectID, conversationID, bodyList)
 	if err != nil {
 		writeRepoError(w, err)
 		return
+	}
+	if notify {
+		h.notifyAddedParticipants(r.Context(), projectID, conversationID, bodyList, existingUsers)
 	}
 
 	// Answer with the participants of THIS request only, in request order.

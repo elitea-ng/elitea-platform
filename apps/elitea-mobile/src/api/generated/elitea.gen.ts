@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.124
+ * client contract:    1.130
  * operations sha256:  d2abab2f9673b3c3fc4fa4a55cbf8adaa9061bbfefb470b2ed00cbcbfad19d93
  */
 export interface paths {
@@ -5530,8 +5530,22 @@ export interface components {
             event_type: string;
             id: number;
             is_seen: boolean;
-            /** @description Per `event_type`. For `chat_user_mentioned` (client contract 1.1) the server writes `conversation_id` (the conversation UUID), `message_id` (the mentioning message's `question_id`), `project_id`, `sender_user_id` and `sender` (internal/infra/db/repos/chat_mention_notification.go). A row a pre-Go deployment wrote carries the NUMERIC conversation id, `initiator_name` and no `sender`; getConversation resolves either id form, so open the conversation with whatever `conversation_id` holds. For `run_finished` (client contract 1.32, ADR-0045 decision 5) the server writes ids and the outcome only, never content: `outcome` (`completed`, `failed`, `waiting` or `limit_reached`), `limit` (`continuations`, `spend` or `deadline`, only for `limit_reached`), `project_id`, `conversation_uuid`, `thread_id` (a desktop chain, when known), `chain_root_execution_id`, `execution_id` (the chain's last run), `origin` (`cloud` or `desktop`) and `continuations` (internal/infra/db/repos/run_finished.go). One row per chain end. For `agent_heartbeat` (ADR-0050 decision 2) a proactive agent wrote to its owner: `conversation_id` (the home thread UUID), `message_id`, `project_id`, `application_id`, `agent_name`, `outcome` (`notify`, `act_degraded` or `paused`), `reason_code` `text` (the first 280 bytes of the message) and `message` (the agent's name, the text and an empty `[...]()` link to the conversation) (internal/infra/db/repos/agent_heartbeats.go, PostToOwner). */
+            /** @description Per `event_type`. For `chat_user_mentioned` (client contract 1.1) the server writes `conversation_id` (the conversation UUID), `message_id` (the mentioning message's `question_id`), `project_id`, `sender_user_id` and `sender` (internal/infra/db/repos/chat_mention_notification.go). A row a pre-Go deployment wrote carries the NUMERIC conversation id, `initiator_name` and no `sender`; getConversation resolves either id form, so open the conversation with whatever `conversation_id` holds. For `run_finished` (client contract 1.32, ADR-0045 decision 5) the server writes ids and the outcome only, never content: `outcome` (`completed`, `failed`, `waiting` or `limit_reached`), `limit` (`continuations`, `spend` or `deadline`, only for `limit_reached`), `project_id`, `conversation_uuid`, `thread_id` (a desktop chain, when known), `chain_root_execution_id`, `execution_id` (the chain's last run), `origin` (`cloud` or `desktop`) and `continuations` (internal/infra/db/repos/run_finished.go). One row per chain end. For `agent_heartbeat` (ADR-0050 decision 2) a proactive agent wrote to its owner: `conversation_id` (the home thread UUID), `message_id`, `project_id`, `application_id`, `agent_name`, `outcome` (`notify`, `act_degraded` or `paused`), `reason_code` `text` (the first 280 bytes of the message) and `message` (the agent's name, the text and an empty `[...]()` link to the conversation) (internal/infra/db/repos/agent_heartbeats.go, PostToOwner). For `chat_user_added` (issue 3706) another user added the recipient to a conversation, through createConversation's participants or addConversationParticipants; one row per person who was not a participant before, never the actor: `conversation_id` (the conversation UUID), `conversation_name`, `project_id`, `project_name`, `actor`, `initiator_name` (the actor's name, for readers that predate `actor`) and `message` ("<actor> added you to [<conversation>]() in the <project> project."; the `[...]()` link opens the conversation). For `user_was_added_to_some_project_as_teammate` (issue 3707) another user made the recipient a member of a project: a project invite, or a bulk invite pair that made them a member (a role added to a member, and a membership given provisionally under an elevation, write none); `project_id`, `project_name`, `actor`, `initiator_name` and `message` ("You have been added to [<project>]() project."; the link opens the project's chats). Both rows are written only for a member of the row's project. A row an older release wrote carries other keys (`users`, `initiator_name`) and may have no `message` (internal/infra/db/repos/membership_notification.go). */
             meta: {
+                /** @description `chat_user_added` and `user_was_added_to_some_project_as_teammate` (issues 3706, 3707): who added the recipient. `name` is empty when it could not be resolved. */
+                actor?: {
+                    /** Format: int64 */
+                    id: number;
+                    name: string;
+                };
+                /** @description `chat_user_added`: the name of the conversation the recipient was added to. */
+                conversation_name?: string;
+                /** @description `chat_user_added` and `user_was_added_to_some_project_as_teammate`: the actor's name, the key older readers render. Rows a pre-Go deployment wrote for `chat_user_mentioned` carry it too. */
+                initiator_name?: string;
+                /** @description A sentence to show for the row. A `[text]()` span is a link whose target the client derives from the event type and the other keys. Not every event type writes one. */
+                message?: string;
+                /** @description `chat_user_added` and `user_was_added_to_some_project_as_teammate`: the name of the project. Empty when it could not be resolved. */
+                project_name?: string;
                 /** @description `chat_user_mentioned`: who mentioned the recipient. `name` is empty when it could not be resolved. */
                 sender?: {
                     /** Format: int64 */

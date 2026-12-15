@@ -15,6 +15,7 @@ import { CharacterCounter } from '@/shared/ui/CharacterCounter';
 import { Markdown } from '@/shared/ui/Markdown';
 
 import type { SkillIconMeta } from '../api/skillIconApi';
+import { stripFrontmatter } from '../lib/skillImport';
 import {
   publishShortfall,
   SKILL_DESCRIPTION_MAX_LENGTH,
@@ -25,8 +26,10 @@ import {
   validateSkill,
 } from '../lib/skillValidation';
 import type { SkillWriteInput } from '../model/types';
+import { SkillHeaderNotice } from './SkillHeaderNotice';
 import { SkillIconDialog } from './SkillIconDialog';
 import { SkillTagsInput } from './SkillTagsInput';
+import { useSkillEditorView } from './useSkillEditorView';
 
 /**
  * The icon control's binding. Absent means the skill has no version to bind an
@@ -52,7 +55,7 @@ export interface SkillFormProps {
   readonly icon?: SkillIconControl | undefined;
 }
 
-type FieldName = 'name' | 'description' | 'instructions';
+type FieldName = 'name' | 'description';
 
 interface SkillFormHeaderProps {
   readonly disabled: boolean;
@@ -191,6 +194,9 @@ export function SkillForm({
   const [preview, setPreview] = useState(false);
   const errors = useMemo(() => validateSkill(value), [value]);
 
+  const { editorText, fieldErrors, instructionsErrors, changeInstructions, markPasted, recompose, activeConflicts, applyHeaderConflicts, dismissConflicts } =
+    useSkillEditorView(value, onChange, showErrors);
+
   const changeField = (field: FieldName) => (event: ChangeEvent<HTMLInputElement>): void => {
     onChange({ ...value, [field]: event.target.value });
   };
@@ -215,8 +221,8 @@ export function SkillForm({
           value={value.name}
           onChange={changeField('name')}
           disabled={disabled}
-          error={showErrors && errors.name !== undefined}
-          helperText={showErrors ? errors.name : undefined}
+          error={fieldErrors && errors.name !== undefined}
+          helperText={fieldErrors ? errors.name : undefined}
           slotProps={{ htmlInput: { 'data-testid': 'skill-name-input' } }}
         />
       </Box>
@@ -233,8 +239,8 @@ export function SkillForm({
         value={value.description}
         onChange={changeField('description')}
         disabled={disabled}
-        error={showErrors && errors.description !== undefined}
-        helperText={showErrors ? errors.description : undefined}
+        error={fieldErrors && errors.description !== undefined}
+        helperText={fieldErrors ? errors.description : undefined}
         slotProps={{
           htmlInput: { 'data-testid': 'skill-description-input' },
         }}
@@ -273,7 +279,7 @@ export function SkillForm({
           sx={previewSx}
           data-testid="skill-instructions-preview"
         >
-          <Markdown>{value.instructions}</Markdown>
+          <Markdown>{stripFrontmatter(value.instructions)}</Markdown>
         </Box>
       ) : (
         <>
@@ -283,17 +289,23 @@ export function SkillForm({
             multiline
             minRows={12}
             label={t('skills.form.instructions', 'Instructions')}
-            value={value.instructions}
-            onChange={changeField('instructions')}
+            value={editorText}
+            onChange={changeInstructions}
+            onPaste={markPasted}
+            onBlur={recompose}
             disabled={disabled}
-            error={showErrors && errors.instructions !== undefined}
-            helperText={showErrors ? errors.instructions : undefined}
+            error={instructionsErrors && errors.instructions !== undefined}
+            helperText={instructionsErrors ? errors.instructions : undefined}
             slotProps={{
               htmlInput: {
-                maxLength: SKILL_INSTRUCTIONS_MAX_LENGTH,
                 'data-testid': 'skill-instructions-input',
               },
             }}
+          />
+          <SkillHeaderNotice
+            conflicts={activeConflicts}
+            onApply={applyHeaderConflicts}
+            onDismiss={dismissConflicts}
           />
           <CharacterCounter
             value={value.instructions}

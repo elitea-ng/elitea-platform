@@ -12,10 +12,10 @@ import (
 )
 
 const (
-	internalOBOPrefix          = "eio1."
-	reasonInternalOBOAudience  = "internal_obo_audience"
-	reasonInternalOBOScope     = "internal_obo_scope"
-	reasonInternalOBORejected  = "internal_obo_rejected"
+	internalOBOPrefix         = "eio1."
+	reasonInternalOBOAudience = "internal_obo_audience"
+	reasonInternalOBOScope    = "internal_obo_scope"
+	reasonInternalOBORejected = "internal_obo_rejected"
 )
 
 // InternalOBOValidator verifies an eio1. internal OBO run token against live

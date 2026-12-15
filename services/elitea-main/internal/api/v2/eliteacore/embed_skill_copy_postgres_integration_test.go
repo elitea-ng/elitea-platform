@@ -110,14 +110,18 @@ func TestEmbedCarriesSubAgentSkillAttachments(t *testing.T) {
 			t.Errorf("copied attachment %d: name = %q, want %q", index, got.name, want.name)
 		}
 		// The chat read LEFT JOINs skill_version_id for the skill instructions.
-		// Dropping it embeds a named skill with an empty body.
+		// Dropping it embeds a named skill with an empty body. A pinned version
+		// is pinned through a FROZEN copy (#3714), never the author's own row:
+		// that row stays editable, and the embedded sub-agent must not follow it.
 		switch {
 		case want.skillVersionID == nil && got.skillVersionID != nil:
 			t.Errorf("copied attachment %d: skill_version_id = %d, want NULL", index, *got.skillVersionID)
 		case want.skillVersionID != nil && got.skillVersionID == nil:
-			t.Errorf("copied attachment %d: skill_version_id = NULL, want %d", index, *want.skillVersionID)
-		case want.skillVersionID != nil && *got.skillVersionID != *want.skillVersionID:
-			t.Errorf("copied attachment %d: skill_version_id = %d, want %d", index, *got.skillVersionID, *want.skillVersionID)
+			t.Errorf("copied attachment %d: skill_version_id = NULL, want a frozen copy of %d", index, *want.skillVersionID)
+		case want.skillVersionID != nil && *got.skillVersionID == *want.skillVersionID:
+			t.Errorf("copied attachment %d: skill_version_id = %d, the author's editable version, want a frozen copy", index, *got.skillVersionID)
+		case want.skillVersionID != nil:
+			assertFrozenSkillCopy(t, ctx, pool, *got.skillVersionID, *want.skillVersionID)
 		}
 		// The point of carrying skill_version_id. A copy that dropped the column
 		// would still return a named skill here, with instructions "".

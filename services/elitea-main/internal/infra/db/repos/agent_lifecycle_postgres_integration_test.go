@@ -496,7 +496,8 @@ FROM p_1.application_versions WHERE id = $1`, candidate.VersionID, candidate.Ver
 		SourceVersionID: candidate.VersionID, ReleaseID: releaseID, VersionName: candidate.VersionName}, nil
 }
 
-func (p *lifecycleTestPublisher) AnnouncePublished(context.Context, int64, agentlifecycle.PublishedCandidate) {}
+func (p *lifecycleTestPublisher) AnnouncePublished(context.Context, int64, agentlifecycle.PublishedCandidate) {
+}
 
 func raiseToMedium(t *testing.T, store *AgentLifecycle) {
 	t.Helper()

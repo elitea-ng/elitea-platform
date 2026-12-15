@@ -35,7 +35,7 @@ import type { PipelineInboundTrigger, PipelineSchedule } from '@/shared/api/gene
  * this document, including the writes. Driving a rotate or a revoke through
  * `useQuery` would re-run it on a refetch, so the write functions are called
  * directly and the affected query key is invalidated — the same shape
- * `features/settings/ui/project-general/AgentPipelineBuilder.tsx` uses.
+ * `pages/settings/DefaultModules.tsx` uses.
  *
  * ## The credential is state, not cache
  *

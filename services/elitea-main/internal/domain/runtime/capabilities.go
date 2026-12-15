@@ -35,10 +35,10 @@ const (
 	CapabilityWorkerEgressProxy = "runtime.worker_egress_proxy.v1"
 
 	// Main -> Worker capabilities matching ClaimReceiptV1 fields 18-20.
-	CapabilityNegotiation          = "runtime.capability_negotiation.v1"
-	CapabilityToolkitTypedRefusals = "runtime.toolkit_typed_refusals.v1"
-	CapabilityPausedWriter         = "runtime.paused_writer.v1"
-	CapabilityPipelineTraceV1      = "runtime.pipeline_trace.v1"
+	CapabilityNegotiation            = "runtime.capability_negotiation.v1"
+	CapabilityToolkitTypedRefusals   = "runtime.toolkit_typed_refusals.v1"
+	CapabilityPausedWriter           = "runtime.paused_writer.v1"
+	CapabilityPipelineTraceV1        = "runtime.pipeline_trace.v1"
 	CapabilityPipelineStateWritersV1 = "runtime.pipeline_state_writers.v1"
 	// CapabilityWorkerEgressProxyRenewal: this Main re-issues the egress
 	// proxy run token of ClaimReceiptV1.egress_proxy on lease renewal (issue

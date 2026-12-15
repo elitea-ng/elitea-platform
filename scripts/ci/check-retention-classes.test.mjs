@@ -55,6 +55,21 @@ function lists(overrides = {}) {
   };
 }
 
+test('a newer migration that only tests a row class is not the CHECK', () => {
+  const sql = [...SQL, { name: '0391_z.sql', text: "v := NEW.scope = 'platform' AND NEW.data_class IN ('admin_audit', 'security_audit');" }];
+  assert.deepEqual(sqlClasses(sql), ['conversation', 'security_signal']);
+});
+
+test('a CHECK in lower case or with the column in parentheses is still the CHECK', () => {
+  for (const text of [
+    "check (data_class in ('conversation', 'step_record'))",
+    "CHECK ((data_class) IN ('conversation', 'step_record'))",
+  ]) {
+    const sql = [...SQL, { name: '0392_w.sql', text }];
+    assert.deepEqual(sqlClasses(sql), ['conversation', 'step_record'], text);
+  }
+});
+
 test('the parsers read the newest CHECK, the Go list, the label switch and the map', () => {
   assert.deepEqual(lists(), {
     sql: ['conversation', 'security_signal'],

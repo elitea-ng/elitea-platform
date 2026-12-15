@@ -10,10 +10,14 @@
  * configuration summary onto AI Providers' "OpenAI Template" — and the third
  * (Agent & Pipeline Builder) was absent from the app entirely.
  *
- * Four accordions, all expanded, all left-chevron, in this order:
+ * Accordions, all expanded, all left-chevron, in this order:
  *   GENERAL                   — avatar, name, teammate count
  *   AI CONFIGURATIONS         — the OpenAI base URL / server URL / project id
- *   AGENT & PIPELINE BUILDER  — one switch
+ *   DEFAULT MODULES           — per module, a Chats and an Agents switch: the
+ *                               modules a new chat or agent starts with
+ *                               (#3716, #3717; `./DefaultModules`). As in v1,
+ *                               Agent & Pipeline Builder is one of its rows,
+ *                               not a section of its own
  *   SEND TO CLOUD             — the project's cloud executor on/off (ADR-0034
  *                               decision 11); not in the reference, which had
  *                               no cloud executor
@@ -47,10 +51,11 @@ import { BasicAccordion } from '@/shared/ui/BasicAccordion';
 import { DrawerPageHeader } from '@/shared/ui/settings/DrawerPageHeader';
 import { usePermissionSet } from '@/widgets/sidebar';
 
+import { DefaultModules } from './DefaultModules';
 import { ProjectSiemExport } from './ProjectSiemExport';
 
 const { ProjectParamsHeader } = projectContextFeature;
-const { AgentPipelineBuilder, ProjectAIConfigurationSection } = projectGeneralFeature;
+const { ProjectAIConfigurationSection } = projectGeneralFeature;
 
 export interface ProjectGeneralProps {
   readonly projectId: string;
@@ -73,10 +78,10 @@ export const ProjectGeneral = memo(function ProjectGeneral({
     permissionSet.has(PERMISSIONS.projectSettings.edit) ||
     (isPersonalProjectName(projectName) && permissionSet.has(PERMISSIONS.projectContext.edit));
   /*
-   * The builder switch writes the caller's OWN profile, not the project, so
-   * it keeps the reference's `projectContext.edit` gate.
+   * The Default Modules switches write the caller's OWN profile, not the
+   * project, so they keep the reference's `projectContext.edit` gate.
    */
-  const canEditBuilder = permissionSet.has(PERMISSIONS.projectContext.edit);
+  const canEditModules = permissionSet.has(PERMISSIONS.projectContext.edit);
   /*
    * Send to cloud is the project ADMIN's, with no personal-project
    * exception: the server gates its write on `models.project_settings.edit`
@@ -149,17 +154,14 @@ export const ProjectGeneral = memo(function ProjectGeneral({
           ]}
         />
         <BasicAccordion
-          data-testid="agent-pipeline-builder-section"
+          data-testid="default-modules-section"
           showMode={AccordionConstants.AccordionShowMode.LeftMode}
           defaultExpanded
           slotSx={{ details: detailsSx }}
           items={[
             {
-              title: t(
-                'settings.projectGeneral.agentPipelineBuilder.section',
-                'Agent & Pipeline Builder',
-              ),
-              content: <AgentPipelineBuilder canEdit={canEditBuilder} />,
+              title: t('settings.projectGeneral.defaultModules.section', 'Default Modules'),
+              content: <DefaultModules canEdit={canEditModules} />,
             },
           ]}
         />

@@ -25,6 +25,12 @@ type PublishValidationStatus = 'PASS' | 'WARN' | 'FAIL';
 export interface PublishValidationFinding {
   readonly id: string;
   readonly text: string;
+  /**
+   * What the finding is about: the agent or sub-agent and, for a model rule,
+   * the model ("sub-agent: Planner (v2), model: gpt-4o"). Absent for a finding
+   * about the agent as a whole.
+   */
+  readonly context?: string;
   /** Remediation text, when the rule carries one. */
   readonly fix?: string;
 }
@@ -60,6 +66,7 @@ function toFindings(issues: readonly ValidationIssue[] | undefined, prefix: stri
   return issues.map((issue, index) => ({
     id: `${prefix}-${issue.rule ?? String(index)}-${String(index)}`,
     text: findingText(issue),
+    ...(issue.context === undefined || issue.context === null || issue.context === '' ? {} : { context: issue.context }),
     ...(issue.fix === undefined ? {} : { fix: issue.fix }),
   }));
 }
