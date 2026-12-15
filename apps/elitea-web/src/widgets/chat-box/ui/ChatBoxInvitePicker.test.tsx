@@ -16,7 +16,7 @@ describe('ChatBoxInvitePicker', () => {
   });
 
   it('says why the people were not added', () => {
-    render(<ChatBoxInvitePicker invite={invite({ error: 'The people could not be added to this chat. Add them from Participants.' })} />);
-    expect(screen.getByText(/could not be added to this chat/)).toBeInTheDocument();
+    render(<ChatBoxInvitePicker invite={invite({ error: 'Could not add Ada to this chat. Add them from Participants.' })} />);
+    expect(screen.getByText(/Could not add Ada to this chat/)).toBeInTheDocument();
   });
 });

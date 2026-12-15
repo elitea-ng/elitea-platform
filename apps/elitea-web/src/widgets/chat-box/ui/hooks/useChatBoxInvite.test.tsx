@@ -32,7 +32,7 @@ function serve(options: { personal?: string; grants?: string[]; addFails?: boole
     getPermissionListMockHandler((options.grants ?? [USERS_VIEW]).map((name) => ({ name, enabled: true }))),
     http.post(`*/elitea_core/participants/prompt_lib/:projectId/:conversationId`, async ({ request }) => {
       added.push({ path: new URL(request.url).pathname, body: await request.json() });
-      return options.addFails ? HttpResponse.json({ error: 'no' }, { status: 500 }) : HttpResponse.json({ data: [] });
+      return options.addFails ? HttpResponse.json({ error: 'no' }, { status: 500 }) : HttpResponse.json([]);
     }),
   );
   return added;
@@ -143,7 +143,63 @@ describe('useChatBoxInvite', () => {
 
     act(() => result.current.picker.onAddUsers(PICKED));
     act(() => result.current.wrapCreated(created)({ id: 77 }));
-    await waitFor(() => expect(result.current.picker.error).toMatch(/could not be added to this chat/));
+    await waitFor(() => expect(result.current.picker.error).toMatch(/Could not add Ada, Bo to this chat/));
     expect(created).toHaveBeenCalledWith({ id: 77 });
+  });
+
+  it('does not carry people picked in one project into another project\'s chat', async () => {
+    const added = serve();
+    const created = vi.fn();
+    const { result, rerender } = renderInvite();
+    await waitFor(() => expect(result.current.menu).toBeDefined());
+    act(() => result.current.picker.onAddUsers(PICKED));
+    expect(result.current.menu?.count).toBe(2);
+
+    rerender({ projectId: 'team-10', conversationId: undefined, hasMessages: false, isAgentsPage: false, editorTest: undefined });
+    await waitFor(() => expect(result.current.menu).toBeDefined());
+    expect(result.current.menu?.count).toBe(0);
+    act(() => result.current.wrapCreated(created)({ id: 78 }));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+    expect(added).toEqual([]);
+    expect(created).toHaveBeenCalledWith({ id: 78 });
+  });
+
+  it('does not attach waiting people when the invite is no longer offered at creation', async () => {
+    const added = serve();
+    const { result, rerender } = renderInvite();
+    await waitFor(() => expect(result.current.menu).toBeDefined());
+    act(() => result.current.picker.onAddUsers(PICKED));
+    rerender({ projectId: 'team-9', conversationId: undefined, hasMessages: true, isAgentsPage: false, editorTest: undefined });
+    act(() => result.current.wrapCreated(vi.fn())({ id: 77 }));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+    expect(added).toEqual([]);
+  });
+
+  it('offers neither the chat\'s own people nor people just added again', async () => {
+    serve();
+    const { result } = renderInvite({ conversationId: '55', participants: [{ entity_name: 'user', entity_meta: { id: 'u-1' } }] });
+    await waitFor(() => expect(result.current.menu).toBeDefined());
+    act(() => result.current.picker.onAddUsers([PICKED[0] as { id: string }]));
+    await waitFor(() => expect(result.current.picker.participants, String(result.current.picker.error)).toHaveLength(2));
+    const ids = result.current.picker.participants.map((row) => (row['entity_meta'] as { id: string }).id);
+    expect(ids).toEqual(['u-1', 'u-2']);
+  });
+
+  it('never queues a person without a usable id', async () => {
+    serve();
+    const { result } = renderInvite();
+    await waitFor(() => expect(result.current.menu).toBeDefined());
+    act(() => result.current.picker.onAddUsers([{ name: 'Nobody' }, { id: { nested: true } }, PICKED[0] as { id: string }]));
+    expect(result.current.menu?.count).toBe(1);
+  });
+
+  it('says so, naming them, when the created chat carries no id to attach them to', async () => {
+    const added = serve();
+    const { result } = renderInvite();
+    await waitFor(() => expect(result.current.menu).toBeDefined());
+    act(() => result.current.picker.onAddUsers(PICKED));
+    act(() => result.current.wrapCreated(vi.fn())({ uuid: 'u-77' }));
+    await waitFor(() => expect(result.current.picker.error).toMatch(/Could not add Ada, Bo/));
+    expect(added).toEqual([]);
   });
 });

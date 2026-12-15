@@ -168,7 +168,8 @@ export function usePagedToolkitRows(projectId: string | undefined, isMCP: boolea
     }
   }
 
-  isRefiltering = isRefiltering && !query.isError;
+  // Settled: this key's rows are in and nothing is fetching (a revert to a cached filter gets no new response).
+  isRefiltering = isRefiltering && !query.isError && (query.isFetching || query.data === undefined);
   const { totalCount, hasMoreRawPages, hasMore } = pageTotals({ wire, resolvedPage, isError: query.isError, isFetching: query.isFetching, isRefiltering, lastTotal });
   const onLoadMore = useCallback(() => setPage((prev) => prev + 1), []);
 

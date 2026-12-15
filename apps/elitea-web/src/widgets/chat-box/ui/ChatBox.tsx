@@ -109,7 +109,7 @@ const ChatBoxInner = memo(function ChatBox({
   const data = useChatBoxData(buildChatBoxDataParams({ activeConversation, activeParticipant, projectId, userId, userName, userAvatar, isAgentsPage, screenKey }));
   const messages = data.messageList.messages;
   const hasMessages = messages.some((message) => message.id !== WELCOME_MESSAGE_ID); // the client-only welcome row is not history
-  const invite = useChatBoxInvite({ projectId, conversationId, hasMessages, isAgentsPage, editorTest }); // issue 3708
+  const invite = useChatBoxInvite({ projectId, conversationId, hasMessages, isAgentsPage, editorTest, participants: conversationParticipants }); // issue 3708
   const onCreatedWithInvite = invite.wrapCreated(onConversationCreated);
   // ADR-0050 D7c: who an unaddressed message goes to, derived once for the send, the stream identity, the attachments gate and "To:".
   const target = useResolvedTarget(activeParticipant, conversationParticipants, messages, conversationMeta);
