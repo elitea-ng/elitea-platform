@@ -10,7 +10,10 @@
  *
  * A failed read says so with a retry, never as "no signals". The list pages
  * by cursor: "Load older signals" reads the next page and keeps the rows
- * already read.
+ * already read. In the administration console (no `projectId`), new signals
+ * arrive on the live feed (E5.12, issue 2414) as a "N new signals" bar
+ * (`./SecuritySignalLiveBar`); showing them reads the list again. A project
+ * view never opens the feed: it calls the project routes only.
  */
 import { useState, type ReactNode } from 'react';
 
@@ -32,6 +35,7 @@ import {
 } from './api/securitySignalListApi';
 import { SecuritySignalDrawer } from './SecuritySignalDrawer';
 import { SecuritySignalFilterBar, securitySignalsFiltered } from './SecuritySignalFilters';
+import { SecuritySignalLiveBar } from './SecuritySignalLiveBar';
 import { SecuritySignalTable } from './SecuritySignalTable';
 
 /** How long a typed filter waits before the list is read again. */
@@ -150,7 +154,10 @@ export function SecuritySignalList({
           {t('pages.admin.securitySignals.list.invalidId', 'A project or agent id is not a whole number: correct it to read the signals.')}
         </Alert>
       ) : (
-        <Results list={list} filtered={securitySignalsFiltered(applied)} onOpen={onSelect} />
+        <>
+          {projectId === undefined ? <SecuritySignalLiveBar filters={applied} readAt={list.dataUpdatedAt} /> : null}
+          <Results list={list} filtered={securitySignalsFiltered(applied)} onOpen={onSelect} />
+        </>
       )}
       <SecuritySignalDrawer signalId={selectedId} projectId={projectId} onOpen={onSelect} onClose={() => onSelect(null)} />
     </Box>

@@ -765,6 +765,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 		// server before exit (natsbus.EventBus.Close).
 		defer liveNATSBus.Close()
 		eventSource = liveNATSBus
+		// The security signal live feed (ADR-0058 E5.12): ingest offers each
+		// new row's frame, published here once the row's transaction
+		// commits.
+		defer startSecuritySignalFeed(ctx, installedSecuritySignals.Load(), pool, liveNATSBus, logger)()
 		logger.Info("live-update plane enabled (nats transport)", "server", eventsNATS.ConnectedUrlRedacted())
 	} else {
 		logger.Warn("live-update plane disabled: " + eventsNATSURLEnv + " is unset, so " +
@@ -3529,6 +3533,9 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	r := api.NewRouter(api.RouterConfig{
 		// The security signal read API (ADR-0058 E5.2a): the ledger reader.
 		SecuritySignalStore: v2security.NewPostgresStore(pool),
+		// The security signal live feed (ADR-0058 E5.12): the live-update
+		// bus, nil while the plane is off (the stream route answers 503).
+		SecuritySignalFeed: eventSource,
 		// The notification dispatcher, for the operator's run-now (E5.6b).
 		SecuritySignalNotifier: notificationRunner(signalNotifier),
 		// The rules API (ADR-0058 E5.13a): the evaluator's rules and their

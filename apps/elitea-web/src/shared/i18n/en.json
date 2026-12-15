@@ -9263,5 +9263,15 @@
   "skills.form.headerConflict": "The pasted SKILL.md header was moved out of Instructions. Your {{fields}} was kept; the header has a different value.",
   "skills.form.headerKeep": "Keep mine",
   "pages.admin.audit.filter.legacyType": "{{label}} (legacy)",
-  "pages.admin.audit.filter.typesUnavailable": "The type list could not be loaded."
+  "pages.admin.audit.filter.typesUnavailable": "The type list could not be loaded.",
+  "pages.admin.securityExport.backlog.count": "{{count}} waiting",
+  "pages.admin.securityExport.fact.backlog": "Backlog",
+  "pages.admin.securityExport.fact.lag": "Lag",
+  "pages.admin.securityExport.lag.days": "{{count}} d",
+  "pages.admin.securityExport.lag.hours": "{{count}} h",
+  "pages.admin.securityExport.lag.minutes": "{{count}} min",
+  "pages.admin.securityExport.lag.none": "Up to date",
+  "pages.admin.securityExport.lag.seconds": "{{count}} s",
+  "pages.admin.securitySignals.live.new": "New signals: {{count}}",
+  "pages.admin.securitySignals.live.show": "Show"
 }

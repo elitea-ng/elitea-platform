@@ -1942,6 +1942,7 @@ func TestProductionRouterMatchesMainComposedRouteSurface(t *testing.T) {
 		"GET /api/v2/admin/security_signals/client_health",
 		"GET /api/v2/admin/security_signals/posture",
 		"GET /api/v2/admin/security_signals/references/{reference}",
+		"GET /api/v2/admin/security_signals/stream",
 		"GET /api/v2/admin/security_signals/{signal_id}",
 		"GET /api/v2/admin/system_info/prompt_lib",
 		"GET /api/v2/admin/system_info/{mode}",

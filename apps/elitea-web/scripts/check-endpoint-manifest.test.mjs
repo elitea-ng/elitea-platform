@@ -1091,7 +1091,10 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 683 -> 684 (issue 3646, ADR-0058 E10.8, 2026-12-14): listAuditEventTypes, the Audit Trail
 // type filter's vocabulary. The Audit Trail reads have no manifest entry, so
 // MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 684;
+// 684 -> 685 (issue 2414, ADR-0058 E5.12, 2026-12-14): streamSecuritySignals, the signal
+// list's live feed. The list opens it as an EventSource, like the other event streams, so
+// MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 685;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the
