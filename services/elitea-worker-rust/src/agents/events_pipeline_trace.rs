@@ -133,6 +133,9 @@ impl AgentEventProjector {
         let name = format!("{} / state", state_event.pipeline_name);
         self.project_bounded_trace_tool_call(&id, event.timestamp, |force_truncated| {
             let mut state = state_event.state.clone();
+            if !self.context.pipeline_state_writers_v1 {
+                state.writers = None;
+            }
             if force_truncated {
                 state.truncated = true;
             }

@@ -81,14 +81,16 @@ pub const fn effort_name(effort: ReasoningEffort) -> &'static str {
         ReasoningEffort::Low => "low",
         ReasoningEffort::Medium => "medium",
         ReasoningEffort::High => "high",
+        ReasoningEffort::XHigh => "xhigh",
+        ReasoningEffort::Max => "max",
         ReasoningEffort::None => "off",
         ReasoningEffort::Auto => "auto",
     }
 }
 
 /// A reasoning effort from its wire name: the canonical setting of ADR-0038
-/// decision 1 (`auto`, `off`, `low`, `medium`, `high`) or the `none` an older
-/// agent stores, which is `off`.
+/// decision 1 (`auto`, `off`, `low`, `medium`, `high`, `xhigh`, `max`) or
+/// the `none` an older agent stores, which is `off`.
 #[must_use]
 pub fn parse_effort(name: &str) -> Option<ReasoningEffort> {
     match name {
@@ -96,6 +98,8 @@ pub fn parse_effort(name: &str) -> Option<ReasoningEffort> {
         "low" => Some(ReasoningEffort::Low),
         "medium" => Some(ReasoningEffort::Medium),
         "high" => Some(ReasoningEffort::High),
+        "xhigh" => Some(ReasoningEffort::XHigh),
+        "max" => Some(ReasoningEffort::Max),
         "off" | "none" => Some(ReasoningEffort::None),
         _ => None,
     }
@@ -107,7 +111,8 @@ impl ModelChoice {
     /// # Errors
     ///
     /// `invalid_request`: a name no gateway header could carry, or an
-    /// effort other than `auto`, `off` (or `none`), `low`, `medium`, `high`.
+    /// effort other than `auto`, `off` (or `none`), `low`, `medium`, `high`,
+    /// `xhigh`, `max`.
     pub fn parse(name: &str, reasoning_effort: Option<&str>) -> Result<Self, Refusal> {
         if !elitea_llm_wire::headers::bounded_header_text(name, 256) {
             return Err(Refusal::new(
@@ -120,7 +125,7 @@ impl ModelChoice {
             Some(effort) => Some(parse_effort(effort).ok_or_else(|| {
                 Refusal::new(
                     "invalid_request",
-                    "The reasoning effort must be auto, off, low, medium or high.",
+                    "The reasoning effort must be auto, off, low, medium, high, xhigh or max.",
                 )
             })?),
         };
@@ -735,6 +740,23 @@ mod tests {
         assert_eq!(parse_effort("off"), Some(ReasoningEffort::None));
         assert_eq!(parse_effort("none"), Some(ReasoningEffort::None));
         assert_eq!(parse_effort("minimal"), None);
+        assert_eq!(parse_effort("low"), Some(ReasoningEffort::Low));
+        assert_eq!(parse_effort("medium"), Some(ReasoningEffort::Medium));
+        assert_eq!(parse_effort("high"), Some(ReasoningEffort::High));
+        assert_eq!(parse_effort("xhigh"), Some(ReasoningEffort::XHigh));
+        assert_eq!(parse_effort("max"), Some(ReasoningEffort::Max));
+        assert_eq!(parse_effort("ultra"), None);
+        for (expected, name) in [
+            (ReasoningEffort::Auto, "auto"),
+            (ReasoningEffort::None, "off"),
+            (ReasoningEffort::Low, "low"),
+            (ReasoningEffort::Medium, "medium"),
+            (ReasoningEffort::High, "high"),
+            (ReasoningEffort::XHigh, "xhigh"),
+            (ReasoningEffort::Max, "max"),
+        ] {
+            assert_eq!(effort_name(expected), name);
+        }
         let choice = ModelChoice::parse("gpt-x", Some("auto")).expect("auto is a choice");
         assert_eq!(choice.reasoning_effort, Some(ReasoningEffort::Auto));
         assert_eq!(

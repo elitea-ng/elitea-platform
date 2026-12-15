@@ -167,6 +167,7 @@ func TestClaimCommandTwoWayCapabilityNegotiationMatrix(t *testing.T) {
 			if !slices.Contains(serverCaps, runtimedomain.CapabilityNegotiation) ||
 				!slices.Contains(serverCaps, runtimedomain.CapabilityPausedWriter) ||
 				!slices.Contains(serverCaps, runtimedomain.CapabilityPipelineTraceV1) ||
+				!slices.Contains(serverCaps, runtimedomain.CapabilityPipelineStateWritersV1) ||
 				slices.Contains(serverCaps, runtimedomain.CapabilityToolkitTypedRefusals) {
 				t.Fatalf("unexpected agent server_capabilities: %v", serverCaps)
 			}

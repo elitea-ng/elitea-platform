@@ -15,8 +15,13 @@ pub enum ResponsesChunk {
     Done,
     /// Non-semantic lifecycle event (`response.created`, `.in_progress`, `.part.*`, etc.).
     Ignore,
-    /// Incremental reasoning summary text (`response.reasoning_summary_text.delta`).
+    /// Incremental reasoning summary or raw reasoning text
+    /// (`response.reasoning_summary_text.delta` / `response.reasoning_text.delta`).
     ReasoningDelta(String),
+    /// Completed fallback reasoning text
+    /// (`response.reasoning_summary_text.done` / `response.reasoning_text.done` /
+    /// `response.output_item.done` for `item.type == "reasoning"`).
+    ReasoningDone(String),
     /// Incremental visible output text (`response.output_text.delta`).
     TextDelta(String),
     /// Start of a function call output item (`response.output_item.added`).
@@ -135,12 +140,23 @@ pub fn parse_responses_event(
 
     match kind {
         "error" | "response.failed" => Err(ResponsesChunkError::ProviderError),
-        "response.reasoning_summary_text.delta" => {
+        "response.reasoning_summary_text.delta" | "response.reasoning_text.delta" => {
             let delta = obj
                 .get("delta")
                 .and_then(Value::as_str)
                 .ok_or(ResponsesChunkError::Malformed)?;
             Ok(ResponsesChunk::ReasoningDelta(delta.to_owned()))
+        }
+        "response.reasoning_summary_text.done" | "response.reasoning_text.done" => {
+            let text = obj
+                .get("text")
+                .and_then(Value::as_str)
+                .ok_or(ResponsesChunkError::Malformed)?;
+            if text.is_empty() {
+                Ok(ResponsesChunk::Ignore)
+            } else {
+                Ok(ResponsesChunk::ReasoningDone(text.to_owned()))
+            }
         }
         "response.output_text.delta" => {
             let delta = obj
@@ -180,15 +196,22 @@ pub fn parse_responses_event(
                 arguments: arguments.to_owned(),
             })
         }
-        "response.output_item.done" => Ok(match parse_output_function_call(obj, max_calls)? {
-            Some((output_index, call_id, name, arguments)) => ResponsesChunk::FunctionCallDone {
-                output_index,
-                call_id,
-                name,
-                arguments,
-            },
-            None => ResponsesChunk::Ignore,
-        }),
+        "response.output_item.done" => {
+            if let Some((output_index, call_id, name, arguments)) =
+                parse_output_function_call(obj, max_calls)?
+            {
+                Ok(ResponsesChunk::FunctionCallDone {
+                    output_index,
+                    call_id,
+                    name,
+                    arguments,
+                })
+            } else if let Some(text) = parse_output_reasoning(obj)? {
+                Ok(ResponsesChunk::ReasoningDone(text))
+            } else {
+                Ok(ResponsesChunk::Ignore)
+            }
+        }
         "response.completed" | "response.incomplete" => {
             Ok(parse_terminal_responses_event(obj, kind, max_usage_count))
         }
@@ -229,6 +252,45 @@ fn parse_output_function_call(
         name.to_owned(),
         arguments.to_owned(),
     )))
+}
+
+fn collect_reasoning_texts(parts: Option<&Value>) -> String {
+    let Some(items) = parts.and_then(Value::as_array) else {
+        return String::new();
+    };
+    let mut out = String::new();
+    for part in items {
+        let Some(text) = part.get("text").and_then(Value::as_str) else {
+            continue;
+        };
+        if text.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push_str("\n\n");
+        }
+        out.push_str(text);
+    }
+    out
+}
+
+fn parse_output_reasoning(obj: &Map<String, Value>) -> Result<Option<String>, ResponsesChunkError> {
+    let item = obj
+        .get("item")
+        .and_then(Value::as_object)
+        .ok_or(ResponsesChunkError::Malformed)?;
+    if item.get("type").and_then(Value::as_str) != Some("reasoning") {
+        return Ok(None);
+    }
+    let summary = collect_reasoning_texts(item.get("summary"));
+    if !summary.is_empty() {
+        return Ok(Some(summary));
+    }
+    let content = collect_reasoning_texts(item.get("content"));
+    if !content.is_empty() {
+        return Ok(Some(content));
+    }
+    Ok(None)
 }
 
 fn parse_terminal_responses_event(
@@ -328,6 +390,85 @@ mod tests {
                     cached_tokens: Some(4),
                 }),
             }
+        );
+    }
+
+    #[test]
+    fn parses_reasoning_text_delta_and_done_fallbacks() {
+        let raw_delta = parse_responses_event(
+            json!({
+                "type": "response.reasoning_text.delta",
+                "delta": "Step 1"
+            })
+            .to_string()
+            .as_bytes(),
+            16,
+            i32::MAX as u64,
+        )
+        .unwrap();
+        assert_eq!(
+            raw_delta,
+            ResponsesChunk::ReasoningDelta("Step 1".to_owned())
+        );
+
+        let summary_done = parse_responses_event(
+            json!({
+                "type": "response.reasoning_summary_text.done",
+                "text": "Full summary"
+            })
+            .to_string()
+            .as_bytes(),
+            16,
+            i32::MAX as u64,
+        )
+        .unwrap();
+        assert_eq!(
+            summary_done,
+            ResponsesChunk::ReasoningDone("Full summary".to_owned())
+        );
+
+        let item_done = parse_responses_event(
+            json!({
+                "type": "response.output_item.done",
+                "output_index": 0,
+                "item": {
+                    "type": "reasoning",
+                    "summary": [
+                        {"type": "summary_text", "text": "Part A"},
+                        {"type": "summary_text", "text": "Part B"}
+                    ]
+                }
+            })
+            .to_string()
+            .as_bytes(),
+            16,
+            i32::MAX as u64,
+        )
+        .unwrap();
+        assert_eq!(
+            item_done,
+            ResponsesChunk::ReasoningDone("Part A\n\nPart B".to_owned())
+        );
+
+        let item_done_content_fallback = parse_responses_event(
+            json!({
+                "type": "response.output_item.done",
+                "output_index": 0,
+                "item": {
+                    "type": "reasoning",
+                    "summary": [],
+                    "content": [{"type": "reasoning_text", "text": "Direct reasoning"}]
+                }
+            })
+            .to_string()
+            .as_bytes(),
+            16,
+            i32::MAX as u64,
+        )
+        .unwrap();
+        assert_eq!(
+            item_done_content_fallback,
+            ResponsesChunk::ReasoningDone("Direct reasoning".to_owned())
         );
     }
 }

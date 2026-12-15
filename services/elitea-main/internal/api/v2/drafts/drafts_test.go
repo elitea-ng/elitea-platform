@@ -655,7 +655,7 @@ func TestEveryDraftRouteReadsTheCanonicalReasoningEffort(t *testing.T) {
 			}
 
 			refused := &stubCompleter{content: r.modelAnswer}
-			body = strings.TrimSuffix(r.minimalBody, "}") + `,"llm_settings":{"model_name":"m","reasoning_effort":"xhigh"}}`
+			body = strings.TrimSuffix(r.minimalBody, "}") + `,"llm_settings":{"model_name":"m","reasoning_effort":"extreme"}}`
 			recorder := serve(t, r, refused, body)
 			if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "reasoning_effort must be one of") {
 				t.Errorf("status = %d body = %s, want a readable 400", recorder.Code, recorder.Body.String())
