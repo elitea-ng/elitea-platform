@@ -872,10 +872,14 @@ fn import_resolution_scales_linearly_without_shortest_match_scan() {
         let mut reps = String::new();
         let mut imps = String::new();
         for i in 0..n_pkgs {
-            entries.push((
-                format!("p{i}/f.go"),
-                format!("package p{i}\nfunc F{i}() {{}}\n"),
-            ));
+            let body = if i >= 3 {
+                format!(
+                    "package p{i}\nimport (\n    _ \"example.com/scale/p0\"\n    _ \"example.com/scale/p1\"\n    _ \"example.com/scale/p2\"\n)\nfunc F{i}() {{}}\n"
+                )
+            } else {
+                format!("package p{i}\nfunc F{i}() {{}}\n")
+            };
+            entries.push((format!("p{i}/f.go"), body));
             let _ = writeln!(reps, "    example.com/other{i} => ./other{i}");
             let _ = writeln!(imps, "\"example.com/scale/p{i}\"");
         }
@@ -970,6 +974,8 @@ fn ts_prefers_source_over_dts_and_maps_esm_cjs_extensions() {
         ("src/esm.ts", "export const wrongEsm = 1;\n"),
         ("src/cjs.cts", "export const cjs = 1;\n"),
         ("src/cjs.ts", "export const wrongCjs = 1;\n"),
+        ("src/dual.ts", "export const dual = 1;\n"),
+        ("src/dual.js", "export const dual = 2;\n"),
         (
             "src/use.ts",
             r"
@@ -977,7 +983,8 @@ import type { T } from './types';
 import { V } from './types';
 import { esm } from './esm.mjs';
 import { cjs } from './cjs.cjs';
-export const ok = [V, esm, cjs];
+import { dual } from './dual.js';
+export const ok = [V, esm, cjs, dual];
 export type UseT = T;
 ",
         ),
@@ -1006,6 +1013,10 @@ export type UseT = T;
     assert_eq!(
         by_spec("./cjs.cjs")[0].target_file.as_deref(),
         Some("src/cjs.cts")
+    );
+    assert_eq!(
+        by_spec("./dual.js")[0].target_file.as_deref(),
+        Some("src/dual.ts")
     );
 }
 
@@ -1037,6 +1048,40 @@ export const all = [hit, bar, qux];
         "@app/foo/bar must not fall back to @app/*"
     );
     assert_eq!(imps[2].target_file.as_deref(), Some("pkgs/baz/qux.ts"));
+}
+
+#[test]
+fn ts_paths_equal_prefix_preserves_declaration_order() {
+    let base_files = [
+        ("one/foo.svc.ts", "export const x = 1;\n"),
+        ("two/foo.ts", "export const x = 2;\n"),
+        (
+            "src/use.ts",
+            "import { x } from '@s/foo.svc';\nexport const v = x;\n",
+        ),
+    ];
+
+    let mut first_wins = base_files.to_vec();
+    first_wins.push((
+        "tsconfig.json",
+        r#"{"compilerOptions":{"baseUrl":".","paths":{"@s/*":["./one/*"],"@s/*.svc":["./two/*"]}}}"#,
+    ));
+    let res1 = parse_repo("typescript", &first_wins, ParseOptions::ekg_v2());
+    assert_eq!(
+        import_rels(&res1["src/use.ts"])[0].target_file.as_deref(),
+        Some("one/foo.svc.ts")
+    );
+
+    let mut second_wins = base_files.to_vec();
+    second_wins.push((
+        "tsconfig.json",
+        r#"{"compilerOptions":{"baseUrl":".","paths":{"@s/*.svc":["./two/*"],"@s/*":["./one/*"]}}}"#,
+    ));
+    let res2 = parse_repo("typescript", &second_wins, ParseOptions::ekg_v2());
+    assert_eq!(
+        import_rels(&res2["src/use.ts"])[0].target_file.as_deref(),
+        Some("two/foo.ts")
+    );
 }
 
 #[test]
@@ -1149,7 +1194,7 @@ replace (
         ),
         (
             "internal/core/a_first.go",
-            "//go:build ignore\n\npackage main\nfunc main() {}\n",
+            "//go:build ignore\n\npackage core\nfunc Ignored() {}\n",
         ),
         ("internal/core/core.go", "package core\nfunc Run() {}\n"),
         ("local/lib/l.go", "package lib\nfunc L() {}\n"),
@@ -1223,9 +1268,19 @@ fn python_namespace_and_script_folders_do_not_hijack_bare_stdlib_imports() {
         ("hidden_pkg/__init__.pyi", ""),
         ("hidden_pkg/sub.py", "def secret(): pass\n"),
         ("caller.py", "import sub\ndef g(): sub.secret()\n"),
+        ("scripts/solo_helper.py", "def solo_fn(): pass\n"),
+        (
+            "scripts/sub/caller_script.py",
+            "import solo_helper\ndef h(): solo_helper.solo_fn()\n",
+        ),
     ];
     let res = parse_repo("python", &files, ParseOptions::ekg_v2());
-    for file in ["ns/inner/use.py", "tools/run.py", "caller.py"] {
+    for file in [
+        "ns/inner/use.py",
+        "tools/run.py",
+        "caller.py",
+        "scripts/sub/caller_script.py",
+    ] {
         for rel in res[file]
             .relationships
             .iter()
@@ -1276,4 +1331,144 @@ fn config_loading_rejects_absolute_extends_and_oversized_files() {
     assert_eq!(import_rels(&res["abs_ext/src/u.ts"])[0].target_file, None);
     assert_eq!(import_rels(&res["abs_base/src/u.ts"])[0].target_file, None);
     assert_eq!(import_rels(&res["big/src/u.ts"])[0].target_file, None);
+}
+
+#[test]
+fn tsconfig_disk_mode_confines_extends_and_parent_discovery_to_root() {
+    use std::path::PathBuf;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct TempDirGuard(PathBuf);
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    static COUNTER: AtomicUsize = AtomicUsize::new(0);
+    let unique = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let root = std::env::temp_dir().join(format!(
+        "code_parsers_tsconfig_{}_{}_{}",
+        std::process::id(),
+        nanos,
+        unique
+    ));
+    let _guard = TempDirGuard(root.clone());
+
+    let write = |rel: &str, body: &str| {
+        let path = root.join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, body).unwrap();
+        path.to_str().unwrap().to_owned()
+    };
+
+    let _above_cfg = write(
+        "tsconfig.json",
+        r#"{"compilerOptions":{"baseUrl":".","paths":{"@above/*":["./workspace/above_pkg/*"]}}}"#,
+    );
+    let _outside_base = write(
+        "outside/base.json",
+        r#"{"compilerOptions":{"baseUrl":".","paths":{"@esc/*":["../workspace/esc_pkg/*"]}}}"#,
+    );
+
+    let above_target = write("workspace/above_pkg/a.ts", "export const a = 1;\n");
+    let esc_target = write("workspace/esc_pkg/e.ts", "export const e = 1;\n");
+    let no_cfg_use = write(
+        "workspace/no_cfg/use.ts",
+        "import { a } from '@above/a';\nexport const x = a;\n",
+    );
+
+    let _rel_esc_cfg = write(
+        "workspace/rel_escape/tsconfig.json",
+        r#"{"extends":"../../outside/base.json","compilerOptions":{"paths":{"@local/*":["./src/*"]}}}"#,
+    );
+    let rel_esc_t = write("workspace/rel_escape/src/t.ts", "export const t = 1;\n");
+    let rel_esc_use = write(
+        "workspace/rel_escape/src/use.ts",
+        "import { e } from '@esc/e';\nimport { t } from '@local/t';\nexport const z = [e, t];\n",
+    );
+
+    let _missing_cfg = write(
+        "workspace/missing_ext/tsconfig.json",
+        r#"{"extends":"./missing_base.json","compilerOptions":{"paths":{"@local/*":["./src/*"]}}}"#,
+    );
+    let missing_t = write("workspace/missing_ext/src/t.ts", "export const t = 1;\n");
+    let missing_use = write(
+        "workspace/missing_ext/src/use.ts",
+        "import { t } from '@local/t';\nexport const z = t;\n",
+    );
+
+    let _valid_base = write(
+        "workspace/valid_in_root/base.json",
+        r#"{"compilerOptions":{"baseUrl":".","paths":{"@ok/*":["./pkg/*"]}}}"#,
+    );
+    let _valid_cfg = write(
+        "workspace/valid_in_root/app/tsconfig.json",
+        r#"{"extends":"../base.json"}"#,
+    );
+    let valid_hit = write(
+        "workspace/valid_in_root/pkg/hit.ts",
+        "export const hit = 1;\n",
+    );
+    let valid_use = write(
+        "workspace/valid_in_root/app/use.ts",
+        "import { hit } from '@ok/hit';\nexport const z = hit;\n",
+    );
+
+    let mut files = vec![
+        above_target,
+        esc_target,
+        no_cfg_use.clone(),
+        rel_esc_t,
+        rel_esc_use.clone(),
+        missing_t,
+        missing_use.clone(),
+        valid_hit.clone(),
+        valid_use.clone(),
+    ];
+
+    #[cfg(unix)]
+    let sym_esc_use = {
+        let sym_dir = root.join("workspace/sym_escape");
+        std::fs::create_dir_all(&sym_dir).unwrap();
+        std::os::unix::fs::symlink(root.join("outside"), sym_dir.join("link")).unwrap();
+        let _sym_cfg = write(
+            "workspace/sym_escape/tsconfig.json",
+            r#"{"extends":"./link/base.json","compilerOptions":{"paths":{"@local/*":["./src/*"]}}}"#,
+        );
+        let sym_t = write("workspace/sym_escape/src/t.ts", "export const t = 1;\n");
+        let sym_u = write(
+            "workspace/sym_escape/src/use.ts",
+            "import { e } from '@esc/e';\nimport { t } from '@local/t';\nexport const z = [e, t];\n",
+        );
+        files.push(sym_t);
+        files.push(sym_u.clone());
+        sym_u
+    };
+
+    let parser = parser_for("typescript").expect("typescript parser exists");
+    let res = parser.parse_with(&files, Sources::Disk, ParseOptions::ekg_v2());
+
+    assert_eq!(import_rels(&res[&no_cfg_use])[0].target_file, None);
+    for rel in import_rels(&res[&rel_esc_use]) {
+        assert_eq!(
+            rel.target_file, None,
+            "relative extends escape should fail closed: {rel:?}"
+        );
+    }
+    assert_eq!(import_rels(&res[&missing_use])[0].target_file, None);
+    #[cfg(unix)]
+    for rel in import_rels(&res[&sym_esc_use]) {
+        assert_eq!(
+            rel.target_file, None,
+            "symlink extends escape should fail closed: {rel:?}"
+        );
+    }
+    assert_eq!(
+        import_rels(&res[&valid_use])[0].target_file.as_deref(),
+        Some(valid_hit.as_str())
+    );
 }

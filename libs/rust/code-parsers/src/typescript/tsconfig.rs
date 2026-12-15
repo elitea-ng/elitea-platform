@@ -379,6 +379,21 @@ fn within_disk_root(cand: &str, disk_root: Option<&str>) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
+fn within_canonical_disk_root(cand: &str, disk_root: Option<&str>) -> bool {
+    let Some(root) = disk_root.filter(|r| !r.is_empty()) else {
+        return true;
+    };
+    let (Ok(canon_root), Ok(canon_cand)) =
+        (std::fs::canonicalize(root), std::fs::canonicalize(cand))
+    else {
+        return false;
+    };
+    match (canon_cand.to_str(), canon_root.to_str()) {
+        (Some(c), Some(r)) => within_disk_root(c, Some(r)),
+        _ => canon_cand.ancestors().any(|a| a == canon_root),
+    }
+}
+
 fn common_disk_root(files: &[String]) -> Option<String> {
     let first = files.first()?;
     if !Path::new(first).is_absolute() {
@@ -415,7 +430,10 @@ fn resolve_extends_file(
         cands.push(join_path(&resolved, "tsconfig.json"));
     }
     for cand in cands {
-        if matches!(sources, Sources::Disk) && !within_disk_root(&cand, disk_root) {
+        if matches!(sources, Sources::Disk)
+            && (!within_disk_root(&cand, disk_root)
+                || !within_canonical_disk_root(&cand, disk_root))
+        {
             continue;
         }
         if let Ok(bytes) = sources.read_bounded(&cand, MAX_TSCONFIG_BYTES) {
@@ -493,6 +511,9 @@ fn merge_config_recursive(
                     state.paths = parent_state.paths;
                     state.paths_dir = parent_state.paths_dir;
                 }
+            } else {
+                active.remove(config_path);
+                return None;
             }
         }
     }
@@ -544,33 +565,25 @@ fn compile_rules(paths: &IndexMap<String, Vec<String>>) -> Vec<PathRule> {
         if targets.is_empty() {
             continue;
         }
-        let (is_wild, pfx_len, sfx_len, pattern) = match sfx_opt {
-            None => (false, pfx.len(), 0usize, PathPattern::Exact(pat.clone())),
+        let (is_wild, pfx_len, pattern) = match sfx_opt {
+            None => (false, pfx.len(), PathPattern::Exact(pat.clone())),
             Some(sfx) => (
                 true,
                 pfx.len(),
-                sfx.len(),
                 PathPattern::Wildcard {
                     prefix: pfx,
                     suffix: sfx,
                 },
             ),
         };
-        indexed.push((
-            is_wild,
-            pfx_len,
-            sfx_len,
-            order,
-            PathRule { pattern, targets },
-        ));
+        indexed.push((is_wild, pfx_len, order, PathRule { pattern, targets }));
     }
     indexed.sort_by(|a, b| {
         a.0.cmp(&b.0)
             .then_with(|| b.1.cmp(&a.1))
-            .then_with(|| b.2.cmp(&a.2))
-            .then_with(|| a.3.cmp(&b.3))
+            .then_with(|| a.2.cmp(&b.2))
     });
-    indexed.into_iter().map(|(_, _, _, _, rule)| rule).collect()
+    indexed.into_iter().map(|(_, _, _, rule)| rule).collect()
 }
 
 fn match_pattern(pattern: &PathPattern, spec: &str) -> Option<String> {
@@ -635,11 +648,20 @@ impl TsConfigIndex {
                     .to_owned(),
             );
             while let Some(dir) = cur {
+                if matches!(sources, Sources::Disk) && !within_disk_root(&dir, disk_root.as_deref())
+                {
+                    break;
+                }
                 if !probed.contains_key(&dir) {
                     let mut found_cfg = None;
                     let mut found_any_manifest = false;
                     for name in ["tsconfig.json", "jsconfig.json"] {
                         let cand = join_path(&dir, name);
+                        if matches!(sources, Sources::Disk)
+                            && !within_canonical_disk_root(&cand, disk_root.as_deref())
+                        {
+                            continue;
+                        }
                         if let Ok(bytes) = sources.read_bounded(&cand, MAX_TSCONFIG_BYTES) {
                             found_any_manifest = true;
                             found_cfg = ResolvedTsConfig::from_file(
