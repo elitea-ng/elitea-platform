@@ -57,6 +57,15 @@ describe('ListRows', () => {
     }
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
   });
+
+  it('states the list role outright, so Safari keeps it on an unstyled list', () => {
+    renderWithTheme(
+      <ListRows aria-label="Folders">
+        <ListRow primary="Inbox" />
+      </ListRows>,
+    );
+    expect(screen.getByRole('list', { name: 'Folders' })).toHaveAttribute('role', 'list');
+  });
 });
 
 describe('ListRow', () => {
@@ -204,6 +213,19 @@ describe('ListRow', () => {
       </ListRows>,
     );
     expect(within(screen.getByTestId('row')).queryByRole('button')).toBeNull();
+  });
+
+  it('reports a row rendered outside ListRows, once', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    renderWithTheme(
+      <div>
+        <ListRow primary="Inbox" />
+        <ListRow primary="Archive" />
+      </div>,
+    );
+    const orphan = error.mock.calls.filter(([message]) => String(message).startsWith('ListRow: render it inside ListRows'));
+    expect(orphan).toHaveLength(1);
+    error.mockRestore();
   });
 
   it('refuses selected and disabled on a static row by type', () => {
