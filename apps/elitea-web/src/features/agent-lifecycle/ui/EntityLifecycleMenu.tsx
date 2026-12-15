@@ -60,6 +60,8 @@ export interface EntityLifecycleMenuProps {
   /** #1997 — opens the version comparison. Omitted where there is nothing to compare (fewer than two versions). */
   readonly onCompareVersions?: () => void;
   readonly onShareEntity: () => void;
+  /** Overrides the "Share agent link" label where the entity is not an agent (a pipeline says "Share pipeline link"; #3784). */
+  readonly shareEntityLabel?: string;
   /** Omitted for a caller without the fork permission. */
   readonly onFork?: () => void;
   /** Publish and Unpublish (agents only), each omitted without its permission; see `PublishMenuActions`. */
@@ -93,6 +95,7 @@ export function EntityLifecycleMenu({
   onShareVersion,
   onCompareVersions,
   onShareEntity,
+  shareEntityLabel,
   onFork,
   publishActions,
   entityActions,
@@ -140,7 +143,7 @@ export function EntityLifecycleMenu({
         >
           {t('features.agentLifecycle.menu.entityGroup', 'ENTITY')}
         </Typography>
-        <MenuEntry testId={`${testIdPrefix}-share-entity-menuitem`} icon={<LinkOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.shareEntity', 'Share agent link')} action={onShareEntity} onClose={close} />
+        <MenuEntry testId={`${testIdPrefix}-share-entity-menuitem`} icon={<LinkOutlinedIcon sx={iconSx} />} label={shareEntityLabel ?? t('features.agentLifecycle.menu.shareEntity', 'Share agent link')} action={onShareEntity} onClose={close} />
         <MenuEntry testId={`${testIdPrefix}-release-history-menuitem`} icon={<HistoryOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.releaseHistory', 'Release history')} action={onReleaseHistory} onClose={close} />
         <MenuEntry testId={`${testIdPrefix}-governance-menuitem`} icon={<GavelOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.governance', 'Governance')} action={onGovernance} onClose={close} />
         <MenuEntry testId={`${testIdPrefix}-export-menuitem`} icon={<FileDownloadOutlinedIcon sx={iconSx} />} label={t('features.agentLifecycle.menu.export', 'Export')} action={entityActions?.onExport} onClose={close} />

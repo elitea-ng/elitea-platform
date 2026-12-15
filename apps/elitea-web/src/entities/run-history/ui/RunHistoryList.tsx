@@ -22,7 +22,7 @@ import { t } from '@/shared/i18n';
 
 import { formatRunDuration } from '../lib/formatRunDuration';
 import { formatRunTimestamp } from '../lib/formatRunTimestamp';
-import { runPreview } from '../lib/runExchange';
+import { oneLinePreview, runPreview } from '../lib/runExchange';
 
 export interface RunHistoryListProps {
   /** Needed to read each run's first message (#1981); without it a row shows its title. */
@@ -139,10 +139,13 @@ export function EditorTestRunHistoryList({
   rows,
   selectedKey,
   onSelect,
+  inputOf,
 }: {
   readonly rows: readonly EditorTestRun[];
   readonly selectedKey: string | undefined;
   readonly onSelect: (run: EditorTestRun) => void;
+  /** The run's input text when it is known: shown on the row so runs can be told apart (#3786). */
+  readonly inputOf?: (run: EditorTestRun) => string | undefined;
 }): ReactNode {
   return (
     <List dense sx={listSx} data-testid="editor-test-run-history-list">
@@ -159,10 +162,13 @@ export function EditorTestRunHistoryList({
           <ListItemText
             primary={run.state}
             secondary={[
+              oneLinePreview(inputOf?.(run)),
               run.admitted_at,
               formatRunDuration(run.admitted_at, run.settled_at ?? undefined),
               run.phase,
-            ].join(" · ")}
+            ]
+              .filter((part) => part !== undefined)
+              .join(" · ")}
             slotProps={{ secondary: { variant: "bodySmall" } }}
           />
         </ListItemButton>

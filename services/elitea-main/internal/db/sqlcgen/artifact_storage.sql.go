@@ -25,6 +25,21 @@ func (q *Queries) CountArtifactBucketObjects(ctx context.Context, bucketID int64
 	return column_1, err
 }
 
+const countProjectBucketsForTeardown = `-- name: CountProjectBucketsForTeardown :one
+SELECT count(*)::bigint
+FROM elitea_storage.buckets
+WHERE project_id = $1 AND deleted_at IS NULL
+`
+
+// Counts the rows ListProjectBucketsForTeardown lists: what project deletion
+// still has to purge.
+func (q *Queries) CountProjectBucketsForTeardown(ctx context.Context, projectID int64) (int64, error) {
+	row := q.db.QueryRow(ctx, countProjectBucketsForTeardown, projectID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createArtifactBucket = `-- name: CreateArtifactBucket :one
 INSERT INTO elitea_storage.buckets (
     project_id, name, display_name, bucket_type, retention_days, expires_at
@@ -449,6 +464,54 @@ func (q *Queries) ListExpiredArtifactObjects(ctx context.Context, arg ListExpire
 			&i.ExpiresAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjectBucketsForTeardown = `-- name: ListProjectBucketsForTeardown :many
+SELECT id, project_id, name, display_name, bucket_type, is_pinned, tags,
+       retention_days, expires_at, notified_at, created_at, updated_at, deleted_at
+FROM elitea_storage.buckets
+WHERE project_id = $1 AND deleted_at IS NULL
+ORDER BY name
+`
+
+// The ONE definition of "the buckets project deletion owns": every live bucket
+// row of the project, the hidden workspace bucket (shared/0168) and the system
+// buckets (reports, tasks, index-artifacts) included. Every artifact read
+// above hides the workspace bucket; deletion must not, or its objects leak and
+// the step that counts what is left never reaches zero (#3530).
+// CountProjectBucketsForTeardown below counts exactly this set.
+func (q *Queries) ListProjectBucketsForTeardown(ctx context.Context, projectID int64) ([]EliteaStorageBucket, error) {
+	rows, err := q.db.Query(ctx, listProjectBucketsForTeardown, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EliteaStorageBucket{}
+	for rows.Next() {
+		var i EliteaStorageBucket
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProjectID,
+			&i.Name,
+			&i.DisplayName,
+			&i.BucketType,
+			&i.IsPinned,
+			&i.Tags,
+			&i.RetentionDays,
+			&i.ExpiresAt,
+			&i.NotifiedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}

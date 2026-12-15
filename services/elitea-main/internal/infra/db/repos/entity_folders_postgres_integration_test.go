@@ -3,6 +3,7 @@ package repos
 import (
 	"context"
 	"reflect"
+	"strconv"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -560,5 +561,51 @@ func TestEntityFoldersRepoPostgres_ApplicationsListNarrowsToTheCallersPins(t *te
 	}
 	if res, err = apps.List(ctx, applications.ListRequest{ProjectID: "1", AgentsType: "classic", SortBy: "name", SortOrder: "asc"}); err != nil || res.Total != 2 {
 		t.Fatalf("unfiltered list: %+v err %v", res, err)
+	}
+}
+
+// "Pin to top" (#3793): the unfiltered list puts the caller's pins first, for
+// any sort, and another member's list keeps its own order.
+func TestEntityFoldersRepoPostgres_ApplicationsListPutsTheCallersPinsFirst(t *testing.T) {
+	apps, repo, pool := newEntityFoldersFixture(t)
+	ctx := testContext(t)
+	seedUser(t, pool, 1, "first@example.com")
+	createTestApplication(t, apps, "Alpha", 1, &applications.Version{Name: "base", AgentType: "openai"})
+	createTestApplication(t, apps, "Beta", 1, &applications.Version{Name: "base", AgentType: "openai"})
+	gamma := createTestApplication(t, apps, "Gamma", 1, &applications.Version{Name: "base", AgentType: "openai"})
+	id, err := strconv.Atoi(gamma.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SetPin(ctx, "1", entityfolders.KindAgent, id, true); err != nil {
+		t.Fatal(err)
+	}
+	order := func(c context.Context, sortOrder string) []string {
+		t.Helper()
+		res, err := apps.List(c, applications.ListRequest{ProjectID: "1", SortBy: "name", SortOrder: sortOrder, PageSize: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+		names := []string{}
+		for _, row := range res.Rows {
+			names = append(names, row.Name)
+		}
+		return names
+	}
+	if got := order(ctx, "asc"); !reflect.DeepEqual(got, []string{"Gamma", "Alpha", "Beta"}) {
+		t.Errorf("asc = %v, want the pinned Gamma first", got)
+	}
+	if got := order(ctx, "desc"); !reflect.DeepEqual(got, []string{"Gamma", "Beta", "Alpha"}) {
+		t.Errorf("desc = %v, want the pinned Gamma first", got)
+	}
+	other := auth.ContextWithUser(ctx, auth.User{ID: "2", UserID: "2"})
+	if got := order(other, "asc"); !reflect.DeepEqual(got, []string{"Alpha", "Beta", "Gamma"}) {
+		t.Errorf("another member's list = %v, want no pin applied", got)
+	}
+	if err := repo.SetPin(ctx, "1", entityfolders.KindAgent, id, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := order(ctx, "asc"); !reflect.DeepEqual(got, []string{"Alpha", "Beta", "Gamma"}) {
+		t.Errorf("after unpin = %v", got)
 	}
 }

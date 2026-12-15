@@ -38,6 +38,7 @@ import { flowEditorContainerSx, flowEditorStateBarSx, FLOW_EDITOR_DEFAULT_VIEWPO
 import type { CanvasArrangeOrientation } from './canvas-controls';
 import { FlowEditorBackground, FlowEditorCanvasControls } from './FlowEditorCanvasControls';
 import { FlowEditorProvider } from './FlowEditorProvider';
+import { PipelineNoticeToast } from './PipelineNoticeToast';
 import { flowEditorFitViewOptions } from './flowEditorFitView';
 import { FlowEditorStateToggle } from './FlowEditorStateToggle';
 import { FlowEmptyState } from './empty-state';
@@ -115,6 +116,8 @@ const FlowEditorImpl = forwardRef<FlowEditorHandle, FlowEditorProps>(function Fl
   const { colorScheme } = useColorScheme();
   const [expandAll] = useState(true);
   const [isCanvasLocked, setIsCanvasLocked] = useState(false);
+  const [duplicateNotice, setDuplicateNotice] = useState<string>();
+  const clearDuplicateNotice = useCallback(() => setDuplicateNotice(undefined), []);
   const [orientation, setOrientation] = useState<CanvasArrangeOrientation>('TB');
   const [isStateDrawerOpen, setIsStateDrawerOpen] = useState(false);
   const [stateDrawerWidth, setStateDrawerWidth] = useState(0);
@@ -206,7 +209,11 @@ const FlowEditorImpl = forwardRef<FlowEditorHandle, FlowEditorProps>(function Fl
     (nodeId: string): FlowNode | undefined => {
       if (safeDisabled) return undefined;
       onCanvasNodeInteraction?.();
-      return onDuplicateNode(nodeId, versionToolNames);
+      const copy = onDuplicateNode(nodeId, versionToolNames);
+      if (copy) {
+        setDuplicateNotice(t('pipelines.flowEditor.duplicatedNotice', '{{name}} duplicated as {{copy}}', { name: nodeId, copy: copy.id }));
+      }
+      return copy;
     },
     [onDuplicateNode, safeDisabled, versionToolNames, onCanvasNodeInteraction],
   );
@@ -285,6 +292,11 @@ const FlowEditorImpl = forwardRef<FlowEditorHandle, FlowEditorProps>(function Fl
       sx={combineSx(flowEditorContainerSx, sx)}
       ref={editorRef}
     >
+      <PipelineNoticeToast
+        message={duplicateNotice}
+        onClose={clearDuplicateNotice}
+        testId="pipeline-duplicate-notice"
+      />
       <Box sx={flowEditorStateBarSx}>
         <RunStateNodeGroup
           deleteRunNode={deleteRunNode}
