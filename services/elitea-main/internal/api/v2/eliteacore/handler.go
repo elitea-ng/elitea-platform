@@ -1548,13 +1548,13 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema,
 				 conversation_starters, welcome_message, agent_type, meta, pipeline_settings, soul, avatar_pack, created_at)
 			SELECT $1, name, 'embedded', author_id, llm_settings, instructions,
 				   conversation_starters, welcome_message, agent_type,
-				   COALESCE(meta, '{}'::jsonb) || jsonb_build_object(
+				   `+internaltools.StripSQL(`COALESCE(meta, '{}'::jsonb) || jsonb_build_object(
 					   'source_version_id', $3::text,
 					   'source_application_id', $4::text,
 					   'source_project_id', $5::text,
 					   'parent_published_app_id', $6::text,
 					   'parent_published_version_id', $7::text
-				   ),
+				   )`)+`,
 				   pipeline_settings, soul, avatar_pack,
 				   now() AT TIME ZONE 'UTC'
 			FROM %s.application_versions WHERE id = $2

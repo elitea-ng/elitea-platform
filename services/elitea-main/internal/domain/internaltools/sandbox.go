@@ -94,3 +94,18 @@ func DropUnavailable(meta map[string]any) bool {
 	}
 	return false
 }
+
+// StripSQL wraps a jsonb meta SQL expression so the Code sandbox name is
+// removed from its internal_tools list when the deployment has no sandbox, for
+// the writes that copy or merge a stored meta in SQL (a save's meta merge, a
+// publish, an embedded clone, a Marketplace install or update). With a
+// sandbox it returns the expression as it is. The expression is repeated, so
+// it must be side-effect free.
+func StripSQL(metaExpr string) string {
+	if !sandboxUnavailable.Load() {
+		return metaExpr
+	}
+	return "(CASE WHEN jsonb_typeof((" + metaExpr + ") -> '" + metaKey + "') = 'array' THEN jsonb_set((" + metaExpr +
+		"), '{" + metaKey + "}', COALESCE((SELECT jsonb_agg(tool) FROM jsonb_array_elements((" + metaExpr + ") -> '" + metaKey +
+		"') AS tool WHERE tool <> to_jsonb('" + SandboxTool + "'::text)), '[]'::jsonb)) ELSE (" + metaExpr + ") END)"
+}

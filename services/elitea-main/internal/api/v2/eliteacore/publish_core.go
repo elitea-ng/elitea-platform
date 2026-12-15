@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/publicproject"
@@ -287,7 +288,7 @@ func (h *Handler) publishTx(ctx context.Context, tx pgx.Tx, p publishWrite) (pub
 			 conversation_starters, welcome_message, agent_type, meta, pipeline_settings, soul, avatar_pack, created_at)
 		SELECT application_id, $2, 'published', author_id, llm_settings, instructions,
 			   conversation_starters, welcome_message, agent_type,
-			   COALESCE(meta, '{}'::jsonb) || $3::jsonb,
+			   `+internaltools.StripSQL("COALESCE(meta, '{}'::jsonb) || $3::jsonb")+`,
 			   pipeline_settings, soul, avatar_pack,
 			   now() AT TIME ZONE 'UTC'
 		FROM %s.application_versions WHERE id = $1

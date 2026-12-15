@@ -21,16 +21,18 @@ import { renderAgentsRoute } from './__tests__/testRouter';
 
 installCodeMirrorTestPolyfills();
 
-const PATCHED: ApplicationVersionDetail = {
-  id: '2',
-  application_id: '42',
-  name: 'mod-v2',
-  status: 'draft',
-  agent_type: 'classic',
-  instructions: 'You are helpful.\nRef: MOD-2',
-  conversation_starters: [],
-  meta: { internal_tools: ['internal_mcp', 'planner'], step_limit: 25 },
-};
+function patched(instructions: string | undefined): ApplicationVersionDetail {
+  return {
+    id: '2',
+    application_id: '42',
+    name: 'mod-v2',
+    status: 'draft',
+    agent_type: 'classic',
+    instructions,
+    conversation_starters: [],
+    meta: { internal_tools: ['internal_mcp', 'planner'], step_limit: 25 },
+  };
+}
 
 const DETAIL: ApplicationDetail = {
   id: '42',
@@ -44,7 +46,7 @@ const DETAIL: ApplicationDetail = {
     { id: '2', name: 'mod-v2', status: 'draft', agent_type: 'classic', created_at: '2026-01-02T00:00:00Z' },
     { id: '3', name: 'mcp-backup-2-20261214', status: 'draft', agent_type: 'classic', created_at: '2026-01-03T00:00:00Z' },
   ],
-  version_details: { ...PATCHED, id: '1', name: 'base', instructions: 'base text' },
+  version_details: { ...patched('base text'), id: '1', name: 'base' },
 };
 
 beforeEach(() => {
@@ -52,7 +54,6 @@ beforeEach(() => {
   server.use(
     editorGrants(),
     getGetApplicationMockHandler(DETAIL),
-    getGetApplicationVersionDetailMockHandler(PATCHED),
     http.get('*/configurations/models/:projectId', () =>
       HttpResponse.json({
         items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true }],
@@ -78,7 +79,7 @@ describe('EditApplication - instructions-only edit (issue 3752)', () => {
     ['var', 'You are {{ helpful }}.\nRef: MOD-2'],
     ['absent', undefined],
   ])('enables Save after an instructions-only edit on %s', async (_label, text) => {
-    PATCHED.instructions = text;
+    server.use(getGetApplicationVersionDetailMockHandler(patched(text)));
     const path = '/agents/all/42/2';
     renderAgentsRoute(<EditApplication />, path, { projectId: '9' });
     const user = userEvent.setup({ delay: null });

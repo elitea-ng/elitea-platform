@@ -157,7 +157,7 @@ func (h *Handler) RuntimeCapabilities(w http.ResponseWriter, r *http.Request) {
 			case "image_generation":
 				available = h.imageGenerationModel != ""
 			case "pyodide":
-				available = len(h.codeSandboxLanguages) > 0
+				available = internaltools.SandboxAvailable(h.workerImplementation, h.codeSandboxLanguages)
 			}
 		}
 		internalTools[tool.name] = available

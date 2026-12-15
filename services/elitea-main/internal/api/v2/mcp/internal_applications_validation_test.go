@@ -136,9 +136,13 @@ func TestParseInternalVersionUpdateDropsTheCodeSandboxWhereThereIsNone(t *testin
 	}
 	var stored map[string]any
 	for _, value := range update.values {
-		if encoded, ok := value.([]byte); ok && json.Unmarshal(encoded, &stored) == nil && stored["internal_tools"] != nil {
-			break
+		var decoded map[string]any
+		if encoded, ok := value.([]byte); ok && json.Unmarshal(encoded, &decoded) == nil && decoded["internal_tools"] != nil {
+			stored = decoded
 		}
+	}
+	if stored == nil {
+		t.Fatalf("no stored meta value carries internal_tools: %#v", update.values)
 	}
 	tools, _ := stored["internal_tools"].([]any)
 	if len(tools) != 1 || tools[0] != "planner" {
