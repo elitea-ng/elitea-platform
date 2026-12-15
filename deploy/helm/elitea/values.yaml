@@ -146,6 +146,10 @@ certManager:
     #             writes the Secret's two values; with externalSecrets the
     #             chart renders its ExternalSecret too.
     # A kind left empty is Issuer with create: true, ClusterIssuer without.
+    # With create: false and NAMESPACED issuers, set both kinds to Issuer: the
+    # certificates that name no issuerRef of their own (the OTel collector's,
+    # the LLM gateway's credential client) take this kind, and the render
+    # refuses a per-component issuerRef of kind Issuer beside the default.
     create: false
     internal:
       name: elitea-internal-ca
