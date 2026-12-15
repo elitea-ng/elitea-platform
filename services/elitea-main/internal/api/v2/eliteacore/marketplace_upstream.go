@@ -140,7 +140,7 @@ func setDefinitionValue(def *marketplace.VersionDefinition, field mergeField, va
 		case "welcome_message":
 			def.WelcomeMessage = text
 		case "agent_type":
-			def.AgentType = storedDefinitionAgentType(text)
+			def.AgentType = text
 		}
 		return nil
 	}

@@ -37,11 +37,3 @@ func TestMarkdownExportOfAnEmptyTypeImportsBack(t *testing.T) {
 		t.Fatal("the exported spelling of an empty type is refused by import")
 	}
 }
-
-func TestStoredDefinitionAgentType(t *testing.T) {
-	for in, want := range map[string]string{"agent": "openai", "openai": "openai", "pipeline": "pipeline", "react": "react", "": ""} {
-		if got := storedDefinitionAgentType(in); got != want {
-			t.Errorf("storedDefinitionAgentType(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
