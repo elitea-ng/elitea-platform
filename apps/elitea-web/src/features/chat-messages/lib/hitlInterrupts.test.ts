@@ -68,6 +68,49 @@ describe('normalizeHitlInterrupt', () => {
     const interrupt: HitlInterrupt = normalizeHitlInterrupt({ tool_name: 'x' });
     expect(interrupt.tool_name).toBe('x');
   });
+
+  it('normalizes skill_script_confirmation across live and stored message reload paths', () => {
+    const rawDetail = {
+      skill_name: 'foreign-skill',
+      publisher_project_id: 99,
+      script_path: 'scripts/analyze.py',
+      script_sha256: 'a'.repeat(80),
+      input_artifacts: [{ path: 'data/in.csv' }, 'raw-artifact.txt', null],
+    };
+    const live = normalizeHitlInterrupt({
+      guardrail_type: 'sensitive_tool',
+      tool_name: 'run_skill_script',
+      skill_script_confirmation: rawDetail,
+    });
+    expect(live.skill_script_confirmation).toEqual({
+      skill_name: 'foreign-skill',
+      publisher_project_id: 99,
+      script_path: 'scripts/analyze.py',
+      script_sha256: 'a'.repeat(64),
+      input_artifacts: ['data/in.csv', 'raw-artifact.txt'],
+    });
+
+    const reloaded = normaliseAssistantMessage(
+      {
+        id: 11,
+        uuid: 'msg-11',
+        content: '',
+        created_at: '2026-12-02T00:00:00Z',
+        meta: {
+          hitl_interrupt: {
+            guardrail_type: 'sensitive_tool',
+            tool_name: 'run_skill_script',
+            skill_script_confirmation: rawDetail,
+          },
+        } as unknown as MessageGroupMetaWire,
+      },
+      [],
+      undefined,
+    );
+    expect(reloaded.hitlInterrupt).toMatchObject({
+      skill_script_confirmation: live.skill_script_confirmation,
+    });
+  });
 });
 
 describe('getInterruptIdentity', () => {

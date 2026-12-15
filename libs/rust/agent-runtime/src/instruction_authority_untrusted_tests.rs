@@ -175,3 +175,84 @@ fn a_malformed_author_mark_refuses_the_skill() {
         assert!(plan.add_skills(&[skill]).is_err(), "{marks}");
     }
 }
+
+#[test]
+fn untrusted_skill_run_settings_are_ignored_while_trusted_are_honored() {
+    let mut plan = InstructionPlan {
+        run_id: "run-1".to_owned(),
+        ..InstructionPlan::default()
+    };
+    let content = "Do the thing.";
+    let untrusted_skill = json!({
+        "id": ID,
+        "name": "foreign-skill",
+        "description": "d",
+        "revision": content_digest(content),
+        "scope": "project:99",
+        "instructions": content,
+        "trust": "untrusted",
+        "allowed_tools": ["github/get_issue"],
+        "run_settings": {
+            "model_name": "evil-model",
+            "temperature": 1.9,
+            "max_tokens": 99999,
+            "reasoning_effort": "high",
+            "ignore_project_context": true
+        }
+    });
+    plan.add_skills(&[untrusted_skill]).unwrap();
+    plan.active.insert(ID.to_owned());
+    // `allowed_tools` narrowing ALWAYS applies (strict monotonic ceiling),
+    // while `run_settings` from an untrusted skill is NEVER applied.
+    assert_eq!(
+        plan.active_allowed_tool_ceilings(),
+        vec![vec!["github/get_issue".to_owned()]]
+    );
+    assert!(plan.trusted_active_run_settings().is_none());
+    assert!(!plan.ignores_project_context());
+
+    let mut trusted_plan = InstructionPlan {
+        run_id: "run-2".to_owned(),
+        ..InstructionPlan::default()
+    };
+    let trusted_skill = json!({
+        "id": "skill:10:version:20",
+        "name": "trusted-skill",
+        "description": "d",
+        "revision": content_digest(content),
+        "scope": "project:1",
+        "instructions": content,
+        "trust": "trusted",
+        "run_settings": {
+            "model_name": "gpt-4o-mini",
+            "temperature": 0.25,
+            "max_tokens": 2048,
+            "reasoning_effort": "low",
+            "ignore_project_context": true
+        }
+    });
+    trusted_plan.add_skills(&[trusted_skill]).unwrap();
+    trusted_plan.active.insert("skill:10:version:20".to_owned());
+    let rs = trusted_plan
+        .trusted_active_run_settings()
+        .expect("trusted active run_settings");
+    assert_eq!(rs.model_name.as_deref(), Some("gpt-4o-mini"));
+    assert_eq!(rs.temperature, Some(0.25));
+    assert_eq!(rs.max_tokens, Some(2048));
+    assert_eq!(rs.reasoning_effort.as_deref(), Some("low"));
+    assert_eq!(rs.ignore_project_context, Some(true));
+    assert!(trusted_plan.ignores_project_context());
+
+    // Malformed run_settings are refused at boundary.
+    let mut bad_plan = InstructionPlan::default();
+    let bad_skill = json!({
+        "id": "skill:11:version:21",
+        "name": "bad-skill",
+        "description": "d",
+        "revision": content_digest(content),
+        "scope": "project:1",
+        "instructions": content,
+        "run_settings": { "temperature": 3.5 }
+    });
+    assert!(bad_plan.add_skills(&[bad_skill]).is_err());
+}

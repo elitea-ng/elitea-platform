@@ -165,8 +165,22 @@ class SkillFileManifestEntryV1(_message.Message):
     sha256: str
     def __init__(self, path: _Optional[str] = ..., size_bytes: _Optional[int] = ..., is_text: _Optional[bool] = ..., sha256: _Optional[str] = ...) -> None: ...
 
+class SkillRunSettingsV1(_message.Message):
+    __slots__ = ("model_name", "temperature", "max_tokens", "reasoning_effort", "ignore_project_context")
+    MODEL_NAME_FIELD_NUMBER: _ClassVar[int]
+    TEMPERATURE_FIELD_NUMBER: _ClassVar[int]
+    MAX_TOKENS_FIELD_NUMBER: _ClassVar[int]
+    REASONING_EFFORT_FIELD_NUMBER: _ClassVar[int]
+    IGNORE_PROJECT_CONTEXT_FIELD_NUMBER: _ClassVar[int]
+    model_name: str
+    temperature: float
+    max_tokens: int
+    reasoning_effort: str
+    ignore_project_context: bool
+    def __init__(self, model_name: _Optional[str] = ..., temperature: _Optional[float] = ..., max_tokens: _Optional[int] = ..., reasoning_effort: _Optional[str] = ..., ignore_project_context: _Optional[bool] = ...) -> None: ...
+
 class SkillExecutionItemV1(_message.Message):
-    __slots__ = ("skill_id", "skill_version_id", "publisher_project_id", "name", "description", "instructions", "source_scope", "trust_state", "manifest_sha256", "disable_model_invocation", "argument_hint", "files_manifest")
+    __slots__ = ("skill_id", "skill_version_id", "publisher_project_id", "name", "description", "instructions", "source_scope", "trust_state", "manifest_sha256", "disable_model_invocation", "argument_hint", "files_manifest", "allowed_tools", "run_settings")
     SKILL_ID_FIELD_NUMBER: _ClassVar[int]
     SKILL_VERSION_ID_FIELD_NUMBER: _ClassVar[int]
     PUBLISHER_PROJECT_ID_FIELD_NUMBER: _ClassVar[int]
@@ -179,6 +193,8 @@ class SkillExecutionItemV1(_message.Message):
     DISABLE_MODEL_INVOCATION_FIELD_NUMBER: _ClassVar[int]
     ARGUMENT_HINT_FIELD_NUMBER: _ClassVar[int]
     FILES_MANIFEST_FIELD_NUMBER: _ClassVar[int]
+    ALLOWED_TOOLS_FIELD_NUMBER: _ClassVar[int]
+    RUN_SETTINGS_FIELD_NUMBER: _ClassVar[int]
     skill_id: int
     skill_version_id: int
     publisher_project_id: int
@@ -191,7 +207,9 @@ class SkillExecutionItemV1(_message.Message):
     disable_model_invocation: bool
     argument_hint: str
     files_manifest: _containers.RepeatedCompositeFieldContainer[SkillFileManifestEntryV1]
-    def __init__(self, skill_id: _Optional[int] = ..., skill_version_id: _Optional[int] = ..., publisher_project_id: _Optional[int] = ..., name: _Optional[str] = ..., description: _Optional[str] = ..., instructions: _Optional[str] = ..., source_scope: _Optional[str] = ..., trust_state: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., disable_model_invocation: _Optional[bool] = ..., argument_hint: _Optional[str] = ..., files_manifest: _Optional[_Iterable[_Union[SkillFileManifestEntryV1, _Mapping]]] = ...) -> None: ...
+    allowed_tools: _containers.RepeatedScalarFieldContainer[str]
+    run_settings: SkillRunSettingsV1
+    def __init__(self, skill_id: _Optional[int] = ..., skill_version_id: _Optional[int] = ..., publisher_project_id: _Optional[int] = ..., name: _Optional[str] = ..., description: _Optional[str] = ..., instructions: _Optional[str] = ..., source_scope: _Optional[str] = ..., trust_state: _Optional[str] = ..., manifest_sha256: _Optional[str] = ..., disable_model_invocation: _Optional[bool] = ..., argument_hint: _Optional[str] = ..., files_manifest: _Optional[_Iterable[_Union[SkillFileManifestEntryV1, _Mapping]]] = ..., allowed_tools: _Optional[_Iterable[str]] = ..., run_settings: _Optional[_Union[SkillRunSettingsV1, _Mapping]] = ...) -> None: ...
 
 class OrchestratorConfigV1(_message.Message):
     __slots__ = ("enabled", "capability_index_json", "search_only_mode", "total_capabilities", "max_delegation_depth")

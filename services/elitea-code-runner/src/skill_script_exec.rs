@@ -2,14 +2,14 @@
 //! Verifies script and input files with `O_NOFOLLOW` + SHA-256 before spawning
 //! native Python with `env_clear()`, zero shell, and compact receipt output.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::{Read as _, Write as _};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 
 use crate::code_prepared_extensions::SkillScriptSpec;
@@ -29,6 +29,10 @@ const MAX_OUTPUT_PATH_BYTES: usize = 256;
 const MAX_STDOUT_SUMMARY_BYTES: usize = 4096;
 const MAX_STDERR_SUMMARY_BYTES: usize = 2048;
 const MAX_STDIN_BYTES: usize = 64 * 1024;
+const MAX_WHEELS_BUNDLE_JSON_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_WHEELS_BUNDLE_FILES: usize = 4096;
+const MAX_WHEELS_BUNDLE_BYTES: u64 = 256 * 1024 * 1024;
+const SKILL_WHEELS_RUNTIME: &str = "cpython-3.12-skill-wheels";
 
 #[derive(Serialize)]
 pub(crate) struct OutputManifestItem {
@@ -57,11 +61,27 @@ pub(crate) fn run_from_request(request: &serde_json::Value) -> Result<SkillScrip
     )
     .map_err(|_| "invalid skill_script spec".to_owned())?;
     spec.validate().map_err(str::to_owned)?;
-    let use_wheels = request
+    let req_bundle_sha = request
         .get("dependency_bundle_sha256")
-        .and_then(serde_json::Value::as_str)
-        .is_some()
-        && Path::new(WORKSPACE_WHEELS_DIR).is_dir();
+        .and_then(serde_json::Value::as_str);
+    if let (Some(spec_sha), Some(req_sha)) =
+        (spec.dependency_bundle_sha256.as_deref(), req_bundle_sha)
+        && spec_sha != req_sha
+    {
+        return Err("dependency_bundle_sha256 mismatch between request and spec".to_owned());
+    }
+    let needs_wheels = spec.dependency_bundle_sha256.is_some() || req_bundle_sha.is_some();
+    let wheels_dir = if needs_wheels {
+        let dir = Path::new(WORKSPACE_WHEELS_DIR);
+        if !dir.is_dir() {
+            return Err(
+                "dependency_bundle_sha256 specified but /workspace/wheels is missing".to_owned(),
+            );
+        }
+        Some(dir)
+    } else {
+        None
+    };
 
     execute_in_dirs(
         DEFAULT_PYTHON_BIN,
@@ -71,7 +91,7 @@ pub(crate) fn run_from_request(request: &serde_json::Value) -> Result<SkillScrip
         Path::new(WORKSPACE_IN_DIR),
         Path::new(WORKSPACE_OUT_DIR),
         Path::new(WORKSPACE_TMP_DIR),
-        use_wheels.then_some(Path::new(WORKSPACE_WHEELS_DIR)),
+        wheels_dir,
     )
 }
 
@@ -115,6 +135,17 @@ pub(crate) fn execute_in_dirs(
         && sha256_hex(&stdin_bytes) != *expected_stdin
     {
         return Err("stdin SHA-256 mismatch".to_owned());
+    }
+    if spec.dependency_bundle_sha256.is_some() {
+        let dir = wheels_dir.ok_or_else(|| {
+            "dependency_bundle_sha256 specified without /workspace/wheels".to_owned()
+        })?;
+        let expected_manifest_sha = input_obj
+            .get("wheels_manifest_sha256")
+            .and_then(serde_json::Value::as_str);
+        verify_wheels_bundle_dir(dir, expected_manifest_sha)?;
+    } else if wheels_dir.is_some() {
+        return Err("unexpected wheels directory without dependency_bundle_sha256".to_owned());
     }
 
     let mut cmd = build_python_command(
@@ -317,6 +348,181 @@ fn open_and_verify_rel(
         return Err(format!("SHA-256 verification failed on {rel_path}"));
     }
     Ok(cur)
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct WheelBundleFileEntry {
+    bytes: u64,
+    path: String,
+    sha256: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WheelBundleManifest {
+    dependency_bundle_sha256: String,
+    files: Vec<WheelBundleFileEntry>,
+    requirements: Vec<String>,
+    revision: u32,
+    runtime: String,
+}
+
+#[derive(Serialize)]
+struct CanonicalWheelBundle<'a> {
+    files: &'a [WheelBundleFileEntry],
+    requirements: &'a [String],
+    revision: u32,
+    runtime: &'a str,
+}
+
+fn is_hex_sha256(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn verify_wheels_bundle_dir(
+    wheels_dir: &Path,
+    expected_manifest_sha: Option<&str>,
+) -> Result<(), String> {
+    let dir_meta = std::fs::symlink_metadata(wheels_dir)
+        .map_err(|err| format!("failed to stat wheels dir: {err}"))?;
+    if dir_meta.file_type().is_symlink() || !dir_meta.file_type().is_dir() {
+        return Err("wheels directory must be a non-symlink directory".to_owned());
+    }
+    let bundle_file = open_nofollow(&wheels_dir.join("bundle.json"))?;
+    let bundle_meta = bundle_file.metadata().map_err(|e| e.to_string())?;
+    if bundle_meta.len() > MAX_WHEELS_BUNDLE_JSON_BYTES {
+        return Err("wheels bundle.json exceeds size limit".to_owned());
+    }
+    let mut bundle_bytes = Vec::new();
+    bundle_file
+        .take(MAX_WHEELS_BUNDLE_JSON_BYTES + 1)
+        .read_to_end(&mut bundle_bytes)
+        .map_err(|e| e.to_string())?;
+    let manifest: WheelBundleManifest = serde_json::from_slice(&bundle_bytes)
+        .map_err(|_| "invalid wheels bundle.json".to_owned())?;
+    if manifest.revision != 1
+        || manifest.runtime != SKILL_WHEELS_RUNTIME
+        || !is_hex_sha256(&manifest.dependency_bundle_sha256)
+        || manifest.files.len() > MAX_WHEELS_BUNDLE_FILES
+    {
+        return Err("invalid wheels bundle metadata".to_owned());
+    }
+    if let Some(expected) = expected_manifest_sha
+        && manifest.dependency_bundle_sha256 != expected
+    {
+        return Err("wheels bundle digest does not match expected manifest SHA-256".to_owned());
+    }
+    let canonical = serde_json::to_vec(&CanonicalWheelBundle {
+        files: &manifest.files,
+        requirements: &manifest.requirements,
+        revision: manifest.revision,
+        runtime: &manifest.runtime,
+    })
+    .map_err(|_| "failed to serialize canonical wheels manifest".to_owned())?;
+    let computed_sha = sha256_hex(&canonical);
+    if computed_sha != manifest.dependency_bundle_sha256 {
+        return Err("wheels bundle.json self-digest verification failed".to_owned());
+    }
+
+    let mut expected: BTreeMap<String, (u64, String)> = BTreeMap::new();
+    let mut total_bytes = 0_u64;
+    let mut prev_path = String::new();
+    for entry in &manifest.files {
+        if entry.path.is_empty()
+            || entry.path == "bundle.json"
+            || entry.path.starts_with('/')
+            || entry.path.contains('\\')
+            || entry.path.contains('\0')
+            || entry
+                .path
+                .split('/')
+                .any(|seg| seg.is_empty() || matches!(seg, "." | ".."))
+            || !is_hex_sha256(&entry.sha256)
+            || (!prev_path.is_empty() && entry.path <= prev_path)
+        {
+            return Err("invalid or unsorted entry in wheels bundle.json".to_owned());
+        }
+        prev_path.clone_from(&entry.path);
+        total_bytes = total_bytes
+            .checked_add(entry.bytes)
+            .ok_or_else(|| "wheels bundle byte overflow".to_owned())?;
+        if total_bytes > MAX_WHEELS_BUNDLE_BYTES {
+            return Err("wheels bundle exceeds 256 MiB limit".to_owned());
+        }
+        expected.insert(entry.path.clone(), (entry.bytes, entry.sha256.clone()));
+    }
+
+    let mut seen = BTreeSet::new();
+    walk_wheels_dir(wheels_dir, "", 1, &expected, &mut seen)?;
+    if seen.len() != expected.len() {
+        return Err("missing declared file in wheels directory".to_owned());
+    }
+    Ok(())
+}
+
+fn walk_wheels_dir(
+    dir: &Path,
+    prefix: &str,
+    depth: usize,
+    expected: &BTreeMap<String, (u64, String)>,
+    seen: &mut BTreeSet<String>,
+) -> Result<(), String> {
+    if depth > 32 {
+        return Err("wheels directory depth limit exceeded".to_owned());
+    }
+    for entry in std::fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| "non-UTF8 filename in wheels directory".to_owned())?;
+        let rel = if prefix.is_empty() {
+            name
+        } else {
+            format!("{prefix}/{name}")
+        };
+        let path = entry.path();
+        let lmeta = std::fs::symlink_metadata(&path).map_err(|e| e.to_string())?;
+        if lmeta.file_type().is_symlink() {
+            return Err("symlink rejected in wheels directory".to_owned());
+        }
+        if lmeta.file_type().is_dir() {
+            walk_wheels_dir(&path, &rel, depth + 1, expected, seen)?;
+            continue;
+        }
+        if !lmeta.file_type().is_file() {
+            return Err("non-regular file rejected in wheels directory".to_owned());
+        }
+        if rel == "bundle.json" {
+            continue;
+        }
+        let Some((exp_bytes, exp_sha)) = expected.get(&rel) else {
+            return Err(format!("unexpected file in wheels directory: {rel}"));
+        };
+        let mut file = open_nofollow(&path)?;
+        let meta = file.metadata().map_err(|e| e.to_string())?;
+        if meta.len() != *exp_bytes {
+            return Err(format!("size mismatch on wheel file {rel}"));
+        }
+        let mut hasher = Sha256::new();
+        let mut buf = [0_u8; 32 * 1024];
+        loop {
+            let n = file.read(&mut buf).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+        }
+        if hex_lower(&hasher.finalize()) != *exp_sha {
+            return Err(format!("SHA-256 mismatch on wheel file {rel}"));
+        }
+        seen.insert(rel);
+    }
+    Ok(())
 }
 
 fn collect_output_manifest(out_dir: &Path) -> Result<Vec<OutputManifestItem>, String> {
@@ -581,6 +787,145 @@ mod tests {
         assert!(
             execute_in_dirs(
                 python, &request, &spec, &skill_dir, &in_dir, &out_dir, &tmp_dir, None
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn verifies_and_imports_wheels_and_fails_closed_on_tampering() {
+        let dir = tempfile::tempdir().unwrap();
+        let skill_dir = dir.path().join("skill");
+        let in_dir = dir.path().join("in");
+        let out_dir = dir.path().join("out");
+        let tmp_dir = dir.path().join("tmp");
+        let wheels_dir = dir.path().join("wheels");
+        std::fs::create_dir_all(skill_dir.join("scripts")).unwrap();
+        std::fs::create_dir_all(&in_dir).unwrap();
+        std::fs::create_dir_all(&out_dir).unwrap();
+        std::fs::create_dir_all(&tmp_dir).unwrap();
+        std::fs::create_dir_all(wheels_dir.join("demo_pkg")).unwrap();
+
+        let pkg_bytes = b"VALUE = 'from-wheel'\n";
+        std::fs::write(wheels_dir.join("demo_pkg/__init__.py"), pkg_bytes).unwrap();
+        let pkg_sha = sha256_hex(pkg_bytes);
+        let entries = vec![WheelBundleFileEntry {
+            bytes: pkg_bytes.len() as u64,
+            path: "demo_pkg/__init__.py".to_owned(),
+            sha256: pkg_sha,
+        }];
+        let reqs = vec!["demo_pkg".to_owned()];
+        let canonical = serde_json::to_vec(&CanonicalWheelBundle {
+            files: &entries,
+            requirements: &reqs,
+            revision: 1,
+            runtime: SKILL_WHEELS_RUNTIME,
+        })
+        .unwrap();
+        let bundle_sha = sha256_hex(&canonical);
+        let bundle_json = serde_json::json!({
+            "dependency_bundle_sha256": bundle_sha,
+            "files": entries,
+            "requirements": reqs,
+            "revision": 1,
+            "runtime": SKILL_WHEELS_RUNTIME,
+        });
+        std::fs::write(
+            wheels_dir.join("bundle.json"),
+            serde_json::to_vec(&bundle_json).unwrap(),
+        )
+        .unwrap();
+
+        let script =
+            b"import demo_pkg, pathlib\npathlib.Path('wheel.txt').write_text(demo_pkg.VALUE)\n";
+        std::fs::write(skill_dir.join("scripts/use_wheel.py"), script).unwrap();
+        let script_sha = sha256_hex(script);
+
+        let spec_val = serde_json::json!({
+            "skill_version_id": 8,
+            "manifest_sha256": "b".repeat(64),
+            "script_path": "scripts/use_wheel.py",
+            "args": [],
+            "input_artifacts": [],
+            "env_empty": true,
+            "network_none": true,
+            "dependency_bundle_sha256": "c".repeat(64),
+            "timeout_seconds": 15
+        });
+        let spec: SkillScriptSpec = serde_json::from_value(spec_val).unwrap();
+        let request = serde_json::json!({
+            "revision": 6,
+            "dependency_bundle_sha256": "c".repeat(64),
+            "input": {
+                "skill_package_files": [{"path": "scripts/use_wheel.py", "sha256": script_sha}],
+                "stdin_utf8": "",
+                "wheels_manifest_sha256": bundle_sha
+            }
+        });
+        let python = if Path::new(DEFAULT_PYTHON_BIN).exists() {
+            DEFAULT_PYTHON_BIN
+        } else {
+            "python3"
+        };
+
+        // Missing wheels_dir when dependency_bundle_sha256 is set must fail closed.
+        assert!(
+            execute_in_dirs(
+                python, &request, &spec, &skill_dir, &in_dir, &out_dir, &tmp_dir, None
+            )
+            .is_err()
+        );
+
+        let receipt = execute_in_dirs(
+            python,
+            &request,
+            &spec,
+            &skill_dir,
+            &in_dir,
+            &out_dir,
+            &tmp_dir,
+            Some(&wheels_dir),
+        )
+        .unwrap();
+        assert_eq!(receipt.status, "completed");
+        assert_eq!(
+            std::fs::read_to_string(out_dir.join("wheel.txt")).unwrap(),
+            "from-wheel"
+        );
+
+        // Tamper with a wheel file -> must reject before running Python.
+        std::fs::write(
+            wheels_dir.join("demo_pkg/__init__.py"),
+            b"VALUE = 'pwned'\n",
+        )
+        .unwrap();
+        assert!(
+            execute_in_dirs(
+                python,
+                &request,
+                &spec,
+                &skill_dir,
+                &in_dir,
+                &out_dir,
+                &tmp_dir,
+                Some(&wheels_dir),
+            )
+            .is_err()
+        );
+
+        // Restore and inject unexpected extra file -> must reject.
+        std::fs::write(wheels_dir.join("demo_pkg/__init__.py"), pkg_bytes).unwrap();
+        std::fs::write(wheels_dir.join("rogue.py"), b"x = 1\n").unwrap();
+        assert!(
+            execute_in_dirs(
+                python,
+                &request,
+                &spec,
+                &skill_dir,
+                &in_dir,
+                &out_dir,
+                &tmp_dir,
+                Some(&wheels_dir),
             )
             .is_err()
         );
