@@ -1150,9 +1150,13 @@ impl<C: AgentProgressConnector> CursorBoundAuthorizedAgentRun<C> {
         };
         let pipeline_trace_v1 =
             publisher.has_server_capability(crate::protocol::capabilities::CAP_PIPELINE_TRACE_V1);
+        let pipeline_state_writers_v1 = publisher
+            .has_server_capability(crate::protocol::capabilities::CAP_PIPELINE_STATE_WRITERS_V1);
         let command_binding =
             match AuthorizedNativeCommandBinding::from_verified(&verified, &request) {
-                Ok(binding) => binding.with_pipeline_trace_v1(pipeline_trace_v1),
+                Ok(binding) => binding
+                    .with_pipeline_trace_v1(pipeline_trace_v1)
+                    .with_pipeline_state_writers_v1(pipeline_state_writers_v1),
                 Err(error) => {
                     return AgentNativeAssemblyOutcome::Failed {
                         run: Box::new(Self {

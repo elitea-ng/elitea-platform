@@ -152,6 +152,10 @@ export interface ChatMessage {
   readonly pipelineStateMeta?: PipelineStateMeta | undefined;
   /** Node writer attribution per pipeline state key (`State` tab provenance). */
   readonly pipelineStateWriters?: Readonly<Record<string, string>> | undefined;
-  /** Per-child-scope state snapshots captured from nested `agent_on_transitional_edge` frames. */
-  readonly childPipelineStates?: Readonly<Record<string, { readonly state: Readonly<Record<string, unknown>>; readonly writers: Readonly<Record<string, string>> }>> | undefined;
+  /** Per-child-scope state snapshots captured from nested `agent_on_transitional_edge` or `pipeline_state_v1` frames. */
+  readonly childPipelineStates?: Readonly<Record<string, {
+    readonly state: Readonly<Record<string, unknown>>;
+    readonly writers: Readonly<Record<string, string>>;
+    readonly meta?: PipelineStateMeta | undefined;
+  }>> | undefined;
 }

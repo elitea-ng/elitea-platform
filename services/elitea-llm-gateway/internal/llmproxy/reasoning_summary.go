@@ -66,7 +66,7 @@ func reasoningActive(effort *string, enabled *bool) bool {
 	if enabled != nil && !*enabled {
 		return false
 	}
-	if effort != nil && (strings.EqualFold(*effort, "none") || strings.EqualFold(*effort, "disabled")) {
+	if effort != nil && (strings.EqualFold(*effort, "none") || strings.EqualFold(*effort, "off") || strings.EqualFold(*effort, "disabled")) {
 		return false
 	}
 	return true
@@ -74,8 +74,9 @@ func reasoningActive(effort *string, enabled *bool) bool {
 
 // applyChatThinkingSummaryDefaults ensures thinking-capable models emit
 // intermediate thought summaries on tool-calling / orchestrator chat turns:
-//   - OpenAI GPT-5.x / o-series tool-calling turns with reasoning enabled route
-//     through Bifrost's Responses adapter with reasoning.summary="auto".
+//   - OpenAI GPT-5.x / o-series turns (including unset reasoning_effort) route
+//     tool-calling turns through Bifrost's Responses adapter with
+//     reasoning.summary="auto" unless reasoning is explicitly disabled.
 //   - Gemini thinking models (including fixed_on variants that omit reasoning)
 //     receive an empty ChatReasoning struct so Bifrost enables IncludeThoughts.
 //   - Anthropic / Bedrock adaptive Claude models default display="summarized".
@@ -83,14 +84,35 @@ func applyChatThinkingSummaryDefaults(ctx *schemas.BifrostContext, bifReq *schem
 	if bifReq == nil {
 		return
 	}
-	if isOpenAIResponsesReasoningModel(bifReq.Provider, bifReq.Model) && bifReq.Params != nil && bifReq.Params.Reasoning != nil {
-		if reasoningActive(bifReq.Params.Reasoning.Effort, bifReq.Params.Reasoning.Enabled) {
-			if (bifReq.Provider == schemas.OpenAI || bifReq.Provider == schemas.Azure) &&
-				len(bifReq.Params.Tools) > 0 && ctx != nil && ctx.Value(schemas.BifrostContextKeyChangeRequestType) == nil {
+	if isOpenAIResponsesReasoningModel(bifReq.Provider, bifReq.Model) {
+		isDirectOpenAIOrAzure := bifReq.Provider == schemas.OpenAI || bifReq.Provider == schemas.Azure
+		hasExistingReasoning := bifReq.Params != nil && bifReq.Params.Reasoning != nil
+		if !isDirectOpenAIOrAzure && !hasExistingReasoning {
+			return
+		}
+		var effort *string
+		var enabled *bool
+		if hasExistingReasoning {
+			effort = bifReq.Params.Reasoning.Effort
+			enabled = bifReq.Params.Reasoning.Enabled
+		}
+		if reasoningActive(effort, enabled) {
+			willUpgradeToResponses := isDirectOpenAIOrAzure &&
+				bifReq.Params != nil && len(bifReq.Params.Tools) > 0 &&
+				ctx != nil && ctx.Value(schemas.BifrostContextKeyChangeRequestType) == nil
+			if willUpgradeToResponses {
 				ctx.SetValue(schemas.BifrostContextKeyChangeRequestType, schemas.ResponsesRequest)
 			}
-			if bifReq.Params.Reasoning.Summary == nil {
-				bifReq.Params.Reasoning.Summary = schemas.Ptr("auto")
+			if hasExistingReasoning || willUpgradeToResponses {
+				if bifReq.Params == nil {
+					bifReq.Params = &schemas.ChatParameters{}
+				}
+				if bifReq.Params.Reasoning == nil {
+					bifReq.Params.Reasoning = &schemas.ChatReasoning{}
+				}
+				if bifReq.Params.Reasoning.Summary == nil {
+					bifReq.Params.Reasoning.Summary = schemas.Ptr("auto")
+				}
 			}
 		}
 		return
@@ -130,9 +152,26 @@ func applyResponsesThinkingSummaryDefaults(bifReq *schemas.BifrostResponsesReque
 		}
 		return
 	}
-	if (isOpenAIResponsesReasoningModel(bifReq.Provider, bifReq.Model) ||
-		bifReq.Provider == schemas.Anthropic ||
-		bifReq.Provider == schemas.Bedrock) &&
+	if isOpenAIResponsesReasoningModel(bifReq.Provider, bifReq.Model) {
+		isDirectOpenAIOrAzure := bifReq.Provider == schemas.OpenAI || bifReq.Provider == schemas.Azure
+		if bifReq.Params == nil || bifReq.Params.Reasoning == nil {
+			if !isDirectOpenAIOrAzure {
+				return
+			}
+			if bifReq.Params == nil {
+				bifReq.Params = &schemas.ResponsesParameters{}
+			}
+			bifReq.Params.Reasoning = &schemas.ResponsesParametersReasoning{
+				Summary: schemas.Ptr("auto"),
+			}
+			return
+		}
+		if reasoningActive(bifReq.Params.Reasoning.Effort, nil) && bifReq.Params.Reasoning.Summary == nil {
+			bifReq.Params.Reasoning.Summary = schemas.Ptr("auto")
+		}
+		return
+	}
+	if (bifReq.Provider == schemas.Anthropic || bifReq.Provider == schemas.Bedrock) &&
 		bifReq.Params != nil && bifReq.Params.Reasoning != nil &&
 		reasoningActive(bifReq.Params.Reasoning.Effort, nil) &&
 		bifReq.Params.Reasoning.Summary == nil {

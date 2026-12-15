@@ -116,6 +116,7 @@ const SUBGRAPH_ENTRY_NODE: &str = "__elitea_subgraph_entry_v1";
 /// Root-only bookkeeping node that a finished thread re-enters instead of the
 /// pipeline entry point; see [`FinishedTurnCheckpointer`].
 const FINISHED_TURN_NODE: &str = "__elitea_finished_turn_v1";
+pub(super) const PIPELINE_STATE_WRITERS_STATE_KEY: &str = "__elitea_pipeline_state_writers_v1";
 const PIPELINE_DIGEST_DOMAIN: &[u8] = b"elitea.graph.pipeline.config.v1\0";
 
 type ValidatedState = (
@@ -960,9 +961,10 @@ impl PipelineGraphBuilder {
     where
         N: Node + 'static,
     {
+        let tracked = StateWriterNode::new(node);
         match self.reducers.clone() {
-            Some(reducers) => self.trace(ReducerGuard::new(node, reducers)),
-            None => self.trace(node),
+            Some(reducers) => self.trace(ReducerGuard::new(tracked, reducers)),
+            None => self.trace(tracked),
         }
     }
 
@@ -1063,6 +1065,64 @@ impl PipelineGraphBuilder {
                 ))
             }
         }
+    }
+}
+
+struct StateWriterNode<N> {
+    inner: N,
+}
+
+impl<N> StateWriterNode<N> {
+    const fn new(inner: N) -> Self {
+        Self { inner }
+    }
+}
+
+#[async_trait]
+impl<N> Node for StateWriterNode<N>
+where
+    N: Node,
+{
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    fn validate_against(&self, parent: &StateSchema) -> Result<(), GraphError> {
+        self.inner.validate_against(parent)
+    }
+
+    fn validate(&self) -> Result<(), GraphError> {
+        self.inner.validate()
+    }
+
+    async fn execute(&self, context: &NodeContext) -> Result<NodeOutput, GraphError> {
+        let mut output = self.inner.execute(context).await?;
+        let writer = self.inner.name();
+        if !writer.starts_with("__elitea_")
+            && !writer.is_empty()
+            && writer.len() <= 128
+            && !writer.chars().any(char::is_control)
+            && !output.updates.is_empty()
+        {
+            let mut writers = serde_json::Map::new();
+            for key in output.updates.keys() {
+                if key != PIPELINE_STATE_WRITERS_STATE_KEY
+                    && !super::state_modifier_trace::is_omitted_trace_state_key(key)
+                    && !key.is_empty()
+                    && key.len() <= 128
+                    && !key.chars().any(char::is_control)
+                {
+                    writers.insert(key.clone(), serde_json::Value::String(writer.to_owned()));
+                }
+            }
+            if !writers.is_empty() {
+                output.updates.insert(
+                    PIPELINE_STATE_WRITERS_STATE_KEY.to_owned(),
+                    serde_json::Value::Object(writers),
+                );
+            }
+        }
+        Ok(output)
     }
 }
 
@@ -2768,6 +2828,7 @@ impl PipelineDefinition {
             super::static_pause::STATIC_AFTER_CHECKPOINTS_STATE_KEY.to_owned(),
             super::static_pause::STATIC_TEXT_RESUME_STATE_KEY.to_owned(),
             PIPELINE_NODE_EVENT_SCOPE_STATE_KEY.to_owned(),
+            PIPELINE_STATE_WRITERS_STATE_KEY.to_owned(),
             PIPELINE_RESULT_TRACE_STATE_KEY.to_owned(),
             TURN_ATTACHMENTS_STATE_KEY.to_owned(),
             INPUT_ORIGIN_STATE_KEY.to_owned(),
@@ -3403,6 +3464,12 @@ impl PipelineDefinition {
         schema.channels.insert(
             "parallel_tasks".to_owned(),
             Channel::new("parallel_tasks")
+                .with_default(json!({}))
+                .with_reducer(Reducer::Custom(Arc::new(merge_or_clear_object))),
+        );
+        schema.channels.insert(
+            PIPELINE_STATE_WRITERS_STATE_KEY.to_owned(),
+            Channel::new(PIPELINE_STATE_WRITERS_STATE_KEY)
                 .with_default(json!({}))
                 .with_reducer(Reducer::Custom(Arc::new(merge_or_clear_object))),
         );
@@ -4062,6 +4129,7 @@ fn runtime_channel_default(channel: &str) -> serde_json::Value {
         "messages" | "chat_history" | "hitl_decisions" => json!([]),
         "parallel_tasks"
         | "state_types"
+        | PIPELINE_STATE_WRITERS_STATE_KEY
         | HITL_RESUME_STATE_KEY
         | DIRECT_TOOL_RESUME_STATE_KEY
         | LLM_TOOL_RESUME_STATE_KEY => {

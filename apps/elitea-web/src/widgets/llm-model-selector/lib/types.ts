@@ -1,5 +1,7 @@
 /** Type definitions for LLM Model Selector widget. */
 
+export type ReasoningControl = 'effort' | 'budget' | 'toggle' | 'fixed_on' | 'fixed_off';
+
 export interface LLMModel {
   id: string;
   name: string;
@@ -9,6 +11,7 @@ export interface LLMModel {
   shared?: boolean;
   supports_vision?: boolean;
   supports_reasoning?: boolean;
+  reasoning_control?: ReasoningControl;
   max_output_tokens?: number;
 }
 

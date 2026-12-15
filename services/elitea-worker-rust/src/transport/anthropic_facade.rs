@@ -947,13 +947,19 @@ fn native_generation(
     let uses_model_maximum = invocation.context_budget.is_some_and(|context| {
         !context.limits.max_output_fallback && max_tokens == context.limits.max_output_tokens
     });
-    let max_tokens = if uses_model_maximum {
-        max_tokens
+    let (max_tokens, budget) = if uses_model_maximum {
+        let clamped_budget = if invocation.max_tokens.is_none() && max_tokens > 1_024 {
+            budget.min(max_tokens - 1)
+        } else {
+            budget
+        };
+        (max_tokens, clamped_budget)
     } else {
-        max_tokens
+        let total = max_tokens
             .checked_add(budget)
             .filter(|value| i32::try_from(*value).is_ok())
-            .ok_or_else(invalid_anthropic_request)?
+            .ok_or_else(invalid_anthropic_request)?;
+        (total, budget)
     };
     if budget >= max_tokens {
         return Err(invalid_output_budget());
@@ -974,6 +980,8 @@ const fn anthropic_effort(level: Level) -> EffortLevel {
         Level::Low => EffortLevel::Low,
         Level::Medium => EffortLevel::Medium,
         Level::High => EffortLevel::High,
+        Level::XHigh => EffortLevel::XHigh,
+        Level::Max => EffortLevel::Max,
     }
 }
 

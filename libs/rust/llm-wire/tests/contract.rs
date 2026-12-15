@@ -234,13 +234,15 @@ fn the_thinking_table() {
         "low" => StepThinking::On(Level::Low),
         "medium" => StepThinking::On(Level::Medium),
         "high" => StepThinking::On(Level::High),
+        "xhigh" => StepThinking::On(Level::XHigh),
+        "max" => StepThinking::On(Level::Max),
         other => panic!("step {other}"),
     };
     let rows = table["openai_compatible"]
         .as_array()
         .cloned()
         .unwrap_or_default();
-    assert_eq!(rows.len(), 8);
+    assert_eq!(rows.len(), 11);
     for row in rows {
         let control = ReasoningControl::parse(row["control"].as_str().unwrap_or_default())
             .unwrap_or_else(|| panic!("control {row}"));
@@ -331,6 +333,8 @@ fn the_auto_policy() {
             "low" => StepThinking::On(Level::Low),
             "medium" => StepThinking::On(Level::Medium),
             "high" => StepThinking::On(Level::High),
+            "xhigh" => StepThinking::On(Level::XHigh),
+            "max" => StepThinking::On(Level::Max),
             other => panic!("expect {other}"),
         });
         assert_eq!(got, want, "{}", row["note"]);

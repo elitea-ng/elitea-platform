@@ -72,6 +72,8 @@ export function applyThinkingStep(action: ToolAction, step: ThinkingStep): ToolA
 
   const hasThinking = typeof step.thinking === 'string' && step.thinking.trim().length > 0;
   const isPipelineLlm = toolMeta['node_type'] === 'llm' || toolMeta['node_type'] === 'llm_node';
+  const hasRecordedThinking = hasThinking || Boolean(step['thinking_chunk_v1']) || action['hasThinking'] === true;
+  const isSettled = Boolean(step.timestamp_finish) || (!step['text_chunk_v1'] && !step['thinking_chunk_v1']);
   const updated: Record<string, unknown> = {
     ...action,
     ...hierarchy,
@@ -80,13 +82,29 @@ export function applyThinkingStep(action: ToolAction, step: ThinkingStep): ToolA
     toolOutputs: text,
     ...(step.timestamp_start ? { created_at: step.timestamp_start } : {}),
     ended_at: step.timestamp_finish,
-    ...(hasThinking || Boolean(step['thinking_chunk_v1']) || action['hasThinking'] === true ? { hasThinking: true } : {}),
+    ...(hasRecordedThinking ? { hasThinking: true } : !isPipelineLlm && isSettled ? { hasThinking: false } : {}),
     toolMeta,
   };
   // Only a real node name, never the model's own name echoed back.
   if (correctToolName?.trim() && correctToolName !== toolMeta['ls_model_name']) updated['name'] = correctToolName;
   if (step.thinking) updated['thinking'] = step.thinking;
   return updated as unknown as ToolAction;
+}
+
+/** Closes a non-pipeline primary LLM action at `agent_llm_end`, stamping `hasThinking: false` when empty. */
+export function settlePrimaryLlmAction(action: ToolAction, endedAt: string | number | undefined): ToolAction {
+  const rec = action as unknown as Record<string, unknown>;
+  const nodeType = action.toolMeta?.['node_type'];
+  const isPipelineLlm = nodeType === 'llm' || nodeType === 'llm_node';
+  const isReasoningStep = action.type === TOOL_ACTION_TYPES.Llm || action.type === 'thinking_step';
+  const hasThinkText = typeof rec['thinking'] === 'string' && (rec['thinking'] as string).trim().length > 0;
+  const stampNoThinking = isReasoningStep && !isPipelineLlm && rec['hasThinking'] !== true && !hasThinkText;
+  return {
+    ...action,
+    status: ToolActionStatus.complete,
+    ended_at: endedAt,
+    ...(stampNoThinking ? { hasThinking: false } : {}),
+  } as ToolAction;
 }
 
 /**

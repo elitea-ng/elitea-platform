@@ -5590,3 +5590,101 @@ async fn the_retired_paused_writer_meta_key_is_refused() {
         "{error}"
     );
 }
+
+#[tokio::test]
+async fn pipeline_execution_records_last_writer_node_id_in_pipeline_state_v1() {
+    const WRITER_PIPELINE: &str = r#"
+state:
+  items: list
+  shared_value: str
+  chunks: list
+  aggregated_rows: list
+  messages: list
+entry_point: first_mod
+nodes:
+  - id: first_mod
+    type: state_modifier
+    template: '["a", "b"]'
+    input: [input]
+    output: [items]
+    transition: set_shared
+  - id: set_shared
+    type: state_modifier
+    template: "draft-{{ input }}"
+    input: [input]
+    output: [shared_value]
+    transition: split_step
+  - id: split_step
+    type: split_out
+    source: items
+    output: [chunks]
+    split: {mode: list}
+    destination: chunk
+    transition: agg_step
+  - id: agg_step
+    type: aggregate
+    source: chunks
+    output: [aggregated_rows]
+    layout: split_out
+    regroup: none
+    operations:
+      - {operation: count_rows, output: count}
+    transition: second_mod
+  - id: second_mod
+    type: state_modifier
+    template: "final-{{ input }}"
+    input: [input]
+    output: [shared_value]
+    transition: route_step
+  - id: route_step
+    type: router
+    condition: "{{ shared_value }}"
+    routes: [END]
+    default_output: END
+    input: [shared_value]
+"#;
+    super::graph::compiler::PipelineDefinition::from_yaml(WRITER_PIPELINE)
+        .expect("valid writer yaml");
+    let sessions: Arc<dyn SessionService> = Arc::new(InMemorySessionService::new());
+    let checkpointer = Arc::new(MemoryCheckpointer::new());
+    let assembler = PipelineNativeAgentAssembler::with_state(sessions, checkpointer);
+    let mut request = pipeline_request();
+    request.payload.user_input = super::request::UserInput::Text("hello".to_owned());
+    request.payload.application["version_details"]["instructions"] = json!(WRITER_PIPELINE);
+    let invocation = assembler
+        .assemble(authorized_execution(&request, "execution-writers"))
+        .await
+        .expect("writer pipeline assembly");
+    let (mut run, _, _) = invocation.start().expect("writer pipeline start");
+    let mut state_event = None;
+    while let Some(ev) = run.next_event().await.expect("event") {
+        if let Some(parsed) = super::graph::pipeline_node_trace::PipelineStateEvent::from_event(&ev)
+            .expect("valid state trace")
+        {
+            state_event = Some(parsed);
+        }
+    }
+    let parsed = state_event.expect("terminal pipeline_state_v1 event");
+    let writers = parsed.state.writers.expect("persisted writers");
+    assert_eq!(writers.get("items").map(String::as_str), Some("first_mod"));
+    assert_eq!(
+        writers.get("shared_value").map(String::as_str),
+        Some("second_mod")
+    );
+    assert_eq!(
+        writers.get("chunks").map(String::as_str),
+        Some("split_step")
+    );
+    assert_eq!(
+        writers.get("aggregated_rows").map(String::as_str),
+        Some("agg_step")
+    );
+    assert!(!writers.contains_key("messages"));
+    assert!(!writers.contains_key("router_output"));
+    assert!(
+        parsed
+            .state
+            .internal_keys
+            .contains(&"router_output".to_owned())
+    );
+}
