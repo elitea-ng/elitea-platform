@@ -167,8 +167,8 @@ func TestPublishRefusesATokenWhoseAttachmentsChanged(t *testing.T) {
 				t.Fatalf("remove tags: %v", err)
 			}
 		},
-		"a pinned skill's text edited": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
-			if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET instructions = 'TODO edited after the check' WHERE id = (SELECT skill_version_id FROM p_1.entity_skill_mapping WHERE entity_version_id = $1)`, f.versionID); err != nil {
+		"a pinned skill text edited": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
+			if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET instructions = 'Answer in a different short line.' WHERE id = (SELECT skill_version_id FROM p_1.entity_skill_mapping WHERE entity_version_id = $1)`, f.versionID); err != nil {
 				t.Fatalf("edit skill text: %v", err)
 			}
 		},

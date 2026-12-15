@@ -216,7 +216,7 @@ func TestPublishValidationMainAgentNameAndDescription(t *testing.T) {
 		}
 	}
 	for _, finding := range append(append([]pubValFinding{}, result.CriticalIssues...), result.Warnings...) {
-		if finding.Field == "description" && finding.Context == "" {
+		if finding.Field == "description" && strings.HasPrefix(finding.Context, "agent: ") {
 			descFound = true
 		}
 	}
