@@ -152,7 +152,7 @@ const NOTES_MAX_LENGTH = 1000;
 
 /** The editor's Notes field takes a string of at most 1000 characters; anything else in a file is not carried. */
 function importedNotes(raw: unknown): string | undefined {
-  return typeof raw === 'string' && [...raw].length <= NOTES_MAX_LENGTH ? raw : undefined;
+  return typeof raw === 'string' && Array.from(raw).length <= NOTES_MAX_LENGTH ? raw : undefined;
 }
 
 /** The version's `meta`: the step limit, the internal tools, the editor notes and every rich block the file names. */
