@@ -194,7 +194,7 @@ export function SkillForm({
   const [preview, setPreview] = useState(false);
   const errors = useMemo(() => validateSkill(value), [value]);
 
-  const { editorText, fieldErrors, instructionsErrors, changeInstructions, markPasted, activeConflicts, applyHeaderConflicts, dismissConflicts } =
+  const { editorText, fieldErrors, instructionsErrors, changeInstructions, markPasted, recompose, activeConflicts, applyHeaderConflicts, dismissConflicts } =
     useSkillEditorView(value, onChange, showErrors);
 
   const changeField = (field: FieldName) => (event: ChangeEvent<HTMLInputElement>): void => {
@@ -292,6 +292,7 @@ export function SkillForm({
             value={editorText}
             onChange={changeInstructions}
             onPaste={markPasted}
+            onBlur={recompose}
             disabled={disabled}
             error={instructionsErrors && errors.instructions !== undefined}
             helperText={instructionsErrors ? errors.instructions : undefined}

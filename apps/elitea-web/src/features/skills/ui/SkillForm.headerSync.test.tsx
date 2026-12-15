@@ -182,4 +182,32 @@ describe('SkillForm SKILL.md header view', () => {
     expect(editor()).not.toHaveAttribute('maxlength');
     expect(isSkillValid(latest)).toBe(true);
   });
+
+  // A body typed over the whole editor (select all, type) leaves no header in
+  // the text; once the editor loses focus, and so after Save, it shows one again.
+  it('composes the header back around a header-less body when the editor loses focus', () => {
+    renderWithProviders(<Harness initial={seed} />);
+    fireEvent.change(editor(), { target: { value: 'Draft body only.' } });
+    expect(editor().value).toBe('Draft body only.');
+    expect(latest).toEqual({ ...seed, instructions: 'Draft body only.' });
+    fireEvent.blur(editor());
+    expect(editor().value).toBe('---\nname: reviewer\ndescription: Reviews code\n---\n\nDraft body only.');
+    expect(latest.instructions).toBe('Draft body only.');
+  });
+
+  it('shows header and body at once when the form moves to another version', () => {
+    const { rerender } = renderWithProviders(
+      <SkillForm
+        value={seed}
+        onChange={vi.fn()}
+      />,
+    );
+    rerender(
+      <SkillForm
+        value={{ ...seed, instructions: 'Other version body.' }}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(editor().value).toBe('---\nname: reviewer\ndescription: Reviews code\n---\n\nOther version body.');
+  });
 });

@@ -66,7 +66,15 @@ export function useSkillEditorView(
     onChange(next);
   };
 
+  // Text typed without a header (select all, type a body) is composed back into
+  // the header view when the editor loses focus: not per keystroke, which would
+  // fight a user who deletes the header, and in one step, not as a flicker.
+  const recompose = (): void => {
+    setView(viewOf(value));
+  };
+
   return {
+    recompose,
     editorText: inSync ? view.text : buildEditorText(value),
     // Name and Description errors show early only once a header edit moved them;
     // the Instructions error shows early only for a broken header.
