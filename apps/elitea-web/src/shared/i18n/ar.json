@@ -4758,7 +4758,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "غير محدد",
   "pages.admin.llmProviders.field.authMode": "المصادقة",
   "pages.admin.llmProviders.field.authModeKey": "المفتاح",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "هوية عبء العمل (حساب خدمة GKE)",
   "pages.admin.llmProviders.field.tokenAudience": "جمهور الرمز",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "اختياري. جمهور رمز Google ID المرسل إلى DIAL. إذا ترك فارغًا يُستخدم أصل نقطة النهاية.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "استخدام نقاط نهاية متوافقة مع Anthropic",

@@ -4951,7 +4951,6 @@
   "pages.admin.identityTrust.refusal.unresolved": "Your own permissions could not be checked, so the change was not saved. Try again.",
   "pages.admin.llmProviders.field.authMode": "Authentication",
   "pages.admin.llmProviders.field.authModeKey": "Key",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "Workload identity (GKE service account)",
   "pages.admin.llmProviders.field.tokenAudience": "Token audience",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "Optional. The audience of the Google ID token sent to DIAL. Empty uses the endpoint origin.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Use Anthropic-compatible endpoints",

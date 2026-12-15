@@ -259,5 +259,18 @@ describe('keyless Bedrock, Azure OpenAI and Vertex federation fields', () => {
         }),
       ),
     ).toEqual(['vertex_workload_identity_provider', 'vertex_service_account']);
+    // The server accepts the full resource name and refuses a malformed id;
+    // the form agrees with it.
+    const vertexInvalid = (provider: string) =>
+      Object.keys(
+        invalidProviderFields('vertex_ai', {
+          auth_mode: 'workload_identity',
+          vertex_workload_identity_provider: provider,
+        }),
+      );
+    expect(vertexInvalid(`//iam.googleapis.com/${WIF}`)).toEqual([]);
+    expect(
+      vertexInvalid('projects/123/locations/global/workloadIdentityPools/Pool_1/providers/prov'),
+    ).toEqual(['vertex_workload_identity_provider']);
   });
 });

@@ -4758,7 +4758,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Unspecified",
   "pages.admin.llmProviders.field.authMode": "身份驗證",
   "pages.admin.llmProviders.field.authModeKey": "鍵",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "工作負載身份（GKE 服務賬號）",
   "pages.admin.llmProviders.field.tokenAudience": "權杖受眾",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "可選。傳送給 DIAL 的 Google ID 權杖的受眾。留空則使用端點來源。",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "使用 Anthropic 相容端點",

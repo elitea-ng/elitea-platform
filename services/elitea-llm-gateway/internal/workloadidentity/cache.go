@@ -73,6 +73,15 @@ func newCredentialCache(now func() time.Time) *credentialCache {
 
 // get returns the cached parts for key, or runs exchange once for every
 // concurrent caller of key and caches its result.
+//
+// The exchange runs on a context detached from the caller that started it,
+// bounded by sharedExchangeTimeout: one caller's disconnect must not fail
+// the other callers that wait on the same exchange. Every caller, the first
+// one included, still stops waiting when its own context ends.
+//
+// A refresh that fails while the cached entry has not yet expired serves the
+// cached entry: it is the same identity's still-valid credential, not a
+// fallback. The next request tries the refresh again.
 func (c *credentialCache) get(
 	ctx context.Context, key string, exchange func(context.Context) (*material, error),
 ) ([]string, time.Time, error) {
@@ -82,35 +91,52 @@ func (c *credentialCache) get(
 		c.mu.Unlock()
 		return out, exp, nil
 	}
-	if call, ok := c.calls[key]; ok {
-		c.mu.Unlock()
-		select {
-		case <-call.done:
-			return call.val, call.exp, call.err
-		case <-ctx.Done():
-			return nil, time.Time{}, ctx.Err()
-		}
+	call, running := c.calls[key]
+	if !running {
+		call = &inflight{done: make(chan struct{})}
+		c.calls[key] = call
+		go c.run(context.WithoutCancel(ctx), key, call, exchange)
 	}
-	call := &inflight{done: make(chan struct{})}
-	c.calls[key] = call
 	c.mu.Unlock()
+	select {
+	case <-call.done:
+		return call.val, call.exp, call.err
+	case <-ctx.Done():
+		return nil, time.Time{}, ctx.Err()
+	}
+}
 
+// sharedExchangeTimeout bounds one shared exchange: up to two round trips
+// (an exchange and a chained AssumeRole or impersonation).
+const sharedExchangeTimeout = 2 * exchangeTimeout
+
+func (c *credentialCache) run(
+	ctx context.Context, key string, call *inflight, exchange func(context.Context) (*material, error),
+) {
+	ctx, cancel := context.WithTimeout(ctx, sharedExchangeTimeout)
+	defer cancel()
 	m, err := exchange(ctx)
 
 	c.mu.Lock()
 	delete(c.calls, key)
-	if err == nil {
+	switch {
+	case err == nil:
 		call.val, call.exp = m.strings(), m.expiry
 		c.store(key, m)
-	} else {
-		call.err = err
+	default:
+		if old, ok := c.entries[key]; ok && c.now().Before(old.expiry) {
+			call.val, call.exp = old.strings(), old.expiry
+		} else {
+			call.err = err
+		}
 	}
 	c.mu.Unlock()
 	close(call.done)
-	return call.val, call.exp, call.err
 }
 
-// store keeps m under key, zeroing the entry it replaces. Called with mu held.
+// store keeps m under key, zeroing the entry it replaces. When the cache is
+// full it drops expired entries, then the entry that expires first, so a
+// burst of probe keys cannot keep a credential row out. Called with mu held.
 func (c *credentialCache) store(key string, m *material) {
 	if old, ok := c.entries[key]; ok {
 		old.zero()
@@ -125,9 +151,16 @@ func (c *credentialCache) store(key string, m *material) {
 			}
 		}
 	}
-	if len(c.entries) >= maxCacheEntries {
-		m.zero() // not kept: the caller already holds its copy
-		return
+	for len(c.entries) >= maxCacheEntries {
+		var first string
+		var firstExp time.Time
+		for k, e := range c.entries {
+			if first == "" || e.expiry.Before(firstExp) {
+				first, firstExp = k, e.expiry
+			}
+		}
+		c.entries[first].zero()
+		delete(c.entries, first)
 	}
 	c.entries[key] = m
 }

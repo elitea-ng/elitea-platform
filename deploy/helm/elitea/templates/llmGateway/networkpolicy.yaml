@@ -154,11 +154,13 @@ spec:
           port: 80
     {{- else if eq $wi.metadata "aws-agent" }}
     # Keyless platform credentials, aws-pod-identity: the EKS Pod Identity
-    # agent on the node, which serves the association's credentials. Only this
-    # /32 on port 80.
+    # agent on the node, which serves the association's credentials. Only its
+    # IPv4 /32 and IPv6 /128 (IPv6 EKS clusters) on port 80.
     - to:
         - ipBlock:
             cidr: 169.254.170.23/32
+        - ipBlock:
+            cidr: fd00:ec2::23/128
       ports:
         - protocol: TCP
           port: 80

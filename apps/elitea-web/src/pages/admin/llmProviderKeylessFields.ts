@@ -151,7 +151,10 @@ export const WORKLOAD_IDENTITY_FIELDS: Readonly<Partial<Record<LlmProviderType, 
         'pages.admin.llmProviders.field.vertexWifProviderHelp',
         'Needed when the gateway runs outside GKE. Leave empty on GKE.',
       ),
-      pattern: /^projects\/\d+\/locations\/global\/workloadIdentityPools\/[^/\s]+\/providers\/[^/\s]+$/,
+      // The server's pattern: an optional //iam.googleapis.com/ prefix (the
+      // full resource name the Google console shows) and its id shape.
+      pattern:
+        /^(\/\/iam\.googleapis\.com\/)?projects\/\d{1,20}\/locations\/global\/workloadIdentityPools\/[a-z0-9-]{4,32}\/providers\/[a-z0-9-]{4,32}$/,
       invalidText: t(
         'pages.admin.llmProviders.invalid.vertexWifProvider',
         'Enter projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>.',

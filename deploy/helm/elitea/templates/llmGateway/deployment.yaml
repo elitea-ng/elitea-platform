@@ -342,6 +342,10 @@ spec:
         {{- if $wi.audiences }}
         - name: workload-identity
           projected:
+            # Readable by the non-root gateway user without an fsGroup. The
+            # tokens are short-lived and audience-bound; the volume is mounted
+            # in the gateway container only.
+            defaultMode: 0444
             sources:
               {{- range $target := list "aws" "azure" "gcp" }}
               {{- with get $wi.audiences $target }}

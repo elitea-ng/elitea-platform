@@ -4758,7 +4758,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Unspecified",
   "pages.admin.llmProviders.field.authMode": "تصدیق",
   "pages.admin.llmProviders.field.authModeKey": "کلید",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "ورک لوڈ آئیڈنٹٹی (GKE سروس اکاؤنٹ)",
   "pages.admin.llmProviders.field.tokenAudience": "ٹوکن ناظرین",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "اختیاری۔ DIAL کو بھیجے جانے والے Google ID ٹوکن کے ناظرین۔ خالی ہونے پر اینڈ پوائنٹ کا اوریجن استعمال ہوتا ہے۔",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Anthropic سے ہم آہنگ اینڈ پوائنٹس استعمال کریں",

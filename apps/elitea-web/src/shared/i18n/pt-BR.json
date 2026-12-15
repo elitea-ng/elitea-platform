@@ -4758,7 +4758,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Não especificado",
   "pages.admin.llmProviders.field.authMode": "Autenticação",
   "pages.admin.llmProviders.field.authModeKey": "Chave",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "Workload identity (conta de serviço do GKE)",
   "pages.admin.llmProviders.field.tokenAudience": "Audience do token",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "Opcional. A audience do token de ID do Google enviado ao DIAL. Vazio usa a origem do endpoint.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Usar endpoints compatíveis com Anthropic",

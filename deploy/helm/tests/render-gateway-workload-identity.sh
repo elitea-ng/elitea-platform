@@ -70,7 +70,7 @@ wiEnv() {
 # metadataRules <file> — the egress peers of the gateway policy that name a
 # 169.254.x address as their CIDR.
 metadataRules() {
-  yq 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-llm-gateway-egress") | .spec.egress[].to[].ipBlock.cidr | select(. == "169.254.*")' "$1"
+  yq 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-llm-gateway-egress") | .spec.egress[].to[].ipBlock.cidr | select(. == "169.254.*" or . == "fd00:ec2::*")' "$1"
 }
 
 refuses() {
@@ -141,7 +141,7 @@ refuses "a non-boolean llmGateway.workloadIdentity.enabled" "must be true or fal
 gwDep() { yq 'select(.kind == "Deployment" and .metadata.name == "elitea-llm-gateway") | '"$2" "$1"; }
 gwSA() { yq 'select(.kind == "ServiceAccount" and .metadata.name == "elitea-llm-gateway") | '"$2" "$1"; }
 envOf() { gwDep "$1" ".spec.template.spec.containers[0].env[] | select(.name == \"$2\") | .value"; }
-peers() { yq 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-llm-gateway-egress") | .spec.egress[].to[].ipBlock.cidr | select(. == "169.254.*")' "$1" | sort | tr '\n' ' '; }
+peers() { yq 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-llm-gateway-egress") | .spec.egress[].to[].ipBlock.cidr | select(. == "169.254.*" or . == "fd00:ec2::*")' "$1" | sort | tr '\n' ' '; }
 expect() { # expect <description> <actual> <wanted>
   [ "$2" = "$3" ] && pass "$1" || fail "$1: got '$2', wanted '$3'"
 }
@@ -169,6 +169,7 @@ expect "kubernetes projects exactly the named targets" \
   "$(gwDep "$WORK/k8s.yaml" '.spec.template.spec.volumes[] | select(.name == "workload-identity") | .projected.sources[] | .serviceAccountToken.path' | tr '\n' ' ')" "aws gcp "
 expect "kubernetes aws audience" "$(gwDep "$WORK/k8s.yaml" '.spec.template.spec.volumes[] | select(.name == "workload-identity") | .projected.sources[] | select(.serviceAccountToken.path == "aws") | .serviceAccountToken.audience')" sts.amazonaws.com
 expect "kubernetes gcp audience" "$(gwDep "$WORK/k8s.yaml" '.spec.template.spec.volumes[] | select(.name == "workload-identity") | .projected.sources[] | select(.serviceAccountToken.path == "gcp") | .serviceAccountToken.audience')" //iam.googleapis.com/render-audience
+expect "kubernetes token files readable without an fsGroup" "$(gwDep "$WORK/k8s.yaml" '.spec.template.spec.volumes[] | select(.name == "workload-identity") | .projected.defaultMode')" 0444
 expect "kubernetes token lifetime" "$(gwDep "$WORK/k8s.yaml" '.spec.template.spec.volumes[] | select(.name == "workload-identity") | .projected.sources[0].serviceAccountToken.expirationSeconds')" 1800
 expect "kubernetes mounts read-only at the token dir" \
   "$(gwDep "$WORK/k8s.yaml" '.spec.template.spec.containers[0].volumeMounts[] | select(.name == "workload-identity") | .mountPath + " " + (.readOnly | tostring)')" "/var/run/secrets/elitea.ai/workload-identity true"
@@ -185,7 +186,7 @@ expect "aws-irsa opens no link-local address" "$(peers "$WORK/irsa.yaml")" ""
 # aws-pod-identity
 render "$WORK/podid.yaml" "${WI[@]}" --set llmGateway.workloadIdentity.source=aws-pod-identity || fail "aws-pod-identity does not render"
 expect "aws-pod-identity renders SOURCE" "$(envOf "$WORK/podid.yaml" GATEWAY_WORKLOAD_IDENTITY_SOURCE)" aws-pod-identity
-expect "aws-pod-identity opens only the agent /32" "$(peers "$WORK/podid.yaml")" "169.254.170.23/32 "
+expect "aws-pod-identity opens only the agent /32 and /128" "$(peers "$WORK/podid.yaml")" "169.254.170.23/32 fd00:ec2::23/128 "
 expect "aws-pod-identity agent rule is port 80" \
   "$(yq 'select(.kind == "NetworkPolicy" and .metadata.name == "elitea-llm-gateway-egress") | .spec.egress[] | select(.to[0].ipBlock.cidr == "169.254.170.23/32") | .ports[].port' "$WORK/podid.yaml")" 80
 expect "aws-pod-identity adds no ServiceAccount annotation" "$(gwSA "$WORK/podid.yaml" '.metadata.annotations')" null

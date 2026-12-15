@@ -369,3 +369,30 @@ func TestFederatedEgressRefusal(t *testing.T) {
 		t.Error("a refused token endpoint was contacted")
 	}
 }
+
+// TestFailedExchangeIsSkippedOnAnUnlinkedRequest (review of #3887): a keyless
+// row whose exchange fails does not take the provider's other credentials
+// down on an unlinked request; a request whose model links that row gets the
+// named refusal.
+func TestFailedExchangeIsSkippedOnAnUnlinkedRequest(t *testing.T) {
+	keyMode := wiRow("key-1", "amazon_bedrock", false, map[string]any{
+		"aws_access_key_id": "AKIA-TENANT", "aws_secret_access_key": "tenant-literal-secret", "aws_region_name": "eu-west-1",
+	})
+	rows := map[string][][]any{
+		publicProject: {wiRow("b-1", "amazon_bedrock", true, bedrockWIData())},
+		callerProject: {keyMode},
+	}
+	cloud := newFakeCloud(t)
+	cloud.fail.Store(true)
+	a := fedAccount(t, true, cloud.federation(workloadidentity.SourceKubernetes), rows)
+	keys, err := a.GetKeysForProvider(bifrostCtx(callerProject), schemas.Bedrock)
+	if err != nil || len(keys) != 1 || keys[0].ID != "key-1" {
+		t.Fatalf("unlinked: keys=%+v err=%v, want the key-mode row with the keyless row skipped", keys, err)
+	}
+
+	ctx := ctxWithLink(callerProject, LinkedCredential{ProjectID: publicProject, ConfigID: "b-1", Title: "b-1"})
+	keys, err = a.GetKeysForProvider(ctx, schemas.Bedrock)
+	if !errors.Is(err, ErrWorkloadIdentityExchangeFailed) || len(keys) != 0 {
+		t.Fatalf("linked: keys=%+v err=%v, want the named exchange refusal", keys, err)
+	}
+}

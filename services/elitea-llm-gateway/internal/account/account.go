@@ -727,9 +727,12 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 		// Keyless rows (#3887): exchange the gateway's identity for the
 		// target's short-lived credentials. After every guard, and after the
 		// secret resolve that a keyless row passes with nothing to resolve. A
-		// failed exchange fails the call with its named reason: serving
-		// another credential instead would move the traffic to an account
-		// nobody chose.
+		// failed exchange on a LINKED request fails the call with its named
+		// reason: the model names this row, and serving another credential
+		// would move the traffic to an account nobody chose. On an unlinked
+		// request the row is skipped, like a keyless row refused at admit:
+		// one broken platform row must not take the provider's other
+		// credentials down.
 		if c.workloadIdentity {
 			if err := a.prepareWorkloadIdentity(ctx, provider, &c, azureBearers, dialAudiences); err != nil {
 				reason := credentialRejectionReason(err)
@@ -740,8 +743,16 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 					"credential_project_id", c.ownerProjectID,
 					"provider", gatewaycodes.NormalizeProvider(string(provider)),
 					"config_id", c.configID,
+					"skipped", !linked,
 				)
-				return nil, fmt.Errorf("account: credential %s: %w", c.configID, err)
+				refusal := fmt.Errorf("account: credential %s: %w", c.configID, err)
+				if linked {
+					return nil, refusal
+				}
+				if skipped == nil {
+					skipped = refusal
+				}
+				continue
 			}
 		}
 

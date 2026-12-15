@@ -4758,7 +4758,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Sin especificar",
   "pages.admin.llmProviders.field.authMode": "Autenticación",
   "pages.admin.llmProviders.field.authModeKey": "Clave",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "Workload identity (cuenta de servicio de GKE)",
   "pages.admin.llmProviders.field.tokenAudience": "Audiencia del token",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "Opcional. La audiencia del token de ID de Google enviado a DIAL. Vacío usa el origen del endpoint.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Usar endpoints compatibles con Anthropic",
