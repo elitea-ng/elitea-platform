@@ -57,6 +57,7 @@ export { useSyncChatMessage } from './model/useSyncChatMessage';
 
 // REST-start + SSE-replay chat transport (issue #93) — waived, see budgets-core.mjs.
 export { useChatStreamTransport } from './model/useChatStreamTransport';
+export { useBuilderResultRefresh } from './model/useBuilderResultRefresh';
 export type { UseChatStreamTransportParams, UseChatStreamTransportResult } from './model/useChatStreamTransport';
 export type { ChatStreamContext } from './lib/chatStreamReducer';
 // Steering during execution (client contract 1.27): send while a cloud turn runs.

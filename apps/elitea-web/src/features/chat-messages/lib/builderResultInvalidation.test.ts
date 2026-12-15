@@ -1,0 +1,50 @@
+import { QueryClient } from '@tanstack/react-query';
+import { describe, expect, it, vi } from 'vitest';
+
+import { getListApplicationsQueryKey } from '@/shared/api/generated/applications/applications';
+import { getListSkillsQueryKey } from '@/shared/api/generated/skills/skills';
+
+import { invalidateBuilderFrame } from './builderResultInvalidation';
+import type { ChatStreamFrame } from './chatStreamFrame';
+
+function toolEnd(toolName: string, output: unknown, extra: Record<string, unknown> = {}): ChatStreamFrame {
+  return { type: 'agent_tool_end', response_metadata: { tool_name: toolName, tool_output: output, ...extra } } as unknown as ChatStreamFrame;
+}
+
+function spyClient(): { client: QueryClient; keys: () => unknown[] } {
+  const client = new QueryClient();
+  const spy = vi.spyOn(client, 'invalidateQueries').mockResolvedValue();
+  return { client, keys: () => spy.mock.calls.map(([filters]) => (filters as { queryKey: unknown }).queryKey) };
+}
+
+describe('invalidateBuilderFrame', () => {
+  it('refreshes the applications list when an agent was written', () => {
+    const { client, keys } = spyClient();
+    expect(invalidateBuilderFrame(client, 5, toolEnd('builder_apply', { entity_type: 'agent', entity_id: 9, name: 'A', op: 'create' }))).toBe(true);
+    expect(keys()).toEqual([getListApplicationsQueryKey('5')]);
+  });
+
+  it('refreshes the applications list for a pipeline and the skills list for a skill', () => {
+    const pipeline = spyClient();
+    invalidateBuilderFrame(pipeline.client, 5, toolEnd('builder_apply', { entity_type: 'pipeline', entity_id: 9 }));
+    expect(pipeline.keys()).toEqual([getListApplicationsQueryKey('5')]);
+    const skill = spyClient();
+    invalidateBuilderFrame(skill.client, '5', toolEnd('create_or_update_skill', 'Created Skill: [S](/app/skills/all/3).'));
+    expect(skill.keys()).toEqual([getListSkillsQueryKey('5')]);
+  });
+
+  it('refreshes every builder list when the answer cannot be read', () => {
+    const { client, keys } = spyClient();
+    invalidateBuilderFrame(client, 5, toolEnd('builder_apply', ''));
+    expect(keys()).toEqual([getListApplicationsQueryKey('5'), getListSkillsQueryKey('5')]);
+  });
+
+  it('leaves the lists alone for other tools, failed calls and other frames', () => {
+    const { client, keys } = spyClient();
+    expect(invalidateBuilderFrame(client, 5, toolEnd('remember', { status: 'active' }))).toBe(false);
+    expect(invalidateBuilderFrame(client, 5, toolEnd('builder_apply', { error: 'x' }, { is_error: true }))).toBe(false);
+    expect(invalidateBuilderFrame(client, 5, { ...toolEnd('builder_apply', {}), type: 'agent_tool_start' } as ChatStreamFrame)).toBe(false);
+    expect(invalidateBuilderFrame(client, undefined, toolEnd('builder_apply', {}))).toBe(false);
+    expect(keys()).toEqual([]);
+  });
+});

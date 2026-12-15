@@ -35,9 +35,17 @@ On a toolkit, turn on its MCP option and select which of its tools are exposed.
 
 <Screenshot id="agent-tools-menu-mcp-toggle" alt="An agent's Tools menu with the Agent & Pipeline Builder toggle visible" />
 
-<Note>
-This page describes calling existing agents and toolkit tools through the module. Whether the module can also create or update agents and pipelines directly could not be verified against the current source and is not documented here as present.
-</Note>
+## After it creates or updates something
+
+When the module creates or updates an agent, a pipeline or a skill, a chip under the reply names it ("Agent created", "Pipeline updated") and opens its editor. The new agent or pipeline is in **+** → **Agents** and **Pipelines** right away, and a new skill is in the skill pickers, without reloading the page. A change that was only proposed, or that was refused, shows no chip.
+
+{/* source: services/elitea-main/internal/api/v2/mcp/builder_apply_link.go (builder_apply result); apps/elitea-web/src/features/chat-messages/ui/chat-box/BuilderResultChips.tsx; apps/elitea-web/src/features/chat-messages/lib/builderResultInvalidation.ts */}
+
+## When the module is off
+
+With **Agent & Pipeline Builder** off, the chat has no tool to create or change agents, pipelines or skills. The chat model is told so and is asked to say it cannot and to give the definition as text instead. That instruction guides the model; it is not a check, so a reply that says something was created is still worth confirming in **Agents**, and the chip above is the sign that it was. Turn the module on under **+** → **Modules** to have the chat create it.
+
+{/* source: services/elitea-main/internal/application/agentexecution/builder_notice.go (builderNoticeFor), appended to the chat instructions in adhoc.go; applies to chats with a model and no saved agent */}
 
 ## Related
 

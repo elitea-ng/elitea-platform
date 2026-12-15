@@ -371,6 +371,7 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 	var wg sync.WaitGroup
 	var successes atomic.Int32
 	var failures atomic.Int32
+	var applied atomic.Value
 	for range workers {
 		wg.Add(1)
 		go func() {
@@ -381,10 +382,18 @@ func TestBuilderApplyConcurrentDoubleClaimAndAuthzMatrix(t *testing.T) {
 				failures.Add(1)
 			} else {
 				successes.Add(1)
+				applied.Store(res)
 			}
 		}()
 	}
 	wg.Wait()
+	// #3743: the success names the created agent and where to open it.
+	if res, _ := applied.Load().(map[string]any); res != nil {
+		_, body := decodeBuilderResultText(t, res)
+		if body["link"] != "/app/agents/all/102" || body["entity_type"] != "agent" || body["entity_id"] != float64(102) {
+			t.Fatalf("apply result lacks the entity link: %+v", body)
+		}
+	}
 
 	if successes.Load() != 1 || failures.Load() != workers-1 {
 		t.Fatalf("concurrent double-claim invariant violated: successes=%d failures=%d", successes.Load(), failures.Load())
