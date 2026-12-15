@@ -22,10 +22,17 @@
  * E5.13c (issue 2675): the Rules tab, at the end of this file. An
  * administrator turns a rule off and the change is a row of the Audit Trail;
  * the rule is turned back on (a reset) so the stack's rules stay as seeded.
+ *
+ * E5.14c (issue 2677): an administrator throttles the person a signal names,
+ * sees the throttle active on the Responses tab and ends it, at the end of
+ * this file. The stack's ledger holds no signal (see E5.4a), so the signal,
+ * the throttle and the response list are served from the `v2.yaml` examples
+ * over the real console.
  */
 import { test, expect } from '@playwright/test';
 
 import { BASE_URL, STORAGE_STATE } from '../../../playwright.config';
+import { SECURITY_RESPONSES_EXAMPLE } from '../../fixtures/securityResponsesExample';
 import { SECURITY_SIGNAL_DETAIL_EXAMPLE, SECURITY_SIGNAL_LIST_EXAMPLE } from '../../fixtures/securitySignalListExample';
 import { SEEDED_SIGNAL_TYPE, seededSignalId } from '../../fixtures/securitySignalSeed';
 import { SECURITY_SIGNAL_AGGREGATES_EXAMPLE } from '../../fixtures/securitySignalsExample';
@@ -342,6 +349,87 @@ test('an administrator turns a rule off on the Rules tab and the change shows in
     page.getByTestId('security-rule-drawer').getByTestId('security-rule-reset').click(),
   ]);
   expect(restored.status(), await restored.text()).toBe(200);
+});
+
+test('an administrator throttles a person from a signal, sees it active and ends it', async ({ page }) => {
+  const first = SECURITY_SIGNAL_LIST_EXAMPLE.signals[0];
+  const subject = { type: 'user', id: '3b7c9e2a-1d4f-4a6b-8c0e-2f5a7d9b1c3e', role: 'subject' };
+  const [example] = SECURITY_RESPONSES_EXAMPLE.responses;
+  // The served response: none until the throttle, then the one it started.
+  let throttle: Record<string, unknown> | null = null;
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signals'),
+    (route) => route.fulfill({ json: SECURITY_SIGNAL_LIST_EXAMPLE }),
+  );
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${first.signal_id}`),
+    (route) => route.fulfill({ json: { ...SECURITY_SIGNAL_DETAIL_EXAMPLE, ...first, actor: subject, contributing_signal_ids: [] } }),
+  );
+  const acted = page.waitForRequest(
+    (r) => r.url().endsWith(`/api/v2/admin/security_signals/${first.signal_id}/actions/throttle_user`) && r.method() === 'POST',
+  );
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/admin/security_signals/${first.signal_id}/actions/throttle_user`),
+    (route) => {
+      const now = Date.now();
+      throttle = {
+        ...example, cause: 'manual', rule_id: undefined, signal_id: first.signal_id, subject: subject.id,
+        started_at: new Date(now).toISOString(), expires_at: new Date(now + 4 * 3_600_000).toISOString(),
+      };
+      return route.fulfill({
+        json: {
+          signal_id: first.signal_id, state: 'acknowledged', reason_code: 'confirmed_abuse', note: null,
+          action: 'throttle_user', suspension_id: null, response_id: example.id, created_at: new Date(now).toISOString(),
+        },
+      });
+    },
+  );
+  await page.route(
+    (url) => url.pathname.endsWith('/api/v2/admin/security_signal_responses'),
+    (route) => route.fulfill({ json: { responses: throttle === null ? [] : [throttle] } }),
+  );
+  const ended = page.waitForRequest((r) => r.url().endsWith(`/api/v2/admin/security_signal_responses/${example.id}:end`) && r.method() === 'POST');
+  await page.route(
+    (url) => url.pathname.endsWith(`/api/v2/admin/security_signal_responses/${example.id}:end`),
+    (route) => {
+      const now = new Date().toISOString();
+      throttle = throttle === null ? null : { ...throttle, state: 'ended', ended_at: now, ended_by: 'operator' };
+      return route.fulfill({ json: throttle });
+    },
+  );
+
+  // The console document is the real server's, never routed: the button's
+  // gate reads the two actions the throttle needs from it.
+  const consoleRead = page.waitForResponse(
+    (r) => new URL(r.url()).pathname.endsWith('/api/v2/admin/console') && r.request().method() === 'GET',
+  );
+  await page.goto(`${BASE_URL}/admin/app/security/signals/list`, { waitUntil: 'domcontentloaded' });
+  const consoleDocument = (await (await consoleRead).json()) as { actions?: unknown };
+  expect(consoleDocument.actions).toEqual(expect.arrayContaining(['security_signals_review', 'llm_policy_manage']));
+  await page.getByTestId(`security-signal-row-${first.signal_id}`).click({ timeout: 20_000 });
+  const drawer = page.getByTestId('security-signal-drawer');
+  const button = drawer.getByTestId('security-signal-action-throttle-user');
+  await expect(button).toBeEnabled({ timeout: 20_000 });
+  await button.click();
+  const dialog = page.getByTestId('security-signal-throttle-dialog');
+  await openMuiSelect(dialog.getByRole('combobox').first());
+  await page.getByRole('option', { name: 'Confirmed abuse', exact: true }).click();
+  await openMuiSelect(dialog.getByRole('combobox').nth(1));
+  // Exact: '4 h' is also the end of '24 h'.
+  await page.getByRole('option', { name: '4 h', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Throttle user' }).click();
+  expect((await acted).postDataJSON()).toEqual({ reason_code: 'confirmed_abuse', duration_seconds: 14400, requests_per_min: 5 });
+  await expect(drawer.getByTestId('security-signal-throttle-done')).toBeVisible();
+  await page.getByRole('dialog', { name: 'Security signal' }).getByRole('button', { name: 'Close' }).click();
+
+  await page.getByTestId('admin-security-signals-tab-responses').click();
+  await expect(page).toHaveURL(/\/admin\/app\/security\/signals\/responses$/);
+  const row = page.getByTestId(`security-response-row-${example.id}`);
+  await expect(row.getByTestId('security-response-state')).toHaveAttribute('data-state', 'active', { timeout: 20_000 });
+  await row.getByTestId(`security-response-end-${example.id}`).click();
+  await ended;
+  await expect(row.getByTestId('security-response-state')).toHaveAttribute('data-state', 'ended', { timeout: 20_000 });
+  await expect(row.getByTestId(`security-response-end-${example.id}`)).toHaveCount(0);
 });
 
 /*

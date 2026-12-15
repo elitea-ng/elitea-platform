@@ -209,7 +209,7 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
     ),
     item('kill-switch', 'agents_governance', '/kill-switch', t('pages.admin.nav.killSwitch', 'Kill switch'), StopCircleOutlinedIcon),
     // Security, the auditor's home (R3.12, issue 2543). The Overview, Signals,
-    // Rules and Export pages of ADR-0058 are tabs of the one signals item: its
+    // Rules, Responses and Export pages of ADR-0058 are tabs of the one signals item: its
     // path is the parent route `/security/signals` (`./securityRoutes.tsx`), so
     // every tab's child route highlights it. The Overview shipped with E5.3
     // (issue 2405).
@@ -228,6 +228,7 @@ export function adminConsoleNavItems(): readonly AdminConsoleNavItem[] {
           `${SECURITY_SIGNALS_CONSOLE.path}/`,
           `${SECURITY_SIGNALS_CONSOLE.path}/list`,
           `${SECURITY_SIGNALS_CONSOLE.path}/rules`,
+          `${SECURITY_SIGNALS_CONSOLE.path}/responses`,
           `${SECURITY_SIGNALS_CONSOLE.path}/export`,
           `${SECURITY_SIGNALS_CONSOLE.path}/$signalId`,
         ],

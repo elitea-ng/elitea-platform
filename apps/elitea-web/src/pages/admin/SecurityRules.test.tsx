@@ -3,13 +3,16 @@
  * REAL admin router, from the `v2.yaml` examples: the table (with the
  * `derived.admin_membership_spread` row), an edit and a reset sending the
  * right request, no delete control anywhere, a view-only caller without an
- * edit control, and the weakening warning.
+ * edit control, and the weakening warning; and the editor's Dry run (E5.15,
+ * issue 2417) showing the count and the matches, with the lower-bound
+ * wording when coalesced signals are in the range.
  */
 import { HttpResponse, http } from 'msw';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  getDryRunSecuritySignalRuleResponseMock,
   getListSecuritySignalRulesResponseMock,
   getUpdateSecuritySignalRuleResponseMock,
 } from '@/shared/api/generated/admin/admin.msw';
@@ -24,6 +27,17 @@ import { mountAdmin, setActions, setUpAccess } from './__tests__/accessHarness';
 const RULES = '*/admin/security_signal_rules';
 const [SPREAD] = getListSecuritySignalRulesResponseMock().rules as [SecuritySignalRule];
 const TUNED = getUpdateSecuritySignalRuleResponseMock();
+const DRY_RUN = getDryRunSecuritySignalRuleResponseMock();
+
+/**
+ * Picks `name` in the MUI select whose hidden input carries the test id: a
+ * change event on that input does not reach a select with a numeric value,
+ * so the test opens the list and clicks the option, as a person does.
+ */
+async function pickOption(input: HTMLElement, name: string): Promise<void> {
+  fireEvent.mouseDown(within(input.parentElement!).getByRole('combobox'));
+  fireEvent.click(await screen.findByRole('option', { name }));
+}
 
 interface Sent {
   readonly method: string;
@@ -230,6 +244,59 @@ describe('the Security signals rules tab', () => {
     expect(within(drawer).queryByTestId('security-rule-editor')).toBeNull();
     expect(within(drawer).queryByTestId('security-rule-save')).toBeNull();
     expect(within(drawer).queryByTestId('security-rule-reset')).toBeNull();
+  }, testTimeout(30_000));
+
+  it('dry-runs the editor values and shows the count and the matches', async () => {
+    serveRules([SPREAD]);
+    const sent: unknown[] = [];
+    server.use(
+      http.post(`${RULES}/:dryRun`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json(DRY_RUN);
+      }),
+    );
+    await openRules();
+    const drawer = await openRule(SPREAD.rule_id);
+    fireEvent.change(within(drawer).getByTestId('security-rule-threshold'), { target: { value: '4' } });
+    await pickOption(within(drawer).getByTestId('security-rule-dry-run-range'), '14 days');
+    fireEvent.click(within(drawer).getByTestId('security-rule-dry-run-start'));
+    const result = await within(drawer).findByTestId('security-rule-dry-run-result');
+    expect(sent).toHaveLength(1);
+    const body = sent[0] as { threshold: number; enabled: boolean; since: string; until: string };
+    expect(body).toMatchObject({ enabled: true, threshold: 4, window_seconds: null, min_confidence: null, params: null });
+    expect(Date.parse(body.until) - Date.parse(body.since)).toBe(14 * 86_400_000);
+    expect(within(result).getByTestId('security-rule-dry-run-count')).toHaveTextContent(`Would have fired ${DRY_RUN.fires} times`);
+    expect(within(result).getAllByTestId('security-rule-dry-run-match')).toHaveLength(DRY_RUN.matches.length);
+    expect(within(result).getAllByTestId('security-rule-dry-run-match')[0]).toHaveTextContent(DRY_RUN.matches[0]!.contributing_signal_ids[0]!);
+    expect(within(result).queryByTestId('security-rule-dry-run-lower-bound')).toBeNull();
+    expect(sent.some((call) => (call as { notify_route_id?: unknown }).notify_route_id !== undefined)).toBe(false);
+    // A changed value hides the result: it was computed for threshold 4.
+    fireEvent.change(within(drawer).getByTestId('security-rule-threshold'), { target: { value: '5' } });
+    await waitFor(() => expect(within(drawer).queryByTestId('security-rule-dry-run-result')).toBeNull());
+  }, testTimeout(30_000));
+
+  it('says the dry run count is a lower bound when coalesced signals are in the range, and when the bound cut it short', async () => {
+    serveRules([SPREAD]);
+    server.use(
+      http.post(`${RULES}/:dryRun`, () =>
+        HttpResponse.json({ ...DRY_RUN, coalesced: 5, lower_bound: true, truncated: true, truncated_by: 'rows' }),
+      ),
+    );
+    await openRules();
+    const drawer = await openRule(SPREAD.rule_id);
+    fireEvent.click(within(drawer).getByTestId('security-rule-dry-run-start'));
+    const result = await within(drawer).findByTestId('security-rule-dry-run-result');
+    expect(within(result).getByTestId('security-rule-dry-run-count')).toHaveTextContent('at least');
+    expect(within(result).getByTestId('security-rule-dry-run-lower-bound')).toHaveTextContent('5 repeated signals');
+    expect(within(result).getByTestId('security-rule-dry-run-truncated')).toHaveAttribute('data-by', 'rows');
+  }, testTimeout(30_000));
+
+  it('offers no dry run for a value the server would refuse', async () => {
+    serveRules([SPREAD]);
+    await openRules();
+    const drawer = await openRule(SPREAD.rule_id);
+    fireEvent.change(within(drawer).getByTestId('security-rule-threshold'), { target: { value: '0' } });
+    expect(within(drawer).getByTestId('security-rule-dry-run-start')).toBeDisabled();
   }, testTimeout(30_000));
 
   it('says the rules could not be read, never that there are none', async () => {

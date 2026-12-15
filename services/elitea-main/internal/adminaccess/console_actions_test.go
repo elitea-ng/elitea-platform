@@ -69,6 +69,7 @@ func TestConsoleActionsHeld(t *testing.T) {
 		adminaccess.RunsEvidenceRead:          "runs_evidence_read",
 		adminaccess.SecuritySignalsReidentify: "security_signals_reidentify",
 		adminaccess.SecuritySignalsManage:     "security_signals_manage",
+		adminaccess.LLMPolicyManage:           "llm_policy_manage",
 	} {
 		if held := adminaccess.ConsoleActionsHeld(adminaccess.Set{name: true}); !slices.Equal(held, []string{want}) {
 			t.Errorf("%s holds %v, want [%s]", name, held, want)
