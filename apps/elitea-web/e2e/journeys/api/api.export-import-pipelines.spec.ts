@@ -46,7 +46,7 @@
  */
 import { test, expect } from '@playwright/test';
 
-import { AUTOTEST_PREFIX } from '../../fixtures/api';
+import { AUTOTEST_PREFIX, codeSandboxAvailable } from '../../fixtures/api';
 import {
   CODE_NODE,
   DECISION_NODE,
@@ -67,6 +67,7 @@ import {
   importedAgentId,
   llmNode,
   parsePipelineInstructions,
+  postApplication,
   pipelineInstructions,
   printerNode,
   readApplication,
@@ -392,12 +393,15 @@ test('PEXP-008: a branching topology survives with every node and its transition
 
 test('PEXP-009: every node type survives the round trip', async ({ request }) => {
   const name = autotestName('pexp_allnodes');
+  // Code needs the deployment's code sandbox (#3780); without one the node is
+  // refused at create, which PEXP-009b asserts.
+  const withCode = await codeSandboxAvailable(request);
   let createdId: string | undefined;
   let importedId: string | undefined;
   try {
     const nodes = [
-      llmNode(LLM_NODE, CODE_NODE),
-      codeNode(CODE_NODE, DECISION_NODE),
+      llmNode(LLM_NODE, withCode ? CODE_NODE : DECISION_NODE),
+      ...(withCode ? [codeNode(CODE_NODE, DECISION_NODE)] : []),
       decisionNode(DECISION_NODE, { true: ROUTER_NODE, false: PRINTER_NODE }),
       routerNode(ROUTER_NODE, [{ condition: 'default', transition: PRINTER_NODE }]),
       printerNode(PRINTER_NODE),
@@ -414,19 +418,42 @@ test('PEXP-009: every node type survives the round trip', async ({ request }) =>
     const importedVersion = defaultVersionOf(await readApplication(request, importedId));
     const graph = storedGraph(importedVersion.instructions);
 
-    expect(graph.nodes?.length).toBe(5);
+    expect(graph.nodes?.length).toBe(nodes.length);
     // Each node type carries a DIFFERENT shape — `transitions` on a decision,
     // `routes` on a router, `input_mapping.code` on a code node — so this is
     // the case that says the serialiser is generic rather than tuned to the
     // one node the other cases use.
     expect(new Set((graph.nodes ?? []).map((node) => node['type']))).toStrictEqual(
-      new Set(['llm', 'code', 'decision', 'router', 'printer']),
+      new Set(['llm', ...(withCode ? ['code'] : []), 'decision', 'router', 'printer']),
     );
     expect(graph).toStrictEqual(storedGraph(originalVersion.instructions));
   } finally {
     if (createdId !== undefined) await deleteApplication(request, createdId);
     if (importedId !== undefined) await deleteApplication(request, importedId);
   }
+});
+
+test('PEXP-009b: a Code-node pipeline is accepted with a sandbox and refused, naming it, without one', async ({
+  request,
+}) => {
+  const name = autotestName('pexp_codenode');
+  const withCode = await codeSandboxAvailable(request);
+  const resp = await postApplication(request, {
+    name,
+    description: 'Code node pipeline',
+    agentType: 'pipeline',
+    instructions: pipelineInstructions(LLM_NODE, [llmNode(LLM_NODE, CODE_NODE), codeNode(CODE_NODE)]),
+  });
+  if (withCode) {
+    expect(resp.status(), 'a deployment with a code sandbox accepts a Code node').toBeLessThan(300);
+    const body = (await resp.json()) as { id?: unknown };
+    if (typeof body.id === 'string') await deleteApplication(request, body.id);
+    return;
+  }
+  expect(resp.status()).toBe(422);
+  const refusal = await resp.text();
+  expect(refusal).toContain('PIPELINE_CODE_SANDBOX_UNAVAILABLE');
+  expect(refusal).toContain('this deployment has no code sandbox');
 });
 
 test('PEXP-010: a pipeline can be imported from a hand-built payload, with no export', async ({
