@@ -2,9 +2,11 @@ package pipelinelimits_test
 
 import (
 	"errors"
+	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -147,5 +149,26 @@ func TestCheckAdmitsAgentAndLLMBranchesAndLeavesMalformedBranchesToTheCompiler(t
 		if err := pipelinelimits.Check(doc); err != nil {
 			t.Errorf("%s: got %v, want admitted", name, err)
 		}
+	}
+}
+
+// #3780: a Code node on a deployment with no code sandbox is refused at save
+// and at run, naming the missing add-on; every other node type is unaffected.
+func TestCheckRefusesACodeNodeWhereTheDeploymentHasNoSandbox(t *testing.T) {
+	internaltools.SetSandboxAvailable(false)
+	t.Cleanup(func() { internaltools.SetSandboxAvailable(true) })
+
+	got := refusal(t, pipelineWithNode("run_code", "code"))
+	if got.Code != pipelinelimits.CodeSandboxUnavailable || got.Status != http.StatusUnprocessableEntity {
+		t.Fatalf("got %d %s, want 422 %s", got.Status, got.Code, pipelinelimits.CodeSandboxUnavailable)
+	}
+	if !strings.Contains(got.Message, `"run_code"`) || !strings.Contains(got.Message, "this deployment has no code sandbox") {
+		t.Errorf("message %q must name the node and the missing sandbox", got.Message)
+	}
+	if pipelinelimits.Refusal(pipelinelimits.CheckStart(pipelineWithNode("run_code", "code"), nil)) == nil {
+		t.Error("a run must be refused the same way as a save")
+	}
+	if err := pipelinelimits.Check(pipelineWithNode("n1", "state_modifier")); err != nil {
+		t.Errorf("a pipeline without a Code node must still pass: %v", err)
 	}
 }

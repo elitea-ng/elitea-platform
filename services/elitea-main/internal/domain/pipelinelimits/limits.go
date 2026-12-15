@@ -20,6 +20,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/outputcontract"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
@@ -52,6 +53,10 @@ var (
 const (
 	// CodeNodeTypeUnsupported is a node type no runtime build can run.
 	CodeNodeTypeUnsupported = "PIPELINE_NODE_TYPE_UNSUPPORTED"
+	// CodeSandboxUnavailable is a Code node on a deployment that serves no
+	// code sandbox: the Worker cannot run it, so the save or run is refused
+	// with the missing add-on named (#3780).
+	CodeSandboxUnavailable = "PIPELINE_CODE_SANDBOX_UNAVAILABLE"
 	// CodeToolkitNotAttached is a direct tool node whose toolkit is not one of
 	// the version's attached tools; refused when a run starts.
 	CodeToolkitNotAttached = "PIPELINE_TOOLKIT_NOT_ATTACHED"
@@ -79,7 +84,7 @@ func Refusal(err error) *apierr.APIError {
 		return nil
 	}
 	switch api.Code {
-	case CodeNodeTypeUnsupported, CodeToolkitNotAttached, CodeParallelBranchUnsupported, CodeMapFormUnsupported, CodeNodeSettingsInvalid, CodeHTTPNodeInvalid, CodeDBNodeInvalid, outputcontract.Code:
+	case CodeNodeTypeUnsupported, CodeSandboxUnavailable, CodeToolkitNotAttached, CodeParallelBranchUnsupported, CodeMapFormUnsupported, CodeNodeSettingsInvalid, CodeHTTPNodeInvalid, CodeDBNodeInvalid, outputcontract.Code:
 		return api
 	}
 	if errors.Is(err, ErrInstructionsTooLarge) || errors.Is(err, ErrTooManyNodes) || errors.Is(err, ErrExpansionTooLarge) {
@@ -447,6 +452,14 @@ func checkNodeType(fields map[string]*yaml.Node) error {
 		return nil
 	}
 	if _, admitted := admittedNodeTypes[nodeType]; admitted {
+		if nodeType == "code" && !internaltools.SandboxServed() {
+			return &apierr.APIError{
+				Status: http.StatusUnprocessableEntity,
+				Code:   CodeSandboxUnavailable,
+				Message: fmt.Sprintf("%s is a Code node, but this deployment has no code sandbox. Remove the node, or ask an administrator to add the code sandbox to this deployment.",
+					nodeLabel(fields["id"])),
+			}
+		}
 		return nil
 	}
 	return &apierr.APIError{

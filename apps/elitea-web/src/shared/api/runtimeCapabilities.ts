@@ -1,5 +1,11 @@
+import { useContext } from 'react';
+
+import { QueryClient, QueryClientContext } from '@tanstack/react-query';
+
 import { useGetRuntimeCapabilities } from '@/shared/api/generated/toolkits/toolkits';
 import type { RuntimeCapabilities } from '@/shared/api/generated/model';
+
+const standaloneClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
 /**
  * Which worker this deployment runs, and what it cannot do (#865, #866).
@@ -19,7 +25,10 @@ import type { RuntimeCapabilities } from '@/shared/api/generated/model';
  * happened. This hook is what both surfaces now read instead.
  */
 export function useRuntimeCapabilities(): RuntimeCapabilities | undefined {
-  const query = useGetRuntimeCapabilities();
+  // The app always mounts a provider; a surface rendered on its own (the
+  // pipeline add-node menu in a unit test) reads through this private client
+  // instead of throwing.
+  const query = useGetRuntimeCapabilities(undefined, useContext(QueryClientContext) ?? standaloneClient);
   // Same unwrap contract useIsMcpVisible.ts documents: `eliteaFetch` throws
   // rather than resolving with the error-envelope variant `.data.data`'s
   // declared type still carries, so the cast below is never reached on the
@@ -78,4 +87,15 @@ export function normalizeInternalToolNames(raw: unknown): string[] {
     }
   }
   return normalizedTools;
+}
+
+/**
+ * Whether the deployment serves a code sandbox, so a pipeline's Code node can
+ * run (#3780). `code_sandbox_languages` is an empty list when it does not.
+ * Returns `true` while the query has not resolved and when the list is absent:
+ * never withhold a node on missing data (the "unset means offered" rule above).
+ */
+export function isCodeSandboxAvailable(capabilities: RuntimeCapabilities | undefined): boolean {
+  const languages = capabilities?.code_sandbox_languages;
+  return languages === undefined || languages.length > 0;
 }

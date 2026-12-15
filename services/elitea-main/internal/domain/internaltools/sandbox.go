@@ -56,6 +56,11 @@ func SandboxAvailable(workerImplementation string, languages []string) bool {
 // Code sandbox.
 func SetSandboxAvailable(available bool) { sandboxUnavailable.Store(!available) }
 
+// SandboxServed reports whether the deployment serves the Code sandbox, as
+// SetSandboxAvailable recorded it at boot. A process that never stated it
+// reports true.
+func SandboxServed() bool { return !sandboxUnavailable.Load() }
+
 // DropUnavailable removes the Code sandbox name from meta.internal_tools when
 // the deployment has no sandbox, and reports whether it changed anything. The
 // editor already refuses to turn the switch on; this is the server's own

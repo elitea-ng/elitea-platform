@@ -2026,7 +2026,16 @@ fn unsupported_common_profile_reason(
     );
     let regeneration = mode == CommonProfileMode::Regenerate;
     // Fresh turns and regeneration can reuse session credentials without resuming a guard.
+    // The frozen first turn's session tokens ride a pipeline's static text
+    // resume unchanged: Main's static continuation contract carries none of its
+    // own (#3781).
+    let static_text_resume = mode == CommonProfileMode::Continuation
+        && payload
+            .meta
+            .contains_key(super::graph::static_pause::PIPELINE_STATIC_RESUME_META_KEY)
+        && super::graph::static_pause::PipelineTextContinuation::from_payload(payload).is_ok();
     let allows_session_tokens = allows_mcp_authority
+        || static_text_resume
         || matches!(
             mode,
             CommonProfileMode::Fresh
