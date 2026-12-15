@@ -558,7 +558,7 @@ func storedTargetKind(trigger triggerRow) string {
 func admittedNote(inputSource, variablesNote string) string {
 	notes := make([]string, 0, 2)
 	if inputSource == inputSourcePayload {
-		notes = append(notes, "the agent input is the sender's payload, given as untrusted data")
+		notes = append(notes, "the run input includes the sender's payload, given as untrusted data")
 	}
 	if variablesNote != "" {
 		notes = append(notes, variablesNote)

@@ -171,7 +171,8 @@ export function EditPipelineTriggerCard(props: EditPipelineTriggerCardProps): Re
   const [type, setType] = useState<PipelineWebhookType>(storedType);
   // A rotate answers with the stored type; the selection follows it.
   useEffect(() => setType(storedType), [storedType]);
-  const onRotateAs = useCallback(() => props.onRotate(webhookRotateRequest(trigger, type)), [props, trigger, type]);
+  const { onRotate } = props;
+  const onRotateAs = useCallback(() => onRotate(webhookRotateRequest(trigger, type)), [onRotate, trigger, type]);
 
   return (
     <Box sx={rowSx} data-testid="pipeline-trigger-card">

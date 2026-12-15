@@ -66,8 +66,9 @@ func TestGitLabSecretTokenTriggerStartsARun(t *testing.T) {
 		t.Fatalf("status = %d, want 202; body = %s", response.Code, response.Body.String())
 	}
 	request, ok := h.start.last()
-	if !ok || request.UserInput != "" || !request.AllowEmptyUserInput {
-		t.Fatalf("dispatch = %+v (present=%v), want an empty, unattended start", request, ok)
+	if !ok || !strings.HasPrefix(request.UserInput, "[Webhook triggered: gitlab]\n") ||
+		!strings.Contains(request.UserInput, "<webhook_payload") || !request.AllowEmptyUserInput {
+		t.Fatalf("dispatch = %+v (present=%v), want the label and the payload envelope, unattended", request, ok)
 	}
 
 	// The carrier is a carrier, not a bypass: a wrong token in it is the one
