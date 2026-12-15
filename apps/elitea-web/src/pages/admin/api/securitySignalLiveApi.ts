@@ -141,13 +141,6 @@ export function useSecuritySignalLive({ filters, readAt }: SecuritySignalLiveOpt
   // The server reported a feed that cannot publish: the timer reads the list
   // until a signal frame arrives or the report stops repeating.
   const [degraded, setDegraded] = useState(false);
-  const degradedTimer = useRef<number | undefined>(undefined);
-  const endDegraded = useCallback(() => {
-    window.clearTimeout(degradedTimer.current);
-    degradedTimer.current = undefined;
-    setDegraded(false);
-  }, []);
-  useEffect(() => () => window.clearTimeout(degradedTimer.current), []);
   // The latest filters, for the frame handler the shared source keeps.
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
@@ -166,6 +159,21 @@ export function useSecuritySignalLive({ filters, readAt }: SecuritySignalLiveOpt
     void queryClient.invalidateQueries({ queryKey: listKey });
   }, [queryClient, listKey]);
 
+  // A degraded feed has lost frames by definition, so when the report ends
+  // (a signal frame arrived, or it stopped repeating) the list is read once
+  // more: whatever was missed meanwhile shows up.
+  const degradedTimer = useRef<number | undefined>(undefined);
+  const isDegraded = useRef(false);
+  const endDegraded = useCallback(() => {
+    window.clearTimeout(degradedTimer.current);
+    degradedTimer.current = undefined;
+    if (!isDegraded.current) return;
+    isDegraded.current = false;
+    setDegraded(false);
+    readAgain();
+  }, [readAgain]);
+  useEffect(() => () => window.clearTimeout(degradedTimer.current), []);
+
   useSharedEventSource(
     url,
     'security-signals:all',
@@ -173,8 +181,12 @@ export function useSecuritySignalLive({ filters, readAt }: SecuritySignalLiveOpt
       [SECURITY_SIGNAL_STREAM_EVENT]: (event: MessageEvent) => {
         const frame = parseSecuritySignalFrame(String(event.data));
         if (frame === null) return;
-        // A frame arrived: the feed carries signals again.
-        endDegraded();
+        // A frame arrived: the feed carries signals again, and the read that
+        // ends the report also lists this signal.
+        if (isDegraded.current) {
+          endDegraded();
+          return;
+        }
         if (!frameMatchesFilters(frame, filtersRef.current, true)) return;
         if (seen.current.has(frame.signal_id)) return;
         seen.current.add(frame.signal_id);
@@ -188,6 +200,7 @@ export function useSecuritySignalLive({ filters, readAt }: SecuritySignalLiveOpt
           return;
         }
         if (!SecuritySignalStreamDegraded.safeParse(raw).success) return;
+        isDegraded.current = true;
         setDegraded(true);
         window.clearTimeout(degradedTimer.current);
         degradedTimer.current = window.setTimeout(endDegraded, SECURITY_SIGNAL_DEGRADED_HOLD_MS);

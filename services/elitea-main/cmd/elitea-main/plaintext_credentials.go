@@ -349,7 +349,11 @@ func (r *plaintextRun) run(ctx context.Context) ([]plaintextFinding, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A project or row that fails is recorded and skipped, never the end of
+	// the pass: one poisoned row must not keep every later project from
+	// being sealed or counted. The errors come back joined, after the rest.
 	var all []plaintextFinding
+	var failures []error
 	for _, project := range projects {
 		for _, table := range []string{plaintextTableConfiguration, plaintextTableToolkit} {
 			if r.section != "" && table != plaintextTableConfiguration {
@@ -358,11 +362,14 @@ func (r *plaintextRun) run(ctx context.Context) ([]plaintextFinding, error) {
 			findings, err := r.table(ctx, project, table)
 			all = append(all, findings...)
 			if err != nil {
-				return all, fmt.Errorf("project %d %s: %w", project, table, err)
+				failures = append(failures, fmt.Errorf("project %d %s: %w", project, table, err))
+			}
+			if ctx.Err() != nil {
+				return all, errors.Join(failures...)
 			}
 		}
 	}
-	return all, nil
+	return all, errors.Join(failures...)
 }
 
 type plaintextRow struct {
@@ -436,6 +443,7 @@ func (r *plaintextRun) table(ctx context.Context, project int64, table string) (
 		return nil, fmt.Errorf("read rows: %w", err)
 	}
 	var findings []plaintextFinding
+	var failures []error
 	for _, row := range read {
 		if !row.ok {
 			continue
@@ -447,16 +455,18 @@ func (r *plaintextRun) table(ctx context.Context, project int64, table string) (
 			} else {
 				sealed, err := r.sealRow(ctx, project, schema, table, row.id)
 				if err != nil {
-					return append(findings, rowFindings...), fmt.Errorf("row %d: %w", row.id, err)
-				}
-				if sealed {
+					failures = append(failures, fmt.Errorf("row %d: %w", row.id, err))
+					if ctx.Err() != nil {
+						return append(findings, rowFindings...), errors.Join(failures...)
+					}
+				} else if sealed {
 					markSealable(rowFindings, actionSealed)
 				}
 			}
 		}
 		findings = append(findings, rowFindings...)
 	}
-	return findings, nil
+	return findings, errors.Join(failures...)
 }
 
 func hasReason(findings []plaintextFinding, reason string) bool {

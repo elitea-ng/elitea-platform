@@ -38,6 +38,6 @@ other than `true` or `false` also leaves the seal off and is logged). The seal
 needs the vault key elitea-main already uses; without one the rows stay
 listed. Rolling back needs no step: a release before this one resolves a
 sealed row the same way. Before moving `llmGateway.env.ELITEA_GATEWAY_LITERAL_CREDENTIALS`
-to `reject`, check that `plaintext_provider_credentials` is clear and that
+to `reject`, check that `plaintext_provider_credentials` lists only rows you know the gateway does not judge (an undeclared field) and that
 `elitea_gateway_literal_credentials_total{outcome="accepted"}` has stopped
 growing.

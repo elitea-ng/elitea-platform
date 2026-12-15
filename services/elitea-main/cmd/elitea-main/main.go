@@ -845,7 +845,10 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 
 	backfillProjectSecretsHeaderValues(ctx, pool, logger)
 	moveWebhookSecretsToVault(ctx, pool, logger)
-	sealPlaintextCredentialsOnStart(ctx, pool, os.LookupEnv, logger)
+	// In the background: a pass over every project must not hold the start
+	// (and a readiness probe) back. Rows it has not
+	// reached are served as they are, which the posture check counts.
+	go sealPlaintextCredentialsOnStart(ctx, pool, os.LookupEnv, logger)
 
 	var productionAuth *api.ProductionAuthRoutes
 	var currentProjectList *v2projects.CurrentProjectListRoute

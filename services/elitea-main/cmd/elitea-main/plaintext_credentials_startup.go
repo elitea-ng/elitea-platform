@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/sync/singleflight"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
@@ -44,8 +45,12 @@ const (
 	plaintextProviderSection = "ai_credentials"
 	// plaintextStartupTimeout bounds one start-up pass.
 	plaintextStartupTimeout = 2 * time.Minute
-	// plaintextPostureTTL is how long the posture check reuses a scan.
-	plaintextPostureTTL = time.Minute
+	// plaintextPostureTTL is how long the posture check reuses a scan, and
+	// plaintextPostureFailureTTL how long it reuses a failed one.
+	plaintextPostureTTL        = time.Minute
+	plaintextPostureFailureTTL = 5 * time.Second
+	// plaintextPostureScanTimeout bounds one scan, whoever asked for it.
+	plaintextPostureScanTimeout = 30 * time.Second
 	// plaintextSealLockKey is the session advisory lock of the start-up
 	// pass (a constant no other lock uses).
 	plaintextSealLockKey int64 = 0x706c61696e736c // "plainsl"
@@ -178,37 +183,74 @@ func plaintextRowsByProject(findings []plaintextFinding) []adminaccess.Plaintext
 }
 
 // plaintextPostureSource is the posture check's reader: a read-only scan of
-// the AI provider rows, reused for a minute so a console refresh does not
-// read every project again. Nil without a pool.
+// the AI provider rows, shared by every caller and reused for a minute so a
+// console refresh does not read every project again. The scan runs outside
+// the cache lock and under its own context, so a caller whose request ends
+// stops waiting without cancelling it, and a failed scan is remembered for
+// a few seconds so a refresh loop does not repeat it. A scan that fails in
+// part still counts the rows it read; the error is returned with them only
+// when nothing could be read. Nil without a pool.
 func plaintextPostureSource(pool *pgxpool.Pool) func(context.Context) ([]adminaccess.PlaintextCredentialCount, error) {
 	if pool == nil {
 		return nil
 	}
+	type cached struct {
+		counts []adminaccess.PlaintextCredentialCount
+		err    error
+		at     time.Time
+	}
 	var (
 		mu      sync.Mutex
-		at      time.Time
-		counts  []adminaccess.PlaintextCredentialCount
+		last    *cached
+		flight  singleflight.Group
 		schemas plaintextSchemas
 	)
+	scan := func() (any, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), plaintextPostureScanTimeout)
+		defer cancel()
+		mu.Lock()
+		loaded := schemas
+		mu.Unlock()
+		if loaded == nil {
+			pinned, err := loadPinnedPlaintextSchemas()
+			if err != nil {
+				return &cached{err: err, at: time.Now()}, nil
+			}
+			loaded = pinned
+			mu.Lock()
+			schemas = loaded
+			mu.Unlock()
+		}
+		run := &plaintextRun{pool: pool, schemas: loaded, section: plaintextProviderSection}
+		findings, err := run.run(ctx)
+		result := &cached{counts: plaintextRowsByProject(findings), at: time.Now()}
+		if err != nil && len(findings) == 0 {
+			result.err = err
+		}
+		mu.Lock()
+		last = result
+		mu.Unlock()
+		return result, nil
+	}
 	return func(ctx context.Context) ([]adminaccess.PlaintextCredentialCount, error) {
 		mu.Lock()
-		defer mu.Unlock()
-		if !at.IsZero() && time.Since(at) < plaintextPostureTTL {
-			return counts, nil
-		}
-		if schemas == nil {
-			loaded, err := loadPinnedPlaintextSchemas()
-			if err != nil {
-				return nil, err
+		hit := last
+		mu.Unlock()
+		if hit != nil {
+			ttl := plaintextPostureTTL
+			if hit.err != nil {
+				ttl = plaintextPostureFailureTTL
 			}
-			schemas = loaded
+			if time.Since(hit.at) < ttl {
+				return hit.counts, hit.err
+			}
 		}
-		run := &plaintextRun{pool: pool, schemas: schemas, section: plaintextProviderSection}
-		findings, err := run.run(ctx)
-		if err != nil {
-			return nil, err
+		select {
+		case res := <-flight.DoChan("scan", scan):
+			got := res.Val.(*cached)
+			return got.counts, got.err
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
-		counts, at = plaintextRowsByProject(findings), time.Now()
-		return counts, nil
 	}
 }

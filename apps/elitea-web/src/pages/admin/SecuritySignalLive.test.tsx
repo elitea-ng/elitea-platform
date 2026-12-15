@@ -169,7 +169,7 @@ describe('a feed the server reports as degraded', () => {
     const interval = vi.spyOn(window, 'setInterval');
     const timers = () => interval.mock.calls.filter(([, ms]) => ms === 120_000).length;
     try {
-      countReads('*/admin/security_signals');
+      const list = countReads('*/admin/security_signals');
       await mountAdmin('/security/signals/list');
       await screen.findByTestId('security-signals-table', undefined, { timeout: 15_000 });
       registry.emit('open');
@@ -187,9 +187,12 @@ describe('a feed the server reports as degraded', () => {
       registry.emit('security_signal.degraded', DEGRADED);
       expect(timers()).toBe(1);
 
+      const before = list.reads;
       registry.emit('security_signal.recorded', frame(NEW_ID, 7));
       await waitFor(() => expect(screen.queryByTestId('security-signals-degraded')).toBeNull());
-      expect(screen.getByTestId('security-signals-new')).toHaveAttribute('data-count', '1');
+      // The report ended: the list is read once more, which also lists the signal.
+      await waitFor(() => expect(list.reads).toBeGreaterThan(before));
+      expect(screen.queryByTestId('security-signals-new')).toBeNull();
     } finally {
       interval.mockRestore();
     }
@@ -198,14 +201,16 @@ describe('a feed the server reports as degraded', () => {
   it('stops by itself when the report is no longer repeated', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
-      countReads('*/admin/security_signals');
+      const list = countReads('*/admin/security_signals');
       await mountAdmin('/security/signals/list');
       await screen.findByTestId('security-signals-table', undefined, { timeout: 15_000 });
       registry.emit('open');
       registry.emit('security_signal.degraded', DEGRADED);
       await screen.findByTestId('security-signals-degraded');
+      const before = list.reads;
       await vi.advanceTimersByTimeAsync(91_000);
       await waitFor(() => expect(screen.queryByTestId('security-signals-degraded')).toBeNull());
+      await waitFor(() => expect(list.reads).toBeGreaterThan(before));
     } finally {
       vi.useRealTimers();
     }

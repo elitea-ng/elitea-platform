@@ -34,8 +34,9 @@ const (
 )
 
 const sealTestSeed = `
-INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES (1, 'seal-test', 1, TRUE, FALSE)
-    ON CONFLICT (id) DO NOTHING;`
+INSERT INTO centry.project (id, name, owner_id, create_success, suspended) VALUES (1, 'seal-test', 1, TRUE, FALSE), (2, 'seal-test-2', 1, TRUE, FALSE)
+    ON CONFLICT (id) DO NOTHING;
+SELECT create_tenant_schema('p_2');`
 
 func newSealTestPool(t *testing.T) *pgxpool.Pool {
 	t.Helper()
@@ -209,5 +210,59 @@ func TestStartupSealMovesDeclaredSecretsOnceAndLeavesTheRest(t *testing.T) {
 	sealPlaintextCredentialsOnStart(ctx, pool, off, logger)
 	if data := readSealTestRow(t, pool, 4); data["api_key"] != sealTestSecret {
 		t.Fatal("the seal ran with ELITEA_SEAL_PLAINTEXT_CREDENTIALS_ON_START=false")
+	}
+}
+
+// One row that cannot be sealed must not keep the rows after it, or the
+// projects after it, from being sealed: the pass skips it, finishes, and the
+// posture still counts it.
+func TestStartupSealSkipsARowItCannotSealAndContinues(t *testing.T) {
+	pool := newSealTestPool(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	for _, statement := range []string{
+		`CREATE FUNCTION p_1.refuse_poison() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN
+				IF NEW.elitea_title = 'poison' THEN RAISE EXCEPTION 'refused'; END IF;
+				RETURN NEW;
+			END $$`,
+		`CREATE TRIGGER refuse_poison BEFORE UPDATE ON p_1.configuration FOR EACH ROW EXECUTE FUNCTION p_1.refuse_poison()`,
+	} {
+		if _, err := pool.Exec(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert := func(project int, title string) {
+		encoded, _ := json.Marshal(map[string]any{"api_key": sealTestSecret})
+		if _, err := pool.Exec(ctx, fmt.Sprintf(`INSERT INTO p_%d.configuration (project_id, elitea_title, type, section, data, created_at)
+			VALUES ($1, $2, 'open_ai', 'ai_credentials', $3::jsonb, now() AT TIME ZONE 'UTC')`, project),
+			project, title, string(encoded)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert(1, "poison")
+	insert(1, "after")
+	insert(2, "other-project")
+	env := func(name string) (string, bool) {
+		if name == v2secrets.AllowUnwrappedEnvVar {
+			return "true", true
+		}
+		return "", false
+	}
+	sealPlaintextCredentialsOnStart(ctx, pool, env, slog.New(slog.NewTextHandler(io.Discard, nil)))
+
+	if data := readSealTestRow(t, pool, 1); data["api_key"] != sealTestSecret {
+		t.Fatal("the row that cannot be sealed was changed")
+	}
+	if data := readSealTestRow(t, pool, 2); !sealTestReference.MatchString(fmt.Sprint(data["api_key"])) {
+		t.Fatalf("the row after the failing one was not sealed: %v", data["api_key"])
+	}
+	var raw string
+	if err := pool.QueryRow(ctx, `SELECT data::text FROM p_2.configuration`).Scan(&raw); err != nil || !regexp.MustCompile(`\{\{secret\.[0-9a-f]{32}\}\}`).MatchString(raw) {
+		t.Fatalf("the project after the failing one was not sealed: %s (%v)", raw, err)
+	}
+	counts, err := plaintextPostureSource(pool)(ctx)
+	if err != nil || len(counts) != 1 || counts[0].ProjectID != 1 || counts[0].Rows != 1 {
+		t.Fatalf("posture counts = %+v, %v; want only the unsealed row of project 1", counts, err)
 	}
 }
