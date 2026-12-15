@@ -2884,3 +2884,485 @@ export function make(ns) {
         );
     }
 }
+
+#[test]
+fn ts_scoped_receiver_inference_prevents_block_param_and_sibling_leaks() {
+    let types_src = r"
+export class Db {
+  run() {}
+  close() {}
+}
+export class Cache {
+  get() {}
+  run() {}
+}
+export class FakeIpc {
+  failNext() {}
+  emit() {}
+}
+export function makeCache(): unknown { return {}; }
+export function makeDb(): Db { return new Db(); }
+export function unknownItems(): unknown[] { return []; }
+export function createFakeIpc(): FakeIpc { return new FakeIpc(); }
+";
+    let caller_src = r"
+import { Db, Cache, FakeIpc, makeCache, makeDb, unknownItems, createFakeIpc } from './types';
+
+export function blockRebindInsideFn(flag: boolean) {
+  const d = new Db();
+  if (flag) {
+    const d = makeCache();
+    d.run();
+  }
+  {
+    const d = new Cache();
+    d.get();
+    d.run();
+  }
+  {
+    const d = makeDb() as any;
+    d.run();
+  }
+  {
+    const d: any = new Db();
+    d.run();
+  }
+  switch (flag ? 1 : 2) {
+    case 1: {
+      const d = makeCache();
+      d.run();
+      break;
+    }
+    default:
+      break;
+  }
+  [1].forEach((d) => d.run());
+  for (const d of unknownItems()) {
+    d.run();
+  }
+  try {
+    d.close();
+  } catch (d) {
+    d.run();
+  }
+  const keepClosure = () => d.close();
+  keepClosure();
+}
+
+export function iterableAndMapRebind(list: Db[], m: Map<string, Db>) {
+  function innerParam(list: any) {
+    for (const x of list) x.run();
+  }
+  {
+    const list = unknownItems();
+    for (const x of list) x.run();
+  }
+  {
+    const m = makeCache() as any;
+    for (const x of m.values()) x.run();
+  }
+  innerParam(list);
+  for (const ok of m.values()) ok.close();
+}
+
+export function nestedParamShadowsOuter(d: Db) {
+  function innerFn(d) {
+    d.run();
+  }
+  const innerArrow = (d) => d.run();
+  function innerDestructured({ d }: { d: unknown }) {
+    d.run();
+  }
+  const innerClosure = () => d.close();
+  innerFn(d);
+  innerArrow(d);
+  innerDestructured({ d });
+  innerClosure();
+}
+
+export const siblingTypedArrow = (x: Db) => x.run();
+export function siblingUntypedFn(x: any) {
+  const inner = (x) => x.run();
+  inner(x);
+}
+export function siblingUntypedDirect(x) {
+  x.run();
+}
+
+export function siblingTypedParam(y: Db) {
+  return y;
+}
+export function siblingLocalUntyped() {
+  const y = makeCache();
+  y.run();
+}
+
+export class Holder {
+  method(x: Db) {
+    return x;
+  }
+}
+export function afterHolder(x) {
+  x.run();
+}
+
+export function consecutiveCallbacks(a: unknown[], b: unknown[]) {
+  a.forEach((y: Db) => y.run());
+  b.forEach((y) => y.run());
+}
+
+export function returnTypeParamBeforeFactory() {
+  const failedTurn = async (ipc: ReturnType<typeof createFakeIpc>) => {
+    ipc.emit();
+  };
+  const runCase = () => {
+    const ipc = createFakeIpc();
+    failedTurn(ipc);
+    ipc.failNext();
+  };
+  return runCase;
+}
+
+const topD = new Db();
+{
+  const topD = makeCache();
+  topD.run();
+}
+try {
+  topD.close();
+} catch (topD) {
+  topD.run();
+}
+for (const topD of unknownItems()) {
+  topD.run();
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[("types.ts", types_src), ("caller.ts", caller_src)],
+        ParseOptions::ekg_v2(),
+    );
+    let doc = &res["caller.ts"];
+    let db_runs_at_lines: Vec<u32> = doc
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_file.as_deref() == Some("types.ts")
+                && r.target_symbol == "types.Db.run"
+        })
+        .map(|r| r.source_range.unwrap().start.line)
+        .collect();
+    // Only the three legitimate Db.run sites: `{ const d = new Cache(); d.run(); }` is Cache.run,
+    // `siblingTypedArrow` and `consecutiveCallbacks` typed `(y: Db) => y.run()` are Db.run!
+    let src_lines: Vec<&str> = caller_src.lines().collect();
+    let expected_db_run_lines: Vec<u32> = src_lines
+        .iter()
+        .enumerate()
+        .filter_map(|(i, l)| {
+            (l.contains("(x: Db) => x.run()") || l.contains("(y: Db) => y.run()"))
+                .then_some(u32::try_from(i + 1).unwrap())
+        })
+        .collect();
+    assert_eq!(
+        db_runs_at_lines, expected_db_run_lines,
+        "unexpected Db.run links found in caller.ts: lines={db_runs_at_lines:?}"
+    );
+
+    // Block with `new Cache()` resolves Cache.get & Cache.run.
+    for target in ["types.Cache.get", "types.Cache.run"] {
+        assert!(
+            doc.relationships.iter().any(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "caller.blockRebindInsideFn"
+                    && r.target_file.as_deref() == Some("types.ts")
+                    && r.target_symbol == target
+            }),
+            "missing block Cache call {target}"
+        );
+    }
+
+    // Positive closures, post-block restores, and ReturnType<...> sibling factory preserved.
+    for (src_sym, tgt_sym) in [
+        ("caller.blockRebindInsideFn", "types.Db.close"),
+        ("caller.blockRebindInsideFn.keepClosure", "types.Db.close"),
+        ("caller.iterableAndMapRebind", "types.Db.close"),
+        (
+            "caller.nestedParamShadowsOuter.innerClosure",
+            "types.Db.close",
+        ),
+        (
+            "caller.returnTypeParamBeforeFactory.runCase",
+            "types.FakeIpc.failNext",
+        ),
+        ("caller", "types.Db.close"),
+    ] {
+        assert!(
+            doc.relationships.iter().any(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == src_sym
+                    && r.target_file.as_deref() == Some("types.ts")
+                    && r.target_symbol == tgt_sym
+            }),
+            "missing positive call {src_sym} -> {tgt_sym}: {:?}",
+            doc.relationships
+        );
+    }
+}
+
+#[test]
+fn ts_inference_guard_and_js_default_member_pins() {
+    let types_src = r"
+export class Db {
+  run() {}
+}
+export class Cache {
+  run() {}
+}
+export class Logger {
+  warn() {}
+}
+export const exportedList: Db[] = [];
+export const exportedMap = new Map<string, Db>();
+";
+    let app_src = r"
+import { Db, Cache, Logger, exportedList, exportedMap } from './types';
+
+function splitFactory(flag: boolean) {
+  if (flag) {
+    return { shared: new Db(), onlyLeft: new Db(), agreed: new Logger() };
+  }
+  return { shared: new Cache(), onlyRight: new Cache(), agreed: new Logger() };
+}
+
+function maybeNullFactory(flag: boolean) {
+  if (!flag) return null;
+  return { db: new Db() };
+}
+
+function maybeEmptyReturnFactory(flag: boolean) {
+  if (!flag) return;
+  return { db: new Db() };
+}
+
+function setupOptHolder(): { db?: Db } {
+  return {};
+}
+
+export function testInferenceGuards(
+  dbMap: Map<string, Db>,
+  items: Db[],
+  flag: boolean,
+) {
+  // Map direct iteration yields [K, V] entries, never V directly; keys() yields K; values() yields V.
+  for (const entry of dbMap) entry.run();
+  for (const k of dbMap.keys()) k.run();
+  for (const v of dbMap.values()) v.run();
+
+  // Cross-file imported Map.values() and array iteration.
+  for (const xv of exportedMap.values()) xv.run();
+  for (const xl of exportedList) xl.run();
+
+  // Unknown/transforming container methods must not propagate element type; slice/filter do.
+  for (const mapped of items.map((x) => x)) mapped.run();
+  for (const summarized of (items as unknown as { summarize(): unknown[] }).summarize()) summarized.run();
+  for (const entr of dbMap.entries()) entr.run();
+  for (const sliced of items.slice()) sliced.run();
+  for (const filtered of items.filter(() => true)) filtered.run();
+
+  // Multi-path factory only keeps agreed property types; conflicting/partial/nullable factories stay unresolved.
+  const { shared, onlyLeft, onlyRight, agreed } = splitFactory(flag);
+  shared.run();
+  onlyLeft.run();
+  onlyRight.run();
+  agreed.warn();
+
+  const fromNull = maybeNullFactory(flag);
+  if (fromNull) {
+    const { db } = fromNull;
+    db.run();
+  }
+  const { db: nullPropDb } = maybeNullFactory(flag) ?? {};
+  nullPropDb.run();
+  const { db: emptyPropDb } = maybeEmptyReturnFactory(flag) ?? {};
+  emptyPropDb.run();
+
+  // Optional destructured non-null assertion `db!.run()` unwraps cleanly.
+  const { db: optDb } = setupOptHolder();
+  optDb!.run();
+  (optDb).run();
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[("types.ts", types_src), ("app.ts", app_src)],
+        ParseOptions::ekg_v2(),
+    );
+    let doc = &res["app.ts"];
+    let resolved_runs: Vec<(u32, &str)> = doc
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.target_file.as_deref() == Some("types.ts")
+        })
+        .map(|r| (r.source_range.unwrap().start.line, r.target_symbol.as_str()))
+        .collect();
+    let app_lines: Vec<&str> = app_src.lines().collect();
+    let find_line = |needle: &str| -> u32 {
+        u32::try_from(
+            app_lines
+                .iter()
+                .position(|l| l.contains(needle))
+                .expect(needle)
+                + 1,
+        )
+        .unwrap()
+    };
+
+    // Negative guards must NEVER resolve.
+    for forbidden_needle in [
+        "for (const entry of dbMap)",
+        "for (const k of dbMap.keys())",
+        "for (const mapped of items.map",
+        "for (const summarized of",
+        "for (const entr of dbMap.entries())",
+        "shared.run()",
+        "onlyLeft.run()",
+        "onlyRight.run()",
+        "db.run()",
+        "nullPropDb.run()",
+        "emptyPropDb.run()",
+    ] {
+        let ln = find_line(forbidden_needle);
+        assert!(
+            !resolved_runs.iter().any(|(l, _)| *l == ln),
+            "guard failed on line {ln} (`{forbidden_needle}`): {resolved_runs:?}"
+        );
+    }
+
+    // Positive controls must ALL resolve cleanly.
+    for (pos_needle, exp_tgt) in [
+        ("for (const v of dbMap.values())", "types.Db.run"),
+        ("for (const xv of exportedMap.values())", "types.Db.run"),
+        ("for (const xl of exportedList)", "types.Db.run"),
+        ("for (const sliced of items.slice())", "types.Db.run"),
+        ("for (const filtered of items.filter", "types.Db.run"),
+        ("agreed.warn()", "types.Logger.warn"),
+        ("optDb!.run()", "types.Db.run"),
+        ("(optDb).run()", "types.Db.run"),
+    ] {
+        let ln = find_line(pos_needle);
+        assert!(
+            resolved_runs.contains(&(ln, exp_tgt)),
+            "missing positive call at line {ln} (`{pos_needle}` -> `{exp_tgt}`): {resolved_runs:?}"
+        );
+    }
+
+    // JS default-object member-exists guard: only exported members rewrite to `default.<m>`.
+    let api_js = "export default { get() {} };\n";
+    let caller_js =
+        "import api from './api';\nexport function run() { api.get(); api.missing(); }\n";
+    let js_res = parse_repo(
+        "javascript",
+        &[("api.js", api_js), ("caller.js", caller_js)],
+        ParseOptions::ekg_v2(),
+    );
+    assert!(js_res["caller.js"].relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Calls
+            && r.target_file.as_deref() == Some("api.js")
+            && r.target_symbol == "default.get"
+    }));
+    assert!(js_res["caller.js"].relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Calls && r.target_symbol == "api.missing"
+    }));
+}
+
+#[test]
+fn ts_fn_type_aliases_member_calls_ctor_props_import_require_and_obj_param_locations() {
+    let bridge_src = r"
+export class Bridge {
+  listen() {}
+}
+export class Db {
+  exec() {}
+}
+export function helper() {}
+";
+    let svc_src = r"
+import { Bridge, Db } from './bridge';
+import bridgeMod = require('./bridge');
+
+type LoadBridge = (name: string) => Bridge | null;
+let loadBridge: LoadBridge = (_name) => null;
+
+export interface Deps {
+  getDb: () => Db | null;
+}
+
+export class Drainer {
+  constructor(private readonly deps: Deps) {}
+  run() {
+    const b = loadBridge('main');
+    b?.listen();
+    const db = this.deps.getDb();
+    db?.exec();
+    bridgeMod.helper();
+  }
+}
+
+function consume(_o: unknown) { return _o; }
+export function withAnonObj() {
+  return consume({
+    ping(arg: number) {
+      return arg;
+    },
+  });
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[("bridge.ts", bridge_src), ("svc.ts", svc_src)],
+        ParseOptions::ekg_v2(),
+    );
+    let doc = &res["svc.ts"];
+
+    for exp_tgt in ["bridge.Bridge.listen", "bridge.Db.exec", "bridge.helper"] {
+        assert!(
+            doc.relationships.iter().any(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.target_file.as_deref() == Some("bridge.ts")
+                    && r.target_symbol == exp_tgt
+            }),
+            "missing call to {exp_tgt}: {:?}",
+            doc.relationships
+        );
+    }
+
+    // Parameter under `obj#n` carries metadata.source_location matching its enclosing method.
+    let ping_meth = doc
+        .symbols
+        .iter()
+        .find(|s| s.full_name.as_deref() == Some("svc.withAnonObj.obj#1.ping"))
+        .expect("missing obj#1.ping method");
+    let ping_param = doc
+        .symbols
+        .iter()
+        .find(|s| {
+            s.symbol_type == SymbolType::Parameter
+                && s.parent_symbol.as_deref() == Some("svc.withAnonObj.obj#1.ping")
+        })
+        .expect("missing obj#1.ping::arg parameter");
+    assert!(
+        ping_param
+            .metadata
+            .get("source_location")
+            .and_then(serde_json::Value::as_str)
+            .is_some(),
+        "missing source_location on obj#1 parameter: {ping_param:?}"
+    );
+    assert_eq!(
+        ping_param.metadata.get("source_location"),
+        ping_meth.metadata.get("source_location")
+    );
+}

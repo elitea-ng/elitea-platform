@@ -87,7 +87,41 @@ pub(super) fn is_ts_excluded_receiver_type(name: &str) -> bool {
             | "arraybuffer"
             | "sharedarraybuffer"
             | "dataview"
+            | "returntype"
+            | "instancetype"
+            | "parameters"
+            | "constructorparameters"
+            | "thisparametertype"
+            | "omitthisparameter"
+            | "awaited"
+            | "nonnullable"
+            | "extract"
+            | "exclude"
     )
+}
+
+pub(in crate::typescript) fn ts_function_type_return(
+    node: tree_sitter::Node<'_>,
+    source: &Source,
+) -> (Option<String>, Option<String>) {
+    let Some(ty) = ts_unwrap_non_nullish_type(node, source) else {
+        return (None, None);
+    };
+    if ty.kind() != "function_type" {
+        return (None, None);
+    }
+    let ret = ty.child_by_field_name("return_type").or_else(|| {
+        ast::children(ty)
+            .into_iter()
+            .rfind(|c| c.is_named() && !matches!(c.kind(), "formal_parameters" | "type_parameters"))
+    });
+    match ret {
+        Some(r) => (
+            ts_single_named_type(r, source),
+            ts_awaited_single_named_type(r, source),
+        ),
+        None => (None, None),
+    }
 }
 
 pub(in crate::typescript) fn ts_nested_type_name(
@@ -471,6 +505,8 @@ struct ParsedTsFile {
     result: ParseResult,
     exports_complete: bool,
     type_prop_types: HashMap<(String, String), String>,
+    exported_iterable_elems: HashMap<String, String>,
+    exported_map_values: HashMap<String, String>,
     fn_returns: HashMap<String, Option<String>>,
     fn_awaited_returns: HashMap<String, Option<String>>,
     fn_obj_returns: HashMap<String, Option<HashMap<String, symbols::TsRetPropSource>>>,
@@ -483,6 +519,8 @@ impl ParsedTsFile {
             result,
             exports_complete: false,
             type_prop_types: HashMap::new(),
+            exported_iterable_elems: HashMap::new(),
+            exported_map_values: HashMap::new(),
             fn_returns: HashMap::new(),
             fn_awaited_returns: HashMap::new(),
             fn_obj_returns: HashMap::new(),
@@ -535,6 +573,10 @@ impl LanguageParser for TypeScriptParser {
         let mut exports_complete: Vec<bool> = Vec::with_capacity(parsed.len());
         let mut type_prop_types: Vec<HashMap<(String, String), String>> =
             Vec::with_capacity(parsed.len());
+        let mut exported_iterable_elems: Vec<HashMap<String, String>> =
+            Vec::with_capacity(parsed.len());
+        let mut exported_map_values: Vec<HashMap<String, String>> =
+            Vec::with_capacity(parsed.len());
         let mut fn_returns: Vec<HashMap<String, Option<String>>> = Vec::with_capacity(parsed.len());
         let mut fn_awaited_returns: Vec<HashMap<String, Option<String>>> =
             Vec::with_capacity(parsed.len());
@@ -548,6 +590,8 @@ impl LanguageParser for TypeScriptParser {
             results.push(p.result);
             exports_complete.push(p.exports_complete);
             type_prop_types.push(p.type_prop_types);
+            exported_iterable_elems.push(p.exported_iterable_elems);
+            exported_map_values.push(p.exported_map_values);
             fn_returns.push(p.fn_returns);
             fn_awaited_returns.push(p.fn_awaited_returns);
             fn_obj_returns.push(p.fn_obj_returns);
@@ -558,6 +602,8 @@ impl LanguageParser for TypeScriptParser {
             &mut results,
             &exports_complete,
             &type_prop_types,
+            &exported_iterable_elems,
+            &exported_map_values,
             &fn_returns,
             &fn_awaited_returns,
             &fn_obj_returns,
@@ -634,6 +680,8 @@ fn parse_file_with_facts(path: &str, source: &Source, options: ParseOptions) -> 
     let field_relationships = std::mem::take(&mut symbol_walk.relationships);
     let field_receiver_types = std::mem::take(&mut symbol_walk.field_receiver_types);
     let type_prop_types = std::mem::take(&mut symbol_walk.type_prop_types);
+    let exported_iterable_elems = std::mem::take(&mut symbol_walk.exported_iterable_elems);
+    let exported_map_values = std::mem::take(&mut symbol_walk.exported_map_values);
     let exports_complete = symbol_walk.exports_complete;
     let fn_returns = std::mem::take(&mut symbol_walk.fn_returns);
     let fn_awaited_returns = std::mem::take(&mut symbol_walk.fn_awaited_returns);
@@ -677,6 +725,8 @@ fn parse_file_with_facts(path: &str, source: &Source, options: ParseOptions) -> 
         result,
         exports_complete,
         type_prop_types,
+        exported_iterable_elems,
+        exported_map_values,
         fn_returns,
         fn_awaited_returns,
         fn_obj_returns,
@@ -693,6 +743,8 @@ fn resolve_cross_file(
     results: &mut [ParseResult],
     exports_complete: &[bool],
     type_prop_types: &[HashMap<(String, String), String>],
+    exported_iterable_elems: &[HashMap<String, String>],
+    exported_map_values: &[HashMap<String, String>],
     fn_returns: &[HashMap<String, Option<String>>],
     fn_awaited_returns: &[HashMap<String, Option<String>>],
     fn_obj_returns: &[HashMap<String, Option<HashMap<String, symbols::TsRetPropSource>>>],
@@ -713,6 +765,8 @@ fn resolve_cross_file(
             results,
             exports_complete,
             type_prop_types,
+            exported_iterable_elems,
+            exported_map_values,
             fn_returns,
             fn_awaited_returns,
             fn_obj_returns,
@@ -959,6 +1013,8 @@ fn resolve_cross_file_enhanced(
     results: &mut [ParseResult],
     file_exports_complete: &[bool],
     type_prop_types: &[HashMap<(String, String), String>],
+    exported_iterable_elems: &[HashMap<String, String>],
+    exported_map_values: &[HashMap<String, String>],
     fn_returns: &[HashMap<String, Option<String>>],
     fn_awaited_returns: &[HashMap<String, Option<String>>],
     fn_obj_returns: &[HashMap<String, Option<HashMap<String, symbols::TsRetPropSource>>>],
@@ -1602,6 +1658,22 @@ fn resolve_cross_file_enhanced(
                 .annotations
                 .remove("_receiver_type_prop_owner")
                 .and_then(|v| v.as_str().map(str::to_owned));
+            let recv_member_type_owner = rel
+                .annotations
+                .remove("_receiver_member_type_owner")
+                .and_then(|v| v.as_str().map(str::to_owned));
+            let recv_member_name = rel
+                .annotations
+                .remove("_receiver_member_name")
+                .and_then(|v| v.as_str().map(str::to_owned));
+            let recv_imported_iter = rel
+                .annotations
+                .remove("_receiver_imported_iter")
+                .and_then(|v| v.as_str().map(str::to_owned));
+            let recv_imported_map_val = rel
+                .annotations
+                .remove("_receiver_imported_map_val")
+                .and_then(|v| v.as_str().map(str::to_owned));
             let recv_call_awaited = rel.annotations.remove("_receiver_call_awaited").is_some();
             let shadowed_root = rel.annotations.remove("_shadowed_root").is_some();
 
@@ -1706,6 +1778,104 @@ fn resolve_cross_file_enhanced(
                         ret_opt.and_then(|ret| resolve_ts_type_decl(cf, ret))
                     }
                 })
+            } else if let (Some(owner_ty), Some(meth_name)) = (
+                recv_member_type_owner.as_deref(),
+                recv_member_name.as_deref(),
+            ) {
+                resolve_ts_type_decl(idx, owner_ty).and_then(|(def_file, type_short)| {
+                    let mut queue = VecDeque::new();
+                    let mut visited = HashSet::new();
+                    queue.push_back((def_file, type_short.clone()));
+                    visited.insert((def_file, type_short));
+                    for _ in 0..8 {
+                        let level = queue.len();
+                        if level == 0 {
+                            break;
+                        }
+                        for _ in 0..level {
+                            let Some((cur_f, cur_ty)) = queue.pop_front() else {
+                                break;
+                            };
+                            let mkey = (cur_f, format!("{cur_ty}.{meth_name}"));
+                            if let Some(ref prop) = recv_call_prop {
+                                let obj_map = if recv_call_awaited {
+                                    obj_ret_await_map.get(&mkey)
+                                } else {
+                                    obj_ret_sync_map.get(&mkey)
+                                };
+                                let from_obj = obj_map
+                                    .and_then(Option::as_ref)
+                                    .and_then(|m| m.get(prop))
+                                    .and_then(|src| match src {
+                                        symbols::TsRetPropSource::NamedType(t) => {
+                                            resolve_ts_type_decl(cur_f, t)
+                                        }
+                                        symbols::TsRetPropSource::Call { .. } => None,
+                                    });
+                                if let Some(hit) = from_obj {
+                                    return Some(hit);
+                                }
+                                let ret_opt = if recv_call_awaited {
+                                    ret_await_map.get(&mkey).and_then(Option::as_ref)
+                                } else {
+                                    ret_sync_map.get(&mkey).and_then(Option::as_ref)
+                                };
+                                if let Some((tf, tshort)) =
+                                    ret_opt.and_then(|r| resolve_ts_type_decl(cur_f, r))
+                                {
+                                    return all_type_props
+                                        .get(&(tf, tshort, prop.clone()))
+                                        .and_then(|pty| resolve_ts_type_decl(tf, pty));
+                                }
+                            } else {
+                                let ret_opt = if recv_call_awaited {
+                                    ret_await_map.get(&mkey).and_then(Option::as_ref)
+                                } else {
+                                    ret_sync_map.get(&mkey).and_then(Option::as_ref)
+                                };
+                                if let Some(hit) =
+                                    ret_opt.and_then(|ret| resolve_ts_type_decl(cur_f, ret))
+                                {
+                                    return Some(hit);
+                                }
+                            }
+                            if let Some(bases) = class_bases.get(&(cur_f, cur_ty)) {
+                                for (bf, bt) in bases {
+                                    if visited.insert((*bf, bt.clone())) {
+                                        queue.push_back((*bf, bt.clone()));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    None
+                })
+            } else if let Some(ref imp_name) = recv_imported_iter {
+                if let Some(TsBindingEntry::Resolved(binding)) =
+                    per_file_bindings[idx].get(imp_name)
+                    && !binding.is_namespace
+                {
+                    exported_iterable_elems[binding.target_file]
+                        .get(&binding.resolved_symbol)
+                        .and_then(|ty| resolve_ts_type_decl(binding.target_file, ty))
+                } else {
+                    None
+                }
+            } else if let Some(ref imp_name) = recv_imported_map_val {
+                if let Some(TsBindingEntry::Resolved(binding)) =
+                    per_file_bindings[idx].get(imp_name)
+                    && !binding.is_namespace
+                {
+                    exported_map_values[binding.target_file]
+                        .get(&binding.resolved_symbol)
+                        .or_else(|| {
+                            exported_iterable_elems[binding.target_file]
+                                .get(&binding.resolved_symbol)
+                        })
+                        .and_then(|ty| resolve_ts_type_decl(binding.target_file, ty))
+                } else {
+                    None
+                }
             } else if let (Some(owner_ty), Some(prop)) =
                 (recv_type_prop_owner.as_deref(), recv_call_prop.as_deref())
             {

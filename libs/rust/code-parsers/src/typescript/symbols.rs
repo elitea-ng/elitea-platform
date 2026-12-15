@@ -132,6 +132,9 @@ pub(super) struct SymbolExtractor<'a> {
     pub(super) relationships: Vec<Relationship>,
     pub(super) field_receiver_types: HashMap<(String, String), String>,
     pub(super) type_prop_types: HashMap<(String, String), String>,
+    pub(super) exported_iterable_elems: HashMap<String, String>,
+    pub(super) exported_map_values: HashMap<String, String>,
+    fn_type_aliases: HashMap<String, (Option<String>, Option<String>)>,
     pub(super) exports_complete: bool,
     pub(super) fn_returns: HashMap<String, Option<String>>,
     pub(super) fn_awaited_returns: HashMap<String, Option<String>>,
@@ -166,6 +169,9 @@ impl<'a> SymbolExtractor<'a> {
             relationships: Vec::new(),
             field_receiver_types: HashMap::new(),
             type_prop_types: HashMap::new(),
+            exported_iterable_elems: HashMap::new(),
+            exported_map_values: HashMap::new(),
+            fn_type_aliases: HashMap::new(),
             exports_complete: true,
             fn_returns: HashMap::new(),
             fn_awaited_returns: HashMap::new(),
@@ -230,22 +236,7 @@ impl<'a> SymbolExtractor<'a> {
         let ann = find_child(type_ann_parent, &["type_annotation"]);
         let sync_ret = ann.and_then(|a| super::ts_single_named_type(a, self.source));
         let await_ret = ann.and_then(|a| super::ts_awaited_single_named_type(a, self.source));
-        self.fn_returns
-            .entry(full_name.to_owned())
-            .and_modify(|e| {
-                if e.as_ref() != sync_ret.as_ref() {
-                    *e = None;
-                }
-            })
-            .or_insert(sync_ret);
-        self.fn_awaited_returns
-            .entry(full_name.to_owned())
-            .and_modify(|e| {
-                if e.as_ref() != await_ret.as_ref() {
-                    *e = None;
-                }
-            })
-            .or_insert(await_ret);
+        self.record_return_pair(full_name, sync_ret, await_ret);
 
         let mut sync_obj = ann.and_then(|a| self.ts_object_type_props(a));
         let mut await_obj = ann.and_then(|a| self.ts_awaited_object_type_props(a));
@@ -274,6 +265,30 @@ impl<'a> SymbolExtractor<'a> {
                 }
             })
             .or_insert(await_obj);
+    }
+
+    fn record_return_pair(
+        &mut self,
+        full_name: &str,
+        sync_ret: Option<String>,
+        await_ret: Option<String>,
+    ) {
+        self.fn_returns
+            .entry(full_name.to_owned())
+            .and_modify(|e| {
+                if e.as_ref() != sync_ret.as_ref() {
+                    *e = None;
+                }
+            })
+            .or_insert(sync_ret);
+        self.fn_awaited_returns
+            .entry(full_name.to_owned())
+            .and_modify(|e| {
+                if e.as_ref() != await_ret.as_ref() {
+                    *e = None;
+                }
+            })
+            .or_insert(await_ret);
     }
 
     fn ts_object_type_props(&self, node: Node<'_>) -> Option<HashMap<String, TsRetPropSource>> {
@@ -890,15 +905,19 @@ impl<'a> SymbolExtractor<'a> {
         symbol.metadata = metadata;
         self.symbols.push(symbol);
         if self.enhanced_graph
-            && let Some(obj_node) = Self::unwrap_type_alias_rhs(node)
+            && let Some(rhs_node) = Self::unwrap_type_alias_rhs(node)
         {
             let mut props = HashMap::new();
-            self.collect_object_type_props_inner(obj_node, &mut props);
+            self.collect_object_type_props_inner(rhs_node, &mut props);
             for (prop_name, prop_src) in props {
                 if let TsRetPropSource::NamedType(prop_ty) = prop_src {
                     self.type_prop_types
                         .insert((name.clone(), prop_name), prop_ty);
                 }
+            }
+            let fn_ret = super::ts_function_type_return(rhs_node, self.source);
+            if fn_ret.0.is_some() || fn_ret.1.is_some() {
+                self.fn_type_aliases.insert(name, fn_ret);
             }
         }
     }
@@ -1007,7 +1026,7 @@ impl<'a> SymbolExtractor<'a> {
         }
         self.symbols.push(symbol);
         self.record_return_type(&full_name, node);
-        self.push_parameters(&parameters, &full_name, fallback);
+        self.push_parameters(&parameters, &full_name, fallback, None);
         if self.enhanced_graph
             && let Some(body) = find_child(node, &["statement_block"])
         {
@@ -1113,14 +1132,14 @@ impl<'a> SymbolExtractor<'a> {
         let mut metadata = Map::new();
         self.generic_metadata(node, &mut metadata);
         self.take_decorators(&mut metadata);
-        if let Some(loc) = obj_loc {
-            metadata.insert("source_location".to_owned(), Value::String(loc));
+        if let Some(ref loc) = obj_loc {
+            metadata.insert("source_location".to_owned(), Value::String(loc.clone()));
         }
         symbol.metadata = metadata;
         let fallback = symbol.range;
         self.symbols.push(symbol);
         self.record_return_type(&full_name, node);
-        self.push_parameters(&parameters, &full_name, fallback);
+        self.push_parameters(&parameters, &full_name, fallback, obj_loc.as_deref());
         if self.enhanced_graph
             && let Some(body) = find_child(node, &["statement_block"])
         {
@@ -1158,7 +1177,28 @@ impl<'a> SymbolExtractor<'a> {
             limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         let fallback = symbol.range;
         self.symbols.push(symbol);
-        self.push_parameters(&parameters, &full_name, fallback);
+        self.push_parameters(&parameters, &full_name, fallback, None);
+        if self.enhanced_graph
+            && let Some(formal) = find_child(node, &["formal_parameters"])
+            && let Some(owner) = self.scope_stack.last().filter(|o| !o.is_empty()).cloned()
+        {
+            for param in children(formal) {
+                if matches!(param.kind(), "required_parameter" | "optional_parameter")
+                    && (has_modifier(param, "readonly") || self.access_modifier(param).is_some())
+                    && let Some(id) = find_child(param, &["identifier"])
+                    && let Some(ann) = find_child(param, &["type_annotation"])
+                    && let Some(recv_ty) = super::ts_single_named_type(ann, self.source)
+                {
+                    let param_name = self.text(id);
+                    if !param_name.is_empty() {
+                        self.field_receiver_types
+                            .insert((owner.clone(), param_name.clone()), recv_ty.clone());
+                        self.type_prop_types
+                            .insert((owner.clone(), param_name), recv_ty);
+                    }
+                }
+            }
+        }
         if self.enhanced_graph
             && let Some(body) = find_child(node, &["statement_block"])
         {
@@ -1173,7 +1213,13 @@ impl<'a> SymbolExtractor<'a> {
     }
 
     /// The `parameter` symbols of a function, method or constructor.
-    fn push_parameters(&mut self, parameters: &[Param], owner: &str, fallback: Range) {
+    fn push_parameters(
+        &mut self,
+        parameters: &[Param],
+        owner: &str,
+        fallback: Range,
+        source_location: Option<&str>,
+    ) {
         for param in parameters {
             let mut symbol = Symbol::new(
                 param.name.clone(),
@@ -1185,6 +1231,11 @@ impl<'a> SymbolExtractor<'a> {
             symbol.parent_symbol = Some(owner.to_owned());
             symbol.full_name = Some(format!("{owner}::{}", param.name));
             symbol.return_type.clone_from(&param.ty);
+            if let Some(loc) = source_location {
+                symbol
+                    .metadata
+                    .insert("source_location".to_owned(), Value::String(loc.to_owned()));
+            }
             self.symbols.push(symbol);
         }
     }
@@ -1239,11 +1290,17 @@ impl<'a> SymbolExtractor<'a> {
         self.symbols.push(symbol);
         if let Some(ann) = find_child(node, &["type_annotation"])
             && self.enhanced_graph
-            && let Some(owner) = self.scope_stack.last().filter(|o| !o.is_empty())
-            && let Some(prop_ty) = super::ts_single_named_type(ann, self.source)
         {
-            self.type_prop_types
-                .insert((owner.clone(), name.clone()), prop_ty);
+            if let Some(owner) = self.scope_stack.last().filter(|o| !o.is_empty())
+                && let Some(prop_ty) = super::ts_single_named_type(ann, self.source)
+            {
+                self.type_prop_types
+                    .insert((owner.clone(), name.clone()), prop_ty);
+            }
+            let (fn_sync, fn_await) = super::ts_function_type_return(ann, self.source);
+            if fn_sync.is_some() || fn_await.is_some() {
+                self.record_return_pair(&full_name, fn_sync, fn_await);
+            }
         }
         if let Some(field_type) = type_annotation.filter(|t| !t.is_empty()) {
             if self.enhanced_graph {
@@ -1325,6 +1382,10 @@ impl<'a> SymbolExtractor<'a> {
                 .insert((owner.clone(), field_name.to_owned()), recv_ty.clone());
             self.type_prop_types
                 .insert((owner.clone(), field_name.to_owned()), recv_ty);
+        }
+        let (fn_sync, fn_await) = super::ts_function_type_return(ann, self.source);
+        if fn_sync.is_some() || fn_await.is_some() {
+            self.record_return_pair(full_name, fn_sync, fn_await);
         }
         let optional_union = is_optional || ts_type_ann_has_nullish(ann, self.source);
         let rel_type = if optional_union {
@@ -2551,6 +2612,55 @@ impl<'a> SymbolExtractor<'a> {
         }
     }
 
+    fn infer_var_container_types(&self, decl: Node<'_>) -> (Option<String>, Option<String>) {
+        if let Some(ann) = find_child(decl, &["type_annotation"]) {
+            return (
+                super::ts_iterable_element_type(ann, self.source),
+                super::ts_map_value_type(ann, self.source),
+            );
+        }
+        let Some(ne) = decl.child_by_field_name("value").and_then(|v| {
+            if v.kind() == "new_expression" {
+                Some(v)
+            } else {
+                find_child(v, &["new_expression"])
+            }
+        }) else {
+            return (None, None);
+        };
+        if let Some(generic_ty) = find_child(ne, &["generic_type"]) {
+            return (
+                super::ts_iterable_element_type(generic_ty, self.source),
+                super::ts_map_value_type(generic_ty, self.source),
+            );
+        }
+        let Some(base_id) = find_child(ne, &["identifier", "type_identifier"]) else {
+            return (None, None);
+        };
+        let Some(args) = find_child(ne, &["type_arguments"]) else {
+            return (None, None);
+        };
+        let type_args: Vec<Node<'_>> = children(args)
+            .into_iter()
+            .filter(|c| c.is_named() && !matches!(c.kind(), "<" | ">" | ","))
+            .collect();
+        match self.text(base_id).as_str() {
+            "Array" | "ReadonlyArray" | "Set" | "ReadonlySet" => (
+                type_args
+                    .first()
+                    .and_then(|t| super::ts_single_named_type(*t, self.source)),
+                None,
+            ),
+            "Map" | "ReadonlyMap" => (
+                None,
+                type_args
+                    .get(1)
+                    .and_then(|t| super::ts_single_named_type(*t, self.source)),
+            ),
+            _ => (None, None),
+        }
+    }
+
     #[allow(clippy::too_many_lines)]
     fn extract_variable_from_declarator(
         &mut self,
@@ -2575,6 +2685,19 @@ impl<'a> SymbolExtractor<'a> {
                     is_exported,
                 );
                 return;
+            }
+            if self.scope_stack.len() <= 1 {
+                let (elem_ty, map_val_ty) = self.infer_var_container_types(node);
+                if let Some(ty) = elem_ty {
+                    self.exported_iterable_elems
+                        .insert(full_name.clone(), ty.clone());
+                    self.exported_iterable_elems.insert(var_name.clone(), ty);
+                }
+                if let Some(ty) = map_val_ty {
+                    self.exported_map_values
+                        .insert(full_name.clone(), ty.clone());
+                    self.exported_map_values.insert(var_name.clone(), ty);
+                }
             }
             let var_type = annotation_text(self.source, node);
             let symbol_type = if kind == Some("const") {
@@ -2618,6 +2741,19 @@ impl<'a> SymbolExtractor<'a> {
                         is_exported,
                     );
                     return;
+                }
+            }
+            if self.scope_stack.len() <= 1 {
+                let (elem_ty, map_val_ty) = self.infer_var_container_types(node);
+                if let Some(ty) = elem_ty {
+                    self.exported_iterable_elems
+                        .insert(full_name.clone(), ty.clone());
+                    self.exported_iterable_elems.insert(var_name.clone(), ty);
+                }
+                if let Some(ty) = map_val_ty {
+                    self.exported_map_values
+                        .insert(full_name.clone(), ty.clone());
+                    self.exported_map_values.insert(var_name.clone(), ty);
                 }
             }
             let var_type = annotation_text(self.source, node);
@@ -2695,7 +2831,25 @@ impl<'a> SymbolExtractor<'a> {
         if parameters.is_empty() && !react_prop_types.is_empty() {
             parameters = react_prop_types;
         }
-        self.record_return_type(full_name, arrow);
+        let decl_fn_ret = if self.enhanced_graph
+            && find_child(arrow, &["type_annotation"]).is_none()
+            && let Some(ann) = find_child(declarator, &["type_annotation"])
+        {
+            let direct = super::ts_function_type_return(ann, self.source);
+            if direct.0.is_some() || direct.1.is_some() {
+                Some(direct)
+            } else {
+                super::ts_single_named_type(ann, self.source)
+                    .and_then(|alias_name| self.fn_type_aliases.get(&alias_name).cloned())
+            }
+        } else {
+            None
+        };
+        if let Some((fn_sync, fn_await)) = decl_fn_ret {
+            self.record_return_pair(full_name, fn_sync, fn_await);
+        } else {
+            self.record_return_type(full_name, arrow);
+        }
         let is_namespace_member =
             self.enhanced_graph && self.namespace_depth > 0 && self.fn_body_depth == 0;
         let sym_type = if is_namespace_member {
@@ -2838,7 +2992,74 @@ impl<'a> SymbolExtractor<'a> {
             .collect()
     }
 
+    fn emit_import_relationship(
+        &mut self,
+        node: Node<'_>,
+        source_module: &str,
+        imported_name: &str,
+        local_name: &str,
+        import_kind: &str,
+    ) {
+        let mut rel = Relationship::new(
+            self.stem.clone(),
+            format!("{source_module}::{local_name}"),
+            RelationshipType::Imports,
+            self.file_path,
+        );
+        rel.source_range = Some(range(node));
+        rel.annotations.insert(
+            "import_type".to_owned(),
+            json!(if self.enhanced_graph {
+                import_kind
+            } else {
+                "named"
+            }),
+        );
+        rel.annotations
+            .insert("source_module".to_owned(), json!(source_module));
+        rel.annotations.insert(
+            "imported_name".to_owned(),
+            json!(if !self.enhanced_graph && import_kind == "default" {
+                local_name
+            } else {
+                imported_name
+            }),
+        );
+        if self.enhanced_graph {
+            rel.annotations
+                .insert("local_name".to_owned(), json!(local_name));
+        }
+        self.relationships.push(rel);
+    }
+
+    fn visit_import_require(&mut self, node: Node<'_>, req: Node<'_>) {
+        let Some(id) = find_child(req, &["identifier"]) else {
+            return;
+        };
+        let Some(src_node) = req
+            .child_by_field_name("source")
+            .or_else(|| find_child(req, &["string"]))
+        else {
+            return;
+        };
+        let Some(frag) = crate::visit_support::single_unquoted_string_fragment(src_node) else {
+            return;
+        };
+        let source_module = self.text(frag);
+        let local_name = self.text(id);
+        if source_module.is_empty() || local_name.is_empty() {
+            return;
+        }
+        self.emit_import_relationship(node, &source_module, &local_name, &local_name, "namespace");
+    }
+
     fn visit_import(&mut self, node: Node<'_>) {
+        if self.enhanced_graph
+            && let Some(req) = find_child(node, &["import_require_clause"])
+        {
+            self.visit_import_require(node, req);
+            return;
+        }
         let Some(source_node) = find_child(node, &["string"]) else {
             return;
         };
@@ -2907,36 +3128,13 @@ impl<'a> SymbolExtractor<'a> {
             imported.push(("default".to_owned(), name, "default"));
         }
         for (imported_name, local_name, import_kind) in imported {
-            let mut rel = Relationship::new(
-                self.stem.clone(),
-                format!("{source_module}::{local_name}"),
-                RelationshipType::Imports,
-                self.file_path,
+            self.emit_import_relationship(
+                node,
+                &source_module,
+                &imported_name,
+                &local_name,
+                import_kind,
             );
-            rel.source_range = Some(range(node));
-            rel.annotations.insert(
-                "import_type".to_owned(),
-                json!(if self.enhanced_graph {
-                    import_kind
-                } else {
-                    "named"
-                }),
-            );
-            rel.annotations
-                .insert("source_module".to_owned(), json!(source_module));
-            rel.annotations.insert(
-                "imported_name".to_owned(),
-                json!(if !self.enhanced_graph && import_kind == "default" {
-                    local_name.clone()
-                } else {
-                    imported_name
-                }),
-            );
-            if self.enhanced_graph {
-                rel.annotations
-                    .insert("local_name".to_owned(), json!(local_name));
-            }
-            self.relationships.push(rel);
         }
     }
 
