@@ -4679,7 +4679,9 @@ pub fn go(c: &C) -> u8 {
 
     let u = &out["src/user.rs"];
     let trait_qual = find_call(u, "go", "C.read");
-    assert_eq!(trait_qual.target_file.as_deref(), Some("src/client.rs"));
+    assert_eq!(trait_qual.target_file.as_deref(), Some("src/reader.rs"));
+    let trait_path = find_call(u, "go", "R.read");
+    assert_eq!(trait_path.target_file.as_deref(), Some("src/reader.rs"));
     let missing = find_call(u, "go", "c.missing_method");
     assert_eq!(missing.target_file, None);
     assert!(missing.annotations.get("receiver_type").is_none());
@@ -5096,4 +5098,975 @@ pub fn json() {}
             "{rel:?}"
         );
     }
+}
+
+#[test]
+fn rust_blanket_trait_ufcs_never_binds_inherent_impl() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"blanket_ufcs\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod ext;\npub mod widget;\npub mod user;\n",
+            ),
+            (
+                "src/ext.rs",
+                r"
+pub trait Ext: Sized {
+    fn go(self) {}
+}
+impl<T> Ext for T {}
+",
+            ),
+            (
+                "src/widget.rs",
+                r"
+pub struct Widget;
+impl Widget {
+    pub fn go(self) {}
+}
+",
+            ),
+            (
+                "src/user.rs",
+                r"
+use crate::ext::Ext;
+use crate::widget::Widget;
+
+pub fn via_ufcs(w: Widget) {
+    <Widget as Ext>::go(w);
+}
+
+pub fn via_method(w: Widget) {
+    w.go();
+}
+",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let user = &out["src/user.rs"];
+    let ufcs = find_call(user, "via_ufcs", "Ext.go");
+    assert_eq!(ufcs.target_file.as_deref(), Some("src/ext.rs"), "{ufcs:?}");
+    assert!(
+        !user.relationships.iter().any(|r| {
+            r.source_symbol == "via_ufcs"
+                && r.relationship_type == RelationshipType::Calls
+                && r.target_file.as_deref() == Some("src/widget.rs")
+        }),
+        "UFCS <Widget as Ext>::go must never link inherent impl in widget.rs: {:?}",
+        user.relationships
+    );
+
+    let inh = find_call(user, "via_method", "Widget.go");
+    assert_eq!(inh.target_file.as_deref(), Some("src/widget.rs"), "{inh:?}");
+}
+
+#[test]
+fn rust_autoref_probe_order_and_no_self_assoc_method_dispatch() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"autoref_probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod a;\npub mod b;\npub mod u;\n"),
+            (
+                "src/a.rs",
+                r"
+pub struct S;
+impl S {
+    pub fn step(&mut self) {}
+    pub fn build_assoc() -> u8 { 0 }
+}
+",
+            ),
+            (
+                "src/b.rs",
+                r"
+use crate::a::S;
+pub trait StepExt {
+    fn step(&self);
+    fn build_assoc(&self) {}
+}
+impl StepExt for S {
+    fn step(&self) {}
+}
+",
+            ),
+            (
+                "src/u.rs",
+                r"
+use crate::a::S;
+#[allow(unused_imports)]
+use crate::b::StepExt;
+
+pub fn by_val() {
+    let mut s = S;
+    s.step();
+}
+
+pub fn by_ref(s: &S) {
+    s.step();
+}
+
+pub fn by_mut(s: &mut S) {
+    s.step();
+}
+
+pub fn method_on_no_self(s: &S) {
+    s.build_assoc();
+}
+
+pub fn assoc_path() -> u8 {
+    S::build_assoc()
+}
+",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let u = &out["src/u.rs"];
+    for caller in ["by_val", "by_ref"] {
+        let rel = find_call(u, caller, "s.step");
+        assert_eq!(rel.target_file, None, "{caller}: {rel:?}");
+        assert!(
+            rel.annotations.get("receiver_type").is_none(),
+            "{caller}: {rel:?}"
+        );
+        assert_eq!(
+            rel.annotations.get("resolution").and_then(Value::as_str),
+            Some("unresolved"),
+            "{caller}: {rel:?}"
+        );
+    }
+    let mut_call = find_call(u, "by_mut", "S.step");
+    assert_eq!(
+        mut_call.target_file.as_deref(),
+        Some("src/a.rs"),
+        "{mut_call:?}"
+    );
+
+    let no_self = find_call(u, "method_on_no_self", "s.build_assoc");
+    assert_eq!(no_self.target_file, None, "{no_self:?}");
+    assert!(
+        no_self.annotations.get("receiver_type").is_none(),
+        "{no_self:?}"
+    );
+
+    let assoc = find_call(u, "assoc_path", "S.build_assoc");
+    assert_eq!(assoc.target_file.as_deref(), Some("src/a.rs"), "{assoc:?}");
+}
+
+#[test]
+fn rust_trait_impl_self_no_self_and_by_value_copy_dispatch() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"copy_and_no_self\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod a;\npub mod d;\npub mod u;\n"),
+            (
+                "src/a.rs",
+                r"
+pub struct Target;
+impl Target {
+    pub fn x() {}
+}
+
+pub struct NonCopy;
+impl NonCopy {
+    pub fn m(self) {}
+}
+
+#[derive(Copy, Clone)]
+pub struct CopyMutTrait;
+impl CopyMutTrait {
+    pub fn m(self) {}
+}
+
+#[derive(Copy, Clone)]
+pub struct CopyRefTrait;
+impl CopyRefTrait {
+    pub fn m(self) {}
+}
+",
+            ),
+            (
+                "src/d.rs",
+                r"
+use crate::a::{CopyMutTrait, CopyRefTrait, NonCopy, Target};
+
+pub trait Helper {
+    fn x(&self);
+    fn y(&self);
+}
+
+impl Helper for Target {
+    fn x(&self) {}
+    fn y(&self) {
+        self.x();
+    }
+}
+
+pub trait RefConsume {
+    fn m(&self);
+}
+
+impl RefConsume for NonCopy {
+    fn m(&self) {}
+}
+
+impl RefConsume for CopyRefTrait {
+    fn m(&self) {}
+}
+
+pub trait MutConsume {
+    fn m(&mut self);
+}
+
+impl MutConsume for CopyMutTrait {
+    fn m(&mut self) {}
+}
+",
+            ),
+            (
+                "src/u.rs",
+                r"
+use crate::a::{CopyMutTrait, CopyRefTrait, NonCopy, Target};
+#[allow(unused_imports)]
+use crate::d::{Helper, MutConsume, RefConsume};
+
+pub fn call_helper_method(t: &Target) {
+    t.x();
+}
+
+pub fn call_helper_path() {
+    Target::x();
+}
+
+pub fn non_copy_ref(s: &NonCopy) {
+    s.m();
+}
+
+pub fn non_copy_own(s: NonCopy) {
+    s.m();
+}
+
+pub fn copy_with_ref_trait(s: &CopyRefTrait) {
+    s.m();
+}
+
+pub fn copy_with_mut_trait(s: &CopyMutTrait) {
+    s.m();
+}
+",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let d = &out["src/d.rs"];
+    let self_x = find_call(d, "Target.y", "self.x");
+    assert_eq!(
+        self_x.target_file, None,
+        "self.x() must never resolve to no-self inherent Target::x: {self_x:?}"
+    );
+
+    let u = &out["src/u.rs"];
+    let t_x = find_call(u, "call_helper_method", "t.x");
+    assert_eq!(
+        t_x.target_file, None,
+        "t.x() must never resolve to no-self inherent Target::x: {t_x:?}"
+    );
+    let path_x = find_call(u, "call_helper_path", "Target.x");
+    assert_eq!(
+        path_x.target_file.as_deref(),
+        Some("src/a.rs"),
+        "{path_x:?}"
+    );
+
+    let nc_ref = find_call(u, "non_copy_ref", "s.m");
+    assert_eq!(nc_ref.target_file, None, "{nc_ref:?}");
+    assert!(
+        nc_ref.annotations.get("receiver_type").is_none(),
+        "{nc_ref:?}"
+    );
+    let nc_own = find_call(u, "non_copy_own", "NonCopy.m");
+    assert_eq!(
+        nc_own.target_file.as_deref(),
+        Some("src/a.rs"),
+        "{nc_own:?}"
+    );
+
+    let copy_ref_t = find_call(u, "copy_with_ref_trait", "s.m");
+    assert_eq!(copy_ref_t.target_file, None, "{copy_ref_t:?}");
+    assert!(
+        copy_ref_t.annotations.get("receiver_type").is_none(),
+        "{copy_ref_t:?}"
+    );
+    let copy_mut_t = find_call(u, "copy_with_mut_trait", "CopyMutTrait.m");
+    assert_eq!(
+        copy_mut_t.target_file.as_deref(),
+        Some("src/a.rs"),
+        "{copy_mut_t:?}"
+    );
+}
+
+#[test]
+fn rust_field_receiver_surface_form_respects_parent_borrow() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"field_probe\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod inner;\npub mod outer;\n"),
+            (
+                "src/inner.rs",
+                r"
+pub struct Inner;
+impl Inner {
+    pub fn touch(&mut self) {}
+}
+pub trait TouchExt {
+    fn touch(&self);
+}
+impl TouchExt for Inner {
+    fn touch(&self) {}
+}
+",
+            ),
+            (
+                "src/outer.rs",
+                r"
+use crate::inner::{Inner, TouchExt};
+
+pub struct Outer {
+    pub inner: Inner,
+}
+
+impl Outer {
+    pub fn get_shared(&self) {
+        self.inner.touch();
+    }
+
+    pub fn get_mut(&mut self) {
+        self.inner.touch();
+    }
+}
+",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let outer = &out["src/outer.rs"];
+    for caller in ["Outer.get_shared", "Outer.get_mut"] {
+        let rel = find_call(outer, caller, "self.inner.touch");
+        assert_eq!(rel.target_file, None, "{caller}: {rel:?}");
+        assert!(
+            rel.annotations.get("receiver_type").is_none(),
+            "{caller}: {rel:?}"
+        );
+    }
+}
+
+#[test]
+fn rust_trait_qualified_override_default_and_empty_impl() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"trait_qual\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod proto;\npub mod item;\npub mod impls;\npub mod caller;\n",
+            ),
+            (
+                "src/proto.rs",
+                r"
+pub trait Proto {
+    fn override_me(&self) {}
+    fn default_only(&self) {}
+    fn helper(&self) {}
+}
+",
+            ),
+            (
+                "src/item.rs",
+                r"
+pub struct Item;
+impl Item {
+    pub fn override_me(&self) {}
+    pub fn default_only(&self) {}
+}
+
+pub struct EmptyHolder;
+impl EmptyHolder {
+    pub fn helper(&mut self) {}
+}
+",
+            ),
+            (
+                "src/impls.rs",
+                r"
+use crate::item::{EmptyHolder, Item};
+use crate::proto::Proto;
+
+impl Proto for Item {
+    fn override_me(&self) {}
+}
+
+impl Proto for EmptyHolder {}
+
+impl EmptyHolder {
+    pub fn run(&self) {
+        self.helper();
+    }
+}
+",
+            ),
+            (
+                "src/caller.rs",
+                r"
+use crate::item::Item;
+use crate::proto::Proto;
+
+pub fn call_all(x: &Item) {
+    <Item as Proto>::override_me(x);
+    <Item as Proto>::default_only(x);
+}
+",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let caller = &out["src/caller.rs"];
+    let over = find_call(caller, "call_all", "Item.override_me");
+    assert_eq!(
+        over.target_file.as_deref(),
+        Some("src/impls.rs"),
+        "{over:?}"
+    );
+    let def_only = find_call(caller, "call_all", "Proto.default_only");
+    assert_eq!(
+        def_only.target_file.as_deref(),
+        Some("src/proto.rs"),
+        "{def_only:?}"
+    );
+
+    let impls = &out["src/impls.rs"];
+    let helper = find_call(impls, "EmptyHolder.run", "self.helper");
+    assert_eq!(
+        helper.target_file, None,
+        "empty impl Proto for EmptyHolder inherits &self default which beats &mut self inherent: {helper:?}"
+    );
+}
+
+#[test]
+fn rust_inherent_visibility_checks() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"vis_checks\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod group;\npub mod outside;\n"),
+            (
+                "src/group/mod.rs",
+                r"
+pub mod def_mod;
+pub mod sibling;
+use self::def_mod::Vis;
+pub fn in_parent(v: &Vis) {
+    v.sup_m();
+    v.priv_m();
+}
+",
+            ),
+            (
+                "src/group/def_mod.rs",
+                r"
+pub struct Vis;
+impl Vis {
+    fn priv_m(&self) {}
+    pub(super) fn sup_m(&self) {}
+    pub(crate) fn crate_m(&self) {}
+    pub(in crate::group) fn group_m(&self) {}
+    pub fn pub_m(&self) {}
+}
+
+mod child {
+    use super::Vis;
+    pub fn in_child(v: &Vis) {
+        v.priv_m();
+        Vis::priv_m(v);
+    }
+}
+",
+            ),
+            (
+                "src/group/sibling.rs",
+                r"
+use super::def_mod::Vis;
+pub fn in_sibling(v: &Vis) {
+    v.priv_m();
+    v.group_m();
+    v.sup_m();
+}
+",
+            ),
+            (
+                "src/outside.rs",
+                r"
+use crate::group::def_mod::Vis;
+pub trait PrivTr {
+    fn priv_m(&self);
+}
+impl PrivTr for Vis {
+    fn priv_m(&self) {}
+}
+
+pub fn from_outside(v: &Vis) {
+    v.priv_m();
+    Vis::priv_m(v);
+    v.group_m();
+    v.sup_m();
+    v.crate_m();
+    v.pub_m();
+}
+",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let def_mod = &out["src/group/def_mod.rs"];
+    assert_eq!(
+        find_call(def_mod, "in_child", "Vis.priv_m")
+            .target_file
+            .as_deref(),
+        Some("src/group/def_mod.rs")
+    );
+
+    let parent = &out["src/group/mod.rs"];
+    assert_eq!(
+        find_call(parent, "in_parent", "Vis.sup_m")
+            .target_file
+            .as_deref(),
+        Some("src/group/def_mod.rs")
+    );
+    assert_eq!(find_call(parent, "in_parent", "v.priv_m").target_file, None);
+
+    let sib = &out["src/group/sibling.rs"];
+    assert_eq!(
+        find_call(sib, "in_sibling", "Vis.group_m")
+            .target_file
+            .as_deref(),
+        Some("src/group/def_mod.rs")
+    );
+    assert_eq!(
+        find_call(sib, "in_sibling", "Vis.sup_m")
+            .target_file
+            .as_deref(),
+        Some("src/group/def_mod.rs")
+    );
+    assert_eq!(find_call(sib, "in_sibling", "v.priv_m").target_file, None);
+
+    let out_f = &out["src/outside.rs"];
+    for unres in ["v.priv_m", "<unresolved>.priv_m", "v.group_m", "v.sup_m"] {
+        let rel = find_call(out_f, "from_outside", unres);
+        assert_eq!(rel.target_file, None, "{rel:?}");
+        assert!(rel.annotations.get("receiver_type").is_none(), "{rel:?}");
+    }
+    for ok in ["Vis.crate_m", "Vis.pub_m"] {
+        let rel = find_call(out_f, "from_outside", ok);
+        assert_eq!(
+            rel.target_file.as_deref(),
+            Some("src/group/def_mod.rs"),
+            "{rel:?}"
+        );
+    }
+}
+
+#[test]
+fn rust_cross_file_trait_impl_vs_inherent_and_method_metadata() {
+    let files = [
+        (
+            "Cargo.toml",
+            "[package]\nname = \"cross_impl_meta\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        ),
+        (
+            "src/lib.rs",
+            "pub mod proto;\npub mod types;\npub mod caller;\n",
+        ),
+        (
+            "src/proto.rs",
+            r"
+pub trait Proto {
+    fn req(&self);
+    fn def_m(&self) {}
+}
+",
+        ),
+        (
+            "src/types.rs",
+            r"
+pub struct Client;
+impl Client {
+    pub fn send(&self) {}
+}
+
+pub struct Hidden;
+impl Hidden {
+    fn send(&self) {}
+}
+
+impl crate::proto::Proto for Client {
+    fn req(&self) {}
+}
+",
+        ),
+        (
+            "src/caller.rs",
+            r"
+use crate::types::{Client, Hidden};
+
+pub trait Transport {
+    fn send(&self);
+}
+
+impl Transport for Client {
+    fn send(&self) {}
+}
+
+impl Transport for Hidden {
+    fn send(&self) {}
+}
+
+pub fn go(c: &Client, h: &Hidden) {
+    Client::send(c);
+    Hidden::send(h);
+}
+",
+        ),
+    ];
+
+    let out = parse_rust_repo(&files, ParseOptions::ekg_v2());
+    let caller = &out["src/caller.rs"];
+    let c_call = find_call(caller, "go", "Client.send");
+    assert_eq!(
+        c_call.target_file.as_deref(),
+        Some("src/types.rs"),
+        "Client::send(c) must bind cross-file inherent impl, never same-file trait impl: {c_call:?}"
+    );
+    let h_call = find_call(caller, "go", "<unresolved>.send");
+    assert_eq!(
+        h_call.target_file, None,
+        "Hidden::send(h) with private cross-file inherent must stay unresolved, never same-file trait impl: {h_call:?}"
+    );
+
+    let proto = &out["src/proto.rs"];
+    let req_sym = proto
+        .symbols
+        .iter()
+        .find(|s| s.full_name.as_deref() == Some("Proto.req"))
+        .expect("Proto.req symbol");
+    assert_eq!(
+        req_sym.metadata.get("impl_kind").and_then(Value::as_str),
+        Some("trait")
+    );
+    assert_eq!(
+        req_sym.metadata.get("impl_trait").and_then(Value::as_str),
+        Some("Proto")
+    );
+    assert_eq!(
+        req_sym
+            .metadata
+            .get("impl_trait_path")
+            .and_then(Value::as_str),
+        Some("Proto")
+    );
+
+    let def_sym = proto
+        .symbols
+        .iter()
+        .find(|s| s.full_name.as_deref() == Some("Proto.def_m"))
+        .expect("Proto.def_m symbol");
+    assert_eq!(
+        def_sym.metadata.get("impl_kind").and_then(Value::as_str),
+        Some("trait")
+    );
+    assert_eq!(
+        def_sym.metadata.get("impl_trait").and_then(Value::as_str),
+        Some("Proto")
+    );
+    assert_eq!(
+        def_sym
+            .metadata
+            .get("impl_trait_path")
+            .and_then(Value::as_str),
+        Some("Proto")
+    );
+
+    let types = &out["src/types.rs"];
+    let inh_sym = types
+        .symbols
+        .iter()
+        .find(|s| s.full_name.as_deref() == Some("Client.send"))
+        .expect("Client.send inherent symbol");
+    assert_eq!(
+        inh_sym.metadata.get("impl_kind").and_then(Value::as_str),
+        Some("inherent")
+    );
+    assert!(inh_sym.metadata.get("impl_trait").is_none());
+    assert!(inh_sym.metadata.get("impl_trait_path").is_none());
+
+    let tr_sym = types
+        .symbols
+        .iter()
+        .find(|s| s.full_name.as_deref() == Some("Client.req"))
+        .expect("Client.req trait impl symbol");
+    assert_eq!(
+        tr_sym.metadata.get("impl_kind").and_then(Value::as_str),
+        Some("trait")
+    );
+    assert_eq!(
+        tr_sym.metadata.get("impl_trait").and_then(Value::as_str),
+        Some("Proto")
+    );
+    assert_eq!(
+        tr_sym
+            .metadata
+            .get("impl_trait_path")
+            .and_then(Value::as_str),
+        Some("crate::proto::Proto")
+    );
+
+    let default_out = parse_rust_repo(&files, ParseOptions::default());
+    let def_req = default_out["src/proto.rs"]
+        .symbols
+        .iter()
+        .find(|s| s.full_name.as_deref() == Some("Proto.req"))
+        .expect("default Proto.req symbol");
+    assert!(def_req.metadata.get("impl_kind").is_none());
+    assert!(def_req.metadata.get("impl_trait_path").is_none());
+}
+
+#[test]
+fn rust_block_item_macro_opacity_and_unresolved_creates_marker() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"block_macro_creates\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod m;\npub mod u;\n"),
+            (
+                "src/m.rs",
+                r"
+pub struct Entry {
+    pub v: u8,
+}
+pub fn helper() {}
+",
+            ),
+            (
+                "src/u.rs",
+                r"
+pub struct Entry {
+    pub c: u8,
+}
+
+pub fn opaque_block() {
+    macro_rules! mk_entry {
+        () => {
+            struct Entry {
+                c: u8,
+            }
+        };
+    }
+    mk_entry!();
+    let _ = Entry { c: 1 };
+}
+
+pub fn block_glob_works() {
+    use crate::m::*;
+    let _ = Entry { v: 1 };
+    helper();
+}
+
+pub fn external_glob_creates() {
+    use ext_dep::prelude::*;
+    let _ = MissingRecord { a: 1 };
+}
+",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let u = &out["src/u.rs"];
+    let opaque_cr = find_rel(
+        u,
+        "opaque_block",
+        "<unresolved>.Entry",
+        RelationshipType::Creates,
+    );
+    assert_eq!(opaque_cr.target_file, None, "{opaque_cr:?}");
+    assert_eq!(
+        opaque_cr
+            .annotations
+            .get("resolution")
+            .and_then(Value::as_str),
+        Some("unresolved")
+    );
+    assert!(
+        !u.relationships.iter().any(|r| {
+            r.source_symbol == "opaque_block"
+                && r.relationship_type == RelationshipType::Creates
+                && r.target_file.is_some()
+        }),
+        "item macro in fn block must block outer Entry resolution: {:?}",
+        u.relationships
+    );
+
+    let glob_cr = find_rel(u, "block_glob_works", "Entry", RelationshipType::Creates);
+    assert_eq!(
+        glob_cr.target_file.as_deref(),
+        Some("src/m.rs"),
+        "{glob_cr:?}"
+    );
+    let glob_call = find_call(u, "block_glob_works", "helper");
+    assert_eq!(
+        glob_call.target_file.as_deref(),
+        Some("src/m.rs"),
+        "{glob_call:?}"
+    );
+
+    let ext_cr = find_rel(
+        u,
+        "external_glob_creates",
+        "<unresolved>.MissingRecord",
+        RelationshipType::Creates,
+    );
+    assert_eq!(ext_cr.target_file, None, "{ext_cr:?}");
+    assert_eq!(
+        ext_cr.annotations.get("resolution").and_then(Value::as_str),
+        Some("unresolved")
+    );
+}
+
+#[test]
+fn rust_nested_block_scopes_globs_and_opaque_checks_scale_linearly() {
+    use std::fmt::Write as _;
+
+    fn run_scale(n: usize) -> usize {
+        let mut owned: Vec<(String, String)> = vec![
+            (
+                "Cargo.toml".to_owned(),
+                "[package]\nname = \"block_scale\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"
+                    .to_owned(),
+            ),
+            (
+                "src/lib.rs".to_owned(),
+                "pub mod m;\npub mod u;\n".to_owned(),
+            ),
+            (
+                "src/m.rs".to_owned(),
+                "pub struct Node { pub x: usize }\npub fn ping() {}\n".to_owned(),
+            ),
+        ];
+        let mut u_src = String::from("pub fn outer_marker() {}\n");
+        for i in 0..n {
+            if i % 3 == 0 {
+                let _ = write!(
+                    u_src,
+                    r"
+pub fn f_{i}() {{
+    use crate::m::*;
+    {{
+        use crate::m::Node;
+        {{
+            {{
+                {{
+                    let _ = Node {{ x: {i} }};
+                    ping();
+                    unknown_fn_{i}();
+                }}
+            }}
+        }}
+    }}
+}}
+"
+                );
+            } else if i % 3 == 1 {
+                let _ = write!(
+                    u_src,
+                    r"
+pub fn f_{i}() {{
+    macro_rules! mk_item {{ () => {{ struct Node {{ x: usize }} }}; }}
+    mk_item!();
+    {{
+        use crate::m::*;
+        {{
+            {{
+                {{
+                    let _ = Node {{ x: {i} }};
+                    unknown_fn_{i}();
+                }}
+            }}
+        }}
+    }}
+}}
+"
+                );
+            } else {
+                let _ = write!(
+                    u_src,
+                    r"
+pub fn f_{i}() {{
+    use ext_crate::prelude::*;
+    {{
+        use crate::m::ping;
+        {{
+            {{
+                {{
+                    ping();
+                    let _ = Missing_{i} {{ a: 1 }};
+                }}
+            }}
+        }}
+    }}
+}}
+"
+                );
+            }
+        }
+        owned.push(("src/u.rs".to_owned(), u_src));
+        let borrowed: Vec<(&str, &str)> = owned
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        let out = parse_rust_repo(&borrowed, ParseOptions::ekg_v2());
+        assert!(out.contains_key("src/u.rs"));
+        elitea_code_parsers::rust_lang::last_link_work_steps()
+    }
+
+    let steps_small = run_scale(150);
+    let steps_large = run_scale(600);
+    assert!(steps_small > 0 && steps_large > steps_small);
+    assert!(
+        steps_large * 2 <= steps_small * 11,
+        "expected linear scaling across nested block scopes/globs/opaque checks: small={steps_small} large={steps_large}"
+    );
 }
