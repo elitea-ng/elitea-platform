@@ -183,6 +183,7 @@ async function mapTaskToTurnInput(page: Page, nodeId: string): Promise<void> {
  * canvas, so clicking THEM was never affected.
  */
 async function openSelect(select: Locator): Promise<void> {
+  // mui-select-click-ok: this spec pins the mouse path on purpose (see above)
   await select.click();
   await expect(page_listbox(select)).toBeVisible({ timeout: 10_000 });
 }

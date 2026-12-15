@@ -1,5 +1,5 @@
 {
-  "client_contract": "1.127",
+  "client_contract": "1.131",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -10398,7 +10398,8 @@
             "enum": [
               "json",
               "markdown",
-              "md"
+              "md",
+              "zip"
             ]
           }
         }
@@ -10490,6 +10491,10 @@
                   "type": "string"
                 }
               }
+            },
+            "application/zip": {
+              "type": "string",
+              "format": "binary"
             },
             "text/markdown": {
               "type": "string"
@@ -10583,6 +10588,33 @@
           }
         },
         "404": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "413": {
           "content": {
             "application/json": {
               "type": "object",
@@ -11147,6 +11179,9 @@
                       "forked_messages": {
                         "type": "object",
                         "open": true
+                      },
+                      "has_attachments": {
+                        "type": "boolean"
                       },
                       "id": {
                         "type": "integer"
@@ -22970,6 +23005,34 @@
                       "meta": {
                         "type": "object",
                         "properties": {
+                          "actor": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "conversation_name": {
+                            "type": "string"
+                          },
+                          "initiator_name": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "project_name": {
+                            "type": "string"
+                          },
                           "sender": {
                             "type": "object",
                             "required": [
@@ -26628,6 +26691,9 @@
                 "forked_messages": {
                   "type": "object",
                   "open": true
+                },
+                "has_attachments": {
+                  "type": "boolean"
                 },
                 "id": {
                   "type": "integer"
@@ -46470,6 +46536,34 @@
                 "meta": {
                   "type": "object",
                   "properties": {
+                    "actor": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "conversation_name": {
+                      "type": "string"
+                    },
+                    "initiator_name": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "project_name": {
+                      "type": "string"
+                    },
                     "sender": {
                       "type": "object",
                       "required": [

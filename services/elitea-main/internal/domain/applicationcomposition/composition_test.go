@@ -682,14 +682,14 @@ func TestDiamondDAGMemoizationAvoidsDoubleChargingHopsAndEnforcesDeepBranchBound
 
 	// Memoized subtree still refuses when reached from a deeper branch that pushes past MaxAgentTiers.
 	deepTier := fakeSource{
-		1:  agent("Root", 2, 3),
-		2:  agent("Shallow", 8),
-		3:  agent("D2", 4),
-		4:  agent("D3", 5),
-		5:  agent("D4", 6),
-		6:  agent("D5", 8), // D5 is tier 5; Shared(8) -> Leaf(9) reaches tier 7 > 6
-		8:  agent("Shared", 9),
-		9:  agent("Leaf"),
+		1: agent("Root", 2, 3),
+		2: agent("Shallow", 8),
+		3: agent("D2", 4),
+		4: agent("D3", 5),
+		5: agent("D4", 6),
+		6: agent("D5", 8), // D5 is tier 5; Shared(8) -> Leaf(9) reaches tier 7 > 6
+		8: agent("Shared", 9),
+		9: agent("Leaf"),
 	}
 	violation := check(t, deepTier, 1)
 	expect(t, violation, applicationcomposition.BoundAgentTiers)
@@ -699,15 +699,15 @@ func TestDiamondDAGMemoizationAvoidsDoubleChargingHopsAndEnforcesDeepBranchBound
 
 	// Memoized pipeline subtree still refuses when a deeper branch pushes past MaxPipelineDepth.
 	deepPipe := fakeSource{
-		1:  pipeline("Root", 2, 3),
-		2:  pipeline("Shallow", 8),
-		3:  pipeline("P2", 4),
-		4:  pipeline("P3", 5),
-		5:  pipeline("P4", 6),
-		6:  pipeline("P5", 7),
-		7:  pipeline("P6", 8),
-		8:  pipeline("Shared", 9),
-		9:  pipeline("SLeaf"),
+		1: pipeline("Root", 2, 3),
+		2: pipeline("Shallow", 8),
+		3: pipeline("P2", 4),
+		4: pipeline("P3", 5),
+		5: pipeline("P4", 6),
+		6: pipeline("P5", 7),
+		7: pipeline("P6", 8),
+		8: pipeline("Shared", 9),
+		9: pipeline("SLeaf"),
 	}
 	expect(t, check(t, deepPipe, 1), applicationcomposition.BoundPipelineDepth)
 

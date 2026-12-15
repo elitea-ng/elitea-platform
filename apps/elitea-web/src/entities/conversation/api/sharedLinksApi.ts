@@ -90,7 +90,7 @@ export type ShareLinkMaxLifetime = '1d' | '7d' | '30d' | '90d' | '1y' | 'never';
 const EXPIRY_ORDER: readonly ShareLinkExpiry[] = ['1h', '1d', '7d', '30d', '90d', '1y', 'never'];
 
 /** Reads the setting; a value this client does not know is the 30-day default. */
-export function parseShareLinkMaxLifetime(raw: unknown): ShareLinkMaxLifetime {
+function parseShareLinkMaxLifetime(raw: unknown): ShareLinkMaxLifetime {
   return raw === '1d' || raw === '7d' || raw === '30d' || raw === '90d' || raw === '1y' || raw === 'never' ? raw : '30d';
 }
 

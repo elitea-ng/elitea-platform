@@ -2648,6 +2648,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// The run caps (ADR-0041 decision 3), built once: the version save, the
 	// two import routes and the override route below share them.
 	runCaps := newRunCapsServices(cfg.Pool, cfg.RunCapsCache)
+	// Tells a user another user added to a chat or a project (issues 3706,
+	// 3707): the conversations, project-invite and bulk-invite routes.
+	var membershipNotifier *dbrepos.MembershipNotificationRepo
+	if cfg.Pool != nil {
+		membershipNotifier = dbrepos.NewMembershipNotificationRepo(cfg.Pool)
+	}
 	coreHandler := v2core.NewHandler(
 		cfg.Pool,
 		v2core.WithRunCapsChecker(runCaps.checker),
@@ -2659,6 +2665,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithMaintenanceState(cfg.MaintenanceState),
 		v2core.WithObjectStore(cfg.ObjectStore),
 		v2core.WithInviteMailer(inviteMailer),
+		v2core.WithMembershipNotifier(membershipNotifier),
 		v2core.WithPrebuiltMCPCatalogue(prebuiltMCPStore, prebuiltMCPVault),
 		v2core.WithDelegatedAuthToolkitSettingsResolver(cfg.DelegatedAuthToolkitSettings),
 		v2core.WithMCPDCRClients(mcpOAuthClientStore(cfg.Pool)),
@@ -2674,6 +2681,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithDelegationGrants(delegationHook),
 		v2core.WithImportModelCatalog(cfg.AgentImportModels),
 		v2core.WithChainLinkKeys(cfg.ChainLinkKeys),
+		// Issue 3721: the version validator's toolkit_errors use the toolkit
+		// page's own credential check, from the one configurations handler.
+		v2core.WithToolkitCredentialChecker(configurationsHandler),
 	)
 	agentLifecycle.ComposePublisher(coreHandler)
 	// An approved upgrade or upstream merge is applied by the handler that owns
@@ -2708,6 +2718,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			WithNamer(conversationNamer(cfg.PredictCompleter))
 		if cfg.Pool != nil {
 			convHandler.WithParticipantCandidates(dbrepos.NewParticipantCandidatesRepo(cfg.Pool))
+			convHandler.WithMembershipNotifier(membershipNotifier)
 		}
 		// A refused or narrowed delegation's notice is served with what this
 		// viewer may do about it (#2161). A nil reviewer serves it unstamped.
@@ -3122,6 +3133,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					admin.WithAgentToolsCache(cfg.AgentToolsCache),
 					admin.WithBrandingAssets(brandingAssets),
 					admin.WithMailer(adminMailer),
+					admin.WithMembershipNotifier(membershipNotifier),
 					admin.WithEmailSettings(emailResolver.Store(), emailResolver),
 					admin.WithBrandingPackages(brandingPackages),
 					// The same store the SCIM tree writes through. One store, so
@@ -4044,6 +4056,15 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// elevation, the action table). No delete route exists.
 					// A nil service answers 503.
 					v2security.NewRulesHandler(cfg.SecuritySignalRules).
+						MountAdmin(r, view, central(v2security.PermissionManage))
+					// The notification routes (ADR-0058 E5.6d, issue 2673):
+					// the reads behind security.signals.view, the writes
+					// behind security.signals.manage (`deny` under an
+					// elevation). No pool answers 503.
+					// A reader sees how many named users a route reaches,
+					// not who: the ids need security.signals.manage.
+					v2security.NewRoutesHandler(securitySignalRoutes(cfg), v2security.HoldsCentral(apimw.HoldsPermissionIn(
+						permissionResolver, platformauth.PermissionModeAdministration, v2security.PermissionManage))).
 						MountAdmin(r, view, central(v2security.PermissionManage))
 					// The triage (ADR-0058 E5.5a, issue 2407): the review
 					// and the response actions behind security.signals.review
@@ -7469,6 +7490,15 @@ func securitySignalReviewStore(cfg RouterConfig) v2security.ReviewStore {
 		return store
 	}
 	return v2security.NewPostgresStore(cfg.Pool)
+}
+
+// securitySignalRoutes is the notification routes' service, or nil (503)
+// without a pool.
+func securitySignalRoutes(cfg RouterConfig) v2security.RouteService {
+	if cfg.Pool == nil {
+		return nil
+	}
+	return notify.NewRouteManager(cfg.Pool)
 }
 
 // securitySignalResponses is the responses' store, or nil (503) without an

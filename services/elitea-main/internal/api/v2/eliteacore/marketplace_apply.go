@@ -13,6 +13,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
@@ -191,7 +192,7 @@ WHERE application_id = $1 AND meta ? 'origin_listing_id' ORDER BY id LIMIT 1`, s
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`
 UPDATE %s.application_versions SET llm_settings = $2::jsonb, instructions = $3, conversation_starters = $4::jsonb,
-    welcome_message = $5, agent_type = $6, meta = $7::jsonb, pipeline_settings = $8::jsonb, soul = $9::jsonb,
+    welcome_message = $5, agent_type = $6, meta = `+internaltools.StripSQL("$7::jsonb")+`, pipeline_settings = $8::jsonb, soul = $9::jsonb,
     avatar_pack = CASE WHEN $10::boolean THEN $11::jsonb ELSE avatar_pack END
 WHERE id = $1`, schema),
 		baseVersion, jsonText(node.Version.LLMSettings, "{}"), node.Version.Instructions,

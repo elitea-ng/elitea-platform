@@ -241,3 +241,70 @@ describe('issue 3468: a tool the guardrails block', () => {
     expect(screen.queryByText('Some tools are not available anymore.')).not.toBeInTheDocument();
   });
 });
+
+/**
+ * Issue 3721: the toolkit card warns when the toolkit's credential fails.
+ *
+ * The version validator answers `toolkit_errors`, keyed by `loc[1]` = the
+ * toolkit's `elitea_tools.id` (`tool_id` on the row). Before the fix nothing
+ * read it, so a toolkit whose credential the provider rejected showed only its
+ * name on the agent page.
+ */
+const VALIDATOR_URL = '/api/v2/elitea_core/version_validator/prompt_lib/:projectId/:applicationId/:versionId';
+const AUTH_FAILED = 'Authentication failed. The provider rejected this credential.';
+
+function serveValidator(answers: () => readonly { readonly loc: readonly (string | number)[]; readonly msg: string }[]): { calls: number } {
+  const state = { calls: 0 };
+  server.use(
+    http.get(SETTINGS_URL, () => HttpResponse.json(PLATFORM_SETTINGS)),
+    http.get(VALIDATOR_URL, () => {
+      state.calls += 1;
+      return HttpResponse.json({ valid: true, toolkit_errors: answers().map((entry) => ({ type: 'connection_error', reason: 'auth_failed', ...entry })) });
+    }),
+  );
+  return state;
+}
+
+describe('issue 3721: a toolkit whose credential fails', () => {
+  beforeEach(() => {
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+  });
+
+  afterEach(() => {
+    resetGeneratedClient();
+  });
+
+  it('shows the attention icon and the server message on the card', async () => {
+    serveValidator(() => [{ loc: ['tools', 78, '__root__'], msg: AUTH_FAILED }]);
+
+    renderToolOfType(GITHUB_TOOL);
+
+    expect(await screen.findByText(AUTH_FAILED)).toBeInTheDocument();
+    expect(screen.getByTestId('agent-toolkit-refresh-button')).toBeInTheDocument();
+  });
+
+  it("leaves the card alone when the entry names another toolkit", async () => {
+    const state = serveValidator(() => [{ loc: ['tools', 999, '__root__'], msg: AUTH_FAILED }]);
+
+    renderToolOfType(GITHUB_TOOL);
+    await waitFor(() => expect(state.calls).toBeGreaterThan(0));
+    expect(await screen.findByText(/Team repo/i)).toBeInTheDocument();
+    expect(screen.queryByText(AUTH_FAILED)).not.toBeInTheDocument();
+    expect(screen.queryByTestId('agent-toolkit-refresh-button')).not.toBeInTheDocument();
+  });
+
+  it('clears the warning on refresh once the credential is fixed', async () => {
+    let fixed = false;
+    const state = serveValidator(() => (fixed ? [] : [{ loc: ['tools', 78, '__root__'], msg: AUTH_FAILED }]));
+    const user = userEvent.setup();
+
+    renderToolOfType(GITHUB_TOOL);
+    expect(await screen.findByText(AUTH_FAILED)).toBeInTheDocument();
+
+    fixed = true;
+    await user.click(screen.getByTestId('agent-toolkit-refresh-button'));
+
+    await waitFor(() => expect(screen.queryByText(AUTH_FAILED)).not.toBeInTheDocument());
+    expect(state.calls).toBeGreaterThanOrEqual(2);
+  });
+});

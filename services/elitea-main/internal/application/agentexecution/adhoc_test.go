@@ -88,7 +88,9 @@ func TestCurrentAdhocStartBuildsCurrentMainChatInputAndTurn(t *testing.T) {
 	}
 	var application map[string]any
 	if err := json.Unmarshal(input.GetApplication(), &application); err != nil ||
-		application["instructions"] != resolver.adhocTarget.Instructions {
+		application["instructions"] != resolver.adhocTarget.Instructions+"\n\n"+builderOffNotice {
+		// The stub freezer attaches no builder tool, so the module-off line
+		// (#3745) follows the instructions.
 		t.Fatalf("application=%+v error=%v", application, err)
 	}
 	var tools []map[string]any

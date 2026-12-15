@@ -14,8 +14,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/citations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/outputcontract"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/proactivity"
@@ -327,9 +329,14 @@ func parseInternalVersionUpdate(
 	}
 	if raw, present := arguments["agent_type"]; present {
 		agentType, ok := raw.(string)
-		if !ok || !validInternalAgentType(agentType) {
-			problem, _ := internalApplicationBadRequest("agent_type is invalid")
+		if !ok || (!validInternalAgentType(agentType) && agentType != state.agentType) {
+			problem, _ := internalApplicationBadRequest(agenttype.Message(fmt.Sprint(raw)))
 			return internalVersionUpdate{}, &problem
+		}
+		if normalized, accepted := agenttype.Normalize(agentType); accepted {
+			agentType = normalized
+			// The caller's map too: the kind-switch checks below read it.
+			arguments["agent_type"] = normalized
 		}
 		appendValue("agent_type", agentType)
 	}
@@ -445,6 +452,8 @@ func parseInternalVersionUpdate(
 		// in the agent editor's audited save, so this write keeps the stored
 		// value whatever its meta says.
 		keepProjectSkillsSetting(meta, state.meta)
+		// #3751: no Code sandbox switch where the deployment has no sandbox.
+		internaltools.DropUnavailable(meta)
 		if problem := appendJSON("meta", meta); problem != nil {
 			return internalVersionUpdate{}, problem
 		}
@@ -786,12 +795,8 @@ func parsePositiveInt64(value string) (int64, bool) {
 }
 
 func validInternalAgentType(value string) bool {
-	switch value {
-	case "react", "elitea", "dial", "openai", "codemie", "raw", "autogen", "llama", "pipeline", "xml":
-		return true
-	default:
-		return false
-	}
+	_, ok := agenttype.Normalize(value)
+	return ok
 }
 
 // refuseInternalComposition answers the 400 a write whose result breaks a

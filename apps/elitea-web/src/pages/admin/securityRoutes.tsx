@@ -5,7 +5,7 @@
  *
  * E5.3 (issue 2405) ships the Overview as the index child; E5.4a (issue
  * 2406) the Signals tab and the `$signalId` address. A story that
- * ships a tab (Signals E5.4a, Rules E5.13c, Export E5.10) adds one lazy
+ * ships a tab (Signals E5.4a, Rules E5.13c, Responses E5.14c, Export E5.10) adds one lazy
  * component and one child below, its row in `./securitySignalTabs.ts`, and
  * nothing else: the console item, the access check and the nav highlight
  * follow the parent (the item's path is the parent's id, and the nav
@@ -25,6 +25,7 @@ const AdminSecurityOverview = lazyRouteComponent(() => import('./SecurityOvervie
 const AdminSecuritySignalsTab = lazyRouteComponent(() => import('./SecuritySignalsTab'), 'AdminSecuritySignalsTab');
 const AdminSecuritySignalRedirect = lazyRouteComponent(() => import('./SecuritySignalsTab'), 'AdminSecuritySignalRedirect');
 const AdminSecurityRules = lazyRouteComponent(() => import('./SecurityRules'), 'AdminSecurityRules');
+const AdminSecurityResponses = lazyRouteComponent(() => import('./SecurityResponses'), 'AdminSecurityResponses');
 const AdminSecurityExport = lazyRouteComponent(() => import('./SecurityExport'), 'AdminSecurityExport');
 
 /** The parent route with its tab children, under `rootRoute`. */
@@ -40,7 +41,9 @@ export function securitySignalsRoute(rootRoute: AnyRoute): AnyRoute {
   // segment wins over the parameter, so the tabs' own paths never match it.
   const signals = createRoute({ getParentRoute: () => parent, path: '/list', component: AdminSecuritySignalsTab });
   const rulesTab = createRoute({ getParentRoute: () => parent, path: '/rules', component: AdminSecurityRules });
+  // E5.14c (issue 2677): the active and recent responses.
+  const responsesTab = createRoute({ getParentRoute: () => parent, path: '/responses', component: AdminSecurityResponses });
   const exportTab = createRoute({ getParentRoute: () => parent, path: '/export', component: AdminSecurityExport });
   const signal = createRoute({ getParentRoute: () => parent, path: '/$signalId', component: AdminSecuritySignalRedirect });
-  return parent.addChildren([overview, signals, rulesTab, exportTab, signal]);
+  return parent.addChildren([overview, signals, rulesTab, responsesTab, exportTab, signal]);
 }

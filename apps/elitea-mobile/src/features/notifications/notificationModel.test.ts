@@ -53,6 +53,48 @@ describe('describeNotification', () => {
     expect(view.title).toBe(`A ${'b'.repeat(78)} mentioned you`);
   });
 
+  it('names who added the recipient to a chat and opens it (issue 3706)', () => {
+    const view = describeNotification({
+      event_type: 'chat_user_added',
+      meta: {
+        conversation_id: '6F1C2B9E-0A7D-4C3E-9B1A-2D4E6F8A0B1C',
+        conversation_name: 'Release plan',
+        project_id: 7,
+        project_name: 'QA TEAM',
+        actor: { id: 9, name: 'Alice Smith' },
+        initiator_name: 'Alice Smith',
+        message: 'Alice Smith added you to [Release plan]() in the QA TEAM project.',
+      },
+    });
+    expect(view).toMatchObject({
+      title: 'Alice Smith added you to a conversation',
+      detail: 'Alice Smith added you to Release plan in the QA TEAM project.',
+      icon: 'personAdd',
+      conversationRef: '6f1c2b9e-0a7d-4c3e-9b1a-2d4e6f8a0b1c',
+      target: { kind: 'conversation', ref: '6f1c2b9e-0a7d-4c3e-9b1a-2d4e6f8a0b1c' },
+    });
+  });
+
+  it('reads an older chat_user_added row: initiator_name and no message', () => {
+    expect(describeNotification({ event_type: 'chat_user_added', meta: { initiator_name: 'Bob', conversation_name: 'Ops' } })).toMatchObject({
+      title: 'Bob added you to a conversation',
+      detail: 'Ops',
+      target: null,
+    });
+  });
+
+  it('says the recipient was added to a project, as text (issue 3707)', () => {
+    expect(
+      describeNotification({
+        event_type: 'user_was_added_to_some_project_as_teammate',
+        meta: { project_id: 21, project_name: 'QA TEAM', actor: { id: 9, name: 'Alice' }, message: 'You have been added to [QA TEAM]() project.' },
+      }),
+    ).toMatchObject({ title: 'You were added to a project', detail: 'You have been added to QA TEAM project.', icon: 'personAdd', target: null });
+    expect(describeNotification({ event_type: 'user_was_added_to_some_project_as_teammate', meta: { project_name: 'Ops' } }).detail).toBe(
+      'You have been added to Ops project.',
+    );
+  });
+
   it('leaves other notifications as they were, without a link', () => {
     expect(describeNotification({ event_type: 'agent_finished', meta: {} })).toMatchObject({ title: 'Agent finished', conversationRef: null });
   });
@@ -101,7 +143,8 @@ describe('icons, details and labels', () => {
     const view = describeNotification({ event_type: 'x', meta: { message: `  a\n b ${'c'.repeat(300)}` } });
     expect(view.detail?.startsWith('a b c')).toBe(true);
     expect(view.detail!.length).toBe(160);
-    expect(describeNotification({ event_type: 'x', meta: { message: 7 } }).detail).toBeNull();
+    // A value the contract does not allow (`message` is a string) still reads as no line.
+    expect(describeNotification({ event_type: 'x', meta: JSON.parse('{"message": 7}') }).detail).toBeNull();
   });
 
   it('shows the Marketplace yank and update notices by their title and message', () => {

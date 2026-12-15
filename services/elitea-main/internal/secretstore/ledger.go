@@ -228,10 +228,10 @@ func (l *Ledger) sweepOne(ctx context.Context, stores map[string]SecretStore, ag
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
 	var (
-		id       int64
-		sc       StoreContext
-		ref      SecretRef
-		target   int64
+		id     int64
+		sc     StoreContext
+		ref    SecretRef
+		target int64
 	)
 	err = tx.QueryRow(ctx, `
 SELECT id, credential_ref_id, tenant_project_id, workload_scope, policy_revision_id,

@@ -6,6 +6,7 @@
  *   GET  /admin/security_signal_rules                   security.signals.view
  *   PUT  /admin/security_signal_rules/{rule_id}         security.signals.manage
  *   POST /admin/security_signal_rules/{rule_id}/reset   security.signals.manage
+ *   POST /admin/security_signal_rules/{rule_id}:dry_run security.signals.manage
  *
  * There is no delete route, and this module has no delete call. An update
  * sends the WHOLE override (`SecuritySignalRuleUpdate`): the fields this tab
@@ -16,15 +17,21 @@
 import { useMutation, useQuery, useQueryClient, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 
 import {
+  dryRunSecuritySignalRule,
   getListSecuritySignalRulesQueryKey,
   listSecuritySignalRules,
   resetSecuritySignalRule,
   updateSecuritySignalRule,
 } from '@/shared/api/generated/admin/admin';
-import type { SecuritySignalRule, SecuritySignalRuleUpdate } from '@/shared/api/generated/model';
+import type {
+  SecuritySignalResponseBindings,
+  SecuritySignalRule,
+  SecuritySignalRuleDryRun,
+  SecuritySignalRuleUpdate,
+} from '@/shared/api/generated/model';
 import { unwrapBody } from '@/shared/api/unwrap';
 
-export type { SecuritySignalRule };
+export type { SecuritySignalResponseBindings, SecuritySignalRule, SecuritySignalRuleDryRun };
 
 /** The values the rule editor changes; null keeps the code default. */
 export interface RuleDraft {
@@ -88,5 +95,64 @@ export function useResetSecuritySignalRule(): UseMutationResult<SecuritySignalRu
     mutationFn: async (ruleId: string): Promise<SecuritySignalRule> =>
       unwrapBody(await resetSecuritySignalRule(ruleId)) as SecuritySignalRule,
     onSuccess: refresh,
+  });
+}
+
+/** The draft the stored override is: what a responses change keeps. */
+function storedDraft(rule: SecuritySignalRule): RuleDraft {
+  const stored = rule.override;
+  return {
+    enabled: stored?.enabled ?? rule.effective.enabled,
+    threshold: stored?.threshold ?? null,
+    windowSeconds: stored?.window_seconds ?? null,
+    minConfidence: stored?.min_confidence ?? null,
+  };
+}
+
+interface RuleResponsesInput {
+  readonly rule: SecuritySignalRule;
+  readonly responses: SecuritySignalResponseBindings;
+}
+
+/** `PUT .../{rule_id}` with new response bindings; every other value is sent as stored. */
+export function useUpdateRuleResponses(): UseMutationResult<SecuritySignalRule, Error, RuleResponsesInput> {
+  const refresh = useRefreshRules();
+  return useMutation({
+    mutationFn: async ({ rule, responses }: RuleResponsesInput): Promise<SecuritySignalRule> => {
+      const body = { ...ruleUpdateBody(rule, storedDraft(rule)), responses: Object.keys(responses).length === 0 ? null : responses };
+      return unwrapBody(await updateSecuritySignalRule(rule.rule_id, body)) as SecuritySignalRule;
+    },
+    onSuccess: refresh,
+  });
+}
+
+interface DryRunInput {
+  readonly rule: SecuritySignalRule;
+  readonly draft: RuleDraft;
+  /** The range, in days back from now (at most 30). */
+  readonly days: number;
+}
+
+/**
+ * `POST .../{rule_id}:dry_run`: what the draft would have caught. Nothing is
+ * saved, so nothing is read again.
+ */
+export function useDryRunSecuritySignalRule(): UseMutationResult<SecuritySignalRuleDryRun, Error, DryRunInput> {
+  return useMutation({
+    mutationFn: async ({ rule, draft, days }: DryRunInput): Promise<SecuritySignalRuleDryRun> => {
+      const until = new Date();
+      const since = new Date(until.getTime() - days * 86_400_000);
+      const body = {
+        enabled: draft.enabled,
+        threshold: draft.threshold,
+        window_seconds: draft.windowSeconds,
+        min_confidence: draft.minConfidence,
+        // The baseline multiple is not on the form: the stored one is replayed.
+        params: rule.override?.multiple == null ? null : { multiple: rule.override.multiple },
+        since: since.toISOString(),
+        until: until.toISOString(),
+      };
+      return unwrapBody(await dryRunSecuritySignalRule(rule.rule_id, body)) as SecuritySignalRuleDryRun;
+    },
   });
 }

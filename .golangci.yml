@@ -49,6 +49,14 @@ linters:
       - path: '^libs/go/faults/codes_gen\.go$'
         linters: [errcheck, ineffassign, staticcheck, unused]
 
+# gofmt runs inside `golangci-lint run` (v2 reports formatter diffs as issues,
+# test files included), so the workspace lint and the gateway lint both fail
+# on an unformatted file. Generated code is formatted by its generators and is
+# skipped by the formatters' own generated-file handling.
+formatters:
+  enable:
+    - gofmt
+
 issues:
   max-issues-per-linter: 0
   max-same-issues: 0

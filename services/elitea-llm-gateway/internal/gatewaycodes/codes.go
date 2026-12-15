@@ -121,7 +121,7 @@ const (
 	CodeAborted          = "aborted"
 	ReasonHandlerAborted = "HANDLER_ABORTED"
 
-	CodeInternalPanic = "internal.panic"
+	CodeInternalPanic   = "internal.panic"
 	ReasonInternalPanic = "INTERNAL_PANIC"
 
 	CodeResponseTooLarge   = "response_too_large"

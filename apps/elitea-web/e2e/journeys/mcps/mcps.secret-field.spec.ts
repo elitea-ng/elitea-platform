@@ -36,6 +36,7 @@ import { checkA11y } from '../../fixtures/axe';
 import { BASE_URL } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID } from '../../fixtures/api';
 import { readsPlatformFlags } from '../../fixtures/platformFlags';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 /**
  * The CREATE entry's real copy since #902: `entities/secret`'s
@@ -74,7 +75,7 @@ async function openClientSecretPicker(page: import('@playwright/test').Page): Pr
   await page.getByRole('button', { name: 'Secret', exact: true }).click();
   const combo = page.getByRole('combobox', { name: 'Client Secret' });
   await expect(combo).toBeVisible({ timeout: 10_000 });
-  await combo.click();
+  await openMuiSelect(combo);
   await expect(page.getByRole('option', { name: CREATE_ENTRY })).toBeVisible({ timeout: 10_000 });
 }
 
@@ -202,7 +203,7 @@ test.describe('MCP config form — Client Secret "Create new secret" shortcut', 
     await page.getByRole('button', { name: 'Secret', exact: true }).click();
     const combo = page.getByRole('combobox', { name: 'Client Secret' });
     await expect(combo).toBeVisible({ timeout: 10_000 });
-    await combo.click();
+    await openMuiSelect(combo);
 
     await expect(page.getByRole('option', { name: /^New (Private|Project) Secret$/ })).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole('option', { name: GENERIC_CREATE_ENTRY })).toHaveCount(0);

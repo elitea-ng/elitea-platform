@@ -37,7 +37,7 @@ import { ATTACHMENT_LIMITS } from '@/shared/lib/attachments';
 import { server } from '@/test/setup';
 
 import { PlusChatButton } from './PlusChatButton';
-import type { PlusChatButtonSkills } from './PlusChatButton';
+import type { PlusChatButtonEntitySubmenus, PlusChatButtonSkills } from './PlusChatButton';
 import type { AttachmentButtonHandle } from './AttachmentButton';
 
 const BASE = '/api/v2';
@@ -51,6 +51,7 @@ async function renderPlusButton(props: {
   readonly attachmentButtonRef: RefObject<AttachmentButtonHandle | null>;
   readonly onAttachFiles: (files: readonly File[]) => void;
   readonly skills?: PlusChatButtonSkills;
+  readonly entitySubmenus?: PlusChatButtonEntitySubmenus;
   readonly onError?: (message: string) => void;
 }): Promise<{ readonly container: HTMLElement }> {
   configureGeneratedClient({ baseUrl: BASE });
@@ -62,7 +63,7 @@ async function renderPlusButton(props: {
     return (
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>
         <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-          <PlusChatButton attachmentButtonRef={props.attachmentButtonRef} onAttachFiles={props.onAttachFiles} onError={props.onError} {...(props.skills ? { skills: props.skills } : {})} />
+          <PlusChatButton attachmentButtonRef={props.attachmentButtonRef} onAttachFiles={props.onAttachFiles} onError={props.onError} {...(props.skills ? { skills: props.skills } : {})} {...(props.entitySubmenus ? { entitySubmenus: props.entitySubmenus } : {})} />
         </ThemeProvider>
       </QueryClientProvider>
     );
@@ -371,5 +372,36 @@ describe('PlusChatButton — refused attachments', () => {
     expect(onAttachFiles).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalledTimes(1);
     expect(onError.mock.calls[0]?.[0]).toContain('qa5-big.png');
+  });
+
+  /** Issue 3708: a new chat in a team project offers "Invite Users" in the "+" menu; any other surface has no row. */
+  describe('Invite Users', () => {
+    async function openMenu(entitySubmenus?: PlusChatButtonEntitySubmenus): Promise<void> {
+      await renderPlusButton({ attachmentButtonRef: createRef<AttachmentButtonHandle | null>(), onAttachFiles: vi.fn(), ...(entitySubmenus ? { entitySubmenus } : {}) });
+      act(() => {
+        screen.getByTestId('plus-menu-button').click();
+      });
+      await waitFor(() => expect(screen.getByTestId('plus-menu-attachments')).toBeInTheDocument());
+    }
+
+    it('has no row unless the composer offers one', async () => {
+      await openMenu();
+      expect(screen.queryByTestId('plus-menu-invite')).not.toBeInTheDocument();
+    });
+
+    it('opens the picker from the row and closes the menu', async () => {
+      const onOpen = vi.fn();
+      await openMenu({ invite: { count: 0, onOpen } });
+      act(() => {
+        screen.getByTestId('plus-menu-invite').click();
+      });
+      expect(onOpen).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(screen.queryByTestId('plus-menu-invite')).not.toBeInTheDocument());
+    });
+
+    it('says how many people are waiting to join', async () => {
+      await openMenu({ invite: { count: 2, onOpen: vi.fn() } });
+      expect(screen.getByTestId('plus-menu-invite')).toHaveTextContent('Invite Users (2)');
+    });
   });
 });

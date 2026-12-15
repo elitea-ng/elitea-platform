@@ -193,8 +193,8 @@ type BufferConfig struct {
 	// pre-authentication budget (preauth.go); the zero value is the
 	// defaults.
 	PreAuthAggregation PreAuthAggregation
-	Meter   metric.Meter
-	Logger  *slog.Logger
+	Meter              metric.Meter
+	Logger             *slog.Logger
 }
 
 // Buffer is the bounded request-path queue with two budgets.

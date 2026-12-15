@@ -8,7 +8,7 @@
 import { useCallback, useEffect } from 'react';
 import type { ComponentRef, ReactNode, RefObject } from 'react';
 
-import type { AttachmentButtonHandle, PlusChatButtonEntitySubmenus, VoiceButtonHandle } from '@/widgets/chat';
+import type { AttachmentButtonHandle, PlusChatButtonEntitySubmenus, PlusChatButtonInvite, VoiceButtonHandle } from '@/widgets/chat';
 import { NewChatInput, type voiceHooks } from '@/features/chat-input';
 import { t } from '@/shared/i18n';
 
@@ -93,6 +93,8 @@ interface ChatBoxComposerProps {
     readonly contextIndicator: ReactNode;
     readonly editorCallbacks: ChatBoxEditorCallbacks | undefined;
     readonly entitySubmenus: PlusChatButtonEntitySubmenus | undefined;
+    /** "Invite Users" in the "+" menu (issue 3708); absent when the chat cannot take an invite. */
+    readonly invite?: PlusChatButtonInvite | undefined;
   };
 }
 
@@ -198,7 +200,7 @@ export function ChatBoxComposer(props: ChatBoxComposerProps): ReactNode {
           isAgentsPage: !!isAgentsPage,
           participants: participant.normalisedParticipants,
           runToCompletion: { unattended: tools.unattended, disabled: isInputLoading },
-          entitySubmenus: { ...extensions.entitySubmenus, onSelectParticipant: entityActions.onSelectParticipant, getParticipantMenuState: entityActions.getParticipantMenuState },
+          entitySubmenus: { ...extensions.entitySubmenus, onSelectParticipant: entityActions.onSelectParticipant, getParticipantMenuState: entityActions.getParticipantMenuState, invite: extensions.invite },
           ...buildCreateHandlerProps(extensions.editorCallbacks),
           skills: skillsMenu,
         })}
