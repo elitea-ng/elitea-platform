@@ -493,7 +493,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	if err := tx.QueryRow(ctx, `SELECT to_regclass($1)::text`, s+".project_entity_pins").Scan(&pinsTable); err != nil {
 		return empty, fmt.Errorf("applications: list probe project_entity_pins: %w", err)
 	}
-	pinnedFirstSQL := "FALSE"
+	pinnedFirstSQL := "(a.id < 0)" // never true; a bare constant is refused in ORDER BY
 	if pinsTable != nil {
 		selectArgs = append(selectArgs, kinds, access.ActorID)
 		pinnedFirstSQL = fmt.Sprintf("EXISTS (SELECT 1 FROM %s.project_entity_pins pf WHERE pf.entity_id=a.id AND pf.entity_kind=ANY($%d::text[]) AND pf.user_id=$%d)", s, len(selectArgs)-1, len(selectArgs))

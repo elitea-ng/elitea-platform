@@ -169,7 +169,7 @@ func TestEntityFoldersRepoPostgres_MoveValidatesKindAndDeleteReturnsItemsToRoot(
 		folder string
 	}{
 		{entityfolders.KindAgent, id(agent.ID), agentFolder.ID},
-		{entityfolders.KindAgent, id(pipe.ID), pipeFolder.ID},
+		{entityfolders.KindPipeline, id(pipe.ID), pipeFolder.ID},
 		{entityfolders.KindSkill, 601, skillFolder.ID},
 		{entityfolders.KindToolkit, 501, tkFolder.ID},
 		{entityfolders.KindMCP, 502, mcpFolder.ID},
@@ -183,7 +183,7 @@ func TestEntityFoldersRepoPostgres_MoveValidatesKindAndDeleteReturnsItemsToRoot(
 	// An entity of another kind, a folder of another kind and a missing entity are all 404.
 	for name, err := range map[string]error{
 		"pipeline as agent":  move(entityfolders.KindAgent, id(pipe.ID), &agentFolder.ID),
-		"agent as pipeline":  move(entityfolders.KindAgent, id(agent.ID), &pipeFolder.ID),
+		"agent as pipeline":  move(entityfolders.KindPipeline, id(agent.ID), &pipeFolder.ID),
 		"mcp as toolkit":     move(entityfolders.KindToolkit, 502, &tkFolder.ID),
 		"toolkit as mcp":     move(entityfolders.KindMCP, 501, &mcpFolder.ID),
 		"agent into skill":   move(entityfolders.KindAgent, id(agent.ID), &skillFolder.ID),
