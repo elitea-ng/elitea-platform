@@ -39,6 +39,13 @@ describe('invalidateBuilderFrame', () => {
     expect(keys()).toEqual([getListApplicationsQueryKey('5'), getListSkillsQueryKey('5')]);
   });
 
+  it('leaves the lists alone for a refusal or a staged proposal', () => {
+    const { client, keys } = spyClient();
+    invalidateBuilderFrame(client, 5, toolEnd('builder_apply', { error: 'insufficient permissions inside builder_apply' }));
+    invalidateBuilderFrame(client, 5, toolEnd('builder_apply', { changeset_id: 'a'.repeat(32), status: 'proposed' }));
+    expect(keys()).toEqual([]);
+  });
+
   it('leaves the lists alone for other tools, failed calls and other frames', () => {
     const { client, keys } = spyClient();
     expect(invalidateBuilderFrame(client, 5, toolEnd('remember', { status: 'active' }))).toBe(false);

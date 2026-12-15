@@ -1,6 +1,10 @@
 package agentexecution
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/mcpregistry"
+)
 
 // Chat-level notice for a conversation that has no builder module (#3745).
 //
@@ -17,28 +21,27 @@ const (
 		"you have no tool for those. Say so, and give the definition as text instead of reporting it as created."
 )
 
-// builderNoticeFor returns the line to append to the chat instructions for a
-// conversation's selected modules, or "" when the unified builder is attached.
-// `meta` is the conversation meta document.
-func builderNoticeFor(meta json.RawMessage) string {
+// builderNoticeFor returns the line to append to the chat instructions, or ""
+// when the unified builder is attached. `frozenTools` is the frozen tool list
+// (what is ACTUALLY attached: a selected builder that a guardrails policy
+// blocks is absent from it), `meta` the conversation meta document, which
+// names the worker-bound Skills Builder.
+func builderNoticeFor(meta json.RawMessage, frozenTools []any) string {
+	unified := mcpregistry.InternalBuilderTypePrefix + "builder"
+	for _, raw := range frozenTools {
+		if tool, ok := raw.(map[string]any); ok && tool["type"] == unified {
+			return ""
+		}
+	}
 	var decoded struct {
 		InternalTools []string `json:"internal_tools"`
 	}
-	// A meta that cannot be read is treated as "nothing selected": the tool
-	// is not attached in that case either (freezeCurrentInternalMCP refuses
-	// the same unreadable selection earlier in the start).
+	// A meta that cannot be read is treated as "nothing selected".
 	_ = json.Unmarshal(meta, &decoded)
-	skills := false
 	for _, name := range decoded.InternalTools {
-		switch name {
-		case "elitea_builder", "internal_mcp":
-			return ""
-		case "skills_builder", "skill_builder":
-			skills = true
+		if name == "skills_builder" || name == "skill_builder" {
+			return builderSkillsOnlyNotice
 		}
-	}
-	if skills {
-		return builderSkillsOnlyNotice
 	}
 	return builderOffNotice
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 // builderEntityRoute is the web route segment that opens each builder entity's
@@ -42,7 +43,9 @@ func withAppliedEntityLink(res internalApplicationExecution, entityType, op stri
 		}
 		id = int64(number)
 	}
-	if _, present := body["name"]; !present && name != "" {
+	// The changeset's own name wins: an update answers with its LAST sub-step,
+	// which can be a version row whose `name` is the version ("base").
+	if name != "" {
 		body["name"] = name
 	}
 	body["entity_type"] = entityType
@@ -51,11 +54,18 @@ func withAppliedEntityLink(res internalApplicationExecution, entityType, op stri
 	link := "/app/" + segment + "/all/" + strconv.FormatInt(id, 10)
 	body["link"] = link
 	if label, _ := body["name"].(string); label != "" {
-		body["tell_user"] = "Refer to it as [" + label + "](" + link + ")."
+		body["tell_user"] = "Refer to it as [" + markdownLabel(label) + "](" + link + ")."
 	}
 	encoded, err := json.Marshal(body)
 	if err != nil {
 		return res
 	}
 	return internalApplicationExecution{status: res.status, body: encoded}
+}
+
+// markdownLabel makes an entity name safe as the text of a markdown link: the
+// characters that could close the label or open another link, and line breaks,
+// become spaces.
+func markdownLabel(name string) string {
+	return strings.Join(strings.Fields(strings.NewReplacer("[", " ", "]", " ", "(", " ", ")", " ").Replace(name)), " ")
 }

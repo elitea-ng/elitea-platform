@@ -35,4 +35,17 @@ describe('BuilderResultChips', () => {
     );
     expect(screen.queryByTestId(/builder-result-chip/)).toBeNull();
   });
+
+  it('shows one chip per entity, the last call winning', () => {
+    renderWithQueryAndTheme(
+      <BuilderResultChips
+        toolActions={[
+          { ...apply({ entity_type: 'agent', entity_id: 102, name: 'Reviewer', op: 'create' }), id: 'a' },
+          { ...apply({ entity_type: 'agent', entity_id: 102, name: 'Reviewer', op: 'update' }), id: 'b' },
+        ]}
+      />,
+    );
+    expect(screen.getAllByTestId('builder-result-chip-agent-102')).toHaveLength(1);
+    expect(screen.getByTestId('builder-result-chip-agent-102')).toHaveTextContent('Agent updated');
+  });
 });

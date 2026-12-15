@@ -10,24 +10,26 @@ import (
 func TestBuilderNoticeFollowsSelectedModules(t *testing.T) {
 	for _, tc := range []struct {
 		name, meta string
+		tools      []any
 		want       string
 	}{
-		{"nothing selected", `{}`, builderOffNotice},
-		{"unrelated module", `{"internal_tools":["planner"]}`, builderOffNotice},
-		{"skills only", `{"internal_tools":["skills_builder"]}`, builderSkillsOnlyNotice},
-		{"unified builder", `{"internal_tools":["elitea_builder"]}`, ""},
-		{"internal mcp", `{"internal_tools":["internal_mcp","ask_user"]}`, ""},
-		{"unreadable meta", `not json`, builderOffNotice},
+		{"nothing selected", `{}`, nil, builderOffNotice},
+		{"unrelated module", `{"internal_tools":["planner"]}`, nil, builderOffNotice},
+		{"skills only", `{"internal_tools":["skills_builder"]}`, nil, builderSkillsOnlyNotice},
+		{"unified builder attached", `{"internal_tools":["elitea_builder"]}`, []any{map[string]any{"type": "mcp_elitea_internal_builder"}}, ""},
+		{"unified builder selected but blocked by policy", `{"internal_tools":["elitea_builder"]}`, nil, builderOffNotice},
+		{"internal mcp attached", `{"internal_tools":["internal_mcp","ask_user"]}`, []any{map[string]any{"type": "mcp_elitea_internal_builder"}}, ""},
+		{"unreadable meta", `not json`, nil, builderOffNotice},
 	} {
-		if got := builderNoticeFor(json.RawMessage(tc.meta)); got != tc.want {
+		if got := builderNoticeFor(json.RawMessage(tc.meta), tc.tools); got != tc.want {
 			t.Errorf("%s: notice=%q want %q", tc.name, got, tc.want)
 		}
 	}
 }
 
 func TestAdhocInstructionsCarryNoticeOnlyWithoutBuilder(t *testing.T) {
-	frozen := json.RawMessage(`{"llm_settings":{"model_name":"m","openai_compatible":false},"tools":[]}`)
-	instructionsFor := func(meta string) string {
+	instructionsFor := func(meta string, tools string) string {
+		frozen := json.RawMessage(`{"llm_settings":{"model_name":"m","openai_compatible":false},"tools":` + tools + `}`)
 		input, err := currentAdhocInput(validCurrentAdhocStartRequest(), CurrentAdhocTarget{
 			Instructions: "Base", ChatHistory: json.RawMessage(`[]`), ConversationMeta: json.RawMessage(meta),
 		}, frozen, nil, nil, "", "")
@@ -40,10 +42,10 @@ func TestAdhocInstructionsCarryNoticeOnlyWithoutBuilder(t *testing.T) {
 		}
 		return application["instructions"].(string)
 	}
-	if got := instructionsFor(`{}`); !strings.HasPrefix(got, "Base\n\n") || !strings.Contains(got, "cannot create or change agents, pipelines or skills") {
+	if got := instructionsFor(`{}`, `[]`); !strings.HasPrefix(got, "Base\n\n") || !strings.Contains(got, "cannot create or change agents, pipelines or skills") {
 		t.Fatalf("module off: instructions=%q", got)
 	}
-	if got := instructionsFor(`{"internal_tools":["elitea_builder"]}`); got != "Base" {
+	if got := instructionsFor(`{"internal_tools":["elitea_builder"]}`, `[{"type":"mcp_elitea_internal_builder"}]`); got != "Base" {
 		t.Fatalf("module on: instructions=%q", got)
 	}
 }

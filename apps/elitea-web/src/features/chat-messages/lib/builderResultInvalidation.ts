@@ -7,8 +7,9 @@
  * stay as they were until the page reloads. When a finished builder call is
  * seen on the stream, the matching list tags are invalidated.
  *
- * `builder_apply` answers with the entity it wrote; when its answer cannot be
- * read (a chunked or unusual output) every builder list is refreshed, which
+ * `builder_apply` answers with the entity it wrote; a readable answer that
+ * names none (a refusal or a staged proposal) refreshes nothing, and an answer
+ * that cannot be read (empty or chunked) refreshes every builder list, which
  * costs a refetch and never leaves a stale list.
  */
 import type { QueryClient } from '@tanstack/react-query';
@@ -18,6 +19,11 @@ import { getListSkillsQueryKey } from '@/shared/api/generated/skills/skills';
 
 import { SocketMessageType, type ChatStreamFrame } from './chatStreamFrame';
 import { builderEntityOf, isBuilderToolName, type BuilderEntityType } from './builderResult';
+
+function isReadable(output: unknown): boolean {
+  if (typeof output === 'string') return output.trim() !== '';
+  return typeof output === 'object' && output !== null && Object.keys(output).length > 0;
+}
 
 function invalidateFor(client: QueryClient, projectId: string, types: readonly BuilderEntityType[]): void {
   if (types.includes('agent') || types.includes('pipeline')) {
@@ -40,6 +46,10 @@ function invalidateBuilderResult(
 ): boolean {
   if (projectId === undefined || projectId === '' || !isBuilderToolName(toolName)) return false;
   const entity = builderEntityOf(toolOutputs);
+  // An output that can be read and names no entity (a refusal, a staged
+  // proposal, a project-context write) changed no list. Only an output this
+  // client cannot read (empty, or chunked away) refreshes them all.
+  if (entity === undefined && isReadable(toolOutputs)) return true;
   invalidateFor(client, String(projectId), entity === undefined ? ['agent', 'pipeline', 'skill'] : [entity.type]);
   return true;
 }

@@ -36,3 +36,26 @@ func TestWithAppliedEntityLink(t *testing.T) {
 		}
 	}
 }
+
+func TestWithAppliedEntityLinkNamesTheEntityNotItsVersion(t *testing.T) {
+	seven := int64(7)
+	got := withAppliedEntityLink(internalApplicationExecution{status: 200, body: []byte(`{"id":202,"name":"base"}`)}, "agent", "update", &seven, "Reviewer")
+	var body map[string]any
+	if err := json.Unmarshal(got.body, &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["name"] != "Reviewer" || body["tell_user"] != "Refer to it as [Reviewer](/app/agents/all/7)." {
+		t.Fatalf("body=%v", body)
+	}
+}
+
+func TestWithAppliedEntityLinkEscapesTheLabel(t *testing.T) {
+	got := withAppliedEntityLink(internalApplicationExecution{status: 200, body: []byte(`{"id":9}`)}, "agent", "create", nil, "Foo](https://evil.example) [Bar\nx")
+	var body map[string]any
+	if err := json.Unmarshal(got.body, &body); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Refer to it as [Foo https://evil.example Bar x](/app/agents/all/9)."; body["tell_user"] != want {
+		t.Fatalf("tell_user=%q want %q", body["tell_user"], want)
+	}
+}

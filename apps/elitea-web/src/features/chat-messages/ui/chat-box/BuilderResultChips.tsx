@@ -65,8 +65,27 @@ function verbLabel(entity: BuilderEntity): string {
   return '';
 }
 
+type ChipAction = NonNullable<BuilderResultChipsProps['toolActions']>[number];
+
+/**
+ * One chip per entity: a create followed by updates of the same agent in one
+ * answer shows the last call only. Calls whose output is not on the action
+ * (a reloaded step, fetched by its chip) cannot be compared and all stay.
+ */
+function latestPerEntity(actions: readonly ChipAction[]): readonly ChipAction[] {
+  const last = new Map<string, number>();
+  actions.forEach((action, index) => {
+    const entity = builderEntityOf(action.toolOutputs ?? action.content);
+    if (entity !== undefined) last.set(`${entity.type}:${String(entity.id)}`, index);
+  });
+  return actions.filter((action, index) => {
+    const entity = builderEntityOf(action.toolOutputs ?? action.content);
+    return entity === undefined || last.get(`${entity.type}:${String(entity.id)}`) === index;
+  });
+}
+
 export function BuilderResultChips({ toolActions }: BuilderResultChipsProps): ReactNode {
-  const actions = useMemo(() => builderActions(toolActions, ToolActionStatus.complete), [toolActions]);
+  const actions = useMemo(() => latestPerEntity(builderActions(toolActions, ToolActionStatus.complete)), [toolActions]);
   if (actions.length === 0) return null;
   return (
     <>
@@ -77,7 +96,7 @@ export function BuilderResultChips({ toolActions }: BuilderResultChipsProps): Re
   );
 }
 
-function BuilderResultChip({ action }: { readonly action: NonNullable<BuilderResultChipsProps['toolActions']>[number] }): ReactNode {
+function BuilderResultChip({ action }: { readonly action: ChipAction }): ReactNode {
   const needsFetch = !action.toolOutputs && !action.content && action.traceStepId !== undefined;
   const fetched = useTraceStepDetail(action, needsFetch);
   const entity = builderEntityOf(fetched?.output ?? action.toolOutputs ?? action.content);
