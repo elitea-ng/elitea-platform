@@ -194,7 +194,7 @@ export function SkillForm({
   const [preview, setPreview] = useState(false);
   const errors = useMemo(() => validateSkill(value), [value]);
 
-  const { editorText, fieldErrors, changeInstructions, markPasted, activeConflicts, applyHeaderConflicts, dismissConflicts } =
+  const { editorText, fieldErrors, instructionsErrors, changeInstructions, markPasted, activeConflicts, applyHeaderConflicts, dismissConflicts } =
     useSkillEditorView(value, onChange, showErrors);
 
   const changeField = (field: FieldName) => (event: ChangeEvent<HTMLInputElement>): void => {
@@ -293,11 +293,10 @@ export function SkillForm({
             onChange={changeInstructions}
             onPaste={markPasted}
             disabled={disabled}
-            error={fieldErrors && errors.instructions !== undefined}
-            helperText={fieldErrors ? errors.instructions : undefined}
+            error={instructionsErrors && errors.instructions !== undefined}
+            helperText={instructionsErrors ? errors.instructions : undefined}
             slotProps={{
               htmlInput: {
-                maxLength: SKILL_INSTRUCTIONS_MAX_LENGTH,
                 'data-testid': 'skill-instructions-input',
               },
             }}

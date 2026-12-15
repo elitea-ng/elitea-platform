@@ -1,8 +1,9 @@
-import type { ChangeEvent } from 'react';
+import type { ChangeEvent, ClipboardEvent } from 'react';
 import { useRef, useState } from 'react';
 
 import { applyEditorText, buildEditorText } from '../lib/skillEditorText';
 import type { SkillHeaderConflict } from '../lib/skillImport';
+import { brokenHeaderMessage } from '../lib/skillImport';
 import type { SkillWriteInput } from '../model/types';
 
 interface EditorView {
@@ -36,7 +37,7 @@ export function useSkillEditorView(
   const [view, setView] = useState(() => viewOf(value));
   const [typed, setTyped] = useState(false);
   const [conflicts, setConflicts] = useState<readonly SkillHeaderConflict[]>([]);
-  const pasted = useRef(false);
+  const pasted = useRef<string | undefined>(undefined);
 
   const inSync =
     view.name === value.name && view.description === value.description && view.instructions === value.instructions;
@@ -44,10 +45,11 @@ export function useSkillEditorView(
 
   const changeInstructions = (event: ChangeEvent<HTMLInputElement>): void => {
     const text = event.target.value;
-    const wasPasted = pasted.current;
-    pasted.current = false;
-    const applied = applyEditorText(value, text, wasPasted);
-    setTyped(true);
+    const clipboard = pasted.current;
+    pasted.current = undefined;
+    const applied = applyEditorText(value, text, clipboard);
+    const wasPasted = applied.pasted;
+    if (applied.value.name !== value.name || applied.value.description !== value.description) setTyped(true);
     setConflicts(wasPasted ? applied.conflicts : []);
     setView(wasPasted ? viewOf(applied.value) : { ...viewOf(applied.value), text });
     onChange(applied.value);
@@ -66,10 +68,13 @@ export function useSkillEditorView(
 
   return {
     editorText: inSync ? view.text : buildEditorText(value),
+    // Name and Description errors show early only once a header edit moved them;
+    // the Instructions error shows early only for a broken header.
     fieldErrors: showErrors || typed,
+    instructionsErrors: showErrors || brokenHeaderMessage(value.instructions) !== undefined,
     changeInstructions,
-    markPasted: (): void => {
-      pasted.current = true;
+    markPasted: (event: ClipboardEvent<HTMLElement>): void => {
+      pasted.current = event.clipboardData.getData('text');
     },
     activeConflicts,
     applyHeaderConflicts,

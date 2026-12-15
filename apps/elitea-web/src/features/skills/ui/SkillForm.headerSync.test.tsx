@@ -116,10 +116,9 @@ describe('SkillForm SKILL.md header view', () => {
         onChange={onChange}
       />,
     );
-    fireEvent.paste(editor());
-    fireEvent.change(editor(), {
-      target: { value: '---\nname: pasted-name\ndescription: Pasted\n---\n\n# Pasted body' },
-    });
+    const doc = '---\nname: pasted-name\ndescription: Pasted\n---\n\n# Pasted body';
+    fireEvent.paste(editor(), { clipboardData: { getData: () => doc } });
+    fireEvent.change(editor(), { target: { value: doc } });
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ name: 'reviewer', description: 'Reviews code', instructions: '# Pasted body' }),
     );
@@ -129,10 +128,58 @@ describe('SkillForm SKILL.md header view', () => {
   it('lifts a header pasted above the editor header, leaving one header', () => {
     renderWithProviders(<Harness initial={seed} />);
     const own = '---\nname: reviewer\ndescription: Reviews code\n---\n\nBe careful.';
-    fireEvent.paste(editor());
-    fireEvent.change(editor(), { target: { value: `---\nname: other\ndescription: Other\n---\n\n${own}` } });
+    const top = '---\nname: other\ndescription: Other\n---\n\n';
+    fireEvent.paste(editor(), { clipboardData: { getData: () => top } });
+    fireEvent.change(editor(), { target: { value: `${top}${own}` } });
     expect(latest.name).toBe('reviewer');
     expect(latest.instructions).not.toContain('---');
     expect(editor().value.match(/^---$/gm)).toHaveLength(2);
+  });
+
+  it('treats a value pasted into the name line as a header edit', () => {
+    renderWithProviders(<Harness initial={seed} />);
+    fireEvent.paste(editor(), { clipboardData: { getData: () => 'new-name' } });
+    fireEvent.change(editor(), { target: { value: '---\nname: new-name\ndescription: Reviews code\n---\n\nBe careful.' } });
+    expect(latest.name).toBe('new-name');
+    expect(screen.queryByTestId('skill-header-notice')).not.toBeInTheDocument();
+  });
+
+  it('does not treat a stale paste as the next edit', () => {
+    renderWithProviders(<Harness initial={seed} />);
+    const doc = '---\nname: ghost\ndescription: Ghost\n---\n\nx';
+    fireEvent.paste(editor(), { clipboardData: { getData: () => doc } });
+    fireEvent.change(editor(), { target: { value: '---\nname: foo\ndescription: Reviews code\n---\n\nBe careful.' } });
+    expect(latest.name).toBe('foo');
+  });
+
+  // Save takes any name up to 64 characters (entitylimits.CheckName) and Export
+  // writes the name as is in the header (only file names are slugged), so the
+  // header takes a free-form name and shows exactly what Export writes.
+  it('takes a free-form header name, as the server saves and exports it', () => {
+    renderWithProviders(<Harness initial={seed} />);
+    fireEvent.change(editor(), { target: { value: '---\nname: My Reviewer\ndescription: Reviews code\n---\n\nBe careful.' } });
+    expect(latest.name).toBe('My Reviewer');
+    expect(isSkillValid(latest)).toBe(true);
+  });
+
+  it('keeps the version frontmatter when the body is typed in', () => {
+    const withFrontmatter = { ...seed, frontmatter_json: { 'allowed-tools': ['Bash'] } };
+    renderWithProviders(<Harness initial={withFrontmatter} />);
+    fireEvent.change(editor(), { target: { value: `${editor().value} more` } });
+    expect(latest.frontmatter_json).toEqual({ 'allowed-tools': ['Bash'] });
+    expect(latest.instructions).toBe('Be careful. more');
+  });
+
+  it('does not mark Name and Description when only the body is typed', () => {
+    renderWithProviders(<Harness initial={{ name: '', description: '', instructions: '', tags: [] }} />);
+    fireEvent.change(editor(), { target: { value: `${editor().value}x` } });
+    expect(screen.queryByText('Name is required.')).not.toBeInTheDocument();
+  });
+
+  it('accepts a body of the full limit: the header does not count against it', () => {
+    const body = 'b'.repeat(50_000);
+    renderWithProviders(<Harness initial={{ ...seed, instructions: body }} />);
+    expect(editor()).not.toHaveAttribute('maxlength');
+    expect(isSkillValid(latest)).toBe(true);
   });
 });

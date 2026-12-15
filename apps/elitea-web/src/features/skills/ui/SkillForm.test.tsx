@@ -12,7 +12,7 @@ import { SkillForm } from './SkillForm';
 /** A paste: React sees the paste event, then the input event with the new text. */
 function pasteIntoEditor(text: string): void {
   const input = screen.getByTestId('skill-instructions-input');
-  fireEvent.paste(input);
+  fireEvent.paste(input, { clipboardData: { getData: () => text } });
   fireEvent.change(input, { target: { value: text } });
 }
 

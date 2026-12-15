@@ -64,25 +64,25 @@ export function splitFrontmatter(content: string): SplitFrontmatter | null {
 }
 
 const HEADER_KEY_LINE = /^(?:name|description)[ \t]*:/;
-const HEADER_SCAN_LINES = 40;
 
 /**
  * Why the start of `content` is a broken SKILL.md header, or undefined (#3697).
  * A block that opens with `---` and names `name:` or `description:` but is not a
  * header (bad YAML, or no closing `---`) would be stored as Instructions text,
  * where neither Name nor Description follows it; the editor refuses to save it.
- * Markdown that only opens with a rule has no such key line and is left alone.
+ * The block is read up to its closing `---` or the first blank line, so
+ * Markdown that only opens with a rule, or whose later text happens to contain
+ * such a line, is left alone.
  */
 export function brokenHeaderMessage(content: string): string | undefined {
   const text = content.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   if (!/^---[ \t]*\n/.test(text) || splitFrontmatter(text) !== null) return undefined;
-  const lines = text.split('\n').slice(1, HEADER_SCAN_LINES);
-  const closing = lines.findIndex((line) => /^---[ \t]*$/.test(line));
-  const block = closing < 0 ? lines : lines.slice(0, closing);
+  const lines = text.split('\n').slice(1);
+  const end = lines.findIndex((line) => /^---[ \t]*$/.test(line) || line.trim() === '');
+  const closed = end >= 0 && /^---[ \t]*$/.test(lines[end] ?? '');
+  const block = end < 0 ? lines : lines.slice(0, end);
   if (!block.some((line) => HEADER_KEY_LINE.test(line))) return undefined;
-  return closing < 0
-    ? 'The SKILL.md header is not closed with ---.'
-    : 'The SKILL.md header is not valid YAML.';
+  return closed ? 'The SKILL.md header is not valid YAML.' : 'The SKILL.md header is not closed with ---.';
 }
 
 /** Drops a leading SKILL.md header, for showing the body alone (Preview, #3699). */

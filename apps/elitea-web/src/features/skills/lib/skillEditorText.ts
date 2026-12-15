@@ -29,6 +29,8 @@ export interface AppliedEditorText {
   readonly value: SkillWriteInput;
   /** Set only for a paste: header values that were kept out because a field held another value. */
   readonly conflicts: readonly SkillHeaderConflict[];
+  /** True when the text was read as a pasted SKILL.md, so the view is rebuilt from the value. */
+  readonly pasted: boolean;
 }
 
 const MAX_PASTED_HEADERS = 3;
@@ -43,16 +45,19 @@ const MAX_PASTED_HEADERS = 3;
  * not closed) is kept verbatim in Instructions so `validateSkill` refuses to
  * save it.
  *
- * Paste (#3698): a whole SKILL.md pasted over the text keeps the Name and
+ * Paste (#3698): a whole SKILL.md (`pastedText`, the clipboard text) pasted over the text keeps the Name and
  * Description already in the form; the header's differing value comes back as a
  * conflict to offer. Up to three stacked headers are lifted, because pasting
  * above the editor's own block leaves two.
  */
-export function applyEditorText(value: SkillWriteInput, text: string, pasted: boolean): AppliedEditorText {
-  if (brokenHeaderMessage(text) !== undefined) return { value: { ...value, instructions: text }, conflicts: [] };
+export function applyEditorText(value: SkillWriteInput, text: string, pastedText: string | undefined): AppliedEditorText {
+  // Only a paste that itself brings a header is a SKILL.md paste; a value pasted
+  // into the `name:` line is a header edit like any other.
+  const pasted = pastedText !== undefined && splitFrontmatter(pastedText) !== null && text.includes(pastedText.trim());
+  if (brokenHeaderMessage(text) !== undefined) return { value: { ...value, instructions: text }, conflicts: [], pasted: false };
   if (!pasted) {
     const lifted = liftSkillHeader({ ...value, name: '', description: '', instructions: text });
-    return { value: lifted ? lifted.value : { ...value, instructions: text }, conflicts: [] };
+    return { value: lifted ? lifted.value : { ...value, instructions: text }, conflicts: [], pasted: false };
   }
   let current: SkillWriteInput = { ...value, instructions: text };
   const conflicts: SkillHeaderConflict[] = [];
@@ -64,5 +69,5 @@ export function applyEditorText(value: SkillWriteInput, text: string, pasted: bo
       if (!conflicts.some((seen) => seen.field === conflict.field)) conflicts.push(conflict);
     }
   }
-  return { value: current, conflicts };
+  return { value: current, conflicts, pasted: true };
 }
