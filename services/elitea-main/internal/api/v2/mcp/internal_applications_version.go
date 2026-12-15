@@ -16,6 +16,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/citations"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/outputcontract"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/proactivity"
@@ -445,6 +446,8 @@ func parseInternalVersionUpdate(
 		// in the agent editor's audited save, so this write keeps the stored
 		// value whatever its meta says.
 		keepProjectSkillsSetting(meta, state.meta)
+		// #3751: no Code sandbox switch where the deployment has no sandbox.
+		internaltools.DropUnavailable(meta)
 		if problem := appendJSON("meta", meta); problem != nil {
 			return internalVersionUpdate{}, problem
 		}
