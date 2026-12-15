@@ -76,12 +76,12 @@ pub(crate) fn is_clean_member_key(s: &str) -> bool {
     if bytes.is_empty() {
         return false;
     }
-    let mut prev_dot = false;
     for &b in bytes {
         if b.is_ascii_whitespace()
             || matches!(
                 b,
-                b'/' | b'\\'
+                b'.' | b'/'
+                    | b'\\'
                     | b'('
                     | b')'
                     | b'['
@@ -104,10 +104,6 @@ pub(crate) fn is_clean_member_key(s: &str) -> bool {
         {
             return false;
         }
-        if b == b'.' && prev_dot {
-            return false;
-        }
-        prev_dot = b == b'.';
     }
     true
 }

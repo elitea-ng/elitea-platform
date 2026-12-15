@@ -36,6 +36,7 @@ struct Index<'a> {
     /// `declared_top`: per-file top-level `Class | Function | Constant | Variable` bare names.
     declared_top: Vec<HashSet<String>>,
     has_default_symbol: Vec<bool>,
+    default_members: Vec<HashMap<String, bool>>,
     /// `global_exports`: export name → `(file, entry)`, file order.
     global_exports: HashMap<&'a str, Vec<(usize, usize)>>,
     /// `per_file_method_index`: per file, class name → method names.
@@ -123,10 +124,14 @@ pub(super) fn resolve_cross_file(
 
     let mut declared_top: Vec<HashSet<String>> = Vec::with_capacity(results.len());
     let mut has_default_symbol: Vec<bool> = Vec::with_capacity(results.len());
+    let mut default_members: Vec<HashMap<String, bool>> = Vec::with_capacity(results.len());
     for result in &results {
-        let prefix = format!("{}.", file_stem(&result.file_path));
+        let stem = file_stem(&result.file_path);
+        let prefix = format!("{stem}.");
+        let default_parent = format!("{stem}.default");
         let mut names = HashSet::new();
         let mut has_def = false;
+        let mut def_members = HashMap::new();
         for symbol in &result.symbols {
             let is_anon_cb = symbol
                 .metadata
@@ -135,6 +140,12 @@ pub(super) fn resolve_cross_file(
                 == Some(true);
             if is_anon_cb {
                 continue;
+            }
+            if enhanced_graph
+                && symbol.symbol_type == SymbolType::Method
+                && symbol.parent_symbol.as_deref() == Some(default_parent.as_str())
+            {
+                def_members.insert(symbol.name.clone(), true);
             }
             if matches!(
                 symbol.symbol_type,
@@ -171,6 +182,7 @@ pub(super) fn resolve_cross_file(
         }
         declared_top.push(names);
         has_default_symbol.push(has_def);
+        default_members.push(def_members);
     }
 
     let mut global_exports: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
@@ -254,6 +266,7 @@ pub(super) fn resolve_cross_file(
         reexports: &reexports,
         declared_top,
         has_default_symbol,
+        default_members,
         global_exports,
         methods,
         method_files,
@@ -632,7 +645,12 @@ fn apply_dotted_js_binding(
             if *tf != file {
                 rel.target_file = Some(index.files[*tf].clone());
             }
-            if !symbol.is_empty()
+            if index.enhanced_graph
+                && (symbol == "default" || symbol == super::visitor::DEFAULT_EXPORT)
+                && index.default_members[*tf].contains_key(member)
+            {
+                rel.target_symbol = format!("default.{member}");
+            } else if !symbol.is_empty()
                 && symbol != "default"
                 && symbol != super::visitor::DEFAULT_EXPORT
                 && *symbol != ns

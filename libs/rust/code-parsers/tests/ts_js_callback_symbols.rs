@@ -1514,3 +1514,141 @@ fn deeply_nested_callbacks_respect_call_expr_depth_limit() {
         );
     }
 }
+
+#[test]
+fn dotted_string_member_keys_are_skipped_without_polluting_member_calls() {
+    for (lang, ext) in [("typescript", "ts"), ("javascript", "js")] {
+        let a_file = format!("a.{ext}");
+        let app_file = format!("app.{ext}");
+        let files = [
+            (a_file.as_str(), "export function b() {}\n"),
+            (
+                app_file.as_str(),
+                r#"
+import * as a from './a';
+function work() {}
+const routes = {
+  "a.b": () => { work(); },
+  "x.y": function() { work(); },
+  clean_key: () => { work(); },
+};
+routes["m.n"] = () => { work(); };
+export function go() {
+  a.b();
+  routes.clean_key();
+}
+"#,
+            ),
+        ];
+        let res = parse_repo(lang, &files, ParseOptions::ekg_v2());
+        let app = &res[&app_file];
+        assert!(
+            app.symbols.iter().any(|s| {
+                s.symbol_type == SymbolType::Method
+                    && s.full_name.as_deref() == Some("app.routes.clean_key")
+            }),
+            "{lang}: missing app.routes.clean_key in {:?}",
+            app.symbols
+        );
+        for sym in &app.symbols {
+            assert!(
+                !sym.name.contains('.'),
+                "{lang}: dotted member key emitted symbol name={}",
+                sym.name
+            );
+            if let Some(full) = &sym.full_name {
+                for bad in [".a.b", ".x.y", ".m.n"] {
+                    assert!(
+                        !full.ends_with(bad),
+                        "{lang}: unexpected dotted member key symbol {full}"
+                    );
+                }
+            }
+        }
+        let ab_call = app
+            .relationships
+            .iter()
+            .find(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && r.source_symbol == "app.go"
+                    && (r.target_symbol == "b"
+                        || (lang == "typescript" && r.target_symbol == "a.b"))
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "{lang}: expected namespace call app.go -> b: {:?}",
+                    app.relationships
+                )
+            });
+        assert_eq!(ab_call.target_file.as_deref(), Some(a_file.as_str()));
+    }
+}
+
+#[test]
+fn default_exported_object_literal_methods_resolve_across_files_in_js_and_ts() {
+    let mod_src = r"
+export default {
+  on() {},
+  emit() {},
+  off() {},
+};
+";
+    let caller_src = r"
+import eventEmitter from './emitter';
+import bus from './emitter';
+export function run() {
+  eventEmitter.emit();
+  bus.on();
+}
+";
+    for (lang, mod_file, caller_file, is_ts) in [
+        ("javascript", "emitter.js", "caller.js", false),
+        ("typescript", "emitter.ts", "caller.ts", true),
+    ] {
+        let res = parse_repo(
+            lang,
+            &[(mod_file, mod_src), (caller_file, caller_src)],
+            ParseOptions::ekg_v2(),
+        );
+        let emitter = &res[mod_file];
+        for method in ["on", "emit", "off"] {
+            let expected = format!("emitter.default.{method}");
+            assert!(
+                emitter.symbols.iter().any(|s| {
+                    s.symbol_type == SymbolType::Method
+                        && s.full_name.as_deref() == Some(expected.as_str())
+                }),
+                "{lang}: missing {expected} in {:?}",
+                emitter.symbols
+            );
+        }
+        let caller = &res[caller_file];
+        for (expected_js, expected_ts) in [
+            ("default.emit", "emitter.default.emit"),
+            ("default.on", "emitter.default.on"),
+        ] {
+            assert!(
+                caller.relationships.iter().any(|r| {
+                    r.relationship_type == RelationshipType::Calls
+                        && r.source_symbol == "caller.run"
+                        && r.target_file.as_deref() == Some(mod_file)
+                        && (r.target_symbol == expected_js
+                            || (is_ts && r.target_symbol == expected_ts))
+                }),
+                "{lang}: missing default-object method call {expected_js} in {:?}",
+                caller.relationships
+            );
+        }
+    }
+
+    let js_def = parse_repo(
+        "javascript",
+        &[("emitter.js", mod_src), ("caller.js", caller_src)],
+        ParseOptions::default(),
+    );
+    assert!(js_def["caller.js"].relationships.iter().any(|r| {
+        r.relationship_type == RelationshipType::Calls
+            && r.target_file.is_none()
+            && r.target_symbol == "eventEmitter.emit"
+    }));
+}
