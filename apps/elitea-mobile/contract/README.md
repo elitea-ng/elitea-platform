@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.131
+
+| Area | What |
+|---|---|
+| Zip export, share-link lifetime (issues 3748 and 3749) | Web only: `exportConversation` accepts `format=zip`, `ConversationSummary` adds `has_attachments`, `PlatformSettings` adds `share_link_max_lifetime`. The app shares a transcript as text and has no share dialog, so no operation it uses changes; the generated header moves. |
+
 ## Client contract 1.130
 
 | Area | What |

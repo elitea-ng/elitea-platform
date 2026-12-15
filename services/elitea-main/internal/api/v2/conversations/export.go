@@ -76,6 +76,10 @@ type exportMessage struct {
 	// two different members exporting the same conversation see their OWN
 	// vote highlighted, same as the transcript does live.
 	Feedback *MessageFeedbackSummary `json:"feedback,omitempty"`
+	// Attachments names the files that rode this message, in the zip export
+	// only (export_zip.go). Absent from the md and json formats, which carry
+	// no file bytes and so have nothing to point at.
+	Attachments []exportAttachment `json:"attachments,omitempty"`
 }
 
 // exportDocument is the `format=json` body, and the model the Markdown
@@ -106,8 +110,10 @@ func exportFormat(raw string) (string, error) {
 		return "md", nil
 	case "json":
 		return "json", nil
+	case "zip":
+		return "zip", nil
 	default:
-		return "", apierr.BadRequest("unsupported export format: use md or json")
+		return "", apierr.BadRequest("unsupported export format: use md, json or zip")
 	}
 }
 
@@ -258,9 +264,17 @@ func (h *Handler) collectExportMessages(r *http.Request, projectID, conversation
 
 // buildExportDocument assembles the document both formats are written from.
 func (h *Handler) buildExportDocument(r *http.Request, projectID, conversationID string) (exportDocument, error) {
+	doc, _, err := h.buildExportDocumentWithMessages(r, projectID, conversationID)
+	return doc, err
+}
+
+// buildExportDocumentWithMessages is buildExportDocument that also returns the
+// stored messages in document order, row i of the document being message i, so
+// the zip format can read each message's attachment items.
+func (h *Handler) buildExportDocumentWithMessages(r *http.Request, projectID, conversationID string) (exportDocument, []Message, error) {
 	conv, err := h.repo.Get(r.Context(), projectID, conversationID)
 	if err != nil {
-		return exportDocument{}, err
+		return exportDocument{}, nil, err
 	}
 
 	// Every downstream read keys off `conv.ID`, never the path segment: the
@@ -269,7 +283,7 @@ func (h *Handler) buildExportDocument(r *http.Request, projectID, conversationID
 	// would export an empty transcript for every UUID deep link.
 	messages, err := h.collectExportMessages(r, projectID, conv.ID)
 	if err != nil {
-		return exportDocument{}, err
+		return exportDocument{}, nil, err
 	}
 
 	// A participant list is attribution, not content: a conversation whose
@@ -298,7 +312,7 @@ func (h *Handler) buildExportDocument(r *http.Request, projectID, conversationID
 	user, _ := auth.UserFromContext(r.Context())
 	feedbackByMessage, err := h.repo.ListMessageFeedbackBatch(r.Context(), projectID, messageUUIDs, user.ID)
 	if err != nil {
-		return exportDocument{}, err
+		return exportDocument{}, nil, err
 	}
 
 	rows := make([]exportMessage, 0, len(messages))
@@ -332,7 +346,7 @@ func (h *Handler) buildExportDocument(r *http.Request, projectID, conversationID
 		ExportedAt:   time.Now().UTC(),
 		MessageCount: len(rows),
 		Messages:     rows,
-	}, nil
+	}, messages, nil
 }
 
 // Export serves one conversation's transcript as a downloadable document.
@@ -346,6 +360,11 @@ func (h *Handler) Export(w http.ResponseWriter, r *http.Request) {
 	format, err := exportFormat(r.URL.Query().Get("format"))
 	if err != nil {
 		apierr.Write(w, err)
+		return
+	}
+
+	if format == "zip" {
+		h.exportZip(w, r, projectID, conversationID)
 		return
 	}
 

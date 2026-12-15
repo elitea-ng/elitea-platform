@@ -39,6 +39,8 @@ const PUBLIC_SURFACE = [
   'useShareLinksQuery',
   'useCreateShareLinkMutation',
   'useRevokeShareLinkMutation',
+  'useShareLinkMaxLifetime',
+  'shareLinkExpiriesWithin',
   'chatHelpers',
   'newConversationHelpers',
 ] as const;

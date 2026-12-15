@@ -60,7 +60,7 @@ export interface SharedChatMessage {
 
 interface SharedChatConversation {
   readonly conversation_name: string;
-  readonly expires_at: string;
+  readonly expires_at: string | null;
   readonly messages: readonly SharedChatMessage[];
 }
 

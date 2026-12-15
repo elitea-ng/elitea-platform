@@ -1874,7 +1874,11 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// audit_export_release_gone_partitions; audit_tables_append_only now
 	// revokes DELETE on audit_export_cursors, and DELETE and UPDATE of
 	// enabled on audit_export_sinks. No permission.
-	require.EqualValues(t, 392, Head(shared))
+	//
+	// 393: shared/0393_shared_chat_links_nullable_expiry.sql, a share link may
+	// have no expiry when the administrator allows it (issue 3749):
+	// elitea_chat.shared_chat_links.expires_at drops NOT NULL. No permission.
+	require.EqualValues(t, 393, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
