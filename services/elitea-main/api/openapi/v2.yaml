@@ -2931,6 +2931,13 @@ components:
             conversation (a message, the start of a turn, or a change of its
             state), in UTC. The creation time when the conversation has no
             message.
+        has_attachments:
+          type: boolean
+          description: >
+            Whether a message of the conversation carries a file (an upload or
+            an agent-produced file). Only the conversation list rows of the
+            rail carry it (issue 3748); the row menu enables "Export with
+            attachments (.zip)" on it. Absent means false.
         unread:
           type: boolean
           description: >
@@ -19000,6 +19007,21 @@ components:
             same way. The deployment's own origin is never listed and is
             always allowed. Optional for the same reason as
             mcp_in_menu_enabled.
+        share_link_max_lifetime:
+          type: string
+          example: 30d
+          description: >-
+            The longest lifetime a share link may be created with (issue
+            3749): one of `1d`, `7d`, `30d`, `90d`, `1y` or `never`. A
+            deployment that never saved the setting is `30d`. The share dialog
+            offers only the expiries up to this value, and "Never expires" only
+            when it is `never`; the server refuses a longer expiry on create
+            whatever the client sends. The setting does not shorten a link
+            already issued. Written by the admin Configuration page's Share
+            Links section (`share_links`) and added after the project overlay,
+            so a project's settings cannot change it. A client must treat a
+            value it does not know as `30d`. Optional for the same reason as
+            mcp_in_menu_enabled.
       additionalProperties: true
       x-elitea-passthrough: >-
         NOTE(W2): the ten boolean defaults (always present) are overlaid with
@@ -20861,7 +20883,7 @@ components:
               application_name: { type: string }
               application_type:
                 type: string
-                description: The parent version's agent_type ("openai", "pipeline", ...).
+                description: The parent version's agent_type ("openai" or "pipeline").
               version_id: { type: integer }
               version_name: { type: string }
               tool_id: { type: integer }
@@ -24868,8 +24890,10 @@ components:
           type: array
           items: { $ref: '#/components/schemas/VersionWriteRequest' }
           description: >
-            On THIS route `versions[].agent_type` accepts `openai`, `react`,
-            `dial`, `pipeline`, `agent` and the empty string, and nothing else;
+            On THIS route `versions[].agent_type` accepts `openai`,
+            `pipeline`, `agent` and the empty string, and nothing else (a
+            stored agent is `openai` or `pipeline`; omit it for a plain
+            agent);
             `versions[0]` decides, and any other value is refused on the agents
             error channel with "invalid agent_type"
             (internal/api/v2/eliteacore/handler.go, storedAgentType).
@@ -42599,12 +42623,20 @@ paths:
           required: false
           schema:
             type: string
-            enum: [md, markdown, json]
+            enum: [md, markdown, json, zip]
             default: md
           description: >
             `md` (the default) is the readable document — a title, a short
             header block and one section per message. `json` is the faithful
-            one, carrying every field the transcript read returns. Any other
+            one, carrying every field the transcript read returns. `zip`
+            (issue 3748) is `transcript.json` plus the conversation's
+            attachments and agent-produced files, each under
+            `attachments/<name>`; every message lists its files under
+            `attachments` with that path, and `included: false` for a file the
+            caller cannot be given. Only files in the conversation's own
+            attachment space are added. The archive is streamed. A conversation
+            with more than 200 files, or more than 512 MiB of files, is refused
+            with 413 `export_too_large` before anything is sent. Any other
             value is a 400 rather than a silent fallback, because a client that
             asked for a format it did not get would save the wrong extension.
       responses:
@@ -42613,7 +42645,8 @@ paths:
         '200':
           description: >
             The transcript document. `text/markdown` for `format=md`,
-            `application/json` for `format=json`.
+            `application/json` for `format=json`, `application/zip` for
+            `format=zip`.
           headers:
             Content-Disposition:
               description: >
@@ -42627,6 +42660,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ConversationExport'
+            application/zip:
+              schema: { type: string, format: binary }
         '400':
           description: >
             An unsupported format, or a conversation too long to export in one
@@ -42638,6 +42673,15 @@ paths:
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '404': { $ref: '#/components/responses/404' }
+        '413':
+          description: >
+            `export_too_large`: `format=zip` and the conversation's files are
+            more than 200 or more than 512 MiB. Nothing was sent; use `json`
+            or `md` for the transcript alone.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '500': { $ref: '#/components/responses/500' }
 
   /elitea_core/conversations/prompt_lib/{project_id}:
@@ -55498,7 +55542,7 @@ paths:
                 description: A synthetic agent used by the export probe.
                 model: gpt-4o
                 temperature: 0.7
-                agent_type: react
+                agent_type: openai
                 ---
 
                 Answer the user's question.

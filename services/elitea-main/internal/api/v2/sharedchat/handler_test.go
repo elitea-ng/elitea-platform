@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/platformconfig"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -36,7 +37,7 @@ type storedLink struct {
 	groupIDs     []int64
 	passwordHash []byte
 	passwordSalt []byte
-	expiresAt    time.Time
+	expiresAt    *time.Time
 	revoked      bool
 }
 
@@ -82,7 +83,7 @@ func (f *fakeStore) Revoke(_ context.Context, projectID string, conversationID, 
 
 func (f *fakeStore) ResolveByTokenHash(_ context.Context, hash []byte) (sharedchat.Resolved, error) {
 	l, ok := f.links[f.key(hash)]
-	if !ok || l.revoked || !l.expiresAt.After(f.now()) {
+	if !ok || l.revoked || (l.expiresAt != nil && !l.expiresAt.After(f.now())) {
 		return sharedchat.Resolved{}, sharedchat.ErrNoLink
 	}
 	return sharedchat.Resolved{
@@ -521,11 +522,11 @@ func TestCreateRefusesAnUnknownExpiryRatherThanDefaulting(t *testing.T) {
 	store := newFakeStore()
 	router := newRouter(sharedchat.NewHandler(store, &fakeTranscript{}, []byte("secret")))
 	req := httptest.NewRequest(http.MethodPost,
-		"/api/v2/elitea_core/shared_chat_links/prompt_lib/7/42", strings.NewReader(`{"expiry":"never"}`))
+		"/api/v2/elitea_core/shared_chat_links/prompt_lib/7/42", strings.NewReader(`{"expiry":"2w"}`))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("expiry=never: status = %d, want 400 — a link with no end of life must be unrepresentable", rec.Code)
+		t.Fatalf("expiry=2w: status = %d, want 400", rec.Code)
 	}
 }
 
@@ -649,5 +650,95 @@ func TestAGrantOfAPreviousKeyOpensItsLinkInsideItsWindow(t *testing.T) {
 	closed := newRouter(sharedchat.NewHandler(store, &fakeTranscript{name: "locked"}, []byte("current-secret")))
 	if got := view(closed, token, grant).Code; got != http.StatusUnauthorized {
 		t.Fatalf("a grant of a key outside its window: status = %d", got)
+	}
+}
+
+func postExpiry(router http.Handler, expiry string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodPost,
+		"/api/v2/elitea_core/shared_chat_links/prompt_lib/7/42", strings.NewReader(`{"expiry":"`+expiry+`"}`))
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	return rec
+}
+
+func routerWithCeiling(store *fakeStore, ceiling platformconfig.ShareLinkLifetime) http.Handler {
+	return newRouter(sharedchat.NewHandler(store, &fakeTranscript{}, []byte("secret")).
+		WithLifetimeSource(func(context.Context) platformconfig.ShareLinkLifetime { return ceiling }))
+}
+
+// The default ceiling is 30 days, today's behaviour: 90d and never are refused.
+func TestCreateDefaultCeilingIsThirtyDays(t *testing.T) {
+	router := newRouter(sharedchat.NewHandler(newFakeStore(), &fakeTranscript{}, []byte("secret")))
+	for _, expiry := range []string{"90d", "1y", "never"} {
+		if rec := postExpiry(router, expiry); rec.Code != http.StatusBadRequest {
+			t.Errorf("expiry=%s under the default ceiling: status %d, want 400", expiry, rec.Code)
+		}
+	}
+	if rec := postExpiry(router, "30d"); rec.Code != http.StatusCreated {
+		t.Errorf("expiry=30d: status %d, want 201", rec.Code)
+	}
+}
+
+// The server enforces the setting on create whatever the client offered.
+func TestCreateRefusesAnExpiryLongerThanTheSetting(t *testing.T) {
+	store := newFakeStore()
+	router := routerWithCeiling(store, platformconfig.ShareLink7Days)
+	for _, expiry := range []string{"30d", "90d", "1y", "never"} {
+		if rec := postExpiry(router, expiry); rec.Code != http.StatusBadRequest {
+			t.Errorf("expiry=%s under a 7d ceiling: status %d, want 400", expiry, rec.Code)
+		}
+	}
+	for _, expiry := range []string{"1h", "1d", "7d"} {
+		if rec := postExpiry(router, expiry); rec.Code != http.StatusCreated {
+			t.Errorf("expiry=%s under a 7d ceiling: status %d, want 201", expiry, rec.Code)
+		}
+	}
+	if len(store.created) != 3 {
+		t.Fatalf("%d links were stored, want only the 3 within the ceiling", len(store.created))
+	}
+}
+
+// A request that names no expiry gets the default, or the ceiling when shorter.
+func TestCreateWithoutExpiryStaysWithinTheSetting(t *testing.T) {
+	store := newFakeStore()
+	clock := time.Now()
+	h := sharedchat.NewHandler(store, &fakeTranscript{}, []byte("secret")).
+		WithClock(func() time.Time { return clock }).
+		WithLifetimeSource(func(context.Context) platformconfig.ShareLinkLifetime { return platformconfig.ShareLink1Day })
+	router := newRouter(h)
+	req := httptest.NewRequest(http.MethodPost, "/api/v2/elitea_core/shared_chat_links/prompt_lib/7/42", strings.NewReader(`{}`))
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("status %d", rec.Code)
+	}
+	if got := store.created[0].ExpiresAt.Sub(clock); got != 24*time.Hour {
+		t.Fatalf("lifetime %s, want the 1d ceiling", got)
+	}
+}
+
+// Only a `never` ceiling admits a link with no expiry, and that link reads.
+func TestNeverCeilingAdmitsALinkWithNoExpiryThatStaysReadable(t *testing.T) {
+	store := newFakeStore()
+	transcript := &fakeTranscript{name: "forever"}
+	clock := time.Now()
+	h := sharedchat.NewHandler(store, transcript, []byte("secret")).
+		WithClock(func() time.Time { return clock }).
+		WithLifetimeSource(func(context.Context) platformconfig.ShareLinkLifetime { return platformconfig.ShareLinkNever })
+	router := newRouter(h)
+	token, _ := createLink(t, router, `{"expiry":"never"}`)
+	if store.created[0].ExpiresAt != nil {
+		t.Fatalf("expires_at = %v, want nil", store.created[0].ExpiresAt)
+	}
+	// Ten years on: still readable, and the view says it has no expiry.
+	clock = clock.Add(10 * 365 * 24 * time.Hour)
+	req := httptest.NewRequest(http.MethodGet, "/api/v2/elitea_core/shared_chat_view/prompt_lib/"+token, nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("view of a never-expiring link: status %d body %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"expires_at":null`) {
+		t.Fatalf("view body %s does not report a null expires_at", rec.Body.String())
 	}
 }

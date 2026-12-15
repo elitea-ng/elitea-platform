@@ -65,7 +65,7 @@ export const ApplicationRelationList = zod
             .string()
             .optional()
             .describe(
-              'The parent version\'s agent_type ("openai", "pipeline", ...).',
+              'The parent version\'s agent_type ("openai" or "pipeline").',
             ),
           version_id: zod.int().optional(),
           version_name: zod.string().optional(),

@@ -45,7 +45,7 @@ import * as zod from "zod";
 export const exportConversationParamsFormatDefault = `md`;
 export const ExportConversationParams = zod.object({
   format: zod
-    .enum(["md", "markdown", "json"])
+    .enum(["md", "markdown", "json", "zip"])
     .default(exportConversationParamsFormatDefault),
 });
 

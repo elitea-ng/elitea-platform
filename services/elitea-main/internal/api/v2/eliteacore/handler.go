@@ -615,6 +615,12 @@ func (h *Handler) PlatformSettings(w http.ResponseWriter, r *http.Request) {
 	defaults["markdown_image_mode"] = mode
 	defaults["markdown_image_hosts"] = hosts
 
+	// The longest lifetime a share link may be created with (issue 3749).
+	// Added rather than overlaid, like every key above. A read that fails
+	// answers the 30-day default, never a longer ceiling.
+	shareLifetime, _ := platformconfig.LoadShareLinkMaxLifetime(r.Context(), h.pool)
+	defaults["share_link_max_lifetime"] = string(shareLifetime)
+
 	writeJSON(w, http.StatusOK, defaults)
 }
 

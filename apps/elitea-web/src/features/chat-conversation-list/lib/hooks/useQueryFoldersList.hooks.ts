@@ -24,6 +24,14 @@ import { useConversationActivityLiveEvents } from './useConversationActivityLive
  * back to the previous placeholders only when the wire genuinely omits
  * them, not unconditionally.
  */
+/** The row's two flags: the caller's `unread` and whether a message carries a file (`hasAttachments`, issue 3748). */
+function rowFlags(ref: FolderConversationRef): Partial<Conversation> {
+  return {
+    ...(ref.unread === undefined ? {} : { unread: ref.unread }),
+    ...(ref.hasAttachments === undefined ? {} : { hasAttachments: ref.hasAttachments }),
+  };
+}
+
 function toConversation(ref: FolderConversationRef, extra?: Partial<Conversation>): Conversation {
   return {
     id: ref.id,
@@ -37,7 +45,7 @@ function toConversation(ref: FolderConversationRef, extra?: Partial<Conversation
     ...(ref.uuid !== undefined ? { uuid: ref.uuid } : {}),
     ...(ref.activity !== undefined ? { activity: ref.activity } : {}),
     ...(ref.lastActivityAt !== undefined ? { lastActivityAt: ref.lastActivityAt } : {}),
-    ...(ref.unread !== undefined ? { unread: ref.unread } : {}),
+    ...rowFlags(ref),
     ...extra,
   };
 }

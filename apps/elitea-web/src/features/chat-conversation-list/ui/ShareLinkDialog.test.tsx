@@ -140,13 +140,61 @@ describe('ShareLinkDialog', () => {
     });
   });
 
-  it('offers no "never expires" option', async () => {
-    server.use(http.get(LINKS, () => HttpResponse.json([])));
+  const SETTINGS = '*/elitea_core/platform_settings/prompt_lib';
 
+  async function offeredExpiries(maxLifetime: string | undefined): Promise<(string | null)[]> {
+    server.use(
+      http.get(LINKS, () => HttpResponse.json([])),
+      http.get(SETTINGS, () => HttpResponse.json(maxLifetime === undefined ? {} : { share_link_max_lifetime: maxLifetime })),
+    );
     mount();
-
+    // Wait for the settings: the options only change once they are read.
+    if (maxLifetime !== undefined) await new Promise((resolve) => setTimeout(resolve, 50));
     await userEvent.click(screen.getByTestId('share-link-expiry').querySelector('[role="combobox"]') ?? screen.getByTestId('share-link-expiry'));
-    const options = await screen.findAllByRole('option');
-    expect(options.map((option) => option.textContent)).toEqual(['1 hour', '1 day', '7 days', '30 days']);
+    return (await screen.findAllByRole('option')).map((option) => option.textContent);
+  }
+
+  it('offers no "never expires" option under the default setting (30 days)', async () => {
+    expect(await offeredExpiries(undefined)).toEqual(['1 hour', '1 day', '7 days', '30 days']);
+  });
+
+  it('offers only the expiries up to a lower setting', async () => {
+    expect(await offeredExpiries('1d')).toEqual(['1 hour', '1 day']);
+  });
+
+  it('offers longer expiries when the setting allows, but "never" only for never', async () => {
+    expect(await offeredExpiries('1y')).toEqual(['1 hour', '1 day', '7 days', '30 days', '90 days', '1 year']);
+  });
+
+  it('offers "Never expires" when the setting is never', async () => {
+    expect(await offeredExpiries('never')).toEqual(['1 hour', '1 day', '7 days', '30 days', '90 days', '1 year', 'Never expires']);
+  });
+
+  it('treats a setting it does not know as 30 days', async () => {
+    expect(await offeredExpiries('forever')).toEqual(['1 hour', '1 day', '7 days', '30 days']);
+  });
+
+  it('sends the longest allowed expiry when the setting is below the 7-day default', async () => {
+    let body: { expiry?: string } = {};
+    server.use(
+      http.get(LINKS, () => HttpResponse.json([])),
+      http.get(SETTINGS, () => HttpResponse.json({ share_link_max_lifetime: '1d' })),
+      http.post(LINKS, async ({ request }) => {
+        body = (await request.json()) as { expiry?: string };
+        return HttpResponse.json({ ...activeLink, token: 't' }, { status: 201 });
+      }),
+    );
+    mount();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await userEvent.click(screen.getByTestId('share-link-create'));
+    await screen.findByTestId('share-link-created');
+    expect(body.expiry).toBe('1d');
+  });
+
+  it('lists a link with no expiry as never expiring', async () => {
+    server.use(http.get(LINKS, () => HttpResponse.json([{ ...activeLink, expires_at: null }])));
+    mount();
+    const row = await screen.findByTestId('share-link-row');
+    expect(row).toHaveTextContent(/Expires never/);
   });
 });

@@ -26,7 +26,7 @@ The conversations the platform creates for a toolkit's tool runs and index runs 
 
 - **Search** — select the magnifier in the Chats caption to filter the list by name. **Esc** clears and closes the search.
 - **Local work only** — in the browser, the caption's **⋯** menu shows only conversations that came from Local work.
-- **Conversation menu** — point at a conversation and select **⋯** (or right-click it in the desktop app) for **Open**, **Pin**/**Unpin**, **Rename**, **Move to folder…**, **Duplicate**, **Fork**, **Export** (Markdown or JSON), **Playback**, **Make public**/**Restrict access** (team projects, your own conversations), **Share by link**, **Copy Link**, **Archive**, and **Delete…**.
+- **Conversation menu** — point at a conversation and select **⋯** (or right-click it in the desktop app) for **Open**, **Pin**/**Unpin**, **Rename**, **Move to folder…**, **Duplicate**, **Fork**, **Export** (Markdown, JSON, or **Export with attachments (.zip)**), **Playback**, **Make public**/**Restrict access** (team projects, your own conversations), **Share by link**, **Copy Link**, **Archive**, and **Delete…**.
 
 ### Folders
 
@@ -187,9 +187,17 @@ When context management is turned on for the project (Settings › Memory), a **
 
 The panel reports the conversation you are in: **Window**, **Total window** and the percentage are the ones its latest reply ran with. The pencil opens **Default context settings**, which change your default for **new conversations only**. This conversation, and every conversation you already have, keeps the window it was created with, so saving a new default does not change the panel. To use another window, start a new conversation.
 
+## Export a conversation
+
+**Export** in a conversation's menu saves the transcript as a file: **Markdown (.md)** to read or paste into a ticket, or **JSON (.json)** to archive with every field. **Export with attachments (.zip)** saves one archive with `transcript.json` and the files the conversation carries, both the files you attached and the files an agent produced in its answers. Every message in `transcript.json` lists its files under `attachments`, each with its path in the archive (`attachments/<file name>`), so a transcript always points at the file it means. The entry is greyed out when the conversation has no attachments.
+
+The archive holds only files that belong to this conversation and that you may read; a file it cannot add is listed in the transcript with `"included": false`. It is streamed as it is built, so a large one starts downloading at once. An export is refused, with a message and no partial file, when the conversation has more than 200 files or more than 512 MiB of files; export the transcript alone in Markdown or JSON instead.
+
 ## Share a conversation
 
-Open a conversation's menu in the sidebar and select **Share by link** to open the share dialog. Choose a link expiry (1 hour, 1 day, 7 days, or 30 days — there is no non-expiring option) and, optionally, a password of at least 8 characters. The link is shown once, at creation, and copied to your clipboard automatically; it cannot be retrieved again later — if you lose it, revoke it and create a new one. Anyone who opens the link sees the conversation as it stood at share time in a read-only, anonymous viewer — they can reply to nothing and add no participants — prompted for the password first if one was set. An invalid, revoked, or expired link all show the same "unavailable" message by design, so a visitor cannot tell which case applies.
+Open a conversation's menu in the sidebar and select **Share by link** to open the share dialog. Choose a link expiry and, optionally, a password of at least 8 characters. The link is shown once, at creation, and copied to your clipboard automatically; it cannot be retrieved again later — if you lose it, revoke it and create a new one. Anyone who opens the link sees the conversation as it stood at share time in a read-only, anonymous viewer — they can reply to nothing and add no participants — prompted for the password first if one was set. An invalid, revoked, or expired link all show the same "unavailable" message by design, so a visitor cannot tell which case applies.
+
+**How long a link may last is your administrator's decision.** The dialog offers 1 hour and 1 day up to the longest lifetime the administrator allows (7 days, 30 days, 90 days or 1 year), and **Never expires** only when the administrator has allowed links with no expiry. The default longest lifetime is 30 days. The server refuses a longer expiry whatever the dialog sent. A link that never expires stays readable until you revoke it, so revoke it when you are done. When the administrator lowers the limit, links you already created keep their dates; only new links are held to it. See [Share links](/admin/enterprise-controls/content-controls#share-links).
 
 ## Sensitive action authorization
 

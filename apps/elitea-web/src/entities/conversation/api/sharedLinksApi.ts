@@ -12,6 +12,8 @@
  */
 import { useMutation, useQuery, type UseMutationResult, type UseQueryResult } from '@tanstack/react-query';
 
+import { useGetPlatformSettings } from '@/shared/api/generated/admin/admin';
+import type { PlatformSettings } from '@/shared/api/generated/model';
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 
 async function fetchData<T>(url: string, options?: RequestInit): Promise<T> {
@@ -35,7 +37,8 @@ export interface SharedChatLink {
   readonly has_password: boolean;
   readonly created_by?: string;
   readonly created_at: string;
-  readonly expires_at: string;
+  /** `null` for a link that never expires, which only a "never" platform setting allows (issue 3749). */
+  readonly expires_at: string | null;
   readonly revoked_at?: string;
   readonly access_count: number;
   readonly last_accessed_at?: string;
@@ -73,11 +76,36 @@ export function useShareLinksQuery(params: ListShareLinksParams, enabled: boolea
 }
 
 /**
- * `expiry` is one of the four the server admits. There is no "never": the
- * server refuses an unknown value rather than defaulting, so an option this
- * client invents becomes a 400 rather than a silently long-lived link.
+ * `expiry` is one of the values the server admits, and the server also refuses
+ * one longer than the platform's "Longest share-link lifetime" (issue 3749):
+ * it refuses an unknown or too-long value rather than defaulting, so an option
+ * this client invents becomes a 400 rather than a silently long-lived link.
+ * `never` is admitted only while the setting is `never`.
  */
-export type ShareLinkExpiry = '1h' | '1d' | '7d' | '30d';
+export type ShareLinkExpiry = '1h' | '1d' | '7d' | '30d' | '90d' | '1y' | 'never';
+
+/** The platform setting `share_link_max_lifetime`. */
+export type ShareLinkMaxLifetime = '1d' | '7d' | '30d' | '90d' | '1y' | 'never';
+
+const EXPIRY_ORDER: readonly ShareLinkExpiry[] = ['1h', '1d', '7d', '30d', '90d', '1y', 'never'];
+
+/** Reads the setting; a value this client does not know is the 30-day default. */
+export function parseShareLinkMaxLifetime(raw: unknown): ShareLinkMaxLifetime {
+  return raw === '1d' || raw === '7d' || raw === '30d' || raw === '90d' || raw === '1y' || raw === 'never' ? raw : '30d';
+}
+
+/** The expiries a link may be created with under the setting: everything up to it, "never" only for `never`. */
+export function shareLinkExpiriesWithin(max: ShareLinkMaxLifetime): readonly ShareLinkExpiry[] {
+  return max === 'never' ? EXPIRY_ORDER : EXPIRY_ORDER.slice(0, EXPIRY_ORDER.indexOf(max) + 1);
+}
+
+/** The longest share-link lifetime of the platform settings; the 30-day default until they load. */
+export function useShareLinkMaxLifetime(enabled: boolean): ShareLinkMaxLifetime {
+  const query = useGetPlatformSettings({ query: { enabled } });
+  // `.data.data`'s declared type includes the error envelope, which `eliteaFetch` throws instead of resolving.
+  const settings = query.data?.data as PlatformSettings | undefined;
+  return parseShareLinkMaxLifetime(settings?.share_link_max_lifetime);
+}
 
 export interface CreateShareLinkParams {
   readonly projectId: string | number;

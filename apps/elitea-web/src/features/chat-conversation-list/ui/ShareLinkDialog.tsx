@@ -24,7 +24,7 @@ import Typography from '@mui/material/Typography';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 
-import { SHARED_CHAT_LINKS_QUERY_KEY, useCreateShareLinkMutation, useRevokeShareLinkMutation, useShareLinksQuery, type ShareLinkExpiry, type SharedChatLink } from '@/entities/conversation';
+import { SHARED_CHAT_LINKS_QUERY_KEY, useCreateShareLinkMutation, shareLinkExpiriesWithin, useRevokeShareLinkMutation, useShareLinkMaxLifetime, useShareLinksQuery, type ShareLinkExpiry, type SharedChatLink } from '@/entities/conversation';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseModal } from '@/shared/ui/BaseModal';
@@ -36,13 +36,16 @@ const EXPIRY_OPTIONS: readonly { readonly value: ShareLinkExpiry; readonly label
   { value: '1d', label: t('features.chatConversationList.shareLink.expiry.1d', '1 day') },
   { value: '7d', label: t('features.chatConversationList.shareLink.expiry.7d', '7 days') },
   { value: '30d', label: t('features.chatConversationList.shareLink.expiry.30d', '30 days') },
+  { value: '90d', label: t('features.chatConversationList.shareLink.expiry.90d', '90 days') },
+  { value: '1y', label: t('features.chatConversationList.shareLink.expiry.1y', '1 year') },
+  { value: 'never', label: t('features.chatConversationList.shareLink.expiry.never', 'Never expires') },
 ];
 
 /**
- * There is no "Never" option, and its absence is the point: the server refuses
- * an expiry it does not recognise rather than defaulting, and `expires_at` is
- * NOT NULL in the table. A link with no end of life is unrepresentable, not
- * merely un-offered here.
+ * The dialog offers only the expiries up to the platform's "Longest share-link
+ * lifetime", and "Never expires" only when that setting is `never` (issue
+ * 3749). The list is a convenience: the server refuses a longer expiry on
+ * create whatever this sends.
  */
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -58,7 +61,11 @@ export function ShareLinkDialog(props: ShareLinkDialogProps): React.JSX.Element 
   const { open, projectId, conversationId, conversationName, onClose } = props;
   const queryClient = useQueryClient();
 
-  const [expiry, setExpiry] = useState<ShareLinkExpiry>('7d');
+  const maxLifetime = useShareLinkMaxLifetime(open);
+  const offered = shareLinkExpiriesWithin(maxLifetime);
+  const [chosenExpiry, setExpiry] = useState<ShareLinkExpiry>('7d');
+  // A choice the setting no longer allows (it loaded after the choice, or was lowered) falls to the longest allowed.
+  const expiry = offered.includes(chosenExpiry) ? chosenExpiry : (offered.at(-1) ?? '1d');
   const [password, setPassword] = useState('');
   const [createdUrl, setCreatedUrl] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -132,7 +139,7 @@ export function ShareLinkDialog(props: ShareLinkDialogProps): React.JSX.Element 
       </Typography>
 
       <Select value={expiry} onChange={(event) => setExpiry(event.target.value)} inputProps={{ 'aria-label': t('features.chatConversationList.shareLink.expiryLabel', 'Link expires after') }} data-testid="share-link-expiry">
-        {EXPIRY_OPTIONS.map((option) => (
+        {EXPIRY_OPTIONS.filter((option) => offered.includes(option.value)).map((option) => (
           <MenuItem key={option.value} value={option.value}>
             {option.label}
           </MenuItem>
@@ -213,7 +220,7 @@ function ShareLinkRow(props: { readonly link: SharedChatLink; readonly onRevoke:
         </Typography>
         <Typography variant="bodySmall" color="text.disabled">
           {t('features.chatConversationList.shareLink.expires', 'Expires ')}
-          {new Date(link.expires_at).toLocaleString()}
+          {link.expires_at === null ? t('features.chatConversationList.shareLink.neverExpires', 'never') : new Date(link.expires_at).toLocaleString()}
           {t('features.chatConversationList.shareLink.views', ' · Opened ')}
           {String(link.access_count)}
         </Typography>

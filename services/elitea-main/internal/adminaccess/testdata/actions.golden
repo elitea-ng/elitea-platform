@@ -168,6 +168,7 @@ PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	run_caps	none	fal
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	security_signals	none	false	deny	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	service_descriptors	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	session_policy	none	false	allow	allowed
+PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	share_links	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	skill_publishing	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	support_assistant	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	voice_features	none	false	allow	allowed

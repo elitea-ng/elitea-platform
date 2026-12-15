@@ -518,6 +518,9 @@ func actionRows() []Action {
 		// The clients' image host list (ADR-0058 E3.13): a platform section
 		// with no narrower permission, like client_telemetry.
 		section("markdown_images", RuntimePlugins),
+		// The longest share-link lifetime (issue 3749): a platform section
+		// with no narrower permission, like markdown_images.
+		section("share_links", RuntimePlugins),
 		section("mcp_configuration", RuntimePlugins),
 		section("mcp_servers", RuntimePlugins),
 		section("microsoft_apps", ConfigurationMicrosoftApps),

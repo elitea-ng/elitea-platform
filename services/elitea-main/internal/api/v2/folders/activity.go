@@ -43,8 +43,13 @@ func (h *Handler) annotateActivity(ctx context.Context, projectID string, pages 
 	if err != nil {
 		return err
 	}
+	withFiles, err := conversationsWithAttachments(ctx, h.pool, schema, ids)
+	if err != nil {
+		return err
+	}
 	for _, page := range pages {
 		for i := range page {
+			page[i].HasAttachments = withFiles[int64(page[i].ID)]
 			a, ok := activity[int64(page[i].ID)]
 			if !ok {
 				continue
@@ -84,4 +89,28 @@ func countNeedsYou(items []conversationItem, paused map[int64]bool) int {
 		}
 	}
 	return n
+}
+
+// conversationsWithAttachments answers which of ids have a message that
+// carries a file, in one statement (issue 3748). `schema` is the quoted tenant
+// schema tenantschema.Quote returned.
+func conversationsWithAttachments(ctx context.Context, q chatactivity.Querier, schema string, ids []int64) (map[int64]bool, error) {
+	rows, err := q.Query(ctx, `
+		SELECT DISTINCT mg.conversation_id
+		FROM `+schema+`.chat_message_group mg
+		JOIN `+schema+`.chat_message_items mi ON mi.message_group_id = mg.id
+		WHERE mg.conversation_id = ANY($1) AND mi.item_type = 'attachment_message'`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]bool{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
 }

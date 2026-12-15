@@ -121,6 +121,12 @@ export const PlatformSettings = zod
       .describe(
         "Client contract 1.98 (ADR-0058 E3.13, issue 2658). The effective image host list: in `allowlist` mode the hosts the administrator configured, then the public hosts of the object store that artifact links name; empty in `open` mode. Each entry is an exact host (`images.example.com`), a host and port (`images.example.com:8443`, that port only), or `*.example.com`, which matches host names under example.com, never example.com itself and never an IP address. Hosts are lower case and in their ASCII (xn--) form; a client compares the image URL's host the same way. The deployment's own origin is never listed and is always allowed. Optional for the same reason as mcp_in_menu_enabled.",
       ),
+    share_link_max_lifetime: zod
+      .string()
+      .optional()
+      .describe(
+        "The longest lifetime a share link may be created with (issue 3749): one of `1d`, `7d`, `30d`, `90d`, `1y` or `never`. A deployment that never saved the setting is `30d`. The share dialog offers only the expiries up to this value, and \"Never expires\" only when it is `never`; the server refuses a longer expiry on create whatever the client sends. The setting does not shorten a link already issued. Written by the admin Configuration page's Share Links section (`share_links`) and added after the project overlay, so a project's settings cannot change it. A client must treat a value it does not know as `30d`. Optional for the same reason as mcp_in_menu_enabled.",
+      ),
   })
   .describe(
     "NOTE(W2): defaults at eliteacore/handler.go:52-63 — the ten booleans are built unconditionally and the DB overlay (:74-76) can only add or override, never delete, so they are always present (hence required). On the sole documented route (project-less) the DB branch is skipped entirely and the response is exactly the ten booleans.\n",

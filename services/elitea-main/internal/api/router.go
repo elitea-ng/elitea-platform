@@ -5635,7 +5635,13 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				if cfg.SharedChatStore != nil {
 					sharedChatHandler := sharedchat.NewHandler(
 						cfg.SharedChatStore, cfg.SharedChatTranscript, []byte(cfg.SessionSecret)).
-						WithPreviousSecrets(cfg.SessionSecretPrevious...)
+						WithPreviousSecrets(cfg.SessionSecretPrevious...).
+						WithLifetimeSource(func(ctx context.Context) platformconfig.ShareLinkLifetime {
+							// A read that fails answers the 30-day default,
+							// never the longer ceiling.
+							lifetime, _ := platformconfig.LoadShareLinkMaxLifetime(ctx, cfg.Pool)
+							return lifetime
+						})
 					r.With(projectPermission("models.chat.conversation.details")).
 						Get("/shared_chat_links/prompt_lib/{projectID}/{conversationID}", sharedChatHandler.List)
 					r.With(projectPermission("models.chat.conversation.update")).
