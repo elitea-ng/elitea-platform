@@ -28,7 +28,7 @@ const entrySx = { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } as const;
 function Entry({ label, text, testId }: { readonly label: string; readonly text: string | undefined; readonly testId: string }): ReactNode {
   return (
     <Box data-testid={testId}>
-      <Typography variant="labelSmall" color="text.secondary">
+      <Typography variant="labelSmall" color="role.textMuted">
         {label}
       </Typography>
       <Typography variant="bodyMedium" sx={entrySx}>
@@ -41,7 +41,7 @@ function Entry({ label, text, testId }: { readonly label: string; readonly text:
 /** What was asked and what came back for the selected run. */
 export function EditorTestRunExchange({ messages }: { readonly messages: RunMessages }): ReactNode {
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: "0.5rem", marginBottom: "1rem" }} data-testid="editor-test-run-exchange">
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 1, marginBottom: 2 }} data-testid="editor-test-run-exchange">
       <Entry label={t("entities.runHistory.input", "Input")} text={messages.input} testId="editor-test-run-input" />
       <Entry label={t("entities.runHistory.response", "Response")} text={messages.response} testId="editor-test-run-response" />
     </Box>
