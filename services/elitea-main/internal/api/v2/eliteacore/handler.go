@@ -3600,7 +3600,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			dropUnavailableImportedTools(v)
 			metaJSON, metaErr := importedJSONObject(v, "meta")
 			soulJSON, soulErr := importedSoul(v)
-			pipelineSettingsJSON, pipelineSettingsErr := importedJSONObject(v, "pipeline_settings")
+			pipelineSettingsJSON, pipelineSettingsErr := importedLayout(v)
 			if columnErr := errors.Join(llmErr, startersErr, metaErr, soulErr, avatarPackErr, pipelineSettingsErr); columnErr != nil {
 				errorAgents = append(errorAgents, map[string]any{
 					"index": ae.entityIdx,
@@ -4586,7 +4586,7 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 				})
 				continue
 			}
-			pipelineSettingsJSON, err := importedJSONObject(v, "pipeline_settings")
+			pipelineSettingsJSON, err := importedLayout(v)
 			if err != nil {
 				errorAgents = append(errorAgents, map[string]any{
 					"index": entityIdx, "name": name,
@@ -5078,8 +5078,7 @@ func (h *Handler) ExportImportGet(w http.ResponseWriter, r *http.Request) {
 
 	// `format=md` renders the SAME document as markdown — one file per version,
 	// zipped when there is more than one, nested agents and pipelines included.
-	// See export_markdown.go, including the frontmatter key this service has
-	// no producer for (pipeline_settings).
+	// See export_markdown.go.
 	//
 	// Checked before `as_file`, which the markdown branch does not honour: it
 	// always sends a Content-Disposition, because a markdown export is a FILE

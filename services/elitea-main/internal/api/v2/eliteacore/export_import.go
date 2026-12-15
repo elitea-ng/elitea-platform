@@ -1011,6 +1011,16 @@ func importedJSONObject(source map[string]any, key string) (string, error) {
 	return importedJSONEncode(key, value)
 }
 
+// importedLayout encodes a version's pipeline_settings. The layout is cosmetic
+// (the canvas is rebuilt from the YAML without it), so a value that is not an
+// object is left out and the version still imports (#3787).
+func importedLayout(source map[string]any) (string, error) {
+	if _, isObject := source["pipeline_settings"].(map[string]any); !isObject {
+		return "{}", nil
+	}
+	return importedJSONObject(source, "pipeline_settings")
+}
+
 // importedJSONArray encodes one key that a jsonb column holds as a JSON array:
 // `conversation_starters`.
 func importedJSONArray(source map[string]any, key string) (string, error) {
