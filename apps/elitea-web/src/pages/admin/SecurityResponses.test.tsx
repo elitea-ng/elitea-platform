@@ -9,6 +9,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  getActOnSecuritySignalResponseMock,
   getGetSecuritySignalResponseMock,
   getListSecuritySignalResponsesResponseMock,
   getUpdateSecuritySignalRuleResponseMock,
@@ -17,6 +18,7 @@ import type {
   SecuritySignalDetail,
   SecuritySignalResponse,
   SecuritySignalResponseBindings,
+  SecuritySignalReview,
   SecuritySignalRule,
 } from '@/shared/api/generated/model';
 import { resetGeneratedClient } from '@/shared/api/generated/mutator';
@@ -50,7 +52,10 @@ interface Sent {
   readonly body: unknown;
 }
 
-function recorder(sent: Sent[], answer: unknown) {
+/** What a recorded route answers: the generated contract type of that route. */
+type RecordedAnswer = SecuritySignalReview | SecuritySignalRule | SecuritySignalResponse;
+
+function recorder(sent: Sent[], answer: RecordedAnswer) {
   return async ({ request }: { request: Request }) => {
     const text = await request.text();
     sent.push({ method: request.method, path: new URL(request.url).pathname, body: text === '' ? undefined : JSON.parse(text) });
@@ -71,7 +76,7 @@ describe('Throttle user in the signal drawer', () => {
   it('is disabled for a signal that names its person as affected', async () => {
     setActions([SIGNAL_ACTION.review, SIGNAL_ACTION.throttle]);
     renderAdminRoute(<SecuritySignalTriage detail={{ ...SIGNAL, actor: { ...SUBJECT, role: 'affected' } }} />);
-    const button = await screen.findByTestId('security-signal-action-throttle_user');
+    const button = await screen.findByTestId('security-signal-action-throttle-user');
     await waitFor(() => expect(button).toBeDisabled());
     expect(button).toHaveAttribute('data-disabled-reason', expect.stringContaining('affected'));
   });
@@ -79,25 +84,25 @@ describe('Throttle user in the signal drawer', () => {
   it('is disabled, with its reason, for a signal that names no person', async () => {
     setActions([SIGNAL_ACTION.review, SIGNAL_ACTION.throttle]);
     renderAdminRoute(<SecuritySignalTriage detail={{ ...SIGNAL, actor: { type: 'agent', id: '31', role: 'subject' } }} />);
-    const button = await screen.findByTestId('security-signal-action-throttle_user');
+    const button = await screen.findByTestId('security-signal-action-throttle-user');
     await waitFor(() => expect(button).toBeDisabled());
     expect(button).toHaveAttribute('data-disabled-reason', 'The signal names no person.');
-    expect(screen.getByTestId('security-signal-action-throttle_user-reason')).toHaveTextContent('The signal names no person.');
+    expect(screen.getByTestId('security-signal-action-throttle-user-reason')).toHaveTextContent('The signal names no person.');
   });
 
   it('is disabled without llm.policy.manage', async () => {
     setActions([SIGNAL_ACTION.review]);
     renderAdminRoute(<SecuritySignalTriage detail={SIGNAL} />);
-    const button = await screen.findByTestId('security-signal-action-throttle_user');
+    const button = await screen.findByTestId('security-signal-action-throttle-user');
     await waitFor(() => expect(button).toBeDisabled());
   });
 
   it('calls the throttle route with the reason, the duration and the ceiling', async () => {
     setActions([SIGNAL_ACTION.review, SIGNAL_ACTION.throttle]);
     const sent: Sent[] = [];
-    server.use(http.post('*/admin/security_signals/:id/actions/:action', recorder(sent, { signal_id: SIGNAL.signal_id })));
+    server.use(http.post('*/admin/security_signals/:id/actions/:action', recorder(sent, { ...getActOnSecuritySignalResponseMock(), signal_id: SIGNAL.signal_id })));
     renderAdminRoute(<SecuritySignalTriage detail={SIGNAL} />);
-    const button = await screen.findByTestId('security-signal-action-throttle_user');
+    const button = await screen.findByTestId('security-signal-action-throttle-user');
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     const dialog = await screen.findByTestId('security-signal-throttle-dialog');

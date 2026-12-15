@@ -89,13 +89,13 @@ export function SecuritySignalThrottle({ detail }: { readonly detail: SecuritySi
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
       <Box>
         <Button size="small" variant="secondary" disabled={gate.disabled} title={gate.reason}
-          data-testid="security-signal-action-throttle_user" data-disabled-reason={gate.reason}
+          data-testid="security-signal-action-throttle-user" data-disabled-reason={gate.reason}
           onClick={() => { setDone(false); setOpen(true); }}>
           {t('pages.admin.securitySignals.respond.throttle', 'Throttle user')}
         </Button>
       </Box>
       {gate.reason === undefined ? null : (
-        <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} data-testid="security-signal-action-throttle_user-reason">
+        <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} data-testid="security-signal-action-throttle-user-reason">
           {t('pages.admin.securitySignals.respond.throttle', 'Throttle user')}: {gate.reason}
         </Typography>
       )}

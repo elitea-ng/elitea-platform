@@ -400,7 +400,7 @@ test('an administrator throttles a person from a signal, sees it active and ends
   await page.goto(`${BASE_URL}/admin/app/security/signals/list`, { waitUntil: 'domcontentloaded' });
   await page.getByTestId(`security-signal-row-${first.signal_id}`).click({ timeout: 20_000 });
   const drawer = page.getByTestId('security-signal-drawer');
-  const button = drawer.getByTestId('security-signal-action-throttle_user');
+  const button = drawer.getByTestId('security-signal-action-throttle-user');
   await expect(button).toBeEnabled({ timeout: 20_000 });
   await button.click();
   const dialog = page.getByTestId('security-signal-throttle-dialog');
