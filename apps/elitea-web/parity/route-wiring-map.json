@@ -1361,13 +1361,13 @@
       "docstringTarget": "Secrets",
       "component": "SecretsPage",
       "bodyShape": "renders-page",
-      "targetPath": "src/pages/settings/Secrets.tsx",
-      "targetSpecifier": "@/pages/settings/Secrets",
-      "targetExport": "SecretsContent",
+      "targetPath": "src/pages/settings/SecretsLinkView.tsx",
+      "targetSpecifier": "@/pages/settings/SecretsLinkView",
+      "targetExport": "SecretsLinkView",
       "requiredProps": [
         "shouldCreate",
-        "search",
-        "onSearchChange"
+        "name",
+        "linkProjectId"
       ],
       "status": "wired",
       "rendersRouteShell": false,

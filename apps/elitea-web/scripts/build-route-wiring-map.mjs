@@ -102,7 +102,7 @@ const RESOLUTION = {
   // ---- settings (A9, issue #25) ----
   '_shell/settings/create-configuration.tsx': ['pages/credentials/CreateCredential', 'CreateCredential', ['context', 'credentialType', 'configurationMode', 'onCreated', 'onCancelled', 'onTypeChosen'], 'wired', '`credentialType` comes from the ROUTE-064 child match, same shape as its /credentials twin.'],
   '_shell/settings/edit-configuration.$credential_uid.tsx': ['pages/credentials/EditCredential', 'EditCredential', ['context', 'credentialUid', 'configurationMode', 'onSaved', 'onDiscarded'], 'wired', 'ROUTE-065. Param is $credential_uid, NOT $uid — "the MOUNTED route wins".'],
-  '_shell/settings/secrets.tsx': ['pages/settings/Secrets', 'SecretsContent', ['shouldCreate', 'search', 'onSearchChange'], 'wired', 'Renders SecretsContent AND a RouteShell heading. Also passes search="" / onSearchChange={() => {}} — the search control is dead. Route must own search state.'],
+  '_shell/settings/secrets.tsx': ['pages/settings/SecretsLinkView', 'SecretsLinkView', ['shouldCreate', 'name', 'linkProjectId'], 'wired', 'Renders SecretsContent AND a RouteShell heading. Also passes search="" / onSearchChange={() => {}} — the search control is dead. Route must own search state.'],
   '_shell/settings/model-configuration.tsx': ['pages/settings/AIConfiguration', 'AIConfiguration', ['projectId'], 'wired', 'Renders AIConfiguration AND a RouteShell heading. The ModelConfiguration layer (issue #80) is now composed inside AIConfiguration.'],
 
   // ---- skills (A3, issue #23) ----
