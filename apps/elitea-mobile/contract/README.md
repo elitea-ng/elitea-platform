@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.130
+
+| Area | What |
+|---|---|
+| Added to a chat or a project (issues 3706 and 3707) | `Notification.meta` types the optional `actor` (`{id, name}`), `conversation_name`, `project_name`, `initiator_name` and `message`. The server writes `chat_user_added` and `user_was_added_to_some_project_as_teammate`; the inbox titles both, a `chat_user_added` row opens its conversation, and a project row is text. |
+
 ## Client contract 1.129
 
 | Area | What |

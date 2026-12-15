@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/buildinfo"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/microsoftapps"
@@ -24,6 +25,9 @@ import (
 )
 
 type Handler struct {
+	// membership tells a user the bulk invite added to a project (issue
+	// 3707, membership_notify.go). Nil tells nobody.
+	membership notifications.MembershipNotifier
 	// memoryUsers journals the removal of a deleted user's personal memories;
 	// nil when the deployment keeps none in the vector store.
 	memoryUsers MemoryUserJournal

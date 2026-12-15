@@ -56,7 +56,9 @@ Settings › Notifications shows every notification, read and unread, with searc
 | Event | What it means |
 |---|---|
 | Publish approved / rejected | Your published agent or skill version was reviewed. |
-| Mentioned or added to a conversation | A teammate `@mentioned` you or added you to a conversation. |
+| Mentioned in a conversation | A teammate `@mentioned` you in a conversation. |
+| Added to a conversation | A teammate added you to a conversation, from the **Participants** panel or when they created it with you in it. The text names the teammate, the conversation and the project, for example "Alice added you to **Release plan** in the QA TEAM project." Select the conversation name to open it. You are not notified when you add yourself, or when you were already a participant. |
+| Added to a project | A project admin invited you to a project, or an administrator added you to it with a bulk invite: "You have been added to **QA TEAM** project." Select the project name to switch to the project and open its Chats page. You are not notified when you were already a member and only got another role. |
 | Index created, reindexed, or failed | A toolkit index finished or failed. |
 | Bucket expiration warning | Files in an artifact bucket will be deleted within 24 hours under its retention policy. |
 | Personal access token expiring | A token will stop working within 24 hours. |
@@ -75,6 +77,8 @@ A run notification contains only the result of the run, not its content. **Open 
 A security signal notification holds no content. Once the admin console has its signals page, a notification for someone who can read all signals links to the signal there.
 
 ### On the phone
+
+In the mobile app, tap an "added to a conversation" notification to open the conversation. An "added to a project" notification is text only on the phone.
 
 In the mobile app, tap a security signal notification to open the signal. The screen is read only: it shows the signal's type, severity, confidence, category and time, the project it belongs to (or "Platform"), and labels that say who the signal is about: whether the person was the source or only affected, whether the finding was in their own content, and whether a client app reported it. It never shows content, because a signal holds none. The app opens the signal with the access the notification was sent for: all signals for someone who can read all signals, the project's signals otherwise. If your role no longer lets you read the signal, or it no longer exists, the app says that it is not available. Review, triage and rules stay in the admin console on the web. The hour's "more security signals" notice is text only on the phone.
 
