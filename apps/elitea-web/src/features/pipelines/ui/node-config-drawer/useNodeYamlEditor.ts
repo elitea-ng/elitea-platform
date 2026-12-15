@@ -3,6 +3,8 @@ import { dump, EVENT_ID, load, parseEvents } from 'js-yaml';
 
 import { t } from '@/shared/i18n';
 
+import { usePipelineEditorStore } from '../../model/pipelineEditorStore';
+
 import { FlowEditorConstants } from '../../lib/flow-editor/constants';
 import { FlowEditorContext, type FlowEditorContextValue } from '../../lib/flow-editor/flowEditorContext';
 import type { YamlPipelineNode } from '../../lib/flow-editor/helpers/pipelineFlow.types';
@@ -31,6 +33,8 @@ export interface UseNodeYamlEditorResult {
   readonly code: string;
   readonly error: string | null;
   readonly onChangeCode: (nextCode: string) => void;
+  /** Drops the uncommitted invalid text and shows the node as stored again (#3785). */
+  readonly discardDraft: () => void;
 }
 
 function serializeYamlNode(node: YamlPipelineNode | undefined): string {
@@ -58,6 +62,14 @@ function hasYamlAnchorOrAlias(events: ReturnType<typeof parseEvents>): boolean {
   );
 }
 
+/** The parser's one-line reason without its position and code frame ("bad indentation of a mapping entry"). */
+function describeParseError(err: Error): string {
+  const reason = (err.message.split('\n')[0] ?? '').replace(/\s*\(\d+:\d+\)\s*$/, '').trim();
+  return reason
+    ? t('pipelines.nodeConfigPanel.yamlParseError', 'Invalid YAML: {{reason}}', { reason })
+    : t('pipelines.nodeConfigPanel.yamlInvalid', 'Invalid YAML syntax.');
+}
+
 function parseSingleNodeYaml(
   nextCode: string,
   expectedType: string | undefined,
@@ -82,7 +94,7 @@ function parseSingleNodeYaml(
     parsed = load(nextCode);
   } catch (err) {
     return {
-      error: err instanceof Error ? err.message : t('pipelines.nodeConfigPanel.yamlInvalid', 'Invalid YAML syntax.'),
+      error: err instanceof Error ? describeParseError(err) : t('pipelines.nodeConfigPanel.yamlInvalid', 'Invalid YAML syntax.'),
     };
   }
 
@@ -95,7 +107,7 @@ function parseSingleNodeYaml(
   const nextId = typeof parsed['id'] === 'string' ? parsed['id'] : '';
   if (!nextId) {
     return {
-      error: t('pipelines.nodeConfigPanel.yamlMissingIdError', 'The node YAML must include a valid id.'),
+      error: t('pipelines.nodeConfigPanel.yamlMissingIdError', 'Name is required'),
     };
   }
 
@@ -104,7 +116,7 @@ function parseSingleNodeYaml(
     return {
       error: t(
         'pipelines.nodeConfigPanel.yamlTypeImmutableError',
-        'Changing the node type in YAML view is not supported.',
+        "Node type can't be changed in the node YAML.",
       ),
     };
   }
@@ -202,5 +214,17 @@ export function useNodeYamlEditor({
     [flowContext, isSyntheticDecision, onRenamed, toolNames, yamlNode?.type, yamlNodeId],
   );
 
-  return { code: draft, error, onChangeCode };
+  const discardDraft = useCallback(() => {
+    setDraft(serialized);
+    setError(null);
+  }, [serialized]);
+
+  // While the draft does not parse, the stored node is stale: Save is held until it is fixed or discarded (#3785).
+  const invalid = error !== null;
+  useEffect(() => {
+    usePipelineEditorStore.getState().setNodeYamlInvalid(invalid);
+    return () => usePipelineEditorStore.getState().setNodeYamlInvalid(false);
+  }, [invalid]);
+
+  return { code: draft, error, onChangeCode, discardDraft };
 }

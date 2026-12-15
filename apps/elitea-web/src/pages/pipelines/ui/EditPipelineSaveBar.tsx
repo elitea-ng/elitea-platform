@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { CreateApplicationTabBar } from '@/entities/application-form';
+import { useNodeYamlInvalid } from '@/features/pipelines';
 
 import { useDiscardPipelineChanges } from '../useDiscardPipelineChanges';
 
@@ -38,11 +39,12 @@ export interface EditPipelineSaveBarProps {
  */
 export function EditPipelineSaveBar({ onSave, canSave, isSaving, isDirty, onDiscarded }: EditPipelineSaveBarProps): ReactNode {
   const { discardPipelineChanges } = useDiscardPipelineChanges(onDiscarded);
+  const nodeYamlInvalid = useNodeYamlInvalid();
   return (
     <CreateApplicationTabBar
       onSave={onSave}
       onCancel={discardPipelineChanges}
-      canSave={canSave}
+      canSave={canSave && !nodeYamlInvalid}
       isSaving={isSaving}
       cancelDisabled={isSaving || !isDirty}
       saveTestId="pipeline-save-button"

@@ -30,6 +30,7 @@ import { EditorTestRunHistoryList, editorTestRunKey } from "./RunHistoryList";
 import type { RunHistoryPanelProps } from "./RunHistoryPanel.types";
 import { RunHistoryTrace } from "./RunHistoryTrace";
 import { HistoryLoading, PageControls } from "./EditorTestRunHistoryControls";
+import { ALL_STATES, EditorTestRunExchange, MESSAGE_WINDOW, messagesOfRun, RunStateFilter } from "./EditorTestRunDetail";
 
 const PAGE_SIZE = 50;
 // Receipts can settle while History is closed. Read each mounted page again.
@@ -79,14 +80,17 @@ function runPage(
   return parsed.success ? parsed.data : undefined;
 }
 
+type MessageGroups = readonly Readonly<Record<string, unknown>>[] | undefined;
 function RunSelection({
   run,
   projectId,
   conversationId,
+  groups,
 }: {
   readonly run: EditorTestRun | undefined;
   readonly projectId: string;
   readonly conversationId: string;
+  readonly groups: MessageGroups;
 }): ReactNode {
   if (run === undefined) {
     return (
@@ -99,11 +103,14 @@ function RunSelection({
     );
   }
   return (
-    <RunHistoryTrace
-      projectId={projectId}
-      conversationId={conversationId}
-      editorTestRun={run}
-    />
+    <>
+      <EditorTestRunExchange messages={messagesOfRun(groups, run)} />
+      <RunHistoryTrace
+        projectId={projectId}
+        conversationId={conversationId}
+        editorTestRun={run}
+      />
+    </>
   );
 }
 
@@ -118,6 +125,7 @@ function ContextRuns({
 }): ReactNode {
   const [offset, setOffset] = useState(0);
   const [selection, setSelection] = useState<string>();
+  const [stateFilter, setStateFilter] = useState(ALL_STATES);
   const detailQuery = useGetConversation(
     projectId,
     String(row.id),
@@ -125,12 +133,14 @@ function ContextRuns({
       editor_test_runs: true,
       runs_limit: PAGE_SIZE,
       runs_offset: offset,
-      messages_limit: 0,
+      messages_limit: MESSAGE_WINDOW, sort_order: "desc",
     },
     HISTORY_QUERY_OPTIONS,
   );
+  const detailBody = unwrapBody(detailQuery.data) as ConversationDetail | undefined;
+  const groups = detailBody?.message_groups;
   const page = runPage(
-    unwrapBody(detailQuery.data) as ConversationDetail | undefined,
+    detailBody,
     projectId,
     applicationId,
     row,
@@ -165,8 +175,10 @@ function ContextRuns({
     >
       <Box sx={{ display: "flex", gap: "1.5rem", minHeight: 0 }}>
         <Box sx={{ flex: 1, minWidth: 0 }}>
+          <RunStateFilter runs={page.rows} value={stateFilter} onChange={setStateFilter} />
           <EditorTestRunHistoryList
-            rows={page.rows}
+            rows={page.rows.filter((run) => stateFilter === ALL_STATES || run.state === stateFilter)}
+            inputOf={(run) => messagesOfRun(groups, run).input}
             selectedKey={selection}
             onSelect={(run) => setSelection(editorTestRunKey(run))}
           />
@@ -184,6 +196,7 @@ function ContextRuns({
             run={selected}
             projectId={projectId}
             conversationId={String(row.id)}
+            groups={groups}
           />
         </Box>
       </Box>

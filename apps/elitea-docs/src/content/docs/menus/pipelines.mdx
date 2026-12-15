@@ -33,6 +33,8 @@ Every pipeline starts with two built-in state variables: `inputs` (the triggerin
 
 Toggle between **Flow** and **YAML** at the top of the center panel. In a narrow window the chat panel, and then the configuration panel, start folded so the canvas stays at least 480px wide; select **»** or **«** on a folded panel to open it.
 
+In a node's YAML view, text that does not parse is not applied to the pipeline. While it is invalid the editor shows the parser's reason, **Save** stays disabled, and leaving the YAML view (**Flow**) or closing the panel opens an **Invalid node YAML** dialog: **Keep editing** returns to the text, **Discard YAML changes** shows the node as it was last valid. The copy button in the YAML view confirms with "The code has been copied to the clipboard."
+
 <Tabs>
   <Tab title="Flow editor">
     Add a node with **+**, choose its type, and connect nodes by dragging between their connection points. See [Flow editor](/how-tos/pipelines/flow-editor) and the [pipeline node reference](/reference/pipeline-node-reference) for what each node type does and which ones the runtime actually executes.
@@ -51,6 +53,8 @@ Turn on **Attachments** in Modules to let users upload files in a pipeline conve
 The embedded chat panel lets you pick a model, adjust its settings, and run the pipeline interactively. Each execution is captured as a pipeline run with its inputs, outputs, and state changes; when context management is on, a Context Budget widget tracks token usage during the run. See [Pipeline runs](/how-tos/pipelines/pipeline-runs).
 
 ## Versions, publishing, export, and fork
+
+In the editor's run history, each Test run lists the start of its input, and selecting a run shows its input and response above the trace. The **Status** filter narrows the runs of the page that is loaded; the input and response come from the loaded part of the test conversation, and a run older than that part shows "Not available in the loaded history." The **⋮** menu's link item reads **Share pipeline link** for a pipeline.
 
 Pipelines version, publish, export/import, and fork the same way agents do — select **Save As Version** to branch, use the version dropdown to switch, and reach **Export**, **Fork**, and **Publish** from the toolbar's overflow menu. See [Entity versioning](/how-tos/agents-pipelines/entity-versioning), [Import/export](/how-tos/agents-pipelines/import-export), and [Forking](/how-tos/agents-pipelines/forking). A project Viewer gets the pipeline read-only: the canvas cannot be changed, and there is no **Save**, **Save As Version**, **Delete**, **Test Pipeline** or run history, and no **Import** on the Pipelines page. A Viewer can still switch versions, chat with the pipeline from **Chat**, and open the **⋮** menu, which offers only the items their role allows.
 

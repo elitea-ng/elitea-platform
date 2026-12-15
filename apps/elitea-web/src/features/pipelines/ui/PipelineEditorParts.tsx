@@ -15,6 +15,7 @@ import { EditorPanel, type EditorPanelHandle } from './EditorPanel';
 import { PipelineTriggerScopeContext, type PipelineTriggerScope } from '../lib/flow-editor/flowEditorContext';
 import { useFlowEditorVersionInputs } from '../lib/hooks/useFlowEditorVersionInputs';
 import { useLivePipelineGraphAdmission } from '../lib/livePipelineGraphAdmission';
+import { usePipelineEditorStore } from '../model/pipelineEditorStore';
 import { usePipelineYamlStore } from '../model/pipelineYamlStore';
 import { useValidatePipelineVersion } from '../lib/useValidatePipelineVersion';
 
@@ -150,12 +151,13 @@ export function PipelineEditorSaveButton({ isCreateMode, onCreateSave, isCreatin
   const { isAdmissible } = useLivePipelineGraphAdmission();
   const isYamlEdited = usePipelineYamlStore((state) => state.yamlCode !== state.initYamlCode);
   const isYamlEditRefused = isYamlEdited && !isAdmissible;
+  const nodeYamlInvalid = usePipelineEditorStore((state) => state.nodeYamlInvalid);
   if (isCreateMode) {
     return (
       <ApplicationSaveButton
         onSave={onCreateSave}
         isSaving={isCreating}
-        disabled={!canSaveCreate}
+        disabled={!canSaveCreate || nodeYamlInvalid}
         testId="pipeline-save-button"
       />
     );
@@ -165,7 +167,7 @@ export function PipelineEditorSaveButton({ isCreateMode, onCreateSave, isCreatin
     <ApplicationSaveButton
       onSave={onSaveVersion ? () => onSaveVersion(onSaveSuccess) : noopSave}
       isSaving={isSavingVersion ?? false}
-      disabled={!onSaveVersion || !isDirty || isYamlEditRefused}
+      disabled={!onSaveVersion || !isDirty || isYamlEditRefused || nodeYamlInvalid}
       testId="pipeline-save-button"
     />
   );
