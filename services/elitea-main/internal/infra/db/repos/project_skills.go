@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -72,6 +73,7 @@ SELECT sk.id, sv.id, sk.name, COALESCE(sk.description, ''), COALESCE(sv.instruct
        COALESCE(sv.meta ->> 'parent_project_id', ''),
        COALESCE(sv.manifest_sha256, ''),
        COALESCE(sv.frontmatter_json, '{}'::jsonb),
+       COALESCE(sv.run_settings, '{}'::jsonb),
        COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
                  WHERE st.skill_id = sk.id AND st.revoked_at IS NULL), '{}'::text[]),
        COALESCE(sv.author_id, 0)::bigint
@@ -88,17 +90,18 @@ WHERE sk.id = ANY($1::int[])%[2]s`, schema, predicate), args...)
 	for rows.Next() {
 		var skill agentexecutionapp.CurrentProjectSkill
 		var skillID, versionID int32
-		var icon, frontmatterRaw []byte
+		var icon, frontmatterRaw, runSettingsRaw []byte
 		var parentProject, manifestSHA string
 		var trusted []string
 		if err := rows.Scan(&skillID, &versionID, &skill.Name, &skill.Description, &skill.Instructions, &icon,
-			&parentProject, &manifestSHA, &frontmatterRaw, &trusted, &skill.AuthorID); err != nil {
+			&parentProject, &manifestSHA, &frontmatterRaw, &runSettingsRaw, &trusted, &skill.AuthorID); err != nil {
 			return nil, fmt.Errorf("project skills: scan: %w", err)
 		}
 		skill.SkillID, skill.BaseVersionID = int64(skillID), int64(versionID)
 		skill.IconMeta = json.RawMessage(icon)
 		skill.ManifestSHA256 = manifestSHA
-		skill.DisableModelInvocation, skill.ArgumentHint = parseSkillFrontmatterFields(frontmatterRaw)
+		skill.DisableModelInvocation, skill.ArgumentHint, skill.AllowedTools = parseSkillFrontmatterFields(frontmatterRaw)
+		skill.RunSettings = parseSkillRunSettings(runSettingsRaw)
 		// Foreign text is untrusted until this project has trusted this exact
 		// revision of it (ADR-0051 amendment 1, A1.6).
 		if publisher, foreign := skilltrust.Foreign(parentProject, projectID); foreign {
@@ -134,6 +137,7 @@ SELECT sk.id, sv.id, sk.name, COALESCE(sk.description, ''), COALESCE(sv.instruct
        COALESCE(sv.meta ->> 'parent_project_id', ''),
        COALESCE(sv.manifest_sha256, ''),
        COALESCE(sv.frontmatter_json, '{}'::jsonb),
+       COALESCE(sv.run_settings, '{}'::jsonb),
        COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
                  WHERE st.skill_id = sk.id AND st.revoked_at IS NULL), '{}'::text[]),
        COALESCE(sv.author_id, 0)::bigint
@@ -187,17 +191,18 @@ func (r *ProjectSkillsRepo) ListActorVisibleProjectSkills(
 	for rows.Next() {
 		var skill agentexecutionapp.CurrentProjectSkill
 		var skillID, versionID int32
-		var icon, frontmatterRaw []byte
+		var icon, frontmatterRaw, runSettingsRaw []byte
 		var parentProject, manifestSHA string
 		var trusted []string
 		if err := rows.Scan(&skillID, &versionID, &skill.Name, &skill.Description, &skill.Instructions, &icon,
-			&parentProject, &manifestSHA, &frontmatterRaw, &trusted, &skill.AuthorID); err != nil {
+			&parentProject, &manifestSHA, &frontmatterRaw, &runSettingsRaw, &trusted, &skill.AuthorID); err != nil {
 			return nil, fmt.Errorf("project skills list: scan: %w", err)
 		}
 		skill.SkillID, skill.BaseVersionID = int64(skillID), int64(versionID)
 		skill.IconMeta = json.RawMessage(icon)
 		skill.ManifestSHA256 = manifestSHA
-		skill.DisableModelInvocation, skill.ArgumentHint = parseSkillFrontmatterFields(frontmatterRaw)
+		skill.DisableModelInvocation, skill.ArgumentHint, skill.AllowedTools = parseSkillFrontmatterFields(frontmatterRaw)
+		skill.RunSettings = parseSkillRunSettings(runSettingsRaw)
 		if skill.DisableModelInvocation {
 			continue
 		}
@@ -250,6 +255,7 @@ func (r *ProjectSkillsRepo) ResolveSkillPackageMetadata(
 	rows, err := r.pool.Query(ctx, fmt.Sprintf(`
 SELECT sv.id, COALESCE(sv.instructions, ''), COALESCE(sv.meta ->> 'parent_project_id', ''),
        COALESCE(sv.manifest_sha256, ''), COALESCE(sv.frontmatter_json, '{}'::jsonb),
+       COALESCE(sv.run_settings, '{}'::jsonb),
        COALESCE((SELECT array_agg(st.revision) FROM %[1]s.skill_trust st
                  WHERE st.skill_id = sk.id AND st.revoked_at IS NULL), '{}'::text[])
 FROM %[1]s.skill_versions sv
@@ -265,17 +271,19 @@ WHERE sv.id = ANY($1::bigint[])%[2]s`, schema, predicate), args...)
 	for rows.Next() {
 		var versionID int64
 		var instructions, parentProject, manifestSHA string
-		var frontmatterRaw []byte
+		var frontmatterRaw, runSettingsRaw []byte
 		var trusted []string
-		if err := rows.Scan(&versionID, &instructions, &parentProject, &manifestSHA, &frontmatterRaw, &trusted); err != nil {
+		if err := rows.Scan(&versionID, &instructions, &parentProject, &manifestSHA, &frontmatterRaw, &runSettingsRaw, &trusted); err != nil {
 			return nil, fmt.Errorf("project skills: scan package metadata: %w", err)
 		}
-		disableModel, argHint := parseSkillFrontmatterFields(frontmatterRaw)
+		disableModel, argHint, allowedTools := parseSkillFrontmatterFields(frontmatterRaw)
 		meta := agentexecutionapp.CurrentSkillPackageMetadata{
 			SkillVersionID:         versionID,
 			ManifestSHA256:         manifestSHA,
 			DisableModelInvocation: disableModel,
 			ArgumentHint:           argHint,
+			AllowedTools:           allowedTools,
+			RunSettings:            parseSkillRunSettings(runSettingsRaw),
 		}
 		if publisher, foreign := skilltrust.Foreign(parentProject, projectID); foreign {
 			meta.PublisherProjectID = publisher
@@ -334,13 +342,13 @@ ORDER BY skill_version_id ASC, path ASC`, schema), versionIDs)
 	return byVersion, nil
 }
 
-func parseSkillFrontmatterFields(raw []byte) (disableModelInvocation bool, argumentHint string) {
+func parseSkillFrontmatterFields(raw []byte) (disableModelInvocation bool, argumentHint string, allowedTools []string) {
 	if len(raw) == 0 {
-		return false, ""
+		return false, "", nil
 	}
 	var fm map[string]any
 	if err := json.Unmarshal(raw, &fm); err != nil || fm == nil {
-		return false, ""
+		return false, "", nil
 	}
 	if val, ok := fm["disable-model-invocation"].(bool); ok && val {
 		disableModelInvocation = true
@@ -352,5 +360,100 @@ func parseSkillFrontmatterFields(raw []byte) (disableModelInvocation bool, argum
 	} else if hint, ok := fm["argument_hint"].(string); ok {
 		argumentHint = strings.TrimSpace(hint)
 	}
-	return disableModelInvocation, argumentHint
+	rawAllowed, hasAllowed := fm["allowed-tools"]
+	if !hasAllowed {
+		rawAllowed = fm["allowed_tools"]
+	}
+	allowedTools = parseSkillAllowedTools(rawAllowed)
+	return disableModelInvocation, argumentHint, allowedTools
+}
+
+func parseSkillAllowedTools(raw any) []string {
+	const maxAllowed = 128
+	var items []string
+	switch v := raw.(type) {
+	case string:
+		for _, tok := range strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r' }) {
+			if tok != "" {
+				items = append(items, tok)
+			}
+		}
+	case []any:
+		for _, entry := range v {
+			if s, ok := entry.(string); ok {
+				s = strings.TrimSpace(s)
+				if s != "" {
+					items = append(items, s)
+				}
+			}
+		}
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	if len(items) > maxAllowed {
+		items = items[:maxAllowed]
+	}
+	out := make([]string, 0, len(items))
+	seen := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		if len(item) > 256 || strings.ContainsAny(item, "\x00\r\n") {
+			continue
+		}
+		key := strings.ToLower(item)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, item)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func parseSkillRunSettings(raw []byte) *agentexecutionapp.CurrentSkillRunSettings {
+	if len(raw) == 0 {
+		return nil
+	}
+	var root map[string]any
+	if err := json.Unmarshal(raw, &root); err != nil || len(root) == 0 {
+		return nil
+	}
+	out := &agentexecutionapp.CurrentSkillRunSettings{}
+	hasAny := false
+	if ignore, ok := root["ignore_project_context"].(bool); ok {
+		out.IgnoreProjectContext = &ignore
+		hasAny = true
+	}
+	if llm, ok := root["llm_settings"].(map[string]any); ok {
+		if modelName, ok := llm["model_name"].(string); ok {
+			trimmed := strings.TrimSpace(modelName)
+			if trimmed != "" && len(trimmed) <= 256 && !strings.ContainsAny(trimmed, "\x00\r\n") {
+				out.ModelName = &trimmed
+				hasAny = true
+			}
+		}
+		if temp, ok := llm["temperature"].(float64); ok && !math.IsNaN(temp) && !math.IsInf(temp, 0) && temp >= 0 && temp <= 2.0 {
+			out.Temperature = &temp
+			hasAny = true
+		}
+		if maxTokRaw, ok := llm["max_tokens"].(float64); ok && !math.IsNaN(maxTokRaw) && !math.IsInf(maxTokRaw, 0) && maxTokRaw >= 1 && maxTokRaw <= 1_000_000 {
+			tok := uint32(maxTokRaw)
+			out.MaxTokens = &tok
+			hasAny = true
+		}
+		if effort, ok := llm["reasoning_effort"].(string); ok {
+			trimmed := strings.ToLower(strings.TrimSpace(effort))
+			if trimmed == "none" || trimmed == "low" || trimmed == "medium" || trimmed == "high" || trimmed == "auto" {
+				out.ReasoningEffort = &trimmed
+				hasAny = true
+			}
+		}
+	}
+	if !hasAny {
+		return nil
+	}
+	return out
 }

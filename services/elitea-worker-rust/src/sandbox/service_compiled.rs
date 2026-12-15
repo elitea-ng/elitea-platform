@@ -395,9 +395,11 @@ impl<R: Ed25519PublicKeyResolver + 'static> SupervisorService<R> {
             );
             Status::failed_precondition("The snapshot data plane is unavailable.")
         })?;
-        let outcome = self
-            .supervisor
-            .publish_snapshot(&authority, grant, input.phase, content)
+        let outcome =
+            Box::pin(
+                self.supervisor
+                    .publish_snapshot(&authority, grant, input.phase, content),
+            )
             .await
             .map_err(|error| {
                 publication_log(

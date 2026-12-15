@@ -212,27 +212,65 @@ impl DockerSupervisor {
         )>,
         SupervisorError,
     > {
+        use super::skill_script::{compute_output_manifest_sha256, parse_skill_receipt_value};
         let record = self.ledger.read(scope).await?;
         if record.phase != Phase::Completed {
             return Ok(None);
         }
-        let identity = scope.runtime_identity()?;
-        let Some(manifest) = self
-            .skill_outputs
-            .read_manifest(identity.job_key(), identity.request_digest())
-            .map_err(|_| SupervisorError::Receipt)?
+        let receipt_bytes = record
+            .result_json
+            .as_deref()
+            .ok_or(SupervisorError::Receipt)?
+            .as_bytes();
+        let Some(receipt) =
+            parse_skill_receipt_value(receipt_bytes).map_err(|_| SupervisorError::Receipt)?
         else {
             return Ok(None);
         };
-        let mut out = Vec::with_capacity(manifest.files.len());
-        for (idx, meta) in manifest.files.iter().enumerate() {
-            let bytes = self
-                .skill_outputs
-                .read_file_verified(identity.job_key(), identity.request_digest(), idx, meta)
-                .map_err(|_| SupervisorError::Receipt)?;
-            out.push((meta.clone(), bytes));
+        if receipt.status != "completed" {
+            return Ok(None);
         }
-        Ok(Some((manifest.output_manifest_sha256, out)))
+        let identity = scope.runtime_identity()?;
+        if let Some(manifest) = self
+            .skill_outputs
+            .read_manifest(identity.job_key(), identity.request_digest())
+            .map_err(|_| SupervisorError::Receipt)?
+            && manifest.output_manifest_sha256 == receipt.output_manifest_sha256
+        {
+            let mut out = Vec::with_capacity(manifest.files.len());
+            let mut cache_ok = true;
+            for (idx, meta) in manifest.files.iter().enumerate() {
+                if let Ok(bytes) = self.skill_outputs.read_file_verified(
+                    identity.job_key(),
+                    identity.request_digest(),
+                    idx,
+                    meta,
+                ) {
+                    out.push((meta.clone(), bytes));
+                } else {
+                    cache_ok = false;
+                    break;
+                }
+            }
+            if cache_ok {
+                return Ok(Some((manifest.output_manifest_sha256, out)));
+            }
+        }
+        if receipt.artifacts.is_empty() {
+            let empty_sha =
+                compute_output_manifest_sha256(&[]).map_err(|_| SupervisorError::Receipt)?;
+            if empty_sha != receipt.output_manifest_sha256 {
+                return Err(SupervisorError::Receipt);
+            }
+            return Ok(Some((receipt.output_manifest_sha256, Vec::new())));
+        }
+        let Some((manifest_sha, out)) = self.ledger.read_skill_outputs(scope).await? else {
+            return Ok(None);
+        };
+        if manifest_sha != receipt.output_manifest_sha256 || out.len() != receipt.artifacts.len() {
+            return Err(SupervisorError::Receipt);
+        }
+        Ok(Some((manifest_sha, out)))
     }
 
     pub(crate) fn configured_concurrency(&self) -> usize {
@@ -684,7 +722,7 @@ impl DockerSupervisor {
         }
         let manifest = request.manifest().map_err(|_| SupervisorError::Invalid)?;
         let identity = match self
-            .provision_inert(scope, lease, &manifest, Some(request))
+            .provision_inert(scope, lease, &manifest, Some(request), delivery)
             .await?
         {
             InertJob::Ready(identity) => identity,
@@ -802,12 +840,84 @@ impl DockerSupervisor {
         }
     }
 
+    async fn download_verified_skill_wheels(
+        &self,
+        scope: &JobScope,
+        request: &PreparedJob,
+        spec: &super::skill_script::SkillScriptSpec,
+        delivery: Option<DependencyDelivery<'_>>,
+    ) -> Result<Option<Vec<u8>>, SupervisorError> {
+        use tokio::io::AsyncReadExt as _;
+        let Some(root) = spec.dependency_bundle_sha256.as_deref() else {
+            return if delivery.is_none() && request.dependency_bundle_root().is_none() {
+                Ok(None)
+            } else {
+                Err(SupervisorError::Invalid)
+            };
+        };
+        let delivery = delivery.ok_or(SupervisorError::Invalid)?;
+        if delivery.authorization.scope() != scope
+            || !delivery
+                .authorization
+                .valid_at(chrono::Utc::now().timestamp_millis())
+            || super::dependency_bundle::hex(delivery.authorization.root()) != root
+            || delivery.bundle.root() != root
+            || !request.matches_bundle(delivery.bundle)
+            || !delivery.bundle.is_skill_wheels()
+        {
+            return Err(SupervisorError::Invalid);
+        }
+        let lock_idx = delivery
+            .bundle
+            .files()
+            .iter()
+            .position(|f| f.name() == "elitea-python-lock.json")
+            .ok_or(SupervisorError::Invalid)?;
+        let tar_idx = delivery
+            .bundle
+            .files()
+            .iter()
+            .position(|f| f.name() == "skill-wheels.tar")
+            .ok_or(SupervisorError::Invalid)?;
+
+        let (lock_stage, mut lock_file) = delivery
+            .client
+            .download_index(delivery.bundle, lock_idx, delivery.grant)
+            .await?;
+        let mut lock_bytes = Vec::new();
+        (&mut lock_file)
+            .take(4 * 1024 * 1024 + 1)
+            .read_to_end(&mut lock_bytes)
+            .await
+            .map_err(|_| SupervisorError::Receipt)?;
+        drop(lock_file);
+        let _ = lock_stage.close();
+
+        let (tar_stage, mut tar_file) = delivery
+            .client
+            .download_index(delivery.bundle, tar_idx, delivery.grant)
+            .await?;
+        let mut tar_bytes = Vec::new();
+        (&mut tar_file)
+            .take(128 * 1024 * 1024 + 1)
+            .read_to_end(&mut tar_bytes)
+            .await
+            .map_err(|_| SupervisorError::Receipt)?;
+        drop(tar_file);
+        let _ = tar_stage.close();
+
+        super::skill_script_runtime::verify_skill_wheels_tar_against_lock(&lock_bytes, &tar_bytes)
+            .map_err(|_| SupervisorError::Invalid)?;
+        Ok(Some(tar_bytes))
+    }
+
     async fn provision_inert(
         &self,
         scope: &JobScope,
         lease: &JobLease,
         manifest: &adk_sandbox::workspace::Manifest,
         request: Option<&PreparedJob>,
+        delivery: Option<DependencyDelivery<'_>>,
     ) -> Result<InertJob, SupervisorError> {
         let identity = self.bound_identity(scope).await?;
         if !self
@@ -822,6 +932,9 @@ impl DockerSupervisor {
             if let Some(job) = request
                 && let Some(spec) = job.skill_script()
             {
+                let wheels_tar = self
+                    .download_verified_skill_wheels(scope, job, spec, delivery)
+                    .await?;
                 let (skill_tar, input_tar) = self
                     .skill_inputs
                     .build_skill_script_tars(
@@ -832,7 +945,14 @@ impl DockerSupervisor {
                     )
                     .map_err(|_| SupervisorError::Invalid)?;
                 self.runtime
-                    .prepare_skill_script(&identity, manifest, spec, &skill_tar, &input_tar)
+                    .prepare_skill_script(
+                        &identity,
+                        manifest,
+                        spec,
+                        &skill_tar,
+                        &input_tar,
+                        wheels_tar.as_deref(),
+                    )
                     .await
                     .map_err(SupervisorError::Runtime)?;
                 self.skill_inputs
@@ -989,6 +1109,9 @@ impl DockerSupervisor {
             Ok((entries, inspected_manifest))
                 if inspected_manifest == exec.output_manifest_sha256 =>
             {
+                self.ledger
+                    .stage_skill_outputs(lease, &inspected_manifest, &entries)
+                    .await?;
                 self.skill_outputs
                     .stage(
                         identity.job_key(),
@@ -1037,20 +1160,33 @@ impl DockerSupervisor {
         } else {
             None
         };
-        let envelope = match build_canonical_runner_envelope(
-            runner,
-            exported_tar.as_deref(),
-            identity.job_key(),
-            identity.request_digest(),
-            &self.skill_outputs,
-        )? {
-            Ok(envelope) => envelope,
+        let normalized = match normalize_runner_skill_receipt(runner, exported_tar.as_deref())? {
+            Ok(tuple) => tuple,
             Err((code, detail)) => {
                 return self.fail_skill_receipt(scope, lease, code, &detail).await;
             }
         };
+        if let Some((manifest_sha, entries)) = normalized.staged_outputs {
+            self.ledger
+                .stage_skill_outputs(lease, &manifest_sha, &entries)
+                .await?;
+            self.skill_outputs
+                .stage(
+                    identity.job_key(),
+                    identity.request_digest(),
+                    &entries,
+                    &manifest_sha,
+                )
+                .map_err(|_| SupervisorError::Receipt)?;
+        }
         self.ledger
-            .finish_with_detail(lease, Phase::Completed, Some(&envelope), None, None)
+            .finish_with_detail(
+                lease,
+                Phase::Completed,
+                Some(&normalized.envelope),
+                None,
+                None,
+            )
             .await?;
         self.terminal(scope, self.ledger.read(scope).await?).await
     }
@@ -1117,6 +1253,12 @@ impl DockerSupervisor {
     }
 }
 
+struct NormalizedRunnerReceipt {
+    envelope: String,
+    staged_outputs: Option<(String, Vec<super::skill_script::InspectedOutputEntry>)>,
+}
+
+#[cfg(test)]
 fn build_canonical_runner_envelope(
     runner: super::skill_script::RunnerSkillScriptReceipt,
     exported_tar: Option<&[u8]>,
@@ -1124,12 +1266,29 @@ fn build_canonical_runner_envelope(
     request_digest: &str,
     skill_outputs: &super::skill_script_runtime::SkillOutputStaging,
 ) -> Result<Result<String, (&'static str, String)>, SupervisorError> {
+    match normalize_runner_skill_receipt(runner, exported_tar)? {
+        Ok(norm) => {
+            if let Some((manifest_sha, entries)) = norm.staged_outputs {
+                skill_outputs
+                    .stage(job_key, request_digest, &entries, &manifest_sha)
+                    .map_err(|_| SupervisorError::Receipt)?;
+            }
+            Ok(Ok(norm.envelope))
+        }
+        Err(err) => Ok(Err(err)),
+    }
+}
+
+fn normalize_runner_skill_receipt(
+    runner: super::skill_script::RunnerSkillScriptReceipt,
+    exported_tar: Option<&[u8]>,
+) -> Result<Result<NormalizedRunnerReceipt, (&'static str, String)>, SupervisorError> {
     use super::skill_script::{
         SKILL_SCRIPT_MAX_STDERR_SUMMARY_BYTES, SKILL_SCRIPT_MAX_STDOUT_SUMMARY_BYTES,
         SkillScriptExecutionReceipt, compute_output_manifest_sha256, inspect_skill_output_tar,
         redact_and_bound_output,
     };
-    let canonical = if runner.status == "completed" {
+    let (canonical, staged_outputs) = if runner.status == "completed" {
         let tar_bytes = exported_tar.ok_or(SupervisorError::Receipt)?;
         let (entries, inspected_manifest) = match inspect_skill_output_tar(tar_bytes) {
             Ok(tuple) => tuple,
@@ -1146,42 +1305,46 @@ fn build_canonical_runner_envelope(
                 "Skill output manifest did not match exported /workspace/out contents.".to_owned(),
             )));
         }
-        skill_outputs
-            .stage(job_key, request_digest, &entries, &inspected_manifest)
-            .map_err(|_| SupervisorError::Receipt)?;
-        SkillScriptExecutionReceipt {
-            status: "completed".to_owned(),
-            exit_code: runner.exit_code,
-            duration_ms: runner.duration_ms,
-            stdout_summary: redact_and_bound_output(
-                &runner.stdout,
-                SKILL_SCRIPT_MAX_STDOUT_SUMMARY_BYTES,
-            ),
-            stderr_summary: redact_and_bound_output(
-                &runner.stderr,
-                SKILL_SCRIPT_MAX_STDERR_SUMMARY_BYTES,
-            ),
-            output_manifest_sha256: inspected_manifest,
-            artifacts: entries.into_iter().map(|e| e.file).collect(),
-        }
+        let artifacts = entries.iter().map(|e| e.file.clone()).collect();
+        (
+            SkillScriptExecutionReceipt {
+                status: "completed".to_owned(),
+                exit_code: runner.exit_code,
+                duration_ms: runner.duration_ms,
+                stdout_summary: redact_and_bound_output(
+                    &runner.stdout,
+                    SKILL_SCRIPT_MAX_STDOUT_SUMMARY_BYTES,
+                ),
+                stderr_summary: redact_and_bound_output(
+                    &runner.stderr,
+                    SKILL_SCRIPT_MAX_STDERR_SUMMARY_BYTES,
+                ),
+                output_manifest_sha256: inspected_manifest.clone(),
+                artifacts,
+            },
+            Some((inspected_manifest, entries)),
+        )
     } else {
         let empty_sha =
             compute_output_manifest_sha256(&[]).map_err(|_| SupervisorError::Receipt)?;
-        SkillScriptExecutionReceipt {
-            status: runner.status,
-            exit_code: runner.exit_code,
-            duration_ms: runner.duration_ms,
-            stdout_summary: redact_and_bound_output(
-                &runner.stdout,
-                SKILL_SCRIPT_MAX_STDOUT_SUMMARY_BYTES,
-            ),
-            stderr_summary: redact_and_bound_output(
-                &runner.stderr,
-                SKILL_SCRIPT_MAX_STDERR_SUMMARY_BYTES,
-            ),
-            output_manifest_sha256: empty_sha,
-            artifacts: Vec::new(),
-        }
+        (
+            SkillScriptExecutionReceipt {
+                status: runner.status,
+                exit_code: runner.exit_code,
+                duration_ms: runner.duration_ms,
+                stdout_summary: redact_and_bound_output(
+                    &runner.stdout,
+                    SKILL_SCRIPT_MAX_STDOUT_SUMMARY_BYTES,
+                ),
+                stderr_summary: redact_and_bound_output(
+                    &runner.stderr,
+                    SKILL_SCRIPT_MAX_STDERR_SUMMARY_BYTES,
+                ),
+                output_manifest_sha256: empty_sha,
+                artifacts: Vec::new(),
+            },
+            None,
+        )
     };
     let inner_json = serde_json::to_string(&canonical).map_err(|_| SupervisorError::Receipt)?;
     let envelope = serde_json::to_string(&serde_json::json!({
@@ -1192,7 +1355,10 @@ fn build_canonical_runner_envelope(
         "stderr": ""
     }))
     .map_err(|_| SupervisorError::Receipt)?;
-    Ok(Ok(envelope))
+    Ok(Ok(NormalizedRunnerReceipt {
+        envelope,
+        staged_outputs,
+    }))
 }
 
 fn runner_manifest_matches_entries(

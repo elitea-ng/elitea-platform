@@ -6,6 +6,7 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 
 const FILE_LIMIT: u64 = 32 * 1024 * 1024;
+const SKILL_WHEELS_TAR_LIMIT: u64 = 128 * 1024 * 1024;
 
 fn content_header(
     identity: &PodIdentity,
@@ -13,6 +14,11 @@ fn content_header(
     name: &str,
     bytes: u64,
 ) -> Result<Vec<u8>, ControlError> {
+    let limit = if name == "skill-wheels.tar" {
+        SKILL_WHEELS_TAR_LIMIT
+    } else {
+        FILE_LIMIT
+    };
     if uid.is_empty()
         || uid.len() > 512
         || name.is_empty()
@@ -21,7 +27,7 @@ fn content_header(
         || !name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'+' | b'-'))
-        || bytes > FILE_LIMIT
+        || bytes > limit
     {
         return Err(ControlError::Identity);
     }

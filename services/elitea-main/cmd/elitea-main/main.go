@@ -3492,6 +3492,7 @@ func run(ctx context.Context, logger *slog.Logger) (runErr error) {
 	if err := startStepRetention(ctx, os.LookupEnv, pool, agentStatePool, objectStore, logger); err != nil {
 		return fmt.Errorf("compose step retention: %w", err)
 	}
+	startSkillBlobGC(ctx, pool, objectStore, logger)
 
 	credentialConsentHandler, err := withEntraReconsent(providerOAuthGoverned.Consent, entraGoverned,
 		credentialAuthorizationContinuer, os.Getenv("COOKIE_SECURE") != "false", logger)

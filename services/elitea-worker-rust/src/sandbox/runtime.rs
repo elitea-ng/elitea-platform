@@ -420,6 +420,7 @@ pub trait CodeJobRuntime: Send + Sync {
         _spec: &super::skill_script::SkillScriptSpec,
         _skill_tar: &[u8],
         _input_tar: &[u8],
+        _wheels_tar: Option<&[u8]>,
     ) -> Result<(), SandboxError> {
         Err(SandboxError::ExecutionFailed(
             "skill script execution is unavailable on this runtime".into(),
@@ -510,14 +511,21 @@ impl CodeJobRuntime for DockerClient {
         spec: &super::skill_script::SkillScriptSpec,
         skill_tar: &[u8],
         input_tar: &[u8],
+        wheels_tar: Option<&[u8]>,
     ) -> Result<(), SandboxError> {
         let _plan = super::skill_script::SkillScriptDockerPlan::for_spec(spec)
             .map_err(|_| SandboxError::ExecutionFailed("invalid skill script plan".into()))?;
+        if spec.dependency_bundle_sha256.is_some() != wheels_tar.is_some() {
+            return Err(SandboxError::ExecutionFailed(
+                "skill script wheels presence mismatch".into(),
+            ));
+        }
         self.provision_skill_script_job(
             identity,
             manifest,
             skill_tar,
             input_tar,
+            wheels_tar,
             super::skill_script::SKILL_SCRIPT_TMPFS_BYTES,
         )
         .await
