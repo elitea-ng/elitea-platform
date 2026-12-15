@@ -315,6 +315,8 @@ test('S2: a share link opens for a reader with no session, and dies when it is r
 
       // REVOKE, from the same dialog the owner still has open.
       await page.getByTestId('share-link-revoke').click();
+      // #3747: revoking asks first.
+      await page.getByTestId('share-link-revoke-confirm').getByRole('button', { name: 'Revoke' }).click();
       await expect
         .poll(async () => (await readShareLinks(page, conversationId)).find((link) => link.id === linkId)?.active ?? true, {
           timeout: 20_000,
