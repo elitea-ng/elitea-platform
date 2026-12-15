@@ -66,17 +66,33 @@ describe('ImagePolicyBoundary', () => {
 
   it('fails closed when the server sends no mode, a null mode or a mode it does not know', async () => {
     for (const body of [{}, { markdown_image_mode: null }, { markdown_image_mode: 'wide-open' }]) {
-      server.use(http.get(SETTINGS, () => HttpResponse.json({ ...body, markdown_image_hosts: [] })));
+      let answered = false;
+      server.use(
+        http.get(SETTINGS, () => {
+          answered = true;
+          return HttpResponse.json({ ...body, markdown_image_hosts: [] });
+        }),
+      );
       const { unmount } = renderMarkdown();
-      await waitFor(() => expect(screen.getByRole('link', { name: 'remote' })).toBeInTheDocument());
+      // The loading state is closed too, so wait for the answer to be applied before asserting.
+      await waitFor(() => expect(answered).toBe(true));
+      await delay(100);
       expect(srcs()).toHaveLength(2);
+      expect(screen.getByRole('link', { name: 'remote' })).toBeInTheDocument();
       unmount();
     }
   });
 
   it('stays closed when the settings read fails', async () => {
-    server.use(http.get(SETTINGS, () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
+    let answered = false;
+    server.use(
+      http.get(SETTINGS, () => {
+        answered = true;
+        return HttpResponse.json({ error: 'boom' }, { status: 500 });
+      }),
+    );
     renderMarkdown();
+    await waitFor(() => expect(answered).toBe(true));
     await delay(100);
     expect(srcs()).toHaveLength(2);
     expect(screen.getByRole('link', { name: 'remote' })).toBeInTheDocument();
