@@ -1470,7 +1470,7 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID, actorID int64,
 			EntityName: auditName,
 		})
 	}
-	return res, nil
+	return withAppliedEntityLink(res, claimed.EntityType, claimed.Op, claimed.EntityID, appliedName), nil
 }
 
 func (h *Handler) dispatchClaimedChangeset(
