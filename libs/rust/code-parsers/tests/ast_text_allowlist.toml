@@ -3263,7 +3263,7 @@ test = "interfaces_record_methods_and_embedding"
 file = "go/mod.rs"
 fn = "link_enhanced"
 pattern = "ends_with"
-max_hits = 4
+max_hits = 3
 class = "A-path"
 reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `go/mod.rs::link_enhanced` via `ends_with`."
 test = "interfaces_record_methods_and_embedding"
@@ -3302,15 +3302,6 @@ pattern = "split_once"
 max_hits = 4
 class = "A-ident"
 reason = "Splits parser-constructed qualified symbol/module segments in `go/mod.rs::link_enhanced` via `split_once`."
-test = "interfaces_record_methods_and_embedding"
-
-[[allow]]
-file = "go/mod.rs"
-fn = "link_enhanced"
-pattern = "trim_end_matches"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `go/mod.rs::link_enhanced` via `trim_end_matches`."
 test = "interfaces_record_methods_and_embedding"
 
 [[allow]]
@@ -6995,69 +6986,6 @@ max_hits = 6
 class = "A-ident"
 reason = "Strips known syntactic/qualifier wrapper or whitespace on extracted tokens in `typescript/mod.rs::resolve_cross_file_enhanced` via `strip_prefix`."
 test = "pb2_pb5_pb7_pb8_typescript_receivers_chains_and_locals"
-
-[[allow]]
-file = "typescript/mod.rs"
-fn = "resolve_module_specifier"
-pattern = "ends_with"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `typescript/mod.rs::resolve_module_specifier` via `ends_with`."
-test = "a_later_file_wins_the_cross_file_registry"
-
-[[allow]]
-file = "typescript/mod.rs"
-fn = "resolve_module_specifier"
-pattern = "rsplit_once"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `typescript/mod.rs::resolve_module_specifier` via `rsplit_once`."
-test = "a_later_file_wins_the_cross_file_registry"
-
-[[allow]]
-file = "typescript/mod.rs"
-fn = "resolve_module_specifier"
-pattern = "split"
-max_hits = 2
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `typescript/mod.rs::resolve_module_specifier` via `split`."
-test = "a_later_file_wins_the_cross_file_registry"
-
-[[allow]]
-file = "typescript/mod.rs"
-fn = "resolve_module_specifier"
-pattern = "starts_with"
-max_hits = 2
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `typescript/mod.rs::resolve_module_specifier` via `starts_with`."
-test = "a_later_file_wins_the_cross_file_registry"
-
-[[allow]]
-file = "typescript/mod.rs"
-fn = "resolve_module_specifier"
-pattern = "strip_prefix"
-max_hits = 2
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `typescript/mod.rs::resolve_module_specifier` via `strip_prefix`."
-test = "a_later_file_wins_the_cross_file_registry"
-
-[[allow]]
-file = "typescript/mod.rs"
-fn = "resolve_module_specifier"
-pattern = "strip_suffix"
-max_hits = 1
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `typescript/mod.rs::resolve_module_specifier` via `strip_suffix`."
-test = "a_later_file_wins_the_cross_file_registry"
-
-[[allow]]
-file = "typescript/mod.rs"
-fn = "resolve_module_specifier"
-pattern = "trim_end_matches"
-max_hits = 2
-class = "A-path"
-reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/import metadata in `typescript/mod.rs::resolve_module_specifier` via `trim_end_matches`."
-test = "a_later_file_wins_the_cross_file_registry"
 
 [[allow]]
 file = "typescript/mod.rs"

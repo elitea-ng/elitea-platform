@@ -1,0 +1,945 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines,
+    reason = "integration tests"
+)]
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::time::Instant;
+
+use elitea_code_parsers::model::{ParseResult, Relationship, RelationshipType};
+use elitea_code_parsers::{ParseOptions, Sources, parser_for};
+use serde_json::{Value, json};
+
+fn is_config_or_manifest(path: &str) -> bool {
+    matches!(path.rsplit('/').next(), Some("go.mod" | "Cargo.toml"))
+        || std::path::Path::new(path)
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+}
+
+fn parse_repo(
+    language: &str,
+    entries: &[(&str, &str)],
+    options: ParseOptions,
+) -> BTreeMap<String, ParseResult> {
+    let parser = parser_for(language).expect("parser exists");
+    let map: BTreeMap<String, &[u8]> = entries
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), v.as_bytes()))
+        .collect();
+    let files: Vec<String> = map
+        .keys()
+        .filter(|p| !is_config_or_manifest(p))
+        .cloned()
+        .collect();
+    parser.parse_with(&files, Sources::MemoryOnly(&map), options)
+}
+
+fn parse_repo_owned(
+    language: &str,
+    entries: &[(String, String)],
+    options: ParseOptions,
+) -> BTreeMap<String, ParseResult> {
+    let parser = parser_for(language).expect("parser exists");
+    let map: BTreeMap<String, &[u8]> = entries
+        .iter()
+        .map(|(k, v)| (k.clone(), v.as_bytes()))
+        .collect();
+    let files: Vec<String> = map
+        .keys()
+        .filter(|p| !is_config_or_manifest(p))
+        .cloned()
+        .collect();
+    parser.parse_with(&files, Sources::MemoryOnly(&map), options)
+}
+
+fn import_rels(res: &ParseResult) -> Vec<&Relationship> {
+    res.relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Imports)
+        .collect()
+}
+
+#[test]
+fn python_import_levels_context_flags_and_stdlib_isolation() {
+    let entries = [
+        ("pkg/__init__.py", "from .core import Engine\n"),
+        (
+            "pkg/core.py",
+            "class Engine:\n    def run(self):\n        return 1\n",
+        ),
+        (
+            "pkg/sub/__init__.py",
+            "from .b import h\nfrom .. import c\n",
+        ),
+        (
+            "pkg/sub/a.py",
+            r"
+import json
+import typing as typ
+from typing import TYPE_CHECKING, Any
+import b.h
+from b import h as alias_h
+from .b import h as rel_h
+from . import c
+from .. import c as parent_c
+from ...top import mod_sym
+from .sub_star import *
+
+try:
+    import ujson as json_fast
+except ImportError:
+    from .fallback import parse_fallback
+
+if TYPE_CHECKING:
+    from .typed_only import TypeHelper
+
+if not TYPE_CHECKING:
+    import runtime_only
+else:
+    from .else_tc import ElseType
+
+def inside_fn():
+    from pkg.sub import local_helper
+    return json.loads('{}')
+",
+        ),
+        // Stdlib-named distractors outside caller's source root and in unrelated packages
+        ("tools/json.py", "def loads(s):\n    return s\n"),
+        ("other/typing.py", "class Any:\n    pass\n"),
+        ("pkg/json.py", "def loads(s):\n    return s\n"),
+        // File named json.py importing stdlib `json` must not link to itself
+        (
+            "scripts/json.py",
+            "import json\ndef dump():\n    return json.dumps({})\n",
+        ),
+    ];
+
+    let res = parse_repo("python", &entries, ParseOptions::ekg_v2());
+
+    // Symbol-less pkg/__init__.py must retain relative dot level in `imports` and structured annotations
+    let pkg_init = &res["pkg/__init__.py"];
+    assert_eq!(pkg_init.imports, vec![".core.Engine".to_owned()]);
+    let init_imps = import_rels(pkg_init);
+    assert_eq!(init_imps.len(), 1);
+    assert_eq!(
+        init_imps[0].annotations.get("import_kind"),
+        Some(&json!("from"))
+    );
+    assert_eq!(init_imps[0].annotations.get("level"), Some(&json!(1)));
+    assert_eq!(init_imps[0].annotations.get("module"), Some(&json!("core")));
+    assert_eq!(
+        init_imps[0].annotations.get("imported_name"),
+        Some(&json!("Engine"))
+    );
+    assert_eq!(init_imps[0].annotations.get("alias"), Some(&Value::Null));
+    assert_eq!(init_imps[0].annotations.get("is_star"), Some(&json!(false)));
+
+    // Distinguish `from .b import h`, `from b import h`, `import b.h`, `from .. import c`, `from . import c`
+    let sub_init = &res["pkg/sub/__init__.py"];
+    assert_eq!(sub_init.imports, vec![".b.h".to_owned(), "..c".to_owned()]);
+
+    let a_py = &res["pkg/sub/a.py"];
+    assert!(
+        a_py.imports.contains(&"b.h".to_owned()),
+        "{:?}",
+        a_py.imports
+    );
+    assert!(
+        a_py.imports.contains(&".b.h".to_owned()),
+        "{:?}",
+        a_py.imports
+    );
+    assert!(
+        a_py.imports.contains(&".c".to_owned()),
+        "{:?}",
+        a_py.imports
+    );
+    assert!(
+        a_py.imports.contains(&"..c".to_owned()),
+        "{:?}",
+        a_py.imports
+    );
+    assert!(
+        a_py.imports.contains(&"...top.mod_sym".to_owned()),
+        "{:?}",
+        a_py.imports
+    );
+    assert!(
+        a_py.imports.contains(&".sub_star.*".to_owned()),
+        "{:?}",
+        a_py.imports
+    );
+
+    let imps = import_rels(a_py);
+    let find_imp = |kind: &str, module: &str, level: u32, imported: Option<&str>| {
+        imps.iter()
+            .find(|r| {
+                r.annotations.get("import_kind").and_then(Value::as_str) == Some(kind)
+                    && r.annotations.get("module").and_then(Value::as_str) == Some(module)
+                    && r.annotations.get("level").and_then(Value::as_u64) == Some(u64::from(level))
+                    && r.annotations.get("imported_name").and_then(Value::as_str) == imported
+            })
+            .unwrap_or_else(|| {
+                panic!("missing import kind={kind} module={module} level={level} imported={imported:?}: {imps:#?}")
+            })
+    };
+
+    // Plain top-level `import json` and `import typing as typ`
+    let imp_json = find_imp("import", "json", 0, None);
+    assert_eq!(imp_json.annotations.get("alias"), Some(&Value::Null));
+    assert_eq!(imp_json.annotations.get("in_try"), Some(&json!(false)));
+    assert_eq!(
+        imp_json.annotations.get("in_type_checking"),
+        Some(&json!(false))
+    );
+    assert_eq!(imp_json.annotations.get("in_function"), Some(&json!(false)));
+
+    let imp_typ = find_imp("import", "typing", 0, None);
+    assert_eq!(imp_typ.annotations.get("alias"), Some(&json!("typ")));
+
+    // Same-written module `b` + `b.h` vs `.b` vs `.` vs `..` vs `...top`
+    let dot_b = find_imp("from", "b", 1, Some("h"));
+    assert_eq!(dot_b.annotations.get("alias"), Some(&json!("rel_h")));
+    let abs_b = find_imp("from", "b", 0, Some("h"));
+    assert_eq!(abs_b.annotations.get("alias"), Some(&json!("alias_h")));
+    let _imp_bh = find_imp("import", "b.h", 0, None);
+    let dot_only = find_imp("from", "", 1, Some("c"));
+    assert_eq!(dot_only.annotations.get("alias"), Some(&Value::Null));
+    let dotdot_only = find_imp("from", "", 2, Some("c"));
+    assert_eq!(
+        dotdot_only.annotations.get("alias"),
+        Some(&json!("parent_c"))
+    );
+    let dot3 = find_imp("from", "top", 3, Some("mod_sym"));
+    assert_eq!(dot3.annotations.get("level"), Some(&json!(3)));
+    let star = find_imp("from", "sub_star", 1, Some("*"));
+    assert_eq!(star.annotations.get("is_star"), Some(&json!(true)));
+
+    // Context flags: try/except, TYPE_CHECKING, inverted `not TYPE_CHECKING`, def body
+    let in_try_imp = find_imp("import", "ujson", 0, None);
+    assert_eq!(in_try_imp.annotations.get("in_try"), Some(&json!(true)));
+    assert_eq!(
+        in_try_imp.annotations.get("in_type_checking"),
+        Some(&json!(false))
+    );
+    assert_eq!(
+        in_try_imp.annotations.get("in_function"),
+        Some(&json!(false))
+    );
+
+    let except_imp = find_imp("from", "fallback", 1, Some("parse_fallback"));
+    assert_eq!(except_imp.annotations.get("in_try"), Some(&json!(true)));
+
+    let tc_imp = find_imp("from", "typed_only", 1, Some("TypeHelper"));
+    assert_eq!(
+        tc_imp.annotations.get("in_type_checking"),
+        Some(&json!(true))
+    );
+    assert_eq!(tc_imp.annotations.get("in_try"), Some(&json!(false)));
+
+    let runtime_imp = find_imp("import", "runtime_only", 0, None);
+    assert_eq!(
+        runtime_imp.annotations.get("in_type_checking"),
+        Some(&json!(false))
+    );
+
+    let else_tc_imp = find_imp("from", "else_tc", 1, Some("ElseType"));
+    assert_eq!(
+        else_tc_imp.annotations.get("in_type_checking"),
+        Some(&json!(true))
+    );
+
+    let fn_imp = find_imp("from", "pkg.sub", 0, Some("local_helper"));
+    assert_eq!(fn_imp.annotations.get("in_function"), Some(&json!(true)));
+    assert_eq!(fn_imp.annotations.get("in_try"), Some(&json!(false)));
+
+    // Stdlib-named repo files outside source root must NOT capture `json.loads`
+    let loads_call = a_py
+        .relationships
+        .iter()
+        .find(|r| r.relationship_type == RelationshipType::Calls && r.target_symbol == "json.loads")
+        .expect("json.loads call");
+    assert_eq!(
+        loads_call.target_file, None,
+        "must not link stdlib json to repo distractor: {loads_call:?}"
+    );
+
+    let self_dumps = res["scripts/json.py"]
+        .relationships
+        .iter()
+        .find(|r| r.relationship_type == RelationshipType::Calls && r.target_symbol == "json.dumps")
+        .expect("json.dumps call");
+    assert_eq!(
+        self_dumps.target_file, None,
+        "json.py must not self-link import json: {self_dumps:?}"
+    );
+
+    // Default mode parity check: no new annotation keys and `imports` strips dots
+    let def = parse_repo("python", &entries, ParseOptions::default());
+    let def_sub = &def["pkg/sub/__init__.py"];
+    assert_eq!(def_sub.imports, vec!["b.h".to_owned(), ".c".to_owned()]);
+    for rel in import_rels(&def["pkg/sub/a.py"]) {
+        assert!(!rel.annotations.contains_key("level"));
+        assert!(!rel.annotations.contains_key("in_try"));
+    }
+}
+
+#[test]
+fn go_gomod_module_prefix_nested_modules_and_replace_directives() {
+    let big_gomod = format!(
+        "module example.com/oversized\n\ngo 1.23\n\n{}\n",
+        "// pad\n".repeat(45_000)
+    );
+    assert!(big_gomod.len() > 262_144);
+
+    let entries = vec![
+        (
+            "go.mod".to_owned(),
+            r"
+// root module comment
+module example.com/service
+
+go 1.23
+
+replace (
+    example.com/shared v1.0.0 => ./vendor_shared
+    example.com/external_fork => github.com/fork/external v1.2.3
+)
+"
+            .to_owned(),
+        ),
+        // Stdlib-named repo folders that must NEVER match stdlib or external imports
+        (
+            "log/logger.go".to_owned(),
+            "package log\nfunc Info(s string) {}\n".to_owned(),
+        ),
+        (
+            "net/http/handler.go".to_owned(),
+            "package http\nfunc Serve() {}\n".to_owned(),
+        ),
+        (
+            "pkg/errors/err.go".to_owned(),
+            "package errors\nfunc New(s string) error { return nil }\n".to_owned(),
+        ),
+        // In-module internal package
+        (
+            "internal/store/store.go".to_owned(),
+            "package store\nfunc Open() {}\n".to_owned(),
+        ),
+        // Local replace target outside module prefix
+        (
+            "vendor_shared/client/client.go".to_owned(),
+            "package client\nfunc Ping() {}\n".to_owned(),
+        ),
+        // Nested sub-module with its own `sub/go.mod`
+        (
+            "sub/go.mod".to_owned(),
+            "module example.com/service/sub\n\ngo 1.23\n".to_owned(),
+        ),
+        (
+            "sub/pkg/p.go".to_owned(),
+            "package pkg\nfunc Helper() {}\n".to_owned(),
+        ),
+        (
+            "sub/cmd/main.go".to_owned(),
+            r#"
+package main
+import "example.com/service/sub/pkg"
+func main() { pkg.Helper() }
+"#
+            .to_owned(),
+        ),
+        // Root caller importing stdlib, external, in-module, nested-module, replaced-local, replaced-remote
+        (
+            "cmd/app/main.go".to_owned(),
+            r#"
+package main
+import (
+    "log"
+    "net/http"
+    "github.com/pkg/errors"
+    "example.com/service/log"
+    "example.com/service/internal/store"
+    "example.com/service/sub/pkg"
+    "example.com/shared/client"
+    "example.com/external_fork/api"
+)
+func run() {
+    http.Serve()
+    errors.New("x")
+    store.Open()
+    client.Ping()
+    api.Call()
+}
+"#
+            .to_owned(),
+        ),
+        // Unmanaged Go directory without any ancestor `go.mod` when placed under an isolated tree,
+        // and oversized `go.mod` failing closed
+        ("bigmod/go.mod".to_owned(), big_gomod),
+        (
+            "bigmod/pkg/p.go".to_owned(),
+            "package pkg\nfunc Work() {}\n".to_owned(),
+        ),
+        (
+            "bigmod/cmd/main.go".to_owned(),
+            "package main\nimport \"example.com/oversized/pkg\"\nfunc main() { pkg.Work() }\n"
+                .to_owned(),
+        ),
+    ];
+
+    let res = parse_repo_owned("go", &entries, ParseOptions::ekg_v2());
+    let main_res = &res["cmd/app/main.go"];
+    let imps = import_rels(main_res);
+    let find_imp = |spec: &str| {
+        imps.iter()
+            .find(|r| r.target_symbol == spec)
+            .unwrap_or_else(|| panic!("missing Go import {spec}: {imps:#?}"))
+    };
+
+    // Stdlib and external must stay unresolved and in_module=false
+    for ext in [
+        "log",
+        "net/http",
+        "github.com/pkg/errors",
+        "example.com/external_fork/api",
+    ] {
+        let rel = find_imp(ext);
+        assert_eq!(
+            rel.annotations.get("in_module"),
+            Some(&json!(false)),
+            "{rel:?}"
+        );
+        assert_eq!(rel.annotations.get("in_module_dir"), None, "{rel:?}");
+        assert_eq!(
+            rel.target_file, None,
+            "must not suffix-match {ext}: {rel:?}"
+        );
+    }
+
+    // In-module `example.com/service/log` and `example.com/service/internal/store` resolve
+    let in_log = find_imp("example.com/service/log");
+    assert_eq!(in_log.annotations.get("in_module"), Some(&json!(true)));
+    assert_eq!(
+        in_log.annotations.get("module_path"),
+        Some(&json!("example.com/service"))
+    );
+    assert_eq!(in_log.annotations.get("in_module_dir"), Some(&json!("log")));
+    assert_eq!(in_log.target_file.as_deref(), Some("log/logger.go"));
+
+    let in_store = find_imp("example.com/service/internal/store");
+    assert_eq!(in_store.annotations.get("in_module"), Some(&json!(true)));
+    assert_eq!(
+        in_store.annotations.get("in_module_dir"),
+        Some(&json!("internal/store"))
+    );
+    assert_eq!(
+        in_store.target_file.as_deref(),
+        Some("internal/store/store.go")
+    );
+
+    // Nested `sub/go.mod` carves out `example.com/service/sub/pkg` from root
+    let root_to_sub = find_imp("example.com/service/sub/pkg");
+    assert_eq!(
+        root_to_sub.annotations.get("in_module"),
+        Some(&json!(false))
+    );
+    assert_eq!(root_to_sub.target_file, None);
+
+    let sub_main = &res["sub/cmd/main.go"];
+    let sub_imp = import_rels(sub_main)[0];
+    assert_eq!(sub_imp.annotations.get("in_module"), Some(&json!(true)));
+    assert_eq!(sub_imp.annotations.get("module_root"), Some(&json!("sub")));
+    assert_eq!(
+        sub_imp.annotations.get("in_module_dir"),
+        Some(&json!("pkg"))
+    );
+    assert_eq!(sub_imp.target_file.as_deref(), Some("sub/pkg/p.go"));
+
+    // Local relative replace resolves `vendor_shared/client/client.go` with replaced=true
+    let rep_local = find_imp("example.com/shared/client");
+    assert_eq!(rep_local.annotations.get("replaced"), Some(&json!(true)));
+    assert_eq!(rep_local.annotations.get("in_module"), Some(&json!(false)));
+    assert_eq!(
+        rep_local.target_file.as_deref(),
+        Some("vendor_shared/client/client.go")
+    );
+
+    // Calls follow module resolution and reject stdlib distractors
+    let call_for = |sym: &str| {
+        main_res
+            .relationships
+            .iter()
+            .find(|r| r.relationship_type == RelationshipType::Calls && r.target_symbol == sym)
+    };
+    assert_eq!(
+        call_for("Open").and_then(|r| r.target_file.as_deref()),
+        Some("internal/store/store.go")
+    );
+    assert_eq!(
+        call_for("Ping").and_then(|r| r.target_file.as_deref()),
+        Some("vendor_shared/client/client.go")
+    );
+    let serve_call = main_res
+        .relationships
+        .iter()
+        .find(|r| {
+            r.relationship_type == RelationshipType::Calls && r.target_symbol.contains("Serve")
+        })
+        .expect("http.Serve call emitted");
+    assert_eq!(serve_call.target_symbol, "http.Serve");
+    assert_ne!(
+        serve_call.target_file.as_deref(),
+        Some("net/http/handler.go")
+    );
+    let err_new_call = main_res
+        .relationships
+        .iter()
+        .find(|r| r.relationship_type == RelationshipType::Calls && r.target_symbol.contains("New"))
+        .expect("errors.New call emitted");
+    assert_eq!(err_new_call.target_symbol, "errors.New");
+    assert_ne!(
+        err_new_call.target_file.as_deref(),
+        Some("pkg/errors/err.go")
+    );
+
+    // Oversized go.mod fails closed
+    let big_res = &res["bigmod/cmd/main.go"];
+    let big_imp = import_rels(big_res)[0];
+    assert_eq!(big_imp.annotations.get("in_module"), Some(&json!(false)));
+    assert_eq!(big_imp.target_file, None);
+
+    // Default mode parity: no new annotations
+    let def = parse_repo_owned("go", &entries, ParseOptions::default());
+    for rel in import_rels(&def["cmd/app/main.go"]) {
+        assert!(!rel.annotations.contains_key("in_module"));
+    }
+}
+
+#[test]
+fn ts_and_js_specifier_kind_tsconfig_extends_and_monorepo_isolation() {
+    let entries = [
+        (
+            "tsconfig.base.json",
+            r#"{
+              // base paths shared via relative extends
+              "compilerOptions": {
+                "baseUrl": ".",
+                "paths": {
+                  "@/*": ["./src/*"],
+                  "@/special/*": ["./custom/*"],
+                }
+              }
+            }"#,
+        ),
+        (
+            "apps/a/tsconfig.json",
+            r#"{
+              /* overrides base paths cleanly */
+              "extends": "../../tsconfig.base.json",
+              "compilerOptions": {
+                "baseUrl": ".",
+                "paths": {
+                  "@/*": ["./src/*"],
+                  "@/special/*": ["./special_src/*"],
+                  "@libs/*": ["../../libs/*/index.ts"],
+                },
+              },
+            }"#,
+        ),
+        // apps/b extends a bare package config and defines NO paths
+        (
+            "apps/b/tsconfig.json",
+            r#"{
+              "extends": "expo/tsconfig.base",
+              "compilerOptions": { "strict": true }
+            }"#,
+        ),
+        ("libs/shared/index.ts", "export const sharedVal = 1;\n"),
+        ("apps/a/src/Button.ts", "export function Button() {}\n"),
+        (
+            "apps/a/special_src/Theme.ts",
+            "export function SpecialTheme() {}\n",
+        ),
+        ("apps/a/src/helper.ts", "export function helper() {}\n"),
+        ("apps/a/src/polyfill.ts", "export {};\n"),
+        (
+            "apps/a/src/page.ts",
+            r"
+import './polyfill';
+import { Button } from '@/Button';
+import { SpecialTheme } from '@/special/Theme';
+import { sharedVal } from '@libs/shared';
+import { helper } from './helper';
+import React from 'react';
+import { Modal } from '@mui/material';
+import fs from 'node:fs';
+import { missing } from '~/missing';
+import { db } from '#internal/db';
+
+export function renderA() {
+    Button();
+    SpecialTheme();
+    helper();
+    return sharedVal;
+}
+",
+        ),
+        (
+            "apps/b/src/page.ts",
+            r"
+import { Button } from '@/Button';
+import React from 'react';
+
+export function renderB() {
+    return Button();
+}
+",
+        ),
+        // JS project using jsconfig.json + trailing comma / JSONC + bare extends fallback safety
+        (
+            "web/jsconfig.json",
+            r#"{
+              "compilerOptions": {
+                "paths": {
+                  "@/*": ["./src/*"],
+                }
+              }
+            }"#,
+        ),
+        ("web/src/init.js", "export const ok = true;\n"),
+        ("web/src/util.js", "export function greet() {}\n"),
+        (
+            "web/src/app.js",
+            r"
+import './init';
+import { greet } from '@/util';
+import lodash from 'lodash/fp';
+import { nope } from '~/other';
+
+export function runJs() {
+    return greet();
+}
+",
+        ),
+    ];
+
+    let ts_res = parse_repo("typescript", &entries, ParseOptions::ekg_v2());
+    let page_a = &ts_res["apps/a/src/page.ts"];
+    let a_imps = import_rels(page_a);
+    let find_a = |spec: &str| {
+        a_imps
+            .iter()
+            .find(|r| r.annotations.get("source_module").and_then(Value::as_str) == Some(spec))
+            .unwrap_or_else(|| panic!("missing TS import {spec}: {a_imps:#?}"))
+    };
+
+    assert_eq!(
+        find_a("./polyfill").annotations.get("specifier_kind"),
+        Some(&json!("relative"))
+    );
+    assert_eq!(
+        find_a("./polyfill").target_file.as_deref(),
+        Some("apps/a/src/polyfill.ts")
+    );
+    assert_eq!(
+        find_a("./helper").annotations.get("specifier_kind"),
+        Some(&json!("relative"))
+    );
+    assert_eq!(
+        find_a("./helper").target_file.as_deref(),
+        Some("apps/a/src/helper.ts")
+    );
+
+    assert_eq!(
+        find_a("@/Button").annotations.get("specifier_kind"),
+        Some(&json!("alias"))
+    );
+    assert_eq!(
+        find_a("@/Button").target_file.as_deref(),
+        Some("apps/a/src/Button.ts")
+    );
+
+    // Longer wildcard `@/special/*` wins over `@/*`
+    assert_eq!(
+        find_a("@/special/Theme").annotations.get("specifier_kind"),
+        Some(&json!("alias"))
+    );
+    assert_eq!(
+        find_a("@/special/Theme").target_file.as_deref(),
+        Some("apps/a/special_src/Theme.ts")
+    );
+
+    // Mid-pattern wildcard `../../libs/*/index.ts`
+    assert_eq!(
+        find_a("@libs/shared").annotations.get("specifier_kind"),
+        Some(&json!("alias"))
+    );
+    assert_eq!(
+        find_a("@libs/shared").target_file.as_deref(),
+        Some("libs/shared/index.ts")
+    );
+
+    for bare in ["react", "@mui/material", "node:fs"] {
+        let rel = find_a(bare);
+        assert_eq!(
+            rel.annotations.get("specifier_kind"),
+            Some(&json!("bare")),
+            "{rel:?}"
+        );
+        assert_eq!(rel.target_file, None);
+    }
+    for unresolved_alias in ["~/missing", "#internal/db"] {
+        let rel = find_a(unresolved_alias);
+        assert_eq!(
+            rel.annotations.get("specifier_kind"),
+            Some(&json!("alias")),
+            "{rel:?}"
+        );
+        assert_eq!(rel.target_file, None);
+    }
+
+    // Monorepo isolation: apps/b MUST NEVER fall back to apps/a/src/Button.ts
+    let page_b = &ts_res["apps/b/src/page.ts"];
+    let b_imps = import_rels(page_b);
+    let b_btn = b_imps
+        .iter()
+        .find(|r| r.annotations.get("source_module").and_then(Value::as_str) == Some("@/Button"))
+        .expect("apps/b Button import");
+    assert_eq!(
+        b_btn.annotations.get("specifier_kind"),
+        Some(&json!("alias"))
+    );
+    assert_eq!(
+        b_btn.target_file, None,
+        "apps/b must not guess apps/a Button via fallback: {b_btn:?}"
+    );
+    let b_call = page_b
+        .relationships
+        .iter()
+        .find(|r| r.relationship_type == RelationshipType::Calls && r.target_symbol == "Button")
+        .expect("Button call");
+    assert_eq!(b_call.target_file, None);
+
+    // JavaScript checks: specifier_kind, side-effect import, jsconfig path, unconfigured alias unresolved
+    let js_res = parse_repo("javascript", &entries, ParseOptions::ekg_v2());
+    let app_js = &js_res["web/src/app.js"];
+    let js_imps = import_rels(app_js);
+    let find_js = |spec: &str| {
+        js_imps
+            .iter()
+            .find(|r| r.annotations.get("source_module").and_then(Value::as_str) == Some(spec))
+            .unwrap_or_else(|| panic!("missing JS import {spec}: {js_imps:#?}"))
+    };
+    assert_eq!(
+        find_js("./init").annotations.get("specifier_kind"),
+        Some(&json!("relative"))
+    );
+    assert_eq!(
+        find_js("./init").target_file.as_deref(),
+        Some("web/src/init.js")
+    );
+    assert_eq!(
+        find_js("@/util").annotations.get("specifier_kind"),
+        Some(&json!("alias"))
+    );
+    assert_eq!(
+        find_js("@/util").target_file.as_deref(),
+        Some("web/src/util.js")
+    );
+    assert_eq!(
+        find_js("lodash/fp").annotations.get("specifier_kind"),
+        Some(&json!("bare"))
+    );
+    assert_eq!(
+        find_js("~/other").annotations.get("specifier_kind"),
+        Some(&json!("alias"))
+    );
+    assert_eq!(find_js("~/other").target_file, None);
+
+    // Default mode parity: no specifier_kind emitted
+    let ts_default_res = parse_repo("typescript", &entries, ParseOptions::default());
+    for rel in import_rels(&ts_default_res["apps/a/src/page.ts"]) {
+        assert!(!rel.annotations.contains_key("specifier_kind"));
+    }
+    let js_default_res = parse_repo("javascript", &entries, ParseOptions::default());
+    for rel in import_rels(&js_default_res["web/src/app.js"]) {
+        assert!(!rel.annotations.contains_key("specifier_kind"));
+        assert!(!rel.annotations.contains_key("source_module"));
+    }
+}
+
+#[test]
+fn tsconfig_cycle_oversize_and_bare_extends_fail_closed() {
+    let big_cfg = format!(
+        "{{\n  \"compilerOptions\": {{ \"paths\": {{ \"@/*\": [\"./src/*\"] }} }},\n  \"note\": \"{}\"\n}}\n",
+        "x".repeat(262_200)
+    );
+    let mut entries = vec![
+        ("cyc/a/tsconfig.json".to_owned(), "{\"extends\":\"../b/tsconfig.json\"}".to_owned()),
+        ("cyc/b/tsconfig.json".to_owned(), "{\"extends\":\"../a/tsconfig.json\",\"compilerOptions\":{\"paths\":{\"@/*\":[\"./src/*\"]}}}".to_owned()),
+        ("cyc/a/src/target.ts".to_owned(), "export const k = 1;\n".to_owned()),
+        ("cyc/a/src/use.ts".to_owned(), "import { k } from '@/target';\n".to_owned()),
+        ("big/tsconfig.json".to_owned(), big_cfg),
+        ("big/src/target.ts".to_owned(), "export const k = 1;\n".to_owned()),
+        ("big/src/use.ts".to_owned(), "import { k } from '@/target';\n".to_owned()),
+        (
+            "bare_ext/tsconfig.json".to_owned(),
+            "{\"extends\":\"@tsconfig/node22/tsconfig.json\",\"compilerOptions\":{\"paths\":{\"@local/*\":[\"./src/*\"]}}}".to_owned(),
+        ),
+        ("bare_ext/src/target.ts".to_owned(), "export const ok = 1;\n".to_owned()),
+        ("bare_ext/src/use.ts".to_owned(), "import { ok } from '@local/target';\n".to_owned()),
+    ];
+    // 10-hop chain (> MAX_TSCONFIG_EXTENDS = 8)
+    for hop in 0..10 {
+        let content = if hop == 9 {
+            "{\"compilerOptions\":{\"paths\":{\"@/*\":[\"./src/*\"]}}}".to_owned()
+        } else {
+            format!("{{\"extends\":\"./c{}.json\"}}", hop + 1)
+        };
+        let path = if hop == 0 {
+            "deep/tsconfig.json".to_owned()
+        } else {
+            format!("deep/c{hop}.json")
+        };
+        entries.push((path, content));
+    }
+    entries.push((
+        "deep/src/target.ts".to_owned(),
+        "export const d = 1;\n".to_owned(),
+    ));
+    entries.push((
+        "deep/src/use.ts".to_owned(),
+        "import { d } from '@/target';\n".to_owned(),
+    ));
+
+    let res = parse_repo_owned("typescript", &entries, ParseOptions::ekg_v2());
+    assert_eq!(import_rels(&res["cyc/a/src/use.ts"])[0].target_file, None);
+    assert_eq!(import_rels(&res["big/src/use.ts"])[0].target_file, None);
+    assert_eq!(import_rels(&res["deep/src/use.ts"])[0].target_file, None);
+    assert_eq!(
+        import_rels(&res["bare_ext/src/use.ts"])[0]
+            .target_file
+            .as_deref(),
+        Some("bare_ext/src/target.ts")
+    );
+}
+
+#[test]
+fn import_resolution_scales_linearly_without_shortest_match_scan() {
+    let mut ts_small = vec![(
+        "apps/caller/src/use.ts".to_owned(),
+        "import { Missing } from '@/Missing';\nexport const x = Missing;\n".to_owned(),
+    )];
+    let mut ts_large = ts_small.clone();
+    for i in 0..300 {
+        ts_small.push((
+            format!("libs/p{i}/src/Missing.ts"),
+            "export const Missing = 1;\n".to_owned(),
+        ));
+    }
+    for i in 0..1200 {
+        ts_large.push((
+            format!("libs/p{i}/src/Missing.ts"),
+            "export const Missing = 1;\n".to_owned(),
+        ));
+    }
+    let t0 = Instant::now();
+    let rs = parse_repo_owned("typescript", &ts_small, ParseOptions::ekg_v2());
+    let small_us = t0.elapsed().as_micros().max(1);
+    let t1 = Instant::now();
+    let rl = parse_repo_owned("typescript", &ts_large, ParseOptions::ekg_v2());
+    let large_us = t1.elapsed().as_micros();
+    assert_eq!(
+        import_rels(&rs["apps/caller/src/use.ts"])[0].target_file,
+        None
+    );
+    assert_eq!(
+        import_rels(&rl["apps/caller/src/use.ts"])[0].target_file,
+        None
+    );
+
+    let go_bench = |n_pkgs: usize| {
+        let mut entries = Vec::with_capacity(n_pkgs + 2);
+        entries.push((
+            "go.mod".to_owned(),
+            "module example.com/scale\n\ngo 1.23\n".to_owned(),
+        ));
+        let mut imps = String::new();
+        for i in 0..n_pkgs {
+            entries.push((
+                format!("p{i}/f.go"),
+                format!("package p{i}\nfunc F{i}() {{}}\n"),
+            ));
+            let _ = writeln!(imps, "\"example.com/scale/p{i}\"");
+        }
+        entries.push((
+            "cmd/main.go".to_owned(),
+            format!("package main\nimport (\n{imps})\nfunc main() {{}}\n"),
+        ));
+        let start = Instant::now();
+        let out = parse_repo_owned("go", &entries, ParseOptions::ekg_v2());
+        let elapsed = start.elapsed().as_micros().max(1);
+        assert_eq!(import_rels(&out["cmd/main.go"]).len(), n_pkgs);
+        elapsed
+    };
+    let go_500 = go_bench(500);
+    let go_2000 = go_bench(2000);
+    let py_bench = |n_imports: usize| {
+        let mut src = String::from("from typing import TYPE_CHECKING\n");
+        src.push_str("if TYPE_CHECKING:\n");
+        for i in 0..n_imports {
+            let _ = writeln!(src, "    from .m{i} import sym{i}");
+        }
+        src.push_str("try:\n");
+        for i in 0..n_imports {
+            let _ = writeln!(src, "    import opt{i}");
+        }
+        src.push_str("except ImportError:\n    pass\n");
+        src.push_str("def load_all():\n");
+        for i in 0..n_imports {
+            let _ = writeln!(src, "    from ..up{i} import h{i}");
+        }
+        let mut entries = Vec::with_capacity(n_imports / 3 + 1);
+        entries.push(("pkg/sub/bulk.py".to_owned(), src));
+        for i in 0..(n_imports / 3) {
+            entries.push((
+                format!("pkg/sub/m{i}.py"),
+                format!("def sym{i}():\n    pass\n"),
+            ));
+        }
+        let start = Instant::now();
+        let out = parse_repo_owned("python", &entries, ParseOptions::ekg_v2());
+        let elapsed = start.elapsed().as_micros().max(1);
+        assert_eq!(
+            import_rels(&out["pkg/sub/bulk.py"]).len(),
+            1 + n_imports * 3
+        );
+        elapsed
+    };
+    let py_300 = py_bench(300);
+    let py_1200 = py_bench(1200);
+    let py_ratio = (py_1200 * 100) / py_300;
+    let ts_ratio = (large_us * 100) / small_us;
+    let go_ratio = (go_2000 * 100) / go_500;
+    println!(
+        "import_facts scaling: py 300={py_300}us 1200={py_1200}us ratio={py_ratio}x100; ts 300={small_us}us 1200={large_us}us ratio={ts_ratio}x100; go 500={go_500}us 2000={go_2000}us ratio={go_ratio}x100"
+    );
+    assert!(
+        py_ratio < 800,
+        "Python import facts scaling superlinear: {py_ratio}x100"
+    );
+    assert!(
+        ts_ratio < 800,
+        "TS alias scaling superlinear: {ts_ratio}x100"
+    );
+    assert!(
+        go_ratio < 800,
+        "Go module import scaling superlinear: {go_ratio}x100"
+    );
+}

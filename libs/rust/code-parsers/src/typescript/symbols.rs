@@ -1382,6 +1382,23 @@ impl<'a> SymbolExtractor<'a> {
             .collect()
     }
 
+    fn emit_side_effect_import(&mut self, node: Node<'_>, source_module: &str) {
+        if self.enhanced_graph && !source_module.is_empty() {
+            let mut rel = Relationship::new(
+                self.stem.clone(),
+                source_module.to_owned(),
+                RelationshipType::Imports,
+                self.file_path,
+            );
+            rel.source_range = Some(range(node));
+            rel.annotations
+                .insert("import_type".to_owned(), json!("side_effect"));
+            rel.annotations
+                .insert("source_module".to_owned(), json!(source_module));
+            self.relationships.push(rel);
+        }
+    }
+
     fn visit_import(&mut self, node: Node<'_>) {
         let Some(source_node) = find_child(node, &["string"]) else {
             return;
@@ -1389,6 +1406,7 @@ impl<'a> SymbolExtractor<'a> {
         let raw = self.text(source_node);
         let source_module = raw.trim_matches('"').trim_matches('\'').to_owned();
         let Some(clause) = find_child(node, &["import_clause"]) else {
+            self.emit_side_effect_import(node, &source_module);
             return;
         };
         let mut imported: Vec<(String, String, &'static str)> = Vec::new();

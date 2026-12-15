@@ -10,7 +10,9 @@
 use super::visitor::{
     ExportEntry, FileOutput, ImportBinding, JsReExport, JsReExportKind, file_stem,
 };
+use crate::input::Sources;
 use crate::model::{ParseResult, Relationship, RelationshipType, SymbolType};
+use crate::typescript::tsconfig::{self, TsConfigIndex};
 use indexmap::IndexMap;
 use rayon::prelude::*;
 use serde_json::Value;
@@ -43,6 +45,8 @@ struct Index<'a> {
     method_files: Vec<usize>,
     /// `global_symbol_registry`: top-level name → first file.
     registry: HashMap<String, usize>,
+    /// Discovered `tsconfig.json` / `jsconfig.json` path rules under `enhanced_graph`.
+    ts_configs: Option<TsConfigIndex>,
 }
 
 impl Index<'_> {
@@ -103,6 +107,7 @@ impl Exists<'_> {
 #[allow(clippy::too_many_lines)]
 pub(super) fn resolve_cross_file(
     files: &[String],
+    sources: Sources<'_>,
     outputs: Vec<FileOutput>,
     listing: Option<&BTreeMap<String, &[u8]>>,
     enhanced_graph: bool,
@@ -208,6 +213,7 @@ pub(super) fn resolve_cross_file(
         methods,
         method_files,
         registry,
+        ts_configs: enhanced_graph.then(|| TsConfigIndex::discover(files, sources)),
     };
     results
         .par_iter_mut()
@@ -229,19 +235,7 @@ fn resolve_bindings<'a>(
     let mut resolved = HashMap::new();
     for (local, binding) in bindings {
         let target = resolve_import_path(&index.files[file], &binding.source_path, &index.exists)
-            .and_then(|t| index.by_path.get(t.as_str()).copied())
-            .or_else(|| {
-                if index.enhanced_graph {
-                    crate::typescript::resolve_module_specifier(
-                        &index.files[file],
-                        &binding.source_path,
-                        &index.by_path,
-                        index.files,
-                    )
-                } else {
-                    None
-                }
-            });
+            .and_then(|t| index.by_path.get(t.as_str()).copied());
         let candidates: Vec<Candidate<'a>> = if let Some(target) = target {
             let entries = index.exports[target].iter().map(|e| (target, e));
             if binding.is_namespace {
@@ -309,11 +303,15 @@ fn resolve_js_spec(from_file: usize, spec: &str, index: &Index<'_>) -> Option<us
     resolve_import_path(&index.files[from_file], spec, &index.exists)
         .and_then(|t| index.by_path.get(t.as_str()).copied())
         .or_else(|| {
-            crate::typescript::resolve_module_specifier(
+            let cfg = index
+                .ts_configs
+                .as_ref()
+                .and_then(|cfgs| cfgs.for_file(from_file));
+            tsconfig::resolve_module_specifier_with_config(
                 &index.files[from_file],
                 spec,
                 &index.by_path,
-                index.files,
+                cfg,
             )
         })
 }
@@ -704,9 +702,32 @@ fn enhance_with_bindings(
         }
     }
 
+    let cfg = index
+        .ts_configs
+        .as_ref()
+        .and_then(|cfgs| cfgs.for_file(file));
     for rel in &mut result.relationships {
         match rel.relationship_type {
             RelationshipType::Imports => {
+                let spec = rel
+                    .annotations
+                    .get("source_module")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
+                if let Some(spec_str) = spec.as_deref() {
+                    let kind = tsconfig::classify_specifier(spec_str, cfg);
+                    annotate(rel, "specifier_kind", kind.as_str());
+                }
+                if rel.annotations.get("import_type").and_then(Value::as_str) == Some("side_effect")
+                {
+                    if let Some(spec_str) = spec.as_deref()
+                        && let Some(f) = resolve_js_spec(file, spec_str, index)
+                        && f != file
+                    {
+                        rel.target_file = Some(index.files[f].clone());
+                    }
+                    continue;
+                }
                 if let Some(hit) = resolved.get(rel.target_symbol.as_str()) {
                     match hit {
                         ResolvedJsBinding::Symbol { file: f, .. }
