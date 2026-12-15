@@ -14,6 +14,8 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentrelease"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
 )
 
@@ -456,6 +458,14 @@ func (h *Handler) proposeUpstreamMerge(w http.ResponseWriter, r *http.Request, s
 			value = view.Theirs
 		case "edit":
 			value = given.Value
+			// A value typed in by the caller is a new choice: it must be a type the
+			// runtime runs. ours and theirs keep what a version already holds.
+			if text, isText := value.(string); isText && view.Key == "agent_type" {
+				if _, accepted := agenttype.Normalize(text); !accepted {
+					hireError(w, http.StatusBadRequest, "invalid_request", agenttype.Message(text))
+					return
+				}
+			}
 		default:
 			hireError(w, http.StatusBadRequest, "invalid_request", "choice for "+view.Key+" must be ours, theirs or edit.")
 			return
@@ -564,6 +574,11 @@ func (h *Handler) writeMerge(ctx context.Context, req mergeRequest) (map[string]
 	}
 	if err := copyVersionLinks(ctx, tx, req.Schema, req.Ours.id, draftID); err != nil {
 		slog.ErrorContext(ctx, "marketplace upstream: copy the links failed", "application_id", req.ApplicationID, "error", err)
+		return internal()
+	}
+	// The draft follows the live skills, not copies a publish froze (#3714).
+	if err := repos.ThawSkillAttachmentsTx(ctx, tx, req.Schema, draftID); err != nil {
+		slog.ErrorContext(ctx, "marketplace upstream: thaw the skill links failed", "application_id", req.ApplicationID, "error", err)
 		return internal()
 	}
 	payload, err := json.Marshal(marketplace.MergePayload{DraftVersionID: draftID, Resolutions: req.Resolutions})

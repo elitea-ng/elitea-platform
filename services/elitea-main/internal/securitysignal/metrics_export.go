@@ -73,7 +73,13 @@ const (
 	MetricSignalsReconciled = "elitea_security_signals_reconciled_total"
 	MetricSignalsCapped     = "elitea_security_signals_capped_total"
 	MetricPreAuthFolded     = "elitea_security_signals_preauth_folded_total"
+	// MetricFeedFrames counts the live feed's frames by outcome (feed.go).
+	MetricFeedFrames = "elitea_security_signal_feed_frames_total"
 )
+
+// FeedOutcomes is the closed set of the outcome label of
+// elitea_security_signal_feed_frames_total.
+var FeedOutcomes = []string{"published", "publish_failed", "dropped", "expired"}
 
 // CappedReasons is the closed set of the reason label of
 // elitea_security_signals_capped_total (rowcap.go).
@@ -178,6 +184,8 @@ type SignalMetrics struct {
 	lag          map[string]LagFunc
 
 	reconciled atomic.Uint64
+	// feed is the live feed's stats source (SetFeedStats); nil reads zero.
+	feed atomic.Pointer[func() FeedStats]
 }
 
 // NewSignalMetrics builds the metrics for a registry (nil: Builtin()). The
@@ -474,6 +482,27 @@ func (m *SignalMetrics) Lag(source string) time.Duration {
 	return max(f(m.now()), 0)
 }
 
+// SetFeedStats installs the live feed's stats source (Feed.Stats); nil
+// removes it, and the family reads zero.
+func (m *SignalMetrics) SetFeedStats(f func() FeedStats) {
+	if m == nil {
+		return
+	}
+	if f == nil {
+		m.feed.Store(nil)
+		return
+	}
+	m.feed.Store(&f)
+}
+
+// feedStats reads the live feed's stats now.
+func (m *SignalMetrics) feedStats() FeedStats {
+	if f := m.feed.Load(); f != nil {
+		return (*f)()
+	}
+	return FeedStats{}
+}
+
 // Handler serves GET /metrics with these metrics alone (tests; Main serves
 // them on the audit export's listener).
 func (m *SignalMetrics) Handler() http.Handler {
@@ -527,6 +556,15 @@ func (m *SignalMetrics) WriteTextContext(_ context.Context, w io.Writer) error {
 	b.WriteString("# HELP " + MetricSignalsReconciled + " Security signals the reconcile routine backfilled because the stream did not deliver them.\n")
 	b.WriteString("# TYPE " + MetricSignalsReconciled + " counter\n")
 	fmt.Fprintf(&b, "%s %d\n", MetricSignalsReconciled, m.reconciled.Load())
+	feed := m.feedStats()
+	b.WriteString("# HELP " + MetricFeedFrames + " Frames of the security signal live feed, by outcome: published, publish_failed (the bus refused it; not retried), dropped (the queue waiting for commits was full), expired (the signal's row never became visible before the deadline).\n")
+	b.WriteString("# TYPE " + MetricFeedFrames + " counter\n")
+	for _, o := range []struct {
+		outcome string
+		n       int64
+	}{{"dropped", feed.Dropped}, {"expired", feed.Expired}, {"publish_failed", feed.PublishFailed}, {"published", feed.Published}} {
+		fmt.Fprintf(&b, "%s{outcome=%q} %d\n", MetricFeedFrames, o.outcome, o.n)
+	}
 	_, err := io.WriteString(w, b.String())
 	return err
 }

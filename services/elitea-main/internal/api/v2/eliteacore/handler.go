@@ -41,7 +41,9 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -1454,6 +1456,17 @@ func (h *Handler) deleteEmbeddedSubAgents(ctx context.Context, q relationQuerier
 				_, _ = deleteApplicationToolReferences(ctx, q, schema, embeddedVersionID, "", "")
 			}
 		}
+		// The skill attachments of the embedded versions go with them, so the
+		// frozen skill versions they pin are left unreferenced for the purge
+		// the caller runs (#3714). The table has no version foreign key.
+		// Probed first: a failed statement would abort the caller's
+		// transaction, and this function's deletes are best effort.
+		var hasSkillMapping bool
+		_ = q.QueryRow(ctx, `SELECT to_regclass($1) IS NOT NULL`, schema+".entity_skill_mapping").Scan(&hasSkillMapping) // failure leaves false: skip
+		if hasSkillMapping {
+			_, _ = q.Exec(ctx, fmt.Sprintf(
+				`DELETE FROM %[1]s.entity_skill_mapping WHERE entity_version_id IN (SELECT id FROM %[1]s.application_versions WHERE application_id = $1)`, schema), eAppID)
+		}
 		_, _ = q.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.application_versions WHERE application_id = $1`, schema), eAppID)
 		_, _ = q.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.applications WHERE id = $1`, schema), eAppID)
 	}
@@ -1469,11 +1482,16 @@ func (h *Handler) deleteEmbeddedSubAgents(ctx context.Context, q relationQuerier
 // release the publish records pins the embedded copies, so a failed copy
 // fails the publish instead of publishing an agent that lost a sub-agent
 // (it used to run on the pool after the commit, with failures logged only).
-func (h *Handler) embedSubAgents(ctx context.Context, q relationQuerier, schema, projectID string, sourceVersionID string, targetVersionID int) error {
-	return h.embedSubAgentsRecursive(ctx, q, schema, projectID, sourceVersionID, targetVersionID, 0)
+//
+// It answers the skill-check findings of the skill texts the embed froze
+// (#3714), for the publish to refuse.
+func (h *Handler) embedSubAgents(ctx context.Context, q pgx.Tx, schema, projectID string, sourceVersionID string, targetVersionID int) ([]map[string]any, error) {
+	var findings []map[string]any
+	err := h.embedSubAgentsRecursive(ctx, q, schema, projectID, sourceVersionID, targetVersionID, 0, &findings)
+	return findings, err
 }
 
-func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q relationQuerier, schema, projectID string, sourceVersionID string, targetVersionID int, depth int) error {
+func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q pgx.Tx, schema, projectID string, sourceVersionID string, targetVersionID int, depth int, findings *[]map[string]any) error {
 	if depth > 5 {
 		return nil
 	}
@@ -1535,13 +1553,13 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q relationQuerier
 				 conversation_starters, welcome_message, agent_type, meta, pipeline_settings, soul, avatar_pack, created_at)
 			SELECT $1, name, 'embedded', author_id, llm_settings, instructions,
 				   conversation_starters, welcome_message, agent_type,
-				   COALESCE(meta, '{}'::jsonb) || jsonb_build_object(
+				   `+internaltools.StripSQL(`COALESCE(meta, '{}'::jsonb) || jsonb_build_object(
 					   'source_version_id', $3::text,
 					   'source_application_id', $4::text,
 					   'source_project_id', $5::text,
 					   'parent_published_app_id', $6::text,
 					   'parent_published_version_id', $7::text
-				   ),
+				   )`)+`,
 				   pipeline_settings, soul, avatar_pack,
 				   now() AT TIME ZONE 'UTC'
 			FROM %s.application_versions WHERE id = $2
@@ -1560,26 +1578,24 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q relationQuerier
 			return fmt.Errorf("copy the tool attachments of sub-agent version %s: %w", ref.VersionID, err)
 		}
 
-		// Clone entity_skill_mapping for the embedded version. The embed copied
-		// tool attachments only, so an embedded sub-agent ran without the skills
-		// its author gave it (#406). Publish has the same copy (#351), and fork
-		// has it too (internal/api/oapiserver/publishing.go:149).
-		//
-		// The table has no `entity_id` column (001_initial.sql:422-432): a skill
-		// attachment is keyed by (entity_version_id, skill_id, entity_type) alone.
-		// That is why this statement names four columns where the tool copy above
-		// names five. `entity_type` is carried from the source row rather than
-		// defaulted, because it is part of that key and the chat read matches on it
-		// (internal/db/queries/agent_chat.sql:132). `skill_version_id` rides along
-		// because the same read LEFT JOINs it for the skill instructions — dropping
-		// it embeds a named skill with an empty body.
-		if _, err := q.Exec(ctx, fmt.Sprintf(`
-			INSERT INTO %s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
-			SELECT $2, entity_type, skill_id, skill_version_id, now() AT TIME ZONE 'UTC'
-			FROM %s.entity_skill_mapping WHERE entity_version_id = $1`, schema, schema),
-			ref.VersionID, embeddedVerID); err != nil {
+		// The skill attachments of the embedded version, FROZEN as the
+		// publish freezes its own (#3714, repos/skill_freeze.go). The embed used
+		// to copy the attachment rows as they were (#406), so the embedded
+		// sub-agent pinned the author's editable skill versions and ran every
+		// later edit of them.
+		subVersionID, convErr := strconv.Atoi(ref.VersionID)
+		if convErr != nil {
+			return fmt.Errorf("sub-agent version id %q is not a number: %w", ref.VersionID, convErr)
+		}
+		frozen, err := repos.FreezeSkillAttachmentsTx(ctx, q, schema, projectID, subVersionID, embeddedVerID)
+		if err != nil {
 			return fmt.Errorf("copy the skill attachments of sub-agent version %s: %w", ref.VersionID, err)
 		}
+		var subAgentName, subAgentVersionName string
+		_ = q.QueryRow(ctx, fmt.Sprintf(
+			`SELECT COALESCE(a.name, ''), COALESCE(v.name, '') FROM %[1]s.application_versions v JOIN %[1]s.applications a ON a.id = v.application_id WHERE v.id = $1`, schema),
+			embeddedVerID).Scan(&subAgentName, &subAgentVersionName) // a missing name only shortens the finding's context
+		*findings = append(*findings, frozenSkillFindings(frozen, fmt.Sprintf("sub-agent: %s (%s)", subAgentName, subAgentVersionName))...)
 
 		// Link the embedded copy onto the published version through the real
 		// pair of tables. The author is the embedded version's own author and
@@ -1599,7 +1615,7 @@ func (h *Handler) embedSubAgentsRecursive(ctx context.Context, q relationQuerier
 		}
 
 		// Recursively embed sub-agents of this sub-agent
-		if err := h.embedSubAgentsRecursive(ctx, q, schema, projectID, ref.VersionID, embeddedVerID, depth+1); err != nil {
+		if err := h.embedSubAgentsRecursive(ctx, q, schema, projectID, ref.VersionID, embeddedVerID, depth+1, findings); err != nil {
 			return err
 		}
 	}
@@ -1706,6 +1722,25 @@ func (h *Handler) Unpublish(w http.ResponseWriter, r *http.Request) {
 		}
 	default:
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "version is not published"})
+		return
+	}
+
+	// A reverted version is a draft again, so it follows its skills again: its
+	// attachments are thawed from the frozen copies the publish made back to
+	// the skill versions they were made from, and the copies nothing pins any
+	// more are deleted (#3714, repos/skill_freeze.go). The withdrawn release
+	// keeps its digest; the Marketplace snapshot keeps its own copy of the
+	// text.
+	for _, revertedID := range revertedVersionIDs {
+		if err := repos.ThawSkillAttachmentsTx(ctx, tx, s, int64(revertedID)); err != nil {
+			slog.ErrorContext(ctx, "unpublish: thaw the skill attachments", "schema", s, "version_id", revertedID, "error", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to unpublish agent"})
+			return
+		}
+	}
+	if err := repos.PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, s, projectID); err != nil {
+		slog.ErrorContext(ctx, "unpublish: purge the frozen skill versions", "schema", s, "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "failed to unpublish agent"})
 		return
 	}
 
@@ -1916,6 +1951,12 @@ func (h *Handler) runPublishValidation(
 	if err != nil {
 		return nil, 0
 	}
+
+	// The fingerprint BEFORE the checks read anything: the token is issued
+	// only when the agent still hashes the same afterwards, so a write that
+	// lands while the check runs is not covered by a token for text the check
+	// never saw.
+	hashBefore := h.publishTokenContentHash(ctx, s, versionID)
 
 	if vStatus == "published" {
 		criticalIssues = append(criticalIssues, map[string]any{"field": "version", "issue": "version is already published", "source": "deterministic"})
@@ -2149,6 +2190,12 @@ func (h *Handler) runPublishValidation(
 					continue
 				}
 				saContext := fmt.Sprintf("sub-agent: %s (%s)", saAppName, saVerName)
+				// The model findings of the sub-agent say which model (#3755);
+				// the sub-agent's other findings keep the plain context.
+				saModelContext := saContext
+				if model := h.versionModelName(ctx, s, ref.VersionID); model != "" {
+					saModelContext += ", model: " + model
+				}
 				if len(strings.TrimSpace(saInstr)) < 50 {
 					criticalIssues = append(criticalIssues, map[string]any{
 						"field":   "instructions",
@@ -2217,7 +2264,7 @@ func (h *Handler) runPublishValidation(
 							"field":   "llm_settings",
 							"issue":   "LLM model settings are incomplete (missing model_project_id) — re-select the LLM model in the agent editor before publishing",
 							"source":  "deterministic",
-							"context": saContext,
+							"context": saModelContext,
 						})
 					} else if mpid, ok := saLlm["model_project_id"]; ok && mpid != nil {
 						if fmt.Sprintf("%v", mpid) != publicproject.IDString() {
@@ -2225,7 +2272,7 @@ func (h *Handler) runPublishValidation(
 								"field":   "llm_settings",
 								"issue":   "model is not shared and cannot be used in published agents",
 								"source":  "deterministic",
-								"context": saContext,
+								"context": saModelContext,
 							})
 						}
 					}
@@ -2279,6 +2326,29 @@ func (h *Handler) runPublishValidation(
 		}
 	}
 
+	// The agent's own findings name the agent (#3755), the way a sub-agent's
+	// findings name the sub-agent in `context`; the model findings add the
+	// model, so a check of an agent that wires several models and sub-agents
+	// does not say "model is not shared" without saying whose. A finding that
+	// already names a skill or a sub-agent keeps its own context.
+	parentContext := fmt.Sprintf("agent: %s (%s)", appName, vName)
+	parentModelContext := parentContext
+	if model := h.versionModelName(ctx, s, versionID); model != "" {
+		parentModelContext += ", model: " + model
+	}
+	for _, list := range [][]map[string]any{criticalIssues, warnings} {
+		for _, issue := range list {
+			if existing, present := issue["context"]; present && existing != nil {
+				continue
+			}
+			if issue["field"] == "llm_settings" {
+				issue["context"] = parentModelContext
+			} else {
+				issue["context"] = parentContext
+			}
+		}
+	}
+
 	status := "PASS"
 	httpStatus := http.StatusOK
 	if len(criticalIssues) > 0 {
@@ -2296,7 +2366,7 @@ func (h *Handler) runPublishValidation(
 	// (issue 855).
 	var token *string
 	if status != "FAIL" {
-		if hash := h.publishTokenContentHash(ctx, s, versionID); hash != "" {
+		if hash := h.publishTokenContentHash(ctx, s, versionID); hash != "" && hash == hashBefore {
 			t := issuePublishValidationToken(versionID, hash, time.Now().Add(publishValidationTokenTTL))
 			token = &t
 		}
@@ -2331,6 +2401,20 @@ func (h *Handler) runPublishValidation(
 	}
 
 	return resp, httpStatus
+}
+
+// versionModelName is the model_name of a version's llm_settings, or "" when
+// it names none.
+func (h *Handler) versionModelName(ctx context.Context, schema, versionID string) string {
+	var raw *string
+	_ = h.pool.QueryRow(ctx, fmt.Sprintf(`SELECT llm_settings::text FROM %s.application_versions WHERE id = $1`, schema), versionID).Scan(&raw) // failure leaves nil, safe
+	if raw == nil {
+		return ""
+	}
+	var llm map[string]any
+	_ = json.Unmarshal([]byte(*raw), &llm) // DB jsonb column; malformed means no model
+	name, _ := llm["model_name"].(string)
+	return strings.TrimSpace(name)
 }
 
 func (h *Handler) PublishValidate(w http.ResponseWriter, r *http.Request) {
@@ -3163,12 +3247,10 @@ func (h *Handler) DeleteIcon(w http.ResponseWriter, r *http.Request) {
 // path applied before, and an entry that names no type is a plain agent.
 func storedAgentType(raw string) (string, bool) {
 	switch raw {
-	case "", "agent", "openai":
-		return "openai", true
-	case "react", "dial", "pipeline":
-		return raw, true
+	case "":
+		return agenttype.Agent, true
 	default:
-		return "", false
+		return agenttype.Normalize(raw)
 	}
 }
 
@@ -3417,7 +3499,7 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 		if firstVer, ok := versions[0].(map[string]any); ok {
 			at, _ := firstVer["agent_type"].(string)
 			if _, ok := storedAgentType(at); !ok {
-				errorAgents = append(errorAgents, map[string]any{"index": ae.entityIdx, "name": name, "msg": "Import function has been failed: invalid agent_type"})
+				errorAgents = append(errorAgents, map[string]any{"index": ae.entityIdx, "name": name, "msg": "Import function has been failed: invalid agent_type: " + agenttype.Message(at)})
 				importedAgents = append(importedAgents, importedAgentInfo{appID: -1})
 				continue
 			}
@@ -3501,6 +3583,8 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			// Before meta is encoded: it rewrites meta.icon_meta to this
 			// project's copy of the still (#1853).
 			avatarPackJSON, avatarPackErr := h.carriedAvatarPack(ctx, v, projectID)
+			// #3751: an exported agent may name the Code sandbox this install lacks.
+			dropUnavailableImportedTools(v)
 			metaJSON, metaErr := importedJSONObject(v, "meta")
 			soulJSON, soulErr := importedSoul(v)
 			if columnErr := errors.Join(llmErr, startersErr, metaErr, soulErr, avatarPackErr); columnErr != nil {
@@ -4377,8 +4461,8 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 				vName = "latest"
 			}
 			agentType, _ := v["agent_type"].(string)
-			if agentType == "" {
-				agentType = "openai"
+			if stored, ok := storedAgentType(agentType); ok {
+				agentType = stored
 			}
 			instructions, _ := v["instructions"].(string)
 			welcomeMsg, _ := v["welcome_message"].(string)
@@ -4441,6 +4525,8 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			for k, mv := range metaIn {
 				forkMeta[k] = mv
 			}
+			// #3751: a fork keeps no Code sandbox switch this install cannot serve.
+			internaltools.DropUnavailable(forkMeta)
 			// Set parent info
 			sourceAppID, _ := app["id"].(string)
 			sourceOwnerID, _ := app["owner_id"].(string)

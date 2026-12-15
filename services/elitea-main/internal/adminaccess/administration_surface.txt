@@ -19,6 +19,7 @@ DELETE /api/v2/admin/retention/policies/{dataClass}/projects/{projectID}
 DELETE /api/v2/admin/roles/{scope}/{mode}
 DELETE /api/v2/admin/scim_clients/administration/{id}
 DELETE /api/v2/admin/scim_group_bindings/administration/{id}
+DELETE /api/v2/admin/security_signal_routes/{route_id}
 DELETE /api/v2/admin/toolkit_types/administration/{type}/projects/{projectID}
 DELETE /api/v2/admin/users/administration/{projectID}
 DELETE /api/v2/admin/users/{mode}/{projectID}
@@ -40,6 +41,7 @@ GET /api/v2/admin/access/sealed_credentials
 GET /api/v2/admin/access/tokens
 GET /api/v2/admin/agent_identities
 GET /api/v2/admin/agent_registry
+GET /api/v2/admin/audit/event_types
 GET /api/v2/admin/audit_export/chain_state
 GET /api/v2/admin/audit_export/settings
 GET /api/v2/admin/audit_export/sinks
@@ -100,12 +102,15 @@ GET /api/v2/admin/scim_group_bindings/administration
 GET /api/v2/admin/scim_group_bindings/administration/administration_roles
 GET /api/v2/admin/scim_group_bindings/administration/project_roles/{projectID}
 GET /api/v2/admin/security_signal_responses
+GET /api/v2/admin/security_signal_routes
+GET /api/v2/admin/security_signal_routes/{route_id}
 GET /api/v2/admin/security_signal_rules
 GET /api/v2/admin/security_signals
 GET /api/v2/admin/security_signals/aggregates
 GET /api/v2/admin/security_signals/client_health
 GET /api/v2/admin/security_signals/posture
 GET /api/v2/admin/security_signals/references/{reference}
+GET /api/v2/admin/security_signals/stream
 GET /api/v2/admin/security_signals/{signal_id}
 GET /api/v2/admin/system_info/{mode}
 GET /api/v2/admin/toolkit_types/administration
@@ -204,7 +209,9 @@ POST /api/v2/admin/scim_clients/administration/{id}/revoke
 POST /api/v2/admin/scim_clients/administration/{id}/rotate
 POST /api/v2/admin/scim_group_bindings/administration
 POST /api/v2/admin/security_signal_responses/{response_id}:end
+POST /api/v2/admin/security_signal_routes
 POST /api/v2/admin/security_signal_rules/{rule_id}/reset
+POST /api/v2/admin/security_signal_rules/{rule_id}:dry_run
 POST /api/v2/admin/security_signals/administration/reidentify
 POST /api/v2/admin/security_signals/{signal_id}/actions/{action}
 POST /api/v2/admin/toolkit_types/administration/bulk
@@ -249,6 +256,7 @@ PUT /api/v2/admin/retention/policies/{dataClass}
 PUT /api/v2/admin/retention/policies/{dataClass}/projects/{projectID}
 PUT /api/v2/admin/roles/{scope}/{mode}
 PUT /api/v2/admin/scim_group_bindings/administration/{id}
+PUT /api/v2/admin/security_signal_routes/{route_id}
 PUT /api/v2/admin/security_signal_rules/{rule_id}
 PUT /api/v2/admin/security_signals/{signal_id}/review
 PUT /api/v2/admin/toolkit_types/administration/{type}

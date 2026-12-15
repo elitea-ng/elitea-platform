@@ -108,9 +108,16 @@ describe('parseHostEntry', () => {
 });
 
 describe('imagePolicyFromSettings', () => {
-  it('is open when the server sends open or no mode (a server before the setting)', () => {
+  it('is open only for an explicit open', () => {
     expect(imagePolicyFromSettings('open', [], [ORIGIN])).toEqual(OPEN_IMAGE_POLICY);
-    expect(imagePolicyFromSettings(undefined, undefined, [ORIGIN])).toEqual(OPEN_IMAGE_POLICY);
+  });
+
+  it('fails closed when the mode is missing or null (a server before the setting)', () => {
+    const closed = { mode: 'allowlist', origins: [ORIGIN], hosts: [] };
+    expect(imagePolicyFromSettings(undefined, undefined, [ORIGIN])).toEqual(closed);
+    expect(imagePolicyFromSettings(null, null, [ORIGIN])).toEqual(closed);
+    expect(imagePolicyFromSettings('', undefined, [ORIGIN])).toEqual(closed);
+    expect(imagePolicyFromSettings('OPEN', undefined, [ORIGIN])).toEqual(closed);
   });
 
   it('reads allowlist, and a mode it does not know, as allowlist', () => {

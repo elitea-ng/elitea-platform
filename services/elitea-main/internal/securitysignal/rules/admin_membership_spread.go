@@ -43,6 +43,7 @@ const (
 func MembershipSpread() Rule {
 	return Rule{
 		ID:            securitysignal.TypeAdminMembershipSpread,
+		GroupBy:       GroupByActor,
 		Title:         "One actor writes central memberships into many projects, or gives one account many",
 		Types:         []string{securitysignal.TypeAdminMembershipGranted},
 		Groups:        membershipSpreadGroups,

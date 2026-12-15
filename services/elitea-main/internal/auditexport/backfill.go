@@ -100,7 +100,7 @@ func (e *BackfillError) Is(target error) bool { return target == ErrBackfill }
 // (a function, so the bound is read at the time of every request) are
 // required.
 // BackfillDB is what a backfill needs of the pool: a transaction, and a
-// session for the sink lock.
+// session for the sink lock (taken out of the pool while it is held).
 type BackfillDB interface {
 	DB
 	TxBeginner
@@ -191,8 +191,8 @@ var backfillStatements = []struct {
 	{StreamRunSteps, backfillTableSQL("elitea_runtime.run_steps", "recorded_at")},
 }
 
-// backfillLockWait bounds the wait for the sink lock as a relay's own wait
-// does (lockSink): a batch holds it at most for its send timeout.
+// backfillLockWait bounds an administrator's wait for the sink lock
+// (waitSinkLock): a batch holds it at most for its send timeout.
 const backfillLockWait = 2*DefaultExportTimeout + 30*time.Second
 
 // RequestBackfill moves every position of sinkID back to the first row at
@@ -235,7 +235,7 @@ func (s *BackfillService) RequestBackfill(ctx context.Context, sinkID string, fr
 		}
 		return BackfillResult{}, fmt.Errorf("read the export sink: %w", err)
 	}
-	unlock, err := lockSinkSession(ctx, s.DB, name, backfillLockWait)
+	unlock, err := waitSinkLock(ctx, s.DB, name, backfillLockWait)
 	if err != nil {
 		return BackfillResult{}, err
 	}

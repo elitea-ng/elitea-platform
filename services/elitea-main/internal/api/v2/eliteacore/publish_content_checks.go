@@ -18,6 +18,7 @@ import (
 	"log/slog"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/publishcontent"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
 // instructionsContentFindings returns the critical findings for one agent's
@@ -111,6 +112,22 @@ func (h *Handler) skillContentFindings(ctx context.Context, s, versionID, owner 
 		}
 		return []map[string]any{finding}
 	}
+	return skillTextFindings(skills, owner)
+}
+
+// frozenSkillFindings runs the skill checks on the texts a publish froze
+// (#3714), so the publish judges exactly what the published version runs.
+func frozenSkillFindings(frozen []repos.FrozenSkill, owner string) []map[string]any {
+	skills := make([]attachedSkillContent, 0, len(frozen))
+	for _, skill := range frozen {
+		skills = append(skills, attachedSkillContent{name: skill.Name, instructions: skill.Instructions})
+	}
+	return skillTextFindings(skills, owner)
+}
+
+// skillTextFindings returns the critical findings for skill texts. owner is
+// empty for the main agent and the sub-agent label otherwise.
+func skillTextFindings(skills []attachedSkillContent, owner string) []map[string]any {
 	var findings []map[string]any
 	for _, skill := range skills {
 		skillContext := "skill: " + skill.name

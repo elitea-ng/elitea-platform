@@ -142,12 +142,13 @@ interface ReadProps {
   readonly reference: string;
   /** undefined while membership is not known: the link is off. */
   readonly member: boolean | undefined;
+  /** Whether the central read may be offered (the console's action; false in the project view). */
+  readonly mayCentral: boolean;
 }
 
-function useEvidenceRead({ detail, reference, member: known }: ReadProps) {
+function useEvidenceRead({ detail, reference, member: known, mayCentral }: ReadProps) {
   const member = known === true;
   const resolve = useResolveEvidence(member ? detail.project_id : undefined);
-  const mayCentral = useSignalActions()(SIGNAL_ACTION.evidenceRead);
   const [asking, setAsking] = useState(false);
   const run = member ? (detail.correlation.execution_id ?? undefined) : undefined;
   const steps = useRunSteps(member ? detail.project_id : undefined, run);
@@ -203,18 +204,31 @@ export interface SecuritySignalEvidenceProps {
   readonly projectView?: boolean | undefined;
 }
 
-/** The link of a detail that carries a reference: membership is asked only here. */
-function ReferencedEvidence({ detail, reference, projectView }: SecuritySignalEvidenceProps & { readonly reference: string }): ReactNode {
-  const member = useMemberReadsEvidence(detail.project_id, projectView === true);
-  return <EvidenceRead detail={detail} reference={reference} member={member} />;
+type ReferencedProps = Omit<SecuritySignalEvidenceProps, 'projectView'> & { readonly reference: string };
+
+/** The console's link: membership is asked here, and the central read follows the console action. */
+function CentralEvidence({ detail, reference }: ReferencedProps): ReactNode {
+  const member = useMemberReadsEvidence(detail.project_id, false);
+  const mayCentral = useSignalActions()(SIGNAL_ACTION.evidenceRead);
+  return <EvidenceRead detail={detail} reference={reference} member={member} mayCentral={mayCentral} />;
+}
+
+/**
+ * The project view's link (E5.11, issue 2413): the caller reads through the
+ * project routes only, so the console's capability document (a central
+ * route) is never read and no central read is offered.
+ */
+function ProjectEvidence({ detail, reference }: ReferencedProps): ReactNode {
+  return <EvidenceRead detail={detail} reference={reference} member mayCentral={false} />;
 }
 
 export function SecuritySignalEvidence({ detail, projectView }: SecuritySignalEvidenceProps): ReactNode {
   const reference = detail.signal.evidence?.ref;
+  const Referenced = projectView === true ? ProjectEvidence : CentralEvidence;
   return (
     <Box data-testid="security-signal-evidence">
       {reference ? (
-        <ReferencedEvidence detail={detail} reference={reference} projectView={projectView} />
+        <Referenced detail={detail} reference={reference} />
       ) : (
         <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} data-testid="security-signal-evidence-none">
           {noLinkReason(detail)}

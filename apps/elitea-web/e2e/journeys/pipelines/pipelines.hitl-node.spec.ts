@@ -30,6 +30,7 @@ import {
   storedNodeIds,
   type CreatedPipeline,
 } from '../../fixtures/pipelines';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 const HITL_NODE_ID = 'HITL_1';
 
@@ -114,11 +115,11 @@ test('the Edit route is unlocked by choosing an Edit-state-key first', async ({ 
   await expect(editRoute).toBeDisabled();
 
   const editStateKey = card.getByRole('combobox', { name: 'Value' });
-  await editStateKey.click();
+  await openMuiSelect(editStateKey);
   await page.getByRole('option', { name: 'input', exact: true }).click();
 
   await expect(editRoute).toBeEnabled({ timeout: 10_000 });
-  await editRoute.click();
+  await openMuiSelect(editRoute);
   await page.getByRole('option', { name: 'LLM_1', exact: true }).click();
   await expect(card.getByText('Provide an edit state key before using the Edit route.')).toHaveCount(0);
 
@@ -157,7 +158,7 @@ test('the HITL node\'s Input picker is enabled only when the user message is F-S
   // F-String — only then does the tooltip's stated condition ("Available
   // only when the User message type is set to F-String") hold.
   const messageType = card.getByRole('combobox', { name: 'Type' });
-  await messageType.click();
+  await openMuiSelect(messageType);
   await page.getByRole('option', { name: 'F-String', exact: true }).click();
 
   await expect(inputPicker).toBeEnabled({ timeout: 10_000 });

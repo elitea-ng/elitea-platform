@@ -34,6 +34,7 @@ import { expect, test } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID } from '../../fixtures/api';
+import { openMuiSelect } from '../../fixtures/muiSelect';
 
 /** The synchronous run route the pane presses Run onto. */
 const TEST_TOOL_RE = /\/elitea_core\/test_tool\/prompt_lib\/(\d+)\/([^/?]+)/;
@@ -97,7 +98,7 @@ test('J17b: the toolkit editor offers a Test settings pane that runs one tool an
 
   const picker = pane.getByRole('combobox').first();
   await expect(picker, 'the Test settings pane must offer a tool picker').toBeVisible({ timeout: 60_000 });
-  await picker.click();
+  await openMuiSelect(picker);
 
   // The toolkit's OWN tool, from its saved `selected_tools` — the picker's
   // first tier. A picker listing every type's tools would show more than one.
@@ -184,7 +185,7 @@ test('elitea_issues: #4028 — clearing a filled test-tool field does not leave 
 
   const picker = pane.getByRole('combobox').first();
   await expect(picker).toBeVisible({ timeout: 60_000 });
-  await picker.click();
+  await openMuiSelect(picker);
   await page.getByRole('option', { name: /create file/i }).click();
 
   await pane.getByLabel('Filename', { exact: true }).fill(`${name}.txt`);

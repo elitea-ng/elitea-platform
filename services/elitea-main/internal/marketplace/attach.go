@@ -62,7 +62,7 @@ ON CONFLICT ON CONSTRAINT _entity_tool_unique DO NOTHING`, schema),
 		if _, err := db.Exec(ctx, fmt.Sprintf(`
 INSERT INTO %[1]s.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
 SELECT $1, 'agent', s.id,
-       (SELECT v.id FROM %[1]s.skill_versions v WHERE v.skill_id = s.id
+       (SELECT v.id FROM %[1]s.skill_versions v WHERE v.skill_id = s.id AND v.status <> 'embedded'
         ORDER BY (v.id::text = COALESCE(s.meta->>'default_version_id', '')) DESC, v.id DESC LIMIT 1),
        now() AT TIME ZONE 'UTC'
 FROM %[1]s.skills s WHERE s.id = $2

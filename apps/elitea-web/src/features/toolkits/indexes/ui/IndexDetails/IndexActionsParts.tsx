@@ -9,10 +9,11 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { GearIcon } from '@/shared/ui/icons/gear-icon';
 import { BaseSwitch } from '@/shared/ui/BaseSwitch';
-import { BaseModal } from '@/shared/ui/BaseModal';
 import { DiscardButton } from '@/shared/ui/DiscardButton';
 
 import type { ScheduleEntry } from '../../model/indexesStore';
+
+import { ReindexButton, ReindexConfirmModal } from './ReindexButton';
 
 /**
  * `IndexActions.tsx`'s (unit A4a) render-branch sub-components, split into
@@ -142,75 +143,13 @@ function ScheduleSwitch(props: ScheduleSwitchProps): ReactNode {
  * configuration form to save (the run/history tabs, and any caller that has
  * not wired the hook) — which is exactly when only "Reindex" is offered.
  */
-interface ReindexButtonProps {
-  readonly indexName: string;
-  readonly disabled: boolean;
-  /** Why a reindex cannot start now (the view, or issue 3474's Index data gate); `null` when it can. */
-  readonly reindexDisabledReason: string | null;
-  readonly onIndexData: () => void;
-}
-
-/**
- * elitea_issues: #5984 — reindexing must be confirmed before it starts:
- * "Reindex confirmation / Are you sure to reindex the [index name] index?
- * This will replace all current index data and can't be undone once
- * started." Previously `onClick` called `onIndexData` directly with no
- * confirmation step. `shared/ui`'s `DiscardButton` covers the identical
- * confirm-then-fire shape but hardcodes `confirmText: 'Discard'` and
- * `alarm: true` (a destructive-action look wrong for a constructive
- * "Reindex"), so this composes `BaseModal` directly instead of widening
- * that shared component's API for one caller.
- */
-function ReindexButton(props: ReindexButtonProps): ReactNode {
-  const { indexName, disabled, reindexDisabledReason, onIndexData } = props;
-  const [confirmOpen, setConfirmOpen] = useState(false);
-
-  const onOpenConfirm = useCallback(() => setConfirmOpen(true), []);
-  const onCloseConfirm = useCallback(() => setConfirmOpen(false), []);
-  const onConfirmReindex = useCallback(() => {
-    onCloseConfirm();
-    onIndexData();
-  }, [onCloseConfirm, onIndexData]);
-
-  return (
-    <>
-      <Tooltip title={reindexDisabledReason ?? ''}>
-        <Box component="span">
-          <MuiButton
-            variant="elitea"
-            color="secondary"
-            onClick={onOpenConfirm}
-            disabled={disabled || reindexDisabledReason !== null}
-            sx={{ minWidth: '4.875rem' }}
-          >
-            {t('features.toolkits.indexActions.reindex', 'Reindex')}
-          </MuiButton>
-        </Box>
-      </Tooltip>
-      <BaseModal
-        variant="simple"
-        open={confirmOpen}
-        onClose={onCloseConfirm}
-        onConfirm={onConfirmReindex}
-        title={t('features.toolkits.indexActions.reindexConfirmTitle', 'Reindex confirmation')}
-        content={t(
-          'features.toolkits.indexActions.reindexConfirmContent',
-          "Are you sure to reindex the {{indexName}} index? This will replace all current index data and can't be undone once started.",
-          { indexName },
-        )}
-        actions={{
-          confirmText: t('features.toolkits.indexActions.reindex', 'Reindex'),
-        }}
-      />
-    </>
-  );
-}
-
 export interface IndexConfigSaveActions {
   readonly isDirty: boolean;
   readonly isSaving: boolean;
   readonly onSave: () => void;
   readonly onSaveAndReindex: () => void;
+  /** Reports and refuses an invalid form before the confirmation opens — see `useIndexConfigSave`. */
+  readonly checkCanSave: () => boolean;
 }
 
 export interface EditModeActionsProps {
@@ -247,10 +186,29 @@ export interface EditModeActionsProps {
  * disables both. "Save & Reindex" is also disabled, with its reason as the
  * tooltip, when a reindex cannot start at all (`reindexDisabledReason`, e.g.
  * the toolkit's Index data tool is off — issue 3474); Save stays available.
+ *
+ * "Save & Reindex" replaces the index data exactly as "Reindex" does, so it
+ * asks the same "Reindex confirmation" first (issue 3689, v1 parity). An
+ * invalid form is refused before the dialog opens; Cancel saves nothing.
  */
-function SaveActions(props: { readonly configSave: IndexConfigSaveActions; readonly isActionsDisabled: boolean; readonly reindexDisabledReason: string | null }): ReactNode {
-  const { configSave, isActionsDisabled, reindexDisabledReason } = props;
+function SaveActions(props: {
+  readonly indexName: string;
+  readonly configSave: IndexConfigSaveActions;
+  readonly isActionsDisabled: boolean;
+  readonly reindexDisabledReason: string | null;
+}): ReactNode {
+  const { indexName, configSave, isActionsDisabled, reindexDisabledReason } = props;
   const disabled = isActionsDisabled || configSave.isSaving;
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const { checkCanSave, onSaveAndReindex } = configSave;
+  const onRequestSaveAndReindex = useCallback(() => {
+    if (checkCanSave()) setConfirmOpen(true);
+  }, [checkCanSave]);
+  const onCloseConfirm = useCallback(() => setConfirmOpen(false), []);
+  const onConfirmSaveAndReindex = useCallback(() => {
+    setConfirmOpen(false);
+    onSaveAndReindex();
+  }, [onSaveAndReindex]);
   return (
     <>
       <MuiButton
@@ -269,7 +227,7 @@ function SaveActions(props: { readonly configSave: IndexConfigSaveActions; reado
           <MuiButton
             variant="elitea"
             color="secondary"
-            onClick={configSave.onSaveAndReindex}
+            onClick={onRequestSaveAndReindex}
             disabled={disabled || reindexDisabledReason !== null}
             data-testid="index-config-save-reindex"
             sx={{ minWidth: '4.875rem' }}
@@ -278,6 +236,13 @@ function SaveActions(props: { readonly configSave: IndexConfigSaveActions; reado
           </MuiButton>
         </Box>
       </Tooltip>
+      <ReindexConfirmModal
+        open={confirmOpen}
+        indexName={indexName}
+        confirmText={t('features.toolkits.indexActions.saveAndReindex', 'Save & Reindex')}
+        onClose={onCloseConfirm}
+        onConfirm={onConfirmSaveAndReindex}
+      />
     </>
   );
 }
@@ -309,6 +274,7 @@ export function EditModeActions(props: EditModeActionsProps): ReactNode {
       />
       {isDirty && configSave !== undefined ? (
         <SaveActions
+          indexName={indexName}
           configSave={configSave}
           isActionsDisabled={isActionsDisabled}
           reindexDisabledReason={reindexDisabledReason}

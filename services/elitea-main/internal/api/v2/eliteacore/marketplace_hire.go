@@ -16,6 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/marketplace"
@@ -136,7 +137,7 @@ func insertDefinitionVersion(ctx context.Context, q relationQuerier, schema stri
 INSERT INTO %s.application_versions
     (application_id, name, status, author_id, llm_settings, instructions, conversation_starters, welcome_message,
      agent_type, meta, pipeline_settings, soul, avatar_pack, created_at)
-VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::jsonb, $8, $9, $10::jsonb, $11::jsonb, $12::jsonb, $13::jsonb,
+VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::jsonb, $8, $9, `+internaltools.StripSQL("$10::jsonb")+`, $11::jsonb, $12::jsonb, $13::jsonb,
         now() AT TIME ZONE 'UTC')
 RETURNING id`, schema),
 		applicationID, name, status, authorID, jsonText(version.LLMSettings, "{}"), version.Instructions,

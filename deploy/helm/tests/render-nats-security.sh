@@ -554,8 +554,13 @@ check("the gateway reads the credential change subject and may not publish it (#
       and CRED not in users.get(URI("elitea-llm-gateway"), {}).get("publish", {}).get("allow", []))
 check("only the gateway reads the credential change subject (#3515)",
       [i for i in ALL if CRED in users.get(URI(i), {}).get("subscribe", {}).get("allow", [])] == ["elitea-llm-gateway"])
-check("elitea-main reads exactly the four families the SSE route forwards",
-      sorted(mainp.get("subscribe", {}).get("allow", [])) == sorted(["elitea.events.project.*.presence", "elitea.events.project.*.workspace", "elitea.events.project.*.conversations", ALERTS, "_INBOX_elitea-main.>"]), mainp.get("subscribe"))
+check("elitea-main reads exactly the four families the SSE route forwards and the signal feed",
+      sorted(mainp.get("subscribe", {}).get("allow", [])) == sorted(["elitea.events.project.*.presence", "elitea.events.project.*.workspace", "elitea.events.project.*.conversations", ALERTS, "elitea.events.security.signals", "_INBOX_elitea-main.>"]), mainp.get("subscribe"))
+check("elitea-main publishes and reads the security signal live feed; no other identity reads or publishes it (E5.12)",
+      "elitea.events.security.signals" in mainp.get("publish", {}).get("allow", [])
+      and [i for i in ALL if any(p.startswith("elitea.events.security") or p in ("elitea.events.>", "elitea.>", ">")
+                                 for p in users.get(URI(i), {}).get("subscribe", {}).get("allow", [])
+                                 + users.get(URI(i), {}).get("publish", {}).get("allow", []))] == ["elitea-main"], mainp)
 gwp = users.get(URI("elitea-llm-gateway"), {}).get("publish", {}).get("allow", [])
 check("the gateway cannot publish on elitea-main's presence family", not any(p.startswith("elitea.") for p in gwp), gwp)
 mainpub = mainp.get("publish", {}).get("allow", [])

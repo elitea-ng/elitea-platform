@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { HttpResponse, http } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -56,9 +56,18 @@ function serveDocument(document: ConsoleDocument): void {
   server.use(http.get('*/admin/console', () => HttpResponse.json(document)));
 }
 
+/**
+ * The router the running test mounted. afterEach waits for it to settle
+ * before it unmounts: a transition (the landing redirect, a pending loader)
+ * still in flight when the test ends would set React state after jsdom is
+ * torn down and fail the run with an unhandled `window is not defined`.
+ */
+let mounted: ReturnType<typeof createAdminRouter> | undefined;
+
 function mountAdmin(path: string): ReturnType<typeof createAdminRouter> {
   window.history.replaceState(null, '', `/admin/app${path}`);
   const router = createAdminRouter();
+  mounted = router;
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
   });
@@ -137,9 +146,21 @@ beforeEach(() => {
   server.use(getGetClientDiscoveryMockHandler(discoveryWithContact('Service desk: help@example.com')));
 });
 
-afterEach(() => {
-  resetGeneratedClient();
-  window.localStorage.clear();
+afterEach(async () => {
+  const router = mounted;
+  mounted = undefined;
+  try {
+    if (router) {
+      await waitFor(() => {
+        expect(router.state.status).toBe('idle');
+        expect(router.state.isLoading).toBe(false);
+      });
+    }
+  } finally {
+    cleanup();
+    resetGeneratedClient();
+    window.localStorage.clear();
+  }
 });
 
 describe('Admin › Home', () => {

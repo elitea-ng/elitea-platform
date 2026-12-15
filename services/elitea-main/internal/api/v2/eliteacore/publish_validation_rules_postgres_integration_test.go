@@ -216,7 +216,7 @@ func TestPublishValidationMainAgentNameAndDescription(t *testing.T) {
 		}
 	}
 	for _, finding := range append(append([]pubValFinding{}, result.CriticalIssues...), result.Warnings...) {
-		if finding.Field == "description" && finding.Context == "" {
+		if finding.Field == "description" && strings.HasPrefix(finding.Context, "agent: ") {
 			descFound = true
 		}
 	}
@@ -575,5 +575,34 @@ func TestPublishValidationRefusesACycleThroughAPipelineAndAFourthLevel(t *testin
 	if recorder.Code != http.StatusUnprocessableEntity || len(result.CriticalIssues) != 1 ||
 		!containsFold(result.CriticalIssues[0].Issue, "circular") {
 		t.Fatalf("a cycle through a pipeline: %d %+v", recorder.Code, result.CriticalIssues)
+	}
+}
+
+// TestPublishValidationModelFindingsNameTheAgentAndTheModel — #3755: the
+// finding about the agent's own model and the finding about a sub-agent's
+// model each say whose model it is and which one, in `context`.
+func TestPublishValidationModelFindingsNameTheAgentAndTheModel(t *testing.T) {
+	pool := newPubValRulesPool(t)
+	parent := seedPubValAgent(t, pool, "ctx parent", "a fixture agent long enough to pass the floor")
+	child := seedPubValAgent(t, pool, "ctx child", "a fixture agent long enough to pass the floor")
+	attachPubValSubAgent(t, pool, parent.appID, parent.versionID, child.appID, child.versionID, "sub-ctx")
+	setPubValLLMSettings(t, pool, parent.versionID, `{"model_name":"parent-model"}`)
+	setPubValLLMSettings(t, pool, child.versionID, `{"model_name":"child-model","model_project_id":"2"}`)
+
+	_, result := doPubValValidate(t, pubValRouter(eliteacore.NewHandler(pool)), parent.versionID, "rel-ctx")
+
+	contexts := map[string]bool{}
+	for _, finding := range result.CriticalIssues {
+		if finding.Field == "llm_settings" {
+			contexts[finding.Context] = true
+		}
+	}
+	for _, want := range []string{
+		"agent: ctx parent (base), model: parent-model",
+		"sub-agent: ctx child (base), model: child-model",
+	} {
+		if !contexts[want] {
+			t.Errorf("no llm_settings finding with context %q; got %v", want, contexts)
+		}
 	}
 }

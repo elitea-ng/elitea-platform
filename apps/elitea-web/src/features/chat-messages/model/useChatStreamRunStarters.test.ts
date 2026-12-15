@@ -123,6 +123,21 @@ describe("classifyStartFailure", () => {
     ).not.toHaveProperty("grantsOff");
   });
 
+  it("names the per-message skill limit when a message uses more than five skills (#3711)", () => {
+    expect(
+      classifyStartFailure(
+        httpError(422, { error: "project_skills_limit", message: "This message uses 6 skills. A message can use at most 5." }),
+      ),
+    ).toEqual({
+      started: false,
+      reason: "rejected",
+      message: "This message uses 6 skills. A message can use at most 5.",
+    });
+    expect(classifyStartFailure(httpError(422, { error: "project_skills_limit" }))).toMatchObject({
+      message: "A message can use at most five skills. Remove a ~skill mention or a picked skill, then send.",
+    });
+  });
+
   it("prefers safe_message, the field every Go producer actually writes", () => {
     expect(
       classifyStartFailure(

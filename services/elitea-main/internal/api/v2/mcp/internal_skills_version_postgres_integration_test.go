@@ -95,20 +95,33 @@ func TestInternalSkillVersionSelectionAndAtomicUpdatesPostgres(t *testing.T) {
 	if named.Name != "version-contract" || named.Description != "Updated purpose" || named.Instructions != "Flat rules" || len(named.Tags) != 0 {
 		t.Fatalf("flat persisted=%+v", named)
 	}
-	for _, status := range []string{"published", "embedded"} {
-		if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET status=$1 WHERE id=$2`, status, namedID); err != nil {
+	// A published version is visible and read-only: the update is refused
+	// with a conflict and rolls back.
+	//
+	// An `embedded` skill version is the frozen copy an agent publish makes
+	// (#3714, repos/skill_freeze.go). It is not a version of the skill anyone
+	// can address: the version reads do not return it, so the update finds no
+	// such version (404) and changes nothing. Before #3714 no writer produced
+	// an `embedded` skill version (the legacy runtime writes the status on
+	// agent versions only), so this case stood for "some read-only status"
+	// and now pins the frozen copy's rule.
+	for _, tc := range []struct {
+		status string
+		want   int
+	}{{"published", http.StatusConflict}, {"embedded", http.StatusNotFound}} {
+		if _, err := pool.Exec(ctx, `UPDATE p_1.skill_versions SET status=$1 WHERE id=$2`, tc.status, namedID); err != nil {
 			t.Fatal(err)
 		}
 		refused, err := executor.Execute(ctx, 1, 73, internalUpdateSkill, map[string]any{"skill_id": skillID, "description": "Must roll back", "version": map[string]any{"id": namedID, "instructions": "Forbidden"}})
-		if err != nil || refused.status != http.StatusConflict {
-			t.Fatalf("%s status=%d err=%v", status, refused.status, err)
+		if err != nil || refused.status != tc.want {
+			t.Fatalf("%s status=%d err=%v, want %d", tc.status, refused.status, err, tc.want)
 		}
-		fresh, err := repo.Get(ctx, "1", skillID)
-		if err != nil {
+		var description, instructions string
+		if err := pool.QueryRow(ctx, `SELECT COALESCE(sk.description,''), sv.instructions FROM p_1.skills sk JOIN p_1.skill_versions sv ON sv.skill_id=sk.id WHERE sk.id=$1 AND sv.id=$2`, skillID, namedID).Scan(&description, &instructions); err != nil {
 			t.Fatal(err)
 		}
-		if fresh.Description != "Updated purpose" || fresh.Instructions != "Flat rules" {
-			t.Fatalf("%s changed data: %+v", status, fresh)
+		if description != "Updated purpose" || instructions != "Flat rules" {
+			t.Fatalf("%s changed data: description=%q instructions=%q", tc.status, description, instructions)
 		}
 	}
 	metadata, err := executor.Execute(ctx, 1, 73, internalUpdateSkill, map[string]any{"skill_id": skillID, "description": "Metadata remains editable"})

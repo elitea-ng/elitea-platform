@@ -26,12 +26,15 @@ package eliteacore
 
 import (
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/elitea-ng/elitea-platform/libs/go/faults"
+	"github.com/elitea-ng/elitea-platform/libs/go/faults/httperr"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 )
 
@@ -64,7 +67,7 @@ func parseAuditFilters(r *http.Request) auditFilters {
 	return auditFilters{
 		search:      query.Get("search"),
 		tab:         auditTab(query.Get("tab")),
-		eventTypes:  splitEventTypes(query.Get("event_type")),
+		eventTypes:  splitEventTypes(query["event_type"]),
 		httpMethod:  strings.ToUpper(query.Get("http_method")),
 		onlyErrors:  strings.EqualFold(query.Get("is_error"), "true"),
 		userID:      optionalInt(query.Get("user_id")),
@@ -85,13 +88,32 @@ func parseAuditFilters(r *http.Request) auditFilters {
 // 6738). Before this the reversed window reached the SQL as it was, every
 // range condition matched nothing, and the page showed an empty audit trail
 // that looked like a quiet period.
+//
+// An event_type outside the vocabulary and the legacy types answers 400
+// audit.event_type_unknown (ADR-0058 E10.8, issue 3646), for the same
+// reason: a misspelt type matched no row and read as a quiet period.
 func parseAuditRequest(w http.ResponseWriter, r *http.Request) (auditFilters, bool) {
 	filters := parseAuditFilters(r)
 	if reversedDateRange(filters.dateFrom, filters.dateTo) {
 		writeInvalidDateRange(w)
 		return auditFilters{}, false
 	}
+	if !filterableEventTypes(filters.eventTypes) {
+		httperr.Write(w, r, slog.Default(), http.StatusBadRequest, faults.New(faults.AuditEventTypeUnknown, nil))
+		return auditFilters{}, false
+	}
 	return filters, true
+}
+
+// filterableEventTypes reports whether every requested type is one the
+// event-type read answers (audit.FilterableEventType).
+func filterableEventTypes(types []string) bool {
+	for _, eventType := range types {
+		if !audit.FilterableEventType(eventType) {
+			return false
+		}
+	}
+	return true
 }
 
 // auditDefaultWindow is the window the Audit Trail listings and the project
@@ -167,17 +189,16 @@ func (f auditFilters) tabCondition(alias string, args *argList) string {
 	return ""
 }
 
-// splitEventTypes accepts the legacy comma-separated list. The page sends one
-// type, or none and `tab` instead; an older client sends a tab's whole set.
-func splitEventTypes(raw string) []string {
-	if raw == "" {
-		return nil
-	}
-	parts := strings.Split(raw, ",")
-	types := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if trimmed := strings.TrimSpace(part); trimmed != "" {
-			types = append(types, trimmed)
+// splitEventTypes accepts the legacy comma-separated list, and the parameter
+// repeated (ADR-0058 E10.8). The page sends one type, or none and `tab`
+// instead; an older client sends a tab's whole set.
+func splitEventTypes(values []string) []string {
+	var types []string
+	for _, raw := range values {
+		for part := range strings.SplitSeq(raw, ",") {
+			if trimmed := strings.TrimSpace(part); trimmed != "" {
+				types = append(types, trimmed)
+			}
 		}
 	}
 	return types

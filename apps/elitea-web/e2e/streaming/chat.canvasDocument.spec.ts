@@ -34,6 +34,7 @@ import type { Page } from '@playwright/test';
 
 import { BASE_URL } from '../../playwright.config';
 import { describeRefusal, expectStoredAssistantAnswer, fillComposer } from '../fixtures/api';
+import { openMuiSelect } from '../fixtures/muiSelect';
 
 const CONVERSATIONS_RE = /\/elitea_core\/conversations\/prompt_lib\/(\d+)$/;
 const START_RE = /\/elitea_core\/messages\/prompt_lib\/(\d+)\/[0-9a-f-]+/;
@@ -167,7 +168,7 @@ test('a whole reply opens as a document, a heading edited in it round-trips, and
     // with — the project is shared with other concurrent specs (notably
     // `chat.artifacts-toolkit.spec.ts`), any of which can leave the picker's
     // list carrying more than one bucket at once.
-    await dialog.getByRole('combobox', { name: 'Bucket' }).click();
+    await openMuiSelect(dialog.getByRole('combobox', { name: 'Bucket' }));
     await page.getByRole('option', { name: bucket, exact: true }).click();
     await expect(page.getByTestId('canvas-save-bucket-select')).toHaveValue(bucket, { timeout: 10_000 });
 
