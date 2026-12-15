@@ -415,6 +415,7 @@ fn only_lost_work_degrades_a_run() {
     };
     for benign in [
         "unsupported_type",
+        "extractor_not_enabled",
         "empty",
         "too_large",
         "too_many_pages",

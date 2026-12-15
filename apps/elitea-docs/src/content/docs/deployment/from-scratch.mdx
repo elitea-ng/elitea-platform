@@ -861,11 +861,10 @@ The worker's index runs reach a default set of public SaaS hosts (GitHub, GitLab
 
 ### Optional components
 
-The values above install the platform with every default on: the runtime plane, the worker, elitea-vector with Qdrant, DeepWiki and Inventory. Each of those is one switch (`main.runtime.enabled`, `worker.enabled`, `vector.enabled` with `qdrant.enabled`, `deepwiki.enabled`, `inventory.enabled`); set it to `false` to leave the feature out, and the render tells you if another feature still needs it. The components below are off by default. Turn each one on after the base install works, one at a time, and render after each change.
+The values above install the platform with every default on: the runtime plane, the worker, elitea-vector with Qdrant, DeepWiki and Inventory. Each of those is one switch (`main.runtime.enabled`, `worker.enabled`, `vector.enabled` with `qdrant.enabled`, `deepwiki.enabled`, `inventory.enabled`); set it to `false` to leave the feature out, and the render tells you if another feature still needs it. The components below are off by default (the document extractor, in the next section, follows indexing). Turn each one on after the base install works, one at a time, and render after each change.
 
 | Component | What it adds | Turn it on when |
 |---|---|---|
-| Document extractor (`worker.extractor`) | PDF and Office text extraction, as a sidecar of about 2.5Gi in the worker pod | users index or attach PDF, Word, Excel or PowerPoint files. Without it, those files are skipped as unsupported |
 | Cloud executor (`sandboxKubernetes`) | agent workspaces run in gVisor-isolated pods in a separate namespace | users choose **Send to cloud** |
 | Egress proxy (`egressProxy`) | per-project host allowlists for cloud-executor workspaces | you run the cloud executor and projects restrict its network to named hosts |
 | PgBouncer (`pgbouncer`) | a transaction-mode pooler in front of elitea-main | you need more elitea-main replicas than `max_connections` allows |
@@ -876,12 +875,14 @@ The egress proxy's audit certificate defaults to a cert-manager **`ClusterIssuer
 
 <AccordionGroup>
 <Accordion title="Document extractor">
+The document extractor reads PDF and Office documents (Word, Excel, PowerPoint) for index runs. It is a sidecar container in every worker pod (requests 100m CPU and 512Mi memory, memory limit 2560Mi), and it is **on by default whenever indexing is on**, which the values above do. Leave `worker.extractor.enabled` unset to follow indexing. To run without it:
+
 ```yaml
 worker:
   extractor:
-    enabled: true
+    enabled: false
 ```
-It needs the indexing runtime, which the values above already turn on. No Secret is needed.
+Without it, PDF and Office files are skipped with the reason "Document extractor not enabled on this deployment" in the index run's report, and every other file type is indexed as before. `enabled: true` without indexing fails the render. No Secret is needed.
 </Accordion>
 <Accordion title="DeepWiki and Inventory: what the one switch derives">
 DeepWiki and Inventory are on by default, and the values file above sets everything they need: the git allowlists and the namespaced Issuers. Each one is a separate Deployment that elitea-main calls over mTLS. It writes its own schema (`deepwiki_build`, `inventory_graph`) into the platform database. The database owner from Step 2 already has the rights it needs. Their dense vectors go to elitea-vector, so `vector.enabled: false` beside either one fails the render.

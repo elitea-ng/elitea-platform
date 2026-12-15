@@ -162,7 +162,7 @@
 {{- if and ((.Values.worker.runtime | default dict).memoryEmbeddingModel) (not (include "elitea.indexingEnabled" .)) }}
 {{- fail "worker.runtime.memoryEmbeddingModel needs indexing (main.runtime.enabled=true and main.runtime.indexIngestDispatch.enabled=true, with a vector store). The Rust worker's memory toolkit keeps its memories in elitea-vector and reaches it with the claim's vector token, which exists only while the deployment indexes (worker unit M9)." }}
 {{- end }}
-{{- if and ((.Values.worker.extractor | default dict).enabled) (not (include "elitea.indexingEnabled" .)) }}
+{{- if and (kindIs "bool" (.Values.worker.extractor | default dict).enabled) ((.Values.worker.extractor | default dict).enabled) (not (include "elitea.indexingEnabled" .)) }}
 {{- fail "worker.extractor.enabled needs indexing (main.runtime.enabled=true and main.runtime.indexIngestDispatch.enabled=true, with a vector store). The document extraction sidecar (elitea-doc-extractor, ADR-0030 I1) is dialled by the Rust worker's index runs over a socket in the worker pod and by nothing else." }}
 {{- end }}
 

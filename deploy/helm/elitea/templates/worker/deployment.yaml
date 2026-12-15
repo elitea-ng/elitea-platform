@@ -307,13 +307,13 @@ spec:
             - name: workspace-scratch
               mountPath: {{ $root }}
             {{- end }}
-            {{- if (.Values.worker.extractor | default dict).enabled }}
+            {{- if include "elitea.extractorEnabled" . }}
             # The document extractor's socket directory (runtime.json
             # `extractor_socket`), shared with the sidecar below.
             - name: extractor-socket
               mountPath: {{ .Values.worker.extractor.socketDir }}
             {{- end }}
-        {{- if (.Values.worker.extractor | default dict).enabled }}
+        {{- if include "elitea.extractorEnabled" . }}
         {{- $x := .Values.worker.extractor }}
         # The document extraction sidecar (ADR-0030 I1): elitea-doc-extractor
         # reads the PDF and Office documents the worker's index runs fetched
@@ -391,6 +391,11 @@ spec:
               mountPath: {{ $x.socketDir }}
             - name: extractor-tmp
               mountPath: /tmp
+            {{- if include "elitea.otelMtlsClients" . }}
+            # The same OTLP client certificate as the worker: the sidecar
+            # exports spans to the same collector (elitea.otelEnv).
+            {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "worker") | nindent 12 }}
+            {{- end }}
         {{- end }}
       volumes:
         {{- if include "elitea.otelMtlsClients" . }}
@@ -431,7 +436,7 @@ spec:
           emptyDir:
             sizeLimit: {{ .Values.worker.runtime.workspaceScratchSizeLimit | default "20Gi" }}
         {{- end }}
-        {{- if (.Values.worker.extractor | default dict).enabled }}
+        {{- if include "elitea.extractorEnabled" . }}
         # The extractor's socket: memory-backed and tiny, like the engine
         # sidecars' (templates/deepwiki). Shared by exactly two containers.
         - name: extractor-socket
