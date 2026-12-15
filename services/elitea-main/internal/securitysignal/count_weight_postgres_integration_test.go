@@ -72,7 +72,8 @@ func TestAFoldedRefusalMovesTheWindowAndTheRuleCountersByItsCount(t *testing.T) 
 	set := rules.NewSet()
 	if err := set.Register(rules.Rule{
 		ID: foldRuleID, Title: "Fixture: refusals of one subject",
-		Types: []string{"resource.rate_limited"},
+		GroupBy: rules.GroupByUser,
+		Types:   []string{"resource.rate_limited"},
 		Groups: func(e securitysignal.Entry) []rules.Group {
 			k, ok := rules.BySubject(e)
 			if !ok {

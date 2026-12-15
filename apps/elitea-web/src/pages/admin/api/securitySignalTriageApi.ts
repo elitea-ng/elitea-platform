@@ -53,7 +53,7 @@ export const NOTE_MAX = 500;
 
 export type ReviewState = (typeof REVIEW_STATES)[number];
 export type ReviewReason = (typeof REVIEW_REASONS)[number];
-/** The response actions of the drawer (throttle_user is E5.14c). */
+/** The response actions of the drawer (throttle_user takes bounds: `useThrottleUser` below). */
 export type DrawerAction = 'suspend_agent' | 'open_user' | 'false_positive';
 
 /** The prefixes of every read a triage changes: the list and its pages, the detail, the overview. */
@@ -111,6 +111,36 @@ export function useSignalAction(signalId: string): UseMutationResult<SecuritySig
         await actOnSecuritySignal(signalId, input.action, { reason_code: input.reasonCode, ...noteOf(input.note) }),
       ) as SecuritySignalReview,
     onSuccess: () => { void refreshSignals(queryClient); },
+  });
+}
+
+interface ThrottleInput {
+  readonly reasonCode: ReviewReason;
+  readonly durationSeconds: number;
+  readonly requestsPerMin: number;
+}
+
+/**
+ * `POST .../actions/throttle_user` (E5.14c, issue 2677): the person the
+ * signal names as its subject is throttled; it needs `llm.policy.manage` as
+ * well. The signal reads and the response list are refreshed.
+ */
+export function useThrottleUser(signalId: string): UseMutationResult<SecuritySignalReview, Error, ThrottleInput> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: ThrottleInput): Promise<SecuritySignalReview> =>
+      unwrapBody(
+        await actOnSecuritySignal(signalId, 'throttle_user', {
+          reason_code: input.reasonCode,
+          duration_seconds: input.durationSeconds,
+          requests_per_min: input.requestsPerMin,
+        }),
+      ) as SecuritySignalReview,
+    onSuccess: () => {
+      void refreshSignals(queryClient);
+      // The Responses tab lists the throttle this starts.
+      void queryClient.invalidateQueries({ queryKey: ['/admin/security_signal_responses'] });
+    },
   });
 }
 

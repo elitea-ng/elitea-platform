@@ -33,6 +33,7 @@ import { test, expect } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID } from '../../fixtures/api';
+import { expectSkillInstructions } from '../../fixtures/skillEditor';
 
 import type { APIRequestContext } from '@playwright/test';
 
@@ -111,7 +112,10 @@ test('SKILL-1: a skill is created on the form, opens on its own page, and is del
     // navigation; only a reload re-reads the server.
     await page.reload();
     await expect(page.getByTestId('skill-name-input')).toHaveValue(name, { timeout: 20_000 });
-    await expect(page.getByTestId('skill-instructions-input')).toHaveValue('Answer in one short sentence.');
+    await expectSkillInstructions(page.getByTestId('skill-instructions-input'), 'Answer in one short sentence.', {
+      name,
+      description: 'Created by the skills lifecycle journey.',
+    });
 
     // issue 3399: the skill page has the agents' Share and the toolkits' Copy
     // link, in its own menu beside the toolbar.

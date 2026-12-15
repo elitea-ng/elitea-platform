@@ -49,10 +49,10 @@ func TestStartRouteUnpinnedOrchestratorContracts(t *testing.T) {
 
 	t.Run("adhoc contract respects explicit orchestrator flag", func(t *testing.T) {
 		for _, tc := range []struct {
-			name             string
-			flag             bool
-			wantEnabled      bool
-			wantExplicitOff  bool
+			name            string
+			flag            bool
+			wantEnabled     bool
+			wantExplicitOff bool
 		}{
 			{name: "enabled", flag: true, wantEnabled: true, wantExplicitOff: false},
 			{name: "disabled", flag: false, wantEnabled: false, wantExplicitOff: true},
@@ -104,12 +104,12 @@ func TestStartRouteUnpinnedOrchestratorContracts(t *testing.T) {
 }
 
 type orchestratorCapabilitiesStub struct {
-	searchOut  agentexecutionapp.SearchCapabilitiesOutcome
-	searchErr  error
+	searchOut   agentexecutionapp.SearchCapabilitiesOutcome
+	searchErr   error
 	describeOut agentexecutionapp.DescribeCapabilityOutcome
 	describeErr error
-	admitOut   agentexecutionapp.AdmitDelegatedLaunchOutcome
-	admitErr   error
+	admitOut    agentexecutionapp.AdmitDelegatedLaunchOutcome
+	admitErr    error
 }
 
 func (s *orchestratorCapabilitiesStub) SearchCapabilities(_ context.Context, _ agentexecutionapp.SearchCapabilitiesRequest) (agentexecutionapp.SearchCapabilitiesOutcome, error) {

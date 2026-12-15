@@ -1156,6 +1156,9 @@ func (s *AgentWorkforce) purge(ctx context.Context, tx pgx.Tx, agent WorkforceAg
 	}
 	for _, child := range []struct{ table, column string }{
 		{"entity_tool_mapping", "entity_version_id"},
+		// The skill attachments too, so the frozen skill copies a publish
+		// pinned through them are purged below (#3714).
+		{"entity_skill_mapping", "entity_version_id"},
 		{"application_variables", "application_version_id"},
 		{"application_version_tag_association", "version_id"},
 	} {
@@ -1176,6 +1179,9 @@ func (s *AgentWorkforce) purge(ctx context.Context, tx pgx.Tx, agent WorkforceAg
 		return nil, fmt.Errorf("agent workforce: purge the versions: %w", err)
 	}
 	versions := tag.RowsAffected()
+	if err := PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, schema, strconv.FormatInt(agent.ProjectID, 10)); err != nil {
+		return nil, fmt.Errorf("agent workforce: purge the frozen skill versions: %w", err)
+	}
 	// The applications row stays (its name labels the evidence) with no
 	// versions left: nothing can run, publish or nest it.
 	if _, err := tx.Exec(ctx, `

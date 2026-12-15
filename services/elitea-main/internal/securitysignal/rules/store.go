@@ -2,7 +2,6 @@ package rules
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strconv"
 	"time"
@@ -109,44 +108,53 @@ type groupCount struct {
 	contributing        []string
 }
 
-// count records e's member of one group and fires the rule when the group
-// reaches its threshold. Once the fire group fired in the current window,
-// a further signal only records its member.
-func (ev *Evaluator) count(ctx context.Context, tx pgx.Tx, e securitysignal.Entry, w securitysignal.DerivedWriter, j job, now time.Time) error {
+// firing is one claimed fire of a group: what the live path hands its
+// writer as a derived signal and a dry run lists.
+type firing struct {
+	job     job
+	count   groupCount
+	eventID string
+	at      time.Time
+	start   time.Time
+}
+
+// count records e's member of one group in store and claims the group's
+// fire when it reaches its threshold; nil when it does not fire. Once the
+// fire group fired in the current window, a further signal only records its
+// member. cache keeps the baselines of the store's history.
+func (ev *Evaluator) count(ctx context.Context, store counterStore, cache *baselineCache, e securitysignal.Entry, j job, now time.Time) (*firing, error) {
 	for _, member := range j.members {
-		if _, err := tx.Exec(ctx, upsertCounterSQL, j.rule.ID, j.keyDigest, member, e.ProjectID, now, e.EventID,
-			j.window.Microseconds(), serverOrigin(e)); err != nil {
-			return fmt.Errorf("security signal rule counter: %w", err)
+		if err := store.record(ctx, memberRow{ruleID: j.rule.ID, group: j.keyDigest, member: member,
+			projectID: e.ProjectID, at: now, eventID: e.EventID, window: j.window, server: serverOrigin(e)}); err != nil {
+			return nil, err
 		}
 	}
 	start := securitysignal.WindowStart(now, j.window)
 	threshold := j.threshold
 	if j.rule.Baseline != nil {
 		var err error
-		if threshold, err = ev.baselineThreshold(ctx, tx, e, j, now, start); err != nil {
-			return err
+		if threshold, err = baselineThreshold(ctx, store, cache, e, j, now, start); err != nil {
+			return nil, err
 		}
 	}
-	var (
-		c           groupCount
-		fired       bool
-		first, last *time.Time
-	)
-	if err := tx.QueryRow(ctx, countGroupSQL, j.rule.ID, j.keyDigest, j.fireID, now.Add(-j.window), now, start).
-		Scan(&fired, &c.members, &c.projects, &c.projectID, &first, &last, &c.contributing, &c.serverMembers); err != nil {
-		return fmt.Errorf("security signal rule count: %w", err)
+	fired, c, err := store.countGroup(ctx, groupQuery{ruleID: j.rule.ID, keyDigest: j.keyDigest, fireID: j.fireID,
+		since: now.Add(-j.window), now: now, start: start})
+	if err != nil {
+		return nil, err
 	}
 	if fired || c.members == 0 || c.members < threshold {
-		return nil
+		return nil, nil
 	}
 	c.threshold = threshold
-	if first != nil {
-		c.firstSeen = *first
+	eventID := derivedEventID(j.rule.ID, j.fireID, start)
+	claimed, err := store.claimFire(ctx, fireClaim{ruleID: j.rule.ID, fireID: j.fireID, start: start, at: now,
+		eventID: eventID, count: c})
+	if err != nil || !claimed {
+		// Not claimed: the group already fired in this window (another
+		// rule group of the same fire group, in this transaction).
+		return nil, err
 	}
-	if last != nil {
-		c.lastSeen = *last
-	}
-	return ev.fire(ctx, tx, w, j, c, now, start)
+	return &firing{job: j, count: c, eventID: eventID, at: now, start: start}, nil
 }
 
 // serverOrigin is whether a signal had origin server (a stored entry
@@ -161,32 +169,21 @@ const releaseFireSQL = `
 DELETE FROM elitea_runtime.security_signal_rule_fires
  WHERE rule_id = $1 AND group_key = $2 AND window_start = $3 AND derived_event_id = $4::text::uuid`
 
-// fire claims the window of the fire group and hands the derived signal to
-// w. The ingester writes it once it holds the partition heads; if it cannot,
-// Release gives the claim up and the raw signal is still stored.
-func (ev *Evaluator) fire(ctx context.Context, tx pgx.Tx, w securitysignal.DerivedWriter, j job, c groupCount, now, start time.Time) error {
-	eventID := derivedEventID(j.rule.ID, j.fireID, start)
-	var one int
-	err := tx.QueryRow(ctx, insertFireSQL, j.rule.ID, j.fireID, start, now, c.members, eventID, c.contributing,
-		c.serverMembers, max(c.threshold, 1)).Scan(&one)
-	if errors.Is(err, pgx.ErrNoRows) {
-		// The group already fired in this window (another rule group of the
-		// same fire group, in this transaction).
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("security signal rule fire: %w", err)
-	}
-	d := derivedOf(j, c, eventID, now)
+// write hands the derived signal of a claimed fire to w. The ingester
+// writes it once it holds the partition heads; if it cannot, Release gives
+// the claim up and the raw signal is still stored.
+func (ev *Evaluator) write(ctx context.Context, tx pgx.Tx, w securitysignal.DerivedWriter, f firing) error {
+	j := f.job
+	d := derivedOf(j, f.count, f.eventID, f.at)
 	release := func(ctx context.Context, tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, releaseFireSQL, j.rule.ID, j.fireID, start, eventID)
+		_, err := tx.Exec(ctx, releaseFireSQL, j.rule.ID, j.fireID, f.start, f.eventID)
 		return err
 	}
 	d.Release = release
 	if _, _, werr := w.WriteDerived(ctx, tx, d); werr != nil {
 		// A writer that writes at once (not the ingester's queue).
 		ev.logger.WarnContext(ctx, "security signal rule fired but its derived signal was not written",
-			"rule", j.rule.ID, "event_id", eventID, "error", werr)
+			"rule", j.rule.ID, "event_id", f.eventID, "error", werr)
 		return release(ctx, tx)
 	}
 	return nil

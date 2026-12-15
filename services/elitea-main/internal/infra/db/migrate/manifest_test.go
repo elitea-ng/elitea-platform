@@ -1866,11 +1866,20 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// retention_policy trigger of 0389 guards the platform security_audit row
 	// too. No permission.
 	//
-	// 392: shared/0392_execution_steering_target_call.sql, adds nullable
+	// 392: shared/0392_audit_export_sink_release_owner_functions.sql,
+	// releasing a sink's hold goes through owner functions (issue 3683):
+	// audit_export_sink_disable, _delete, audit_export_positions_release
+	// (each only with a security audit event about the sink written by the
+	// same transaction), audit_export_sink_enable and
+	// audit_export_release_gone_partitions; audit_tables_append_only now
+	// revokes DELETE on audit_export_cursors, and DELETE and UPDATE of
+	// enabled on audit_export_sinks. No permission.
+	//
+	// 393: shared/0393_execution_steering_target_call.sql, adds nullable
 	// target_call_id (1..128 safe call/agent id bytes), updates the injected
 	// constraint so child-targeted steering injects without a root chat message
 	// group, and adds the partial claim lookup index.
-	require.EqualValues(t, 392, Head(shared))
+	require.EqualValues(t, 393, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)

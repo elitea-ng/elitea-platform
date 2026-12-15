@@ -122,8 +122,10 @@ var weakeningCatalog = []WeakeningKind{
 	{Kind: ChangeRuleDisabled, Owner: "E5.13a (#2415)"},
 	{Kind: ChangeRuleThresholdRaised, Owner: "E5.13a (#2415)"},
 	{Kind: ChangeRuleConfidenceRaised, Owner: "E5.13a (#2415)"},
-	{Kind: ChangeRouteRemoved, Owner: "E5.6d (#2673)", WiredBy: "E5.6d (#2673)"},
-	{Kind: ChangeRouteNarrowed, Owner: "E5.6d (#2673)", WiredBy: "E5.6d (#2673)"},
+	// Raised by the routes API's writes (notify.RouteManager,
+	// notify.RouteWeakening).
+	{Kind: ChangeRouteRemoved, Owner: "E5.6d (#2673)"},
+	{Kind: ChangeRouteNarrowed, Owner: "E5.6d (#2673)"},
 	// Raised by auditexport.RaiseSinkChange (the change table of
 	// sinkchange.go), which E4.3a's create, update and delete call.
 	{Kind: ChangeSinkDisabled, Owner: "E4.1b (#2660)"},
@@ -202,8 +204,8 @@ func FloorTypes(reg *Registry) []string {
 	return out
 }
 
-// Route is what ValidateFloorRoute needs of a notification route (the route
-// store is E5.6, which calls it on every write).
+// Route is what ValidateFloorRoute needs of a notification route (the
+// routes API of E5.6d, notify.RouteManager, calls it on every write).
 type Route struct {
 	// Default marks the default route.
 	Default bool
@@ -218,6 +220,9 @@ type Route struct {
 	// Projects narrows the route to these projects; empty is every
 	// project and the platform partition, where floor types are written.
 	Projects []int64
+	// Categories narrows the route to these signal categories; empty is
+	// every category (floor types are of several).
+	Categories []string
 }
 
 // RouteChange is one write of the route store: Before nil is a create,
@@ -233,7 +238,8 @@ var ErrFloorRoute = errors.New("the default route for floor-type signals cannot 
 // ValidateFloorRoute refuses deleting the default route and narrowing it
 // below the floor types: dropping AllFloorTypes, leaving it with no
 // recipients, limiting it to projects (floor types are written to the
-// platform partition), or making it a non-default route. Any other change,
+// platform partition) or to categories (floor types are of several), or
+// making it a non-default route. Any other change,
 // and every change to another route, is accepted. It is a pure function.
 func ValidateFloorRoute(change RouteChange) error {
 	before := change.Before
@@ -254,6 +260,8 @@ func ValidateFloorRoute(change RouteChange) error {
 		return fmt.Errorf("%w: its recipients by permission cannot change", ErrFloorRoute)
 	case len(after.Projects) > 0:
 		return fmt.Errorf("%w: it cannot be limited to projects", ErrFloorRoute)
+	case len(after.Categories) > 0:
+		return fmt.Errorf("%w: it cannot be limited to categories", ErrFloorRoute)
 	}
 	return nil
 }

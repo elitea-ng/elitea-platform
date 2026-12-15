@@ -647,18 +647,18 @@ func newIndexRBACRouter(
 	}
 
 	return &indexRBACSpies{
-			start:      start,
-			cancel:     canceller,
-			meta:       meta,
-			metaDelete: metaDelete,
-			replay:     replay,
-		}, publicapi.NewRouter(publicapi.RouterConfig{
-			ProductionRuntime:      runtimeRoutes,
-			CurrentIndexStart:      startRoute,
-			CurrentIndexCancel:     cancelRoute,
-			CurrentIndexMeta:       metaRoute,
-			CurrentIndexMetaDelete: metaDeleteRoute,
-		})
+		start:      start,
+		cancel:     canceller,
+		meta:       meta,
+		metaDelete: metaDelete,
+		replay:     replay,
+	}, publicapi.NewRouter(publicapi.RouterConfig{
+		ProductionRuntime:      runtimeRoutes,
+		CurrentIndexStart:      startRoute,
+		CurrentIndexCancel:     cancelRoute,
+		CurrentIndexMeta:       metaRoute,
+		CurrentIndexMetaDelete: metaDeleteRoute,
+	})
 }
 
 func newIndexRBACRequest(

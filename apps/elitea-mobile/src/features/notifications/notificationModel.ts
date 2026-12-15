@@ -16,6 +16,20 @@ import type { IconName } from '@/ui/icons';
 export const MENTION_EVENT = 'chat_user_mentioned';
 
 /**
+ * `chat_user_added` (issue 3706): another user added the recipient to a conversation. meta:
+ * `conversation_id` (UUID), `conversation_name`, `project_id`, `project_name`, `actor {id, name}`,
+ * `initiator_name` and `message`. A tap opens the conversation, as for a mention.
+ */
+export const CHAT_ADDED_EVENT = 'chat_user_added';
+
+/**
+ * `user_was_added_to_some_project_as_teammate` (issue 3707): another user added the recipient to a
+ * project. meta: `project_id`, `project_name`, `actor {id, name}`, `initiator_name` and `message`.
+ * The row is text: the phone opens no other project from the inbox.
+ */
+export const PROJECT_ADDED_EVENT = 'user_was_added_to_some_project_as_teammate';
+
+/**
  * `security_signal` (ADR-0058 E5.6b): one signal, or the hour's "more signals" notice. The meta
  * holds ids, enumerations, a server-written sentence that names nobody, and a relative link that
  * names the scope the recipient may read (`src/linking/securitySignalLink.ts`). A row whose link
@@ -55,10 +69,13 @@ export function mentionConversationRef(meta: unknown): string | null {
   return isConversationRef(ref) ? ref.toLowerCase() : null;
 }
 
-/** A server-sent line for display: one line, at most 160 characters, or null. */
+/**
+ * A server-sent line for display: one line, at most 160 characters, or null. A `[text]()` link
+ * span (the web renders it as a link) reads as its text.
+ */
 function cleanDetail(value: unknown): string | null {
   if (typeof value !== 'string') return null;
-  const text = value.replace(/\s+/g, ' ').trim();
+  const text = value.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim();
   return text === '' ? null : text.length > 160 ? `${text.slice(0, 159)}…` : text;
 }
 
@@ -101,10 +118,40 @@ function describeSecuritySignal(meta: Record<string, unknown> | null, icon: Icon
   };
 }
 
+/** Who added the recipient: `actor.name`, else the older `initiator_name`. */
+function actorName(meta: Record<string, unknown> | null): string | null {
+  return cleanName(asRecord(meta?.actor)?.name) ?? cleanName(meta?.initiator_name);
+}
+
+function describeChatAdded(meta: Record<string, unknown> | null, icon: IconName): NotificationView {
+  const actor = actorName(meta);
+  const conversationRef = mentionConversationRef(meta);
+  return {
+    title: actor ? `${actor} added you to a conversation` : 'You were added to a conversation',
+    detail: cleanDetail(meta?.message) ?? cleanDetail(meta?.conversation_name),
+    icon,
+    conversationRef,
+    target: conversationRef === null ? null : { kind: 'conversation', ref: conversationRef },
+  };
+}
+
+function describeProjectAdded(meta: Record<string, unknown> | null, icon: IconName): NotificationView {
+  const project = cleanName(meta?.project_name);
+  return {
+    title: 'You were added to a project',
+    detail: cleanDetail(meta?.message) ?? (project ? `You have been added to ${project} project.` : null),
+    icon,
+    conversationRef: null,
+    target: null,
+  };
+}
+
 export function describeNotification(notification: Pick<Notification, 'event_type' | 'meta'>): NotificationView {
   const meta = asRecord(notification.meta);
   const icon = notificationIcon(notification.event_type);
   if (notification.event_type === SECURITY_SIGNAL_EVENT) return describeSecuritySignal(meta, icon);
+  if (notification.event_type === CHAT_ADDED_EVENT) return describeChatAdded(meta, icon);
+  if (notification.event_type === PROJECT_ADDED_EVENT) return describeProjectAdded(meta, icon);
   if (notification.event_type !== MENTION_EVENT) {
     return { title: notificationTitle(notification.event_type), detail: cleanDetail(meta?.message), icon, conversationRef: null, target: null };
   }
@@ -139,6 +186,8 @@ export const MAX_FILTER_TYPES = 6;
 /** A chip label for an `event_type` (plural for mentions: "Mentions"). */
 export function filterLabel(eventType: string): string {
   if (eventType === SECURITY_SIGNAL_EVENT) return 'Security signals';
+  if (eventType === CHAT_ADDED_EVENT) return 'Added to chats';
+  if (eventType === PROJECT_ADDED_EVENT) return 'Added to projects';
   return eventType === MENTION_EVENT ? 'Mentions' : notificationTitle(eventType);
 }
 

@@ -87,7 +87,11 @@ func TestClaimSteeringMessagesRefusals(t *testing.T) {
 		{name: "stale fence", claimer: &steeringClaimerStub{}, request: steeringRequestFor(stale), code: runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_STALE_FENCE},
 		{name: "claim lost the lease", claimer: &steeringClaimerStub{err: runtimedomain.ErrStaleFence}, request: steeringRequestFor(lease.Fence), code: runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_STALE_FENCE},
 		{name: "bad acknowledgement", claimer: &steeringClaimerStub{err: agentexecutionapp.ErrInvalidSteering}, request: steeringRequestFor(lease.Fence), code: runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PROTOCOL_VIOLATION},
-		{name: "bad target call id", claimer: &steeringClaimerStub{}, request: func() *runtimev1.ClaimSteeringMessagesRequestV1 { r := steeringRequestFor(lease.Fence); r.TargetCallId = "bad call"; return r }(), code: runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PROTOCOL_VIOLATION},
+		{name: "bad target call id", claimer: &steeringClaimerStub{}, request: func() *runtimev1.ClaimSteeringMessagesRequestV1 {
+			r := steeringRequestFor(lease.Fence)
+			r.TargetCallId = "bad call"
+			return r
+		}(), code: runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PROTOCOL_VIOLATION},
 		{name: "store unavailable", claimer: &steeringClaimerStub{err: errors.New("database down")}, request: steeringRequestFor(lease.Fence), code: runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_DEPENDENCY_UNAVAILABLE, retryable: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {

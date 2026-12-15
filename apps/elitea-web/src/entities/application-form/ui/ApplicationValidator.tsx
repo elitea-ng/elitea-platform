@@ -8,23 +8,13 @@ import { subApplicationTools, type SubApplicationToolRef } from '../model/valida
  * `apps/elitea-ui/src/pages/Applications/Components/Applications/
  * ApplicationValidator.jsx` (Wave-2 promotion pass, Part 1 file 3 of 7).
  *
- * **Real, load-bearing caveat — read before wiring this up:** the baseline
- * drives this component from `useValidateApplicationVersionQuery`
- * (RTK Query), whose 400 response carries `toolkit_errors` for per-tool
- * error badges. As documented in detail in `../model/validationStatus.ts`,
- * this app's generated client has NO endpoint that reproduces that
- * behaviour — the same-named `useValidateApplicationVersion` hook in
- * `shared/api/generated/applications/applications.ts` is a different,
- * narrower "does this version belong to this application" existence check
- * (`{ valid: boolean }`, no `toolkit_errors` field). Rather than silently
- * wiring this component to the WRONG endpoint (which would look like
- * validation but never actually surface a toolkit error), the validation
- * call itself is dependency-injected via the `useValidate` prop: this
- * component owns only the orchestration the baseline hard-coded internally
- * (which `application`-type tools need their own validation call, one
- * `SubApplicationValidator` render per tool, matching hook-call-count
- * rules) — a caller supplies `useValidate` once a real toolkit-validation
- * endpoint exists to wrap.
+ * The validation call is dependency-injected via the `useValidate` prop:
+ * this component owns only the orchestration the baseline hard-coded
+ * internally (which `application`-type tools need their own validation call,
+ * one `SubApplicationValidator` render per tool, matching hook-call-count
+ * rules). The endpoint answers 200 with `{valid, toolkit_errors}` (issue
+ * 3721); the toolkit cards read `toolkit_errors` themselves (see
+ * `features/agents/lib/hooks/useToolkitValidationError.ts`).
  */
 /**
  * Not re-exported from `entities/application-form`'s curated `index.ts`

@@ -314,6 +314,44 @@ adminTest('J29d: a row stored with no trace id is a trace in the default Traces 
   await expect(page.getByTestId('audit-trace-span-row')).toHaveCount(1, { timeout: 15_000 });
 });
 
+/**
+ * Seeded as the retention handler writes a platform policy change (the "one
+ * retention row" block of the seed): its entity name carries this token.
+ */
+const SEEDED_RETENTION_TOKEN = 'max 4242 days';
+
+adminTest('J29g: a retention row is a trace in the default Traces view', async ({ page }) => {
+  // ADR-0058 E10 exit criterion 1 (issue 3645). The retention handler writes
+  // `retention` rows (retention.policy.update, .override.set,
+  // .override.delete); before E10.2 neither tab asked for the type. As in
+  // J29d the search only narrows the server's answer to the seeded row; the
+  // view, the tab, the type filter and the window are the defaults.
+  const listing = page.waitForResponse(
+    (r) =>
+      r.url().includes('/elitea_core/audit_traces/administration') &&
+      new URL(r.url()).searchParams.get('search') === SEEDED_RETENTION_TOKEN,
+  );
+  const { emptyWindowHint } = await openAuditTrail(page, SEEDED_RETENTION_TOKEN);
+  const response = await listing;
+  const requested = new URL(response.url()).searchParams;
+  expect(requested.get('tab'), 'the default tab is the user tab').toBe('user');
+  expect(requested.get('event_type'), 'no type filter is chosen').toBeNull();
+  const body = (await response.json()) as {
+    rows?: { root_action?: string; root_event_type?: string; event_types?: string[] }[];
+  };
+  expect(body.rows ?? [], 'the default listing answers the seeded retention trace').toEqual([
+    expect.objectContaining({
+      root_action: 'retention.policy.update',
+      root_event_type: 'retention',
+      event_types: ['retention'],
+    }),
+  ]);
+
+  const row = page.getByTestId('audit-trace-row').filter({ hasText: 'retention.policy.update' });
+  await expect(row, emptyWindowHint).toBeVisible({ timeout: 20_000 });
+  await expect(row.getByText('1', { exact: true })).toBeVisible();
+});
+
 adminTest('J29e: a legal hold placed in the admin UI is on the Audit Trail with no filter changed', async ({ page }) => {
   // ADR-0058 E10.2. legal_hold rows were written, chained and exported, but
   // neither tab asked for the type, so the page could not show them.

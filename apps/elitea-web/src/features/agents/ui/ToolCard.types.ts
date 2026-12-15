@@ -28,12 +28,10 @@ import type { AgentPipelineVersionOption, AgentToolAssociation } from '../lib/ty
  *  - `useGetToolkitNameFromSchema` (`features/pipelines/flow-editor`),
  *    `useGetToolkitIconMeta`/`ToolkitsHelpers` (`features/toolkits`) — same
  *    problem again; toolkit-schema lookups belong to the toolkits domain.
- *  - `useManualValidateApplicationVersion`/`useToolValidationInfo` — no
- *    faithful port is even possible: this batch's own brief discloses the
- *    generated client's validate-application-version endpoint is a plain
- *    `{valid: boolean}` check with none of the `toolkit_errors` detail this
- *    component's `toolValidationMessage`/`validationBanner` logic needs,
- *    and no toolkit-validation endpoint exists at all.
+ *  - `useManualValidateApplicationVersion`/`useToolValidationInfo` — the
+ *    caller reads the validate-version endpoint's `toolkit_errors` (issue
+ *    3721) and hands the result in through `validation`; see
+ *    `AgentToolRow`'s `useToolkitValidationError`.
  *  - `useFormikContext()` itself — this app is react-hook-form (spec
  *    §2.3), but more importantly this cluster carries NO ambient form
  *    context at all (unlike `entities/application-form`'s slot-based
@@ -108,7 +106,7 @@ interface ToolCardToolSelectionProps {
 }
 
 export interface ToolCardValidationProps {
-  /** Replaces `!!validationInfo` — drives the attention icon + refresh-button visibility. `true` even though this app currently has no way to populate real per-tool validation detail (real, disclosed backend gap); a caller with some other issue signal (e.g. a 404'd sub-agent) can still set this. */
+  /** Replaces `!!validationInfo` — drives the attention icon + refresh-button visibility. `AgentToolRow` sets it for a missing credential and for a `toolkit_errors` entry of the version validator (issue 3721). */
   readonly hasIssue: boolean;
   /** Replaces the computed `validationBanner` JSX. Backend-gap-driven AND cross-feature-driven (the credential-not-found case renders `features/credentials`' `CredentialWarningBanner`, which this slice cannot import) — the caller renders the whole banner and hands it in fully composed, same seam `ApplicationConfigurationLayout`'s slots use. */
   readonly banner?: ReactNode | undefined;

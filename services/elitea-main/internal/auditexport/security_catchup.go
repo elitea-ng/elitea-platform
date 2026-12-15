@@ -163,6 +163,9 @@ func (d securityDelivery) catchUp(ctx context.Context, sinks []Sink) error {
 	now := time.Now()
 	if due := d.state.ensureDue(names, now); len(due) > 0 {
 		if _, err := d.db.Exec(ctx, ensureSinkPartitionsSQL, due); err != nil {
+			if sinkWentAway(err) {
+				return nil // a sink was deleted mid-pass: the next tick reads the set again
+			}
 			return fmt.Errorf("security audit catch-up: ensure positions: %w", err)
 		}
 		d.state.markEnsured(due, now)
@@ -186,6 +189,7 @@ func (d securityDelivery) catchUp(ctx context.Context, sinks []Sink) error {
 	}
 	for _, s := range sinks {
 		if !behind[s.Name()] {
+			releaseTurn(d.db, s.Name(), catchUpPass) // nothing to catch up
 			continue
 		}
 		if ctx.Err() != nil {
@@ -196,7 +200,9 @@ func (d securityDelivery) catchUp(ctx context.Context, sinks []Sink) error {
 		case err == nil:
 			d.logger.Info("auditexport: security audit sink caught up from the durable store",
 				"sink", s.Name(), "events", n)
-		case isHeld(err):
+		case sinkWentAway(err):
+			// Deleted during the pass: nothing left to catch up.
+		case isHeld(err), sinkBusy(err):
 			d.logger.Debug("auditexport: security audit catch-up held by the sink; it goes on next pass",
 				"sink", s.Name(), "events", n, "err", err)
 		default:
@@ -212,7 +218,7 @@ func (d securityDelivery) catchUp(ctx context.Context, sinks []Sink) error {
 // catchUpSink sends one sink pages of what it missed, under the sink lock,
 // until it has none left or catchUpPagesPerPass. It answers the rows sent.
 func (d securityDelivery) catchUpSink(ctx context.Context, sink Sink) (int, error) {
-	unlock, err := lockSinkSession(ctx, d.db, sink.Name(), 2*d.timeout+30*time.Second)
+	unlock, err := lockSinkFor(ctx, d.db, sink.Name(), catchUpPass)
 	if err != nil {
 		return 0, err
 	}

@@ -1,12 +1,14 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { useCreateApplicationDraft, type ApplicationDraftInput } from '@/entities/application-form';
 import { LATEST_VERSION_NAME } from '@/entities/version';
+import { seedableDefaultModules, useDefaultModules } from '@/shared/api/defaultModules';
 import type { ApplicationCreatedResponse } from '@/shared/api/generated/model';
 import { readOutputContract } from '@/shared/ui/OutputContractField';
 
 import { setFieldValueAtPath } from './agentFieldChange';
 import { contextBlockForSave, readContextBlock } from './contextBlock';
+import { useAvailableInternalTools } from './internalTools';
 import type { AgentLlmSettings } from '@/shared/api/agentLlmSettings';
 
 import type { AgentDraftValues, AgentFieldChange } from '../model/types';
@@ -54,9 +56,9 @@ import type { AgentDraftValues, AgentFieldChange } from '../model/types';
  * catalogue names it does not implement with a logged
  * `agent_internal_tool_skipped` (`services/elitea-worker-rust/src/agents/
  * internal_tools.rs`), so a toggled tool no longer refuses the turn. The
- * default stays empty because a fresh agent has no tools toggled — the
- * Tools panel writes the real values. `resolveInternalTools` still respects
- * an explicit override. The pipelines side
+ * fallback stays empty: the person's Default Modules for agents reach the
+ * form as its values (`useSeededValues`, #3716), and the Tools panel writes
+ * the real values. `resolveInternalTools` still respects an explicit list. The pipelines side
  * (`features/pipelines/lib/usePipelineEditorCreate.ts`) seeds `[]` the same
  * way.
  */
@@ -82,8 +84,28 @@ function resolveLlmSettings(
   return versionDetails?.llm_settings;
 }
 
-export function useAgentEditorCreate(projectId: string | undefined) {
-  const [values, setValues] = useState<AgentDraftValues>(EMPTY_CREATE_VALUES);
+/**
+ * The form's values with the person's Default Modules for agents (#3716, Settings › General) as `internal_tools`
+ * while the form has no list of its own: a new agent starts with them, and the Tools panel shows them on. Once the
+ * person toggles a module the form holds its own list and the defaults no longer apply. Only modules this deployment
+ * offers and can run are seeded.
+ */
+function useSeededValues(values: AgentDraftValues, enabled: boolean): AgentDraftValues {
+  const defaults = useDefaultModules('agent', enabled);
+  const offered = useAvailableInternalTools({ includeAgentOnly: true });
+  return useMemo(() => {
+    const meta = values.version_details?.meta;
+    if (!enabled || meta?.['internal_tools'] !== undefined || defaults === undefined) return values;
+    const seed = seedableDefaultModules(defaults, offered);
+    if (seed.length === 0) return values;
+    return { ...values, version_details: { ...values.version_details, meta: { ...meta, internal_tools: seed } } };
+  }, [values, enabled, defaults, offered]);
+}
+
+/** `seedDefaults`: false outside create mode, where the defaults are never used and need not be read. */
+export function useAgentEditorCreate(projectId: string | undefined, seedDefaults = true) {
+  const [rawValues, setValues] = useState<AgentDraftValues>(EMPTY_CREATE_VALUES);
+  const values = useSeededValues(rawValues, seedDefaults);
   const [isDirty, setIsDirty] = useState(false);
   const { create, isCreating, error } = useCreateApplicationDraft(projectId);
 

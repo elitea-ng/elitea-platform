@@ -19,7 +19,7 @@ type ValidateVersionResult = ReturnType<UseValidateVersion>;
  * own doc comment: "the validation call itself is dependency-injected via
  * the `useValidate` prop"). Wraps the REAL, but narrower-than-baseline,
  * generated `useValidateApplicationVersion` (`{valid: boolean}` existence
- * check, no `toolkit_errors` detail — the already-documented gap).
+ * check plus `toolkit_errors`, which `AgentToolRow` reads for the card).
  *
  * `enabled` gating mirrors `widgets/sidebar/api/usePermissionSet.ts`'s own
  * convention: `useValidateApplicationVersion` requires non-optional

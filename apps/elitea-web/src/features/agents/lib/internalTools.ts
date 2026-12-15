@@ -92,8 +92,8 @@ export const INTERNAL_TOOLS_LIST: readonly InternalToolDescriptor[] = [
     },
   },
   {
-    // Issue 2117 (owner decision): one name everywhere, the Settings > General switch's ("Agent & Pipeline Builder").
-    // That switch is the per-user default for this same tool; the chat module list used to call it "MCP Tools".
+    // Issue 2117 (owner decision): one name everywhere ("Agent & Pipeline Builder"). Its per-user default for new chats
+    // and agents is its row in Settings > General > Default Modules (#3716); the chat module list used to call it "MCP Tools".
     name: 'internal_mcp',
     title: 'Agent & Pipeline Builder',
     icon: 'McpIcon',

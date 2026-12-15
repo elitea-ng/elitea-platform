@@ -7,6 +7,7 @@ package security
 //	GET  /api/v2/admin/security_signal_rules                  security.signals.view
 //	PUT  /api/v2/admin/security_signal_rules/{rule_id}        security.signals.manage
 //	POST /api/v2/admin/security_signal_rules/{rule_id}/reset  security.signals.manage
+//	POST /api/v2/admin/security_signal_rules/{rule_id}:dry_run security.signals.manage (dry_run.go)
 //
 // There is no delete route for any rule: rules are defined in code and a
 // reset removes the override only. The two writes are `deny` under a
@@ -51,6 +52,9 @@ type RuleService interface {
 	List(ctx context.Context) ([]rules.RuleState, error)
 	Update(ctx context.Context, ruleID string, in rules.OverrideInput, authorID int64) (rules.RuleState, error)
 	Reset(ctx context.Context, ruleID string, authorID int64) (rules.RuleState, error)
+	// DryRun replays a draft over the stored signals and writes nothing
+	// (E5.15, issue 2417).
+	DryRun(ctx context.Context, ruleID string, in rules.DryRunInput) (rules.DryRunResult, error)
 }
 
 // RulesHandler serves the rules API.
@@ -64,13 +68,14 @@ func NewRulesHandler(service RuleService) *RulesHandler {
 	return &RulesHandler{service: service}
 }
 
-// MountAdmin registers the three routes on the /api/v2/admin group: the
-// list behind view, the update and the reset behind manage. It registers no
-// DELETE.
+// MountAdmin registers the four routes on the /api/v2/admin group: the
+// list behind view, the update, the reset and the dry run behind manage. It
+// registers no DELETE.
 func (h *RulesHandler) MountAdmin(r chi.Router, view, manage func(http.Handler) http.Handler) {
 	r.With(view).Get(AdminRulesPath, h.List)
 	r.With(manage).Put(AdminRulePath, h.Update)
 	r.With(manage).Post(AdminRuleResetPath, h.Reset)
+	r.With(manage).Post(AdminRuleDryRunPath, h.DryRun)
 }
 
 // RuleList is the wire shape of the list (v2.yaml SecuritySignalRuleList).
@@ -116,13 +121,17 @@ type RuleBounds struct {
 
 // RuleView is one rule (v2.yaml SecuritySignalRule).
 type RuleView struct {
-	RuleID     string        `json:"rule_id"`
-	Title      string        `json:"title"`
-	Types      []string      `json:"types"`
-	NotifyOnly bool          `json:"notify_only"`
-	Defaults   RuleSettings  `json:"defaults"`
-	Effective  RuleSettings  `json:"effective"`
-	Override   *RuleOverride `json:"override"`
+	RuleID     string   `json:"rule_id"`
+	Title      string   `json:"title"`
+	Types      []string `json:"types"`
+	NotifyOnly bool     `json:"notify_only"`
+	// GroupKey is what the rule groups its counts by (rules.GroupBy).
+	GroupKey string `json:"group_key"`
+	// Severity is the registry's default severity of the derived type.
+	Severity  string        `json:"severity"`
+	Defaults  RuleSettings  `json:"defaults"`
+	Effective RuleSettings  `json:"effective"`
+	Override  *RuleOverride `json:"override"`
 	// LastFiredAt is the newest fire of the last seven days; null when none.
 	LastFiredAt *time.Time `json:"last_fired_at"`
 	Bounds      RuleBounds `json:"bounds"`
@@ -146,6 +155,7 @@ func ruleView(st rules.RuleState) RuleView {
 	baseline := st.Default.Multiple > 0
 	v := RuleView{
 		RuleID: st.ID, Title: st.Title, Types: append([]string{}, st.Types...), NotifyOnly: st.NotifyOnly,
+		GroupKey: string(st.GroupBy), Severity: string(st.Severity),
 		Defaults: settingsView(st.Default, baseline), Effective: settingsView(st.Effective, baseline),
 		LastFiredAt: st.LastFiredAt,
 		Bounds: RuleBounds{

@@ -583,7 +583,7 @@ func (h *Handler) bindSkillIcon(r *http.Request, projectID, versionID string, ic
 	tag, err := h.pool.Exec(r.Context(), fmt.Sprintf(
 		`UPDATE %s.skill_versions
 		 SET meta = COALESCE(meta, '{}'::jsonb) || jsonb_build_object('icon_meta', $2::jsonb)
-		 WHERE id = $1`, schema), versionID, mustJSON(iconMeta))
+		 WHERE id = $1 AND COALESCE(status, '') <> 'embedded'`, schema), versionID, mustJSON(iconMeta))
 	if err != nil {
 		return false, err
 	}

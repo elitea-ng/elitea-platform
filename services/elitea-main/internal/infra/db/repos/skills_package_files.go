@@ -28,7 +28,7 @@ import (
 )
 
 var (
-	_ skills.PackageFileRepository  = (*SkillsRepo)(nil)
+	_ skills.PackageFileRepository   = (*SkillsRepo)(nil)
 	_ skills.VerifiedSkillFileReader = (*SkillsRepo)(nil)
 )
 

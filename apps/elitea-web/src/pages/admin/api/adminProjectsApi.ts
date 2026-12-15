@@ -9,9 +9,10 @@
  * and for that reason only: a second key namespace would be a cache the
  * provisioning writes never refresh (#132).
  *
- * Not generated: `orval` builds from `v2.yaml`, which does not describe the
- * admin-panel routes. Handwritten in the same shape as `./adminUsersApi.ts` and
- * `./adminAuditApi.ts`.
+ * Mostly hand-written over `eliteaFetch`, in the shape of `./adminUsersApi.ts`.
+ * The operations `v2.yaml` describes use their generated hooks instead: the
+ * member removal (`administrationUserDelete`) and the activity counts
+ * (`listProjectUserActivity`, issue 3645).
  *
  * The wire contract mirrors the Go handlers in
  * `services/elitea-main/internal/api/v2/admin/projects.go` and
@@ -26,8 +27,8 @@
  * different query-key namespace. The only shared code is what all three import:
  * `eliteaFetch` and `@/shared/api/unwrap` (R-A6, issue #132 — never a
  * hand-rolled `.data.data`). The page ABOVE it is a different story: the
- * activity drawer runs entirely on `./adminAuditApi`, which the Audit Trail
- * port left behind.
+ * activity drawer runs on `./adminAuditApi`, which the Audit Trail port left
+ * behind, and on the generated activity counts below.
  */
 import {
   useMutation,
@@ -37,7 +38,11 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 
-import { administrationUserDelete } from '@/shared/api/generated/admin/admin';
+import {
+  administrationUserDelete,
+  useListProjectUserActivity,
+} from '@/shared/api/generated/admin/admin';
+import type { ListProjectUserActivityParams, ProjectUserActivityRow } from '@/shared/api/generated/model';
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 
@@ -349,36 +354,33 @@ export function useRemoveProjectMember(): UseMutationResult<
 
 /* ── activity ──────────────────────────────────────────────────────────── */
 
-/** One member's event count over the selected window. */
-export interface ProjectUserActivityRow {
-  readonly user_id: number;
-  readonly user_email: string | null;
-  readonly event_count: number;
-}
-
 /**
- * `GET /elitea_core/project_user_activity/administration` — per-user event
- * counts for one project.
+ * `listProjectUserActivity` (`GET /elitea_core/project_user_activity/administration`):
+ * per-user event counts for one project. GENERATED: the operation, its
+ * parameters and its row type come from `v2.yaml` (ADR-0058 E10.5a), so a
+ * field the server stops sending is a codegen diff, not a blank square.
  *
  * Before unit A14 this was one of elitea-main's `_ *http.Request` stubs: 200
  * with an empty array, the request discarded. The activity squares it feeds
  * therefore rendered uniformly inactive — a chart that was a constant.
+ *
+ * The key stays under `adminProjectsKeys.all`, so the project writes that
+ * invalidate the page refresh it too.
  */
 export function useProjectUserActivity(
   projectId: number,
   dateFrom: string,
   dateTo: string,
-): UseQueryResult<ProjectUserActivityRow[], Error> {
-  return useQuery({
-    queryKey: adminProjectsKeys.activity(projectId, dateFrom, dateTo),
-    queryFn: async (): Promise<ProjectUserActivityRow[]> => {
-      const query = new URLSearchParams({ project_id: String(projectId) });
-      if (dateFrom) query.set('date_from', dateFrom);
-      if (dateTo) query.set('date_to', dateTo);
-      return unwrapListPage<ProjectUserActivityRow>(
-        await eliteaFetch<unknown>(`/elitea_core/project_user_activity/${ADMIN_MODE}?${query}`),
-        'adminProjectUserActivity',
-      ).rows;
+): UseQueryResult<ProjectUserActivityRow[], unknown> {
+  const params: ListProjectUserActivityParams = {
+    project_id: projectId,
+    ...(dateFrom ? { date_from: dateFrom } : {}),
+    ...(dateTo ? { date_to: dateTo } : {}),
+  };
+  return useListProjectUserActivity(params, {
+    query: {
+      queryKey: adminProjectsKeys.activity(projectId, dateFrom, dateTo),
+      select: (response) => unwrapListPage<ProjectUserActivityRow>(response, 'listProjectUserActivity').rows,
     },
   });
 }
