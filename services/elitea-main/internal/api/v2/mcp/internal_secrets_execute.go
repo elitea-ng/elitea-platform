@@ -120,12 +120,12 @@ func internalSecretEntry(
 			"code":   ErrCodeCredentialsViaForm,
 			"message": "Secret values are never passed to this tool, so the value was not stored. " +
 				"The person enters it in the project's Secrets settings; do not ask them to paste it here.",
-			"link": secretsSettingsLink,
+			"link": secretsSettingsLink + "?" + url.Values{"project_id": {strconv.FormatInt(projectID, 10)}}.Encode(),
 		}
 		if name, invalid := internalSecretName(arguments, field); invalid == nil {
 			body["name"] = name
 			body["secret_name"] = secretReference(name)
-			body["link"] = internalSecretEntryLink(name, create)
+			body["link"] = internalSecretEntryLink(projectID, name, create)
 		}
 		return jsonExecution(http.StatusForbidden, body)
 	}
@@ -133,15 +133,15 @@ func internalSecretEntry(
 	if result != nil {
 		return *result, nil
 	}
-	link := internalSecretEntryLink(name, create)
+	link := internalSecretEntryLink(projectID, name, create)
 	reference := secretReference(name)
 	tellUser := "Open [Replace secret " + name + "](" + link + ") to enter the new value of " + name +
 		" in project " + strconv.FormatInt(projectID, 10) +
-		"'s Secrets settings (that project must be the selected one). The value is not entered in this chat. " +
+		"'s Secrets settings. The value is not entered in this chat. " +
 		"References to " + reference + " use the new value once it is saved."
 	if create {
 		tellUser = "Open [Create secret " + name + "](" + link + ") to enter its value in project " +
-			strconv.FormatInt(projectID, 10) + "'s Secrets settings (that project must be the selected one). " +
+			strconv.FormatInt(projectID, 10) + "'s Secrets settings. " +
 			"The value is not entered in this chat. Once it is saved, refer to it as " + reference + "."
 	}
 	return jsonExecution(http.StatusOK, map[string]any{
@@ -157,8 +157,10 @@ func internalSecretEntry(
 
 // internalSecretEntryLink is the Secrets settings link that opens a new row
 // named name (create) or shows only the existing secret name (replace).
-func internalSecretEntryLink(name string, create bool) string {
-	query := url.Values{"name": {name}}
+// project_id names the project the secret belongs to: the page warns, and
+// opens no pre-filled row, while another project is selected.
+func internalSecretEntryLink(projectID int64, name string, create bool) string {
+	query := url.Values{"name": {name}, "project_id": {strconv.FormatInt(projectID, 10)}}
 	if create {
 		query.Set("createSecret", "1")
 	}

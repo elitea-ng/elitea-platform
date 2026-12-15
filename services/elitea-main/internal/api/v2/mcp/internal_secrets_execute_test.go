@@ -64,14 +64,14 @@ func TestInternalSecretCreateAndUpdateReturnSecureEntryLinkAndStoreNothing(t *te
 		{
 			name: "create", operation: internalCreateSecret,
 			arguments: map[string]any{"name": "API_TOKEN"},
-			link:      "/app/settings/secrets?createSecret=1&name=API_TOKEN",
-			label:     "[Create secret API_TOKEN](/app/settings/secrets?createSecret=1&name=API_TOKEN)",
+			link:      "/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7",
+			label:     "[Create secret API_TOKEN](/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7)",
 		},
 		{
 			name: "update", operation: internalUpdateSecret,
 			arguments: map[string]any{"secret": "API_TOKEN", "name": "RENAMED"},
-			link:      "/app/settings/secrets?name=API_TOKEN",
-			label:     "[Replace secret API_TOKEN](/app/settings/secrets?name=API_TOKEN)",
+			link:      "/app/settings/secrets?name=API_TOKEN&project_id=7",
+			label:     "[Replace secret API_TOKEN](/app/settings/secrets?name=API_TOKEN&project_id=7)",
 		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -113,15 +113,15 @@ func TestInternalSecretValueArgumentIsRefusedNotStoredNotEchoed(t *testing.T) {
 		link      string
 	}{
 		{"create", internalCreateSecret, map[string]any{"name": "API_TOKEN", "value": marker},
-			"/app/settings/secrets?createSecret=1&name=API_TOKEN"},
+			"/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7"},
 		{"update", internalUpdateSecret, map[string]any{"secret": "API_TOKEN", "value": marker},
-			"/app/settings/secrets?name=API_TOKEN"},
+			"/app/settings/secrets?name=API_TOKEN&project_id=7"},
 		{"create null value", internalCreateSecret, map[string]any{"name": "API_TOKEN", "value": nil},
-			"/app/settings/secrets?createSecret=1&name=API_TOKEN"},
+			"/app/settings/secrets?createSecret=1&name=API_TOKEN&project_id=7"},
 		{"create invalid name", internalCreateSecret, map[string]any{"name": "bad-name", "value": marker},
-			"/app/settings/secrets"},
+			"/app/settings/secrets?project_id=7"},
 		{"update nested value", internalUpdateSecret, map[string]any{"secret": "API_TOKEN", "value": map[string]any{"v": marker}},
-			"/app/settings/secrets?name=API_TOKEN"},
+			"/app/settings/secrets?name=API_TOKEN&project_id=7"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			handler := &recordingInternalSecretHandler{}

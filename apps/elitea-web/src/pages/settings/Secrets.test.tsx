@@ -285,6 +285,76 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
     expect(nameInput).toHaveValue(expected);
     expect(valueInput).toHaveValue('');
   }, testTimeout(20_000));
+
+  /**
+   * #3798: the link names the project the secret belongs to. While another
+   * project is selected the page names both and opens no pre-filled row, so
+   * nothing can be saved into the wrong vault; the selector's switch moves to
+   * the link's project and the row opens there.
+   */
+  it('warns on a link for another project and opens the row only after switching', async () => {
+    useSelectedProjectStore.setState({ project: { id: '1', name: 'Acme' } });
+    let listCalls = 0;
+    server.use(
+      permissionsHandler(),
+      http.get(`${BASE}/projects/project/default/:publicProjectId`, () =>
+        HttpResponse.json([
+          { id: 1, name: 'Acme', suspended: false },
+          { id: 2, name: 'Beta', suspended: false },
+        ]),
+      ),
+      http.get(SECRETS_PATH, () => {
+        listCalls += 1;
+        return HttpResponse.json([]);
+      }),
+    );
+
+    render(
+      <AppProviders>
+        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId="2" search="" onSearchChange={noop} />
+      </AppProviders>,
+    );
+
+    const alert = await screen.findByRole('alert');
+    await waitFor(() => {
+      expect(alert).toHaveTextContent('This link is for Beta, but Acme is selected.');
+    });
+    await waitFor(() => {
+      expect(listCalls).toBeGreaterThan(0);
+      expect(screen.queryAllByTestId(SECRETS_SKELETON_TESTID)).toHaveLength(0);
+    });
+    expect(within(screen.getByRole('grid')).queryAllByRole('textbox')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Switch to Beta' }));
+
+    expect(useSelectedProjectStore.getState().project).toEqual({ id: '2', name: 'Beta' });
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(within(screen.getByRole('grid')).getAllByRole('textbox')[0]).toHaveValue('API_TOKEN');
+    });
+  }, testTimeout(20_000));
+
+  it('dismissing a link for another project clears the pre-filled name', async () => {
+    useSelectedProjectStore.setState({ project: { id: '1', name: 'Acme' } });
+    server.use(permissionsHandler(), http.get(SECRETS_PATH, () => HttpResponse.json([])));
+
+    render(
+      <AppProviders>
+        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId="9" search="" onSearchChange={noop} />
+      </AppProviders>,
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('This link is for project 9, but Acme is selected.');
+    expect(within(alert).queryByRole('button', { name: /Switch to/ })).not.toBeInTheDocument();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Dismiss link' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(within(screen.getByRole('grid')).getAllByRole('textbox')[0]).toHaveValue('');
+    });
+  }, testTimeout(20_000));
 });
 
 /**

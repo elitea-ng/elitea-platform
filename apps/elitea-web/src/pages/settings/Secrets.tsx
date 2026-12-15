@@ -7,7 +7,7 @@
  *
  *  - Fetching secrets via `useListSecretsQuery`
  *  - Search filtering (client-side, matches old-app pattern)
- *  - Creating new secret rows (button + `?createSecret=1` flag)
+ *  - Creating new secret rows (button + `?createSecret=1` flag; MCP links, #3798)
  *  - Wiring API mutations to the actions hook
  *  - Error toasts on API failures
  *  - Permission gating (`PERMISSIONS.secrets.list` / `.unsecret`)
@@ -48,6 +48,7 @@ import { DrawerPageHeader } from '@/shared/ui/settings/DrawerPageHeader';
 import { secretsFeature } from '@/features/settings';
 import { handleCopy } from '@/shared/lib/clipboard';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
+import { SecretsLinkProjectNotice, useSecretsLinkProject } from './SecretsLinkProject';
 
 const { SecretsTable, SecretsLoadError, useSecretPermissions } = secretsFeature;
 import { t } from '@/shared/i18n';
@@ -74,11 +75,9 @@ const EMPTY_SECRETS: Secret[] = [];
 export interface SecretsContentProps {
   /** Whether `?createSecret=1` is in the URL. */
   shouldCreate: boolean;
-  /**
-   * `?name=` with `?createSecret=1`: the name the opened row starts with (the
-   * MCP create_secret link, #3798). Only valid secret names are taken.
-   */
+  /** MCP link (#3798): `?name=` names the `?createSecret=1` row; `?project_id=` is the link's project. */
   createName?: string;
+  linkProjectId?: string;
   /** Search query from the header's search input. */
   search: string;
   /** Update the search query. */
@@ -97,9 +96,7 @@ function isForbiddenError(error: unknown): boolean {
   return (failure.kind === 'http' || failure.kind === 'auth') && failure.status === 403;
 }
 
-/** The names a secret may have — the vault's own rule, which the MCP link's name follows. */
 const SECRET_NAME_RE = /^[A-Za-z0-9_]{1,128}$/;
-
 /** A blank, editable row for a secret not saved yet, named `name` when that is a valid secret name. */
 function newSecretRow(name = ''): SecretRow {
   const initialName = SECRET_NAME_RE.test(name) ? name : '';
@@ -116,6 +113,7 @@ function useSyncSecretMutations(setMutations: (m: SecretMutations) => void, muta
 export const SecretsContent = memo(function SecretsContent({
   shouldCreate,
   createName = '',
+  linkProjectId = '',
   search,
   onSearchChange,
 }: SecretsContentProps) {
@@ -136,6 +134,9 @@ export const SecretsContent = memo(function SecretsContent({
   const secrets = data ?? EMPTY_SECRETS;
   // A FAILED list offers no create: its error state renders no table.
   const canAddSecret = canCreate && !isError;
+  // #3798: a link for another project opens no row until a switch or dismiss.
+  const linkProject = useSecretsLinkProject(linkProjectId);
+  const prefillName = linkProject.dismissed ? '' : createName;
 
   /* ── API mutations ────────────────────────────────────────────────── */
   const createMutation = useCreateSecretMutation(projectId);
@@ -197,11 +198,11 @@ export const SecretsContent = memo(function SecretsContent({
       flagOpenedFor.current = null;
       return;
     }
-    if (projectId && canAddSecret && !isFetching && flagOpenedFor.current !== projectId) {
+    if (projectId && canAddSecret && !isFetching && !linkProject.mismatch && flagOpenedFor.current !== projectId) {
       flagOpenedFor.current = projectId;
-      setRows((prev) => [newSecretRow(createName), ...prev]);
+      setRows((prev) => [newSecretRow(prefillName), ...prev]);
     }
-  }, [shouldCreate, createName, projectId, canAddSecret, isFetching, setRows]);
+  }, [shouldCreate, prefillName, projectId, canAddSecret, isFetching, linkProject.mismatch, setRows]);
 
   // Filtered rows — client-side search filter (matches old-app pattern)
   const filteredRows = useMemo(() => {
@@ -326,6 +327,7 @@ export const SecretsContent = memo(function SecretsContent({
           },
         }}
       />
+      {linkProject.mismatch ? <SecretsLinkProjectNotice {...linkProject.notice} /> : null}
       <Box sx={styles.content}>
         {showLoadError ? (
           <SecretsLoadError forbidden={isForbiddenError(error)} onRetry={retryList} />

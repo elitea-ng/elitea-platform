@@ -8,8 +8,9 @@ the model provider and is kept in the conversation's history and traces.
   `value` property in their input schemas. They store nothing. They answer with
   `status: "needs_user_input"`, `stored: false`, the secret's `name`, its
   `secret_name` reference (`{{secret.NAME}}`), a `link` to the project's
-  Settings › Secrets page (`/app/settings/secrets?createSecret=1&name=NAME` to
-  create, `/app/settings/secrets?name=NAME` to replace) and a `tell_user` line
+  Settings › Secrets page
+  (`/app/settings/secrets?createSecret=1&name=NAME&project_id=ID` to create,
+  `/app/settings/secrets?name=NAME&project_id=ID` to replace) and a `tell_user` line
   for the model to relay. The person types the value on that page.
 - A call that still sends `value` (any type, including `null`) is refused with
   the tool error code `CREDENTIALS_VIA_FORM`, the code the agent builder uses
@@ -17,7 +18,10 @@ the model provider and is kept in the conversation's history and traces.
   never the value.
 - `get_secrets_secrets` (list) is unchanged: names and references only.
 - The Secrets settings page reads `?name=NAME`: it starts filtered to that
-  name, and with `?createSecret=1` the new row is named NAME.
+  name, and with `?createSecret=1` the new row is named NAME. It also reads
+  `?project_id=ID`: while another project is selected, it names both projects,
+  offers to switch, and opens no pre-filled row until the person switches or
+  dismisses the link.
 
 **Who is affected.** MCP clients and agents that created or rotated project
 secrets by passing the value to these tools. Change them to relay the link to

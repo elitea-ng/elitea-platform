@@ -359,8 +359,9 @@ from the legacy runtime): a value passed as a tool argument has already gone
 through the model provider and stays in the conversation's history and traces.
 Neither schema has a `value` property. Both answer with the secret's name, its
 `{{secret.NAME}}` reference and a link to the web Secrets settings
-(`/app/settings/secrets?createSecret=1&name=NAME` to create,
-`?name=NAME` to replace), where the person types the value. A call that still
+(`/app/settings/secrets?createSecret=1&name=NAME&project_id=ID` to create,
+`?name=NAME&project_id=ID` to replace; the page refuses to open a pre-filled
+row while another project is selected), where the person types the value. A call that still
 sends `value` is refused with `CREDENTIALS_VIA_FORM` before the vault is
 reached, and the refusal never repeats the value.
 
