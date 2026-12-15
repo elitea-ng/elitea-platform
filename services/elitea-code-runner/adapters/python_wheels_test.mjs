@@ -201,8 +201,8 @@ Deno.test("an HTML-index wheel link downloads from the mirror host and is checke
         directory,
         mirror,
       );
-    } catch {
-      refused = true;
+    } catch (error) {
+      refused = String(error).includes("requires a PyPI source and SHA-256 digest");
     }
     if (!refused || requested.length !== 0) {
       throw new Error("A fragment that disagrees with the lock was followed");
