@@ -30,8 +30,9 @@ function invalidateFor(client: QueryClient, projectId: string, types: readonly B
  * Invalidate what one settled tool call changed.
  *
  * @returns whether the call was a builder write that was invalidated for
+ * (private: the stream reaches it through `invalidateBuilderFrame`, which the lib test drives)
  */
-export function invalidateBuilderResult(
+function invalidateBuilderResult(
   client: QueryClient,
   projectId: string | number | undefined,
   toolName: unknown,

@@ -39,9 +39,10 @@ const chipSx: SxProps<Theme> = (theme) => ({
   display: 'flex',
   flexWrap: 'wrap',
   alignItems: 'center',
-  gap: '0.5rem',
-  padding: '0.5rem 0.75rem',
-  marginBottom: '0.75rem',
+  gap: 1,
+  padding: 1,
+  paddingInline: 1.5,
+  marginBottom: 1.5,
   borderRadius: theme.vars.shape.radiusMd,
   background: theme.vars.palette.background.secondary,
   border: `0.0625rem solid ${theme.vars.palette.border.cardsOutlines}`,
@@ -86,7 +87,7 @@ function BuilderResultChip({ action }: { readonly action: NonNullable<BuilderRes
   return (
     <Box sx={chipSx} data-testid={`builder-result-chip-${entity.type}-${String(entity.id)}`}>
       <SmartToyOutlinedIcon fontSize="small" />
-      <Typography variant="bodySmall" color="text.secondary">
+      <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }}>
         {verb === '' ? typeLabel(entity) : `${typeLabel(entity)} ${verb}`}
       </Typography>
       <Link href={`${appBase()}${builderEntityPath(entity)}`} variant="bodyMedium" data-testid="builder-result-link">
