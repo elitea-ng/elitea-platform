@@ -3892,6 +3892,16 @@ main:
     # reject: check the security posture item legacy_format_tokens first.
     ELITEA_PAT_LEGACY_FORMAT: ""
 
+    # --- Sealing plain-text AI provider credentials at start-up (issue 3719) ----
+    # "true" (default, also when empty) or "false". Each start, elitea-main
+    # moves the secret fields of the AI provider configuration rows that still
+    # hold a plain-text value into the project vault, one row at a time, on one
+    # replica; it is the step of `elitea-main plaintext-credentials seal
+    # --apply`. Any other value leaves the seal off. The posture item
+    # plaintext_provider_credentials lists what is left; check it before
+    # llmGateway.env.ELITEA_GATEWAY_LITERAL_CREDENTIALS moves to reject.
+    ELITEA_SEAL_PLAINTEXT_CREDENTIALS_ON_START: ""
+
     # --- The first administrator, on a single-sign-on-only deployment -----------
     # Comma-separated provider references that are granted the administration
     # super_admin role the first time they sign in

@@ -290,3 +290,52 @@ func TestSignalMetricsExportTheFeedOutcomes(t *testing.T) {
 		t.Fatalf("series = %v", series)
 	}
 }
+
+// Issue 3760: a feed whose bus refuses its frames reports itself degraded
+// until a publish succeeds, and forgets a failure after the window.
+func TestFeedHealthTracksPublishFailures(t *testing.T) {
+	now := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	health := &FeedHealth{}
+	failing := true
+	feed, err := NewFeed(FeedConfig{
+		Committed: func(_ context.Context, ids []string) (map[string]bool, error) {
+			out := map[string]bool{}
+			for _, id := range ids {
+				out[id] = true
+			}
+			return out, nil
+		},
+		Publish: func(context.Context, FeedFrame) error {
+			if failing {
+				return errors.New("permissions violation")
+			}
+			return nil
+		},
+		Health: health,
+		Now:    func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if health.PublishFailing(now) {
+		t.Fatal("a feed that published nothing is degraded")
+	}
+	feed.Offer(FeedFrame{SignalID: "a"})
+	feed.Round(context.Background())
+	if !health.PublishFailing(now) {
+		t.Fatal("a refused publish did not degrade the feed")
+	}
+	if health.PublishFailing(now.Add(FeedDegradedWindow)) {
+		t.Fatal("a failure is remembered past the window")
+	}
+	failing = false
+	feed.Offer(FeedFrame{SignalID: "b"})
+	feed.Round(context.Background())
+	if health.PublishFailing(now) {
+		t.Fatal("a successful publish did not clear the degraded state")
+	}
+	var none *FeedHealth
+	if none.PublishFailing(now) {
+		t.Fatal("a nil health is degraded")
+	}
+}

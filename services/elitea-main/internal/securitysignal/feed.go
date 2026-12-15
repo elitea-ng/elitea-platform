@@ -67,6 +67,42 @@ type FeedFrame struct {
 	Severity  string `json:"severity"`
 }
 
+// FeedDegradedWindow is how long a publish failure keeps the feed reported
+// as degraded when no later publish succeeds. A feed with no new signals
+// also publishes nothing, so a failure is not forgotten sooner than this: the
+// viewer's refresh timer then runs for at most this long after the last
+// failure, and the stream's heartbeat repeats the report meanwhile.
+const FeedDegradedWindow = 5 * time.Minute
+
+// FeedHealth is what the stream route asks: has this replica's feed failed to
+// publish recently, with no success since? The zero value is healthy. It is
+// safe for concurrent use; nil reads healthy.
+type FeedHealth struct {
+	failedAt, okAt atomic.Int64
+}
+
+// record notes one publish: err nil is a success.
+func (h *FeedHealth) record(err error, now time.Time) {
+	if h == nil {
+		return
+	}
+	if err != nil {
+		h.failedAt.Store(now.UnixNano())
+		return
+	}
+	h.okAt.Store(now.UnixNano())
+}
+
+// PublishFailing reports a publish failure within FeedDegradedWindow with no
+// successful publish after it.
+func (h *FeedHealth) PublishFailing(now time.Time) bool {
+	if h == nil {
+		return false
+	}
+	failed := h.failedAt.Load()
+	return failed > 0 && failed > h.okAt.Load() && now.Sub(time.Unix(0, failed)) < FeedDegradedWindow
+}
+
 // FeedPublisher publishes one confirmed frame (the live-update bus in
 // production).
 type FeedPublisher func(ctx context.Context, frame FeedFrame) error
@@ -105,6 +141,9 @@ type FeedConfig struct {
 	Interval time.Duration
 	Deadline time.Duration
 	Capacity int
+	// Health, when set, is told of each publish (the stream route reads it to
+	// tell its viewers when the feed cannot publish).
+	Health *FeedHealth
 	// Now is the clock of the deadlines; nil means time.Now.
 	Now func() time.Time
 }
@@ -272,7 +311,9 @@ func (f *Feed) Round(ctx context.Context) {
 		switch {
 		case visible[p.frame.SignalID]:
 			done[p.frame.SignalID] = true
-			if err := f.cfg.Publish(ctx, p.frame); err != nil {
+			err := f.cfg.Publish(ctx, p.frame)
+			f.cfg.Health.record(err, now)
+			if err != nil {
 				// At most once: a frame the bus refused is not retried.
 				f.failed.Add(1)
 				f.warn(ctx, "security signal feed: publish failed", err)

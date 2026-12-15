@@ -9,11 +9,13 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/events"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/natsbus"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
 // fakeFeedSource is a bus with one subject: every Raw subscription gets
@@ -245,4 +247,140 @@ func TestStreamSharesOneSubscriptionAndScopesEachViewer(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+}
+
+// liveSource is a feed source that also says whether its connection is up.
+type liveSource struct {
+	*fakeFeedSource
+	up func() bool
+}
+
+func (l liveSource) Live() bool { return l.up() }
+
+// sseEvents reads every event name of a stream, with its data, until closed.
+func openEvents(t *testing.T, url string) <-chan [2]string {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { cancel(); _ = resp.Body.Close() })
+	out := make(chan [2]string, 32)
+	go func() {
+		scanner := bufio.NewScanner(resp.Body)
+		var event string
+		for scanner.Scan() {
+			line := scanner.Text()
+			switch {
+			case strings.HasPrefix(line, "event:"):
+				event = strings.TrimSpace(strings.TrimPrefix(line, "event:"))
+			case strings.HasPrefix(line, "data:"):
+				out <- [2]string{event, strings.TrimSpace(strings.TrimPrefix(line, "data:"))}
+			case strings.HasPrefix(line, ": heartbeat"), strings.HasPrefix(line, ":heartbeat"):
+				out <- [2]string{"comment", "heartbeat"}
+			}
+		}
+	}()
+	return out
+}
+
+func nextEvent(t *testing.T, events <-chan [2]string) [2]string {
+	t.Helper()
+	select {
+	case e := <-events:
+		return e
+	case <-time.After(10 * time.Second):
+		t.Fatal("no event")
+		return [2]string{}
+	}
+}
+
+// Issue 3760: a feed that cannot publish tells its viewer, on open and on
+// every heartbeat, and goes back to plain heartbeats once it publishes.
+func TestStreamSendsDegradedWhileThePublishFails(t *testing.T) {
+	health := &securitysignal.FeedHealth{}
+	now := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	var mu sync.Mutex
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	feed, err := securitysignal.NewFeed(securitysignal.FeedConfig{
+		Committed: func(_ context.Context, ids []string) (map[string]bool, error) {
+			out := map[string]bool{}
+			for _, id := range ids {
+				out[id] = true
+			}
+			return out, nil
+		},
+		Publish: func(context.Context, securitysignal.FeedFrame) error { return errors.New("permissions violation") },
+		Health:  health, Now: clock,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	feed.Offer(securitysignal.FeedFrame{SignalID: "a"})
+	feed.Round(context.Background())
+
+	stream := NewStream(StreamConfig{
+		Source: newFakeFeedSource(), Central: callerHolds(true), Member: callerHolds(false),
+		InProject: func(*http.Request, string) (bool, error) { return false, nil },
+		Heartbeat: 20 * time.Millisecond, Health: health, Now: clock,
+	})
+	srv := httptest.NewServer(http.HandlerFunc(stream.Serve))
+	t.Cleanup(srv.Close)
+	events := openEvents(t, srv.URL)
+
+	want := [2]string{DegradedEventType, `{"reason":"publish_failing"}`}
+	if got := nextEvent(t, events); got != want {
+		t.Fatalf("first event %v, want %v on open", got, want)
+	}
+	if got := nextEvent(t, events); got != want {
+		t.Fatalf("heartbeat event %v, want the degraded frame repeated", got)
+	}
+	// A later publish succeeds: the stream is back to plain heartbeats.
+	mu.Lock()
+	now = now.Add(time.Second)
+	mu.Unlock()
+	feed2, _ := securitysignal.NewFeed(securitysignal.FeedConfig{
+		Committed: func(_ context.Context, ids []string) (map[string]bool, error) { return map[string]bool{"b": true}, nil },
+		Publish:   func(context.Context, securitysignal.FeedFrame) error { return nil },
+		Health:    health, Now: clock,
+	})
+	feed2.Offer(securitysignal.FeedFrame{SignalID: "b"})
+	feed2.Round(context.Background())
+	for range 20 {
+		if e := nextEvent(t, events); e == [2]string{"comment", "heartbeat"} {
+			return
+		}
+	}
+	t.Fatal("the degraded frame never stopped after a successful publish")
+}
+
+// A viewer of a replica whose connection to the live-update server is down is
+// told the same, with its own reason.
+func TestStreamSendsDegradedWhileTheSubscriptionIsNotLive(t *testing.T) {
+	var up atomic.Bool
+	source := liveSource{newFakeFeedSource(), up.Load}
+	stream := NewStream(StreamConfig{
+		Source: source, Central: callerHolds(true), Member: callerHolds(false),
+		InProject: func(*http.Request, string) (bool, error) { return false, nil },
+		Heartbeat: 20 * time.Millisecond,
+	})
+	srv := httptest.NewServer(http.HandlerFunc(stream.Serve))
+	t.Cleanup(srv.Close)
+	events := openEvents(t, srv.URL)
+	if got := nextEvent(t, events); got != [2]string{DegradedEventType, `{"reason":"subscription_down"}`} {
+		t.Fatalf("event %v, want the subscription_down degraded frame", got)
+	}
+	up.Store(true)
+	for range 20 {
+		if e := nextEvent(t, events); e == [2]string{"comment", "heartbeat"} {
+			return
+		}
+	}
+	t.Fatal("the degraded frame never stopped once the connection was up")
 }

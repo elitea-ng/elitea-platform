@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.131"
+  x-elitea-client-contract: "1.132"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -14620,6 +14620,25 @@ components:
         project_id: 7
         type: access.authz_denied
         severity: medium
+    SecuritySignalStreamDegraded:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      description: >
+        The data of an `event: security_signal.degraded` frame of the security
+        signal live feed (`streamSecuritySignals`, issue 3760): the stream is
+        open but cannot be trusted to carry a new signal. It is sent when the
+        stream opens and on every heartbeat while it holds.
+      properties:
+        reason:
+          type: string
+          description: >
+            `publish_failing` (the replica's feed failed to publish a frame
+            and has not published one since) or `subscription_down` (the
+            replica's connection to the live-update server is down). A client
+            treats an unknown reason as degraded.
+      example:
+        reason: publish_failing
     AuditExportSinkList:
       type: object
       required: [sinks, total]
@@ -24074,7 +24093,8 @@ components:
             `inherit_tokens`, `custom_role_legacy_permission`,
             `legacy_system_role_held`, `initial_global_admins_configured`,
             `sealed_without_network_range`, `super_admin_holders`,
-            `legacy_system_role_exists`, `legacy_format_tokens`. Later
+            `legacy_system_role_exists`, `legacy_format_tokens`,
+            `plaintext_provider_credentials`. Later
             releases add checks; a client
             renders an id it does not know from `text`.
         severity:
@@ -36393,8 +36413,22 @@ paths:
         one project gets only the frames of the projects where it holds it,
         resolved when the stream opens and again every minute, and never a
         frame of the platform partition. A comment line `connected` opens the
-        stream and `heartbeat` keeps it open. Delivery is at most once and
-        has no replay: a client reads the list through the read routes (which
+        stream and `heartbeat` keeps it open. While the replica that serves
+        the stream has failed to publish a frame and has not published one
+        since (within five minutes), or its connection to the live-update
+        server is down, the stream is degraded: it sends `event:
+        security_signal.degraded` with a `SecuritySignalStreamDegraded` as
+        `data` when it opens and in place of each `heartbeat`, and the client
+        reads the list on a timer meanwhile. A browser EventSource cannot see
+        comment lines, so a client treats the report as lapsed when no
+        degraded event arrives for three heartbeat intervals (90 seconds) or
+        when a `security_signal.recorded` frame arrives, and reads the list
+        once more then. A replica reports only its own publish failures and
+        its own connection: a viewer served by another replica than the one
+        that fails to publish is not told, so the periodic read of a client
+        is not a guarantee of freshness. A client that does not know the
+        event ignores it.
+        Delivery is at most once and has no replay: a client reads the list through the read routes (which
         check scope again) after a frame, after a reconnect, and on a timer.
         The stream ends when the caller no longer holds either permission.
       tags: [admin]

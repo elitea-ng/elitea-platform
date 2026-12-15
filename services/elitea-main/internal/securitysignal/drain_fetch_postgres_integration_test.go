@@ -63,10 +63,36 @@ func publishBurst(t *testing.T, gw jetstream.JetStream, m failureFixtureMessage,
 			}
 		}
 	}
-	select {
-	case <-gw.PublishAsyncComplete():
-	case <-time.After(30 * time.Second):
-		t.Fatal("the burst was not acknowledged")
+	waitAcknowledged(t, gw)
+}
+
+// publishAckStall is how long the server may go without acknowledging any
+// publish before the burst counts as lost.
+const publishAckStall = 30 * time.Second
+
+// waitAcknowledged waits until every async publish was acknowledged. The
+// streams sync to disk on every write (the chart's sync_interval: always),
+// so how long a burst takes to be acknowledged is the disk's: on a loaded
+// runner it can pass any fixed bound while every ack still arrives. What
+// fails the test is a stall, no ack at all for publishAckStall, never the
+// total time. Wall time is not asserted anywhere in this file.
+func waitAcknowledged(t *testing.T, gw jetstream.JetStream) {
+	t.Helper()
+	done := gw.PublishAsyncComplete()
+	pending, progressed := gw.PublishAsyncPending(), time.Now()
+	tick := time.NewTicker(250 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case <-done:
+			return
+		case <-tick.C:
+			if now := gw.PublishAsyncPending(); now < pending {
+				pending, progressed = now, time.Now()
+			} else if time.Since(progressed) > publishAckStall {
+				t.Fatalf("the burst was not acknowledged: %d publishes unanswered for %v", now, publishAckStall)
+			}
+		}
 	}
 }
 

@@ -1268,6 +1268,7 @@ export * from "./securitySignalRuleList.zod";
 export * from "./securitySignalRuleOverride.zod";
 export * from "./securitySignalRuleSettings.zod";
 export * from "./securitySignalRuleUpdate.zod";
+export * from "./securitySignalStreamDegraded.zod";
 export * from "./securitySignalStreamFrame.zod";
 export * from "./securitySignalSummary.zod";
 export * from "./securitySignalTarget.zod";
