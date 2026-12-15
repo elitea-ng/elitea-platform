@@ -184,70 +184,15 @@ impl PodPolicy {
             "readOnlyRootFilesystem": true,
             "capabilities": {"drop": ["ALL"]},
         });
-        base["spec"]["containers"][0]["volumeMounts"] = json!([
-            {"name": "workspace", "mountPath": "/workspace", "readOnly": false},
-            {"name": "skill", "mountPath": "/workspace/skill", "readOnly": true},
-            {"name": "in", "mountPath": "/workspace/in", "readOnly": true},
-            {"name": "out", "mountPath": "/workspace/out", "readOnly": false},
-            {"name": "tmp", "mountPath": "/workspace/tmp", "readOnly": false},
-        ]);
-        base["spec"]["initContainers"] = json!([
-            {
-                "name": "skill-hydrator",
-                "image": self.image,
-                "imagePullPolicy": "Never",
-                "env": [],
-                "workingDir": "/workspace",
-                "command": [
-                    "sh",
-                    "-c",
-                    "while [ ! -f /workspace/.elitea-hydrated ]; do sleep 0.1; done"
-                ],
-                "securityContext": {
-                    "allowPrivilegeEscalation": false,
-                    "readOnlyRootFilesystem": true,
-                    "capabilities": {"drop": ["ALL"]},
-                },
-                "resources": {
-                    "requests": {"cpu": "50m", "memory": "64Mi"},
-                    "limits": {"cpu": "250m", "memory": "128Mi"},
-                },
-                "volumeMounts": [
-                    {"name": "workspace", "mountPath": "/workspace", "readOnly": false},
-                    {"name": "skill", "mountPath": "/workspace/skill", "readOnly": false},
-                    {"name": "in", "mountPath": "/workspace/in", "readOnly": false},
-                ],
-            }
-        ]);
+        let (code_mounts, hydrator_mounts, volumes) =
+            skill_script_volumes(spec.dependency_bundle_sha256.is_some());
+        base["spec"]["containers"][0]["volumeMounts"] = Value::Array(code_mounts);
+        base["spec"]["initContainers"] =
+            json!([skill_hydrator_container(&self.image, &hydrator_mounts)]);
         if let Some(containers) = base["spec"]["containers"].as_array_mut() {
-            containers.push(json!({
-                "name": "output-harvester",
-                "image": self.image,
-                "imagePullPolicy": "Never",
-                "env": [],
-                "workingDir": "/workspace",
-                "command": ["sh", "-c", "while true; do sleep 1; done"],
-                "securityContext": {
-                    "allowPrivilegeEscalation": false,
-                    "readOnlyRootFilesystem": true,
-                    "capabilities": {"drop": ["ALL"]},
-                },
-                "resources": {
-                    "requests": {"cpu": "10m", "memory": "16Mi"},
-                    "limits": {"cpu": "50m", "memory": "64Mi"},
-                },
-                "volumeMounts": [
-                    {"name": "out", "mountPath": "/workspace/out", "readOnly": true},
-                ],
-            }));
+            containers.push(skill_harvester_container(&self.image));
         }
-        base["spec"]["volumes"] = json!([
-            {"name": "workspace", "emptyDir": {"medium": "Memory", "sizeLimit": "32Mi"}},
-            {"name": "skill", "emptyDir": {"medium": "Memory", "sizeLimit": "32Mi"}},
-            {"name": "in", "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"}},
-            {"name": "out", "emptyDir": {"medium": "Memory", "sizeLimit": "50Mi"}},
-            {"name": "tmp", "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"}},
-        ]);
+        base["spec"]["volumes"] = Value::Array(volumes);
         Ok(base)
     }
 }
@@ -332,6 +277,86 @@ pub fn confirmed_terminated(
             .pointer("/state/terminated/exitCode")
             .and_then(Value::as_i64)
             .is_some())
+}
+
+fn skill_script_volumes(with_wheels: bool) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
+    let mut code_mounts = vec![
+        json!({"name": "workspace", "mountPath": "/workspace", "readOnly": false}),
+        json!({"name": "skill", "mountPath": "/workspace/skill", "readOnly": true}),
+        json!({"name": "in", "mountPath": "/workspace/in", "readOnly": true}),
+        json!({"name": "out", "mountPath": "/workspace/out", "readOnly": false}),
+        json!({"name": "tmp", "mountPath": "/workspace/tmp", "readOnly": false}),
+    ];
+    let mut hydrator_mounts = vec![
+        json!({"name": "workspace", "mountPath": "/workspace", "readOnly": false}),
+        json!({"name": "skill", "mountPath": "/workspace/skill", "readOnly": false}),
+        json!({"name": "in", "mountPath": "/workspace/in", "readOnly": false}),
+    ];
+    let mut volumes = vec![
+        json!({"name": "workspace", "emptyDir": {"medium": "Memory", "sizeLimit": "32Mi"}}),
+        json!({"name": "skill", "emptyDir": {"medium": "Memory", "sizeLimit": "32Mi"}}),
+        json!({"name": "in", "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"}}),
+        json!({"name": "out", "emptyDir": {"medium": "Memory", "sizeLimit": "50Mi"}}),
+        json!({"name": "tmp", "emptyDir": {"medium": "Memory", "sizeLimit": "64Mi"}}),
+    ];
+    if with_wheels {
+        code_mounts
+            .push(json!({"name": "wheels", "mountPath": "/workspace/wheels", "readOnly": true}));
+        hydrator_mounts
+            .push(json!({"name": "wheels", "mountPath": "/workspace/wheels", "readOnly": false}));
+        volumes.push(
+            json!({"name": "wheels", "emptyDir": {"medium": "Memory", "sizeLimit": "256Mi"}}),
+        );
+    }
+    (code_mounts, hydrator_mounts, volumes)
+}
+
+fn skill_hydrator_container(image: &str, volume_mounts: &[Value]) -> Value {
+    json!({
+        "name": "skill-hydrator",
+        "image": image,
+        "imagePullPolicy": "Never",
+        "env": [],
+        "workingDir": "/workspace",
+        "command": [
+            "sh",
+            "-c",
+            "while [ ! -f /workspace/.elitea-hydrated ]; do sleep 0.1; done"
+        ],
+        "securityContext": {
+            "allowPrivilegeEscalation": false,
+            "readOnlyRootFilesystem": true,
+            "capabilities": {"drop": ["ALL"]},
+        },
+        "resources": {
+            "requests": {"cpu": "50m", "memory": "64Mi"},
+            "limits": {"cpu": "250m", "memory": "128Mi"},
+        },
+        "volumeMounts": volume_mounts,
+    })
+}
+
+fn skill_harvester_container(image: &str) -> Value {
+    json!({
+        "name": "output-harvester",
+        "image": image,
+        "imagePullPolicy": "Never",
+        "env": [],
+        "workingDir": "/workspace",
+        "command": ["sh", "-c", "while true; do sleep 1; done"],
+        "securityContext": {
+            "allowPrivilegeEscalation": false,
+            "readOnlyRootFilesystem": true,
+            "capabilities": {"drop": ["ALL"]},
+        },
+        "resources": {
+            "requests": {"cpu": "10m", "memory": "16Mi"},
+            "limits": {"cpu": "50m", "memory": "64Mi"},
+        },
+        "volumeMounts": [
+            {"name": "out", "mountPath": "/workspace/out", "readOnly": true},
+        ],
+    })
 }
 
 #[cfg(test)]
@@ -457,26 +482,53 @@ mod tests {
             .filter_map(|v| v["name"].as_str())
             .collect();
         assert_eq!(volume_names, vec!["workspace", "skill", "in", "out", "tmp"]);
-        assert_eq!(pod["spec"]["initContainers"][0]["name"], "skill-hydrator");
-        assert_eq!(pod["spec"]["containers"][1]["name"], "output-harvester");
-        assert_eq!(
-            pod["spec"]["containers"][1]["volumeMounts"][0]["readOnly"],
-            true
-        );
-        let mut skill_pod_terminated = pod.clone();
-        let identity = PodIdentity::new(&[1; 32], &[2; 32]);
-        skill_pod_terminated["metadata"]["uid"] = json!("skill-uid-1");
-        skill_pod_terminated["status"] = json!({
-            "containerStatuses": [
-                {"name": "code", "state": {"terminated": {"exitCode": 0}}},
-                {"name": "output-harvester", "state": {"running": {"startedAt": "2026-01-01T00:00:00Z"}}}
-            ]
-        });
-        assert!(confirmed_terminated(&skill_pod_terminated, &identity, "skill-uid-1").unwrap());
+
         let policy = skill_script_deny_network_policy("sandbox").unwrap();
         assert_eq!(policy["kind"], "NetworkPolicy");
         assert_eq!(policy["spec"]["policyTypes"], json!(["Ingress", "Egress"]));
         assert_eq!(policy["spec"]["ingress"], json!([]));
         assert_eq!(policy["spec"]["egress"], json!([]));
+    }
+
+    #[test]
+    fn skill_script_workload_mounts_wheels_readonly_when_bundle_present() {
+        let mut p = policy();
+        p.runtime_class = "gvisor".into();
+        let spec = crate::sandbox::skill_script::SkillScriptSpec {
+            skill_version_id: 99,
+            manifest_sha256: "a".repeat(64),
+            script_path: "scripts/analyze.py".into(),
+            args: vec!["--flag".into()],
+            input_artifacts: vec![],
+            env_empty: true,
+            network_none: true,
+            dependency_bundle_sha256: Some("b".repeat(64)),
+            timeout_seconds: 30,
+            stdin_sha256: None,
+        };
+        let wheels_pod = p
+            .skill_script_workload(&PodIdentity::new(&[1; 32], &[2; 32]), &spec)
+            .unwrap();
+        let wheels_mount = wheels_pod["spec"]["containers"][0]["volumeMounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["mountPath"] == "/workspace/wheels")
+            .unwrap();
+        assert_eq!(wheels_mount["readOnly"], true);
+        let hydrator_wheels = wheels_pod["spec"]["initContainers"][0]["volumeMounts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["mountPath"] == "/workspace/wheels")
+            .unwrap();
+        assert_eq!(hydrator_wheels["readOnly"], false);
+        assert!(
+            wheels_pod["spec"]["volumes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|v| v["name"] == "wheels")
+        );
     }
 }

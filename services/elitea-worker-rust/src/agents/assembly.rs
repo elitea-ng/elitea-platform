@@ -370,10 +370,33 @@ impl OrdinaryNoToolProfile {
         mode: CommonProfileMode,
     ) -> Result<Self, NativeAgentAssemblyError> {
         let common = validate_common_profile(request, mode)?;
-        let model = match request.kind {
+        let instruction_plan = super::instruction_authority::InstructionPlan::admit(request)?;
+        let summary_model = request
+            .payload
+            .summary_model
+            .as_ref()
+            .map(|snapshot| {
+                SummaryModelProfile::admit(snapshot, &request.payload.context_settings)
+                    .map(Arc::new)
+            })
+            .transpose()?;
+        let subagent_policy = SubAgentModels::admit(
+            request.payload.subagent_policy.as_ref(),
+            &request.payload.context_settings,
+        );
+        let mut model = match request.kind {
             AgentExecutionKind::Application => application_model(request)?,
             AgentExecutionKind::Adhoc => adhoc_model(request)?,
         };
+        if let Some(run_settings) = instruction_plan.trusted_active_run_settings() {
+            apply_skill_run_settings(
+                &mut model,
+                &run_settings,
+                request,
+                summary_model.as_deref(),
+                &subagent_policy,
+            )?;
+        }
         check_temperature(&model, request.payload.model_reasoning)?;
         let internal_tools = match request.kind {
             AgentExecutionKind::Application => application_internal_tools(request)?,
@@ -383,15 +406,7 @@ impl OrdinaryNoToolProfile {
             }
         };
         Ok(Self {
-            summary_model: request
-                .payload
-                .summary_model
-                .as_ref()
-                .map(|snapshot| {
-                    SummaryModelProfile::admit(snapshot, &request.payload.context_settings)
-                        .map(Arc::new)
-                })
-                .transpose()?,
+            summary_model,
             context_budget: super::context_budget::RequestContextBudget::resolve(
                 request.payload.model_context_limits,
                 &request.payload.context_settings,
@@ -411,7 +426,7 @@ impl OrdinaryNoToolProfile {
             context_management: common.context_management,
             step_compaction: common.step_compaction,
             internal_tools,
-            instruction_plan: super::instruction_authority::InstructionPlan::admit(request)?,
+            instruction_plan,
             edit_format: application_edit_format(request),
             output_contract: application_output_contract(request)?,
             citations: application_citations(request),
@@ -420,10 +435,7 @@ impl OrdinaryNoToolProfile {
             floor: request.payload.floor.clone(),
             tool_envelope: request.payload.tool_envelope.clone(),
             can_propose_agents: application_can_propose_agents(request),
-            subagent_policy: SubAgentModels::admit(
-                request.payload.subagent_policy.as_ref(),
-                &request.payload.context_settings,
-            ),
+            subagent_policy,
             recalled_memory: application_recalled_memory(request),
             recalled_memory_tag: application_recalled_memory_tag(request),
             can_review_agents: application_capability(
@@ -1696,6 +1708,72 @@ struct ValidatedModel {
     max_tokens: Option<u32>,
     reasoning_effort: Option<ReasoningEffort>,
     temperature: Option<f32>,
+}
+
+fn apply_skill_run_settings(
+    model: &mut ValidatedModel,
+    run_settings: &elitea_agent_runtime::instruction_authority::SkillRunSettings,
+    request: &AgentExecutionRequest,
+    summary_model: Option<&SummaryModelProfile>,
+    subagent_policy: &SubAgentModels,
+) -> Result<(), NativeAgentAssemblyError> {
+    if let Some(model_name) = &run_settings.model_name {
+        let trimmed = model_name.trim();
+        if trimmed != model.model_name {
+            if let Some(entry) = subagent_policy
+                .models
+                .iter()
+                .chain(summary_model)
+                .find(|entry| entry.model_name.eq_ignore_ascii_case(trimmed))
+            {
+                model.model_provider = entry.model_provider;
+                model.model_project_id = entry.model_project_id;
+            } else {
+                let compatible = request
+                    .payload
+                    .llm
+                    .get("kwargs")
+                    .and_then(Value::as_object)
+                    .and_then(|kwargs| kwargs.get("openai_compatible"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                model.model_provider = if compatible || !anthropic_model_name(trimmed) {
+                    OrdinaryModelProvider::OpenAiChat
+                } else {
+                    OrdinaryModelProvider::NativeAnthropic
+                };
+            }
+            trimmed.clone_into(&mut model.model_name);
+        }
+    }
+    if let Some(temp) = run_settings.temperature {
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "temperature is already validated in finite 0.0..=2.0"
+        )]
+        let temp_f32 = temp as f32;
+        model.temperature = Some(temp_f32);
+    }
+    if let Some(max_tokens) = run_settings.max_tokens {
+        model.max_tokens = Some(match model.max_tokens {
+            Some(existing) => existing.min(max_tokens),
+            None => max_tokens,
+        });
+    }
+    if let Some(effort) = run_settings.reasoning_effort.as_deref() {
+        let trimmed = effort.trim().to_ascii_lowercase();
+        if !trimmed.is_empty() {
+            model.reasoning_effort = Some(match trimmed.as_str() {
+                "none" => ReasoningEffort::None,
+                "low" => ReasoningEffort::Low,
+                "medium" => ReasoningEffort::Medium,
+                "high" => ReasoningEffort::High,
+                "auto" => ReasoningEffort::Auto,
+                _ => return Err(invalid_profile()),
+            });
+        }
+    }
+    Ok(())
 }
 
 /// A nested version's model: its own `llm_settings`, or the parent's model

@@ -307,6 +307,34 @@ impl KubernetesClient {
             .map_err(|_| ControlError::Timeout)?
     }
 
+    async fn exec_hydrator_tar(
+        &self,
+        identity: &PodIdentity,
+        uid: &str,
+        tar_bytes: &[u8],
+        dest_dir: &str,
+    ) -> Result<(), ControlError> {
+        self.exec_stream(
+            identity,
+            uid,
+            "skill-hydrator",
+            &[
+                "tar",
+                "--no-same-owner",
+                "--no-same-permissions",
+                "--touch",
+                "-xf",
+                "-",
+                "-C",
+                dest_dir,
+            ],
+            Some(tar_bytes),
+            8192,
+        )
+        .await
+        .map(|_| ())
+    }
+
     /// Hydrate read-only `/workspace/skill` and `/workspace/in` mounts inside the
     /// `skill-hydrator` init container before `code` starts.
     /// # Errors
@@ -317,6 +345,7 @@ impl KubernetesClient {
         uid: &str,
         skill_tar: &[u8],
         input_tar: &[u8],
+        wheels_tar: Option<&[u8]>,
     ) -> Result<(), ControlError> {
         let operation = async {
             loop {
@@ -324,26 +353,22 @@ impl KubernetesClient {
                     .observe(identity, Some(uid))
                     .await?
                     .ok_or(ControlError::Identity)?;
-                let init_running = pod
+                let statuses = pod
                     .status
                     .as_ref()
-                    .and_then(|s| s.init_container_statuses.as_ref())
-                    .is_some_and(|states| {
-                        states.iter().any(|st| {
-                            st.name == "skill-hydrator"
-                                && st.state.as_ref().is_some_and(|s| s.running.is_some())
-                        })
-                    });
-                let init_done = pod
-                    .status
-                    .as_ref()
-                    .and_then(|s| s.init_container_statuses.as_ref())
-                    .is_some_and(|states| {
-                        states.iter().any(|st| {
-                            st.name == "skill-hydrator"
-                                && st.state.as_ref().is_some_and(|s| s.terminated.is_some())
-                        })
-                    });
+                    .and_then(|s| s.init_container_statuses.as_ref());
+                let init_running = statuses.is_some_and(|states| {
+                    states.iter().any(|st| {
+                        st.name == "skill-hydrator"
+                            && st.state.as_ref().is_some_and(|s| s.running.is_some())
+                    })
+                });
+                let init_done = statuses.is_some_and(|states| {
+                    states.iter().any(|st| {
+                        st.name == "skill-hydrator"
+                            && st.state.as_ref().is_some_and(|s| s.terminated.is_some())
+                    })
+                });
                 if init_done {
                     return Ok(());
                 }
@@ -352,42 +377,14 @@ impl KubernetesClient {
                 }
                 tokio::time::sleep(Duration::from_millis(250)).await;
             }
-            self.exec_stream(
-                identity,
-                uid,
-                "skill-hydrator",
-                &[
-                    "tar",
-                    "--no-same-owner",
-                    "--no-same-permissions",
-                    "--touch",
-                    "-xf",
-                    "-",
-                    "-C",
-                    "/workspace/skill",
-                ],
-                Some(skill_tar),
-                8192,
-            )
-            .await?;
-            self.exec_stream(
-                identity,
-                uid,
-                "skill-hydrator",
-                &[
-                    "tar",
-                    "--no-same-owner",
-                    "--no-same-permissions",
-                    "--touch",
-                    "-xf",
-                    "-",
-                    "-C",
-                    "/workspace/in",
-                ],
-                Some(input_tar),
-                8192,
-            )
-            .await?;
+            self.exec_hydrator_tar(identity, uid, skill_tar, "/workspace/skill")
+                .await?;
+            self.exec_hydrator_tar(identity, uid, input_tar, "/workspace/in")
+                .await?;
+            if let Some(wheels_bytes) = wheels_tar {
+                self.exec_hydrator_tar(identity, uid, wheels_bytes, "/workspace/wheels")
+                    .await?;
+            }
             self.exec_stream(
                 identity,
                 uid,

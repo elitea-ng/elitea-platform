@@ -118,7 +118,19 @@ impl PreparationJob {
     #[cfg(feature = "sandbox-supervisor")]
     pub(crate) fn manifest(&self) -> Result<adk_sandbox::workspace::Manifest, InvalidRequest> {
         use adk_sandbox::workspace::{Manifest, ManifestEntry};
-        let runner = if self.revision == 2 {
+        let runner = if self.revision == 3 {
+            if self.language != Language::Python {
+                return Err(InvalidRequest);
+            }
+            serde_json::json!({
+                "argv": [
+                    "/usr/local/bin/python3",
+                    "/opt/elitea-code/prepare_skill_python.py",
+                    "--preparation-job"
+                ],
+                "timeout_seconds": self.timeout_seconds,
+            })
+        } else if self.revision == 2 {
             let network = self.javascript_network();
             let argv = match self.language {
                 Language::JavaScript | Language::TypeScript => vec![
@@ -167,6 +179,45 @@ impl PreparationJob {
                 content: serde_json::to_vec(&runner).map_err(|_| InvalidRequest)?,
             },
         ]))
+    }
+
+    /// Construct an immutable skill-script `CPython` wheel preparation job (`revision == 3`).
+    ///
+    /// # Errors
+    /// Returns `InvalidRequest` for invalid skill manifest JSON, runtime identity, or timeout.
+    pub fn new_skill_python(
+        source: String,
+        preparer_image_digest: String,
+        policy_revision: String,
+        timeout_seconds: u32,
+    ) -> Result<Self, InvalidRequest> {
+        if source.trim().is_empty() || source.len() > 768 * 1024 || source.contains('\0') {
+            return Err(InvalidRequest);
+        }
+        PreparedJob::new(
+            Language::Python,
+            "skill-python-preparation".to_owned(),
+            BTreeMap::new(),
+            preparer_image_digest.clone(),
+            policy_revision.clone(),
+            timeout_seconds,
+        )?;
+        let job = Self {
+            revision: 3,
+            language: Language::Python,
+            source,
+            preparer_image_digest,
+            policy_revision,
+            timeout_seconds,
+            platform: None,
+            execution_image_digest: None,
+            execution_policy_revision: None,
+            packages: None,
+            registries: None,
+            author_lock: None,
+        };
+        job.to_transport()?;
+        Ok(job)
     }
 
     /// Select the immutable preparer image and policy before requesting Main authority.
@@ -224,7 +275,7 @@ impl PreparationJob {
         let Some(entries) = policy.canonical_entries() else {
             return Ok(self);
         };
-        if self.packages.is_some() || self.author_lock.is_some() {
+        if self.revision == 3 || self.packages.is_some() || self.author_lock.is_some() {
             return Err(InvalidRequest);
         }
         self.packages = Some(entries);
@@ -247,7 +298,7 @@ impl PreparationJob {
         let Some(lock) = lock else {
             return Ok(self);
         };
-        if self.author_lock.is_some() || !author_lock_shape(lock) {
+        if self.revision == 3 || self.author_lock.is_some() || !author_lock_shape(lock) {
             return Err(InvalidRequest);
         }
         self.author_lock = Some(lock.clone());
@@ -272,7 +323,7 @@ impl PreparationJob {
         let Some(mirrors) = policy.mirrors() else {
             return Ok(self);
         };
-        if self.registries.is_some() {
+        if self.revision == 3 || self.registries.is_some() {
             return Err(InvalidRequest);
         }
         let registries = match self.language {
@@ -344,7 +395,13 @@ impl PreparationJob {
     #[must_use]
     pub fn matches_bundle(&self, bundle: &DependencyBundle) -> bool {
         match (self.platform.as_ref(), bundle.native()) {
-            (None, None) => self.language == Language::Python,
+            (None, None) => {
+                if self.revision == 3 {
+                    bundle.is_skill_wheels()
+                } else {
+                    self.language == Language::Python && !bundle.is_skill_wheels()
+                }
+            }
             (Some(p), Some(b)) => {
                 *p == b.record.platform
                     && self.language == b.record.language
@@ -414,6 +471,12 @@ impl PreparationJob {
                 wire.policy_revision,
                 wire.timeout_seconds,
             ),
+            (3, Language::Python, None, None, None) => Self::new_skill_python(
+                wire.source,
+                wire.preparer_image_digest,
+                wire.policy_revision,
+                wire.timeout_seconds,
+            ),
             (2, language, Some(platform), Some(image), Some(policy)) => Self::new_native(
                 language,
                 wire.source,
@@ -430,6 +493,9 @@ impl PreparationJob {
             None => job,
             // Only the registries of this language, each in its form.
             Some(registries) => {
+                if job.revision == 3 {
+                    return Err(InvalidRequest);
+                }
                 let scoped = match job.language {
                     Language::Rust => registries.for_rust(),
                     Language::JavaScript | Language::TypeScript => registries.for_javascript(),
@@ -906,6 +972,52 @@ mod tests {
             listed.fingerprint().unwrap()
         );
         assert_eq!(decoded.to_transport().unwrap(), bytes);
+    }
+
+    #[test]
+    fn skill_python_refuses_code_node_packages_and_author_lock() {
+        let skill = || {
+            PreparationJob::new_skill_python(
+                r#"{"requirements":["pyyaml>=6.0"]}"#.to_owned(),
+                format!("sha256:{}", "a".repeat(64)),
+                "skill-py-v1".to_owned(),
+                60,
+            )
+            .unwrap()
+        };
+        let lock = BTreeMap::from([("pyyaml@6.0".to_owned(), "sha256-abc".to_owned())]);
+        let py_mirror = python_mirror(
+            "https://pyodide.mirror.example/",
+            "https://pypi.mirror.example/simple/",
+            &[],
+        );
+        assert!(skill().with_packages(&allowlist(&["pypi:pyyaml"])).is_err());
+        assert!(skill().with_author_lock(Some(&lock)).is_err());
+        assert!(skill().with_registries(&py_mirror).is_err());
+
+        let base: serde_json::Value =
+            serde_json::from_slice(&skill().to_transport().unwrap()).unwrap();
+        for (field, val) in [
+            ("packages", serde_json::json!(["pypi:pyyaml"])),
+            (
+                "author_lock",
+                serde_json::json!({"pyyaml@6.0": "sha256-abc"}),
+            ),
+            (
+                "registries",
+                serde_json::json!({
+                    "pyodide": "https://pyodide.mirror.example/",
+                    "pypi": "https://pypi.mirror.example/simple/",
+                }),
+            ),
+        ] {
+            let mut tampered = base.clone();
+            tampered[field] = val;
+            assert!(
+                PreparationJob::from_transport(&serde_json::to_vec(&tampered).unwrap()).is_err(),
+                "{field} should fail on revision 3"
+            );
+        }
     }
 
     /// #3493: the author lock is part of the request bytes, so of the

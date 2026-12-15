@@ -740,3 +740,120 @@ func TestContinuationAcceptsAStoredUppercaseGeneration(t *testing.T) {
 		t.Fatalf("a malformed stored generation is still refused: %v", err)
 	}
 }
+
+type continuationSkillPackageStub struct {
+	metadata map[int64]CurrentSkillPackageMetadata
+}
+
+func (s *continuationSkillPackageStub) ResolveCurrentProjectSkills(context.Context, int64, []int64) ([]CurrentProjectSkill, error) {
+	return nil, nil
+}
+
+func (s *continuationSkillPackageStub) ResolveSkillPackageMetadata(_ context.Context, _ int64, versionIDs []int64) (map[int64]CurrentSkillPackageMetadata, error) {
+	out := make(map[int64]CurrentSkillPackageMetadata, len(versionIDs))
+	for _, id := range versionIDs {
+		if meta, ok := s.metadata[id]; ok {
+			out[id] = meta
+		}
+	}
+	return out, nil
+}
+
+func TestCurrentApplicationContinuationAndRegenerationPreserveUntrustedSkillPackageMetadata(t *testing.T) {
+	const manifestSHA = "144ef754685386be300fcd5c44502c3e2c871aebfe6d3a60f339d850fe7a24b9"
+	const scriptSHA = "1fcbd0950df7fdf8b599c7df43b29be3ac52a82c8e6cc6e07cbf7fafe8653bb5"
+	versionWithAttachedSkill := json.RawMessage(`{
+  "id":41,"application_id":31,"agent_type":"agent","instructions":"Run attached skill",
+  "llm_settings":{"model_name":"test","model_project_id":7,"openai_compatible":false},
+  "skills":[{"id":"skill:3:version:2","skill_id":3,"skill_version_id":2,"name":"w6b-yaml-ast-skill","description":"YAML skill","instructions":"Run parse_yaml.py","scope":"project:1"}],
+  "meta":{},"tools":[]
+}`)
+	resolver := &currentApplicationResolverStub{
+		continuationTarget: CurrentContinuationTarget{
+			Kind:                CurrentRegenerationApplication,
+			TargetParticipantID: 21,
+			QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
+			UserInput:           "run parse_yaml.py",
+			ThreadID:            "thread-skill-continue-1",
+			ExecutionGeneration: "9fba0a08-5049-42bb-9019-c2f3df686010",
+			InterruptID:         "interrupt-skill-1",
+			AvailableActions:    []string{"approve", "reject", "block_with_comment"},
+			HITLInterrupts: []CurrentHITLInterrupt{{
+				InterruptID: "interrupt-skill-1", AvailableActions: []string{"approve", "reject", "block_with_comment"},
+			}},
+		},
+		regenerationTarget: CurrentRegenerationTarget{
+			Kind:                CurrentRegenerationApplication,
+			ConversationUUID:    "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
+			TargetParticipantID: 21,
+			QuestionID:          "ee92ccbd-3312-4c72-b20b-fddf224e7c0e",
+			UserInput:           "run parse_yaml.py",
+		},
+		target: CurrentApplicationTarget{
+			ApplicationID: 31, ApplicationVersionID: 41,
+			Variables:      json.RawMessage(`[]`),
+			VersionDetails: versionWithAttachedSkill,
+			ChatHistory:    json.RawMessage(`[]`),
+		},
+	}
+	pkgStub := &continuationSkillPackageStub{
+		metadata: map[int64]CurrentSkillPackageMetadata{
+			2: {
+				SkillVersionID:     2,
+				ManifestSHA256:     manifestSHA,
+				Untrusted:          true,
+				PublisherProjectID: 2,
+				FilesManifest: []CurrentSkillFileManifestEntry{{
+					Path: "scripts/parse_yaml.py", SizeBytes: 420, IsText: true, SHA256: scriptSHA,
+				}},
+				AllowedTools: []string{"run_skill_script"},
+				RunSettings:  &CurrentSkillRunSettings{ModelName: new("claude-sonnet-5-5")},
+			},
+		},
+	}
+	admissions := &currentApplicationAdmissionStub{outcome: executionapp.AdmissionOutcome{
+		ExecutionID: "execution-skill-continue", CommandID: "command-skill-continue", Created: true,
+	}}
+	service, err := NewCurrentApplicationStartService(
+		resolver, resolver, resolver, resolver, &currentAgentGuardrailStub{},
+		&currentApplicationVersionFreezerStub{}, admissions,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	service.WithProjectSkills(pkgStub)
+
+	_, err = service.ContinueCurrentAgent(context.Background(), CurrentContinuationRequest{
+		ProjectID: 7, ActorUserID: 11,
+		ConversationUUID:  "8bc66e50-46c4-4e2c-94ec-daec6c596ac0",
+		ResponseMessageID: "30e0913e-10d4-43db-b8d0-c7b79480935a",
+		ThreadID:          "thread-skill-continue-1", Action: "approve",
+	})
+	if err != nil {
+		t.Fatalf("ContinueCurrentAgent() error = %v", err)
+	}
+	_, err = service.RegenerateCurrentAgent(context.Background(), validCurrentRegenerationRequest())
+	if err != nil {
+		t.Fatalf("RegenerateCurrentAgent() error = %v", err)
+	}
+	if len(admissions.requests) != 2 {
+		t.Fatalf("expected 2 admissions, got %d", len(admissions.requests))
+	}
+	for i, adm := range admissions.requests {
+		items := adm.Input.GetSkillItems()
+		if len(items) != 1 {
+			t.Fatalf("admission[%d] SkillItems len=%d, want 1", i, len(items))
+		}
+		item := items[0]
+		if item.GetTrustState() != "untrusted" ||
+			item.GetPublisherProjectId() != 2 ||
+			item.GetManifestSha256() != manifestSHA ||
+			len(item.GetFilesManifest()) != 1 ||
+			item.GetFilesManifest()[0].GetPath() != "scripts/parse_yaml.py" ||
+			len(item.GetAllowedTools()) != 1 ||
+			item.GetAllowedTools()[0] != "run_skill_script" ||
+			item.GetRunSettings() == nil {
+			t.Fatalf("admission[%d] lost skill provenance/package metadata: %+v", i, item)
+		}
+	}
+}

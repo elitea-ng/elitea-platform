@@ -15,6 +15,7 @@ import Box from '@mui/material/Box';
 import Collapse from '@mui/material/Collapse';
 import Typography from '@mui/material/Typography';
 
+import type { SkillScriptConfirmationDetail } from '@/entities/message/lib/wire';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { CheckedIcon } from '@/shared/ui/icons/checked-icon';
@@ -43,6 +44,7 @@ import {
   sensitivePolicySx,
   sensitiveTitleSx,
 } from './ChatHitlActions.styles';
+import { SensitiveSkillProvenance } from './SensitiveSkillProvenance';
 import { EditControl } from './EditControl';
 
 const SENSITIVE_PARAM_MASK = '***';
@@ -93,6 +95,8 @@ export interface HitlInterrupt {
   /** FU-250: a delegated-auth ledger card's frozen toolkit. */
   readonly toolkit_id?: number;
   readonly toolkit_type?: string;
+  /** Untrusted cross-project skill script provenance emitted on `sensitive_tool` pauses. */
+  readonly skill_script_confirmation?: SkillScriptConfirmationDetail;
 }
 
 /** @public Props for `ChatHitlActions`. */
@@ -184,6 +188,9 @@ function SensitiveToolCard({
             t('features.chatMessages.hitl.unknownAction', 'Unknown action')}
         </Typography>
       </Box>
+      {hitlInterrupt.skill_script_confirmation && (
+        <SensitiveSkillProvenance detail={hitlInterrupt.skill_script_confirmation} />
+      )}
       {Boolean(hitlInterrupt.tool_args) && <SensitiveToolParams toolArgs={hitlInterrupt.tool_args} />}
       {hitlInterrupt.policy_message && (
         <Typography variant="bodySmall" sx={sensitivePolicySx}>

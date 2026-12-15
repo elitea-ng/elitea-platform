@@ -79,6 +79,7 @@ export interface HitlInterruptRawWire {
   readonly child_thread_id?: string;
   readonly parent_agent_name?: string;
   readonly thread_id?: string;
+  readonly skill_script_confirmation?: unknown;
 }
 
 /** `metadata` argument of `getToolActionOriginalName` (`chat.helpers.js:62-71`). */

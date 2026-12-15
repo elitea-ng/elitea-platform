@@ -477,6 +477,88 @@ pub fn retain_unattended(
     (retained, kept, dropped)
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum SkillToolPattern {
+    Any,
+    Key(ToolKey),
+    ToolName(String),
+}
+
+impl SkillToolPattern {
+    fn parse(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty()
+            || trimmed.len() > MAX_KEY_BYTES
+            || trimmed.chars().any(char::is_control)
+        {
+            return None;
+        }
+        if trimmed == WILDCARD {
+            return Some(Self::Any);
+        }
+        if trimmed.contains('/') {
+            return ToolKey::parse(trimmed).ok().map(Self::Key);
+        }
+        if trimmed.contains('*') {
+            return None;
+        }
+        Some(Self::ToolName(trimmed.to_lowercase()))
+    }
+
+    fn matches(&self, tool: &ToolRef<'_>) -> bool {
+        match self {
+            Self::Any => true,
+            Self::Key(key) => key.matches(tool),
+            Self::ToolName(name) => tool.tool_name.trim().to_lowercase() == *name,
+        }
+    }
+}
+
+/// Strictly monotonic narrowing for skill frontmatter `allowed-tools` ceilings:
+/// retains only already-granted tools in `toolsets` that match every non-empty
+/// skill `allowed-tools` list, never adding ungranted tools.
+#[must_use]
+pub fn narrow_toolsets_by_allowed_tools(
+    toolsets: Vec<FrozenToolset>,
+    ceilings: &[Vec<String>],
+    kinds: &ToolkitKinds,
+) -> (Vec<FrozenToolset>, usize, usize) {
+    let parsed: Vec<Vec<SkillToolPattern>> = ceilings
+        .iter()
+        .filter(|list| !list.is_empty())
+        .map(|list| {
+            list.iter()
+                .filter_map(|raw| SkillToolPattern::parse(raw))
+                .collect()
+        })
+        .collect();
+    if parsed.is_empty() {
+        let total = toolsets.iter().map(|ts| ts.tools().len()).sum();
+        return (toolsets, total, 0);
+    }
+    let (mut kept, mut dropped) = (0, 0);
+    let mut retained = Vec::with_capacity(toolsets.len());
+    for toolset in toolsets {
+        let tools: Vec<Arc<dyn Tool>> = toolset
+            .tools()
+            .iter()
+            .filter(|tool| {
+                let reference = tool_ref(toolset.name(), tool.as_ref(), kinds);
+                parsed
+                    .iter()
+                    .all(|patterns| patterns.iter().any(|pattern| pattern.matches(&reference)))
+            })
+            .cloned()
+            .collect();
+        kept += tools.len();
+        dropped += toolset.tools().len() - tools.len();
+        if !tools.is_empty() {
+            retained.push(FrozenToolset::new(toolset.name(), tools));
+        }
+    }
+    (retained, kept, dropped)
+}
+
 /// A tool counted against its envelope limit.
 struct LimitedTool {
     inner: Arc<dyn Tool>,
