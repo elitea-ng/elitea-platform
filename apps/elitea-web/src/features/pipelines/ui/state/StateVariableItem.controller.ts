@@ -87,6 +87,9 @@ export function useStateVariableItemController(props: StateVariableItemProps): S
   );
 
   const handleNameBlur = useCallback(() => {
+    // A refused name stays on screen with its reason; dropping the row silently
+    // read as a lost variable (#3791). Escape cancels.
+    if (nameError && editValue) return;
     if (editValue && editValue !== name && !nameError) {
       onUpdateName?.(name, editValue);
     }
@@ -106,6 +109,7 @@ export function useStateVariableItemController(props: StateVariableItemProps): S
         return;
       }
       if (event.key !== 'Escape') return;
+      setNameError('');
       if (isCreateMode) {
         onCancel?.();
       } else {

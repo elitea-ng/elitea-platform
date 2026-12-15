@@ -168,7 +168,7 @@ describe('useStateVariableItemController', () => {
       expect(onCancel).toHaveBeenCalledTimes(1);
     });
 
-    it('cancels create mode on blur with a nameError present', () => {
+    it('keeps a refused name on screen with its reason instead of dropping the row (#3791)', () => {
       const onCancel = vi.fn();
       const validateName = vi.fn(() => 'invalid');
       const { result } = renderHook(() =>
@@ -176,6 +176,10 @@ describe('useStateVariableItemController', () => {
       );
       act(() => result.current.handleNameChange(changeEvent('bad!')));
       act(() => result.current.handleNameBlur());
+      expect(onCancel).not.toHaveBeenCalled();
+      expect(result.current.nameError).toBe('invalid');
+      expect(result.current.isEditing).toBe(true);
+      act(() => result.current.handleNameKeyDown(keyDownEvent('Escape')));
       expect(onCancel).toHaveBeenCalledTimes(1);
     });
 

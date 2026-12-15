@@ -156,15 +156,14 @@ export function cleanupNodeReferences(yamlNode: YamlPipelineNode, nodeId: string
 
   if (yamlNode.type === PipelineNodeTypes.Hitl) {
     const routes = yamlNode.routes as Record<string, string> | undefined;
-    // `transition: undefined` is kept from the original: `RawHitlNodeDefinition`
-    // is `#[serde(deny_unknown_fields)]` and declares no `transition`
-    // (`hitl.rs:103-117`), so a stray one refuses the whole document. js-yaml
-    // omits undefined values when it dumps, which is how this strips the key.
+    // `RawHitlNodeDefinition` is `#[serde(deny_unknown_fields)]` and declares no
+    // `transition` (`hitl.rs:103-117`), so a stray one refuses the whole
+    // document. Omit the key; an own `transition: undefined` has no YAML form.
+    const { transition: _transition, ...withoutTransition } = yamlNode;
     return {
-      ...yamlNode,
-      transition: undefined,
+      ...withoutTransition,
       ...(routes === undefined ? {} : { routes: DeletionRepairHelpers.repairHitlRoutes(routes, nodeId) }),
-    } as unknown as YamlPipelineNode;
+    };
   }
 
   const repairedTransition = DeletionRepairHelpers.repairTargetIfMatches(yamlNode.transition, nodeId);
@@ -173,13 +172,15 @@ export function cleanupNodeReferences(yamlNode: YamlPipelineNode, nodeId: string
 }
 
 export function handleNormalNodeDeletion(node: FlowNode, yamlJsonObject: YamlPipelineDocument): YamlPipelineDocument {
+  // Clear entry_point if the deleted node was the entry point. Omit the key: an own
+  // `entry_point: undefined` has no YAML form and refuses the whole write (#3788).
+  const { entry_point: entryPoint, ...rest } = yamlJsonObject;
   const result = {
-    ...yamlJsonObject,
+    ...rest,
     nodes: yamlJsonObject.nodes
       ?.filter(yamlNode => yamlNode.id !== node.id)
       .map(yamlNode => clearDeletedErrorTarget(cleanupNodeReferences(yamlNode, node.id), node.id)),
-    // Clear entry_point if the deleted node was the entry point
-    ...(yamlJsonObject.entry_point === node.id ? { entry_point: undefined } : {}),
+    ...(entryPoint === undefined || entryPoint === node.id ? {} : { entry_point: entryPoint }),
   } as YamlPipelineDocument;
   return YamlUpdateHelpers.removeInterruptReferences(result, node.id);
 }
@@ -305,7 +306,8 @@ function handleEdgeFromHitlNode(edge: FlowEdge, yamlJsonObject: YamlPipelineDocu
     } else {
       routes[action] = PipelineNodeTypes.End;
     }
-    return { ...yamlNode, transition: undefined, routes } as unknown as YamlPipelineNode;
+    const { transition: _transition, ...withoutTransition } = yamlNode;
+    return { ...withoutTransition, routes };
   });
 }
 
