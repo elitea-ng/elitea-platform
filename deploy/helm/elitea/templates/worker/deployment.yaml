@@ -391,11 +391,9 @@ spec:
               mountPath: {{ $x.socketDir }}
             - name: extractor-tmp
               mountPath: /tmp
-            {{- if include "elitea.otelMtlsClients" . }}
-            # The same OTLP client certificate as the worker: the sidecar
-            # exports spans to the same collector (elitea.otelEnv).
-            {{- include "elitea.otelClientVolumeMount" (dict "ctx" . "component" "worker") | nindent 12 }}
-            {{- end }}
+            # No OTLP client certificate here on purpose: this build has no gRPC
+            # exporter (it exports no spans with collector mTLS on), and the
+            # container that parses untrusted documents holds no private key.
         {{- end }}
       volumes:
         {{- if include "elitea.otelMtlsClients" . }}

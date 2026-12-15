@@ -282,6 +282,14 @@ refused "is no longer supported" --set worker.implementation=rust --set worker.i
   && ok "the retired python indexing runtime is refused, extractor or not" \
   || bad "python indexing with the extractor: $(tail -1 "$TMP/refused.err")"
 
+# A string is neither true, false nor null: refused, not silently followed.
+if "$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" --set-string worker.extractor.enabled=false >/dev/null 2>"$TMP/str.err"; then
+  bad "a string worker.extractor.enabled rendered"
+else
+  grep -qF "worker.extractor.enabled must be true, false or null" "$TMP/str.err" \
+    && ok "a string worker.extractor.enabled is refused" \
+    || bad "string refusal wrong: $(tail -1 "$TMP/str.err")"
+fi
 # An explicit true without indexing is still refused; unset is not.
 if "$HELM" template --api-versions cert-manager.io/v1 t "$CHART" "${RENDER[@]}" "${RUST[@]}" --set worker.extractor.enabled=true \
   --set main.runtime.indexIngestDispatch.enabled=false --set-string main.runtime.indexIngestDispatch.commandStream= >/dev/null 2>"$TMP/true-noindex.err"; then
