@@ -2277,6 +2277,8 @@ fn continuation_reasoning_effort(
         elitea_llm_wire::thinking::Thinking::Low => ModelReasoningEffort::Low,
         elitea_llm_wire::thinking::Thinking::Medium => ModelReasoningEffort::Medium,
         elitea_llm_wire::thinking::Thinking::High => ModelReasoningEffort::High,
+        elitea_llm_wire::thinking::Thinking::XHigh => ModelReasoningEffort::XHigh,
+        elitea_llm_wire::thinking::Thinking::Max => ModelReasoningEffort::Max,
         elitea_llm_wire::thinking::Thinking::Auto => ModelReasoningEffort::Auto,
     }
 }
@@ -2286,6 +2288,8 @@ const fn model_reasoning_effort(effort: ReasoningEffort) -> ModelReasoningEffort
         ReasoningEffort::Low => ModelReasoningEffort::Low,
         ReasoningEffort::Medium => ModelReasoningEffort::Medium,
         ReasoningEffort::High => ModelReasoningEffort::High,
+        ReasoningEffort::XHigh => ModelReasoningEffort::XHigh,
+        ReasoningEffort::Max => ModelReasoningEffort::Max,
         ReasoningEffort::None => ModelReasoningEffort::None,
         ReasoningEffort::Auto => ModelReasoningEffort::Auto,
     }

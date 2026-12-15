@@ -29097,8 +29097,10 @@
                           "auto",
                           "high",
                           "low",
+                          "max",
                           "medium",
-                          "off"
+                          "off",
+                          "xhigh"
                         ]
                       },
                       "temperature": {

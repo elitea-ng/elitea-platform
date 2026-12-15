@@ -19,6 +19,19 @@ describe('useTurnModel helpers', () => {
     ]);
     expect(chatModels(undefined)).toEqual([]);
     expect(chatModels({ data: { items: [{ name: 'x' }] }, status: 200, headers: new Headers() })).toEqual([{ name: 'x', description: undefined, supportsReasoning: false }]);
+    expect(
+      chatModels({
+        items: [
+          { name: 'r1', supports_reasoning: true, reasoning_control: 'fixed_on' },
+          { name: 'qwen', supports_reasoning: true, reasoning_control: 'toggle' },
+          { name: 'bad', supports_reasoning: true, reasoning_control: 'other' },
+        ],
+      }),
+    ).toEqual([
+      { name: 'r1', description: undefined, supportsReasoning: true, reasoningControl: 'fixed_on' },
+      { name: 'qwen', description: undefined, supportsReasoning: true, reasoningControl: 'toggle' },
+      { name: 'bad', description: undefined, supportsReasoning: true },
+    ]);
   });
 
   it('reads the agent version’s own model, effort and pin', () => {

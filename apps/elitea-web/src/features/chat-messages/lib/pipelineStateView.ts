@@ -1,3 +1,5 @@
+import { getSubAgentInstanceKey } from './executionHierarchy';
+
 const INTERNAL_KEYS = new Set([
   'messages',
   'chat_history',
@@ -256,6 +258,7 @@ interface PersistedMetaShape {
 }
 
 interface PersistedToolActionShape {
+  readonly parent_agent_name?: unknown;
   readonly parent_agent_call_id?: unknown;
   readonly parent_agent_path?: unknown;
   readonly traceStepId?: number | undefined;
@@ -268,7 +271,13 @@ function isRootAction(action: PersistedToolActionShape): boolean {
   return !action.parent_agent_call_id && (!Array.isArray(action.parent_agent_path) || action.parent_agent_path.length === 0);
 }
 
-/** Extracts persisted pipeline flag + final state + lazy trace handle from meta / root actions. */
+export interface ChildPipelineStateEntry {
+  readonly state: Readonly<Record<string, unknown>>;
+  readonly writers: Readonly<Record<string, string>>;
+  readonly meta?: PipelineStateMeta | undefined;
+}
+
+/** Extracts persisted pipeline flag + final state + lazy trace handle from meta / root & child actions. */
 export function persistedPipelineFields(
   meta: PersistedMetaShape | undefined,
   toolActions: readonly PersistedToolActionShape[] | undefined,
@@ -277,13 +286,45 @@ export function persistedPipelineFields(
   readonly pipelineState?: Readonly<Record<string, unknown>>;
   readonly pipelineStateWriters?: Readonly<Record<string, string>>;
   readonly pipelineStateMeta?: PipelineStateMeta;
+  readonly childPipelineStates?: Readonly<Record<string, ChildPipelineStateEntry>>;
 } {
   let rootStateAction: PersistedToolActionShape | undefined;
   let inferredPipeline = false;
+  let childStates: Record<string, ChildPipelineStateEntry> | undefined;
+
   for (const action of toolActions ?? []) {
-    if (!isRootAction(action)) continue;
     const tm = action.toolMeta;
     if (!tm) continue;
+    const isStateAction = tm['node_type'] === 'pipeline_state' || tm['pipeline_state_v1'] !== undefined;
+    if (!isRootAction(action)) {
+      if (!isStateAction) continue;
+      const scopeKey = getSubAgentInstanceKey({
+        ...(action.parent_agent_name !== undefined ? { parent_agent_name: action.parent_agent_name } : {}),
+        ...(action.parent_agent_call_id !== undefined ? { parent_agent_call_id: action.parent_agent_call_id } : {}),
+        ...(action.parent_agent_path !== undefined ? { parent_agent_path: action.parent_agent_path } : {}),
+        toolMeta: tm,
+      });
+      if (!scopeKey) continue;
+      const childParsed = readPipelineStatePayload(tm['pipeline_state_v1']);
+      const childOutputState = parseBoundedJsonRecord(action.toolOutputs);
+      const childState = childOutputState ?? childParsed?.state;
+      const childMeta: PipelineStateMeta | undefined =
+        childParsed?.meta || action.traceStepId !== undefined
+          ? {
+              ...childParsed?.meta,
+              ...(action.traceStepId !== undefined ? { traceStepId: action.traceStepId } : {}),
+              ...(action.traceMessageGroupId !== undefined ? { traceMessageGroupId: action.traceMessageGroupId } : {}),
+            }
+          : undefined;
+      if (!childState && !childParsed?.writers && !childMeta) continue;
+      childStates ??= {};
+      defineSafeProp(childStates, scopeKey, {
+        state: childState ?? {},
+        writers: childParsed?.writers ?? {},
+        ...(childMeta ? { meta: childMeta } : {}),
+      });
+      continue;
+    }
     if (
       tm['pipeline_node_v1'] !== undefined ||
       tm['pipeline_state_v1'] !== undefined ||
@@ -294,7 +335,7 @@ export function persistedPipelineFields(
     ) {
       inferredPipeline = true;
     }
-    if (tm['node_type'] === 'pipeline_state' || tm['pipeline_state_v1'] !== undefined) {
+    if (isStateAction) {
       rootStateAction = action;
     }
   }
@@ -317,6 +358,7 @@ export function persistedPipelineFields(
     ...(resolvedState ? { pipelineState: resolvedState } : {}),
     ...(parsed?.writers ? { pipelineStateWriters: parsed.writers } : {}),
     ...(resolvedMeta ? { pipelineStateMeta: resolvedMeta } : {}),
+    ...(childStates ? { childPipelineStates: childStates } : {}),
   };
 }
 

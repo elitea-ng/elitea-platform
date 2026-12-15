@@ -85,7 +85,6 @@ export const ToolkitToolRunRequest = zod
             "auto",
             "off",
             "none",
-            "minimal",
             "low",
             "medium",
             "high",
