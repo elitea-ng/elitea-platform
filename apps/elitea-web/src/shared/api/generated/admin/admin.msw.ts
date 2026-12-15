@@ -6207,6 +6207,7 @@ export const getGetPlatformSettingsResponseMock = (
   ]),
   markdown_image_mode: "allowlist",
   markdown_image_hosts: ["images.example.com", "*.cdn.example.com"],
+  share_link_max_lifetime: "30d",
   ...overrideResponse,
 });
 

@@ -254,7 +254,10 @@ impl PreparedJob {
             return false;
         }
         match (self.native_dependencies(), bundle.native()) {
-            (None, None) => self.language == Language::Python,
+            (None, None) => {
+                self.language == Language::Python
+                    && self.skill_script.is_some() == bundle.is_skill_wheels()
+            }
             (Some(n), Some(b)) => {
                 n.kind == b.record.kind
                     && n.platform == b.record.platform

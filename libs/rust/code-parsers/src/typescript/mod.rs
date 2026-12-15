@@ -26,6 +26,7 @@ mod source;
 mod symbols;
 #[cfg(test)]
 mod tests;
+pub(crate) mod tsconfig;
 
 use super::LanguageParser;
 use super::ParseOptions;
@@ -406,93 +407,6 @@ pub(in crate::typescript) fn ts_awaited_single_named_type(
     }
 }
 
-/// Resolve a TypeScript/JavaScript import specifier (`./`, `../`, `@/...`, `~/...`)
-/// against a corpus file map, trying TS/JS extensions and `index.*` barrels.
-pub(crate) fn resolve_module_specifier(
-    from_file: &str,
-    specifier: &str,
-    file_to_idx: &HashMap<&str, usize>,
-    files: &[String],
-) -> Option<usize> {
-    const EXTS: &[&str] = &[".ts", ".tsx", ".d.ts", ".js", ".jsx", ".mjs", ".cjs"];
-    const INDEX_EXTS: &[&str] = &["/index.ts", "/index.tsx", "/index.js", "/index.jsx"];
-
-    let try_candidates = |raw_base: &str| -> Option<usize> {
-        let base = raw_base.trim_end_matches('/');
-        if let Some(&idx) = file_to_idx.get(base) {
-            return Some(idx);
-        }
-        let stem_base = EXTS
-            .iter()
-            .find_map(|ext| base.strip_suffix(ext))
-            .unwrap_or(base);
-        for ext in EXTS {
-            let cand = format!("{stem_base}{ext}");
-            if let Some(&idx) = file_to_idx.get(cand.as_str()) {
-                return Some(idx);
-            }
-        }
-        for idx_ext in INDEX_EXTS {
-            let cand = format!("{base}{idx_ext}");
-            if let Some(&idx) = file_to_idx.get(cand.as_str()) {
-                return Some(idx);
-            }
-        }
-        None
-    };
-
-    if specifier.starts_with("./") || specifier.starts_with("../") {
-        let mut parts: Vec<&str> = from_file
-            .rsplit_once('/')
-            .map_or("", |(d, _)| d)
-            .split('/')
-            .filter(|s| !s.is_empty())
-            .collect();
-        for seg in specifier.split('/') {
-            match seg {
-                "" | "." => {}
-                ".." => {
-                    parts.pop();
-                }
-                _ => parts.push(seg),
-            }
-        }
-        let collapsed = parts.join("/");
-        return try_candidates(&collapsed);
-    }
-
-    if let Some(alias_rest) = specifier
-        .strip_prefix("@/")
-        .or_else(|| specifier.strip_prefix("~/"))
-    {
-        let alias_rest = alias_rest.trim_end_matches('/');
-        if alias_rest.is_empty() {
-            return None;
-        }
-        for prefix in ["", "src/", "app/"] {
-            if let Some(hit) = try_candidates(&format!("{prefix}{alias_rest}")) {
-                return Some(hit);
-            }
-        }
-        // Shortest suffix match across corpus files
-        let mut suffix_cands = Vec::new();
-        for ext in EXTS {
-            suffix_cands.push(format!("/{alias_rest}{ext}"));
-        }
-        for idx_ext in INDEX_EXTS {
-            suffix_cands.push(format!("/{alias_rest}{idx_ext}"));
-        }
-        return files
-            .iter()
-            .enumerate()
-            .filter(|(_, f)| *f == alias_rest || suffix_cands.iter().any(|s| f.ends_with(s)))
-            .min_by_key(|(_, f)| f.len())
-            .map(|(i, _)| i);
-    }
-
-    None
-}
-
 /// The TypeScript language parser.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct TypeScriptParser;
@@ -599,6 +513,7 @@ impl LanguageParser for TypeScriptParser {
         }
         resolve_cross_file(
             files,
+            sources,
             &mut results,
             &exports_complete,
             &type_prop_types,
@@ -740,6 +655,7 @@ fn parse_file_with_facts(path: &str, source: &Source, options: ParseOptions) -> 
 #[allow(clippy::too_many_arguments)]
 fn resolve_cross_file(
     files: &[String],
+    sources: Sources<'_>,
     results: &mut [ParseResult],
     exports_complete: &[bool],
     type_prop_types: &[HashMap<(String, String), String>],
@@ -762,6 +678,7 @@ fn resolve_cross_file(
     if enhanced_graph {
         resolve_cross_file_enhanced(
             files,
+            sources,
             results,
             exports_complete,
             type_prop_types,
@@ -1010,6 +927,7 @@ fn resolve_ts_export_step(
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn resolve_cross_file_enhanced(
     files: &[String],
+    sources: Sources<'_>,
     results: &mut [ParseResult],
     file_exports_complete: &[bool],
     type_prop_types: &[HashMap<(String, String), String>],
@@ -1020,6 +938,7 @@ fn resolve_cross_file_enhanced(
     fn_obj_returns: &[HashMap<String, Option<HashMap<String, symbols::TsRetPropSource>>>],
     fn_awaited_obj_returns: &[HashMap<String, Option<HashMap<String, symbols::TsRetPropSource>>>],
 ) {
+    let tsconfig_index = tsconfig::TsConfigIndex::discover(files, sources);
     let file_to_idx: HashMap<&str, usize> = files
         .iter()
         .enumerate()
@@ -1115,8 +1034,14 @@ fn resolve_cross_file_enhanced(
         for rel in &result.relationships {
             if rel.relationship_type == RelationshipType::Exports {
                 let src_mod = rel.annotations.get("source_module").and_then(Value::as_str);
-                let src_file =
-                    src_mod.and_then(|s| resolve_module_specifier(path, s, &file_to_idx, files));
+                let src_file = src_mod.and_then(|s| {
+                    tsconfig::resolve_module_specifier_with_config(
+                        path,
+                        s,
+                        &file_to_idx,
+                        tsconfig_index.for_file(idx),
+                    )
+                });
                 let has_source_module = src_mod.is_some();
                 let is_wildcard = rel
                     .annotations
@@ -1182,21 +1107,47 @@ fn resolve_cross_file_enhanced(
     let mut per_file_bindings: Vec<HashMap<String, TsBindingEntry>> =
         vec![HashMap::new(); files.len()];
     for (idx, (path, result)) in files.iter().zip(results.iter_mut()).enumerate() {
+        let cfg = tsconfig_index.for_file(idx);
         for rel in &mut result.relationships {
             if rel.relationship_type != RelationshipType::Imports {
                 continue;
             }
-            let Some(spec) = rel.annotations.get("source_module").and_then(Value::as_str) else {
+            let Some(spec) = rel
+                .annotations
+                .get("source_module")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+            else {
                 continue;
             };
-            let Some(init_file) = resolve_module_specifier(path, spec, &file_to_idx, files) else {
-                continue;
-            };
+            let kind = tsconfig::classify_specifier(&spec, cfg);
+            rel.annotations.insert(
+                "specifier_kind".to_owned(),
+                Value::String(kind.as_str().to_owned()),
+            );
             let import_type = rel
                 .annotations
                 .get("import_type")
                 .and_then(Value::as_str)
-                .unwrap_or("named");
+                .unwrap_or("named")
+                .to_owned();
+            let Some(init_file) =
+                tsconfig::resolve_module_specifier_with_config(path, &spec, &file_to_idx, cfg)
+            else {
+                continue;
+            };
+            if init_file != idx {
+                rel.annotations.insert(
+                    "module_file".to_owned(),
+                    Value::String(files[init_file].clone()),
+                );
+            }
+            if import_type == "side_effect" {
+                if init_file != idx {
+                    rel.target_file = Some(files[init_file].clone());
+                }
+                continue;
+            }
             let imported_name = rel
                 .annotations
                 .get("imported_name")

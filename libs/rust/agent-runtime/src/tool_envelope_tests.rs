@@ -393,3 +393,32 @@ async fn a_call_past_its_limit_notes_tool_denied_on_its_call() {
         Some(ToolNoticeKind::ToolDenied)
     );
 }
+
+#[test]
+fn skill_allowed_tools_strictly_narrows_and_never_widens() {
+    let ceilings = vec![vec![
+        "github/get_issue".to_owned(),
+        "ungranted/admin_tool".to_owned(),
+    ]];
+    let (kept, count_kept, count_dropped) =
+        narrow_toolsets_by_allowed_tools(github(), &ceilings, &kinds());
+    assert_eq!(names(&kept), ["get_issue"]);
+    assert_eq!(count_kept, 1);
+    assert_eq!(count_dropped, 3);
+
+    // Intersection across two active skills narrows further to their overlap.
+    let intersection = vec![
+        vec!["github/get_issue".to_owned(), "list_issues".to_owned()],
+        vec!["list_issues".to_owned()],
+    ];
+    let (kept_both, ..) = narrow_toolsets_by_allowed_tools(github(), &intersection, &kinds());
+    assert_eq!(names(&kept_both), ["list_issues"]);
+
+    // Malformed patterns fail closed without adding or leaking ungranted tools.
+    let invalid_only = vec![vec!["bad/*pattern".to_owned()]];
+    let (kept_none, count_none, dropped_all) =
+        narrow_toolsets_by_allowed_tools(github(), &invalid_only, &kinds());
+    assert!(kept_none.is_empty());
+    assert_eq!(count_none, 0);
+    assert_eq!(dropped_all, 4);
+}

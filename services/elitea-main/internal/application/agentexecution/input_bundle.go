@@ -216,6 +216,35 @@ func validSkillExecutionItems(items []*runtimev1.SkillExecutionItemV1) bool {
 				return false
 			}
 		}
+		if len(item.GetAllowedTools()) > 128 {
+			return false
+		}
+		for _, tool := range item.GetAllowedTools() {
+			if strings.TrimSpace(tool) == "" || len(tool) > 256 || strings.ContainsAny(tool, "\x00\r\n") {
+				return false
+			}
+		}
+		if rs := item.GetRunSettings(); rs != nil {
+			if len(rs.ProtoReflect().GetUnknown()) != 0 {
+				return false
+			}
+			if rs.ModelName != nil && (strings.TrimSpace(rs.GetModelName()) == "" || len(rs.GetModelName()) > 256 || strings.ContainsAny(rs.GetModelName(), "\x00\r\n")) {
+				return false
+			}
+			if rs.Temperature != nil && (math.IsNaN(rs.GetTemperature()) || math.IsInf(rs.GetTemperature(), 0) || rs.GetTemperature() < 0 || rs.GetTemperature() > 2.0) {
+				return false
+			}
+			if rs.MaxTokens != nil && (rs.GetMaxTokens() == 0 || rs.GetMaxTokens() > 1_000_000) {
+				return false
+			}
+			if rs.ReasoningEffort != nil {
+				switch strings.ToLower(strings.TrimSpace(rs.GetReasoningEffort())) {
+				case "", "none", "low", "medium", "high", "auto":
+				default:
+					return false
+				}
+			}
+		}
 	}
 	return true
 }

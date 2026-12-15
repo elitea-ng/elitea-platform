@@ -74,9 +74,15 @@ export function newSteeringKey(): string {
  * Queues `content` against the running answer. Send the same `idempotencyKey`
  * again on a retry: the server then answers the first message again.
  */
-export async function queueSteering(target: SteeringTarget, content: string, idempotencyKey: string): Promise<SteeringCallResult> {
+export async function queueSteering(
+  target: SteeringTarget,
+  content: string,
+  idempotencyKey: string,
+  targetCallId?: string,
+): Promise<SteeringCallResult> {
   try {
-    const envelope = await steerChatExecution(String(target.projectId), target.responseMessageId, { content }, {
+    const body = targetCallId ? { content, target_call_id: targetCallId } : { content };
+    const envelope = await steerChatExecution(String(target.projectId), target.responseMessageId, body, {
       headers: { 'Idempotency-Key': idempotencyKey },
     });
     return { ok: true, item: parseSteeringMessage(envelope.data) };
@@ -86,8 +92,18 @@ export async function queueSteering(target: SteeringTarget, content: string, ide
 }
 
 /** Every steering message of the answer, oldest first, in all states. Throws when the list cannot be read. */
-export async function listSteering(target: SteeringTarget, signal?: AbortSignal): Promise<SteeringItem[]> {
-  const envelope = await listChatExecutionSteering(String(target.projectId), target.responseMessageId, signal ? { signal } : undefined);
+export async function listSteering(
+  target: SteeringTarget,
+  signal?: AbortSignal,
+  targetCallId?: string,
+): Promise<SteeringItem[]> {
+  const params = targetCallId ? { target_call_id: targetCallId } : undefined;
+  const envelope = await listChatExecutionSteering(
+    String(target.projectId),
+    target.responseMessageId,
+    params,
+    signal ? { signal } : undefined,
+  );
   return parseSteeringList(envelope.data);
 }
 

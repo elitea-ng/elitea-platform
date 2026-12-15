@@ -1,5 +1,5 @@
 {
-  "client_contract": "1.129",
+  "client_contract": "1.132",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -10398,7 +10398,8 @@
             "enum": [
               "json",
               "markdown",
-              "md"
+              "md",
+              "zip"
             ]
           }
         }
@@ -10490,6 +10491,10 @@
                   "type": "string"
                 }
               }
+            },
+            "application/zip": {
+              "type": "string",
+              "format": "binary"
             },
             "text/markdown": {
               "type": "string"
@@ -10583,6 +10588,33 @@
           }
         },
         "404": {
+          "content": {
+            "application/json": {
+              "type": "object",
+              "required": [
+                "error"
+              ],
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "max_length": {
+                  "type": "integer"
+                },
+                "support_ref": {
+                  "type": "string"
+                },
+                "trace_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "413": {
           "content": {
             "application/json": {
               "type": "object",
@@ -11147,6 +11179,9 @@
                       "forked_messages": {
                         "type": "object",
                         "open": true
+                      },
+                      "has_attachments": {
+                        "type": "boolean"
                       },
                       "id": {
                         "type": "integer"
@@ -18610,6 +18645,14 @@
             "type": "string",
             "format": "uuid"
           }
+        },
+        "query:target_call_id": {
+          "schema": {
+            "type": "string",
+            "min_length": 1,
+            "max_length": 128,
+            "pattern": "^[A-Za-z0-9_.:+=-]+$"
+          }
         }
       },
       "responses": {
@@ -18678,6 +18721,10 @@
                       },
                       "state": {
                         "type": "string"
+                      },
+                      "target_call_id": {
+                        "type": "string",
+                        "nullable": true
                       },
                       "updated_at": {
                         "type": "string",
@@ -22970,6 +23017,34 @@
                       "meta": {
                         "type": "object",
                         "properties": {
+                          "actor": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "format": "int64"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "conversation_name": {
+                            "type": "string"
+                          },
+                          "initiator_name": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          },
+                          "project_name": {
+                            "type": "string"
+                          },
                           "sender": {
                             "type": "object",
                             "required": [
@@ -24327,6 +24402,13 @@
                 "type": "string",
                 "min_length": 1,
                 "max_length": 16384
+              },
+              "target_call_id": {
+                "type": "string",
+                "nullable": true,
+                "min_length": 1,
+                "max_length": 128,
+                "pattern": "^[A-Za-z0-9_.:+=-]+$"
               }
             }
           }
@@ -24390,6 +24472,10 @@
                 },
                 "state": {
                   "type": "string"
+                },
+                "target_call_id": {
+                  "type": "string",
+                  "nullable": true
                 },
                 "updated_at": {
                   "type": "string",
@@ -26628,6 +26714,9 @@
                 "forked_messages": {
                   "type": "object",
                   "open": true
+                },
+                "has_attachments": {
+                  "type": "boolean"
                 },
                 "id": {
                   "type": "integer"
@@ -29008,8 +29097,10 @@
                           "auto",
                           "high",
                           "low",
+                          "max",
                           "medium",
-                          "off"
+                          "off",
+                          "xhigh"
                         ]
                       },
                       "temperature": {
@@ -37995,6 +38086,13 @@
                 "type": "string",
                 "min_length": 1,
                 "max_length": 16384
+              },
+              "target_call_id": {
+                "type": "string",
+                "nullable": true,
+                "min_length": 1,
+                "max_length": 128,
+                "pattern": "^[A-Za-z0-9_.:+=-]+$"
               }
             }
           }
@@ -38058,6 +38156,10 @@
                 },
                 "state": {
                   "type": "string"
+                },
+                "target_call_id": {
+                  "type": "string",
+                  "nullable": true
                 },
                 "updated_at": {
                   "type": "string",
@@ -38388,6 +38490,10 @@
                       },
                       "state": {
                         "type": "string"
+                      },
+                      "target_call_id": {
+                        "type": "string",
+                        "nullable": true
                       },
                       "updated_at": {
                         "type": "string",
@@ -46470,6 +46576,34 @@
                 "meta": {
                   "type": "object",
                   "properties": {
+                    "actor": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "integer",
+                          "format": "int64"
+                        },
+                        "name": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "conversation_name": {
+                      "type": "string"
+                    },
+                    "initiator_name": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "project_name": {
+                      "type": "string"
+                    },
                     "sender": {
                       "type": "object",
                       "required": [

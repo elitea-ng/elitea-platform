@@ -35,6 +35,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/cleanupjournal"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/connectorapproval"
 	appmailer "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/mailer"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/personalproject"
 	toolkitexecutionapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/toolkitexecution"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/workerruncaps"
@@ -148,6 +149,9 @@ type Handler struct {
 	// Outbound e-mail for project invitations (users_write.go); nil means
 	// the invite result reports no delivery.
 	mailer InviteMailer
+	// membership tells a user an invite added to a project (issue 3707,
+	// membership_notify.go). Nil tells nobody.
+	membership notifications.MembershipNotifier
 	// costBudgets says whether LLM cost tracking exists on this deployment, so
 	// PlatformSettings can publish `cost_budgets_enabled`. See
 	// WithCostBudgets for what it is derived from.
@@ -620,6 +624,15 @@ func (h *Handler) PlatformSettings(w http.ResponseWriter, r *http.Request) {
 	mode, hosts := h.markdownImages(r.Context())
 	defaults["markdown_image_mode"] = mode
 	defaults["markdown_image_hosts"] = hosts
+
+	// The longest lifetime a share link may be created with (issue 3749).
+	// Added rather than overlaid, like every key above. A read that fails
+	// answers the 30-day default, never a longer ceiling.
+	shareLifetime, shareErr := platformconfig.LoadShareLinkMaxLifetime(r.Context(), h.pool)
+	if shareErr != nil {
+		slog.WarnContext(r.Context(), "platform_settings: the share-link lifetime could not be read; reporting 30d", "err", shareErr)
+	}
+	defaults["share_link_max_lifetime"] = string(shareLifetime)
 
 	writeJSON(w, http.StatusOK, defaults)
 }

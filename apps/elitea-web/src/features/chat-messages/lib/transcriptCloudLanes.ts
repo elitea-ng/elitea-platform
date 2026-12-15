@@ -142,6 +142,7 @@ export function collectCloudLanes(
       lane.label ||
       lane.displayName ||
       'Subagent task.';
+    const targetCallId = lane.agentId.trim() || undefined;
     out.push({
       id: runId,
       parentId,
@@ -159,8 +160,9 @@ export function collectCloudLanes(
       tokensLabel: tokens > 0 ? `${tokens.toLocaleString()} tokens` : undefined,
       brief: delegatedBrief,
       messageId,
+      targetCallId,
       guardrailsCount: 0,
-      steerable: msgStreaming && lane.status === 'running',
+      steerable: msgStreaming && lane.status === 'running' && Boolean(targetCallId),
       steps,
     });
     if (childCount > 0) {

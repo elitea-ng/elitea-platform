@@ -650,6 +650,189 @@ impl JobLedger {
         .bind(&lease.owner).bind(lease.epoch).bind(phase).bind(result).bind(failure).execute(&self.pool).await?.rows_affected();
         changed(count)
     }
+
+    /// Durably stage verified `/workspace/out` artifacts across replicas BEFORE
+    /// committing `Phase::Completed` and reaping the sandbox container/Pod.
+    pub(crate) async fn stage_skill_outputs(
+        &self,
+        lease: &JobLease,
+        manifest_sha256: &str,
+        entries: &[super::skill_script::InspectedOutputEntry],
+    ) -> Result<(), LedgerError> {
+        use super::skill_script::{
+            SKILL_SCRIPT_MAX_OUTPUT_DEPTH, SKILL_SCRIPT_MAX_OUTPUT_FILE_BYTES,
+            SKILL_SCRIPT_MAX_OUTPUT_FILES, SKILL_SCRIPT_MAX_OUTPUT_PATH_BYTES,
+            SKILL_SCRIPT_MAX_OUTPUT_TOTAL_BYTES, compute_output_manifest_sha256,
+            is_lower_hex_sha256, valid_clean_rel_path,
+        };
+        if !is_lower_hex_sha256(manifest_sha256) || entries.len() > SKILL_SCRIPT_MAX_OUTPUT_FILES {
+            return Err(LedgerError::Invalid);
+        }
+        let mut files_meta = Vec::with_capacity(entries.len());
+        let mut total_bytes = 0_u64;
+        for entry in entries {
+            if !valid_clean_rel_path(
+                &entry.file.path,
+                SKILL_SCRIPT_MAX_OUTPUT_PATH_BYTES,
+                SKILL_SCRIPT_MAX_OUTPUT_DEPTH,
+            ) || !is_lower_hex_sha256(&entry.file.sha256)
+                || entry.file.size_bytes != entry.bytes.len() as u64
+                || entry.file.size_bytes > SKILL_SCRIPT_MAX_OUTPUT_FILE_BYTES
+            {
+                return Err(LedgerError::Invalid);
+            }
+            total_bytes = total_bytes
+                .checked_add(entry.file.size_bytes)
+                .ok_or(LedgerError::Invalid)?;
+            if total_bytes > SKILL_SCRIPT_MAX_OUTPUT_TOTAL_BYTES {
+                return Err(LedgerError::Invalid);
+            }
+            files_meta.push(entry.file.clone());
+        }
+        let computed =
+            compute_output_manifest_sha256(&files_meta).map_err(|_| LedgerError::Invalid)?;
+        if computed != manifest_sha256 {
+            return Err(LedgerError::Invalid);
+        }
+
+        let mut tx = self.pool.begin().await?;
+        let active = sqlx::query(
+            "SELECT 1 FROM elitea_runtime.sandbox_jobs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 AND owner_id=$5 AND lease_epoch=$6 AND lease_until > clock_timestamp() AND phase IN ('reserved','dispatched') AND NOT cancellation_requested FOR UPDATE",
+        )
+        .bind(&lease.scope.tenant)
+        .bind(lease.scope.project)
+        .bind(lease.scope.key.as_slice())
+        .bind(lease.scope.digest.as_slice())
+        .bind(&lease.owner)
+        .bind(lease.epoch)
+        .fetch_optional(&mut *tx)
+        .await?;
+        if active.is_none() {
+            return Err(LedgerError::Fenced);
+        }
+        sqlx::query(
+            "DELETE FROM elitea_runtime.sandbox_skill_outputs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3",
+        )
+        .bind(&lease.scope.tenant)
+        .bind(lease.scope.project)
+        .bind(lease.scope.key.as_slice())
+        .execute(&mut *tx)
+        .await?;
+        for (idx, entry) in entries.iter().enumerate() {
+            let file_index = i32::try_from(idx).map_err(|_| LedgerError::Invalid)?;
+            let size_i64 =
+                i64::try_from(entry.file.size_bytes).map_err(|_| LedgerError::Invalid)?;
+            sqlx::query(
+                "INSERT INTO elitea_runtime.sandbox_skill_outputs (tenant_id,project_id,job_key,request_digest,output_manifest_sha256,file_index,path,sha256,size_bytes,content) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
+            )
+            .bind(&lease.scope.tenant)
+            .bind(lease.scope.project)
+            .bind(lease.scope.key.as_slice())
+            .bind(lease.scope.digest.as_slice())
+            .bind(manifest_sha256)
+            .bind(file_index)
+            .bind(&entry.file.path)
+            .bind(&entry.file.sha256)
+            .bind(size_i64)
+            .bind(entry.bytes.as_slice())
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Read durably staged `/workspace/out` artifacts from any replica and re-verify
+    /// every file's SHA-256 and the enclosing `output_manifest_sha256`.
+    pub(crate) async fn read_skill_outputs(
+        &self,
+        scope: &JobScope,
+    ) -> Result<
+        Option<(
+            String,
+            Vec<(super::skill_script::InspectedOutputFile, Vec<u8>)>,
+        )>,
+        LedgerError,
+    > {
+        use super::skill_script::{
+            InspectedOutputFile, SKILL_SCRIPT_MAX_OUTPUT_DEPTH, SKILL_SCRIPT_MAX_OUTPUT_FILE_BYTES,
+            SKILL_SCRIPT_MAX_OUTPUT_FILES, SKILL_SCRIPT_MAX_OUTPUT_PATH_BYTES,
+            SKILL_SCRIPT_MAX_OUTPUT_TOTAL_BYTES, allowed_output_mime_and_kind,
+            compute_output_manifest_sha256, is_lower_hex_sha256, valid_clean_rel_path,
+        };
+        let rows = sqlx::query(
+            "SELECT output_manifest_sha256,path,sha256,size_bytes,content FROM elitea_runtime.sandbox_skill_outputs WHERE tenant_id=$1 AND project_id=$2 AND job_key=$3 AND request_digest=$4 ORDER BY file_index ASC",
+        )
+        .bind(&scope.tenant)
+        .bind(scope.project)
+        .bind(scope.key.as_slice())
+        .bind(scope.digest.as_slice())
+        .fetch_all(&self.pool)
+        .await?;
+        if rows.is_empty() {
+            return Ok(None);
+        }
+        if rows.len() > SKILL_SCRIPT_MAX_OUTPUT_FILES {
+            return Err(LedgerError::Invalid);
+        }
+        let mut expected_manifest: Option<String> = None;
+        let mut total_bytes = 0_u64;
+        let mut metas = Vec::with_capacity(rows.len());
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            let row_manifest: String = row.try_get("output_manifest_sha256")?;
+            let path: String = row.try_get("path")?;
+            let sha256: String = row.try_get("sha256")?;
+            let size_i64: i64 = row.try_get("size_bytes")?;
+            let content: Vec<u8> = row.try_get("content")?;
+            if !is_lower_hex_sha256(&row_manifest)
+                || !valid_clean_rel_path(
+                    &path,
+                    SKILL_SCRIPT_MAX_OUTPUT_PATH_BYTES,
+                    SKILL_SCRIPT_MAX_OUTPUT_DEPTH,
+                )
+                || !is_lower_hex_sha256(&sha256)
+                || size_i64 < 0
+            {
+                return Err(LedgerError::Invalid);
+            }
+            let size_bytes = u64::try_from(size_i64).map_err(|_| LedgerError::Invalid)?;
+            if size_bytes > SKILL_SCRIPT_MAX_OUTPUT_FILE_BYTES
+                || content.len() as u64 != size_bytes
+                || hex(ring::digest::digest(&ring::digest::SHA256, &content).as_ref()) != sha256
+            {
+                return Err(LedgerError::Invalid);
+            }
+            total_bytes = total_bytes
+                .checked_add(size_bytes)
+                .ok_or(LedgerError::Invalid)?;
+            if total_bytes > SKILL_SCRIPT_MAX_OUTPUT_TOTAL_BYTES {
+                return Err(LedgerError::Invalid);
+            }
+            match &expected_manifest {
+                Some(prev) if prev != &row_manifest => return Err(LedgerError::Invalid),
+                None => expected_manifest = Some(row_manifest),
+                _ => {}
+            }
+            let (mime_type, kind) =
+                allowed_output_mime_and_kind(&path).ok_or(LedgerError::Invalid)?;
+            let meta = InspectedOutputFile {
+                path,
+                mime_type: mime_type.to_owned(),
+                size_bytes,
+                sha256,
+                kind: kind.to_owned(),
+            };
+            metas.push(meta.clone());
+            out.push((meta, content));
+        }
+        let manifest_sha = expected_manifest.ok_or(LedgerError::Invalid)?;
+        let computed = compute_output_manifest_sha256(&metas).map_err(|_| LedgerError::Invalid)?;
+        if computed != manifest_sha {
+            return Err(LedgerError::Invalid);
+        }
+        Ok(Some((manifest_sha, out)))
+    }
 }
 
 fn validate_ttl(seconds: i32) -> Result<(), LedgerError> {

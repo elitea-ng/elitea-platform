@@ -13,7 +13,7 @@ import { appendToolOutputChunk } from './toolOutputChunks';
 import { convertJsonToString } from '@/shared/lib/json';
 import { TOOL_ACTION_TYPES, ToolActionStatus } from '@/shared/lib/chat';
 
-import { applyThinkingStep, isEmptyTransition } from './chatStreamThinkingFrames';
+import { applyThinkingStep, isEmptyTransition, settlePrimaryLlmAction } from './chatStreamThinkingFrames';
 import { normalizeExecutionHierarchy } from './executionHierarchy';
 import { applyReasoningDelta, reasoningActionId, settleReasoning, splitWholeResponse } from './chatStreamReasoning';
 import {
@@ -242,7 +242,7 @@ export function reduceTurnFrame(
           action.id === primaryId &&
           action.status !== ToolActionStatus.complete &&
           action.status !== ToolActionStatus.actionRequired
-            ? ({ ...action, status: ToolActionStatus.complete, ended_at: frame.created_at } as ToolAction)
+            ? settlePrimaryLlmAction(action, frame.created_at)
             : action,
         );
       }

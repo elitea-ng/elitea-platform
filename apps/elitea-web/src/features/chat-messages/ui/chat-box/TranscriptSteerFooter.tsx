@@ -5,10 +5,46 @@ import Box from '@mui/material/Box';
 import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
+import { STEERING_STATE, type SteeringItem } from '@elitea/client-core/stream';
+
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 
 import type { ExecutionRunNode } from '../../lib/transcriptRuns';
+import { useChatSteeringStore } from '../../model/chatSteering.store';
+
+const EMPTY_STEERING: readonly SteeringItem[] = [];
+
+function ChildSteeringHistory({ items }: { readonly items: readonly SteeringItem[] }): ReactNode {
+  if (items.length === 0) return null;
+  return (
+    <Box data-testid="chat-transcript-steer-list" sx={{ display: 'flex', flexDirection: 'column', gap: 1, mb: 1 }}>
+      {items.map((item) => (
+        <Box
+          key={item.id}
+          data-testid="chat-transcript-steer-item"
+          data-state={item.state}
+          sx={(theme: Theme) => ({
+            px: 1.5,
+            py: 0.5,
+            borderRadius: theme.vars.shape.radiusSm,
+            border: `1px solid ${theme.vars.palette.role.border}`,
+            backgroundColor: theme.vars.palette.role.surface,
+          })}
+        >
+          <Typography variant="bodySmall" sx={(theme: Theme) => ({ color: theme.vars.palette.role.text, whiteSpace: 'pre-wrap' })}>
+            {item.content}
+          </Typography>
+          <Typography variant="labelSmall" sx={(theme: Theme) => ({ display: 'block', mt: 0.5, color: theme.vars.palette.role.textMuted })}>
+            {item.state === STEERING_STATE.Injected
+              ? t('chatMessages.steering.delivered', 'Delivered')
+              : t('chatMessages.steering.pending', 'Waiting for the next step')}
+          </Typography>
+        </Box>
+      ))}
+    </Box>
+  );
+}
 
 export interface TranscriptSteerFooterProps {
   readonly activeRun: ExecutionRunNode;
@@ -50,6 +86,15 @@ export function TranscriptSteerFooter({ activeRun, onSteerRun }: TranscriptSteer
     }
   }, [activeRun.id, activeRun.steerable, onSteerRun, steerDraft]);
 
+  const allItems = useChatSteeringStore((state) => state.items[activeRun.messageId] ?? EMPTY_STEERING);
+  const scopedItems = activeRun.isPipeline || activeRun.inPipelineSubtree
+    ? EMPTY_STEERING
+    : allItems.filter((item) => {
+      if (item.state !== STEERING_STATE.Pending && item.state !== STEERING_STATE.Injected) return false;
+      if (activeRun.tier > 0) return Boolean(activeRun.targetCallId && item.targetCallId === activeRun.targetCallId);
+      return !item.targetCallId;
+    });
+
   const isSteerable = Boolean(onSteerRun && activeRun.steerable);
   const placeholder = isSteerable
     ? (activeRun.tier > 0
@@ -68,6 +113,7 @@ export function TranscriptSteerFooter({ activeRun, onSteerRun }: TranscriptSteer
           backgroundColor: theme.vars.palette.role.bg,
         })}
       >
+        <ChildSteeringHistory items={scopedItems} />
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <Box
             component="input"
@@ -113,6 +159,7 @@ export function TranscriptSteerFooter({ activeRun, onSteerRun }: TranscriptSteer
         backgroundColor: theme.vars.palette.role.bg,
       })}
     >
+      <ChildSteeringHistory items={scopedItems} />
       <Box
         component="form"
         data-testid="chat-transcript-steer-form"

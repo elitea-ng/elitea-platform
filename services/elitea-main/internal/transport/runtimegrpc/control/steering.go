@@ -48,10 +48,14 @@ func (s *Server) ClaimSteeringMessages(ctx context.Context, request *runtimev1.C
 		code, message, retryable := safeRuntimeError(err)
 		return steeringRejection(code, message, retryable), nil
 	}
+	if request.GetTargetCallId() != "" && !agentexecutionapp.ValidTargetCallID(request.GetTargetCallId()) {
+		return steeringRejection(runtimev1.RuntimeErrorCodeV1_RUNTIME_ERROR_CODE_V1_PROTOCOL_VIOLATION, "The steering target call id is malformed.", false), nil
+	}
 	messages, err := s.steering.Claim(ctx, agentexecutionapp.SteeringClaimRequest{
 		Fence:           fence,
 		Acknowledged:    request.GetAcknowledgedSteeringIds(),
 		AcknowledgeOnly: request.GetAcknowledgeOnly(),
+		TargetCallID:    request.GetTargetCallId(),
 	})
 	if err != nil {
 		if errors.Is(err, agentexecutionapp.ErrInvalidSteering) {
@@ -72,6 +76,7 @@ func (s *Server) ClaimSteeringMessages(ctx context.Context, request *runtimev1.C
 			SteeringId:         message.ID,
 			Content:            message.Content,
 			QueuedAtUnixMillis: message.QueuedAt.UTC().UnixMilli(),
+			TargetCallId:       message.TargetCallID,
 		})
 	}
 	return response, nil

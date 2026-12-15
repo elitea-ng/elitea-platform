@@ -172,6 +172,8 @@ pub struct DockerClient {
     code_platform_profile: bool,
     code_workspace_bytes: u64,
     code_preparation_network: Option<String>,
+    oci_runtime: Option<String>,
+    require_runsc: bool,
     command_timeout: Duration,
     /// Bollard Docker client for API communication.
     client: Docker,
@@ -213,6 +215,8 @@ impl DockerClient {
             code_platform_profile: false,
             code_workspace_bytes: 256 * 1024 * 1024,
             code_preparation_network: None,
+            oci_runtime: None,
+            require_runsc: false,
             command_timeout: DEFAULT_COMMAND_TIMEOUT,
             client: docker,
             sessions: RwLock::new(HashMap::new()),
@@ -359,6 +363,64 @@ impl DockerClient {
         Ok(self)
     }
 
+    /// Configure an explicit OCI runtime (for example `"runsc"` on gVisor Linux hosts).
+    /// Fails closed when `require_runsc` is enabled without `"runsc"`, while allowing local
+    /// development stacks (e.g., macOS Docker Desktop) to leave both unset.
+    pub fn with_oci_runtime(
+        mut self,
+        oci_runtime: Option<String>,
+        require_runsc: bool,
+    ) -> Result<Self, SandboxError> {
+        if let Some(ref runtime) = oci_runtime
+            && (runtime.is_empty()
+                || runtime.len() > 64
+                || !runtime
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-')))
+        {
+            return Err(SandboxError::ExecutionFailed("Invalid Docker OCI runtime name".into()));
+        }
+        if require_runsc && oci_runtime.as_deref() != Some("runsc") {
+            return Err(SandboxError::ExecutionFailed(
+                "Docker OCI runtime must be 'runsc' when require_runsc is enabled".into(),
+            ));
+        }
+        self.oci_runtime = oci_runtime;
+        self.require_runsc = require_runsc;
+        Ok(self)
+    }
+
+    /// Verify the configured OCI runtime is registered on the Docker daemon.
+    pub async fn check_oci_runtime_ready(&self) -> Result<(), SandboxError> {
+        let Some(expected) = self.oci_runtime.as_deref().or(self.require_runsc.then_some("runsc"))
+        else {
+            return Ok(());
+        };
+        if self.require_runsc && self.oci_runtime.as_deref() != Some("runsc") {
+            return Err(SandboxError::ExecutionFailed(
+                "Docker OCI runtime must be 'runsc' when require_runsc is enabled".into(),
+            ));
+        }
+        let info = tokio::time::timeout(Duration::from_secs(10), self.client.info())
+            .await
+            .map_err(|_| {
+                SandboxError::ExecutionFailed("Docker runtime info check timed out".into())
+            })?
+            .map_err(|e| {
+                SandboxError::ExecutionFailed(format!("Failed to inspect Docker runtimes: {e}"))
+            })?;
+        let available = info
+            .runtimes
+            .as_ref()
+            .is_some_and(|runtimes| runtimes.contains_key(expected));
+        if !available {
+            return Err(SandboxError::ExecutionFailed(format!(
+                "Required Docker OCI runtime '{expected}' is not registered"
+            )));
+        }
+        Ok(())
+    }
+
     fn validate_code_job_policy(&self) -> Result<(), SandboxError> {
         let timeout = self.command_timeout;
         if !matches!(self.memory_limit_bytes, Some(value) if value > 0 && value <= i64::MAX as u64)
@@ -367,6 +429,7 @@ impl DockerClient {
                 .is_some_and(|value| value.is_finite() && value > 0.0 && value <= 256.0)
             || timeout.is_zero()
             || timeout > Duration::from_secs(3600)
+            || (self.require_runsc && self.oci_runtime.as_deref() != Some("runsc"))
         {
             return Err(SandboxError::ExecutionFailed(
                 "invalid Code-job resource policy".into(),
@@ -436,6 +499,9 @@ impl DockerClient {
             host_config.security_opt = Some(vec!["no-new-privileges:true".into()]);
             host_config.network_mode =
                 Some(self.code_preparation_network.clone().unwrap_or_else(|| "none".into()));
+            if let Some(runtime) = &self.oci_runtime {
+                host_config.runtime = Some(runtime.clone());
+            }
             host_config.tmpfs = Some(HashMap::from([
                 (
                     "/workspace".into(),
@@ -1564,6 +1630,8 @@ mod tests {
             code_platform_profile: false,
             code_workspace_bytes: 256 * 1024 * 1024,
             code_preparation_network: None,
+            oci_runtime: None,
+            require_runsc: false,
             command_timeout: Duration::from_secs(60),
             client: Docker::connect_with_http_defaults().unwrap(),
             sessions: RwLock::new(HashMap::new()),
@@ -1611,6 +1679,35 @@ mod tests {
                 .with_code_preparation_network("elitea-package-resolver".into())
                 .is_err()
         );
+    }
+
+    #[test]
+    fn oci_runtime_sets_host_config_and_fails_closed_when_runsc_required() {
+        assert_eq!(bounded_policy().build_host_config().runtime, None);
+        assert!(bounded_policy().with_oci_runtime(None, true).is_err());
+        assert!(
+            bounded_policy()
+                .with_oci_runtime(Some("runc".into()), true)
+                .is_err()
+        );
+        assert!(
+            bounded_policy()
+                .with_oci_runtime(Some("../bad".into()), false)
+                .is_err()
+        );
+
+        let runsc_client = bounded_policy()
+            .with_oci_runtime(Some("runsc".into()), true)
+            .unwrap();
+        assert_eq!(
+            runsc_client.build_host_config().runtime.as_deref(),
+            Some("runsc")
+        );
+        assert!(runsc_client.validate_code_job_policy().is_ok());
+
+        let mac_dev = bounded_policy().with_oci_runtime(None, false).unwrap();
+        assert_eq!(mac_dev.build_host_config().runtime, None);
+        assert!(mac_dev.validate_code_job_policy().is_ok());
     }
 }
 

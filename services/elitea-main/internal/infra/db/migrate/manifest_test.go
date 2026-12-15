@@ -1874,7 +1874,16 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// audit_export_release_gone_partitions; audit_tables_append_only now
 	// revokes DELETE on audit_export_cursors, and DELETE and UPDATE of
 	// enabled on audit_export_sinks. No permission.
-	require.EqualValues(t, 392, Head(shared))
+	//
+	// 393: shared/0393_shared_chat_links_nullable_expiry.sql, a share link may
+	// have no expiry when the administrator allows it (issue 3749):
+	// elitea_chat.shared_chat_links.expires_at drops NOT NULL. No permission.
+	//
+	// 394: shared/0394_execution_steering_target_call.sql, adds nullable
+	// target_call_id (1..128 safe call/agent id bytes), updates the injected
+	// constraint so child-targeted steering injects without a root chat message
+	// group, and adds the partial claim lookup index.
+	require.EqualValues(t, 394, Head(shared))
 
 	tenant, err := LoadManifest(platformmigrations.Files, ScopeTenant)
 	require.NoError(t, err)
@@ -2265,7 +2274,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 18: agentstate/0018_worker_role.sql, elitea_runtime.grant_worker_role:
 	// the worker's narrow role, DML on the agent-state tables only (issue
 	// 2966).
+	// 19: agentstate/0019_sandbox_skill_outputs.sql, durable cross-replica
+	// staging for inspected /workspace/out skill-script artifacts before
+	// committing Phase::Completed and reaping containers/Pods.
 	agentState, err := LoadManifest(platformmigrations.Files, ScopeAgentState)
 	require.NoError(t, err)
-	require.EqualValues(t, 18, Head(agentState))
+	require.EqualValues(t, 19, Head(agentState))
 }

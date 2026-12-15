@@ -1119,33 +1119,50 @@ impl<'s, 't> Visitor<'s, 't> {
         };
         let Some(clause) = clause else {
             // A side-effect import: the specifier itself is the target.
-            let rel =
-                self.relationship(self.module.clone(), source_path, RelationshipType::Imports);
+            let mut rel = self.relationship(
+                self.module.clone(),
+                source_path.clone(),
+                RelationshipType::Imports,
+            );
+            if self.enhanced_graph {
+                rel.source_range = Some(self.range(node));
+                rel.annotations
+                    .insert("source_module".to_owned(), Value::from(source_path));
+                rel.annotations
+                    .insert("import_type".to_owned(), Value::from("side_effect"));
+            }
             self.relationships.push(rel);
             return;
         };
+        let stmt_range = self.enhanced_graph.then(|| self.range(node));
         for item in children(clause) {
             match item.kind() {
                 "identifier" => {
                     let local = self.text(item).to_owned();
-                    self.bind(ImportBinding {
-                        local,
-                        source_path: source_path.clone(),
-                        imported: None,
-                        is_namespace: false,
-                        is_default: true,
-                    });
+                    self.bind(
+                        ImportBinding {
+                            local,
+                            source_path: source_path.clone(),
+                            imported: None,
+                            is_namespace: false,
+                            is_default: true,
+                        },
+                        stmt_range,
+                    );
                 }
                 "namespace_import" => {
                     if let Some(ident) = find_child(item, &["identifier"]) {
                         let local = self.text(ident).to_owned();
-                        self.bind(ImportBinding {
-                            local,
-                            source_path: source_path.clone(),
-                            imported: Some("*".to_owned()),
-                            is_namespace: true,
-                            is_default: false,
-                        });
+                        self.bind(
+                            ImportBinding {
+                                local,
+                                source_path: source_path.clone(),
+                                imported: Some("*".to_owned()),
+                                is_namespace: true,
+                                is_default: false,
+                            },
+                            stmt_range,
+                        );
                     }
                 }
                 "named_imports" => {
@@ -1192,25 +1209,31 @@ impl<'s, 't> Visitor<'s, 't> {
                                 Some(local.clone())
                             };
                             if let Some(local) = local {
-                                self.bind(ImportBinding {
-                                    local,
-                                    source_path: source_path.clone(),
-                                    imported,
-                                    is_namespace: false,
-                                    is_default,
-                                });
+                                self.bind(
+                                    ImportBinding {
+                                        local,
+                                        source_path: source_path.clone(),
+                                        imported,
+                                        is_namespace: false,
+                                        is_default,
+                                    },
+                                    stmt_range,
+                                );
                             }
                         } else if let Some((first, is_def_kw)) = parts.into_iter().next() {
                             let is_default =
                                 self.enhanced_graph && (is_def_kw || first == "default");
                             if !first.is_empty() {
-                                self.bind(ImportBinding {
-                                    local: first.clone(),
-                                    source_path: source_path.clone(),
-                                    imported: (!is_default).then_some(first),
-                                    is_namespace: false,
-                                    is_default,
-                                });
+                                self.bind(
+                                    ImportBinding {
+                                        local: first.clone(),
+                                        source_path: source_path.clone(),
+                                        imported: (!is_default).then_some(first),
+                                        is_namespace: false,
+                                        is_default,
+                                    },
+                                    stmt_range,
+                                );
                             }
                         }
                     }
@@ -1221,12 +1244,28 @@ impl<'s, 't> Visitor<'s, 't> {
     }
 
     /// Record an ES import binding and its `imports` relationship.
-    fn bind(&mut self, binding: ImportBinding) {
-        let rel = self.relationship(
+    fn bind(&mut self, binding: ImportBinding, stmt_range: Option<Range>) {
+        let mut rel = self.relationship(
             self.module.clone(),
             binding.local.clone(),
             RelationshipType::Imports,
         );
+        if self.enhanced_graph {
+            rel.source_range = stmt_range;
+            rel.annotations.insert(
+                "source_module".to_owned(),
+                Value::from(binding.source_path.clone()),
+            );
+            let import_type = if binding.is_namespace {
+                "namespace"
+            } else if binding.is_default {
+                "default"
+            } else {
+                "named"
+            };
+            rel.annotations
+                .insert("import_type".to_owned(), Value::from(import_type));
+        }
         self.relationships.push(rel);
         self.imports.insert(binding.local.clone(), binding);
     }

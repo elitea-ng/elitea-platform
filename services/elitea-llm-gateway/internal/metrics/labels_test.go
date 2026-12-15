@@ -43,6 +43,8 @@ var closedLabels = map[string][]string{
 	"gateway_credential_refusals_total":           {"code"},
 	// Issue #3515: the credential change events.
 	"gateway_credential_change_events_total": {"outcome"},
+	// Issue #3719: the plain-text credential rows the gateway selected.
+	"elitea_gateway_literal_credentials_total": {"outcome"},
 }
 
 func TestNoFamilyHasAnIdentityOrUnlistedLabel(t *testing.T) {

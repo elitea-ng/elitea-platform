@@ -967,6 +967,10 @@ type RouterConfig struct {
 	// proxy list, the sealed network range and the notice webhook. The
 	// router adds the readers of the break_glass section and the Mailer.
 	PostureBreakGlass adminaccess.BreakGlassPostureSources
+	// PosturePlaintextCredentials counts the AI provider credential rows that
+	// hold a secret in plain text, per project (issue 3719). Nil leaves the
+	// posture check saying it did not look.
+	PosturePlaintextCredentials func(context.Context) ([]adminaccess.PlaintextCredentialCount, error)
 	// SealedCredentials reads the sealed credential list of the console
 	// (ADR-0059 R2.17). Nil reads it from Pool; a test router with an
 	// unconnected pool sets a lister of its own.
@@ -1038,6 +1042,9 @@ type RouterConfig struct {
 	// elitea.events.security.signals. Nil (the live-update plane is off)
 	// answers 503 on the stream route; the list still reads.
 	SecuritySignalFeed v2security.FeedSource
+	// SecuritySignalFeedHealth tells the stream route whether this replica's
+	// feed failed to publish recently (issue 3760); nil reports healthy.
+	SecuritySignalFeedHealth *securitysignal.FeedHealth
 	// SecuritySignalNotifier is the notification delivery engine of the
 	// security signal routes (ADR-0058 E5.6b, issue 2671), for the
 	// operator's run-now. nil answers 503 there.
@@ -2648,6 +2655,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// The run caps (ADR-0041 decision 3), built once: the version save, the
 	// two import routes and the override route below share them.
 	runCaps := newRunCapsServices(cfg.Pool, cfg.RunCapsCache)
+	// Tells a user another user added to a chat or a project (issues 3706,
+	// 3707): the conversations, project-invite and bulk-invite routes.
+	var membershipNotifier *dbrepos.MembershipNotificationRepo
+	if cfg.Pool != nil {
+		membershipNotifier = dbrepos.NewMembershipNotificationRepo(cfg.Pool)
+	}
 	coreHandler := v2core.NewHandler(
 		cfg.Pool,
 		v2core.WithRunCapsChecker(runCaps.checker),
@@ -2659,6 +2672,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithMaintenanceState(cfg.MaintenanceState),
 		v2core.WithObjectStore(cfg.ObjectStore),
 		v2core.WithInviteMailer(inviteMailer),
+		v2core.WithMembershipNotifier(membershipNotifier),
 		v2core.WithPrebuiltMCPCatalogue(prebuiltMCPStore, prebuiltMCPVault),
 		v2core.WithDelegatedAuthToolkitSettingsResolver(cfg.DelegatedAuthToolkitSettings),
 		v2core.WithMCPDCRClients(mcpOAuthClientStore(cfg.Pool)),
@@ -2711,6 +2725,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			WithNamer(conversationNamer(cfg.PredictCompleter))
 		if cfg.Pool != nil {
 			convHandler.WithParticipantCandidates(dbrepos.NewParticipantCandidatesRepo(cfg.Pool))
+			convHandler.WithMembershipNotifier(membershipNotifier)
 		}
 		// A refused or narrowed delegation's notice is served with what this
 		// viewer may do about it (#2161). A nil reviewer serves it unstamped.
@@ -3125,6 +3140,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					admin.WithAgentToolsCache(cfg.AgentToolsCache),
 					admin.WithBrandingAssets(brandingAssets),
 					admin.WithMailer(adminMailer),
+					admin.WithMembershipNotifier(membershipNotifier),
 					admin.WithEmailSettings(emailResolver.Store(), emailResolver),
 					admin.WithBrandingPackages(brandingPackages),
 					// The same store the SCIM tree writes through. One store, so
@@ -3429,8 +3445,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// gate of the other Access reads. A scoped token that holds
 				// access.roles.view reads it.
 				postureSources := adminaccess.PostureSources{
-					InitialGlobalAdmins: append([]string(nil), cfg.PostureInitialGlobalAdmins...),
-					BreakGlass:          cfg.PostureBreakGlass,
+					InitialGlobalAdmins:  append([]string(nil), cfg.PostureInitialGlobalAdmins...),
+					BreakGlass:           cfg.PostureBreakGlass,
+					PlaintextCredentials: cfg.PosturePlaintextCredentials,
 				}
 				if mailer := cfg.Mailer; mailer != nil && postureSources.BreakGlass.MailerConfigured == nil {
 					postureSources.BreakGlass.MailerConfigured = mailer.Configured
@@ -5475,7 +5492,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// it declares the transcript's own permission rather than
 					// a new name: anybody who may read the messages may keep
 					// a copy of them, and nobody else. No migration needed.
-					r.With(projectPermission("models.chat.messages.list")).
+					// The zip carries file bytes, which the attachment download
+					// gates on the conversation read permission; the zip needs
+					// it too (issue 3748), where md and json do not.
+					r.With(projectPermission("models.chat.messages.list"), zipExportNeeds(requireConversationRead)).
 						Get("/conversation_export/prompt_lib/{projectID}/{conversationID}", convHandler.Export)
 					r.With(requireMessageDelete).
 						Delete("/messages/prompt_lib/{projectID}/{conversationID}", convHandler.DeleteMessages)
@@ -5647,7 +5667,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				if cfg.SharedChatStore != nil {
 					sharedChatHandler := sharedchat.NewHandler(
 						cfg.SharedChatStore, cfg.SharedChatTranscript, []byte(cfg.SessionSecret)).
-						WithPreviousSecrets(cfg.SessionSecretPrevious...)
+						WithPreviousSecrets(cfg.SessionSecretPrevious...).
+						WithLifetimeSource(func(ctx context.Context) platformconfig.ShareLinkLifetime {
+							// A read that fails answers the 30-day default,
+							// never the longer ceiling.
+							lifetime, err := platformconfig.LoadShareLinkMaxLifetime(ctx, cfg.Pool)
+							if err != nil {
+								slog.WarnContext(ctx, "share links: the longest lifetime could not be read; using the 30-day default", "err", err)
+							}
+							return lifetime
+						})
 					r.With(projectPermission("models.chat.conversation.details")).
 						Get("/shared_chat_links/prompt_lib/{projectID}/{conversationID}", sharedChatHandler.List)
 					r.With(projectPermission("models.chat.conversation.update")).
@@ -7459,6 +7488,7 @@ func securitySignalReidentify(cfg RouterConfig) *v2security.ReidentifyHandler {
 func securitySignalStream(cfg RouterConfig, central RouterPermissionResolver, project platformauth.PermissionResolver) *v2security.Stream {
 	return v2security.NewStream(v2security.StreamConfig{
 		Source: cfg.SecuritySignalFeed,
+		Health: cfg.SecuritySignalFeedHealth,
 		Central: func(r *http.Request) (bool, error) {
 			return apimw.HoldsCentralPermission(r.Context(), central, v2security.PermissionView)
 		},
@@ -7543,4 +7573,20 @@ func newEvidenceReferenceHandler(cfg RouterConfig, steps *dbrepos.RunSteps, cont
 	return v2runevidence.NewReferenceHandler(v2runevidence.ReferenceConfig{
 		Store: store, Content: content, Keys: cfg.EvidenceReferenceKeys, View: v2runevidence.SignalView(central, project), Signals: cfg.EvidenceReadSignals,
 	})
+}
+
+// zipExportNeeds applies extra to an export request for `format=zip` only.
+// The zip streams the conversation's files, so it needs what the attachment
+// download needs on top of the message read the transcript formats need.
+func zipExportNeeds(extra func(http.Handler) http.Handler) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		gated := extra(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("format")), "zip") {
+				gated.ServeHTTP(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }

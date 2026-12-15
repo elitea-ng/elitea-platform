@@ -24,6 +24,9 @@ import (
 // MaxSteeringContentBytes is the bound of one steering message (UTF-8 bytes).
 const MaxSteeringContentBytes = 16 << 10
 
+// MaxSteeringTargetCallIDBytes is the bound of a child target call/agent id.
+const MaxSteeringTargetCallIDBytes = 128
+
 // MaxPendingSteeringMessages is the bound of the queue of one turn.
 const MaxPendingSteeringMessages = 10
 
@@ -80,12 +83,23 @@ var (
 )
 
 var steeringIdempotencyKey = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+var steeringTargetCallIDPattern = regexp.MustCompile(`^[A-Za-z0-9_.:+=-]{1,128}$`)
+
+// SteeringAgentPathTier is one ancestry tier on a child-targeted steering event.
+type SteeringAgentPathTier struct {
+	Name   string `json:"name"`
+	CallID string `json:"call_id"`
+}
 
 // SteeringMessage is one queued message as the API and the events show it.
 type SteeringMessage struct {
 	ID                string
 	ResponseMessageID string
 	AuthorUserID      int64
+	TargetCallID      string
+	ParentAgentName   string
+	ParentAgentCallID string
+	ParentAgentPath   []SteeringAgentPathTier
 	Content           string
 	State             SteeringState
 	Revision          int32
@@ -102,11 +116,15 @@ type SteeringTarget struct {
 	ProjectID         int64
 	ActorUserID       int64
 	ResponseMessageID string
+	TargetCallID      string
 }
 
 func (target SteeringTarget) Validate() error {
 	if target.ProjectID <= 0 || target.ProjectID > math.MaxInt32 ||
 		target.ActorUserID <= 0 || !validUUID(target.ResponseMessageID) {
+		return ErrInvalidSteering
+	}
+	if target.TargetCallID != "" && !ValidTargetCallID(target.TargetCallID) {
 		return ErrInvalidSteering
 	}
 	return nil
@@ -149,18 +167,21 @@ type SteeringHandOffRequest struct {
 
 // SteeringClaimRequest is one call of the worker at a safe point: the
 // messages its persisted checkpoints hold (Acknowledged), then, unless
-// AcknowledgeOnly, a claim of the messages that wait.
+// AcknowledgeOnly, a claim of the messages that wait. TargetCallID scopes the
+// claim to root (empty) or one specific running non-pipeline child subagent.
 type SteeringClaimRequest struct {
 	Fence           runtimedomain.Fence
 	Acknowledged    []string
 	AcknowledgeOnly bool
+	TargetCallID    string
 }
 
 // ClaimedSteeringMessage is one message the worker injects now.
 type ClaimedSteeringMessage struct {
-	ID       string
-	Content  string
-	QueuedAt time.Time
+	ID           string
+	Content      string
+	QueuedAt     time.Time
+	TargetCallID string
 }
 
 // SteeringStore is the durable queue. Each method runs in one transaction.
@@ -292,7 +313,8 @@ func (service *SteeringService) HandOff(ctx context.Context, request SteeringHan
 // authenticated the peer and verified the claim fence.
 func (service *SteeringService) Claim(ctx context.Context, request SteeringClaimRequest) ([]ClaimedSteeringMessage, error) {
 	if service == nil || service.store == nil || ctx == nil || request.Fence.Validate() != nil ||
-		len(request.Acknowledged) > MaxAcknowledgedSteeringIDs {
+		len(request.Acknowledged) > MaxAcknowledgedSteeringIDs ||
+		(request.TargetCallID != "" && !ValidTargetCallID(request.TargetCallID)) {
 		return nil, ErrInvalidSteering
 	}
 	for _, id := range request.Acknowledged {
@@ -359,4 +381,10 @@ func (service *SteeringService) safe(ctx context.Context, err error) error {
 // ValidSteeringID reports whether value is a canonical lowercase UUID.
 func ValidSteeringID(value string) bool {
 	return validUUID(value)
+}
+
+// ValidTargetCallID reports whether value is a bounded, safe child call or
+// agent identifier without whitespace, control characters, or path separators.
+func ValidTargetCallID(value string) bool {
+	return len(value) > 0 && len(value) <= MaxSteeringTargetCallIDBytes && steeringTargetCallIDPattern.MatchString(value)
 }

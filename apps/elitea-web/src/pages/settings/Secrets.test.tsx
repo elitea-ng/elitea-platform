@@ -248,6 +248,124 @@ describe('SecretsContent — empty list and secret creation (issue 137)', () => 
     expect(created[0]!.url).toContain('/api/v2/secrets/secrets/default/proj-1');
     expect(created[0]!.body).toEqual({ name: 'API_KEY', value: 's3cret' });
   }, testTimeout(20_000));
+
+  /**
+   * #3798: the MCP create_secret tool answers with
+   * `/settings/secrets?createSecret=1&name=NAME`, so the person types only the
+   * value here, never in the conversation. A name that is not a valid secret
+   * name is not carried into the row.
+   */
+  it.each([
+    ['a valid name', 'API_TOKEN', 'API_TOKEN'],
+    ['an invalid name', '../TOKEN', ''],
+  ])('opens the new row named from the secure-entry link (%s)', async (_case, createName, expected) => {
+    useSelectedProjectStore.setState({ project: { id: 'proj-1', name: 'Acme' } });
+    let listCalls = 0;
+    server.use(
+      permissionsHandler(),
+      http.get(SECRETS_PATH, () => {
+        listCalls += 1;
+        return HttpResponse.json([]);
+      }),
+    );
+
+    render(
+      <AppProviders>
+        <SecretsContent shouldCreate createName={createName} search="" onSearchChange={noop} />
+      </AppProviders>,
+    );
+
+    await waitFor(() => {
+      expect(listCalls).toBeGreaterThan(0);
+    });
+    await waitFor(() => {
+      expect(within(screen.getByRole('grid')).getAllByRole('textbox')).toHaveLength(2);
+    });
+    const [nameInput, valueInput] = within(screen.getByRole('grid')).getAllByRole('textbox');
+    expect(nameInput).toHaveValue(expected);
+    expect(valueInput).toHaveValue('');
+  }, testTimeout(20_000));
+
+  /**
+   * #3798: the link names the project the secret belongs to. While another
+   * project is selected the page names both and opens no pre-filled row, so
+   * nothing can be saved into the wrong vault; the selector's switch moves to
+   * the link's project and the row opens there.
+   */
+  it('warns on a link for another project and opens the row only after switching', async () => {
+    useSelectedProjectStore.setState({ project: { id: '1', name: 'Acme' } });
+    let listCalls = 0;
+    server.use(
+      permissionsHandler(),
+      http.get(`${BASE}/projects/project/default/:publicProjectId`, () =>
+        HttpResponse.json([
+          { id: 1, name: 'Acme', suspended: false },
+          { id: 2, name: 'Beta', suspended: false },
+        ]),
+      ),
+      http.get(SECRETS_PATH, () => {
+        listCalls += 1;
+        return HttpResponse.json([]);
+      }),
+    );
+
+    render(
+      <AppProviders>
+        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId="2" search="" onSearchChange={noop} />
+      </AppProviders>,
+    );
+
+    const alert = await screen.findByRole('alert');
+    await waitFor(() => {
+      expect(alert).toHaveTextContent('This link is for Beta, but Acme is selected.');
+    });
+    await waitFor(() => {
+      expect(listCalls).toBeGreaterThan(0);
+      expect(screen.queryAllByTestId(SECRETS_SKELETON_TESTID)).toHaveLength(0);
+    });
+    expect(within(screen.getByRole('grid')).queryAllByRole('textbox')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+
+    fireEvent.click(within(alert).getByRole('button', { name: 'Switch to Beta' }));
+
+    expect(useSelectedProjectStore.getState().project).toEqual({ id: '2', name: 'Beta' });
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(within(screen.getByRole('grid')).getAllByRole('textbox')[0]).toHaveValue('API_TOKEN');
+    });
+  }, testTimeout(20_000));
+
+  it('shows no project warning while no project is selected yet', () => {
+    server.use(permissionsHandler(), http.get(SECRETS_PATH, () => HttpResponse.json([])));
+    render(
+      <AppProviders>
+        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId="2" search="" onSearchChange={noop} />
+      </AppProviders>,
+    );
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('dismissing a link for another project clears the pre-filled name', async () => {
+    useSelectedProjectStore.setState({ project: { id: '1', name: 'Acme' } });
+    server.use(permissionsHandler(), http.get(SECRETS_PATH, () => HttpResponse.json([])));
+
+    render(
+      <AppProviders>
+        {/* The route seeds the filter with the link's name; the cleared row must still show. */}
+        <SecretsContent shouldCreate createName="API_TOKEN" linkProjectId="9" search="API_TOKEN" onSearchChange={noop} />
+      </AppProviders>,
+    );
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('This link is for project 9, but Acme is selected.');
+    expect(within(alert).queryByRole('button', { name: /Switch to/ })).not.toBeInTheDocument();
+    fireEvent.click(within(alert).getByRole('button', { name: 'Dismiss link' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(within(screen.getByRole('grid')).getAllByRole('textbox')[0]).toHaveValue('');
+    });
+  }, testTimeout(20_000));
 });
 
 /**

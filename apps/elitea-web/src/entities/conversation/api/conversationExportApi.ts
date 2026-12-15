@@ -32,7 +32,7 @@ import { getExportConversationUrl } from '@/shared/api/generated/chat/chat';
  * of its own (`ConversationItem.menu.tsx`) and this stays the parameter type a
  * caller is checked against.
  */
-type ConversationExportFormat = 'md' | 'json';
+type ConversationExportFormat = 'md' | 'json' | 'zip';
 
 export interface DownloadConversationExportParams {
   readonly projectId: string | number;

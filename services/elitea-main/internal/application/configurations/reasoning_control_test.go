@@ -8,14 +8,16 @@ import (
 
 func TestCanonicalReasoningEffortReadsNoneAsOff(t *testing.T) {
 	for input, want := range map[string]string{
-		"auto": "auto", "off": "off", "none": "off", "low": "low", "medium": "medium", "high": "high",
+		"auto": "auto", "off": "off", "none": "off",
+		"low": "low", "medium": "medium",
+		"high": "high", "xhigh": "xhigh", "max": "max",
 	} {
 		got, ok := CanonicalReasoningEffort(input)
 		if !ok || got != want {
 			t.Errorf("%q: got (%q, %v), want %q", input, got, ok, want)
 		}
 	}
-	for _, input := range []string{"", "minimal", "AUTO", "xhigh"} {
+	for _, input := range []string{"", "extreme", "AUTO", "ultra"} {
 		if _, ok := CanonicalReasoningEffort(input); ok {
 			t.Errorf("%q must not be canonical", input)
 		}
@@ -28,10 +30,12 @@ func TestReasoningEffortConflictMatchesTheTable(t *testing.T) {
 		control, effort string
 		want            string
 	}{
-		{ReasoningControlFixedOn, "off", "this model always thinks: set reasoning_effort to auto, low, medium or high, not off"},
+		{ReasoningControlFixedOn, "off", "this model always thinks: set reasoning_effort to auto, low, medium, high, xhigh or max, not off"},
 		{ReasoningControlFixedOn, "auto", ""},
 		{ReasoningControlFixedOn, "high", ""},
 		{ReasoningControlFixedOff, "low", "this model cannot think: set reasoning_effort to auto or off, not a level"},
+		{ReasoningControlFixedOff, "xhigh", "this model cannot think: set reasoning_effort to auto or off, not a level"},
+		{ReasoningControlFixedOff, "max", "this model cannot think: set reasoning_effort to auto or off, not a level"},
 		{ReasoningControlFixedOff, "auto", ""},
 		{ReasoningControlFixedOff, "off", ""},
 		{ReasoningControlToggle, "off", ""},
@@ -205,7 +209,15 @@ func TestTheOneReasoningRuleAtSaveAndAtRun(t *testing.T) {
 			t.Errorf("%s: runs with %q, want %q", tc.name, got, tc.runsWith)
 		}
 	}
-	if got := RunReasoningEffort(context.Background(), "", "minimal", "m", "test"); got != "auto" {
+	if got := RunReasoningEffort(context.Background(), "", "extreme", "m", "test"); got != "auto" {
 		t.Errorf("a stored value that is not canonical runs as auto, got %q", got)
+	}
+	for _, level := range []string{"xhigh", "max"} {
+		if got := RunReasoningEffort(context.Background(), ReasoningControlEffort, level, "m", "test"); got != level {
+			t.Errorf("RunReasoningEffort(%q) = %q, want %q", level, got, level)
+		}
+	}
+	if got := RunReasoningEffort(context.Background(), ReasoningControlEffort, "minimal", "m", "test"); got != "auto" {
+		t.Errorf("RunReasoningEffort(\"minimal\") = %q, want auto", got)
 	}
 }

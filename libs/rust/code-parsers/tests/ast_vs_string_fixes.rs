@@ -11,7 +11,17 @@ fn parse_repo(
     options: ParseOptions,
 ) -> BTreeMap<String, ParseResult> {
     let parser = parser_for(lang).unwrap_or_else(|| panic!("parser for {lang}"));
-    let paths: Vec<String> = entries.iter().map(|(p, _)| (*p).to_owned()).collect();
+    let paths: Vec<String> = entries
+        .iter()
+        .map(|(p, _)| (*p).to_owned())
+        .filter(|p| {
+            !matches!(p.rsplit('/').next(), Some("go.mod" | "Cargo.toml"))
+                && !std::path::Path::new(p)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+        })
+        .collect();
     let mem: BTreeMap<String, &[u8]> = entries
         .iter()
         .map(|(p, s)| ((*p).to_owned(), s.as_bytes()))
@@ -33,7 +43,11 @@ type Store interface {
 "#;
     let res = parse_repo(
         "go",
-        &[("pkg/types.go", pkg_src), ("app/store.go", main_src)],
+        &[
+            ("go.mod", "module example.com\n\ngo 1.23\n"),
+            ("pkg/types.go", pkg_src),
+            ("app/store.go", main_src),
+        ],
         ParseOptions::ekg_v2(),
     );
     let f = &res["app/store.go"];
@@ -353,6 +367,7 @@ func Run[K comparable, V any](items []*pb.Item, fn func(a, b int) error) (svc.Pa
     let gres = parse_repo(
         "go",
         &[
+            ("go.mod", "module example.com\n\ngo 1.23\n"),
             ("svc/pair.go", go_types),
             ("pb/item.go", go_pb),
             ("cmd/run.go", go_main),

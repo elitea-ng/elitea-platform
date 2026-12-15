@@ -90,6 +90,8 @@ pub(super) fn parse_source(file_path: &str, source: &str) -> ParseResult {
 /// `mod.rs` links without re-parsing type strings.
 pub(super) struct ParsedGoFile {
     pub result: ParseResult,
+    pub package_name: Option<String>,
+    pub build_ignored: bool,
     pub func_returns: HashMap<String, String>,
     pub method_returns: HashMap<(String, String), String>,
     pub struct_fields: HashMap<(String, String), String>,
@@ -117,6 +119,8 @@ pub(super) fn parse_source_with_facts(
     if parser.set_language(&language).is_err() {
         return ParsedGoFile {
             result: failed(file_path, "Tree-sitter Go parser not available"),
+            package_name: None,
+            build_ignored: false,
             func_returns: HashMap::new(),
             method_returns: HashMap::new(),
             struct_fields: HashMap::new(),
@@ -126,6 +130,8 @@ pub(super) fn parse_source_with_facts(
     let Some(tree) = parser.parse(source, None) else {
         return ParsedGoFile {
             result: failed(file_path, "Tree-sitter Go parser returned no tree"),
+            package_name: None,
+            build_ignored: false,
             func_returns: HashMap::new(),
             method_returns: HashMap::new(),
             struct_fields: HashMap::new(),
@@ -135,6 +141,8 @@ pub(super) fn parse_source_with_facts(
     if limits::too_deep(tree.root_node()) {
         return ParsedGoFile {
             result: failed(file_path, limits::RECURSION_ERROR),
+            package_name: None,
+            build_ignored: false,
             func_returns: HashMap::new(),
             method_returns: HashMap::new(),
             struct_fields: HashMap::new(),
@@ -152,6 +160,8 @@ pub(super) fn parse_source_with_facts(
             relationships: visitor.relationships,
             ..ParseResult::new(file_path, "go")
         },
+        package_name: visitor.package_name,
+        build_ignored: visitor.build_ignored,
         func_returns: visitor.func_returns,
         method_returns: visitor.method_returns,
         struct_fields: visitor.field_types_by_owner.into_iter().collect(),
@@ -193,6 +203,8 @@ struct Visitor<'s> {
     fn_sig_types: HashMap<String, Vec<String>>,
     current_struct_type_params: HashSet<String>,
     local_bound_names: HashSet<String>,
+    package_name: Option<String>,
+    build_ignored: bool,
 }
 
 impl<'s> Visitor<'s> {
@@ -222,6 +234,8 @@ impl<'s> Visitor<'s> {
             fn_sig_types: HashMap::new(),
             current_struct_type_params: HashSet::new(),
             local_bound_names: HashSet::new(),
+            package_name: None,
+            build_ignored: false,
         }
     }
 
@@ -268,16 +282,41 @@ impl<'s> Visitor<'s> {
         self.relationships.push(relationship);
     }
 
+    fn is_build_ignore_comment(text: &str) -> bool {
+        if let Some(rest) = text.strip_prefix("//go:build") {
+            return rest.split_whitespace().collect::<Vec<_>>() == ["ignore"];
+        }
+        if let Some(rest) = text.strip_prefix("// +build") {
+            return rest
+                .split([' ', '\t', ','])
+                .filter(|t| !t.is_empty())
+                .collect::<Vec<_>>()
+                == ["ignore"];
+        }
+        false
+    }
+
     fn visit_top_level(&mut self, root: Node<'_>) {
+        let mut saw_package = false;
         for child in children(root) {
             match child.kind() {
+                "comment" if !saw_package => {
+                    if Self::is_build_ignore_comment(self.text(child)) {
+                        self.build_ignored = true;
+                    }
+                }
+                "package_clause" => {
+                    saw_package = true;
+                    if let Some(id) = child_of_kind(child, "package_identifier") {
+                        self.package_name = Some(self.text(id).to_owned());
+                    }
+                }
                 "import_declaration" => self.import_declaration(child),
                 "type_declaration" => self.type_declaration(child),
                 "function_declaration" => self.function_declaration(child),
                 "method_declaration" => self.method_declaration(child),
                 "const_declaration" => self.const_declaration(child),
                 "var_declaration" => self.var_declaration(child),
-                // `package_clause` only sets a package name nothing reads.
                 _ => {}
             }
         }
