@@ -94,7 +94,7 @@ export function useStateVariableItemController(props: StateVariableItemProps): S
       onUpdateName?.(name, editValue);
     }
 
-    if (isCreateMode && (!editValue || nameError)) {
+    if (isCreateMode && !editValue) {
       onCancel?.();
     }
 

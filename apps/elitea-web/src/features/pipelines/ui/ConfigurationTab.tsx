@@ -269,10 +269,12 @@ export function ConfigurationTab(props: ConfigurationTabProps): ReactNode {
 
   const handleShowHistory = useCallback(() => setShowHistory(true), []);
   const handleRestoreConversation = useCallback((id: string | number) => {
+    // The chat stays mounted behind the history, so a run may still be streaming: stop it before swapping the conversation.
+    if (handleHasRunsInProgress()) chatPanelRef.current?.stopRun();
     setRestoredConversationID(id);
     setShowHistory(false);
     setIsTestPanelOpen(true);
-  }, []);
+  }, [handleHasRunsInProgress]);
   const handleCloseHistory = useCallback(() => setShowHistory(false), []);
 
   const isReadOnly = viewMode === ViewMode.Public;
