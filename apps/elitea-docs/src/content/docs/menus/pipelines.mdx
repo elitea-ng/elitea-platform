@@ -29,6 +29,8 @@ An agent or pipeline that nests agents too deeply is shown disabled with the rea
 
 Every pipeline starts with two built-in state variables: `inputs` (the triggering input) and `messages` (the conversation history). Add your own under **State** with a name and optional default value, then reference them in any node as `{{state.variable_name}}`. State Modifier nodes read and write state during execution.
 
+The names `result`, `output`, `session_id` and `chat_history` are reserved for the runtime. If you type one, the row stays open with the reason under the name; change the name, or press Escape to cancel. Names such as `result2` or `code_output` are fine.
+
 ## Design the workflow
 
 Toggle between **Flow** and **YAML** at the top of the center panel. In a narrow window the chat panel, and then the configuration panel, start folded so the canvas stays at least 480px wide; select **»** or **«** on a folded panel to open it.
@@ -41,6 +43,14 @@ Toggle between **Flow** and **YAML** at the top of the center panel. In a narrow
     Edit the same workflow as YAML for advanced control, bulk changes, or replicating an existing pipeline. See [YAML editor](/how-tos/pipelines/yaml).
   </Tab>
 </Tabs>
+
+### Outputs of an LLM node
+
+An LLM node writes one state variable unless **Structured output** is on. When you pick a second output with Structured output off, a notice under **Output** says so. Turn on Structured output, or keep one output.
+
+### Save, duplicate and run history
+
+**Save** is disabled while nothing has changed, and a notice says "The pipeline has been updated" after a save. **Duplicate node** shows a notice such as "MCP_1 duplicated as MCP_1_copy". Deleting a node, including an entry point or a Human-in-the-loop node, removes it from the canvas and from the YAML. Opening **Run history** keeps your test conversation: closing it brings you back to the same chat.
 
 ## File attachments
 
