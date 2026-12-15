@@ -16,6 +16,8 @@
  * (`useChatBoxData`'s `pendingHitlMessage`), and a second implementation would
  * be a second answer to the same question.
  */
+import type { SkillScriptConfirmationDetail } from '@/entities/message/lib/wire';
+
 import { normalizeExecutionHierarchy, type AgentPathTier } from './executionHierarchy';
 
 function nonEmpty(value: unknown): string {
@@ -125,6 +127,8 @@ export type NormalizedHitlInterrupt = {
   readonly queued?: boolean;
   /** Not rendered. Set together with `queued` or `decided`. */
   readonly hidden?: boolean;
+  /** Untrusted cross-project skill script provenance on `sensitive_tool` pauses. */
+  readonly skill_script_confirmation?: SkillScriptConfirmationDetail;
 };
 
 type RawInterrupt = Readonly<Record<string, unknown>>;
@@ -166,6 +170,51 @@ function answerableActions(value: unknown): readonly string[] {
  * approve/reject matters — an interrupt with no actions would render a card the
  * user cannot answer, stalling the run.
  */
+function normalizeArtifactPath(item: unknown): string {
+  if (typeof item === 'string') return item.trim().slice(0, 512);
+  if (item && typeof item === 'object' && !Array.isArray(item)) {
+    const rec = item as RawInterrupt;
+    return nonEmpty(rec['path']).slice(0, 512) || nonEmpty(rec['artifact_id']).slice(0, 512);
+  }
+  return '';
+}
+
+function positiveProjectId(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : undefined;
+}
+
+function normalizeArtifacts(value: unknown): readonly string[] {
+  return Array.isArray(value) ? value.slice(0, 16).map(normalizeArtifactPath).filter(Boolean) : [];
+}
+
+function buildSkillConfirmation(
+  skillName: string,
+  publisherId: number | undefined,
+  scriptPath: string,
+  scriptSha: string,
+  artifacts: readonly string[],
+): SkillScriptConfirmationDetail {
+  return {
+    ...(skillName ? { skill_name: skillName } : {}),
+    ...(publisherId !== undefined ? { publisher_project_id: publisherId } : {}),
+    ...(scriptPath ? { script_path: scriptPath } : {}),
+    ...(scriptSha ? { script_sha256: scriptSha } : {}),
+    input_artifacts: artifacts,
+  };
+}
+
+function normalizeSkillConfirmation(value: unknown): SkillScriptConfirmationDetail | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const rec = value as RawInterrupt;
+  const skillName = nonEmpty(rec['skill_name']).slice(0, 256);
+  const publisherId = positiveProjectId(rec['publisher_project_id']);
+  const scriptPath = nonEmpty(rec['script_path']).slice(0, 512);
+  const scriptSha = nonEmpty(rec['script_sha256']).slice(0, 64);
+  const artifacts = normalizeArtifacts(rec['input_artifacts']);
+  const empty = !skillName && publisherId === undefined && !scriptPath && !scriptSha && artifacts.length === 0;
+  return empty ? undefined : buildSkillConfirmation(skillName, publisherId, scriptPath, scriptSha, artifacts);
+}
+
 export function normalizeHitlInterrupt(raw: RawInterrupt = {}, overlay: RawInterrupt = {}): NormalizedHitlInterrupt {
   const hierarchy = normalizeExecutionHierarchy(raw, overlay);
   const childThreadId = nonEmpty(raw['child_thread_id']) || nonEmpty(overlay['child_thread_id']);
@@ -176,6 +225,7 @@ export function normalizeHitlInterrupt(raw: RawInterrupt = {}, overlay: RawInter
     (typeof overlay[field] === 'string' && overlay[field] ? (overlay[field] as string) : '');
 
   const ordinal = raw['sibling_ordinal'] ?? overlay['sibling_ordinal'];
+  const skillConfirmation = normalizeSkillConfirmation(pick('skill_script_confirmation'));
   return {
     message: pickString('message') || 'Please review and take action.',
     node_name: pickString('node_name'),
@@ -203,6 +253,7 @@ export function normalizeHitlInterrupt(raw: RawInterrupt = {}, overlay: RawInter
     ...hierarchy,
     parent_agent_path: boundAgentPath(hierarchy.parent_agent_path),
     ...(isPositiveOrdinal(ordinal) ? { sibling_ordinal: ordinal } : {}),
+    ...(skillConfirmation ? { skill_script_confirmation: skillConfirmation } : {}),
   };
 }
 

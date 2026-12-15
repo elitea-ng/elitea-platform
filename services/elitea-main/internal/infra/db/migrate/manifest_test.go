@@ -2274,7 +2274,10 @@ func TestEmbeddedHistoriesHaveExpectedHeads(t *testing.T) {
 	// 18: agentstate/0018_worker_role.sql, elitea_runtime.grant_worker_role:
 	// the worker's narrow role, DML on the agent-state tables only (issue
 	// 2966).
+	// 19: agentstate/0019_sandbox_skill_outputs.sql, durable cross-replica
+	// staging for inspected /workspace/out skill-script artifacts before
+	// committing Phase::Completed and reaping containers/Pods.
 	agentState, err := LoadManifest(platformmigrations.Files, ScopeAgentState)
 	require.NoError(t, err)
-	require.EqualValues(t, 18, Head(agentState))
+	require.EqualValues(t, 19, Head(agentState))
 }

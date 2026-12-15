@@ -390,9 +390,13 @@ impl CodeJobRuntime for KubernetesRuntime {
         spec: &crate::sandbox::skill_script::SkillScriptSpec,
         skill_tar: &[u8],
         input_tar: &[u8],
+        wheels_tar: Option<&[u8]>,
     ) -> Result<(), SandboxError> {
         let (identity, bound) = self.identity(job).map_err(failure)?;
         if bound.is_some() {
+            return Err(failure(ControlError::Identity));
+        }
+        if spec.dependency_bundle_sha256.is_some() != wheels_tar.is_some() {
             return Err(failure(ControlError::Identity));
         }
         let (code, runner) = files(manifest).map_err(failure)?;
@@ -407,7 +411,7 @@ impl CodeJobRuntime for KubernetesRuntime {
                 .await?;
             let uid = pod.metadata.uid.clone().ok_or(ControlError::Identity)?;
             self.client
-                .hydrate_skill_script(&identity, &uid, skill_tar, input_tar)
+                .hydrate_skill_script(&identity, &uid, skill_tar, input_tar, wheels_tar)
                 .await?;
             loop {
                 if pod
@@ -1104,7 +1108,7 @@ mod tests {
         let (bad_client, bad_creates) = isolation_api(Some("runc"));
         let bad_runtime = runtime_on(bad_client);
         let err = bad_runtime
-            .prepare_skill_script(&job, &code_manifest(), &spec, &[], &[])
+            .prepare_skill_script(&job, &code_manifest(), &spec, &[], &[], None)
             .await
             .unwrap_err();
         assert!(
@@ -1181,7 +1185,7 @@ mod tests {
         );
         let good_runtime = runtime_on(good_client);
         let err = good_runtime
-            .prepare_skill_script(&job, &code_manifest(), &spec, &[], &[])
+            .prepare_skill_script(&job, &code_manifest(), &spec, &[], &[], None)
             .await
             .unwrap_err();
         assert!(

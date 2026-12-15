@@ -41,6 +41,10 @@ struct Config {
     #[serde(default)]
     preparation_network: Option<String>,
     #[serde(default)]
+    oci_runtime: Option<String>,
+    #[serde(default)]
+    require_runsc: bool,
+    #[serde(default)]
     dependency_content: Option<ContentConfig>,
     #[serde(default)]
     #[serde(deserialize_with = "super::compiled_profile_config::non_null_config")]
@@ -196,6 +200,27 @@ impl Config {
                 || !content.staging_root.is_absolute())
         {
             return Err(StartupError("validate dependency content bounds"));
+        }
+        if self.require_runsc && self.oci_runtime.as_deref() != Some("runsc") {
+            return Err(StartupError(
+                "require runsc OCI runtime when require_runsc is enabled",
+            ));
+        }
+        if let Some(runtime) = &self.oci_runtime
+            && (runtime.is_empty()
+                || runtime.len() > 64
+                || !runtime
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-')))
+        {
+            return Err(StartupError("validate Docker OCI runtime name"));
+        }
+        if matches!(self.backend, Backend::Kubernetes { .. })
+            && (self.oci_runtime.is_some() || self.require_runsc)
+        {
+            return Err(StartupError(
+                "OCI runtime overrides apply only to Docker backend",
+            ));
         }
         if matches!(self.backend, Backend::Kubernetes { .. }) && self.preparation_network.is_some()
         {
@@ -540,6 +565,13 @@ async fn connect_runtime(
             } else {
                 runtime
             };
+            let runtime = runtime
+                .with_oci_runtime(config.oci_runtime.clone(), config.require_runsc)
+                .map_err(|_| StartupError("configure Docker OCI runtime"))?;
+            runtime
+                .check_oci_runtime_ready()
+                .await
+                .map_err(|_| StartupError("verify configured Docker OCI runtime"))?;
             runtime
                 .check_code_image_ready()
                 .await
@@ -918,6 +950,22 @@ mod tests {
         input["preparation_network"] = serde_json::Value::Null;
         let config: Config = serde_json::from_value(input).unwrap();
         config.validate().unwrap();
+    }
+
+    #[test]
+    fn docker_oci_runtime_policy_fails_closed_when_runsc_required() {
+        let mut input: serde_json::Value = serde_json::from_str(EXAMPLE).unwrap();
+        input["require_runsc"] = serde_json::json!(true);
+        let bad: Config = serde_json::from_value(input.clone()).unwrap();
+        assert!(bad.validate().is_err());
+
+        input["oci_runtime"] = serde_json::json!("runc");
+        let bad_runc: Config = serde_json::from_value(input.clone()).unwrap();
+        assert!(bad_runc.validate().is_err());
+
+        input["oci_runtime"] = serde_json::json!("runsc");
+        let good: Config = serde_json::from_value(input).unwrap();
+        good.validate().unwrap();
     }
 }
 
