@@ -590,8 +590,8 @@ test('AHA-7: a long Toolkit Name is accepted, and Description stays optional', a
 
 /**
  * AHA-7b: an empty Toolkit Name blocks Save (#3777, formerly the ELITEA-2577
- * product gap). Save stays disabled while the required name is empty, so no
- * create request can fire.
+ * product gap). Save stays clickable so the click reveals the required-field
+ * message, and no create request fires.
  */
 test('AHA-7b: an empty Toolkit Name blocks Save', async ({ page }) => {
   /* onetest: ELITEA-2577 — Save is prevented when Toolkit Name is empty. */
@@ -603,8 +603,9 @@ test('AHA-7b: an empty Toolkit Name blocks Save', async ({ page }) => {
   });
   await gotoCreateAhaToolkit(page);
   await page.getByRole('textbox', { name: 'Toolkit Name' }).fill('');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
 
-  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await expect(page.getByText('Field is required')).toBeVisible();
   expect(sawCreatePost, 'Save must not create a toolkit while Toolkit Name is empty').toBe(false);
 });
 
