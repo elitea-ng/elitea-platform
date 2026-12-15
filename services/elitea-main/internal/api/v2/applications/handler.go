@@ -21,6 +21,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
@@ -607,6 +608,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 						return
 					}
 				}
+			}
+			if !checkAgentType(w, vBody, "") {
+				return
 			}
 			if err := validateConversationStarters(vBody["conversation_starters"]); err != nil {
 				apierr.Write(w, err)
@@ -1349,6 +1353,12 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	userID := strconv.FormatInt(ownerID, 10)
 
+	if value, _ := body["agent_type"].(string); value != "" && !agenttype.Valid(value) {
+		if !checkAgentType(w, body, h.storedBaseAgentType(r.Context(), projectID, applicationID)) {
+			return
+		}
+	}
+
 	// #898 — the same ceiling the save path applies, on a new version.
 	if _, _, notesErr := validateNotes(body); notesErr != nil {
 		apierr.Write(w, notesErr)
@@ -1525,6 +1535,9 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 	if agentType, ok := body["agent_type"].(string); ok {
 		if agentType == "" {
 			apierr.Write(w, apierr.BadRequest("agent_type cannot be empty"))
+			return
+		}
+		if !checkAgentType(w, body, storedAgentType) {
 			return
 		}
 		v.AgentType = agentType

@@ -6,7 +6,8 @@
 runtime runs only a plain agent (stored as `openai`) and `pipeline`, so an
 agent created with any other type answered "Request refused: Configuration
 type is not supported". The builder tool schema, the internal version update,
-the internal application create, import and fork now share one list
+the internal application create, the REST application create and version
+create/update routes, import and fork now share one list
 (`openai`, `pipeline`). A write with another `agent_type` is refused with an
 error that names the allowed values; omit `agent_type` for a plain agent.
 
@@ -17,9 +18,13 @@ error that names the allowed values; omit `agent_type` for a plain agent.
   channel: `Import function has been failed: invalid agent_type: ...`.
 - Builder create and update changesets, and the internal create and update
   version tools, answer 400 for another type.
+- REST `POST /applications` (a version in `versions`), `POST /versions/...`
+  and `PUT /version/...` answer 400 for an `agent_type` other than `openai` or
+  `pipeline`. A value equal to the one the stored row already has is still
+  accepted, so saving an older agent unchanged keeps working. An omitted or
+  empty `agent_type` behaves as before.
 - Agents already stored with another type are not changed, and editing them
-  without changing `agent_type` still works. The REST version routes are not
-  changed by this note.
+  without changing `agent_type` still works.
 
 **What to do.** Nothing on upgrade. Change `agent_type` in files you import to
 `agent` or `pipeline`.
