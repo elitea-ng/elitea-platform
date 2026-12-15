@@ -430,7 +430,7 @@ func unrunnableCreateAgentType(arguments map[string]any) string {
 	versions, _ := arguments["versions"].([]any)
 	for _, raw := range versions {
 		version, _ := raw.(map[string]any)
-		if value, present := version["agent_type"]; present && value != nil {
+		if value, present := version["agent_type"]; present && value != nil && value != "" {
 			text, _ := value.(string)
 			normalized, accepted := agenttype.Normalize(text)
 			if !accepted {

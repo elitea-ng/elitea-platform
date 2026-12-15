@@ -4400,12 +4400,6 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			agentType, _ := v["agent_type"].(string)
 			if stored, ok := storedAgentType(agentType); ok {
 				agentType = stored
-			} else {
-				errorAgents = append(errorAgents, map[string]any{
-					"index": entityIdx, "name": name,
-					"msg": "Fork function has been failed: invalid agent_type: " + agenttype.Message(agentType),
-				})
-				continue
 			}
 			instructions, _ := v["instructions"].(string)
 			welcomeMsg, _ := v["welcome_message"].(string)

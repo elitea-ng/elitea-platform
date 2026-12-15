@@ -334,6 +334,8 @@ func parseInternalVersionUpdate(
 		}
 		if normalized, accepted := agenttype.Normalize(agentType); accepted {
 			agentType = normalized
+			// The caller's map too: the kind-switch checks below read it.
+			arguments["agent_type"] = normalized
 		}
 		appendValue("agent_type", agentType)
 	}

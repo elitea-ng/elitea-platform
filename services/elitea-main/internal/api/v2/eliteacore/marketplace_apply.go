@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/delegationgrant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -195,7 +196,7 @@ UPDATE %s.application_versions SET llm_settings = $2::jsonb, instructions = $3, 
     avatar_pack = CASE WHEN $10::boolean THEN $11::jsonb ELSE avatar_pack END
 WHERE id = $1`, schema),
 		baseVersion, jsonText(node.Version.LLMSettings, "{}"), node.Version.Instructions,
-		jsonText(node.Version.ConversationStarters, "[]"), node.Version.WelcomeMessage, node.Version.AgentType,
+		jsonText(node.Version.ConversationStarters, "[]"), node.Version.WelcomeMessage, storedDefinitionAgentType(node.Version.AgentType),
 		string(metaJSON), jsonText(node.Version.PipelineSettings, "{}"), jsonOrNil(node.Version.Soul),
 		avatarErr == nil, avatar); err != nil {
 		return fmt.Errorf("marketplace apply: write the definition: %w", err)
@@ -389,4 +390,14 @@ func (h *Handler) reconcileComposition(ctx context.Context, tx pgx.Tx, in repos.
 // approves the internal edges of an installed agent (repos.DelegationGrants).
 type compositionReconciler interface {
 	ReconcileCompositionTx(ctx context.Context, tx pgx.Tx, in repos.CompositionApproval) error
+}
+
+// storedDefinitionAgentType stores the runtime alias `agent` as `openai`
+// (#3742). Any other value is written as the snapshot holds it, so a listing
+// snapshot of an agent stored with an older type still installs unchanged.
+func storedDefinitionAgentType(raw string) string {
+	if normalized, ok := agenttype.Normalize(raw); ok {
+		return normalized
+	}
+	return raw
 }

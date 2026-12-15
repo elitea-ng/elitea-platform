@@ -140,7 +140,7 @@ VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7::jsonb, $8, $9, $10::jsonb, $11::jsonb
         now() AT TIME ZONE 'UTC')
 RETURNING id`, schema),
 		applicationID, name, status, authorID, jsonText(version.LLMSettings, "{}"), version.Instructions,
-		jsonText(version.ConversationStarters, "[]"), version.WelcomeMessage, version.AgentType, metaJSON,
+		jsonText(version.ConversationStarters, "[]"), version.WelcomeMessage, storedDefinitionAgentType(version.AgentType), metaJSON,
 		jsonText(version.PipelineSettings, "{}"), jsonOrNil(version.Soul), avatar).Scan(&id)
 	if err != nil {
 		return 0, fmt.Errorf("insert the version: %w", err)

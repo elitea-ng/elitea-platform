@@ -30,21 +30,22 @@ func checkAgentType(w http.ResponseWriter, body map[string]any, stored string) b
 	return false
 }
 
-// storedBaseAgentType is the agent_type of an application's base version (else
-// its newest), or "" when it cannot be read.
-func (h *Handler) storedBaseAgentType(ctx context.Context, projectID, applicationID string) string {
+// applicationHasAgentType reports whether any version of the application
+// already stores agentType, so a new version copied from a version that holds a
+// legacy type keeps saving.
+func (h *Handler) applicationHasAgentType(ctx context.Context, projectID, applicationID, agentType string) bool {
 	if h.pool == nil {
-		return ""
+		return false
 	}
 	schema, ok := tenantSchema(projectID)
 	if !ok {
-		return ""
+		return false
 	}
-	var agentType string
+	var found bool
 	if err := h.pool.QueryRow(ctx, fmt.Sprintf(
-		`SELECT agent_type FROM %s.application_versions WHERE application_id = $1
-		 ORDER BY (name = 'base') DESC, id DESC LIMIT 1`, schema), applicationID).Scan(&agentType); err != nil {
-		return ""
+		`SELECT EXISTS(SELECT 1 FROM %s.application_versions WHERE application_id = $1 AND agent_type = $2)`, schema),
+		applicationID, agentType).Scan(&found); err != nil {
+		return false
 	}
-	return agentType
+	return found
 }

@@ -1356,8 +1356,14 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	if value, _ := body["agent_type"].(string); value != "" {
 		if _, accepted := agenttype.Normalize(value); accepted {
 			_ = checkAgentType(w, body, "") // normalizes `agent` to `openai`
-		} else if !checkAgentType(w, body, h.storedBaseAgentType(r.Context(), projectID, applicationID)) {
-			return
+		} else {
+			stored := ""
+			if h.applicationHasAgentType(r.Context(), projectID, applicationID, value) {
+				stored = value
+			}
+			if !checkAgentType(w, body, stored) {
+				return
+			}
 		}
 	}
 

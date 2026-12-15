@@ -1148,6 +1148,12 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID, actorID 
 			if mergeErr != "" {
 				return jsonExecution(http.StatusBadRequest, map[string]any{"status": "invalid", "message": mergeErr})
 			}
+			// `agent` is `openai`: normalize before the diff so it reads unchanged.
+			if value, isText := afterState["agent_type"].(string); isText {
+				if normalized, accepted := agenttype.Normalize(value); accepted {
+					afterState["agent_type"] = normalized
+				}
+			}
 			if len(computeFieldDiff(beforeState, afterState)) == 0 {
 				return jsonExecution(http.StatusOK, map[string]any{"status": "unchanged", "message": "Nothing to change."})
 			}
@@ -2012,7 +2018,7 @@ var _ = pgxpool.Pool{}
 // change to a value that is not runnable is refused.
 func builderAgentTypeRefusal(before, after map[string]any) string {
 	raw, present := after["agent_type"]
-	if !present || raw == nil {
+	if !present || raw == nil || raw == "" {
 		return ""
 	}
 	value, _ := raw.(string)
