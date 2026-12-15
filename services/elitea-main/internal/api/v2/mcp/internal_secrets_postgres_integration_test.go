@@ -7,18 +7,23 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	secretsapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/secrets"
 )
 
-func TestInternalSecretLifecycleUsesEncryptedVaultWithoutReturningPlaintext(t *testing.T) {
+// The vault is written only by the Secrets settings form (#3798): the MCP
+// create and update tools answer with the form's link and leave the
+// encrypted vault exactly as it was, even when an old caller sends a value.
+func TestInternalSecretToolsLeaveEncryptedVaultToTheForm(t *testing.T) {
 	pool := newInternalApplicationsPool(t)
 	handler := secretsapi.NewHandler(pool)
 	executor := newHandlerInternalSecretExecutor(handler)
 	ctx := context.Background()
 	const (
-		name         = "MCP_TEST_TOKEN"
-		initialValue = "internal-mcp-private-marker-one"
-		updatedValue = "internal-mcp-private-marker-two"
+		name      = "MCP_TEST_TOKEN"
+		formValue = "internal-mcp-private-marker-form"
+		toolValue = "internal-mcp-private-marker-tool"
 	)
 
 	list, err := executor.Execute(ctx, 1, 73, internalListSecrets, nil)
@@ -26,73 +31,61 @@ func TestInternalSecretLifecycleUsesEncryptedVaultWithoutReturningPlaintext(t *t
 		t.Fatalf("initial list: status=%d error=%v body=%s", list.status, err, list.body)
 	}
 
-	created, err := executor.Execute(ctx, 1, 73, internalCreateSecret, map[string]any{
-		"name": name, "value": initialValue,
-	})
-	if err != nil || created.status != http.StatusCreated {
+	created, err := executor.Execute(ctx, 1, 73, internalCreateSecret, map[string]any{"name": name})
+	if err != nil || created.status != http.StatusOK {
 		t.Fatalf("create: status=%d error=%v body=%s", created.status, err, created.body)
 	}
-	assertSecretToolResultIsSafe(t, created.body, name, initialValue)
+	if after, _ := executor.Execute(ctx, 1, 73, internalListSecrets, nil); string(after.body) != "[]" {
+		t.Fatalf("create_secret stored a secret: %s", after.body)
+	}
 
+	// The person saves the value in the form (the same vault handler).
+	seeded, err := invokeInternalHandler(ctx, http.MethodPost, nil,
+		map[string]any{"name": name, "value": formValue}, map[string]string{"projectID": "1"}, handler.Create)
+	if err != nil || seeded.status != http.StatusCreated {
+		t.Fatalf("form create: status=%d error=%v body=%s", seeded.status, err, seeded.body)
+	}
 	listed, err := executor.Execute(ctx, 1, 73, internalListSecrets, nil)
-	if err != nil || listed.status != http.StatusOK {
-		t.Fatalf("list after create: status=%d error=%v body=%s", listed.status, err, listed.body)
-	}
 	var items []map[string]any
-	if err := json.Unmarshal(listed.body, &items); err != nil || len(items) != 1 || items[0]["name"] != name {
-		t.Fatalf("listed secrets = %#v, error=%v, body=%s", items, err, listed.body)
-	}
-	if bytes.Contains(listed.body, []byte(initialValue)) {
-		t.Fatalf("list exposed plaintext: %s", listed.body)
+	if err != nil || json.Unmarshal(listed.body, &items) != nil || len(items) != 1 || items[0]["name"] != name ||
+		bytes.Contains(listed.body, []byte(formValue)) {
+		t.Fatalf("list after form create: error=%v body=%s", err, listed.body)
 	}
 
-	updated, err := executor.Execute(ctx, 1, 73, internalUpdateSecret, map[string]any{
-		"secret": name, "name": "IGNORED_RENAME", "value": updatedValue,
-	})
-	if err != nil || updated.status != http.StatusOK {
-		t.Fatalf("update: status=%d error=%v body=%s", updated.status, err, updated.body)
+	before := readProjectVault(ctx, t, pool)
+	for _, call := range []struct {
+		operation internalSecretOperation
+		arguments map[string]any
+		status    int
+	}{
+		{internalUpdateSecret, map[string]any{"secret": name}, http.StatusOK},
+		{internalUpdateSecret, map[string]any{"secret": name, "value": toolValue}, http.StatusForbidden},
+		{internalCreateSecret, map[string]any{"name": "OTHER", "value": toolValue}, http.StatusForbidden},
+	} {
+		result, err := executor.Execute(ctx, 1, 73, call.operation, call.arguments)
+		if err != nil || result.status != call.status || bytes.Contains(result.body, []byte(toolValue)) {
+			t.Fatalf("%s: status=%d error=%v body=%s", call.operation, result.status, err, result.body)
+		}
 	}
-	assertSecretToolResultIsSafe(t, updated.body, name, updatedValue)
-	if bytes.Contains(updated.body, []byte("IGNORED_RENAME")) {
-		t.Fatalf("update honored a body rename the legacy contract ignores: %s", updated.body)
+	if !bytes.Equal(before, readProjectVault(ctx, t, pool)) {
+		t.Fatal("an MCP secret tool changed the encrypted vault")
 	}
 
-	plain, err := invokeInternalHandler(
-		ctx,
-		http.MethodGet,
-		nil,
-		nil,
-		map[string]string{"projectID": "1", "name": name},
-		handler.Get,
-	)
-	if err != nil || plain.status != http.StatusOK || !bytes.Contains(plain.body, []byte(updatedValue)) {
+	plain, err := invokeInternalHandler(ctx, http.MethodGet, nil, nil,
+		map[string]string{"projectID": "1", "name": name}, handler.Get)
+	if err != nil || plain.status != http.StatusOK || !bytes.Contains(plain.body, []byte(formValue)) {
 		t.Fatalf("direct vault verification: status=%d error=%v body=%s", plain.status, err, plain.body)
 	}
+	if bytes.Contains(before, []byte(formValue)) {
+		t.Fatal("encrypted vault contains plaintext")
+	}
+}
 
+func readProjectVault(ctx context.Context, t *testing.T, pool *pgxpool.Pool) []byte {
+	t.Helper()
 	var encrypted []byte
 	if err := pool.QueryRow(ctx, `SELECT data FROM centry.secrets_data WHERE id = 'project-1'`).Scan(&encrypted); err != nil {
 		t.Fatalf("read encrypted vault: %v", err)
 	}
-	for _, plaintext := range []string{initialValue, updatedValue} {
-		if bytes.Contains(encrypted, []byte(plaintext)) {
-			t.Fatalf("encrypted vault contains plaintext %q", plaintext)
-		}
-	}
-}
-
-func assertSecretToolResultIsSafe(t *testing.T, body []byte, name, plaintext string) {
-	t.Helper()
-	if bytes.Contains(body, []byte(plaintext)) {
-		t.Fatalf("secret tool result exposed plaintext: %s", body)
-	}
-	var response map[string]any
-	if err := json.Unmarshal(body, &response); err != nil {
-		t.Fatalf("decode secret result: %v; body=%s", err, body)
-	}
-	if response["name"] != name || response["secret_name"] != "{{secret."+name+"}}" {
-		t.Fatalf("secret result = %#v", response)
-	}
-	if _, exposed := response["value"]; exposed {
-		t.Fatalf("secret result has a value field: %#v", response)
-	}
+	return encrypted
 }

@@ -674,10 +674,13 @@ var endpointOperations = map[string]EndpointOperationPolicy{
 	"get_notifications_notification":  {Class: OBOOpRead},
 	"put_notifications_notification":  {Class: OBOOpBuild},
 
-	// Secrets: listing metadata allowed under credentials/read; secret material writes HARD-BLOCKED (#7228)
+	// Secrets: listing metadata allowed under credentials/read (#7228). Create and
+	// replace carry no material since #3798: they return the Secrets settings
+	// link and refuse a `value` argument themselves, so a run token gets the
+	// link to relay. Any other secrets mutator stays HARD-BLOCKED (fallback below).
 	"get_secrets_secrets":  {Class: OBOOpCredentials},
-	"post_secrets_secrets": {Class: OBOOpCredentials, Material: true},
-	"put_secrets_secret":   {Class: OBOOpCredentials, Material: true},
+	"post_secrets_secrets": {Class: OBOOpCredentials},
+	"put_secrets_secret":   {Class: OBOOpCredentials},
 }
 
 // ClassifyMCPTool returns the ENDPOINT_OPERATIONS policy for an MCP tool.

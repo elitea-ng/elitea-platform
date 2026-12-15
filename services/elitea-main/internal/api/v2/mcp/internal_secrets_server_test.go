@@ -101,6 +101,22 @@ func TestInternalSecretsCategoryPublishesExactlyCurrentSafeMCPOptIns(t *testing.
 			t.Fatalf("update schema does not advertise %q", required)
 		}
 	}
+	// #3798: no tool takes a plaintext value; create and update say where it
+	// is entered instead.
+	for _, tool := range tools {
+		properties := tool.InputSchema["properties"].(map[string]any)
+		if _, advertised := properties["value"]; advertised {
+			t.Fatalf("%s schema advertises a plaintext value argument", tool.Name)
+		}
+		if tool.InputSchema["additionalProperties"] != false {
+			t.Fatalf("%s schema admits undeclared arguments", tool.Name)
+		}
+	}
+	for _, tool := range tools[1:] {
+		if !strings.Contains(tool.Description, "link") || !strings.Contains(tool.Description, "never ask them to paste") {
+			t.Fatalf("%s description does not send the person to the secure form: %q", tool.Name, tool.Description)
+		}
+	}
 
 	wire, err := json.Marshal(tools)
 	if err != nil {
@@ -131,7 +147,7 @@ func TestInternalSecretCallUsesExactPermissionActorAndEndpointProject(t *testing
 		t, internalSecretTool(internalCreateSecret, permission), executor, permissions,
 	)
 	result := resultOf(t, post(t, router, "/app/7/mcp/secrets",
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_secret_test","arguments":{"name":"TOKEN","value":"private-marker"}}}`))
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_secret_test","arguments":{"name":"TOKEN"}}}`))
 
 	if executor.calls != 1 || executor.projectID != 7 || executor.actorID != 41 ||
 		executor.operation != internalCreateSecret {
@@ -160,7 +176,7 @@ func TestInternalSecretCallRefusesForeignProjectBeforeAuthorization(t *testing.T
 		t, internalSecretTool(internalUpdateSecret, permission), executor, permissions,
 	)
 	result := resultOf(t, post(t, router, "/app/7/mcp/secrets",
-		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_secret_test","arguments":{"project_id":8,"secret":"TOKEN","value":"private-marker"}}}`))
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_secret_test","arguments":{"project_id":8,"secret":"TOKEN"}}}`))
 
 	if result["isError"] != true || executor.calls != 0 || permissions.calls != 0 {
 		t.Fatalf("result=%v executor calls=%d permission calls=%d", result, executor.calls, permissions.calls)
@@ -190,6 +206,39 @@ func TestInternalSecretUnavailableAndInfrastructureFailuresAreSafe(t *testing.T)
 			text := textOf(t, result)
 			if result["isError"] != true || strings.Contains(text, "private-marker") || strings.Contains(text, "token=") {
 				t.Fatalf("unsafe failure result: %v", result)
+			}
+		})
+	}
+}
+
+// #3798 end to end through the MCP endpoint with the real executor: a value
+// sent by an old caller is refused with CREDENTIALS_VIA_FORM, never reaches
+// the vault handler and is not in the tool result.
+func TestInternalSecretEndpointRefusesValueWithoutStoringOrEchoingIt(t *testing.T) {
+	const marker = "sk-private-marker-endpoint"
+	for _, test := range []struct {
+		operation  internalSecretOperation
+		permission string
+		arguments  string
+	}{
+		{internalCreateSecret, "configuration.secrets.secret.create", `{"name":"TOKEN","value":"` + marker + `"}`},
+		{internalUpdateSecret, "configuration.secrets.secret.edit", `{"secret":"TOKEN","value":"` + marker + `"}`},
+	} {
+		t.Run(string(test.operation), func(t *testing.T) {
+			vault := &recordingInternalSecretHandler{}
+			permissions := &recordingInternalPermissionResolver{
+				resolution: auth.PermissionResolution{UserID: 41, Permissions: []string{test.permission}},
+			}
+			router := internalSecretRouter(
+				t, internalSecretTool(test.operation, test.permission), newHandlerInternalSecretExecutor(vault), permissions,
+			)
+			result := resultOf(t, post(t, router, "/app/7/mcp/secrets",
+				`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"internal_secret_test","arguments":`+
+					test.arguments+`}}`))
+			text := textOf(t, result)
+			if result["isError"] != true || vault.calls != 0 || strings.Contains(text, marker) ||
+				!strings.Contains(text, ErrCodeCredentialsViaForm) || !strings.Contains(text, "/app/settings/secrets") {
+				t.Fatalf("result=%v vault calls=%d", result, vault.calls)
 			}
 		})
 	}
