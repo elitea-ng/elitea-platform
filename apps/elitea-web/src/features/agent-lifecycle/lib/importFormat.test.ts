@@ -108,6 +108,17 @@ describe('elitea.agent/v1 markdown', () => {
     expect(result.avatars ?? []).toEqual([]);
   });
 
+  it('carries a pipeline layout into the version instead of listing it as skipped (#3787)', async () => {
+    const text =
+      '---\nname: Flow\nagent_type: pipeline\npipeline_settings:\n  orientation: vertical\n  nodes:\n    - { id: a, position: { x: 1, y: 2 } }\n---\n';
+    const result = await readImportFile(mdFile(text));
+    expect(firstVersion(firstEntry(result))['pipeline_settings']).toEqual({
+      orientation: 'vertical',
+      nodes: [{ id: 'a', position: { x: 1, y: 2 } }],
+    });
+    expect(result.skipped).toEqual([]);
+  });
+
   it('accepts the .agent.zip extension', () => {
     expect(isImportableFileName('scout.agent.zip')).toBe(true);
     expect(isImportableFileName('scout.agent.md')).toBe(true);

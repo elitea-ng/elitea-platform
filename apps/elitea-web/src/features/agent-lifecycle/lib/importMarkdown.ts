@@ -247,11 +247,18 @@ export function buildEntry({
         welcome_message: str(front['welcome_message']),
         tags: asTags(front['tags']),
         ...soulField(front),
+        ...layoutField(front),
         ...(avatarPack === undefined ? {} : { avatar_pack: avatarPack }),
       },
     ],
     ...applicationExtras(front),
   };
+}
+
+/** The flow editor's layout (#3787): nodes' positions, edges, orientation. Only an object is carried. */
+function layoutField(front: Front): { pipeline_settings?: unknown } {
+  const settings = front['pipeline_settings'];
+  return typeof settings === 'object' && settings !== null && !Array.isArray(settings) ? { pipeline_settings: settings } : {};
 }
 
 function soulField(front: Front): { soul?: unknown } {
