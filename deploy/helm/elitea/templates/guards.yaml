@@ -11,6 +11,8 @@
 
 {{- include "elitea.applyGlobals" . }}{{- /* idempotent; see _globals.tpl */}}
 {{- include "elitea.applyFeatureSwitches" . }}{{- /* idempotent; see _feature-switches.tpl */}}
+{{- include "elitea.guardOtlpPlainHttp" . }}{{- /* #3842: http:// OTLP override with mTLS on; see _chart-upgrade-guards.tpl */}}
+{{- include "elitea.guardSharedIssuerKind" . }}{{- /* #3842: namespaced issuers, ClusterIssuer default */}}
 {{- include "elitea.compiledSnapshots.validate" . }}
 {{- include "elitea.codeNodes.validateWorker" . }}
 {{- include "elitea.scaling.validateClusterAddons" . }}
