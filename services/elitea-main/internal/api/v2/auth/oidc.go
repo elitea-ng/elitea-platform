@@ -438,7 +438,12 @@ func (h *OIDCHandler) Callback(w http.ResponseWriter, r *http.Request) {
 
 	stateCookie, err := r.Cookie(oidcStateCookie)
 	if err != nil || stateCookie.Value == "" {
-		http.Error(w, "missing state cookie", http.StatusBadRequest)
+		// The usual cause is a host mismatch: the sign-in began on one host
+		// name and the identity provider returned to another, so the browser
+		// never sent the host-only state cookie. The Host is logged so an
+		// operator can see it; the checks below are untouched.
+		slog.Warn("OIDC: the callback carried no state cookie", "host", r.Host)
+		writeMissingStateCookiePage(w)
 		oidcSignInFailed(r, browserapp.SignInStateInvalid)
 		return
 	}
@@ -1309,4 +1314,24 @@ func sessionIdentityProvider(binding identityrepo.ProviderBinding) string {
 func (h *OIDCHandler) WithPreviousSecrets(previous ...string) *OIDCHandler {
 	h.previousSecrets = append([]string(nil), previous...)
 	return h
+}
+
+// missingStateCookiePage answers a callback that arrived without its state
+// cookie. It names the next step and nothing about this server.
+const missingStateCookiePage = `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign-in could not continue</title></head>
+<body>
+<h1>Sign-in could not continue</h1>
+<p>Your browser did not send back the cookie that this sign-in started with. This can happen when the address you opened differs from the address this deployment is configured for, or when the sign-in took too long.</p>
+<p>Open the deployment at its configured address and sign in again.</p>
+</body>
+</html>
+`
+
+func writeMissingStateCookiePage(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusBadRequest)
+	_, _ = w.Write([]byte(missingStateCookiePage))
 }

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
@@ -16,6 +17,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
+	platformmigrations "github.com/elitea-ng/elitea-platform/services/elitea-main/migrations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -36,7 +38,35 @@ func newApplicationsTestRepo(t *testing.T) (*ApplicationsRepo, *pgxpool.Pool) {
 	if err := db.RunMigrations(ctx, pool); err != nil {
 		t.Fatalf("run baseline migrations: %v", err)
 	}
+	applyTenantPinsTables(ctx, t, pool)
 	return NewApplicationsRepo(pool), pool
+}
+
+// applyTenantPinsTables gives the fixture's tenant schema the folder and pin
+// tables every real tenant has (migrations 0247 and 0249); the list orders by
+// the caller's pins.
+func applyTenantPinsTables(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
+	t.Helper()
+	tx, err := pool.BeginTx(ctx, pgx.TxOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err = tx.Exec(ctx, `SET LOCAL search_path TO p_1`); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"tenant/0247_project_entity_folders.sql", "tenant/0249_project_folder_item_order_and_pins.sql"} {
+		raw, readErr := platformmigrations.Files.ReadFile(name)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if _, err = tx.Exec(ctx, string(raw)); err != nil {
+			t.Fatalf("apply %s: %v", name, err)
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func testContext(t *testing.T) context.Context {

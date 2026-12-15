@@ -128,6 +128,8 @@ The agent worker is always the native Rust runtime: `standalone-stack.sh` layers
 
 Sign in through the browser at `http://localhost:${STANDALONE_PORT:-8084}/app/`. `oidc-mock` accepts any username as its "Subject" field — there is no real identity check. Whether that account becomes a global administrator depends on `ELITEA_INITIAL_GLOBAL_ADMINS`, or on the fixtures `seed` wrote if you ran it (its member and admin personas already hold the roles the journeys need).
 
+Use `localhost`, not `127.0.0.1`. The sign-in cookie belongs to the host name you started from, and the redirect address is configured as `localhost`; if you open the stack at `127.0.0.1` the browser does not send the cookie back and the first sign-in stops on a "Sign-in could not continue" page. Open `http://localhost:${STANDALONE_PORT:-8084}/app/` and sign in again.
+
 ## Common failures
 
 <AccordionGroup>
