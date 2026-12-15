@@ -3186,12 +3186,10 @@ func (h *Handler) DeleteIcon(w http.ResponseWriter, r *http.Request) {
 // path applied before, and an entry that names no type is a plain agent.
 func storedAgentType(raw string) (string, bool) {
 	switch raw {
-	case "", "agent", agenttype.Agent:
+	case "":
 		return agenttype.Agent, true
-	case agenttype.Pipeline:
-		return raw, true
 	default:
-		return "", false
+		return agenttype.Normalize(raw)
 	}
 }
 

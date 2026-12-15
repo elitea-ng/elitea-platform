@@ -1353,8 +1353,10 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	userID := strconv.FormatInt(ownerID, 10)
 
-	if value, _ := body["agent_type"].(string); value != "" && !agenttype.Valid(value) {
-		if !checkAgentType(w, body, h.storedBaseAgentType(r.Context(), projectID, applicationID)) {
+	if value, _ := body["agent_type"].(string); value != "" {
+		if _, accepted := agenttype.Normalize(value); accepted {
+			_ = checkAgentType(w, body, "") // normalizes `agent` to `openai`
+		} else if !checkAgentType(w, body, h.storedBaseAgentType(r.Context(), projectID, applicationID)) {
 			return
 		}
 	}
@@ -1540,6 +1542,7 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 		if !checkAgentType(w, body, storedAgentType) {
 			return
 		}
+		agentType, _ = body["agent_type"].(string)
 		v.AgentType = agentType
 		v.Present.AgentType = true
 	}

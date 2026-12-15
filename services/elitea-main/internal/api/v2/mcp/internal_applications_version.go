@@ -332,6 +332,9 @@ func parseInternalVersionUpdate(
 			problem, _ := internalApplicationBadRequest(agenttype.Message(fmt.Sprint(raw)))
 			return internalVersionUpdate{}, &problem
 		}
+		if normalized, accepted := agenttype.Normalize(agentType); accepted {
+			agentType = normalized
+		}
 		appendValue("agent_type", agentType)
 	}
 	if raw, present := arguments["welcome_message"]; present {
@@ -786,7 +789,10 @@ func parsePositiveInt64(value string) (int64, bool) {
 	return parsed, err == nil && parsed > 0
 }
 
-func validInternalAgentType(value string) bool { return agenttype.Valid(value) }
+func validInternalAgentType(value string) bool {
+	_, ok := agenttype.Normalize(value)
+	return ok
+}
 
 // refuseInternalComposition answers the 400 a write whose result breaks a
 // composition bound gets (FU-244), the same body as the REST relation route.

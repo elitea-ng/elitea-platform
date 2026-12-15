@@ -31,7 +31,12 @@ func TestParseInternalVersionUpdateValidatesCurrentApplicationShapes(t *testing.
 		},
 		{
 			name:      "invented agent type",
+			arguments: map[string]any{"agent_type": "gizmo"},
+		},
+		{
+			name:      "runtime alias of the plain agent is stored as openai",
 			arguments: map[string]any{"agent_type": "agent"},
+			valid:     true,
 		},
 		{
 			name: "complete variable",

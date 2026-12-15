@@ -16,7 +16,14 @@ import (
 // older type stays editable. It answers false when it wrote the refusal.
 func checkAgentType(w http.ResponseWriter, body map[string]any, stored string) bool {
 	value, ok := body["agent_type"].(string)
-	if !ok || value == "" || agenttype.Valid(value) || value == stored {
+	if !ok || value == "" {
+		return true
+	}
+	if normalized, accepted := agenttype.Normalize(value); accepted {
+		body["agent_type"] = normalized // `agent` is stored as `openai`
+		return true
+	}
+	if value == stored {
 		return true
 	}
 	apierr.Write(w, apierr.BadRequest(agenttype.Message(value)))

@@ -2016,7 +2016,8 @@ func builderAgentTypeRefusal(before, after map[string]any) string {
 		return ""
 	}
 	value, _ := raw.(string)
-	if agenttype.Valid(value) {
+	if normalized, accepted := agenttype.Normalize(value); accepted {
+		after["agent_type"] = normalized
 		return ""
 	}
 	if stored, ok := before["agent_type"].(string); ok && stored == value {

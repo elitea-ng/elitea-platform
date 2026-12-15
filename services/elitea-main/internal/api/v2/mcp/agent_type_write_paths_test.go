@@ -51,3 +51,14 @@ func TestInternalCreateApplicationRefusesUnrunnableAgentType(t *testing.T) {
 		t.Errorf("omitted agent_type refused: %q", got)
 	}
 }
+
+func TestBuilderAndInternalCreateStoreTheRuntimeAliasAsOpenai(t *testing.T) {
+	after := map[string]any{"agent_type": "agent"}
+	if msg := builderAgentTypeRefusal(nil, after); msg != "" || after["agent_type"] != "openai" {
+		t.Errorf("builder: refusal %q, agent_type %v", msg, after["agent_type"])
+	}
+	version := map[string]any{"agent_type": "agent"}
+	if got := unrunnableCreateAgentType(map[string]any{"versions": []any{version}}); got != "" || version["agent_type"] != "openai" {
+		t.Errorf("internal create: refusal %q, agent_type %v", got, version["agent_type"])
+	}
+}

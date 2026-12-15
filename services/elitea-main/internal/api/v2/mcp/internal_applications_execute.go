@@ -431,9 +431,12 @@ func unrunnableCreateAgentType(arguments map[string]any) string {
 	for _, raw := range versions {
 		version, _ := raw.(map[string]any)
 		if value, present := version["agent_type"]; present && value != nil {
-			if text, _ := value.(string); !agenttype.Valid(text) {
+			text, _ := value.(string)
+			normalized, accepted := agenttype.Normalize(text)
+			if !accepted {
 				return agenttype.Message(fmt.Sprint(value))
 			}
+			version["agent_type"] = normalized
 		}
 	}
 	return ""

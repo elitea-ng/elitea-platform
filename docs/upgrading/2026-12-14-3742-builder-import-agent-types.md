@@ -26,5 +26,8 @@ error that names the allowed values; omit `agent_type` for a plain agent.
 - Agents already stored with another type are not changed, and editing them
   without changing `agent_type` still works.
 
+`agent` (the runtime's name for a plain agent) is still accepted on every one of
+these paths and is stored as `openai`.
+
 **What to do.** Nothing on upgrade. Change `agent_type` in files you import to
 `agent` or `pipeline`.

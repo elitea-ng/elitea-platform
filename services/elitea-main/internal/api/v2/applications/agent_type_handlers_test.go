@@ -73,3 +73,13 @@ func TestRESTWritesAdmitRunnableAgentType(t *testing.T) {
 		}
 	}
 }
+
+// `agent` is the runtime's name for the plain agent; the REST routes accept it
+// and store `openai`, as import does.
+func TestRESTWritesStoreTheRuntimeAliasAsOpenai(t *testing.T) {
+	repo := &recordingRepo{}
+	rec := sendAgentTypeBody(agentTypeRouter(repo), "PUT", "/version/prompt_lib/1/2/3", map[string]any{"agent_type": "agent"})
+	if rec.Code != http.StatusCreated || repo.lastUpdate.AgentType != "openai" {
+		t.Fatalf("status %d, stored %q; want 201 and openai", rec.Code, repo.lastUpdate.AgentType)
+	}
+}
