@@ -189,6 +189,8 @@ export interface SchedulePlan {
   readonly active?: boolean;
   /** The text placed in front of the pipeline. Bounded at 4096 bytes. */
   readonly input?: string;
+  /** An IANA time zone the cron runs in (issue 3782). Absent keeps the stored zone; none stored is UTC. */
+  readonly timezone?: string;
 }
 
 /**
@@ -226,6 +228,7 @@ export async function savePipelineSchedule(
       cron: plan.cron,
       active: plan.active ?? true,
       ...(plan.input === undefined ? {} : { input: plan.input }),
+      ...(plan.timezone === undefined ? {} : { timezone: plan.timezone }),
     },
   });
   if (!response.ok()) {

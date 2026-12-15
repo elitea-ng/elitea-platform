@@ -179,6 +179,12 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.133
+
+| Area | What |
+|---|---|
+| Pipeline schedule time zone and 5-minute floor (issue 3782) | Web only: `PipelineSchedule` and `PipelineScheduleUpdate` gain `timezone`, and `savePipelineSchedule` answers `PipelineScheduleRefusal`. The app has no schedule screen and uses neither operation, so no operation it uses changes; the generated header moves. |
+
 ## Client contract 1.132
 
 | Area | What |

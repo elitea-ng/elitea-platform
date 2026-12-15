@@ -120,7 +120,7 @@ func governedNow() time.Time {
 func TestGovernedScheduleWithoutAMandateIsSkipped(t *testing.T) {
 	h := newGovernedHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
-	h.saveSchedule(t, versionID, "* * * * *", true)
+	h.saveSchedule(t, versionID, "*/5 * * * *", true)
 
 	result, err := h.handler.RunDueSchedules(context.Background(), governedNow())
 	if err != nil {
@@ -153,7 +153,7 @@ func TestGovernedScheduleWithoutAMandateIsSkipped(t *testing.T) {
 func TestGovernedScheduleRunsUnderItsMandate(t *testing.T) {
 	h := newGovernedHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
-	h.saveSchedule(t, versionID, "* * * * *", true)
+	h.saveSchedule(t, versionID, "*/5 * * * *", true)
 	h.mandates.PutBinding("binding-1", 1, versionID)
 	h.mandates.PutMandate("background", 1, mandate.KindDelegatedBackground, "binding-1", subjectUserID)
 	h.attachSchedule(t, versionID, "background")
@@ -180,7 +180,7 @@ func TestGovernedScheduleRunsUnderItsMandate(t *testing.T) {
 func TestGovernedAutonomousScheduleHasNoSubject(t *testing.T) {
 	h := newGovernedHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
-	h.saveSchedule(t, versionID, "* * * * *", true)
+	h.saveSchedule(t, versionID, "*/5 * * * *", true)
 	h.mandates.PutBinding("binding-1", 1, versionID)
 	h.mandates.PutMandate("auto", 1, mandate.KindAutonomous, "binding-1", 0)
 	h.attachSchedule(t, versionID, "auto")
@@ -204,7 +204,7 @@ func TestGovernedScheduleWithARevokedOrExpiredMandateIsSkipped(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newGovernedHarness(t)
 			versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
-			h.saveSchedule(t, versionID, "* * * * *", true)
+			h.saveSchedule(t, versionID, "*/5 * * * *", true)
 			h.mandates.PutBinding("binding-1", 1, versionID)
 			h.mandates.PutMandate("auto", 1, mandate.KindAutonomous, "binding-1", 0)
 			h.mandates.Update("auto", tc.change)

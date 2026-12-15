@@ -11,7 +11,7 @@ import { BaseModal } from '@/shared/ui/BaseModal';
 import { InputBase } from '@/shared/ui/InputBase';
 import { InfoTooltip } from '@/shared/ui/InfoTooltip';
 import { RadioButtonGroup } from '@/shared/ui/RadioButtonGroup';
-import { CronField, describeCronState, parseCronExpression } from '@/shared/ui/cron';
+import { browserTimeZone, CronField, describeCronState, parseCronExpression, storedTimeZone, TimeZoneField } from '@/shared/ui/cron';
 
 const PIPELINE_CRON_DEFAULT = '0 0 * * 6';
 
@@ -24,8 +24,10 @@ export interface PipelineScheduleModalProps {
    * waits for the save: it resolves to the error the save caught, and a
    * refusal of the target stays in the dialog, on its field.
    */
-  readonly onSubmit: (cronExpression: string, target?: ThreadTargetFieldsBody) => unknown;
+  readonly onSubmit: (cronExpression: string, target?: ThreadTargetFieldsBody, timezone?: string) => unknown;
   readonly cron?: string;
+  /** The stored schedule's IANA zone (issue 3782); none is UTC. A new schedule (no `cron`) starts in the browser's zone. */
+  readonly timezone?: string | null | undefined;
   readonly isLoading?: boolean;
   /** Shows the "Runs" choice (this pipeline, or a handed-off workspace thread); its thread picker lists this project's threads. */
   readonly projectId?: string | undefined;
@@ -46,18 +48,19 @@ function applySchedule(args: {
   readonly form: ThreadTargetForm;
   readonly showsTarget: boolean;
   readonly cronExpression: string;
+  readonly timezone: string;
   readonly onSubmit: PipelineScheduleModalProps['onSubmit'];
   readonly onClose: () => void;
 }): void {
-  const { form, showsTarget, cronExpression, onSubmit, onClose } = args;
+  const { form, showsTarget, cronExpression, timezone, onSubmit, onClose } = args;
   const pending = showsTarget ? form.pending() : { kind: 'unchanged' as const };
   if (pending.kind === 'invalid') return;
   if (pending.kind === 'unchanged') {
-    onSubmit(cronExpression);
+    onSubmit(cronExpression, undefined, timezone);
     onClose();
     return;
   }
-  void form.submit(() => onSubmit(cronExpression, pending.body)).then(saved => {
+  void form.submit(() => onSubmit(cronExpression, pending.body, timezone)).then(saved => {
     if (saved) onClose();
   });
 }
@@ -84,18 +87,21 @@ function applySchedule(args: {
  */
 export function PipelineScheduleModal(props: PipelineScheduleModalProps): ReactNode {
   const { open, onClose, onSubmit, cron, isLoading = false, projectId, target } = props;
+  const storedZone = props.timezone;
   const form = useThreadTargetForm(open, target, 'pipeline');
 
   const [cronExpression, setCronExpression] = useState(PIPELINE_CRON_DEFAULT);
   const [cronType, setCronType] = useState<'default' | 'advanced'>('default');
+  const [timezone, setTimezone] = useState(browserTimeZone);
 
   useEffect(() => {
     if (open) {
       if (cron) setCronExpression(cron);
+      setTimezone(cron ? storedTimeZone(storedZone) : browserTimeZone());
       return undefined;
     }
     return () => setCronType('default');
-  }, [open, cron]);
+  }, [open, cron, storedZone]);
 
   const parsed = useMemo(() => parseCronExpression(cronExpression), [cronExpression]);
   // `BaseModal`'s `actions.confirming` disables the Apply button while true
@@ -107,7 +113,7 @@ export function PipelineScheduleModal(props: PipelineScheduleModalProps): ReactN
   // disabling it.
   const applyIsDisabled = !parsed.ok || Boolean(isLoading);
 
-  const applyChanges = (): void => applySchedule({ form, showsTarget: projectId !== undefined, cronExpression, onSubmit, onClose });
+  const applyChanges = (): void => applySchedule({ form, showsTarget: projectId !== undefined, cronExpression, timezone, onSubmit, onClose });
 
   return (
     <BaseModal
@@ -155,6 +161,8 @@ export function PipelineScheduleModal(props: PipelineScheduleModalProps): ReactN
                 disabled={isLoading}
               />
             )}
+
+            <TimeZoneField value={timezone} onChange={setTimezone} disabled={isLoading} />
 
             <Box sx={descriptionContainerSx}>
               <Typography

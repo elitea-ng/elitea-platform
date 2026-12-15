@@ -50,7 +50,7 @@ export function EditPipelineTriggersPanel(props: EditPipelineTriggersPanelProps)
           <Box sx={sectionSx}>
             {settings.error !== undefined && (
               <Typography variant="bodySmall" color="error" data-testid="pipeline-triggers-error">
-                {t('pages.pipelines.editPipeline.triggers.error', 'That change could not be saved. Try again.')}
+                {settings.refusal ?? t('pages.pipelines.editPipeline.triggers.error', 'That change could not be saved. Try again.')}
               </Typography>
             )}
             <EditPipelineTriggerCard
@@ -69,7 +69,7 @@ export function EditPipelineTriggersPanel(props: EditPipelineTriggersPanelProps)
               schedule={settings.schedule}
               isBusy={settings.isBusy}
               isReadOnly={isReadOnly}
-              onSave={(cron, active) => void settings.saveSchedule(cron, active)}
+              onSave={(cron, active, timezone) => void settings.saveSchedule(cron, active, timezone)}
               onRemove={() => void settings.removeSchedule()}
             />
           </Box>
