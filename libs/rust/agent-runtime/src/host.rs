@@ -209,6 +209,8 @@ pub enum ReasoningEffort {
     Low,
     Medium,
     High,
+    XHigh,
+    Max,
     None,
     /// The per-step policy ([`crate::thinking::resolve`]).
     Auto,
@@ -222,6 +224,8 @@ impl ReasoningEffort {
             Self::Low => crate::thinking::Thinking::Low,
             Self::Medium => crate::thinking::Thinking::Medium,
             Self::High => crate::thinking::Thinking::High,
+            Self::XHigh => crate::thinking::Thinking::XHigh,
+            Self::Max => crate::thinking::Thinking::Max,
             Self::None => crate::thinking::Thinking::Off,
             Self::Auto => crate::thinking::Thinking::Auto,
         }

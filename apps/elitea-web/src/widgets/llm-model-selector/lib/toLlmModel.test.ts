@@ -43,4 +43,10 @@ describe('toLlmModel', () => {
     expect('shared' in result).toBe(false);
     expect('max_output_tokens' in result).toBe(false);
   });
+
+  it('forwards valid reasoning_control values and drops unknown ones', () => {
+    expect(toLlmModel({ name: 'r1', reasoning_control: 'fixed_on' } as never).reasoning_control).toBe('fixed_on');
+    expect(toLlmModel({ name: 'qwen', reasoning_control: 'toggle' } as never).reasoning_control).toBe('toggle');
+    expect('reasoning_control' in toLlmModel({ name: 'gpt', reasoning_control: 'unknown' } as never)).toBe(false);
+  });
 });

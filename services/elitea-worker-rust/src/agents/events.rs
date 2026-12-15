@@ -395,6 +395,8 @@ pub(crate) struct AgentEventProjectionContext {
     continuation_prefix: Option<String>,
     /// True when Main advertised `runtime.pipeline_trace.v1` (or in unit tests).
     pipeline_trace_v1: bool,
+    /// True when Main advertised `runtime.pipeline_state_writers.v1` (or in unit tests).
+    pipeline_state_writers_v1: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -825,6 +827,10 @@ impl AgentEventProjectionContext {
         self.pipeline_trace_v1 = enabled;
         self
     }
+    pub(crate) fn with_pipeline_state_writers_v1(mut self, enabled: bool) -> Self {
+        self.pipeline_state_writers_v1 = enabled;
+        self
+    }
     pub(crate) fn ordinary(
         input: OrdinaryProjectionInput,
     ) -> Result<Self, AgentEventProjectionError> {
@@ -850,6 +856,7 @@ impl AgentEventProjectionContext {
             output_limit_behavior: OutputLimitBehavior::UserControlled,
             continuation_prefix: input.continuation_prefix,
             pipeline_trace_v1: false,
+            pipeline_state_writers_v1: false,
         };
         validate_context(&context)?;
         Ok(context)
@@ -901,6 +908,7 @@ impl AgentEventProjectionContext {
             output_limit_behavior: OutputLimitBehavior::Suppressed,
             continuation_prefix: None,
             pipeline_trace_v1: self.pipeline_trace_v1,
+            pipeline_state_writers_v1: self.pipeline_state_writers_v1,
         };
         validate_context(&context)?;
         Ok(context)
@@ -932,6 +940,7 @@ impl AgentEventProjectionContext {
             output_limit_behavior: OutputLimitBehavior::UserControlled,
             continuation_prefix: None,
             pipeline_trace_v1: true,
+            pipeline_state_writers_v1: true,
         }
     }
 
@@ -1004,10 +1013,10 @@ struct ActiveToolCall {
 }
 
 #[derive(Clone, PartialEq)]
-struct AgentPathTier {
-    name: String,
-    call_id: String,
-    sibling_ordinal: Option<usize>,
+pub(super) struct AgentPathTier {
+    pub(super) name: String,
+    pub(super) call_id: String,
+    pub(super) sibling_ordinal: Option<usize>,
 }
 
 struct DescendantAgentProjector {
@@ -7149,7 +7158,7 @@ fn replace_pending_interrupt_identity(
     Ok((previous_interrupt_id, previous_call_digest))
 }
 
-fn overlay_batch_hierarchy(
+pub(super) fn overlay_batch_hierarchy(
     batch: ProjectedAgentEventBatch,
     prefix: &[AgentPathTier],
 ) -> Result<ProjectedAgentEventBatch, AgentEventProjectionError> {
@@ -7171,10 +7180,81 @@ fn overlay_event_hierarchy(
     let mut metadata: Value = serde_json::from_slice(&event.response_metadata)
         .map_err(|_| AgentEventProjectionError::invalid_state())?;
     overlay_hierarchy_value(&mut metadata, prefix, 0)?;
+    bound_overlaid_pipeline_state_metadata(&mut metadata)?;
     event.response_metadata =
         serde_json::to_vec(&metadata).map_err(|_| AgentEventProjectionError::invalid_state())?;
     encode_current_node_event_json(event).map_err(AgentEventProjectionError::output)?;
     Ok(())
+}
+
+fn bound_overlaid_pipeline_state_metadata(
+    root: &mut Value,
+) -> Result<(), AgentEventProjectionError> {
+    const MAX_OVERLAY_TOOL_METADATA_BYTES: usize = 2048;
+    let raw_state = root
+        .get("metadata")
+        .and_then(|md| md.get("pipeline_state_v1"))
+        .or_else(|| {
+            root.get("tool_meta")
+                .and_then(|tm| tm.get("metadata"))
+                .and_then(|md| md.get("pipeline_state_v1"))
+        });
+    let Some(raw_state) = raw_state else {
+        return Ok(());
+    };
+    let mut state: super::graph::pipeline_node_trace::PipelineStateV1 =
+        serde_json::from_value(raw_state.clone())
+            .map_err(|_| AgentEventProjectionError::invalid_state())?;
+    loop {
+        if overlaid_pipeline_state_meta_fits(root, MAX_OVERLAY_TOOL_METADATA_BYTES)? {
+            return Ok(());
+        }
+        if !state.shrink_step() {
+            return Err(AgentEventProjectionError::invalid_state());
+        }
+        let encoded_state =
+            serde_json::to_value(&state).map_err(|_| AgentEventProjectionError::invalid_state())?;
+        set_overlaid_pipeline_state_value(root, &encoded_state);
+    }
+}
+
+fn overlaid_pipeline_state_meta_fits(
+    root: &Value,
+    limit: usize,
+) -> Result<bool, AgentEventProjectionError> {
+    for md in [
+        root.get("metadata"),
+        root.get("tool_meta").and_then(|tm| tm.get("metadata")),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if md.get("pipeline_state_v1").is_none() {
+            continue;
+        }
+        let encoded =
+            serde_json::to_vec(md).map_err(|_| AgentEventProjectionError::invalid_state())?;
+        if encoded.len() > limit {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+fn set_overlaid_pipeline_state_value(root: &mut Value, value: &Value) {
+    if let Some(md) = root.get_mut("metadata").and_then(Value::as_object_mut)
+        && md.contains_key("pipeline_state_v1")
+    {
+        md.insert("pipeline_state_v1".to_owned(), value.clone());
+    }
+    if let Some(md) = root
+        .get_mut("tool_meta")
+        .and_then(|tm| tm.get_mut("metadata"))
+        .and_then(Value::as_object_mut)
+        && md.contains_key("pipeline_state_v1")
+    {
+        md.insert("pipeline_state_v1".to_owned(), value.clone());
+    }
 }
 
 fn overlay_hierarchy_value(

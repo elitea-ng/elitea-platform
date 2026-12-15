@@ -902,7 +902,7 @@ impl ApplicationNode {
         &self,
         graph: &CompiledGraph,
         ctx: &NodeContext,
-    ) -> Result<NodeOutput, GraphError> {
+    ) -> Result<(NodeOutput, State), GraphError> {
         let parent_schema = ctx.parent_schema().ok_or_else(|| {
             GraphError::InvalidGraph(format!(
                 "subgraph '{}' ran without its parent's schema. This is an executor \
@@ -940,17 +940,20 @@ impl ApplicationNode {
                 if let Some(targets) = outcome.goto_parent {
                     output = output.with_goto(targets);
                 }
-                Ok(output)
+                Ok((output, outcome.state))
             }
             Err(GraphError::Interrupted(inner)) => {
                 if let Some(pause) = GraphToolConfirmationPause::from_interrupted_execution(&inner)
                 {
-                    return Ok(NodeOutput::interrupt_with_data(
-                        GraphToolConfirmationPause::KIND,
-                        json!({
-                            "node": format!("{}.{}", self.definition.id(), pause.node),
-                            "request": pause.request,
-                        }),
+                    return Ok((
+                        NodeOutput::interrupt_with_data(
+                            GraphToolConfirmationPause::KIND,
+                            json!({
+                                "node": format!("{}.{}", self.definition.id(), pause.node),
+                                "request": pause.request,
+                            }),
+                        ),
+                        State::new(),
                     ));
                 }
                 let message = match &inner.interrupt {
@@ -970,9 +973,12 @@ impl ApplicationNode {
                 if let Some(data) = data {
                     payload.insert("data".to_owned(), data);
                 }
-                Ok(NodeOutput::interrupt_with_data(
-                    &format!("{}: {message}", self.definition.id()),
-                    Value::Object(payload),
+                Ok((
+                    NodeOutput::interrupt_with_data(
+                        &format!("{}: {message}", self.definition.id()),
+                        Value::Object(payload),
+                    ),
+                    State::new(),
                 ))
             }
             Err(error) => Err(error),
@@ -1223,26 +1229,27 @@ impl ApplicationNode {
         }
         let mut child_context = NodeContext::new(state, context.config.clone(), context.step);
         child_context.set_parent_schema(parent_schema);
-        let mut output = match self.execute_pipeline_subgraph(&graph, &child_context).await {
-            Ok(output) => output,
-            Err(error) => {
-                // A fixed Parallel member's failure is data its join records
-                // (contract §8a); its visible call closes with that failure.
-                if let Some(events) = events.filter(|events| events.is_fanout_member())
-                    && event_scope.is_some()
-                {
-                    events
-                        .send_application_failed_scoped(
-                            display_name,
-                            &call_id,
-                            parent_scope.as_ref(),
-                        )
-                        .await
-                        .map_err(|_| node_failure(self.name()))?;
+        let (mut output, child_state) =
+            match self.execute_pipeline_subgraph(&graph, &child_context).await {
+                Ok(output) => output,
+                Err(error) => {
+                    // A fixed Parallel member's failure is data its join records
+                    // (contract §8a); its visible call closes with that failure.
+                    if let Some(events) = events.filter(|events| events.is_fanout_member())
+                        && event_scope.is_some()
+                    {
+                        events
+                            .send_application_failed_scoped(
+                                display_name,
+                                &call_id,
+                                parent_scope.as_ref(),
+                            )
+                            .await
+                            .map_err(|_| node_failure(self.name()))?;
+                    }
+                    return Err(error);
                 }
-                return Err(error);
-            }
-        };
+            };
         if let Some(interrupt) = output.interrupt.as_mut() {
             self.bind_child_checkpoint(context, interrupt, event_scope.as_ref())
                 .await?;
@@ -1250,6 +1257,17 @@ impl ApplicationNode {
         }
         if output.goto.is_some() || output.goto_parent.is_some() || !output.events.is_empty() {
             return Err(node_failure(self.name()));
+        }
+        if let (Some(events), Some(scope)) = (events, event_scope.as_ref())
+            && let Some(state_event) = super::pipeline_node_trace::PipelineStateEvent::build_event(
+                display_name,
+                &child_state,
+            )
+        {
+            events
+                .send_application_event_scoped(display_name, &call_id, state_event, Some(scope))
+                .await
+                .map_err(|_| node_failure(self.name()))?;
         }
         self.finish_pipeline_output(
             output,

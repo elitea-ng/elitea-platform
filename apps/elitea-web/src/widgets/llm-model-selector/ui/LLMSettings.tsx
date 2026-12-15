@@ -18,6 +18,7 @@ import { CreativitySlider } from './settings/CreativitySlider';
 import { MaxTokensSection } from './settings/MaxTokensSection';
 import { ReasoningSlider } from './settings/ReasoningSlider';
 import { StepsLimitInput } from './settings/StepsLimitInput';
+import type { ReasoningControl } from '../lib/types';
 
 interface LLMSettingsProps {
   llmSettings?: Record<string, unknown>;
@@ -72,6 +73,20 @@ function parseMaxTokensInput(value: number | string | Event): number | '' {
   return parseValueToIntNumber(String(raw));
 }
 
+function defaultReasoningEffort(
+  model: Record<string, unknown>,
+  current: unknown,
+): string | null {
+  const control = modelReasoningControl(model);
+  if (control === 'fixed_on' && (isNullOrUndefined(current) || current === 'off' || current === 'none')) {
+    return 'auto';
+  }
+  if ((model.supports_reasoning as boolean | undefined) && isNullOrUndefined(current)) {
+    return DEFAULT_REASONING_EFFORT;
+  }
+  return null;
+}
+
 /** `[field, value]` pairs for any setting that's still unset and needs its default applied. */
 function computeMissingDefaults(
   llmSettings: Record<string, unknown>,
@@ -85,8 +100,9 @@ function computeMissingDefaults(
   if ((llmSettings.max_tokens as number | undefined) === undefined) {
     updates.push([PROMPT_PAYLOAD_KEY.maxTokens, DEFAULT_MAX_TOKENS]);
   }
-  if ((model.supports_reasoning as boolean | undefined) && isNullOrUndefined(llmSettings.reasoning_effort)) {
-    updates.push([PROMPT_PAYLOAD_KEY.reasoningEffort, DEFAULT_REASONING_EFFORT]);
+  const nextEffort = defaultReasoningEffort(model, llmSettings.reasoning_effort);
+  if (nextEffort !== null) {
+    updates.push([PROMPT_PAYLOAD_KEY.reasoningEffort, nextEffort]);
   }
   if (showStepsLimit && isNullOrUndefined(llmSettings.steps_limit)) {
     updates.push([PROMPT_PAYLOAD_KEY.stepsLimit, DEFAULT_STEPS_LIMIT]);
@@ -94,8 +110,16 @@ function computeMissingDefaults(
   return updates;
 }
 
+const VALID_REASONING_CONTROLS = new Set<string>(['effort', 'budget', 'toggle', 'fixed_on', 'fixed_off']);
+
+function modelReasoningControl(model: Record<string, unknown>): ReasoningControl | undefined {
+  const raw = model['reasoning_control'];
+  return typeof raw === 'string' && VALID_REASONING_CONTROLS.has(raw) ? (raw as ReasoningControl) : undefined;
+}
+
 /** Whether the model's capabilities call for the reasoning-effort slider instead of the temperature slider. */
 function modelSupportsReasoning(model: Record<string, unknown>): boolean {
+  if (modelReasoningControl(model) === 'fixed_off') return false;
   return 'supports_reasoning' in model && Boolean(model.supports_reasoning);
 }
 
@@ -210,6 +234,7 @@ export const LLMSettings = memo(
             value={derived.reasoningEffort}
             onChange={onChangeLLMSettings(PROMPT_PAYLOAD_KEY.reasoningEffort)}
             disabled={false}
+            reasoningControl={modelReasoningControl(model)}
           />
         ) : (
           <CreativitySlider

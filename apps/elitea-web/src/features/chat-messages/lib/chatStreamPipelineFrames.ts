@@ -159,17 +159,28 @@ function mergeChildPipelineState(
   incomingState: Readonly<Record<string, unknown>>,
   writerName: string,
   incomingWriters?: Readonly<Record<string, string>>,
+  incomingMeta?: PipelineStateMeta,
 ): NonNullable<ChatMessage['childPipelineStates']> {
   const prevChild = ownProp(baseChildMap as Readonly<Record<string, unknown>> | undefined, scopeKey) as {
     readonly state?: Readonly<Record<string, unknown>>;
     readonly writers?: Readonly<Record<string, string>>;
+    readonly meta?: PipelineStateMeta;
   } | undefined;
   const merged = mergeStateWithWriters(prevChild?.state, prevChild?.writers, incomingState, writerName, incomingWriters);
-  const nextChildMap: Record<string, { readonly state: Readonly<Record<string, unknown>>; readonly writers: Readonly<Record<string, string>> }> = {};
+  const mergedMeta = mergeStateMeta(prevChild?.meta, incomingMeta);
+  const nextChildMap: Record<string, {
+    readonly state: Readonly<Record<string, unknown>>;
+    readonly writers: Readonly<Record<string, string>>;
+    readonly meta?: PipelineStateMeta | undefined;
+  }> = {};
   if (baseChildMap) {
     for (const k of Object.keys(baseChildMap)) defineSafeProp(nextChildMap, k, baseChildMap[k]);
   }
-  defineSafeProp(nextChildMap, scopeKey, { state: merged.state, writers: merged.writers });
+  defineSafeProp(nextChildMap, scopeKey, {
+    state: merged.state,
+    writers: merged.writers,
+    ...(mergedMeta ? { meta: mergedMeta } : {}),
+  });
   return nextChildMap;
 }
 
@@ -202,26 +213,27 @@ function applyPipelineMetadataEntry(
         changed = true;
       }
     }
-    if (incomingState) {
+    if (incomingState || parsedEnvelope?.writers) {
       const merged = mergeStateWithWriters(
         patch.pipelineState ?? current.pipelineState,
         patch.pipelineStateWriters ?? current.pipelineStateWriters,
-        incomingState,
+        incomingState ?? {},
         '',
         parsedEnvelope?.writers,
       );
       Object.assign(patch, { pipelineState: merged.state, pipelineStateWriters: merged.writers });
       changed = true;
     }
-  } else if (incomingState) {
+  } else if (incomingState || parsedEnvelope?.writers || parsedEnvelope?.meta) {
     const writerName = textValue(rm?.['langgraph_node']) || textValue(meta['langgraph_node']) || textValue(meta['original_name']);
     Object.assign(patch, {
       childPipelineStates: mergeChildPipelineState(
         patch.childPipelineStates ?? current.childPipelineStates,
         frameScopeKey,
-        incomingState,
+        incomingState ?? {},
         writerName,
         parsedEnvelope?.writers,
+        parsedEnvelope?.meta,
       ),
     });
     changed = true;

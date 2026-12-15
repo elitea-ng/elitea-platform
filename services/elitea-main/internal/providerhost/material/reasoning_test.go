@@ -54,7 +54,7 @@ func TestSettleReasoningRunsWhatTheModelCannotHonourAsAuto(t *testing.T) {
 	for control, effort := range map[string]string{
 		"fixed_on":  "off",
 		"fixed_off": "high",
-		"toggle":    "minimal",
+		"toggle":    "extreme",
 	} {
 		block := map[string]any{"model_name": "m", "reasoning_effort": effort}
 		if err := SettleReasoning(context.Background(), &reasoningStub{control: control}, block, 7); err != nil {
