@@ -94,6 +94,8 @@ impl LanguageParser for GoParser {
                 })
                 .unwrap_or_else(|error| visitor::ParsedGoFile {
                     result: visitor::failed(path, error),
+                    package_name: None,
+                    build_ignored: false,
                     func_returns: HashMap::new(),
                     method_returns: HashMap::new(),
                     struct_fields: HashMap::new(),
@@ -101,6 +103,8 @@ impl LanguageParser for GoParser {
                 }),
                 Err(error) => visitor::ParsedGoFile {
                     result: visitor::failed(path, error),
+                    package_name: None,
+                    build_ignored: false,
                     func_returns: HashMap::new(),
                     method_returns: HashMap::new(),
                     struct_fields: HashMap::new(),
@@ -109,6 +113,8 @@ impl LanguageParser for GoParser {
             })
             .collect();
         let mut results: Vec<ParseResult> = Vec::with_capacity(parsed_files.len());
+        let mut package_names: Vec<Option<String>> = Vec::with_capacity(parsed_files.len());
+        let mut build_ignored: Vec<bool> = Vec::with_capacity(parsed_files.len());
         let mut ast_func_returns: Vec<HashMap<String, String>> =
             Vec::with_capacity(parsed_files.len());
         let mut ast_method_returns: Vec<HashMap<(String, String), String>> =
@@ -119,6 +125,8 @@ impl LanguageParser for GoParser {
             Vec::with_capacity(parsed_files.len());
         for pf in parsed_files {
             results.push(pf.result);
+            package_names.push(pf.package_name);
+            build_ignored.push(pf.build_ignored);
             ast_func_returns.push(pf.func_returns);
             ast_method_returns.push(pf.method_returns);
             ast_struct_fields.push(pf.struct_fields);
@@ -129,6 +137,8 @@ impl LanguageParser for GoParser {
                 files,
                 sources,
                 &mut results,
+                &package_names,
+                &build_ignored,
                 &ast_func_returns,
                 &ast_method_returns,
                 &ast_struct_fields,
@@ -401,11 +411,13 @@ fn go_pkg_dir(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(d, _)| d)
 }
 
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn link_enhanced(
     files: &[String],
     sources: Sources<'_>,
     results: &mut [ParseResult],
+    package_names: &[Option<String>],
+    build_ignored: &[bool],
     ast_func_returns: &[HashMap<String, String>],
     ast_method_returns: &[HashMap<(String, String), String>],
     ast_struct_fields: &[HashMap<(String, String), String>],
@@ -533,7 +545,27 @@ fn link_enhanced(
                 let target_idx = dir_files
                     .iter()
                     .copied()
-                    .find(|&f| f != idx && !crate::linkers::tests::is_test_path(&files[f]))
+                    .find(|&f| {
+                        f != idx
+                            && !crate::linkers::tests::is_test_path(&files[f])
+                            && !build_ignored[f]
+                            && package_names[f]
+                                .as_deref()
+                                .is_some_and(|p| p != "main" && !p.ends_with("_test"))
+                    })
+                    .or_else(|| {
+                        dir_files.iter().copied().find(|&f| {
+                            f != idx
+                                && !crate::linkers::tests::is_test_path(&files[f])
+                                && !build_ignored[f]
+                        })
+                    })
+                    .or_else(|| {
+                        dir_files
+                            .iter()
+                            .copied()
+                            .find(|&f| f != idx && !build_ignored[f])
+                    })
                     .or_else(|| dir_files.iter().copied().find(|&f| f != idx));
                 if let Some(fidx) = target_idx {
                     rel.target_file = Some(files[fidx].clone());

@@ -300,20 +300,20 @@ enum ResolvedJsBinding {
 }
 
 fn resolve_js_spec(from_file: usize, spec: &str, index: &Index<'_>) -> Option<usize> {
-    resolve_import_path(&index.files[from_file], spec, &index.exists)
-        .and_then(|t| index.by_path.get(t.as_str()).copied())
-        .or_else(|| {
-            let cfg = index
-                .ts_configs
-                .as_ref()
-                .and_then(|cfgs| cfgs.for_file(from_file));
-            tsconfig::resolve_module_specifier_with_config(
-                &index.files[from_file],
-                spec,
-                &index.by_path,
-                cfg,
-            )
-        })
+    let cfg = index
+        .ts_configs
+        .as_ref()
+        .and_then(|cfgs| cfgs.for_file(from_file));
+    let hit = tsconfig::resolve_module_specifier_with_config(
+        &index.files[from_file],
+        spec,
+        &index.by_path,
+        cfg,
+    )?;
+    if matches!(index.exists, Exists::Disk(_)) && !index.exists.is_file(&index.files[hit]) {
+        return None;
+    }
+    Some(hit)
 }
 
 fn resolve_explicit_reexport(
@@ -657,6 +657,50 @@ fn apply_js_binding_to_rel(
     }
 }
 
+fn enhance_js_import_rel(
+    file: usize,
+    rel: &mut Relationship,
+    resolved: &HashMap<&str, ResolvedJsBinding>,
+    unexported: &HashSet<&str>,
+    index: &Index<'_>,
+    cfg: Option<&tsconfig::ResolvedTsConfig>,
+) {
+    let spec = rel
+        .annotations
+        .get("source_module")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    if let Some(spec_str) = spec.as_deref() {
+        let kind = tsconfig::classify_specifier(spec_str, cfg);
+        annotate(rel, "specifier_kind", kind.as_str());
+        if let Some(init_file) = resolve_js_spec(file, spec_str, index)
+            && init_file != file
+        {
+            annotate(rel, "module_file", index.files[init_file].clone());
+            if rel.annotations.get("import_type").and_then(Value::as_str) == Some("side_effect") {
+                rel.target_file = Some(index.files[init_file].clone());
+                return;
+            }
+        } else if rel.annotations.get("import_type").and_then(Value::as_str) == Some("side_effect")
+        {
+            return;
+        }
+    }
+    if let Some(hit) = resolved.get(rel.target_symbol.as_str()) {
+        match hit {
+            ResolvedJsBinding::Symbol { file: f, .. }
+            | ResolvedJsBinding::Namespace { file: f } => {
+                rel.target_file = Some(index.files[*f].clone());
+            }
+            ResolvedJsBinding::Ambiguous => {
+                annotate(rel, "ambiguous_reexport", true);
+            }
+        }
+    } else if unexported.contains(rel.target_symbol.as_str()) {
+        annotate(rel, "unexported", true);
+    }
+}
+
 fn enhance_with_bindings(
     file: usize,
     result: &mut ParseResult,
@@ -709,38 +753,7 @@ fn enhance_with_bindings(
     for rel in &mut result.relationships {
         match rel.relationship_type {
             RelationshipType::Imports => {
-                let spec = rel
-                    .annotations
-                    .get("source_module")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned);
-                if let Some(spec_str) = spec.as_deref() {
-                    let kind = tsconfig::classify_specifier(spec_str, cfg);
-                    annotate(rel, "specifier_kind", kind.as_str());
-                }
-                if rel.annotations.get("import_type").and_then(Value::as_str) == Some("side_effect")
-                {
-                    if let Some(spec_str) = spec.as_deref()
-                        && let Some(f) = resolve_js_spec(file, spec_str, index)
-                        && f != file
-                    {
-                        rel.target_file = Some(index.files[f].clone());
-                    }
-                    continue;
-                }
-                if let Some(hit) = resolved.get(rel.target_symbol.as_str()) {
-                    match hit {
-                        ResolvedJsBinding::Symbol { file: f, .. }
-                        | ResolvedJsBinding::Namespace { file: f } => {
-                            rel.target_file = Some(index.files[*f].clone());
-                        }
-                        ResolvedJsBinding::Ambiguous => {
-                            annotate(rel, "ambiguous_reexport", true);
-                        }
-                    }
-                } else if unexported.contains(rel.target_symbol.as_str()) {
-                    annotate(rel, "unexported", true);
-                }
+                enhance_js_import_rel(file, rel, &resolved, &unexported, index, cfg);
             }
             RelationshipType::References
             | RelationshipType::Calls

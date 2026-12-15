@@ -890,6 +890,12 @@ fn resolve_cross_file_enhanced(
             else {
                 continue;
             };
+            if init_file != idx {
+                rel.annotations.insert(
+                    "module_file".to_owned(),
+                    Value::String(files[init_file].clone()),
+                );
+            }
             if import_type == "side_effect" {
                 if init_file != idx {
                     rel.target_file = Some(files[init_file].clone());

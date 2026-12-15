@@ -14,20 +14,23 @@ const MAX_TSCONFIG_EXTENDS: usize = 8;
 const MAX_PATH_PATTERNS: usize = 256;
 const MAX_TARGETS_PER_PATTERN: usize = 16;
 
-const EXTS: &[&str] = &[
-    ".d.ts", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
+const PROBE_EXTS: &[&str] = &[
+    ".ts", ".tsx", ".d.ts", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".d.mts", ".cts", ".d.cts",
 ];
 const INDEX_EXTS: &[&str] = &[
     "/index.ts",
     "/index.tsx",
     "/index.d.ts",
-    "/index.mts",
-    "/index.cts",
     "/index.js",
     "/index.jsx",
     "/index.mjs",
     "/index.cjs",
+    "/index.mts",
+    "/index.d.mts",
+    "/index.cts",
+    "/index.d.cts",
 ];
+const STRIP_TS_EXTS: &[&str] = &[".d.ts", ".d.mts", ".d.cts", ".ts", ".tsx", ".mts", ".cts"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SpecifierKind {
@@ -137,7 +140,7 @@ struct TargetTemplate {
 #[derive(Clone, Debug)]
 enum PathPattern {
     Exact(String),
-    Wildcard { prefix: Vec<u8>, suffix: Vec<u8> },
+    Wildcard { prefix: String, suffix: String },
 }
 
 #[derive(Clone, Debug)]
@@ -328,8 +331,7 @@ fn join_path(base_dir: &str, rel: &str) -> String {
 
 fn normalize_joined(base_dir: &str, rel: &str) -> Option<String> {
     if Path::new(rel).is_absolute() {
-        let (is_abs, segs) = path_segments(rel)?;
-        return Some(render_segments(is_abs, &segs));
+        return None;
     }
     let (base_abs, mut segs) = path_segments(base_dir)?;
     for comp in Path::new(rel).components() {
@@ -351,36 +353,60 @@ fn normalize_joined(base_dir: &str, rel: &str) -> Option<String> {
 }
 
 fn has_json_suffix(s: &str) -> bool {
-    let bytes = AsRef::<[u8]>::as_ref(s);
-    let len = bytes.len();
-    len >= 5
-        && bytes.get(len - 5).copied() == Some(b'.')
-        && bytes.get(len - 4).copied() == Some(b'j')
-        && bytes.get(len - 3).copied() == Some(b's')
-        && bytes.get(len - 2).copied() == Some(b'o')
-        && bytes.get(len - 1).copied() == Some(b'n')
+    Path::new(s)
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
 }
 
 pub(crate) fn is_relative_specifier(spec: &str) -> bool {
-    let bytes = AsRef::<[u8]>::as_ref(spec);
-    if bytes.first().copied() != Some(b'.') {
-        return false;
-    }
-    match bytes.get(1).copied() {
-        None | Some(b'/') => true,
-        Some(b'.') => matches!(bytes.get(2).copied(), None | Some(b'/')),
-        _ => false,
-    }
+    spec == "." || spec == ".." || spec.starts_with("./") || spec.starts_with("../")
 }
 
 fn is_fs_extends_spec(spec: &str) -> bool {
-    is_relative_specifier(spec) || Path::new(spec).is_absolute()
+    is_relative_specifier(spec)
+}
+
+fn within_disk_root(cand: &str, disk_root: Option<&str>) -> bool {
+    let Some(root) = disk_root.filter(|r| !r.is_empty()) else {
+        return true;
+    };
+    if root == "/" {
+        return cand.starts_with('/');
+    }
+    cand == root
+        || cand
+            .strip_prefix(root)
+            .is_some_and(|rest| rest.starts_with('/'))
+}
+
+fn common_disk_root(files: &[String]) -> Option<String> {
+    let first = files.first()?;
+    if !Path::new(first).is_absolute() {
+        return None;
+    }
+    let (_, mut prefix) = path_segments(first)?;
+    prefix.pop();
+    for path in files.iter().skip(1) {
+        if !Path::new(path).is_absolute() {
+            return None;
+        }
+        let (_, mut segs) = path_segments(path)?;
+        segs.pop();
+        let common_len = prefix
+            .iter()
+            .zip(segs.iter())
+            .take_while(|(a, b)| a == b)
+            .count();
+        prefix.truncate(common_len);
+    }
+    Some(render_segments(true, &prefix))
 }
 
 fn resolve_extends_file(
     base_dir: &str,
     spec: &str,
     sources: Sources<'_>,
+    disk_root: Option<&str>,
 ) -> Option<(String, Vec<u8>)> {
     let resolved = normalize_joined(base_dir, spec)?;
     let mut cands = vec![resolved.clone()];
@@ -389,7 +415,10 @@ fn resolve_extends_file(
         cands.push(join_path(&resolved, "tsconfig.json"));
     }
     for cand in cands {
-        if let Ok(bytes) = sources.read(&cand) {
+        if matches!(sources, Sources::Disk) && !within_disk_root(&cand, disk_root) {
+            continue;
+        }
+        if let Ok(bytes) = sources.read_bounded(&cand, MAX_TSCONFIG_BYTES) {
             return Some((cand, bytes.into_owned()));
         }
     }
@@ -405,6 +434,7 @@ fn merge_config_recursive(
     config_path: &str,
     raw_bytes: &[u8],
     sources: Sources<'_>,
+    disk_root: Option<&str>,
     budget: &mut usize,
     active: &mut HashMap<String, bool>,
 ) -> Option<MergeState> {
@@ -430,6 +460,10 @@ fn merge_config_recursive(
             RawExtends::Many(v) => v,
         };
         for parent_spec in parents {
+            if Path::new(&parent_spec).is_absolute() {
+                active.remove(config_path);
+                return None;
+            }
             if !is_fs_extends_spec(&parent_spec) {
                 continue;
             }
@@ -439,11 +473,16 @@ fn merge_config_recursive(
             }
             *budget -= 1;
             if let Some((parent_path, parent_bytes)) =
-                resolve_extends_file(&config_dir, &parent_spec, sources)
+                resolve_extends_file(&config_dir, &parent_spec, sources, disk_root)
             {
-                let Some(parent_state) =
-                    merge_config_recursive(&parent_path, &parent_bytes, sources, budget, active)
-                else {
+                let Some(parent_state) = merge_config_recursive(
+                    &parent_path,
+                    &parent_bytes,
+                    sources,
+                    disk_root,
+                    budget,
+                    active,
+                ) else {
                     active.remove(config_path);
                     return None;
                 };
@@ -460,8 +499,11 @@ fn merge_config_recursive(
 
     if let Some(opts) = raw_cfg.compiler_options {
         if let Some(base_url) = opts.base_url {
-            let norm_base = normalize_joined(&config_dir, &base_url);
-            state.base_url_dir = norm_base;
+            let Some(norm_base) = normalize_joined(&config_dir, &base_url) else {
+                active.remove(config_path);
+                return None;
+            };
+            state.base_url_dir = Some(norm_base);
         }
         if let Some(paths) = opts.paths {
             state.paths = Some(paths);
@@ -472,39 +514,18 @@ fn merge_config_recursive(
     Some(state)
 }
 
-fn split_at_single_star(s: &str) -> Option<(Vec<u8>, Option<Vec<u8>>)> {
-    let bytes = AsRef::<[u8]>::as_ref(s);
-    let mut star_idx = None;
-    for (i, &b) in bytes.iter().enumerate() {
-        if b == b'*' {
-            if star_idx.is_some() {
-                return None;
-            }
-            star_idx = Some(i);
-        }
-    }
-    let Some(pos) = star_idx else {
-        return Some((bytes.to_vec(), None));
+fn split_at_single_star(s: &str) -> Option<(String, Option<String>)> {
+    let Some((pfx, sfx)) = s.split_once('*') else {
+        return Some((s.to_owned(), None));
     };
-    let mut pfx = Vec::with_capacity(pos);
-    let mut sfx = Vec::with_capacity(bytes.len().saturating_sub(pos + 1));
-    for (i, &b) in bytes.iter().enumerate() {
-        if i < pos {
-            pfx.push(b);
-        } else if i > pos {
-            sfx.push(b);
-        }
+    if sfx.contains('*') {
+        return None;
     }
-    Some((pfx, Some(sfx)))
+    Some((pfx.to_owned(), Some(sfx.to_owned())))
 }
 
 fn parse_target_template(s: &str) -> Option<TargetTemplate> {
-    let (pfx, sfx) = split_at_single_star(s)?;
-    let prefix = String::from_utf8(pfx).ok()?;
-    let suffix = match sfx {
-        Some(v) => Some(String::from_utf8(v).ok()?),
-        None => None,
-    };
+    let (prefix, suffix) = split_at_single_star(s)?;
     Some(TargetTemplate { prefix, suffix })
 }
 
@@ -555,37 +576,30 @@ fn compile_rules(paths: &IndexMap<String, Vec<String>>) -> Vec<PathRule> {
 fn match_pattern(pattern: &PathPattern, spec: &str) -> Option<String> {
     match pattern {
         PathPattern::Exact(exact) => (spec == exact).then(String::new),
-        PathPattern::Wildcard { prefix, suffix } => {
-            let bytes = AsRef::<[u8]>::as_ref(spec);
-            if bytes.len() < prefix.len() + suffix.len() {
-                return None;
-            }
-            for (i, &pb) in prefix.iter().enumerate() {
-                if bytes.get(i).copied() != Some(pb) {
-                    return None;
-                }
-            }
-            let tail_start = bytes.len() - suffix.len();
-            for (j, &sb) in suffix.iter().enumerate() {
-                if bytes.get(tail_start + j).copied() != Some(sb) {
-                    return None;
-                }
-            }
-            let mut mid = Vec::with_capacity(tail_start - prefix.len());
-            for k in prefix.len()..tail_start {
-                mid.push(bytes.get(k).copied()?);
-            }
-            String::from_utf8(mid).ok()
-        }
+        PathPattern::Wildcard { prefix, suffix } => spec
+            .strip_prefix(prefix.as_str())
+            .and_then(|rest| rest.strip_suffix(suffix.as_str()))
+            .map(str::to_owned),
     }
 }
 
 impl ResolvedTsConfig {
-    fn from_file(config_path: &str, raw_bytes: &[u8], sources: Sources<'_>) -> Option<Self> {
+    fn from_file(
+        config_path: &str,
+        raw_bytes: &[u8],
+        sources: Sources<'_>,
+        disk_root: Option<&str>,
+    ) -> Option<Self> {
         let mut budget = MAX_TSCONFIG_EXTENDS;
         let mut active = HashMap::new();
-        let state =
-            merge_config_recursive(config_path, raw_bytes, sources, &mut budget, &mut active)?;
+        let state = merge_config_recursive(
+            config_path,
+            raw_bytes,
+            sources,
+            disk_root,
+            &mut budget,
+            &mut active,
+        )?;
         let paths = state.paths?;
         let rules = compile_rules(&paths);
         let paths_base_dir = state.base_url_dir.or(state.paths_dir).unwrap_or_default();
@@ -604,6 +618,11 @@ impl ResolvedTsConfig {
 
 impl TsConfigIndex {
     pub(crate) fn discover(files: &[String], sources: Sources<'_>) -> Self {
+        let disk_root = if matches!(sources, Sources::Disk) {
+            common_disk_root(files)
+        } else {
+            None
+        };
         let mut probed: HashMap<String, Option<ResolvedTsConfig>> = HashMap::new();
         let mut configs_by_dir: HashMap<String, Option<ResolvedTsConfig>> = HashMap::new();
         let mut file_config_dir = vec![None; files.len()];
@@ -621,9 +640,14 @@ impl TsConfigIndex {
                     let mut found_any_manifest = false;
                     for name in ["tsconfig.json", "jsconfig.json"] {
                         let cand = join_path(&dir, name);
-                        if let Ok(bytes) = sources.read(&cand) {
+                        if let Ok(bytes) = sources.read_bounded(&cand, MAX_TSCONFIG_BYTES) {
                             found_any_manifest = true;
-                            found_cfg = ResolvedTsConfig::from_file(&cand, bytes.as_ref(), sources);
+                            found_cfg = ResolvedTsConfig::from_file(
+                                &cand,
+                                bytes.as_ref(),
+                                sources,
+                                disk_root.as_deref(),
+                            );
                             break;
                         }
                     }
@@ -655,10 +679,7 @@ impl TsConfigIndex {
 }
 
 fn has_alias_prefix(spec: &str) -> bool {
-    let bytes = AsRef::<[u8]>::as_ref(spec);
-    matches!(bytes.first().copied(), Some(b'#'))
-        || (matches!(bytes.first().copied(), Some(b'@' | b'~'))
-            && bytes.get(1).copied() == Some(b'/'))
+    spec.starts_with('#') || spec.starts_with("@/") || spec.starts_with("~/")
 }
 
 pub(crate) fn classify_specifier(
@@ -676,31 +697,28 @@ pub(crate) fn classify_specifier(
     }
 }
 
-fn strip_known_ext(path: &str) -> String {
-    let bytes = AsRef::<[u8]>::as_ref(path);
-    for ext in EXTS {
-        let ext_bytes = AsRef::<[u8]>::as_ref(*ext);
-        if bytes.len() > ext_bytes.len() {
-            let start = bytes.len() - ext_bytes.len();
-            let mut matched = true;
-            for (j, &eb) in ext_bytes.iter().enumerate() {
-                if bytes.get(start + j).copied() != Some(eb) {
-                    matched = false;
-                    break;
-                }
-            }
-            if matched {
-                let mut out = Vec::with_capacity(start);
-                for k in 0..start {
-                    if let Some(b) = bytes.get(k).copied() {
-                        out.push(b);
-                    }
-                }
-                return String::from_utf8(out).unwrap_or_else(|_| path.to_owned());
-            }
-        }
+enum ExplicitExt<'a> {
+    Js(&'a str),
+    Jsx(&'a str),
+    Mjs(&'a str),
+    Cjs(&'a str),
+    Ts(&'a str),
+}
+
+fn classify_explicit_ext(base: &str) -> Option<ExplicitExt<'_>> {
+    if let Some(stem) = base.strip_suffix(".js") {
+        Some(ExplicitExt::Js(stem))
+    } else if let Some(stem) = base.strip_suffix(".jsx") {
+        Some(ExplicitExt::Jsx(stem))
+    } else if let Some(stem) = base.strip_suffix(".mjs") {
+        Some(ExplicitExt::Mjs(stem))
+    } else if let Some(stem) = base.strip_suffix(".cjs") {
+        Some(ExplicitExt::Cjs(stem))
+    } else if STRIP_TS_EXTS.iter().any(|ext| base.ends_with(ext)) {
+        Some(ExplicitExt::Ts(base))
+    } else {
+        None
     }
-    path.to_owned()
 }
 
 fn try_candidates(raw_base: &str, file_to_idx: &HashMap<&str, usize>) -> Option<usize> {
@@ -711,20 +729,72 @@ fn try_candidates(raw_base: &str, file_to_idx: &HashMap<&str, usize>) -> Option<
     if base.is_empty() || base == "/" {
         return None;
     }
-    if let Some(&idx) = file_to_idx.get(base.as_str()) {
-        return Some(idx);
-    }
-    let stem_base = strip_known_ext(&base);
-    for ext in EXTS {
-        let cand = format!("{stem_base}{ext}");
-        if let Some(&idx) = file_to_idx.get(cand.as_str()) {
-            return Some(idx);
+    match classify_explicit_ext(&base) {
+        Some(ExplicitExt::Js(stem)) => {
+            for ext in [".ts", ".tsx", ".d.ts"] {
+                let cand = format!("{stem}{ext}");
+                if let Some(&idx) = file_to_idx.get(cand.as_str()) {
+                    return Some(idx);
+                }
+            }
+            if let Some(&idx) = file_to_idx.get(base.as_str()) {
+                return Some(idx);
+            }
         }
-    }
-    for idx_ext in INDEX_EXTS {
-        let cand = format!("{base}{idx_ext}");
-        if let Some(&idx) = file_to_idx.get(cand.as_str()) {
-            return Some(idx);
+        Some(ExplicitExt::Jsx(stem)) => {
+            for ext in [".tsx", ".ts", ".d.ts"] {
+                let cand = format!("{stem}{ext}");
+                if let Some(&idx) = file_to_idx.get(cand.as_str()) {
+                    return Some(idx);
+                }
+            }
+            if let Some(&idx) = file_to_idx.get(base.as_str()) {
+                return Some(idx);
+            }
+        }
+        Some(ExplicitExt::Mjs(stem)) => {
+            for ext in [".mts", ".d.mts"] {
+                let cand = format!("{stem}{ext}");
+                if let Some(&idx) = file_to_idx.get(cand.as_str()) {
+                    return Some(idx);
+                }
+            }
+            if let Some(&idx) = file_to_idx.get(base.as_str()) {
+                return Some(idx);
+            }
+        }
+        Some(ExplicitExt::Cjs(stem)) => {
+            for ext in [".cts", ".d.cts"] {
+                let cand = format!("{stem}{ext}");
+                if let Some(&idx) = file_to_idx.get(cand.as_str()) {
+                    return Some(idx);
+                }
+            }
+            if let Some(&idx) = file_to_idx.get(base.as_str()) {
+                return Some(idx);
+            }
+        }
+        Some(ExplicitExt::Ts(exact)) => {
+            if let Some(&idx) = file_to_idx.get(exact) {
+                return Some(idx);
+            }
+        }
+        None => {
+            if let Some(&idx) = file_to_idx.get(base.as_str()) {
+                return Some(idx);
+            }
+            for ext in PROBE_EXTS {
+                let cand = format!("{base}{ext}");
+                if let Some(&idx) = file_to_idx.get(cand.as_str()) {
+                    return Some(idx);
+                }
+            }
+            for idx_ext in INDEX_EXTS {
+                let cand = format!("{base}{idx_ext}");
+                if let Some(&idx) = file_to_idx.get(cand.as_str()) {
+                    return Some(idx);
+                }
+            }
         }
     }
     None
@@ -760,6 +830,8 @@ pub(crate) fn resolve_module_specifier_with_config(
                 return Some(idx);
             }
         }
+        // Only the most-specific matching `paths` rule applies in TypeScript (`tryLoadModuleUsingPaths`).
+        return None;
     }
     None
 }

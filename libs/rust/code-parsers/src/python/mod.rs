@@ -329,8 +329,13 @@ pub(super) fn canonical_py_module(path: &str) -> String {
 
 fn index_python_module_paths(files: &[String], registries: &mut Registries) {
     for path in files {
-        if path == "__init__.py" || path.ends_with("/__init__.py") {
-            registries.py_inits.insert(path.clone());
+        if path == "__init__.py"
+            || path.ends_with("/__init__.py")
+            || path == "__init__.pyi"
+            || path.ends_with("/__init__.pyi")
+        {
+            let dir = path_parent_dir(path);
+            registries.py_inits.insert(dir.to_owned());
         }
     }
     for (index, path) in files.iter().enumerate() {
@@ -343,10 +348,7 @@ fn index_python_module_paths(files: &[String], registries: &mut Registries) {
         for start in 0..parts.len() {
             if start > 0 {
                 let prefix = parts[..start].join("/");
-                if registries
-                    .py_inits
-                    .contains(&format!("{prefix}/__init__.py"))
-                {
+                if registries.py_inits.contains(&prefix) {
                     continue;
                 }
             }
@@ -415,6 +417,13 @@ fn candidate_pkg_root<'a>(cand_path: &'a str, lookup_mod: Option<&str>) -> &'a s
     path_parent_dir(cand_path)
 }
 
+fn is_allowed_bare_pkg_root(caller_path: &str, caller_dir: &str, pkg_root: &str) -> bool {
+    pkg_root.is_empty()
+        || pkg_root == "src"
+        || pkg_root.ends_with("/src")
+        || (crate::linkers::tests::is_test_path(caller_path) && caller_dir == pkg_root)
+}
+
 fn root_proximity_score(caller_dir: &str, pkg_root: &str) -> (u8, usize) {
     if is_dir_ancestor(pkg_root, caller_dir) {
         return (3, dir_depth(pkg_root) + 1);
@@ -450,12 +459,15 @@ pub(super) fn pick_unique_file_with(
     allowed.sort_unstable();
     allowed.dedup();
     let caller_dir = path_parent_dir(caller_path);
+    let bare_mod = lookup_mod.is_some_and(|m| !m.is_empty() && !m.contains('.'));
     match allowed.as_slice() {
         [] => FilePick::None,
         [only] => {
             if let Some(mod_name) = lookup_mod {
                 let pkg_root = candidate_pkg_root(&files[*only], Some(mod_name));
-                if root_proximity_score(caller_dir, pkg_root).0 == 0 {
+                if root_proximity_score(caller_dir, pkg_root).0 == 0
+                    || (bare_mod && !is_allowed_bare_pkg_root(caller_path, caller_dir, pkg_root))
+                {
                     return FilePick::None;
                 }
             }
@@ -467,12 +479,15 @@ pub(super) fn pick_unique_file_with(
             let mut tied = false;
             for &fidx in many {
                 let pkg_root = candidate_pkg_root(&files[fidx], lookup_mod);
+                if bare_mod && !is_allowed_bare_pkg_root(caller_path, caller_dir, pkg_root) {
+                    continue;
+                }
                 let score = root_proximity_score(caller_dir, pkg_root);
                 if score > best_score {
                     best_score = score;
                     best = Some(fidx);
                     tied = false;
-                } else if score == best_score {
+                } else if score == best_score && score != (0, 0) {
                     tied = true;
                 }
             }
@@ -1537,10 +1552,7 @@ fn resolve_raw_targets(
             .unwrap_or_default();
         if submod.is_empty() && !raw.orig_name.contains('.') {
             let src_dir = src_path.rsplit_once('/').map_or("", |(d, _)| d);
-            let dir_has_init = !src_dir.is_empty()
-                && registries
-                    .py_inits
-                    .contains(&format!("{src_dir}/__init__.py"));
+            let dir_has_init = !src_dir.is_empty() && registries.py_inits.contains(src_dir);
             if !dir_has_init {
                 let rel_key = if src_dir.is_empty() {
                     raw.orig_name.clone()
@@ -1620,22 +1632,20 @@ fn resolve_raw_targets_filtered(
         } else {
             raw.orig_name.clone()
         };
+        let bare_top_mod = !lookup_key.contains('.');
         submod.retain(|&fidx| {
+            let pkg_root = candidate_pkg_root(&files[fidx], Some(&lookup_key));
             fidx != src_idx
-                && root_proximity_score(
-                    caller_dir,
-                    candidate_pkg_root(&files[fidx], Some(&lookup_key)),
-                )
-                .0 > 0
+                && root_proximity_score(caller_dir, pkg_root).0 > 0
+                && (!bare_top_mod || is_allowed_bare_pkg_root(src_path, caller_dir, pkg_root))
         });
         if let Some(base) = raw.base_mod.as_deref().filter(|b| !b.is_empty()) {
+            let bare_base_mod = !base.contains('.');
             origin.retain(|&fidx| {
+                let pkg_root = candidate_pkg_root(&files[fidx], Some(base));
                 fidx != src_idx
-                    && root_proximity_score(
-                        caller_dir,
-                        candidate_pkg_root(&files[fidx], Some(base)),
-                    )
-                    .0 > 0
+                    && root_proximity_score(caller_dir, pkg_root).0 > 0
+                    && (!bare_base_mod || is_allowed_bare_pkg_root(src_path, caller_dir, pkg_root))
             });
         }
     }

@@ -3,6 +3,7 @@
 use crate::input::Sources;
 use std::collections::HashMap;
 use std::path::{Component, Path};
+use std::sync::Arc;
 
 pub(super) const MAX_GO_MOD_BYTES: usize = 256 * 1024;
 const MAX_GO_MOD_TOKENS: usize = 65_536;
@@ -21,7 +22,9 @@ pub(super) struct GoReplace {
 pub(super) struct ParsedGoMod {
     pub(super) valid: bool,
     pub(super) module_path: Option<String>,
+    pub(super) requires: HashMap<String, String>,
     pub(super) replaces: Vec<GoReplace>,
+    pub(super) replaces_by_old_path: HashMap<String, Vec<GoReplace>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,17 +47,7 @@ enum GoModTok {
 }
 
 fn is_go_local_fs_path(s: &str) -> bool {
-    let bytes = AsRef::<[u8]>::as_ref(s);
-    match bytes.first().copied() {
-        Some(b'/') => true,
-        Some(b'.') => {
-            matches!(bytes.get(1).copied(), None | Some(b'/' | b'.'))
-                && (bytes.len() <= 2
-                    || bytes.get(1).copied() == Some(b'/')
-                    || bytes.get(2).copied() == Some(b'/'))
-        }
-        _ => false,
-    }
+    s == "." || s == ".." || s.starts_with("./") || s.starts_with("../") || s.starts_with('/')
 }
 
 fn is_ascii_ws(b: u8) -> bool {
@@ -242,8 +235,17 @@ fn apply_directive_spec(verb: &str, spec: &[GoModTok], out: &mut ParsedGoMod) {
                 out.module_path = Some(path.clone());
             }
         }
+        "require" => {
+            if let [GoModTok::Word(path), GoModTok::Word(version), ..] = spec {
+                out.requires.insert(path.clone(), version.clone());
+            }
+        }
         "replace" => {
             if let Some(rep) = parse_replace_spec(spec) {
+                out.replaces_by_old_path
+                    .entry(rep.old_path.clone())
+                    .or_default()
+                    .push(rep.clone());
                 out.replaces.push(rep);
             }
         }
@@ -257,8 +259,7 @@ pub(super) fn parse_go_mod(raw: &[u8]) -> ParsedGoMod {
     };
     let mut out = ParsedGoMod {
         valid: true,
-        module_path: None,
-        replaces: Vec::new(),
+        ..ParsedGoMod::default()
     };
     let mut pos = 0usize;
     let mut directives = 0usize;
@@ -350,8 +351,7 @@ pub(super) fn join_dir(base: &str, rel: &str) -> String {
 
 fn normalize_fs_dir(base_dir: &str, target: &str) -> Option<String> {
     if Path::new(target).is_absolute() {
-        let (is_abs, segs) = path_segments(target)?;
-        return Some(render_segments(is_abs, &segs));
+        return None;
     }
     let (base_abs, mut segs) = path_segments(base_dir)?;
     for comp in Path::new(target).components() {
@@ -394,13 +394,13 @@ pub(super) fn strip_module_prefix(imp_path: &str, mod_path: &str) -> Option<Stri
 }
 
 pub(super) struct GoWorkspace {
-    mods_by_dir: HashMap<String, ParsedGoMod>,
+    mods_by_dir: HashMap<String, Arc<ParsedGoMod>>,
     file_mod_dir: Vec<Option<String>>,
 }
 
 impl GoWorkspace {
     pub(super) fn discover(files: &[String], sources: Sources<'_>) -> Self {
-        let mut probed: HashMap<String, Option<ParsedGoMod>> = HashMap::new();
+        let mut probed: HashMap<String, Option<Arc<ParsedGoMod>>> = HashMap::new();
         let mut file_mod_dir = vec![None; files.len()];
         let mut mods_by_dir = HashMap::new();
         for (idx, file) in files.iter().enumerate() {
@@ -415,12 +415,14 @@ impl GoWorkspace {
                 let entry = probed.entry(dir.clone()).or_insert_with(|| {
                     let mod_path = join_dir(&dir, "go.mod");
                     sources
-                        .read(&mod_path)
+                        .read_bounded(&mod_path, MAX_GO_MOD_BYTES)
                         .ok()
-                        .map(|bytes| parse_go_mod(bytes.as_ref()))
+                        .map(|bytes| Arc::new(parse_go_mod(bytes.as_ref())))
                 });
                 if let Some(parsed) = entry {
-                    mods_by_dir.insert(dir.clone(), parsed.clone());
+                    mods_by_dir
+                        .entry(dir.clone())
+                        .or_insert_with(|| Arc::clone(parsed));
                     file_mod_dir[idx] = Some(dir);
                     break;
                 }
@@ -486,7 +488,7 @@ impl GoWorkspace {
             };
         };
 
-        if let Some(res) = self.resolve_replace(mod_dir, mod_path, &gomod.replaces, imp_path) {
+        if let Some(res) = self.resolve_replace(mod_dir, mod_path, gomod, imp_path) {
             return res;
         }
 
@@ -514,72 +516,69 @@ impl GoWorkspace {
         }
     }
 
+    fn replaced_unresolved(mod_dir: &str, mod_path: &str) -> GoImportResolution {
+        GoImportResolution {
+            in_module: false,
+            module_path: Some(mod_path.to_owned()),
+            module_root: Some(mod_dir.to_owned()),
+            in_module_dir: None,
+            replaced: true,
+            resolved_dir: None,
+        }
+    }
+
     fn resolve_replace(
         &self,
         mod_dir: &str,
         mod_path: &str,
-        replaces: &[GoReplace],
+        gomod: &ParsedGoMod,
         imp_path: &str,
     ) -> Option<GoImportResolution> {
-        let mut best_depth = 0usize;
-        let mut matches: Vec<(&GoReplace, String)> = Vec::new();
-        for rep in replaces {
-            let Some(sub_rel) = strip_module_prefix(imp_path, &rep.old_path) else {
-                continue;
-            };
-            let Some((_, old_segs)) = path_segments(&rep.old_path) else {
-                continue;
-            };
-            let depth = old_segs.len();
-            if depth > best_depth {
-                best_depth = depth;
-                matches.clear();
-                matches.push((rep, sub_rel));
-            } else if depth == best_depth {
-                matches.push((rep, sub_rel));
-            }
-        }
-        if matches.is_empty() {
+        if gomod.replaces_by_old_path.is_empty() {
             return None;
         }
-
-        let unversioned: Vec<&(&GoReplace, String)> = matches
-            .iter()
-            .filter(|(r, _)| r.old_version.is_none())
-            .collect();
-        let chosen = match unversioned.as_slice() {
-            [only] => Some(*only),
-            many if !many.is_empty() => None,
-            _ => {
-                if matches.len() == 1 {
-                    matches.first()
-                } else {
-                    None
+        let mut chosen: Option<(&GoReplace, &str)> = None;
+        let mut prefix_end = Some(imp_path.len());
+        while let Some(end) = prefix_end {
+            let prefix = &imp_path[..end];
+            let sub_rel = if end == imp_path.len() {
+                ""
+            } else {
+                &imp_path[end + 1..]
+            };
+            if !prefix.is_empty()
+                && let Some(cands) = gomod.replaces_by_old_path.get(prefix)
+            {
+                if let Some(req_ver) = gomod.requires.get(prefix) {
+                    let ver_matches: Vec<&GoReplace> = cands
+                        .iter()
+                        .filter(|r| r.old_version.as_deref() == Some(req_ver.as_str()))
+                        .collect();
+                    if ver_matches.len() == 1 {
+                        chosen = Some((ver_matches[0], sub_rel));
+                        break;
+                    }
+                    if ver_matches.len() > 1 {
+                        return Some(Self::replaced_unresolved(mod_dir, mod_path));
+                    }
                 }
+                let unversioned: Vec<&GoReplace> =
+                    cands.iter().filter(|r| r.old_version.is_none()).collect();
+                if unversioned.len() == 1 {
+                    chosen = Some((unversioned[0], sub_rel));
+                    break;
+                }
+                return Some(Self::replaced_unresolved(mod_dir, mod_path));
             }
-        };
-
-        let Some((rep, sub_rel)) = chosen else {
-            return Some(GoImportResolution {
-                in_module: false,
-                module_path: Some(mod_path.to_owned()),
-                module_root: Some(mod_dir.to_owned()),
-                in_module_dir: None,
-                replaced: true,
-                resolved_dir: None,
-            });
-        };
-        if !rep.is_local_dir {
-            return Some(GoImportResolution {
-                in_module: false,
-                module_path: Some(mod_path.to_owned()),
-                module_root: Some(mod_dir.to_owned()),
-                in_module_dir: None,
-                replaced: true,
-                resolved_dir: None,
-            });
+            prefix_end = prefix.rfind('/');
         }
-        let target_root = normalize_fs_dir(mod_dir, &rep.new_path)?;
+        let (rep, sub_rel) = chosen?;
+        if !rep.is_local_dir {
+            return Some(Self::replaced_unresolved(mod_dir, mod_path));
+        }
+        let Some(target_root) = normalize_fs_dir(mod_dir, &rep.new_path) else {
+            return Some(Self::replaced_unresolved(mod_dir, mod_path));
+        };
         let repo_dir = join_dir(&target_root, sub_rel);
         let target_depth = path_segments(&target_root).map_or(0, |(_, s)| s.len());
         let crosses_nested_mod = self
@@ -587,14 +586,7 @@ impl GoWorkspace {
             .and_then(|owner| path_segments(owner).map(|(_, s)| s.len()))
             .is_some_and(|owner_depth| owner_depth > target_depth);
         if crosses_nested_mod {
-            return Some(GoImportResolution {
-                in_module: false,
-                module_path: Some(mod_path.to_owned()),
-                module_root: Some(mod_dir.to_owned()),
-                in_module_dir: None,
-                replaced: true,
-                resolved_dir: None,
-            });
+            return Some(Self::replaced_unresolved(mod_dir, mod_path));
         }
 
         let own_rel = strip_module_prefix(imp_path, mod_path);

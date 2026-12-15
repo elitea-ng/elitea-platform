@@ -306,6 +306,8 @@ module example.com/service
 
 go 1.23
 
+require example.com/shared v1.0.0
+
 replace (
     example.com/shared v1.0.0 => ./vendor_shared
     example.com/external_fork => github.com/fork/external v1.2.3
@@ -832,52 +834,55 @@ fn tsconfig_cycle_oversize_and_bare_extends_fail_closed() {
 
 #[test]
 fn import_resolution_scales_linearly_without_shortest_match_scan() {
-    let mut ts_small = vec![(
-        "apps/caller/src/use.ts".to_owned(),
-        "import { Missing } from '@/Missing';\nexport const x = Missing;\n".to_owned(),
-    )];
-    let mut ts_large = ts_small.clone();
-    for i in 0..300 {
-        ts_small.push((
-            format!("libs/p{i}/src/Missing.ts"),
-            "export const Missing = 1;\n".to_owned(),
+    let ts_bench = |n_files: usize| {
+        let mut entries = Vec::with_capacity(n_files * 2 + 1);
+        let mut pat_entries = String::from("\"@/*\":[\"./src/*\"]");
+        for p in 0..64 {
+            let _ = write!(pat_entries, ",\"@alias{p}/*\":[\"./libs/p{p}/*\"]");
+        }
+        entries.push((
+            "tsconfig.json".to_owned(),
+            format!("{{\"compilerOptions\":{{\"paths\":{{{pat_entries}}}}}}}"),
         ));
-    }
-    for i in 0..1200 {
-        ts_large.push((
-            format!("libs/p{i}/src/Missing.ts"),
-            "export const Missing = 1;\n".to_owned(),
-        ));
-    }
-    let t0 = Instant::now();
-    let rs = parse_repo_owned("typescript", &ts_small, ParseOptions::ekg_v2());
-    let small_us = t0.elapsed().as_micros().max(1);
-    let t1 = Instant::now();
-    let rl = parse_repo_owned("typescript", &ts_large, ParseOptions::ekg_v2());
-    let large_us = t1.elapsed().as_micros();
-    assert_eq!(
-        import_rels(&rs["apps/caller/src/use.ts"])[0].target_file,
-        None
-    );
-    assert_eq!(
-        import_rels(&rl["apps/caller/src/use.ts"])[0].target_file,
-        None
-    );
+        for i in 0..n_files {
+            entries.push((
+                format!("src/mod{i}.ts"),
+                format!("export const m{i} = {i};\n"),
+            ));
+            entries.push((
+                format!("apps/u{i}.ts"),
+                format!(
+                    "import {{ m{i} }} from '@/mod{i}';\nimport {{ miss{i} }} from '@/miss{i}';\nexport const v = m{i};\n"
+                ),
+            ));
+        }
+        let start = Instant::now();
+        let out = parse_repo_owned("typescript", &entries, ParseOptions::ekg_v2());
+        let elapsed = start.elapsed().as_micros().max(1);
+        let imps = import_rels(&out["apps/u0.ts"]);
+        assert_eq!(imps[0].target_file.as_deref(), Some("src/mod0.ts"));
+        assert_eq!(imps[1].target_file, None);
+        elapsed
+    };
+    let small_us = ts_bench(300);
+    let large_us = ts_bench(1200);
 
     let go_bench = |n_pkgs: usize| {
         let mut entries = Vec::with_capacity(n_pkgs + 2);
-        entries.push((
-            "go.mod".to_owned(),
-            "module example.com/scale\n\ngo 1.23\n".to_owned(),
-        ));
+        let mut reps = String::new();
         let mut imps = String::new();
         for i in 0..n_pkgs {
             entries.push((
                 format!("p{i}/f.go"),
                 format!("package p{i}\nfunc F{i}() {{}}\n"),
             ));
+            let _ = writeln!(reps, "    example.com/other{i} => ./other{i}");
             let _ = writeln!(imps, "\"example.com/scale/p{i}\"");
         }
+        entries.push((
+            "go.mod".to_owned(),
+            format!("module example.com/scale\n\ngo 1.23\n\nreplace (\n{reps})\n"),
+        ));
         entries.push((
             "cmd/main.go".to_owned(),
             format!("package main\nimport (\n{imps})\nfunc main() {{}}\n"),
@@ -886,6 +891,10 @@ fn import_resolution_scales_linearly_without_shortest_match_scan() {
         let out = parse_repo_owned("go", &entries, ParseOptions::ekg_v2());
         let elapsed = start.elapsed().as_micros().max(1);
         assert_eq!(import_rels(&out["cmd/main.go"]).len(), n_pkgs);
+        assert_eq!(
+            import_rels(&out["cmd/main.go"])[0].target_file.as_deref(),
+            Some("p0/f.go")
+        );
         elapsed
     };
     let go_500 = go_bench(500);
@@ -927,19 +936,344 @@ fn import_resolution_scales_linearly_without_shortest_match_scan() {
     let py_ratio = (py_1200 * 100) / py_300;
     let ts_ratio = (large_us * 100) / small_us;
     let go_ratio = (go_2000 * 100) / go_500;
+    let max_ratio = if cfg!(not(debug_assertions)) {
+        650
+    } else {
+        800
+    };
     println!(
-        "import_facts scaling: py 300={py_300}us 1200={py_1200}us ratio={py_ratio}x100; ts 300={small_us}us 1200={large_us}us ratio={ts_ratio}x100; go 500={go_500}us 2000={go_2000}us ratio={go_ratio}x100"
+        "import_facts scaling: py 300={py_300}us 1200={py_1200}us ratio={py_ratio}x100; ts 300={small_us}us 1200={large_us}us ratio={ts_ratio}x100; go 500={go_500}us 2000={go_2000}us ratio={go_ratio}x100 (limit={max_ratio})"
     );
     assert!(
-        py_ratio < 800,
+        py_ratio < max_ratio,
         "Python import facts scaling superlinear: {py_ratio}x100"
     );
     assert!(
-        ts_ratio < 800,
+        ts_ratio < max_ratio,
         "TS alias scaling superlinear: {ts_ratio}x100"
     );
     assert!(
-        go_ratio < 800,
+        go_ratio < max_ratio,
         "Go module import scaling superlinear: {go_ratio}x100"
     );
+}
+
+#[test]
+fn ts_prefers_source_over_dts_and_maps_esm_cjs_extensions() {
+    let files = [
+        ("src/types.d.ts", "export interface T { a: number; }\n"),
+        (
+            "src/types.ts",
+            "export interface T { a: number; }\nexport const V = 1;\n",
+        ),
+        ("src/esm.mts", "export const esm = 1;\n"),
+        ("src/esm.ts", "export const wrongEsm = 1;\n"),
+        ("src/cjs.cts", "export const cjs = 1;\n"),
+        ("src/cjs.ts", "export const wrongCjs = 1;\n"),
+        (
+            "src/use.ts",
+            r"
+import type { T } from './types';
+import { V } from './types';
+import { esm } from './esm.mjs';
+import { cjs } from './cjs.cjs';
+export const ok = [V, esm, cjs];
+export type UseT = T;
+",
+        ),
+    ];
+    let res = parse_repo("typescript", &files, ParseOptions::ekg_v2());
+    let imps = import_rels(&res["src/use.ts"]);
+    let by_spec = |spec: &str| {
+        let out: Vec<_> = imps
+            .iter()
+            .filter(|r| r.annotations.get("source_module").and_then(Value::as_str) == Some(spec))
+            .collect();
+        assert!(!out.is_empty(), "missing import for {spec}: {imps:#?}");
+        out
+    };
+    for rel in by_spec("./types") {
+        assert_eq!(rel.target_file.as_deref(), Some("src/types.ts"));
+        assert_eq!(
+            rel.annotations.get("module_file").and_then(Value::as_str),
+            Some("src/types.ts")
+        );
+    }
+    assert_eq!(
+        by_spec("./esm.mjs")[0].target_file.as_deref(),
+        Some("src/esm.mts")
+    );
+    assert_eq!(
+        by_spec("./cjs.cjs")[0].target_file.as_deref(),
+        Some("src/cjs.cts")
+    );
+}
+
+#[test]
+fn ts_paths_longest_prefix_match_does_not_fall_through() {
+    let files = [
+        (
+            "tsconfig.json",
+            r#"{"compilerOptions":{"baseUrl":".","paths":{"@app/*":["./pkgs/*"],"@app/foo/*":["./exact_foo/*"]}}}"#,
+        ),
+        ("pkgs/foo/bar.ts", "export const bar = 1;\n"),
+        ("pkgs/baz/qux.ts", "export const qux = 1;\n"),
+        ("exact_foo/hit.ts", "export const hit = 1;\n"),
+        (
+            "src/use.ts",
+            r"
+import { hit } from '@app/foo/hit';
+import { bar } from '@app/foo/bar';
+import { qux } from '@app/baz/qux';
+export const all = [hit, bar, qux];
+",
+        ),
+    ];
+    let res = parse_repo("typescript", &files, ParseOptions::ekg_v2());
+    let imps = import_rels(&res["src/use.ts"]);
+    assert_eq!(imps[0].target_file.as_deref(), Some("exact_foo/hit.ts"));
+    assert_eq!(
+        imps[1].target_file, None,
+        "@app/foo/bar must not fall back to @app/*"
+    );
+    assert_eq!(imps[2].target_file.as_deref(), Some("pkgs/baz/qux.ts"));
+}
+
+#[test]
+fn js_dotted_relative_specifiers_append_extensions_without_replacing_suffix() {
+    let files = [
+        (
+            "src/Button.jsx",
+            "export default function Button() { return null; }\n",
+        ),
+        ("src/Button.styles.js", "export const box = 'box';\n"),
+        ("src/api.js", "export const legacy = 1;\n"),
+        ("src/api.service.js", "export const svc = 2;\n"),
+        (
+            "src/use.js",
+            r"
+import { box } from './Button.styles';
+import './api.service';
+export const out = box;
+",
+        ),
+    ];
+    let res = parse_repo("javascript", &files, ParseOptions::ekg_v2());
+    let imps = import_rels(&res["src/use.js"]);
+    assert_eq!(imps[0].target_file.as_deref(), Some("src/Button.styles.js"));
+    assert_eq!(
+        imps[0]
+            .annotations
+            .get("module_file")
+            .and_then(Value::as_str),
+        Some("src/Button.styles.js")
+    );
+    assert_eq!(imps[1].target_file.as_deref(), Some("src/api.service.js"));
+    assert_eq!(
+        imps[1]
+            .annotations
+            .get("module_file")
+            .and_then(Value::as_str),
+        Some("src/api.service.js")
+    );
+}
+
+#[test]
+fn ts_and_js_barrel_imports_record_direct_module_file_annotation() {
+    let files = [
+        (
+            "src/pkg/leaf.ts",
+            "export function runLeaf() { return 1; }\n",
+        ),
+        ("src/pkg/index.ts", "export { runLeaf } from './leaf';\n"),
+        (
+            "src/pkg_js/leaf.js",
+            "export function runJs() { return 1; }\n",
+        ),
+        ("src/pkg_js/index.js", "export { runJs } from './leaf';\n"),
+        (
+            "src/app.ts",
+            "import { runLeaf } from './pkg';\nexport const x = runLeaf();\n",
+        ),
+        (
+            "src/app_js.js",
+            "import { runJs } from './pkg_js';\nexport const y = runJs();\n",
+        ),
+    ];
+    let ts_res = parse_repo("typescript", &files[..5], ParseOptions::ekg_v2());
+    let ts_imp = import_rels(&ts_res["src/app.ts"])[0];
+    assert_eq!(ts_imp.target_file.as_deref(), Some("src/pkg/leaf.ts"));
+    assert_eq!(
+        ts_imp
+            .annotations
+            .get("module_file")
+            .and_then(Value::as_str),
+        Some("src/pkg/index.ts")
+    );
+
+    let js_res = parse_repo("javascript", &files[2..], ParseOptions::ekg_v2());
+    let js_imp = import_rels(&js_res["src/app_js.js"])[0];
+    assert_eq!(js_imp.target_file.as_deref(), Some("src/pkg_js/leaf.js"));
+    assert_eq!(
+        js_imp
+            .annotations
+            .get("module_file")
+            .and_then(Value::as_str),
+        Some("src/pkg_js/index.js")
+    );
+}
+
+#[test]
+fn go_import_skips_build_ignore_and_checks_require_versions_for_replace() {
+    let files = [
+        (
+            "go.mod",
+            r"
+module example.com/m
+
+go 1.22
+
+require (
+    example.com/vers v1.1.0
+    example.com/matched v2.0.0
+)
+
+replace (
+    example.com/vers v1.0.0 => ./local
+    example.com/matched => ./unversioned_bad
+    example.com/matched v2.0.0 => ./matched_v2
+    example.com/nested => ./submod
+    example.com/outside => ../escape_root
+)
+",
+        ),
+        (
+            "internal/core/a_first.go",
+            "//go:build ignore\n\npackage main\nfunc main() {}\n",
+        ),
+        ("internal/core/core.go", "package core\nfunc Run() {}\n"),
+        ("local/lib/l.go", "package lib\nfunc L() {}\n"),
+        ("unversioned_bad/b.go", "package matched\nfunc B() {}\n"),
+        ("matched_v2/m.go", "package matched\nfunc M() {}\n"),
+        (
+            "submod/inner/go.mod",
+            "module example.com/nested/sub\n\ngo 1.22\n",
+        ),
+        ("submod/inner/s.go", "package sub\nfunc S() {}\n"),
+        (
+            "cmd/main.go",
+            r#"
+package main
+import (
+    "example.com/m/internal/core"
+    "example.com/vers/lib"
+    "example.com/matched"
+    "example.com/nested/inner"
+    "example.com/outside/pkg"
+)
+func main() {
+    core.Run()
+}
+"#,
+        ),
+    ];
+    let res = parse_repo("go", &files, ParseOptions::ekg_v2());
+    let imps = import_rels(&res["cmd/main.go"]);
+    let find = |p: &str| imps.iter().find(|r| r.target_symbol == p).unwrap();
+
+    // //go:build ignore + package main skipped in favor of `core.go`
+    assert_eq!(
+        find("example.com/m/internal/core").target_file.as_deref(),
+        Some("internal/core/core.go")
+    );
+    // Versioned replace v1.0.0 must NOT apply when require is v1.1.0
+    let vers = find("example.com/vers/lib");
+    assert_eq!(vers.target_file, None);
+    assert_eq!(vers.annotations.get("replaced"), Some(&json!(true)));
+    // Matching versioned replace beats unversioned replace
+    assert_eq!(
+        find("example.com/matched").target_file.as_deref(),
+        Some("matched_v2/m.go")
+    );
+    // Replace targeting nested submodule boundary fails closed
+    assert_eq!(find("example.com/nested/inner").target_file, None);
+    // Replace escaping repo root stays replaced=true and unresolved
+    let esc = find("example.com/outside/pkg");
+    assert_eq!(esc.target_file, None);
+    assert_eq!(esc.annotations.get("replaced"), Some(&json!(true)));
+}
+
+#[test]
+fn python_namespace_and_script_folders_do_not_hijack_bare_stdlib_imports() {
+    let files = [
+        ("ns/json.py", "def loads(s): return s\n"),
+        ("ns/yaml.py", "def safe_load(s): return s\n"),
+        (
+            "ns/inner/use.py",
+            "import json\nimport yaml\nfrom json import loads\ndef f():\n    json.loads('1')\n    yaml.safe_load('')\n    loads('')\n",
+        ),
+        ("tools/json.py", "def loads(s): return s\n"),
+        ("tools/run.py", "import json\ndef main(): json.loads('')\n"),
+        ("src/proj/__init__.pyi", ""),
+        ("src/proj/util.py", "def u(): pass\n"),
+        (
+            "src/proj/core.py",
+            "import json\nfrom proj import util\ndef f():\n    json.loads('')\n    util.u()\n",
+        ),
+        ("hidden_pkg/__init__.pyi", ""),
+        ("hidden_pkg/sub.py", "def secret(): pass\n"),
+        ("caller.py", "import sub\ndef g(): sub.secret()\n"),
+    ];
+    let res = parse_repo("python", &files, ParseOptions::ekg_v2());
+    for file in ["ns/inner/use.py", "tools/run.py", "caller.py"] {
+        for rel in res[file]
+            .relationships
+            .iter()
+            .filter(|r| r.relationship_type == RelationshipType::Calls)
+        {
+            assert_eq!(
+                rel.target_file, None,
+                "{file} hijacked stdlib or __init__.pyi pkg: {rel:?}"
+            );
+        }
+    }
+    let core_calls: Vec<_> = res["src/proj/core.py"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    let json_call = core_calls
+        .iter()
+        .find(|r| r.target_symbol.contains("loads"))
+        .expect("json.loads call");
+    assert_eq!(json_call.target_file, None);
+    let util_call = core_calls
+        .iter()
+        .find(|r| r.target_symbol.contains('u'))
+        .expect("util.u call");
+    assert_eq!(util_call.target_file.as_deref(), Some("src/proj/util.py"));
+}
+
+#[test]
+fn config_loading_rejects_absolute_extends_and_oversized_files() {
+    let huge = vec![b' '; 300 * 1024];
+    let huge_str = String::from_utf8(huge).unwrap();
+    let files = [
+        (
+            "abs_ext/tsconfig.json".to_owned(),
+            "{\"extends\":\"/etc/tsconfig.base.json\",\"compilerOptions\":{\"paths\":{\"@/*\":[\"./src/*\"]}}}".to_owned(),
+        ),
+        ("abs_ext/src/t.ts".to_owned(), "export const t = 1;\n".to_owned()),
+        ("abs_ext/src/u.ts".to_owned(), "import { t } from '@/t';\n".to_owned()),
+        ("abs_base/tsconfig.json".to_owned(), "{\"compilerOptions\":{\"baseUrl\":\"/abs\",\"paths\":{\"@/*\":[\"src/*\"]}}}".to_owned()),
+        ("abs_base/src/t.ts".to_owned(), "export const t = 1;\n".to_owned()),
+        ("abs_base/src/u.ts".to_owned(), "import { t } from '@/t';\n".to_owned()),
+        ("big/tsconfig.json".to_owned(), format!("{{\"compilerOptions\":{{\"paths\":{{\"@/*\":[\"./src/*\"]}}}}}}{huge_str}")),
+        ("big/src/t.ts".to_owned(), "export const t = 1;\n".to_owned()),
+        ("big/src/u.ts".to_owned(), "import { t } from '@/t';\n".to_owned()),
+    ];
+    let res = parse_repo_owned("typescript", &files, ParseOptions::ekg_v2());
+    assert_eq!(import_rels(&res["abs_ext/src/u.ts"])[0].target_file, None);
+    assert_eq!(import_rels(&res["abs_base/src/u.ts"])[0].target_file, None);
+    assert_eq!(import_rels(&res["big/src/u.ts"])[0].target_file, None);
 }
