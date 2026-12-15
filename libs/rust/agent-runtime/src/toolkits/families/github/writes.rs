@@ -587,6 +587,18 @@ impl Fail {
                     "Could not confirm that GitHub did {action}: the request was sent but GitHub's answer was lost or was a server error, so the change may or may not have been made.{because} Check the repository before trying again."
                 ),
             ),
+            GitHubClientErrorCode::AppNotInstalled => (
+                "github.write.app_not_installed",
+                format!(
+                    "Could not {action}: the GitHub App is not installed on this repository. Install it on the repository (selected repositories only) and try again. Nothing was changed."
+                ),
+            ),
+            GitHubClientErrorCode::AppLacksPermission => (
+                "github.write.app_lacks_permission",
+                format!(
+                    "Could not {action}: GitHub refused to give the GitHub App access to this repository (403). Grant the App the permission this change needs (Contents, Pull requests or Issues write) and accept the new permissions on the installation. Nothing was changed."
+                ),
+            ),
             GitHubClientErrorCode::UnsupportedAuthentication => (
                 "github.write.authentication_unsupported",
                 format!(

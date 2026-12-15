@@ -146,6 +146,10 @@ certManager:
     #             writes the Secret's two values; with externalSecrets the
     #             chart renders its ExternalSecret too.
     # A kind left empty is Issuer with create: true, ClusterIssuer without.
+    # With create: false and NAMESPACED issuers, set both kinds to Issuer: the
+    # certificates that name no issuerRef of their own (the OTel collector's,
+    # the LLM gateway's credential client) take this kind, and the render
+    # refuses a per-component issuerRef of kind Issuer beside the default.
     create: false
     internal:
       name: elitea-internal-ca
@@ -8904,10 +8908,16 @@ worker:
   # peer uid(s) in `peerUids` (SO_PEERCRED) — the pod-local Unix-socket
   # sidecar exception to the gRPC-over-mTLS rule (AGENTS.md).
   #
-  # OFF by default: without it a PDF or Office document is reported skipped
-  # `unsupported_type`, as it was before the sidecar existed.
+  # `enabled` is tri-state. null (the default) FOLLOWS indexing: the sidecar
+  # is on whenever the release indexes (main.runtime.indexIngestDispatch), so
+  # PDF and Office documents are read out of the box, and off otherwise.
+  # Set true or false to decide for yourself. With the sidecar off, a PDF or
+  # Office document is reported skipped `extractor_not_enabled` ("document
+  # extractor not enabled on this deployment"). true without indexing is
+  # refused. It adds one container to every worker pod: requests 100m CPU /
+  # 512Mi memory, limit 2560Mi memory (see resources below).
   extractor:
-    enabled: false
+    enabled: null
     image:
       repository: ghcr.io/elitea-ng/elitea-doc-extractor
       # Empty means the chart-wide image.tag.
@@ -8960,7 +8970,10 @@ worker:
     tmpSizeLimit: 64Mi
     resources:
       requests:
-        cpu: 250m
+        # Idle most of the time (it works only during an index run); 100m keeps
+        # the GKE sizing budget (render-gke-budget.sh) and is above the
+        # Autopilot floor (50m / 52Mi).
+        cpu: 100m
         memory: 512Mi
       limits:
         # 2560Mi and not a round 2Gi: the defaults above need maxInputBytes ×

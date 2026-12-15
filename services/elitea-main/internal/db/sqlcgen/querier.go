@@ -100,6 +100,9 @@ type Querier interface {
 	CountCurrentConfigurations(ctx context.Context, arg CountCurrentConfigurationsParams) (int64, error)
 	CountCurrentNotifications(ctx context.Context, arg CountCurrentNotificationsParams) (int64, error)
 	CountCurrentSharedConfigurations(ctx context.Context, arg CountCurrentSharedConfigurationsParams) (int64, error)
+	// Counts the rows ListProjectBucketsForTeardown lists: what project deletion
+	// still has to purge.
+	CountProjectBucketsForTeardown(ctx context.Context, projectID int64) (int64, error)
 	CreateArtifactBucket(ctx context.Context, arg CreateArtifactBucketParams) (EliteaStorageBucket, error)
 	// id::text/RETURNING id::text: transfer_grants.id is a native uuid column;
 	// casting to text on both sides keeps the Go-side type a plain string,
@@ -541,6 +544,13 @@ type Querier interface {
 	ListOwnedPATs(ctx context.Context, userID int32) ([]ListOwnedPATsRow, error)
 	ListPendingAgentExecutionIDs(ctx context.Context, arg ListPendingAgentExecutionIDsParams) ([]string, error)
 	ListPendingToolkitExecuteReadIDs(ctx context.Context, arg ListPendingToolkitExecuteReadIDsParams) ([]string, error)
+	// The ONE definition of "the buckets project deletion owns": every live bucket
+	// row of the project, the hidden workspace bucket (shared/0168) and the system
+	// buckets (reports, tasks, index-artifacts) included. Every artifact read
+	// above hides the workspace bucket; deletion must not, or its objects leak and
+	// the step that counts what is left never reaches zero (#3530).
+	// CountProjectBucketsForTeardown below counts exactly this set.
+	ListProjectBucketsForTeardown(ctx context.Context, projectID int64) ([]EliteaStorageBucket, error)
 	LoadIndexMetaInitializationWork(ctx context.Context, arg LoadIndexMetaInitializationWorkParams) (LoadIndexMetaInitializationWorkRow, error)
 	LoadMCPOAuthClient(ctx context.Context, arg LoadMCPOAuthClientParams) ([]byte, error)
 	LoadRuntimeAdmissionTiming(ctx context.Context, deadlineTtlMillis int64) (LoadRuntimeAdmissionTimingRow, error)

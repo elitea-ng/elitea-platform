@@ -25,8 +25,10 @@ If you're rebuilding a pipeline that still has one of these, replace it with the
 
 A couple of other node-shaped entries are sentinels rather than real node types: `END` marks where a path terminates (see [Pipeline structure](/how-tos/pipelines/structure#ending-a-run)), and `ghost`/the default type are placeholders the editor uses internally.
 
-## Two types that render but never run
+## Code runs only where there is a code sandbox
 
-`code` and `custom` nodes can be added to a pipeline and configured in the flow editor, but the compiler has no execution arm for either one — they're accepted by the editor for future use, not by the runtime today. Don't build a pipeline that depends on one of these actually running; use an equivalent from the nine admitted types instead (a Toolkit node for custom logic that calls out to a service, for example).
+A `code` node runs in the deployment's code sandbox. Where the deployment has none, the Add-node menu does not offer Code, and saving or running a pipeline that has a Code node is refused with "this deployment has no code sandbox" and the id of the node. Remove the node, or ask an administrator to add the code sandbox. If a run still reaches the worker without one, it ends with the message that the pipeline uses a node type that is not available on this deployment.
+
+`custom` nodes render in the flow editor, but the compiler has no execution arm for them. Don't build a pipeline that depends on one; use an equivalent admitted type instead (a Toolkit node for custom logic that calls out to a service, for example).
 
 <Screenshot id="pipeline-nodes-add-menu" alt="Add-node menu showing the nine runtime-admitted node types" />

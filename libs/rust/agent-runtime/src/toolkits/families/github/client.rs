@@ -145,6 +145,16 @@ impl IntoAdk for GitHubClientError {
                 "github.conflict",
                 "GitHub reported a conflict: the target changed or already exists",
             ),
+            GitHubClientErrorCode::AppNotInstalled => (
+                ErrorCategory::NotFound,
+                "github.app.not_installed",
+                "The GitHub App is not installed on the toolkit's repository; install it on that repository",
+            ),
+            GitHubClientErrorCode::AppLacksPermission => (
+                ErrorCategory::Forbidden,
+                "github.app.lacks_permission",
+                "The GitHub App lacks permission for the toolkit's repository; grant the App the permissions the toolkit needs",
+            ),
             GitHubClientErrorCode::UnknownOutcome => (
                 ErrorCategory::Internal,
                 "github.effect.unknown_outcome",
@@ -202,6 +212,20 @@ impl GitHubClient {
     /// Perform the current SDK connection probe through this family client.
     pub(crate) async fn probe(&self) -> Result<(), GitHubClientError> {
         self.rest.probe().await
+    }
+
+    /// Whether the credential is a GitHub App, which pushes over git with an
+    /// installation token minted per push.
+    pub(crate) fn uses_app(&self) -> bool {
+        self.rest.uses_app()
+    }
+
+    /// The installation token (user `x-access-token`) a git push to this
+    /// App's repository presents; `None` for any other credential.
+    pub(crate) async fn app_git_secret(
+        &self,
+    ) -> Result<Option<zeroize::Zeroizing<String>>, GitHubClientError> {
+        self.rest.app_git_secret().await
     }
 }
 

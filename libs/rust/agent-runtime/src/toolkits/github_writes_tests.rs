@@ -54,6 +54,8 @@ struct Hit {
     path: String,
     query: String,
     body: Option<Value>,
+    /// The `Authorization` header (fixture credentials only).
+    authorization: Option<String>,
 }
 
 #[derive(Default)]
@@ -110,6 +112,17 @@ impl Script {
             .collect()
     }
 
+    /// A route outside the repository's own path (`/api/v3/...`).
+    fn json_at(&self, method: &str, path: &str, status: u16, body: Value) -> &Self {
+        self.routes
+            .lock()
+            .expect("routes")
+            .entry(format!("{method} /api/v3{path}"))
+            .or_default()
+            .push_back(Reply::Json(status, body));
+        self
+    }
+
     fn json(&self, method: &str, path: &str, status: u16, body: Value) -> &Self {
         self.on(method, path, Reply::Json(status, body))
     }
@@ -141,6 +154,11 @@ impl Transport for Script {
             path: path.clone(),
             query: request.url().query().unwrap_or_default().to_owned(),
             body,
+            authorization: request
+                .headers()
+                .get("authorization")
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned),
         });
         let key = format!("{method} {path}");
         let graph_reply = if path == "/api/graphql" {
@@ -3173,5 +3191,113 @@ async fn every_github_tool_is_a_valid_openai_function_definition() {
                 );
             }
         }
+    }
+}
+
+// ----- a GitHub App credential (#3855) ---------------------------------------------
+
+/// The same toolkit authenticating as a GitHub App: every call but the two
+/// App lookups carries a minted installation token, never the App JWT.
+#[tokio::test]
+async fn a_github_app_credential_reads_and_writes_through_an_installation_token() {
+    let mut app = settings(&[]);
+    app.insert(
+        "github_configuration".to_owned(),
+        json!({
+            "configuration_type": "github",
+            "base_url": "https://github.example.test/api/v3/",
+            "app_id": "7001",
+            "app_private_key": format!(
+                "-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----",
+                super::github_tests::TEST_PKCS8_KEY_BODY
+            ),
+        }),
+    );
+    let script = Arc::new(Script::default());
+    script.json("GET", "/installation", 200, json!({"id": 5}));
+    script.json_at(
+        "POST",
+        "/app/installations/5/access_tokens",
+        201,
+        json!({"token": "ghs_fixture_installation", "expires_at": "2099-01-01T00:00:00Z"}),
+    );
+    script.json(
+        "GET",
+        "/issues/3",
+        200,
+        json!({
+            "number": 3, "title": "Bug", "body": "text", "state": "open",
+            "html_url": "https://github.example.test/EliteaAI/elitea-platform/issues/3",
+            "user": {"login": "octocat"}, "labels": [], "assignees": [], "comments": 0,
+            "created_at": "2026-12-01T10:00:00Z", "updated_at": "2026-12-01T10:00:00Z"
+        }),
+    );
+    script.json(
+        "POST",
+        "/issues/3/comments",
+        201,
+        json!({"html_url": "https://github.example.test/EliteaAI/elitea-platform/issues/3#issuecomment-1"}),
+    );
+    let config = GitHubToolkitConfig::parse(&app).expect("an App configuration");
+    let client =
+        Arc::new(GitHubClient::test_with_transport(config, script.clone()).expect("client"));
+    let api: Arc<dyn GitHubApi> = client.clone();
+    let writer = WriteBinding {
+        client: client.clone(),
+        office: None,
+    };
+    let policy = Arc::new(ToolAdmissionPolicy::new(&[], &BTreeMap::new()).expect("policy"));
+    let toolset = test_build_with_writer(
+        "team-github",
+        "EliteaAI/elitea-platform",
+        &super::families::github::tools::test_served_names(),
+        &policy,
+        &api,
+        &writer,
+    )
+    .expect("toolset");
+    let readonly: Arc<dyn ReadonlyContext> = context();
+    let tools = adk_core::Toolset::tools(&toolset, readonly)
+        .await
+        .expect("tools");
+    let rig = Rig { tools, client };
+
+    let read = rig.call("get_issue", json!({"issue_number": 3})).await;
+    assert!(read.to_string().contains("Bug"), "{read}");
+    let says = rig
+        .says(
+            "comment_on_issue",
+            json!({"issue_number": "3", "comment": "Looks good"}),
+        )
+        .await;
+    assert!(says.starts_with("Comment added successfully"), "{says}");
+
+    let hits = script.hits();
+    let lines: Vec<String> = hits
+        .iter()
+        .map(|hit| format!("{} {}", hit.method, hit.path))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            "GET /api/v3/repos/EliteaAI/elitea-platform/installation",
+            "POST /api/v3/app/installations/5/access_tokens",
+            "GET /api/v3/repos/EliteaAI/elitea-platform/issues/3",
+            "POST /api/v3/repos/EliteaAI/elitea-platform/issues/3/comments",
+        ]
+    );
+    assert_eq!(
+        body_of(&hits[1]),
+        &json!({"repositories": ["elitea-platform"]})
+    );
+    for hit in &hits[..2] {
+        let jwt = hit.authorization.as_deref().expect("a JWT");
+        assert_eq!(jwt.matches('.').count(), 2, "an App JWT");
+    }
+    for hit in &hits[2..] {
+        assert_eq!(
+            hit.authorization.as_deref(),
+            Some("Bearer ghs_fixture_installation")
+        );
     }
 }

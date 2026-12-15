@@ -78,7 +78,8 @@ export function parseMarkdownFull(text: string): ParsedMarkdown {
   const { toolkits, tools, skipped: toolkitSkipped } = collectToolkits(front, name);
   const { skills, skillRefs, skipped: skillSkipped } = collectSkills(front, name);
   const skipped = [...toolkitSkipped, ...skillSkipped];
-  if (front['pipeline_settings'] !== undefined) skipped.push(`${name}: pipeline_settings`);
+  const layout = front['pipeline_settings'];
+  if (layout !== undefined && (typeof layout !== 'object' || layout === null || Array.isArray(layout))) skipped.push(`${name}: pipeline_settings`);
   const avatar = frontAvatar(front);
   if (avatar.unreadable === true) {
     skipped.push(t('features.agentLifecycle.import.avatarUnreadable', '{{name}}: avatar (not a default avatar or a map of files)', { name }));

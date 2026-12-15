@@ -58,3 +58,47 @@ export function runPreview(groups: readonly Readonly<Record<string, unknown>>[] 
   const oneLine = first.text.replace(/\s+/g, ' ');
   return oneLine.length > MAX_PREVIEW ? `${oneLine.slice(0, MAX_PREVIEW - 1)}…` : oneLine;
 }
+
+/** The identity an admitted Test run keeps of its two messages (`EditorTestRun`). */
+export interface RunMessageRefs {
+  readonly question_id: string;
+  readonly response_message_id: string;
+  readonly response_message_group_id?: number | undefined;
+}
+
+export interface RunMessages {
+  readonly input: string | undefined;
+  readonly response: string | undefined;
+}
+
+function textOrUndefined(group: Readonly<Record<string, unknown>> | undefined): string | undefined {
+  if (group === undefined) return undefined;
+  const text = textOf(group).trim();
+  return text === '' ? undefined : text;
+}
+
+/**
+ * The input and the response text of one admitted Test run (#3786), read from the message groups the
+ * conversation read already embeds: the question by its uuid, the response by its group id (or uuid).
+ * A group outside the loaded window gives `undefined`, never a guess.
+ */
+export function runMessagesOf(
+  groups: readonly Readonly<Record<string, unknown>>[] | undefined,
+  run: RunMessageRefs,
+): RunMessages {
+  const all = groups ?? [];
+  const question = all.find((group) => group['uuid'] === run.question_id);
+  const response = all.find(
+    (group) =>
+      (run.response_message_group_id !== undefined && group['id'] === run.response_message_group_id) ||
+      group['uuid'] === run.response_message_id,
+  );
+  return { input: textOrUndefined(question), response: textOrUndefined(response) };
+}
+
+/** One line of a run's input for a list row, bounded; `undefined` while it is not known. */
+export function oneLinePreview(text: string | undefined): string | undefined {
+  if (text === undefined) return undefined;
+  const oneLine = text.replace(/\s+/g, ' ');
+  return oneLine.length > MAX_PREVIEW ? `${oneLine.slice(0, MAX_PREVIEW - 1)}…` : oneLine;
+}

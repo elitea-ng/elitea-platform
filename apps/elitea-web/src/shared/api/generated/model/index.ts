@@ -1058,6 +1058,7 @@ export * from "./pipelineInboundTriggerModeRequest.zod";
 export * from "./pipelineInboundTriggerRunAccepted.zod";
 export * from "./pipelineInboundTriggerRunRequest.zod";
 export * from "./pipelineSchedule.zod";
+export * from "./pipelineScheduleRefusal.zod";
 export * from "./pipelineScheduleUpdate.zod";
 export * from "./pipelineSettings.zod";
 export * from "./pipelineThreadTargetRefusal.zod";

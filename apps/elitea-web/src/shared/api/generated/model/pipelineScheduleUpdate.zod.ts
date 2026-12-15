@@ -47,13 +47,23 @@ export const pipelineScheduleUpdatePromptMax = 32768;
 
 export const PipelineScheduleUpdate = zod
   .object({
-    cron: zod.string(),
+    cron: zod
+      .string()
+      .describe(
+        "Client contract 1.133. Five fields. The runs of an active schedule must be at least 5 minutes apart, measured over its next 1000 runs: a closer one is refused with 400 `schedule_too_frequent`. A paused schedule (`active` false) is saved as it is, so one saved before 1.133 can still be stopped. An expression that carries its own `CRON_TZ=` or `TZ=` prefix is refused with 400 `schedule_cron_timezone_prefix`; use `timezone`.\n",
+      ),
     active: zod.boolean().optional(),
+    timezone: zod
+      .string()
+      .nullish()
+      .describe(
+        "Client contract 1.133. An IANA time zone name, such as `Europe/Berlin` or `America/New_York`, that the cron is evaluated in. Null or an empty string is UTC. Absent keeps the stored zone. A name Go cannot load, and `Local`, are refused with 400 `schedule_timezone_invalid`.\n",
+      ),
     input: zod
       .string()
       .optional()
       .describe(
-        "The text a pipeline run starts with. A `workspace_thread` schedule does not read it.",
+        "The text a pipeline run starts with. A `workspace_thread` schedule does not read it. Client contract 1.133: with no input a pipeline run starts with `[Scheduled execution triggered]`.\n",
       ),
     target_kind: zod
       .string()

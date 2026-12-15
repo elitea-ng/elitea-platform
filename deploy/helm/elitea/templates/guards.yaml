@@ -11,6 +11,8 @@
 
 {{- include "elitea.applyGlobals" . }}{{- /* idempotent; see _globals.tpl */}}
 {{- include "elitea.applyFeatureSwitches" . }}{{- /* idempotent; see _feature-switches.tpl */}}
+{{- include "elitea.guardOtlpPlainHttp" . }}{{- /* #3842: http:// OTLP override with mTLS on; see _chart-upgrade-guards.tpl */}}
+{{- include "elitea.guardSharedIssuerKind" . }}{{- /* #3842: namespaced issuers, ClusterIssuer default */}}
 {{- include "elitea.compiledSnapshots.validate" . }}
 {{- include "elitea.codeNodes.validateWorker" . }}
 {{- include "elitea.scaling.validateClusterAddons" . }}
@@ -162,7 +164,11 @@
 {{- if and ((.Values.worker.runtime | default dict).memoryEmbeddingModel) (not (include "elitea.indexingEnabled" .)) }}
 {{- fail "worker.runtime.memoryEmbeddingModel needs indexing (main.runtime.enabled=true and main.runtime.indexIngestDispatch.enabled=true, with a vector store). The Rust worker's memory toolkit keeps its memories in elitea-vector and reaches it with the claim's vector token, which exists only while the deployment indexes (worker unit M9)." }}
 {{- end }}
-{{- if and ((.Values.worker.extractor | default dict).enabled) (not (include "elitea.indexingEnabled" .)) }}
+{{- $extractorEnabled := (.Values.worker.extractor | default dict).enabled }}
+{{- if and (not (kindIs "invalid" $extractorEnabled)) (not (kindIs "bool" $extractorEnabled)) }}
+{{- fail (printf "worker.extractor.enabled must be true, false or null (follow indexing), not %s %v. With --set, use --set worker.extractor.enabled=false, not --set-string." (kindOf $extractorEnabled) $extractorEnabled) }}
+{{- end }}
+{{- if and (kindIs "bool" (.Values.worker.extractor | default dict).enabled) ((.Values.worker.extractor | default dict).enabled) (not (include "elitea.indexingEnabled" .)) }}
 {{- fail "worker.extractor.enabled needs indexing (main.runtime.enabled=true and main.runtime.indexIngestDispatch.enabled=true, with a vector store). The document extraction sidecar (elitea-doc-extractor, ADR-0030 I1) is dialled by the Rust worker's index runs over a socket in the worker pod and by nothing else." }}
 {{- end }}
 

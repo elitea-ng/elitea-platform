@@ -134,6 +134,7 @@ export function EntityLifecycleControls({
         isPublished={isPublished}
         {...(versionId === undefined ? {} : { onShareVersion: () => share(versionId) })}
         onShareEntity={() => share(undefined)}
+        {...(entity === 'pipelines' ? { shareEntityLabel: t('features.agentLifecycle.menu.sharePipeline', 'Share pipeline link') } : {})}
         entityActions={entityActionHandlers(onExport, onDelete)}
         {...(onCompareVersions === undefined ? {} : { onCompareVersions })}
         {...releaseHistoryHandler(entity, () => setHistoryOpen(true))}

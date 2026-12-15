@@ -578,9 +578,19 @@ pub(crate) fn pipeline_continuation_start(
                 .map_err(|error| direct_hitl_admission_error(&error))?;
             PipelineNativeStart::StaticTools(decisions)
         } else if payload.should_continue && !payload.hitl_resume {
-            if !payload.mcp_tokens.is_empty()
-                || !payload.ignored_mcp_servers.is_empty()
-                || !payload.user_declined_mcp_servers.is_empty()
+            // The text answer to an authored `interrupt_before`/`interrupt_after`
+            // is named by its meta marker, never by the session MCP tokens the
+            // frozen first turn carried: those tokens would otherwise read as an
+            // MCP authorization continuation and refuse the resume (#3781).
+            let static_text_resume = payload
+                .meta
+                .contains_key(super::graph::static_pause::PIPELINE_STATIC_RESUME_META_KEY)
+                && payload.ignored_mcp_servers.is_empty()
+                && payload.user_declined_mcp_servers.is_empty();
+            if !static_text_resume
+                && (!payload.mcp_tokens.is_empty()
+                    || !payload.ignored_mcp_servers.is_empty()
+                    || !payload.user_declined_mcp_servers.is_empty())
             {
                 PipelineMcpAuthorizationContinuation::from_payload(payload)
                     .map(PipelineNativeStart::McpAuthorization)

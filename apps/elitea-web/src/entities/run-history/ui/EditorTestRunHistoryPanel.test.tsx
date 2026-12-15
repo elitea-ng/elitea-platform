@@ -180,7 +180,7 @@ describe("editor Test receipt History", () => {
       url.pathname.includes("/conversation/"),
     )) {
       expect(url.searchParams.get("editor_test_runs")).toBe("true");
-      expect(url.searchParams.get("messages_limit")).toBe("0");
+      expect(url.searchParams.get("messages_limit")).toBe("200");
     }
     client.clear();
   });
@@ -506,5 +506,46 @@ describe("editor Test receipt History", () => {
         { name: "Next" },
       ),
     ).toBeDisabled();
+  });
+
+  it("shows each run's input and response text and filters the loaded page by status (#3786)", async () => {
+    const user = userEvent.setup();
+    listing();
+    const failed = { ...run(1), state: "FAILED", question_id: "30000000-0000-4000-8000-000000000002" };
+    const text = (id: number, uuid: string, role: string, content: string): object => ({
+      id,
+      uuid,
+      role,
+      message_items: [{ item_type: "text_message", item_details: { content } }],
+    });
+    server.use(
+      http.get("/api/v2/elitea_core/conversation/prompt_lib/1/42", () =>
+        HttpResponse.json({
+          ...detail(42, [failed, run(0)]),
+          message_groups: [
+            text(1, run(0).question_id, "user", "first question"),
+            text(100, run(0).response_message_id, "assistant", "first answer"),
+            text(2, failed.question_id, "user", "second question"),
+            text(101, failed.response_message_id, "assistant", "second answer"),
+          ],
+        }),
+      ),
+      http.get("/api/v2/elitea_core/message_traces/prompt_lib/1/42", () =>
+        HttpResponse.json({ rows: [], total: 0 }),
+      ),
+    );
+    renderPanel();
+    const rows = await screen.findAllByTestId("editor-test-run-history-row");
+    expect(rows[0]).toHaveTextContent("second question");
+    expect(rows[1]).toHaveTextContent("first question");
+
+    await user.click(rows[1]!);
+    expect(await screen.findByTestId("editor-test-run-input")).toHaveTextContent("first question");
+    expect(screen.getByTestId("editor-test-run-response")).toHaveTextContent("first answer");
+
+    await user.click(within(screen.getByTestId("editor-test-run-status-filter").closest("div")!).getByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: "FAILED" }));
+    expect(screen.getAllByTestId("editor-test-run-history-row")).toHaveLength(1);
+    expect(screen.getByTestId("editor-test-run-history-row")).toHaveTextContent("second question");
   });
 });

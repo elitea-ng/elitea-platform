@@ -455,6 +455,17 @@ jobs:
           # NetworkPolicy rule (ADR-0058 E8.19, #2691).
           bash deploy/helm/tests/render-sandbox-supervisor-metrics.sh
 
+      # #3842: the 7.11.0 upgrade traps. No workload in an early Argo CD wave
+      # mounts a Secret a later wave produces, and the issuer-kind and
+      # plain-http OTLP guards refuse their shapes and nothing near them.
+      - name: Sync waves and the chart upgrade guards render
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -c "import yaml" 2>/dev/null \
+            || python3 -m pip install --quiet --disable-pip-version-check pyyaml
+          bash deploy/helm/tests/render-sync-waves.sh
+          bash deploy/helm/tests/render-chart-upgrade-guards.sh
+
       # externalSecrets: one ExternalSecret per Secret the pods read. The test
       # derives the read set from the RENDERED workloads, so a template that
       # starts reading a new Secret fails here until the inventory learns it,

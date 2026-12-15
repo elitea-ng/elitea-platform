@@ -7,7 +7,7 @@ import Tooltip from '@mui/material/Tooltip';
 import { useTheme, type SxProps, type Theme } from '@mui/material/styles';
 
 import { t } from '@/shared/i18n';
-import { handleCopy } from '@/shared/lib/clipboard';
+import { tryCopyToClipboard } from '@/shared/lib/clipboard';
 import { BaseModal } from '@/shared/ui/BaseModal';
 import { CodeMirrorEditor } from '@/shared/ui/CodeMirrorEditor';
 import type { CodeMirrorEditorHandle } from '@/shared/ui/CodeMirrorEditor';
@@ -15,6 +15,7 @@ import { CopyLinkIcon } from '@/shared/ui/icons/copy-link-icon';
 import { FullScreenIcon } from '@/shared/ui/icons/full-screen-icon';
 import { createYamlLanguage } from '../lib/yamlLanguage';
 import { createYamlLinter, YAML_ERROR_MARK_CLASS } from '../lib/yamlLint';
+import { YamlCopiedToast } from './YamlCopiedToast';
 import { LegacyYamlConversionNotice } from './LegacyYamlConversionNotice';
 import { useLegacyYamlPaste } from './useLegacyYamlPaste';
 
@@ -179,6 +180,7 @@ export function YamlCodeEditor({
 }: YamlCodeEditorProps): ReactNode {
   const theme = useTheme();
   const [isFullScreen, setIsFullScreen] = useState(false);
+  const [copiedOpen, setCopiedOpen] = useState(false);
   const inlineEditorRef = useRef<CodeMirrorEditorHandle | null>(null);
   const fullScreenEditorRef = useRef<CodeMirrorEditorHandle | null>(null);
   // A pasted legacy pipeline is converted in place, with a notice (issue 2930).
@@ -214,8 +216,9 @@ export function YamlCodeEditor({
   const onCopy = useCallback(() => {
     const activeHandle = isFullScreen ? fullScreenEditorRef.current : inlineEditorRef.current;
     const liveCode = activeHandle?.getCode() ?? code;
-    void handleCopy(liveCode);
+    void tryCopyToClipboard(liveCode).then((copied) => setCopiedOpen(copied));
   }, [code, isFullScreen]);
+  const closeCopied = useCallback(() => setCopiedOpen(false), []);
 
   const onOpenFullScreen = useCallback(() => {
     flushEditorIfDirty(inlineEditorRef.current);
@@ -306,6 +309,7 @@ export function YamlCodeEditor({
           }
         />
       )}
+      <YamlCopiedToast open={copiedOpen} onClose={closeCopied} />
     </Box>
   );
 }

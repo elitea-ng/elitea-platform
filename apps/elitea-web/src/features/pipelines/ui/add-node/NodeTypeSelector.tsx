@@ -6,8 +6,10 @@ import Popover, { type PopoverOrigin, type PopoverPosition } from '@mui/material
 import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
+import { isCodeSandboxAvailable, useRuntimeCapabilities } from '@/shared/api/runtimeCapabilities';
 import { t } from '@/shared/i18n';
 
+import { FlowEditorConstants } from '../../lib/flow-editor/constants';
 import type { PipelineNodeType } from '../../lib/flow-editor/constants/flowEditor.constants';
 import { NodeTypeCard } from './NodeTypeCard';
 import {
@@ -74,10 +76,15 @@ export const NodeTypeSelector = memo(function NodeTypeSelector({
   anchorOrigin = DEFAULT_ANCHOR_ORIGIN,
   transformOrigin = DEFAULT_TRANSFORM_ORIGIN,
 }: NodeTypeSelectorProps): ReactNode {
+  // A Code node needs the deployment's code sandbox (#3780): without one it is
+  // not offered, rather than saved and refused when the pipeline runs.
+  const hasCodeSandbox = isCodeSandboxAvailable(useRuntimeCapabilities());
   const nodeTypes = useMemo(() => {
-    const addableTypes = getAddableNodeTypes();
+    const addableTypes = getAddableNodeTypes().filter(
+      (type) => hasCodeSandbox || type !== FlowEditorConstants.PipelineNodeTypes.Code,
+    );
     return availableTypes ? addableTypes.filter((type) => availableTypes.includes(type)) : addableTypes;
-  }, [availableTypes]);
+  }, [availableTypes, hasCodeSandbox]);
 
   const openLayoutRef = useRef<NodeTypeSelectorLayout | null>(null);
 

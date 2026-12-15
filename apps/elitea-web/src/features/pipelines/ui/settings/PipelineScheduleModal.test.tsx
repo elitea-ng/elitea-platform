@@ -54,8 +54,35 @@ describe('PipelineScheduleModal', () => {
 
     await user.click(getByRole('button', { name: 'Apply' }));
 
-    expect(onSubmit).toHaveBeenCalledWith('0 0 * * 6');
+    expect(onSubmit).toHaveBeenCalledWith('0 0 * * 6', undefined, 'UTC');
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('shows the stored time zone and submits it (issue 3782)', async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    renderWithTheme(<PipelineScheduleModal open onClose={vi.fn()} onSubmit={onSubmit} cron="0 9 * * *" timezone="Europe/Berlin" />);
+
+    expect(screen.getByTestId('schedule-timezone-input')).toHaveValue('Europe/Berlin');
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(onSubmit).toHaveBeenCalledWith('0 9 * * *', undefined, 'Europe/Berlin');
+  });
+
+  it('starts a new schedule in the browser time zone, and a stored one without a zone in UTC', () => {
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+      locale: 'en-US',
+      calendar: 'gregory',
+      numberingSystem: 'latn',
+      timeZone: 'America/Toronto',
+    });
+    const fresh = renderWithTheme(<PipelineScheduleModal open onClose={vi.fn()} onSubmit={vi.fn()} />);
+    expect(screen.getByTestId('schedule-timezone-input')).toHaveValue('America/Toronto');
+    fresh.unmount();
+
+    renderWithTheme(<PipelineScheduleModal open onClose={vi.fn()} onSubmit={vi.fn()} cron="0 9 * * *" timezone={null} />);
+    expect(screen.getByTestId('schedule-timezone-input')).toHaveValue('UTC');
+    vi.restoreAllMocks();
   });
 
   it('switches to the Advanced raw-text mode', async () => {
@@ -190,8 +217,8 @@ describe('PipelineScheduleModal — Runs on a handed-off workspace thread (ADR-0
     const { onSubmit, onClose, user } = renderTargeted();
     expect(await screen.findByLabelText('This pipeline')).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Apply' }));
-    expect(onSubmit).toHaveBeenCalledWith('0 0 * * 6');
-    expect(onSubmit.mock.calls[0]).toHaveLength(1);
+    expect(onSubmit).toHaveBeenCalledWith('0 0 * * 6', undefined, 'UTC');
+    expect(onSubmit.mock.calls[0]?.[1]).toBeUndefined();
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -205,7 +232,7 @@ describe('PipelineScheduleModal — Runs on a handed-off workspace thread (ADR-0
     await user.type(screen.getByTestId('thread-target-prompt'), 'Run the nightly checks.');
     await user.click(screen.getByRole('button', { name: 'Apply' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
-    expect(onSubmit).toHaveBeenCalledWith('0 0 * * 6', { target_kind: 'workspace_thread', conversation_uuid: THREAD, prompt: 'Run the nightly checks.' });
+    expect(onSubmit).toHaveBeenCalledWith('0 0 * * 6', { target_kind: 'workspace_thread', conversation_uuid: THREAD, prompt: 'Run the nightly checks.' }, 'UTC');
   });
 
   it('marks a missing thread and message, and does not save', async () => {
@@ -229,10 +256,10 @@ describe('PipelineScheduleModal — Runs on a handed-off workspace thread (ADR-0
       conversation_uuid: THREAD,
       prompt: 'Run the nightly checks and fix what fails.',
       grant: { continue_step_limit: true, continue_output_limit: true, goal_check: true, chain: { max_continuations: 5 } },
-    }));
+    }, 'UTC'));
     await user.click(screen.getByLabelText('This pipeline'));
     await user.click(screen.getByRole('button', { name: 'Apply' }));
-    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith('0 0 * * 6', { target_kind: 'pipeline' }));
+    await waitFor(() => expect(onSubmit).toHaveBeenLastCalledWith('0 0 * * 6', { target_kind: 'pipeline' }, 'UTC'));
   });
 
   it('shows not_handed_off on the thread field and stays open', async () => {
@@ -269,7 +296,7 @@ describe('PipelineScheduleModal — Runs on a handed-off workspace thread (ADR-0
       conversation_uuid: THREAD,
       prompt: 'Run the nightly checks.',
       grant: { continue_step_limit: true, continue_output_limit: true, goal_check: true, chain: { max_continuations: 500 } },
-    });
+    }, 'UTC');
     expect(await screen.findByTestId('thread-target-grant-error')).toHaveTextContent('Most automatic continuations: the value is more than the platform maximum.');
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -292,7 +319,7 @@ describe('PipelineScheduleModal — Runs on a handed-off workspace thread (ADR-0
       conversation_uuid: THREAD,
       prompt: 'Run the nightly checks.',
       grant: { continue_step_limit: true, continue_output_limit: true, goal_check: true, chain: { max_continuations: 7 } },
-    }));
+    }, 'UTC'));
   });
 
   it('shows a chain limit that is not valid, and does not save', async () => {

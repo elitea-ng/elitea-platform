@@ -35,3 +35,7 @@ export type {
   ParseSuccess,
 } from './model';
 export { CRON_FIELD_BOUNDS, CRON_FIELD_ORDER, DEFAULT_EXPRESSION_STATE } from './model';
+
+/** The time zone of a pipeline schedule (issue 3782): the picker and its helpers. */
+export { TimeZoneField } from './TimeZoneField';
+export { browserTimeZone, formatInTimeZone, storedTimeZone } from './timezone';
