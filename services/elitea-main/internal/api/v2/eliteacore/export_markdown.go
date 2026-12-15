@@ -409,7 +409,9 @@ func markdownAgentType(raw string) string {
 		return "agent"
 	}
 	if raw == "" {
-		return "react"
+		// An empty stored type is a plain agent; `react` is a type the runtime
+		// cannot run, and import refuses it (#3742).
+		return "agent"
 	}
 	return raw
 }

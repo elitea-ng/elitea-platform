@@ -21,6 +21,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentmemory"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
@@ -608,6 +609,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 						return
 					}
 				}
+			}
+			if !checkAgentType(w, vBody, "") {
+				return
 			}
 			if err := validateConversationStarters(vBody["conversation_starters"]); err != nil {
 				apierr.Write(w, err)
@@ -1352,6 +1356,20 @@ func (h *Handler) CreateVersion(w http.ResponseWriter, r *http.Request) {
 	}
 	userID := strconv.FormatInt(ownerID, 10)
 
+	if value, _ := body["agent_type"].(string); value != "" {
+		if _, accepted := agenttype.Normalize(value); accepted {
+			_ = checkAgentType(w, body, "") // normalizes `agent` to `openai`
+		} else {
+			stored := ""
+			if h.applicationHasAgentType(r.Context(), projectID, applicationID, value) {
+				stored = value
+			}
+			if !checkAgentType(w, body, stored) {
+				return
+			}
+		}
+	}
+
 	// #898 — the same ceiling the save path applies, on a new version.
 	if _, _, notesErr := validateNotes(body); notesErr != nil {
 		apierr.Write(w, notesErr)
@@ -1530,6 +1548,10 @@ func (h *Handler) UpdateVersion(w http.ResponseWriter, r *http.Request) {
 			apierr.Write(w, apierr.BadRequest("agent_type cannot be empty"))
 			return
 		}
+		if !checkAgentType(w, body, storedAgentType) {
+			return
+		}
+		agentType, _ = body["agent_type"].(string)
 		v.AgentType = agentType
 		v.Present.AgentType = true
 	}
