@@ -29,8 +29,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/securitysignal"
 )
 
@@ -78,26 +76,28 @@ func historyDigest(keyDigest string) string {
 }
 
 // baselineThreshold records e's members in the history of its window and
-// answers the threshold in effect for the group.
-func (ev *Evaluator) baselineThreshold(ctx context.Context, tx pgx.Tx, e securitysignal.Entry, j job, now, start time.Time) (int, error) {
+// answers the threshold in effect for the group. cache keeps the baselines
+// read from store.
+func baselineThreshold(ctx context.Context, store counterStore, cache *baselineCache, e securitysignal.Entry, j job,
+	now, start time.Time) (int, error) {
 	history := historyDigest(j.keyDigest)
 	window := strconv.FormatInt(start.Unix(), 10)
 	for _, member := range j.members {
-		if _, err := tx.Exec(ctx, upsertCounterSQL, j.rule.ID, history, memberID(member+"@"+window), e.ProjectID, now,
-			e.EventID, j.window.Microseconds(), serverOrigin(e)); err != nil {
+		if err := store.record(ctx, memberRow{ruleID: j.rule.ID, group: history, member: memberID(member + "@" + window),
+			projectID: e.ProjectID, at: now, eventID: e.EventID, window: j.window, server: serverOrigin(e)}); err != nil {
 			return 0, fmt.Errorf("security signal rule baseline history: %w", err)
 		}
 	}
 	key := j.rule.ID + "\x00" + j.keyDigest
-	base, ok := ev.baselines.get(key, start)
+	base, ok := cache.get(key, start)
 	if !ok {
 		period := j.rule.Baseline.Period
-		var rows int64
-		if err := tx.QueryRow(ctx, countHistorySQL, j.rule.ID, history, now.Add(-period), start).Scan(&rows); err != nil {
-			return 0, fmt.Errorf("security signal rule baseline: %w", err)
+		rows, err := store.countHistory(ctx, j.rule.ID, history, now.Add(-period), start)
+		if err != nil {
+			return 0, err
 		}
 		base = float64(rows) / (float64(period) / float64(j.window))
-		ev.baselines.put(key, start, base)
+		cache.put(key, start, base)
 	}
 	return ThresholdOverBaseline(j.threshold, j.settings.Multiple, base), nil
 }

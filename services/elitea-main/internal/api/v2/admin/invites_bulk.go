@@ -77,6 +77,7 @@ import (
 	"time"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/adminaccess"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/notifications"
 )
 
 // The permissions the legacy runtime declares on the two forms this route
@@ -134,6 +135,9 @@ type bulkInviteResult struct {
 	// elevation (ADR-0059 R2.12b): in effect while it is active, written to
 	// the project only once its review confirms it.
 	Provisional bool `json:"provisional"`
+	// newMember says the pair made the user a member of the project (they
+	// held no role there before): that user is told (issue 3707).
+	newMember bool
 }
 
 // bulkInviteSummary counts each outcome once, so a console can say "38 added,
@@ -239,10 +243,14 @@ func (h *Handler) BulkInviteMembers(w http.ResponseWriter, r *http.Request) {
 		Requested: len(users) * len(projects),
 		Results:   make([]bulkInviteResult, 0, len(users)*len(projects)),
 	}
+	var joined []notifications.UserAddedToProject
 	for _, userID := range users {
 		for _, projectID := range projects {
 			result := h.bulkInvitePair(r, resolvedUsers[userID], userID, resolvedProjects[projectID], projectID, role,
 				provisional)
+			if result.newMember {
+				joined = append(joined, notifications.UserAddedToProject{ProjectID: projectID, RecipientUserID: userID})
+			}
 			switch result.Outcome {
 			case bulkInviteOutcomeAdded:
 				summary.Added++
@@ -255,6 +263,8 @@ func (h *Handler) BulkInviteMembers(w http.ResponseWriter, r *http.Request) {
 			summary.Results = append(summary.Results, result)
 		}
 	}
+
+	h.notifyAddedToProjects(ctx, joined)
 
 	// 200 EVEN WHEN A PAIR FAILED. The batch is a report, not a single write:
 	// a 400 would tell a console that nothing landed, and something did. `ok`
@@ -299,7 +309,7 @@ func (h *Handler) bulkInvitePair(
 			fmt.Sprintf("project %s does not define the role %q", project.name, role))
 	}
 
-	added, err := h.addProjectMembership(r, projectID, userID, *project.roleID, provisional)
+	added, newMember, err := h.addProjectMembership(r, projectID, userID, *project.roleID, provisional)
 	// Provisional only when this pair wrote the provisional grant.
 	result.Provisional = provisional != nil && err == nil && added
 	switch {
@@ -307,6 +317,7 @@ func (h *Handler) bulkInvitePair(
 		return refuse(bulkInviteOutcomeFailed,
 			fmt.Sprintf("failed to add %s to %s", user.label(), project.name))
 	case added:
+		result.newMember = newMember
 		result.Status = "ok"
 		result.Outcome = bulkInviteOutcomeAdded
 		result.Msg = fmt.Sprintf("added %s to %s as %s", user.label(), project.name, role)
@@ -333,13 +344,16 @@ func (h *Handler) bulkInvitePair(
 // role is then a provisional grant of the caller's elevation, not a row of
 // auth_core__project_user_role, and a person who already holds it is
 // already a member.
+//
+// newMember says the user held no role in the project before this grant,
+// and the grant is not provisional: they just joined it.
 func (h *Handler) addProjectMembership(
 	r *http.Request, projectID, userID int64, roleID int, provisional *adminaccess.Caller,
-) (bool, error) {
+) (added, newMember bool, err error) {
 	ctx := r.Context()
 	tx, err := h.pool.Begin(ctx)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
@@ -349,45 +363,45 @@ func (h *Handler) addProjectMembership(
 SELECT EXISTS (SELECT 1 FROM public.auth_core__project_user_role
                WHERE project_id = $1 AND user_id = $2 AND role_id = $3)`,
 			projectID, userID, roleID).Scan(&held); err != nil {
-			return false, err
+			return false, false, err
 		}
 		if held {
-			return false, nil
+			return false, false, nil
 		}
 		// The event first: it reads the standing set the gift adds to.
 		if err := h.appendProvisionalMembership(ctx, tx, r, *provisional, projectID, userID, []int{roleID}, true); err != nil {
-			return false, err
+			return false, false, err
 		}
 		if err := adminaccess.GiveProvisionalMembership(ctx, tx, *provisional, projectID, userID,
 			[]int{roleID}, time.Now()); err != nil {
-			return false, err
+			return false, false, err
 		}
-		return true, tx.Commit(ctx)
+		return true, false, tx.Commit(ctx)
 	}
 
 	before, err := projectMemberRoles(ctx, tx, projectID, userID)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	tag, err := tx.Exec(ctx,
 		`INSERT INTO public.auth_core__project_user_role (project_id, user_id, role_id)
 		 VALUES ($1, $2, $3) ON CONFLICT (project_id, user_id, role_id) DO NOTHING`,
 		projectID, userID, roleID)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	// A membership written through a central route is a security audit
 	// event (ADR-0059 R1.5), in this transaction: a failed append fails the
 	// pair. A pair that changed nothing appends none.
 	if tag.RowsAffected() > 0 {
 		if err := h.appendMembershipChange(ctx, tx, r, projectID, userID, before, true); err != nil {
-			return false, err
+			return false, false, err
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return false, err
+		return false, false, err
 	}
-	return tag.RowsAffected() > 0, nil
+	return tag.RowsAffected() > 0, tag.RowsAffected() > 0 && len(before) == 0, nil
 }
 
 // resolveBulkInviteUsers reads every requested account in one round trip. An id

@@ -826,7 +826,7 @@ The platform setting **Markdown Image Hosts** (`markdown_images`) has two keys:
 
 - **The deployment's own address** is always allowed and needs no entry.
 - **Artifact hosts.** When artifacts are served from the object store's own public address (presigned links), the server adds that host to the list in `allowlist` mode: the bucket's host on Amazon S3 (`<bucket>.s3.<region>.amazonaws.com`, or `.amazonaws.com.cn` in a China region), the account's host on Azure Blob Storage (`<account>.blob.core.windows.net`), or the host of the configured S3, Azure or GCS endpoint (with its port, unless it is 443 for `https` or 80 for `http`; an IPv6 endpoint is added only with another port). A host that every customer of a cloud shares is never added, because allowing it would allow any other bucket on it too: Google Cloud Storage without an endpoint (`storage.googleapis.com`) adds nothing, nor does an Amazon S3 bucket whose name has a dot, because the S3 wildcard certificate does not cover a dotted name and no client could load the image over HTTPS, nor a bucket in an isolated AWS partition: a presigned image link to such a host shows as a link. Images served through this deployment's own address are not affected. With `S3_PRESIGN=false` the artifacts are served by the main service, so nothing is added.
-- **The read.** The clients read the setting on the platform settings route (`GET /api/v2/elitea_core/platform_settings/prompt_lib`) as `markdown_image_mode` and `markdown_image_hosts`, the effective list: the configured hosts, then the artifact hosts. In `open` mode the list is empty. A project's settings cannot change either key. While the setting cannot be read, the route answers `allowlist` with the artifact hosts only, so a database fault never opens the control.
+- **The read.** The clients read the setting on the platform settings route (`GET /api/v2/elitea_core/platform_settings/prompt_lib`) as `markdown_image_mode` and `markdown_image_hosts`, the effective list: the configured hosts, then the artifact hosts. In `open` mode the list is empty. A project's settings cannot change either key. While the setting cannot be read, the route answers `allowlist` with the artifact hosts only, so a database fault never opens the control. A client treats a missing, empty or unknown `markdown_image_mode`, a settings read that fails, and the time before the first read completes, as `allowlist` with no hosts: only an explicit `open` loads images from any host. This applies inside the signed-in app. A server too old to send the key therefore shows outside images as links until it is upgraded.
 - **Which clients apply it.** The web application applies the list to everything it renders as markdown: chat answers and messages, tool output, DeepWiki pages and chat, and the support assistant. The desktop app renders the web application, so it applies the same list. See [What users see](#what-users-see). The **mobile app never loads a remote image from an answer**, whatever the setting says: every markdown image, from any host, a relative path or a `data:` address, and a markdown reference image, shows as a text chip with the image's host, which opens in the system browser after you confirm, like a link. An HTML `<img>` in markdown shows as text. That is stricter than the list, so the mobile app does not read it.
 - **New installs and upgrades.** A new install starts with `mode: allowlist` and no hosts (shared migration 0351 writes the two values only when the database has no real account and no row of the setting). An upgraded deployment gets no row, and the default `open` applies: images keep loading from every host until an administrator switches the setting to `allowlist`.
 
@@ -857,6 +857,32 @@ Under **Configuration › Markdown Image Hosts**, an administrator with `platfor
 
 - Keep the list to hosts you control. A listed host that itself forwards requests, or that serves content anyone can upload, lets an image carry data out through it.
 - Decide whether an upgraded deployment switches to `allowlist`, and when.
+
+## Share links
+
+### The risk
+
+A share link is a bearer credential for conversation content: anyone who holds the link reads the conversation, with no sign-in, until the link expires or its owner revokes it. A link with no end date is one its owner stops thinking about within a day.
+
+### What is enforced
+
+The longest lifetime of a link is a platform setting, **Configuration › Share Links › Longest share-link lifetime**: `1d`, `7d`, `30d`, `90d`, `1y` or `never`. A workspace that never saved it uses `30d`. The share dialog offers only the expiries up to the setting and offers **Never expires** only when the setting is `never`. The server enforces the same limit when a link is created and refuses a longer expiry with 400, whatever a client sends. A read of the setting that fails counts as `30d`, never `never`.
+
+**`never` is an opt-in by the administrator.** Only while the setting is `never` can a link be created with no expiry. Choose it only if you accept links that stay readable until someone revokes them. Every other value keeps an end date on every new link.
+
+**Lowering the setting does not shorten a link already issued.** The limit applies to links created from then on; an existing link keeps the date it was given, including a link with no expiry. To end an existing link, revoke it from the conversation's share dialog. An expired or revoked link, and one that never existed, all answer with the same "unavailable" page.
+
+### Configure
+
+**Configuration › Share Links** needs `platform.config.manage` to save and `platform.config.view` to read. See [Features and configuration](/admin/features-and-configuration).
+
+### Evidence
+
+Each save writes one `ai.elitea.security.v1.config.changed` event (action `config.share_links.changed`) naming the changed key and the longest lifetime in effect (`max_lifetime:<value>`).
+
+### Customer responsibility
+
+Choose the longest lifetime your data-handling rules allow, review the links your users keep open, and treat `never` as an exception.
 
 ## Untrusted content
 

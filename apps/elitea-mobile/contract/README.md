@@ -179,6 +179,36 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.132
+
+| Area | What |
+|---|---|
+| Signal feed degraded frame, plain-text credential posture (issues 3760 and 3719) | Web only: the admin signal stream adds the `security_signal.degraded` event (`SecuritySignalStreamDegraded`) and the access posture adds the check id `plaintext_provider_credentials`. The app opens neither the stream nor the posture, so no operation it uses changes; the generated header moves. |
+
+## Client contract 1.131
+
+| Area | What |
+|---|---|
+| Zip export, share-link lifetime (issues 3748 and 3749) | Web only: `exportConversation` accepts `format=zip`, `ConversationSummary` adds `has_attachments`, `PlatformSettings` adds `share_link_max_lifetime`. The app shares a transcript as text and has no share dialog, so no operation it uses changes; the generated header moves. |
+
+## Client contract 1.130
+
+| Area | What |
+|---|---|
+| Added to a chat or a project (issues 3706 and 3707) | `Notification.meta` types the optional `actor` (`{id, name}`), `conversation_name`, `project_name`, `initiator_name` and `message`. The server writes `chat_user_added` and `user_was_added_to_some_project_as_teammate`; the inbox titles both, a `chat_user_added` row opens its conversation, and a project row is text. |
+
+## Client contract 1.129
+
+| Area | What |
+|---|---|
+| Version validator toolkit errors (issue 3721) | Web agent editor only: `VersionValidatorResponse` adds `toolkit_errors` (`VersionToolkitError`). No operation the app uses changes; the generated header moves. |
+
+## Client contract 1.128
+
+| Area | What |
+|---|---|
+| Security signal routes, responses and rule dry run (ADR-0058 E5.6d, E5.14c and E5.15, issues 2673, 2677 and 2417) | Admin only: the notification routes API (`listSecuritySignalRoutes`, `getSecuritySignalRoute`, `createSecuritySignalRoute`, `updateSecuritySignalRoute`, `deleteSecuritySignalRoute`), the rule dry run `dryRunSecuritySignalRule` and the console action `llm_policy_manage`. No operation the app uses changes; the generated header moves. |
+
 ## Client contract 1.127
 
 | Area | What |

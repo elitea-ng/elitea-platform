@@ -190,19 +190,19 @@ func mapCurrentConfigurationLifecycleEvent(
 	var digest [32]byte
 	copy(digest[:], row.SnapshotDigest)
 	return configurationapp.CurrentConfigurationLifecycleEvent{
-			EventID:           row.EventID,
-			ProjectID:         row.ResourceProjectID,
-			ConfigurationUUID: row.ConfigurationUuid,
-			Revision:          row.Revision,
-			Operation:         operation,
-			ActorID:           row.ActorID,
-			Snapshot:          append([]byte(nil), row.SanitizedSnapshot...),
-			SnapshotDigest:    digest,
-			AttemptCount:      int(row.AttemptCount),
-			LeaseToken:        row.LeaseToken,
-		}, currentConfigurationLifecycleIdentity{
-			projectID: row.ResourceProjectID, configurationUUID: row.ConfigurationUuid,
-		}, true
+		EventID:           row.EventID,
+		ProjectID:         row.ResourceProjectID,
+		ConfigurationUUID: row.ConfigurationUuid,
+		Revision:          row.Revision,
+		Operation:         operation,
+		ActorID:           row.ActorID,
+		Snapshot:          append([]byte(nil), row.SanitizedSnapshot...),
+		SnapshotDigest:    digest,
+		AttemptCount:      int(row.AttemptCount),
+		LeaseToken:        row.LeaseToken,
+	}, currentConfigurationLifecycleIdentity{
+		projectID: row.ResourceProjectID, configurationUUID: row.ConfigurationUuid,
+	}, true
 }
 
 func validateCurrentConfigurationLifecycleTransition(

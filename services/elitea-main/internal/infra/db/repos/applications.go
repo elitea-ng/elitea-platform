@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -1466,7 +1467,8 @@ func (r *ApplicationsRepo) updateVersion(ctx context.Context, q relationReader, 
 		if err != nil {
 			return applications.Version{}, err
 		}
-		appendSet("meta = COALESCE(meta, '{}'::jsonb) || $%d::jsonb", encoded)
+		// A stored sandbox switch goes with the save on a deployment without one (#3751).
+		appendSet("meta = "+internaltools.StripSQL("COALESCE(meta, '{}'::jsonb) || $%[1]d::jsonb"), encoded)
 	}
 	if v.PipelineSettings != nil {
 		encoded, err := encodeJSONObject(v.PipelineSettings)

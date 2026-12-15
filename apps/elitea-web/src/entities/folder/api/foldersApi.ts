@@ -69,13 +69,14 @@ interface FolderConversationRefWire {
 }
 
 /** The activity fields of a row (client contract 1.12); a server before 1.12 sends none. */
-function activityFields(wire: FolderConversationRefWire): Pick<FolderConversationRef, 'uuid' | 'activity' | 'lastActivityAt' | 'unread'> {
+function activityFields(wire: FolderConversationRefWire): Pick<FolderConversationRef, 'uuid' | 'activity' | 'lastActivityAt' | 'unread' | 'hasAttachments'> {
   const activity = parseActivityWire(wire.activity);
   return {
     ...(typeof wire.uuid === 'string' && wire.uuid !== '' ? { uuid: wire.uuid } : {}),
     ...(activity !== undefined ? { activity } : {}),
     ...(typeof wire.last_activity_at === 'string' && wire.last_activity_at !== '' ? { lastActivityAt: wire.last_activity_at } : {}),
     ...(typeof wire.unread === 'boolean' ? { unread: wire.unread } : {}),
+    ...(wire.has_attachments === true ? { hasAttachments: true } : {}),
   };
 }
 

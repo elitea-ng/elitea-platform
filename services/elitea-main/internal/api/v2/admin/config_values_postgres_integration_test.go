@@ -876,6 +876,9 @@ func TestSchemaDeclaresAvailabilityForEverySection(t *testing.T) {
 		// effective image host list to the web and desktop clients
 		// (platformconfig.LoadMarkdownImageSettings).
 		"markdown_images": true,
+		// share_links: the share-link create route enforces it and the
+		// platform settings route publishes it (issue 3749).
+		"share_links": true,
 	}
 	for id := range want {
 		if !available[id] {
@@ -943,8 +946,13 @@ func TestEverySectionDeclaresWhichPageItBelongsTo(t *testing.T) {
 	if features["admin_console"] {
 		t.Error("admin_console is still on the Features page")
 	}
-	if len(features) != 6 {
-		t.Errorf("Features page has %d sections, want the reference's 5 plus analytics (6)", len(features))
+	// `share_links` is the third addition: the longest share-link lifetime
+	// (issue 3749), a platform switch of the same kind as analytics.
+	if !features["share_links"] {
+		t.Error("share_links is not on the Features page")
+	}
+	if len(features) != 7 {
+		t.Errorf("Features page has %d sections, want the reference's 5 plus analytics and share_links (7)", len(features))
 	}
 	// A2 (ELITEA-0032, onetest "Resources Section Appears in Admin
 	// Configuration Before Banner"): `resources` is back on Configuration.

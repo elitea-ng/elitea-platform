@@ -709,6 +709,10 @@ var tenantScopeSurfaces = []tsSurface{
 	{route: adminRoute(v2telemetry.HealthPath), central: true},
 	{route: adminRoute(v2security.AdminRulesPath), central: true},
 	{route: adminRoute(v2security.AdminResponsesPath), central: true},
+	// The notification routes (E5.6d): configuration, not signals; the
+	// gate admits a central viewer only.
+	{route: adminRoute(v2security.AdminRoutesPath), central: true},
+	{route: adminRoute(v2security.AdminRoutePath), central: true},
 	// The live feed (E5.12): a stream with no backlog, so its probe writes
 	// signals in A, B and the platform once each stream is open
 	// (tenantscope_stream_postgres_integration_test.go). Its gate admits a
@@ -892,6 +896,24 @@ func (f *tsFixture) expand(route string) ([]tsRequest, error) {
 				out = append(out, r.eventID)
 			}
 			return out, nil
+		case "route_id":
+			// Every stored route (the migration seeds the default one), and
+			// one never issued.
+			out := []string{"999999"}
+			rows, err := f.pool.Query(context.Background(),
+				`SELECT id::text FROM elitea_runtime.security_signal_notification_routes ORDER BY id`)
+			if err != nil {
+				return nil, err
+			}
+			defer rows.Close()
+			for rows.Next() {
+				var id string
+				if err := rows.Scan(&id); err != nil {
+					return nil, err
+				}
+				out = append(out, id)
+			}
+			return out, rows.Err()
 		case v2security.ReferenceParam:
 			out := []string{securitysignal.NewReference()}
 			for ref := range f.references {

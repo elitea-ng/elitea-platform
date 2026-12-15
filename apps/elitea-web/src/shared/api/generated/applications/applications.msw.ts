@@ -12749,12 +12749,8 @@ export const getBatchReplaceVersionReferencesResponseMock = (
   overrideResponse: Partial<Extract<OkResponse, object>> = {},
 ): OkResponse => ({ ok: faker.datatype.boolean(), ...overrideResponse });
 
-export const getValidateApplicationVersionResponseMock = (
-  overrideResponse: Partial<Extract<VersionValidatorResponse, object>> = {},
-): VersionValidatorResponse => ({
-  valid: faker.datatype.boolean(),
-  ...overrideResponse,
-});
+export const getValidateApplicationVersionResponseMock =
+  (): VersionValidatorResponse => ({ valid: true, toolkit_errors: [] });
 
 export const getExportApplicationResponseMock = () =>
   (() => ({ ok: true, applications: [], toolkits: [] }))();

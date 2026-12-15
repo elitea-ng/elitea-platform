@@ -33,6 +33,11 @@ type fakeRules struct {
 	updates []rules.OverrideInput
 	authors []int64
 	resets  []string
+	// dryRuns records each dry run; dryRun is its answer.
+	dryRuns []rules.DryRunInput
+	dryRun  rules.DryRunResult
+	// dryRunErr, when set, is every dry run's answer.
+	dryRunErr error
 }
 
 func (f *fakeRules) state() rules.RuleState {
@@ -71,6 +76,25 @@ func (f *fakeRules) Reset(_ context.Context, id string, author int64) (rules.Rul
 	}
 	f.resets, f.authors = append(f.resets, id), append(f.authors, author)
 	return f.state(), nil
+}
+
+func (f *fakeRules) DryRun(_ context.Context, id string, in rules.DryRunInput) (rules.DryRunResult, error) {
+	if f.dryRunErr != nil {
+		return rules.DryRunResult{}, f.dryRunErr
+	}
+	if id != f.rule.ID {
+		return rules.DryRunResult{}, rules.ErrUnknownRule
+	}
+	if err := rules.CheckOverride(f.rule, rules.Override{Threshold: in.Draft.Threshold, MinConfidence: in.Draft.MinConfidence}); err != nil {
+		return rules.DryRunResult{}, err
+	}
+	if !in.Since.IsZero() && !in.Until.IsZero() && in.Until.Sub(in.Since) > rules.DryRunMaxRange {
+		return rules.DryRunResult{}, rules.ErrDryRunRange
+	}
+	f.dryRuns = append(f.dryRuns, in)
+	res := f.dryRun
+	res.RuleID = f.rule.ID
+	return res, nil
 }
 
 // gate admits a request whose X-Test-Permissions header lists permission,
@@ -182,8 +206,8 @@ func TestRulesAPIHasNoDeleteRoute(t *testing.T) {
 			t.Errorf("a DELETE route is mounted: %s", route)
 		}
 	}
-	if len(routes) != 3 {
-		t.Errorf("routes %v, want the list, the update and the reset", routes)
+	if len(routes) != 4 {
+		t.Errorf("routes %v, want the list, the update, the reset and the dry run", routes)
 	}
 }
 

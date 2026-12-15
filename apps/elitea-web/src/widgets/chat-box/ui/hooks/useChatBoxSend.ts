@@ -3,7 +3,7 @@ import type { ChatBoxProps } from '../ChatBox.types';
 /** Binds ChatBox send, continuation, and regeneration to the REST/SSE transport. */
 import { useCallback, useMemo, useState } from "react";
 
-import { useChatStreamTransport, type ChatMessage, type ReattachableTurn } from "@/features/chat-messages";
+import { useBuilderResultRefresh, useChatStreamTransport, type ChatMessage, type ReattachableTurn } from "@/features/chat-messages";
 import { conversationApi, contextManagementApi } from "@/entities/conversation";
 import { getExecutionTokens } from "@/features/mcps";
 import { getConfig } from "@/shared/config";
@@ -172,6 +172,7 @@ export function useChatBoxSend(
   const screenKey = 'screenKey' in params ? params.screenKey : params.conversationUuid;
   const transport = useChatStreamTransport({
     onContextChanged,
+    onToolSettled: useBuilderResultRefresh(),
     setChatHistory,
     ...(screenKey !== undefined ? { conversationUuid: screenKey } : {}),
     context: buildChatStreamContext({ ...params, target: answerer }),

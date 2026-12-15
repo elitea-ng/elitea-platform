@@ -49,6 +49,7 @@ import {
   resolveCatalogueProjectId,
 } from '../fixtures/api';
 import { openParticipants } from '../fixtures/sidePanel';
+import { expectSkillInstructions } from '../fixtures/skillEditor';
 
 const API = `${BASE_URL}/api/v2`;
 
@@ -334,7 +335,7 @@ test('a skill is liked, tried, added, trusted, pinned and sent with /skill, and 
       await editor.goto(`${BASE_URL}/app/skills/all/${copyId}`);
       const panel = editor.getByTestId('skill-trust-panel');
       await expect(panel, 'the editor of a skill from another project says it is untrusted').toContainText('quoted data', { timeout: 30_000 });
-      await expect(editor.getByTestId('skill-instructions-input')).toHaveValue(instructions, { timeout: 20_000 });
+      await expectSkillInstructions(editor.getByTestId('skill-instructions-input'), instructions, {}, { timeout: 20_000 });
       const trusting = editor.waitForResponse((r) => /\/skill_trust\/prompt_lib\//.test(r.url()) && r.request().method() === 'POST', { timeout: 20_000 });
       await editor.getByTestId('skill-trust-grant').click();
       expect((await trusting).status(), 'trusting the exact version it read must be accepted').toBe(200);

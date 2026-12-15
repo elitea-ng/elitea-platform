@@ -242,6 +242,8 @@ export function useDeleteProjectIconMutation(
 
 export interface GenerateDraftParams {
   user_description?: string;
+  /** The Project Background as it stands; when present the server refines it (EDIT mode) instead of writing from nothing. */
+  current_project_background?: string;
 }
 
 export interface DraftResponse {

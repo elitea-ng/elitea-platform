@@ -123,6 +123,15 @@ function agentHref(base: string, meta: FullNotificationMeta | undefined, project
   return buildAgentVersionHref(base, agentProjectId, appId, versionId);
 }
 
+/**
+ * `user_was_added_to_some_project_as_teammate` (issue 3707): the project's
+ * Chats page. The `/${projectId}/` prefix switches to the project first (see
+ * the header).
+ */
+function projectChatsHref(base: string, _meta: FullNotificationMeta | undefined, projectId: string | undefined): string | null {
+  return projectId === undefined || projectId === '' ? null : `${base}/${projectId}${CHAT_PATH}`;
+}
+
 function noHref(): null {
   return null;
 }
@@ -155,7 +164,7 @@ const HREF_RESOLVERS: Record<NotificationEventType, HrefResolver> = {
   comments: noHref,
   reward_new_level: noHref,
   contributor_request_for_publish_approve: noHref,
-  user_was_added_to_some_project_as_teammate: noHref,
+  user_was_added_to_some_project_as_teammate: projectChatsHref,
   private_project_created: noHref,
   moderation_rejected: noHref,
   moderation_approved: noHref,

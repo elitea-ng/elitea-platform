@@ -39,10 +39,10 @@ type Store interface {
 // Candidate is one token due a warning. It mirrors
 // repos.PATExpiryCandidate; the adapter in runtimecomposition converts.
 type Candidate struct {
-	TokenID   int64
-	Name      string
-	UserID    int64
-	Expires   time.Time
+	TokenID int64
+	Name    string
+	UserID  int64
+	Expires time.Time
 }
 
 // Result reports what one pass did. `Produced` and `Skipped` are separate

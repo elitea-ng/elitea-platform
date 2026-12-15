@@ -4,6 +4,9 @@
  * for the code default, and Reset to default. A change that weakens detection
  * says, before it is saved, that it raises `platform.control_disabled`.
  *
+ * Dry run (E5.15, issue 2417) replays the form's values over the stored
+ * signals before they are saved (`./SecurityRuleDryRun`).
+ *
  * The form is shown only to a caller who may change rules
  * (`rulesWritable`); every mutation is also wrapped in the write guard, so
  * nothing is sent without it. There is no delete control.
@@ -29,6 +32,7 @@ import {
   useUpdateSecuritySignalRule,
   type SecuritySignalRule,
 } from './api/securitySignalRulesApi';
+import { SecurityRuleDryRun } from './SecurityRuleDryRun';
 import { weakeningText } from './securityRulesCopy';
 import {
   draftOf,
@@ -192,6 +196,7 @@ export function SecurityRuleEditor({ rule }: { readonly rule: SecuritySignalRule
           </Button>
         </Box>
       </Box>
+      <SecurityRuleDryRun rule={rule} draft={problems.length === 0 ? draftOf(rule, form) : undefined} />
       <ResetControl rule={rule} onReset={(next) => edit(formOf(next))} />
     </Box>
   );

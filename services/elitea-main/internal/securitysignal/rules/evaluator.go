@@ -380,16 +380,31 @@ func (ev *Evaluator) ObserveSignal(ctx context.Context, tx pgx.Tx, e securitysig
 	if !ev.countable(e) {
 		return nil
 	}
-	jobs := ev.jobs(e)
+	return ev.observe(ctx, pgCounters{tx: tx}, &ev.baselines, e, ev.jobs(e), ev.now().UTC(), func(f firing) error {
+		return ev.write(ctx, tx, w, f)
+	})
+}
+
+// observe counts e in each of jobs on store at now and hands each fire to
+// fired: the one counting path of a live ingest (ObserveSignal) and a dry
+// run (Replay).
+func (ev *Evaluator) observe(ctx context.Context, store counterStore, cache *baselineCache, e securitysignal.Entry,
+	jobs []job, now time.Time, fired func(firing) error) error {
 	if len(jobs) == 0 {
 		return nil
 	}
-	now := ev.now().UTC()
-	if err := lockJobs(ctx, tx, jobs); err != nil {
+	if err := lockJobs(ctx, store, jobs); err != nil {
 		return err
 	}
 	for _, j := range jobs {
-		if err := ev.count(ctx, tx, e, w, j, now); err != nil {
+		f, err := ev.count(ctx, store, cache, e, j, now)
+		if err != nil {
+			return err
+		}
+		if f == nil {
+			continue
+		}
+		if err := fired(*f); err != nil {
 			return err
 		}
 	}
@@ -405,13 +420,13 @@ func (ev *Evaluator) LockGroups(ctx context.Context, tx pgx.Tx, entries []securi
 			jobs = append(jobs, ev.jobs(e)...)
 		}
 	}
-	return lockJobs(ctx, tx, jobs)
+	return lockJobs(ctx, pgCounters{tx: tx}, jobs)
 }
 
 // lockJobs takes one lock per (rule, fire group), in a fixed order: the
 // replicas count a group one at a time, so the count each sees is exact.
 // A lock already held by the transaction is taken again at no cost.
-func lockJobs(ctx context.Context, tx pgx.Tx, jobs []job) error {
+func lockJobs(ctx context.Context, store counterStore, jobs []job) error {
 	keys := make([]string, 0, len(jobs))
 	for _, j := range jobs {
 		keys = append(keys, j.rule.ID+"\x00"+j.fireID)
@@ -419,55 +434,62 @@ func lockJobs(ctx context.Context, tx pgx.Tx, jobs []job) error {
 	slices.Sort(keys)
 	for _, k := range slices.Compact(keys) {
 		rule, fire, _ := strings.Cut(k, "\x00")
-		if err := lockGroup(ctx, tx, rule, fire); err != nil {
+		if err := store.lock(ctx, rule, fire); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// jobs is every (rule, group) e counts in.
+// jobs is every (rule, group) e counts in, with each rule's settings in
+// effect.
 func (ev *Evaluator) jobs(e securitysignal.Entry) []job {
 	var out []job
-	rank := confidenceRank(e)
 	trusted := ev.trusted.Load()
 	for _, r := range ev.rules {
-		if !slices.Contains(r.Types, e.Signal.Type) {
+		out = append(out, ruleJobs(r, ev.effective(r), e, trusted)...)
+	}
+	return out
+}
+
+// ruleJobs is every group of rule r, with settings s, that e counts in.
+func ruleJobs(r Rule, s Settings, e securitysignal.Entry, trusted bool) []job {
+	if !slices.Contains(r.Types, e.Signal.Type) {
+		return nil
+	}
+	rank := confidenceRank(e)
+	if !s.Enabled || rank < 0 || rank < floorRank(s.MinConfidence) {
+		return nil
+	}
+	var out []job
+	member, memberOK := r.Member(e)
+	for _, g := range r.Groups(e) {
+		if g.Key.IsZero() || (g.ClientKeyed && !trusted) {
 			continue
 		}
-		s := ev.effective(r)
-		if !s.Enabled || rank < 0 || rank < floorRank(s.MinConfidence) {
+		j := job{rule: r, settings: s, group: g, threshold: s.Threshold, window: s.Window,
+			keyDigest: g.Key.digest(), fireID: g.fireKey().digest()}
+		if g.Threshold > 0 {
+			j.threshold = g.Threshold
+		}
+		if g.Window > 0 {
+			j.window = g.Window
+		}
+		switch {
+		case g.Signals:
+			j.members = signalMembers(e, j.threshold)
+		case g.Member != "":
+			j.members = []string{memberID(g.Member)}
+		case memberOK && member != "":
+			j.members = []string{memberID(member)}
+		}
+		if len(j.members) == 0 {
 			continue
 		}
-		member, memberOK := r.Member(e)
-		for _, g := range r.Groups(e) {
-			if g.Key.IsZero() || (g.ClientKeyed && !trusted) {
-				continue
-			}
-			j := job{rule: r, settings: s, group: g, threshold: s.Threshold, window: s.Window,
-				keyDigest: g.Key.digest(), fireID: g.fireKey().digest()}
-			if g.Threshold > 0 {
-				j.threshold = g.Threshold
-			}
-			if g.Window > 0 {
-				j.window = g.Window
-			}
-			switch {
-			case g.Signals:
-				j.members = signalMembers(e, j.threshold)
-			case g.Member != "":
-				j.members = []string{memberID(g.Member)}
-			case memberOK && member != "":
-				j.members = []string{memberID(member)}
-			}
-			if len(j.members) == 0 {
-				continue
-			}
-			if g.Half != "" {
-				j.keyDigest = halfDigest(j.keyDigest, g.Half)
-			}
-			out = append(out, j)
+		if g.Half != "" {
+			j.keyDigest = halfDigest(j.keyDigest, g.Half)
 		}
+		out = append(out, j)
 	}
 	return out
 }

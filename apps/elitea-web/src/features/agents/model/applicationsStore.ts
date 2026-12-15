@@ -41,7 +41,7 @@ import { create, type StoreApi, type UseBoundStore } from 'zustand';
  * rationale; mirrored verbatim here.
  */
 
-/** One `versionValidationInfo[key]` entry — see `useValidateApplicationVersion.ts`'s own doc comment for why this is (and, on the real backend, always will be) an empty array today. */
+/** One `versionValidationInfo[key]` entry: a `toolkit_errors` entry of the version validator (`loc[1]` = the toolkit id, `msg`). */
 export type VersionValidationEntry = Readonly<Record<string, unknown>>;
 
 interface ApplicationsState {

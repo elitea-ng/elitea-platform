@@ -37,6 +37,8 @@ An agent with Swarm Mode on cannot be attached as a tool: swarm agents run only 
 
 <Note>
 If an attached toolkit uses shared credentials that require your own private copy, a **Credential setup required** banner appears on its card — select **Create a credential** to add the matching private credential. The credential form opens in a new tab with the type already chosen.
+
+If the credential of an attached toolkit fails, its card shows a warning icon and the reason, for example **Authentication failed. The provider rejected this credential.** or **This credential could not be resolved. Check that its secret and any referenced configuration still exist.** The check is the toolkit page's **Test connection**, run when the agent opens. Fix the credential (or its secret), then select the refresh button on the card: the warning goes away once the credential passes. A check that cannot reach the provider shows no warning, and sub-agents and MCP toolkits are not checked here.
 </Note>
 
 The open icon on an attached toolkit or MCP card opens that toolkit's own page in a new tab, in the agent's project, whichever project that tab had selected. Deleting an agent from its page removes it from the **Agents** list straight away.

@@ -32,6 +32,8 @@ export interface ForkEntityDialogProps {
   readonly entityName: string;
   /** `agent` or `pipeline`, shown as production shows "Type: agent". */
   readonly entityType: string;
+  /** The open version's Editor notes (#3756). Shown read-only when not empty, as production does. */
+  readonly notes?: string | undefined;
   readonly projects: readonly ForkTargetProject[];
   /** Pre-selected so a single-project deployment can fork in two clicks. */
   readonly defaultProjectId: string | undefined;
@@ -45,6 +47,7 @@ export function ForkEntityDialog({
   open,
   entityName,
   entityType,
+  notes,
   projects,
   defaultProjectId,
   isForking,
@@ -104,6 +107,18 @@ export function ForkEntityDialog({
           >
             {t('features.agentLifecycle.fork.entityType', 'Type')}: {entityType}
           </Typography>
+          {notes !== undefined && notes.trim() !== '' && (
+            <>
+              <Typography variant="labelMedium">{t('features.agentLifecycle.fork.notes', 'EDITOR NOTES')}</Typography>
+              <Typography
+                variant="bodySmall"
+                data-testid="fork-entity-notes"
+                sx={notesSx}
+              >
+                {notes}
+              </Typography>
+            </>
+          )}
           {targetProjectId === '' && (
             <Typography variant="bodySmall">
               {t('features.agentLifecycle.fork.chooseFirst', 'Choose the project the copy is created in.')}
@@ -125,3 +140,4 @@ export function ForkEntityDialog({
 }
 
 const contentSx: SxProps<Theme> = { display: 'flex', flexDirection: 'column', gap: '0.5rem', minWidth: '22rem' };
+const notesSx: SxProps<Theme> = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', maxHeight: '10rem', overflowY: 'auto' };

@@ -15,6 +15,7 @@ export type {
   SendButtonProps,
   PlusChatButtonEntitySubmenus,
   PlusChatButtonSkills,
+  PlusChatButtonInvite,
   PlusChatButtonProps,
   PlusChatSubmenuProps,
   ClearChatButtonProps,

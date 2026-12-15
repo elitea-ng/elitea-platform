@@ -20,11 +20,14 @@ type EventType string
 
 // Types elitea-main writes today.
 const (
-	EventTypeAgentApprovalRequired        EventType = "agent_approval_required"
-	EventTypeAgentBreakerTripped          EventType = "agent_breaker_tripped"
-	EventTypeAgentHeartbeat               EventType = "agent_heartbeat"
-	EventTypeAgentWorkforceChanged        EventType = "agent_workforce_changed"
-	EventTypeArtifactBucketExpiring       EventType = "artifact_bucket_expiring"
+	EventTypeAgentApprovalRequired  EventType = "agent_approval_required"
+	EventTypeAgentBreakerTripped    EventType = "agent_breaker_tripped"
+	EventTypeAgentHeartbeat         EventType = "agent_heartbeat"
+	EventTypeAgentWorkforceChanged  EventType = "agent_workforce_changed"
+	EventTypeArtifactBucketExpiring EventType = "artifact_bucket_expiring"
+	// EventTypeChatUserAdded tells a user another user added them to a
+	// conversation (issue 3706). Meta: membership.go.
+	EventTypeChatUserAdded                EventType = "chat_user_added"
 	EventTypeChatUserMentioned            EventType = "chat_user_mentioned"
 	EventTypeCredentialRevokedStale       EventType = "credential_revoked_stale"
 	EventTypeCredentialStale              EventType = "credential_stale"
@@ -44,7 +47,12 @@ const (
 	// EventTypeSecuritySignal is the bell of a security signal notification
 	// route (ADR-0058 E5.6b, issue 2671): one signal, or the one "more
 	// signals" notice of an hour over the route's rate cap (meta.kind).
-	EventTypeSecuritySignal            EventType = "security_signal"
+	EventTypeSecuritySignal EventType = "security_signal"
+	// EventTypeUserAddedToProject tells a user another user added them to a
+	// project (issue 3707). The value is the one older releases named the
+	// type with, so the clients that render it keep working. Meta:
+	// membership.go.
+	EventTypeUserAddedToProject        EventType = "user_was_added_to_some_project_as_teammate"
 	EventTypeWorkspaceIdleExpiring     EventType = "workspace_idle_expiring"
 	EventTypeWorkspaceReclaimRequested EventType = "workspace_reclaim_requested"
 )
@@ -53,47 +61,45 @@ const (
 // clients still render them (the web's NotificationEventType mirrors the
 // legacy enum), so they are listed; no writer here may use them.
 const (
-	EventTypeLegacyAgentUnpublished                    EventType = "agent_unpublished"
-	EventTypeLegacyAuthorApproval                      EventType = "author_approval"
-	EventTypeLegacyAuthorReject                        EventType = "author_reject"
-	EventTypeLegacyBucketExpirationWarning             EventType = "bucket_expiration_warning"
-	EventTypeLegacyChatUserAdded                       EventType = "chat_user_added"
-	EventTypeLegacyComments                            EventType = "comments"
-	EventTypeLegacyContributorRequestForPublish        EventType = "contributor_request_for_publish_approve"
-	EventTypeLegacyModeratorApprovalOfVersion          EventType = "moderator_approval_of_version"
-	EventTypeLegacyModeratorRejectOfVersion            EventType = "moderator_reject_of_version"
-	EventTypeLegacyModeratorUnpublish                  EventType = "moderator_unpublish"
-	EventTypeLegacyPrivateProjectCreated               EventType = "private_project_created"
-	EventTypeLegacyRates                               EventType = "rates"
-	EventTypeLegacyRewardNewLevel                      EventType = "reward_new_level"
-	EventTypeLegacySpendingLimitExpiring               EventType = "spending_limit_expiring"
-	EventTypeLegacySpendingLimitIsExpired              EventType = "spending_limit_is_expired"
-	EventTypeLegacyTokenExpiring                       EventType = "token_expiring"
-	EventTypeLegacyTokenIsExpired                      EventType = "token_is_expired"
-	EventTypeLegacyUserWasAddedToSomeProjectAsTeammate EventType = "user_was_added_to_some_project_as_teammate"
+	EventTypeLegacyAgentUnpublished             EventType = "agent_unpublished"
+	EventTypeLegacyAuthorApproval               EventType = "author_approval"
+	EventTypeLegacyAuthorReject                 EventType = "author_reject"
+	EventTypeLegacyBucketExpirationWarning      EventType = "bucket_expiration_warning"
+	EventTypeLegacyComments                     EventType = "comments"
+	EventTypeLegacyContributorRequestForPublish EventType = "contributor_request_for_publish_approve"
+	EventTypeLegacyModeratorApprovalOfVersion   EventType = "moderator_approval_of_version"
+	EventTypeLegacyModeratorRejectOfVersion     EventType = "moderator_reject_of_version"
+	EventTypeLegacyModeratorUnpublish           EventType = "moderator_unpublish"
+	EventTypeLegacyPrivateProjectCreated        EventType = "private_project_created"
+	EventTypeLegacyRates                        EventType = "rates"
+	EventTypeLegacyRewardNewLevel               EventType = "reward_new_level"
+	EventTypeLegacySpendingLimitExpiring        EventType = "spending_limit_expiring"
+	EventTypeLegacySpendingLimitIsExpired       EventType = "spending_limit_is_expired"
+	EventTypeLegacyTokenExpiring                EventType = "token_expiring"
+	EventTypeLegacyTokenIsExpired               EventType = "token_is_expired"
 )
 
 var writtenTypes = []EventType{
 	EventTypeAgentApprovalRequired, EventTypeAgentBreakerTripped, EventTypeAgentHeartbeat,
-	EventTypeAgentWorkforceChanged, EventTypeArtifactBucketExpiring, EventTypeChatUserMentioned,
+	EventTypeAgentWorkforceChanged, EventTypeArtifactBucketExpiring, EventTypeChatUserAdded,
+	EventTypeChatUserMentioned,
 	EventTypeCredentialRevokedStale, EventTypeCredentialStale, EventTypeDelegationClosureGrew,
 	EventTypeDelegationGrantStale, EventTypeDelegationLegacyPending, EventTypeIndexDataChanged,
 	EventTypeMarketplaceUpdateAvailable, EventTypeMarketplaceUpgradeApplied,
 	EventTypeMarketplaceUpgradeNeedsHuman, EventTypeMarketplaceVersionYanked,
 	EventTypeModerationApproved, EventTypeModerationRejected, EventTypePermissionTrimmingCandidates,
 	EventTypePersonalAccessTokenExpiring, EventTypeRunFinished, EventTypeSecuritySignal,
-	EventTypeWorkspaceIdleExpiring, EventTypeWorkspaceReclaimRequested,
+	EventTypeUserAddedToProject, EventTypeWorkspaceIdleExpiring, EventTypeWorkspaceReclaimRequested,
 }
 
 var legacyTypes = []EventType{
 	EventTypeLegacyAgentUnpublished, EventTypeLegacyAuthorApproval, EventTypeLegacyAuthorReject,
-	EventTypeLegacyBucketExpirationWarning, EventTypeLegacyChatUserAdded, EventTypeLegacyComments,
+	EventTypeLegacyBucketExpirationWarning, EventTypeLegacyComments,
 	EventTypeLegacyContributorRequestForPublish, EventTypeLegacyModeratorApprovalOfVersion,
 	EventTypeLegacyModeratorRejectOfVersion, EventTypeLegacyModeratorUnpublish,
 	EventTypeLegacyPrivateProjectCreated, EventTypeLegacyRates, EventTypeLegacyRewardNewLevel,
 	EventTypeLegacySpendingLimitExpiring, EventTypeLegacySpendingLimitIsExpired,
 	EventTypeLegacyTokenExpiring, EventTypeLegacyTokenIsExpired,
-	EventTypeLegacyUserWasAddedToSomeProjectAsTeammate,
 }
 
 // WrittenEventTypes returns the types elitea-main writes, in list order.

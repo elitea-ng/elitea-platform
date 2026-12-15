@@ -1094,7 +1094,12 @@ describe('GREEN — a handwritten entry with operationId:null is legal', () => {
 // 684 -> 685 (issue 2414, ADR-0058 E5.12, 2026-12-14): streamSecuritySignals, the signal
 // list's live feed. The list opens it as an EventSource, like the other event streams, so
 // MANIFEST_ENTRY_COUNT is unchanged.
-const GENERATED_OPERATION_COUNT = 685;
+// 685 -> 691 (issues 2673 and 2417, ADR-0058 E5.6d/E5.15, 2026-12-14): listSecuritySignalRoutes,
+// getSecuritySignalRoute, createSecuritySignalRoute, updateSecuritySignalRoute,
+// deleteSecuritySignalRoute (the notification routes editor) and dryRunSecuritySignalRule (the
+// rule editor's Dry run). The Rules tab's reads have no manifest entry (E5.13c, issue 2675), so
+// MANIFEST_ENTRY_COUNT is unchanged.
+const GENERATED_OPERATION_COUNT = 691;
 /*
  * 189 -> 191. The canvas mermaid quick-fix added two entries: the blocking
  * `predict_llm` sender (`chatMessages.generateContentBlocking`) and the

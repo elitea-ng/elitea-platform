@@ -33,8 +33,8 @@ func TestExtractCurrentConfigurationSecretsPreservesCurrentFieldBehavior(t *test
 		"nothing": map[string]any{"format": "password"},
 		"reference": map[string]any{
 			"anyOf": []map[string]any{
-				map[string]any{"format": "password"},
-				map[string]any{"type": "null"},
+				{"format": "password"},
+				{"type": "null"},
 			},
 		},
 	}

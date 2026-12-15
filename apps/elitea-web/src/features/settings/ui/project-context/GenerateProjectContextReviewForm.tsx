@@ -7,58 +7,31 @@
  * MuiFormHelperText) — no internal selectors or theme.palette reads here.
  */
 import Box from '@mui/material/Box';
-import FormControlLabel from '@mui/material/FormControlLabel';
-import Radio from '@mui/material/Radio';
-import RadioGroup from '@mui/material/RadioGroup';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
-import { memo, useCallback, useEffect, useMemo } from 'react';
+import { memo, useCallback, useEffect } from 'react';
 
 import { t } from '@/shared/i18n';
-
-export const APPLY_MODE = {
-  REPLACE: 'replace',
-  APPEND: 'append',
-} as const;
-
-export type ApplyMode = (typeof APPLY_MODE)[keyof typeof APPLY_MODE];
 
 export interface GenerateProjectContextReviewFormProps {
   draft: { project_background?: string };
   onChange: (draft: { project_background?: string }) => void;
   onValidationChange?: (isValid: boolean) => void;
-  hasExistingContent: boolean;
-  existingContentLength: number;
-  applyMode: ApplyMode;
-  onApplyModeChange: (mode: ApplyMode) => void;
 }
 
 const MAX_CHARS = 2500;
-const APPEND_SEPARATOR = '\n\n';
 
 export const GenerateProjectContextReviewForm = memo(function GenerateProjectContextReviewForm({
   draft,
   onChange,
   onValidationChange,
-  hasExistingContent,
-  existingContentLength,
-  applyMode,
-  onApplyModeChange,
 }: GenerateProjectContextReviewFormProps) {
   const projectBackground = draft.project_background || '';
 
-  const { effectiveLength, charError, isValid } = useMemo(() => {
-    const len =
-      hasExistingContent && applyMode === APPLY_MODE.APPEND
-        ? existingContentLength + APPEND_SEPARATOR.length + projectBackground.length
-        : projectBackground.length;
-    const exceeded = len > MAX_CHARS;
-    return {
-      effectiveLength: len,
-      charError: exceeded,
-      isValid: projectBackground.trim().length > 0 && !exceeded,
-    };
-  }, [projectBackground, hasExistingContent, applyMode, existingContentLength]);
+  // The draft is the whole context (refine mode builds on the existing one), so its own length is what counts.
+  const effectiveLength = projectBackground.length;
+  const charError = effectiveLength > MAX_CHARS;
+  const isValid = projectBackground.trim().length > 0 && !charError;
 
   useEffect(() => {
     onValidationChange?.(isValid);
@@ -94,29 +67,6 @@ export const GenerateProjectContextReviewForm = memo(function GenerateProjectCon
           error={charError}
         />
       </Box>
-
-      {hasExistingContent && (
-        <Box sx={styles.field}>
-          <Typography variant="bodyMedium" sx={styles.label}>
-            {t('entities.projectContext.reviewForm.existingContent', 'Existing content detected')}
-          </Typography>
-          <RadioGroup
-            value={applyMode}
-            onChange={(e) => onApplyModeChange(e.target.value as ApplyMode)}
-          >
-            <FormControlLabel
-              value={APPLY_MODE.REPLACE}
-              control={<Radio size="small" />}
-              label={t('entities.projectContext.reviewForm.replaceExisting', 'Replace existing content')}
-            />
-            <FormControlLabel
-              value={APPLY_MODE.APPEND}
-              control={<Radio size="small" />}
-              label={t('entities.projectContext.reviewForm.appendExisting', 'Append to existing content')}
-            />
-          </RadioGroup>
-        </Box>
-      )}
     </Box>
   );
 });

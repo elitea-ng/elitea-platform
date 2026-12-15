@@ -17,7 +17,7 @@ import { useDeleteFolder } from './useDeleteFolder.hooks';
 import { useDuplicateConversation } from './useDuplicateConversation.hooks';
 import { useEditFolder } from './useEditFolder';
 
-type ConversationExportFormat = 'md' | 'json';
+type ConversationExportFormat = 'md' | 'json' | 'zip';
 
 export interface RailExtras {
   /** Copies the conversation (participants, settings, visibility) into a new one; resolves to its id. */

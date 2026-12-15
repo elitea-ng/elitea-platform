@@ -248,5 +248,7 @@ export {
   SHARED_CHAT_LINKS_QUERY_KEY,
   useCreateShareLinkMutation,
   useRevokeShareLinkMutation,
+  shareLinkExpiriesWithin,
+  useShareLinkMaxLifetime,
   useShareLinksQuery} from './api/sharedLinksApi';
 export type { ShareLinkExpiry, SharedChatLink } from './api/sharedLinksApi';

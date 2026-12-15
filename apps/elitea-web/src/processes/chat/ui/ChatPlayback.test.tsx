@@ -49,12 +49,19 @@ describe('ChatPlayback', () => {
         // Flat, not `{data:…}`: the generated mutator already wraps the body
         // in the envelope `conversationDetails` unwraps (see
         // `playbackMessageShapes.test.tsx`, which mocks the same route).
+        // The real details endpoint carries NO chat_history / messages_count — the transcript is the message list.
+        HttpResponse.json({ id: CONVERSATION, name: 'Yesterday’s run', participants: [] }),
+      ),
+      http.get(`${BASE}/elitea_core/messages/prompt_lib/${PROJECT}/${CONVERSATION}`, () =>
         HttpResponse.json({
-          id: CONVERSATION,
-          name: 'Yesterday’s run',
-          participants: [],
-          messages_count: 1,
-          chat_history: [{ id: 'm1', role: 'user', content: 'Replay me', created_at: 1_760_000_000_000 }],
+          items: [
+            { id: 'g1', uuid: 'u1', content: 'first', created_at: '2026-08-01 10:00:00' },
+            { id: 'g2', uuid: 'u2', content: 'second', created_at: '2026-08-01 10:01:00' },
+          ],
+          total: 2,
+          page: 1,
+          page_size: 100,
+          total_pages: 1,
         }),
       ),
     );
@@ -64,7 +71,12 @@ describe('ChatPlayback', () => {
     expect(await screen.findByText('Yesterday’s run')).toBeInTheDocument();
     // The toolbar is the playback box's own chrome — its presence is what
     // proves the box, not just the wrapper, rendered.
-    expect(screen.getByLabelText('Forward')).toBeInTheDocument();
+    const forward = screen.getByLabelText('Forward');
+    expect(forward).toBeInTheDocument();
+    // Regression #3741: with the transcript missing, Forward was always disabled.
+    await waitFor(() => {
+      expect(forward).toBeEnabled();
+    });
   });
 
   it('says so when the conversation cannot be loaded, instead of rendering an empty replay', async () => {
