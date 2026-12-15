@@ -82,6 +82,24 @@ test.describe('Inventory ingestion', () => {
     await expect(runButton).toBeEnabled({ timeout: 60_000 });
     await runButton.click();
 
+    // The click asks for the ESTIMATE first (issue 3889): the dialog shows
+    // what the run would read, and the run starts only from there. The
+    // estimate is `run_ingestion` with `estimate_only`, so it is expanded as
+    // the run is, and a refusal of the expansion arrives here.
+    const estimate = page.getByTestId('inventory-estimate-dialog');
+    await expect(estimate).toBeVisible({ timeout: 30_000 });
+    await expect(estimate.getByTestId('inventory-estimate-pending')).toHaveCount(0, { timeout: 120_000 });
+    const runFromEstimate = estimate.getByTestId('inventory-estimate-run');
+    if (!(await runFromEstimate.isEnabled())) {
+      // A refused estimate is shown readably, in the provider's own words.
+      for (const key of ENVELOPE_KEYS) {
+        await expect(estimate).not.toContainText(key);
+      }
+      return;
+    }
+    await runFromEstimate.click();
+    await expect(estimate).toHaveCount(0);
+
     // A run started. The banner renders as soon as one does, so on its own it
     // proves only that the button fired — which is why it is not the assertion
     // this journey rests on.

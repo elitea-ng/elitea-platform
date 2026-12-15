@@ -115,6 +115,18 @@
               "required": false,
               "description": "Force full rebuild instead of incremental update",
               "default": false
+            },
+            "estimate_only": {
+              "type": "Boolean",
+              "required": false,
+              "description": "Only estimate the run: clone the source and count the files the scope selects, their bytes, the chunks and the model calls. No model is called and the graph is not changed",
+              "default": false
+            },
+            "confirm": {
+              "type": "Boolean",
+              "required": false,
+              "description": "Run although the estimate is above the deployment's confirmation threshold. Without it, such a run is refused with the estimate's numbers",
+              "default": false
             }
           },
           "tool_metadata": {

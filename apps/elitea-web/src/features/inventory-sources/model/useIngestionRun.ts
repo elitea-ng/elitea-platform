@@ -62,7 +62,11 @@ export interface IngestionRun {
   readonly summary: string | null;
   /** What the finished run wrote: the graph, the source status, the checkpoint. */
   readonly artifacts: readonly IngestionArtifact[];
-  readonly start: (sourceToolkitId: string, fullRebuild: boolean) => void;
+  /**
+   * `confirmed` is true once the user has seen the estimate and chosen to
+   * run: the engine then skips its own size guard (`confirm`, issue 3889).
+   */
+  readonly start: (sourceToolkitId: string, fullRebuild: boolean, confirmed?: boolean) => void;
   readonly stop: () => void;
 }
 
@@ -109,7 +113,7 @@ export function useIngestionRun(
   const invocationIdRef = useRef<string | null>(null);
 
   const start = useCallback(
-    (sourceToolkitId: string, fullRebuild: boolean) => {
+    (sourceToolkitId: string, fullRebuild: boolean, confirmed = false) => {
       if (sourceToolkitId === '') return;
       setSteps([]);
       setError(null);
@@ -126,6 +130,9 @@ export function useIngestionRun(
           // ignored anyway — and sending it invites the reader of this call to
           // believe it turns a configured rebuild off.
           ...(fullRebuild ? { full_rebuild: true } : {}),
+          // Sent only after the user saw the estimate. Without it the engine
+          // estimates again and refuses a run above its threshold.
+          ...(confirmed ? { confirm: true } : {}),
         })
         .then((id) => {
           invocationIdRef.current = id;

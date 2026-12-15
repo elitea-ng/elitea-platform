@@ -243,3 +243,101 @@ async fn run_ingestion_over_the_socket_builds_the_graph_and_reports_status() {
     assert_eq!(generation().await, None);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// The size guard (#3889) over the socket: with a threshold of one file, an
+/// unconfirmed run of a three-file source is refused with its numbers and
+/// changes nothing; `estimate_only` answers the numbers; `confirm` runs it.
+#[tokio::test]
+async fn a_run_above_the_threshold_needs_a_confirmation() {
+    let Some(pool) = common::database("guard").await else {
+        return;
+    };
+    let root = common::scratch("guard");
+    common::repository(&root);
+    let policy = format!(
+        "# Refund policy\n\n{}",
+        "Customers request a refund through support within thirty days.\n".repeat(25)
+    );
+    common::publish(&root, &[("docs/refunds.md", Some(policy.as_str()))]);
+    let git_port = common::serve(&root).await;
+    let gateway = common::gateway(answer).await;
+    let (_vectors, vector_url) = common::fake_vector(&[("k", 7)]).await;
+    let env: HashMap<String, String> = [
+        ("ELITEA_INVENTORY_RUNNER", "native".to_owned()),
+        (
+            "ELITEA_INVENTORY_DATABASE_URL",
+            common::database_url("guard"),
+        ),
+        ("ELITEA_INVENTORY_GIT_ALLOWLIST", "127.0.0.1".to_owned()),
+        ("ELITEA_INVENTORY_MODEL_SERVICE_URL", gateway.clone()),
+        ("ELITEA_INVENTORY_VECTOR_URL", vector_url),
+        ("ELITEA_INVENTORY_CONFIRM_FILES", "1".to_owned()),
+        (
+            "ELITEA_INVENTORY_SCRATCH_PATH",
+            root.join("jobs").display().to_string(),
+        ),
+    ]
+    .into_iter()
+    .map(|(k, v)| (k.to_owned(), v))
+    .collect();
+    let settings = Settings::from_lookup(|name| env.get(name).cloned()).expect("settings");
+    let runner = Runner::Native(NativeRunner::new(settings).expect("runner"));
+    let socket = PathBuf::from(format!("/tmp/igrd-{}/e.sock", std::process::id()));
+    let listener = server::bind(&socket).expect("bind");
+    tokio::spawn(server::serve(
+        listener,
+        runner,
+        std::future::pending::<()>(),
+    ));
+    let mut arguments = json!({
+        "family": "inventory", "project_id": 7, "application_id": "71",
+        "params": {
+            "source": {
+                "toolkit_id": 5, "type": "github", "name": "repo",
+                "github_configuration": {"base_url": format!("http://127.0.0.1:{git_port}")},
+                "repository": "o/r"
+            },
+            "llm_settings": {"api_base": gateway, "api_key": "k", "organization": "7"},
+            "llm_model": "chat-model"
+        }
+    });
+
+    let refused = invoke(&socket, "run_ingestion", &arguments).await;
+    let message = refused
+        .last()
+        .and_then(|l| l["error"]["message"].as_str())
+        .unwrap_or_default()
+        .to_owned();
+    assert!(message.contains("was not started"), "{refused:?}");
+    assert!(message.contains("3 files to read"), "{message}");
+    assert!(message.contains("confirm=true"), "{message}");
+    let key = GraphKey::new(7, 71).expect("key");
+    assert!(
+        store::load(&pool, key).await.expect("load").is_none(),
+        "a refused run writes no graph"
+    );
+
+    arguments["params"]["estimate_only"] = json!(true);
+    arguments["params"]["output_format"] = json!("json");
+    let estimated = invoke(&socket, "run_ingestion", &arguments).await;
+    let document: Value = serde_json::from_str(
+        estimated
+            .last()
+            .and_then(|l| l["result"]["result"].as_str())
+            .unwrap_or_default(),
+    )
+    .expect("json");
+    assert_eq!(document["files"], json!(3), "{document}");
+    assert_eq!(document["confirmation_required"], json!(true));
+    assert!(
+        document["chunks"].as_u64().is_some_and(|c| c >= 1),
+        "{document}"
+    );
+
+    arguments["params"]["estimate_only"] = json!(false);
+    arguments["params"]["confirm"] = json!(true);
+    let ran = invoke(&socket, "run_ingestion", &arguments).await;
+    let last = ran.last().cloned().unwrap_or_default();
+    assert_eq!(last["result"]["success"], json!(true), "{last}");
+    assert!(store::load(&pool, key).await.expect("load").is_some());
+}

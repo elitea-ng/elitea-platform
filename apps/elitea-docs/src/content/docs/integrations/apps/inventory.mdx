@@ -18,12 +18,48 @@ Inventory ingests one or more source repositories into a knowledge graph — fil
 If the project has none yet, add one — the Inventory area prompts you to when it finds none for the project.
 </Step>
 <Step title="Add a source">
-Under **Sources**, add a source toolkit (GitHub or ADO Repos, unless the deployment allows more) and its branch.
+Under **Sources**, add a source toolkit (GitHub or ADO Repos, unless the deployment allows more).
+</Step>
+<Step title="Set the scope of the source">
+Select **Scope** on the source's row. Set the branch, the include patterns and the exclude patterns. Each source row shows its scope.
 </Step>
 <Step title="Run ingestion">
-Select **Run ingestion**. Progress shows per source: Pending, Ingesting…, Done, or Error. You can **Stop ingestion** on a source that's running.
+Select **Run ingestion**. Read the estimate, then select **Run ingestion** in the dialog. Progress shows per source: Pending, Ingesting…, Done, or Error. You can **Stop ingestion** on a source that's running.
 </Step>
 </Steps>
+
+## Scope a source
+
+A large repository costs much model time. Scope each source to the folders you need before the first run.
+
+- **Branch**: the branch to read. Empty uses the source toolkit's active branch, then its base branch, then `main`.
+- **Include patterns**: one glob per line. A file is read when it matches one of them. Empty reads every supported file.
+- **Exclude patterns**: one glob per line. An exclude pattern wins over an include pattern.
+
+The patterns are globs: `*` also matches across folders, so `services/gateway/*.go` selects every Go file under `services/gateway`. A bare extension, such as `py`, selects every `.py` file. A pattern cannot contain a comma.
+
+The scope is saved in the Inventory toolkit's `source_configs` setting, by source toolkit id. Every ingestion of the source uses it: a run from this screen and a run that an agent starts. A saved pattern wins over the patterns that an agent passes to `run_ingestion`. An agent's branch wins over the saved branch.
+
+| Goal | Include | Exclude |
+|---|---|---|
+| One service, no tests | `services/elitea-llm-gateway/*.go` | `*_test.go` |
+| Public documentation | `docs/*` | |
+| All code, no generated files | | `*/generated/*`, `*.lock`, `*/vendor/*` |
+
+## Estimate before a run
+
+**Run ingestion** first asks for an estimate. The engine clones the branch and selects the files with the saved scope, as a run does. It shows:
+
+- the files that the run reads (new or changed since the last completed run) and the files the scope selects;
+- the size of their text;
+- the chunks that the run sends to the model;
+- the most model calls that makes: two per chunk, and one per file for the relations.
+
+No model is called to make the estimate, and the graph does not change. Unchanged files are not read again. Community labels and embeddings add calls that the estimate does not count.
+
+Above the deployment's confirmation threshold (2,000 files or 20,000 chunks by default), the dialog shows a warning. Select the check box that names the numbers to enable **Run ingestion**.
+
+An agent's `run_ingestion` call has the same guard. Above the threshold, the engine refuses the run and gives the numbers. The agent can call again with `confirm: true`, or narrow the scope. A call with `estimate_only: true` returns the estimate and runs nothing.
 
 <Screenshot id="inventory-browser" alt="Inventory entity browser with graph filters" />
 
@@ -47,6 +83,10 @@ Inventory runs on the deployment's engine sidecar, not the Rust/Python agent wor
 
 <Note>
 "This toolkit configures no LLM model, so ingestion is refused" means you must set `llm_model` in the Inventory toolkit's settings before **Run ingestion** will do anything.
+</Note>
+
+<Note>
+"The ingestion of source … was not started: it would read …" means the run is above the confirmation threshold and nobody confirmed it. Narrow the scope of the source, or confirm the run in the estimate dialog.
 </Note>
 
 <Note>

@@ -338,8 +338,28 @@ func fixtureHandlers() map[string]fixtureFunc {
 	}
 }
 
+// fixtureEstimate is what `run_ingestion` with `estimate_only` answers: the
+// twelve files the canned ingestion reports, and the native engine's default
+// confirmation threshold (#3889). It writes nothing, as the engine's
+// estimate writes nothing.
+func fixtureEstimate(label string) map[string]any {
+	return map[string]any{
+		"source": label, "branch": "main",
+		"file_patterns": nil, "exclude_patterns": nil,
+		"files_selected": 12, "files": 12, "unchanged_files": 0,
+		"bytes": 48000, "model_files": 12, "chunks": 60, "model_calls": 132,
+		"threshold":             map[string]any{"files": 2000, "chunks": 20000},
+		"confirmation_required": false,
+	}
+}
+
 func fixtureRunIngestion(_, _ string, params Params) map[string]any {
 	label := SourceLabelFor(params)
+	if Truthy(params["estimate_only"]) {
+		return fixtureAnswer(params, fixtureEstimate(label), fmt.Sprintf(
+			"Estimate for source %s (branch main): 12 files to read (46.8 KB, 0 unchanged), "+
+				"60 chunks for the model, at most 132 model calls.", label))
+	}
 	graph := pyDumps(FixtureGraph(label))
 	status := pyDumps(pyObject{{"sources", []any{pyObject{
 		{"source", label},
