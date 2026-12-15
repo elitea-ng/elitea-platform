@@ -9448,5 +9448,10 @@
   "entities.secret.link.dismiss": "Dismiss link",
   "entities.secret.link.mismatch": "This link is for {{linkProject}}, but {{selectedProject}} is selected. Switch to {{linkProject}} to enter the secret there; nothing can be saved from this link until you switch or dismiss it.",
   "entities.secret.link.switch": "Switch to {{project}}",
-  "entities.secret.link.unknownProject": "project {{id}}"
+  "entities.secret.link.unknownProject": "project {{id}}",
+  "shared.lib.scheduleRefusal.cronZonePrefix": "Remove CRON_TZ= from the expression and choose the time zone in the time zone field.",
+  "shared.lib.scheduleRefusal.timezone": "This time zone is not known. Pick one from the list, such as Europe/Berlin.",
+  "shared.lib.scheduleRefusal.tooFrequent": "This schedule would run more often than every 5 minutes. Choose a schedule whose runs are at least 5 minutes apart.",
+  "shared.ui.cron.timezone.help": "The schedule runs at these clock times in this time zone.",
+  "shared.ui.cron.timezone.label": "Time zone"
 }
