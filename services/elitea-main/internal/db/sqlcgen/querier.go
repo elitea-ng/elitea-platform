@@ -85,9 +85,6 @@ type Querier interface {
 	// policy row lock when its reservation was reaped before it committed.
 	CountAgentAdmissionSlots(ctx context.Context, capabilityID string) (int64, error)
 	CountArtifactBucketObjects(ctx context.Context, bucketID int64) (int64, error)
-	// Counts the rows ListProjectBucketsForTeardown lists: what project deletion
-	// still has to purge.
-	CountProjectBucketsForTeardown(ctx context.Context, projectID int64) (int64, error)
 	CountAttachmentChunks(ctx context.Context, arg CountAttachmentChunksParams) (int64, error)
 	CountAuthUserRolesInMode(ctx context.Context, arg CountAuthUserRolesInModeParams) (int64, error)
 	//
@@ -103,6 +100,9 @@ type Querier interface {
 	CountCurrentConfigurations(ctx context.Context, arg CountCurrentConfigurationsParams) (int64, error)
 	CountCurrentNotifications(ctx context.Context, arg CountCurrentNotificationsParams) (int64, error)
 	CountCurrentSharedConfigurations(ctx context.Context, arg CountCurrentSharedConfigurationsParams) (int64, error)
+	// Counts the rows ListProjectBucketsForTeardown lists: what project deletion
+	// still has to purge.
+	CountProjectBucketsForTeardown(ctx context.Context, projectID int64) (int64, error)
 	CreateArtifactBucket(ctx context.Context, arg CreateArtifactBucketParams) (EliteaStorageBucket, error)
 	// id::text/RETURNING id::text: transfer_grants.id is a native uuid column;
 	// casting to text on both sides keeps the Go-side type a plain string,
@@ -534,13 +534,6 @@ type Querier interface {
 	// those keys name live objects.
 	ListExpiredArtifactGrantStaging(ctx context.Context, arg ListExpiredArtifactGrantStagingParams) ([]ListExpiredArtifactGrantStagingRow, error)
 	ListExpiredArtifactObjects(ctx context.Context, arg ListExpiredArtifactObjectsParams) ([]EliteaStorageObject, error)
-	// The ONE definition of "the buckets project deletion owns": every live bucket
-	// row of the project, the hidden workspace bucket (shared/0168) and the system
-	// buckets (reports, tasks, index-artifacts) included. Every artifact read
-	// above hides the workspace bucket; deletion must not, or its objects leak and
-	// the step that counts what is left never reaches zero (#3530).
-	// CountProjectBucketsForTeardown below counts exactly this set.
-	ListProjectBucketsForTeardown(ctx context.Context, projectID int64) ([]EliteaStorageBucket, error)
 	// The LEFT JOIN onto elitea_identity.token_project_binding is what lets a user
 	// see which project a key bills (ADR-0018, spec-llm-project-scope §4). It is a
 	// LEFT JOIN because an unbound token is the default and must still be listed.
@@ -551,6 +544,13 @@ type Querier interface {
 	ListOwnedPATs(ctx context.Context, userID int32) ([]ListOwnedPATsRow, error)
 	ListPendingAgentExecutionIDs(ctx context.Context, arg ListPendingAgentExecutionIDsParams) ([]string, error)
 	ListPendingToolkitExecuteReadIDs(ctx context.Context, arg ListPendingToolkitExecuteReadIDsParams) ([]string, error)
+	// The ONE definition of "the buckets project deletion owns": every live bucket
+	// row of the project, the hidden workspace bucket (shared/0168) and the system
+	// buckets (reports, tasks, index-artifacts) included. Every artifact read
+	// above hides the workspace bucket; deletion must not, or its objects leak and
+	// the step that counts what is left never reaches zero (#3530).
+	// CountProjectBucketsForTeardown below counts exactly this set.
+	ListProjectBucketsForTeardown(ctx context.Context, projectID int64) ([]EliteaStorageBucket, error)
 	LoadIndexMetaInitializationWork(ctx context.Context, arg LoadIndexMetaInitializationWorkParams) (LoadIndexMetaInitializationWorkRow, error)
 	LoadMCPOAuthClient(ctx context.Context, arg LoadMCPOAuthClientParams) ([]byte, error)
 	LoadRuntimeAdmissionTiming(ctx context.Context, deadlineTtlMillis int64) (LoadRuntimeAdmissionTimingRow, error)
