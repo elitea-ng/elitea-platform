@@ -31,7 +31,14 @@ export function MoveToFolderDialog({ open, name, folders, currentFolderId, onClo
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>{t('desktop.chats.moveTitle', 'Move “{{name}}” to', { name })}</DialogTitle>
-      <DialogContent>
+      {/* A line under the title, as the menu frame drew before. Side inset 1: a row's text (its own 2) lines up
+          with the title's 3, and the selected fill still keeps off the dialog's edges. */}
+      <DialogContent
+        sx={(theme) => ({
+          padding: theme.spacing(1),
+          borderTop: `0.0625rem solid ${theme.vars.palette.border.lines}`,
+        })}
+      >
         {/* The dialog is named by its title (MUI links them); the list adds no second copy of that name. */}
         <ListRows data-testid="shell-move-to-folder">
           {folders.map((folder) => (
