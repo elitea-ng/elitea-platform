@@ -72,7 +72,12 @@ export interface ShareLinkDialogProps {
   readonly onClose: () => void;
 }
 
+/** Keyed by conversation so the scope and picked messages of one chat can never ride along to another. */
 export function ShareLinkDialog(props: ShareLinkDialogProps): React.JSX.Element {
+  return <ShareLinkDialogBody key={String(props.conversationId)} {...props} />;
+}
+
+function ShareLinkDialogBody(props: ShareLinkDialogProps): React.JSX.Element {
   const { open, projectId, conversationId, conversationName, onClose } = props;
   const queryClient = useQueryClient();
 
@@ -141,6 +146,7 @@ export function ShareLinkDialog(props: ShareLinkDialogProps): React.JSX.Element 
 
   const handleRevoke = useCallback(
     (linkId: number) => {
+      setError('');
       revoke.mutate(
         { projectId, conversationId, linkId },
         {
@@ -235,40 +241,40 @@ export function ShareLinkDialog(props: ShareLinkDialogProps): React.JSX.Element 
 
   return (
     <>
-    <DeleteEntityModal
-      open={revokeCandidate !== null}
-      onClose={() => setRevokeCandidate(null)}
-      onConfirm={() => {
-        if (revokeCandidate !== null) handleRevoke(revokeCandidate);
-      }}
-      confirming={revoke.isPending}
-      copy={{
-        title: t('features.chatConversationList.shareLink.revokeConfirmTitle', 'Revoke link'),
-        textContent: t('features.chatConversationList.shareLink.revokeConfirmText', 'Revoke this link? People with the link can no longer open the chat.'),
-        confirmText: t('features.chatConversationList.shareLink.revoke', 'Revoke'),
-        cancelText: t('features.chatConversationList.shareLink.revokeCancel', 'Cancel'),
-      }}
-      content={{ inline: '' }}
-      data-testid="share-link-revoke-confirm"
-    />
-    <BaseModal
-      open={open}
-      onClose={handleClose}
-      title={conversationName ?? t('features.chatConversationList.shareLink.title', 'Share by link')}
-      content={content}
-      actions={{
-        node: (
-          <>
-            <BaseBtn variant="secondary" onClick={handleClose}>
-              {t('features.chatConversationList.shareLink.close', 'Close')}
-            </BaseBtn>
-            <BaseBtn disabled={!passwordValid || !scopeValid || create.isPending} onClick={handleCreate} data-testid="share-link-create">
-              {t('features.chatConversationList.shareLink.create', 'Create link')}
-            </BaseBtn>
-          </>
-        ),
-      }}
-    />
+      <DeleteEntityModal
+        open={open && revokeCandidate !== null}
+        onClose={() => setRevokeCandidate(null)}
+        onConfirm={() => {
+          if (revokeCandidate !== null) handleRevoke(revokeCandidate);
+        }}
+        confirming={revoke.isPending}
+        copy={{
+          title: t('features.chatConversationList.shareLink.revokeConfirmTitle', 'Revoke link'),
+          textContent: t('features.chatConversationList.shareLink.revokeConfirmText', 'Revoke this link? People with the link can no longer open the chat.'),
+          confirmText: t('features.chatConversationList.shareLink.revoke', 'Revoke'),
+          cancelText: t('features.chatConversationList.shareLink.revokeCancel', 'Cancel'),
+        }}
+        content={{ inline: '' }}
+        data-testid="share-link-revoke-confirm"
+      />
+      <BaseModal
+        open={open}
+        onClose={handleClose}
+        title={conversationName ?? t('features.chatConversationList.shareLink.title', 'Share by link')}
+        content={content}
+        actions={{
+          node: (
+            <>
+              <BaseBtn variant="secondary" onClick={handleClose}>
+                {t('features.chatConversationList.shareLink.close', 'Close')}
+              </BaseBtn>
+              <BaseBtn disabled={!passwordValid || !scopeValid || create.isPending} onClick={handleCreate} data-testid="share-link-create">
+                {t('features.chatConversationList.shareLink.create', 'Create link')}
+              </BaseBtn>
+            </>
+          ),
+        }}
+      />
     </>
   );
 }
@@ -280,18 +286,23 @@ function MessagePicker(props: {
   readonly onToggle: (id: number) => void;
 }): React.JSX.Element {
   const { projectId, conversationId, selectedIds, onToggle } = props;
+  const [pageSize, setPageSize] = useState(PICKER_PAGE_SIZE);
   const messages = conversationApi.useMessageList({
     projectId,
     conversationId,
     page: 0,
-    pageSize: PICKER_PAGE_SIZE,
+    pageSize,
     params: { sort_by: 'created_at', sort_order: 'asc' },
   });
-  const pickable = unwrapListPage<PickableMessage>(messages.data, 'conversation.messageList').rows;
+  const { rows: pickable, total } = unwrapListPage<PickableMessage>(messages.data, 'conversation.messageList');
 
   return (
     <Box sx={pickerSx} data-testid="share-link-picker">
-      {pickable.length === 0 ? (
+      {messages.isError ? (
+        <Typography variant="bodySmall" color="error.main" role="alert">
+          {t('features.chatConversationList.shareLink.pickerError', 'Could not load the messages. Close the dialog and try again.')}
+        </Typography>
+      ) : pickable.length === 0 ? (
         <Typography variant="bodySmall" color="text.disabled">
           {messages.isPending
             ? t('features.chatConversationList.shareLink.pickerLoading', 'Loading messages...')
@@ -310,6 +321,11 @@ function MessagePicker(props: {
             />
           );
         })
+      )}
+      {total > pickable.length && (
+        <BaseBtn variant="secondary" onClick={() => setPageSize((current) => current + PICKER_PAGE_SIZE)} data-testid="share-link-picker-more">
+          {t('features.chatConversationList.shareLink.pickerMore', 'Load more messages')}
+        </BaseBtn>
       )}
     </Box>
   );

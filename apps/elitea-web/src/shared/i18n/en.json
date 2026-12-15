@@ -2996,6 +2996,8 @@
   "features.chatConversationList.shareLink.revokeConfirmTitle": "Revoke link",
   "features.chatConversationList.shareLink.revokeConfirmText": "Revoke this link? People with the link can no longer open the chat.",
   "features.chatConversationList.shareLink.revokeCancel": "Cancel",
+  "features.chatConversationList.shareLink.pickerError": "Could not load the messages. Close the dialog and try again.",
+  "features.chatConversationList.shareLink.pickerMore": "Load more messages",
   "sharedConversation.unavailable.title": "Link not available",
   "sharedConversation.unavailable.body": "This shared conversation link is invalid, has been revoked, or has expired.",
   "sharedConversation.locked.title": "Password required",

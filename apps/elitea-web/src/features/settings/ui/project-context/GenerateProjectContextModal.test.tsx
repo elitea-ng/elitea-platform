@@ -8,7 +8,7 @@ import { ThemeProvider } from '@mui/material/styles';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { configureGeneratedClient } from '@/shared/api/generated/mutator';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
@@ -20,7 +20,7 @@ import { GenerateProjectContextModal } from './GenerateProjectContextModal';
 const BASE = '/api/v2';
 const theme = buildEliteaTheme(DEFAULT_BRAND_PACK);
 
-async function generateWith(existingContent: string): Promise<Record<string, unknown>> {
+async function generateWith(existingContent: string, onApply: (content: string) => void = () => {}): Promise<Record<string, unknown>> {
   configureGeneratedClient({ baseUrl: BASE });
   let sent: Record<string, unknown> = {};
   server.use(
@@ -34,7 +34,7 @@ async function generateWith(existingContent: string): Promise<Record<string, unk
     <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
       <CssBaseline />
       <QueryClientProvider client={queryClient}>
-        <GenerateProjectContextModal open onClose={() => {}} projectId="1" existingContent={existingContent} onApply={() => {}} />
+        <GenerateProjectContextModal open onClose={() => {}} projectId="1" existingContent={existingContent} onApply={onApply} />
       </QueryClientProvider>
     </ThemeProvider>,
   );
@@ -46,6 +46,17 @@ async function generateWith(existingContent: string): Promise<Record<string, unk
   });
   return sent;
 }
+
+describe('GenerateProjectContextModal apply', () => {
+  it('replaces the existing context with the refined draft and offers no Append', async () => {
+    const onApply = vi.fn();
+    await generateWith('We deploy with Argo.', onApply);
+    await screen.findByText('Apply');
+    expect(screen.queryByText('Append to existing content')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    expect(onApply).toHaveBeenCalledWith('refined');
+  });
+});
 
 describe('GenerateProjectContextModal request', () => {
   it('sends the existing context so the draft refines it', async () => {

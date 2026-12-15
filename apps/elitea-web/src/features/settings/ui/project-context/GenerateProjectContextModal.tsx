@@ -25,12 +25,14 @@ import { useGenerateProjectContextDraftMutation } from '@/entities/project';
 
 import {
   APPLY_MODE,
-  type ApplyMode,
   GenerateProjectContextReviewForm,
 } from './GenerateProjectContextReviewForm';
 
 /** The server's `projectBackgroundMaxLength` and the editor's own cap. */
 const PROJECT_BACKGROUND_MAX_LENGTH = 2500;
+
+/** Refine mode always replaces, so the review form's Replace/Append choice is not shown and never changes. */
+const noopApplyMode = (): void => undefined;
 
 type Step = 'input' | 'loading' | 'review';
 
@@ -82,10 +84,8 @@ export function GenerateProjectContextModal({
   const [description, setDescription] = useState('');
   const [draft, setDraft] = useState<{ project_background?: string }>({ project_background: '' });
   const [isDraftValid, setIsDraftValid] = useState(true);
-  const [applyMode, setApplyMode] = useState<ApplyMode>(APPLY_MODE.REPLACE);
 
   const hasExistingContent = Boolean(existingContent?.trim());
-  const existingContentLength = existingContent?.trimEnd().length ?? 0;
 
   /* ── step transitions ──────────────────────────────────────────────── */
 
@@ -93,7 +93,6 @@ export function GenerateProjectContextModal({
     setStep('input');
     setDescription('');
     setDraft({ project_background: '' });
-    setApplyMode(APPLY_MODE.REPLACE);
     onClose();
   }, [onClose]);
 
@@ -115,7 +114,7 @@ export function GenerateProjectContextModal({
       const response = await generateDraft({
         user_description: description,
         ...(hasExistingContent
-          ? { current_project_background: existingContent.trim().slice(0, PROJECT_BACKGROUND_MAX_LENGTH) }
+          ? { current_project_background: Array.from(existingContent.trim()).slice(0, PROJECT_BACKGROUND_MAX_LENGTH).join('') }
           : {}),
       });
       setDraft({ project_background: response.project_background || '' });
@@ -128,14 +127,12 @@ export function GenerateProjectContextModal({
   const handleApprove = useCallback(() => {
     const generated = draft.project_background || '';
 
-    if (hasExistingContent && applyMode === APPLY_MODE.APPEND) {
-      onApply(existingContent.trimEnd() + '\n\n' + generated);
-    } else {
-      onApply(generated);
-    }
+    // The draft was generated FROM the existing context (refine mode), so it already contains it: appending would
+    // write it twice. Applying always replaces.
+    onApply(generated);
 
     handleClose();
-  }, [draft, hasExistingContent, applyMode, existingContent, onApply, handleClose]);
+  }, [draft, onApply, handleClose]);
 
   /* ── render ────────────────────────────────────────────────────────── */
 
@@ -164,10 +161,10 @@ export function GenerateProjectContextModal({
         draft={draft}
         onChange={setDraft}
         onValidationChange={setIsDraftValid}
-        hasExistingContent={hasExistingContent}
-        existingContentLength={existingContentLength}
-        applyMode={applyMode}
-        onApplyModeChange={setApplyMode}
+        hasExistingContent={false}
+        existingContentLength={0}
+        applyMode={APPLY_MODE.REPLACE}
+        onApplyModeChange={noopApplyMode}
       />
     ) : (
       <Box sx={{ display: 'flex', flexDirection: 'column', minHeight: '16rem' }}>

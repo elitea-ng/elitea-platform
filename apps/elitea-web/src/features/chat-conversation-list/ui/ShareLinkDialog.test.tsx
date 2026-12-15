@@ -184,6 +184,34 @@ describe('ShareLinkDialog', () => {
     expect(body).not.toHaveProperty('message_group_ids');
   });
 
+  it('says so when the message list cannot be loaded, and offers more when the chat exceeds one page', async () => {
+    server.use(
+      http.get(LINKS, () => HttpResponse.json([])),
+      http.get('*/elitea_core/messages/prompt_lib/:projectId/:conversationId', () => HttpResponse.json({ error: 'nope' }, { status: 500 })),
+    );
+    mount();
+    await userEvent.click(screen.getByLabelText('Selected messages'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the messages');
+    expect(screen.queryByText('This conversation has no messages to share.')).toBeNull();
+  });
+
+  it('offers Load more when the conversation has more messages than one page', async () => {
+    const limits: string[] = [];
+    server.use(
+      http.get(LINKS, () => HttpResponse.json([])),
+      http.get('*/elitea_core/messages/prompt_lib/:projectId/:conversationId', ({ request }) => {
+        limits.push(new URL(request.url).searchParams.get('limit') ?? '');
+        return HttpResponse.json({ items: [{ id: 1, uuid: 'u', content: 'only', created_at: '2026-08-01 10:00:00' }], total: 250, page: 1, page_size: 100, total_pages: 3 });
+      }),
+    );
+    mount();
+    await userEvent.click(screen.getByLabelText('Selected messages'));
+    await userEvent.click(await screen.findByTestId('share-link-picker-more'));
+    await waitFor(() => {
+      expect(limits).toContain('200');
+    });
+  });
+
   it('sends only the picked messages for a partial share, and blocks Create until one is picked (#3750)', async () => {
     let body: Record<string, unknown> = {};
     server.use(
