@@ -278,7 +278,7 @@ test.describe('publish validation: code-based rules', () => {
   /* onetest: ELITEA-0169, ELITEA-0170 — `runPublishValidation` now also SELECTs `applications.name`/
      `applications.description`: a placeholder-shaped name is a Critical `field: 'name'`, and a too-short
      description (and separately, placeholder-shaped description text) raises a `field: 'description'` finding
-     with no `context` (the way it is attributed for the MAIN agent, as opposed to a sub-agent). */
+     with an `agent: ` `context` (the way it is attributed for the MAIN agent, as opposed to a `sub-agent: ` one). */
   test('a placeholder agent name and a too-short description are both flagged', async ({ request }) => {
     const agent = await createAgentWithVersion(
       request,
@@ -292,7 +292,7 @@ test.describe('publish validation: code-based rules', () => {
       const critical = body.critical_issues ?? [];
       const warnings = body.warnings ?? [];
       const nameFinding = critical.some((finding) => finding.field === 'name');
-      const descriptionFinding = [...critical, ...warnings].some((finding) => finding.field === 'description' && finding.context === undefined);
+      const descriptionFinding = [...critical, ...warnings].some((finding) => finding.field === 'description' && (finding.context ?? '').startsWith('agent: '));
       expect(nameFinding, `expected a placeholder-name issue, got: ${JSON.stringify(critical)}`).toBe(true);
       expect(descriptionFinding, `expected a too-short main-agent description issue`).toBe(true);
     } finally {
@@ -403,7 +403,7 @@ test.describe('publish validation: code-based rules', () => {
       const { body } = await validate(request, parent.versionId, `rel${String(Date.now()).slice(-6)}`);
       const critical = body.critical_issues ?? [];
       expect(
-        critical.some((finding) => finding.field === 'instructions' && finding.context === undefined && (finding.issue ?? '').toLowerCase().includes('placeholder')),
+        critical.some((finding) => finding.field === 'instructions' && (finding.context ?? '').startsWith('agent: ') && (finding.issue ?? '').toLowerCase().includes('placeholder')),
         `expected a main-agent placeholder-instructions issue, got: ${JSON.stringify(critical)}`,
       ).toBe(true);
       expect(
