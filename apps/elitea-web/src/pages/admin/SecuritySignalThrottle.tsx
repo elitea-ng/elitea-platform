@@ -25,8 +25,7 @@ import { BaseModal } from '@/shared/ui/BaseModal/BaseModal';
 
 import { adminWritableWhen } from './adminWriteAccess';
 import type { SecuritySignalDetail } from './api/securitySignalListApi';
-import { useThrottleUser } from './api/securitySignalResponsesApi';
-import { REVIEW_REASONS, type ReviewReason } from './api/securitySignalTriageApi';
+import { REVIEW_REASONS, useThrottleUser, type ReviewReason } from './api/securitySignalTriageApi';
 import { durationText, RESPONSE_DURATIONS } from './securityResponsesCopy';
 import { throttleGate, useSignalActions } from './securitySignalAccess';
 import { reviewReasonLabel } from './securitySignalTriageCopy';
