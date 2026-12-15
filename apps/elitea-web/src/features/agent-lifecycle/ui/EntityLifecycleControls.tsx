@@ -56,6 +56,8 @@ export interface EntityLifecycleControlsProps {
   readonly activeVersionId: string | undefined;
   /** `application_versions.status` of the open version. */
   readonly activeVersionStatus: string | undefined;
+  /** The open version's Editor notes (`meta.notes`); the Fork dialog shows them read-only. */
+  readonly activeVersionNotes?: string | undefined;
   /** #1997 — adds "Compare versions" to the menu's VERSION group. The caller owns the comparison modal. */
   readonly onCompareVersions?: () => void;
   /** Adds an Export item to the menu's ENTITY group. Omitted where the editor already carries an Export button. */
@@ -73,6 +75,7 @@ export function EntityLifecycleControls({
   tab,
   activeVersionId,
   activeVersionStatus,
+  activeVersionNotes,
   onExport,
   onDelete,
   onCompareVersions,
@@ -245,6 +248,7 @@ export function EntityLifecycleControls({
         open={forkOpen}
         entityName={entityName}
         entityType={entity === 'agents' ? 'agent' : 'pipeline'}
+        notes={activeVersionNotes}
         projects={projects}
         defaultProjectId={projectId}
         isForking={lifecycle.fork.isPending}

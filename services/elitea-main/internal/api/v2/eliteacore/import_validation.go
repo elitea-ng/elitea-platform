@@ -64,6 +64,7 @@ const (
 	ruleMemoryBlock      = "memory_block_invalid"
 	ruleContextBlock     = "context_block_invalid"
 	ruleCapabilities     = "capabilities_block_invalid"
+	ruleNotes            = "notes_invalid"
 	ruleCitations        = "CITATIONS_INVALID"
 	ruleVariables        = "VARIABLES_INVALID"
 	ruleTags             = "TAGS_INVALID"
@@ -283,6 +284,9 @@ func validateImportedMeta(path, agentType string, meta map[string]any, instructi
 	}
 	if err := agentproposal.CheckCapabilities(meta); err != nil {
 		return refuseField(path+".capabilities", ruleCapabilities, err.Error())
+	}
+	if failure := checkImportedNotes(path+".notes", meta["notes"]); failure != nil {
+		return failure
 	}
 	if err := citations.CheckVersion(agentType, meta, instructions); err != nil {
 		var refusal *outputcontract.Error
@@ -657,4 +661,25 @@ func (h *Handler) admitImport(w http.ResponseWriter, r *http.Request, projectID 
 		return false
 	}
 	return true
+}
+
+// importedNotesMaxLength is the ceiling the editor's save enforces on the
+// Notes field (applications/handler.go notesMaxLength). An imported value over
+// it would import and then refuse every later save of the version.
+const importedNotesMaxLength = 1000
+
+// checkImportedNotes refuses a `meta.notes` that is not a string or is longer
+// than the editor allows. Absent is fine.
+func checkImportedNotes(path string, raw any) *fieldError {
+	if raw == nil {
+		return nil
+	}
+	notes, ok := raw.(string)
+	if !ok {
+		return refuseField(path, ruleNotes, "notes must be a string")
+	}
+	if len([]rune(notes)) > importedNotesMaxLength {
+		return refuseField(path, ruleNotes, fmt.Sprintf("notes must be at most %d characters", importedNotesMaxLength))
+	}
+	return nil
 }

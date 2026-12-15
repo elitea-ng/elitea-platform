@@ -23,6 +23,10 @@ The review also scans the text the published agent ships as is: its own instruct
 - a value that looks like a secret or an API key, such as an `sk-` key, a `Bearer` token, or a value after `password=`, `api_key:` or `secret_key:` (naming the setting, or showing a stand-in such as `<your key>`, is fine).
 
 A finding about a skill names it, for example `skill: support-tone`, and adds the sub-agent when the skill belongs to one. Findings name the field and what kind of text was found; they never repeat a secret. Keep credentials in a credential or vault-backed configuration, not in instructions or skill text.
+
+A sub-agent's finding names it, for example `sub-agent: Planner (v2)`, and its model findings add the model, for example `sub-agent: Planner (v2), model: gpt-4o`.
+
+A passing validation covers the agent as it was when the check ran: its name, description, instructions, tags, variables and model settings, the text of the attached skills, the toolkits, tools and sub-agents (with their instructions, models and skills), and the settings that change how it runs (internal tools, step limit, run caps, output contract). If any of these changes before you press **Publish**, for example a skill is attached or a tag removed after the validation, the publish is refused with "The agent changed after the validation token was issued". Run the validation again and publish. Pipelines used as sub-agents are not part of the check, so editing one does not need a new validation. Findings about the agent itself name it, for example `agent: Support Bot (v2)`, and model findings add the model.
 </Step>
 <Step title="Publishing">
 Confirm to submit. The version goes to the moderation queue for admin review before it appears in the Marketplace.

@@ -1,6 +1,8 @@
 package eliteacore
 
 import (
+	"errors"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/citations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/proactivity"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/toolenvelope"
@@ -24,9 +26,12 @@ func importedVersionsRefusal(versions []any) error {
 			continue
 		}
 		agentType, _ := version["agent_type"].(string)
-		if stored, known := storedAgentType(agentType); known {
-			agentType = stored
+		stored, known := storedAgentType(agentType)
+		if !known {
+			// Every version, not only the first (#3742).
+			return errors.New("invalid agent_type: " + agenttype.Message(agentType))
 		}
+		agentType = stored
 		meta, _ := version["meta"].(map[string]any)
 		instructions, _ := version["instructions"].(string)
 		if err := citations.CheckVersion(agentType, meta, instructions); err != nil {

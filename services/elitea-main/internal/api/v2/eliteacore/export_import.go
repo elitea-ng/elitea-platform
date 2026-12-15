@@ -11,6 +11,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentsoul"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 )
 
@@ -1045,4 +1046,13 @@ func importedJSONEncode(key string, value any) (string, error) {
 		return "", fmt.Errorf("unable to encode %s: %w", key, err)
 	}
 	return string(encoded), nil
+}
+
+// dropUnavailableImportedTools removes the Code sandbox name from an imported
+// version's meta.internal_tools when this install has no sandbox (#3751). The
+// file may come from an install that has one; the version still imports.
+func dropUnavailableImportedTools(version map[string]any) {
+	if meta, isObject := version["meta"].(map[string]any); isObject {
+		internaltools.DropUnavailable(meta)
+	}
 }

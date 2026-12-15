@@ -15,6 +15,7 @@ import (
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applications"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
 )
 
@@ -636,5 +637,51 @@ func TestUpdateVersion_ConversationStartersAllNonStringIsRejected(t *testing.T) 
 	}
 	if repo.lastUpdate.ConversationStarters != nil {
 		t.Errorf("a refused update must not reach the repository, got %#v", repo.lastUpdate.ConversationStarters)
+	}
+}
+
+// #3751: the editor refuses to turn the Code sandbox switch on where the
+// deployment has no sandbox, but a save can come from anywhere. The server
+// drops the name from internal_tools, and keeps every other tool.
+func TestUpdateVersion_DropsTheCodeSandboxWhereThereIsNone(t *testing.T) {
+	internaltools.SetSandboxAvailable(false)
+	t.Cleanup(func() { internaltools.SetSandboxAvailable(true) })
+	repo := &recordingRepo{}
+	r := setupVersionRouter(repo)
+
+	body, _ := json.Marshal(map[string]any{
+		"name": "base",
+		"meta": map[string]any{"step_limit": 25, "internal_tools": []any{"planner", "pyodide"}},
+	})
+	req := httptest.NewRequest("PUT", "/version/prompt_lib/1/2/3", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d; body: %s", rec.Code, rec.Body.String())
+	}
+	tools, _ := repo.lastUpdate.Meta["internal_tools"].([]any)
+	if len(tools) != 1 || tools[0] != "planner" {
+		t.Errorf("meta.internal_tools = %v, want [planner]", repo.lastUpdate.Meta["internal_tools"])
+	}
+}
+
+func TestUpdateVersion_KeepsTheCodeSandboxWhereThereIsOne(t *testing.T) {
+	repo := &recordingRepo{}
+	r := setupVersionRouter(repo)
+
+	body, _ := json.Marshal(map[string]any{
+		"name": "base",
+		"meta": map[string]any{"internal_tools": []any{"pyodide"}},
+	})
+	req := httptest.NewRequest("PUT", "/version/prompt_lib/1/2/3", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	tools, _ := repo.lastUpdate.Meta["internal_tools"].([]any)
+	if len(tools) != 1 || tools[0] != "pyodide" {
+		t.Errorf("meta.internal_tools = %v, want [pyodide]", repo.lastUpdate.Meta["internal_tools"])
 	}
 }

@@ -3,6 +3,7 @@
  *
  * - the "remembered" chips (ADR-0050 decision 1b, issue 1608), rendered by
  *   the agent-memory slice;
+ * - the entity a builder call created or updated (#3743);
  * - the proposal cards (ADR-0050 decision 5a, issue 1615), rendered by the
  *   agent-proposals slice.
  *
@@ -15,6 +16,7 @@ import { RememberedChips, type RememberToolAction } from '@/features/agent-memor
 import { ProposalCards } from '@/features/agent-proposals';
 
 import { useTraceStepDetail } from '../../model/traceStepDetail';
+import { BuilderResultChips } from './BuilderResultChips';
 
 export interface AnswerRememberedChipsProps {
   readonly toolActions: readonly RememberToolAction[];
@@ -27,6 +29,7 @@ export function AnswerRememberedChips({ toolActions, projectId, applicationId, a
   return (
     <>
       <RememberedChips toolActions={toolActions} projectId={projectId} applicationId={applicationId} agentName={agentName} useStepBody={useTraceStepDetail} />
+      <BuilderResultChips toolActions={toolActions} />
       <ProposalCards toolActions={toolActions} projectId={projectId} agentName={agentName} useStepBody={useTraceStepDetail} />
     </>
   );
