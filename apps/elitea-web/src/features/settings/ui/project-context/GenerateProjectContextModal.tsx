@@ -29,6 +29,9 @@ import {
   GenerateProjectContextReviewForm,
 } from './GenerateProjectContextReviewForm';
 
+/** The server's `projectBackgroundMaxLength` and the editor's own cap. */
+const PROJECT_BACKGROUND_MAX_LENGTH = 2500;
+
 type Step = 'input' | 'loading' | 'review';
 
 /**
@@ -107,13 +110,20 @@ export function GenerateProjectContextModal({
     setStep('loading');
 
     try {
-      const response = await generateDraft({ user_description: description });
+      // An existing context is sent so the draft REFINES it (server EDIT mode) rather than ignoring it. The
+      // server truncates to the same bound the editor enforces, so cut here too and the request says what is used.
+      const response = await generateDraft({
+        user_description: description,
+        ...(hasExistingContent
+          ? { current_project_background: existingContent.trim().slice(0, PROJECT_BACKGROUND_MAX_LENGTH) }
+          : {}),
+      });
       setDraft({ project_background: response.project_background || '' });
       setStep('review');
     } catch {
       setStep('input');
     }
-  }, [description, generateDraft]);
+  }, [description, generateDraft, hasExistingContent, existingContent]);
 
   const handleApprove = useCallback(() => {
     const generated = draft.project_background || '';
