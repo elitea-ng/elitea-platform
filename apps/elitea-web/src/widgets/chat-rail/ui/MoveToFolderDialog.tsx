@@ -32,10 +32,11 @@ export function MoveToFolderDialog({ open, name, folders, currentFolderId, onClo
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>{t('desktop.chats.moveTitle', 'Move “{{name}}” to', { name })}</DialogTitle>
       {/* A line under the title, as the menu frame drew before. Side inset 1: a row's text (its own 2) lines up
-          with the title's 3, and the selected fill still keeps off the dialog's edges. */}
+          with the title's 3, and the selected fill still keeps off the dialog's edges and the line. MUI zeroes the top
+          padding of a DialogContent right after a DialogTitle with a two-class rule; `&&` outranks it. */}
       <DialogContent
         sx={(theme) => ({
-          padding: theme.spacing(1),
+          '&&': { padding: theme.spacing(1) },
           borderTop: `0.0625rem solid ${theme.vars.palette.border.lines}`,
         })}
       >
