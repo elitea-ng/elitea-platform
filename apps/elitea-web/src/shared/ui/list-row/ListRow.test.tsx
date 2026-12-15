@@ -215,12 +215,15 @@ describe('ListRow', () => {
     expect(within(screen.getByTestId('row')).queryByRole('button')).toBeNull();
   });
 
-  it('reports a row rendered outside ListRows, once', () => {
+  it('reports a row rendered outside ListRows, once', async () => {
+    // The report is once per module: a fresh copy of it, so no other test's orphan row has used it up.
+    vi.resetModules();
+    const { ListRow: FreshListRow } = await import('.');
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     renderWithTheme(
       <div>
-        <ListRow primary="Inbox" />
-        <ListRow primary="Archive" />
+        <FreshListRow primary="Inbox" />
+        <FreshListRow primary="Archive" />
       </div>,
     );
     const orphan = error.mock.calls.filter(([message]) => String(message).startsWith('ListRow: render it inside ListRows'));
