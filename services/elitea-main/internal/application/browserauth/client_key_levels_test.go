@@ -36,7 +36,7 @@ func TestClientKeyLevelsOfReadsTheTextForms(t *testing.T) {
 		"2001:db8:1::/48":        {Key: "2001:db8:1::/48", Prefix: "2001:db8:1::/48"},
 		"::ffff:203.0.113.0/120": {Key: "203.0.113.0/24", Prefix: "203.0.113.0/24"},
 		// Between the levels: the prefix is the lower key.
-		"203.0.113.4/30":    {Key: "203.0.113.4/30", Prefix: "203.0.113.0/24"},
+		"203.0.113.4/30":     {Key: "203.0.113.4/30", Prefix: "203.0.113.0/24"},
 		"2001:db8:1:ff::/56": {Key: "2001:db8:1::/56", Prefix: "2001:db8:1::/48"},
 		// Longer than the /64: keyed as the /64.
 		"2001:db8:1:2::/80": {Key: "2001:db8:1:2::/64", Prefix: "2001:db8:1::/48"},
