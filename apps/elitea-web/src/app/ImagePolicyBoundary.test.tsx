@@ -64,6 +64,24 @@ describe('ImagePolicyBoundary', () => {
     await waitFor(() => expect(srcs()).toHaveLength(3));
   });
 
+  it('fails closed when the server sends no mode, a null mode or a mode it does not know', async () => {
+    for (const body of [{}, { markdown_image_mode: null }, { markdown_image_mode: 'wide-open' }]) {
+      server.use(http.get(SETTINGS, () => HttpResponse.json({ ...body, markdown_image_hosts: [] })));
+      const { unmount } = renderMarkdown();
+      await waitFor(() => expect(screen.getByRole('link', { name: 'remote' })).toBeInTheDocument());
+      expect(srcs()).toHaveLength(2);
+      unmount();
+    }
+  });
+
+  it('stays closed when the settings read fails', async () => {
+    server.use(http.get(SETTINGS, () => HttpResponse.json({ error: 'boom' }, { status: 500 })));
+    renderMarkdown();
+    await delay(100);
+    expect(srcs()).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'remote' })).toBeInTheDocument();
+  });
+
   it('stays closed with no session (the settings are not read)', () => {
     renderMarkdown(false);
     expect(srcs()).toHaveLength(2);
