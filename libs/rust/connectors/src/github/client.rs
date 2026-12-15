@@ -216,6 +216,9 @@ impl GitHubRest {
             .map_err(map_transport_error)?;
         map_status(response.status(), response.headers())?;
         if self.config.auth_kind() == GitHubAuthKind::App {
+            // A cached token would answer "installed" for up to an hour after
+            // the App was removed: check the installation now.
+            self.forget_installation_token();
             self.prepare().await?;
         }
         Ok(())
@@ -233,6 +236,13 @@ impl GitHubRest {
         timeout: Duration,
         now: SystemTime,
     ) -> Result<Request, GitHubClientError> {
+        // `/user` is not an installation's endpoint: refuse it up front, not
+        // as GitHub's 403.
+        if kind == GitHubRequestKind::AuthenticatedUser
+            && self.config.auth_kind() == GitHubAuthKind::App
+        {
+            return Err(unsupported_authentication());
+        }
         let endpoint = match kind {
             GitHubRequestKind::Probe if self.config.auth_kind() == GitHubAuthKind::App => {
                 self.endpoint(&["app"])?

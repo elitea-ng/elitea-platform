@@ -54,6 +54,8 @@ impl Transport for Fake {
             seen.push(request.clone());
             seen.len() - 1
         };
+        // Let a concurrent caller run while this request is "on the wire".
+        tokio::task::yield_now().await;
         let (status, body) = (self.handler)(&request, index);
         Ok(Response::from_bytes(
             status,
@@ -451,4 +453,48 @@ async fn a_request_built_without_a_prepared_token_is_refused_not_sent_as_a_jwt()
         .expect_err("no token yet");
     assert_eq!(failure.code(), GitHubClientErrorCode::Authentication);
     assert_eq!(fake.lines(), [] as [String; 0]);
+}
+
+#[tokio::test]
+async fn concurrent_first_calls_share_one_mint() {
+    let fake = happy("ghs_made_up_flight");
+    let rest = rest_for("https://api.github.com", "elitea/flight", fake.clone());
+    let calls = (0..8).map(|_| rest.prepare());
+    for result in futures_util::future::join_all(calls).await {
+        result.expect("prepared");
+    }
+    let mints = fake
+        .lines()
+        .iter()
+        .filter(|l| l.starts_with("POST"))
+        .count();
+    assert_eq!(mints, 1, "{:?}", fake.lines());
+}
+
+#[tokio::test]
+async fn the_authenticated_user_is_not_an_app_endpoint() {
+    let fake = happy("ghs_unused_user");
+    let rest = rest_for("https://api.github.com", "elitea/whoami", fake.clone());
+    let failure = rest
+        .get_json(GitHubRequestKind::AuthenticatedUser, &[], &[], 4096)
+        .await
+        .expect_err("/user is refused for an App");
+    assert_eq!(
+        failure.code(),
+        GitHubClientErrorCode::UnsupportedAuthentication
+    );
+}
+
+#[tokio::test]
+async fn the_probe_checks_the_installation_even_with_a_cached_token() {
+    let fake = happy("ghs_made_up_recheck");
+    let rest = rest_for("https://api.github.com", "elitea/recheck", fake.clone());
+    rest.prepare().await.expect("cached");
+    rest.probe().await.expect("probe");
+    let lookups = fake
+        .lines()
+        .iter()
+        .filter(|l| l.ends_with("/installation"))
+        .count();
+    assert_eq!(lookups, 2, "{:?}", fake.lines());
 }

@@ -32,14 +32,14 @@ On the App's settings page copy the **App ID**, then under **Private keys** sele
 </Step>
 </Steps>
 
-At run time the platform signs a short-lived request with the private key, finds the App's installation for the toolkit's repository, and asks GitHub for an installation token limited to that one repository. It keeps the token in memory only, reuses it until five minutes before it expires, and asks for a new one if GitHub refuses it. The token is never shown to the agent, logged or stored. It is used for every tool (reading, writing, indexing) and for pushing a cloud workspace's changes to a new branch.
+At run time the platform signs a short-lived request with the private key, finds the App's installation for the toolkit's repository, and asks GitHub for an installation token limited to that one repository. It keeps the token in memory only, reuses it until five minutes before it expires, and asks for a new one if GitHub refuses it. The token is never shown to the agent, logged or stored. It is used for the repository tools (reading, writing, indexing) and for pushing a cloud workspace's changes to a new branch.
 
 **Test connection** on a credential checks the App id and key (a credential names no repository). Checking a toolkit also checks that the App is installed on the toolkit's repository. Two errors are specific to Apps:
 
 - *The GitHub App is not installed on the configured repository.* Install the App on that repository (or pick a repository it is installed on).
 - *The GitHub App lacks permission for this repository.* Grant the App the permission the action needs, then accept the new permissions on the installation (GitHub asks the installation's owner to approve a change).
 
-A GitHub App acts on one repository per toolkit. A tool call that names a different repository than the toolkit's is not covered by the toolkit's installation token.
+The tool that shows the authenticated user is not available with a GitHub App (an installation has no user). Tools that change GitHub Projects need the organization's **Projects** permission on the App as well. A GitHub App acts on one repository per toolkit. A tool call that names a different repository than the toolkit's is not covered by the toolkit's installation token.
 
 ## Connect the toolkit
 

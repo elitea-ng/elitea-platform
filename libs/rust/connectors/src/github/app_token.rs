@@ -20,7 +20,7 @@
 //! that names a known App id with a different key finds nothing cached.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ring::digest::{SHA256, digest};
@@ -65,6 +65,14 @@ struct Cached {
 fn cache() -> &'static Mutex<HashMap<CacheKey, Cached>> {
     static CACHE: OnceLock<Mutex<HashMap<CacheKey, Cached>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// One lock per key with a mint in flight, so concurrent first calls share
+/// one lookup and mint. An entry lives only while someone holds or waits on it.
+fn flights() -> &'static Mutex<HashMap<CacheKey, Arc<tokio::sync::Mutex<()>>>> {
+    static FLIGHTS: OnceLock<Mutex<HashMap<CacheKey, Arc<tokio::sync::Mutex<()>>>>> =
+        OnceLock::new();
+    FLIGHTS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -128,20 +136,51 @@ impl GitHubRest {
         let Some(key) = self.cache_key() else {
             return Ok(());
         };
-        let fresh = cache()
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&key)
-            .is_some_and(|entry| now < entry.refresh_at);
-        if fresh {
+        let is_fresh = |key: &CacheKey| {
+            cache()
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .get(key)
+                .is_some_and(|entry| now < entry.refresh_at)
+        };
+        if is_fresh(&key) {
             return Ok(());
         }
+        let flight = Arc::clone(
+            flights()
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(key.clone())
+                .or_default(),
+        );
+        let result = {
+            let _turn = flight.lock().await;
+            // A caller ahead of this one may have minted while it waited.
+            if is_fresh(&key) {
+                Ok(())
+            } else {
+                self.mint_and_store(&key, now).await
+            }
+        };
+        let mut waiting = flights().lock().unwrap_or_else(PoisonError::into_inner);
+        // `flight` and the map hold it; anyone else still waiting makes three.
+        if Arc::strong_count(&flight) <= 2 {
+            waiting.remove(&key);
+        }
+        result
+    }
+
+    async fn mint_and_store(
+        &self,
+        key: &CacheKey,
+        now: SystemTime,
+    ) -> Result<(), GitHubClientError> {
         let entry = self.mint(now).await?;
         let mut guard = cache().lock().unwrap_or_else(PoisonError::into_inner);
-        if guard.len() >= MAX_CACHED && !guard.contains_key(&key) {
+        if guard.len() >= MAX_CACHED && !guard.contains_key(key) {
             guard.retain(|_, entry| now < entry.expires_at);
         }
-        if guard.len() >= MAX_CACHED && !guard.contains_key(&key) {
+        if guard.len() >= MAX_CACHED && !guard.contains_key(key) {
             let soonest = guard
                 .iter()
                 .min_by_key(|(_, entry)| entry.expires_at)
@@ -150,7 +189,7 @@ impl GitHubRest {
                 guard.remove(&soonest);
             }
         }
-        guard.insert(key, entry);
+        guard.insert(key.clone(), entry);
         Ok(())
     }
 

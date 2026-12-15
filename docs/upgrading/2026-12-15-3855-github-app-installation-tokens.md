@@ -22,6 +22,9 @@ token does.
   configured repository" (404 on the lookup) and "lacks permission" (403 on the
   mint). GitHub's response body is not echoed.
 
+The get-authenticated-user tool answers "not supported" for an App (an
+installation has no user).
+
 **Operators.** No configuration, migration or API change. The worker's egress
 allowlist must already admit the GitHub host (the lookup and mint go to the same
 host). An App needs Metadata read, Contents, Pull requests and Issues, and
