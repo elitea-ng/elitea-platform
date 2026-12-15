@@ -8,11 +8,9 @@ package securitysignal
 // installed. Runs when ELITEA_TEST_DATABASE_URL is set.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"log/slog"
 	"strings"
 	"testing"
 
@@ -345,10 +343,7 @@ func TestAnObserverSeesOnlyTheTypesItNamed(t *testing.T) {
 // A panic of the observer, which it cannot count itself, is logged.
 func TestAnObserverPanicIsLogged(t *testing.T) {
 	pool := newLedgerPool(t, 4)
-	var out bytes.Buffer
-	previous := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
-	t.Cleanup(func() { slog.SetDefault(previous) })
+	out := captureDefaultLog(t)
 	t.Cleanup(securityaudit.InstallAppendObserver(func(context.Context, pgx.Tx, securityaudit.SecurityEvent) error {
 		panic("producer bug")
 	}, securityaudit.TypeAdminAccessChanged))
