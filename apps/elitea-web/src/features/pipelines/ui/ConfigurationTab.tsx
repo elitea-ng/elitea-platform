@@ -159,6 +159,10 @@ function resolveUnsavedTestReason(applicationId: string | number | undefined): s
   return applicationId === undefined ? getUnsavedTestReason() : '';
 }
 
+type RenderHistory = ((props: ConfigurationTabRunHistoryRenderProps) => ReactNode) | undefined;
+const renderHistoryOverlay = (show: boolean, render: RenderHistory, props: ConfigurationTabRunHistoryRenderProps): ReactNode => (show && render ? render(props) : null);
+const mainContainerSx = (base: SxProps<Theme>, hidden: boolean): SxProps<Theme> => (hidden ? ([base, { display: 'none' }] as SxProps<Theme>) : base);
+
 function resolveShowHistoryHandler(
   isReadOnly: boolean,
   applicationId: string | number | undefined,
@@ -265,10 +269,12 @@ export function ConfigurationTab(props: ConfigurationTabProps): ReactNode {
 
   const handleShowHistory = useCallback(() => setShowHistory(true), []);
   const handleRestoreConversation = useCallback((id: string | number) => {
+    // The chat stays mounted behind the history, so a run may still be streaming: stop it before swapping the conversation.
+    if (handleHasRunsInProgress()) chatPanelRef.current?.stopRun();
     setRestoredConversationID(id);
     setShowHistory(false);
     setIsTestPanelOpen(true);
-  }, []);
+  }, [handleHasRunsInProgress]);
   const handleCloseHistory = useCallback(() => setShowHistory(false), []);
 
   const isReadOnly = viewMode === ViewMode.Public;
@@ -302,21 +308,19 @@ export function ConfigurationTab(props: ConfigurationTabProps): ReactNode {
     );
   }
 
-  if (showHistory && slots.renderRunHistory) {
-    return (
-      <>
-        {slots.renderRunHistory({
-          applicationId,
-          versions,
-          onRestoreConversation: handleRestoreConversation,
-          onClose: handleCloseHistory,
-        })}
-      </>
-    );
-  }
+  // The run history is shown over the editor, not instead of it: unmounting the two-panel layout threw the test
+  // conversation away, so closing the history came back to an empty chat (#3786).
+  const history = renderHistoryOverlay(showHistory, slots.renderRunHistory, {
+    applicationId,
+    versions,
+    onRestoreConversation: handleRestoreConversation,
+    onClose: handleCloseHistory,
+  });
 
   return (
-    <Box ref={room.measureRef} sx={styles.mainContainer}>
+    <>
+      {history}
+    <Box ref={room.measureRef} sx={mainContainerSx(styles.mainContainer, history !== null)}>
       <GeneralFormPanel
         applicationId={applicationId}
         onCollapsed={generalPane.handleCollapsedGeneralPane}
@@ -359,6 +363,7 @@ export function ConfigurationTab(props: ConfigurationTabProps): ReactNode {
         )}
       </Box>
     </Box>
+    </>
   );
 }
 

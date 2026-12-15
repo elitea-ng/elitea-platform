@@ -130,6 +130,12 @@ CREATE TABLE centry.project (
 
 func newTestBootstrapper(t *testing.T) (*artifactbootstrap.Bootstrapper, *bootstrapRepoAdapter, *fakeObjectStore) {
 	t.Helper()
+	b, repo, store, _ := newTestBootstrapperWithPool(t)
+	return b, repo, store
+}
+
+func newTestBootstrapperWithPool(t *testing.T) (*artifactbootstrap.Bootstrapper, *bootstrapRepoAdapter, *fakeObjectStore, *pgxpool.Pool) {
+	t.Helper()
 	pool := newPostgresIntegrationPool(t)
 	applySharedMigrations(t, pool)
 
@@ -143,7 +149,7 @@ func newTestBootstrapper(t *testing.T) (*artifactbootstrap.Bootstrapper, *bootst
 	}
 	repo := &bootstrapRepoAdapter{ArtifactBucketsRepository: bucketsRepo, ArtifactObjectsRepository: objectsRepo}
 	store := newFakeObjectStore()
-	return artifactbootstrap.NewBootstrapper(repo, store), repo, store
+	return artifactbootstrap.NewBootstrapper(repo, store), repo, store, pool
 }
 
 func TestArtifactBootstrapCreatesReportsAndTasksIdempotently(t *testing.T) {
@@ -575,5 +581,48 @@ func TestArtifactTeardownRemovesUserBucketsToo(t *testing.T) {
 	bystander, err := repo.ListBuckets(t.Context(), 9011)
 	if err != nil || len(bystander) != 1 {
 		t.Fatalf("bystander buckets = %v (err %v), want its 1 bucket untouched", bystander, err)
+	}
+}
+
+// The hidden workspace bucket is listed, purged and soft-deleted like any
+// other (#3530).
+func TestArtifactTeardownPurgesTheHiddenWorkspaceBucket(t *testing.T) {
+	b, repo, store, pool := newTestBootstrapperWithPool(t)
+	const projectID = "9020"
+
+	if err := b.BootstrapProjectBuckets(t.Context(), projectID); err != nil {
+		t.Fatalf("BootstrapProjectBuckets: %v", err)
+	}
+	// Created the way the workspace store creates it: by type, no artifact
+	// path may name it.
+	var bucketID int64
+	if err := pool.QueryRow(t.Context(), `INSERT INTO elitea_storage.buckets (project_id, name, display_name, bucket_type)
+		VALUES (9020, 'hidden-workspace', 'Workspace store', 'workspace') RETURNING id`).Scan(&bucketID); err != nil {
+		t.Fatalf("seed workspace bucket: %v", err)
+	}
+	store.seed(projectID, "hidden-workspace", "segment.bundle")
+	if _, err := repo.UpsertObject(t.Context(), repos.NewObjectInput{
+		BucketID: bucketID, Key: "segment.bundle", ByteLength: 10, MediaType: "application/octet-stream",
+	}); err != nil {
+		t.Fatalf("UpsertObject: %v", err)
+	}
+
+	listed, err := repo.ListBucketsForTeardown(t.Context(), 9020)
+	if err != nil {
+		t.Fatalf("ListBucketsForTeardown: %v", err)
+	}
+	if len(listed) != 3 {
+		t.Fatalf("listed %d buckets for teardown, want reports, tasks and the workspace bucket", len(listed))
+	}
+
+	if err := b.TeardownProjectBuckets(t.Context(), projectID); err != nil {
+		t.Fatalf("TeardownProjectBuckets: %v", err)
+	}
+	if store.objectCount() != 0 {
+		t.Errorf("objects left in the store = %d, want 0", store.objectCount())
+	}
+	left, err := repo.ListBucketsForTeardown(t.Context(), 9020)
+	if err != nil || len(left) != 0 {
+		t.Errorf("live buckets after teardown = %d (err %v), want 0", len(left), err)
 	}
 }

@@ -72,6 +72,7 @@ var tenantMigrations = []string{
 	"tenant/0140_pipeline_trigger_deliveries.sql",
 	"tenant/0142_pipeline_trigger_agent_controls.sql",
 	"tenant/0159_workspace_thread_targets.sql",
+	"tenant/0261_pipeline_schedule_timezone.sql",
 }
 
 /* ── doubles ───────────────────────────────────────────────────────────── */
@@ -902,7 +903,7 @@ func (h *harness) readSchedule(t *testing.T, versionID int64) map[string]any {
 func TestScheduleTickDispatchesAndStampsOnlyOnDispatch(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
-	h.saveSchedule(t, versionID, "* * * * *", true)
+	h.saveSchedule(t, versionID, "*/5 * * * *", true)
 
 	// FIVE SECONDS PAST A MINUTE BOUNDARY, not `time.Now()`.
 	//
@@ -971,7 +972,7 @@ func TestScheduleTickDispatchesAndStampsOnlyOnDispatch(t *testing.T) {
 func TestAScheduleWithNoInputDispatches(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
-	body, _ := json.Marshal(map[string]any{"cron": "* * * * *", "active": true, "input": ""})
+	body, _ := json.Marshal(map[string]any{"cron": "*/5 * * * *", "active": true, "input": ""})
 	response := h.do(t, http.MethodPut,
 		fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", homeProject, versionID), string(body), nil)
 	if response.Code != http.StatusOK {
@@ -987,8 +988,10 @@ func TestAScheduleWithNoInputDispatches(t *testing.T) {
 		t.Fatalf("result = %+v, want one dispatch and no failure", result)
 	}
 	request, ok := h.start.last()
-	if !ok || request.UserInput != "" || !request.AllowEmptyUserInput {
-		t.Fatalf("dispatch = %+v (present=%v), want an empty, unattended start", request, ok)
+	// Issue 3782: with no input the run starts with the fixed label, the
+	// counterpart of `[Webhook triggered: ...]`.
+	if !ok || request.UserInput != "[Scheduled execution triggered]" || !request.AllowEmptyUserInput {
+		t.Fatalf("dispatch = %+v (present=%v), want the scheduled label, unattended", request, ok)
 	}
 	// Legacy issue 6802: a scheduled run is stamped as one, so the analytics
 	// active-user reads do not count the schedule's author.
@@ -1005,7 +1008,7 @@ func TestAScheduleWithNoInputDispatches(t *testing.T) {
 func TestMaintenanceSuppressesDispatchAndStampsNothing(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
-	h.saveSchedule(t, versionID, "* * * * *", true)
+	h.saveSchedule(t, versionID, "*/5 * * * *", true)
 	setMaintenance(t, h.pool, true)
 
 	now := time.Now().UTC().Truncate(time.Minute).Add(5 * time.Second)
@@ -1044,9 +1047,9 @@ func TestMaintenanceSuppressesDispatchAndStampsNothing(t *testing.T) {
 func TestOverlapIsSkippedAndReported(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
-	h.saveSchedule(t, versionID, "* * * * *", true)
+	h.saveSchedule(t, versionID, "*/5 * * * *", true)
 
-	now := time.Now().UTC().Truncate(time.Minute).Add(5 * time.Second)
+	now := time.Now().UTC().Truncate(5 * time.Minute).Add(5 * time.Second)
 	if _, err := h.handler.RunDueSchedules(context.Background(), now); err != nil {
 		t.Fatalf("first tick: %v", err)
 	}
@@ -1057,7 +1060,7 @@ func TestOverlapIsSkippedAndReported(t *testing.T) {
 	before := h.start.count()
 	firstRun := h.readSchedule(t, versionID)["last_run"]
 
-	result, err := h.handler.RunDueSchedules(context.Background(), now.Add(2*time.Minute))
+	result, err := h.handler.RunDueSchedules(context.Background(), now.Add(5*time.Minute))
 	if err != nil {
 		t.Fatalf("second tick: %v", err)
 	}
@@ -1085,7 +1088,7 @@ func TestOverlapIsSkippedAndReported(t *testing.T) {
 func TestAnAuthorWhoLostAccessStopsTheSchedule(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
-	h.saveSchedule(t, versionID, "* * * * *", true)
+	h.saveSchedule(t, versionID, "*/5 * * * *", true)
 
 	stripped := pipelinetriggers.NewPlatformHandler(
 		h.pool, h.start, h.vault,
@@ -1126,7 +1129,7 @@ func TestAnAuthorWhoLostAccessStopsTheSchedule(t *testing.T) {
 func TestAnInactiveScheduleNeverFires(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
-	h.saveSchedule(t, versionID, "* * * * *", false)
+	h.saveSchedule(t, versionID, "*/5 * * * *", false)
 
 	result, err := h.handler.RunDueSchedules(context.Background(), time.Now().UTC())
 	if err != nil {

@@ -51,7 +51,8 @@ export function useEditorPaneRoom(): PaneRoom {
     if (typeof ResizeObserver === 'undefined') return;
     const next = new ResizeObserver((entries) => {
       const box = entries[0]?.contentRect;
-      if (box !== undefined) setWidth(Math.round(box.width));
+      // A zero width is the row hidden (run history open), not a narrow window: keep the last real width.
+      if (box !== undefined && box.width > 0) setWidth(Math.round(box.width));
     });
     next.observe(node);
     observer.current = next;

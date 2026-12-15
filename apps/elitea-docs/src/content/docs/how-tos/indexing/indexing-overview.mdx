@@ -18,6 +18,10 @@ There is no vector-store configuration to create. Indexes are kept in the platfo
 The Indexes tab only appears on a toolkit whose type declares an indexing tool, and it renders the tab even when the currently running worker can't execute it — in that case it shows the server's own explanation instead of the create-index form, rather than hiding the tab.
 </Note>
 
+## Supported document formats
+
+Text, Markdown, HTML, JSON and code files are read by the worker itself. PDF and Office documents (Word, Excel, PowerPoint) are read by the document extractor, which runs next to the worker and is on by default on a deployment that indexes. If your administrator has turned it off, those files are skipped, and the run's report says "Document extractor not enabled on this deployment" so you know to ask for it. Files of a type nothing can read are reported as "Unsupported format". Administrators: see [the document extractor](/deployment/from-scratch#optional-components).
+
 ## Which toolkit types support indexing
 
 18 toolkit types carry an indexing tool: ADO Boards, ADO Plans, ADO Repos, ADO Wiki, Artifact, Bitbucket, Confluence, Figma, GitHub, GitLab, Jira, QTest, SharePoint, TestRail, XRAY cloud, Zephyr Enterprise, Zephyr Essential, and Zephyr Scale. Any other toolkit type has no Indexes tab at all.

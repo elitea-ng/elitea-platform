@@ -4,6 +4,7 @@ import { threadTargetRefusal, type StoredThreadTarget, type ThreadTargetFieldsBo
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { t } from '@/shared/i18n';
 import { buildErrorMessage } from '@/shared/lib/http-error';
+import { scheduleRefusalMessage } from '@/shared/lib/scheduleRefusal';
 import type { SingleSelectOption } from '@/shared/ui/SingleSelect';
 
 import type { UsePipelineTriggersResult } from '../../api/usePipelineTriggers';
@@ -62,6 +63,8 @@ export function buildTriggerTooltip(hasInteractiveElements: boolean): string {
  * duplicated rather than imported (`no-sideways-features`/R-L3).
  */
 function pipelineTriggerErrorMessage(error: unknown, fallback: string): string {
+  const refusal = scheduleRefusalMessage(error);
+  if (refusal !== undefined) return refusal;
   if (error instanceof EliteaApiError && error.failure.kind === 'http') {
     const built = buildErrorMessage({ status: error.failure.status, originalStatus: error.failure.status, data: error.failure.body });
     if (typeof built === 'string' && built) return built;
@@ -158,7 +161,7 @@ export function useAutoResetTriggerOnInteractive(args: {
 export interface TriggerActions {
   readonly handleTriggerTypeChange: (newType: string) => Promise<void>;
   /** `target`: the `workspace_thread` fields (ADR-0045 decision 9), or `target_kind: pipeline` to clear a stored thread; absent keeps the stored target. */
-  readonly handleScheduleSubmit: (cronExpression: string, target?: ThreadTargetFieldsBody) => Promise<unknown>;
+  readonly handleScheduleSubmit: (cronExpression: string, target?: ThreadTargetFieldsBody, timezone?: string) => Promise<unknown>;
   readonly handleDeleteKind: (kind: 'schedule' | 'webhook') => Promise<unknown>;
   /**
    * Rotate (or create) the inbound trigger. The MODE travels with it because
@@ -205,8 +208,8 @@ export function useTriggerActions(args: TriggerActionsArgs): TriggerActions {
   );
 
   const handleScheduleSubmit = useCallback(
-    (cronExpression: string, target?: ThreadTargetFieldsBody) => run(async () => {
-      await triggers.saveSchedule(cronExpression, target);
+    (cronExpression: string, target?: ThreadTargetFieldsBody, timezone?: string) => run(async () => {
+      await triggers.saveSchedule(cronExpression, target, timezone);
       onNotifySuccess?.(t('pipelines.triggerTypeSelector.scheduleConfigured', 'Schedule configured successfully'));
     }, t('pipelines.triggerTypeSelector.scheduleConfigureFailed', 'Failed to configure schedule'), target !== undefined),
     [run, triggers, onNotifySuccess],
