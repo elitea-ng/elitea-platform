@@ -1323,7 +1323,7 @@ const missingStateCookiePage = `<!doctype html>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Sign-in could not continue</title></head>
 <body>
 <h1>Sign-in could not continue</h1>
-<p>Your browser did not send back the cookie that this sign-in started with. This usually happens when the address you opened differs from the address this deployment is configured for (for example 127.0.0.1 instead of localhost).</p>
+<p>Your browser did not send back the cookie that this sign-in started with. This can happen when the address you opened differs from the address this deployment is configured for, or when the sign-in took too long.</p>
 <p>Open the deployment at its configured address and sign in again.</p>
 </body>
 </html>

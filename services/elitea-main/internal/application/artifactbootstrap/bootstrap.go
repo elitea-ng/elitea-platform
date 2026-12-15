@@ -87,7 +87,8 @@ func (b *Bootstrapper) BootstrapProjectBuckets(ctx context.Context, projectID st
 }
 
 // TeardownProjectBuckets soft-deletes EVERY live bucket of the project, the
-// system pair, the hidden workspace bucket (#3530) and every bucket a user created, and purges every object in
+// system pair, the hidden workspace bucket (#3530) and every bucket a user
+// created, and purges every object in
 // them: the physical bytes (ObjectStore.DeleteBatch) and their metadata rows
 // (Repository.DeleteObjects). It is idempotent: a project with no live bucket
 // is a no-op.

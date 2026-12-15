@@ -12,5 +12,5 @@ the index-artifacts bucket included, and the check counts exactly the same set.
 
 Who is affected: deployments with a project whose deletion is stuck on the
 `artifact_buckets` step. What to do: nothing. The cleanup journal retries the
-stuck deletion after the upgrade, purges the workspace objects and finishes it.
+stuck deletion after the upgrade, purges the workspace objects held in the deployment's object store and finishes it.
 No migration, no setting.
