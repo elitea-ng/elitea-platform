@@ -19,6 +19,7 @@ package eliteacore_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -130,5 +131,111 @@ func assertNothingPublished(t *testing.T, pool *pgxpool.Pool, fixture catalogMir
 	t.Helper()
 	if names := publishedVersionNames(t, pool, fixture); len(names) != 0 {
 		t.Errorf("the refusal published %v anyway", names)
+	}
+}
+
+// TestPublishRefusesATokenWhoseAttachmentsChanged pins issue 3753: the check
+// judged the agent WITH its attachments, so a skill, toolkit or sub-agent
+// attached (or a run-affecting meta key changed) after the check makes the
+// token stale. Each case checks first that an unchanged agent still publishes
+// with its token, so the refusal is the change and not the route.
+func TestPublishRefusesATokenWhoseAttachmentsChanged(t *testing.T) {
+	changes := map[string]func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture){
+		"a skill attached": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
+			var skillID, skillVersionID int
+			if err := pool.QueryRow(ctx, `
+INSERT INTO p_1.skills (name, description, owner_id, author_id, created_at) VALUES ('late-skill', 'seeded', 1, 1, now() AT TIME ZONE 'UTC') RETURNING id`).Scan(&skillID); err != nil {
+				t.Fatalf("seed skill: %v", err)
+			}
+			if err := pool.QueryRow(ctx, `
+INSERT INTO p_1.skill_versions (skill_id, name, instructions, author_id, created_at)
+VALUES ($1, 'base', 'Answer in one short line.', 1, now() AT TIME ZONE 'UTC') RETURNING id`, skillID).Scan(&skillVersionID); err != nil {
+				t.Fatalf("seed skill version: %v", err)
+			}
+			if _, err := pool.Exec(ctx, `
+INSERT INTO p_1.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, f.versionID, skillID, skillVersionID); err != nil {
+				t.Fatalf("attach skill: %v", err)
+			}
+		},
+		"a toolkit attached": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
+			attachTestTool(ctx, t, pool, f, "github", `{}`)
+		},
+		"a sub-agent attached": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
+			child := seedCatalogMirrorFixture(t, pool, 1, "late sub-agent")
+			attachTestTool(ctx, t, pool, f, "application",
+				fmt.Sprintf(`{"application_id": %d, "application_version_id": %d}`, child.appID, child.versionID))
+		},
+		"a run-affecting meta key changed": func(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture) {
+			if _, err := pool.Exec(ctx, `UPDATE p_1.application_versions SET meta = '{"step_limit": 99}'::jsonb WHERE id = $1`, f.versionID); err != nil {
+				t.Fatalf("change meta: %v", err)
+			}
+		},
+	}
+	for name, change := range changes {
+		t.Run(name, func(t *testing.T) {
+			pool := newCatalogMirrorPool(t)
+			router := catalogMirrorRouter(eliteacore.NewHandler(pool))
+			fixture := seedCatalogMirrorFixture(t, pool, 1, "agent changed after the check")
+			token := catalogMirrorToken(t, pool, fixture)
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+
+			change(ctx, t, pool, fixture)
+
+			refused := catalogMirrorPublish(t, router, fixture, map[string]any{
+				"version_name": "v-late", "validation_token": token,
+			})
+			if refused.Code != http.StatusBadRequest {
+				t.Fatalf("publish status = %d, want 400; body = %s", refused.Code, refused.Body.String())
+			}
+			assertTokenRefusal(t, refused.Body.Bytes(), "changed after")
+			assertNothingPublished(t, pool, fixture)
+
+			// A fresh check describes the changed agent and publishes it.
+			fresh := catalogMirrorPublish(t, router, fixture, map[string]any{
+				"version_name": "v-late", "validation_token": catalogMirrorToken(t, pool, fixture),
+			})
+			if fresh.Code != http.StatusOK {
+				t.Fatalf("publish after a fresh check = %d, want 200; body = %s", fresh.Code, fresh.Body.String())
+			}
+		})
+	}
+}
+
+// TestPublishAcceptsATokenWhenTheAttachmentsAreUnchanged is the other half: an
+// agent with a skill, a toolkit and a display-only meta change still publishes.
+func TestPublishAcceptsATokenWhenTheAttachmentsAreUnchanged(t *testing.T) {
+	pool := newCatalogMirrorPool(t)
+	router := catalogMirrorRouter(eliteacore.NewHandler(pool))
+	fixture := seedCatalogMirrorFixture(t, pool, 1, "agent with attachments")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	attachTestTool(ctx, t, pool, fixture, "github", `{}`)
+	token := catalogMirrorToken(t, pool, fixture)
+	// icon_meta is display only and not part of the fingerprint.
+	if _, err := pool.Exec(ctx, `UPDATE p_1.application_versions SET meta = '{"icon_meta": {"name": "x"}}'::jsonb WHERE id = $1`, fixture.versionID); err != nil {
+		t.Fatalf("change meta: %v", err)
+	}
+	published := catalogMirrorPublish(t, router, fixture, map[string]any{
+		"version_name": "v-same", "validation_token": token,
+	})
+	if published.Code != http.StatusOK {
+		t.Fatalf("publish = %d, want 200; body = %s", published.Code, published.Body.String())
+	}
+}
+
+func attachTestTool(ctx context.Context, t *testing.T, pool *pgxpool.Pool, f catalogMirrorFixture, toolType, settings string) {
+	t.Helper()
+	var toolID int
+	if err := pool.QueryRow(ctx, `
+INSERT INTO p_1.elitea_tools (name, type, description, settings, owner_id, author_id)
+VALUES ('late tool', $1, '', $2::jsonb, 1, 1) RETURNING id`, toolType, settings).Scan(&toolID); err != nil {
+		t.Fatalf("seed tool: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools, created_at)
+VALUES ($1, $2, 'agent', $3, '[]'::jsonb, now() AT TIME ZONE 'UTC')`, f.versionID, f.appID, toolID); err != nil {
+		t.Fatalf("attach tool: %v", err)
 	}
 }

@@ -2178,6 +2178,9 @@ func (h *Handler) runPublishValidation(
 					continue
 				}
 				saContext := fmt.Sprintf("sub-agent: %s (%s)", saAppName, saVerName)
+				if model := h.versionModelName(ctx, s, ref.VersionID); model != "" {
+					saContext += ", model: " + model
+				}
 				if len(strings.TrimSpace(saInstr)) < 50 {
 					criticalIssues = append(criticalIssues, map[string]any{
 						"field":   "instructions",
@@ -2308,6 +2311,22 @@ func (h *Handler) runPublishValidation(
 		}
 	}
 
+	// The agent's own model findings name the agent and the model (#3755), the
+	// way a sub-agent's findings name the sub-agent in `context`: a check of
+	// an agent that wires several models and sub-agents otherwise says "model
+	// is not shared" without saying whose. Only the llm_settings findings
+	// carry it; the other findings of the agent keep an empty context, and a
+	// finding that already names a sub-agent keeps its own.
+	parentContext := fmt.Sprintf("agent: %s (%s)", appName, vName)
+	if model := h.versionModelName(ctx, s, versionID); model != "" {
+		parentContext += ", model: " + model
+	}
+	for _, issue := range criticalIssues {
+		if existing, present := issue["context"]; issue["field"] == "llm_settings" && (!present || existing == nil) {
+			issue["context"] = parentContext
+		}
+	}
+
 	status := "PASS"
 	httpStatus := http.StatusOK
 	if len(criticalIssues) > 0 {
@@ -2360,6 +2379,20 @@ func (h *Handler) runPublishValidation(
 	}
 
 	return resp, httpStatus
+}
+
+// versionModelName is the model_name of a version's llm_settings, or "" when
+// it names none.
+func (h *Handler) versionModelName(ctx context.Context, schema, versionID string) string {
+	var raw *string
+	_ = h.pool.QueryRow(ctx, fmt.Sprintf(`SELECT llm_settings::text FROM %s.application_versions WHERE id = $1`, schema), versionID).Scan(&raw) // failure leaves nil, safe
+	if raw == nil {
+		return ""
+	}
+	var llm map[string]any
+	_ = json.Unmarshal([]byte(*raw), &llm) // DB jsonb column; malformed means no model
+	name, _ := llm["model_name"].(string)
+	return strings.TrimSpace(name)
 }
 
 func (h *Handler) PublishValidate(w http.ResponseWriter, r *http.Request) {
