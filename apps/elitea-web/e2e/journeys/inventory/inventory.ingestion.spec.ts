@@ -56,8 +56,10 @@ const ENVELOPE_KEYS = ['object_type', 'result_target'] as const;
 test.describe('Inventory ingestion', () => {
   test.use({ storageState: STORAGE_STATE.member });
   // Two reads settle before the button can be clicked, and the run itself is
-  // an invoke plus a poll; the fixture paces each step at a second.
-  test.describe.configure({ timeout: 180_000 });
+  // an invoke plus a poll; the fixture paces each step at a second. The
+  // estimate (a clone, up to 120 s here) and then the run (up to 150 s to
+  // settle) share this budget.
+  test.describe.configure({ timeout: 330_000 });
 
   test('INV-009: starting an ingestion reports the provider’s own answer, readably', async ({
     page,
@@ -90,13 +92,23 @@ test.describe('Inventory ingestion', () => {
     await expect(estimate).toBeVisible({ timeout: 30_000 });
     await expect(estimate.getByTestId('inventory-estimate-pending')).toHaveCount(0, { timeout: 120_000 });
     const runFromEstimate = estimate.getByTestId('inventory-estimate-run');
-    if (!(await runFromEstimate.isEnabled())) {
-      // A refused estimate is shown readably, in the provider's own words.
+    const estimateError = estimate.getByTestId('inventory-estimate-error');
+    if ((await estimateError.count()) === 1) {
+      // A REFUSED ESTIMATE is the provider's answer to this source (the same
+      // expansion the run gets), so it is asserted, not skipped: readable, in
+      // the provider's own words, and no run can start from it.
+      await expect(estimateError).not.toBeEmpty();
       for (const key of ENVELOPE_KEYS) {
-        await expect(estimate).not.toContainText(key);
+        await expect(estimateError).not.toContainText(key);
       }
+      await expect(runFromEstimate).toBeDisabled();
       return;
     }
+    // Above the threshold the run needs the confirmation that names the
+    // numbers; this journey gives it, so the run path below is still covered.
+    const accept = estimate.getByTestId('inventory-estimate-accept');
+    if ((await accept.count()) === 1) await accept.click();
+    await expect(runFromEstimate).toBeEnabled();
     await runFromEstimate.click();
     await expect(estimate).toHaveCount(0);
 

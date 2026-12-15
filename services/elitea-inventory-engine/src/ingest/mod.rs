@@ -327,7 +327,7 @@ impl Drop for JobScratch {
     }
 }
 
-fn store_error(error: &StoreError) -> EngineError {
+pub(crate) fn store_error(error: &StoreError) -> EngineError {
     if let StoreError::Deleted(message) = error {
         // The toolkit was deleted (the lease's fence): not a store failure,
         // a refusal, and the host reads the code.

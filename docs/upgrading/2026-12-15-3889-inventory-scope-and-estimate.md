@@ -11,7 +11,8 @@ large run needs an explicit confirmation.
 - A `run_ingestion` call without `confirm: true` is estimated first. Above the
   threshold the engine refuses it with the numbers. It takes no lease and does
   not change the source's status. Below the threshold it runs as before, after
-  one more shallow clone for the estimate.
+  one more shallow clone for the estimate. While another run holds the graph,
+  the call is refused as busy before the estimate, with no clone.
 - The threshold is two new engine settings: `ELITEA_INVENTORY_CONFIRM_FILES`
   (default `2000` files to read) and `ELITEA_INVENTORY_CONFIRM_CHUNKS` (default
   `20000` chunks). Set them in `inventory.env`. A value that is not a whole

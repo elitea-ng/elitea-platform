@@ -47,6 +47,24 @@ describe('source scope', () => {
     expect(next['source_configs']).toEqual({ '5': { file_patterns: 'py' } });
   });
 
+  it('saves from the legacy alias the editor showed, and drops the alias', () => {
+    // A toolkit last saved by the legacy UI: an empty `source_configs` and
+    // two sources under the alias. The editor shows the alias, so a save
+    // must keep the other source and leave one map, the one the facade reads.
+    const settings = {
+      source_configs: '',
+      toolkit_configuration_source_configs: {
+        '9010': { file_patterns: 'a/*' },
+        '9011': { file_patterns: 'b/*' },
+      },
+    };
+    expect(storedScope(settings, '9011').include).toBe('b/*');
+    const saved = settingsWithScope(settings, '9010', { branch: '', include: 'c/*', exclude: '' });
+    expect(saved).toEqual({
+      source_configs: { '9010': { file_patterns: 'c/*' }, '9011': { file_patterns: 'b/*' } },
+    });
+  });
+
   it('names the lines with a comma, which the engine would split', () => {
     expect(invalidPatterns('a/*\nb,c\nd')).toEqual(['b,c']);
     expect(invalidPatterns('a/*\n')).toEqual([]);

@@ -317,6 +317,21 @@ async fn a_run_above_the_threshold_needs_a_confirmation() {
         "a refused run writes no graph"
     );
 
+    // A run the lease refuses anyway is refused as busy, before the clone
+    // the estimate would cost.
+    let held = store::sources::lease(&pool, key)
+        .await
+        .expect("lease")
+        .expect("free");
+    let busy = invoke(&socket, "run_ingestion", &arguments).await;
+    let busy_answer = busy.last().map(ToString::to_string).unwrap_or_default();
+    assert!(
+        busy_answer.contains("another ingestion of this Inventory toolkit is running"),
+        "{busy:?}"
+    );
+    assert!(!busy_answer.contains("was not started"), "{busy:?}");
+    held.release().await.expect("release");
+
     arguments["params"]["estimate_only"] = json!(true);
     arguments["params"]["output_format"] = json!("json");
     let estimated = invoke(&socket, "run_ingestion", &arguments).await;

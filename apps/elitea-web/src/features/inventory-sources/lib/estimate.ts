@@ -56,15 +56,24 @@ export function readEstimate(document: Record<string, unknown> | undefined): Ing
   return numbers.some((value) => Number.isNaN(value)) ? null : estimate;
 }
 
-/** Bytes as the estimate shows them: `12.3 MB`. */
+/**
+ * Bytes as the estimate shows them: `12.3 MB`.
+ *
+ * THE ENGINE'S ARITHMETIC (`human_bytes` in `ingest/estimate.rs`): whole
+ * numbers, TRUNCATED to tenths, so the dialog and an agent's refusal name the
+ * same size for the same run.
+ */
 export function formatBytes(bytes: number): string {
   const units = ['KB', 'MB', 'GB', 'TB'];
-  if (bytes < 1024) return `${String(bytes)} B`;
-  let value = bytes / 1024;
+  const whole = Math.max(0, Math.floor(bytes));
+  if (whole < 1024) return `${String(whole)} bytes`;
   let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
+  let tenths = Math.floor((whole * 10) / 1024);
+  let value = Math.floor(whole / 1024);
+  while (value >= 1024 && unit + 1 < units.length) {
+    tenths = Math.floor((value * 10) / 1024);
+    value = Math.floor(value / 1024);
     unit += 1;
   }
-  return `${value.toFixed(1)} ${units[unit] ?? 'TB'}`;
+  return `${String(Math.floor(tenths / 10))}.${String(tenths % 10)} ${units[unit] ?? 'TB'}`;
 }

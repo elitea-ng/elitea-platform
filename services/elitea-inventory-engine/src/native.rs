@@ -905,6 +905,26 @@ impl NativeRunner {
         .await
     }
 
+    /// Whether a run could take the graph's lease now. `false` while
+    /// another run holds it; the refusal of a deleted toolkit is returned.
+    /// The lease is released at once: the run takes its own.
+    async fn lease_is_free(
+        &self,
+        key: GraphKey,
+        params: &Map<String, Value>,
+    ) -> Result<bool, EngineError> {
+        let Some(lease) = self
+            .graphs(params)
+            .lease(key)
+            .await
+            .map_err(|e| ingest::store_error(&e))?
+        else {
+            return Ok(false);
+        };
+        lease.release().await.map_err(|e| ingest::store_error(&e))?;
+        Ok(true)
+    }
+
     async fn run_ingestion(
         &self,
         key: GraphKey,
@@ -928,10 +948,12 @@ impl NativeRunner {
             .ok_or_else(|| {
                 invalid("no LLM model is configured for this Inventory toolkit; set llm_model in the toolkit configuration")
             })?;
-        if !confirmed(params) {
-            // The guard (#3889): a run above the threshold that nobody
-            // confirmed is refused with its numbers, before the lease and
-            // before any model call. The source's status is not touched.
+        // The guard (#3889): a run above the threshold that nobody confirmed
+        // is refused with its numbers, before the lease and before any model
+        // call. The source's status is not touched. The estimate is a whole
+        // clone, so a run the lease refuses anyway skips it, and `run_in`
+        // answers that refusal below.
+        if !confirmed(params) && self.lease_is_free(key, params).await? {
             let estimate = self.estimate_run(key, params, &source, context).await?;
             if threshold.exceeded_by(&estimate) {
                 return Err(invalid(estimate.refusal(&source, threshold)));

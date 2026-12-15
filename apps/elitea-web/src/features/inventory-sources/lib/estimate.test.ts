@@ -40,8 +40,11 @@ describe('readEstimate', () => {
 
 describe('formatBytes', () => {
   it('uses the largest unit that keeps the number at 1 or more', () => {
-    expect(formatBytes(900)).toBe('900 B');
+    expect(formatBytes(900)).toBe('900 bytes');
     expect(formatBytes(1536)).toBe('1.5 KB');
     expect(formatBytes(260 * 1024 * 1024)).toBe('260.0 MB');
+    // Truncated, as the engine's refusal text is: never rounded up.
+    expect(formatBytes(2_055_208)).toBe('1.9 MB');
+    expect(formatBytes(1_048_000)).toBe('1023.4 KB');
   });
 });

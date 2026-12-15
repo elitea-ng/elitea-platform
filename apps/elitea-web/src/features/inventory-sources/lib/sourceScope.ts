@@ -61,6 +61,21 @@ function copyOf(value: unknown): Record<string, unknown> {
   return { ...(value as Record<string, unknown>) };
 }
 
+/** The legacy UI's name for `source_configs`. */
+const LEGACY_KEY = 'toolkit_configuration_source_configs';
+
+/**
+ * The stored per-source map, with the reader's precedence
+ * (`inventoryConfig.sourceConfig`): `source_configs` unless it is unset or
+ * empty, then the legacy alias. The editor shows what this map holds, so a
+ * save must start from the same map.
+ */
+function storedConfigs(settings: InventorySettings): unknown {
+  const bare = settings['source_configs'];
+  if (bare !== undefined && bare !== null && bare !== '') return bare;
+  return settings[LEGACY_KEY];
+}
+
 /**
  * The settings with one source's scope replaced.
  *
@@ -75,7 +90,7 @@ export function settingsWithScope(
   toolkitId: string,
   scope: SourceScope,
 ): InventorySettings {
-  const all = copyOf(settings['source_configs'] ?? settings['toolkit_configuration_source_configs']);
+  const all = copyOf(storedConfigs(settings));
   const fields: ReadonlyArray<readonly [string, string]> = [
     ['branch', scope.branch.trim()],
     ['file_patterns', patternsOf(scope.include).join(',')],
@@ -84,8 +99,11 @@ export function settingsWithScope(
   const kept = Object.entries(copyOf(all[toolkitId])).filter(([key]) => !fields.some(([field]) => field === key));
   const entry = Object.fromEntries([...kept, ...fields.filter(([, value]) => value !== '')]);
   const others = Object.fromEntries(Object.entries(all).filter(([id]) => id !== toolkitId));
+  // The legacy alias goes: its entries are carried over above, and the
+  // facade reads only `source_configs` (`mergeSourceConfig`).
+  const rest = Object.fromEntries(Object.entries(settings).filter(([key]) => key !== LEGACY_KEY));
   return {
-    ...settings,
+    ...rest,
     source_configs: Object.keys(entry).length === 0 ? others : { ...others, [toolkitId]: entry },
   };
 }

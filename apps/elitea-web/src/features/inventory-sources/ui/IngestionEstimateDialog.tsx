@@ -81,7 +81,11 @@ function EstimateBody({ state }: { readonly state: EstimateState }): React.JSX.E
     );
   }
   if (state.error !== null) {
-    return <BannerMessage variant="error" message={state.error} />;
+    return (
+      <Box data-testid="inventory-estimate-error">
+        <BannerMessage variant="error" message={state.error} />
+      </Box>
+    );
   }
   if (state.estimate === null) {
     return (

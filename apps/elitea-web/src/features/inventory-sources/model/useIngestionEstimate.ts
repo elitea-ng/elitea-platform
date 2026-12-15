@@ -11,7 +11,7 @@
  * the run; a query would ask again on every refocus, and each answer is a
  * clone.
  */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { INVENTORY_FAMILY, runInventoryTool, type InventoryTarget } from '@/entities/inventory';
 import { t } from '@/shared/i18n';
@@ -52,6 +52,14 @@ export function useIngestionEstimate(target: InventoryTarget): IngestionEstimate
   // its polling stops.
   const abortRef = useRef<AbortController | null>(null);
 
+  // Leaving the screen ends the estimate: nobody is left to read it.
+  useEffect(
+    () => () => {
+      abortRef.current?.abort();
+    },
+    [],
+  );
+
   const clear = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
@@ -73,6 +81,9 @@ export function useIngestionEstimate(target: InventoryTarget): IngestionEstimate
           signal: controller.signal,
           intervalMs: ESTIMATE_POLL_INTERVAL_MS,
           timeoutMs: ESTIMATE_TIMEOUT_MS,
+          // A replaced, closed or unmounted estimate stops its clone on the
+          // engine too, not only the polling here.
+          cancelOnAbort: true,
         },
       )
         .then((run) => {
