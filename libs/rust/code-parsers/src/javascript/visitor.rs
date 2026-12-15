@@ -19,7 +19,10 @@
 use crate::java::source::Source;
 use crate::limits;
 use crate::model::{ParseResult, Range, Relationship, RelationshipType, Scope, Symbol, SymbolType};
-use crate::visit_support::{is_clean_ident_segment, is_clean_member_key};
+use crate::visit_support::{
+    is_clean_ident_segment, is_clean_member_key, member_root_ident, next_scope_ordinal,
+    single_unquoted_string_fragment,
+};
 use indexmap::IndexMap;
 use regex::Regex;
 use serde_json::{Map, Value};
@@ -481,6 +484,7 @@ struct Visitor<'s, 't> {
     anon_cbs_with_decls: HashMap<usize, bool>,
     declared_containers: HashMap<String, bool>,
     local_binding_scopes: Vec<HashSet<String>>,
+    scope_ordinals: HashMap<(String, String), usize>,
 }
 
 impl<'s, 't> Visitor<'s, 't> {
@@ -512,6 +516,7 @@ impl<'s, 't> Visitor<'s, 't> {
             anon_cbs_with_decls: HashMap::new(),
             declared_containers: HashMap::new(),
             local_binding_scopes: Vec::new(),
+            scope_ordinals: HashMap::new(),
         }
     }
 
@@ -665,7 +670,7 @@ impl<'s, 't> Visitor<'s, 't> {
                     .or_else(|| children(cur).into_iter().next());
                 if let (Some(l), Some(rhs)) = (lhs, cur.child_by_field_name("right"))
                     && let Some(fn_node) = self.unwrap_js_callable(rhs)
-                    && self.js_assignment_callable_target(l, fn_node).is_some()
+                    && self.has_js_assignment_callable_target(l, fn_node)
                 {
                     claimed_ids.insert(fn_node.id(), true);
                     true
@@ -696,7 +701,7 @@ impl<'s, 't> Visitor<'s, 't> {
         }
     }
 
-    fn anon_callback_segment_name(&self, cb_node: Node<'_>) -> String {
+    fn anon_callback_segment_name(&mut self, cb_node: Node<'_>) -> String {
         let mut cur = cb_node;
         for _ in 0..2 {
             let Some(p) = cur.parent() else { break };
@@ -729,8 +734,59 @@ impl<'s, 't> Visitor<'s, 't> {
                 }
             }
         }
-        let r = self.range(cb_node);
-        format!("{label}@{}:{}", r.start.line, r.start.column)
+        let enclosing = self.scope_or_module();
+        next_scope_ordinal(&mut self.scope_ordinals, enclosing, &label)
+    }
+
+    fn seed_js_hoisted_fn_locals(&mut self, fn_node: Node<'_>) {
+        if !self.enhanced_graph {
+            return;
+        }
+        let Some(body) = find_child(fn_node, &["statement_block"]) else {
+            return;
+        };
+        let mut names = Vec::new();
+        let mut stack = vec![body];
+        while let Some(cur) = stack.pop() {
+            for ch in children(cur) {
+                match ch.kind() {
+                    "variable_declaration" => {
+                        for decl in children(ch) {
+                            if decl.kind() == "variable_declarator"
+                                && let Some(lhs) = decl.child_by_field_name("name")
+                            {
+                                self.collect_js_pattern_idents(lhs, &mut names);
+                            }
+                        }
+                    }
+                    "function_declaration" | "generator_function_declaration" => {
+                        if let Some(id) = find_child(ch, &["identifier"]) {
+                            names.push(self.text(id).to_owned());
+                        }
+                    }
+                    "for_in_statement" => {
+                        if has_child(ch, "var")
+                            && let Some(left) = ch.child_by_field_name("left")
+                        {
+                            self.collect_js_pattern_idents(left, &mut names);
+                        }
+                        stack.push(ch);
+                    }
+                    "statement_block" | "if_statement" | "else_clause" | "for_statement"
+                    | "while_statement" | "do_statement" | "switch_statement" | "switch_body"
+                    | "switch_case" | "switch_default" | "try_statement" | "catch_clause"
+                    | "finally_clause" | "labeled_statement" => {
+                        stack.push(ch);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if let Some(scope) = self.local_binding_scopes.last_mut() {
+            for nm in names {
+                scope.insert(nm);
+            }
+        }
     }
 
     fn is_local_binding(&self, name: &str) -> bool {
@@ -824,12 +880,13 @@ impl<'s, 't> Visitor<'s, 't> {
             "field_definition" => self.field_definition(node),
             "lexical_declaration" | "variable_declaration" => self.lexical_declaration(node),
             "object" if self.enhanced_graph => {
-                let r = self.range(node);
-                let seg = self
-                    .claimed_object_names
-                    .get(&node.id())
-                    .cloned()
-                    .unwrap_or_else(|| format!("obj@{}:{}", r.start.line, r.start.column));
+                let seg = if let Some(claimed) = self.claimed_object_names.get(&node.id()).cloned()
+                {
+                    claimed
+                } else {
+                    let enclosing = self.enclosing_object_parent();
+                    next_scope_ordinal(&mut self.scope_ordinals, enclosing, "obj")
+                };
                 self.object_stack.push((self.scope.len(), seg));
                 self.visit_children(node);
                 self.object_stack.pop();
@@ -854,6 +911,39 @@ impl<'s, 't> Visitor<'s, 't> {
                     && let Some(left) = node.child_by_field_name("left")
                 {
                     self.collect_js_pattern_idents(left, &mut names);
+                } else if node.kind() == "for_statement"
+                    && let Some(init) = node.child_by_field_name("initializer")
+                    && init.kind() == "lexical_declaration"
+                {
+                    for decl in children(init) {
+                        if decl.kind() == "variable_declarator"
+                            && let Some(lhs) = decl.child_by_field_name("name")
+                        {
+                            self.collect_js_pattern_idents(lhs, &mut names);
+                        }
+                    }
+                } else if node.kind() == "statement_block" {
+                    for ch in children(node) {
+                        match ch.kind() {
+                            "lexical_declaration" => {
+                                for decl in children(ch) {
+                                    if decl.kind() == "variable_declarator"
+                                        && let Some(lhs) = decl.child_by_field_name("name")
+                                    {
+                                        self.collect_js_pattern_idents(lhs, &mut names);
+                                    }
+                                }
+                            }
+                            "class_declaration"
+                            | "function_declaration"
+                            | "generator_function_declaration" => {
+                                if let Some(id) = find_child(ch, &["identifier"]) {
+                                    names.push(self.text(id).to_owned());
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
                 }
                 for nm in names {
                     block.insert(nm);
@@ -1407,6 +1497,7 @@ impl<'s, 't> Visitor<'s, 't> {
     fn walk_js_callable_with_scope(&mut self, fn_node: Node<'t>, push_name: Option<&str>) {
         self.local_binding_scopes.push(HashSet::new());
         self.seed_js_fn_params(fn_node);
+        self.seed_js_hoisted_fn_locals(fn_node);
         if let Some(n) = push_name {
             self.scope.push(n.to_owned());
         }
@@ -1455,13 +1546,14 @@ impl<'s, 't> Visitor<'s, 't> {
             }
             self.walk_js_callable_with_scope(node, Some(&name));
         } else if self.anon_cbs_with_decls.contains_key(&node.id()) {
+            let r = self.range(node);
             let seg = self.anon_callback_segment_name(node);
             let full_name = self.qualify(&seg);
             let mut symbol = Symbol::new(
                 seg.clone(),
                 SymbolType::Function,
                 Scope::Function,
-                self.range(node),
+                r,
                 self.file_path,
             );
             symbol.parent_symbol = Some(self.scope_or_module());
@@ -1472,6 +1564,10 @@ impl<'s, 't> Visitor<'s, 't> {
             symbol
                 .metadata
                 .insert("anonymous_callback".to_owned(), Value::Bool(true));
+            symbol.metadata.insert(
+                "source_location".to_owned(),
+                Value::String(format!("{}:{}", r.start.line, r.start.column)),
+            );
             self.symbols.push(symbol);
             self.bodies.push((full_name, node));
             self.walk_js_callable_with_scope(node, Some(&seg));
@@ -1522,6 +1618,7 @@ impl<'s, 't> Visitor<'s, 't> {
         if self.enhanced_graph {
             self.local_binding_scopes.push(HashSet::new());
             self.seed_js_fn_params(node);
+            self.seed_js_hoisted_fn_locals(node);
             self.fn_depth += 1;
         }
         self.scope.push(name);
@@ -1637,6 +1734,7 @@ impl<'s, 't> Visitor<'s, 't> {
                 let prev_default = std::mem::replace(&mut self.in_default_export, false);
                 self.local_binding_scopes.push(HashSet::new());
                 self.seed_js_fn_params(node);
+                self.seed_js_hoisted_fn_locals(node);
                 self.fn_depth += 1;
                 for child in children(node) {
                     if !matches!(child.kind(), "decorator" | "computed_property_name") {
@@ -1693,6 +1791,7 @@ impl<'s, 't> Visitor<'s, 't> {
         if self.enhanced_graph {
             self.local_binding_scopes.push(HashSet::new());
             self.seed_js_fn_params(node);
+            self.seed_js_hoisted_fn_locals(node);
             self.fn_depth += 1;
         }
         let saved_scope_len = self.scope.len();
@@ -2140,7 +2239,7 @@ impl<'s, 't> Visitor<'s, 't> {
                 let s = self.text(key);
                 is_clean_member_key(s).then(|| s.to_owned())
             }
-            "string" => find_child(key, &["string_fragment"]).and_then(|frag| {
+            "string" => single_unquoted_string_fragment(key).and_then(|frag| {
                 let s = self.text(frag);
                 is_clean_member_key(s).then(|| s.to_owned())
             }),
@@ -2211,107 +2310,122 @@ impl<'s, 't> Visitor<'s, 't> {
         self.visit_children(node);
     }
 
-    fn js_assignment_callable_target(
+    fn resolve_js_assignment_callable_target(
         &self,
         lhs: Node<'_>,
         fn_node: Node<'_>,
-    ) -> Option<(String, Option<String>, SymbolType, bool)> {
+    ) -> Option<(String, Option<String>, SymbolType, bool, bool)> {
+        let member_result = |name: String, recv_opt: Option<String>| match recv_opt {
+            Some(recv) => (
+                name,
+                Some(self.qualify(&recv)),
+                SymbolType::Method,
+                false,
+                false,
+            ),
+            None => (name, None, SymbolType::Method, false, true),
+        };
         if self.is_js_cjs_root(lhs) {
             if let Some(id) = find_child(fn_node, &["identifier"]) {
                 let s = self.text(id);
                 if !s.is_empty() {
-                    return Some((s.to_owned(), None, SymbolType::Function, false));
+                    return Some((s.to_owned(), None, SymbolType::Function, false, false));
                 }
             }
-            return Some(("default".to_owned(), None, SymbolType::Function, true));
+            return Some((
+                "default".to_owned(),
+                None,
+                SymbolType::Function,
+                true,
+                false,
+            ));
         }
         if lhs.kind() == "member_expression" {
-            let obj = lhs.child_by_field_name("object");
-            let prop = lhs.child_by_field_name("property");
-            if let (Some(o), Some(p)) = (obj, prop)
-                && matches!(p.kind(), "property_identifier" | "identifier")
-            {
-                let prop_name = self.text(p);
-                if prop_name.is_empty() {
-                    return None;
-                }
-                if o.kind() == "this" {
-                    let custom_parent = (self.scope.len() <= 1).then(|| self.qualify("this"));
-                    return Some((
-                        prop_name.to_owned(),
-                        custom_parent,
-                        SymbolType::Method,
-                        false,
-                    ));
-                }
-                if o.kind() == "member_expression"
-                    && let (Some(inner_obj), Some(inner_prop)) = (
-                        o.child_by_field_name("object"),
-                        o.child_by_field_name("property"),
-                    )
-                    && matches!(inner_prop.kind(), "property_identifier" | "identifier")
-                    && self.text(inner_prop) == "prototype"
-                {
-                    let recv = self.js_receiver_chain(inner_obj).unwrap_or_else(|| {
-                        let r = self.range(inner_obj);
-                        format!("recv@{}:{}", r.start.line, r.start.column)
-                    });
-                    let cls_full = self.qualify(&recv);
-                    return Some((
-                        prop_name.to_owned(),
-                        Some(cls_full),
-                        SymbolType::Method,
-                        false,
-                    ));
-                }
-                let recv = if self.is_js_cjs_root(o) {
-                    "exports".to_owned()
-                } else {
-                    self.js_receiver_chain(o).unwrap_or_else(|| {
-                        let r = self.range(o);
-                        format!("recv@{}:{}", r.start.line, r.start.column)
-                    })
-                };
-                let recv_parent = self.qualify(&recv);
+            let (o, p) = (
+                lhs.child_by_field_name("object")?,
+                lhs.child_by_field_name("property")?,
+            );
+            if !matches!(p.kind(), "property_identifier" | "identifier") {
+                return None;
+            }
+            let prop_name = self.text(p);
+            if prop_name.is_empty() {
+                return None;
+            }
+            if o.kind() == "this" {
+                let custom_parent = (self.scope.len() <= 1).then(|| self.qualify("this"));
                 return Some((
                     prop_name.to_owned(),
-                    Some(recv_parent),
+                    custom_parent,
                     SymbolType::Method,
+                    false,
                     false,
                 ));
             }
-            return None;
+            if o.kind() == "member_expression"
+                && let (Some(inner_obj), Some(inner_prop)) = (
+                    o.child_by_field_name("object"),
+                    o.child_by_field_name("property"),
+                )
+                && matches!(inner_prop.kind(), "property_identifier" | "identifier")
+                && self.text(inner_prop) == "prototype"
+            {
+                return Some(member_result(
+                    prop_name.to_owned(),
+                    self.js_receiver_chain(inner_obj),
+                ));
+            }
+            let recv_opt = if self.is_js_cjs_root(o) {
+                Some("exports".to_owned())
+            } else {
+                self.js_receiver_chain(o)
+            };
+            return Some(member_result(prop_name.to_owned(), recv_opt));
         }
         if lhs.kind() == "subscript_expression"
             && let Some(idx) = lhs.child_by_field_name("index")
             && idx.kind() == "string"
-            && let Some(frag) = find_child(idx, &["string_fragment"])
+            && let Some(frag) = single_unquoted_string_fragment(idx)
         {
             let s = self.text(frag);
             if !is_clean_member_key(s) {
                 return None;
             }
-            let recv = lhs.child_by_field_name("object").map_or_else(
-                || "exports".to_owned(),
-                |o| {
-                    if self.is_js_cjs_root(o) {
-                        "exports".to_owned()
-                    } else {
-                        self.js_receiver_chain(o).unwrap_or_else(|| {
-                            let r = self.range(o);
-                            format!("recv@{}:{}", r.start.line, r.start.column)
-                        })
-                    }
-                },
-            );
-            let recv_parent = self.qualify(&recv);
-            return Some((s.to_owned(), Some(recv_parent), SymbolType::Method, false));
+            let recv_opt = match lhs.child_by_field_name("object") {
+                None => Some("exports".to_owned()),
+                Some(o) if self.is_js_cjs_root(o) => Some("exports".to_owned()),
+                Some(o) => self.js_receiver_chain(o),
+            };
+            return Some(member_result(s.to_owned(), recv_opt));
         }
         if lhs.kind() == "identifier" {
             let s = self.text(lhs);
-            return (!s.is_empty()).then(|| (s.to_owned(), None, SymbolType::Function, false));
+            return (!s.is_empty())
+                .then(|| (s.to_owned(), None, SymbolType::Function, false, false));
         }
         None
+    }
+
+    fn has_js_assignment_callable_target(&self, lhs: Node<'_>, fn_node: Node<'_>) -> bool {
+        self.resolve_js_assignment_callable_target(lhs, fn_node)
+            .is_some()
+    }
+
+    fn js_assignment_callable_target(
+        &mut self,
+        lhs: Node<'_>,
+        fn_node: Node<'_>,
+    ) -> Option<(String, Option<String>, SymbolType, bool)> {
+        let (name, parent, sym_type, is_syn, needs_recv_ord) =
+            self.resolve_js_assignment_callable_target(lhs, fn_node)?;
+        let parent = if needs_recv_ord {
+            let enclosing = self.scope_or_module();
+            let recv = next_scope_ordinal(&mut self.scope_ordinals, enclosing, "recv");
+            Some(self.qualify(&recv))
+        } else {
+            parent
+        };
+        Some((name, parent, sym_type, is_syn))
     }
 
     fn assignment_expression(&mut self, node: Node<'t>) {
@@ -2430,6 +2544,7 @@ impl<'s, 't> Visitor<'s, 't> {
         {
             let mut recv_cls: Option<String> = None;
             let mut is_local = false;
+            let mut shadowed_root = false;
             if self.enhanced_graph {
                 if callee.kind() == "member_expression"
                     && let (Some(obj), Some(prop)) = (
@@ -2447,6 +2562,11 @@ impl<'s, 't> Visitor<'s, 't> {
                     && self.is_local_binding(&target)
                 {
                     is_local = true;
+                } else if callee.kind() == "member_expression"
+                    && let Some(root_id) = member_root_ident(callee)
+                    && self.is_local_binding(self.text(root_id))
+                {
+                    shadowed_root = true;
                 }
             }
             let mut rel =
@@ -2458,6 +2578,10 @@ impl<'s, 't> Visitor<'s, 't> {
             if is_local {
                 rel.annotations
                     .insert("local".to_owned(), Value::Bool(true));
+            }
+            if shadowed_root {
+                rel.annotations
+                    .insert("_shadowed_root".to_owned(), Value::Bool(true));
             }
             if self.enhanced_graph {
                 rel.source_range = Some(self.range(node));
@@ -2524,6 +2648,13 @@ impl<'s, 't> Visitor<'s, 't> {
                 if !name.contains('.') && self.is_local_binding(&name) {
                     rel.annotations
                         .insert("local".to_owned(), Value::Bool(true));
+                } else if find_child(node, &["identifier"]).is_none()
+                    && let Some(mem) = find_child(node, &["member_expression"])
+                    && let Some(root_id) = member_root_ident(mem)
+                    && self.is_local_binding(self.text(root_id))
+                {
+                    rel.annotations
+                        .insert("_shadowed_root".to_owned(), Value::Bool(true));
                 }
             }
             rel.annotations

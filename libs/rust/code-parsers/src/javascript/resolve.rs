@@ -160,22 +160,7 @@ pub(super) fn resolve_cross_file(
                 == Some(symbol.name.as_str())
             {
                 if symbol.name == "default" {
-                    let is_syn_default = !enhanced_graph
-                        || (symbol.metadata.get("synthetic").and_then(Value::as_bool)
-                            == Some(true)
-                            && (symbol
-                                .metadata
-                                .get("is_default_export")
-                                .and_then(Value::as_bool)
-                                == Some(true)
-                                || symbol
-                                    .metadata
-                                    .get("is_cjs_export")
-                                    .and_then(Value::as_bool)
-                                    == Some(true)));
-                    if is_syn_default {
-                        has_def = true;
-                    }
+                    has_def = true;
                 }
                 names.insert(symbol.name.clone());
             }
@@ -670,7 +655,14 @@ fn apply_js_binding_to_rel(
     resolved: &HashMap<&str, ResolvedJsBinding>,
     index: &Index<'_>,
 ) {
-    if index.enhanced_graph && rel.annotations.get("local").and_then(Value::as_bool) == Some(true) {
+    if index.enhanced_graph
+        && (rel.annotations.get("local").and_then(Value::as_bool) == Some(true)
+            || rel
+                .annotations
+                .get("_shadowed_root")
+                .and_then(Value::as_bool)
+                == Some(true))
+    {
         return;
     }
     let root = rel.target_symbol.split('.').next().unwrap_or_default();
@@ -941,6 +933,7 @@ fn resolve_method_calls(
     }
     let all_files = 0..index.files.len();
     for rel in &mut result.relationships {
+        let shadowed_root = rel.annotations.remove("_shadowed_root") == Some(Value::Bool(true));
         if rel.relationship_type != RelationshipType::Calls {
             continue;
         }
@@ -991,7 +984,7 @@ fn resolve_method_calls(
                 }
             }
             _ => {
-                if index.enhanced_graph && bindings.contains_key(root.as_str()) {
+                if index.enhanced_graph && (shadowed_root || bindings.contains_key(root.as_str())) {
                     continue;
                 }
                 if index.has_method(file, &root, &member) {

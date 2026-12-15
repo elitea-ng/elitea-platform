@@ -472,11 +472,11 @@ export function createStorage(store: { getItem(k: string): string | null; setIte
         assert!(
             storage.symbols.iter().any(|s| {
                 s.symbol_type == elitea_code_parsers::model::SymbolType::Method
-                    && s.parent_symbol.as_deref() == Some("storage.createStorage.obj@23:9")
+                    && s.parent_symbol.as_deref() == Some("storage.createStorage.obj#1")
                     && s.full_name.as_deref()
-                        == Some(&format!("storage.createStorage.obj@23:9.{name}"))
+                        == Some(&format!("storage.createStorage.obj#1.{name}"))
             }),
-            "missing object-literal Method symbol storage.createStorage.obj@23:9.{name}: {:?}",
+            "missing object-literal Method symbol storage.createStorage.obj#1.{name}: {:?}",
             storage.symbols
         );
     }
@@ -490,24 +490,24 @@ export function createStorage(store: { getItem(k: string): string | null; setIte
     };
     assert!(has_call_at(
         27,
-        "storage.createStorage.obj@23:9.remove",
+        "storage.createStorage.obj#1.remove",
         "storage.createStorage.check"
     ));
     assert!(has_call_at(
         28,
-        "storage.createStorage.obj@23:9.remove",
+        "storage.createStorage.obj#1.remove",
         "storage.prefixed"
     ));
 
     // Object literal method `getVal` and `pair > arrow_function` `writePair` emit calls to `get`/`set`
     assert!(has_call_at(
         32,
-        "storage.createStorage.obj@23:9.getVal",
+        "storage.createStorage.obj#1.getVal",
         "storage.createStorage.get"
     ));
     assert!(has_call_at(
         35,
-        "storage.createStorage.obj@23:9.writePair",
+        "storage.createStorage.obj#1.writePair",
         "storage.createStorage.set"
     ));
 }

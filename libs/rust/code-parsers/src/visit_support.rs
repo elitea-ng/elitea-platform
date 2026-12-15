@@ -23,7 +23,7 @@ use crate::limits;
 use crate::model::{ParseResult, Range, Relationship, RelationshipType, Scope, Symbol, SymbolType};
 use rayon::prelude::*;
 use serde_json::{Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use tree_sitter::{Language, Node};
 
@@ -114,6 +114,57 @@ pub(crate) fn is_clean_ident_segment(s: &str) -> bool {
         && bytes
             .iter()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'$'))
+}
+
+pub(crate) fn next_scope_ordinal(
+    counters: &mut HashMap<(String, String), usize>,
+    enclosing_scope: String,
+    label: &str,
+) -> String {
+    let count = counters
+        .entry((enclosing_scope, label.to_owned()))
+        .and_modify(|n| *n += 1)
+        .or_insert(1);
+    format!("{label}#{count}")
+}
+
+pub(crate) fn single_unquoted_string_fragment(str_node: Node<'_>) -> Option<Node<'_>> {
+    let mut frag: Option<Node<'_>> = None;
+    let mut cursor = str_node.walk();
+    for ch in str_node.named_children(&mut cursor) {
+        if ch.kind() == "string_fragment" && frag.is_none() {
+            frag = Some(ch);
+        } else {
+            return None;
+        }
+    }
+    frag
+}
+
+pub(crate) fn member_root_ident(mut expr: Node<'_>) -> Option<Node<'_>> {
+    for _ in 0..32 {
+        match expr.kind() {
+            "member_expression" | "jsx_member_expression" => {
+                expr = expr
+                    .child_by_field_name("object")
+                    .or_else(|| expr.named_child(0))?;
+            }
+            "parenthesized_expression" | "non_null_expression" | "instantiation_expression" => {
+                let mut next = None;
+                let mut cur = expr.walk();
+                for ch in expr.named_children(&mut cur) {
+                    if !matches!(ch.kind(), "type_arguments" | "type_annotation") {
+                        next = Some(ch);
+                        break;
+                    }
+                }
+                expr = next?;
+            }
+            "identifier" | "jsx_identifier" => return Some(expr),
+            _ => return None,
+        }
+    }
+    None
 }
 
 #[inline]

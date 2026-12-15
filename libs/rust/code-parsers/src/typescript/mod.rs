@@ -1064,7 +1064,9 @@ fn resolve_cross_file_enhanced(
             ) {
                 continue;
             }
-            if rel.annotations.get("local").and_then(Value::as_bool) == Some(true) {
+            let shadowed_root = rel.annotations.remove("_shadowed_root").is_some();
+            if rel.annotations.get("local").and_then(Value::as_bool) == Some(true) || shadowed_root
+            {
                 rel.target_file = None;
                 continue;
             }
@@ -1389,6 +1391,7 @@ fn resolve_cross_file_enhanced(
                 .remove("_receiver_call_source")
                 .and_then(|v| v.as_str().map(str::to_owned));
             let recv_call_awaited = rel.annotations.remove("_receiver_call_awaited").is_some();
+            let shadowed_root = rel.annotations.remove("_shadowed_root").is_some();
 
             if rel.annotations.get("local").and_then(Value::as_bool) == Some(true) {
                 rel.target_file = None;
@@ -1450,7 +1453,7 @@ fn resolve_cross_file_enhanced(
                     }
                     resolved_fn = Some((m_file, full_meth));
                 }
-            } else if let Some((head, tail)) = raw.split_once('.') {
+            } else if !shadowed_root && let Some((head, tail)) = raw.split_once('.') {
                 match bindings.get(head) {
                     Some(TsBindingEntry::Resolved(binding)) => {
                         if binding.is_namespace {

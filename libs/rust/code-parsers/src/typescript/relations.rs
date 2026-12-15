@@ -165,6 +165,7 @@ pub(super) struct RelationshipExtractor<'a> {
     type_undo: Vec<TypeUndoFrame>,
     call_undo: Vec<CallUndoFrame>,
     local_var_bindings: Vec<HashSet<String>>,
+    scoped_shadow_names: Vec<HashMap<String, bool>>,
     type_param_scopes: Vec<HashSet<String>>,
     class_field_types: HashMap<(String, String), String>,
 }
@@ -187,13 +188,7 @@ impl<'a> RelationshipExtractor<'a> {
             let allow_bare = !enhanced_graph
                 || (!matches!(
                     symbol.symbol_type,
-                    SymbolType::Method
-                        | SymbolType::Field
-                        | SymbolType::Property
-                        | SymbolType::Constructor
-                        | SymbolType::Parameter
-                        | SymbolType::Module
-                        | SymbolType::Namespace
+                    SymbolType::Parameter | SymbolType::Module | SymbolType::Namespace
                 ) && (symbol.parent_symbol.is_none()
                     || symbol.parent_symbol.as_deref() == Some(file_stem.as_str()))
                     && symbol
@@ -238,6 +233,7 @@ impl<'a> RelationshipExtractor<'a> {
             type_undo: Vec::new(),
             call_undo: Vec::new(),
             local_var_bindings: Vec::new(),
+            scoped_shadow_names: Vec::new(),
             type_param_scopes: Vec::new(),
             class_field_types,
         };
@@ -275,6 +271,92 @@ impl<'a> RelationshipExtractor<'a> {
         let prev = self.local_var_types.insert(key.clone(), val);
         if let Some(frame) = self.type_undo.last_mut() {
             frame.push((key, prev));
+        }
+    }
+
+    fn clear_local_var_inference(&mut self, key: &str) {
+        if let Some(prev) = self.local_var_types.remove(key)
+            && let Some(frame) = self.type_undo.last_mut()
+        {
+            frame.push((key.to_owned(), Some(prev)));
+        }
+        if let Some(prev) = self.local_var_call_sources.remove(key)
+            && let Some(frame) = self.call_undo.last_mut()
+        {
+            frame.push((key.to_owned(), Some(prev)));
+        }
+    }
+
+    fn is_shadowed_by_local(&self, name: &str) -> bool {
+        self.scoped_shadow_names
+            .iter()
+            .rev()
+            .any(|s| s.contains_key(name))
+    }
+
+    fn seed_ts_hoisted_fn_locals(&mut self, fn_node: Node<'_>) {
+        if !self.enhanced_graph {
+            return;
+        }
+        let Some(body) = find_child(fn_node, &["statement_block"]) else {
+            return;
+        };
+        let mut var_binding_names = Vec::new();
+        let mut shadow_only_names = Vec::new();
+        let mut stack = vec![body];
+        while let Some(cur) = stack.pop() {
+            for ch in children(cur) {
+                match ch.kind() {
+                    "variable_declaration" => {
+                        for decl in children(ch) {
+                            if decl.kind() == "variable_declarator"
+                                && let Some(lhs) = decl.child_by_field_name("name")
+                            {
+                                if self.by_range.contains_key(&range(decl)) {
+                                    self.collect_ts_pattern_idents(lhs, &mut shadow_only_names);
+                                } else {
+                                    self.collect_ts_pattern_idents(lhs, &mut var_binding_names);
+                                }
+                            }
+                        }
+                    }
+                    "function_declaration" | "generator_function_declaration" => {
+                        if let Some(id) = find_child(ch, &["identifier"]) {
+                            shadow_only_names.push(self.text(id));
+                        }
+                    }
+                    "for_in_statement" => {
+                        if super::ast::has_child(ch, "var")
+                            && let Some(left) = ch.child_by_field_name("left")
+                        {
+                            self.collect_ts_pattern_idents(left, &mut var_binding_names);
+                        }
+                        stack.push(ch);
+                    }
+                    "statement_block" | "if_statement" | "else_clause" | "for_statement"
+                    | "while_statement" | "do_statement" | "switch_statement" | "switch_body"
+                    | "switch_case" | "switch_default" | "try_statement" | "catch_clause"
+                    | "finally_clause" | "labeled_statement" => {
+                        stack.push(ch);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        for nm in var_binding_names {
+            self.clear_local_var_inference(&nm);
+            if let Some(scope) = self.local_var_bindings.last_mut() {
+                scope.insert(nm.clone());
+            }
+            if let Some(scope) = self.scoped_shadow_names.last_mut() {
+                scope.insert(nm, true);
+            }
+        }
+        for nm in shadow_only_names {
+            self.clear_local_var_inference(&nm);
+            if let Some(scope) = self.scoped_shadow_names.last_mut() {
+                scope.insert(nm, true);
+            }
         }
     }
 
@@ -400,8 +482,14 @@ impl<'a> RelationshipExtractor<'a> {
             self.collect_ts_pattern_idents(param, &mut names);
         }
         if let Some(scope) = self.local_var_bindings.last_mut() {
-            for name in names {
-                scope.insert(name);
+            for name in &names {
+                scope.insert(name.clone());
+            }
+        }
+        for name in names {
+            self.clear_local_var_inference(&name);
+            if let Some(scope) = self.scoped_shadow_names.last_mut() {
+                scope.insert(name, true);
             }
         }
     }
@@ -655,23 +743,81 @@ impl<'a> RelationshipExtractor<'a> {
             {
                 self.push_undo_frame();
                 let mut block_bindings = HashSet::new();
-                let mut names = Vec::new();
+                let mut block_shadows = HashMap::new();
+                let mut binding_names = Vec::new();
+                let mut shadow_only_names = Vec::new();
                 if node.kind() == "catch_clause"
                     && let Some(param) = node.child_by_field_name("parameter")
                 {
-                    self.collect_ts_pattern_idents(param, &mut names);
+                    self.collect_ts_pattern_idents(param, &mut binding_names);
                 } else if node.kind() == "for_in_statement"
                     && let Some(left) = node.child_by_field_name("left")
                 {
-                    self.collect_ts_pattern_idents(left, &mut names);
+                    self.collect_ts_pattern_idents(left, &mut binding_names);
+                } else if node.kind() == "for_statement"
+                    && let Some(init) = node.child_by_field_name("initializer")
+                    && init.kind() == "lexical_declaration"
+                {
+                    for decl in children(init) {
+                        if decl.kind() == "variable_declarator"
+                            && let Some(lhs) = decl.child_by_field_name("name")
+                        {
+                            if self.by_range.contains_key(&range(decl)) {
+                                self.collect_ts_pattern_idents(lhs, &mut shadow_only_names);
+                            } else {
+                                self.collect_ts_pattern_idents(lhs, &mut binding_names);
+                            }
+                        }
+                    }
+                } else if node.kind() == "statement_block" {
+                    for ch in children(node) {
+                        match ch.kind() {
+                            "lexical_declaration" => {
+                                for decl in children(ch) {
+                                    if decl.kind() == "variable_declarator"
+                                        && let Some(lhs) = decl.child_by_field_name("name")
+                                    {
+                                        if self.by_range.contains_key(&range(decl)) {
+                                            self.collect_ts_pattern_idents(
+                                                lhs,
+                                                &mut shadow_only_names,
+                                            );
+                                        } else {
+                                            self.collect_ts_pattern_idents(lhs, &mut binding_names);
+                                        }
+                                    }
+                                }
+                            }
+                            "class_declaration" | "abstract_class_declaration" => {
+                                if let Some(id) = find_child(ch, &["type_identifier", "identifier"])
+                                {
+                                    shadow_only_names.push(self.text(id));
+                                }
+                            }
+                            "function_declaration" | "generator_function_declaration" => {
+                                if let Some(id) = find_child(ch, &["identifier"]) {
+                                    shadow_only_names.push(self.text(id));
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
                 }
-                for nm in names {
-                    block_bindings.insert(nm);
+                for nm in binding_names {
+                    self.clear_local_var_inference(&nm);
+                    block_bindings.insert(nm.clone());
+                    block_shadows.insert(nm, true);
+                }
+                for nm in shadow_only_names {
+                    self.clear_local_var_inference(&nm);
+                    block_shadows.insert(nm, true);
                 }
                 self.local_var_bindings.push(block_bindings);
+                self.scoped_shadow_names.push(block_shadows);
                 for child in children(node) {
                     self.visit(child);
                 }
+                self.scoped_shadow_names.pop();
                 self.local_var_bindings.pop();
                 self.pop_undo_frame();
                 return;
@@ -826,7 +972,9 @@ impl<'a> RelationshipExtractor<'a> {
         self.push_undo_frame();
         self.push_type_params(fn_node);
         self.local_var_bindings.push(HashSet::new());
+        self.scoped_shadow_names.push(HashMap::new());
         self.seed_param_bindings(fn_node);
+        self.seed_ts_hoisted_fn_locals(fn_node);
         let params = find_child(fn_node, &["formal_parameters"]);
         if let Some(owner) = ref_owner {
             if let Some(p) = params {
@@ -843,8 +991,12 @@ impl<'a> RelationshipExtractor<'a> {
             self.visit_param_default_exprs(p);
         }
         if let Some(body) = find_child(fn_node, &["statement_block"]) {
-            for child in children(body) {
-                self.visit(child);
+            if self.enhanced_graph {
+                self.visit(body);
+            } else {
+                for child in children(body) {
+                    self.visit(child);
+                }
             }
         } else {
             let single_param_id = fn_node.child_by_field_name("parameter").map(|p| p.id());
@@ -859,6 +1011,7 @@ impl<'a> RelationshipExtractor<'a> {
             }
         }
         self.fn_depth -= 1;
+        self.scoped_shadow_names.pop();
         self.local_var_bindings.pop();
         self.pop_type_params();
         self.pop_undo_frame();
@@ -1188,6 +1341,19 @@ impl<'a> RelationshipExtractor<'a> {
                 }
                 continue;
             }
+            if self.enhanced_graph
+                && !self.scoped_shadow_names.is_empty()
+                && let Some(lhs) = declarator.child_by_field_name("name")
+            {
+                let mut names = Vec::new();
+                self.collect_ts_pattern_idents(lhs, &mut names);
+                for nm in names {
+                    self.clear_local_var_inference(&nm);
+                    if let Some(scope) = self.scoped_shadow_names.last_mut() {
+                        scope.insert(nm, true);
+                    }
+                }
+            }
             if !self.local_var_bindings.is_empty()
                 && !self.by_range.contains_key(&range(declarator))
                 && let Some(lhs) = declarator.child_by_field_name("name")
@@ -1436,6 +1602,12 @@ impl<'a> RelationshipExtractor<'a> {
                             }
                         }
                     }
+                    if resolved_recv_type.is_none()
+                        && let Some(root_id) = crate::visit_support::member_root_ident(function)
+                        && self.is_shadowed_by_local(&self.text(root_id))
+                    {
+                        extra_anns.push(("_shadowed_root", "true".to_owned()));
+                    }
                     Some(out)
                 } else {
                     find_child(function, &["property_identifier"]).map(|p| self.text(p))
@@ -1542,6 +1714,7 @@ impl<'a> RelationshipExtractor<'a> {
             return;
         };
         let mut found: Option<(String, Node<'_>)> = None;
+        let mut shadowed_member_new = false;
         for child in children(node) {
             match child.kind() {
                 "identifier" => {
@@ -1549,6 +1722,12 @@ impl<'a> RelationshipExtractor<'a> {
                     break;
                 }
                 "member_expression" => {
+                    if self.enhanced_graph
+                        && let Some(root_id) = crate::visit_support::member_root_ident(child)
+                        && self.is_shadowed_by_local(&self.text(root_id))
+                    {
+                        shadowed_member_new = true;
+                    }
                     found = find_child(child, &["property_identifier"]).map(|p| (self.text(p), p));
                     break;
                 }
@@ -1569,6 +1748,9 @@ impl<'a> RelationshipExtractor<'a> {
         if let Some((name, at)) = found.filter(|(n, _)| !n.is_empty() && !is_keyword(n)) {
             let mut annotations = Map::new();
             annotations.insert("creation_type".to_owned(), json!("new"));
+            if shadowed_member_new {
+                annotations.insert("_shadowed_root".to_owned(), Value::Bool(true));
+            }
             self.push(current, name, RelationshipType::Creates, at, annotations);
         }
     }
