@@ -119,16 +119,13 @@ func (c *credentialCache) run(
 
 	c.mu.Lock()
 	delete(c.calls, key)
-	switch {
-	case err == nil:
+	if err == nil {
 		call.val, call.exp = m.strings(), m.expiry
 		c.store(key, m)
-	default:
-		if old, ok := c.entries[key]; ok && c.now().Before(old.expiry) {
-			call.val, call.exp = old.strings(), old.expiry
-		} else {
-			call.err = err
-		}
+	} else if old, ok := c.entries[key]; ok && c.now().Before(old.expiry) {
+		call.val, call.exp = old.strings(), old.expiry
+	} else {
+		call.err = err
 	}
 	c.mu.Unlock()
 	close(call.done)

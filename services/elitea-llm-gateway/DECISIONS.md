@@ -931,7 +931,13 @@ in a release note.**
   - **Cache.** Exchanged credentials live in memory per provider credential,
     keyed by the credential AND every exchange input (an edited row never
     reuses the old row's credentials), until 5 minutes before expiry; one
-    exchange per key at a time; a failure is not cached. Material is held as
+    exchange per key at a time, on a context detached from the caller that
+    started it (one disconnect must not fail the waiters); a failure is not
+    cached. A refresh that fails while the cached entry is still unexpired
+    serves that entry (same identity, still valid, so not a fallback). A
+    full cache evicts the soonest expiry. A failed exchange fails a LINKED
+    request; on an unlinked request the row is skipped, like a keyless row
+    refused at admit. Material is held as
     byte slices and zeroed on replace or eviction; the string copies handed
     to bifrost are not zeroable (Go strings). Nothing is logged, returned or
     audited: errors carry fixed text, log lines add the HTTP status and the
