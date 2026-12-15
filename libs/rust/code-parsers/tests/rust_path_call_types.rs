@@ -77,10 +77,12 @@ fn assert_clean_names(res: &ParseResult) {
         }
     }
     for rel in &res.relationships {
+        let cleaned_tgt = rel
+            .target_symbol
+            .strip_prefix("<unresolved>.")
+            .unwrap_or(rel.target_symbol.as_str());
         assert!(
-            !rel.target_symbol
-                .chars()
-                .any(|c| FORBIDDEN_CHARS.contains(&c)),
+            !cleaned_tgt.chars().any(|c| FORBIDDEN_CHARS.contains(&c)),
             "dirty target_symbol {:?} in {}",
             rel.target_symbol,
             res.file_path
@@ -1033,13 +1035,24 @@ pub fn free_fn() {}
     let r_local = find_rel(lib_ekg, "go", "local_fn", RelationshipType::Calls);
     assert!(r_local.annotations.get("receiver_type").is_none());
 
-    let r_ext = find_rel(
-        lib_ekg,
-        "go",
-        "ext_unknown.sub.S.new",
-        RelationshipType::Calls,
+    let r_ext = lib_ekg
+        .relationships
+        .iter()
+        .find(|r| {
+            r.source_symbol == "go"
+                && r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "<unresolved>.new"
+                && r.target_file.is_none()
+        })
+        .expect("missing unresolved ext_unknown::sub::S::new call");
+    assert_eq!(
+        r_ext.annotations.get("resolution").and_then(Value::as_str),
+        Some("unresolved")
     );
-    assert_eq!(r_ext.target_file, None);
+    assert_eq!(
+        r_ext.annotations.get("unresolved_receiver"),
+        Some(&Value::Bool(true))
+    );
 
     let r_s_new = find_rel(lib_ekg, "go", "S.new", RelationshipType::Calls);
     assert_eq!(
@@ -1298,7 +1311,7 @@ fn neg_01_derive_default_does_not_steal_other_mod_default() {
         ],
         ParseOptions::ekg_v2(),
     );
-    let r = find_call(&out["src/lib.rs"], "go", "S.default");
+    let r = find_call(&out["src/lib.rs"], "go", "<unresolved>.default");
     assert_eq!(
         r.target_file, None,
         "derive(Default) must not bind to a.rs: {r:?}"
@@ -1306,6 +1319,14 @@ fn neg_01_derive_default_does_not_steal_other_mod_default() {
     assert!(
         r.annotations.get("receiver_type").is_none(),
         "derive(Default) must not set receiver_type from another mod: {r:?}"
+    );
+    assert_eq!(
+        r.annotations.get("resolution").and_then(Value::as_str),
+        Some("unresolved")
+    );
+    assert_eq!(
+        r.annotations.get("unresolved_receiver"),
+        Some(&Value::Bool(true))
     );
 }
 
@@ -1332,7 +1353,7 @@ pub fn go() { b::S::make(); }
         ],
         ParseOptions::ekg_v2(),
     );
-    let r = find_call(&out["src/lib.rs"], "go", "S.make");
+    let r = find_call(&out["src/lib.rs"], "go", "<unresolved>.make");
     assert_eq!(
         r.target_file, None,
         "trait default call on b::S must not bind to a::S::make: {r:?}"
@@ -1363,7 +1384,7 @@ fn neg_03_macro_defined_type_does_not_steal_other_mod_type() {
         ],
         ParseOptions::ekg_v2(),
     );
-    let r = find_call(&out["src/lib.rs"], "go", "S.new");
+    let r = find_call(&out["src/lib.rs"], "go", "<unresolved>.new");
     assert_eq!(
         r.target_file, None,
         "macro-generated type in b must not steal a::S: {r:?}"
@@ -1389,7 +1410,7 @@ fn neg_04_type_alias_does_not_steal_unrelated_trait_method() {
         ],
         ParseOptions::ekg_v2(),
     );
-    let r = find_call(&out["src/lib.rs"], "go", "S.new");
+    let r = find_call(&out["src/lib.rs"], "go", "<unresolved>.new");
     assert_eq!(
         r.target_file, None,
         "alias S must not bind to unrelated trait t::S: {r:?}"
@@ -1417,7 +1438,7 @@ fn neg_05_external_reexport_does_not_steal_other_mod_type() {
         ],
         ParseOptions::ekg_v2(),
     );
-    let r = find_call(&out["src/lib.rs"], "go", "S.new");
+    let r = find_call(&out["src/lib.rs"], "go", "<unresolved>.new");
     assert_eq!(
         r.target_file, None,
         "pub use extcrate::S must not steal a::S: {r:?}"
@@ -1534,7 +1555,7 @@ pub fn fail(e: PerfError) -> ToolFailure { ToolFailure::from(e) }
         "{r_self:?}"
     );
 
-    let r_from = find_call(&out["src/carrier/reports.rs"], "fail", "ToolFailure.from");
+    let r_from = find_call(&out["src/carrier/reports.rs"], "fail", "<unresolved>.from");
     assert_ne!(
         r_from.target_file.as_deref(),
         Some("src/carrier/tools.rs"),
@@ -1575,7 +1596,7 @@ fn neg_07_pub_use_cycle_does_not_fall_back_crate_wide() {
         ],
         ParseOptions::ekg_v2(),
     );
-    let r = find_call(&out["src/lib.rs"], "go", "S.new");
+    let r = find_call(&out["src/lib.rs"], "go", "<unresolved>.new");
     assert_eq!(
         r.target_file, None,
         "pub use cycle must stay unresolved: {r:?}"
@@ -1607,7 +1628,7 @@ pub fn go() { let _ = b2::S::new(); }
         ],
         ParseOptions::ekg_v2(),
     );
-    let r = find_call(&out["src/lib.rs"], "go", "S.new");
+    let r = find_call(&out["src/lib.rs"], "go", "<unresolved>.new");
     assert_eq!(
         r.target_file, None,
         "inline mod type alias must not steal b::S: {r:?}"
@@ -1870,21 +1891,21 @@ pub fn go_unimported_tuple() {
     );
 
     let u = &out["src/user.rs"];
-    let r17 = find_call(u, "go17", "S.new");
+    let r17 = find_call(u, "go17", "<unresolved>.new");
     assert_eq!(
         r17.target_file, None,
         "type alias S::new must stay unresolved: {r17:?}"
     );
     assert!(r17.annotations.get("receiver_type").is_none(), "{r17:?}");
 
-    let r18 = find_call(u, "go18_same_name", "S.default");
+    let r18 = find_call(u, "go18_same_name", "<unresolved>.default");
     assert_eq!(
         r18.target_file, None,
         "type parameter S::default must not bind to struct S: {r18:?}"
     );
     assert!(r18.annotations.get("receiver_type").is_none(), "{r18:?}");
 
-    let r19 = find_call(u, "go19", "S.new");
+    let r19 = find_call(u, "go19", "<unresolved>.new");
     assert_eq!(
         r19.target_file, None,
         "type parameter S::new must not bind to struct S: {r19:?}"
@@ -2258,7 +2279,7 @@ pub fn h05e_let_annotation() {
         {
             assert_eq!(
                 rel.target_file, None,
-                "P0-R1 external receiver call must stay unresolved, not guess workspace dep: {rel:?}"
+                "external receiver call must stay unresolved, not guess workspace dep: {rel:?}"
             );
         }
     }
@@ -2392,7 +2413,7 @@ pub fn run_h02() {
         .find(|r| {
             r.source_symbol == "W.g"
                 && r.relationship_type == RelationshipType::Calls
-                && r.target_symbol == "W.new"
+                && r.target_symbol == "<unresolved>.new"
                 && r.annotations.get("trait_name").is_none()
         })
         .expect("Self::new call in W.g");
@@ -2449,7 +2470,8 @@ pub fn run_h02() {
         .filter(|r| {
             r.source_symbol == "run_h02"
                 && r.relationship_type == RelationshipType::Calls
-                && (r.target_symbol == "S.new" || r.target_symbol == "helper")
+                && (r.target_symbol.rsplit('.').next() == Some("new")
+                    || r.target_symbol.rsplit('.').next() == Some("helper"))
         })
         .collect();
     assert_eq!(h02_calls.len(), 2, "{h02_calls:?}");
@@ -3311,7 +3333,7 @@ fn neg_round4_p2_s1_s3_workspaces_wrappers_ctor_and_toml() {
     );
 
     // TOML string `#` and single-quote assertions plus unpatched git isolation
-    let git_call = find_call(&out["solo/src/check.rs"], "check_toml", "beta.Item.run");
+    let git_call = find_call(&out["solo/src/check.rs"], "check_toml", "<unresolved>.run");
     assert_eq!(git_call.target_file, None, "{git_call:?}");
     let toml_call = find_call(&out["solo/src/check.rs"], "check_toml", "DeltaItem.run");
     assert_eq!(toml_call.target_file.as_deref(), Some("delta/src/lib.rs"));
@@ -4572,4 +4594,506 @@ escp = { path = "../../../ext/esc" }
         find_call_short("esc_app/src/lib.rs", "check_esc", "helper").target_file,
         None
     );
+}
+
+#[test]
+fn rust_inherent_precedence_and_unresolved_sanitization() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"inh\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod client;\npub mod reader;\npub mod user;\n",
+            ),
+            (
+                "src/client.rs",
+                "pub struct C;\nimpl C { pub fn read(&self) -> u8 { 0 } pub fn ping(&self) -> u8 { 0 } }\n",
+            ),
+            (
+                "src/reader.rs",
+                r"
+use crate::client::C;
+pub trait R { fn read(&self) -> u8; fn ping(&self) -> u8; }
+impl R for C {
+    fn read(&self) -> u8 { C::read(self) }
+    fn ping(&self) -> u8 { self.ping() }
+}
+pub fn other(c: &C) -> u8 { c.read() }
+pub fn ext_call(x: ext_crate::Missing) {
+    let _ = x.missing();
+    let _ = ext_crate::Missing::build();
+}
+",
+            ),
+            (
+                "src/user.rs",
+                r"
+use crate::client::C;
+use crate::reader::R;
+pub fn go(c: &C) -> u8 {
+    <C as R>::read(c) + R::read(c) + c.missing_method()
+}
+",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let r = &out["src/reader.rs"];
+    let r_cread = find_call(r, "C.read", "C.read");
+    assert_eq!(r_cread.target_file.as_deref(), Some("src/client.rs"));
+    let r_self_ping = find_call(r, "C.ping", "C.ping");
+    assert_eq!(r_self_ping.target_file.as_deref(), Some("src/client.rs"));
+    let r_other = find_call(r, "other", "C.read");
+    assert_eq!(r_other.target_file.as_deref(), Some("src/client.rs"));
+
+    for rel in r.relationships.iter().filter(|rel| {
+        rel.source_symbol == "ext_call" && rel.relationship_type == RelationshipType::Calls
+    }) {
+        assert_eq!(rel.target_file, None, "{rel:?}");
+        assert_eq!(
+            rel.annotations.get("resolution").and_then(Value::as_str),
+            Some("unresolved"),
+            "{rel:?}"
+        );
+        for banned in [
+            "receiver_type",
+            "module_path",
+            "is_constructor",
+            "variant_of",
+            "self_type",
+            "self_field",
+        ] {
+            assert!(rel.annotations.get(banned).is_none(), "{banned} in {rel:?}");
+        }
+    }
+    let build_rel = find_call(r, "ext_call", "<unresolved>.build");
+    assert_eq!(build_rel.target_file, None);
+    assert_eq!(
+        build_rel.annotations.get("unresolved_receiver"),
+        Some(&Value::Bool(true))
+    );
+
+    let u = &out["src/user.rs"];
+    let trait_qual = find_call(u, "go", "C.read");
+    assert_eq!(trait_qual.target_file.as_deref(), Some("src/client.rs"));
+    let missing = find_call(u, "go", "c.missing_method");
+    assert_eq!(missing.target_file, None);
+    assert!(missing.annotations.get("receiver_type").is_none());
+    assert_eq!(
+        missing
+            .annotations
+            .get("resolution")
+            .and_then(Value::as_str),
+        Some("unresolved")
+    );
+}
+
+#[test]
+fn rust_allowlisted_error_types_and_trait_objects() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"allow\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod types;\npub mod calls;\n"),
+            (
+                "src/types.rs",
+                r"
+pub struct Error;
+impl Error { pub fn code(&self) -> u8 { 0 } }
+pub trait Svc { type Error; }
+pub struct S1;
+impl Svc for S1 { type Error = Error; }
+pub trait Checker { fn check(&self) -> u8; }
+pub struct Holder<T: Svc> { pub e: T::Error }
+",
+            ),
+            (
+                "src/calls.rs",
+                r"
+use crate::types::{Checker, Holder, S1, Svc};
+pub fn mk_boxed() -> Result<u8, Box<dyn std::error::Error + Send + Sync>> { Ok(1) }
+pub fn mk_dyn_ref() -> Result<u8, &'static dyn std::error::Error> { Ok(1) }
+pub fn mk_impl_dbg() -> Result<u8, impl std::fmt::Debug> { Ok::<u8, u8>(1) }
+pub fn mk_assoc() -> Result<u8, <S1 as Svc>::Error> { Ok(1) }
+pub fn run<T: Svc>(h: Holder<S1>, e_tp: T::Error, chk: &dyn Checker) -> u8 {
+    if let Err(e) = mk_boxed() { let _ = e.code(); }
+    if let Err(e) = mk_dyn_ref() { let _ = e.code(); }
+    if let Err(e) = mk_impl_dbg() { let _ = e.code(); }
+    if let Err(e) = mk_assoc() { let _ = e.code(); }
+    let _ = h.e.code();
+    let _ = e_tp.code();
+    chk.check()
+}
+",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let c = &out["src/calls.rs"];
+    for rel in c.relationships.iter().filter(|r| {
+        r.source_symbol == "run"
+            && r.relationship_type == RelationshipType::Calls
+            && r.target_symbol.ends_with("code")
+    }) {
+        assert_eq!(
+            rel.target_file, None,
+            "non-allowlisted error/projection must stay unresolved: {rel:?}"
+        );
+        assert!(rel.annotations.get("receiver_type").is_none(), "{rel:?}");
+    }
+    let chk = find_call(c, "run", "Checker.check");
+    assert_eq!(chk.target_file.as_deref(), Some("src/types.rs"));
+}
+
+#[test]
+fn rust_opaque_blocks_and_cfg_duplicate_scopes() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"scopes\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                r#"
+pub mod defs;
+pub use crate::defs::LocalErr;
+pub fn helper() {}
+type Result<T> = std::result::Result<T, crate::defs::LocalErr>;
+macro_rules! io_res { () => { use crate::defs::AltErr as LocalErr; }; }
+pub fn test_opaque_macro() {
+    use crate::defs::{LocalErr, dup_fn, dup_ty_call};
+    io_res!();
+    let r: Result<u8> = Ok(1);
+    if let Err(e) = r { e.ping(); }
+    LocalErr::ping();
+    dup_fn();
+    dup_ty_call();
+}
+pub fn test_opaque_glob() {
+    use std::io::*;
+    let r: Result<u8> = Ok(1);
+    if let Err(e) = r { e.ping(); }
+    {
+        use ext_dep::*;
+        LocalErr::ping();
+    }
+}
+pub fn test_transparent_scoped_macro() {
+    tracing::info!("ok");
+    let r: Result<u8> = Ok(1);
+    if let Err(e) = r { e.ping(); }
+    LocalErr::ping();
+}
+"#,
+            ),
+            (
+                "src/defs.rs",
+                r"
+pub struct LocalErr;
+impl LocalErr { pub fn ping(&self) {} }
+pub struct AltErr;
+impl AltErr { pub fn ping(&self) {} }
+#[cfg(unix)]
+pub fn dup_fn() {}
+#[cfg(not(unix))]
+pub fn dup_fn() {}
+#[cfg(unix)]
+pub struct DupTy;
+#[cfg(not(unix))]
+pub struct DupTy;
+impl DupTy { pub fn run() {} }
+#[cfg(unix)]
+pub struct ConflictTy;
+#[cfg(not(unix))]
+pub type ConflictTy = AltErr;
+#[cfg(unix)]
+pub fn dup_ret() -> LocalErr { LocalErr }
+#[cfg(not(unix))]
+pub fn dup_ret() -> AltErr { AltErr }
+pub fn dup_ty_call() {
+    DupTy::run();
+    ConflictTy::ping();
+    dup_ret().ping();
+}
+",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let lib = &out["src/lib.rs"];
+    assert_eq!(
+        find_call(lib, "test_opaque_macro", "e.ping").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(lib, "test_opaque_macro", "dup_fn")
+            .target_file
+            .as_deref(),
+        Some("src/defs.rs")
+    );
+    assert_eq!(
+        find_call(lib, "test_opaque_glob", "e.ping").target_file,
+        None
+    );
+    assert_eq!(
+        find_call(lib, "test_opaque_glob", "<unresolved>.ping").target_file,
+        None
+    );
+    let ok_alias = find_call(lib, "test_transparent_scoped_macro", "LocalErr.ping");
+    assert_eq!(ok_alias.target_file.as_deref(), Some("src/defs.rs"));
+    let defs = &out["src/defs.rs"];
+    assert_eq!(
+        find_call(defs, "dup_ty_call", "DupTy.run")
+            .target_file
+            .as_deref(),
+        Some("src/defs.rs")
+    );
+    let unresolved_pings: Vec<_> = defs
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "dup_ty_call"
+                && r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "<unresolved>.ping"
+        })
+        .collect();
+    assert_eq!(unresolved_pings.len(), 2, "{unresolved_pings:?}");
+    for r in unresolved_pings {
+        assert_eq!(r.target_file, None, "{r:?}");
+        assert_eq!(
+            r.annotations.get("unresolved_receiver"),
+            Some(&Value::Bool(true)),
+            "{r:?}"
+        );
+    }
+}
+
+#[test]
+fn rust_workspace_membership_globs_and_excludes() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[workspace]\nmembers = [\"crates/*\", \"tools/a?\", \"libs/keep\"]\nexclude = [\"crates/legacy\", \"libs\", \"crates/skip\"]\n[patch.crates-io]\npfoo = { path = \"vendor/pfoo\" }\n",
+            ),
+            (
+                "crates/app/Cargo.toml",
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\npfoo = \"1.0\"\n",
+            ),
+            ("crates/app/src/lib.rs", "pub fn run() { pfoo::ping(); }\n"),
+            (
+                "crates/legacy/Cargo.toml",
+                "[package]\nname = \"legacy\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\npfoo = \"1.0\"\n",
+            ),
+            (
+                "crates/legacy/src/lib.rs",
+                "pub fn run() { pfoo::ping(); }\n",
+            ),
+            (
+                "tools/ab/Cargo.toml",
+                "[package]\nname = \"ab\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\npfoo = \"1.0\"\n",
+            ),
+            ("tools/ab/src/lib.rs", "pub fn run() { pfoo::ping(); }\n"),
+            (
+                "libs/keep/Cargo.toml",
+                "[package]\nname = \"keep\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\npfoo = \"1.0\"\n",
+            ),
+            ("libs/keep/src/lib.rs", "pub fn run() { pfoo::ping(); }\n"),
+            (
+                "vendor/pfoo/Cargo.toml",
+                "[package]\nname = \"pfoo\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("vendor/pfoo/src/lib.rs", "pub fn ping() {}\n"),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    assert_eq!(
+        find_call(&out["crates/app/src/lib.rs"], "run", "ping")
+            .target_file
+            .as_deref(),
+        Some("vendor/pfoo/src/lib.rs")
+    );
+    assert_eq!(
+        find_call(&out["tools/ab/src/lib.rs"], "run", "ping")
+            .target_file
+            .as_deref(),
+        Some("vendor/pfoo/src/lib.rs")
+    );
+    assert_eq!(
+        find_call(&out["libs/keep/src/lib.rs"], "run", "ping")
+            .target_file
+            .as_deref(),
+        Some("vendor/pfoo/src/lib.rs")
+    );
+    assert_eq!(
+        find_call(&out["crates/legacy/src/lib.rs"], "run", "<unresolved>.ping").target_file,
+        None
+    );
+}
+
+#[test]
+fn rust_macro_pattern_bindings_and_crate_macro_guards() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"macguard\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "#[macro_use]\nmod macros;\npub mod owner;\npub mod caller;\n",
+            ),
+            (
+                "src/macros.rs",
+                "macro_rules! debug { ($n:ident) => { let $n = 0u8; }; }\n",
+            ),
+            (
+                "src/owner.rs",
+                "pub struct Item;\nimpl Item { pub fn m(&self) {} }\npub fn mk() -> Item { Item }\npub fn mk_res() -> Result<fn(), ()> { Ok(|| {}) }\n",
+            ),
+            (
+                "src/caller.rs",
+                r"
+use crate::owner::{mk, mk_res};
+pub fn helper() {}
+pub fn let_assert_shadow() {
+    assert2::let_assert!(Ok(helper) = mk_res());
+    helper();
+}
+pub fn crate_macro_guard() {
+    let s = mk();
+    debug!(s);
+    s.m();
+}
+",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let c = &out["src/caller.rs"];
+    assert!(
+        !c.relationships.iter().any(|r| {
+            r.source_symbol == "let_assert_shadow"
+                && r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "helper"
+        }),
+        "assert2::let_assert! pattern binding must shadow free fn helper: {:?}",
+        c.relationships
+    );
+    let m = find_call(c, "crate_macro_guard", "s.m");
+    assert_eq!(m.target_file, None);
+    assert!(m.annotations.get("receiver_type").is_none(), "{m:?}");
+}
+
+#[test]
+fn rust_trait_bound_reference_params_and_module_namespace_and_unresolved_sanitization() {
+    let out = parse_rust_repo(
+        &[
+            ("Cargo.toml", "[workspace]\nmembers = [\"dep\", \"app\"]\n"),
+            (
+                "dep/Cargo.toml",
+                "[package]\nname = \"dep\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "dep/src/lib.rs",
+                "pub mod probe;\npub struct Snap;\nimpl Snap { pub fn render(&self) {} }\n",
+            ),
+            ("dep/src/probe.rs", "pub fn check() {}\n"),
+            (
+                "app/Cargo.toml",
+                "[package]\nname = \"app\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies]\ndep = { path = \"../dep\" }\n",
+            ),
+            (
+                "app/src/store.rs",
+                "pub trait Store { fn delete(&self); fn put(&mut self); }\n",
+            ),
+            ("app/src/sub.rs", "pub fn run() {}\n"),
+            ("app/src/healthcheck.rs", "pub fn probe() {}\n"),
+            (
+                "app/src/lib.rs",
+                r"
+use ext_crate::prelude::*;
+use crate::store::Store;
+pub mod sub;
+pub mod healthcheck;
+tokio::task_local! { static FLAG: bool; }
+
+pub fn use_store<S: Store>(store: &S, mut_store: &mut S) {
+    store.delete();
+    mut_store.put();
+}
+
+pub fn check_paths(snap: dep::Snap) {
+    sub::run();
+    snap.render();
+    let _ = healthcheck::probe();
+    let _ = serde_json::to_value(1);
+    let _ = serde_json::json!(1);
+}
+
+pub fn healthcheck() {}
+pub fn to_value() {}
+pub fn json() {}
+",
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let app_lib = &out["app/src/lib.rs"];
+    assert_eq!(
+        find_call(app_lib, "use_store", "Store.delete")
+            .target_file
+            .as_deref(),
+        Some("app/src/store.rs")
+    );
+    assert_eq!(
+        find_call(app_lib, "use_store", "Store.put")
+            .target_file
+            .as_deref(),
+        Some("app/src/store.rs")
+    );
+    assert_eq!(
+        find_call(app_lib, "check_paths", "run")
+            .target_file
+            .as_deref(),
+        Some("app/src/sub.rs")
+    );
+    assert_eq!(
+        find_call(app_lib, "check_paths", "Snap.render")
+            .target_file
+            .as_deref(),
+        Some("dep/src/lib.rs")
+    );
+    assert_eq!(
+        find_call(app_lib, "check_paths", "probe")
+            .target_file
+            .as_deref(),
+        Some("app/src/healthcheck.rs")
+    );
+    for unres_sym in ["<unresolved>.to_value", "<unresolved>.json"] {
+        let rel = find_call(app_lib, "check_paths", unres_sym);
+        assert_eq!(rel.target_file, None, "{rel:?}");
+        assert_eq!(
+            rel.annotations.get("unresolved_receiver"),
+            Some(&Value::Bool(true)),
+            "{rel:?}"
+        );
+        assert_eq!(
+            rel.annotations.get("resolution").and_then(Value::as_str),
+            Some("unresolved"),
+            "{rel:?}"
+        );
+    }
 }

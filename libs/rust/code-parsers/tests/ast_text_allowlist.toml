@@ -6041,6 +6041,42 @@ test = "rust_abstract_type_default_parity_and_external_trait_target"
 
 [[allow]]
 file = "rust_lang/mod.rs"
+fn = "glob_match_segment"
+pattern = "chars"
+max_hits = 1
+class = "A-path"
+reason = "Matches Cargo workspace member glob character classes in `rust_lang/mod.rs::glob_match_segment` via `chars`."
+test = "rust_abstract_type_default_parity_and_external_trait_target"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "has_glob_meta"
+pattern = "chars"
+max_hits = 1
+class = "A-path"
+reason = "Checks Cargo workspace manifest pattern metacharacters in `rust_lang/mod.rs::has_glob_meta` via `chars`."
+test = "rust_abstract_type_default_parity_and_external_trait_target"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "tokenize_glob_segment"
+pattern = "chars"
+max_hits = 1
+class = "A-path"
+reason = "Tokenizes Cargo workspace glob path segments in `rust_lang/mod.rs::tokenize_glob_segment` via `chars`."
+test = "rust_abstract_type_default_parity_and_external_trait_target"
+
+[[allow]]
+file = "rust_lang/mod.rs"
+fn = "sanitize_unresolved_call_rel"
+pattern = "rsplit_once"
+max_hits = 1
+class = "A-ident"
+reason = "Strips dotted qualifier prefix on unresolved call target symbols in `rust_lang/mod.rs::sanitize_unresolved_call_rel` via `rsplit_once`."
+test = "rust_abstract_type_default_parity_and_external_trait_target"
+
+[[allow]]
+file = "rust_lang/mod.rs"
 fn = "link_enhanced"
 pattern = "replace"
 max_hits = 2

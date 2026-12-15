@@ -81,7 +81,13 @@ pub(super) struct ParsedRustFile {
     pub use_facts: Vec<super::AstUseFact>,
     pub inline_modules: Vec<Vec<String>>,
     pub type_defs: HashMap<(Vec<String>, String), super::TypeDefKind>,
+    pub duplicate_type_defs: HashMap<(Vec<String>, String), bool>,
     pub value_defs: HashMap<(Vec<String>, String), super::ValueDefKind>,
+    pub duplicate_value_defs: HashMap<(Vec<String>, String), bool>,
+    pub opaque_scopes: HashMap<super::LexicalScope, bool>,
+    pub exported_macro_defs: Vec<String>,
+    pub top_macro_defs: Vec<String>,
+    pub macro_use_mods: Vec<(Vec<String>, String)>,
     pub scoped_enum_variants: HashMap<(Vec<String>, String, String), bool>,
     pub impl_records: Vec<super::ImplRecord>,
     pub trait_records: Vec<super::TraitRecord>,
@@ -108,12 +114,8 @@ pub(super) fn parse_source_with(
     parse_source_with_facts(file_path, source, enhanced_graph).result
 }
 
-pub(super) fn parse_source_with_facts(
-    file_path: &str,
-    source: &str,
-    enhanced_graph: bool,
-) -> ParsedRustFile {
-    let empty_facts = |result: ParseResult| ParsedRustFile {
+fn empty_parsed_rust_file(result: ParseResult) -> ParsedRustFile {
+    ParsedRustFile {
         result,
         struct_typed_fields: Vec::new(),
         typed_fn_returns: Vec::new(),
@@ -122,27 +124,40 @@ pub(super) fn parse_source_with_facts(
         use_facts: Vec::new(),
         inline_modules: Vec::new(),
         type_defs: HashMap::new(),
+        duplicate_type_defs: HashMap::new(),
         value_defs: HashMap::new(),
+        duplicate_value_defs: HashMap::new(),
+        opaque_scopes: HashMap::new(),
+        exported_macro_defs: Vec::new(),
+        top_macro_defs: Vec::new(),
+        macro_use_mods: Vec::new(),
         scoped_enum_variants: HashMap::new(),
         impl_records: Vec::new(),
         trait_records: Vec::new(),
         extern_crate_facts: Vec::new(),
         derived_defaults: HashMap::new(),
         defs_by_inline_mod: HashMap::new(),
-    };
+    }
+}
+
+pub(super) fn parse_source_with_facts(
+    file_path: &str,
+    source: &str,
+    enhanced_graph: bool,
+) -> ParsedRustFile {
     let mut parser = tree_sitter::Parser::new();
     let language: tree_sitter::Language = tree_sitter_rust::LANGUAGE.into();
     if parser.set_language(&language).is_err() {
-        return empty_facts(failed(file_path, "Tree-sitter Rust parser not available"));
+        return empty_parsed_rust_file(failed(file_path, "Tree-sitter Rust parser not available"));
     }
     let Some(tree) = parser.parse(source, None) else {
-        return empty_facts(failed(
+        return empty_parsed_rust_file(failed(
             file_path,
             "Tree-sitter Rust parser returned no tree",
         ));
     };
     if limits::too_deep(tree.root_node()) {
-        return empty_facts(failed(file_path, limits::RECURSION_ERROR));
+        return empty_parsed_rust_file(failed(file_path, limits::RECURSION_ERROR));
     }
     let mut visitor = Visitor::new(file_path, source);
     visitor.enhanced_graph = enhanced_graph;
@@ -151,11 +166,18 @@ pub(super) fn parse_source_with_facts(
     }
     visitor.visit_top_level(tree.root_node());
     if enhanced_graph {
+        visitor.dedup_enhanced_relationships();
+    }
+    visitor.into_parsed_rust_file(file_path)
+}
+
+impl Visitor<'_> {
+    fn dedup_enhanced_relationships(&mut self) {
         let mut seen = HashSet::new();
-        let mut kept_rels = Vec::with_capacity(visitor.relationships.len());
-        let mut kept_facts = Vec::with_capacity(visitor.rel_facts.len());
-        let mut facts_iter = visitor.rel_facts.into_iter();
-        for r in visitor.relationships {
+        let mut kept_rels = Vec::with_capacity(self.relationships.len());
+        let mut kept_facts = Vec::with_capacity(self.rel_facts.len());
+        let mut facts_iter = std::mem::take(&mut self.rel_facts).into_iter();
+        for r in std::mem::take(&mut self.relationships) {
             let fact = facts_iter.next().flatten();
             let line = r.source_range.map_or(0, |rng| rng.start.line);
             let col = r.source_range.map_or(0, |rng| rng.start.column);
@@ -170,46 +192,67 @@ pub(super) fn parse_source_with_facts(
                 kept_facts.push(fact);
             }
         }
-        visitor.relationships = kept_rels;
-        visitor.rel_facts = kept_facts;
+        self.relationships = kept_rels;
+        self.rel_facts = kept_facts;
     }
-    let result = ParseResult {
-        imports: visitor.imports.values().cloned().collect(),
-        symbols: visitor.symbols,
-        relationships: visitor.relationships,
-        ..ParseResult::new(file_path, "rust")
-    };
-    let mut defs_by_inline_mod: HashMap<Vec<String>, Vec<String>> = HashMap::new();
-    if enhanced_graph {
-        let mut seen_mod_defs: HashSet<(Vec<String>, String)> = HashSet::new();
-        for (mod_path, name) in visitor.type_defs.keys().chain(visitor.value_defs.keys()) {
-            if seen_mod_defs.insert((mod_path.clone(), name.clone())) {
-                defs_by_inline_mod
-                    .entry(mod_path.clone())
-                    .or_default()
-                    .push(name.clone());
+
+    fn into_parsed_rust_file(self, file_path: &str) -> ParsedRustFile {
+        let result = ParseResult {
+            imports: self.imports.values().cloned().collect(),
+            symbols: self.symbols,
+            relationships: self.relationships,
+            ..ParseResult::new(file_path, "rust")
+        };
+        let mut defs_by_inline_mod: HashMap<Vec<String>, Vec<String>> = HashMap::new();
+        if self.enhanced_graph {
+            let mut seen_mod_defs: HashSet<(Vec<String>, String)> = HashSet::new();
+            for (mod_path, name) in self.type_defs.keys().chain(self.value_defs.keys()) {
+                if seen_mod_defs.insert((mod_path.clone(), name.clone())) {
+                    defs_by_inline_mod
+                        .entry(mod_path.clone())
+                        .or_default()
+                        .push(name.clone());
+                }
+            }
+            for defs in defs_by_inline_mod.values_mut() {
+                defs.sort();
             }
         }
-        for defs in defs_by_inline_mod.values_mut() {
-            defs.sort();
+        let mut exported_macro_defs: Vec<String> = if self.enhanced_graph {
+            self.exported_macro_defs.keys().cloned().collect()
+        } else {
+            Vec::new()
+        };
+        exported_macro_defs.sort();
+        let mut top_macro_defs: Vec<String> = if self.enhanced_graph {
+            self.top_macro_defs.keys().cloned().collect()
+        } else {
+            Vec::new()
+        };
+        top_macro_defs.sort();
+        ParsedRustFile {
+            result,
+            struct_typed_fields: self.struct_typed_fields,
+            typed_fn_returns: self.typed_fn_returns,
+            fn_sig_types: self.fn_sig_types,
+            rel_facts: self.rel_facts,
+            use_facts: self.use_facts,
+            inline_modules: self.inline_modules,
+            type_defs: self.type_defs,
+            duplicate_type_defs: self.duplicate_type_defs,
+            value_defs: self.value_defs,
+            duplicate_value_defs: self.duplicate_value_defs,
+            opaque_scopes: self.opaque_scopes,
+            exported_macro_defs,
+            top_macro_defs,
+            macro_use_mods: self.macro_use_mods,
+            scoped_enum_variants: self.scoped_enum_variants,
+            impl_records: self.impl_records,
+            trait_records: self.trait_records,
+            extern_crate_facts: self.extern_crate_facts,
+            derived_defaults: self.derived_defaults,
+            defs_by_inline_mod,
         }
-    }
-    ParsedRustFile {
-        result,
-        struct_typed_fields: visitor.struct_typed_fields,
-        typed_fn_returns: visitor.typed_fn_returns,
-        fn_sig_types: visitor.fn_sig_types,
-        rel_facts: visitor.rel_facts,
-        use_facts: visitor.use_facts,
-        inline_modules: visitor.inline_modules,
-        type_defs: visitor.type_defs,
-        value_defs: visitor.value_defs,
-        scoped_enum_variants: visitor.scoped_enum_variants,
-        impl_records: visitor.impl_records,
-        trait_records: visitor.trait_records,
-        extern_crate_facts: visitor.extern_crate_facts,
-        derived_defaults: visitor.derived_defaults,
-        defs_by_inline_mod,
     }
 }
 
@@ -239,6 +282,7 @@ pub(super) type ModuleAliasErrMap =
 pub(super) struct BlockTypeAliasFrame {
     pub(super) use_names: HashMap<String, bool>,
     pub(super) type_alias_errs: HashMap<String, Option<(super::ScopedTypeRef, String)>>,
+    pub(super) opaque: bool,
 }
 
 pub(super) struct Visitor<'s> {
@@ -254,6 +298,7 @@ pub(super) struct Visitor<'s> {
     /// The impl block being visited, for `Self` resolution.
     pub(super) impl_target: Option<String>,
     pub(super) impl_target_segs: Option<Vec<super::AstPathSeg>>,
+    pub(super) impl_target_is_allowlisted: bool,
     /// Python quirk: pending derives and attributes live on the parser, so
     /// an attribute that no item consumes (one before a `use`, or the last
     /// member of an impl) is applied to the next item that consumes them.
@@ -269,15 +314,23 @@ pub(super) struct Visitor<'s> {
     pub(super) local_var_refs: HashMap<String, super::ScopedTypeRef>,
     pub(super) local_init_facts: HashMap<String, super::MethodReceiverFact>,
     pub(super) local_bindings: HashSet<String>,
+    pub(super) local_var_unqual_macros: HashMap<String, Vec<String>>,
     pub(super) fn_return_types: HashMap<String, FnSignatureInfo>,
+    pub(super) poisoned_fn_returns: HashMap<String, bool>,
     pub(super) file_struct_fields: HashMap<(String, String), String>,
     pub(super) struct_typed_fields: Vec<(Vec<String>, String, String, super::ScopedTypeRef)>,
     pub(super) typed_fn_returns: Vec<super::TypedFnReturn>,
     pub(super) same_file_struct_fields: HashMap<(String, String), super::ScopedTypeRef>,
+    pub(super) poisoned_struct_fields: HashMap<(String, String), bool>,
     pub(super) module_type_alias_errs: ModuleAliasErrMap,
     pub(super) module_use_names: HashMap<(Vec<String>, String), bool>,
+    pub(super) module_opaque_scopes: HashMap<Vec<String>, bool>,
     pub(super) block_alias_stack: Vec<BlockTypeAliasFrame>,
     pub(super) local_macro_defs: HashMap<String, bool>,
+    pub(super) exported_macro_defs: HashMap<String, bool>,
+    pub(super) top_macro_defs: HashMap<String, bool>,
+    pub(super) macro_use_mods: Vec<(Vec<String>, String)>,
+    pub(super) macro_use_depth: usize,
     pub(super) macro_reparse_depth: usize,
     pub(super) macro_row_offset: Option<usize>,
     pub(super) fn_sig_types: Vec<(String, String, crate::model::Range)>,
@@ -291,7 +344,10 @@ pub(super) struct Visitor<'s> {
     pub(super) file_enum_variants: HashMap<(String, String), bool>,
     pub(super) file_tuple_structs: HashMap<String, bool>,
     pub(super) type_defs: HashMap<(Vec<String>, String), super::TypeDefKind>,
+    pub(super) duplicate_type_defs: HashMap<(Vec<String>, String), bool>,
     pub(super) value_defs: HashMap<(Vec<String>, String), super::ValueDefKind>,
+    pub(super) duplicate_value_defs: HashMap<(Vec<String>, String), bool>,
+    pub(super) opaque_scopes: HashMap<super::LexicalScope, bool>,
     pub(super) scoped_enum_variants: HashMap<(Vec<String>, String, String), bool>,
     pub(super) impl_records: Vec<super::ImplRecord>,
     pub(super) trait_records: Vec<super::TraitRecord>,
@@ -314,6 +370,7 @@ impl<'s> Visitor<'s> {
             imports: IndexMap::new(),
             impl_target: None,
             impl_target_segs: None,
+            impl_target_is_allowlisted: false,
             pending_derives: Vec::new(),
             pending_attributes: Vec::new(),
             extern_crate_aliases: HashMap::new(),
@@ -325,15 +382,23 @@ impl<'s> Visitor<'s> {
             local_var_refs: HashMap::new(),
             local_init_facts: HashMap::new(),
             local_bindings: HashSet::new(),
+            local_var_unqual_macros: HashMap::new(),
             fn_return_types: HashMap::new(),
+            poisoned_fn_returns: HashMap::new(),
             file_struct_fields: HashMap::new(),
             struct_typed_fields: Vec::new(),
             typed_fn_returns: Vec::new(),
             same_file_struct_fields: HashMap::new(),
+            poisoned_struct_fields: HashMap::new(),
             module_type_alias_errs: HashMap::new(),
             module_use_names: HashMap::new(),
+            module_opaque_scopes: HashMap::new(),
             block_alias_stack: Vec::new(),
             local_macro_defs: HashMap::new(),
+            exported_macro_defs: HashMap::new(),
+            top_macro_defs: HashMap::new(),
+            macro_use_mods: Vec::new(),
+            macro_use_depth: 0,
             macro_reparse_depth: 0,
             macro_row_offset: None,
             fn_sig_types: Vec::new(),
@@ -347,7 +412,10 @@ impl<'s> Visitor<'s> {
             file_enum_variants: HashMap::new(),
             file_tuple_structs: HashMap::new(),
             type_defs: HashMap::new(),
+            duplicate_type_defs: HashMap::new(),
             value_defs: HashMap::new(),
+            duplicate_value_defs: HashMap::new(),
+            opaque_scopes: HashMap::new(),
             scoped_enum_variants: HashMap::new(),
             impl_records: Vec::new(),
             trait_records: Vec::new(),
@@ -360,6 +428,24 @@ impl<'s> Visitor<'s> {
         super::LexicalScope {
             inline_mods: self.inline_mod_stack.clone(),
             block_ids: self.block_scope_stack.clone(),
+        }
+    }
+
+    fn record_type_def(&mut self, mod_path: Vec<String>, name: String, kind: super::TypeDefKind) {
+        let key = (mod_path, name);
+        if let Some(prev) = self.type_defs.insert(key.clone(), kind)
+            && (prev != kind || kind == super::TypeDefKind::TypeAlias)
+        {
+            self.duplicate_type_defs.insert(key, true);
+        }
+    }
+
+    fn record_value_def(&mut self, mod_path: Vec<String>, name: String, kind: super::ValueDefKind) {
+        let key = (mod_path, name);
+        if let Some(prev) = self.value_defs.insert(key.clone(), kind)
+            && prev != kind
+        {
+            self.duplicate_value_defs.insert(key, true);
         }
     }
 
@@ -873,8 +959,9 @@ impl<'s> Visitor<'s> {
                 self.derived_defaults
                     .insert((self.inline_mod_stack.clone(), clean_name.clone()), true);
             }
-            self.type_defs.insert(
-                (self.inline_mod_stack.clone(), clean_name),
+            self.record_type_def(
+                self.inline_mod_stack.clone(),
+                clean_name,
                 super::TypeDefKind::Struct,
             );
         }
@@ -884,11 +971,9 @@ impl<'s> Visitor<'s> {
         if let Some(list) = child_of_kind(node, "ordered_field_declaration_list") {
             if self.enhanced_graph {
                 self.file_tuple_structs.insert(name.to_owned(), true);
-                self.value_defs.insert(
-                    (
-                        self.inline_mod_stack.clone(),
-                        super::strip_raw_ident(name).to_owned(),
-                    ),
+                self.record_value_def(
+                    self.inline_mod_stack.clone(),
+                    super::strip_raw_ident(name).to_owned(),
                     super::ValueDefKind::TupleStruct,
                 );
             }
@@ -1059,8 +1144,9 @@ impl<'s> Visitor<'s> {
                 self.derived_defaults
                     .insert((self.inline_mod_stack.clone(), clean_name.clone()), true);
             }
-            self.type_defs.insert(
-                (self.inline_mod_stack.clone(), clean_name),
+            self.record_type_def(
+                self.inline_mod_stack.clone(),
+                clean_name,
                 super::TypeDefKind::Enum,
             );
         }
@@ -1180,11 +1266,9 @@ impl<'s> Visitor<'s> {
 
         let saved_tps = self.push_type_param_scope(node);
         if self.enhanced_graph {
-            self.type_defs.insert(
-                (
-                    self.inline_mod_stack.clone(),
-                    super::strip_raw_ident(name).to_owned(),
-                ),
+            self.record_type_def(
+                self.inline_mod_stack.clone(),
+                super::strip_raw_ident(name).to_owned(),
                 super::TypeDefKind::Trait,
             );
         }
@@ -1372,48 +1456,21 @@ impl<'s> Visitor<'s> {
         };
         let trait_name = trait_name.filter(|t| !t.is_empty());
 
-        let saved = self.impl_target.replace(target.clone());
-        let saved_segs = self.push_impl_target_segs(node, &target);
         let saved_tps = self.push_type_param_scope(node);
+        let impl_allowlisted = self.enhanced_graph
+            && node
+                .child_by_field_name("type")
+                .is_some_and(|t| self.is_allowlisted_impl_target_node(t));
+        let saved = self.impl_target.replace(target.clone());
+        let saved_allowlisted = self.impl_target_is_allowlisted;
+        self.impl_target_is_allowlisted = impl_allowlisted;
+        let saved_segs = self.push_impl_target_segs(node, &target);
         let impl_cfg_attrs = self.take_pending_cfg_attributes();
         let cfg_pushed = self.push_cfgs(&impl_cfg_attrs);
         if let Some(trait_name) = trait_name.as_deref() {
             self.emit_impl_trait_edge(node, &target, trait_name);
         }
-        let mut impl_methods = Vec::new();
-        if let Some(list) = child_of_kind(node, "declaration_list") {
-            for child in children(list) {
-                match child.kind() {
-                    "function_item" => {
-                        if self.enhanced_graph
-                            && let Some(mn) = child_of_kind(child, "identifier")
-                        {
-                            let m = super::strip_raw_ident(self.text(mn));
-                            if !m.is_empty() {
-                                impl_methods.push(m.to_owned());
-                            }
-                        }
-                        self.function_item(
-                            child,
-                            MethodContext {
-                                parent: Some(&target),
-                                impl_kind: Some(if trait_name.is_some() {
-                                    "trait"
-                                } else {
-                                    "inherent"
-                                }),
-                                impl_trait: trait_name.as_deref(),
-                                is_trait_default: false,
-                            },
-                        );
-                    }
-                    "type_item" => self.type_item(child, Some(&target)),
-                    "const_item" => self.const_item(child, Some(&target)),
-                    "attribute_item" => self.attribute(child),
-                    _ => {}
-                }
-            }
-        }
+        let impl_methods = self.collect_impl_body_items(node, &target, trait_name.as_deref());
         if self.enhanced_graph
             && !impl_methods.is_empty()
             && let Some(target_segs) = self.impl_target_segs.as_ref().filter(|s| !s.is_empty())
@@ -1423,12 +1480,59 @@ impl<'s> Visitor<'s> {
                 target_name: super::strip_raw_ident(&target).to_owned(),
                 target_segs: target_segs.clone(),
                 methods: impl_methods,
+                is_trait_impl: trait_name.is_some(),
+                target_is_allowlisted: impl_allowlisted,
             });
         }
         self.pop_cfgs(cfg_pushed);
         self.type_param_names = saved_tps;
         self.impl_target = saved;
         self.impl_target_segs = saved_segs;
+        self.impl_target_is_allowlisted = saved_allowlisted;
+    }
+
+    fn collect_impl_body_items(
+        &mut self,
+        node: Node<'_>,
+        target: &str,
+        impl_trait: Option<&str>,
+    ) -> Vec<String> {
+        let mut impl_methods = Vec::new();
+        let Some(list) = child_of_kind(node, "declaration_list") else {
+            return impl_methods;
+        };
+        for child in children(list) {
+            match child.kind() {
+                "function_item" => {
+                    if self.enhanced_graph
+                        && let Some(mn) = child_of_kind(child, "identifier")
+                    {
+                        let m = super::strip_raw_ident(self.text(mn));
+                        if !m.is_empty() {
+                            impl_methods.push(m.to_owned());
+                        }
+                    }
+                    self.function_item(
+                        child,
+                        MethodContext {
+                            parent: Some(target),
+                            impl_kind: Some(if impl_trait.is_some() {
+                                "trait"
+                            } else {
+                                "inherent"
+                            }),
+                            impl_trait,
+                            is_trait_default: false,
+                        },
+                    );
+                }
+                "type_item" => self.type_item(child, Some(target)),
+                "const_item" => self.const_item(child, Some(target)),
+                "attribute_item" => self.attribute(child),
+                _ => {}
+            }
+        }
+        impl_methods
     }
 
     fn push_impl_target_segs(
@@ -1576,11 +1680,9 @@ impl<'s> Visitor<'s> {
 
         let saved_tps = self.push_type_param_scope(node);
         if self.enhanced_graph && context.parent.is_none() && self.block_scope_stack.is_empty() {
-            self.value_defs.insert(
-                (
-                    self.inline_mod_stack.clone(),
-                    super::strip_raw_ident(func_name).to_owned(),
-                ),
+            self.record_value_def(
+                self.inline_mod_stack.clone(),
+                super::strip_raw_ident(func_name).to_owned(),
                 super::ValueDefKind::Function,
             );
         }
@@ -1603,6 +1705,7 @@ impl<'s> Visitor<'s> {
             let saved_var_refs = std::mem::take(&mut self.local_var_refs);
             let saved_init_facts = std::mem::take(&mut self.local_init_facts);
             let saved_bindings = std::mem::take(&mut self.local_bindings);
+            let saved_unqual_macros = std::mem::take(&mut self.local_var_unqual_macros);
             self.seed_param_types(node);
             Some((
                 saved_locals,
@@ -1610,19 +1713,27 @@ impl<'s> Visitor<'s> {
                 saved_var_refs,
                 saved_init_facts,
                 saved_bindings,
+                saved_unqual_macros,
             ))
         } else {
             None
         };
         self.walk_body(block, full_name);
-        if let Some((saved_locals, saved_inits, saved_var_refs, saved_init_facts, saved_bindings)) =
-            saved_state
+        if let Some((
+            saved_locals,
+            saved_inits,
+            saved_var_refs,
+            saved_init_facts,
+            saved_bindings,
+            saved_unqual_macros,
+        )) = saved_state
         {
             self.local_vars = saved_locals;
             self.local_inits = saved_inits;
             self.local_var_refs = saved_var_refs;
             self.local_init_facts = saved_init_facts;
             self.local_bindings = saved_bindings;
+            self.local_var_unqual_macros = saved_unqual_macros;
         }
     }
 
@@ -1649,11 +1760,9 @@ impl<'s> Visitor<'s> {
         self.symbols.push(symbol);
 
         if self.enhanced_graph && parent.is_none() {
-            self.type_defs.insert(
-                (
-                    self.inline_mod_stack.clone(),
-                    super::strip_raw_ident(name).to_owned(),
-                ),
+            self.record_type_def(
+                self.inline_mod_stack.clone(),
+                super::strip_raw_ident(name).to_owned(),
                 super::TypeDefKind::TypeAlias,
             );
         }
@@ -1718,11 +1827,9 @@ impl<'s> Visitor<'s> {
         self.symbols.push(symbol);
 
         if self.enhanced_graph && parent.is_none() {
-            self.type_defs.insert(
-                (
-                    self.inline_mod_stack.clone(),
-                    super::strip_raw_ident(name).to_owned(),
-                ),
+            self.record_type_def(
+                self.inline_mod_stack.clone(),
+                super::strip_raw_ident(name).to_owned(),
                 super::TypeDefKind::TypeAlias,
             );
         }
@@ -1822,6 +1929,19 @@ impl<'s> Visitor<'s> {
         })
     }
 
+    fn attrs_have_exact_path(attrs: &[Value], target: &str) -> bool {
+        attrs.iter().any(|attr| {
+            if attr.get("name").and_then(Value::as_str) == Some(target) {
+                return true;
+            }
+            let raw = attr.get("text").and_then(Value::as_str).unwrap_or("");
+            with_parsed_rust_attribute(raw, |src, attr_node| {
+                rust_attribute_path(src, attr_node) == target
+            })
+            .unwrap_or(false)
+        })
+    }
+
     fn mod_item(&mut self, node: Node<'_>) {
         let Some(name_node) = child_of_kind(node, "identifier") else {
             return;
@@ -1830,6 +1950,8 @@ impl<'s> Visitor<'s> {
         let (_, pending_attrs) = self.consume_pending();
         let cfg_pushed = self.push_cfgs(&pending_attrs);
         let is_cfg_test = Self::attrs_mark_test(&pending_attrs) || name == "tests";
+        let is_macro_use =
+            self.enhanced_graph && Self::attrs_have_exact_path(&pending_attrs, "macro_use");
         let list = child_of_kind(node, "declaration_list");
         let mut symbol = self.symbol(name, SymbolType::Module, Scope::Global, node);
         symbol.full_name = Some(name.to_owned());
@@ -1840,6 +1962,13 @@ impl<'s> Visitor<'s> {
             .metadata
             .extend(object([("is_inline", Value::Bool(list.is_some()))]));
         if self.enhanced_graph && list.is_none() {
+            if is_macro_use {
+                let clean_mod = super::strip_raw_ident(name);
+                if !clean_mod.is_empty() {
+                    self.macro_use_mods
+                        .push((self.inline_mod_stack.clone(), clean_mod.to_owned()));
+                }
+            }
             if let Some(mod_path) = Self::extract_path_attribute(&pending_attrs) {
                 symbol
                     .metadata
@@ -1868,6 +1997,9 @@ impl<'s> Visitor<'s> {
                 .push(super::strip_raw_ident(name).to_owned());
             self.inline_modules.push(self.inline_mod_stack.clone());
         }
+        if is_macro_use {
+            self.macro_use_depth += 1;
+        }
         if self.enhanced_graph && is_cfg_test {
             self.in_test_depth += 1;
         }
@@ -1888,6 +2020,9 @@ impl<'s> Visitor<'s> {
                 _ => {}
             }
         }
+        if is_macro_use {
+            self.macro_use_depth = self.macro_use_depth.saturating_sub(1);
+        }
         if self.enhanced_graph && is_cfg_test {
             self.in_test_depth = self.in_test_depth.saturating_sub(1);
         }
@@ -1905,6 +2040,18 @@ impl<'s> Visitor<'s> {
         let name = self.text(name_node);
         let (_, pending_attrs) = self.consume_pending();
         let cfg_pushed = self.push_cfgs(&pending_attrs);
+        if self.enhanced_graph {
+            let clean_name = super::strip_raw_ident(name);
+            if !clean_name.is_empty() {
+                if Self::attrs_have_exact_path(&pending_attrs, "macro_export")
+                    || self.macro_use_depth > 0
+                {
+                    self.exported_macro_defs.insert(clean_name.to_owned(), true);
+                } else if self.inline_mod_stack.is_empty() {
+                    self.top_macro_defs.insert(clean_name.to_owned(), true);
+                }
+            }
+        }
         let mut symbol = self.symbol(name, SymbolType::Macro, Scope::Global, node);
         symbol.full_name = Some(name.to_owned());
         symbol.visibility = Some("public".to_owned());
