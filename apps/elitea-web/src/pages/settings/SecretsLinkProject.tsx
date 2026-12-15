@@ -67,7 +67,7 @@ export function SecretsLinkProjectNotice({
   return (
     <Alert
       severity="warning"
-      sx={{ margin: '0 1.5rem 1rem' }}
+      sx={{ mx: 3, mb: 2 }}
       action={
         <>
           {onSwitch ? (
