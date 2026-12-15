@@ -73,7 +73,7 @@ export interface ToolkitFormProps {
   readonly updateKey?: string | number | undefined;
   readonly sx?: SxProps<Theme> | undefined;
   readonly isMCP?: boolean | undefined;
-  readonly onValidationStateChange?: ((state: { readonly hasErrors: boolean; readonly overLimit?: boolean; readonly triggerValidation: () => void }) => void) | undefined;
+  readonly onValidationStateChange?: ((state: { readonly hasErrors: boolean; readonly overLimit?: boolean; readonly nameInvalid?: boolean; readonly triggerValidation: () => void }) => void) | undefined;
   readonly disabled?: boolean | undefined;
   readonly onSyntaxError?: ((errors: readonly unknown[]) => void) | undefined;
   readonly validationTrigger?: boolean | undefined;

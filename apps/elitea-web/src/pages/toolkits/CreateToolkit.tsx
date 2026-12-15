@@ -297,8 +297,9 @@ export function CreateToolkit({ isMCP = false, isApplication = false, deps }: Cr
     // A refusal that is still on screen is not re-submitted: the body has not
     // changed, so the answer would not either. Any real edit drops it
     // (handleChangeToolDetail below), which is what re-arms Save.
-    // Local field errors (blank name, over a limit) stop the save and show on their fields (#3779, #3777).
-    if (validation.hasErrors) {
+    // A blank or over-limit name stops the save and shows on its field (#3779, #3777).
+    // Only the name gates here: other required fields (a credential) are the server's call, as before.
+    if (validation.nameInvalid === true || validation.overLimit === true) {
       validation.triggerValidation();
       return;
     }

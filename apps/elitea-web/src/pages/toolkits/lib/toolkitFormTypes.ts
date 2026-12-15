@@ -24,6 +24,8 @@ export interface ToolkitValidationState {
   readonly hasErrors: boolean;
   /** A name or description past its limit: Save is off until it is shortened. */
   readonly overLimit?: boolean;
+  /** The name is blank (and required) or over its limit — the only local errors the create page refuses a Save for. */
+  readonly nameInvalid?: boolean;
   readonly triggerValidation: () => void;
 }
 

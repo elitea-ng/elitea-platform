@@ -315,6 +315,31 @@ describe('CreateToolkit', () => {
     await waitFor(() => expect(save).toBeDisabled());
     expect(createToolkit).not.toHaveBeenCalled();
   });
+
+  // A type whose schema requires a credential reference (openapi) is still created without one: only the name and its
+  // limits gate Save on this page; the server decides about the rest (the e2e openapi journeys depend on it).
+  it('creates an openapi toolkit that has a name but no credential selected', async () => {
+    const openapi = {
+      type: 'object',
+      metadata: { label: 'OpenAPI' },
+      properties: { openapi_configuration: { $ref: '#/$defs/OpenApiConfiguration', configuration_types: ['openapi'] }, spec: { type: 'string' } },
+      required: ['openapi_configuration', 'spec'],
+      $defs: { OpenApiConfiguration: { type: 'object', metadata: { section: 'credentials', type: 'openapi' } } },
+    };
+    server.use(http.get('/api/v2/elitea_core/toolkits/prompt_lib/:projectId', () => HttpResponse.json({ openapi })));
+    const user = userEvent.setup();
+    const createToolkit = vi.fn().mockResolvedValue({ id: 'tk-new', type: 'openapi', name: 'x' });
+
+    renderToolkitsRoute(<CreateToolkit deps={{ createToolkit }} />, '/toolkits/create', { projectId: 'proj-1' });
+
+    await user.click(await screen.findByText('OpenAPI'));
+    await user.type(await screen.findByRole('textbox', { name: /toolkit name/i }), 'my-api');
+    const save = await screen.findByRole('button', { name: /^save$/i });
+    await waitFor(() => expect(save).not.toBeDisabled());
+    await user.click(save);
+
+    await waitFor(() => expect(createToolkit).toHaveBeenCalledTimes(1));
+  });
 });
 
 /**

@@ -249,8 +249,8 @@ export function useToolkitFormCore(props: ResolvedToolkitFormProps): CoreState {
   const triggerValidation = useCallback(() => setShowValidation(true), []);
 
   useEffect(() => {
-    onValidationStateChange?.({ hasErrors, overLimit: nameTooLong || descriptionTooLong, triggerValidation });
-  }, [hasErrors, nameTooLong, descriptionTooLong, triggerValidation, onValidationStateChange]);
+    onValidationStateChange?.({ hasErrors, overLimit: nameTooLong || descriptionTooLong, nameInvalid: computedNameError, triggerValidation });
+  }, [hasErrors, computedNameError, nameTooLong, descriptionTooLong, triggerValidation, onValidationStateChange]);
 
   const editField: EditFieldFn = useCallback(
     async (field, value, replace, options) => {
