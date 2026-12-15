@@ -35,9 +35,6 @@ export interface PipelineEditorState {
   readonly edges: readonly FlowEdge[];
   /** Keyed by state-variable name — `slices/pipeline.js`'s `stateValidationErrors`. */
   readonly stateValidationErrors: Readonly<Record<string, string>>;
-  /** `true` while the node panel's YAML view holds text that does not parse: Save stays off so the edit is not lost silently (#3785). */
-  readonly nodeYamlInvalid: boolean;
-  readonly setNodeYamlInvalid: (invalid: boolean) => void;
   readonly setNodes: (nodes: readonly FlowNode[]) => void;
   readonly setEdges: (edges: readonly FlowEdge[]) => void;
   readonly resetPipelineEditor: () => void;
@@ -52,8 +49,6 @@ export function createPipelineEditorStore(): PipelineEditorStore {
     nodes: [],
     edges: [],
     stateValidationErrors: {},
-    nodeYamlInvalid: false,
-    setNodeYamlInvalid: invalid => set({ nodeYamlInvalid: invalid }),
     setNodes: nodes => set({ nodes: [...nodes] }),
     setEdges: edges => set({ edges: [...edges] }),
     resetPipelineEditor: () => set({ nodes: [], edges: [] }),
@@ -86,8 +81,3 @@ export const usePipelineEditorStore = Object.assign(usePipelineEditorStoreHook, 
   getState: (): PipelineEditorState => resolveStore().getState(),
   setState: (partial: Partial<PipelineEditorState>): void => resolveStore().setState(partial),
 });
-
-/** Whether the open node panel's YAML view holds invalid text (#3785); Save controls read it. */
-export function useNodeYamlInvalid(): boolean {
-  return usePipelineEditorStore(state => state.nodeYamlInvalid);
-}

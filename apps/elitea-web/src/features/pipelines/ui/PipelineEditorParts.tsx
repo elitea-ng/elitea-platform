@@ -15,7 +15,7 @@ import { EditorPanel, type EditorPanelHandle } from './EditorPanel';
 import { PipelineTriggerScopeContext, type PipelineTriggerScope } from '../lib/flow-editor/flowEditorContext';
 import { useFlowEditorVersionInputs } from '../lib/hooks/useFlowEditorVersionInputs';
 import { useLivePipelineGraphAdmission } from '../lib/livePipelineGraphAdmission';
-import { usePipelineEditorStore } from '../model/pipelineEditorStore';
+import { useNodeYamlInvalid } from '@/shared/lib/nodeYamlInvalid';
 import { usePipelineYamlStore } from '../model/pipelineYamlStore';
 import { useValidatePipelineVersion } from '../lib/useValidatePipelineVersion';
 
@@ -151,7 +151,7 @@ export function PipelineEditorSaveButton({ isCreateMode, onCreateSave, isCreatin
   const { isAdmissible } = useLivePipelineGraphAdmission();
   const isYamlEdited = usePipelineYamlStore((state) => state.yamlCode !== state.initYamlCode);
   const isYamlEditRefused = isYamlEdited && !isAdmissible;
-  const nodeYamlInvalid = usePipelineEditorStore((state) => state.nodeYamlInvalid);
+  const nodeYamlInvalid = useNodeYamlInvalid();
   if (isCreateMode) {
     return (
       <ApplicationSaveButton

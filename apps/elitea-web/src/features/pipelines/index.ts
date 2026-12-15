@@ -107,8 +107,6 @@ export type { PipelineGraphDraft } from './model/usePipelineGraphDraft';
  * persisted the "discarded" canvas edits. See its own doc comment.
  */
 export { resetPipelineDraft } from './model/resetPipelineDraft';
-/** @public Save is held while the node panel's YAML view holds invalid text (#3785). */
-export { useNodeYamlInvalid } from './model/pipelineEditorStore';
 
 /**
  * The save VETO, for the one caller that has to DISABLE a control on it:

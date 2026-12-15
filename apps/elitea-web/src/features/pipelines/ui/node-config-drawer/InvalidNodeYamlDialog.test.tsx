@@ -9,7 +9,7 @@ import { buildFlowEditorContextValue } from '../../__tests__/testUtils';
 import { FlowEditorConstants } from '../../lib/flow-editor/constants';
 import { FlowEditorContext } from '../../lib/flow-editor/flowEditorContext';
 import type { FlowNode } from '../../lib/flow-editor/reactFlowTypes';
-import { usePipelineEditorStore } from '../../model/pipelineEditorStore';
+import { isNodeYamlInvalid, setNodeYamlInvalid } from '@/shared/lib/nodeYamlInvalid';
 import { FlowNodeConfigDrawer } from './FlowNodeConfigDrawer';
 
 const { PipelineNodeTypes } = FlowEditorConstants;
@@ -45,7 +45,7 @@ async function openInvalidYaml(user: ReturnType<typeof userEvent.setup>): Promis
   if (!(content instanceof HTMLElement)) throw new Error('CodeMirror content element not found');
   await user.click(content);
   await user.keyboard('a: b: c');
-  await waitFor(() => expect(usePipelineEditorStore.getState().nodeYamlInvalid).toBe(true));
+  await waitFor(() => expect(isNodeYamlInvalid()).toBe(true));
 }
 
 describe('invalid node YAML dialog (#3785)', () => {
@@ -55,13 +55,13 @@ describe('invalid node YAML dialog (#3785)', () => {
     Range.prototype.getClientRects = () => ({ length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] });
     Range.prototype.getBoundingClientRect = () => rect;
   });
-  afterEach(() => usePipelineEditorStore.getState().setNodeYamlInvalid(false));
+  afterEach(() => setNodeYamlInvalid(false));
 
   it('asks before the close button drops invalid YAML; Keep editing stays, Discard closes', async () => {
     const user = userEvent.setup({ delay: null });
     const onClose = setup();
     await openInvalidYaml(user);
-    expect(usePipelineEditorStore.getState().nodeYamlInvalid).toBe(true);
+    expect(isNodeYamlInvalid()).toBe(true);
 
     await user.click(screen.getByTestId('pipeline-node-panel-close'));
     expect(onClose).not.toHaveBeenCalled();
@@ -87,7 +87,7 @@ describe('invalid node YAML dialog (#3785)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Discard YAML changes' }));
     expect(screen.queryByTestId('pipeline-node-panel-yaml')).not.toBeInTheDocument();
-    expect(usePipelineEditorStore.getState().nodeYamlInvalid).toBe(false);
+    expect(isNodeYamlInvalid()).toBe(false);
   });
 
   it('closes without a dialog when the YAML is valid', async () => {

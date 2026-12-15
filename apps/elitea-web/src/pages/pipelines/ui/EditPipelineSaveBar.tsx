@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { CreateApplicationTabBar } from '@/entities/application-form';
-import { useNodeYamlInvalid } from '@/features/pipelines';
+import { useNodeYamlInvalid } from '@/shared/lib/nodeYamlInvalid';
 
 import { useDiscardPipelineChanges } from '../useDiscardPipelineChanges';
 

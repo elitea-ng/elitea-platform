@@ -3,7 +3,7 @@ import { dump, EVENT_ID, load, parseEvents } from 'js-yaml';
 
 import { t } from '@/shared/i18n';
 
-import { usePipelineEditorStore } from '../../model/pipelineEditorStore';
+import { setNodeYamlInvalid } from '@/shared/lib/nodeYamlInvalid';
 
 import { FlowEditorConstants } from '../../lib/flow-editor/constants';
 import { FlowEditorContext, type FlowEditorContextValue } from '../../lib/flow-editor/flowEditorContext';
@@ -222,8 +222,8 @@ export function useNodeYamlEditor({
   // While the draft does not parse, the stored node is stale: Save is held until it is fixed or discarded (#3785).
   const invalid = error !== null;
   useEffect(() => {
-    usePipelineEditorStore.getState().setNodeYamlInvalid(invalid);
-    return () => usePipelineEditorStore.getState().setNodeYamlInvalid(false);
+    setNodeYamlInvalid(invalid);
+    return () => setNodeYamlInvalid(false);
   }, [invalid]);
 
   return { code: draft, error, onChangeCode, discardDraft };

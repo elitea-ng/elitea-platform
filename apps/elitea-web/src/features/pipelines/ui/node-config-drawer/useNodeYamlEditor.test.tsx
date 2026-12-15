@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { usePipelineEditorStore } from '../../model/pipelineEditorStore';
+import { isNodeYamlInvalid } from '@/shared/lib/nodeYamlInvalid';
 import { buildFlowEditorContextValue } from '../../__tests__/testUtils';
 import { FlowEditorContext, type FlowEditorContextValue } from '../../lib/flow-editor/flowEditorContext';
 import { MAX_NODE_YAML_BYTES, useNodeYamlEditor } from './useNodeYamlEditor';
@@ -35,20 +35,20 @@ describe('useNodeYamlEditor invalid state (#3785)', () => {
     });
     expect(result.current.error).toMatch(/^Invalid YAML: [^\n]+$/);
     expect(result.current.error).not.toMatch(/\(\d+:\d+\)/);
-    expect(usePipelineEditorStore.getState().nodeYamlInvalid).toBe(true);
+    expect(isNodeYamlInvalid()).toBe(true);
 
     act(() => {
       result.current.discardDraft();
     });
     expect(result.current.error).toBeNull();
     expect(result.current.code).toContain('id: node_1');
-    expect(usePipelineEditorStore.getState().nodeYamlInvalid).toBe(false);
+    expect(isNodeYamlInvalid()).toBe(false);
 
     act(() => {
       result.current.onChangeCode('type: llm: : [');
     });
     unmount();
-    expect(usePipelineEditorStore.getState().nodeYamlInvalid).toBe(false);
+    expect(isNodeYamlInvalid()).toBe(false);
   });
 });
 
