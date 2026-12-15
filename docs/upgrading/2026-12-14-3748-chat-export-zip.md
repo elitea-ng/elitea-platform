@@ -6,7 +6,7 @@ accepts `format=zip`. The answer (`application/zip`, streamed) holds
 `attachments`: `name`, `media_type`, `size`, `included`, `path`) and each file
 at `attachments/<name>`. Only files in the conversation's own attachment space
 that the caller may read are added; any other is listed with `included: false`.
-A conversation with more than 200 files or more than 512 MiB of files is
+A conversation with more than 200 files or more than 256 MiB of files is
 refused with 413 `export_too_large` before anything is sent. `md`, `json` and
 the error for an unknown format are unchanged (the message now names `zip`).
 

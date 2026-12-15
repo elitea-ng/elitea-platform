@@ -8,10 +8,10 @@
 -- expires_at; the default and every other value still bound it.
 --
 -- NULL means "no expiry". Every reader treats it so: the anonymous lookup
--- (`expires_at IS NULL OR expires_at > now()`), the owner listing (active
--- while not revoked) and the expiry index, which stays on `expires_at` and
--- simply holds no entry for a link that never expires. Existing rows keep
--- their dates; lowering the setting later does not rewrite them.
+-- (`expires_at IS NULL OR expires_at > now()`) and the owner listing (active
+-- while not revoked). The expiry index stays as it is; a btree indexes NULLs,
+-- so a link that never expires has an entry there that no sweep selects (the
+-- sweeps compare against a date). Existing rows keep their dates; lowering the setting later does not rewrite them.
 --
 -- 0103 is not edited: an applied migration is never changed.
 

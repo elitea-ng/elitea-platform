@@ -27,18 +27,6 @@ const UnlockCookieName = "elitea_shared_chat_grant"
 // including the authenticated API, for no benefit.
 const unlockCookiePath = "/api/v2/elitea_core/shared_chat_view"
 
-// DIVERGENCE FROM THE REFERENCE, TOWARDS THE SAFER OPTION. The SPA this port
-// follows offers an expiry SELECT and, since its list view renders "Never
-// expires" for a link with no expires_at, admits a link with no end of life at
-// all. A bearer credential for conversation content with no expiry is one the
-// issuer stops thinking about within a day and cannot be reminded of. So the
-// longest lifetime is the ADMINISTRATOR's decision (issue 3749): the platform
-// setting share_links.share_link_max_lifetime, `30d` unless saved. A link
-// with no expiry exists only while that setting is `never`, an explicit
-// opt-in; the column is nullable for that case alone (migrations/shared/0393),
-// and no other path writes a NULL. The setting bounds links created from then
-// on: lowering it does not shorten a link already issued.
-
 // LifetimeSource answers the longest lifetime a link may be created with,
 // read on every create so a saved change applies at once. A failure to read
 // answers the default (30 days) and never `never`.
@@ -136,6 +124,19 @@ func (h *Handler) WithLifetimeSource(source LifetimeSource) *Handler {
 	return h
 }
 
+// ceiling is the longest lifetime a link may be created with now.
+//
+// DIVERGENCE FROM THE REFERENCE, TOWARDS THE SAFER OPTION. The SPA this port
+// follows offers an expiry SELECT and, since its list view renders "Never
+// expires" for a link with no expires_at, admits a link with no end of life at
+// all. A bearer credential for conversation content with no expiry is one the
+// issuer stops thinking about within a day and cannot be reminded of. So the
+// longest lifetime is the ADMINISTRATOR's decision (issue 3749): the platform
+// setting share_links.share_link_max_lifetime, `30d` unless saved. A link
+// with no expiry exists only while that setting is `never`, an explicit
+// opt-in; the column is nullable for that case alone (migrations/shared/0393),
+// and no other path writes a NULL. The setting bounds links created from then
+// on: lowering it does not shorten a link already issued.
 func (h *Handler) ceiling(ctx context.Context) platformconfig.ShareLinkLifetime {
 	if h.maxLifetime == nil {
 		return platformconfig.DefaultShareLinkMaxLifetime

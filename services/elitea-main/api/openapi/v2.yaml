@@ -43273,7 +43273,7 @@ paths:
             `attachments` with that path, and `included: false` for a file the
             caller cannot be given. Only files in the conversation's own
             attachment space are added. The archive is streamed. A conversation
-            with more than 200 files, or more than 512 MiB of files, is refused
+            with more than 200 files, or more than 256 MiB of files, is refused
             with 413 `export_too_large` before anything is sent. Any other
             value is a 400 rather than a silent fallback, because a client that
             asked for a format it did not get would save the wrong extension.
@@ -43314,7 +43314,7 @@ paths:
         '413':
           description: >
             `export_too_large`: `format=zip` and the conversation's files are
-            more than 200 or more than 512 MiB. Nothing was sent; use `json`
+            more than 200 or more than 256 MiB. Nothing was sent; use `json`
             or `md` for the transcript alone.
           content:
             application/json:

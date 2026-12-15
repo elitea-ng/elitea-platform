@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -48,8 +49,21 @@ import (
 // is missing files.
 const (
 	exportZipMaxFiles = 200
-	exportZipMaxBytes = 512 << 20
+	// exportZipMaxItems bounds the attachment items one export inspects, each
+	// of which costs a metadata read. The web client holds the archive in
+	// memory to save it, so the byte bound is also what a browser can hold.
+	exportZipMaxItems = 1000
+	// exportZipSlots is how many zip exports one process serves at once; each
+	// can deflate up to exportZipMaxBytes.
+	exportZipSlots    = 8
+	exportZipMaxBytes = 256 << 20
 )
+
+// exportZipGate holds the slots; a request that finds none is refused.
+var exportZipGate = make(chan struct{}, exportZipSlots)
+
+// uuidKeyPrefix matches the `{conversationUUID}` an attachment key starts with.
+var uuidKeyPrefix = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // exportAttachment is one file of a message in the zip transcript.
 type exportAttachment struct {
@@ -108,6 +122,9 @@ func (h *Handler) collectExportFiles(r *http.Request, projectIDText string, doc 
 	if len(wanted) == 0 {
 		return nil, nil
 	}
+	if len(wanted) > exportZipMaxItems {
+		return nil, exportTooLarge(fmt.Sprintf("this conversation has more than %d attachments and cannot be exported as a zip", exportZipMaxItems))
+	}
 	if h.store == nil || h.attachments == nil {
 		return nil, apierr.NotImplemented("chat attachments are not stored on this deployment")
 	}
@@ -122,7 +139,10 @@ func (h *Handler) collectExportFiles(r *http.Request, projectIDText string, doc 
 	if bucketName == "" {
 		bucketName = storage.DefaultAttachmentBucket
 	}
+	// A conversation with no uuid has no attachment space: the gate below
+	// fails closed instead of matching a key that starts with "/".
 	prefix := doc.UUID + "/"
+	prefixValid := uuidKeyPrefix.MatchString(doc.UUID)
 
 	var files []exportFile
 	seen := map[string]int{} // key -> index in files
@@ -132,12 +152,17 @@ func (h *Handler) collectExportFiles(r *http.Request, projectIDText string, doc 
 		if i := strings.LastIndex(entry.Name, "/"); i >= 0 {
 			entry.Name = entry.Name[i+1:]
 		}
-		if index, dup := seen[want.name]; dup {
+		dedupeKey := want.bucket + "\x00" + want.name
+		if index, dup := seen[dedupeKey]; dup {
 			entry.Included, entry.Path, entry.Size = true, files[index].path, files[index].size
 			doc.Messages[want.message].Attachments = append(doc.Messages[want.message].Attachments, entry)
 			continue
 		}
-		file, ok := h.exportableFile(r, projectID, projectIDText, bucketName, prefix, want.bucket, want.name, &entry)
+		var file exportFile
+		ok := false
+		if prefixValid {
+			file, ok = h.exportableFile(r, projectID, projectIDText, bucketName, prefix, want.bucket, want.name, &entry)
+		}
 		if ok {
 			if len(files)+1 > exportZipMaxFiles {
 				return nil, exportTooLarge(fmt.Sprintf("this conversation has more than %d files and cannot be exported as a zip", exportZipMaxFiles))
@@ -146,7 +171,7 @@ func (h *Handler) collectExportFiles(r *http.Request, projectIDText string, doc 
 			if total > exportZipMaxBytes {
 				return nil, exportTooLarge(fmt.Sprintf("the files of this conversation are larger than %d MiB and cannot be exported as a zip", exportZipMaxBytes>>20))
 			}
-			seen[want.name] = len(files)
+			seen[dedupeKey] = len(files)
 			files = append(files, file)
 		}
 		doc.Messages[want.message].Attachments = append(doc.Messages[want.message].Attachments, entry)
@@ -183,6 +208,14 @@ func (h *Handler) exportableFile(r *http.Request, projectID int64, projectIDText
 
 // exportZip serves `format=zip`.
 func (h *Handler) exportZip(w http.ResponseWriter, r *http.Request, projectID, conversationID string) {
+	select {
+	case exportZipGate <- struct{}{}:
+		defer func() { <-exportZipGate }()
+	default:
+		w.Header().Set("Retry-After", "5")
+		apierr.WriteStatus(w, http.StatusTooManyRequests, "too many zip exports are running; try again shortly")
+		return
+	}
 	doc, messages, err := h.buildExportDocumentWithMessages(r, projectID, conversationID)
 	if err != nil {
 		apierr.Write(w, err)

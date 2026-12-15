@@ -195,7 +195,7 @@ func TestExportZipRefusesTooManyFilesBeforeSendingAnything(t *testing.T) {
 
 func TestExportZipRefusesFilesOverTheSizeBound(t *testing.T) {
 	f := newZipFixture(t, attachmentItem(downloadConversation+"/huge.bin", "chat-attachments"))
-	f.put(downloadConversation+"/huge.bin", []byte("x"), 600<<20)
+	f.put(downloadConversation+"/huge.bin", []byte("x"), 300<<20)
 	recorder := f.get()
 	if recorder.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status %d, want 413", recorder.Code)
@@ -216,5 +216,54 @@ func TestExportZipOfAChatWithoutFilesIsTheTranscriptAlone(t *testing.T) {
 	}
 	if entries := readZip(t, recorder.Body.Bytes()); len(entries) != 1 || entries["transcript.json"] == nil {
 		t.Fatalf("entries %v", entries)
+	}
+}
+
+// A conversation row with no uuid has no attachment space: nothing is read,
+// even for an item whose name starts with "/".
+func TestExportZipFailsClosedWithoutAConversationUUID(t *testing.T) {
+	f := newZipFixture(t, attachmentItem("/x", "chat-attachments"), attachmentItem("x", "chat-attachments"))
+	f.repo.getFn = func(_ context.Context, projectID, _ string) (conversations.Conversation, error) {
+		return conversations.Conversation{ID: "7", ProjectID: projectID, Name: "legacy"}, nil
+	}
+	f.put("/x", []byte("planted"), 7)
+	f.put("x", []byte("planted"), 7)
+	recorder := f.get()
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status %d", recorder.Code)
+	}
+	if entries := readZip(t, recorder.Body.Bytes()); len(entries) != 1 {
+		t.Fatalf("zip holds %d entries, want the transcript alone", len(entries))
+	}
+	if f.objects.gets != 0 {
+		t.Fatalf("%d object reads for a conversation with no uuid", f.objects.gets)
+	}
+}
+
+// The same name in another bucket is not the first item's file.
+func TestExportZipDoesNotMergeTheSameNameFromAnotherBucket(t *testing.T) {
+	f := newZipFixture(t,
+		attachmentItem(downloadConversation+"/a.txt", "chat-attachments"),
+		attachmentItem(downloadConversation+"/a.txt", "other-bucket"),
+	)
+	f.put(downloadConversation+"/a.txt", []byte("mine"), 4)
+	recorder := f.get()
+	entries := readZip(t, recorder.Body.Bytes())
+	if len(entries) != 2 {
+		t.Fatalf("entries %v", entries)
+	}
+	if got := bytes.Count(entries["transcript.json"], []byte(`"included": false`)); got != 1 {
+		t.Fatalf("%d files marked not included, want the other bucket's one", got)
+	}
+}
+
+func TestExportZipRefusesMoreItemsThanItWillInspect(t *testing.T) {
+	var items []map[string]any
+	for i := 0; i < 1001; i++ {
+		items = append(items, attachmentItem(fmt.Sprintf("%s/missing%04d.txt", downloadConversation, i), "chat-attachments"))
+	}
+	f := newZipFixture(t, items...)
+	if recorder := f.get(); recorder.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status %d, want 413", recorder.Code)
 	}
 }

@@ -193,7 +193,7 @@ The panel reports the conversation you are in: **Window**, **Total window** and 
 
 **Export** in a conversation's menu saves the transcript as a file: **Markdown (.md)** to read or paste into a ticket, or **JSON (.json)** to archive with every field. **Export with attachments (.zip)** saves one archive with `transcript.json` and the files the conversation carries, both the files you attached and the files an agent produced in its answers. Every message in `transcript.json` lists its files under `attachments`, each with its path in the archive (`attachments/<file name>`), so a transcript always points at the file it means. The entry is greyed out when the conversation has no attachments.
 
-The archive holds only files that belong to this conversation and that you may read; a file it cannot add is listed in the transcript with `"included": false`. It is streamed as it is built, so a large one starts downloading at once. An export is refused, with a message and no partial file, when the conversation has more than 200 files or more than 512 MiB of files; export the transcript alone in Markdown or JSON instead.
+The archive holds only files that belong to this conversation and that you may read; a file it cannot add is listed in the transcript with `"included": false`. It is streamed as it is built, so a large one starts downloading at once. An export is refused, with a message and no partial file, when the conversation has more than 200 files or more than 256 MiB of files; export the transcript alone in Markdown or JSON instead.
 
 ## Share a conversation
 

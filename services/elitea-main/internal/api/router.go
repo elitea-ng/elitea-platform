@@ -5484,7 +5484,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// it declares the transcript's own permission rather than
 					// a new name: anybody who may read the messages may keep
 					// a copy of them, and nobody else. No migration needed.
-					r.With(projectPermission("models.chat.messages.list")).
+					// The zip carries file bytes, which the attachment download
+					// gates on the conversation read permission; the zip needs
+					// it too (issue 3748), where md and json do not.
+					r.With(projectPermission("models.chat.messages.list"), zipExportNeeds(requireConversationRead)).
 						Get("/conversation_export/prompt_lib/{projectID}/{conversationID}", convHandler.Export)
 					r.With(requireMessageDelete).
 						Delete("/messages/prompt_lib/{projectID}/{conversationID}", convHandler.DeleteMessages)
@@ -5660,7 +5663,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 						WithLifetimeSource(func(ctx context.Context) platformconfig.ShareLinkLifetime {
 							// A read that fails answers the 30-day default,
 							// never the longer ceiling.
-							lifetime, _ := platformconfig.LoadShareLinkMaxLifetime(ctx, cfg.Pool)
+							lifetime, err := platformconfig.LoadShareLinkMaxLifetime(ctx, cfg.Pool)
+							if err != nil {
+								slog.WarnContext(ctx, "share links: the longest lifetime could not be read; using the 30-day default", "err", err)
+							}
 							return lifetime
 						})
 					r.With(projectPermission("models.chat.conversation.details")).
@@ -7558,4 +7564,20 @@ func newEvidenceReferenceHandler(cfg RouterConfig, steps *dbrepos.RunSteps, cont
 	return v2runevidence.NewReferenceHandler(v2runevidence.ReferenceConfig{
 		Store: store, Content: content, Keys: cfg.EvidenceReferenceKeys, View: v2runevidence.SignalView(central, project), Signals: cfg.EvidenceReadSignals,
 	})
+}
+
+// zipExportNeeds applies extra to an export request for `format=zip` only.
+// The zip streams the conversation's files, so it needs what the attachment
+// download needs on top of the message read the transcript formats need.
+func zipExportNeeds(extra func(http.Handler) http.Handler) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		gated := extra(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("format")), "zip") {
+				gated.ServeHTTP(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }
