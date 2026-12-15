@@ -71,7 +71,7 @@ export function buildInstanceItems(
       (toolkit) =>
         toolkit.type !== 'application' &&
         isMcpToolkit(toolkit) === isMcp &&
-        !addedToolkitIds.has(toolkit.id) &&
+        !addedToolkitIds.has(String(toolkit.id)) &&
         (toolkit.name.toLowerCase().includes(lowerSearch) || (toolkit.description ?? '').toLowerCase().includes(lowerSearch)),
     )
     .sort((a, b) => a.name.localeCompare(b.name))
