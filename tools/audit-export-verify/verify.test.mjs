@@ -124,6 +124,48 @@ describe('check', () => {
     );
     assert.ok(check([sec(1, 1), cp(2, 3)], keys).findings.some((f) => f.kind === 'truncated_tail'));
   });
+  it('finds a withheld admin_audit range and tail from a project sink\'s headless delivery checkpoint (issue 2387)', () => {
+    // A project sink receives its project's admin_audit rows with no chain
+    // block (the global chain is not its own) and, for partition "0", a
+    // signed delivery checkpoint: delivery_seq_high only, no head_hash, no
+    // length, no chain status, its project as tenant.
+    const row = (seq) => ({ source: 'admin_audit', event_type: 'api', event_id: `admin_audit:${seq}`, delivery_seq: seq, tenant: { project_id: 9101 } });
+    const delivery = (seq, high) => {
+      const cp = checkpoint({
+        envelope: { source: 'admin_audit', delivery_seq: seq, tenant: { project_id: 9101 } },
+        details: { partition: '0', delivery_seq_high: high, head_hash: undefined, length: undefined, chain_status: undefined },
+      });
+      assert.equal(cp.details.head_hash, undefined);
+      assert.equal(verifyCheckpoint(keys, cp), null);
+      return cp;
+    };
+    const intact = [row(1), row(2), row(3), delivery(4, 3)];
+    assert.deepEqual(check(intact, keys).findings, []);
+    // One row withheld in the middle: the delivery_seq gap names it.
+    assert.deepEqual(
+      check([row(1), row(3), delivery(4, 3)], keys).findings.map((f) => [f.kind, f.from, f.to]),
+      [['withheld_range', 2, 2]],
+    );
+    // The last row withheld: the checkpoint's delivery_seq follows it, and
+    // it vouches for the row.
+    const tail = check([row(1), row(2), delivery(4, 3)], keys).findings.map((f) => f.kind);
+    assert.deepEqual(tail, ['withheld_range', 'truncated_tail']);
+    // The script's exit codes over the same files.
+    const dir = mkdtempSync(join(tmpdir(), 'verify-project-'));
+    const keyFile = join(dir, 'keys.json');
+    writeFileSync(keyFile, JSON.stringify(golden.public_keys));
+    const script = fileURLToPath(new URL('./verify.mjs', import.meta.url));
+    const write = (name, events) => {
+      const file = join(dir, name);
+      writeFileSync(file, events.map((e) => JSON.stringify(e)).join('\n') + '\n');
+      return file;
+    };
+    const ok = spawnSync(process.execPath, [script, '--keys', keyFile, write('intact.ndjson', intact)]);
+    assert.equal(ok.status, 0, ok.stdout.toString());
+    const withheld = spawnSync(process.execPath, [script, '--keys', keyFile, write('withheld.ndjson', [row(1), row(3), delivery(4, 3)])]);
+    assert.equal(withheld.status, 1, withheld.stdout.toString());
+    assert.match(withheld.stdout.toString(), /FINDING withheld_range: delivery_seq 2\.\.2 not received/);
+  });
   it('notes the final checkpoint of a deleted project (E0.16b)', () => {
     const sig = (seq) => ({ source: 'security_signal', event_type: 'security_signal.x', delivery_seq: seq, chain: { partition: '3', sequence: seq } });
     const final = checkpoint({ envelope: { source: 'security_signal', delivery_seq: 3 }, details: { partition: '3', delivery_seq_high: 2, chain_status: 'deleted' } });

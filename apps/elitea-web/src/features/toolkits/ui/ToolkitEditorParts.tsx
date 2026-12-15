@@ -272,7 +272,8 @@ export function ToolkitEditorSaveButton({
         values={{ ...editToolDetail }}
         isDirty={isDirty}
         hasErrors={validationState.hasErrors}
-        triggerValidation={validationState.triggerValidation}
+        // A refused Create says why nothing happened, as Save does (#2016, #3704).
+        triggerValidation={() => { validationState.triggerValidation(); onBlocked?.(); }}
         projectId={createProjectId}
         createToolkit={deps.createToolkit}
         onToolkitCreated={onToolkitCreated}

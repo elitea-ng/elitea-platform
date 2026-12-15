@@ -12,10 +12,9 @@
  */
 import { useMemo } from 'react';
 
-import {
-  useProjectUserActivity,
-  type ProjectUserActivityRow,
-} from './api/adminProjectsApi';
+import type { ProjectUserActivityRow } from '@/shared/api/generated/model';
+
+import { useProjectUserActivity } from './api/adminProjectsApi';
 import { useAuditDrawer, type AuditDrawerState } from './useAuditDrawer';
 
 interface ProjectActivityDrawerState extends AuditDrawerState {

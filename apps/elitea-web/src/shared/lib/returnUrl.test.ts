@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { safeReturnHref, withNewSkillId } from './returnUrl';
+import { safeReturnHref, withNewSkillId, withNewToolkitId } from './returnUrl';
 
 describe('safeReturnHref (issue 3480)', () => {
   it('keeps an in-app path with its query', () => {
@@ -23,5 +23,11 @@ describe('safeReturnHref (issue 3480)', () => {
 describe('withNewSkillId', () => {
   it('adds the new skill id and keeps the other params', () => {
     expect(withNewSkillId('/agents/all/5?view=x', 42)).toBe('/agents/all/5?view=x&newSkillId=42');
+  });
+});
+
+describe('withNewToolkitId (issue 3684)', () => {
+  it('adds the new toolkit id and keeps the other params and the hash', () => {
+    expect(withNewToolkitId('/agents/all/5?name=a&destTab=Configuration#tools', 7)).toBe('/agents/all/5?name=a&destTab=Configuration&newToolkitId=7#tools');
   });
 });

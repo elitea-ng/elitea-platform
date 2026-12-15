@@ -817,6 +817,7 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 			ConversationUUID:    request.ConversationUUID,
 			TargetParticipantID: target.TargetParticipantID,
 			QuestionID:          target.QuestionID, UserInput: target.UserInput,
+			replayedInput: true,
 		}
 		resolved, err := service.resolver.ResolveCurrentApplication(ctx, start)
 		if err != nil {

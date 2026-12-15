@@ -64,6 +64,7 @@ import type {
   AgentRegistryList,
   AgentToolkitPin,
   AuditChainVerification,
+  AuditEventTypeList,
   AuditExportChainLink,
   AuditExportChainState,
   AuditExportSink,
@@ -3053,6 +3054,9 @@ export const getGetSecuritySignalPostureResponseMock =
     ],
   });
 
+export const getStreamSecuritySignalsResponseMock = (): string =>
+  faker.word.sample();
+
 export const getGetClientHealthResponseMock = (): ClientHealth => ({
   generated_at: "2026-12-13T10:25:00Z",
   oldest_at: "2026-12-12T08:10:00Z",
@@ -3280,6 +3284,9 @@ export const getListAuditExportSinksResponseMock = (): AuditExportSinkList => ({
       last_success_at: "2026-12-12T09:00:00Z",
       dead_letters: 0,
       dead_letters_redriving: 0,
+      backlog: 0,
+      lag_seconds: 0,
+      backlog_streams: [{ stream: "admin_audit", backlog: 0, lag_seconds: 0 }],
     },
   ],
   total: 1,
@@ -3328,6 +3335,12 @@ export const getCreateAuditExportSinkResponseMock = (): AuditExportSink => ({
   last_success_at: "2026-12-12T02:13:58Z",
   dead_letters: 2,
   dead_letters_redriving: 0,
+  backlog: 42,
+  lag_seconds: 24605,
+  backlog_streams: [
+    { stream: "admin_audit", backlog: 30, lag_seconds: 24605 },
+    { stream: "security_signal", backlog: 12, lag_seconds: 24590 },
+  ],
 });
 
 export const getGetAuditExportSinkResponseMock = (): AuditExportSink => ({
@@ -3373,6 +3386,12 @@ export const getGetAuditExportSinkResponseMock = (): AuditExportSink => ({
   last_success_at: "2026-12-12T02:13:58Z",
   dead_letters: 2,
   dead_letters_redriving: 0,
+  backlog: 42,
+  lag_seconds: 24605,
+  backlog_streams: [
+    { stream: "admin_audit", backlog: 30, lag_seconds: 24605 },
+    { stream: "security_signal", backlog: 12, lag_seconds: 24590 },
+  ],
 });
 
 export const getUpdateAuditExportSinkResponseMock = (): AuditExportSink => ({
@@ -3418,6 +3437,12 @@ export const getUpdateAuditExportSinkResponseMock = (): AuditExportSink => ({
   last_success_at: "2026-12-12T02:13:58Z",
   dead_letters: 2,
   dead_letters_redriving: 0,
+  backlog: 42,
+  lag_seconds: 24605,
+  backlog_streams: [
+    { stream: "admin_audit", backlog: 30, lag_seconds: 24605 },
+    { stream: "security_signal", backlog: 12, lag_seconds: 24590 },
+  ],
 });
 
 export const getTestAuditExportSinkResponseMock =
@@ -6528,6 +6553,83 @@ export const getGetAuditTraceHeatmapResponseMock = (): AuditHeatmap => ({
   },
 });
 
+export const getListAuditEventTypesResponseMock = (): AuditEventTypeList => ({
+  event_types: [
+    {
+      event_type: "api",
+      tab: "user",
+      label_key: "pages.admin.audit.type.api",
+      legacy: false,
+    },
+    {
+      event_type: "agent",
+      tab: "user",
+      label_key: "pages.admin.audit.type.agent",
+      legacy: false,
+    },
+    {
+      event_type: "tool",
+      tab: "user",
+      label_key: "pages.admin.audit.type.tool",
+      legacy: false,
+    },
+    {
+      event_type: "chat",
+      tab: "user",
+      label_key: "pages.admin.audit.type.chat",
+      legacy: false,
+    },
+    {
+      event_type: "session",
+      tab: "user",
+      label_key: "pages.admin.audit.type.session",
+      legacy: false,
+    },
+    {
+      event_type: "retention",
+      tab: "user",
+      label_key: "pages.admin.audit.type.retention",
+      legacy: false,
+    },
+    {
+      event_type: "legal_hold",
+      tab: "user",
+      label_key: "pages.admin.audit.type.legalHold",
+      legacy: false,
+    },
+    {
+      event_type: "schedule",
+      tab: "system",
+      label_key: "pages.admin.audit.type.schedule",
+      legacy: false,
+    },
+    {
+      event_type: "admin_task",
+      tab: "system",
+      label_key: "pages.admin.audit.type.adminTask",
+      legacy: false,
+    },
+    {
+      event_type: "socketio",
+      tab: "user",
+      label_key: "pages.admin.audit.type.socketio",
+      legacy: true,
+    },
+    {
+      event_type: "rpc",
+      tab: "user",
+      label_key: "pages.admin.audit.type.rpc",
+      legacy: true,
+    },
+    {
+      event_type: "llm",
+      tab: "user",
+      label_key: "pages.admin.audit.type.llm",
+      legacy: true,
+    },
+  ],
+});
+
 export const getListProjectUserActivityResponseMock =
   (): ProjectUserActivity => ({
     date_from: "2026-11-04T09:10:00.000Z",
@@ -8747,6 +8849,38 @@ export const getGetSecuritySignalPostureMockHandler = (
           : getGetSecuritySignalPostureResponseMock(),
         { status: 200 },
       );
+    },
+    options,
+  );
+};
+
+export const getStreamSecuritySignalsMockHandler = (
+  overrideResponse?:
+    | string
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<string> | string),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/security_signals/stream",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      const resolvedBody =
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getStreamSecuritySignalsResponseMock();
+      const textBody =
+        typeof resolvedBody === "string"
+          ? resolvedBody
+          : JSON.stringify(resolvedBody ?? null);
+      return HttpResponse.text(textBody, {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      });
     },
     options,
   );
@@ -11336,6 +11470,32 @@ export const getGetAuditTraceHeatmapMockHandler = (
   );
 };
 
+export const getListAuditEventTypesMockHandler = (
+  overrideResponse?:
+    | AuditEventTypeList
+    | ((
+        info: Parameters<Parameters<typeof http.get>[1]>[0],
+      ) => Promise<AuditEventTypeList> | AuditEventTypeList),
+  options?: RequestHandlerOptions,
+) => {
+  return http.get(
+    "*/admin/audit/event_types",
+    async (info: Parameters<Parameters<typeof http.get>[1]>[0]) => {
+      await delay(0);
+
+      return HttpResponse.json(
+        overrideResponse !== undefined
+          ? typeof overrideResponse === "function"
+            ? await overrideResponse(info)
+            : overrideResponse
+          : getListAuditEventTypesResponseMock(),
+        { status: 200 },
+      );
+    },
+    options,
+  );
+};
+
 export const getListProjectUserActivityMockHandler = (
   overrideResponse?:
     | ProjectUserActivity
@@ -11754,6 +11914,7 @@ export const getAdminMock = () => [
   getEndSecuritySignalResponseMockHandler(),
   getGetSecuritySignalAggregatesMockHandler(),
   getGetSecuritySignalPostureMockHandler(),
+  getStreamSecuritySignalsMockHandler(),
   getGetClientHealthMockHandler(),
   getResolveSecuritySignalReferenceMockHandler(),
   getResolveCentralEvidenceReferenceMockHandler(),
@@ -11853,6 +12014,7 @@ export const getAdminMock = () => [
   getListAuditTracesMockHandler(),
   getGetAuditSpanHeatmapMockHandler(),
   getGetAuditTraceHeatmapMockHandler(),
+  getListAuditEventTypesMockHandler(),
   getListProjectUserActivityMockHandler(),
   getGetUserActivitySummaryMockHandler(),
   getVerifyAuditChainMockHandler(),

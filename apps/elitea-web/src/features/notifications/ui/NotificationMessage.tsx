@@ -17,6 +17,7 @@ import type { FullNotificationMeta } from '../api/normalize';
 import { eventTypeLabel, hasLegacyText } from '../lib/legacyText';
 import { parseNotificationMessage, resolveNotificationHref } from '../lib/routes';
 import { LegacyNotificationMessage } from './LegacyNotificationMessage';
+import { MentionMessage } from './MentionMessage';
 import { RunFinishedMessage } from './RunFinishedMessage';
 import { SecuritySignalMessage } from './SecuritySignalMessage';
 
@@ -90,6 +91,20 @@ export function NotificationMessage(props: NotificationMessageProps): ReactEleme
           ),
         )}
       </Typography>
+    );
+  }
+
+  // The server writes a mention with ids and the sender only (issue 3705).
+  if (notification.eventType === 'chat_user_mentioned') {
+    return (
+      <MentionMessage
+        meta={notification.meta}
+        projectId={notification.projectId}
+        textVariant={textVariant}
+        textColor={textColor}
+        linkColor={linkColor}
+        onCloseNotificationList={onCloseNotificationList}
+      />
     );
   }
 

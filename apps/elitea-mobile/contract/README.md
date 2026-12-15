@@ -179,6 +179,18 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.127
+
+| Area | What |
+|---|---|
+| Security signals live feed and sink backlog (ADR-0058 E5.12 and E4, issues 2414 and 3634) | Admin only: the new stream `streamSecuritySignals` (`GET /admin/security_signals/stream`) and `backlog`, `lag_seconds` and `backlog_streams` on `AuditExportSink`. No operation the app uses changes; the generated header moves. |
+
+## Client contract 1.126
+
+| Area | What |
+|---|---|
+| Audit Trail event types (ADR-0058 E10.8, issue 3646) | Admin only: the new read `listAuditEventTypes` (`GET /admin/audit/event_types`) and `400 audit.event_type_unknown` on the Audit Trail reads for an `event_type` outside it. No operation the app uses changes; the generated header moves. |
+
 ## Client contract 1.125
 
 | Area | What |

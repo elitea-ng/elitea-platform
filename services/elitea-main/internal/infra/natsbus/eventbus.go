@@ -16,6 +16,7 @@
 //
 //	project:123:presence → elitea.events.project.123.presence  (PresenceSubjectRoot)
 //	project:123:events   → gateway.events.project.123.events   (SubjectRoot)
+//	security:signals     → elitea.events.security.signals      (PresenceSubjectRoot)
 //
 // The families are separate on purpose (#1076). elitea.events.> is
 // elitea-main's own subject space in its own NATS account (MAIN), and only
@@ -88,6 +89,12 @@ const workspaceSuffix = ":workspace"
 // elitea.events.project.<id>.conversations, elitea-main's own account, like
 // presence.
 const conversationsSuffix = ":conversations"
+
+// securitySignalsChannel is the security signal live feed (ADR-0058 E5.12):
+// security:signals → elitea.events.security.signals, elitea-main's own
+// account, like presence. One platform-wide subject, not a project family:
+// the stream route filters each frame by the viewer's projects.
+const securitySignalsChannel = "security:signals"
 
 // ConnectTimeout bounds the initial dial and every request the client makes so
 // a NATS partition fails fast rather than hanging (design §8.5, matches the
@@ -174,6 +181,9 @@ func New(conn natsConn, source string, opts ...Option) *EventBus {
 func subjectFor(channel string) string {
 	if channel == "" {
 		return SubjectRoot
+	}
+	if channel == securitySignalsChannel {
+		return PresenceSubjectRoot + ".security.signals"
 	}
 	if (strings.HasSuffix(channel, presenceSuffix) || strings.HasSuffix(channel, workspaceSuffix) ||
 		strings.HasSuffix(channel, conversationsSuffix)) &&

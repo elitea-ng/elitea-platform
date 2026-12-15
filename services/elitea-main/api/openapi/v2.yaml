@@ -5,7 +5,7 @@ info:
   # The client contract (ADR-0025 decision 6): the major/minor version of the
   # `client`-tagged subset. internal/api/clientcontract pins it to the lock
   # file of the same major and to what discovery serves.
-  x-elitea-client-contract: "1.125"
+  x-elitea-client-contract: "1.127"
   description: |
     External REST API for the Elitea Platform (elitea-main Go service).
     Wire-compatible with the Elitea Python SDK and with the clients built for
@@ -432,7 +432,12 @@ components:
       in: query
       required: false
       schema: { type: string }
-      description: One event type, or a comma-separated list, narrowing the rows within the tab.
+      description: >-
+        One event type, or a comma-separated list (the parameter may also be
+        repeated), narrowing the rows within the tab. Each value must be a
+        type `listAuditEventTypes` answers, legacy types included; any other
+        value answers 400 `audit.event_type_unknown` (ADR-0058 E10.8).
+      example: retention
     AuditHTTPMethod:
       name: http_method
       in: query
@@ -10415,6 +10420,40 @@ components:
           description: The account's current email; null when the account no longer exists.
         event_count: { type: integer, format: int64 }
 
+    AuditEventTypeList:
+      type: object
+      required: [event_types]
+      description: The Audit Trail event-type vocabulary (`listAuditEventTypes`).
+      properties:
+        event_types:
+          type: array
+          items: { $ref: '#/components/schemas/AuditEventTypeEntry' }
+
+    AuditEventTypeEntry:
+      type: object
+      required: [event_type, tab, label_key, legacy]
+      properties:
+        event_type:
+          type: string
+          description: The stored `event_type` value, as the trail's reads filter on it.
+        tab:
+          type: string
+          enum: [user, system]
+          x-enum-varnames: [AuditEventTypeTabUser, AuditEventTypeTabSystem]
+          description: >-
+            The Audit Trail tab that shows the type: `user` or `system`. A
+            legacy type is on `user`.
+        label_key:
+          type: string
+          description: >-
+            The web's translation key of the type's name
+            (`pages.admin.audit.type.<name in lower camel case>`).
+        legacy:
+          type: boolean
+          description: >-
+            True for a type an earlier runtime stored and no writer of this
+            service emits. Its rows still show on the user tab.
+
     ProjectUserActivity:
       type: object
       required: [rows]
@@ -14329,7 +14368,7 @@ components:
       required: [id, name, type, origin, enabled, target, format, framing, max_batch_bytes, auth_mode, identity_mode, filter,
         content_level, signals_enabled, secrets, secrets_set, delivery, version, created_at, updated_at,
         health, paused_reason, paused_since, last_error_class, last_error_at, last_success_at, dead_letters,
-        dead_letters_redriving]
+        dead_letters_redriving, backlog, lag_seconds, backlog_streams]
       description: >
         One export sink record (ADR-0058 section 6). It never holds a secret
         value, a header value or a ciphertext: `secrets` and `secrets_set`
@@ -14411,6 +14450,29 @@ components:
         last_success_at: { type: string, format: date-time, nullable: true, description: 'When the last delivery was recorded: at most once a minute, and when a pause ends.' }
         dead_letters: { type: integer, format: int64, description: How many dead letters the sink holds. }
         dead_letters_redriving: { type: integer, format: int64, description: How many of them wait for a requested re-drive. }
+        backlog:
+          type: integer
+          format: int64
+          nullable: true
+          description: >
+            The events waiting across the sink's stream positions, summed over
+            backlog_streams (issue 3634); read with the record and kept for
+            up to 5 seconds. Null while no relay has given the sink a
+            position, or when the figures could not be read in time (the
+            sink is listed without them). The security audit outbox is not
+            counted: its own deliverer sends it.
+        lag_seconds:
+          type: integer
+          format: int64
+          nullable: true
+          description: >
+            The age of the oldest event the sink has not received, in seconds:
+            the largest of backlog_streams; 0 at the head. Null while the sink
+            has no position.
+        backlog_streams:
+          type: array
+          description: The lag and backlog per stream; empty while the sink has no position.
+          items: { $ref: '#/components/schemas/AuditExportSinkBacklog' }
       example:
         id: 0b9c7d2e-4f1a-4c55-9d1e-2f6a8e3b7c10
         name: corp_siem
@@ -14447,6 +14509,49 @@ components:
         last_success_at: '2026-12-12T02:13:58Z'
         dead_letters: 2
         dead_letters_redriving: 0
+        backlog: 42
+        lag_seconds: 24605
+        backlog_streams:
+          - { stream: admin_audit, backlog: 30, lag_seconds: 24605 }
+          - { stream: security_signal, backlog: 12, lag_seconds: 24590 }
+    AuditExportSinkBacklog:
+      type: object
+      required: [stream, backlog, lag_seconds]
+      description: >
+        A sink's lag and backlog on one export stream (issue 3634).
+      properties:
+        stream: { type: string, enum: [admin_audit, run_steps, security_signal] }
+        backlog:
+          type: integer
+          format: int64
+          description: >
+            The events waiting after the sink's positions on the stream. On
+            security_signal it is the chain positions' difference, summed
+            over the partitions (an upper bound: an epoch link is counted and
+            never exported); on admin_audit and run_steps it is estimated
+            from the row ids, and at least 1 whenever the sink is behind.
+            Only events the relay may send now are counted: a row whose
+            writing transaction has not ended before the oldest one still
+            running is neither waiting nor the head until it has.
+        lag_seconds: { type: integer, format: int64, description: 'The age of the oldest event not yet delivered, in seconds; 0 at the head.' }
+    SecuritySignalStreamFrame:
+      type: object
+      required: [signal_id, project_id, type, severity]
+      additionalProperties: false
+      description: >
+        One frame of the security signal live feed (`streamSecuritySignals`,
+        ADR-0058 E5.12): ids and enums only, never content. Read the signal
+        through the read routes.
+      properties:
+        signal_id: { type: string, format: uuid, description: The signal's event id. }
+        project_id: { type: integer, format: int64, nullable: true, description: 'The owning project; null for the platform partition.' }
+        type: { type: string, description: The signal type. }
+        severity: { type: string, enum: [info, low, medium, high, critical] }
+      example:
+        signal_id: 6f1d2c3b-4a5e-4f60-8a71-b2c3d4e5f607
+        project_id: 7
+        type: access.authz_denied
+        severity: medium
     AuditExportSinkList:
       type: object
       required: [sinks, total]
@@ -14490,6 +14595,10 @@ components:
             last_success_at: '2026-12-12T09:00:00Z'
             dead_letters: 0
             dead_letters_redriving: 0
+            backlog: 0
+            lag_seconds: 0
+            backlog_streams:
+              - { stream: admin_audit, backlog: 0, lag_seconds: 0 }
         total: 1
     AuditExportSinkSecrets:
       type: object
@@ -36129,6 +36238,45 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
 
+  /admin/security_signals/stream:
+    get:
+      operationId: streamSecuritySignals
+      summary: New security signals, as Server-Sent Events
+      description: >
+        The live feed of the signal list (ADR-0058 section 4, story E5.12).
+        After a signal commits, each frame is `event: security_signal.recorded`
+        with a `SecuritySignalStreamFrame` as `data`: the signal id, its
+        project id (null for the platform partition), its type and its
+        severity, ids and enums only. A central viewer
+        (`security.signals.view` in the administration mode) gets every
+        frame; a viewer who holds `security.signals.project.view` in at least
+        one project gets only the frames of the projects where it holds it,
+        resolved when the stream opens and again every minute, and never a
+        frame of the platform partition. A comment line `connected` opens the
+        stream and `heartbeat` keeps it open. Delivery is at most once and
+        has no replay: a client reads the list through the read routes (which
+        check scope again) after a frame, after a reconnect, and on a timer.
+        The stream ends when the caller no longer holds either permission.
+      tags: [admin]
+      responses:
+        '200':
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
+        '500':
+          description: The caller's scope could not be resolved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '503':
+          description: The live-update plane is off, or its subject could not be read
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
   /admin/security_signals/client_health:
     get:
       operationId: getClientHealth
@@ -53627,6 +53775,8 @@ paths:
             `invalid_date_range`: date_from is later than date_to.
             `audit.cursor_invalid`: the cursor was not given out by this list,
             or the request sorts by another column or in the other direction.
+            `audit.event_type_unknown`: an `event_type` value is not a type
+            `listAuditEventTypes` answers.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -53755,7 +53905,10 @@ paths:
                         root_http_method: POST
                         root_status_code: 404
         '400':
-          description: '`invalid_date_range`: date_from is later than date_to'
+          description: >-
+            `invalid_date_range`: date_from is later than date_to.
+            `audit.event_type_unknown`: an `event_type` value is not a type
+            `listAuditEventTypes` answers.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -53819,7 +53972,9 @@ paths:
           description: >-
             date_from or date_to is missing, date_to is not after date_from
             (`invalid_date_range` when it is earlier), the window is too
-            wide to chart, or `tz` is not an IANA time zone
+            wide to chart, `tz` is not an IANA time zone, or an
+            `event_type` value is not a type `listAuditEventTypes` answers
+            (`audit.event_type_unknown`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
@@ -53881,13 +54036,58 @@ paths:
           description: >-
             date_from or date_to is missing, date_to is not after date_from
             (`invalid_date_range` when it is earlier), the window is too
-            wide to chart, or `tz` is not an IANA time zone
+            wide to chart, `tz` is not an IANA time zone, or an
+            `event_type` value is not a type `listAuditEventTypes` answers
+            (`audit.event_type_unknown`)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '401': { $ref: '#/components/responses/401' }
         '403': { $ref: '#/components/responses/403' }
         '500': { $ref: '#/components/responses/500' }
+
+  /admin/audit/event_types:
+    get:
+      operationId: listAuditEventTypes
+      summary: List the Audit Trail event types and their tabs
+      description: |
+        The event-type vocabulary of `centry.audit_events` (ADR-0058 E10.8,
+        issue 3646): every type a writer of this service stores, in the order
+        the Audit Trail lists it, with the tab that shows it (`user` or
+        `system`) and the translation key of its name; then the legacy types
+        an earlier runtime stored (`socketio`, `rpc`, `llm`), marked
+        `legacy: true`, which the user tab keeps showing. The trail's reads
+        accept exactly these values as `event_type` and refuse any other with
+        400 `audit.event_type_unknown`. Gated on
+        `models.admin.audit_trail.view`, the trail's own permission. It reads
+        no table.
+      tags: [admin]
+      responses:
+        '200':
+          description: The vocabulary, then the legacy types
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventTypeList'
+              examples:
+                vocabulary:
+                  summary: The vocabulary as this release answers it
+                  value:
+                    event_types:
+                      - { event_type: api, tab: user, label_key: pages.admin.audit.type.api, legacy: false }
+                      - { event_type: agent, tab: user, label_key: pages.admin.audit.type.agent, legacy: false }
+                      - { event_type: tool, tab: user, label_key: pages.admin.audit.type.tool, legacy: false }
+                      - { event_type: chat, tab: user, label_key: pages.admin.audit.type.chat, legacy: false }
+                      - { event_type: session, tab: user, label_key: pages.admin.audit.type.session, legacy: false }
+                      - { event_type: retention, tab: user, label_key: pages.admin.audit.type.retention, legacy: false }
+                      - { event_type: legal_hold, tab: user, label_key: pages.admin.audit.type.legalHold, legacy: false }
+                      - { event_type: schedule, tab: system, label_key: pages.admin.audit.type.schedule, legacy: false }
+                      - { event_type: admin_task, tab: system, label_key: pages.admin.audit.type.adminTask, legacy: false }
+                      - { event_type: socketio, tab: user, label_key: pages.admin.audit.type.socketio, legacy: true }
+                      - { event_type: rpc, tab: user, label_key: pages.admin.audit.type.rpc, legacy: true }
+                      - { event_type: llm, tab: user, label_key: pages.admin.audit.type.llm, legacy: true }
+        '401': { $ref: '#/components/responses/401' }
+        '403': { $ref: '#/components/responses/403' }
 
   /elitea_core/project_user_activity/administration:
     get:
@@ -54190,7 +54390,7 @@ paths:
                   span_id: 00f067aa0ba902b7
                   parent_span_id: null
         '400':
-          description: A format or view that is not valid, or `invalid_date_range`
+          description: A format or view that is not valid, `invalid_date_range`, or `audit.event_type_unknown` (an `event_type` value `listAuditEventTypes` does not answer)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }

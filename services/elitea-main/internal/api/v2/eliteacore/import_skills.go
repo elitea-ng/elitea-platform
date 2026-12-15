@@ -86,6 +86,7 @@ import (
 
 	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilllimit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/entitylimits"
 )
 
@@ -178,7 +179,7 @@ func (h *Handler) importSkill(
 		// instructions, so nothing an agent attaches to it can run.
 		return importedSkill{}, fmt.Errorf("skill %q carries no version to import", name)
 	}
-	versions = ensureBaseSkillVersion(versions)
+	versions = ensureBaseSkillVersion(liveSkillVersions(versions))
 
 	// THE IMPORT IS REPEATABLE.
 	//
@@ -249,6 +250,14 @@ func (h *Handler) importSkill(
 			return imported, fmt.Errorf("version %q of skill %q: %w", versionName, name, err)
 		}
 
+		// A base promoted from a frozen copy (liveSkillVersions) is the text a
+		// published agent ran, not an edit of the skill: on a re-import into a
+		// project that already holds the skill, it must not overwrite the base
+		// written since, so the conflict keeps the stored text.
+		onConflictInstructions := "EXCLUDED.instructions"
+		if promoted, _ := version[frozenPromotedKey].(bool); promoted {
+			onConflictInstructions = "skill_versions.instructions"
+		}
 		var versionID int
 		// `draft`, always, and never the status the file carries. `published`
 		// means the project holds a twin of this version in the public project,
@@ -265,7 +274,7 @@ func (h *Handler) importSkill(
 			INSERT INTO %s.skill_versions (skill_id, name, instructions, author_id, status, meta, created_at)
 			VALUES ($1, $2, $3, $4, 'draft', $5::jsonb, now() AT TIME ZONE 'UTC')
 			ON CONFLICT ON CONSTRAINT _skill_version_name_uc
-			DO UPDATE SET instructions = EXCLUDED.instructions
+			DO UPDATE SET instructions = `+onConflictInstructions+`
 			RETURNING id`, schema),
 			skillID, versionName, instructions, authorID, versionMetaJSON).Scan(&versionID); err != nil {
 			return imported, fmt.Errorf("version %q of skill %q: %w", versionName, name, err)
@@ -392,20 +401,20 @@ func (h *Handler) attachImportedSkills(
 		return messages
 	}
 
-	// THE PRECONDITION THIS COUNTER DEPENDS ON: `entityVersionID` names a version
-	// this same request has just created, so it carries no attachment yet. Both
-	// call sites hold it — the import attaches in phase 3 to a version phase 1
-	// inserted, and the fork attaches to the version it inserted a few lines
-	// above. A caller that attaches to an EXISTING version must read the current
-	// count out of `entity_skill_mapping` first, or the cap below counts only
-	// what this request added.
-	//
-	// The cap is measured over (entity_version_id, entity_type), which is the set
-	// the attach route (internal/infra/db/repos/skills.go:239-241) and the legacy
-	// `validate_agent_skill_limit` both measure. Every row this function writes
-	// carries `entity_type = agent`, because the refusal below admits no other
-	// value, so one counter measures that set exactly.
-	attached := 0
+	// The cap every live attach path shares (skilllimit, #3710), measured over
+	// (entity_version_id, entity_type) as the attach route and the legacy
+	// `validate_agent_skill_limit` measure it. The version's count is read ONCE,
+	// under its row lock, and then counted here: a read per reference would add
+	// two statements to the shared import transaction for each skill, and a
+	// failed one aborts that transaction for every later phase. A failed read
+	// therefore stops the linking of this version. Every row this function
+	// writes carries `entity_type = agent`, so one counter measures the set.
+	attached, err := skilllimit.CheckRoom(ctx, q, schema, entityVersionID, v2skills.SkillEntityTypeAgent)
+	if err != nil && !errors.Is(err, skilllimit.ErrLimitReached) {
+		slog.ErrorContext(ctx, "import: skill limit check failed",
+			"schema", schema, "entity_version_id", entityVersionID, "error", err)
+		return append(messages, "unable to link the skills of this version: the skill limit could not be checked")
+	}
 
 	for _, raw := range references {
 		reference, isMap := raw.(map[string]any)
@@ -449,14 +458,12 @@ func (h *Handler) attachImportedSkills(
 				importUUID, v2skills.SkillEntityTypeAgent))
 			continue
 		}
-		// The cap the attach route enforces (v2skills.MaxSkillsPerEntityVersion,
-		// the legacy MAX_SKILLS_PER_AGENT). The read side renders it as "n/5 skills
-		// added", so an import that walked past it would make that counter say
-		// 6/5 and the skill menu would stay disabled.
-		if attached >= v2skills.MaxSkillsPerEntityVersion {
+		// The read side renders the cap as "n/50 skills added", so an import
+		// that walked past it would make that counter say 51/50.
+		if attached >= skilllimit.MaxPerEntityVersion {
 			messages = append(messages, fmt.Sprintf(
 				"unable to link skill %q: a version carries at most %d skills",
-				importUUID, v2skills.MaxSkillsPerEntityVersion))
+				importUUID, skilllimit.MaxPerEntityVersion))
 			continue
 		}
 		if _, err := q.Exec(ctx, fmt.Sprintf(`
@@ -483,4 +490,49 @@ func (h *Handler) attachImportedSkills(
 func versionSkillReferences(version map[string]any) []any {
 	references, _ := version["skills"].([]any)
 	return references
+}
+
+// frozenSkillVersionKey marks an exported skill version that is a copy an
+// agent publish froze (#3714, repos/skill_freeze.go).
+const frozenSkillVersionKey = "frozen"
+
+// frozenPromotedKey marks, inside one import only, the base liveSkillVersions
+// made from a frozen copy. It never reaches a document or a row.
+const frozenPromotedKey = "\x00frozen_promoted"
+
+// liveSkillVersions drops the frozen copies from an imported skill's versions.
+//
+// An import and a fork write every agent version as a draft, and a draft
+// follows the live skill. So a frozen copy is never written as a version of
+// its own (it would be a visible, editable version named `frozen-<uuid>` in
+// the target project): a reference that names it finds no version of that name
+// and resolves to the skill's `base` (importedSkill.versionID). When the file
+// carries only frozen copies, the first one becomes the skill's text, as
+// `base`: it is the only text the file has.
+func liveSkillVersions(versions []any) []any {
+	live := make([]any, 0, len(versions))
+	var firstFrozen map[string]any
+	for _, raw := range versions {
+		version, isMap := raw.(map[string]any)
+		if isMap {
+			if frozen, _ := version[frozenSkillVersionKey].(bool); frozen {
+				if firstFrozen == nil {
+					firstFrozen = version
+				}
+				continue
+			}
+		}
+		live = append(live, raw)
+	}
+	if len(live) == 0 && firstFrozen != nil {
+		base := make(map[string]any, len(firstFrozen))
+		for key, value := range firstFrozen {
+			base[key] = value
+		}
+		delete(base, frozenSkillVersionKey)
+		base["name"] = "base"
+		base[frozenPromotedKey] = true
+		live = append(live, base)
+	}
+	return live
 }
