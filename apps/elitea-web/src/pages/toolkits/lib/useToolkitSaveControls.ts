@@ -34,14 +34,7 @@ import { eventEmitter } from '@/shared/lib/eventEmitter';
 
 import { useCredentialSaveGate } from './useCredentialSaveGate';
 import type { CredentialSaveGate } from './useCredentialSaveGate';
-
-/** `ToolkitForm`'s own validation report, republished by `ConfigurationTab`. Not exported: `ToolkitSaveControls` names it structurally and nothing outside this file needs the name. */
-interface ToolkitValidationState {
-  readonly hasErrors: boolean;
-  /** A name or description past its limit: Save is off until it is shortened (a blank required name stays clickable so the click can reveal it). */
-  readonly overLimit?: boolean;
-  readonly triggerValidation: () => void;
-}
+import { CLEAN_VALIDATION, type ToolkitValidationState } from './toolkitFormTypes';
 
 export interface UseToolkitSaveControlsParams {
   /** The page's own edit-dirty flag; the Save/Cancel pair is gated on it exactly as the agent editor's is. */
@@ -69,10 +62,6 @@ export interface ToolkitSaveControls {
   /** The last save's failure message, or `undefined`. Rendered as the page's own alert. */
   readonly saveError: string | undefined;
 }
-
-function noopTriggerValidation(): void {}
-
-const CLEAN_VALIDATION: ToolkitValidationState = { hasErrors: false, triggerValidation: noopTriggerValidation };
 
 export function useToolkitSaveControls({ isDirty, onSaved, onDiscarded }: UseToolkitSaveControlsParams): ToolkitSaveControls {
   const [validation, setValidation] = useState<ToolkitValidationState>(CLEAN_VALIDATION);

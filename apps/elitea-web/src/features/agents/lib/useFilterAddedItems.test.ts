@@ -20,7 +20,7 @@ const TOOLS: readonly FilterableToolRef[] = [
 
 describe('addedToolkitIds (pure)', () => {
   it('collects ids of every non-agent/pipeline-typed tool', () => {
-    expect(addedToolkitIds(TOOLS)).toEqual(new Set(['gh-1', 'tk-2', 5, 6, 7]));
+    expect(addedToolkitIds(TOOLS)).toEqual(new Set(['gh-1', 'tk-2', '5', '6', '7']));
   });
 
   it('drops undefined/null/empty-string ids', () => {
@@ -29,7 +29,7 @@ describe('addedToolkitIds (pure)', () => {
 
   // #3776: the attachment row's own `id` is not the toolkit's id.
   it('uses the toolkit instance id (tool_id) over the attachment row id', () => {
-    expect(addedToolkitIds([{ id: 103, tool_id: 3, type: 'github' }, { id: 105, tool_id: 101, type: 'github' }])).toEqual(new Set([3, 101]));
+    expect(addedToolkitIds([{ id: 103, tool_id: 3, type: 'github' }, { id: 105, tool_id: 101, type: 'github' }])).toEqual(new Set(['3', '101']));
   });
 
   it('returns an empty set for an empty tools array', () => {
@@ -80,7 +80,7 @@ describe('useFilterAddedItems (hook)', () => {
   it('exposes the three id sets and matching filter functions', () => {
     const { result } = renderHook(() => useFilterAddedItems(TOOLS));
 
-    expect(result.current.addedToolkitIds).toEqual(new Set(['gh-1', 'tk-2', 5, 6, 7]));
+    expect(result.current.addedToolkitIds).toEqual(new Set(['gh-1', 'tk-2', '5', '6', '7']));
     expect(result.current.addedAgentIds).toEqual(new Set(['agent-9', 'pipe-3']));
     expect(result.current.addedPipelineIds).toBe(result.current.addedAgentIds);
 

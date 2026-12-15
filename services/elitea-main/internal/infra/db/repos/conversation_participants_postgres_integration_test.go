@@ -239,3 +239,29 @@ WHERE m.conversation_id = $1`, conversationID)
 		t.Fatalf("participant names = %v, want 3363 filled from the toolkit and 3364 keeping the sent name", got)
 	}
 }
+
+// A toolkit chatted with before the name was sent has a nameless participant
+// row; the next add gives it the toolkit's name instead of reusing it blank.
+func TestAddParticipantBackfillsANamelessToolkitParticipant(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	repo := NewConversationsRepo(pool)
+	seedToolkitTables(t, repo)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `INSERT INTO p_1.elitea_tools (id, type, name, description, owner_id, author_id) VALUES (3365, 'github', 'late-name', '', 7, 7)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta) VALUES (gen_random_uuid(), 'toolkit', '{"id":3365,"project_id":1}'::jsonb, '{}'::json)`); err != nil {
+		t.Fatal(err)
+	}
+	conversationID := seedConversation(t, repo)
+	if err := repo.AddParticipant(ctx, "1", conversationID, map[string]any{"entity_name": "toolkit", "entity_meta": map[string]any{"id": 3365, "project_id": 1}}); err != nil {
+		t.Fatal(err)
+	}
+	var name string
+	if err := pool.QueryRow(ctx, `SELECT meta->>'name' FROM p_1.chat_participants WHERE entity_meta->>'id' = '3365'`).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	if name != "late-name" {
+		t.Fatalf("participant name = %q, want late-name", name)
+	}
+}

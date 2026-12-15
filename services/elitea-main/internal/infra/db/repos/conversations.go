@@ -1605,6 +1605,26 @@ func toolkitNameForParticipant(ctx context.Context, transaction pgx.Tx, s, entit
 	return filled, true
 }
 
+// backfillToolkitParticipantName sets `meta.name` on an existing toolkit
+// participant row that has none, from the name the client sent or the toolkit's
+// own. A row that already has a name is left alone.
+func backfillToolkitParticipantName(ctx context.Context, transaction pgx.Tx, s string, participantID int, entityMeta map[string]any) error {
+	name, _ := entityMeta["name"].(string)
+	if strings.TrimSpace(name) == "" {
+		filled, ok := toolkitNameForParticipant(ctx, transaction, s, "toolkit", entityMeta)
+		if !ok {
+			return nil
+		}
+		name, _ = filled["name"].(string)
+	}
+	if _, err := transaction.Exec(ctx, fmt.Sprintf(`UPDATE %s.chat_participants
+		SET meta = (COALESCE(meta::jsonb, '{}'::jsonb) || jsonb_build_object('name', $2::text))::json
+		WHERE id = $1 AND COALESCE(meta->>'name', '') = ''`, s), participantID, name); err != nil {
+		return fmt.Errorf("conversations: backfill toolkit participant name: %w", err)
+	}
+	return nil
+}
+
 // AddParticipant attaches one entity to a conversation.
 //
 // DEFECT this shape corrects: the previous version always INSERTed a new
@@ -3670,6 +3690,12 @@ func addConversationParticipant(ctx context.Context, transaction pgx.Tx, s strin
 		}
 	} else if err != nil {
 		return 0, fmt.Errorf("conversations: add participant lookup: %w", err)
+	} else if entityName == "toolkit" {
+		// A toolkit chatted with before the name was sent has a nameless row
+		// that the identity lookup reuses: give it the name now (issue 3363).
+		if err := backfillToolkitParticipantName(ctx, transaction, s, participantID, entityMetaMap); err != nil {
+			return 0, err
+		}
 	}
 
 	// ON CONFLICT names the COLUMNS, not the constraint.

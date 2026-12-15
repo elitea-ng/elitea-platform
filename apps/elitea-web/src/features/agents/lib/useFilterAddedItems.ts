@@ -47,7 +47,8 @@ export function addedToolkitIds(tools: readonly FilterableToolRef[]): ReadonlySe
     tools
       .filter((tool) => tool.type !== 'agent' && tool.type !== 'pipeline')
       .map((tool) => tool.tool_id ?? tool.id)
-      .filter((id): id is string | number => id !== undefined && id !== null && id !== ''),
+      .filter((id): id is string | number => id !== undefined && id !== null && id !== '')
+      .map(String),
   );
 }
 
@@ -66,7 +67,7 @@ export function filterToolkitMenuItems<T extends FilterableToolkitMenuItem>(
   added: ReadonlySet<string | number>,
 ): readonly T[] {
   if (!toolkits) return [];
-  return toolkits.filter((toolkit) => toolkit.toolkitId === undefined || !added.has(toolkit.toolkitId));
+  return toolkits.filter((toolkit) => toolkit.toolkitId === undefined || !added.has(String(toolkit.toolkitId)));
 }
 
 export function filterEntityMenuItems<T extends FilterableEntityMenuItem>(

@@ -267,6 +267,7 @@ export function CreateToolkit({ isMCP = false, isApplication = false, deps }: Cr
     setEditToolDetail(null);
     setFormValues({ type: params.toolkitType ?? '' });
     setIsDirty(false);
+    setValidation(CLEAN_VALIDATION);
   }, [params.toolkitType]);
 
   // Opened from an agent or pipeline's "Create new" (issue 3684): Save goes back there with the toolkit to attach.
@@ -296,10 +297,7 @@ export function CreateToolkit({ isMCP = false, isApplication = false, deps }: Cr
     // A refusal that is still on screen is not re-submitted: the body has not
     // changed, so the answer would not either. Any real edit drops it
     // (handleChangeToolDetail below), which is what re-arms Save.
-    //
-    // LOCAL field errors (a blank required name, a name past its limit) stop
-    // the save here and are revealed on their fields (#3779, #3777); the bar
-    // also keeps Save off while a field is over its limit.
+    // Local field errors (blank name, over a limit) stop the save and show on their fields (#3779, #3777).
     if (validation.hasErrors) {
       validation.triggerValidation();
       return;
