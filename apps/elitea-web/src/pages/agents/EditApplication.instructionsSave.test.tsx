@@ -1,7 +1,7 @@
 /**
  * Issue 3752 - an instructions-only edit enables Save on a version the Builder patched.
  * The version is read through the URL's version id, with the Builder's backup version in the list,
- * and the stored text in the shapes a Builder write can leave (CRLF, trailing newline, null).
+ * and the stored text in the shapes a Builder write can leave (CRLF, trailing newline, absent).
  */
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { getGetApplicationMockHandler, getGetApplicationVersionDetailMockHandler } from '@/shared/api/generated/applications/applications.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
-import type { ApplicationVersionDetail } from '@/shared/api/generated/model';
+import type { ApplicationDetail, ApplicationVersionDetail } from '@/shared/api/generated/model';
 import { installCodeMirrorTestPolyfills } from '@/shared/ui/lib/field/codeMirrorTestPolyfills';
 import { server } from '@/test/setup';
 import { testTimeout } from '@/test/timeouts';
@@ -21,7 +21,7 @@ import { renderAgentsRoute } from './__tests__/testRouter';
 
 installCodeMirrorTestPolyfills();
 
-const PATCHED: Record<string, unknown> = {
+const PATCHED: ApplicationVersionDetail = {
   id: '2',
   application_id: '42',
   name: 'mod-v2',
@@ -32,7 +32,7 @@ const PATCHED: Record<string, unknown> = {
   meta: { internal_tools: ['internal_mcp', 'planner'], step_limit: 25 },
 };
 
-const DETAIL = {
+const DETAIL: ApplicationDetail = {
   id: '42',
   name: 'Builder Agent',
   description: 'Edited by the Builder',
@@ -52,7 +52,7 @@ beforeEach(() => {
   server.use(
     editorGrants(),
     getGetApplicationMockHandler(DETAIL),
-    getGetApplicationVersionDetailMockHandler(PATCHED as unknown as ApplicationVersionDetail),
+    getGetApplicationVersionDetailMockHandler(PATCHED),
     http.get('*/configurations/models/:projectId', () =>
       HttpResponse.json({
         items: [{ name: 'gpt-4o', display_name: 'GPT-4o', project_id: '9', default: true }],
@@ -76,9 +76,9 @@ describe('EditApplication - instructions-only edit (issue 3752)', () => {
     ['crlf', 'You are helpful.\r\nRef: MOD-2'],
     ['trailing newline', 'You are helpful.\nRef: MOD-2\n'],
     ['var', 'You are {{ helpful }}.\nRef: MOD-2'],
-    ['null', null],
+    ['absent', undefined],
   ])('enables Save after an instructions-only edit on %s', async (_label, text) => {
-    PATCHED['instructions'] = text;
+    PATCHED.instructions = text;
     const path = '/agents/all/42/2';
     renderAgentsRoute(<EditApplication />, path, { projectId: '9' });
     const user = userEvent.setup({ delay: null });
