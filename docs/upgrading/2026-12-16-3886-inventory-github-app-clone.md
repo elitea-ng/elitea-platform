@@ -9,7 +9,13 @@ that PR #3856 (#3855) added for the GitHub toolkit, indexing and cloud push, so
 there is still one implementation:
 
 - The engine first checks the source's git host against
-  `ELITEA_INVENTORY_GIT_ALLOWLIST`. Then it looks up the App's installation
+  `ELITEA_INVENTORY_GIT_ALLOWLIST`. The token request is checked against that
+  same allowlist and needs no entry of its own: the git host is derived from
+  the credential's `base_url` (`https://api.github.com` clones from
+  `github.com`; an Enterprise `https://<host>/api/v3` clones from `<host>`),
+  and the token is asked for only from the admitted host, or from
+  `api.github.com` when `github.com` is admitted. With the usual
+  `github.com` entry, a github.com App source works. Then it looks up the App's installation
   for the source repository (`GET /repos/{owner}/{repo}/installation`) and
   mints a token limited to that one repository
   (`POST /app/installations/{id}/access_tokens`). Both requests go only to the
@@ -22,16 +28,22 @@ there is still one implementation:
   wipes the clone's copy when the clone is done.
 - Each failure has its own error: the App is not installed on the repository
   (lookup 404); the App lacks a permission (mint 403); GitHub refused the App's
-  own credential (401); GitHub refused the token for the clone (the error says
-  the App needs Contents read and Metadata read). GitHub's response body is
-  never echoed.
+  own credential (401). If git refuses the clone, the clone's own error is
+  kept, and a reminder is added to check the installation and the Contents
+  read and Metadata read permissions. The cached token is dropped, so the next
+  run mints a new one. GitHub's response body is never echoed. A stop request
+  also ends the wait for GitHub.
 - If a credential has both a token (or a username and password) and an App,
   the token is used, as before.
 
 **Operators.** You do not need to change configuration, run a migration or
 update API clients. The engine container now also calls the GitHub API host
-(`api.github.com`, or your Enterprise Server host), not only the git host. If
-the network limits the engine's egress, allow that host. For a source used
+(`api.github.com`, or your Enterprise Server host), not only the git host.
+`ELITEA_INVENTORY_GIT_ALLOWLIST` needs no new entry. If a network policy or
+firewall outside the platform limits the engine's egress, allow
+`api.github.com` there as well. The installation token carries every
+permission the App has on the repository, so an App used only for Inventory
+should have read permissions only. For a source used
 only by Inventory, the App needs these repository permissions: **Contents:
 read** and **Metadata: read**.
 

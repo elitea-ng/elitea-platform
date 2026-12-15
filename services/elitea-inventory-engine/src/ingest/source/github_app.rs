@@ -15,11 +15,23 @@
 //! logged and never part of an error. The `repo_config` that carries it to
 //! the clone is wiped when the clone is done.
 //!
-//! The source's host is admitted against `ELITEA_INVENTORY_GIT_ALLOWLIST`
-//! before the App is asked for anything: the clone host is derived from the
-//! same `base_url` the token is minted at (`api.github.com` clones from
-//! `github.com`; a GitHub Enterprise Server API on its own host), and every
-//! request of the mint is pinned to that `base_url`'s origin.
+//! # Which allowlist the token request is checked against
+//!
+//! `ELITEA_INVENTORY_GIT_ALLOWLIST`, the clone's own, and nothing else. The
+//! clone host is derived from the credential's `base_url` (the
+//! `elitea-repo-ingest` rule): `https://api.github.com` clones from
+//! `github.com`, and any other `base_url` (a GitHub Enterprise Server's
+//! `https://ghe.example.com/api/v3`) clones from its own host. That clone
+//! host is admitted BEFORE the App is asked for anything, and the API host
+//! must then be the admitted host itself or, for `github.com` only,
+//! `api.github.com` ([`api_host_matches`]); anything else is refused. So
+//! the usual `github.com` entry admits a github.com App source, a GHE source
+//! needs its own host listed (as its clone already did), and no entry admits
+//! a request to a host the clone could not reach anyway. This is safe
+//! because the mint sends nothing a clone does not: it goes to the same
+//! GitHub the clone goes to (public GitHub's API lives on a fixed, separate
+//! name), and every request of it is pinned to the `base_url` origin
+//! (`OriginGuard`, HTTPS only, no redirects).
 
 use std::sync::{Arc, OnceLock};
 
@@ -64,12 +76,14 @@ impl CloneConfig {
 
     /// The clone's failure as the source's user should read it. Under a
     /// GitHub App, git's refusal (an authentication failure, or a
-    /// repository it hides) means the installation token may not read the
-    /// repository: the token is forgotten, so the next run mints another,
-    /// and the error names the permissions the App needs.
+    /// repository it hides) forgets the token, so the next run mints
+    /// another, and the clone's own error (its type and its text) is kept
+    /// with a hint added: the refusal has other causes too (a rate limit, an
+    /// IP allowlist, a token that expired during a long clone), so the hint
+    /// names what to check rather than claiming one cause.
     #[must_use]
-    pub fn explain(&self, source: &Source, error: EngineError) -> EngineError {
-        let Some((client, repository)) = &self.app else {
+    pub fn explain(&self, error: EngineError) -> EngineError {
+        let Some((client, _)) = &self.app else {
             return error;
         };
         let refused = error.message.starts_with("Authentication failed")
@@ -78,13 +92,13 @@ impl CloneConfig {
             return error;
         }
         client.forget_installation_token();
-        EngineError::new(
-            ErrorType::Value,
-            format!(
-                "source '{}': GitHub refused the GitHub App's installation token for cloning '{repository}'. The App needs the Contents (read) and Metadata (read) repository permissions, and the installation must include the repository. ({})",
-                source.name, error.message
+        EngineError {
+            message: format!(
+                "{} The source authenticates as a GitHub App: check that the App is installed on this repository with the Contents (read) and Metadata (read) permissions. A token that expired during a long clone is replaced on the next run.",
+                error.message
             ),
-        )
+            ..error
+        }
     }
 }
 
@@ -104,22 +118,24 @@ impl Drop for CloneConfig {
 }
 
 /// The transport of the mint: the engines' hardened reqwest 0.13 client
-/// (HTTPS only, no redirects), built once.
+/// (HTTPS only, no redirects). Only a client that was built is kept; a
+/// failed build is tried again by the next source.
 fn transport() -> Result<Arc<dyn Transport>, EngineError> {
-    static TRANSPORT: OnceLock<Option<Arc<dyn Transport>>> = OnceLock::new();
-    TRANSPORT
-        .get_or_init(|| {
-            elitea_connectors::reqwest013::ReqwestTransport::hardened(&CLIENT_POLICY)
-                .ok()
-                .map(|transport| Arc::new(transport) as Arc<dyn Transport>)
-        })
-        .clone()
-        .ok_or_else(|| {
+    static TRANSPORT: OnceLock<Arc<dyn Transport>> = OnceLock::new();
+    if let Some(transport) = TRANSPORT.get() {
+        return Ok(Arc::clone(transport));
+    }
+    let built = elitea_connectors::reqwest013::ReqwestTransport::hardened(&CLIENT_POLICY).map_err(
+        |_| {
             EngineError::new(
                 ErrorType::Runtime,
                 "the HTTP client for GitHub could not be built",
             )
-        })
+        },
+    )?;
+    Ok(Arc::clone(
+        TRANSPORT.get_or_init(|| Arc::new(built) as Arc<dyn Transport>),
+    ))
 }
 
 /// The clone configuration of `source`: `repo_config` as it is, or, for a
@@ -140,15 +156,26 @@ pub async fn clone_config(
     if app_only(source).is_none() {
         return Ok(passthrough(repo_config));
     }
-    clone_config_over(source, repo_config, allowlist, transport()?).await
+    clone_config_with(source, repo_config, allowlist, transport()?).await
 }
 
-/// [`clone_config`] over `transport` (the tests' fake GitHub API).
+/// TEST ONLY: [`clone_config`] over `transport`, the tests' fake GitHub API
+/// (the end-to-end test needs the `loopback-git-http` feature anyway).
 ///
 /// # Errors
 ///
 /// As [`clone_config`].
+#[cfg(any(test, feature = "loopback-git-http"))]
 pub async fn clone_config_over(
+    source: &Source,
+    repo_config: &Value,
+    allowlist: &EgressPolicy,
+    transport: Arc<dyn Transport>,
+) -> Result<CloneConfig, EngineError> {
+    clone_config_with(source, repo_config, allowlist, transport).await
+}
+
+async fn clone_config_with(
     source: &Source,
     repo_config: &Value,
     allowlist: &EgressPolicy,
@@ -159,7 +186,7 @@ pub async fn clone_config_over(
     };
     // The clone host first: nothing is sent for a host the clone may not
     // reach.
-    elitea_repo_ingest::admit(repo_config, allowlist)?;
+    let admitted = elitea_repo_ingest::admit(repo_config, allowlist)?;
     let repository = truthy(source.settings.get("repository"))
         .map(text)
         .ok_or_else(|| {
@@ -187,6 +214,15 @@ pub async fn clone_config_over(
     };
     let config = GitHubToolkitConfig::parse(settings.as_object().unwrap_or(&Map::new()))
         .map_err(|fault| unusable(&fault.to_string()))?;
+    if !api_host_matches(admitted.target().host(), config.base_url()) {
+        return Err(EngineError::new(
+            ErrorType::Value,
+            format!(
+                "source '{}' authenticates as a GitHub App, but its base URL's host is not the host the repository is cloned from, so no installation token is requested",
+                source.name
+            ),
+        ));
+    }
     let origin = OriginGuard::new(config.base_url(), transport);
     let client = GitHubRest::new(config, Arc::new(origin))
         .map_err(|_| unusable("the App private key cannot be read"))?;
@@ -212,6 +248,21 @@ pub async fn clone_config_over(
         repo_config,
         app: Some((client, repository)),
     })
+}
+
+/// Whether the mint's API host is the admitted clone host, or public
+/// GitHub's API for a `github.com` clone. The host comparison is the
+/// `host[:port]` form `elitea-repo-ingest` admits.
+fn api_host_matches(clone_host: &str, base_url: &elitea_connectors::transport::Url) -> bool {
+    let Some(host) = base_url.host_str() else {
+        return false;
+    };
+    let host = host.to_ascii_lowercase();
+    let api = match base_url.port() {
+        Some(port) => format!("{host}:{port}"),
+        None => host.clone(),
+    };
+    api == clone_host || (host == "api.github.com" && clone_host == "github.com")
 }
 
 fn passthrough(repo_config: &Value) -> CloneConfig {

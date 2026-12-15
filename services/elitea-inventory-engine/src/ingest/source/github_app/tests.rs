@@ -13,7 +13,7 @@ use elitea_repo_ingest::providers::clone_target;
 use serde_json::{Value, json};
 
 use super::super::{DEFAULT_SOURCE_TYPES, Source};
-use super::{clone_config_over, passthrough};
+use super::{api_host_matches, clone_config_over, passthrough};
 use elitea_engine_core::errors::{EngineError, ErrorType};
 
 /// The connectors' own throwaway test key (`app_token/tests.rs`).
@@ -262,16 +262,88 @@ async fn a_refused_clone_under_an_app_names_the_permissions() {
         ErrorType::Runtime,
         "Authentication failed for repository o/app-clone-refused. Please check your access token and permissions.",
     );
-    let explained = config.explain(&source, refused.clone());
+    let explained = config.explain(refused.clone());
     assert!(
-        explained
-            .message
-            .contains("Contents (read) and Metadata (read)"),
+        explained.message.starts_with(&refused.message)
+            && explained
+                .message
+                .contains("Contents (read) and Metadata (read)"),
         "{}",
         explained.message
     );
+    assert_eq!(
+        explained.error_type, refused.error_type,
+        "the clone's own type"
+    );
     assert_no_secret(&explained.message);
     // Not an App: the clone's own error.
-    let plain = passthrough(&repo_config).explain(&source, refused.clone());
+    let plain = passthrough(&repo_config).explain(refused.clone());
     assert_eq!(plain.message, refused.message);
+}
+
+// The chart's usual `ELITEA_INVENTORY_GIT_ALLOWLIST: "github.com"` admits a
+// github.com App source (the token request goes to api.github.com); a GitHub
+// Enterprise Server source needs its own host, as its clone always did.
+#[tokio::test]
+async fn the_git_allowlist_decides_the_token_request_too() {
+    let source = app_source(
+        "o/app-ghe",
+        &json!({"base_url": "https://ghe.example.com/api/v3"}),
+    );
+    let repo_config = source.repo_config().expect("maps");
+
+    let github = FakeGitHub::new(installed);
+    let error =
+        refusal(clone_config_over(&source, &repo_config, &github_only(), github.clone()).await);
+    assert!(error.message.contains("allowlist"), "{}", error.message);
+    assert_eq!(github.lines(), Vec::<String>::new(), "nothing is sent");
+
+    let github = FakeGitHub::new(installed);
+    let config = clone_config_over(
+        &source,
+        &repo_config,
+        &EgressPolicy::parse(Some("ghe.example.com")),
+        github.clone(),
+    )
+    .await
+    .expect("a GHE token");
+    assert!(config.uses_app());
+    assert_eq!(
+        github.lines(),
+        [
+            "GET /api/v3/repos/o/app-ghe/installation",
+            "POST /api/v3/app/installations/77/access_tokens"
+        ]
+    );
+    let target = clone_target(config.repo_config()).expect("a clone target");
+    assert_eq!(target.url(), "https://ghe.example.com/o/app-ghe.git");
+}
+
+#[test]
+fn only_the_clone_host_or_public_github_s_api_is_asked() {
+    let url = |text: &str| elitea_connectors::transport::Url::parse(text).expect("a URL");
+    assert!(api_host_matches(
+        "github.com",
+        &url("https://api.github.com")
+    ));
+    assert!(api_host_matches(
+        "ghe.example.com",
+        &url("https://GHE.example.com/api/v3")
+    ));
+    assert!(api_host_matches(
+        "ghe.example.com:8443",
+        &url("https://ghe.example.com:8443/api/v3")
+    ));
+    assert!(!api_host_matches(
+        "github.com",
+        &url("https://api.evil.example")
+    ));
+    assert!(!api_host_matches(
+        "ghe.example.com",
+        &url("https://api.github.com")
+    ));
+    assert!(!api_host_matches(
+        "ghe.example.com",
+        &url("https://ghe.example.com:8443/api/v3")
+    ));
 }
