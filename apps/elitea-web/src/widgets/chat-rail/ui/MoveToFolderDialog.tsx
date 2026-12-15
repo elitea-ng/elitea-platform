@@ -5,12 +5,11 @@
  * menu; the move itself is `useConversationRail`'s (the web list's hook).
  */
 import Dialog from '@mui/material/Dialog';
+import DialogContent from '@mui/material/DialogContent';
 import DialogTitle from '@mui/material/DialogTitle';
-import List from '@mui/material/List';
-import ListItemButton from '@mui/material/ListItemButton';
-import ListItemText from '@mui/material/ListItemText';
 
 import { t } from '@/shared/i18n';
+import { ListRow, ListRows } from '@/shared/ui/list-row';
 
 import type { FolderChoice } from '../lib/conversationMenu';
 
@@ -32,16 +31,24 @@ export function MoveToFolderDialog({ open, name, folders, currentFolderId, onClo
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
       <DialogTitle>{t('desktop.chats.moveTitle', 'Move “{{name}}” to', { name })}</DialogTitle>
-      <List dense data-testid="shell-move-to-folder" sx={{ paddingTop: 0 }}>
-        {folders.map((folder) => (
-          <ListItemButton key={folder.id} selected={folder.id === currentFolderId} onClick={() => choose(folder.id)}>
-            <ListItemText primary={folder.name} />
-          </ListItemButton>
-        ))}
-        <ListItemButton selected={currentFolderId === null} onClick={() => choose(null)}>
-          <ListItemText primary={t('desktop.chats.noFolder', 'No folder')} />
-        </ListItemButton>
-      </List>
+      <DialogContent>
+        {/* The dialog is named by its title (MUI links them); the list adds no second copy of that name. */}
+        <ListRows data-testid="shell-move-to-folder">
+          {folders.map((folder) => (
+            <ListRow
+              key={folder.id}
+              primary={folder.name}
+              selected={folder.id === currentFolderId}
+              onClick={() => choose(folder.id)}
+            />
+          ))}
+          <ListRow
+            primary={t('desktop.chats.noFolder', 'No folder')}
+            selected={currentFolderId === null}
+            onClick={() => choose(null)}
+          />
+        </ListRows>
+      </DialogContent>
     </Dialog>
   );
 }
