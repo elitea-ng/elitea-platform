@@ -1,6 +1,11 @@
 package mcp
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
+)
 
 func TestParseInternalVersionUpdateValidatesCurrentApplicationShapes(t *testing.T) {
 	state := internalVersionState{
@@ -114,5 +119,29 @@ func TestParseInternalVersionUpdateRefusesAPipelineSwitchOverAMetaContract(t *te
 	}
 	if _, problem := parseInternalVersionUpdate(map[string]any{"welcome_message": "hi"}, state); problem != nil {
 		t.Fatalf("an unrelated update was refused: %#v", problem)
+	}
+}
+
+// #3751: a Builder write cannot put the Code sandbox switch on a version
+// where the deployment has no sandbox.
+func TestParseInternalVersionUpdateDropsTheCodeSandboxWhereThereIsNone(t *testing.T) {
+	internaltools.SetSandboxAvailable(false)
+	t.Cleanup(func() { internaltools.SetSandboxAvailable(true) })
+	state := internalVersionState{name: "base", agentType: "react", meta: map[string]any{}, pipelineSettings: map[string]any{}}
+	update, problem := parseInternalVersionUpdate(map[string]any{
+		"meta": map[string]any{"internal_tools": []any{"planner", "pyodide"}},
+	}, state)
+	if problem != nil {
+		t.Fatalf("the update was refused: %#v", problem)
+	}
+	var stored map[string]any
+	for _, value := range update.values {
+		if encoded, ok := value.([]byte); ok && json.Unmarshal(encoded, &stored) == nil && stored["internal_tools"] != nil {
+			break
+		}
+	}
+	tools, _ := stored["internal_tools"].([]any)
+	if len(tools) != 1 || tools[0] != "planner" {
+		t.Fatalf("stored internal_tools = %v, want [planner]", stored["internal_tools"])
 	}
 }

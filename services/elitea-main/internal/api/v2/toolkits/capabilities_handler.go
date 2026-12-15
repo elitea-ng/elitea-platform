@@ -3,6 +3,8 @@ package toolkits
 import (
 	"net/http"
 	"strings"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 )
 
 // WithWorkerImplementation supplies the plain name ("rust", the only worker
@@ -41,26 +43,7 @@ func WithImageGenerationModel(model string) Option {
 // run_code tool. Empty: the toggle renders disabled with a reason. Blank and
 // duplicate entries are dropped; the order is the sandbox's own.
 func WithCodeSandbox(languages []string) Option {
-	return func(h *Handler) {
-		seen := make(map[string]bool, len(languages))
-		kept := make([]string, 0, len(languages))
-		for _, language := range languages {
-			language = strings.ToLower(strings.TrimSpace(language))
-			// Only the languages the Code node supports; anything else is a
-			// typo that must not turn the toggle on.
-			switch language {
-			case "python", "javascript", "typescript", "rust":
-			default:
-				continue
-			}
-			if seen[language] {
-				continue
-			}
-			seen[language] = true
-			kept = append(kept, language)
-		}
-		h.codeSandboxLanguages = kept
-	}
+	return func(h *Handler) { h.codeSandboxLanguages = internaltools.SandboxLanguages(languages) }
 }
 
 // internalToolCapability names one of the platform's toggleable internal chat

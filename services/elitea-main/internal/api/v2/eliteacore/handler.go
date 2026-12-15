@@ -42,6 +42,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/chainlink"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentlifecycle"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -3523,6 +3524,8 @@ func (h *Handler) runImport(ctx context.Context, q relationQuerier, s, projectID
 			// Before meta is encoded: it rewrites meta.icon_meta to this
 			// project's copy of the still (#1853).
 			avatarPackJSON, avatarPackErr := h.carriedAvatarPack(ctx, v, projectID)
+			// #3751: an exported agent may name the Code sandbox this install lacks.
+			dropUnavailableImportedTools(v)
 			metaJSON, metaErr := importedJSONObject(v, "meta")
 			soulJSON, soulErr := importedSoul(v)
 			if columnErr := errors.Join(llmErr, startersErr, metaErr, soulErr, avatarPackErr); columnErr != nil {
@@ -4463,6 +4466,8 @@ func (h *Handler) Fork(w http.ResponseWriter, r *http.Request) {
 			for k, mv := range metaIn {
 				forkMeta[k] = mv
 			}
+			// #3751: a fork keeps no Code sandbox switch this install cannot serve.
+			internaltools.DropUnavailable(forkMeta)
 			// Set parent info
 			sourceAppID, _ := app["id"].(string)
 			sourceOwnerID, _ := app["owner_id"].(string)
