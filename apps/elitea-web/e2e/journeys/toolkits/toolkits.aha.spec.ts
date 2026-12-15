@@ -602,10 +602,12 @@ test('AHA-7b: an empty Toolkit Name blocks Save', async ({ page }) => {
     }
   });
   await gotoCreateAhaToolkit(page);
-  await page.getByRole('textbox', { name: 'Toolkit Name' }).fill('');
+  const nameBox = page.getByRole('textbox', { name: 'Toolkit Name' });
+  await nameBox.fill('');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
 
-  await expect(page.getByText('Field is required')).toBeVisible();
+  // Other required fields may show the same text; read the name field's own helper.
+  await expect(nameBox).toHaveAccessibleDescription('Field is required');
   expect(sawCreatePost, 'Save must not create a toolkit while Toolkit Name is empty').toBe(false);
 });
 
