@@ -79,6 +79,7 @@ type NewBucketInput struct {
 
 type artifactBucketQueries interface {
 	ListArtifactBuckets(context.Context, int64) ([]sqlcgen.EliteaStorageBucket, error)
+	ListProjectBucketsForTeardown(context.Context, int64) ([]sqlcgen.EliteaStorageBucket, error)
 	GetArtifactBucket(context.Context, sqlcgen.GetArtifactBucketParams) (sqlcgen.EliteaStorageBucket, error)
 	GetArtifactBucketByID(context.Context, int64) (sqlcgen.EliteaStorageBucket, error)
 	CreateArtifactBucket(context.Context, sqlcgen.CreateArtifactBucketParams) (sqlcgen.EliteaStorageBucket, error)
@@ -125,6 +126,22 @@ func (r *ArtifactBucketsRepository) ListBuckets(ctx context.Context, projectID i
 	rows, err := r.queries.ListArtifactBuckets(ctx, projectID)
 	if err != nil {
 		return nil, fmt.Errorf("list artifact buckets: %w", err)
+	}
+	result := make([]BucketRow, len(rows))
+	for i, row := range rows {
+		result[i] = bucketRowFromModel(row)
+	}
+	return result, nil
+}
+
+// ListBucketsForTeardown lists every live bucket project deletion must purge:
+// unlike ListBuckets it includes the hidden workspace bucket (#3530), so the
+// objects in it are purged with the rest and the step that counts what is left
+// (CountProjectBucketsForTeardown) agrees with what was purged.
+func (r *ArtifactBucketsRepository) ListBucketsForTeardown(ctx context.Context, projectID int64) ([]BucketRow, error) {
+	rows, err := r.queries.ListProjectBucketsForTeardown(ctx, projectID)
+	if err != nil {
+		return nil, fmt.Errorf("list project buckets for teardown: %w", err)
 	}
 	result := make([]BucketRow, len(rows))
 	for i, row := range rows {
