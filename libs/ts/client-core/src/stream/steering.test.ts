@@ -49,7 +49,9 @@ describe('parseSteeringMessage', () => {
       revision: 1,
       queueOrder: 41,
       messageId: null,
+      targetCallId: null,
     });
+    assert.equal(parseSteeringMessage({ ...WIRE, target_call_id: 'call-sub-1' })?.targetCallId, 'call-sub-1');
   });
 
   it('refuses a value without id, answer or content', () => {
@@ -112,6 +114,13 @@ describe('mergeSteering', () => {
     assert.deepEqual(mergeSteering(list, item({ id: 'b', queueOrder: 5, revision: 2 })).map((i) => i.id), ['b', 'a']);
     const kept = mergeSteering(list, item({ id: 'a', queueOrder: null, revision: 2 }));
     assert.deepEqual(kept.map((i) => [i.id, i.queueOrder]), [['a', 10], ['b', 20]]);
+  });
+
+  it('preserves targetCallId when an update frame omits target_call_id', () => {
+    const initial = [item({ id: 'child-1', targetCallId: 'call-sub-1', state: 'pending', revision: 1 })];
+    const updated = mergeSteering(initial, item({ id: 'child-1', targetCallId: undefined, state: 'injected', revision: 2, messageId: null }));
+    assert.equal(updated[0]?.targetCallId, 'call-sub-1');
+    assert.equal(updated[0]?.state, 'injected');
   });
 
   it('merges a list in order', () => {

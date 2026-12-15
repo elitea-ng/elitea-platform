@@ -33,6 +33,8 @@ export interface SteeringItem {
   readonly queueOrder: number | null;
   /** The conversation message that holds the text, after injection. */
   readonly messageId: string | null;
+  /** Optional running child tool/subagent call id for child-targeted steering. */
+  readonly targetCallId?: string | null | undefined;
 }
 
 /** The `error` codes that the steering routes can send. */
@@ -90,6 +92,7 @@ export function parseSteeringMessage(raw: unknown): SteeringItem | undefined {
     revision: typeof revision === 'number' && Number.isFinite(revision) ? revision : 1,
     queueOrder: typeof order === 'number' && Number.isFinite(order) ? order : null,
     messageId: text(row['message_id']) ?? null,
+    targetCallId: text(row['target_call_id']) ?? null,
   };
 }
 
@@ -175,7 +178,12 @@ export function mergeSteering(items: readonly SteeringItem[], incoming: Steering
   const current = items[at] as SteeringItem;
   if (incoming.revision < current.revision) return [...items];
   if (incoming.revision === current.revision && isFinal(current.state) && !isFinal(incoming.state)) return [...items];
-  const merged: SteeringItem = { ...incoming, messageId: incoming.messageId ?? current.messageId, queueOrder: incoming.queueOrder ?? current.queueOrder };
+  const merged: SteeringItem = {
+    ...incoming,
+    messageId: incoming.messageId ?? current.messageId,
+    queueOrder: incoming.queueOrder ?? current.queueOrder,
+    targetCallId: incoming.targetCallId ?? current.targetCallId ?? null,
+  };
   if (merged.queueOrder === current.queueOrder) {
     const next = [...items];
     next[at] = merged;

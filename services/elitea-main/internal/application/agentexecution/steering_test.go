@@ -66,6 +66,9 @@ func TestSteeringServiceValidatesBeforeTheStore(t *testing.T) {
 		{name: "too large", request: SteeringQueueRequest{SteeringTarget: steeringTestTarget, IdempotencyKey: "k", Content: strings.Repeat("a", MaxSteeringContentBytes+1)}, want: ErrInvalidSteering},
 		{name: "invalid utf-8", request: SteeringQueueRequest{SteeringTarget: steeringTestTarget, IdempotencyKey: "k", Content: "\xff"}, want: ErrInvalidSteering},
 		{name: "upper-case response id", request: SteeringQueueRequest{SteeringTarget: SteeringTarget{ProjectID: 7, ActorUserID: 11, ResponseMessageID: "1000000A-0000-4000-8000-000000000061"}, IdempotencyKey: "k", Content: "x"}, want: ErrInvalidSteering},
+		{name: "target call id too long", request: SteeringQueueRequest{SteeringTarget: SteeringTarget{ProjectID: 7, ActorUserID: 11, ResponseMessageID: steeringTestTarget.ResponseMessageID, TargetCallID: strings.Repeat("a", MaxSteeringTargetCallIDBytes+1)}, IdempotencyKey: "k", Content: "x"}, want: ErrInvalidSteering},
+		{name: "target call id whitespace", request: SteeringQueueRequest{SteeringTarget: SteeringTarget{ProjectID: 7, ActorUserID: 11, ResponseMessageID: steeringTestTarget.ResponseMessageID, TargetCallID: "call 1"}, IdempotencyKey: "k", Content: "x"}, want: ErrInvalidSteering},
+		{name: "target call id path", request: SteeringQueueRequest{SteeringTarget: SteeringTarget{ProjectID: 7, ActorUserID: 11, ResponseMessageID: steeringTestTarget.ResponseMessageID, TargetCallID: "../call"}, IdempotencyKey: "k", Content: "x"}, want: ErrInvalidSteering},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			store := &steeringStoreStub{}
@@ -118,8 +121,11 @@ func TestSteeringServiceWakesTheStreamAndHidesRawErrors(t *testing.T) {
 	if _, err := service.Claim(context.Background(), SteeringClaimRequest{Fence: fence, Acknowledged: []string{"not-a-uuid"}}); !errors.Is(err, ErrInvalidSteering) {
 		t.Fatalf("bad ack err=%v", err)
 	}
+	if _, err := service.Claim(context.Background(), SteeringClaimRequest{Fence: fence, TargetCallID: "bad call"}); !errors.Is(err, ErrInvalidSteering) {
+		t.Fatalf("bad target call id err=%v", err)
+	}
 	if store.calls != calls {
-		t.Fatal("a malformed acknowledgement reached the store")
+		t.Fatal("a malformed acknowledgement or target call id reached the store")
 	}
 }
 

@@ -61,6 +61,7 @@ WITH waiting AS (
     WHERE message.project_id = $1
       AND message.response_message_id = $2::uuid
       AND message.author_user_id = $3
+      AND message.target_call_id IS NULL
       AND message.state IN ('pending', 'claimed')
       AND `+steeringEndedSQL+`
     ORDER BY message.queue_order
@@ -158,6 +159,7 @@ WHERE state = 'handed_off' AND handoff_started_at IS NULL
    ON job.execution_id = message.execution_id
   AND job.generation = message.generation
  WHERE message.state IN ('pending', 'claimed')
+   AND message.target_call_id IS NULL
    AND message.handoff_held_at IS NULL
    AND `+steeringEndedSQL+`
    AND job.settled_at IS NOT NULL
@@ -413,6 +415,7 @@ WITH waiting AS (
     WHERE message.project_id = $1
       AND message.response_message_id = $2::uuid
       AND message.author_user_id = $3
+      AND message.target_call_id IS NULL
       AND message.state IN ('pending', 'claimed')
       AND `+steeringEndedSQL+`
     ORDER BY message.queue_order
@@ -485,6 +488,7 @@ func holdTurnEnded(ctx context.Context, tx sqlExecutor, candidate handOffCandida
 UPDATE elitea_runtime.execution_steering_messages
 SET handoff_held_at = clock_timestamp()
 WHERE project_id = $1 AND response_message_id = $2::uuid AND author_user_id = $3
+  AND target_call_id IS NULL
   AND state IN ('pending', 'claimed') AND handoff_held_at IS NULL`,
 		candidate.projectID, candidate.responseMessageID, candidate.authorUserID); err != nil {
 		return fmt.Errorf("hold steering of a stopped turn: %w", err)

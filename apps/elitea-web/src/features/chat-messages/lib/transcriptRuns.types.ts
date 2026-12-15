@@ -35,6 +35,7 @@ export interface ExecutionRunNode {
   readonly parentId: string | null;
   readonly tier: number;
   readonly name: string;
+  readonly targetCallId?: string | undefined;
   readonly kindLabel: string;
   readonly isTemporary: boolean;
   readonly dagCacheHit: boolean;

@@ -207,8 +207,9 @@ export function useChatSteering(params: UseChatSteeringParams): ChatSteeringMode
       const items = await listSteering(target);
       const store = useChatSteeringStore.getState();
       store.apply(responseId, items);
+      const rootItems = items.filter((item) => !item.targetCallId);
       const own = new Set(record.ids);
-      const leftovers = leftoverSteering(items, own, false);
+      const leftovers = leftoverSteering(rootItems, own, false);
       // Another conversation is on screen now: its A17 queue is not this one. Keep the record for the reopen.
       if (live.current.conversationKey !== record.conversationKey) return;
       const handing = record.handoffKey !== undefined && record.handoffQuestionId !== undefined;
@@ -229,7 +230,7 @@ export function useChatSteering(params: UseChatSteeringParams): ChatSteeringMode
         store.forget(responseId, leftovers.map((item) => item.id));
         store.apply(responseId, handed);
       }
-      const open = items.filter((item) => own.has(item.id) && item.state === STEERING_STATE.Pending);
+      const open = rootItems.filter((item) => own.has(item.id) && item.state === STEERING_STATE.Pending);
       // An offered text keeps its id: the offer (also after a reload) needs the record.
       const kept = new Set([...open, ...(offered ? leftovers : [])].map((item) => item.id));
       store.dropOwn(responseId, record.ids.filter((id) => !kept.has(id)));

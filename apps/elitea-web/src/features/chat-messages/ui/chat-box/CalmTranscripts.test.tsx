@@ -424,15 +424,16 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     const { configureGeneratedClient } = await import('@/shared/api/generated/mutator');
     configureGeneratedClient({ baseUrl: '/api/v2' });
 
-    const posted: Array<{ content: string }> = [];
+    const posted: Array<{ content: string; target_call_id?: string }> = [];
     server.use(
       http.post('*/elitea_core/task/prompt_lib/2/00000000-0000-4000-8000-000000000123/steering', async ({ request }) => {
-        const body = (await request.json()) as { content: string };
+        const body = (await request.json()) as { content: string; target_call_id?: string };
         posted.push(body);
         return HttpResponse.json(
           {
             id: 'steer-1',
             response_message_id: '00000000-0000-4000-8000-000000000123',
+            target_call_id: body.target_call_id ?? null,
             state: 'pending',
             content: body.content,
             revision: 1,
@@ -480,10 +481,12 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     fireEvent.change(input, { target: { value: 'Prioritize auth checks' } });
     fireEvent.submit(form);
 
-    await waitFor(() => expect(posted).toEqual([{ content: '[Guidance for WorkerA]: Prioritize auth checks' }]));
+    await waitFor(() => expect(posted).toEqual([{ content: 'Prioritize auth checks', target_call_id: 'call-wa' }]));
     await waitFor(() =>
       expect(useChatSteeringStore.getState().items['00000000-0000-4000-8000-000000000123']?.[0]?.id).toBe('steer-1'),
     );
+    await waitFor(() => expect(screen.getByTestId('chat-transcript-steer-item')).toHaveTextContent('Prioritize auth checks'));
+    expect(screen.queryByTestId('chat-steering-messages')).toBeNull();
   });
 
   it('surfaces steer rejection errors in role=alert and preserves draft text', async () => {
@@ -538,7 +541,7 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     fireEvent.change(input, { target: { value: 'Abort check' } });
     fireEvent.submit(form);
 
-    await waitFor(() => expect(posted).toEqual([{ content: '[Guidance for Worker Injected Name]: Abort check' }]));
+    await waitFor(() => expect(posted).toEqual([{ content: 'Abort check', target_call_id: 'call-we' }]));
     const alert = await screen.findByTestId('chat-transcript-steer-error');
     expect(alert).toHaveAttribute('role', 'alert');
     expect(alert).toHaveTextContent('The active turn has already ended.');
@@ -1336,5 +1339,229 @@ describe('v3 Calm Transcripts & Subagents UX', () => {
     await user.click(within(bursts[0]!).getByRole('button'));
     expect(screen.getByText('Checking MCP...')).toBeVisible();
     expect(screen.queryByText('No reasoning text recorded.')).toBeNull();
+  });
+
+  it('omits target_call_id for root steering, passes target_call_id for child lanes, hydrates on reload, and blocks pipelines', async () => {
+    const { http, HttpResponse } = await import('msw');
+    const { server } = await import('@/test/setup');
+    const { configureGeneratedClient } = await import('@/shared/api/generated/mutator');
+    configureGeneratedClient({ baseUrl: '/api/v2' });
+
+    const posted: Array<{ content: string; target_call_id?: string }> = [];
+    const respId = '00000000-0000-4000-8000-000000000789';
+    server.use(
+      http.post(`*/elitea_core/task/prompt_lib/2/${respId}/steering`, async ({ request }) => {
+        const body = (await request.json()) as { content: string; target_call_id?: string };
+        posted.push(body);
+        return HttpResponse.json(
+          {
+            id: body.target_call_id ? 'steer-lane-1' : 'steer-root-1',
+            response_message_id: respId,
+            target_call_id: body.target_call_id ?? null,
+            state: 'pending',
+            content: body.content,
+            revision: 1,
+          },
+          { status: 202 },
+        );
+      }),
+      http.get(`*/elitea_core/task/prompt_lib/2/${respId}/steering`, ({ request }) => {
+        const callId = new URL(request.url).searchParams.get('target_call_id');
+        return HttpResponse.json({
+          items: callId === 'a_lane_1'
+            ? [
+                {
+                  id: 'steer-reload-1',
+                  response_message_id: respId,
+                  target_call_id: 'a_lane_1',
+                  state: 'injected',
+                  content: 'reloaded child directive',
+                  revision: 2,
+                },
+              ]
+            : [],
+        });
+      }),
+    );
+
+    const at = '2026-12-08T11:20:00Z';
+    const rootMessage: ChatMessage = {
+      id: respId,
+      role: 'assistant',
+      name: 'Coordinator',
+      content: '',
+      createdAt: at,
+      isLoading: true,
+      isStreaming: true,
+      toolActions: asActions([
+        {
+          id: 'spawn-call-1',
+          type: 'tool',
+          name: 'spawn_agent',
+          status: 'processing',
+          created_at: at,
+          timestamp: at,
+        },
+        {
+          id: 'pipe-call-1',
+          type: 'tool',
+          name: 'deploy_pipeline',
+          status: 'processing',
+          created_at: at,
+          timestamp: at,
+          toolkit_type: 'pipeline',
+          agent_type: 'pipeline',
+          is_pipeline: true,
+          parent_agent_call_id: 'pipe-call-1',
+          parent_agent_path: [{ name: 'deploy_pipeline', call_id: 'pipe-call-1', is_pipeline: true }],
+        },
+      ]) as unknown as ChatMessage['toolActions'],
+      subAgents: [
+        {
+          agentId: 'a_lane_1',
+          parentCallId: 'spawn-call-1',
+          ordinal: 1,
+          depth: 1,
+          displayName: 'LaneWorker',
+          status: 'running',
+          steps: 1,
+          items: [],
+          children: [],
+        },
+      ],
+    };
+
+    const runs = buildTranscriptRuns([rootMessage], { isPipelineConversation: false, isStopping: false, assistantName: 'Coordinator' });
+    const laneRun = runs.find((r) => r.targetCallId === 'a_lane_1');
+    const pipeRun = runs.find((r) => r.name === 'deploy_pipeline');
+    expect(laneRun?.steerable).toBe(true);
+    expect(pipeRun?.steerable).toBe(false);
+    expect(pipeRun?.targetCallId).toBeUndefined();
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const { unmount } = renderWithTheme(
+      <QueryClientProvider client={queryClient}>
+        <ChatMessageList
+          chatHistory={[rootMessage]}
+          isStreaming
+          projectId="2"
+          assistant={{ name: 'Coordinator', conversationUuid: 'conv-1' }}
+          steering
+        />
+      </QueryClientProvider>,
+    );
+
+    // Open runs rail, select running LaneWorker (a_lane_1), and steer it directly.
+    fireEvent.click(screen.getByTestId('chat-runs-toggle-btn'));
+    fireEvent.click(screen.getByRole('button', { name: /LaneWorker/ }));
+    const childForm = screen.getByTestId('chat-transcript-steer-form');
+    fireEvent.change(within(childForm).getByRole('textbox'), { target: { value: 'Check OAuth edge' } });
+    fireEvent.submit(childForm);
+
+    await waitFor(() =>
+      expect(posted).toEqual([{ content: 'Check OAuth edge', target_call_id: 'a_lane_1' }]),
+    );
+    expect(useChatSteeringStore.getState().own[respId]).toBeUndefined();
+
+    // Selecting the pipeline node replaces TranscriptSteerFooter with PipelineControlStrip.
+    const railPipeBtn = screen.getByRole('button', { name: /deploy_pipeline/ });
+    fireEvent.click(railPipeBtn);
+    expect(screen.queryByTestId('chat-transcript-steer-form')).toBeNull();
+    expect(screen.getByTestId('chat-pipeline-control-strip')).toBeInTheDocument();
+    unmount();
+
+    // Simulate F5 reload after the child lane completed: opening LaneWorker hydrates child steering items.
+    useChatSteeringStore.resetForTests();
+    const settledMessage: ChatMessage = {
+      ...rootMessage,
+      isLoading: false,
+      isStreaming: false,
+      content: 'Done.',
+      subAgents: [
+        {
+          ...(rootMessage.subAgents?.[0] as NonNullable<ChatMessage['subAgents']>[number]),
+          status: 'completed',
+        },
+      ],
+    };
+    const { unmount: unmountReload } = renderWithTheme(
+      <QueryClientProvider client={queryClient}>
+        <ChatMessageList chatHistory={[settledMessage]} isStreaming={false} projectId="2" steering />
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByTestId('chat-runs-toggle-btn'));
+    fireEvent.click(screen.getByRole('button', { name: /LaneWorker/ }));
+    await waitFor(() =>
+      expect(screen.getByTestId('chat-transcript-steer-item')).toHaveTextContent('reloaded child directive'),
+    );
+    unmountReload();
+
+    // Root non-pipeline run (tier === 0) omits target_call_id when steered directly.
+    useChatSteeringStore.resetForTests();
+    const rootOnlyMsg: ChatMessage = {
+      id: respId,
+      role: 'assistant',
+      name: 'Coordinator',
+      content: '',
+      createdAt: at,
+      isLoading: true,
+      isStreaming: true,
+    };
+    const rootPosted: Array<Record<string, unknown>> = [];
+    server.use(
+      http.post(`*/elitea_core/task/prompt_lib/2/${respId}/steering`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        rootPosted.push(body);
+        return HttpResponse.json(
+          {
+            id: 'steer-root-only',
+            response_message_id: respId,
+            target_call_id: null,
+            state: 'pending',
+            content: body['content'],
+            revision: 1,
+          },
+          { status: 202 },
+        );
+      }),
+    );
+    const rootRuns = [
+      {
+        id: `root:${respId}`,
+        parentId: null,
+        tier: 0,
+        name: 'Coordinator',
+        kindLabel: 'Agent',
+        isTemporary: false,
+        dagCacheHit: false,
+        isPipeline: false,
+        inPipelineSubtree: false,
+        status: 'running' as const,
+        duration: '',
+        stepsCount: 0,
+        brief: 'Task',
+        messageId: respId,
+        guardrailsCount: 0,
+        steerable: true,
+        steps: [],
+      },
+    ];
+    const onSteerSpy = vi.fn(async (_runId: string, text: string) => {
+      const { queueSteering, newSteeringKey } = await import('@/entities/conversation/api/steeringApi');
+      const r = await queueSteering({ projectId: '2', responseMessageId: respId }, text, newSteeringKey());
+      expect(r.ok).toBe(true);
+    });
+    renderWithTheme(
+      <TranscriptWorkbenchShell runs={rootRuns} projectId="2" onSteerRun={onSteerSpy}>
+        <button type="button" onClick={() => {}}>anchor</button>
+      </TranscriptWorkbenchShell>,
+    );
+    fireEvent.click(screen.getByTestId('chat-runs-toggle-btn'));
+    const rootForm = screen.getByTestId('chat-transcript-steer-form');
+    fireEvent.change(within(rootForm).getByRole('textbox'), { target: { value: 'Keep root short' } });
+    fireEvent.submit(rootForm);
+    await waitFor(() => expect(rootPosted).toEqual([{ content: 'Keep root short' }]));
+    expect('target_call_id' in (rootPosted[0] ?? {})).toBe(false);
+    void rootOnlyMsg;
   });
 });
