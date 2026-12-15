@@ -139,7 +139,7 @@ describe('e2e specs never open a MUI Select with .click() (#3158)', () => {
     expect(comboboxClicks(`const box = page.getByRole('combobox', { name: 'Tags' });\nawait box.fill('a');`)).toEqual([]);
     expect(comboboxClicks(`// ${MARKER} Autocomplete\nawait page.getByTestId('x')\n  .getByRole('combobox')\n  .click();`)).toEqual([]);
     expect(comboboxClicks(`await page.route('**/*.png', r);\nawait a.getByRole('combobox').click();`)).toEqual([2]);
-    expect(comboboxClicks(`async function pick(sel: Locator) {\n  await sel.click();\n}\nawait pick(page.getByRole('combobox'));`)).toEqual([2]);
+    expect(comboboxClicks(`async function pick(select: Locator) {\n  await select.click();\n}\nawait pick(page.getByRole('combobox'));`)).toEqual([2]);
     expect(comboboxClicks(`// ${MARKER} Autocomplete\nawait box2.getByRole('combobox').click();`)).toEqual([]);
     expect(comboboxClicks(`await a.getByRole('combobox').click(); // ${MARKER} Autocomplete`)).toEqual([]);
   });
