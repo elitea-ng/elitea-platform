@@ -51,6 +51,21 @@ if [ -z "$PGB" ] || [ ! -x "$PGB/initdb" ]; then
   exit 1
 fi
 
+if ! python3 -c 'import yaml' 2>/dev/null; then
+  echo "FAIL: python3 has no PyYAML (pip install pyyaml, or put a python3 that has it first on PATH)" >&2
+  exit 1
+fi
+
+# The chart's 30-second live window is the host's replicaLiveChecks x
+# claimCheckInterval (pgstore.go, fleetQuery). If those constants move, the
+# scaler and the host disagree on which replicas are alive: fail here.
+PGSTORE="$ROOT/services/elitea-subapp-host/internal/spi/pgstore.go"
+if ! grep -Eq '^[[:space:]]*claimCheckInterval[[:space:]]*=[[:space:]]*10 \* time\.Second' "$PGSTORE" ||
+   ! grep -Eq '^[[:space:]]*replicaLiveChecks[[:space:]]*=[[:space:]]*3$' "$PGSTORE"; then
+  echo "FAIL: $PGSTORE no longer has claimCheckInterval = 10s and replicaLiveChecks = 3; update the 30-second window in templates/_scaling.tpl and this test" >&2
+  exit 1
+fi
+
 TMP="$(mktemp -d)"
 PGDATA="$TMP/data"
 SOCK="$TMP/sock"
