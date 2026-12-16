@@ -79,6 +79,8 @@ export interface ShellRowProps {
   bold?: boolean;
   /** An always-shown status at the label's end (the activity glyph); gives way to `trailing` on hover, as `meta` does. */
   status?: ReactNode;
+  /** A control of its own after the row's button, always shown (a date group's "N needs you", issue 3915). */
+  statusAction?: ReactNode;
 }
 
 const ONE_LINE = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } as const;
@@ -241,7 +243,7 @@ function RowTrailing({ trailing }: { readonly trailing: ReactNode }): React.JSX.
 
 export function ShellRow(props: ShellRowProps): React.JSX.Element {
   const { label, icon, selected = false, indent = 0, to, onClick, create, trailing, trailingOnHover = false, trailingRoom = '3.75rem', meta, muted = false, title, testId, ariaExpanded, onContextMenu } = props;
-  const { disclosure, reserveIcon = false, dropActive = false, labelClassName, metaTestId, bold, status } = props;
+  const { disclosure, reserveIcon = false, dropActive = false, labelClassName, metaTestId, bold, status, statusAction } = props;
   const swaps = trailing !== undefined && trailingOnHover;
   const link = to === undefined ? {} : { component: Link, to };
   return (
@@ -277,6 +279,7 @@ export function ShellRow(props: ShellRowProps): React.JSX.Element {
         <RowMeta meta={meta} testId={metaTestId} />
         <RowStatus status={status} />
       </ButtonBase>
+      {statusAction}
       <RowTrailing trailing={trailing} />
       {create !== undefined && <RowCreateButton create={create} />}
     </Box>

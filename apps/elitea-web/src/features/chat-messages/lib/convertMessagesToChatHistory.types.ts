@@ -60,6 +60,12 @@ export interface ChatMessage {
   readonly createdAt: string;
   /** Timestamp of the latest `agent_llm_start` frame in the live stream, for duration bounds on intermediate thoughts. */
   readonly lastLlmStartAt?: string | number | undefined;
+  /**
+   * When the model last finished (`agent_llm_end`) with no later `agent_llm_start` (issue 3914). The
+   * turn stays busy until `pipeline_finish`, which the worker sends only after it has settled the run,
+   * so the answer is on screen first; "Worked for" stops here rather than at the turn's end.
+   */
+  readonly llmEndedAt?: string | number | undefined;
   /** When the row was last REWRITTEN, present only when it has been (issue 975): a regeneration rewrites the answer in place and keeps `createdAt`, so this — preferred by the renderer, `createdAt` as the fallback — is when the text on screen actually arrived. */ readonly updatedAt?: string | undefined;
   readonly messageItems?: readonly MessageItemWire[] | undefined;
   readonly userId?: string | undefined;

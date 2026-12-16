@@ -43,11 +43,12 @@ import { AnswerMarkers, StepLimitNotice } from './UnattendedMarkers';
 import { stoppedAtStepLimit } from '../../lib/unattendedMarks';
 import { groundingOf } from '../../lib/grounding';
 import { ApplicationAnswerActions } from './ApplicationAnswerActions';
-import { answerRootSx, answerSurfaceSx, swarmAccordionSlotSx, swarmAgentBadgeSx } from './ApplicationAnswer.styles';
+import { answerRootSx, answerSurfaceSx, swarmAgentBadgeSx } from './ApplicationAnswer.styles';
 import { ApplicationAnswerLoading } from './ApplicationAnswerLoading';
 import { ApplicationAnswerApprovals, useAnswerApprovalModel } from './ApplicationAnswerApprovals';
 import { AssistantCaption } from './MessageAvatar';
-import { actionKey, asDraft, ApplicationAnswerThinking, swarmChildContent } from './ApplicationAnswerThinking';
+import { asDraft, ApplicationAnswerThinking } from './ApplicationAnswerThinking';
+import { SwarmChildAnswers } from './SwarmChildAnswers';
 import { matchSubAgentLanesToActions } from '../../lib/subAgentAnchors';
 import { ChatContinue } from '../chat-continue/ChatContinue';
 import { AskUserAnswerSummary } from '../chat-hitl-actions/AskUserAnswerSummary';
@@ -68,8 +69,6 @@ import { delegationRefusalExplainsFailure } from '@/shared/lib/runtimeFailure';
 
 import { GoalCheckNotice, RunBriefCard } from '@/entities/run-brief';
 import { t } from '@/shared/i18n';
-import { BasicAccordion } from '@/shared/ui/BasicAccordion';
-import { Markdown } from '@/shared/ui/Markdown';
 import { TOOL_ACTION_TYPES, ToolActionStatus } from '@/shared/lib/chat';
 
 import type { SubAgentGroupable } from '../../lib/subAgentGrouping';
@@ -280,6 +279,7 @@ export function ApplicationAnswer({
         <ApplicationAnswerThinking
           actions={nonSwarmChildActions}
           isStreaming={isActivelyProcessing}
+          workEndedAt={answer.llmEndedAt}
           subAgentTypeByName={subAgentTypeByName}
           pendingInstanceKeys={pendingInstanceKeys}
           subAgents={answer.subAgents}
@@ -289,23 +289,7 @@ export function ApplicationAnswer({
 
       <CloudSubAgents lanes={fallbackSubAgents} notices={answer.delegationNotices} />
 
-      {!isProcessing && swarmChildActions.length > 0 && (
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mb: 0.5, width: '100%' }}>
-          {swarmChildActions.map((action, index) => (
-            <BasicAccordion
-              key={actionKey(action, index)}
-              defaultExpanded={false}
-              slotSx={swarmAccordionSlotSx}
-              items={[
-                {
-                  title: asDraft(action).name || 'Sub-agent',
-                  content: <Markdown>{swarmChildContent(action)}</Markdown>,
-                },
-              ]}
-            />
-          ))}
-        </Box>
-      )}
+      {!isProcessing && <SwarmChildAnswers actions={swarmChildActions} />}
 
       {!isProcessing && <SkippedCapabilitiesNotice skipped={skippedCapabilities} />}
 
