@@ -411,6 +411,23 @@ fn go_pkg_dir(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(d, _)| d)
 }
 
+fn is_go_test_file(path: &str) -> bool {
+    let Some(name) = std::path::Path::new(path)
+        .file_name()
+        .and_then(|s| s.to_str())
+    else {
+        return false;
+    };
+    matches!(
+        name.as_bytes(),
+        [.., b'_', b't', b'e', b's', b't', b'.', b'g', b'o']
+    )
+}
+
+fn is_external_test_pkg(pkg: &str) -> bool {
+    matches!(pkg.as_bytes(), [_, .., b'_', b't', b'e', b's', b't'])
+}
+
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn link_enhanced(
     files: &[String],
@@ -493,6 +510,52 @@ fn link_enhanced(
         }
     }
 
+    let mut pkg_expected_pkg: HashMap<&str, Option<&str>> = HashMap::with_capacity(pkg_files.len());
+    for (&dir, dir_files) in &pkg_files {
+        let mut found: Option<&str> = None;
+        let mut ambiguous = false;
+        for &f in dir_files {
+            if build_ignored[f] || is_go_test_file(&files[f]) {
+                continue;
+            }
+            if let Some(pkg) = package_names[f].as_deref().filter(|p| !p.is_empty()) {
+                match found {
+                    None => found = Some(pkg),
+                    Some(prev) if prev == pkg => {}
+                    Some(_) => {
+                        ambiguous = true;
+                        break;
+                    }
+                }
+            }
+        }
+        pkg_expected_pkg.insert(dir, (!ambiguous).then_some(found).flatten());
+    }
+
+    for (idx, (path, result)) in files.iter().zip(results.iter_mut()).enumerate() {
+        let is_test = is_go_test_file(path);
+        if let Some(pkg) = package_names[idx].as_ref().filter(|p| !p.is_empty()) {
+            result
+                .metadata
+                .insert("package_name".to_owned(), Value::String(pkg.clone()));
+        }
+        result
+            .metadata
+            .insert("build_ignored".to_owned(), Value::Bool(build_ignored[idx]));
+        result
+            .metadata
+            .insert("is_test".to_owned(), Value::Bool(is_test));
+        result.metadata.insert(
+            "is_external_test".to_owned(),
+            Value::Bool(
+                is_test
+                    && package_names[idx]
+                        .as_deref()
+                        .is_some_and(is_external_test_pkg),
+            ),
+        );
+    }
+
     // Resolve `Imports` specifiers via `go.mod` module prefix & local `replace` directives
     let workspace = gomod::GoWorkspace::discover(files, sources);
     let mut file_imported_pkgs: Vec<std::collections::BTreeMap<String, String>> =
@@ -528,6 +591,12 @@ fn link_enhanced(
             {
                 rel.annotations
                     .insert("resolved_dir".to_owned(), Value::String(dir.clone()));
+                if let Some(Some(exp_pkg)) = pkg_expected_pkg.get(dir.as_str()) {
+                    rel.annotations.insert(
+                        "target_package".to_owned(),
+                        Value::String((*exp_pkg).to_owned()),
+                    );
+                }
                 let local = rel
                     .annotations
                     .get("alias")
