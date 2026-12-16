@@ -924,6 +924,12 @@ async fn an_in_progress_row_without_its_lease_reads_as_interrupted() {
         source(&sources::status_document(&pool, key).await.expect("status"))["status"],
         json!("in_progress")
     );
+    // Another source left `in_progress` by an earlier interrupted run.
+    let other = sources::SourceStatus {
+        toolkit_id: "6".to_owned(),
+        ..status.clone()
+    };
+    sources::start(&pool, key, &other).await.expect("start");
     let next = sources::lease(&pool, key)
         .await
         .expect("lease")
@@ -933,6 +939,13 @@ async fn an_in_progress_row_without_its_lease_reads_as_interrupted() {
         .await
         .expect("status");
     assert_eq!(source(&running)["status"], json!("in_progress"));
+    // The lease is per graph: one run is live, the newest; the older
+    // `in_progress` row of another source is not the current run.
+    assert_eq!(
+        running["sources"]["6"]["status"],
+        json!("error"),
+        "{running}"
+    );
     next.release().await.expect("release");
 }
 

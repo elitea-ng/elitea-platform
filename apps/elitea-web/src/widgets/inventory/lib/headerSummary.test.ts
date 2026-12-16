@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
+import type { InventorySource } from '@/entities/inventory';
+
 import { headerSummary, toolkitDescription } from './headerSummary';
 
-type StatusRow = NonNullable<Parameters<typeof headerSummary>[1]>[number];
-
-function row(overrides: Partial<StatusRow>): StatusRow {
+function row(overrides: Partial<InventorySource>): InventorySource {
   return {
-    source: 'github:1',
+    toolkitId: '1',
+    name: 'repo',
+    type: 'github',
+    branch: '',
+    filePatterns: '',
+    excludePatterns: '',
+    preset: '',
     status: 'completed',
     entityCount: 0,
     relationCount: 0,
@@ -18,36 +24,59 @@ function row(overrides: Partial<StatusRow>): StatusRow {
 
 describe('headerSummary', () => {
   it('counts nothing before the status read answered', () => {
-    expect(headerSummary(2, null)).toEqual({ sources: 2, entities: null, relations: null, lastCompletedRun: '' });
+    expect(headerSummary([row({}), row({ toolkitId: '2' })], false)).toEqual({
+      sources: 2,
+      entities: null,
+      relations: null,
+      lastCompletedRun: '',
+      running: false,
+    });
   });
 
   it('adds the sources’ counts and takes the latest COMPLETED run, read as UTC', () => {
-    const summary = headerSummary(3, [
-      row({ entityCount: 4, relationCount: 2, lastUpdated: '2026-12-15T08:00:00.000000' }),
-      row({ source: 'github:2', entityCount: 6, relationCount: 1, lastUpdated: '2026-12-16T09:30:00.250000' }),
-      // A later run that did not complete is not the last COMPLETED one.
-      row({ source: 'github:3', status: 'error', entityCount: null, lastUpdated: '2026-12-16T10:00:00' }),
-    ]);
+    const summary = headerSummary(
+      [
+        row({ entityCount: 4, relationCount: 2, lastUpdated: '2026-12-15T08:00:00.000000' }),
+        row({ toolkitId: '2', entityCount: 6, relationCount: 1, lastUpdated: '2026-12-16T09:30:00.250000' }),
+        // A later run that did not complete is not the last COMPLETED one.
+        row({ toolkitId: '3', status: 'error', entityCount: null, lastUpdated: '2026-12-16T10:00:00' }),
+      ],
+      true,
+    );
     expect(summary).toEqual({
       sources: 3,
       entities: 10,
       relations: 3,
       lastCompletedRun: '2026-12-16T09:30:00.250Z',
+      running: false,
     });
   });
 
+  it('leaves out a removed source whose status the engine still holds', () => {
+    // joinSources keeps such a row with no toolkit id.
+    const summary = headerSummary(
+      [
+        row({ entityCount: 10, relationCount: 4, lastUpdated: '2026-12-15T08:00:00' }),
+        row({ toolkitId: '', name: 'github:old', entityCount: 30, relationCount: 9, lastUpdated: '2026-12-16T08:00:00' }),
+      ],
+      true,
+    );
+    expect(summary).toMatchObject({ sources: 1, entities: 10, relations: 4, lastCompletedRun: '2026-12-15T08:00:00.000Z' });
+  });
+
   it('keeps a timestamp that already names its zone', () => {
-    expect(headerSummary(1, [row({ lastUpdated: '2026-12-16T09:30:00+02:00' })]).lastCompletedRun).toBe(
+    expect(headerSummary([row({ lastUpdated: '2026-12-16T09:30:00+02:00' })], true).lastCompletedRun).toBe(
       '2026-12-16T07:30:00.000Z',
     );
   });
 
-  it('reports no completed run for an inventory that never finished one', () => {
-    expect(headerSummary(1, [row({ status: 'in_progress', lastUpdated: '2026-12-16T09:30:00' })])).toEqual({
+  it('says a run is under way and that none completed yet', () => {
+    expect(headerSummary([row({ status: 'in_progress', lastUpdated: '2026-12-16T09:30:00' })], true)).toEqual({
       sources: 1,
       entities: 0,
       relations: 0,
       lastCompletedRun: '',
+      running: true,
     });
   });
 });

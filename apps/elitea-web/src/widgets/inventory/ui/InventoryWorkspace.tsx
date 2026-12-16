@@ -29,7 +29,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   INVENTORY_FAMILY,
   inventoryConfig,
-  inventoryDocuments,
   inventoryToolkitToolsKey,
   useInventoryTool,
   useSourceToolkitNames,
@@ -155,14 +154,14 @@ export function InventoryWorkspace({
   // query key, so one invocation), kept on while another tab is open because
   // the header is on screen on every tab.
   const statusRead = useInventoryTool(target, INVENTORY_FAMILY, 'get_sources_status', {});
+  // `sources` reads the same query's cached answer even while its tab is
+  // closed (a disabled query still returns cached data), so the header joins
+  // the statuses exactly as the Sources tab does.
   const summary = useMemo(
-    () =>
-      headerSummary(
-        configuredSourceIds.length,
-        statusRead.data === undefined ? null : inventoryDocuments.sourceStatuses(statusRead.data.document),
-      ),
-    [configuredSourceIds.length, statusRead.data],
+    () => headerSummary(sources.sources, statusRead.data !== undefined),
+    [sources.sources, statusRead.data],
   );
+  const statusFailed = statusRead.isError;
   const description = toolkitDescription(toolkit);
 
   /**
@@ -207,7 +206,7 @@ export function InventoryWorkspace({
 
   return (
     <Box sx={pageSx} data-testid="inventory-workspace">
-      <InventoryHeader name={name} description={description} summary={summary} />
+      <InventoryHeader name={name} description={description} summary={summary} statusFailed={statusFailed} />
       <Box sx={tabBarSx}>
         <BaseTabs
           value={tab}

@@ -386,42 +386,77 @@ pub async fn status_document(pool: &PgPool, key: GraphKey) -> Result<Value> {
 /// the lease free is a run that was interrupted: it is answered as `error`,
 /// saying so. Nothing is written; the next run overwrites the row.
 ///
+/// The lease is per graph, so at most one run is live: while it is held,
+/// only the newest `in_progress` row (by `started_at`) is running, and an
+/// older one is a run interrupted earlier.
+///
 /// The lease is looked at, never taken, so a run starting now is not
-/// refused. The rows are read again after a free lease was seen, and a row
-/// is called interrupted only when it is the same run in both reads (same
-/// `started_at`): a run that ended in between answers its own end, and one
-/// that started in between answers as running.
+/// refused. After a free lease was seen the rows are read again and the
+/// lease looked at once more. A row is called interrupted only when the
+/// lease is still free and it is the same run in both reads (same
+/// `started_at`): a run that ended in between answers its own end, and a run
+/// that took the lease in between answers as running (its row may still be
+/// the old one until `start` writes it: running is the safe answer).
 ///
 /// # Errors
 ///
 /// [`StoreError::Database`].
 pub async fn live_status_document(pool: &PgPool, key: GraphKey) -> Result<Value> {
-    let first = status_document(pool, key).await?;
-    let running = |document: &Value| -> Vec<(String, Value)> {
-        document["sources"]
-            .as_object()
-            .into_iter()
-            .flatten()
-            .filter(|(_, row)| row["status"] == json!("in_progress"))
-            .map(|(id, row)| (id.clone(), row["started_at"].clone()))
-            .collect()
-    };
+    let mut first = status_document(pool, key).await?;
     let seen = running(&first);
-    if seen.is_empty() || lease_held(pool, key).await? {
+    if seen.is_empty() {
+        return Ok(first);
+    }
+    if lease_held(pool, key).await? {
+        mark_older_runs(&mut first);
         return Ok(first);
     }
     let mut second = status_document(pool, key).await?;
+    if lease_held(pool, key).await? {
+        mark_older_runs(&mut second);
+        return Ok(second);
+    }
     for (toolkit_id, started_at) in running(&second) {
-        if !seen.contains(&(toolkit_id.clone(), started_at.clone())) {
-            continue;
-        }
-        if let Some(row) = second["sources"][&toolkit_id].as_object_mut() {
-            row.insert("status".to_owned(), json!("error"));
-            row.insert("error_message".to_owned(), json!(interrupted(&started_at)));
-            row.insert("progress_message".to_owned(), Value::Null);
+        if seen.contains(&(toolkit_id.clone(), started_at.clone())) {
+            mark_interrupted(&mut second, &toolkit_id, &started_at);
         }
     }
     Ok(second)
+}
+
+/// The `in_progress` rows of a status document: `(toolkit_id, started_at)`.
+fn running(document: &Value) -> Vec<(String, Value)> {
+    document["sources"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, row)| row["status"] == json!("in_progress"))
+        .map(|(id, row)| (id.clone(), row["started_at"].clone()))
+        .collect()
+}
+
+/// With the lease held, every `in_progress` row but the newest is interrupted.
+fn mark_older_runs(document: &mut Value) {
+    let rows = running(document);
+    // ISO 8601 text of one format: its order is the time order.
+    let newest = rows
+        .iter()
+        .max_by(|a, b| a.1.as_str().unwrap_or("").cmp(b.1.as_str().unwrap_or("")))
+        .map(|(id, _)| id.clone());
+    for (toolkit_id, started_at) in rows {
+        if Some(&toolkit_id) != newest.as_ref() {
+            mark_interrupted(document, &toolkit_id, &started_at);
+        }
+    }
+}
+
+/// Answer `toolkit_id`'s row as the interrupted run it is.
+fn mark_interrupted(document: &mut Value, toolkit_id: &str, started_at: &Value) {
+    if let Some(row) = document["sources"][toolkit_id].as_object_mut() {
+        row.insert("status".to_owned(), json!("error"));
+        row.insert("error_message".to_owned(), json!(interrupted(started_at)));
+        row.insert("progress_message".to_owned(), Value::Null);
+    }
 }
 
 /// What an interrupted run's source says.
