@@ -440,6 +440,39 @@ func TestAnExpandedSourceObjectIsRefusedRatherThanMerged(t *testing.T) {
 	}
 }
 
+// Issue 3901: the web names a source by the id `settings.sources` stores, a
+// string, and the facade refused it ("must be a row id, not a string"), so
+// Run ingestion and the estimate always answered 400. A string of digits is
+// the same row id; every tool that names a source goes through this read.
+func TestASourceIdAsADigitStringExpandsLikeTheNumber(t *testing.T) {
+	// The three ExpandingTools share this one rewrite; the owner id is read
+	// by the same function, so an agent sending it as a string works too.
+	body := `{"configuration":{"application_id":"7","project_id":42,"parameters":{"bucket":"kg"}},` +
+		`"parameters":{"toolkit_id":"` + strconv.Itoa(int(githubRow)) + `"}}`
+	decoded, err := rewrite(t, sources(t, &countingSettings{}, &recordingMinter{}, config()), body)
+	if err != nil {
+		t.Fatalf("a digit-string toolkit_id was refused: %v", err)
+	}
+	if source := sourceOf(t, decoded); source["repository"] != "acme/widgets" {
+		t.Errorf("the digit string did not expand the source row: %v", source)
+	}
+}
+
+func TestASourceIdThatIsNotDigitsIsStillRefused(t *testing.T) {
+	for _, id := range []string{`""`, `"abc"`, `" 101"`, `"+101"`, `"-101"`, `"1e2"`,
+		`"101.0"`, `"0x65"`, `"0"`, `"99999999999"`, `true`, `[101]`, `101.5`} {
+		settings := &countingSettings{}
+		body := `{"configuration":{"application_id":7},"parameters":{"toolkit_id":` + id + `}}`
+		_, err := rewrite(t, sources(t, settings, &recordingMinter{}, config()), body)
+		if !errors.Is(err, material.ErrRejected) {
+			t.Errorf("toolkit_id %s: want a rejection, got %v", id, err)
+		}
+		if sealed, decrypts := settings.counts(); sealed != 0 || decrypts != 0 {
+			t.Errorf("toolkit_id %s reached the resolver", id)
+		}
+	}
+}
+
 func TestAnExpandedApplicationIdIsRefused(t *testing.T) {
 	body := `{"configuration":{"application_id":{"sources":[999]}},"parameters":{"toolkit_id":999}}`
 	_, err := rewrite(t, sources(t, &countingSettings{}, &recordingMinter{}, config()), body)

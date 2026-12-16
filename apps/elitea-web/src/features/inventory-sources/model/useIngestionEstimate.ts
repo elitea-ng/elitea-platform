@@ -17,6 +17,7 @@ import { INVENTORY_FAMILY, runInventoryTool, type InventoryTarget } from '@/enti
 import { t } from '@/shared/i18n';
 
 import { readEstimate, type IngestionEstimate } from '../lib/estimate';
+import { sourceRowId } from '../lib/sourceRowId';
 
 /**
  * How long the estimate may take: the engine's clone timeout (ten minutes by
@@ -76,7 +77,8 @@ export function useIngestionEstimate(target: InventoryTarget): IngestionEstimate
         target,
         INVENTORY_FAMILY,
         'run_ingestion',
-        { toolkit_id: sourceToolkitId, estimate_only: true, output_format: 'json' },
+        // A number: the facade reads the source as a row id (issue 3901).
+        { toolkit_id: sourceRowId(sourceToolkitId), estimate_only: true, output_format: 'json' },
         {
           signal: controller.signal,
           intervalMs: ESTIMATE_POLL_INTERVAL_MS,

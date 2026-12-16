@@ -51,6 +51,31 @@ afterEach(() => {
 });
 
 describe('useIngestionEstimate', () => {
+  it('names the source by its row id, a number, as the facade reads it (issue 3901)', async () => {
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(INVOKE_ROUTE, async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ invocation_id: 'est-1', status: 'Started' });
+      }),
+      http.get(INVOCATION_ROUTE, () => HttpResponse.json({ status: 'InProgress' })),
+      http.delete(INVOCATION_ROUTE, () => new HttpResponse(null, { status: 204 })),
+    );
+    const { result } = renderHookWithProviders(() => useIngestionEstimate(TARGET));
+    act(() => {
+      result.current.request('9010');
+    });
+    await waitFor(() => {
+      expect(bodies).toHaveLength(1);
+    });
+    expect(bodies[0]).toMatchObject({
+      parameters: { toolkit_id: 9010, estimate_only: true, output_format: 'json' },
+    });
+    act(() => {
+      result.current.clear();
+    });
+  });
+
   it('stops the engine estimate when the dialog is closed', async () => {
     const { cancelled } = serveRunningEstimates();
     const { result } = renderHookWithProviders(() => useIngestionEstimate(TARGET));

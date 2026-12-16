@@ -3,10 +3,12 @@
  * that select its files (issue 3889).
  *
  * THE STORED FORM IS THE ENGINE'S. `source_configs[<id>]` keeps
- * `file_patterns` and `exclude_patterns` as ONE comma-separated string each,
- * and the engine splits them on commas (`ingest/source.rs` `patterns`). The
- * editor shows one pattern per line, which is easier to read and to change;
- * these functions are the only place the two forms meet.
+ * `file_patterns` and `exclude_patterns` as ONE string each, and the engine
+ * splits them on commas and on line breaks (`ingest/source.rs` `patterns`;
+ * line breaks since issue 3901, so a scope saved through the API one glob per
+ * line selects what it says). This editor saves the comma-joined form and
+ * shows one pattern per line, which is easier to read and to change; these
+ * functions are the only place the two forms meet.
  *
  * A PATTERN WITH A COMMA CANNOT BE STORED. The engine would split it into two
  * patterns that select something else, so the editor refuses it rather than
@@ -23,10 +25,10 @@ export interface SourceScope {
   readonly exclude: string;
 }
 
-/** The stored comma-separated patterns as lines. */
+/** The stored patterns, separated by commas or line breaks, as lines. */
 export function patternLines(stored: string): string {
   return stored
-    .split(',')
+    .split(/[,\r\n]/)
     .map((pattern) => pattern.trim())
     .filter((pattern) => pattern !== '')
     .join('\n');

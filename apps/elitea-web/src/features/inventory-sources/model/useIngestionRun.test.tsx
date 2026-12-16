@@ -108,7 +108,7 @@ describe('useIngestionRun', () => {
     // `full_rebuild: false` is NOT sent: the provider's merge ignores a falsy
     // tool argument anyway, and sending it suggests it turns a configured
     // rebuild off.
-    expect(invokes[0]?.parameters).toEqual({ toolkit_id: '9010' });
+    expect(invokes[0]?.parameters).toEqual({ toolkit_id: 9010 });
   });
 
   it('sends full_rebuild only when it is asked for', async () => {
@@ -121,7 +121,7 @@ describe('useIngestionRun', () => {
     await waitFor(() => {
       expect(invokes).toHaveLength(1);
     });
-    expect(invokes[0]?.parameters).toEqual({ toolkit_id: '9010', full_rebuild: true });
+    expect(invokes[0]?.parameters).toEqual({ toolkit_id: 9010, full_rebuild: true });
   });
 
   it('sends confirm only for a run the user confirmed after the estimate', async () => {
@@ -136,7 +136,7 @@ describe('useIngestionRun', () => {
     });
     // Without `confirm` the engine estimates again and refuses a run above
     // its threshold; with it, the guard the user already passed is skipped.
-    expect(invokes[0]?.parameters).toEqual({ toolkit_id: '9010', confirm: true });
+    expect(invokes[0]?.parameters).toEqual({ toolkit_id: 9010, confirm: true });
   });
 
   it('refuses a start with no source, which has nothing to ingest', () => {

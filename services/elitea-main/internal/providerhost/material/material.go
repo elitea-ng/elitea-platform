@@ -27,6 +27,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"strconv"
 	"strings"
 )
 
@@ -161,15 +162,18 @@ func FirstString(parameters map[string]json.RawMessage, keys ...string) string {
 
 // RowID reads a positive row id a client named.
 //
-// A NUMBER, and only a number. A client sending an expanded object instead is
-// a client pushing its own credentials — refused rather than merged, because
-// merging would leave the caller in control of which token the provider uses.
+// A NUMBER, or a string of decimal digits, and nothing else. The string form
+// is the same id (issue 3901): the web keeps source ids as the strings
+// `settings.sources` stores, and an agent may send either. A client sending
+// an expanded object instead is a client pushing its own credentials —
+// refused rather than merged, because merging would leave the caller in
+// control of which token the provider uses.
 func RowID(encoded json.RawMessage, field string) (int32, error) {
 	if len(bytes.TrimSpace(encoded)) == 0 || IsNull(encoded) {
 		return 0, fmt.Errorf("%w: %s is required", ErrRejected, field)
 	}
-	var id int32
-	if err := json.Unmarshal(encoded, &id); err != nil {
+	id, ok := rowIDNumber(encoded)
+	if !ok {
 		return 0, fmt.Errorf("%w: %s must be a row id, not %s",
 			ErrRejected, field, Describe(encoded))
 	}
@@ -177,6 +181,31 @@ func RowID(encoded json.RawMessage, field string) (int32, error) {
 		return 0, fmt.Errorf("%w: %s %d is not a row id", ErrRejected, field, id)
 	}
 	return id, nil
+}
+
+// rowIDNumber decodes a JSON number, or a JSON string holding only ASCII
+// decimal digits, that fits an int32. A sign, a space, a fraction, an
+// exponent or an empty string is not a row id: "digits only" keeps the
+// string form exactly as strict as the number form.
+func rowIDNumber(encoded json.RawMessage) (int32, bool) {
+	var id int32
+	if err := json.Unmarshal(encoded, &id); err == nil {
+		return id, true
+	}
+	var digits string
+	if err := json.Unmarshal(encoded, &digits); err != nil || digits == "" {
+		return 0, false
+	}
+	for _, r := range digits {
+		if r < '0' || r > '9' {
+			return 0, false
+		}
+	}
+	parsed, err := strconv.ParseInt(digits, 10, 32)
+	if err != nil {
+		return 0, false
+	}
+	return int32(parsed), true
 }
 
 // NarrowRowID converts to the width the platform's id columns use, or refuses.

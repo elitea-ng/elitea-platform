@@ -110,12 +110,19 @@ fn text(value: &Value) -> String {
     }
 }
 
-/// `_patterns`: a comma-separated string or a list; nothing left is `None`.
+/// `_patterns`: a string of patterns separated by commas or line breaks, or a
+/// list; nothing left is `None`.
+///
+/// BOTH SEPARATORS (issue 3901). The scope editor and the docs show one glob
+/// per line, and a scope saved through the API keeps that form
+/// (`"src/**\ndocs/**"`); splitting on commas alone handed the selector ONE
+/// glob containing a line break, which matches nothing. A comma still
+/// separates too, so the comma-joined form the web saves keeps working.
 fn patterns(raw: &Map<String, Value>, key: &str) -> Result<Option<Vec<String>>, EngineError> {
     let items: Vec<String> = match raw.get(key) {
         None | Some(Value::Null) => return Ok(None),
         Some(Value::String(text)) => text
-            .split(',')
+            .split([',', '\n', '\r'])
             .map(str::trim)
             .filter(|item| !item.is_empty())
             .map(str::to_owned)
@@ -127,7 +134,7 @@ fn patterns(raw: &Map<String, Value>, key: &str) -> Result<Option<Vec<String>>, 
             .collect(),
         Some(other) => {
             return Err(invalid(format!(
-                "source.{key} must be a list or a comma-separated string, got {}",
+                "source.{key} must be a list or a comma- or line-separated string, got {}",
                 json_type(other)
             )));
         }
@@ -352,6 +359,34 @@ mod tests {
                 "branch": "dev",
             }))
         );
+    }
+
+    #[test]
+    fn patterns_split_on_line_breaks_and_commas() {
+        // Issue 3901: the stored one-glob-per-line form selected nothing.
+        let Ok(source) = parse(&json!({
+            "type": "github",
+            "file_patterns": "src/**/*.rs\r\ndocs/**, *.md\n\n  \n",
+            "exclude_patterns": "target/**\nvendor/*",
+        })) else {
+            panic!("parses");
+        };
+        assert_eq!(
+            source.whitelist,
+            Some(vec![
+                "src/**/*.rs".to_owned(),
+                "docs/**".to_owned(),
+                "*.md".to_owned(),
+            ])
+        );
+        assert_eq!(
+            source.blacklist,
+            Some(vec!["target/**".to_owned(), "vendor/*".to_owned()])
+        );
+        let Ok(blank) = parse(&json!({"type": "github", "file_patterns": "\n , \r\n"})) else {
+            panic!("parses");
+        };
+        assert_eq!(blank.whitelist, None, "only separators is no scope");
     }
 
     #[test]
