@@ -92,7 +92,10 @@ describe('useChatModelSettings', () => {
     ['high', null],
     ['off', 0.6],
   ] as const)('saves reasoning %s with a compatible temperature', async (effort, temperature) => {
+    // The mock refuses the pair the way participant_settings.go does, so a
+    // regression shows as onError and a rolled-back effort, not only a body.
     const writes = vi.fn();
+    let catalogueServed = false;
     server.use(
       http.put(`${BASE}/elitea_core/entity_settings/prompt_lib/77/5/p-user`, async ({ request }) => {
         const body = await request.json() as { llm_settings: Record<string, unknown> };
@@ -104,6 +107,10 @@ describe('useChatModelSettings', () => {
         return HttpResponse.json({ entity_settings: body });
       }),
       http.put(`${BASE}/elitea_core/conversation/prompt_lib/77/5`, () => HttpResponse.json({ id: '5' })),
+      http.get(`${BASE}/configurations/models/77`, () => {
+        catalogueServed = true;
+        return HttpResponse.json({ items: [{ name: 'gpt-5.4', project_id: 1, default: true }], default_model_name: '' });
+      }),
     );
     const activeConversation = {
       id: '5',
@@ -120,6 +127,9 @@ describe('useChatModelSettings', () => {
       { wrapper },
     );
 
+    // The catalogue arriving re-seeds the settings; apply after it, as a person would.
+    await waitFor(() => expect(catalogueServed).toBe(true));
+    await act(async () => { await Promise.resolve(); });
     act(() => result.current.onSetSettings({ reasoning_effort: effort }));
     await waitFor(() => expect(writes).toHaveBeenCalledWith(expect.objectContaining({
       reasoning_effort: effort,
