@@ -165,8 +165,8 @@ func TestTheInventoryApplicationWalksTheWholeSuite(t *testing.T) {
 		}
 	})
 
-	// legacy-v2 differs from legacy-v1 by two added tools and one corrected
-	// description, and nothing else. The same reason as above: a generator
+	// legacy-v2 differs from legacy-v1 by two added tools, one corrected
+	// description and two added run_ingestion arguments, and nothing else. The same reason as above: a generator
 	// edited a large document, and only a diff shows what it did not change.
 	t.Run("legacy-v2 adds two tools to legacy-v1 and corrects one description", func(t *testing.T) {
 		type toolkit struct {
@@ -239,6 +239,28 @@ func TestTheInventoryApplicationWalksTheWholeSuite(t *testing.T) {
 				t.Fatalf("%s: %d tools kept, legacy-v1 has %d", v1[i].Name, len(kept), len(v1[i].ProvidedTools))
 			}
 			for j := range kept {
+				if nameOf(kept[j]) == "run_ingestion" {
+					// legacy-v2 adds two optional run_ingestion arguments
+					// (#3889): the estimate, and the confirmation a run above
+					// the threshold needs. Nothing else of the tool changes.
+					var tool map[string]any
+					_ = json.Unmarshal(kept[j], &tool)
+					args, _ := tool["args_schema"].(map[string]any)
+					for _, added := range []string{"estimate_only", "confirm"} {
+						if _, ok := args[added]; !ok {
+							t.Fatalf("run_ingestion does not declare %s", added)
+						}
+						delete(args, added)
+					}
+					var before any
+					_ = json.Unmarshal(v1[i].ProvidedTools[j], &before)
+					b, _ := json.Marshal(before)
+					a, _ := json.Marshal(tool)
+					if !bytes.Equal(a, b) {
+						t.Fatalf("run_ingestion changed beyond its two added arguments")
+					}
+					continue
+				}
 				if nameOf(kept[j]) == "smart_normalize_types" {
 					if withoutDescription(kept[j]) != withoutDescription(v1[i].ProvidedTools[j]) {
 						t.Fatalf("smart_normalize_types changed beyond its description")

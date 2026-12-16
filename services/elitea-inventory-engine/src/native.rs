@@ -117,6 +117,17 @@ fn full_rebuild(params: &Map<String, Value>) -> bool {
     crate::retrieval::lenient_flag(params.get("full_rebuild"))
 }
 
+/// `run_ingestion`'s `confirm`, read STRICTLY: it lets a run past the
+/// size guard (#3889), so only `true` (or the text `true`) turns it on. A
+/// `1` or a `yes` is not a confirmation.
+fn confirmed(params: &Map<String, Value>) -> bool {
+    match params.get("confirm") {
+        Some(Value::Bool(on)) => *on,
+        Some(Value::String(text)) => text.trim().eq_ignore_ascii_case("true"),
+        _ => false,
+    }
+}
+
 /// The call's `project_id` alone (a project-wide tool names no toolkit):
 /// an integer, or a string of one, above zero.
 fn project_id_of(arguments: &Map<String, Value>) -> Result<i64, crate::store::StoreError> {
@@ -874,6 +885,46 @@ impl NativeRunner {
         ModelSettings::from_llm_settings(&Value::Object(llm_settings))
     }
 
+    /// The estimate of a run of `source` (#3889): the clone, the selection
+    /// and the chunker, no model.
+    async fn estimate_run(
+        &self,
+        key: GraphKey,
+        params: &Map<String, Value>,
+        source: &Source,
+        context: &Context,
+    ) -> Result<ingest::estimate::Estimate, EngineError> {
+        ingest::estimate::estimate(
+            &self.graphs(params),
+            key,
+            source,
+            &self.settings.ingest,
+            full_rebuild(params),
+            context,
+        )
+        .await
+    }
+
+    /// Whether a run could take the graph's lease now. `false` while
+    /// another run holds it; the refusal of a deleted toolkit is returned.
+    /// The lease is released at once: the run takes its own.
+    async fn lease_is_free(
+        &self,
+        key: GraphKey,
+        params: &Map<String, Value>,
+    ) -> Result<bool, EngineError> {
+        let Some(lease) = self
+            .graphs(params)
+            .lease(key)
+            .await
+            .map_err(|e| ingest::store_error(&e))?
+        else {
+            return Ok(false);
+        };
+        lease.release().await.map_err(|e| ingest::store_error(&e))?;
+        Ok(true)
+    }
+
     async fn run_ingestion(
         &self,
         key: GraphKey,
@@ -882,10 +933,32 @@ impl NativeRunner {
     ) -> Result<Value, EngineError> {
         let started = Instant::now();
         let source = Source::parse(params.get("source"), &self.settings.source_types)?;
+        let threshold = self.settings.confirm_threshold;
+        if crate::retrieval::lenient_flag(params.get("estimate_only")) {
+            // The estimate alone (#3889): no model, no lease, nothing written.
+            let estimate = self.estimate_run(key, params, &source, context).await?;
+            let result = if json_format(params) {
+                elitea_engine_core::pyjson::dumps(&estimate.document(&source, threshold))
+            } else {
+                estimate.text(&source, threshold)
+            };
+            return Ok(json!({"success": true, "result": result, "artifacts": []}));
+        }
         let llm_model = text_param(params, &["llm_model", "toolkit_configuration_llm_model"])
             .ok_or_else(|| {
                 invalid("no LLM model is configured for this Inventory toolkit; set llm_model in the toolkit configuration")
             })?;
+        // The guard (#3889): a run above the threshold that nobody confirmed
+        // is refused with its numbers, before the lease and before any model
+        // call. The source's status is not touched. The estimate is a whole
+        // clone, so a run the lease refuses anyway skips it, and `run_in`
+        // answers that refusal below.
+        if !confirmed(params) && self.lease_is_free(key, params).await? {
+            let estimate = self.estimate_run(key, params, &source, context).await?;
+            if threshold.exceeded_by(&estimate) {
+                return Err(invalid(estimate.refusal(&source, threshold)));
+            }
+        }
         let chat_settings = Self::model_settings(params, llm_model)?;
         let model: Model = extract::gateway_model(
             ChatClient::new(self.transport.clone(), chat_settings.clone()),
@@ -1357,6 +1430,29 @@ fn status_text(summary: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn confirm_is_read_strictly() {
+        for on in [json!(true), json!("true"), json!(" TRUE ")] {
+            let params = json!({ "confirm": on });
+            let params = params.as_object().cloned().unwrap_or_default();
+            assert!(confirmed(&params), "{params:?}");
+        }
+        for off in [
+            json!(false),
+            json!(1),
+            json!("yes"),
+            json!("1"),
+            json!("on"),
+            json!(null),
+            json!({}),
+        ] {
+            let params = json!({ "confirm": off });
+            let params = params.as_object().cloned().unwrap_or_default();
+            assert!(!confirmed(&params), "{params:?}");
+        }
+        assert!(!confirmed(&Map::new()));
+    }
 
     #[test]
     fn full_rebuild_is_lenient_and_replace_ingestion_state_is_strict() {

@@ -11,7 +11,7 @@
  * is a spinner that never stops.
  */
 import { http, HttpResponse } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
@@ -237,5 +237,55 @@ describe('runInventoryTool', () => {
       controller.abort();
     }, 20);
     await expect(running).rejects.toThrow('The Inventory request was cancelled.');
+  });
+
+  it('cancels the invocation itself on an abort when asked to (issue 3889)', async () => {
+    // The estimate of a run is a clone nobody else follows: a closed dialog
+    // must stop it on the engine, not only stop waiting for it.
+    serveInvoke('est-1');
+    servePolls({ status: 'InProgress' });
+    const deleted: string[] = [];
+    server.use(
+      http.delete(INVOCATION_ROUTE, ({ params }) => {
+        deleted.push(String(params['invocationId']));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const controller = new AbortController();
+    const running = runInventoryTool(TARGET, INVENTORY_FAMILY, 'run_ingestion', {}, {
+      signal: controller.signal,
+      intervalMs: 5_000,
+      cancelOnAbort: true,
+    });
+    setTimeout(() => {
+      controller.abort();
+    }, 20);
+    await expect(running).rejects.toThrow('The Inventory request was cancelled.');
+    await vi.waitFor(() => {
+      expect(deleted).toEqual(['est-1']);
+    });
+  });
+
+  it('leaves the invocation running on an abort by default', async () => {
+    // A read's query cancellation must not stop an ingestion someone started.
+    serveInvoke();
+    servePolls({ status: 'InProgress' });
+    const deleted: string[] = [];
+    server.use(
+      http.delete(INVOCATION_ROUTE, ({ params }) => {
+        deleted.push(String(params['invocationId']));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const controller = new AbortController();
+    const running = runInventoryTool(TARGET, INVENTORY_FAMILY, 'get_stats', {}, {
+      signal: controller.signal,
+      intervalMs: 5_000,
+    });
+    setTimeout(() => {
+      controller.abort();
+    }, 20);
+    await expect(running).rejects.toThrow('The Inventory request was cancelled.');
+    expect(deleted).toEqual([]);
   });
 });

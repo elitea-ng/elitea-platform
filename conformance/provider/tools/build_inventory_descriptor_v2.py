@@ -18,8 +18,16 @@ it "runs automatically after a successful ingestion", which no engine has
 ever done. The new text says what is true.
 
 Generated rather than hand-edited, so the diff against legacy-v1 is exactly
-these changes, plus one optional toolkit parameter, `reasoning_effort`. The host's conformance test diffs the two revisions and fails
-on any other difference.
+these changes, plus one optional toolkit parameter, `reasoning_effort`, and
+two optional `run_ingestion` arguments (#3889):
+
+    estimate_only  answer the estimate of the run (files, bytes, chunks,
+                   model calls) and run nothing
+    confirm        run although the estimate is above the deployment's
+                   confirmation threshold
+
+The host's conformance test diffs the two revisions and fails on any other
+difference.
 
     python tools/build_inventory_descriptor_v2.py            rewrite v2 and the served copy
     python tools/build_inventory_descriptor_v2.py --check    verify both are current
@@ -126,6 +134,31 @@ REASONING_EFFORT_DESCRIPTION = (
     "thinking. A caller-supplied llm_settings.reasoning_effort overrides it."
 )
 
+#: The arguments run_ingestion gains (#3889), after its own, in this order.
+RUN_INGESTION_ARGS = [
+    (
+        "estimate_only",
+        _arg(
+            "Boolean",
+            False,
+            "Only estimate the run: clone the source and count the files the scope "
+            "selects, their bytes, the chunks and the model calls. No model is called "
+            "and the graph is not changed",
+            False,
+        ),
+    ),
+    (
+        "confirm",
+        _arg(
+            "Boolean",
+            False,
+            "Run although the estimate is above the deployment's confirmation threshold. "
+            "Without it, such a run is refused with the estimate's numbers",
+            False,
+        ),
+    ),
+]
+
 #: The new tools go after the last maintenance tool, in this order.
 INSERT_AFTER = "smart_normalize_types"
 
@@ -138,6 +171,8 @@ def build() -> str:
             continue
         expanded = []
         for tool in toolkit["provided_tools"]:
+            if tool["name"] == "run_ingestion":
+                tool["args_schema"].update(RUN_INGESTION_ARGS)
             if tool["name"] == INSERT_AFTER:
                 tool["description"] = SMART_NORMALIZE_DESCRIPTION
                 expanded.append(tool)

@@ -124,6 +124,21 @@ describe('useIngestionRun', () => {
     expect(invokes[0]?.parameters).toEqual({ toolkit_id: '9010', full_rebuild: true });
   });
 
+  it('sends confirm only for a run the user confirmed after the estimate', async () => {
+    const invokes = serveInvoke();
+    servePolls({ status: 'InProgress' });
+    const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, () => {}));
+    act(() => {
+      result.current.start('9010', false, true);
+    });
+    await waitFor(() => {
+      expect(invokes).toHaveLength(1);
+    });
+    // Without `confirm` the engine estimates again and refuses a run above
+    // its threshold; with it, the guard the user already passed is skipped.
+    expect(invokes[0]?.parameters).toEqual({ toolkit_id: '9010', confirm: true });
+  });
+
   it('refuses a start with no source, which has nothing to ingest', () => {
     const invokes = serveInvoke();
     const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, () => {}));

@@ -6,9 +6,16 @@
  * logic in the slice and they stay internal — their tests live here, and a
  * second caller matching sources by its own rule is how two screens come to
  * disagree about whether a source has ever been ingested.
+ *
+ * The scope editor and the estimate before a run (issue 3889) are composed by
+ * the widget too: `storedScope` gives the editor its starting draft.
  */
 export { useInventorySources, type InventorySourcesView } from './model/useInventorySources';
 export { useIngestionRun, type IngestionRun } from './model/useIngestionRun';
+export { useIngestionEstimate } from './model/useIngestionEstimate';
 export { InventorySourcesPanel } from './ui/InventorySourcesPanel';
 export { AddSourceDialog, type SourceCandidate } from './ui/AddSourceDialog';
-export { SOURCE_TOOLKIT_TYPES, useSaveSources } from './api/inventorySourcesApi';
+export { SourceScopeDialog } from './ui/SourceScopeDialog';
+export { IngestionEstimateDialog } from './ui/IngestionEstimateDialog';
+export { storedScope } from './lib/sourceScope';
+export { SOURCE_TOOLKIT_TYPES, useSaveSources, useSaveSourceScope } from './api/inventorySourcesApi';

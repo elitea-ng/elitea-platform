@@ -115,6 +115,12 @@ pub struct Settings {
     /// [`DEFAULT_POOL_SIZE`], at most [`MAX_POOL_SIZE`]). One replica uses
     /// this many, so the fleet uses replicas x this.
     pub pool_size: u32,
+    /// `CONFIRM_FILES` and `CONFIRM_CHUNKS`: the size above which an
+    /// ingestion needs an explicit confirmation (`run_ingestion`'s
+    /// `confirm`), measured by the pre-run estimate (#3889). Defaults
+    /// [`crate::ingest::estimate::DEFAULT_CONFIRM_FILES`] and
+    /// [`crate::ingest::estimate::DEFAULT_CONFIRM_CHUNKS`].
+    pub confirm_threshold: crate::ingest::estimate::Threshold,
 }
 
 /// `MODEL_CONCURRENCY` when unset: a small model server's slot count.
@@ -240,6 +246,7 @@ impl Settings {
             )?)
             .unwrap_or(usize::MAX),
             pool_size: pool_size(&raw)?,
+            confirm_threshold: confirm_threshold(&raw)?,
             engine_socket: raw("ENGINE_SOCKET").map_or_else(
                 || PathBuf::from("/run/inventory/engine.sock"),
                 PathBuf::from,
@@ -353,6 +360,21 @@ fn pool_size(raw: &impl Fn(&str) -> Option<String>) -> Result<u32, ConfigError> 
         })
 }
 
+/// `CONFIRM_FILES` and `CONFIRM_CHUNKS`: whole numbers of at least 1.
+fn confirm_threshold(
+    raw: &impl Fn(&str) -> Option<String>,
+) -> Result<crate::ingest::estimate::Threshold, ConfigError> {
+    use crate::ingest::estimate::{DEFAULT_CONFIRM_CHUNKS, DEFAULT_CONFIRM_FILES, Threshold};
+    let count = |name: &str, default: usize| {
+        positive_count(raw, name, u64::try_from(default).unwrap_or(u64::MAX))
+            .map(|value| usize::try_from(value).unwrap_or(usize::MAX))
+    };
+    Ok(Threshold {
+        files: count("CONFIRM_FILES", DEFAULT_CONFIRM_FILES)?,
+        chunks: count("CONFIRM_CHUNKS", DEFAULT_CONFIRM_CHUNKS)?,
+    })
+}
+
 fn ingest_settings(raw: &impl Fn(&str) -> Option<String>) -> Result<IngestSettings, ConfigError> {
     let defaults = IngestLimits::default();
     let timeout = match raw("CLONE_TIMEOUT_SECONDS") {
@@ -414,6 +436,13 @@ mod tests {
         assert_eq!(defaults.source_types, ["github", "ado_repos"]);
         assert_eq!(defaults.model_concurrency, DEFAULT_MODEL_CONCURRENCY);
         assert_eq!(defaults.pool_size, DEFAULT_POOL_SIZE);
+        assert_eq!(
+            defaults.confirm_threshold,
+            crate::ingest::estimate::Threshold {
+                files: 2_000,
+                chunks: 20_000
+            }
+        );
         assert_eq!(defaults.callback_identity, None);
         assert_eq!(
             defaults.ingest.scratch_path,
@@ -560,6 +589,8 @@ mod tests {
             ("ELITEA_INVENTORY_MODEL_CONCURRENCY", "0"),
             ("ELITEA_INVENTORY_POOL_SIZE", "0"),
             ("ELITEA_INVENTORY_POOL_SIZE", "65"),
+            ("ELITEA_INVENTORY_CONFIRM_FILES", "0"),
+            ("ELITEA_INVENTORY_CONFIRM_CHUNKS", "many"),
         ] {
             let refused = settings(&[(name, value)]);
             assert!(
@@ -567,6 +598,22 @@ mod tests {
                 "{name}={value}: {refused:?}"
             );
         }
+    }
+
+    #[test]
+    fn the_confirmation_threshold_is_configurable() {
+        let parsed = settings(&[
+            ("ELITEA_INVENTORY_CONFIRM_FILES", "150"),
+            ("ELITEA_INVENTORY_CONFIRM_CHUNKS", "900"),
+        ])
+        .map(|s| s.confirm_threshold);
+        assert_eq!(
+            parsed,
+            Ok(crate::ingest::estimate::Threshold {
+                files: 150,
+                chunks: 900
+            })
+        );
     }
 
     #[test]

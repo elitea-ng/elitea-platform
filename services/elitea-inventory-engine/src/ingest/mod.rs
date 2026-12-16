@@ -18,6 +18,7 @@
 //! symbols and relations its parser found ([`parse`]). The LLM extraction
 //! (P3d), communities and embeddings (P3e) add to the same step.
 
+pub mod estimate;
 pub mod source;
 
 // The store-free steps (selection, comparison, parsing, the file nodes, the
@@ -156,14 +157,19 @@ pub struct ModelOptions {
 }
 
 impl ModelOptions {
+    /// `min_file_lines` of a run (the Python pipeline's).
+    pub const MIN_FILE_LINES: usize = 20;
+    /// `min_file_chars` of a run (the Python pipeline's).
+    pub const MIN_FILE_CHARS: usize = 300;
+
     /// The Python pipeline's defaults around `model`.
     #[must_use]
     pub fn new(model: extract::Model) -> Self {
         Self {
             model,
             tuning: extract::Tuning::default(),
-            min_file_lines: 20,
-            min_file_chars: 300,
+            min_file_lines: Self::MIN_FILE_LINES,
+            min_file_chars: Self::MIN_FILE_CHARS,
         }
     }
 }
@@ -321,7 +327,7 @@ impl Drop for JobScratch {
     }
 }
 
-fn store_error(error: &StoreError) -> EngineError {
+pub(crate) fn store_error(error: &StoreError) -> EngineError {
     if let StoreError::Deleted(message) = error {
         // The toolkit was deleted (the lease's fence): not a store failure,
         // a refusal, and the host reads the code.

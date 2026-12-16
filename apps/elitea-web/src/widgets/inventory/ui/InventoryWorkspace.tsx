@@ -45,8 +45,6 @@ import {
 } from '@/features/inventory-browser';
 import { InventoryAskPanel, useInventoryAsk } from '@/features/inventory-chat';
 import {
-  AddSourceDialog,
-  InventorySourcesPanel,
   SOURCE_TOOLKIT_TYPES,
   useIngestionRun,
   useInventorySources,
@@ -63,7 +61,7 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseTab } from '@/shared/ui/BaseTab';
 import { BaseTabs } from '@/shared/ui/BaseTabs';
 
-import { IngestionBanner } from './IngestionBanner';
+import { InventorySourcesTab } from './InventorySourcesTab';
 
 /**
  * The app's page recipe (pages/toolkits/Toolkits.tsx): the screen owns its
@@ -119,7 +117,6 @@ export function InventoryWorkspace({
   const [filter, setFilter] = useState<GraphFilter>(EMPTY_GRAPH_FILTER);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [askOpen, setAskOpen] = useState(false);
-  const [addSourceOpen, setAddSourceOpen] = useState(false);
 
   const openEntity = useCallback((entityId: string) => {
     setSelectedId(entityId);
@@ -213,39 +210,15 @@ export function InventoryWorkspace({
 
       <Box sx={tabPanelSx}>
         {tab === 'sources' ? (
-          <Box>
-            <IngestionBanner run={ingestion} />
-            <InventorySourcesPanel
-              sources={sources.sources}
-              ingestion={sources.ingestion}
-              isPending={sources.isPending}
-              statusError={sources.statusError}
-              runningSourceId={ingestion.runningSourceId}
-              canIngest={inventoryConfig.llmModel(settings) !== ''}
-              onIngest={(sourceToolkitId) => {
-                ingestion.start(sourceToolkitId, false);
-              }}
-              onStop={ingestion.stop}
-              onAddSource={() => {
-                setAddSourceOpen(true);
-              }}
-              onRemoveSource={(sourceToolkitId) => {
-                saveSourceIds(configuredSourceIds.filter((id) => id !== sourceToolkitId));
-              }}
-            />
-            <AddSourceDialog
-              open={addSourceOpen}
-              candidates={candidates}
-              allAdded={allEligibleAdded}
-              onAdd={(sourceToolkitId) => {
-                setAddSourceOpen(false);
-                saveSourceIds([...configuredSourceIds, sourceToolkitId]);
-              }}
-              onClose={() => {
-                setAddSourceOpen(false);
-              }}
-            />
-          </Box>
+          <InventorySourcesTab
+            target={target}
+            toolkit={toolkit}
+            sources={sources}
+            ingestion={ingestion}
+            candidates={candidates}
+            allEligibleAdded={allEligibleAdded}
+            onSaveSourceIds={saveSourceIds}
+          />
         ) : null}
 
         {tab === 'graph' ? (
