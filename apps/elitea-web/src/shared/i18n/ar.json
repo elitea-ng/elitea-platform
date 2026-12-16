@@ -5123,5 +5123,6 @@
   "chat-participants.modal.save": "حفظ",
   "chat-participants.modal.wholeTeam": "الفريق بالكامل ({{count}})",
   "shared.ui.markdown.codeCopied": "تم النسخ",
-  "shared.ui.markdown.copyCode": "نسخ الشيفرة"
+  "shared.ui.markdown.copyCode": "نسخ الشيفرة",
+  "inventory.ask.citationMissing": "غير موجود في هذا الرسم البياني"
 }

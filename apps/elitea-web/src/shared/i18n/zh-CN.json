@@ -5123,5 +5123,6 @@
   "chat-participants.modal.save": "保存",
   "chat-participants.modal.wholeTeam": "整个团队（{{count}}）",
   "shared.ui.markdown.codeCopied": "已复制",
-  "shared.ui.markdown.copyCode": "复制代码"
+  "shared.ui.markdown.copyCode": "复制代码",
+  "inventory.ask.citationMissing": "在此图中未找到"
 }

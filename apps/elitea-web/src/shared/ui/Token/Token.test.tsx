@@ -52,6 +52,21 @@ describe('Token', () => {
     });
   });
 
+  it('does not claim a copy the clipboard refused', async () => {
+    // No Clipboard API and a failing textarea fallback: `handleCopy` rejects.
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    const execCommand = vi.fn().mockReturnValue(false);
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+    const { getByRole } = renderWithTheme(<Token token={lexOne('```\nx\n```')} copyableCode />);
+    fireEvent.click(getByRole('button', { name: 'Copy code' }));
+    await waitFor(() => {
+      expect(execCommand).toHaveBeenCalledWith('copy');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(getByRole('button', { name: 'Copy code' })).toBeInTheDocument();
+    Reflect.deleteProperty(document, 'execCommand');
+  });
+
   it('threads the copy action into a code block nested in a list item', () => {
     const { getAllByRole } = renderWithTheme(
       <Token token={lexOne('- step\n\n  ```\nrun\n  ```')} copyableCode />,

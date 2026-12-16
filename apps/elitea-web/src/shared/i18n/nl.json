@@ -5123,5 +5123,6 @@
   "chat-participants.modal.save": "Opslaan",
   "chat-participants.modal.wholeTeam": "Hele team ({{count}})",
   "shared.ui.markdown.codeCopied": "Gekopieerd",
-  "shared.ui.markdown.copyCode": "Code kopiëren"
+  "shared.ui.markdown.copyCode": "Code kopiëren",
+  "inventory.ask.citationMissing": "Niet gevonden in deze graaf"
 }

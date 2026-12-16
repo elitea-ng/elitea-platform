@@ -42,6 +42,8 @@ import {
   type InvocationPoll,
 } from '@/entities/provider-run';
 
+import { resolveCitedEntity } from './resolveCitedEntity';
+
 /** How often a running question is polled. */
 const ASK_POLL_INTERVAL_MS = 1000;
 
@@ -73,6 +75,8 @@ export interface InventoryAskController {
   readonly ask: (question: string) => void;
   readonly stop: () => void;
   readonly clear: () => void;
+  /** The id of the entity a cited name refers to, or null when the graph holds none. */
+  readonly resolveEntity: (name: string) => Promise<string | null>;
 }
 
 function progressText(message: unknown): string {
@@ -229,5 +233,7 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
     intervalMs: ASK_POLL_INTERVAL_MS,
   });
 
-  return { turns, pendingQuestion, steps, error, ask, stop, clear };
+  const resolveEntity = useCallback((name: string) => resolveCitedEntity(target, name), [target]);
+
+  return { turns, pendingQuestion, steps, error, ask, stop, clear, resolveEntity };
 }

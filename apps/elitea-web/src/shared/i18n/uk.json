@@ -5123,5 +5123,6 @@
   "chat-participants.modal.save": "Зберегти",
   "chat-participants.modal.wholeTeam": "Уся команда ({{count}})",
   "shared.ui.markdown.codeCopied": "Скопійовано",
-  "shared.ui.markdown.copyCode": "Копіювати код"
+  "shared.ui.markdown.copyCode": "Копіювати код",
+  "inventory.ask.citationMissing": "Не знайдено в цьому графі"
 }

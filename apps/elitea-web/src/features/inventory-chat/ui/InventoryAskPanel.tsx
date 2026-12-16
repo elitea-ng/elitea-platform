@@ -70,8 +70,10 @@ export interface InventoryAskPanelProps {
   readonly onAsk: (question: string) => void;
   readonly onStop: () => void;
   readonly onClear: () => void;
-  /** Opens a cited entity, by the name the answer used. */
-  readonly onOpenEntity: (entityName: string) => void;
+  /** The id of the entity a cited name refers to, or null when the graph holds none. */
+  readonly resolveEntity: (name: string) => Promise<string | null>;
+  /** Opens a cited entity, by the id its name resolved to. */
+  readonly onOpenEntity: (entityId: string) => void;
 }
 
 export function InventoryAskPanel({
@@ -82,6 +84,7 @@ export function InventoryAskPanel({
   onAsk,
   onStop,
   onClear,
+  resolveEntity,
   onOpenEntity,
 }: InventoryAskPanelProps): React.JSX.Element {
   const [draft, setDraft] = useState('');
@@ -113,7 +116,7 @@ export function InventoryAskPanel({
             <Markdown renderHtml={false} copyableCode data-testid="inventory-ask-answer">
               {turn.answer}
             </Markdown>
-            <AskCitations citations={turn.citations} onOpenEntity={onOpenEntity} />
+            <AskCitations citations={turn.citations} resolveEntity={resolveEntity} onOpenEntity={onOpenEntity} />
           </Box>
         ))}
 

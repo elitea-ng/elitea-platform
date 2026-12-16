@@ -5123,5 +5123,6 @@
   "chat-participants.modal.save": "שמירה",
   "chat-participants.modal.wholeTeam": "כל הצוות ({{count}})",
   "shared.ui.markdown.codeCopied": "הועתק",
-  "shared.ui.markdown.copyCode": "העתקת קוד"
+  "shared.ui.markdown.copyCode": "העתקת קוד",
+  "inventory.ask.citationMissing": "לא נמצא בגרף הזה"
 }

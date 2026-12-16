@@ -307,4 +307,29 @@ describe('useInventoryAsk', () => {
     expect(result.current.turns).toEqual([]);
     expect(result.current.error).toBeNull();
   });
+
+  describe('resolveEntity', () => {
+    it('resolves a cited name to the id of the entity get_entity answers', async () => {
+      const invokes = serveInvoke();
+      servePoll(answered({ entity: { id: 'code:checkout-service', name: 'CheckoutService' } }));
+
+      const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+      await expect(result.current.resolveEntity('CheckoutService')).resolves.toBe('code:checkout-service');
+      expect(invokes[0]?.path).toBe('/api/v2/inventory/tools/7/inventory/get_entity/invoke');
+      expect(invokes[0]?.parameters).toMatchObject({ entity_name: 'CheckoutService' });
+    });
+
+    it('answers null for a cited name the graph does not hold', async () => {
+      // The engine cites every backticked span, `npm install` included.
+      serveInvoke();
+      servePoll({
+        status: 'Error',
+        result: envelope("Entity 'npm install' not found"),
+        error_category: 'resource_not_found',
+      });
+
+      const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+      await expect(result.current.resolveEntity('npm install')).resolves.toBeNull();
+    });
+  });
 });

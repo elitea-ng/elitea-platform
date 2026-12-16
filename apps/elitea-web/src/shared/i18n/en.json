@@ -9518,5 +9518,6 @@
   "chat-participants.modal.wholeTeam": "Whole team ({{count}})",
   "widgets.chatBox.inviteRemoveFailed": "Could not remove {{names}} from this chat. Remove them from Participants.",
   "shared.ui.markdown.codeCopied": "Copied",
-  "shared.ui.markdown.copyCode": "Copy code"
+  "shared.ui.markdown.copyCode": "Copy code",
+  "inventory.ask.citationMissing": "Not found in this graph"
 }

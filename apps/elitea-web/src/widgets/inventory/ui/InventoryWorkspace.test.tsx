@@ -328,8 +328,14 @@ describe('InventoryWorkspace', () => {
     });
     const detail = await screen.findByTestId('inventory-entity-detail', undefined, { timeout: 10_000 });
     expect(detail).toHaveTextContent('CheckoutService');
-    // Opened by the name the answer cited, which `get_entity` resolves.
-    expect(bodies.find((body) => body['tool'] === 'get_entity')?.['entity_name']).toBe('CheckoutService');
+    // The cited NAME is resolved first, then the entity opens by its ID — the
+    // neighbours read takes an exact id, so opening by name left the
+    // relations empty (#3969 review).
+    const entityReads = bodies.filter((body) => body['tool'] === 'get_entity').map((body) => body['entity_name']);
+    expect(entityReads[0]).toBe('CheckoutService');
+    await waitFor(() => {
+      expect(bodies.find((body) => body['tool'] === 'get_entity_neighbors')?.['entity_id']).toBe(ENTITY.id);
+    });
   });
 
   it('shows the statistics and the maintenance controls on the Statistics tab', async () => {

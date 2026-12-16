@@ -62,6 +62,7 @@ function props(overrides: Partial<Parameters<typeof InventoryAskPanel>[0]> = {})
     onAsk: vi.fn(),
     onStop: vi.fn(),
     onClear: vi.fn(),
+    resolveEntity: vi.fn().mockResolvedValue(null),
     onOpenEntity: vi.fn(),
     ...overrides,
   } as Parameters<typeof InventoryAskPanel>[0];
@@ -174,9 +175,10 @@ describe('InventoryAskPanel', () => {
     });
   });
 
-  it('renders an entity chip that opens the entity, and a file chip that does not', async () => {
+  it('renders an entity chip that opens the entity by its id, and a file chip that does not', async () => {
     const onOpenEntity = vi.fn();
-    renderWithProviders(<InventoryAskPanel {...props({ turns: [TURN], onOpenEntity })} />);
+    const resolveEntity = vi.fn().mockResolvedValue('code:checkout-service');
+    renderWithProviders(<InventoryAskPanel {...props({ turns: [TURN], resolveEntity, onOpenEntity })} />);
 
     const chips = screen.getAllByTestId('inventory-ask-citation');
     expect(chips).toHaveLength(2);
@@ -186,11 +188,36 @@ describe('InventoryAskPanel', () => {
     expect(file).toHaveAttribute('data-citation-kind', 'file');
     expect(file).toHaveTextContent('code › src/checkout/service.py');
     expect(file).not.toHaveAttribute('role', 'button');
+    // Focusable, so a keyboard user can reach the full-path tooltip.
+    expect(file).toHaveAttribute('tabindex', '0');
 
     await userEvent.click(entity as HTMLElement);
-    expect(onOpenEntity).toHaveBeenCalledExactlyOnceWith('CheckoutService');
+    expect(resolveEntity).toHaveBeenCalledExactlyOnceWith('CheckoutService');
+    await waitFor(() => {
+      expect(onOpenEntity).toHaveBeenCalledExactlyOnceWith('code:checkout-service');
+    });
     await userEvent.click(file as HTMLElement);
     expect(onOpenEntity).toHaveBeenCalledTimes(1);
+  });
+
+  it('marks a cited name the graph does not hold, instead of opening it', async () => {
+    const onOpenEntity = vi.fn();
+    const resolveEntity = vi.fn().mockResolvedValue(null);
+    renderWithProviders(
+      <InventoryAskPanel
+        {...props({
+          turns: [{ ...TURN, citations: [{ kind: 'entity', name: 'npm install' }] }],
+          resolveEntity,
+          onOpenEntity,
+        })}
+      />,
+    );
+    await userEvent.click(screen.getByTestId('inventory-ask-citation'));
+    await waitFor(() => {
+      expect(screen.getByTestId('inventory-ask-citation')).toHaveAttribute('data-citation-state', 'missing');
+    });
+    expect(screen.getByTestId('inventory-ask-citation')).toHaveClass('Mui-disabled');
+    expect(onOpenEntity).not.toHaveBeenCalled();
   });
 
   it('omits the citation row for an answer that named nothing', () => {

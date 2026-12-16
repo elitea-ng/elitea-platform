@@ -83,13 +83,19 @@ function CopyableCodeBlock({ text }: { readonly text: string }): ReactNode {
   );
 
   const onCopy = useCallback(() => {
-    void handleCopy(text).then(() => {
-      setCopied(true);
-      if (timerRef.current !== null) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
-        setCopied(false);
-      }, COPIED_RESET_MS);
-    });
+    handleCopy(text)
+      .then(() => {
+        setCopied(true);
+        if (timerRef.current !== null) clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(() => {
+          setCopied(false);
+        }, COPIED_RESET_MS);
+      })
+      .catch(() => {
+        // Both the Clipboard API and the textarea fallback refused (an iframe
+        // without clipboard permission). Nothing was copied, so the button
+        // does not claim it was; it stays "Copy code" for another try.
+      });
   }, [text]);
 
   const label = copied

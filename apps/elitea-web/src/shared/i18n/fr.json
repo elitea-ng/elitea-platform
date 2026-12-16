@@ -5123,5 +5123,6 @@
   "chat-participants.modal.save": "Enregistrer",
   "chat-participants.modal.wholeTeam": "Toute l’équipe ({{count}})",
   "shared.ui.markdown.codeCopied": "Copié",
-  "shared.ui.markdown.copyCode": "Copier le code"
+  "shared.ui.markdown.copyCode": "Copier le code",
+  "inventory.ask.citationMissing": "Introuvable dans ce graphe"
 }

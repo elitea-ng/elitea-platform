@@ -313,11 +313,13 @@ export function InventoryWorkspace({
           onAsk={ask.ask}
           onStop={ask.stop}
           onClear={ask.clear}
-          // A citation names the entity as the answer did — `get_entity`
-          // resolves a name as it resolves an id, so it opens the same pane.
-          onOpenEntity={(entityName) => {
+          // The panel resolved the cited name to an id first, so the
+          // selection is an id like a list click's: neighbours and the row
+          // highlight both key on it.
+          resolveEntity={ask.resolveEntity}
+          onOpenEntity={(entityId) => {
             setAskOpen(false);
-            openEntity(entityName);
+            openEntity(entityId);
           }}
         />
       </Drawer>

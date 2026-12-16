@@ -5123,5 +5123,6 @@
   "chat-participants.modal.save": "保存",
   "chat-participants.modal.wholeTeam": "チーム全員 ({{count}})",
   "shared.ui.markdown.codeCopied": "コピーしました",
-  "shared.ui.markdown.copyCode": "コードをコピー"
+  "shared.ui.markdown.copyCode": "コードをコピー",
+  "inventory.ask.citationMissing": "このグラフには見つかりません"
 }

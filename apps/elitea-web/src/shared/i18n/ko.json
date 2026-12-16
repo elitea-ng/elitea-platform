@@ -5123,5 +5123,6 @@
   "chat-participants.modal.save": "저장",
   "chat-participants.modal.wholeTeam": "팀 전체 ({{count}})",
   "shared.ui.markdown.codeCopied": "복사됨",
-  "shared.ui.markdown.copyCode": "코드 복사"
+  "shared.ui.markdown.copyCode": "코드 복사",
+  "inventory.ask.citationMissing": "이 그래프에서 찾을 수 없음"
 }

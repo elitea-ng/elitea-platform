@@ -5123,5 +5123,6 @@
   "chat-participants.modal.save": "ذخیره",
   "chat-participants.modal.wholeTeam": "کل تیم ({{count}})",
   "shared.ui.markdown.codeCopied": "کپی شد",
-  "shared.ui.markdown.copyCode": "کپی کد"
+  "shared.ui.markdown.copyCode": "کپی کد",
+  "inventory.ask.citationMissing": "در این گراف یافت نشد"
 }

@@ -5123,5 +5123,6 @@
   "chat-participants.modal.save": "محفوظ کریں",
   "chat-participants.modal.wholeTeam": "پوری ٹیم ({{count}})",
   "shared.ui.markdown.codeCopied": "کاپی ہو گیا",
-  "shared.ui.markdown.copyCode": "کوڈ کاپی کریں"
+  "shared.ui.markdown.copyCode": "کوڈ کاپی کریں",
+  "inventory.ask.citationMissing": "اس گراف میں نہیں ملا"
 }
