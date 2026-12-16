@@ -1,4 +1,5 @@
 use super::*;
+use std::fmt::Write as _;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -436,12 +437,17 @@ async fn the_prompt_version_is_bumped_with_the_chunking_and_conversion() {
         |_| "[]".to_owned(),
     );
     let names: HashSet<String> = ["service1".to_owned()].into_iter().collect();
-    let document: String = (1..=120)
-        .map(|n| format!("Paragraph {n}: refunds are accepted within {n} days.\n"))
-        .collect();
-    let code: String = (1..=120)
-        .map(|n| format!("def handler_{n}(order):\n    return refund(order, {n})\n"))
-        .collect();
+    let (mut document, mut code) = (String::new(), String::new());
+    for n in 1..=120 {
+        let _ = writeln!(
+            document,
+            "Paragraph {n}: refunds are accepted within {n} days."
+        );
+        let _ = writeln!(
+            code,
+            "def handler_{n}(order):\n    return refund(order, {n})"
+        );
+    }
     let mut digest = String::new();
     for (path, text) in [("docs/refunds.md", &document), ("src/refunds.py", &code)] {
         let input = FileInput {
