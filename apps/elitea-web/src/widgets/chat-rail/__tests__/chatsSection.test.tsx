@@ -381,3 +381,81 @@ describe('ChatsSection', () => {
     }
   });
 });
+
+/**
+ * Issue 3915: a group's "N needs you" finds those chats. One among the rows
+ * the list holds opens; more than one filters the group to them.
+ */
+describe('ChatsSection — "N needs you" finds the chats (issue 3915)', () => {
+  const now = new Date().toISOString();
+  const waiting = { activity: { state: 'needs_you', since: now }, last_activity_at: now, unread: true };
+  const idle = { activity: { state: 'idle', since: now }, last_activity_at: now, unread: false };
+  const listing = (today: readonly ReturnType<typeof row>[], yesterday: readonly ReturnType<typeof row>[]) =>
+    http.get('*/elitea_core/folder/prompt_lib/:projectId', () =>
+      HttpResponse.json({
+        pinned: { conversations: [], needs_you: 0 },
+        folders: [],
+        date_groups: [
+          { name: 'Today', total: today.length, offset: today.length, conversations: today },
+          { name: 'Yesterday', total: yesterday.length, offset: yesterday.length, conversations: yesterday },
+        ],
+        total_folders: 0,
+      }),
+    );
+
+  it('opens the one chat that needs the person, from a closed group', async () => {
+    server.use(listing([row('72', 'quick overview', idle)], [row('75', 'waiting on me', waiting), row('76', 'old notes', idle)]));
+    const user = userEvent.setup();
+    const router = mount('/chat');
+    const button = await screen.findByRole('button', { name: '1 needs you' });
+    await user.click(button);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/75'));
+  });
+
+  it('loads the next page instead of showing an empty filter when none of the waiting chats is loaded yet', async () => {
+    const pages: string[] = [];
+    server.use(
+      http.get('*/elitea_core/folder/prompt_lib/:projectId', ({ request }) => {
+        const url = new URL(request.url);
+        if (url.searchParams.has('date_group')) {
+          pages.push(url.searchParams.get('date_group') ?? '');
+          return HttpResponse.json({ conversations: [row('77', 'paged-in wait', waiting)], total: 3 });
+        }
+        return HttpResponse.json({
+          pinned: { conversations: [], needs_you: 0 },
+          folders: [],
+          date_groups: [{ name: 'Today', total: 3, offset: 2, needs_you: 1, conversations: [row('72', 'first idle', idle), row('73', 'second idle', idle)] }],
+          total_folders: 0,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    mount('/chat');
+    await screen.findByText('second idle');
+    await user.click(screen.getByRole('button', { name: '1 needs you' }));
+    await waitFor(() => expect(pages).toEqual(['Today']));
+    expect(screen.queryByTestId('shell-chats-show-all')).toBeNull();
+    expect(screen.getByText('first idle')).toBeInTheDocument();
+    expect(await screen.findByText('paged-in wait')).toBeInTheDocument();
+  });
+
+  it('shows only the chats that need the person, and all of them again on "Show all chats"', async () => {
+    server.use(listing([row('72', 'first wait', waiting), row('73', 'just chatting', idle), row('74', 'second wait', waiting)], []));
+    const user = userEvent.setup();
+    const router = mount('/chat');
+    await screen.findByText('just chatting');
+
+    const button = screen.getByRole('button', { name: '2 needs you' });
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('just chatting')).toBeNull();
+    expect(screen.getByText('first wait')).toBeInTheDocument();
+    expect(screen.getByText('second wait')).toBeInTheDocument();
+    // The group header's own button is untouched: the group stays open and nothing navigates.
+    expect(router.state.location.pathname).toBe('/chat');
+
+    await user.click(within(screen.getByTestId('shell-chats-show-all')).getByRole('button'));
+    expect(await screen.findByText('just chatting')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2 needs you' })).toHaveAttribute('aria-pressed', 'false');
+  });
+});

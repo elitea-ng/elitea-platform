@@ -210,6 +210,7 @@ export function reduceToolFrame(
       return replaceAt(history, index, {
         ...(absorbed ? { content: absorbed.content } : {}),
         lastLlmStartAt: undefined,
+        llmEndedAt: undefined,
         toolActions: [...(absorbed ? absorbed.actions : ((current.toolActions ?? []) as readonly ToolAction[])), created],
         ...(threadId !== undefined ? { threadId } : {}),
       });

@@ -37,6 +37,12 @@ describe('ErrorToast', () => {
     expect(writeText).toHaveBeenCalledWith('sr-toast0042');
   });
 
+  it('sits at the top centre, clear of the composer (issue 3911)', () => {
+    renderWithTheme(<ErrorToast message="Cannot delete author of the conversation" onClose={() => {}} testId="toast" />);
+    // The Snackbar root wraps the Alert directly.
+    expect(screen.getByTestId('toast').parentElement).toHaveClass('MuiSnackbar-anchorOriginTopCenter');
+  });
+
   it('shows no reference when no request failed', () => {
     renderWithTheme(
       <ErrorToast

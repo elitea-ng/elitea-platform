@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { FlatList, StyleSheet, type LayoutChangeEvent, type RefreshControlProps } from 'react-native';
+import { FlatList, Pressable, StyleSheet, type LayoutChangeEvent, type RefreshControlProps } from 'react-native';
 
 import { SwipeActions, type RowAction } from '@/components/SwipeActions';
 import type { SnippetPart } from '@/db/search';
@@ -131,6 +131,16 @@ export function ConversationList({
     [rows, now, results],
   );
   const [menu, setMenu] = useState<ChatListItem | null>(null);
+  // The section that shows only its chats that need the user (issue 3915).
+  const [needsYouOnly, setNeedsYouOnly] = useState<string | null>(null);
+  // The filtered section's last waiting chat answered: the filter ends, so a later one does not bring it back.
+  if (needsYouOnly !== null && !sections.some((section) => section.key === needsYouOnly && countNeedsYou(section.data) > 0)) setNeedsYouOnly(null);
+  const showNeedsYou = (key: string, waiting: readonly ChatListItem[], filtered: boolean) => {
+    const [only] = waiting;
+    if (filtered) setNeedsYouOnly(null);
+    else if (waiting.length === 1 && only) onOpen(only);
+    else setNeedsYouOnly(key);
+  };
   const menuItems: ActionMenuItem[] = [];
   if (menu) {
     const { pin, rename, archive, fork, remove } = rowActions(menu, rowsActions);
@@ -156,6 +166,7 @@ export function ConversationList({
         style={{ backgroundColor: colors.background }}
         contentContainerStyle={sections.length === 0 ? styles.grow : styles.list}
         data={sections}
+        extraData={needsYouOnly}
         keyExtractor={(section) => section.key}
         refreshControl={refreshControl}
         ListHeaderComponent={header}
@@ -163,66 +174,84 @@ export function ConversationList({
         ListFooterComponent={footer}
         onEndReachedThreshold={0.5}
         onEndReached={onEndReached}
-        renderItem={({ item: section }) => (
-          <ListSection
-            title={section.title}
-            accessory={sectionAccessory(section.data)}
-            style={[styles.section, { marginHorizontal: space.screenGutterCompact }]}>
-            {section.data.map((row) => {
-              const { pin, rename, archive, fork, remove } = rowActions(row, rowsActions);
-              return (
-                <SwipeActions
-                  key={row.id}
-                  // HIG: the leading swipe is a toggle (Pin); Material 3 has none (§4.11).
-                  leading={uiPlatform === 'ios' ? pin : null}
-                  trailing={remove}
-                  extra={[...(uiPlatform === 'ios' ? [] : pin ? [pin] : []), ...(rename ? [rename] : []), ...(fork ? [fork] : []), ...(archive ? [archive] : [])]}
-                  testID={`chat-${row.id}`}>
-                  {(a11y) => (
-                    <ConversationRow
-                      title={row.name}
-                      age={row.age}
-                      pinned={row.pinned === true}
-                      snippet={row.snippet}
-                      executor={row.executor}
-                      onPress={() => onOpen(row)}
-                      onLongPress={hasMenu ? () => setMenu(row) : undefined}
-                      a11y={a11y}
-                      archivedBy={row.archivedBy}
-                      activity={row.activity}
-                      unread={row.unread === true}
-                      busy={busyId === row.id}
-                      busyText={busyText}
-                      current={selectedId === row.id}
-                      chevron={opensInPlace ? false : undefined}
-                    />
-                  )}
-                </SwipeActions>
-              );
-            })}
-          </ListSection>
-        )}
+        renderItem={({ item: section }) => {
+          const waiting = section.data.filter((row) => row.needsYou === true);
+          const filtered = needsYouOnly === section.key && waiting.length > 0;
+          return (
+            <ListSection
+              title={section.title}
+              accessory={sectionAccessory(waiting.length, filtered, () => showNeedsYou(section.key, waiting, filtered))}
+              footer={filtered ? NEEDS_YOU_FILTER_NOTE : undefined}
+              style={[styles.section, { marginHorizontal: space.screenGutterCompact }]}>
+              {(filtered ? waiting : section.data).map((row) => {
+                const { pin, rename, archive, fork, remove } = rowActions(row, rowsActions);
+                return (
+                  <SwipeActions
+                    key={row.id}
+                    // HIG: the leading swipe is a toggle (Pin); Material 3 has none (§4.11).
+                    leading={uiPlatform === 'ios' ? pin : null}
+                    trailing={remove}
+                    extra={[...(uiPlatform === 'ios' ? [] : pin ? [pin] : []), ...(rename ? [rename] : []), ...(fork ? [fork] : []), ...(archive ? [archive] : [])]}
+                    testID={`chat-${row.id}`}>
+                    {(a11y) => (
+                      <ConversationRow
+                        title={row.name}
+                        age={row.age}
+                        pinned={row.pinned === true}
+                        snippet={row.snippet}
+                        executor={row.executor}
+                        onPress={() => onOpen(row)}
+                        onLongPress={hasMenu ? () => setMenu(row) : undefined}
+                        a11y={a11y}
+                        archivedBy={row.archivedBy}
+                        activity={row.activity}
+                        unread={row.unread === true}
+                        busy={busyId === row.id}
+                        busyText={busyText}
+                        current={selectedId === row.id}
+                        chevron={opensInPlace ? false : undefined}
+                      />
+                    )}
+                  </SwipeActions>
+                );
+              })}
+            </ListSection>
+          );
+        }}
       />
       <ActionMenu visible={menu !== null} title={menu?.name || UNTITLED} items={menuItems} onClose={() => setMenu(null)} />
     </>
   );
 }
 
+/** Under a section that shows only its chats that need the user. */
+const NEEDS_YOU_FILTER_NOTE = 'Only the chats that need you. Tap the count again to show all.';
+
 /**
  * A section header's accessory: its "N needs you" (client contract 1.12), or none at zero. Never
  * an element that draws nothing: any accessory moves the header to its two-part layout.
  */
-function sectionAccessory(rows: readonly ChatListItem[]): ReactElement | undefined {
-  const count = countNeedsYou(rows);
-  return count > 0 ? <NeedsYouCount count={count} /> : undefined;
+function sectionAccessory(count: number, filtered: boolean, onPress: () => void): ReactElement | undefined {
+  return count > 0 ? <NeedsYouCount count={count} filtered={filtered} onPress={onPress} /> : undefined;
 }
 
-/** A section header's "N needs you", in the warning colour. */
-function NeedsYouCount({ count }: { count: number }) {
+/**
+ * A section header's "N needs you", in the warning colour. A tap finds those chats (issue 3915):
+ * one opens; more show only them, until tapped again.
+ */
+function NeedsYouCount({ count, filtered, onPress }: { count: number; filtered: boolean; onPress: () => void }) {
   return (
-    <Text variant="footnote" tone="warning" emphasized testID="section-needs-you">
-      {needsYouText(count)}
-    </Text>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ checked: filtered }}
+      accessibilityHint={filtered ? 'Shows all the chats' : count === 1 ? 'Opens the chat' : 'Shows only these chats'}
+      hitSlop={8}
+      testID="section-needs-you-button">
+      <Text variant="footnote" tone="warning" emphasized testID="section-needs-you">
+        {needsYouText(count)}
+      </Text>
+    </Pressable>
   );
 }
 
