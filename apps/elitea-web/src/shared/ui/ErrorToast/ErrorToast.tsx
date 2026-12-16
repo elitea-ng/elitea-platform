@@ -19,9 +19,13 @@ interface ErrorToastProps {
   readonly testId?: string;
   /** The Alert style; `filled` by default, `standard` where a page already used it. */
   readonly variant?: 'filled' | 'standard';
-  /** Bottom edge position; `left` by default, `center` where a page already used it. */
-  readonly horizontal?: 'left' | 'center';
 }
+
+/**
+ * Top centre, as the old app showed its errors (issue 3911): at the bottom
+ * left the toast covered the composer's controls.
+ */
+const ANCHOR = { vertical: 'top', horizontal: 'center' } as const;
 
 interface Shown {
   readonly message: string | undefined;
@@ -53,7 +57,7 @@ function TraceIdLine({ traceId }: { readonly traceId: string | undefined }): Rea
  * second failure gets the second failure's reference. On close the last
  * message and reference stay on screen for the exit transition.
  */
-export function ErrorToast({ message, onClose, autoHideDuration = 6000, testId, variant = 'filled', horizontal = 'left' }: ErrorToastProps): ReactNode {
+export function ErrorToast({ message, onClose, autoHideDuration = 6000, testId, variant = 'filled' }: ErrorToastProps): ReactNode {
   const [shown, setShown] = useState<Shown>({ message: undefined, supportRef: undefined, traceId: undefined });
   if (message !== undefined && message !== shown.message) {
     const recent = recentFailureIds();
@@ -72,7 +76,7 @@ export function ErrorToast({ message, onClose, autoHideDuration = 6000, testId, 
       open={open}
       autoHideDuration={autoHideDuration}
       onClose={onClose}
-      anchorOrigin={{ vertical: 'bottom', horizontal }}
+      anchorOrigin={ANCHOR}
     >
       <Alert
         severity="error"
