@@ -8,6 +8,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { PageHeader } from '@/shared/ui/page-frame';
 
 import type { HeaderSummary } from '../lib/headerSummary';
 
@@ -16,7 +17,9 @@ const headerSx: SxProps<Theme> = {
   display: 'flex',
   flexDirection: 'column',
   gap: 0.5,
-  padding: '1rem 1.5rem 0.5rem',
+  paddingTop: 2,
+  paddingX: 3,
+  paddingBottom: 1,
 };
 const mutedSx: SxProps<Theme> = (theme: Theme) => ({ color: theme.vars.palette.role.textMuted });
 
@@ -52,14 +55,10 @@ export function InventoryHeader({ name, description, summary }: InventoryHeaderP
   const known = summary.entities !== null;
   return (
     <Box sx={headerSx} data-testid="inventory-header">
-      <Typography variant="headingSmall" component="h1" data-testid="inventory-header-name">
-        {name}
-      </Typography>
-      {description === '' ? null : (
-        <Typography variant="bodyMedium" sx={mutedSx} data-testid="inventory-header-description">
-          {description}
-        </Typography>
-      )}
+      <PageHeader
+        title={<span data-testid="inventory-header-name">{name}</span>}
+        subtitle={description === '' ? null : <span data-testid="inventory-header-description">{description}</span>}
+      />
       {known ? (
         <Typography variant="bodySmall" sx={mutedSx} data-testid="inventory-header-summary">
           {summaryLine(summary)}

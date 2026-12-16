@@ -438,7 +438,7 @@ fn interrupted(started_at: &Value) -> String {
 }
 
 /// Whether some session holds the ingestion lease of `key` now. Read from
-/// `pg_locks` (the lock [`take_lock`] takes: two int4 keys, shown as
+/// `pg_locks` (the lock `take_lock` takes: two int4 keys, shown as
 /// `classid`/`objid` with `objsubid` 2), so the lease is never taken and a
 /// run starting at the same moment is never refused.
 ///
