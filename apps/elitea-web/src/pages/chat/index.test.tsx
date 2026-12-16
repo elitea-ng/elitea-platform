@@ -512,7 +512,9 @@ describe('ChatPage participant removal', () => {
     await screen.findByText('Remove toolkit?');
     fireEvent.click(await screen.findByRole('button', { name: 'Remove' }));
 
-    expect(await screen.findByText('Cannot delete author of the conversation', undefined, { timeout: 5000 })).toBeInTheDocument();
+    const refusal = await screen.findByText('Cannot delete author of the conversation', undefined, { timeout: 5000 });
+    // Issue 3911: the error toast sits at the top centre, not over the composer.
+    expect(refusal.closest('[role="alert"]')?.parentElement).toHaveClass('MuiSnackbar-anchorOriginTopCenter');
   });
 });
 

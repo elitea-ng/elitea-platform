@@ -12,6 +12,10 @@ Inventory ingests one or more source repositories into a knowledge graph — fil
 - An `llm_model` set on the Inventory toolkit — ingestion is refused without one.
 - A GitHub source can use a token, a username and password, or a GitHub App credential (see [GitHub App sources](#github-app-sources)).
 
+## The Inventory workspace
+
+The top of the workspace shows the toolkit's name and, if it has one, its description. Below them, one line sums up the inventory: how many sources it has, how many entities and relations are in the graph, and when the last completed run finished. The source count includes only the sources the toolkit still has. The entity and relation counts also include what removed sources left in the graph. An entity that two sources both contain is counted once for each source, so for exact totals use **Statistics**. A count that no source reports is left out, not shown as 0, and the run time is left out when the finished runs don't record one. An inventory with no sources and no entities says **Add a source, then run ingestion**. One that has sources but no entities yet, and no run under way, says **Run ingestion**.
+
 ## Build a knowledge graph
 
 <Steps>
@@ -72,6 +76,7 @@ While a source is ingesting, the **Sources** tab shows a progress row under it. 
 
 - the step: cloning, selecting files, parsing code, extracting entities, extracting relations, detecting communities, labelling communities, generating embeddings, or saving the graph;
 - for the steps that read files one by one, the files done out of the files in the step, and how many failed;
+- on the later steps, how many files the model failed on so far in this run. The run still completes, and the next run reads those files again (see [Common issues](#common-issues));
 - the file being read now;
 - the model's input and output tokens and its calls so far;
 - an estimate of the time left in the step, at the pace so far.
@@ -85,7 +90,7 @@ Agents and API clients read the same progress from the status tools with `output
 - `get_ingestion_status` returns the running source in `current_ingestion`, with `progress_message`, `progress`, `heartbeat_at` and `invocation_id`.
 - `get_sources_status` returns `progress` and `heartbeat_at` on each source.
 
-`progress` holds `phase`, `files_total`, `files_done`, `files_failed`, `current_files` (at most ten), `calls`, `prompt_tokens`, `completion_tokens`, `elapsed_seconds`, `phase_elapsed_seconds` and `eta_seconds` (null before the step's first file is done). It is null when no run is going. `heartbeat_at` is when the running engine last wrote the status. On an `in_progress` source it moves every three seconds, so a heartbeat that has stopped moving means the run is gone. `invocation_id` is the run's invocation. A client with the invoke permission can stop the run with `DELETE /api/v2/inventory/invocations/{project_id}/inventory/run_ingestion/{invocation_id}`.
+`progress` holds `phase`, `files_total`, `files_done`, `files_failed` (in the step), `failed_files` (in the run so far, each file counted once), `current_files` (at most ten), `calls`, `prompt_tokens`, `completion_tokens`, `elapsed_seconds`, `phase_elapsed_seconds` and `eta_seconds` (null before the step's first file is done). It is null when no run is going, and on a source whose run was interrupted (that source shows Error with "Interrupted", and the message names the step it was in when last heard from). `heartbeat_at` is when the running engine last wrote the status. On an `in_progress` source it moves every three seconds, so a heartbeat that has stopped moving means the run is gone. `invocation_id` is the run's invocation. A client with the invoke permission can stop the run with `DELETE /api/v2/inventory/invocations/{project_id}/inventory/run_ingestion/{invocation_id}`.
 
 ## One source per repository and branch
 
@@ -143,6 +148,18 @@ Inventory runs on the deployment's engine sidecar, not the Rust/Python agent wor
 
 <Note>
 "Service stopped while the invocation was running" means the replica running the ingestion stopped before the run finished: a rollout, a node drain, or (on older charts, or with an autoscaling source other than `keda-postgresql`) a scale-in. The run is not resumed; start it again. An ingestion saves its graph only at the end, so a run that is cut off keeps nothing. An operator can make long runs safe: see [Scale-in waits until the fleet is idle](/deployment/scaling#scale-in-waits-until-the-fleet-is-idle) and [Drain and grace periods](/deployment/scaling#drain-and-grace-periods). The drain must be longer than your longest ingestion.
+</Note>
+
+<Note>
+"Ingestion stopped: the project's LLM budget is exhausted" (or "your member LLM budget is exhausted", or "the LLM budget or the model provider's quota is exhausted") means the model gateway refused a call because the budget it is billed to is spent. "Ingestion stopped: the model credential was refused" means the gateway refused the model credential. "Ingestion stopped: the gateway refused access to the model" means a project policy does not permit the model or its credential. The run stops at the first such refusal instead of retrying every remaining file. If the refusal came while files were being read, nothing is saved and the graph stays as the last completed run left it. If it came after every file was read (in the relation step, the community labels or the embeddings), the files read are saved, and the next run finishes what was left. Raise the budget, or fix the credential or the policy, then run the ingestion again. Other model errors (a timeout, a busy or failing model) are still retried.
+</Note>
+
+<Note>
+A source that shows **Done** with a warning, "Completed with N files failed: the model failed on part of them after every retry", completed, but the model failed on part of those files even after its retries: a timeout, or a busy or failing model. Their file nodes and everything the model did read are in the graph. The files are not recorded as read, so the next run reads them again even if they did not change. The run result also counts them (`failed_files`, `failed_chunks`). A part of a file that fails the same way every time (the model never answers in the expected format, or the request is refused) is skipped and does not make the file fail, so an unchanged repository is not re-read on every run. If the same files fail on every run, check the model's error rate and timeouts.
+</Note>
+
+<Note>
+A source that shows Error with "Interrupted: the ingestion run … stopped before it finished" had a run that stopped without recording its end, for example because the engine was restarted in the middle of it. Nothing from that run was saved. A source counts as Ingesting only while a run actually holds the inventory, so an interrupted run doesn't block **Run ingestion**. Run ingestion again.
 </Note>
 
 <Note>

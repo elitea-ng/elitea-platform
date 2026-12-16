@@ -69,7 +69,23 @@ export function progressHeadline(status: IngestionStatus): string {
   return `${step} · ${files}${failed}`;
 }
 
-/** The second line: tokens and calls, then the estimate; '' when nothing is known. */
+/**
+ * The run's failed files, on the steps that do not count files themselves
+ * (the step's own count is in the headline): '' when none failed.
+ */
+function runFailedText(progress: NonNullable<IngestionProgress>): string {
+  const failed = progress.failedFiles ?? 0;
+  if (failed <= 0) return '';
+  if (progress.filesTotal !== null && progress.filesTotal > 0 && (progress.filesFailed ?? 0) === failed) return '';
+  return t('inventory.progress.runFailed', 'Files failed so far: {{count}} (the next run reads them again)', {
+    count: failed,
+  });
+}
+
+/**
+ * The second line: tokens and calls, the run's failed files, then the
+ * estimate; '' when nothing is known.
+ */
 export function progressDetails(progress: IngestionProgress): string {
   if (progress === null) return '';
   const parts: string[] = [];
@@ -82,6 +98,8 @@ export function progressDetails(progress: IngestionProgress): string {
       }),
     );
   }
+  const failed = runFailedText(progress);
+  if (failed !== '') parts.push(failed);
   const eta = etaText(progress.etaSeconds);
   if (eta !== '') parts.push(eta);
   return parts.join(' · ');

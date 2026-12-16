@@ -27,6 +27,9 @@ strings. With `output_format: "json"`:
   `heartbeat_at` and `invocation_id`, and `progress_message` now moves during
   the run.
 - `get_sources_status`: each source gains `progress` and `heartbeat_at`.
+- A source whose run was interrupted (#3921, answered as `error` with an
+  "Interrupted: …" message) has `progress` null; the message names the step
+  the run was in and when it was last heard from.
 - The text answers gain a progress line, and the token count and time left
   for the running source.
 

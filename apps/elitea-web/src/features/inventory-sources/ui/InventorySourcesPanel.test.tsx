@@ -195,6 +195,7 @@ describe('InventorySourcesPanel', () => {
           filesTotal: 40,
           filesDone: 12,
           filesFailed: 1,
+          failedFiles: 1,
           currentFiles: ['src/a.py', 'src/b.py'],
           calls: 30,
           promptTokens: 9000,
@@ -213,6 +214,32 @@ describe('InventorySourcesPanel', () => {
     expect(row).toHaveTextContent('Reading src/a.py and 1 more');
     expect(screen.getByRole('progressbar', { name: 'Ingestion progress' })).toHaveAttribute('aria-valuenow', '30');
     expect(screen.getByTestId('inventory-source-status')).toHaveAttribute('data-status', 'ingesting');
+  });
+
+  it('keeps the run failed files on a step that does not count files (issues 3924, 3925)', () => {
+    show({
+      ingestion: {
+        ...IDLE,
+        running: true,
+        sourceId: '9010',
+        progress: {
+          phase: 'communities',
+          filesTotal: 0,
+          filesDone: 0,
+          filesFailed: 0,
+          failedFiles: 2,
+          currentFiles: [],
+          calls: 4,
+          promptTokens: 100,
+          completionTokens: 10,
+          etaSeconds: null,
+        },
+      },
+    });
+    expect(screen.getByTestId('inventory-source-progress-headline')).toHaveTextContent('Detecting communities');
+    expect(screen.getByTestId('inventory-source-progress-details')).toHaveTextContent(
+      '100 tokens in, 10 out (4 model calls) · Files failed so far: 2 (the next run reads them again)',
+    );
   });
 
   it('stops a run this browser did not start by the invocation the status names (issue 3924)', async () => {
@@ -237,6 +264,13 @@ describe('InventorySourcesPanel', () => {
   it('shows the provider own sentence for a source that failed', () => {
     show({ sources: [source({ status: 'error', errorMessage: 'branch "dev" not found' })] });
     expect(screen.getByTestId('inventory-source-error')).toHaveTextContent('branch "dev" not found');
+  });
+
+  it('shows a completed source message as a warning, not an error (issue 3925)', () => {
+    const errorMessage = 'Completed with 2 files failed: the model failed on part of them after every retry.';
+    show({ sources: [source({ status: 'completed', errorMessage })] });
+    expect(screen.getByTestId('inventory-source-warning')).toHaveTextContent('Completed with 2 files failed');
+    expect(screen.queryByTestId('inventory-source-error')).toBeNull();
   });
 
   it('shows the effective scope on the row and opens its editor (issue 3889)', async () => {

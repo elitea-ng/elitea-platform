@@ -236,6 +236,27 @@ function countText(value: number | null): string {
   return value === null ? '—' : String(value);
 }
 
+/**
+ * A source's status message. On a completed source it is a warning — the run
+ * completed, but the model failed on part of some files, which the next run
+ * reads again (issue 3925) — not an error.
+ */
+function SourceMessage({ source }: { readonly source: InventorySource }): React.JSX.Element | null {
+  if (source.errorMessage === '') {
+    return null;
+  }
+  const warning = source.status === 'completed';
+  return (
+    <Typography
+      variant="bodySmall"
+      sx={(theme) => ({ color: warning ? theme.vars.palette.role.warning : theme.vars.palette.role.danger })}
+      data-testid={warning ? 'inventory-source-warning' : 'inventory-source-error'}
+    >
+      {source.errorMessage}
+    </Typography>
+  );
+}
+
 function SourceRow({
   source,
   busy,
@@ -254,17 +275,13 @@ function SourceRow({
       <TableCell>
         <Stack spacing={0.5}>
           <Typography variant="bodyMedium">{source.name}</Typography>
-          <Typography variant="bodySmall" color="text.secondary">
+          <Typography variant="bodySmall" sx={(theme) => ({ color: theme.vars.palette.role.textMuted })}>
             {orphan
               ? t('inventory.sources.orphan', 'No longer configured — its entities are still in the graph.')
               : source.type}
           </Typography>
           {orphan ? null : <SourceScopeSummary source={source} />}
-          {source.errorMessage === '' ? null : (
-            <Typography variant="bodySmall" color="error" data-testid="inventory-source-error">
-              {source.errorMessage}
-            </Typography>
-          )}
+          <SourceMessage source={source} />
         </Stack>
       </TableCell>
       <TableCell>

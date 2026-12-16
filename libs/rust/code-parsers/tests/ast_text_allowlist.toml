@@ -6328,6 +6328,15 @@ reason = "Normalizes or matches filesystem paths, module specifiers, or Cargo/im
 test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
 
 [[allow]]
+file = "rust_lang/mod.rs"
+fn = "strip_raw_ident"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-ident"
+reason = "Normalizes Rust raw identifier prefix `r#` on AST identifier tokens via `strip_prefix`."
+test = "enhanced_graph_tracks_java_go_csharp_and_rust_features"
+
+[[allow]]
 file = "rust_lang/visitor.rs"
 fn = "attribute"
 pattern = "contains"
@@ -7022,15 +7031,6 @@ max_hits = 1
 class = "A-ident"
 reason = "Checks collection membership or delimiter presence on constructed symbol data in `typescript/relations.rs::is_local_binding`."
 test = "non_ascii_text_is_sliced_by_byte_offsets"
-
-[[allow]]
-file = "typescript/relations.rs"
-fn = "is_type_parameter"
-pattern = "contains"
-max_hits = 1
-class = "A-ident"
-reason = "Checks collection membership or delimiter presence on constructed symbol data in `typescript/relations.rs::is_type_parameter`."
-test = "only_bare_enum_members_and_first_declarators_are_symbols"
 
 [[allow]]
 file = "typescript/relations.rs"

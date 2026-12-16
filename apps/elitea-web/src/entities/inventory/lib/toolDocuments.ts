@@ -264,6 +264,7 @@ function readProgress(value: unknown): IngestionProgress | null {
     filesTotal: count(value['files_total']),
     filesDone: count(value['files_done']),
     filesFailed: count(value['files_failed']),
+    failedFiles: count(value['failed_files']),
     currentFiles: list(value['current_files']).map(text).filter((path) => path !== ''),
     calls: count(value['calls']),
     promptTokens: count(value['prompt_tokens']),

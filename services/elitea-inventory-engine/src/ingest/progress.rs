@@ -15,6 +15,7 @@
 use crate::store::{GraphKey, sources};
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
+use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -122,6 +123,10 @@ struct State {
     files_total: usize,
     files_done: usize,
     files_failed: usize,
+    /// Every file of the run the model failed on so far, in any step
+    /// (#3925): the run marks each incomplete, and the next run reads it
+    /// again. Unlike the step counts, it is not reset by a new step.
+    failed_files: BTreeSet<String>,
     current: Vec<String>,
 }
 
@@ -157,6 +162,7 @@ impl Progress {
                 files_total: 0,
                 files_done: 0,
                 files_failed: 0,
+                failed_files: BTreeSet::new(),
                 current: Vec::new(),
             })),
             usage,
@@ -209,13 +215,15 @@ impl Progress {
     }
 
     /// A file of the phase is done; `failed` when part of it could not be
-    /// read (a chunk the model never answered).
+    /// read (a chunk the model never answered, or a relation call that
+    /// failed after every retry): the run counts it once in `failed_files`.
     pub fn file_finished(&self, path: &str, failed: bool) {
         let mut state = self.state();
         state.current.retain(|p| p != path);
         state.files_done += 1;
         if failed {
             state.files_failed += 1;
+            state.failed_files.insert(path.to_owned());
         }
     }
 
@@ -234,6 +242,7 @@ impl Progress {
             "files_total": count(state.files_total),
             "files_done": count(state.files_done),
             "files_failed": count(state.files_failed),
+            "failed_files": count(state.failed_files.len()),
             "current_files": state.current,
             "calls": calls,
             "prompt_tokens": prompt_tokens,
@@ -341,6 +350,7 @@ mod tests {
         assert_eq!(snapshot["files_total"], json!(4));
         assert_eq!(snapshot["files_done"], json!(2));
         assert_eq!(snapshot["files_failed"], json!(1));
+        assert_eq!(snapshot["failed_files"], json!(1));
         assert_eq!(snapshot["current_files"], json!(["b.md"]));
         assert_eq!(snapshot["calls"], json!(2));
         assert_eq!(snapshot["prompt_tokens"], json!(100));
@@ -350,10 +360,20 @@ mod tests {
         assert_eq!(snapshot["eta_seconds"], json!(10));
         assert_eq!(progress.message(), "Extracting entities: 2/4 files");
 
-        // A new phase counts its own files; the tokens run on.
+        // A file that fails in two steps is one failed file of the run.
+        progress.phase(Phase::Relations, 2);
+        progress.file_finished("c.md", true);
+        progress.file_finished("d.md", true);
+        assert_eq!(progress.snapshot()["files_failed"], json!(2));
+        assert_eq!(progress.snapshot()["failed_files"], json!(2));
+
+        // A new phase counts its own files; the tokens and the run's failed
+        // files run on.
         progress.phase(Phase::Communities, 0);
         let snapshot = progress.snapshot();
         assert_eq!(snapshot["files_done"], json!(0));
+        assert_eq!(snapshot["files_failed"], json!(0));
+        assert_eq!(snapshot["failed_files"], json!(2));
         assert_eq!(snapshot["eta_seconds"], Value::Null);
         assert_eq!(snapshot["prompt_tokens"], json!(100));
         assert_eq!(progress.message(), "Detecting communities...");

@@ -22,6 +22,8 @@ What you type but do not send stays with its conversation. Switch to another con
 
 Your conversations are in the sidebar, under **Chats** — the same list in the browser and the desktop app; the chat page has no list of its own. **Pinned** conversations come first, then your folders, then the date groups: **Today**, **Yesterday**, **Previous 7 days**, **Previous 30 days**, and **Older**. Pinned and Today are open; the older groups start closed and show how many conversations they hold. **Show more** at the end of a group loads the next page, and the **Archived** row at the end opens your archived chats.
 
+A group with conversations that wait for you (an approval, a question, a sign-in) shows **N needs you** in its header. Select it to find them: when one of the conversations the list has loaded needs you, it opens; when several do, the group opens and shows only those, until you select **N needs you** again or **Show all chats**. It looks only at the conversations already loaded in the group: when none of the ones that need you is loaded yet, it loads the group's next page, and in a long group **Show more** brings in the rest.
+
 The conversations the platform creates for a toolkit's tool runs and index runs are not in this list, a search included. You did not start them; an index's run is opened from its **History** in the toolkit's [Indexes tab](/how-tos/indexing/using-indexes-tab-interface#review-index-history). Agent, pipeline, MCP and DeepWiki conversations stay in the list.
 
 - **Search** — select the magnifier in the Chats caption to filter the list by name. **Esc** clears and closes the search.
@@ -44,7 +46,7 @@ Participants extend what a conversation can do:
   <Card title="Users" icon="user">In team projects, teammates you can mention with `@username`.</Card>
 </CardGroup>
 
-To invite colleagues to a new chat in a team project, select **+** and then **Invite Users** before you send the first message. Pick the people in the dialog; they are added to the chat as soon as it is created, and the row reads **Invite Users (2)** while two are waiting. The row is not there in your personal project, once the chat has a message, or without permission to list users; from then on use **Add** in the **Participants** panel. The mobile app has no **+** menu: add people from **Participants** once the chat exists.
+To invite colleagues to a new chat in a team project, select **+** and then **Invite Users** before you send the first message. Pick the people in the dialog; they are added to the chat as soon as it is created, when your first message is sent, and the row reads **Invite Users (2)** once you have invited two. Opening the dialog again shows the people you invited from it as checked: uncheck someone and select **Save** to take them off the list, or out of the chat if it already exists. People who joined the chat another way are managed from the **Participants** panel. The row is not there in your personal project, once the chat has a message, or without permission to list users; from then on use **Add** in the **Participants** panel. The mobile app has no **+** menu: add people from **Participants** once the chat exists. In the dialog, both here and from **Add** in the **Participants** panel, the first row, **Whole team (N)**, selects every other member of the project who is not already in the chat. It adds the people who are members at that moment; people who join the project later are not added to the chat. The row is hidden while you search. The mobile app has no **Whole team** row yet.
 
 To add a participant, select **+** in the input toolbar and browse by category, or type `#` followed by a name to search across agents, pipelines, toolkits, and MCPs. Added participants appear in the **Participants** panel on the right, grouped by type. A teammate you add gets a notification that links to the conversation. Select an agent or pipeline card to make it the active participant. When a conversation has more than five people, the panel shows the first five and a **+N** control; select it to list the rest, with the same select and remove actions, and select it again (**Show less**) to fold them away. Creating an agent from the **+** menu closes the editor when it is saved and leaves you in the conversation with the new agent added; opening an existing agent from the panel shows its name, description, instructions and tags, and **Save** writes them back.
 
@@ -167,7 +169,9 @@ Under each reply is one row of actions: **Copy**, **Good** and **Bad** (with a c
 
 An agent with **Require citations** shows a line under its reply: **N of M sources cited** and, when some statements have no citation, **K statements without a citation**. Click the second part to see those statements. There is no line when the agent saw no tool result. The line is not a confidence score: a cited source does not prove the statement. See [Grounding indicators](/admin/enterprise-controls/content-controls#grounding-indicators).
 
-If the model thought before answering, a **Thought for …** line sits above the reply. It stays folded while the model works and after it answers; click it to see the steps.
+The steps of a reply fold into one **Worked for …** line above it; click it to see them. Its time stops when the model finishes, so it no longer runs on while the answer is already on screen. If the model thought before answering, each **Thought for …** step names the model, by the name the model catalogue gives it (or its ID when the catalogue has no name for it).
+
+Error messages show at the top centre of the page, clear of the message box and its buttons.
 
 ## Stop a reply and queue messages
 

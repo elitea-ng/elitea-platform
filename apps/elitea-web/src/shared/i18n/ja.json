@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "その他のアクション",
   "features.agentLifecycle.menu.publish": "公開",
   "features.agentLifecycle.menu.shareEntity": "共有",
+  "features.agentLifecycle.menu.sharePipeline": "共有",
   "features.agentLifecycle.menu.shareVersion": "共有",
   "features.agentLifecycle.menu.unpublish": "公開を取り消す",
   "features.agentLifecycle.menu.versionGroup": "バージョン",
@@ -4913,6 +4914,7 @@
   "desktop.chats.renameLabel": "会話名",
   "desktop.chats.show": "チャットを表示",
   "desktop.chats.showMore": "さらに表示",
+  "desktop.chats.showAllInGroup": "すべてのチャットを表示",
   "desktop.chats.today": "今日",
   "desktop.chats.unpin": "ピン留めを解除",
   "desktop.chats.untitled": "無題のチャット",
@@ -5118,5 +5120,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}。このエージェントではオンになっています。オフにできます。",
   "shared.ui.filterBar.clear": "フィルターをクリア",
   "pages.admin.accessHistory.filter.group": "アクセス履歴のフィルター",
-  "features.agentLifecycle.publish.blockedByPolicy": "このデプロイメントでは、このプロジェクトの公開がブロックされています。管理者は「機能」の「エージェント公開」で変更できます。"
+  "features.agentLifecycle.publish.blockedByPolicy": "このデプロイメントでは、このプロジェクトの公開がブロックされています。管理者は「機能」の「エージェント公開」で変更できます。",
+  "chat-participants.modal.save": "保存",
+  "chat-participants.modal.wholeTeam": "チーム全員 ({{count}})"
 }

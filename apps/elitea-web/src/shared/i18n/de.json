@@ -3680,8 +3680,9 @@
   "features.agentLifecycle.menu.label": "Lebenszyklus-Aktionen",
   "features.agentLifecycle.menu.open": "Weitere Aktionen",
   "features.agentLifecycle.menu.publish": "Veröffentlichen",
-  "features.agentLifecycle.menu.shareEntity": "Anteil",
-  "features.agentLifecycle.menu.shareVersion": "Anteil",
+  "features.agentLifecycle.menu.shareEntity": "Teilen",
+  "features.agentLifecycle.menu.sharePipeline": "Teilen",
+  "features.agentLifecycle.menu.shareVersion": "Teilen",
   "features.agentLifecycle.menu.unpublish": "Veröffentlichung aufheben",
   "features.agentLifecycle.menu.versionGroup": "VERSION",
   "features.agentLifecycle.notice.forked": "Im gewählten Projekt wurde eine Kopie erstellt.",
@@ -4913,6 +4914,7 @@
   "desktop.chats.renameLabel": "Name der Unterhaltung",
   "desktop.chats.show": "Chats anzeigen",
   "desktop.chats.showMore": "Mehr anzeigen",
+  "desktop.chats.showAllInGroup": "Alle Chats anzeigen",
   "desktop.chats.today": "Heute",
   "desktop.chats.unpin": "Lösen",
   "desktop.chats.untitled": "Unbenannter Chat",
@@ -5118,5 +5120,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Für diesen Agenten ist es aktiviert: Sie können es ausschalten.",
   "shared.ui.filterBar.clear": "Filter löschen",
   "pages.admin.accessHistory.filter.group": "Filter für den Zugriffsverlauf",
-  "features.agentLifecycle.publish.blockedByPolicy": "Das Veröffentlichen ist auf dieser Bereitstellung für dieses Projekt blockiert. Ein Administrator kann das unter „Funktionen“, „Agent-Veröffentlichung“ ändern."
+  "features.agentLifecycle.publish.blockedByPolicy": "Das Veröffentlichen ist auf dieser Bereitstellung für dieses Projekt blockiert. Ein Administrator kann das unter „Funktionen“, „Agent-Veröffentlichung“ ändern.",
+  "chat-participants.modal.save": "Speichern",
+  "chat-participants.modal.wholeTeam": "Ganzes Team ({{count}})"
 }

@@ -613,6 +613,81 @@ pub(crate) enum BodyError {
 /// `budget_refusal_error`), so both callers name a refusal alike.
 pub use elitea_llm_wire::refusal::{BudgetScope, budget_scope, refusal_code};
 
+/// A refusal that no retry of the same call can change: the budget the
+/// call is billed to is spent, or the gateway refused the caller. A caller
+/// that makes many calls in a row (an ingestion) stops at the first one
+/// instead of paying every remaining call's attempts for the same answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FinalRefusal {
+    /// HTTP 402, with the ceiling it names ([`BudgetScope::Unscoped`]: a
+    /// provider's own quota, or a gateway that names no scope).
+    Budget(BudgetScope),
+    /// HTTP 401: the credential was refused; or the model service did not
+    /// admit this workload's client certificate.
+    Credential,
+    /// HTTP 403: the gateway refused access (a policy that does not permit
+    /// this model, credential or workload for the project).
+    Forbidden,
+}
+
+/// The [`FinalRefusal`] `error` reports, read from the wording this module
+/// gives it (`Call::status_error`, `Call::transport_error`); `None` for
+/// any other failure, a stop included. Only the part of the message this
+/// module wrote is read, never the upstream text after it; the tests pin
+/// that wording to this reading.
+#[must_use]
+pub fn final_refusal(error: &EngineError) -> Option<FinalRefusal> {
+    let (head, rest) = error.message.split_once(':')?;
+    if rest.starts_with(" HTTP 402 for model '") {
+        return Some(FinalRefusal::Budget(match head {
+            "The member model budget is exhausted" => BudgetScope::Member,
+            "The project model budget is exhausted" => BudgetScope::Project,
+            _ => BudgetScope::Unscoped,
+        }));
+    }
+    if !head.ends_with(" inference refused") {
+        return None;
+    }
+    if rest.starts_with(" the gateway rejected the credential for model '") {
+        // `… for model '<model>' (HTTP 401)`: the first such marker is this
+        // module's, before any upstream text (a model name does not carry
+        // one).
+        let status = rest.find("' (HTTP 40").and_then(|at| rest.get(at + 10..));
+        return match status.and_then(|tail| tail.get(..2)) {
+            Some("1)") => Some(FinalRefusal::Credential),
+            Some("3)") => Some(FinalRefusal::Forbidden),
+            _ => None,
+        };
+    }
+    (rest.starts_with(" the model service at ")
+        && rest.contains(" did not admit this engine's client certificate: "))
+    .then_some(FinalRefusal::Credential)
+}
+
+/// Whether `error` is a failure a later attempt may not meet: a timeout,
+/// a busy service (HTTP 429 / 503 after the retries), an HTTP 5xx, or a
+/// gateway that could not be reached. Read from this module's wording, as
+/// [`final_refusal`] is. Any other failure (a refusal of the request, an
+/// unknown model, a malformed reply) would be the same next time.
+#[must_use]
+pub fn transient_failure(error: &EngineError) -> bool {
+    let message = error.message.as_str();
+    if message.contains(" request for model '")
+        && (message.contains("' hit a timeout after ")
+            || message.contains("' hit a gateway timeout (HTTP "))
+    {
+        return true;
+    }
+    let Some((head, rest)) = message.split_once(':') else {
+        return false;
+    };
+    if head == "The model service is busy" {
+        return true;
+    }
+    head.ends_with(" inference failed")
+        && (rest.starts_with(" HTTP 5") || rest.starts_with(" cannot reach the model gateway at "))
+}
+
 /// The message inside an OpenAI-style refusal (`{"error": {"message"}}`,
 /// `{"error": "…"}`, `{"message": "…"}` or `{"detail": "…"}`), with the key
 /// replaced and cut to length.
@@ -1047,6 +1122,107 @@ mod tests {
             "timeout_error"
         );
         assert_eq!(call.protocol_error("bad").category(), "inference_failed");
+    }
+
+    #[test]
+    fn only_budget_and_credential_refusals_are_final() {
+        let key = key();
+        let call = call(&key);
+        let status = |code: u16, body: &[u8]| {
+            final_refusal(&call.status_error(
+                StatusCode::from_u16(code).unwrap_or_default(),
+                body,
+                1,
+            ))
+        };
+        assert_eq!(
+            status(
+                402,
+                br#"{"error": {"type": "budget_exceeded", "scope": "project", "message": "spent"}}"#
+            ),
+            Some(FinalRefusal::Budget(BudgetScope::Project))
+        );
+        assert_eq!(
+            status(
+                402,
+                br#"{"error": {"type": "budget_exceeded", "scope": "member", "message": "spent"}}"#
+            ),
+            Some(FinalRefusal::Budget(BudgetScope::Member))
+        );
+        assert_eq!(
+            status(402, b"{}"),
+            Some(FinalRefusal::Budget(BudgetScope::Unscoped))
+        );
+        assert_eq!(status(401, b"{}"), Some(FinalRefusal::Credential));
+        assert_eq!(status(403, b"{}"), Some(FinalRefusal::Forbidden));
+        // A model name with a colon (`qwen3:8b`) does not move the reading.
+        let odd = Call {
+            model: "qwen3:8b",
+            ..call
+        };
+        assert_eq!(
+            final_refusal(&odd.status_error(StatusCode::UNAUTHORIZED, b"{}", 1)),
+            Some(FinalRefusal::Credential)
+        );
+        assert_eq!(
+            final_refusal(&odd.status_error(StatusCode::PAYMENT_REQUIRED, b"{}", 1)),
+            Some(FinalRefusal::Budget(BudgetScope::Unscoped))
+        );
+        let certificate = call.transport_error(
+            &tonic::Status::permission_denied("client certificate not admitted"),
+            1,
+        );
+        assert_eq!(final_refusal(&certificate), Some(FinalRefusal::Credential));
+        for code in [400, 404, 408, 429, 500, 503, 504] {
+            assert_eq!(status(code, b"{}"), None, "HTTP {code}");
+        }
+        // Upstream text after the module's own wording is never read.
+        assert_eq!(
+            status(
+                500,
+                br#"{"error": {"message": "x: the gateway rejected the credential for model 'm'"}}"#
+            ),
+            None
+        );
+        assert_eq!(
+            final_refusal(&call.transport_error(&tonic::Status::unavailable("down"), 3)),
+            None
+        );
+        assert_eq!(final_refusal(&EngineError::cancelled()), None);
+        assert_eq!(final_refusal(&call.protocol_error("bad")), None);
+    }
+
+    #[test]
+    fn only_timeouts_busy_5xx_and_unreachable_are_transient() {
+        let key = key();
+        let call = call(&key);
+        let status = |code: u16| {
+            transient_failure(&call.status_error(
+                StatusCode::from_u16(code).unwrap_or_default(),
+                br#"{"error": {"message": "x: HTTP 500"}}"#,
+                3,
+            ))
+        };
+        for code in [429, 500, 502, 503, 504, 408] {
+            assert!(status(code), "HTTP {code}");
+        }
+        for code in [400, 401, 402, 403, 404, 413, 422] {
+            assert!(!status(code), "HTTP {code}");
+        }
+        assert!(transient_failure(
+            &call.timeout_error(Duration::from_secs(5))
+        ));
+        assert!(transient_failure(
+            &call.transport_error(&tonic::Status::unavailable("down"), 3)
+        ));
+        assert!(transient_failure(
+            &call.transport_error(&tonic::Status::deadline_exceeded("slow"), 3)
+        ));
+        assert!(!transient_failure(
+            &call.transport_error(&tonic::Status::permission_denied("no"), 1)
+        ));
+        assert!(!transient_failure(&call.protocol_error("bad")));
+        assert!(!transient_failure(&EngineError::cancelled()));
     }
 
     #[test]

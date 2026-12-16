@@ -3471,6 +3471,92 @@ async fn gpt5_tool_turn_uses_responses_endpoint_and_emits_reasoning_summary_with
     );
 }
 
+/// #3927: with no reasoning level set, a `gpt-5` alias goes to
+/// `/llm/v1/responses`. A vLLM server behind it (its XML tool parsers on the
+/// Responses API) returns every parameter as text, so `ask_user` arrived as
+/// `{"questions": "[...]"}`, which the clarification reader refuses: the turn
+/// ended as INTERNAL "The runtime operation failed." with no question card.
+/// The facade decodes JSON text for a parameter the tool declared as an
+/// array, and the call reaches `ask_user` as the model meant it.
+#[tokio::test(flavor = "current_thread")]
+async fn responses_tool_arguments_returned_as_json_text_reach_ask_user_typed() {
+    let questions = serde_json::json!([
+        {"id": "city", "question": "Which city?", "options": ["Oslo", "Tromso", "Bergen"]},
+        {"id": "topics", "question": "Which topics?", "options": ["Food", "Museums", "Hiking"], "multi_select": true},
+        {"id": "note", "question": "Anything else?", "optional": true}
+    ])
+    .to_string();
+    let arguments = serde_json::json!({"questions": questions}).to_string();
+    let added = serde_json::json!({"type": "response.output_item.added", "output_index": 0,
+        "item": {"type": "function_call", "call_id": "call_ask", "name": "ask_user", "arguments": ""}});
+    let delta = serde_json::json!({"type": "response.function_call_arguments.delta",
+        "output_index": 0, "delta": arguments});
+    let done = serde_json::json!({"type": "response.output_item.done", "output_index": 0,
+        "item": {"type": "function_call", "call_id": "call_ask", "name": "ask_user", "arguments": arguments}});
+    let raw = format!(
+        "event: response.created\ndata: {{\"type\":\"response.created\",\"response\":{{\"id\":\"resp_ask\"}}}}\n\n\
+         event: response.reasoning_summary_text.delta\ndata: {{\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"Asking first\"}}\n\n\
+         event: response.output_item.added\ndata: {added}\n\n\
+         event: response.function_call_arguments.delta\ndata: {delta}\n\n\
+         event: response.output_item.done\ndata: {done}\n\n\
+         event: response.completed\ndata: {{\"type\":\"response.completed\",\"response\":{{\"status\":\"completed\",\"usage\":{{\"input_tokens\":10,\"output_tokens\":7,\"total_tokens\":17}}}}}}\n\n"
+    );
+    let (client, captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(
+            test_model_gateway_response(Body::new(Full::new(Bytes::from(raw)))),
+        )],
+        test_model_gateway_config(),
+    )
+    .expect("model gateway client");
+    let mut invocation = test_model_facade_invocation();
+    invocation.model_name = "global.openai.gpt-5.6-terra".to_owned();
+    invocation.reasoning_effort = None;
+    let bound = client
+        .bind_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            17,
+            invocation,
+        )
+        .expect("bound gpt-5.6");
+    let mut request = test_model_request("unused");
+    request.model = "global.openai.gpt-5.6-terra".to_owned();
+    request.contents = vec![Content::new("user").with_text("Plan my trip.")];
+    request.tools.insert(
+        "ask_user".to_owned(),
+        serde_json::json!({
+            "description": "Ask the user clarifying questions.",
+            "parameters": {
+                "type": "object",
+                "properties": {"questions": {"type": "array", "items": {"type": "object"}}},
+                "required": ["questions"]
+            }
+        }),
+    );
+    let responses = drain(bound.generate_for_test(request).await.expect("stream"))
+        .await
+        .expect("the turn streams");
+
+    assert_eq!(
+        captured.lock().expect("captured")[0].uri.path(),
+        "/llm/v1/responses"
+    );
+    let terminal = responses.last().expect("terminal");
+    let args = terminal
+        .content
+        .iter()
+        .flat_map(|content| content.parts.iter())
+        .find_map(|part| match part {
+            Part::FunctionCall { name, args, .. } if name == "ask_user" => Some(args.clone()),
+            _ => None,
+        })
+        .expect("the ask_user call");
+    assert!(args["questions"].is_array(), "{args}");
+    assert!(
+        crate::agents::internal_tools::AskUserRequest::from_arguments(&args).is_ok(),
+        "the clarification reader accepts the call: {args}"
+    );
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn gpt6_dot_prefixed_and_toolless_turns_route_to_responses_with_summary_and_preamble() {
     let raw = concat!(

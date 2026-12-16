@@ -71,7 +71,13 @@ export interface IngestionProgress {
   readonly phase: string;
   readonly filesTotal: number | null;
   readonly filesDone: number | null;
+  /** The files of the current step the model failed on. */
   readonly filesFailed: number | null;
+  /**
+   * Every file of the run the model failed on so far, in any step (issue
+   * 3925): each is read again by the next run. Not reset by a new step.
+   */
+  readonly failedFiles: number | null;
   /** The files being read now, at most ten. */
   readonly currentFiles: readonly string[];
   readonly calls: number | null;
