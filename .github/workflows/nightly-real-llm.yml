@@ -58,6 +58,8 @@ jobs:
         worker: [rust]
     steps:
       - uses: actions/checkout@v7
+      # Docker Hub pulls go through mirror.gcr.io (#4000), before any docker step.
+      - uses: ./.github/actions/dockerhub-mirror
       - uses: actions/setup-node@v7
         with:
           node-version: "26"

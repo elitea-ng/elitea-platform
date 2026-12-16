@@ -10,7 +10,11 @@
 # start: the same bytes then survive every restart, so the trust bundle this
 # image hands the worker cannot go stale while a run is in flight.
 FROM docker.io/library/debian:trixie-slim AS tls
-RUN apt-get update \
+# Package indexes by hash (#4000): fetching Packages by the hash InRelease
+# names cannot mix two archive sync states ("File has unexpected size ...
+# Mirror sync in progress?"), and a transient fetch failure is retried.
+RUN printf 'Acquire::By-Hash "force";\nAcquire::Retries "3";\n' > /etc/apt/apt.conf.d/99-by-hash \
+ && apt-get update \
  && apt-get install -y --no-install-recommends openssl \
  && rm -rf /var/lib/apt/lists/*
 # A real two-level chain — a CA that signs a separate leaf — and NOT a
