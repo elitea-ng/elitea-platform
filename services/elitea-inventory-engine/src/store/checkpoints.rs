@@ -5,8 +5,11 @@
 //!
 //! The rows are never read as graph: the run still commits its graph in
 //! one transaction at the end ([`super::sources::complete`]), and that
-//! commit deletes the source's rows ([`clear_source`]). A run that never
-//! completes leaves them for the next run, up to [`RETENTION`].
+//! commit deletes the source's rows ([`clear_source`]) but those of the
+//! files it records as incomplete (#3925), which the next run reads again.
+//! A run that never completes leaves them for the next run, up to
+//! [`RETENTION`]. A deleted toolkit's tombstone (migration 0007) fences
+//! every later write, so a run still in flight cannot write rows back.
 
 use super::{GraphKey, Result};
 use serde_json::Value;
@@ -54,7 +57,9 @@ pub struct Staged {
 /// Before a run reads its checkpoints: delete every row older than
 /// [`RETENTION`] (in all graphs: the engine has no maintenance loop), and
 /// for a `full_rebuild`, record when its first attempt began (kept until a
-/// run of the source completes).
+/// run of the source completes). Any other run ends the rebuild's attempts
+/// (it deletes that record), so a later `full_rebuild` starts afresh and
+/// never reads what this run writes.
 ///
 /// # Errors
 ///
@@ -75,19 +80,21 @@ pub async fn begin(pool: &PgPool, scope: &Scope) -> Result<()> {
     .bind(retention)
     .execute(pool)
     .await?;
-    if scope.rebuild {
-        sqlx::query(
-            "INSERT INTO inventory_graph.extraction_rebuilds
-                 (project_id, application_id, source_name)
-             VALUES ($1, $2, $3)
-             ON CONFLICT (project_id, application_id, source_name) DO NOTHING",
-        )
+    let rebuild = if scope.rebuild {
+        "INSERT INTO inventory_graph.extraction_rebuilds
+             (project_id, application_id, source_name)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (project_id, application_id, source_name) DO NOTHING"
+    } else {
+        "DELETE FROM inventory_graph.extraction_rebuilds
+          WHERE project_id = $1 AND application_id = $2 AND source_name = $3"
+    };
+    sqlx::query(rebuild)
         .bind(scope.key.project_id)
         .bind(scope.key.application_id)
         .bind(&scope.source_name)
         .execute(pool)
         .await?;
-    }
     Ok(())
 }
 
@@ -152,7 +159,8 @@ pub async fn lookup(
 
 /// Keep the model extraction of one file (`document_key` at `version`).
 /// The caller never keeps one whose extraction had failed chunks: that
-/// file must be read again.
+/// file must be read again. Nothing is written once the toolkit is deleted
+/// (its tombstone).
 ///
 /// # Errors
 ///
@@ -168,7 +176,9 @@ pub async fn put_extraction(
         "INSERT INTO inventory_graph.extraction_checkpoints
              (project_id, application_id, source_name, document_key, version, model_key,
               prompt_version, extraction, extraction_at, written_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, clock_timestamp(), clock_timestamp())
+         SELECT $1, $2, $3, $4, $5, $6, $7, $8, clock_timestamp(), clock_timestamp()
+          WHERE NOT EXISTS (SELECT 1 FROM inventory_graph.deleted_toolkits
+                             WHERE project_id = $1 AND application_id = $2)
          ON CONFLICT (project_id, application_id, source_name, document_key, version,
                       model_key, prompt_version) DO UPDATE SET
              extraction = EXCLUDED.extraction,
@@ -189,7 +199,7 @@ pub async fn put_extraction(
 }
 
 /// Keep the model's answer to one file's relation prompt (`prompt` is the
-/// prompt's SHA-256).
+/// prompt's SHA-256); nothing once the toolkit is deleted.
 ///
 /// # Errors
 ///
@@ -206,7 +216,9 @@ pub async fn put_relations(
         "INSERT INTO inventory_graph.extraction_checkpoints
              (project_id, application_id, source_name, document_key, version, model_key,
               prompt_version, relations_prompt, relations, relations_at, written_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, clock_timestamp(), clock_timestamp())
+         SELECT $1, $2, $3, $4, $5, $6, $7, $8, $9, clock_timestamp(), clock_timestamp()
+          WHERE NOT EXISTS (SELECT 1 FROM inventory_graph.deleted_toolkits
+                             WHERE project_id = $1 AND application_id = $2)
          ON CONFLICT (project_id, application_id, source_name, document_key, version,
                       model_key, prompt_version) DO UPDATE SET
              relations_prompt = EXCLUDED.relations_prompt,
@@ -230,7 +242,11 @@ pub async fn put_relations(
 
 /// Delete the checkpoints and the rebuild start of one source, on the
 /// caller's connection: the commit of a completed run, and a source's
-/// removal, call this inside their transaction.
+/// removal, call this inside their transaction. The checkpoints of the
+/// document keys in `keep` stay: a completed run passes the files it
+/// records as incomplete (#3925), which the next run reads again and whose
+/// finished parts (an extraction kept before the relation step failed) it
+/// reuses.
 ///
 /// # Errors
 ///
@@ -239,22 +255,28 @@ pub async fn clear_source(
     connection: &mut PgConnection,
     key: GraphKey,
     source_name: &str,
+    keep: &[&str],
 ) -> Result<()> {
-    for table in [
-        "inventory_graph.extraction_checkpoints",
-        "inventory_graph.extraction_rebuilds",
-    ] {
-        // `table` is one of the constant names above, never input.
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "DELETE FROM {table}
-              WHERE project_id = $1 AND application_id = $2 AND source_name = $3"
-        )))
-        .bind(key.project_id)
-        .bind(key.application_id)
-        .bind(source_name)
-        .execute(&mut *connection)
-        .await?;
-    }
+    sqlx::query(
+        "DELETE FROM inventory_graph.extraction_checkpoints
+          WHERE project_id = $1 AND application_id = $2 AND source_name = $3
+            AND document_key <> ALL($4::text[])",
+    )
+    .bind(key.project_id)
+    .bind(key.application_id)
+    .bind(source_name)
+    .bind(keep)
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query(
+        "DELETE FROM inventory_graph.extraction_rebuilds
+          WHERE project_id = $1 AND application_id = $2 AND source_name = $3",
+    )
+    .bind(key.project_id)
+    .bind(key.application_id)
+    .bind(source_name)
+    .execute(&mut *connection)
+    .await?;
     Ok(())
 }
 

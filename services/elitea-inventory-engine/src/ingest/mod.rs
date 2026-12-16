@@ -256,20 +256,39 @@ pub async fn model_files(
     }
     let total = tasks.len();
     let mut done = 0usize;
+    // The first stop or refusal: the files in flight are aborted, and the
+    // ones that had already finished are still kept before the run ends.
+    let mut ended: Option<EngineError> = None;
     while let Some(joined) = tasks.join_next().await {
-        let (path, extraction) = joined.map_err(|join| {
-            EngineError::new(
-                ErrorType::Runtime,
-                format!("a model task ended abnormally ({join})"),
-            )
-        })?;
-        let extraction = extraction?;
+        let (path, extraction) = match joined {
+            Ok(finished) => finished,
+            Err(join) if join.is_cancelled() && ended.is_some() => continue,
+            Err(join) => {
+                return Err(EngineError::new(
+                    ErrorType::Runtime,
+                    format!("a model task ended abnormally ({join})"),
+                ));
+            }
+        };
+        let extraction = match extraction {
+            Ok(extraction) => extraction,
+            Err(error) => {
+                if ended.is_none() {
+                    tasks.abort_all();
+                    ended = Some(error);
+                }
+                continue;
+            }
+        };
         // Kept as soon as the file is done: a run stopped after this
         // does not pay for the file again.
         if let (Some(checkpoints), Some(version)) = (checkpoints, versions.get(path.as_str())) {
             checkpoints
                 .keep_extraction(&path, version, &extraction)
                 .await;
+        }
+        if ended.is_some() {
+            continue;
         }
         results.insert(path, extraction);
         done += 1;
@@ -279,7 +298,10 @@ pub async fn model_files(
             ));
         }
     }
-    Ok(results)
+    match ended {
+        Some(error) => Err(error),
+        None => Ok(results),
+    }
 }
 
 /// What the model relation step gave.

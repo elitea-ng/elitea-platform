@@ -411,6 +411,73 @@ fn the_prompt_version_is_bumped_with_the_prompts() {
     );
 }
 
+// The prompts asset's digest does not see the chunking or the conversion
+// of an answer: a fixed sample pins them, so a change to either fails here
+// until PROMPT_VERSION is bumped.
+#[tokio::test]
+async fn the_prompt_version_is_bumped_with_the_chunking_and_conversion() {
+    let (model, seen) = scripted(
+        |prompt| {
+            let at = prompt.len() % 7 + 1;
+            format!(
+                r#"[{{"id": "e{at}", "type": "Business Rules", "name": "Rule {at}", "line_start": {at},
+                     "line_end": {}, "properties": {{"description": "rule {at}"}}}},
+                    {{"id": "c{at}", "type": "class", "name": "Service{at}", "line_start": 1,
+                     "line_end": 2, "properties": {{}}}}]"#,
+                at + 2
+            )
+        },
+        |_| {
+            r#"[{"fact_type": "decision", "title": "Use Postgres", "line_start": 1, "line_end": 2},
+                {"fact_type": "behavior", "subject": "refund", "predicate": "sends",
+                 "object": "email", "line_start": 2, "line_end": 3, "confidence": 0.9}]"#
+                .to_owned()
+        },
+        |_| "[]".to_owned(),
+    );
+    let names: HashSet<String> = ["service1".to_owned()].into_iter().collect();
+    let document: String = (1..=120)
+        .map(|n| format!("Paragraph {n}: refunds are accepted within {n} days.\n"))
+        .collect();
+    let code: String = (1..=120)
+        .map(|n| format!("def handler_{n}(order):\n    return refund(order, {n})\n"))
+        .collect();
+    let mut digest = String::new();
+    for (path, text) in [("docs/refunds.md", &document), ("src/refunds.py", &code)] {
+        let input = FileInput {
+            path,
+            text,
+            content_hash: "h",
+            source_toolkit: "repo",
+            parser_names: &names,
+        };
+        let extraction = extract_file(&model, &input, quick(), &StopSignal::default())
+            .await
+            .expect("extracted");
+        assert_eq!(extraction.failed_chunks, 0);
+        digest.push_str(&extraction_to_value(&extraction).to_string());
+        let listed: Vec<(String, String, String)> = extraction
+            .entities
+            .iter()
+            .map(|e| (e.id.clone(), e.name.clone(), e.entity_type.clone()))
+            .collect();
+        digest.push_str(&relation_prompt(text, &listed).unwrap_or_default());
+    }
+    let mut prompts = seen.lock().expect("prompts").clone();
+    assert!(
+        prompts.len() > 4,
+        "each file is several chunks: {}",
+        prompts.len()
+    );
+    prompts.sort();
+    digest.push_str(&prompts.concat());
+    assert_eq!(
+        crate::ingest::files::content_hash(&digest),
+        EXTRACTION_SHA256,
+        "the chunking or the conversion changed: bump extract::PROMPT_VERSION and set EXTRACTION_SHA256 to the new digest"
+    );
+}
+
 #[tokio::test]
 async fn a_stored_extraction_reads_back_as_it_was() {
     let (model, _) = scripted(

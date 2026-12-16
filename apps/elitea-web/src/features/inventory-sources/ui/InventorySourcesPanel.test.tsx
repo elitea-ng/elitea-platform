@@ -203,7 +203,7 @@ describe('InventorySourcesPanel', () => {
     expect(resume).toHaveTextContent('Resume');
     await user.hover(resume);
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      'Files the last run finished are reused, so only the unfinished files are sent to the model.',
+      'Any files the last run finished are reused, so only the others are sent to the model.',
     );
     await user.click(resume);
     // The same callback as Run ingestion: the estimate, then a normal run.

@@ -201,14 +201,23 @@ pub fn gateway_model(client: elitea_model_client::chat::ChatClient, stop: StopSi
 /// The version of what the model stage makes of a file: the prompts and
 /// type tables ([`assets`]), the chunking ([`chunk`]) and the conversion
 /// of an answer. An extraction checkpoint (#3907) written under another
-/// version is never reused, so bump this whenever any of them changes. A
-/// test fails while the prompts asset differs from [`PROMPTS_SHA256`]:
-/// update both together.
+/// version is never reused, so bump this whenever any of them changes. Two
+/// tests fail until it is: one while the prompts asset differs from
+/// [`PROMPTS_SHA256`], one while a fixed sample extraction differs from
+/// [`EXTRACTION_SHA256`]. Update the version and the digest together.
 pub const PROMPT_VERSION: &str = "1";
 
 /// The SHA-256 of the prompts asset ([`assets::ASSET`]) that
 /// [`PROMPT_VERSION`] was set for.
 pub const PROMPTS_SHA256: &str = "72cf48ae618ef4d6fe1a3073fa1ed7c04dc037f2ee0871035400a80718189616";
+
+/// The SHA-256 of what a fixed sample (a document and a code file, each of
+/// several chunks, with fixed model answers) extracts to under
+/// [`PROMPT_VERSION`]: the prompts sent, the stored extraction and the
+/// relation prompt. It moves with the chunking and the conversion of an
+/// answer, which the prompts asset's digest does not see.
+pub const EXTRACTION_SHA256: &str =
+    "17e280eff761af62f5102f37ef9f970a182a4c6c439ad91956159f3fdef354ab";
 
 /// How the extractors retry a failed call (a refusal, a transport error,
 /// an answer that is not JSON) and how much runs at once.

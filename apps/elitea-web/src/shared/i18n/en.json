@@ -9523,5 +9523,5 @@
   "shared.ui.markdown.copyCode": "Copy code",
   "inventory.ask.citationMissing": "Not found in this graph",
   "inventory.sources.resume": "Resume",
-  "inventory.sources.resumeHint": "Runs the ingestion again. Files the last run finished are reused, so only the unfinished files are sent to the model."
+  "inventory.sources.resumeHint": "Runs the ingestion again. Any files the last run finished are reused, so only the others are sent to the model. A run that failed before reading files reuses nothing."
 }

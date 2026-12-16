@@ -93,9 +93,11 @@ fn model(
         Box::pin(async move {
             match reply {
                 Reply::Answer(text) => Ok(text),
+                // A passing failure (`transient_failure`): the chunk is
+                // counted as failed, and its file read again (#3925).
                 Reply::Fail => Err(EngineError::new(
                     elitea_engine_core::errors::ErrorType::Runtime,
-                    "the model is unavailable",
+                    "The model service is busy: try again later",
                 )),
                 Reply::StopWhen(ready) => {
                     while !ready().await {
@@ -528,4 +530,125 @@ async fn expired_checkpoints_are_deleted() {
         found["new"].extraction,
         Some(Value::Object(serde_json::Map::new()))
     );
+}
+
+// A completed run keeps the checkpoints of the files it records as
+// incomplete (#3925): here Bravo's relation call fails for a passing
+// reason, so the run commits Bravo as incomplete, and the next run reads
+// it again but reuses its kept extraction. On the old code the commit
+// deleted every checkpoint of the source, and the next run sent Bravo's
+// chunks to the model again.
+#[tokio::test]
+async fn a_completed_run_keeps_the_checkpoints_of_its_incomplete_files() {
+    let Some(fx) = Fixture::new("ckpt_incomplete", &["Alpha", "Bravo"]).await else {
+        return;
+    };
+    let (context, stop) = new_context();
+    let (first, _) = model(stop, |kind, marker| match (kind, marker) {
+        ("relation", "Bravo") => Reply::Fail,
+        _ => normal(kind, marker),
+    });
+    let outcome = fx
+        .run(&options(first, false), &context)
+        .await
+        .expect("the run completes, with a warning");
+    assert_eq!(outcome.failed_model_files, 1, "{outcome:?}");
+    assert_eq!(kept(&fx.pool).await, ["docs/bravo.md"]);
+
+    let (context, stop) = new_context();
+    let (second, calls) = model(stop, normal);
+    fx.run(&options(second, false), &context)
+        .await
+        .expect("the next run");
+    assert_eq!(
+        extracted(&calls),
+        Vec::<&str>::new(),
+        "Bravo's extraction was reused"
+    );
+    assert!(
+        calls
+            .lock()
+            .expect("calls")
+            .contains(&("relation", "Bravo")),
+        "Bravo's relations were asked again"
+    );
+    assert_eq!(rows(&fx.pool, "extraction_checkpoints").await, 0);
+}
+
+// A normal run between two `full_rebuild` attempts ends the rebuild's
+// attempts: the next rebuild starts afresh and does not reuse what the
+// normal run kept. On the old code the first attempt's start stayed, and
+// the later rebuild reused the normal run's rows.
+#[tokio::test]
+async fn a_normal_run_ends_a_full_rebuilds_attempts() {
+    let Some(fx) = Fixture::new("ckpt_rebuild_reset", &["Alpha", "Bravo"]).await else {
+        return;
+    };
+    let stopping = |stop: StopSignal| {
+        model(stop, |kind, marker| {
+            if kind == "relation" {
+                return Reply::StopWhen(Box::new(|| Box::pin(async { true })));
+            }
+            normal(kind, marker)
+        })
+    };
+    let (context, stop) = new_context();
+    let (rebuild, _) = stopping(stop);
+    let stopped = fx.run(&options(rebuild, true), &context).await;
+    assert_eq!(stopped.err(), Some(EngineError::cancelled()));
+    assert_eq!(rows(&fx.pool, "extraction_rebuilds").await, 1);
+
+    // The normal run (a Resume) reuses the rebuild's rows, and is stopped.
+    let (context, stop) = new_context();
+    let (resume, calls) = stopping(stop);
+    let stopped = fx.run(&options(resume, false), &context).await;
+    assert_eq!(stopped.err(), Some(EngineError::cancelled()));
+    assert_eq!(extracted(&calls), Vec::<&str>::new());
+    assert_eq!(rows(&fx.pool, "extraction_rebuilds").await, 0);
+
+    // A rebuild started after it reads every file again.
+    let (context, stop) = new_context();
+    let (again, calls) = model(stop, normal);
+    fx.run(&options(again, true), &context)
+        .await
+        .expect("the rebuild completes");
+    assert_eq!(extracted(&calls), ["Alpha", "Bravo"]);
+}
+
+// Once the toolkit is deleted (its tombstone), a run still in flight
+// writes no checkpoint back. On the old code the write recreated the row.
+#[tokio::test]
+async fn a_deleted_toolkit_takes_no_checkpoint() {
+    let Some(pool) = common::database("ckpt_tombstone").await else {
+        return;
+    };
+    let scope = checkpoints::Scope {
+        key: GraphKey::new(1, 10).expect("key"),
+        source_name: "repo".to_owned(),
+        model_key: "m".to_owned(),
+        prompt_version: "1".to_owned(),
+        rebuild: false,
+    };
+    sqlx::query(
+        "INSERT INTO inventory_graph.deleted_toolkits (project_id, application_id) VALUES (1, 10)",
+    )
+    .execute(&pool)
+    .await
+    .expect("tombstone");
+    checkpoints::put_extraction(&pool, &scope, "docs/a.md", "h", &json!({}))
+        .await
+        .expect("put");
+    checkpoints::put_relations(&pool, &scope, "docs/a.md", "h", "p", &json!([]))
+        .await
+        .expect("put");
+    assert_eq!(rows(&pool, "extraction_checkpoints").await, 0);
+    // Another graph is not fenced.
+    let other = checkpoints::Scope {
+        key: GraphKey::new(1, 11).expect("key"),
+        ..scope
+    };
+    checkpoints::put_extraction(&pool, &other, "docs/a.md", "h", &json!({}))
+        .await
+        .expect("put");
+    assert_eq!(rows(&pool, "extraction_checkpoints").await, 1);
 }

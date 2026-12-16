@@ -25,7 +25,7 @@ export function ResumeIngestionButton({ disabled, onResume }: ResumeIngestionBut
       describeChild
       title={t(
         'inventory.sources.resumeHint',
-        'Runs the ingestion again. Files the last run finished are reused, so only the unfinished files are sent to the model.',
+        'Runs the ingestion again. Any files the last run finished are reused, so only the others are sent to the model. A run that failed before reading files reuses nothing.',
       )}
     >
       {/* A disabled button fires no events, so the hint is anchored on a wrapper. */}

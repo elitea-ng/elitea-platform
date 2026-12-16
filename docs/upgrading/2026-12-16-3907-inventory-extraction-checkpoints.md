@@ -26,8 +26,14 @@ keeps each file's extraction as soon as the file is done:
   refusal that stops the run (an exhausted budget, a refused credential)
   keeps the rows of every file finished before it.
 - A `full_rebuild` reuses only rows written since its own first attempt
-  began, never rows a normal run wrote before it.
-- A completed run deletes its source's rows in the commit's transaction.
+  began, never rows a normal run wrote before it. A normal run in between
+  ends the rebuild's attempts, so a later `full_rebuild` starts afresh.
+- After the Inventory toolkit is deleted (its tombstone), a run still in
+  flight writes no rows.
+- A completed run deletes its source's rows in the commit's transaction,
+  except those of the files it records as incomplete (#3925): the next run
+  reads them again and reuses what was finished of them (for example, a
+  file's extraction kept before a refusal in the relation step).
   Removing a source's entities or deleting the Inventory toolkit deletes them
   too. Rows older than 14 days are deleted when any run starts: long enough
   to resume after a weekend or a budget top-up, short enough that an

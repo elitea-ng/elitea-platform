@@ -76,12 +76,12 @@ An agent's `run_ingestion` call has the same guard. Above the threshold, the eng
 
 A run commits the graph only when it completes. A run that fails, is stopped or is interrupted (for example, its engine was restarted) leaves the previous graph as it was. It keeps what the model already extracted, file by file, as each file is done.
 
-On a source whose last run shows Error, including an interrupted run ("Interrupted: ..."), select **Resume**. Resume starts an ordinary run, with the estimate first, as **Run ingestion** does. The run reuses each file the stopped run finished, so the model reads only the files that were not finished. The estimate still counts every file the run reads, so the run costs less than the estimate shows.
+On a source whose last run shows Error, including an interrupted run ("Interrupted: ..."), select **Resume**. Resume starts an ordinary run, with the estimate first, as **Run ingestion** does. The run reuses each file the stopped run finished, so the model reads only the files that were not finished. A run that failed before the model read any file (for example, the clone failed) has nothing to reuse, and Resume is then an ordinary run. The estimate still counts every file the run reads, so the run costs less than the estimate shows.
 
 - A file is reused only at the same version, with the same LLM model and the same extraction prompts. A file that changed since, or a run with another model, is read again.
 - A file whose extraction failed in part (for example, the model timed out on one of its chunks after every retry) is never kept: the next run reads it again. A refusal that stops the run (an exhausted budget, a refused credential) keeps every file finished before it.
-- A completed run removes what was kept for the source. What is kept for a source that is not run again is removed after 14 days.
-- A full rebuild reuses only what its own earlier attempts kept, never what a normal run kept. Resume does not continue a stopped full rebuild: it runs a normal run. To finish a full rebuild, run the full rebuild again; it reuses what the stopped rebuild already extracted.
+- A completed run removes what was kept for the source, except for the files it records as failed (see the **Done** with a warning note below): the next run reads those again and reuses what was finished of them. What is kept for a source that is not run again is removed after 14 days.
+- A full rebuild reuses only what its own earlier attempts kept, never what a normal run kept. Resume does not continue a stopped full rebuild: it runs a normal run, and a full rebuild started after it begins afresh. To finish a full rebuild, run the full rebuild again; it reuses what the stopped rebuild already extracted.
 - Deleting the Inventory toolkit, or removing a source's entities, removes what was kept for it.
 
 The model's answer about a file's relations is kept too, and reused while the file and its entities are unchanged. Community labels and embeddings are made again by every run.
