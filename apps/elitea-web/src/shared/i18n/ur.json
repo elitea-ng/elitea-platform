@@ -5122,5 +5122,8 @@
   "pages.admin.accessHistory.filter.group": "رسائی کی سرگزشت کے فلٹرز",
   "features.agentLifecycle.publish.blockedByPolicy": "اس ڈپلائمنٹ پر اس پروجیکٹ کے لیے شائع کرنا بلاک ہے۔ ایڈمنسٹریٹر اسے فیچرز میں، ایجنٹ کی اشاعت کے تحت تبدیل کر سکتا ہے۔",
   "chat-participants.modal.save": "محفوظ کریں",
-  "chat-participants.modal.wholeTeam": "پوری ٹیم ({{count}})"
+  "chat-participants.modal.wholeTeam": "پوری ٹیم ({{count}})",
+  "shared.ui.markdown.codeCopied": "کاپی ہو گیا",
+  "shared.ui.markdown.copyCode": "کوڈ کاپی کریں",
+  "inventory.ask.citationMissing": "اس گراف میں نہیں ملا"
 }

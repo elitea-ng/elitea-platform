@@ -6,6 +6,7 @@ import Typography from '@mui/material/Typography';
 import type { MarkedToken, Tokens } from 'marked';
 
 import { DefaultMarkdown } from '../DefaultMarkdown';
+import { CodeBlock } from './CodeBlock';
 import type { SpokenRange } from '../lib/spokenRange';
 import { renderParagraphToken, renderTextToken } from '../lib/SpokenHighlight';
 import { t } from '@/shared/i18n';
@@ -26,6 +27,8 @@ export interface TokenProps {
    */
   spokenRange?: SpokenRange | undefined;
   startPos?: number | undefined;
+  /** Give every fenced code block in this tree a copy button. Off by default. */
+  copyableCode?: boolean;
 }
 
 // The three-way split below (leaf-inline / simple-structural / container)
@@ -101,16 +104,6 @@ function headingSx(theme: Theme) {
   };
 }
 
-function codeBlockSx(theme: Theme) {
-  return {
-    margin: '0.8em 0',
-    padding: '0.75rem 1rem',
-    borderRadius: theme.vars.shape.radiusSm,
-    background: theme.vars.palette.background.codeMirrorEditor,
-    overflowX: 'auto' as const,
-  };
-}
-
 function tableCellSx(theme: Theme, align: 'center' | 'left' | 'right' | null) {
   return {
     border: `0.0625rem solid ${theme.vars.palette.border.table}`,
@@ -120,7 +113,7 @@ function tableCellSx(theme: Theme, align: 'center' | 'left' | 'right' | null) {
 }
 
 /** space/def/checkbox render nothing; hr/br/code/html are self-contained (no child-token recursion). */
-function renderSimpleToken(token: SimpleStructuralToken, renderHtml: boolean): ReactNode {
+function renderSimpleToken(token: SimpleStructuralToken, renderHtml: boolean, copyableCode: boolean): ReactNode {
   switch (token.type) {
     case 'space':
     case 'def':
@@ -145,17 +138,10 @@ function renderSimpleToken(token: SimpleStructuralToken, renderHtml: boolean): R
 
     case 'code':
       return (
-        <Box
-          component="pre"
-          sx={codeBlockSx}
-        >
-          <Box
-            component="code"
-            sx={(theme: Theme) => ({ fontFamily: theme.typography.fontFamilyMono })}
-          >
-            {token.text}
-          </Box>
-        </Box>
+        <CodeBlock
+          text={token.text}
+          copyable={copyableCode}
+        />
       );
 
     case 'html':
@@ -172,13 +158,17 @@ function listStart(token: Tokens.List): number | undefined {
   return token.ordered && typeof token.start === 'number' ? token.start : undefined;
 }
 
+/** What a container passes down to its children, and what the top level adds. */
+interface RenderContext {
+  readonly renderHtml: boolean;
+  readonly copyableCode: boolean;
+  readonly spokenRange: SpokenRange | undefined;
+  readonly startPos: number | undefined;
+}
+
 /** heading/blockquote/list/list_item/table/paragraph/text — the cases that recurse into child tokens. */
-function renderContainerToken(
-  token: ContainerToken,
-  renderHtml: boolean,
-  spokenRange: SpokenRange | undefined,
-  startPos: number | undefined,
-): ReactNode {
+function renderContainerToken(token: ContainerToken, context: RenderContext): ReactNode {
+  const { renderHtml, copyableCode, spokenRange, startPos } = context;
   switch (token.type) {
     case 'heading':
       return (
@@ -215,6 +205,7 @@ function renderContainerToken(
               // extensions, so every child is actually a `MarkedToken`.
               token={child as MarkedToken}
               renderHtml={renderHtml}
+              copyableCode={copyableCode}
             />
           ))}
         </Box>
@@ -233,6 +224,7 @@ function renderContainerToken(
               key={index}
               token={item}
               renderHtml={renderHtml}
+              copyableCode={copyableCode}
             />
           ))}
         </Box>
@@ -265,6 +257,7 @@ function renderContainerToken(
               // Same `Tokens.Generic` extension-point widening as the blockquote case above.
               token={child as MarkedToken}
               renderHtml={renderHtml}
+              copyableCode={copyableCode}
             />
           ))}
         </Box>
@@ -350,14 +343,21 @@ function renderContainerToken(
  *    `spokenRange` — those drove a code-block copy/edit toolbar, an
  *    interactive editable `MarkdownTableBlock`, and TTS-highlight ranges,
  *    all conversation-entity concerns. Code renders as plain `<pre><code>`
- *    and tables render as plain static `<table>`; a features-level wrapper
- *    can add the interactive chrome around this component if a caller
- *    needs it (flagged as an open question in this unit's final report).
+ *    and tables render as plain static `<table>`. The one piece of that
+ *    chrome with no entity in it — copying a code block — is the opt-in
+ *    `copyableCode` prop (`CodeBlock`, issue #3969); the edit toolbar and
+ *    the editable table stay a features-level concern.
  *  - Headings map to the theme's three heading variants
  *    (`headingLarge`/`Medium`/`Small`) instead of six distinct CSS rungs —
  *    the theme (`shared/brand/typography.ts`, unit T2) only has three.
  */
-export function Token({ token, renderHtml = true, spokenRange, startPos }: TokenProps): ReactNode {
+export function Token({
+  token,
+  renderHtml = true,
+  spokenRange,
+  startPos,
+  copyableCode = false,
+}: TokenProps): ReactNode {
   if (isLeafInlineToken(token)) {
     // Defensive fallback for the inline-only token kinds ('strong'/'em'/
     // 'del'/'link'/'image'/'codespan'/'escape') that `MarkedToken`'s union
@@ -376,7 +376,7 @@ export function Token({ token, renderHtml = true, spokenRange, startPos }: Token
     );
   }
   if (isSimpleStructuralToken(token)) {
-    return renderSimpleToken(token, renderHtml);
+    return renderSimpleToken(token, renderHtml, copyableCode);
   }
-  return renderContainerToken(token, renderHtml, spokenRange, startPos);
+  return renderContainerToken(token, { renderHtml, copyableCode, spokenRange, startPos });
 }

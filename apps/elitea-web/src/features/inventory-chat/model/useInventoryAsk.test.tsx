@@ -59,9 +59,29 @@ function answered(document: unknown): Record<string, unknown> {
   return { status: 'Completed', result: envelope(JSON.stringify(document)) };
 }
 
+/**
+ * The document `investigate` actually answers (services/elitea-inventory-engine
+ * /src/investigate/mod.rs): `answer`, `citations`, `tool_calls` and the token
+ * counts. There is no `entities` field — fixtures that invented one are how
+ * the citation row shipped dead (#3969).
+ */
 const ANSWER = {
   answer: 'CheckoutService places orders through the order gateway.',
-  entities: ['code:checkout-service', 'code:place-order', 'code:checkout-service', ''],
+  citations: [
+    { entity_name: 'CheckoutService' },
+    { source_toolkit: 'code', file_path: 'src/checkout/service.py' },
+    { entity_name: 'place_order' },
+    // Repeats, empties and a file citation with no path: all dropped.
+    { entity_name: 'CheckoutService' },
+    { source_toolkit: 'code', file_path: 'src/checkout/service.py' },
+    { entity_name: '' },
+    { source_toolkit: 'code', file_path: null },
+    'not-an-object',
+  ],
+  tool_calls: [{ tool: 'search_graph', args: { query: 'orders' }, result_preview: '…' }],
+  tokens_in: 120,
+  tokens_out: 40,
+  total_tokens: 160,
 };
 
 beforeEach(() => {
@@ -92,7 +112,7 @@ describe('useInventoryAsk', () => {
     });
   });
 
-  it('records the answer and the ids it came from', async () => {
+  it('records the answer and the citations it came from', async () => {
     serveInvoke();
     servePoll(answered(ANSWER));
 
@@ -108,8 +128,12 @@ describe('useInventoryAsk', () => {
       question: 'What places orders?',
       answer: 'CheckoutService places orders through the order gateway.',
       // Duplicates and empties dropped: a citation the reader cannot open is
-      // not a citation.
-      entities: ['code:checkout-service', 'code:place-order'],
+      // not a citation. The engine's order is kept.
+      citations: [
+        { kind: 'entity', name: 'CheckoutService' },
+        { kind: 'file', source: 'code', path: 'src/checkout/service.py' },
+        { kind: 'entity', name: 'place_order' },
+      ],
     });
     expect(result.current.pendingQuestion).toBeNull();
   });
@@ -127,7 +151,23 @@ describe('useInventoryAsk', () => {
     await waitFor(() => {
       expect(result.current.turns[0]?.answer).toBe('The graph holds no order flow.');
     });
-    expect(result.current.turns[0]?.entities).toEqual([]);
+    expect(result.current.turns[0]?.citations).toEqual([]);
+  });
+
+  it('reads no citations out of an `entities` field the engine never sends', async () => {
+    // The shape this hook used to read. A document carrying it and no
+    // `citations` must cite nothing, so the old fixture cannot pass again.
+    serveInvoke();
+    servePoll(answered({ answer: 'CheckoutService.', entities: ['code:checkout-service'] }));
+
+    const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+    act(() => {
+      result.current.ask('What places orders?');
+    });
+    await waitFor(() => {
+      expect(result.current.turns).toHaveLength(1);
+    });
+    expect(result.current.turns[0]?.citations).toEqual([]);
   });
 
   it('shows what the agent said it was doing', async () => {
@@ -266,5 +306,30 @@ describe('useInventoryAsk', () => {
     });
     expect(result.current.turns).toEqual([]);
     expect(result.current.error).toBeNull();
+  });
+
+  describe('resolveEntity', () => {
+    it('resolves a cited name to the id of the entity get_entity answers', async () => {
+      const invokes = serveInvoke();
+      servePoll(answered({ entity: { id: 'code:checkout-service', name: 'CheckoutService' } }));
+
+      const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+      await expect(result.current.resolveEntity('CheckoutService')).resolves.toBe('code:checkout-service');
+      expect(invokes[0]?.path).toBe('/api/v2/inventory/tools/7/inventory/get_entity/invoke');
+      expect(invokes[0]?.parameters).toMatchObject({ entity_name: 'CheckoutService' });
+    });
+
+    it('answers null for a cited name the graph does not hold', async () => {
+      // The engine cites every backticked span, `npm install` included.
+      serveInvoke();
+      servePoll({
+        status: 'Error',
+        result: envelope("Entity 'npm install' not found"),
+        error_category: 'resource_not_found',
+      });
+
+      const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+      await expect(result.current.resolveEntity('npm install')).resolves.toBeNull();
+    });
   });
 });

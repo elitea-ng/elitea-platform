@@ -166,7 +166,7 @@ pub async fn complete(
     graph: &Graph,
     completion: &Completion<'_>,
 ) -> Result<i64> {
-    commit_run(pool, key, graph, completion, None).await
+    commit_run(pool, key, graph, completion, None, None).await
 }
 
 /// [`complete`], publishing the graph's entity vectors through `vectors`
@@ -182,7 +182,25 @@ pub async fn complete_with(
     completion: &Completion<'_>,
     vectors: Option<&EntityVectors>,
 ) -> Result<i64> {
-    commit_run(pool, key, graph, completion, vectors).await
+    commit_run(pool, key, graph, completion, vectors, None).await
+}
+
+/// [`complete_with`], with `warning` as the `completed` row's
+/// `error_message`, in the same transaction: the run completed, but not
+/// everything was read (#3925, files the model read only in part).
+///
+/// # Errors
+///
+/// See [`super::save_with`].
+pub async fn complete_warned(
+    pool: &PgPool,
+    key: GraphKey,
+    graph: &Graph,
+    completion: &Completion<'_>,
+    vectors: Option<&EntityVectors>,
+    warning: &str,
+) -> Result<i64> {
+    commit_run(pool, key, graph, completion, vectors, Some(warning)).await
 }
 
 async fn commit_run(
@@ -191,9 +209,10 @@ async fn commit_run(
     graph: &Graph,
     completion: &Completion<'_>,
     vectors: Option<&EntityVectors>,
+    warning: Option<&str>,
 ) -> Result<i64> {
     let prepared = prepare(pool, key, graph, vectors).await?;
-    let written = commit_prepared(pool, key, graph, completion, &prepared).await;
+    let written = commit_prepared(pool, key, graph, completion, warning, &prepared).await;
     prepared.settle(pool, key, vectors, written.is_ok()).await;
     written
 }
@@ -203,6 +222,7 @@ async fn commit_prepared(
     key: GraphKey,
     graph: &Graph,
     completion: &Completion<'_>,
+    warning: Option<&str>,
     prepared: &Prepared,
 ) -> Result<i64> {
     let mut transaction = pool.begin().await?;
@@ -244,7 +264,7 @@ async fn commit_prepared(
     sqlx::query(
         "UPDATE inventory_graph.sources
             SET status = 'completed', entities_count = $4, relations_count = $5,
-                documents_processed = $6, error_message = NULL, progress_message = NULL,
+                documents_processed = $6, error_message = $8, progress_message = NULL,
                 commit_sha = $7, last_updated = clock_timestamp()
           WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3",
     )
@@ -255,6 +275,7 @@ async fn commit_prepared(
     .bind(completion.counts.relations)
     .bind(completion.counts.documents)
     .bind(completion.commit_sha)
+    .bind(warning)
     .execute(&mut *transaction)
     .await?;
     transaction.commit().await?;
