@@ -23,7 +23,7 @@ import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/gen
 import { server } from '@/test/setup';
 
 import { renderHookWithProviders } from '../__tests__/testUtils';
-import { SOURCE_TOOLKIT_TYPES, settingsWithSources, useSaveSources } from './inventorySourcesApi';
+import { SOURCE_TOOLKIT_TYPES, settingsWithSources, useSaveSourceScope, useSaveSources } from './inventorySourcesApi';
 
 const BASE = 'http://elitea.test/api/v2';
 const TOOLKIT_ROUTE = `${BASE}/elitea_core/tool/prompt_lib/:projectId/:toolkitId`;
@@ -129,6 +129,43 @@ describe('useSaveSources', () => {
 
     await waitFor(() => {
       expect(result.current.isError).toBe(true);
+    });
+  });
+});
+
+describe('useSaveSourceScope (issue 3889)', () => {
+  it('PUTs the whole toolkit with the source scope in source_configs', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.put(TOOLKIT_ROUTE, async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>);
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+
+    const { result } = renderHookWithProviders(() => useSaveSourceScope());
+    act(() => {
+      result.current.mutate({
+        projectId: '7',
+        toolkitId: '42',
+        toolkit: { id: 42, name: 'E2E Inventory', type: 'inventory' },
+        settings: SETTINGS,
+        sourceId: '9111',
+        scope: { branch: ' dev ', include: 'src/*.ts\ndocs/*', exclude: '' },
+      });
+    });
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true);
+    });
+    const body = bodies[0] ?? {};
+    expect(body['name']).toBe('E2E Inventory');
+    expect(body['settings']).toMatchObject({
+      sources: ['9110', '9111'],
+      source_configs: {
+        '9110': { branch: 'main', file_patterns: '**/*.py' },
+        '9111': { preset: 'typescript', branch: 'dev', file_patterns: 'src/*.ts,docs/*' },
+      },
     });
   });
 });
