@@ -23,32 +23,34 @@ function row(overrides: Partial<InventorySource>): InventorySource {
 }
 
 describe('headerSummary', () => {
-  it('counts nothing before the status read answered', () => {
+  it('knows nothing before the status read answered', () => {
     expect(headerSummary([row({}), row({ toolkitId: '2' })], false)).toEqual({
+      loaded: false,
       sources: 2,
       entities: null,
       relations: null,
       lastCompletedRun: '',
+      anyDone: false,
       running: false,
     });
   });
 
-  it('adds the sources’ counts and takes the latest COMPLETED run, read as UTC', () => {
+  it('adds the reported counts and takes the latest FINISHED run, read as UTC', () => {
     const summary = headerSummary(
       [
         row({ entityCount: 4, relationCount: 2, lastUpdated: '2026-12-15T08:00:00.000000' }),
-        row({ toolkitId: '2', entityCount: 6, relationCount: 1, lastUpdated: '2026-12-16T09:30:00.250000' }),
-        // A later run that did not complete is not the last COMPLETED one.
-        row({ toolkitId: '3', status: 'error', entityCount: null, lastUpdated: '2026-12-16T10:00:00' }),
+        row({ toolkitId: '2', status: 'done', entityCount: 6, relationCount: 1, lastUpdated: '2026-12-16T09:30:00.250000' }),
+        // A later run that did not finish is not the last COMPLETED one.
+        row({ toolkitId: '3', status: 'error', entityCount: null, relationCount: null, lastUpdated: '2026-12-16T10:00:00' }),
       ],
       true,
     );
-    expect(summary).toEqual({
+    expect(summary).toMatchObject({
       sources: 3,
       entities: 10,
       relations: 3,
       lastCompletedRun: '2026-12-16T09:30:00.250Z',
-      running: false,
+      anyDone: true,
     });
   });
 
@@ -62,13 +64,21 @@ describe('headerSummary', () => {
       ],
       true,
     );
-    expect(summary).toEqual({
-      sources: 1,
-      entities: 6,
-      relations: 5,
-      lastCompletedRun: '2026-12-16T08:00:00.000Z',
-      running: false,
-    });
+    expect(summary).toMatchObject({ sources: 1, entities: 6, relations: 5, lastCompletedRun: '2026-12-16T08:00:00.000Z' });
+  });
+
+  it('leaves a count no row reports unknown, and a finished run with no time without one', () => {
+    // The e2e fixture's shape: removed sources reported Done with entity
+    // counts, but no relation count and no timestamp.
+    const summary = headerSummary(
+      [
+        row({ status: '', entityCount: null, relationCount: null }),
+        row({ toolkitId: '', name: 'code', entityCount: 4, relationCount: null }),
+        row({ toolkitId: '', name: 'docs', entityCount: 2, relationCount: null }),
+      ],
+      true,
+    );
+    expect(summary).toMatchObject({ entities: 6, relations: null, lastCompletedRun: '', anyDone: true });
   });
 
   it('keeps a timestamp that already names its zone', () => {
@@ -77,12 +87,12 @@ describe('headerSummary', () => {
     );
   });
 
-  it('says a run is under way and that none completed yet', () => {
-    expect(headerSummary([row({ status: 'in_progress', lastUpdated: '2026-12-16T09:30:00' })], true)).toEqual({
-      sources: 1,
+  it('says a run is under way and that none finished yet', () => {
+    expect(headerSummary([row({ status: 'in_progress', lastUpdated: '2026-12-16T09:30:00' })], true)).toMatchObject({
       entities: 0,
       relations: 0,
       lastCompletedRun: '',
+      anyDone: false,
       running: true,
     });
   });

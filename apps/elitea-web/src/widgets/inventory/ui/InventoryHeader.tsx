@@ -31,32 +31,44 @@ export interface InventoryHeaderProps {
   readonly statusFailed: boolean;
 }
 
-function summaryLine(summary: HeaderSummary): string {
-  const counts = t(
-    'inventory.header.summary',
-    'Sources: {{sources}} · Entities: {{entities}} · Relations: {{relations}}',
-    {
-      sources: summary.sources.toLocaleString(),
-      entities: (summary.entities ?? 0).toLocaleString(),
-      relations: (summary.relations ?? 0).toLocaleString(),
-    },
-  );
-  const lastRun =
-    summary.lastCompletedRun === ''
-      ? t('inventory.header.neverRun', 'No completed run yet')
-      : t('inventory.header.lastRun', 'Last completed run: {{when}}', {
-          when: new Date(summary.lastCompletedRun).toLocaleString(),
-        });
-  return `${counts} · ${lastRun}`;
+/** The last-run part: omitted when finished rows carry no time. */
+function lastRunPart(summary: HeaderSummary): string | null {
+  if (summary.lastCompletedRun !== '') {
+    return t('inventory.header.lastRun', 'Last completed run: {{when}}', {
+      when: new Date(summary.lastCompletedRun).toLocaleString(),
+    });
+  }
+  return summary.anyDone ? null : t('inventory.header.neverRun', 'No completed run yet');
 }
 
 /**
- * What to do first, for a graph with no entities. Nothing while a run is under
- * way (the Sources tab shows it) or before the read answered; "add a source"
- * only to an inventory that has none, since one that has a source needs a run.
+ * The line's parts. A count no status row reports is UNKNOWN and left out,
+ * not written as 0: the source table shows it as a dash, and Statistics may
+ * count what the rows do not.
+ */
+function summaryLine(summary: HeaderSummary): string {
+  const parts = [t('inventory.header.sources', 'Sources: {{value}}', { value: summary.sources.toLocaleString() })];
+  if (summary.entities !== null) {
+    parts.push(t('inventory.header.entities', 'Entities: {{value}}', { value: summary.entities.toLocaleString() }));
+  }
+  if (summary.relations !== null) {
+    parts.push(t('inventory.header.relations', 'Relations: {{value}}', { value: summary.relations.toLocaleString() }));
+  }
+  const lastRun = lastRunPart(summary);
+  if (lastRun !== null) parts.push(lastRun);
+  return parts.join(' · ');
+}
+
+/**
+ * What to do first, for a graph with no entities: the reported total is 0, or
+ * no row reports one and no run ever finished. Nothing while a run is under
+ * way (the Sources tab shows it); "add a source" only to an inventory that has
+ * none, since one that has a source needs a run.
  */
 function emptyHint(summary: HeaderSummary): string | null {
-  if (summary.entities !== 0 || summary.running) return null;
+  if (summary.running) return null;
+  const empty = summary.entities === 0 || (summary.entities === null && !summary.anyDone);
+  if (!empty) return null;
   if (summary.sources === 0) {
     return t('inventory.header.empty', 'Add a source, then run ingestion to build this inventory’s graph.');
   }
@@ -71,10 +83,9 @@ function SummaryLines({ summary, statusFailed }: Pick<InventoryHeaderProps, 'sum
       </Typography>
     );
   }
-  // Until the status read answers there is nothing honest to count: "0
-  // entities" about a graph nobody read yet would be the empty-state hint's
-  // false twin.
-  if (summary.entities === null) return null;
+  // Until the status read answers there is nothing honest to say: "no
+  // entities" about a graph nobody read yet would be the hint's false twin.
+  if (!summary.loaded) return null;
   const hint = emptyHint(summary);
   return (
     <>

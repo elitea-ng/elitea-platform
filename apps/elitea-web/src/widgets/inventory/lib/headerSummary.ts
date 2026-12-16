@@ -10,16 +10,21 @@
  * the exact totals.
  */
 import type { InventorySource } from '@/entities/inventory';
+import { sourceStatusView } from '@/features/inventory-sources';
 
 export interface HeaderSummary {
+  /** Whether the status read answered; nothing else is known before it. */
+  readonly loaded: boolean;
   /** The sources the toolkit is configured with. */
   readonly sources: number;
-  /** `null` until the status read answered. */
+  /** `null` when no status row reports the count: unknown, not 0. */
   readonly entities: number | null;
   readonly relations: number | null;
-  /** When the latest completed run finished, or '' when none has. */
+  /** When the latest finished run ended, or '' when no finished row carries a time. */
   readonly lastCompletedRun: string;
-  /** Whether a configured source reports a run under way. */
+  /** Whether any row reports a finished run (with or without its time). */
+  readonly anyDone: boolean;
+  /** Whether any row reports a run under way. */
   readonly running: boolean;
 }
 
@@ -32,32 +37,44 @@ function instant(value: string): number {
   return Date.parse(zoned);
 }
 
+/** The sum of the counts the rows report; `null` when none reports one. */
+function total(counts: readonly (number | null)[]): number | null {
+  const known = counts.filter((count): count is number => count !== null);
+  return known.length === 0 ? null : known.reduce((sum, count) => sum + count, 0);
+}
+
+/** The latest time among the finished rows, or ''. */
+function latestFinished(rows: readonly InventorySource[]): string {
+  let latest = Number.NaN;
+  for (const row of rows) {
+    const at = instant(row.lastUpdated);
+    if (row.lastUpdated === '' || Number.isNaN(at) || at <= latest) continue;
+    latest = at;
+  }
+  return Number.isNaN(latest) ? '' : new Date(latest).toISOString();
+}
+
 /**
  * `sources` are the Sources tab's joined rows. The SOURCE COUNT is the
- * configured ones only; the entities, relations and last run cover every row,
- * a removed source's included (joined with no toolkit id): the graph keeps
- * what a removed source contributed, and the Statistics tab counts it.
+ * configured ones only; the counts and the last run cover every row, a
+ * removed source's included (joined with no toolkit id): the graph keeps what
+ * a removed source contributed, and the Statistics tab counts it. A status is
+ * read as the Sources tab reads it (`sourceStatusView`), so a row the table
+ * shows as Done is a finished run here too.
  */
 export function headerSummary(sources: readonly InventorySource[], loaded: boolean): HeaderSummary {
   const configured = sources.filter((source) => source.toolkitId !== '').length;
-  if (!loaded) {
-    return { sources: configured, entities: null, relations: null, lastCompletedRun: '', running: false };
-  }
-  let entities = 0;
-  let relations = 0;
-  let latest = Number.NaN;
-  let lastCompletedRun = '';
-  for (const row of sources) {
-    entities += row.entityCount ?? 0;
-    relations += row.relationCount ?? 0;
-    if (row.status !== 'completed' || row.lastUpdated === '') continue;
-    const at = instant(row.lastUpdated);
-    if (Number.isNaN(at) || at <= latest) continue;
-    latest = at;
-    lastCompletedRun = new Date(at).toISOString();
-  }
-  const running = sources.some((row) => row.status === 'in_progress');
-  return { sources: configured, entities, relations, lastCompletedRun, running };
+  const rows = loaded ? sources : [];
+  const finished = rows.filter((row) => sourceStatusView(row.status)?.kind === 'done');
+  return {
+    loaded,
+    sources: configured,
+    entities: total(rows.map((row) => row.entityCount)),
+    relations: total(rows.map((row) => row.relationCount)),
+    lastCompletedRun: latestFinished(finished),
+    anyDone: finished.length > 0,
+    running: rows.some((row) => sourceStatusView(row.status)?.busy === true),
+  };
 }
 
 /** The toolkit row's description, or '' when it has none. */

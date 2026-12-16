@@ -239,6 +239,24 @@ describe('InventoryWorkspace', () => {
     expect(screen.queryByTestId('inventory-header-empty')).toBeNull();
   });
 
+  it('leaves out what the status rows do not report, as the e2e fixture does', async () => {
+    // Removed sources reported Done with entity counts only: no relation
+    // count and no time. Unknown is not 0, and Done is not "never run".
+    serveInventory({
+      get_sources_status: {
+        sources: [
+          { source: 'code', status: 'completed', entity_count: 4 },
+          { source: 'docs', status: 'completed', entity_count: 2 },
+        ],
+      },
+    });
+    renderWorkspace();
+
+    const summary = await screen.findByTestId('inventory-header-summary', undefined, { timeout: 10_000 });
+    expect(summary).toHaveTextContent(/^Sources: 1 · Entities: 6$/);
+    expect(screen.queryByTestId('inventory-header-empty')).toBeNull();
+  });
+
   it('says so when the status cannot be read', async () => {
     serveInventory();
     server.use(http.post(INVOKE_ROUTE, () => HttpResponse.json({ detail: 'down' }, { status: 503 })));
