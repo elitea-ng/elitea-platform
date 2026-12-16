@@ -1,5 +1,5 @@
 {
-  "client_contract": "1.133",
+  "client_contract": "1.134",
   "operations": {
     "DELETE /auth/native/devices/{device_id}": {
       "operation_id": "revokeNativeDevice",
@@ -8607,6 +8607,10 @@
                       "updated_at"
                     ],
                     "properties": {
+                      "argument_hint": {
+                        "type": "string",
+                        "max_length": 256
+                      },
                       "config": {
                         "type": "object",
                         "open": true
@@ -8670,6 +8674,9 @@
                       "updated_at": {
                         "type": "string",
                         "format": "date-time"
+                      },
+                      "user_invocable": {
+                        "type": "boolean"
                       },
                       "version_details": {
                         "type": "object",

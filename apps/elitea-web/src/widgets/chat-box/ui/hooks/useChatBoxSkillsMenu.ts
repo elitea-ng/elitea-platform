@@ -19,7 +19,9 @@ import { t } from '@/shared/i18n';
 
 /** The part of the composer's skill state the submenu reads (`useChatSkillMention`'s result). */
 export interface ChatBoxPinnableSkills {
-  readonly pinnableSkills: readonly { readonly skillId: string; readonly name: string; readonly pinned?: boolean | undefined }[] | undefined;
+  readonly pinnableSkills:
+    | readonly { readonly skillId: string; readonly name: string; readonly pinned?: boolean | undefined; readonly argumentHint?: string | undefined }[]
+    | undefined;
   readonly pinSkill: ((item: { readonly skillId: string }) => Promise<void>) | undefined;
   readonly unpinSkill: ((item: { readonly skillId: string }) => Promise<void>) | undefined;
 }
@@ -54,7 +56,13 @@ export function useChatBoxSkillsMenu(skill: ChatBoxPinnableSkills, onError: (mes
   return useMemo(() => {
     if (pinnableSkills === undefined) return undefined;
     return {
-      items: pinnableSkills.map((entry) => ({ id: entry.skillId, name: entry.name, pinned: entry.pinned === true, ...(pending === entry.skillId ? { pending: true } : {}) })),
+      items: pinnableSkills.map((entry) => ({
+        id: entry.skillId,
+        name: entry.name,
+        pinned: entry.pinned === true,
+        ...(entry.argumentHint !== undefined ? { argumentHint: entry.argumentHint } : {}),
+        ...(pending === entry.skillId ? { pending: true } : {}),
+      })),
       onToggle,
       onCreate,
     };
