@@ -3680,8 +3680,9 @@
   "features.agentLifecycle.menu.label": "Actions de cycle de vie",
   "features.agentLifecycle.menu.open": "Plus d’actions",
   "features.agentLifecycle.menu.publish": "Publier",
-  "features.agentLifecycle.menu.shareEntity": "Part",
-  "features.agentLifecycle.menu.shareVersion": "Part",
+  "features.agentLifecycle.menu.shareEntity": "Partager",
+  "features.agentLifecycle.menu.sharePipeline": "Partager",
+  "features.agentLifecycle.menu.shareVersion": "Partager",
   "features.agentLifecycle.menu.unpublish": "Dépublier",
   "features.agentLifecycle.menu.versionGroup": "VERSION",
   "features.agentLifecycle.notice.forked": "Une copie a été créée dans le projet choisi.",
@@ -5119,5 +5120,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Il est activé pour cet agent : vous pouvez le désactiver.",
   "shared.ui.filterBar.clear": "Effacer les filtres",
   "pages.admin.accessHistory.filter.group": "Filtres de l’historique des accès",
-  "features.agentLifecycle.publish.blockedByPolicy": "La publication est bloquée sur ce déploiement pour ce projet. Un administrateur peut le modifier dans Fonctionnalités, sous Publication des agents."
+  "features.agentLifecycle.publish.blockedByPolicy": "La publication est bloquée sur ce déploiement pour ce projet. Un administrateur peut le modifier dans Fonctionnalités, sous Publication des agents.",
+  "chat-participants.modal.save": "Enregistrer",
+  "chat-participants.modal.wholeTeam": "Toute l’équipe ({{count}})"
 }

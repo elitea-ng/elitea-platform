@@ -37,6 +37,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { FlowEditorConstants } from '../lib/flow-editor/constants';
 import type { YamlPipelineDocument } from '../lib/flow-editor/helpers/pipelineFlow.types';
 import type { FlowEdge, FlowNode, SetFlowEdges, SetFlowNodes, YamlPipelineDocumentRef } from '../lib/flow-editor/reactFlowTypes';
+import { useRegisterFlowNodeSelector } from '../model/flowNodeSelectorStore';
 
 /** `FlowEditor.jsx:102,116-118` — mirrors `yamlJsonObject` into a ref every render so callback closures (`onConnect`, `useIncompleteEdge`) always read the latest value without being re-created. */
 export function useYamlJsonObjectRef(yamlJsonObject: YamlPipelineDocument): YamlPipelineDocumentRef {
@@ -246,11 +247,18 @@ export interface FlowEditorNodeSelectionState {
   readonly handleCloseNodeDrawer: () => void;
 }
 
-/** Tracks single-node canvas selection and whether the 400px `FlowNodeConfigDrawer` is active (excluding `End` and `Ghost`). */
+/**
+ * Tracks single-node canvas selection and whether the 400px `FlowNodeConfigDrawer` is active (excluding `End` and `Ghost`).
+ * While `canvasShown`, a select callback is published for the Tools list's "Used by" chips (`flowNodeSelectorStore`):
+ * it ignores an id that is not on the canvas (so a stale chip does not clear the selection) and asks `revealNode` to
+ * bring the node into view.
+ */
 export function useFlowEditorNodeSelection(
   visibleFlowNodes: readonly FlowNode[],
   setFlowNodes: SetFlowNodes,
   onNodeInteraction?: () => void,
+  canvasShown = false,
+  revealNode?: (nodeId: string) => void,
 ): FlowEditorNodeSelectionState {
   const { selectedNodeId, isNodeDrawerOpen } = useMemo(() => {
     const selected = visibleFlowNodes.filter(node => node.selected);
@@ -281,6 +289,19 @@ export function useFlowEditorNodeSelection(
   );
 
   const handleCloseNodeDrawer = useCallback(() => handleSelectNode(null), [handleSelectNode]);
+  // Refs keep the published selector stable, so it is not re-registered on every canvas change.
+  const chipTargetsRef = useRef({ visibleFlowNodes, revealNode });
+  chipTargetsRef.current = { visibleFlowNodes, revealNode };
+  const selectFromChip = useCallback(
+    (nodeId: string) => {
+      const targets = chipTargetsRef.current;
+      if (!targets.visibleFlowNodes.some(node => node.id === nodeId)) return;
+      handleSelectNode(nodeId);
+      targets.revealNode?.(nodeId);
+    },
+    [handleSelectNode],
+  );
+  useRegisterFlowNodeSelector(canvasShown ? selectFromChip : null);
 
   return { selectedNodeId, isNodeDrawerOpen, handleSelectNode, handleCloseNodeDrawer };
 }
