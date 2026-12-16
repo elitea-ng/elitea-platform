@@ -34,7 +34,7 @@ impl DeclaredArgumentTypes {
                     .get("parameters")?
                     .get("properties")?
                     .as_object()?;
-                let typed = properties
+                let declared = properties
                     .iter()
                     .filter_map(|(parameter, schema)| {
                         let types = declared_types(schema)?;
@@ -42,7 +42,7 @@ impl DeclaredArgumentTypes {
                             .then(|| (parameter.clone(), types))
                     })
                     .collect::<HashMap<_, _>>();
-                (!typed.is_empty()).then(|| (tool.clone(), typed))
+                (!declared.is_empty()).then(|| (tool.clone(), declared))
             })
             .collect();
         Self { by_tool }
@@ -149,8 +149,8 @@ mod tests {
         let mut arguments = original.clone();
         assert_eq!(types.decode("plan", &mut arguments), 0);
         assert_eq!(arguments, original);
-        let mut typed = json!({"steps": ["a"]});
-        assert_eq!(types.decode("plan", &mut typed), 0);
+        let mut already_typed = json!({"steps": ["a"]});
+        assert_eq!(types.decode("plan", &mut already_typed), 0);
         assert_eq!(types.decode("other", &mut json!({"steps": "[]"})), 0);
     }
 }
