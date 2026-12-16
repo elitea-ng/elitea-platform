@@ -269,8 +269,9 @@ export function reduceTurnFrame(
         // The model is done and the answer is on screen: "Worked for" stops
         // here, not at `pipeline_finish` (issue 3914). Not for a fragmented
         // step before its last fragment (`primaryId` is unset then), and not
-        // for a pipeline's LLM node, which other nodes may follow.
-        ...(primaryId && !steps.some(isPipelineLlmNodeStep) ? { llmEndedAt: frame.created_at ?? Date.now() } : {}),
+        // for a pipeline's LLM node, which other nodes may follow. Only a
+        // server time: the steps' times are the server's, not this clock's.
+        ...(primaryId && frame.created_at !== undefined && !steps.some(isPipelineLlmNodeStep) ? { llmEndedAt: frame.created_at } : {}),
         ...(unchanged ? {} : { toolActions: settled.actions }),
         ...(settled.content === current.content ? {} : { content: settled.content }),
       });

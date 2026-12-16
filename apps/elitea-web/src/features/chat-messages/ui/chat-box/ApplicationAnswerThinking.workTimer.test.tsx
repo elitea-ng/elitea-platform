@@ -59,6 +59,22 @@ describe('"Worked for" stops when the model has finished (issue 3914)', () => {
     });
     expect(label()).toContain('15s');
   });
+
+  it('keeps counting while a step waits for an approval or a sub-agent lane still runs', () => {
+    const { rerender } = renderWithTheme(
+      <ApplicationAnswerThinking isStreaming workEndedAt={iso(4000)} actions={asActions([step('t1', 'action_required')])} />,
+    );
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(label()).toContain('15s');
+    const lane = { agentId: 'a1', parentCallId: 't1', ordinal: 1, status: 'running' as const, items: [] };
+    rerender(<ApplicationAnswerThinking isStreaming workEndedAt={iso(4000)} subAgents={[lane]} actions={asActions([step('t1', 'complete', iso(2000))])} />);
+    act(() => {
+      vi.advanceTimersByTime(5_000);
+    });
+    expect(label()).toContain('20s');
+  });
 });
 
 describe('llmEndedAt in the stream reducer (issue 3914)', () => {
@@ -76,6 +92,13 @@ describe('llmEndedAt in the stream reducer (issue 3914)', () => {
 
     const restarted = applyChatStreamFrame(ended, frame(SocketMessageType.AgentLlmStart, { created_at: iso(6000) }), CONTEXT);
     expect(restarted[0]?.llmEndedAt).toBeUndefined();
+  });
+
+  it('is not stamped from the browser clock when the frame has no server time', () => {
+    const ended = applyChatStreamFrame([pending()], frame(SocketMessageType.AgentLlmEnd, {
+      response_metadata: { tool_run_id: 'run-1', thinking_steps: [] },
+    }), CONTEXT);
+    expect(ended[0]?.llmEndedAt).toBeUndefined();
   });
 
   it('is not stamped by a pipeline LLM node, which other nodes may follow', () => {

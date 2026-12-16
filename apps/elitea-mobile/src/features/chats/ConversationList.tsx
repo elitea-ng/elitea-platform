@@ -133,14 +133,13 @@ export function ConversationList({
   const [menu, setMenu] = useState<ChatListItem | null>(null);
   // The section that shows only its chats that need the user (issue 3915).
   const [needsYouOnly, setNeedsYouOnly] = useState<string | null>(null);
+  // The filtered section's last waiting chat answered: the filter ends, so a later one does not bring it back.
+  if (needsYouOnly !== null && !sections.some((section) => section.key === needsYouOnly && countNeedsYou(section.data) > 0)) setNeedsYouOnly(null);
   const showNeedsYou = (key: string, waiting: readonly ChatListItem[], filtered: boolean) => {
     const [only] = waiting;
-    if (waiting.length === 1 && only) {
-      setNeedsYouOnly(null);
-      onOpen(only);
-      return;
-    }
-    setNeedsYouOnly(filtered ? null : key);
+    if (filtered) setNeedsYouOnly(null);
+    else if (waiting.length === 1 && only) onOpen(only);
+    else setNeedsYouOnly(key);
   };
   const menuItems: ActionMenuItem[] = [];
   if (menu) {
@@ -181,7 +180,7 @@ export function ConversationList({
           return (
             <ListSection
               title={section.title}
-              accessory={sectionAccessory(countNeedsYou(section.data), filtered, () => showNeedsYou(section.key, waiting, filtered))}
+              accessory={sectionAccessory(waiting.length, filtered, () => showNeedsYou(section.key, waiting, filtered))}
               footer={filtered ? NEEDS_YOU_FILTER_NOTE : undefined}
               style={[styles.section, { marginHorizontal: space.screenGutterCompact }]}>
               {(filtered ? waiting : section.data).map((row) => {
@@ -245,8 +244,8 @@ function NeedsYouCount({ count, filtered, onPress }: { count: number; filtered: 
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityState={{ selected: filtered }}
-      accessibilityHint={count === 1 ? 'Opens the chat' : filtered ? 'Shows all the chats' : 'Shows only these chats'}
+      accessibilityState={{ checked: filtered }}
+      accessibilityHint={filtered ? 'Shows all the chats' : count === 1 ? 'Opens the chat' : 'Shows only these chats'}
       hitSlop={8}
       testID="section-needs-you-button">
       <Text variant="footnote" tone="warning" emphasized testID="section-needs-you">

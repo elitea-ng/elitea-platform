@@ -101,25 +101,28 @@ interface ChatGroupProps {
 
 /**
  * A date group (or Pinned) with its rows. Its "N needs you" is a control
- * (issue 3915): with one such chat among the rows it opens that chat;
- * otherwise it shows only the chats that need the person, until pressed
- * again or "Show all chats". It filters the rows the list already holds; the
- * listing has no such filter, so "Show more" stays for rows not paged in yet.
+ * (issue 3915). When the one chat that needs the person is among the rows,
+ * it opens it. Otherwise it shows only the shown rows that need the person,
+ * until pressed again or "Show all chats"; with none of them paged in yet it
+ * opens the group and loads the next page. It filters the rows the list
+ * already holds: the listing has no such filter, so "Show more" stays.
  */
 export function ChatGroup({ caption, count, open, onToggle, rows, serverNeedsYou, openId, env, onMore }: ChatGroupProps): React.JSX.Element {
   const [onlyNeedsYou, setOnlyNeedsYou] = useState(false);
   const needsYou = useNeedsYouCount(rows, serverNeedsYou);
-  const matches = useNeedsYouRows(rows);
-  const filtered = onlyNeedsYou && needsYou > 0;
+  const matches = useNeedsYouRows(shownRows(rows, env));
+  // The last match answered: the filter ends, so a later one does not bring it back.
+  if (onlyNeedsYou && matches.length === 0) setOnlyNeedsYou(false);
+  const filtered = onlyNeedsYou && matches.length > 0;
   const showNeedsYou = (): void => {
     const [only] = matches;
-    if (matches.length === 1 && only !== undefined) {
-      setOnlyNeedsYou(false);
-      env.actions.open(only);
-      return;
+    if (filtered) setOnlyNeedsYou(false);
+    else if (needsYou === 1 && only !== undefined) env.actions.open(only);
+    else {
+      if (!open) onToggle();
+      if (only === undefined) onMore?.();
+      else setOnlyNeedsYou(true);
     }
-    if (!open) onToggle();
-    setOnlyNeedsYou(!filtered);
   };
   return (
     <Group caption={caption} count={count} open={open} onToggle={onToggle} needsYou={<NeedsYouButton count={needsYou} pressed={filtered} onClick={showNeedsYou} />}>
@@ -141,9 +144,13 @@ interface RowsProps {
   readonly env: RowEnv;
 }
 
+/** The rows a group shows. The listing already leaves Local work threads out; a row that still says so belongs to the Local work section above. */
+function shownRows(conversations: readonly Conversation[], env: RowEnv): readonly Conversation[] {
+  return env.localWork === true ? conversations : conversations.filter((conversation) => !isLocalWorkConversation(conversation));
+}
+
 function Rows({ conversations, openId, indent, env }: RowsProps): React.JSX.Element {
-  // The listing already leaves Local work threads out; a row that still says so belongs to the Local work section above.
-  const shown = env.localWork === true ? conversations : conversations.filter((conversation) => !isLocalWorkConversation(conversation));
+  const shown = shownRows(conversations, env);
   return (
     <>
       {shown.map((conversation) => (

@@ -222,27 +222,34 @@ interface PlusTriggerProps {
   readonly menuOpen: boolean;
 }
 
-/**
- * The "+" trigger, in the web's or the desktop composer's look; the same id, name and handler either way.
- *
- * The tooltip belongs to the page it opened on (issue 3911): a navigation
- * that keeps the composer mounted sends no pointer-leave, so an open flag
- * alone stayed up over the next page. It is kept as the path it opened at.
- */
+/** The "+" trigger, in the web's or the desktop composer's look; the same id, name and handler either way. */
 export function PlusTrigger({ native, anchorRef, onClick, menuOpen }: PlusTriggerProps) {
-  const pathname = useRouterState({ select: (state) => state.location.pathname });
-  const [hintedAt, setHintedAt] = useState<string | null>(null);
-  const tooltip = t('widgets.chat.plusChatButton.tooltip', 'Add files, agents, toolkits and more...');
   if (native) {
     return (
-      <ComposerIconButton ref={anchorRef} label={tooltip} data-testid="plus-menu-button" onClick={onClick}>
+      <ComposerIconButton ref={anchorRef} label={plusTooltip()} data-testid="plus-menu-button" onClick={onClick}>
         <AddIcon />
       </ComposerIconButton>
     );
   }
+  return <TooltipPlusTrigger anchorRef={anchorRef} onClick={onClick} menuOpen={menuOpen} />;
+}
+
+function plusTooltip(): string {
+  return t('widgets.chat.plusChatButton.tooltip', 'Add files, agents, toolkits and more...');
+}
+
+/**
+ * The web's "+" with its tooltip. The tooltip belongs to the page it opened
+ * on (issue 3911): a navigation that keeps the composer mounted sends no
+ * pointer-leave, so an open flag alone stayed up over the next page. It is
+ * kept as the path it opened at. Only this look reads the route.
+ */
+function TooltipPlusTrigger({ anchorRef, onClick, menuOpen }: Omit<PlusTriggerProps, 'native'>) {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const [hintedAt, setHintedAt] = useState<string | null>(null);
   return (
     <Tooltip
-      title={tooltip}
+      title={plusTooltip()}
       placement="top"
       disableInteractive
       open={hintedAt === pathname && !menuOpen}

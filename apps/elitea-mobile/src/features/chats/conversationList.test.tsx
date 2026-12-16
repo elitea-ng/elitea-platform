@@ -86,7 +86,7 @@ describe('Chats rows: activity status (client contract 1.12)', () => {
     expect(screen.queryByText('Running one')).toBeNull();
     expect(screen.getByText('Waiting one')).toBeTruthy();
     expect(screen.getByText('Second waiting')).toBeTruthy();
-    expect(button().props.accessibilityState).toEqual({ selected: true });
+    expect(button().props.accessibilityState).toEqual({ checked: true });
     await act(async () => {
       fireEvent.press(button());
     });

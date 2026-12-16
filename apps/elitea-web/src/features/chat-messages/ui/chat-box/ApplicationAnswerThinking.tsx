@@ -294,7 +294,7 @@ export function ApplicationAnswerThinking({
    */
   const [openedByReader, setOpenedByReader] = useState(false);
   const [tickMs, setTickMs] = useState<number | undefined>(() => (isStreaming ? Date.now() : undefined));
-  const stoppedAtMs = isStreaming ? workStoppedAtMs(actions as readonly { readonly status?: unknown }[], workEndedAt) : undefined;
+  const stoppedAtMs = isStreaming ? workStoppedAtMs(actions as readonly { readonly status?: unknown }[], workEndedAt, subAgents) : undefined;
   const ticking = isStreaming && stoppedAtMs === undefined;
 
   useEffect(() => {
