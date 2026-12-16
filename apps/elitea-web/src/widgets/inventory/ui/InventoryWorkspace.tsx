@@ -87,16 +87,20 @@ const tabBarSx: SxProps<Theme> = {
   gap: 1,
   borderBottom: 1,
   borderColor: 'divider',
-  padding: '0 1.5rem',
+  px: 3,
 };
-const tabPanelSx: SxProps<Theme> = { flex: 1, minHeight: 0, overflowY: 'auto', padding: '1.5rem' };
+const tabPanelSx: SxProps<Theme> = { flex: 1, minHeight: 0, overflowY: 'auto', p: 3 };
 const graphSx: SxProps<Theme> = {
   display: 'grid',
   gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 2fr) minmax(0, 1fr)' },
   gap: 3,
   alignItems: 'start',
 };
-const drawerPaperSx: SxProps<Theme> = { width: { xs: '100%', sm: '28rem' }, padding: '1.5rem' };
+/** The ask drawer: full width on a phone, a 56-unit column from `sm` up. */
+const drawerPaperSx: SxProps<Theme> = (theme) => ({
+  width: { xs: '100%', sm: theme.spacing(56) },
+  p: 3,
+});
 
 type WorkspaceTab = 'sources' | 'graph' | 'stats';
 
@@ -319,6 +323,10 @@ export function InventoryWorkspace({
           {...(askSessions.conversations.length > 0
             ? { sessions: <InventoryAskSessions sessions={askSessions} /> }
             : {})}
+          // The panel resolved the cited name to an id first, so the
+          // selection is an id like a list click's: neighbours and the row
+          // highlight both key on it.
+          resolveEntity={ask.resolveEntity}
           onOpenEntity={(entityId) => {
             setAskOpen(false);
             openEntity(entityId);

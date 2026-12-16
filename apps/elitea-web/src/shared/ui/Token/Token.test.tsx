@@ -1,5 +1,6 @@
 import { marked, type MarkedToken } from 'marked';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, waitFor } from '@testing-library/react';
 
 import { renderWithTheme } from '../lib/testTheme';
 import { Token } from '.';
@@ -28,6 +29,49 @@ describe('Token', () => {
     const { container } = renderWithTheme(<Token token={lexOne('```\nconst x = 1 & 2;\n```')} />);
     const code = container.querySelector('pre > code');
     expect(code?.textContent).toBe('const x = 1 & 2;');
+  });
+
+  it('renders no copy button on a code block unless asked to', () => {
+    const { container, queryByRole } = renderWithTheme(<Token token={lexOne('```\nx\n```')} />);
+    expect(queryByRole('button')).toBeNull();
+    // The off path is the old markup: <pre> is the token's own root.
+    expect(container.firstElementChild?.tagName).toBe('PRE');
+  });
+
+  it('copies the raw code, not the rendered markup, from a named button', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { getByRole } = renderWithTheme(
+      <Token token={lexOne('```html\n<b>a</b> & b\n```')} copyableCode />,
+    );
+    const button = getByRole('button', { name: 'Copy code' });
+    fireEvent.click(button);
+    expect(writeText).toHaveBeenCalledExactlyOnceWith('<b>a</b> & b');
+    await waitFor(() => {
+      expect(getByRole('button', { name: 'Copied' })).toBe(button);
+    });
+  });
+
+  it('does not claim a copy the clipboard refused', async () => {
+    // No Clipboard API and a failing textarea fallback: `handleCopy` rejects.
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    const execCommand = vi.fn().mockReturnValue(false);
+    Object.defineProperty(document, 'execCommand', { value: execCommand, configurable: true });
+    const { getByRole } = renderWithTheme(<Token token={lexOne('```\nx\n```')} copyableCode />);
+    fireEvent.click(getByRole('button', { name: 'Copy code' }));
+    await waitFor(() => {
+      expect(execCommand).toHaveBeenCalledWith('copy');
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(getByRole('button', { name: 'Copy code' })).toBeInTheDocument();
+    Reflect.deleteProperty(document, 'execCommand');
+  });
+
+  it('threads the copy action into a code block nested in a list item', () => {
+    const { getAllByRole } = renderWithTheme(
+      <Token token={lexOne('- step\n\n  ```\nrun\n  ```')} copyableCode />,
+    );
+    expect(getAllByRole('button', { name: 'Copy code' })).toHaveLength(1);
   });
 
   it('renders an unordered list with its items', () => {

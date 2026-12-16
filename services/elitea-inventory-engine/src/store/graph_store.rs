@@ -112,6 +112,24 @@ impl GraphStore for PgGraphStore {
         sources::complete_with(&self.pool, key, graph, completion, self.vectors.as_ref()).await
     }
 
+    async fn complete_with_warning(
+        &self,
+        key: GraphKey,
+        graph: &Graph,
+        completion: &Completion<'_>,
+        warning: &str,
+    ) -> Result<i64, StoreError> {
+        sources::complete_warned(
+            &self.pool,
+            key,
+            graph,
+            completion,
+            self.vectors.as_ref(),
+            warning,
+        )
+        .await
+    }
+
     async fn status_document(&self, key: GraphKey) -> Result<Value, StoreError> {
         sources::status_document(&self.pool, key).await
     }

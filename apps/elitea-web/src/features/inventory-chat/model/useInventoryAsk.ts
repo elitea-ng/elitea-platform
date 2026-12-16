@@ -22,9 +22,17 @@
  * "Clear" starts a new session (a new key); `resume` continues a stored one
  * by adopting its key and its turns (`useAskSessions` drives both).
  *
- * THE ANSWER IS TEXT AND THE CITATIONS ARE IDS. `investigate` answers a
- * document with `answer` and `entities`; the ids are what makes the answer
- * checkable — the reader clicks one and lands on the entity the agent used.
+ * THE ANSWER IS MARKDOWN AND THE CITATIONS ARE TYPED. `investigate` answers
+ * a document with `answer`, `citations`, `tool_calls` and the token counts
+ * (services/elitea-inventory-engine/src/investigate/mod.rs). Each citation is
+ * either `{entity_name}` — an identifier the answer named — or
+ * `{source_toolkit, file_path}` — a source file it read. The entity ones are
+ * what makes the answer checkable: the reader clicks one and lands on the
+ * entity, because `get_entity` resolves a name as well as an id.
+ *
+ * There is NO `entities` field. This hook read one until #3969, its tests
+ * fed it one, and so the citation row never rendered against the real engine
+ * while every test passed. `citedSources` ignores the field on purpose.
  */
 import { useCallback, useRef, useState } from 'react';
 
@@ -40,6 +48,8 @@ import {
   useInvocationPoll,
   type InvocationPoll,
 } from '@/entities/provider-run';
+
+import { resolveCitedEntity } from './resolveCitedEntity';
 
 /** How often a running question is polled. */
 const ASK_POLL_INTERVAL_MS = 1000;
@@ -64,12 +74,18 @@ function newChatKey(): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+/** One thing an answer cites: an entity by name, or a source file. */
+export type AskCitation =
+  | { readonly kind: 'entity'; readonly name: string }
+  | { readonly kind: 'file'; readonly source: string; readonly path: string };
+
 /** One exchange, as the transcript holds it. */
 export interface AskTurn {
   readonly question: string;
+  /** Markdown, as the model wrote it. */
   readonly answer: string;
-  /** The entity ids the agent said it used. Clickable in the panel. */
-  readonly entities: readonly string[];
+  /** What the agent said it used, deduplicated, in the engine's order. */
+  readonly citations: readonly AskCitation[];
   /** A resumed turn the server stored as failed: `answer` is the reason. */
   readonly failed?: boolean;
 }
@@ -90,6 +106,8 @@ export interface InventoryAskController {
   readonly chatKey: string;
   /** Continue a stored conversation: its turns, and its key. Refused while a question runs. */
   readonly resume: (turns: readonly AskTurn[], chatKey: string) => void;
+  /** The id of the entity a cited name refers to, or null when the graph holds none. */
+  readonly resolveEntity: (name: string) => Promise<string | null>;
 }
 
 function progressText(message: unknown): string {
@@ -104,16 +122,41 @@ function progressText(message: unknown): string {
   return '';
 }
 
-/** The ids the agent cited, as text, with the unusable ones dropped. */
-function citedEntities(document: Record<string, unknown> | undefined): readonly string[] {
-  const raw = document?.['entities'];
+function text(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/** One `citations` item, or null when it names nothing usable. */
+function citation(entry: unknown): AskCitation | null {
+  if (typeof entry !== 'object' || entry === null) return null;
+  const record = entry as Record<string, unknown>;
+  const name = text(record['entity_name']);
+  if (name !== '') return { kind: 'entity', name };
+  const source = text(record['source_toolkit']);
+  const path = text(record['file_path']);
+  // A file citation without a path (the engine writes `null` when a
+  // `Source:` line named a toolkit and nothing after it) points at nothing.
+  return source !== '' && path !== '' ? { kind: 'file', source, path } : null;
+}
+
+/**
+ * The citations the agent made, with the unusable and repeated ones dropped.
+ * Also read for a resumed turn (`askHistoryApi`), so it shows the same chips.
+ */
+export function citedSources(document: Record<string, unknown> | undefined): readonly AskCitation[] {
+  const raw = document?.['citations'];
   if (!Array.isArray(raw)) return [];
-  const ids: string[] = [];
+  const seen = new Set<string>();
+  const citations: AskCitation[] = [];
   for (const entry of raw as readonly unknown[]) {
-    const id = typeof entry === 'string' ? entry : '';
-    if (id !== '' && !ids.includes(id)) ids.push(id);
+    const parsed = citation(entry);
+    if (parsed === null) continue;
+    const key = parsed.kind === 'entity' ? `entity:${parsed.name}` : `file:${parsed.source}:${parsed.path}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    citations.push(parsed);
   }
-  return ids;
+  return citations;
 }
 
 export function useInventoryAsk(target: InventoryTarget): InventoryAskController {
@@ -245,7 +288,7 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
       : inventoryDocuments.text(outcome.result);
     setTurns((current) => [
       ...current,
-      { question: questionRef.current, answer, entities: citedEntities(document) },
+      { question: questionRef.current, answer, citations: citedSources(document) },
     ]);
   }, []);
 
@@ -255,5 +298,7 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
     intervalMs: ASK_POLL_INTERVAL_MS,
   });
 
-  return { turns, pendingQuestion, steps, error, ask, stop, clear, chatKey, resume };
+  const resolveEntity = useCallback((name: string) => resolveCitedEntity(target, name), [target]);
+
+  return { turns, pendingQuestion, steps, error, ask, stop, clear, chatKey, resume, resolveEntity };
 }

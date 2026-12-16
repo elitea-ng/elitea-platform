@@ -66,7 +66,16 @@ function serveTranscript(): void {
         {
           id: 2,
           reply_to_id: 1,
-          meta: { source: 'inventory', result: { citations: [{ entity_id: 'code:refunds' }], tokens_in: 12 } },
+          meta: { source: 'inventory', result: {
+              // The engine's shape, as the facade stored it: an entity by name,
+              // a file, and a repeat the parser drops.
+              citations: [
+                { entity_name: 'RefundService' },
+                { source_toolkit: 'code', file_path: 'src/refunds/service.py' },
+                { entity_name: 'RefundService' },
+              ],
+              tokens_in: 12,
+            } },
           message_items: [{ item_type: 'text_message', item_details: { content: 'The refund service.' } }],
         },
         { id: 1, message_items: [{ item_type: 'text_message', item_details: { content: 'Who refunds?' } }] },
@@ -138,8 +147,15 @@ describe('useAskSessions', () => {
       expect(result.current.ask.turns).toHaveLength(2);
     });
     expect(result.current.ask.turns).toEqual([
-      { question: 'Who refunds?', answer: 'The refund service.', entities: ['code:refunds'] },
-      { question: 'And approvals?', answer: 'The model refused.', entities: [], failed: true },
+      {
+        question: 'Who refunds?',
+        answer: 'The refund service.',
+        citations: [
+          { kind: 'entity', name: 'RefundService' },
+          { kind: 'file', source: 'code', path: 'src/refunds/service.py' },
+        ],
+      },
+      { question: 'And approvals?', answer: 'The model refused.', citations: [], failed: true },
     ]);
     expect(result.current.ask.chatKey).toBe('key-a');
     expect(result.current.sessions.currentId).toBe('100');

@@ -16,7 +16,7 @@ import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { unwrapBody, unwrapListPage } from '@/shared/api/unwrap';
 import type { ChatSessionSummary } from '@/shared/ui/ChatSessionsMenu';
 
-import type { AskTurn } from '../model/useInventoryAsk';
+import { type AskCitation, type AskTurn, citedSources } from '../model/useInventoryAsk';
 
 /** The conversation `source` the facade files an Ask conversation under. */
 const ASK_SOURCE = 'inventory';
@@ -93,23 +93,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * The entity ids a stored answer cited: `entities` (ids) and the `entity_id`
- * of each `citations` entry, de-duplicated in order — the two shapes an
- * `investigate` document carries them in.
+ * What a stored answer cited. The facade keeps the engine's `citations` array
+ * in `meta.result`, so a resumed turn goes through the same parser as a live
+ * one (`citedSources`) and shows the same chips.
  */
-function citedEntities(result: unknown): readonly string[] {
-  if (!isRecord(result)) return [];
-  const ids: string[] = [];
-  const add = (id: unknown) => {
-    if (typeof id === 'string' && id !== '' && !ids.includes(id)) ids.push(id);
-  };
-  if (Array.isArray(result['entities'])) (result['entities'] as readonly unknown[]).forEach(add);
-  if (Array.isArray(result['citations'])) {
-    for (const citation of result['citations'] as readonly unknown[]) {
-      if (isRecord(citation)) add(citation['entity_id']);
-    }
-  }
-  return ids;
+function storedCitations(result: unknown): readonly AskCitation[] {
+  return citedSources(isRecord(result) ? result : undefined);
 }
 
 /**
@@ -125,12 +114,12 @@ function turnsFromGroups(groups: readonly MessageGroupWire[]): readonly AskTurn[
     const isAnswer = group.reply_to_id !== undefined && group.reply_to_id !== null;
     const last = turns.at(-1);
     if (!isAnswer) {
-      turns.push({ question: textOf(group), answer: '', entities: [] });
+      turns.push({ question: textOf(group), answer: '', citations: [] });
     } else if (last !== undefined && last.answer === '') {
       turns[turns.length - 1] = {
         ...last,
         answer: textOf(group),
-        entities: citedEntities(group.meta?.result),
+        citations: storedCitations(group.meta?.result),
         // Set only when the server said so: absence is not a claim.
         ...(group.meta?.is_error === true ? { failed: true } : {}),
       };

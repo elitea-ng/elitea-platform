@@ -13,7 +13,9 @@
  * What it cannot prove is that an AGENT reasoned: the fixture matches the
  * question against entity ids, names and file paths and reports what it hit.
  * The path around that — the invocation, the read-once progress events, the
- * `answer`/`entities` document, the citation click — is production code.
+ * `answer`/`citations` document, the citation click — is production code. The
+ * fixture answers the engine's own citation shape: entities by NAME, then
+ * each distinct source file.
  *
  * ## Why the assertions are shaped this way
  *
@@ -22,6 +24,9 @@
  * answer is asserted BY ITS CONTENT: the fixture echoes the question back
  * inside its answer, and lists the entities it matched by name and file path.
  * A fabricated or empty answer cannot contain either.
+ *
+ * The answer is MARKDOWN: the fixture's matches are a list, so the answer must
+ * hold list items — raw text would show the `- ` markers instead.
  *
  * The citations are asserted by COUNT and then by what clicking one OPENED. A
  * citation rendered as text rather than a link still reads correctly and does
@@ -42,11 +47,13 @@ import { openReadOnlyWorkspace, SEEDED } from './helpers';
  * indistinguishable from "the drawer cited the whole graph".
  */
 const QUESTION = 'checkout';
-const CITED = [
-  'code:checkout-service',
-  'code:place-order',
-  'code:order-model',
-  'docs:checkout-guide',
+/** The entity chips, by the NAME the answer cites. */
+const CITED = ['CheckoutService', 'place_order', 'Order', 'Checkout guide'];
+/** The file chips: one per distinct source file of the four. */
+const CITED_FILES = [
+  'code › src/checkout/service.py',
+  'code › src/checkout/models.py',
+  'docs › docs/checkout.md',
 ];
 /** The citation INV-010 follows, and the entity that must then be open. */
 const FOLLOWED = SEEDED.graph.neighbour;
@@ -85,19 +92,29 @@ test.describe('Inventory ask', () => {
     // The two entities the matcher must MISS. An answer that cited the whole
     // graph would satisfy every assertion above.
     await expect(answer).not.toContainText('PaymentClient');
+    // Rendered, not raw: the four matches are list items.
+    await expect(answer.getByRole('listitem')).toHaveCount(CITED.length);
+    // The question is its own block, not the answer's first line.
+    await expect(page.getByTestId('inventory-ask-question')).toHaveText(QUESTION);
 
-    // The citations, which are the ids the document carried in `entities`.
-    const citations = page.getByTestId('inventory-ask-citation');
-    await expect(citations).toHaveCount(CITED.length);
-    for (const entityId of CITED) {
-      await expect(citations.filter({ hasText: entityId })).toHaveCount(1);
+    // The citations the document carried in `citations`: entity chips by
+    // name, and one chip per source file.
+    const entities = page.locator('[data-testid="inventory-ask-citation"][data-citation-kind="entity"]');
+    await expect(entities).toHaveCount(CITED.length);
+    for (const name of CITED) {
+      await expect(entities.filter({ hasText: new RegExp(`^${name}$`) })).toHaveCount(1);
+    }
+    const files = page.locator('[data-testid="inventory-ask-citation"][data-citation-kind="file"]');
+    await expect(files).toHaveCount(CITED_FILES.length);
+    for (const label of CITED_FILES) {
+      await expect(files.filter({ hasText: label })).toHaveCount(1);
     }
 
     // Following one. It must CLOSE the drawer and open the entity on the graph
     // tab — a citation that changed a selection behind a closed drawer, or on a
     // tab the user cannot see, reads as having done nothing.
     await page
-      .locator(`[data-testid="inventory-ask-citation"][data-entity-id="${FOLLOWED.id}"]`)
+      .locator(`[data-testid="inventory-ask-citation"][data-entity-name="${FOLLOWED.name}"]`)
       .click();
 
     await expect(panel).toBeHidden({ timeout: 30_000 });

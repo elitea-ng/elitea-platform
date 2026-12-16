@@ -9521,5 +9521,8 @@
   "features.chatMessages.thoughtBurstModel": "· {{model}}",
   "inventory.ask.deleteSession": "Delete this conversation",
   "inventory.ask.deleteSessionTitle": "Delete conversation",
-  "inventory.ask.sessions": "Earlier conversations"
+  "inventory.ask.sessions": "Earlier conversations",
+  "shared.ui.markdown.codeCopied": "Copied",
+  "shared.ui.markdown.copyCode": "Copy code",
+  "inventory.ask.citationMissing": "Not found in this graph"
 }

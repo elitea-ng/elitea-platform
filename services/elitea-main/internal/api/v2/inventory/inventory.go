@@ -97,7 +97,7 @@ const (
 // must name the body's `configuration.application_id`, and the answer
 // document's citations and token counts are kept beside its text.
 var ChatHistory = chathistory.Spec{Source: providerchat.InventorySource, Tools: []string{"inventory_search/investigate"}, ToolkitInBody: true,
-	ChatHeader: "X-Elitea-Inventory-Chat", ToolkitHeader: "X-Elitea-Inventory-Toolkit", AnswerFields: []string{"citations", "entities", "tokens_in", "tokens_out", "total_tokens", "duration_ms", "model", "error"}}
+	ChatHeader: "X-Elitea-Inventory-Chat", ToolkitHeader: "X-Elitea-Inventory-Toolkit", AnswerFields: []string{"citations", "tokens_in", "tokens_out", "total_tokens", "duration_ms", "model", "error"}}
 
 // Route serves the Inventory facade.
 type Route struct{ handler http.Handler }

@@ -9,13 +9,23 @@
  * for a rail 300 pixels wide.
  *
  * A CITATION IS A LINK. An answer a reader cannot check against the graph it
- * came from is an answer they have to trust; clicking an id opens that entity
- * in the browser, which is what makes the answer falsifiable.
+ * came from is an answer they have to trust; clicking an entity opens it in
+ * the browser, which is what makes the answer falsifiable.
+ *
+ * THE QUESTION AND THE ANSWER ARE TWO BLOCKS. The question is the user's
+ * bubble, as in the DeepWiki chat (widgets/deepwiki/ui/WikiChatMessages.tsx),
+ * and plain text, because it is what they typed. The answer is MARKDOWN from a
+ * model, rendered through `shared/ui/Markdown` with literal HTML dropped and a
+ * copy button on every code block. Until #3969 both were `Typography`
+ * variants with no element mapping, so both were inline spans and the
+ * question ran into the first line of the answer.
  */
 import { useState } from 'react';
 
+import type { Theme } from '@mui/material/styles';
+
 import Box from '@mui/material/Box';
-import Link from '@mui/material/Link';
+import Paper from '@mui/material/Paper';
 import Stack from '@mui/material/Stack';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
@@ -23,15 +33,34 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
+import { Markdown } from '@/shared/ui/Markdown';
 
 import type { AskTurn } from '../model/useInventoryAsk';
+import { AskCitations } from './AskCitations';
 
 const panelSx = { display: 'flex', flexDirection: 'column', gap: 1.5, height: '100%' } as const;
 const transcriptSx = { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2 } as const;
 const composerSx = { display: 'flex', alignItems: 'flex-start', gap: 1 } as const;
 const headerSx = { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1 } as const;
-const answerSx = { whiteSpace: 'pre-wrap' } as const;
-const chipRowSx = { display: 'flex', flexWrap: 'wrap', gap: 1 } as const;
+const turnSx = { display: 'flex', flexDirection: 'column', gap: 1 } as const;
+const questionSx = {
+  alignSelf: 'flex-end',
+  maxWidth: '92%',
+  p: 1,
+  backgroundColor: (theme: Theme) => theme.vars.palette.background.highlightUserMessage,
+} as const;
+const questionTextSx = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } as const;
+
+/** The user's question: a block of its own, plain text, never Markdown. */
+function QuestionBubble({ question }: { readonly question: string }): React.JSX.Element {
+  return (
+    <Paper variant="outlined" sx={questionSx} data-testid="inventory-ask-question">
+      <Typography component="div" variant="bodyMedium" sx={questionTextSx}>
+        {question}
+      </Typography>
+    </Paper>
+  );
+}
 
 export interface InventoryAskPanelProps {
   readonly turns: readonly AskTurn[];
@@ -41,6 +70,9 @@ export interface InventoryAskPanelProps {
   readonly onAsk: (question: string) => void;
   readonly onStop: () => void;
   readonly onClear: () => void;
+  /** The id of the entity a cited name refers to, or null when the graph holds none. */
+  readonly resolveEntity: (name: string) => Promise<string | null>;
+  /** Opens a cited entity, by the id its name resolved to. */
   readonly onOpenEntity: (entityId: string) => void;
   /**
    * The saved-sessions menu (issue 3973), rendered beside Clear. Leave it
@@ -58,6 +90,7 @@ export function InventoryAskPanel({
   onAsk,
   onStop,
   onClear,
+  resolveEntity,
   onOpenEntity,
   sessions,
 }: InventoryAskPanelProps): React.JSX.Element {
@@ -88,45 +121,22 @@ export function InventoryAskPanel({
         ) : null}
 
         {turns.map((turn, index) => (
-          <Box key={`${index}:${turn.question}`} data-testid="inventory-ask-turn">
-            <Typography variant="labelSmall" color="text.secondary">
-              {turn.question}
-            </Typography>
+          <Box key={`${index}:${turn.question}`} sx={turnSx} data-testid="inventory-ask-turn">
+            <QuestionBubble question={turn.question} />
             {turn.failed === true ? (
               <BannerMessage variant="error" message={turn.answer} />
             ) : (
-              <Typography variant="bodyMedium" sx={answerSx} data-testid="inventory-ask-answer">
+              <Markdown renderHtml={false} copyableCode data-testid="inventory-ask-answer">
                 {turn.answer}
-              </Typography>
+              </Markdown>
             )}
-            {turn.entities.length === 0 ? null : (
-              <Box sx={chipRowSx} data-testid="inventory-ask-citations">
-                {turn.entities.map((entityId) => (
-                  <Link
-                    key={entityId}
-                    component="button"
-                    type="button"
-                    underline="hover"
-                    variant="bodySmall"
-                    data-testid="inventory-ask-citation"
-                    data-entity-id={entityId}
-                    onClick={() => {
-                      onOpenEntity(entityId);
-                    }}
-                  >
-                    {entityId}
-                  </Link>
-                ))}
-              </Box>
-            )}
+            <AskCitations citations={turn.citations} resolveEntity={resolveEntity} onOpenEntity={onOpenEntity} />
           </Box>
         ))}
 
-        {running ? (
-          <Box data-testid="inventory-ask-running">
-            <Typography variant="labelSmall" color="text.secondary">
-              {pendingQuestion}
-            </Typography>
+        {pendingQuestion === null ? null : (
+          <Box sx={turnSx} data-testid="inventory-ask-running">
+            <QuestionBubble question={pendingQuestion} />
             <Stack spacing={0.5} data-testid="inventory-ask-steps">
               {steps.length === 0 ? (
                 <Typography variant="bodySmall" color="text.secondary">
@@ -141,7 +151,7 @@ export function InventoryAskPanel({
               )}
             </Stack>
           </Box>
-        ) : null}
+        )}
 
         {error === null ? null : <BannerMessage variant="error" message={error} />}
       </Box>
