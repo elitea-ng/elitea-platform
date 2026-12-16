@@ -2096,6 +2096,48 @@ fn a_soul_with_a_capability_key_is_refused() {
     }
 }
 
+/// #3781: the frozen first turn's session MCP tokens ride Main's static text
+/// continuation unchanged. They must neither refuse the resume at admission nor
+/// route it to the MCP authorization continuation.
+#[test]
+fn pipeline_static_resume_with_session_tokens_is_a_text_continuation() {
+    let mut request = ordinary_request(AgentExecutionKind::Application);
+    set_application_agent_type(&mut request, "pipeline");
+    set_application_instructions(&mut request, "nodes: []");
+    request.payload.should_continue = true;
+    request.payload.user_input = UserInput::Text("Continue".to_owned());
+    request.payload.meta.insert(
+        crate::agents::graph::static_pause::PIPELINE_STATIC_RESUME_META_KEY.to_owned(),
+        json!({
+            "revision": 1,
+            "pause_id": format!("pipeline-static:sha256:{}", "a".repeat(64)),
+        }),
+    );
+    request.payload.mcp_tokens.insert(
+        "credential:https://issuer.example".to_owned(),
+        json!({"access_token": "test-session-token"}),
+    );
+
+    OrdinaryNoToolProfile::validate_pipeline_shell(&request, true)
+        .expect("session tokens of the frozen first turn do not refuse a static text resume");
+    assert!(matches!(
+        crate::agents::runtime::pipeline_continuation_start(&request.payload),
+        Ok(crate::agents::runtime::PipelineNativeStart::Text(_))
+    ));
+
+    // The same tokens without the static marker stay an MCP authorization
+    // continuation, which this profile refuses.
+    request
+        .payload
+        .meta
+        .remove(crate::agents::graph::static_pause::PIPELINE_STATIC_RESUME_META_KEY);
+    assert!(matches!(
+        crate::agents::runtime::pipeline_continuation_start(&request.payload),
+        Ok(crate::agents::runtime::PipelineNativeStart::McpAuthorization(_))
+    ));
+    assert!(OrdinaryNoToolProfile::validate_pipeline_shell(&request, true).is_err());
+}
+
 #[test]
 fn pipeline_static_resume_v1_is_admitted_under_continuation_and_rejections_carry_causes() {
     let mut request = ordinary_request(AgentExecutionKind::Application);

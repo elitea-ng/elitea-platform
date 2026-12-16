@@ -1628,12 +1628,20 @@ pub fn go() { let _ = b2::S::new(); }
         ],
         ParseOptions::ekg_v2(),
     );
-    let r = find_call(&out["src/lib.rs"], "go", "<unresolved>.new");
+    let lib = &out["src/lib.rs"];
+    let r = find_call(lib, "go", "T.new");
     assert_eq!(
-        r.target_file, None,
-        "inline mod type alias must not steal b::S: {r:?}"
+        r.target_file.as_deref(),
+        Some("src/lib.rs"),
+        "inline mod type alias must resolve to aliased local type: {r:?}"
     );
-    assert!(r.annotations.get("receiver_type").is_none(), "{r:?}");
+    assert!(
+        !lib.relationships
+            .iter()
+            .any(|rel| rel.source_symbol == "go" && rel.target_file.as_deref() == Some("src/b.rs")),
+        "inline mod type alias must never steal b::S: {:?}",
+        lib.relationships
+    );
 }
 
 #[test]
@@ -5036,9 +5044,10 @@ pub fn use_store<S: Store>(store: &S, mut_store: &mut S) {
     mut_store.put();
 }
 
-pub fn check_paths(snap: dep::Snap) {
+pub fn check_paths(snap: &dep::Snap, owned_snap: dep::Snap) {
     sub::run();
     snap.render();
+    owned_snap.render();
     let _ = healthcheck::probe();
     let _ = serde_json::to_value(1);
     let _ = serde_json::json!(1);
@@ -5078,6 +5087,8 @@ pub fn json() {}
             .as_deref(),
         Some("dep/src/lib.rs")
     );
+    let owned_snap_render = find_call(app_lib, "check_paths", "owned_snap.render");
+    assert_eq!(owned_snap_render.target_file, None, "{owned_snap_render:?}");
     assert_eq!(
         find_call(app_lib, "check_paths", "probe")
             .target_file
@@ -5271,7 +5282,10 @@ fn rust_trait_impl_self_no_self_and_by_value_copy_dispatch() {
                 "Cargo.toml",
                 "[package]\nname = \"copy_and_no_self\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
             ),
-            ("src/lib.rs", "pub mod a;\npub mod d;\npub mod u;\n"),
+            (
+                "src/lib.rs",
+                "pub mod a;\npub mod d;\npub mod u;\npub mod u_no_m;\n",
+            ),
             (
                 "src/a.rs",
                 r"
@@ -5366,6 +5380,22 @@ pub fn copy_with_ref_trait(s: &CopyRefTrait) {
 pub fn copy_with_mut_trait(s: &CopyMutTrait) {
     s.m();
 }
+
+pub fn copy_without_m_trait(s: &CopyMutTrait) {
+    let _ = s;
+}
+",
+            ),
+            (
+                "src/u_no_m.rs",
+                r"
+use crate::a::CopyMutTrait;
+#[allow(unused_imports)]
+use crate::d::Helper;
+
+pub fn copy_without_m_trait(s: &CopyMutTrait) {
+    s.m();
+}
 ",
             ),
         ],
@@ -5411,11 +5441,14 @@ pub fn copy_with_mut_trait(s: &CopyMutTrait) {
         copy_ref_t.annotations.get("receiver_type").is_none(),
         "{copy_ref_t:?}"
     );
-    let copy_mut_t = find_call(u, "copy_with_mut_trait", "CopyMutTrait.m");
+    let copy_mut_t = find_call(u, "copy_with_mut_trait", "s.m");
+    assert_eq!(copy_mut_t.target_file, None, "{copy_mut_t:?}");
+    let u_no_m = &out["src/u_no_m.rs"];
+    let copy_no_m = find_call(u_no_m, "copy_without_m_trait", "CopyMutTrait.m");
     assert_eq!(
-        copy_mut_t.target_file.as_deref(),
+        copy_no_m.target_file.as_deref(),
         Some("src/a.rs"),
-        "{copy_mut_t:?}"
+        "{copy_no_m:?}"
     );
 }
 
@@ -5971,15 +6004,12 @@ fn rust_nested_block_scopes_globs_and_opaque_checks_scale_linearly() {
     use std::fmt::Write as _;
 
     fn run_scale(n: usize) -> usize {
+        let mut lib_src = String::from("pub mod m;\npub mod u;\n");
         let mut owned: Vec<(String, String)> = vec![
             (
                 "Cargo.toml".to_owned(),
                 "[package]\nname = \"block_scale\"\nversion = \"0.1.0\"\nedition = \"2021\"\n"
                     .to_owned(),
-            ),
-            (
-                "src/lib.rs".to_owned(),
-                "pub mod m;\npub mod u;\n".to_owned(),
             ),
             (
                 "src/m.rs".to_owned(),
@@ -5988,6 +6018,11 @@ fn rust_nested_block_scopes_globs_and_opaque_checks_scale_linearly() {
         ];
         let mut u_src = String::from("pub fn outer_marker() {}\n");
         for i in 0..n {
+            let _ = writeln!(lib_src, "pub mod sib_{i};");
+            owned.push((
+                format!("src/sib_{i}.rs"),
+                format!("use crate::m::Node as SibNode_{i};\npub fn sib_fn_{i}() {{ let _ = SibNode_{i} {{ x: {i} }}; }}\n"),
+            ));
             if i % 3 == 0 {
                 let _ = write!(
                     u_src,
@@ -6052,6 +6087,7 @@ pub fn f_{i}() {{
                 );
             }
         }
+        owned.push(("src/lib.rs".to_owned(), lib_src));
         owned.push(("src/u.rs".to_owned(), u_src));
         let borrowed: Vec<(&str, &str)> = owned
             .iter()
@@ -6440,7 +6476,7 @@ pub fn make_guarded_opt() -> Option<Guarded> { Some(Guarded) }
             "src/callers.rs",
             r"
 use crate::state::{
-    make_guarded_opt, make_guarded_res, make_opt, make_ref_res, make_res, Guarded, State, Tr,
+    make_guarded_opt, make_guarded_res, make_opt, make_ref_res, make_res, Guarded, State,
 };
 
 pub fn recover_try() -> Result<(), ()> {
@@ -6458,10 +6494,14 @@ pub fn recover_unwrap_chain() {
     r.touch();
     (*r).touch();
     let mut g_opt = make_guarded_opt();
-    g_opt.as_mut().unwrap().touch();
+    {
+        use crate::state::Tr;
+        g_opt.as_mut().unwrap().touch();
+    }
 }
 
 pub fn immutable_and_if_let_stay_unresolved(opt: &Option<State>) -> Result<(), ()> {
+    use crate::state::Tr;
     let im = make_res().unwrap();
     im.touch();
     if let Some(v) = opt {
@@ -6563,24 +6603,31 @@ impl Query {
 fn rust_method_dispatch_and_trait_masks_scale_linearly() {
     fn run_scale(n: usize) -> usize {
         let mut defs_src = String::from(
-            "pub trait Blanket { fn b_call(&self); }\nimpl<T> Blanket for T { fn b_call(&self) {} }\n",
+            "pub trait Blanket { fn b_call(&self); }\nimpl<T> Blanket for T { fn b_call(&self) {} }\npub struct Gen<T>(pub std::marker::PhantomData<T>);\n",
         );
         let mut caller_src = String::from("use crate::defs::*;\n");
         for i in 0..n {
             let _ = write!(
                 defs_src,
-                "pub struct Item_{i};\nimpl Item_{i} {{ pub fn step(&self) {{}} }}\npub trait Tr_{i} {{ fn tr_m(&self); }}\nimpl Tr_{i} for Item_{i} {{ fn tr_m(&self) {{}} }}\n"
+                "pub struct Item_{i};\nimpl Item_{i} {{ pub fn step(&self) {{}} }}\npub type Alias_{i} = Item_{i};\nimpl Gen<Item_{i}> {{ pub fn gen_step(&self) {{}} }}\npub struct Unk_{i};\nimpl &Unk_{i} {{ pub fn step(&self) {{}} }}\npub trait Tr_{i} {{ fn tr_m(&self); }}\nimpl Tr_{i} for Item_{i} {{ fn tr_m(&self) {{}} }}\n"
             );
             let _ = write!(
                 caller_src,
                 r"
-pub fn call_{i}(x: &Item_{i}) {{
+pub fn call_{i}(x: &Item_{i}, gb: &Box<Gen<Item_{i}>>, unk: &Unk_{i}) {{
     use crate::defs::Tr_{i};
+    use ext_pkg_{i}::HelperTrait_{i};
     {{
         x.step();
         x.b_call();
-        Item_{i}::step(x);
+        Alias_{i}::step(x);
+        gb.gen_step();
+        unk.step();
     }}
+}}
+pub fn glob_call_{i}(gb: &Box<Gen<Item_{i}>>) {{
+    use ext_glob_{i}::*;
+    gb.gen_step();
 }}
 "
             );
@@ -6614,4 +6661,505 @@ pub fn call_{i}(x: &Item_{i}) {{
         steps_large <= steps_small * 5,
         "expected linear scaling for method dispatch & trait masks: small={steps_small} large={steps_large}"
     );
+}
+
+#[test]
+fn step_zero_receivers_multi_layer_unwraps_aliases_and_shadowed_std_names() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"dispatch_rules\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod types;\npub mod tr;\npub mod box_tr;\npub mod caller;\n",
+            ),
+            (
+                "src/types.rs",
+                concat!(
+                    "pub struct String;\n",
+                    "#[derive(Clone, Copy)]\n",
+                    "pub struct Val;\n",
+                    "impl Val {\n",
+                    "    pub fn mv(&mut self) {}\n",
+                    "    pub fn sv(&self) {}\n",
+                    "    pub fn ov(self) {}\n",
+                    "}\n",
+                    "pub type ValAlias = Val;\n",
+                    "impl ValAlias {\n",
+                    "    pub fn alias_fn() {}\n",
+                    "}\n",
+                    "pub struct Holder<'a> {\n",
+                    "    pub r: &'a mut Val,\n",
+                    "    pub v: Val,\n",
+                    "    pub ob: Option<Box<Val>>,\n",
+                    "}\n",
+                    "pub struct Gen<T>(pub std::marker::PhantomData<T>);\n",
+                    "impl Gen<String> {\n",
+                    "    pub fn gen_call(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/tr.rs",
+                concat!(
+                    "pub trait Blanket { fn sv(&self); fn ov(self) where Self: Sized; fn mv(&mut self); }\n",
+                    "impl<T> Blanket for T { fn sv(&self) {} fn ov(self) {} fn mv(&mut self) {} }\n",
+                ),
+            ),
+            (
+                "src/box_tr.rs",
+                concat!(
+                    "use crate::types::Val;\n",
+                    "pub trait BoxTrait { fn mv(&mut self); fn sv(&self); fn ov(self) where Self: Sized; }\n",
+                    "impl BoxTrait for Box<Val> { fn mv(&mut self) {} fn sv(&self) {} fn ov(self) {} }\n",
+                ),
+            ),
+            (
+                "src/caller.rs",
+                concat!(
+                    "use crate::types::{Val, ValAlias, Holder, Gen, String};\n",
+                    "use crate::tr::Blanket;\n",
+                    "pub fn step_zero_wins(r: &Val, rm: &mut Val, v: Val, rr: &mut &mut Val) {\n",
+                    "    r.sv();\n",
+                    "    rm.mv();\n",
+                    "    v.ov();\n",
+                    "    (*rr).mv();\n",
+                    "}\n",
+                    "pub fn autoderef_loses_to_visible_blanket(rm: &mut Val, rr: &mut Box<Val>) {\n",
+                    "    rm.sv();\n",
+                    "    rr.mv();\n",
+                    "}\n",
+                    "pub fn option_box_as_mut_and_holder_fields(o: &mut Option<Box<Val>>, h: Holder<'_>, hr: &Holder<'_>) {\n",
+                    "    use crate::box_tr::BoxTrait;\n",
+                    "    o.as_mut().unwrap().mv();\n",
+                    "    h.r.mv();\n",
+                    "    hr.v.sv();\n",
+                    "}\n",
+                    "pub fn alias_and_shadowed_string_resolve(g_local: &Gen<String>, g_std: &Gen<std::string::String>) {\n",
+                    "    ValAlias::alias_fn();\n",
+                    "    g_local.gen_call();\n",
+                    "    g_std.gen_call();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let caller = &out["src/caller.rs"];
+    assert_eq!(
+        find_rel(caller, "step_zero_wins", "Val.sv", RelationshipType::Calls)
+            .target_file
+            .as_deref(),
+        Some("src/types.rs")
+    );
+    let step_zero_mvs: Vec<&Relationship> = caller
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "step_zero_wins"
+                && r.relationship_type == RelationshipType::Calls
+                && r.target_symbol == "Val.mv"
+        })
+        .collect();
+    assert_eq!(step_zero_mvs.len(), 2, "{step_zero_mvs:?}");
+    for mv_rel in step_zero_mvs {
+        assert_eq!(mv_rel.target_file.as_deref(), Some("src/types.rs"));
+    }
+    assert_eq!(
+        find_rel(caller, "step_zero_wins", "Val.ov", RelationshipType::Calls)
+            .target_file
+            .as_deref(),
+        Some("src/types.rs")
+    );
+    assert!(
+        !caller.relationships.iter().any(|r| {
+            r.source_symbol == "autoderef_loses_to_visible_blanket"
+                && r.relationship_type == RelationshipType::Calls
+                && r.target_file.as_deref() == Some("src/types.rs")
+        }),
+        "autoderef calls covered by visible blanket must not bind to inherent impl"
+    );
+    assert_eq!(
+        find_rel(
+            caller,
+            "option_box_as_mut_and_holder_fields",
+            "Val.sv",
+            RelationshipType::Calls
+        )
+        .target_file
+        .as_deref(),
+        Some("src/types.rs"),
+        "shared value field hr.v resolves Val::sv(&self) at step 0 over Blanket::sv(&self)"
+    );
+    let mv_calls: Vec<&Relationship> = caller
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "option_box_as_mut_and_holder_fields"
+                && r.relationship_type == RelationshipType::Calls
+                && (r.target_symbol == "Val.mv"
+                    || r.target_symbol
+                        .rsplit_once('.')
+                        .is_some_and(|(_, m)| m == "mv"))
+        })
+        .collect();
+    assert_eq!(mv_calls.len(), 2, "{mv_calls:?}");
+    assert_eq!(
+        mv_calls[0].target_file.as_deref(),
+        None,
+        "&mut Box<Val> from Option::as_mut().unwrap() must not beat BoxTrait::mv via autoderef"
+    );
+    assert_eq!(
+        mv_calls[1].target_file.as_deref(),
+        Some("src/types.rs"),
+        "h.r (&mut Val) on owned Holder must win at step 0 via Rule A"
+    );
+    assert_eq!(
+        find_rel(
+            caller,
+            "alias_and_shadowed_string_resolve",
+            "Val.alias_fn",
+            RelationshipType::Calls
+        )
+        .target_file
+        .as_deref(),
+        Some("src/types.rs")
+    );
+    let g_calls: Vec<&Relationship> = caller
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.source_symbol == "alias_and_shadowed_string_resolve"
+                && r.relationship_type == RelationshipType::Calls
+                && r.target_symbol.ends_with(".gen_call")
+        })
+        .collect();
+    assert_eq!(g_calls.len(), 2);
+    assert_eq!(g_calls[0].target_file.as_deref(), Some("src/types.rs"));
+    assert_eq!(g_calls[1].target_file.as_deref(), None);
+}
+
+#[test]
+fn step_zero_bitmask_and_typed_self_receivers_matrix() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"dispatch_matrix\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod item;\npub mod traits;\npub mod caller;\n",
+            ),
+            (
+                "src/item.rs",
+                concat!(
+                    "use std::rc::Rc;\n",
+                    "use std::sync::Arc;\n",
+                    "pub struct Item;\n",
+                    "impl Item {\n",
+                    "    pub fn read_val(&self) {}\n",
+                    "    pub fn read_lose_val(&self) {}\n",
+                    "    pub fn write_mut_only(&mut self) {}\n",
+                    "    pub fn take_val(self) {}\n",
+                    "    pub fn write_val(&mut self) {}\n",
+                    "    pub fn edit_val(&mut self) {}\n",
+                    "    pub fn by_arc(self: Arc<Self>) {}\n",
+                    "    pub fn by_ref_arc(self: &Arc<Self>) {}\n",
+                    "    pub fn by_rc(self: Rc<Self>) {}\n",
+                    "    pub fn by_ref_rc(self: &Rc<Self>) {}\n",
+                    "    pub fn by_box(self: Box<Self>) {}\n",
+                    "    pub fn by_ref_box(self: &Box<Self>) {}\n",
+                    "    pub fn by_explicit_val(self: Self) {}\n",
+                    "    pub fn by_explicit_ref(self: &Self) {}\n",
+                    "    pub fn by_explicit_mut(self: &mut Self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/traits.rs",
+                concat!(
+                    "pub trait OnlyMut { fn read_val(&mut self); fn write_mut_only(&mut self); }\n",
+                    "impl<T> OnlyMut for T { fn read_val(&mut self) {} fn write_mut_only(&mut self) {} }\n",
+                    "pub trait OnlyShared { fn take_val(&self); }\n",
+                    "impl<T> OnlyShared for T { fn take_val(&self) {} }\n",
+                    "pub trait ByValConflict { fn write_val(self) where Self: Sized; fn read_lose_val(self) where Self: Sized; }\n",
+                    "impl<T> ByValConflict for T { fn write_val(self) {} fn read_lose_val(self) {} }\n",
+                    "pub trait SharedBeatsMut { fn edit_val(&self); }\n",
+                    "impl<T> SharedBeatsMut for T { fn edit_val(&self) {} }\n",
+                    "pub trait CompetingRef { fn by_ref_arc(&self); }\n",
+                    "impl<T> CompetingRef for T { fn by_ref_arc(&self) {} }\n",
+                ),
+            ),
+            (
+                "src/caller.rs",
+                concat!(
+                    "use std::rc::Rc;\n",
+                    "use std::sync::Arc;\n",
+                    "use crate::item::Item;\n",
+                    "use crate::traits::{ByValConflict, CompetingRef, OnlyMut, OnlyShared, SharedBeatsMut};\n",
+                    "pub fn bitmask_winners(mut owned: Item, own_for_val: Item) {\n",
+                    "    owned.read_val();\n",
+                    "    owned.write_mut_only();\n",
+                    "    own_for_val.take_val();\n",
+                    "}\n",
+                    "pub fn bitmask_losers(mut owned: Item) {\n",
+                    "    owned.write_val();\n",
+                    "    owned.edit_val();\n",
+                    "    owned.read_lose_val();\n",
+                    "}\n",
+                    "pub fn smart_ptr_typed_self(\n",
+                    "    a: Arc<Item>,\n",
+                    "    ra: &Arc<Item>,\n",
+                    "    r_rc: &Rc<Item>,\n",
+                    "    b: Box<Item>,\n",
+                    "    rb: &Box<Item>,\n",
+                    ") {\n",
+                    "    Arc::new(Item).by_arc();\n",
+                    "    a.by_ref_arc();\n",
+                    "    ra.by_ref_arc();\n",
+                    "    Rc::new(Item).by_rc();\n",
+                    "    r_rc.by_ref_rc();\n",
+                    "    b.by_box();\n",
+                    "    rb.by_ref_box();\n",
+                    "}\n",
+                    "pub fn plain_typed_self(owned: Item, r: &Item, rm: &mut Item) {\n",
+                    "    r.by_explicit_ref();\n",
+                    "    rm.by_explicit_mut();\n",
+                    "    owned.by_explicit_val();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let caller = &out["src/caller.rs"];
+    for (src_fn, method) in [
+        ("bitmask_winners", "read_val"),
+        ("bitmask_winners", "write_mut_only"),
+        ("bitmask_winners", "take_val"),
+        ("smart_ptr_typed_self", "by_arc"),
+        ("smart_ptr_typed_self", "by_ref_arc"),
+        ("smart_ptr_typed_self", "by_rc"),
+        ("smart_ptr_typed_self", "by_ref_rc"),
+        ("smart_ptr_typed_self", "by_box"),
+        ("smart_ptr_typed_self", "by_ref_box"),
+        ("plain_typed_self", "by_explicit_ref"),
+        ("plain_typed_self", "by_explicit_mut"),
+        ("plain_typed_self", "by_explicit_val"),
+    ] {
+        let rel = find_rel(
+            caller,
+            src_fn,
+            &format!("Item.{method}"),
+            RelationshipType::Calls,
+        );
+        assert_eq!(
+            rel.target_file.as_deref(),
+            Some("src/item.rs"),
+            "{src_fn} -> {method}: {rel:?}"
+        );
+    }
+
+    for loser in ["owned.write_val", "owned.edit_val", "owned.read_lose_val"] {
+        let rel = find_call(caller, "bitmask_losers", loser);
+        assert_eq!(rel.target_file, None, "loser {loser}: {rel:?}");
+    }
+}
+
+#[test]
+fn pattern_bindings_and_strict_non_trait_provenance_matrix() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"provenance_matrix\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "pub mod target;\npub mod reexports;\npub mod provenance;\npub mod blocked;\n",
+            ),
+            (
+                "src/target.rs",
+                concat!(
+                    "pub struct LocalSvc;\n",
+                    "impl LocalSvc {\n",
+                    "    pub fn serve(&self) {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/reexports.rs",
+                concat!(
+                    "pub mod inner {\n",
+                    "    pub use foreign_pkg::sub;\n",
+                    "    pub use foreign_pkg::sub::PatternTuple;\n",
+                    "}\n",
+                    "pub use inner as mid;\n",
+                ),
+            ),
+            (
+                "src/provenance.rs",
+                concat!(
+                    "use crate::reexports::mid::PatternTuple;\n",
+                    "use crate::reexports::mid::sub::{GuardToken, RecordStruct, TuplePat};\n",
+                    "use crate::target::LocalSvc;\n",
+                    "pub enum Choice {\n",
+                    "    One(u32),\n",
+                    "    Two(u32),\n",
+                    "}\n",
+                    "pub fn pattern_and_provenance(svc: LocalSvc, choice: Choice, val: Option<u32>, guard_ok: fn(usize) -> bool) {\n",
+                    "    let _built = RecordStruct { value: 1 };\n",
+                    "    if let TuplePat(x) = val {\n",
+                    "        let _ = x;\n",
+                    "    }\n",
+                    "    match val {\n",
+                    "        PatternTuple(inner) => { let _ = inner; }\n",
+                    "        _ => {}\n",
+                    "    }\n",
+                    "    match choice {\n",
+                    "        Choice::One(bound_name) if guard_ok(GuardToken) => {\n",
+                    "            let _ = bound_name;\n",
+                    "        }\n",
+                    "        Choice::Two(0..=10) => {}\n",
+                    "        _ => {}\n",
+                    "    }\n",
+                    "    svc.serve();\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/blocked.rs",
+                concat!(
+                    "use foreign_pkg::extra::BoundMaybeTrait;\n",
+                    "use crate::target::LocalSvc;\n",
+                    "pub fn trait_zone_blocks_ambiguous<T: BoundMaybeTrait>(svc: LocalSvc, _t: &T) {\n",
+                    "    svc.serve();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let prov = &out["src/provenance.rs"];
+    let resolved = find_rel(
+        prov,
+        "pattern_and_provenance",
+        "LocalSvc.serve",
+        RelationshipType::Calls,
+    );
+    assert_eq!(resolved.target_file.as_deref(), Some("src/target.rs"));
+
+    let blk = &out["src/blocked.rs"];
+    let blocked = find_call(blk, "trait_zone_blocks_ambiguous", "svc.serve");
+    assert_eq!(blocked.target_file, None, "{blocked:?}");
+}
+
+#[test]
+fn known_external_crate_trait_masks_matrix() {
+    let out = parse_rust_repo(
+        &[
+            (
+                "Cargo.toml",
+                "[package]\nname = \"ext_masks_matrix\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+            ),
+            ("src/lib.rs", "pub mod holder;\npub mod caller;\n"),
+            (
+                "src/holder.rs",
+                concat!(
+                    "pub struct BufferHolder;\n",
+                    "impl BufferHolder {\n",
+                    "    pub fn unrelated(&self) {}\n",
+                    "    pub fn chunk(&self) {}\n",
+                    "    pub fn put_u8(&mut self) {}\n",
+                    "    pub fn remaining_mut(&mut self) {}\n",
+                    "    pub fn take(&self) {}\n",
+                    "    pub fn poll_read(&self) {}\n",
+                    "    pub fn deserialize(&self) {}\n",
+                    "}\n",
+                    "pub struct CertHolder;\n",
+                    "impl CertHolder {\n",
+                    "    pub fn custom_cert(&self) {}\n",
+                    "    pub fn from_pem(&self) {}\n",
+                    "}\n",
+                    "pub struct ConstrainedItem<T>(pub T);\n",
+                    "impl<T: Send> ConstrainedItem<T> {\n",
+                    "    pub fn from_pem_slice() {}\n",
+                    "    pub fn unrelated_assoc() {}\n",
+                    "}\n",
+                ),
+            ),
+            (
+                "src/caller.rs",
+                concat!(
+                    "use bytes::{Buf, BufMut};\n",
+                    "use rustls_pki_types::pem::PemObject;\n",
+                    "use serde::de::DeserializeOwned;\n",
+                    "use tokio::io::AsyncRead;\n",
+                    "use crate::holder::{BufferHolder, CertHolder, ConstrainedItem};\n",
+                    "pub fn dispatch_checks(owned: BufferHolder, mut own_mut: BufferHolder, cert: CertHolder) {\n",
+                    "    own_mut.unrelated();\n",
+                    "    owned.chunk();\n",
+                    "    own_mut.put_u8();\n",
+                    "    owned.take();\n",
+                    "    owned.poll_read();\n",
+                    "    owned.deserialize();\n",
+                    "    own_mut.remaining_mut();\n",
+                    "    cert.custom_cert();\n",
+                    "    cert.from_pem();\n",
+                    "    ConstrainedItem::<u8>::from_pem_slice();\n",
+                    "    ConstrainedItem::<u8>::unrelated_assoc();\n",
+                    "}\n",
+                ),
+            ),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+
+    let caller = &out["src/caller.rs"];
+    for (target_sym, expected) in [
+        ("BufferHolder.unrelated", Some("src/holder.rs")),
+        ("BufferHolder.chunk", Some("src/holder.rs")),
+        ("BufferHolder.put_u8", Some("src/holder.rs")),
+        ("BufferHolder.poll_read", Some("src/holder.rs")),
+        ("BufferHolder.deserialize", Some("src/holder.rs")),
+        ("CertHolder.custom_cert", Some("src/holder.rs")),
+        ("CertHolder.from_pem", Some("src/holder.rs")),
+        ("ConstrainedItem.unrelated_assoc", Some("src/holder.rs")),
+    ] {
+        let rel = find_rel(
+            caller,
+            "dispatch_checks",
+            target_sym,
+            RelationshipType::Calls,
+        );
+        assert_eq!(
+            rel.target_file.as_deref(),
+            expected,
+            "{target_sym}: {rel:?}"
+        );
+    }
+
+    for (raw_call, desc) in [
+        (
+            "owned.take",
+            "Buf::take(self) blocks BufferHolder::take(&self) at step 0",
+        ),
+        (
+            "own_mut.remaining_mut",
+            "BufMut::remaining_mut(&self) beats StepZeroMutRef on mut BufferHolder",
+        ),
+        (
+            "<unresolved>.from_pem_slice",
+            "PemObject::from_pem_slice blocks constrained assoc fn",
+        ),
+    ] {
+        let rel = find_call(caller, "dispatch_checks", raw_call);
+        assert_eq!(rel.target_file, None, "{desc}: {rel:?}");
+    }
 }

@@ -10,8 +10,11 @@ import (
 
 // keyless_credentials.go — the write-side rules for `data.auth_mode`.
 //
-// "workload_identity" makes the LLM gateway sign in with the POD's Google
-// identity (GKE Workload Identity) instead of a stored key. That identity is
+// "workload_identity" makes the LLM gateway sign in with the POD's own
+// identity instead of a stored key: its Google identity (GKE Workload
+// Identity) for vertex_ai and ai_dial, or a short-lived credential it
+// exchanges for that identity at AWS STS, Entra or Google STS for
+// amazon_bedrock, azure_open_ai and federated vertex_ai (#3887). That identity is
 // the platform's, so a project credential must never select it: a tenant that
 // could would spend the platform's Vertex AI quota, or send the platform's ID
 // token to an AI DIAL endpoint the tenant controls. The gateway refuses such a
@@ -79,6 +82,11 @@ func refuseKeylessCredentialWrite(ctx context.Context, configType string, data m
 	return nil
 }
 
+// keylessClearedFields are the key-mode fields a keyless row must not hold:
+// every secret field, and the Bedrock access key id, which is not secret but
+// names the key the row no longer uses.
+var keylessClearedFields = append(append([]string(nil), globalProviderSecretFields...), "aws_access_key_id")
+
 // unsavedKeylessCheckReason is the gateway's own reason for the refusal, so a
 // client reads one code for one cause.
 const unsavedKeylessCheckReason = "workload_identity_not_allowed"
@@ -90,8 +98,8 @@ const unsavedKeylessCheckReason = "workload_identity_not_allowed"
 // tested after it is saved, through the admin providers surface, which tests
 // the STORED row.
 //
-// Only the two keyless types are read: the gateway admits the mode for no
-// other type, and another type's `auth_mode` is its own field.
+// Only the keyless types are read: the gateway admits the mode for no other
+// type, and another type's `auth_mode` is its own field.
 func refuseUnsavedKeylessCheck(configType string, data map[string]any) (string, bool) {
 	if _, keyless := configurationapp.KeylessCredentialKeyField(configType); !keyless {
 		return "", false
@@ -126,11 +134,18 @@ func admitKeylessCredentialData(ctx context.Context, configType string, data map
 	}
 	if _, supported := configurationapp.KeylessCredentialKeyField(configType); !supported {
 		return &configurationWriteFailure{
-			status:  http.StatusBadRequest,
-			message: `data.auth_mode "workload_identity" is supported only for the vertex_ai and ai_dial types`,
+			status: http.StatusBadRequest,
+			message: `data.auth_mode "workload_identity" is supported only for the vertex_ai, ai_dial, ` +
+				`azure_open_ai and amazon_bedrock types`,
 		}
 	}
-	for _, field := range globalProviderSecretFields {
+	if field := configurationapp.InvalidKeylessField(configType, data); field != "" {
+		return &configurationWriteFailure{
+			status:  http.StatusBadRequest,
+			message: "data." + field + ` is missing or malformed for data.auth_mode "workload_identity"`,
+		}
+	}
+	for _, field := range keylessClearedFields {
 		raw, present := data[field]
 		if !present {
 			continue

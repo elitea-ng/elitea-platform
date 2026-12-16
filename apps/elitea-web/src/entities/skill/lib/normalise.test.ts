@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { normaliseSkill, normaliseSkills, normaliseSkillsPage } from './normalise';
+import { isUserInvocable, normaliseSkill, normaliseSkills, normaliseSkillsPage } from './normalise';
 import type { SkillsPageWire, SkillWire } from '../model/types';
 
 const wire: SkillWire = {
@@ -53,6 +53,28 @@ describe('normaliseSkill', () => {
     const { config: _config, ...wireWithoutConfig } = wire;
     const skill = normaliseSkill(wireWithoutConfig);
     expect('config' in skill).toBe(false);
+  });
+});
+
+describe('normaliseSkill invocation (client contract 1.134, issue 3895)', () => {
+  it('reads user_invocable false and a trimmed argument_hint', () => {
+    const skill = normaliseSkill({ ...wire, user_invocable: false, argument_hint: '  [file]  ' });
+    expect(skill.userInvocable).toBe(false);
+    expect(skill.argumentHint).toBe('[file]');
+    expect(isUserInvocable(skill)).toBe(false);
+  });
+
+  it('reads a server before 1.134 (neither field) as invocable with no hint', () => {
+    const skill = normaliseSkill(wire);
+    expect('userInvocable' in skill).toBe(false);
+    expect('argumentHint' in skill).toBe(false);
+    expect(isUserInvocable(skill)).toBe(true);
+  });
+
+  it('keeps an explicitly invocable skill and drops a blank hint', () => {
+    const skill = normaliseSkill({ ...wire, user_invocable: true, argument_hint: '   ' });
+    expect(isUserInvocable(skill)).toBe(true);
+    expect('argumentHint' in skill).toBe(false);
   });
 });
 

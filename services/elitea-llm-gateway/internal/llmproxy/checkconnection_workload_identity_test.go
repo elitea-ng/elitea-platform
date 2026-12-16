@@ -49,7 +49,7 @@ const probePublicProject = "1"
 
 func wiProbeHandler(enabled bool, tokens *fakeProbeTokens) *Handler {
 	h := newCheckConnectionHandler(fakeEgressPolicy{allow: true})
-	WithWorkloadIdentity(enabled, probePublicProject, tokens)(h)
+	WithWorkloadIdentity(enabled, probePublicProject, tokens, nil)(h)
 	return h
 }
 
@@ -130,7 +130,7 @@ func TestCheckConnectionWorkloadIdentityTokenFailure(t *testing.T) {
 func TestCheckConnectionWorkloadIdentityEgressRefusalMintsNothing(t *testing.T) {
 	tokens := &fakeProbeTokens{id: "id"}
 	h := newCheckConnectionHandler(fakeEgressPolicy{allow: false})
-	WithWorkloadIdentity(true, probePublicProject, tokens)(h)
+	WithWorkloadIdentity(true, probePublicProject, tokens, nil)(h)
 	resp := doSignedCheckConnection(t, h, probePublicProject, checkConnectionRequest{
 		Type: "ai_dial", APIBase: "https://dial.example.com", AuthMode: "workload_identity",
 	})

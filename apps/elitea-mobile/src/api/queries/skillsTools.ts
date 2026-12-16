@@ -13,6 +13,8 @@ import { queryKeys } from '@/api/queries/keys';
 export interface SkillOption {
   name: string;
   description: string;
+  /** The skill's `argument-hint` frontmatter (client contract 1.134). */
+  argumentHint?: string;
 }
 
 export interface ToolOption {
@@ -40,10 +42,17 @@ export async function fetchAgentSkills(
   // The reviewed route carries both `skills` (attachments) and `items` (skills); read the union.
   const attached = Array.isArray(data?.skills) ? data.skills : [];
   const listed = Array.isArray(data?.items) ? data.items : [];
+  // Client contract 1.134 (issue 3895): only `items` says whether a person may invoke a skill and what its
+  // argument hint is. A skill whose frontmatter says `user-invocable: false` is not offered; a server before
+  // 1.134 never says, so every skill is.
+  const hidden = new Set(listed.filter((row) => row?.user_invocable === false).map((row) => text(row?.name, 200)));
+  const hints = new Map(listed.map((row) => [text(row?.name, 200), text(row?.argument_hint, 256)] as const));
   const out: SkillOption[] = [];
   for (const row of [...attached, ...listed]) {
     const name = text((row as { name?: unknown })?.name, 200);
-    if (name && !out.some((s) => s.name === name)) out.push({ name, description: text((row as { description?: unknown }).description) });
+    if (!name || hidden.has(name) || out.some((s) => s.name === name)) continue;
+    const hint = hints.get(name);
+    out.push({ name, description: text((row as { description?: unknown }).description), ...(hint ? { argumentHint: hint } : {}) });
   }
   return out;
 }

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { isNodeYamlInvalid } from '@/shared/lib/nodeYamlInvalid';
 import { buildFlowEditorContextValue } from '../../__tests__/testUtils';
 import { FlowEditorContext, type FlowEditorContextValue } from '../../lib/flow-editor/flowEditorContext';
 import { MAX_NODE_YAML_BYTES, useNodeYamlEditor } from './useNodeYamlEditor';
@@ -24,6 +25,32 @@ function makeWrapper(overrides: Partial<FlowEditorContextValue> = {}) {
 
   return { ctx, Wrapper };
 }
+
+describe('useNodeYamlEditor invalid state (#3785)', () => {
+  it('reports a one-line parser reason, holds Save while invalid, and discardDraft restores the stored node', () => {
+    const { Wrapper } = makeWrapper();
+    const { result, unmount } = renderHook(() => useNodeYamlEditor({ nodeId: 'node_1' }), { wrapper: Wrapper });
+    act(() => {
+      result.current.onChangeCode('type: llm: : [');
+    });
+    expect(result.current.error).toMatch(/^Invalid YAML: [^\n]+$/);
+    expect(result.current.error).not.toMatch(/\(\d+:\d+\)/);
+    expect(isNodeYamlInvalid()).toBe(true);
+
+    act(() => {
+      result.current.discardDraft();
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.code).toContain('id: node_1');
+    expect(isNodeYamlInvalid()).toBe(false);
+
+    act(() => {
+      result.current.onChangeCode('type: llm: : [');
+    });
+    unmount();
+    expect(isNodeYamlInvalid()).toBe(false);
+  });
+});
 
 describe('useNodeYamlEditor', () => {
   it('serializes the selected node and applies valid edits', () => {
@@ -136,12 +163,12 @@ describe('useNodeYamlEditor', () => {
     act(() => {
       result.current.onChangeCode('type: printer\n');
     });
-    expect(result.current.error).toBe('The node YAML must include a valid id.');
+    expect(result.current.error).toBe('Name is required');
 
     act(() => {
       result.current.onChangeCode('id: node_1\ntype: llm\n');
     });
-    expect(result.current.error).toBe('Changing the node type in YAML view is not supported.');
+    expect(result.current.error).toBe("Node type can't be changed in the node YAML.");
 
     act(() => {
       result.current.onChangeCode('id: other_node\ntype: printer\n');

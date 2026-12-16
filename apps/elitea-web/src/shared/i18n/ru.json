@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "Другие действия",
   "features.agentLifecycle.menu.publish": "Опубликовать",
   "features.agentLifecycle.menu.shareEntity": "Поделиться",
+  "features.agentLifecycle.menu.sharePipeline": "Поделиться",
   "features.agentLifecycle.menu.shareVersion": "Поделиться",
   "features.agentLifecycle.menu.unpublish": "Снять с публикации",
   "features.agentLifecycle.menu.versionGroup": "ВЕРСИЯ",
@@ -4758,7 +4759,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Не указан",
   "pages.admin.llmProviders.field.authMode": "Аутентификация",
   "pages.admin.llmProviders.field.authModeKey": "Ключ",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "Идентичность рабочей нагрузки (сервисный аккаунт GKE)",
   "pages.admin.llmProviders.field.tokenAudience": "Аудитория токена",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "Необязательно. Аудитория токена Google ID, отправляемого в DIAL. Если пусто, используется источник конечной точки.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Использовать конечные точки, совместимые с Anthropic",
@@ -5119,5 +5119,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Для этого агента он включён: его можно выключить.",
   "shared.ui.filterBar.clear": "Очистить фильтры",
   "pages.admin.accessHistory.filter.group": "Фильтры истории доступа",
-  "features.agentLifecycle.publish.blockedByPolicy": "Публикация заблокирована в этом развёртывании для этого проекта. Администратор может изменить это в разделе «Функции», «Публикация агентов»."
+  "features.agentLifecycle.publish.blockedByPolicy": "Публикация заблокирована в этом развёртывании для этого проекта. Администратор может изменить это в разделе «Функции», «Публикация агентов».",
+  "chat-participants.modal.save": "Сохранить",
+  "chat-participants.modal.wholeTeam": "Вся команда ({{count}})"
 }

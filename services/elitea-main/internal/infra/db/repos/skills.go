@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilllimit"
@@ -43,7 +44,7 @@ func (r *SkillsRepo) WithObjectStore(store storage.ObjectStore) *SkillsRepo {
 // still returns a row, just with a NULL version id and empty tags.
 const skillsSelectColumns = `
 	sk.id, sk.name, COALESCE(sk.description, ''), sk.owner_id, sk.created_at,
-	sv.id, COALESCE(sv.instructions, ''), sv.meta,
+	sv.id, COALESCE(sv.instructions, ''), sv.meta, sv.frontmatter_json,
 	COALESCE(array_agg(t.name ORDER BY t.name) FILTER (WHERE t.name IS NOT NULL), '{}')`
 
 func skillsFromJoin(s string) string {
@@ -59,11 +60,16 @@ func scanSkillRow(row pgx.Row, projectID string) (skills.Skill, error) {
 	var versionID *int
 	var instructions string
 	var meta map[string]any
+	var frontmatter []byte
 	var tags []string
-	if err := row.Scan(&sk.ID, &sk.Name, &sk.Description, &ownerID, &sk.CreatedAt, &versionID, &instructions, &meta, &tags); err != nil {
+	if err := row.Scan(&sk.ID, &sk.Name, &sk.Description, &ownerID, &sk.CreatedAt, &versionID, &instructions, &meta, &frontmatter, &tags); err != nil {
 		return skills.Skill{}, err
 	}
 	sk.ProjectID = projectID
+	// The base version's frontmatter decides whether the chat menus offer the
+	// skill and what hint they show (issue 3895). No base version, or no
+	// frontmatter, reads as invocable with no hint.
+	sk.ApplyInvocation(skills.InvocationFromFrontmatterJSON(frontmatter))
 	sk.Type = "skill"
 	sk.Instructions = instructions
 	sk.Tags = tags
@@ -145,14 +151,20 @@ func (r *SkillsRepo) List(ctx context.Context, projectID string, params skills.L
 		sortDir = "ASC"
 	}
 
-	limitIdx := len(args) + 1
-	offsetIdx := len(args) + 2
+	// The caller's pinned skills come first, whatever the sort, as the agents
+	// and pipelines lists do (#3916, #3793). The two binds follow the filter
+	// binds and are not part of the count query, which does not order.
+	selectArgs := append([]any{}, args...)
+	selectArgs = append(selectArgs, []string{string(entityfolders.KindSkill)}, access.ActorID)
+	pinnedFirst := pinnedFirstSQL(s, "sk.id", fmt.Sprintf("$%d", len(selectArgs)-1), fmt.Sprintf("$%d", len(selectArgs)))
+	limitIdx := len(selectArgs) + 1
+	offsetIdx := len(selectArgs) + 2
 
 	q := fmt.Sprintf(`SELECT %s %s`, skillsSelectColumns, skillsFromJoin(s)) + where +
-		fmt.Sprintf(` GROUP BY sk.id, sv.id ORDER BY %s %s, sk.id ASC LIMIT $%d OFFSET $%d`, sortColumn, sortDir, limitIdx, offsetIdx)
+		fmt.Sprintf(` GROUP BY sk.id, sv.id ORDER BY %s DESC, %s %s, sk.id ASC LIMIT $%d OFFSET $%d`, pinnedFirst, sortColumn, sortDir, limitIdx, offsetIdx)
 
-	queryArgs := append(append([]any{}, args...), limit, offset)
-	rows, err := r.pool.Query(ctx, q, queryArgs...)
+	selectArgs = append(selectArgs, limit, offset)
+	rows, err := r.pool.Query(ctx, q, selectArgs...)
 	if err != nil {
 		return skills.ListResponse{}, fmt.Errorf("skills: list: %w", err)
 	}
@@ -583,6 +595,13 @@ func (r *SkillsRepo) getSkillWithVersions(ctx context.Context, projectID, skillI
 		picked := *current
 		sk.VersionDetails = &picked
 	}
+	// Issue 3895: the read row says what the projected version's frontmatter
+	// says about invoking it from chat, the same as a list row does.
+	if current != nil {
+		sk.ApplyInvocation(skills.InvocationFromFrontmatter(current.Frontmatter))
+	} else {
+		sk.ApplyInvocation(skills.InvocationFromFrontmatter(nil))
+	}
 	if id, err := strconv.ParseInt(sk.ID, 10, 64); err == nil {
 		states, err := skillTrustStates(ctx, r.pool, s, projectID, []int64{id})
 		if err != nil {
@@ -701,6 +720,9 @@ func (r *SkillsRepo) Create(ctx context.Context, projectID string, skill skills.
 	sk.Tags = version.Tags
 	sk.Versions = []skills.SkillVersion{version}
 	sk.VersionDetails = &version
+	// Issue 3895: the create response says what the read would, so a client
+	// that keeps it as the row does not read a hidden skill as invocable.
+	sk.ApplyInvocation(skills.InvocationFromFrontmatter(version.Frontmatter))
 	return sk, nil
 }
 

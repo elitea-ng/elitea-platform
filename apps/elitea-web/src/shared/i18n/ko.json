@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "더 많은 작업",
   "features.agentLifecycle.menu.publish": "게시",
   "features.agentLifecycle.menu.shareEntity": "공유",
+  "features.agentLifecycle.menu.sharePipeline": "공유",
   "features.agentLifecycle.menu.shareVersion": "공유",
   "features.agentLifecycle.menu.unpublish": "게시 취소",
   "features.agentLifecycle.menu.versionGroup": "버전",
@@ -4758,7 +4759,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Unspecified",
   "pages.admin.llmProviders.field.authMode": "인증",
   "pages.admin.llmProviders.field.authModeKey": "키",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "워크로드 ID (GKE 서비스 계정)",
   "pages.admin.llmProviders.field.tokenAudience": "토큰 대상",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "선택 사항. DIAL에 전송되는 Google ID 토큰의 대상입니다. 비워 두면 엔드포인트 오리진을 사용합니다.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Anthropic 호환 엔드포인트 사용",
@@ -5119,5 +5119,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. 이 에이전트에서 켜져 있습니다. 끌 수 있습니다.",
   "shared.ui.filterBar.clear": "필터 지우기",
   "pages.admin.accessHistory.filter.group": "접근 기록 필터",
-  "features.agentLifecycle.publish.blockedByPolicy": "이 프로젝트의 게시가 이 배포에서 차단되어 있습니다. 관리자는 기능의 에이전트 게시에서 변경할 수 있습니다."
+  "features.agentLifecycle.publish.blockedByPolicy": "이 프로젝트의 게시가 이 배포에서 차단되어 있습니다. 관리자는 기능의 에이전트 게시에서 변경할 수 있습니다.",
+  "chat-participants.modal.save": "저장",
+  "chat-participants.modal.wholeTeam": "팀 전체 ({{count}})"
 }

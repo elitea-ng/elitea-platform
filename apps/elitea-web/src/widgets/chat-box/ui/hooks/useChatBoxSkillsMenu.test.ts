@@ -33,6 +33,16 @@ describe('useChatBoxSkillsMenu', () => {
     ]);
   });
 
+  it('carries each skill’s argument hint to its row (issue 3895, client contract 1.134)', () => {
+    const { result } = renderHook(() =>
+      useChatBoxSkillsMenu(skillState({ pinnableSkills: [{ skillId: '7', name: 'DeployCheck', pinned: false, argumentHint: '[environment]' }, { skillId: '8', name: 'Release notes' }] }), vi.fn()),
+    );
+    expect(result.current?.items).toEqual([
+      { id: '7', name: 'DeployCheck', pinned: false, argumentHint: '[environment]' },
+      { id: '8', name: 'Release notes', pinned: false },
+    ]);
+  });
+
   it('pins an unpinned skill and unpins a pinned one', async () => {
     const state = skillState();
     const { result } = renderHook(() => useChatBoxSkillsMenu(state, vi.fn()));

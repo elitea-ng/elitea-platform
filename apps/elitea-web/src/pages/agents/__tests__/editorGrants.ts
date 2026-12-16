@@ -7,7 +7,7 @@ import { PERMISSIONS } from '@/shared/lib/permissions';
  * read-only without `application.update` (issue 3509), and the generated
  * default answers random names, so a suite that edits must grant these.
  */
-const OWNER_EDITOR_GRANTS: readonly string[] = [
+export const EDITOR_GRANT_NAMES: readonly string[] = [
   PERMISSIONS.applications.update,
   PERMISSIONS.applications.delete,
   PERMISSIONS.applications.publish,
@@ -19,6 +19,6 @@ const OWNER_EDITOR_GRANTS: readonly string[] = [
 /** What the Viewer in issue 3509 holds of the same set: export and fork, no update, no delete, no publish. */
 export const VIEWER_EDITOR_GRANTS: readonly string[] = [PERMISSIONS.applications.export, PERMISSIONS.applications.fork];
 
-export function editorGrants(names: readonly string[] = OWNER_EDITOR_GRANTS) {
+export function editorGrants(names: readonly string[] = EDITOR_GRANT_NAMES) {
   return getPermissionListMockHandler(names.map((name) => ({ name, enabled: true })));
 }

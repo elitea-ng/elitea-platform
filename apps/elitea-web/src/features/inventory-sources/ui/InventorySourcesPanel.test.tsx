@@ -63,6 +63,7 @@ function show(overrides: Partial<React.ComponentProps<typeof InventorySourcesPan
     onStop: vi.fn(),
     onAddSource: vi.fn(),
     onRemoveSource: vi.fn(),
+    onEditScope: vi.fn(),
     ...overrides,
   };
   renderWithProviders(<InventorySourcesPanel {...props} />);
@@ -180,5 +181,16 @@ describe('InventorySourcesPanel', () => {
   it('shows the provider own sentence for a source that failed', () => {
     show({ sources: [source({ status: 'error', errorMessage: 'branch "dev" not found' })] });
     expect(screen.getByTestId('inventory-source-error')).toHaveTextContent('branch "dev" not found');
+  });
+
+  it('shows the effective scope on the row and opens its editor (issue 3889)', async () => {
+    const props = show({
+      sources: [source({ filePatterns: 'services/a/*,docs/*', excludePatterns: '*_test.go' })],
+    });
+    expect(screen.getByTestId('inventory-source-scope')).toHaveTextContent(
+      'Scope: services/a/*, docs/* · excludes *_test.go',
+    );
+    await userEvent.click(screen.getByTestId('inventory-edit-scope'));
+    expect(props.onEditScope).toHaveBeenCalledWith(source().toolkitId);
   });
 });

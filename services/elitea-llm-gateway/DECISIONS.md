@@ -887,6 +887,105 @@ in a release note.**
   TTL is the bound; and binding the grant to the call's model or rows (#3501,
   a Main-side change). Rollout: Main (with #2973) before the gateway.
 
+- **2026-12-15 — Keyless platform providers across clouds (issue #3887).**
+  The keyless mode of #1340 (`auth_mode: workload_identity`, GKE only, for
+  `vertex_ai` and `ai_dial`) now also serves `amazon_bedrock` and
+  `azure_open_ai`, and `vertex_ai` outside GKE. The gateway proves who it is
+  with a short-lived token from ONE configured source
+  (`GATEWAY_WORKLOAD_IDENTITY_SOURCE`, chart `llmGateway.workloadIdentity.source`)
+  and exchanges it with the model's cloud (`internal/workloadidentity`:
+  `source.go`, `federation.go`, `aws.go`, `azure.go`, `google.go`).
+  Rules kept from #1340: platform rows only (a shared row of the public
+  project, decided from the row), the flag required, every refusal named
+  (`WORKLOAD_IDENTITY_NOT_ALLOWED`, new `WORKLOAD_IDENTITY_SOURCE_UNSUPPORTED`
+  and `WORKLOAD_IDENTITY_EXCHANGE_FAILED`), never a fallback to a key or to
+  another identity.
+  Design decisions:
+  - **The gateway builds every provider key itself.** Bedrock gets
+    `AccessKey` + `SecretKey` + `SessionToken` from the gateway's own STS
+    exchange, and `RoleARN` is never set on the bifrost key (bifrost would
+    then run its own AssumeRole from the pod's default chain). `buildKey`
+    refuses a keyless Bedrock row whose exchange left any part empty, so the
+    #454 protection (an incomplete Bedrock key never reaches core) holds for
+    the new mode too. Azure OpenAI gets an Entra access token on the request
+    context (`azure.AzureAuthorizationTokenKey`), with the DIAL rule: a
+    keyless Azure key is served ALONE, or the request is refused
+    (`WORKLOAD_IDENTITY_CREDENTIAL_AMBIGUOUS`).
+  - **Plain HTTP exchanges, not the cloud SDK clients.** The AWS STS client
+    and `azidentity` load shared config, endpoint overrides and credential
+    chains from the environment. The exchanges are small, fixed HTTP calls
+    (STS `AssumeRoleWithWebIdentity` / SigV4-signed `AssumeRole`, Entra client
+    credentials with a federated assertion, Azure IMDS, the Pod Identity
+    agent, Google STS + IAM Credentials `generateAccessToken`), with no
+    redirects, bounded bodies and fixed timeouts.
+  - **Egress.** Every public token endpoint (`sts.<region>.amazonaws.com`,
+    `login.microsoftonline.com`, `sts.googleapis.com`,
+    `iamcredentials.googleapis.com`) is checked against the account's egress
+    allowlist BEFORE it is contacted, the same check a provider `api_base`
+    gets; an unbound check refuses. The link-local identity endpoints (GKE and
+    Azure metadata at 169.254.169.254, the EKS Pod Identity agent at
+    169.254.170.23 / fd00:ec2::23) are the pod's own and are opened per source
+    by the chart's NetworkPolicy, not by the allowlist. The container
+    credentials URI is refused at startup and on every call unless it is the
+    Pod Identity agent.
+  - **Cache.** Exchanged credentials live in memory per provider credential,
+    keyed by the credential AND every exchange input (an edited row never
+    reuses the old row's credentials), until 5 minutes before expiry; one
+    exchange per key at a time, on a context detached from the caller that
+    started it (one disconnect must not fail the waiters); a failure is not
+    cached. A refresh that fails while the cached entry is still unexpired
+    serves that entry (same identity, still valid, so not a fallback). A
+    full cache evicts the soonest expiry. A failed exchange fails a LINKED
+    request; on an unlinked request the row is skipped, like a keyless row
+    refused at admit. Material is held as
+    byte slices and zeroed on replace or eviction; the string copies handed
+    to bifrost are not zeroable (Go strings). Nothing is logged, returned or
+    audited: errors carry fixed text, log lines add the HTTP status and the
+    target's error code matched against `^[A-Za-z0-9_.:-]{1,64}$`.
+  - **Field formats are strict** (role ARN, region, session name, GUIDs, SA
+    email, federation provider): each goes into a URL or a signed request.
+    elitea-main checks them on save; the gateway checks them again on read.
+  - **Vertex AI outside GKE.** bifrost 1.20's Vertex provider takes no
+    caller-minted access token. The gateway hands it an explicit Google
+    `external_account` configuration it builds itself (the provider audience,
+    `sts.googleapis.com`, the projected token FILE, the impersonation URL),
+    not an ambient lookup, and it runs its OWN exchange first so a refused
+    federation fails with `WORKLOAD_IDENTITY_EXCHANGE_FAILED` before bifrost
+    tries. Known gap: bifrost 1.20 accepts no injected `http.Client`, no
+    transport and no `oauth2.TokenSource` for Vertex (its auth client is
+    built inside `NewVertexProvider` from `ProxyConfig` only), so its own
+    token refresh skips the gateway's egress check. To close what we can
+    without a bifrost patch, `VertexExternalAccount` checks the two URLs it
+    writes (`sts.googleapis.com`, and `iamcredentials.googleapis.com` when
+    the row names a service account) on EVERY key build, that is every
+    request; the document names no other host. A host removed from the
+    allowlist refuses the next request. Residual: a refresh inside a request
+    already admitted. Operators must allow both hosts. Lift when bifrost
+    accepts a token source.
+  - **The egress check runs on every call, not only on a cache miss.** A
+    cached credential is not served once its token endpoint is removed from
+    the allowlist (Bedrock STS, Entra, Google STS and IAM Credentials).
+  **The one deliberate "own identity" exception, per source.** Each source
+  reads exactly the named inputs, never an SDK default chain:
+  `gcp` the GKE metadata server (ADC; ID tokens for AWS/Azure targets);
+  `kubernetes` projected service-account token files, one per target audience
+  (`GATEWAY_WORKLOAD_IDENTITY_TOKEN_DIR/{aws,azure,gcp}`), re-read on every
+  exchange; `aws-irsa` `AWS_ROLE_ARN` + `AWS_WEB_IDENTITY_TOKEN_FILE`
+  (chained into the provider's role with `sts:AssumeRole` when it differs);
+  `aws-pod-identity` the agent's credentials (optionally chained);
+  `azure-workload-identity` `AZURE_FEDERATED_TOKEN_FILE` with the webhook's
+  tenant and client as defaults; `azure-managed-identity` Azure IMDS, an
+  optional user-assigned client id. Pairs a source cannot serve are refused
+  (`WORKLOAD_IDENTITY_SOURCE_UNSUPPORTED`): an EKS Pod Identity credential is
+  not an OIDC token, and IRSA/AKS tokens carry their own cloud's audience; the
+  `kubernetes` source is the cross-cloud route. These sources put AWS and
+  Azure variables into the pod that bifrost's own SDK fallbacks would read;
+  they are unreachable because the gateway never hands bifrost an empty
+  Bedrock, Azure or Vertex key (#454, the Azure empty-key rule, and the
+  Vertex rule in `buildKey`). Deferred: Vertex from AWS through the GCP WIF
+  AWS provider type (signed GetCallerIdentity); sovereign clouds (China
+  partition, non-public Entra authority hosts).
+
 ## Shared/public project scope
 - **[human decision] The public project id is OPERATOR CONFIGURATION
   (`ELITEA_AI_PROJECT_ID`), not a field on the signed identity.** Chosen

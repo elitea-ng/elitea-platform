@@ -66,6 +66,12 @@ A model with no form keeps the form of earlier releases: a thinking budget on th
 
 An operator changes the family defaults with SQL in the `elitea_runtime.model_reasoning_defaults` table. An upgrade does not overwrite a row that you changed.
 
+## Tool calls through the Responses API
+
+A model whose name starts with `gpt-5`, `gpt-6`, `o1`, `o3` or `o4`, after any provider prefix (for example `global.openai.gpt-5.6-terra`), goes through the Responses API (`/llm/v1/responses`) instead of chat completions. It does so with or without a reasoning level set. It does not when the reasoning effort is **Off**, when the model's control form is `fixed_off` or `toggle`, or when the name contains `gpt-5-chat` or `gpt-6-chat`.
+
+Some OpenAI-compatible servers return every tool parameter as text on the Responses API. vLLM's XML tool-call parsers, which Qwen models use, do this. A tool that takes a list, an object, a number or a true/false value then receives text, and **Ask User** cannot show its questions. The runtime fixes this for you. When a tool declares that a top-level parameter is an array, an object, an integer, a number or a boolean, and the model sent text that is valid JSON of that type, the runtime reads the value from the text. `True` and `False` also count for a boolean. The runtime finds the declared type through `anyOf`, `oneOf`, `allOf` and a local `$ref`, the form an optional list or a nested model takes. A parameter that accepts text, or that has a branch with no type, keeps the text as sent. Each fixed call writes a `model_tool_arguments_decoded` line to the worker log with the tool name. Text that is not a value of the declared type stays as sent and writes a `model_tool_arguments_undecodable` warning; the tool then reports the problem.
+
 ## Speech recognition and text-to-speech fallbacks
 
 If no ASR model is configured, voice input falls back to the browser's Web Speech API; if no TTS model is configured, playback falls back to the browser's SpeechSynthesis API. Elitea determines ASR mode from the model name — `whisper` or `transcribe` selects batch transcription; anything else uses realtime streaming.

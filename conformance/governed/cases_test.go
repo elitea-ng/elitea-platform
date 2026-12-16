@@ -299,6 +299,10 @@ func gov006(ctx context.Context, t *testing.T, w *world) {
 	})
 }
 
+// gov008Cron is the most frequent schedule the platform accepts (#3782: runs at
+// least 5 minutes apart), so each wait below sees one firing within 7 minutes.
+const gov008Cron = "*/5 * * * *"
+
 // gov008: a schedule runs under the mandate attached to it and nothing else.
 func gov008(ctx context.Context, t *testing.T, w *world) {
 	applicationID, versionID := w.pipeline(ctx, t, w.admin, "gov008")
@@ -306,11 +310,11 @@ func gov008(ctx context.Context, t *testing.T, w *world) {
 	schedulePath := fmt.Sprintf("/api/v2/pipeline_schedules/prompt_lib/%s/%d", w.p(), versionID)
 	attachPath := fmt.Sprintf("/api/v2/admin/mandate_attachments/pipeline_schedules/%s/%d", w.p(), versionID)
 	w.admin.do(ctx, t, http.MethodPut, schedulePath,
-		map[string]any{"cron": "* * * * *", "active": true, "input": "GOV-008 scheduled run"}, http.StatusOK, http.StatusCreated)
+		map[string]any{"cron": gov008Cron, "active": true, "input": "GOV-008 scheduled run"}, http.StatusOK, http.StatusCreated)
 
 	waitResult := func(t *testing.T, want string) map[string]any {
 		var schedule map[string]any
-		waitCtx, cancel := context.WithTimeout(ctx, 4*time.Minute)
+		waitCtx, cancel := context.WithTimeout(ctx, 7*time.Minute)
 		defer cancel()
 		eventually(waitCtx, t, 5*time.Second, "last_result "+want, func() bool {
 			schedule = w.admin.do(waitCtx, t, http.MethodGet, schedulePath, nil, http.StatusOK).Object(t)
@@ -332,7 +336,7 @@ func gov008(ctx context.Context, t *testing.T, w *world) {
 	})
 
 	t.Run("attached_mandate_runs_governed", func(t *testing.T) {
-		covering := w.mandate(ctx, t, "autonomous", bindingID, nil, []string{"jira.project.read"}, []string{"schedule.cron:*_*_*_*_*"})
+		covering := w.mandate(ctx, t, "autonomous", bindingID, nil, []string{"jira.project.read"}, []string{"schedule.cron:*/5_*_*_*_*"})
 		w.admin.do(ctx, t, http.MethodPut, attachPath, map[string]any{"mandate_id": covering}, http.StatusOK)
 		schedule := waitResult(t, "dispatched")
 		executionID, _ := schedule["last_execution_id"].(string)

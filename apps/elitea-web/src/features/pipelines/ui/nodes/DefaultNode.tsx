@@ -153,7 +153,7 @@ function applyDefaultNodeToolkitSelection({
     batchUpdateYamlNode(id, { toolkit_name: undefined, tool: undefined, input_mapping: undefined }, yamlJsonObject, setYamlJsonObject);
     return;
   }
-  const { mapping } = getDefaultInputMappingOfTool(toolkitTypes as never, selectedTool, currentInputMapping as never, newToolkit as never);
+  const { mapping } = getDefaultInputMappingOfTool(toolkitTypes as never, selectedTool, currentInputMapping as never, newToolkit);
   const isApplicationTool = newToolkit.type === ToolTypes.application.value;
   batchUpdateYamlNode(
     id,

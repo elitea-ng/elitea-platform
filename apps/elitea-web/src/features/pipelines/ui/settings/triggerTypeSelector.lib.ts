@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useRef } from 'react';
 
-import { load } from 'js-yaml';
-
 import { threadTargetRefusal, type StoredThreadTarget, type ThreadTargetFieldsBody } from '@/entities/thread-target';
 import { EliteaApiError } from '@/shared/api/generated/mutator';
 import { t } from '@/shared/i18n';
 import { buildErrorMessage } from '@/shared/lib/http-error';
+import { scheduleRefusalMessage } from '@/shared/lib/scheduleRefusal';
 import type { SingleSelectOption } from '@/shared/ui/SingleSelect';
 
 import type { UsePipelineTriggersResult } from '../../api/usePipelineTriggers';
-import { FlowEditorConstants } from '../../lib/flow-editor/constants';
 import { pipelineErrorMessage } from '../../lib/hooks/pipelineErrorMessage';
 import { modeRequest, type WebhookMode } from './pipelineWebhookModal.lib';
 
@@ -19,12 +17,6 @@ import { modeRequest, type WebhookMode } from './pipelineWebhookModal.lib';
  * under the §3.5 400-line budget. See `TriggerTypeSelector.tsx`'s own doc
  * comment for the full provenance and for #899's redesign of this surface.
  */
-
-/** Node types requiring user interaction and thus only supporting the Chat Message trigger (baseline: `INTERACTIVE_NODE_TYPES`). */
-const INTERACTIVE_NODE_TYPES: readonly string[] = [
-  FlowEditorConstants.PipelineNodeTypes.Hitl,
-  FlowEditorConstants.PipelineNodeTypes.Printer,
-];
 
 export const TRIGGER_TYPES = {
   chat_message: 'chat_message',
@@ -40,28 +32,6 @@ export const TRIGGER_OPTIONS: SingleSelectOption[] = [
 
 /** The cron the Schedule modal opens on when this pipeline has none yet (baseline: `PipelineScheduleModal`'s own default). */
 export const DEFAULT_PIPELINE_CRON = '0 0 * * 6';
-
-interface ParsedPipelineYaml {
-  readonly nodes?: readonly { readonly type?: string }[];
-  readonly interrupt_before?: readonly unknown[];
-  readonly interrupt_after?: readonly unknown[];
-}
-
-/** `TriggerTypeSelector.jsx:60-79`'s `hasInteractiveElements` computation. */
-export function computeHasInteractiveElements(versionInstructions: string | undefined): boolean {
-  if (!versionInstructions) return false;
-  let parsed: ParsedPipelineYaml | undefined;
-  try {
-    parsed = load(versionInstructions) as ParsedPipelineYaml | undefined;
-  } catch {
-    return false;
-  }
-  if (!parsed) return false;
-
-  const hasInteractiveNodes = (parsed.nodes ?? []).some(node => node.type !== undefined && INTERACTIVE_NODE_TYPES.includes(node.type));
-  const hasInterrupts = (parsed.interrupt_before?.length ?? 0) > 0 || (parsed.interrupt_after?.length ?? 0) > 0;
-  return hasInteractiveNodes || hasInterrupts;
-}
 
 export function buildTriggerTooltip(hasInteractiveElements: boolean): string {
   const base = t(
@@ -93,6 +63,8 @@ export function buildTriggerTooltip(hasInteractiveElements: boolean): string {
  * duplicated rather than imported (`no-sideways-features`/R-L3).
  */
 function pipelineTriggerErrorMessage(error: unknown, fallback: string): string {
+  const refusal = scheduleRefusalMessage(error);
+  if (refusal !== undefined) return refusal;
   if (error instanceof EliteaApiError && error.failure.kind === 'http') {
     const built = buildErrorMessage({ status: error.failure.status, originalStatus: error.failure.status, data: error.failure.body });
     if (typeof built === 'string' && built) return built;
@@ -189,7 +161,7 @@ export function useAutoResetTriggerOnInteractive(args: {
 export interface TriggerActions {
   readonly handleTriggerTypeChange: (newType: string) => Promise<void>;
   /** `target`: the `workspace_thread` fields (ADR-0045 decision 9), or `target_kind: pipeline` to clear a stored thread; absent keeps the stored target. */
-  readonly handleScheduleSubmit: (cronExpression: string, target?: ThreadTargetFieldsBody) => Promise<unknown>;
+  readonly handleScheduleSubmit: (cronExpression: string, target?: ThreadTargetFieldsBody, timezone?: string) => Promise<unknown>;
   readonly handleDeleteKind: (kind: 'schedule' | 'webhook') => Promise<unknown>;
   /**
    * Rotate (or create) the inbound trigger. The MODE travels with it because
@@ -236,8 +208,8 @@ export function useTriggerActions(args: TriggerActionsArgs): TriggerActions {
   );
 
   const handleScheduleSubmit = useCallback(
-    (cronExpression: string, target?: ThreadTargetFieldsBody) => run(async () => {
-      await triggers.saveSchedule(cronExpression, target);
+    (cronExpression: string, target?: ThreadTargetFieldsBody, timezone?: string) => run(async () => {
+      await triggers.saveSchedule(cronExpression, target, timezone);
       onNotifySuccess?.(t('pipelines.triggerTypeSelector.scheduleConfigured', 'Schedule configured successfully'));
     }, t('pipelines.triggerTypeSelector.scheduleConfigureFailed', 'Failed to configure schedule'), target !== undefined),
     [run, triggers, onNotifySuccess],

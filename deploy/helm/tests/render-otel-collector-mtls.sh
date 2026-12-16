@@ -289,7 +289,12 @@ for dep_name, suffix in EXPORTERS.items():
         continue
     pvols = {v["name"]: v for v in dep["spec"]["template"]["spec"].get("volumes", [])}
     check(pvols.get("otel-client-tls", {}).get("secret", {}).get("secretName") == secret, f"{dep_name}: Secret volume {secret}")
-    exporting = [c for c in containers(dep) if env_of(c, cms).get("OTEL_EXPORTER_OTLP_ENDPOINT")]
+    # The document extractor sidecar has no gRPC exporter and must NOT hold the
+    # client key (it parses untrusted documents); it is asserted below.
+    exporting = [c for c in containers(dep) if c["name"] != "doc-extractor" and env_of(c, cms).get("OTEL_EXPORTER_OTLP_ENDPOINT")]
+    for c in containers(dep):
+        if c["name"] == "doc-extractor":
+            check("otel-client-tls" not in [x["name"] for x in c.get("volumeMounts", [])], f"{dep_name}/doc-extractor: no OTLP client key mounted")
     check(bool(exporting), f"{dep_name}: has an exporting container")
     for c in exporting:
         env = env_of(c, cms)

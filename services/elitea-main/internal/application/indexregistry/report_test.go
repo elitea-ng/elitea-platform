@@ -2,6 +2,7 @@ package indexregistry
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -486,5 +487,20 @@ func TestReasoningExhaustedTokensIsItsOwnNotIndexedGroup(t *testing.T) {
 	if spec.kind != kindNotIndexed || spec.reason != "reasoning_exhausted_tokens" ||
 		!strings.Contains(spec.label, "max_tokens") {
 		t.Errorf("reasoning_exhausted_tokens: %+v", spec)
+	}
+}
+
+func TestExtractorNotEnabledIsItsOwnNamedGroup(t *testing.T) {
+	report := runRecord{
+		Status:  statusOK,
+		Skipped: map[string]uint64{"extractor_not_enabled": 2, "unsupported_type": 1},
+	}.Report()
+	var got []string
+	for _, group := range report.Categories[2].Groups {
+		got = append(got, fmt.Sprintf("%s|%s|%d", group.Reason, group.Label, group.Count))
+	}
+	want := "extractor_not_enabled|Document extractor not enabled on this deployment|2,unsupported_format|Unsupported format|1"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("not-indexed groups: %v", got)
 	}
 }

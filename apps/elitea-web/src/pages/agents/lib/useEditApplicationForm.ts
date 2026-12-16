@@ -38,6 +38,16 @@ export interface EditApplicationFormState {
    * `EditApplication` stays inside its §3.5 cyclomatic budget (12).
    */
   readonly isDirty: boolean;
+  /**
+   * RHF's `formState.isValid`, read here on every render (#3752). RHF
+   * computes `isValid` only while something has read it, and its one reader
+   * used to be the Save bar, which mounts after the first load. The form
+   * values reset before that (the agent arriving, a refetch) then left
+   * `isValid` false, and since the Instructions live outside this form, an
+   * instructions-only edit never re-validated it: Save stayed off until a
+   * Description edit.
+   */
+  readonly isValid: boolean;
 }
 
 /**
@@ -63,6 +73,9 @@ export function useEditApplicationForm(
     mode: 'onChange',
     values: defaultValues,
   });
+
+  // Subscribe now, before the Save bar exists: see `isValid` above.
+  const { isValid } = form.formState;
 
   const versionId = activeVersion ? Number(activeVersion.id) : undefined;
   /*
@@ -134,5 +147,5 @@ export function useEditApplicationForm(
     })();
   }, [form, onSave, activeVersion, projectId, applicationId, versionId, versionFields]);
 
-  return { form, handleSave, isSaving, saveError, isDirty: form.formState.isDirty || versionFields.isDirty };
+  return { form, handleSave, isSaving, saveError, isDirty: form.formState.isDirty || versionFields.isDirty, isValid };
 }

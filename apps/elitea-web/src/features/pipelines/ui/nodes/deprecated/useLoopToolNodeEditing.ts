@@ -99,7 +99,7 @@ export function useLoopToolNodeEditing(
         toolkitTypeSchemas as never,
         yamlNode.loop_tool,
         yamlNode.variables_mapping as Readonly<Record<string, YamlInputMappingEntry>> | undefined,
-        toolkitDetails as never,
+        toolkitDetails,
       );
       const fieldWrite = resolveToolkitFieldWrite(toolkitDetails, newValue);
       batchUpdateYamlNode(
@@ -120,7 +120,7 @@ export function useLoopToolNodeEditing(
         toolkitTypeSchemas as never,
         newValue,
         yamlNode.variables_mapping as Readonly<Record<string, YamlInputMappingEntry>> | undefined,
-        toolkitDetails as never,
+        toolkitDetails,
       );
       batchUpdateYamlNode(yamlNode.id, { variables_mapping: mapping, loop_tool: newValue }, yamlJsonObject, setYamlJsonObject);
     },

@@ -186,7 +186,10 @@ func TestWorkloadIdentityAmbiguousOrUnknownIsRefused(t *testing.T) {
 		{"vertex with vertex_credentials", schemas.Vertex, wiRow("v", "vertex_ai", true, vertexWithDoc), ErrInvalidAuthMode},
 		{"dial with api_key", schemas.Azure, wiRow("d", DialCredentialType, true, dialWithKey), ErrInvalidAuthMode},
 		{"unknown auth_mode", schemas.Vertex, wiRow("v", "vertex_ai", true, unknown), ErrInvalidAuthMode},
-		{"azure_open_ai type", schemas.Azure, wiRow("z", "azure_open_ai", true, dialWIData("https://x.example.com")), ErrWorkloadIdentityNotAllowed},
+		// open_ai_azure shares the Azure provider and has no keyless mode
+		// (only azure_open_ai gained one in #3887).
+		{"open_ai_azure type", schemas.Azure, wiRow("z", "open_ai_azure", true, dialWIData("https://x.example.com")), ErrWorkloadIdentityNotAllowed},
+		{"azure_open_ai with api_key", schemas.Azure, wiRow("z", "azure_open_ai", true, dialWithKey), ErrInvalidAuthMode},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

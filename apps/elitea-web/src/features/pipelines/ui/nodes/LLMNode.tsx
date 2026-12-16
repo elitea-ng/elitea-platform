@@ -35,6 +35,7 @@ import type { FlowNode } from '../../lib/flow-editor/reactFlowTypes';
 import type { VersionTool } from '../../lib/flow-editor/hooks/useFunctionInputMapping';
 import { CommonInterruptSettings } from '../settings/CommonInterruptSettings';
 import { LlmOutputContractSettings } from '../settings/LlmOutputContractSettings';
+import { LlmOutputRuleNotice } from '../settings/LlmOutputRuleNotice';
 import { NodeSettings } from '../settings/NodeSettings';
 import { SimpleLLMInputs } from '../settings/SimpleLLMInputs';
 import { NodeConfigSection, NodeFieldHeading } from '../node-config-drawer/NodeConfigSection';
@@ -134,6 +135,7 @@ export const LLMNode = memo(function LLMNode(props: LLMNodeProps): ReactNode {
           outputFieldName="output"
           disabled={model.isFieldsDisabled}
         />
+        <LlmOutputRuleNotice id={id} />
         <SimpleLLMInputs
           keys={LLM_ADVANCED_INPUT_KEYS}
           nodeType={FlowEditorConstants.PipelineNodeTypes.LLM}

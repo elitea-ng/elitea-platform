@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "اقدامات بیشتر",
   "features.agentLifecycle.menu.publish": "انتشار",
   "features.agentLifecycle.menu.shareEntity": "اشتراک‌گذاری",
+  "features.agentLifecycle.menu.sharePipeline": "اشتراک‌گذاری",
   "features.agentLifecycle.menu.shareVersion": "اشتراک‌گذاری",
   "features.agentLifecycle.menu.unpublish": "لغو انتشار",
   "features.agentLifecycle.menu.versionGroup": "نسخه",
@@ -4758,7 +4759,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Unspecified",
   "pages.admin.llmProviders.field.authMode": "احراز هویت",
   "pages.admin.llmProviders.field.authModeKey": "کلید",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "هویت بار کاری (حساب سرویس GKE)",
   "pages.admin.llmProviders.field.tokenAudience": "مخاطب توکن",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "اختیاری. مخاطب توکن شناسه Google که به DIAL ارسال می‌شود. خالی از مبدأ نقطه پایانی استفاده می‌کند.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "استفاده از نقاط پایانی سازگار با Anthropic",
@@ -5119,5 +5119,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. برای این عامل روشن است: می‌توانید آن را خاموش کنید.",
   "shared.ui.filterBar.clear": "پاک کردن فیلترها",
   "pages.admin.accessHistory.filter.group": "فیلترهای سابقه دسترسی",
-  "features.agentLifecycle.publish.blockedByPolicy": "انتشار در این استقرار برای این پروژه مسدود است. مدیر می‌تواند آن را در بخش قابلیت‌ها، زیر انتشار عامل تغییر دهد."
+  "features.agentLifecycle.publish.blockedByPolicy": "انتشار در این استقرار برای این پروژه مسدود است. مدیر می‌تواند آن را در بخش قابلیت‌ها، زیر انتشار عامل تغییر دهد.",
+  "chat-participants.modal.save": "ذخیره",
+  "chat-participants.modal.wholeTeam": "کل تیم ({{count}})"
 }

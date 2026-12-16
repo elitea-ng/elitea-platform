@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "פעולות נוספות",
   "features.agentLifecycle.menu.publish": "פרסום",
   "features.agentLifecycle.menu.shareEntity": "שיתוף",
+  "features.agentLifecycle.menu.sharePipeline": "שיתוף",
   "features.agentLifecycle.menu.shareVersion": "שיתוף",
   "features.agentLifecycle.menu.unpublish": "ביטול פרסום",
   "features.agentLifecycle.menu.versionGroup": "גרסה",
@@ -4758,7 +4759,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "לא צוין",
   "pages.admin.llmProviders.field.authMode": "אימות",
   "pages.admin.llmProviders.field.authModeKey": "מפתח",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "זהות עומס עבודה (חשבון שירות GKE)",
   "pages.admin.llmProviders.field.tokenAudience": "קהל האסימון",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "אופציונלי. הקהל של אסימון Google ID הנשלח ל-DIAL. ריק משתמש במקור נקודת הקצה.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "שימוש בנקודות קצה תואמות Anthropic",
@@ -5119,5 +5119,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. הוא מופעל עבור הסוכן הזה: אפשר לכבות אותו.",
   "shared.ui.filterBar.clear": "ניקוי מסננים",
   "pages.admin.accessHistory.filter.group": "מסנני היסטוריית גישה",
-  "features.agentLifecycle.publish.blockedByPolicy": "הפרסום חסום בפריסה הזו עבור הפרויקט הזה. מנהל מערכת יכול לשנות זאת בתכונות, תחת פרסום סוכנים."
+  "features.agentLifecycle.publish.blockedByPolicy": "הפרסום חסום בפריסה הזו עבור הפרויקט הזה. מנהל מערכת יכול לשנות זאת בתכונות, תחת פרסום סוכנים.",
+  "chat-participants.modal.save": "שמירה",
+  "chat-participants.modal.wholeTeam": "כל הצוות ({{count}})"
 }

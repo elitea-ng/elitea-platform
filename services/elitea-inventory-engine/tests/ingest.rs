@@ -861,6 +861,94 @@ async fn one_ingestion_per_graph_at_a_time() {
     assert!(retaken.is_some(), "released when dropped");
 }
 
+/// Issue 3921: a run killed mid-way (its pod deleted) never writes its
+/// `error`, so its source stays `in_progress`. The status tools call such a
+/// row running only while the graph's lease is held, and never take the
+/// lease to find out.
+#[tokio::test]
+async fn an_in_progress_row_without_its_lease_reads_as_interrupted() {
+    let Some(pool) = database("stale_run").await else {
+        return;
+    };
+    let key = GraphKey::new(3, 30).expect("key");
+    let status = sources::SourceStatus {
+        toolkit_id: "5".to_owned(),
+        toolkit_name: "repo".to_owned(),
+        toolkit_type: "github".to_owned(),
+        branch: Some("main".to_owned()),
+    };
+    let source = |document: &Value| document["sources"]["5"].clone();
+
+    // A live run: the lease is held, so the row is running.
+    let run = sources::lease(&pool, key)
+        .await
+        .expect("lease")
+        .expect("free");
+    sources::start(&pool, key, &status).await.expect("start");
+    assert!(sources::lease_held(&pool, key).await.expect("held"));
+    let live = sources::live_status_document(&pool, key)
+        .await
+        .expect("status");
+    assert_eq!(source(&live)["status"], json!("in_progress"), "{live}");
+    // Looking did not take the lease: another graph's lease is not seen as
+    // this one's, and this one is still refused to a second run.
+    assert!(
+        !sources::lease_held(&pool, GraphKey::new(3, 31).expect("key"))
+            .await
+            .expect("held")
+    );
+    assert!(sources::lease(&pool, key).await.expect("lease").is_none());
+
+    // The run dies without reaching `fail`: its lease goes with its
+    // connection, its row stays `in_progress`.
+    run.release().await.expect("release");
+    assert!(!sources::lease_held(&pool, key).await.expect("held"));
+    let stored = sources::status_document(&pool, key).await.expect("status");
+    assert_eq!(source(&stored)["status"], json!("in_progress"));
+    let interrupted = sources::live_status_document(&pool, key)
+        .await
+        .expect("status");
+    let row = source(&interrupted);
+    assert_eq!(row["status"], json!("error"), "{interrupted}");
+    assert!(
+        row["error_message"]
+            .as_str()
+            .is_some_and(|m| m.starts_with("Interrupted: ")),
+        "{row}"
+    );
+    assert_eq!(row["progress_message"], Value::Null);
+    assert_eq!(row["started_at"], source(&stored)["started_at"]);
+    // Reading wrote nothing, and the lease is free for the next run, which
+    // makes the row its own again.
+    assert_eq!(
+        source(&sources::status_document(&pool, key).await.expect("status"))["status"],
+        json!("in_progress")
+    );
+    // Another source left `in_progress` by an earlier interrupted run.
+    let other = sources::SourceStatus {
+        toolkit_id: "6".to_owned(),
+        ..status.clone()
+    };
+    sources::start(&pool, key, &other).await.expect("start");
+    let next = sources::lease(&pool, key)
+        .await
+        .expect("lease")
+        .expect("a free lease");
+    sources::start(&pool, key, &status).await.expect("start");
+    let running = sources::live_status_document(&pool, key)
+        .await
+        .expect("status");
+    assert_eq!(source(&running)["status"], json!("in_progress"));
+    // The lease is per graph: one run is live, the newest; the older
+    // `in_progress` row of another source is not the current run.
+    assert_eq!(
+        running["sources"]["6"]["status"],
+        json!("error"),
+        "{running}"
+    );
+    next.release().await.expect("release");
+}
+
 fn by_name(graph: &Graph, name: &str, kind: &str) -> String {
     let found = graph
         .nodes()
@@ -1191,6 +1279,202 @@ fn documents_in_a_tree_are_extracted() {
                 Some("mail/decision.eml")
             ))
             .is_some()
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A fake GitHub API for a GitHub App source: the installation lookup and
+/// the mint (#3886). The token is a made-up canary.
+#[cfg(feature = "loopback-git-http")]
+mod github_app {
+    use async_trait::async_trait;
+    use elitea_connectors::transport::{
+        HeaderMap, Request, Response, StatusCode, Transport, TransportError,
+    };
+    use serde_json::json;
+    use std::sync::Mutex;
+
+    pub const CANARY: &str = "ghs_inventory-canary-3886-e2e";
+    /// `Basic base64("x-access-token:" + CANARY)`.
+    pub const CANARY_HEADER: &str =
+        "Basic eC1hY2Nlc3MtdG9rZW46Z2hzX2ludmVudG9yeS1jYW5hcnktMzg4Ni1lMmU=";
+    /// The connectors' own throwaway test key (`app_token/tests.rs`).
+    pub const KEY_BODY: &str = "MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDIp4UApaJQ247TbIW43Pg8S+GVMRT6qsdhbg6iSSL6a3qwH4VYLIFcw73rXtRnYrxTasyqi3JwWwDO8xay7FCPuWlyQbnjQjhBnMz3M57riwYhR69PWTL2E9m8CucL9tVtRDLoPhN2dYdTG/qd1WUxdBJEvnXovJImufpEtLihATWNfou3XQxySk8R7Od3diY/rv55YS6x1xZG536JgoZr4UAOr8NYDTE5tBqqc4AYc3LyLjW9VbKISWFlyIHtFU1YESRcUtVswJ1JFtTypQvPWuCiY39M+mv52q/BE9uoODtt19pt2Nsi2FEKjTEVmDMIkJoaAzJReqVeiW4VQkmzAgMBAAECggEAI6TukZDa5rY6BwDOOGq4hi2Moy4W5fiUdpBQdS+80PNq1gKjc2hkipATGs67uKnnfoIIXXtsFt1zpU+1ho9IOF/dhXh7hw1qZO1v07IN1xXZPuw3DkdwMBqSoT7mkE+G1mQ5DtyIJJD4OyFLQeJ4mXJfFGspEvD8nXiIJtBbw+3cMzbUJRYwTWfTxIHfkq7uuXUs1zn3hGm1Ku3WIQo/e3+y1eiecSTqJqrGGWLtZjB6689c59RI0leT6jM4tizOIQ3BkUXAetn/HRFbKZRcNFhh0e7+G6QIVTFX/wXHbLZsJWkPzHxNX2USoWqgpnmgiGZSGTbAt/CJ492NeX0K8QKBgQD4W6jcKVAjlu6SKrhVlhO8RdjYs4IC+Mi4/1eyhvCtgtPhrHxWb/5zHPrlYZrt3E5rdhvcshNkcOM9cS1MxwPCnJshs+eWnjXwkl+tWy3ceroc21xAhu9XHrPqNLuyX04YHV/B0Rg23aC+/C8aQmikq30yeLxFpTiz0jQdSDgnFwKBgQDO1BfuiMQBoDRDYfUx3NfwJXcw5AX81U625OU5aOZc5WBC3I/F4W5S5r3D3CbsiunD+JGxxEuR+xFjSinxQkT9hQ/Vjp5PX53wJ1WmGQmM/VyBlSN6htfCR/Y8ra9nuUiV1qphlTrckdy1wY2VreK/RG3QZcFRlrlv+mFWGXaTxQKBgQC/yYCHq3uQUDChPU4mAYPyAvomtdBzXQ0cF0rwuVXIl9vpTNqjoU6cNEfntM0AW/1O7OEtN3LUQHyq6Ogzfwf/VBJUH2p6nGhJA6/Q3jV3Kmrod9kwl0LiQvpqpRhA8WoMIzrcIA0T6WgFtBbnr1rBtxAyVpwFKEa2TmAiMK/0NwKBgDW7gCQmP9W0Sx+eWVcE6symzxpSgwO2XubA/JQ3nnFP3fxA1NExybmb3Hz/utUFGcohz6gBOSjJszC6Wb8l2kqKwRxYGuTAEIYNkgC+zG5mfBvmJPt2AKOmkmAdN06ZIjRbOpRzcoFPG6nUiPXz4M6T9nuHk/ugTri6sYLuxpGJAoGBALI0mlazlyncjdZYq8GNnN8HaQu6uMahky1cgJjnN5LSq8jC03gEhHwyPlFSmjKVXD0En2YyQC5dEZAtFde76EJMAqtU3ZbEDADY/0H1ajcguEPUXBtey/xQ2y5tWgsXtaF0PeIfamGlgC2pAnH72m5MbRKuM5IiUql/qXNlOreq";
+
+    #[derive(Default)]
+    pub struct FakeGitHub {
+        pub seen: Mutex<Vec<String>>,
+    }
+
+    #[async_trait]
+    impl Transport for FakeGitHub {
+        async fn execute(&self, request: Request) -> Result<Response, TransportError> {
+            let path = request.url().path().to_owned();
+            self.seen
+                .lock()
+                .expect("lock")
+                .push(format!("{} {path}", request.method()));
+            let expires = jiff::Timestamp::now()
+                .checked_add(jiff::SignedDuration::from_hours(1))
+                .expect("a time")
+                .to_string();
+            let (status, body) = if path.ends_with("/installation") {
+                (StatusCode::OK, json!({"id": 91}))
+            } else {
+                (
+                    StatusCode::CREATED,
+                    json!({"token": CANARY, "expires_at": expires}),
+                )
+            };
+            Ok(Response::from_bytes(
+                status,
+                HeaderMap::new(),
+                body.to_string(),
+            ))
+        }
+    }
+}
+
+/// The loopback git server behind an `Authorization` gate: every request
+/// must carry `expected`, as GitHub requires of a private repository.
+#[cfg(feature = "loopback-git-http")]
+async fn serve_gated(
+    root: &Path,
+    expected: &'static str,
+) -> (u16, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use std::sync::{Arc, Mutex};
+    type Gate = (PathBuf, &'static str, Arc<Mutex<Vec<String>>>);
+    async fn gated(State((root, expected, seen)): State<Gate>, request: Request) -> Response {
+        let presented = request
+            .headers()
+            .get("authorization")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .to_owned();
+        let admitted = presented == expected;
+        seen.lock().expect("lock").push(presented);
+        if !admitted {
+            let mut refused = Response::new(Body::empty());
+            *refused.status_mut() = StatusCode::UNAUTHORIZED;
+            refused.headers_mut().insert(
+                "www-authenticate",
+                HeaderValue::from_static("Basic realm=\"git\""),
+            );
+            return refused;
+        }
+        handle(State(root), request).await
+    }
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let app = axum::Router::new().fallback(gated).with_state((
+        root.join("served"),
+        expected,
+        Arc::clone(&seen),
+    ));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let port = listener.local_addr().expect("addr").port();
+    tokio::spawn(async move { axum::serve(listener, app).await.expect("serve") });
+    (port, seen)
+}
+
+/// Every file under `dir`, recursively.
+#[cfg(feature = "loopback-git-http")]
+fn every_file(dir: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(dir).expect("read_dir").flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            files.extend(every_file(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}
+
+// #3886: a source whose toolkit authenticates as a GitHub App clones with an
+// installation token minted for its repository, sent to git as the
+// x-access-token Authorization header and never written to disk. The fake
+// GitHub API answers at an https base URL (the client refuses plain http);
+// the git server is the loopback one, so the minted configuration's base
+// URL is pointed at it before the clone.
+#[cfg(feature = "loopback-git-http")]
+#[tokio::test]
+async fn a_github_app_source_clones_with_its_installation_token() {
+    use elitea_inventory_engine::ingest::source::github_app::clone_config_over;
+    use github_app::{CANARY, CANARY_HEADER, FakeGitHub, KEY_BODY};
+    use std::sync::Arc;
+    use std::sync::atomic::AtomicBool;
+
+    let root = scratch("github-app");
+    repository(&root);
+    let (port, seen) = serve_gated(&root, CANARY_HEADER).await;
+    let source = source(&json!({
+        "name": "app-e2e",
+        "repository": "o/r",
+        "github_configuration": {
+            "base_url": "https://api.github.com",
+            "app_id": "4242",
+            "app_private_key": format!("-----BEGIN PRIVATE KEY-----\n{KEY_BODY}\n-----END PRIVATE KEY-----"),
+        },
+    }));
+    let repo_config = source.repo_config().expect("an App source maps");
+    let github = Arc::new(FakeGitHub::default());
+    let config = clone_config_over(
+        &source,
+        &repo_config,
+        &EgressPolicy::parse(Some("github.com")),
+        std::time::Duration::from_mins(10),
+        github.clone(),
+    )
+    .await
+    .expect("a token is minted");
+    assert_eq!(
+        *github.seen.lock().expect("lock"),
+        [
+            "GET /repos/o/r/installation",
+            "POST /app/installations/91/access_tokens"
+        ]
+    );
+    let mut loopback = config.repo_config().clone();
+    loopback["provider_config"]["base_url"] = json!(format!("http://127.0.0.1:{port}"));
+
+    let jobs = root.join("jobs");
+    std::fs::create_dir_all(&jobs).expect("jobs");
+    let cloned = elitea_repo_ingest::ingest(
+        &loopback,
+        &settings(&jobs, "127.0.0.1"),
+        &jobs,
+        Arc::new(AtomicBool::new(false)),
+    )
+    .await
+    .expect("the clone is admitted by the token");
+    assert!(cloned.path.join("src/app.py").is_file());
+    let presented = seen.lock().expect("lock").clone();
+    assert_ne!(presented, Vec::<String>::new());
+    assert!(
+        presented.iter().all(|h| h == CANARY_HEADER),
+        "every git request carries the token as x-access-token: {} requests",
+        presented.len()
+    );
+    // Nothing on disk holds the token or the header.
+    let encoded = CANARY_HEADER.trim_start_matches("Basic ");
+    for file in every_file(&cloned.path) {
+        let bytes = std::fs::read(&file).expect("read");
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(
+            !text.contains(CANARY) && !text.contains(encoded),
+            "{} holds the token",
+            file.display()
+        );
+    }
+    let git_config = std::fs::read_to_string(cloned.path.join(".git/config")).expect("config");
+    assert!(!git_config.contains('@'), "{git_config}");
+    assert!(!git_config.contains(CANARY), "{git_config}");
+    assert!(
+        !git_config.to_lowercase().contains("extraheader"),
+        "{git_config}"
     );
     let _ = std::fs::remove_dir_all(&root);
 }

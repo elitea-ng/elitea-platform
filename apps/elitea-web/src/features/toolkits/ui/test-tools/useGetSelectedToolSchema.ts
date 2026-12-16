@@ -24,25 +24,13 @@ export interface UseGetSelectedToolSchemaParams {
   readonly availableMcpTools: readonly McpToolOption[] | undefined;
 }
 
-/** Written by `pages/toolkits/lib/useMcpLoadTools.tsx` (a different slice, so the literal is repeated, not imported). */
-const MCP_TOOL_SCHEMAS_KEY = 'available_mcp_tool_schemas';
-
 /**
  * The tools of an MCP toolkit with the argument schema "Load Tools" found for
- * each. `available_mcp_tools` holds NAMES only, so without the schema map a
- * selected tool of an authorised MCP (whose live route needs a token the test
- * pane does not hold) drew no input fields and left Run disabled (#2124).
+ * each (#2124). The reading lives in `entities/toolkit` because the pipeline
+ * editor needs the same answer (#3783).
  */
 export function mcpToolOptionsFromSettings(settings: Readonly<Record<string, unknown>> | undefined): readonly McpToolOption[] | undefined {
-  const legacy = settings?.['available_mcp_tools'];
-  const fromObjects = Array.isArray(legacy) ? legacy.filter((entry): entry is McpToolOption => typeof entry === 'object' && entry !== null) : [];
-  const schemas = settings?.[MCP_TOOL_SCHEMAS_KEY];
-  const fromSchemas: McpToolOption[] =
-    typeof schemas === 'object' && schemas !== null && !Array.isArray(schemas)
-      ? Object.entries(schemas).map(([value, schema]) => ({ value, args_schema: schema as JsonSchemaLike }))
-      : [];
-  const merged = [...fromSchemas, ...fromObjects];
-  return merged.length > 0 ? merged : undefined;
+  return toolkitTools.mcpToolOptionsFromSettings<JsonSchemaLike>(settings);
 }
 
 interface SelectedToolsSchemaEntry {

@@ -30,6 +30,7 @@ import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { NoResultsMessage } from '@/shared/ui/NoResultsMessage';
 
+import { SourceScopeSummary } from './SourceScopeSummary';
 import { SourceStatusChip } from './SourceStatusChip';
 
 const sectionSx = { display: 'flex', flexDirection: 'column', gap: 2 } as const;
@@ -59,6 +60,8 @@ export interface InventorySourcesPanelProps {
   readonly onAddSource: () => void;
   /** Takes the source out of `sources`. Its ENTITIES stay in the graph. */
   readonly onRemoveSource: (sourceToolkitId: string) => void;
+  /** Opens the editor of the source's branch and patterns (issue 3889). */
+  readonly onEditScope: (sourceToolkitId: string) => void;
 }
 
 export function InventorySourcesPanel({
@@ -72,6 +75,7 @@ export function InventorySourcesPanel({
   onStop,
   onAddSource,
   onRemoveSource,
+  onEditScope,
 }: InventorySourcesPanelProps): React.JSX.Element {
   if (isPending) {
     return (
@@ -161,6 +165,7 @@ export function InventorySourcesPanel({
                 canIngest={canIngest}
                 onIngest={onIngest}
                 onRemove={onRemoveSource}
+                onEditScope={onEditScope}
               />
             ))}
           </TableBody>
@@ -178,6 +183,7 @@ interface SourceRowProps {
   readonly canIngest: boolean;
   readonly onIngest: (sourceToolkitId: string) => void;
   readonly onRemove: (sourceToolkitId: string) => void;
+  readonly onEditScope: (sourceToolkitId: string) => void;
 }
 
 /** `—` for a count nobody reported, which is not the same fact as zero. */
@@ -185,7 +191,15 @@ function countText(value: number | null): string {
   return value === null ? '—' : String(value);
 }
 
-function SourceRow({ source, busy, running, canIngest, onIngest, onRemove }: SourceRowProps): React.JSX.Element {
+function SourceRow({
+  source,
+  busy,
+  running,
+  canIngest,
+  onIngest,
+  onRemove,
+  onEditScope,
+}: SourceRowProps): React.JSX.Element {
   // A source with no toolkit id is one whose entities are in the graph and
   // which the toolkit no longer names. It cannot be re-ingested — there is no
   // id to send — so the row reports it and offers nothing.
@@ -200,6 +214,7 @@ function SourceRow({ source, busy, running, canIngest, onIngest, onRemove }: Sou
               ? t('inventory.sources.orphan', 'No longer configured — its entities are still in the graph.')
               : source.type}
           </Typography>
+          {orphan ? null : <SourceScopeSummary source={source} />}
           {source.errorMessage === '' ? null : (
             <Typography variant="bodySmall" color="error" data-testid="inventory-source-error">
               {source.errorMessage}
@@ -230,6 +245,17 @@ function SourceRow({ source, busy, running, canIngest, onIngest, onRemove }: Sou
               }}
             >
               {t('inventory.sources.ingest', 'Run ingestion')}
+            </BaseBtn>
+            <BaseBtn
+              variant="text"
+              size="small"
+              data-testid="inventory-edit-scope"
+              disabled={busy}
+              onClick={() => {
+                onEditScope(source.toolkitId);
+              }}
+            >
+              {t('inventory.sources.scope', 'Scope')}
             </BaseBtn>
             <BaseBtn
               variant="text"

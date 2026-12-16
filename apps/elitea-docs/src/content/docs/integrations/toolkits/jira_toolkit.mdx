@@ -21,6 +21,10 @@ In the left navigation, open **Toolkits**, then select **New**. Filter the type 
 Under the credential field, choose an existing **jira** credential, or select **Create credential** to add one without leaving the form.
 </Step>
 
+<Step title="Set the Jira options (optional)">
+**Api Version** picks the Jira REST API: **Auto** (the default) follows the credential's hosting (Cloud uses version 3, Server and Data Center use version 2), or choose **2** or **3**. **Limit** is how many issues a search returns when the call names no number. **Labels** are added to the issues the toolkit creates. Under **Advanced Settings**, **Additional Fields** names the custom field IDs the toolkit may read (for example `customfield_10045`), **Custom Headers** adds HTTP headers to every request (a token typed in plain text is refused at save: store it as a secret and use the secret reference), and **Verify SSL** stays on: a toolkit with SSL verification turned off is left out of the agent's run. The Jira address and the account come from the credential, not from the toolkit.
+</Step>
+
 <Step title="Add indexing settings (optional)">
 If you plan to index this source, set an **embedding model**. Indexes are kept in the platform's vector store, so there is no vector-storage setting to pick. Leave it empty to use the toolkit without indexing.
 </Step>

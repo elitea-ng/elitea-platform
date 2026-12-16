@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "その他のアクション",
   "features.agentLifecycle.menu.publish": "公開",
   "features.agentLifecycle.menu.shareEntity": "共有",
+  "features.agentLifecycle.menu.sharePipeline": "共有",
   "features.agentLifecycle.menu.shareVersion": "共有",
   "features.agentLifecycle.menu.unpublish": "公開を取り消す",
   "features.agentLifecycle.menu.versionGroup": "バージョン",
@@ -4758,7 +4759,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Unspecified",
   "pages.admin.llmProviders.field.authMode": "認証",
   "pages.admin.llmProviders.field.authModeKey": "キー",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "ワークロード ID (GKE サービスアカウント)",
   "pages.admin.llmProviders.field.tokenAudience": "トークンのオーディエンス",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "任意。DIAL に送信される Google ID トークンのオーディエンスです。空の場合はエンドポイントのオリジンを使用します。",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Anthropic 互換のエンドポイントを使用",
@@ -5119,5 +5119,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}。このエージェントではオンになっています。オフにできます。",
   "shared.ui.filterBar.clear": "フィルターをクリア",
   "pages.admin.accessHistory.filter.group": "アクセス履歴のフィルター",
-  "features.agentLifecycle.publish.blockedByPolicy": "このデプロイメントでは、このプロジェクトの公開がブロックされています。管理者は「機能」の「エージェント公開」で変更できます。"
+  "features.agentLifecycle.publish.blockedByPolicy": "このデプロイメントでは、このプロジェクトの公開がブロックされています。管理者は「機能」の「エージェント公開」で変更できます。",
+  "chat-participants.modal.save": "保存",
+  "chat-participants.modal.wholeTeam": "チーム全員 ({{count}})"
 }

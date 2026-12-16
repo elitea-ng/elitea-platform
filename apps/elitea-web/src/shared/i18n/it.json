@@ -3680,8 +3680,9 @@
   "features.agentLifecycle.menu.label": "Azioni del ciclo di vita",
   "features.agentLifecycle.menu.open": "Altre azioni",
   "features.agentLifecycle.menu.publish": "Pubblica",
-  "features.agentLifecycle.menu.shareEntity": "Quota",
-  "features.agentLifecycle.menu.shareVersion": "Quota",
+  "features.agentLifecycle.menu.shareEntity": "Condividi",
+  "features.agentLifecycle.menu.sharePipeline": "Condividi",
+  "features.agentLifecycle.menu.shareVersion": "Condividi",
   "features.agentLifecycle.menu.unpublish": "Annulla pubblicazione",
   "features.agentLifecycle.menu.versionGroup": "VERSIONE",
   "features.agentLifecycle.notice.forked": "È stata creata una copia nel progetto scelto.",
@@ -4758,7 +4759,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Non specificato",
   "pages.admin.llmProviders.field.authMode": "Autenticazione",
   "pages.admin.llmProviders.field.authModeKey": "Chiave",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "Workload identity (account di servizio GKE)",
   "pages.admin.llmProviders.field.tokenAudience": "Audience del token",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "Facoltativo. L’audience del token ID Google inviato a DIAL. Vuoto usa l’origine dell’endpoint.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Usa endpoint compatibili con Anthropic",
@@ -5119,5 +5119,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. È attivo per questo agente: puoi disattivarlo.",
   "shared.ui.filterBar.clear": "Cancella filtri",
   "pages.admin.accessHistory.filter.group": "Filtri della cronologia degli accessi",
-  "features.agentLifecycle.publish.blockedByPolicy": "La pubblicazione è bloccata su questo deployment per questo progetto. Un amministratore può cambiarlo in Funzionalità, sotto Pubblicazione degli agenti."
+  "features.agentLifecycle.publish.blockedByPolicy": "La pubblicazione è bloccata su questo deployment per questo progetto. Un amministratore può cambiarlo in Funzionalità, sotto Pubblicazione degli agenti.",
+  "chat-participants.modal.save": "Salva",
+  "chat-participants.modal.wholeTeam": "Tutto il team ({{count}})"
 }

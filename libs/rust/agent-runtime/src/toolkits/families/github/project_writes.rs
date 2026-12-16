@@ -190,10 +190,10 @@ impl GitHubClient {
     /// status by the write rules, a GraphQL `errors` list by its `type`.
     async fn graphql(&self, document: &str, variables: Value) -> Result<Value, Fail> {
         let payload = json!({"query": document, "variables": variables});
-        let request = self
+        let reply = self
             .rest
-            .build_graphql_request_at(&payload, std::time::SystemTime::now())?;
-        let reply = self.rest.execute_effect(request, MAX_GRAPHQL_BYTES).await?;
+            .post_graphql_effect(&payload, MAX_GRAPHQL_BYTES)
+            .await?;
         if let Some(failure) = reply.failure() {
             return Err(Fail::Client(failure, reply.reason()));
         }

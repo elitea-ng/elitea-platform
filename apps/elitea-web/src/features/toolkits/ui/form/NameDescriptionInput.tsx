@@ -6,7 +6,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import { CharacterCounter } from '@/shared/ui/CharacterCounter';
 import { t } from '@/shared/i18n';
-import { MAX_DESCRIPTION_LENGTH, MAX_NAME_LENGTH } from '@/shared/lib/limits';
+import { MAX_DESCRIPTION_LENGTH, MAX_TOOLKIT_NAME_LENGTH } from '@/shared/lib/limits';
 import { characterCount, exceedsLimit } from '@/shared/lib/textLimits';
 import { PROMPT_PAYLOAD_KEY } from '@/shared/lib/prompt-payload';
 import { StyledInputEnhancer } from '@/shared/ui/StyledInputEnhancer';
@@ -101,15 +101,15 @@ function NameField({ visible, value, nameIsRequired, disabled, showValidation, h
         label={t('features.toolkits.nameDescriptionInput.nameLabel', 'Toolkit Name')}
         value={value}
         onChange={onChange}
-        error={Boolean(showValidation && hasError) || exceedsLimit(value, MAX_NAME_LENGTH)}
-        helperText={showValidation && hasError && !exceedsLimit(value, MAX_NAME_LENGTH) ? t('features.toolkits.nameDescriptionInput.fieldRequired', 'Field is required') : undefined}
+        error={Boolean(showValidation && hasError) || exceedsLimit(value, MAX_TOOLKIT_NAME_LENGTH)}
+        helperText={showValidation && hasError && !exceedsLimit(value, MAX_TOOLKIT_NAME_LENGTH) ? t('features.toolkits.nameDescriptionInput.fieldRequired', 'Field is required') : undefined}
         onFocus={onFocus}
         onBlur={onBlur}
       />
-      {((isFocused && characterCount(value) >= MAX_NAME_LENGTH) || exceedsLimit(value, MAX_NAME_LENGTH)) && (
+      {((isFocused && characterCount(value) >= MAX_TOOLKIT_NAME_LENGTH) || exceedsLimit(value, MAX_TOOLKIT_NAME_LENGTH)) && (
         <CharacterCounter
           value={value}
-          maxLength={MAX_NAME_LENGTH}
+          maxLength={MAX_TOOLKIT_NAME_LENGTH}
           textVariant="bodySmall"
           sx={nameLengthMessageSx}
           data-testid="toolkit-name-counter"

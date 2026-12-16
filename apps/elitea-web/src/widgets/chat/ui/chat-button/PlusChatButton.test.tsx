@@ -229,6 +229,13 @@ describe('PlusChatButton — Skills submenu (ADR-0050 amendment 3)', () => {
     expect(skillRow('8').querySelector('input[type="checkbox"]')).toBeChecked();
   });
 
+  it('shows a skill’s argument hint under its name (issue 3895)', async () => {
+    await openSkills(skillsBundle({ items: [{ id: '7', name: 'DeployCheck', pinned: false, argumentHint: '[environment]' }, { id: '8', name: 'Release notes', pinned: true }] }));
+
+    expect(skillRow('7')).toHaveTextContent('DeployCheck[environment]');
+    expect(skillRow('8')).toHaveTextContent(/^Release notes$/);
+  });
+
   it('pins a skill with one click and keeps the menu open', async () => {
     const skills = skillsBundle();
     await openSkills(skills);

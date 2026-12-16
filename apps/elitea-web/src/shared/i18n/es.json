@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "Más acciones",
   "features.agentLifecycle.menu.publish": "Publicar",
   "features.agentLifecycle.menu.shareEntity": "Compartir",
+  "features.agentLifecycle.menu.sharePipeline": "Compartir",
   "features.agentLifecycle.menu.shareVersion": "Compartir",
   "features.agentLifecycle.menu.unpublish": "Anular publicación",
   "features.agentLifecycle.menu.versionGroup": "VERSIÓN",
@@ -4758,7 +4759,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Sin especificar",
   "pages.admin.llmProviders.field.authMode": "Autenticación",
   "pages.admin.llmProviders.field.authModeKey": "Clave",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "Workload identity (cuenta de servicio de GKE)",
   "pages.admin.llmProviders.field.tokenAudience": "Audiencia del token",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "Opcional. La audiencia del token de ID de Google enviado a DIAL. Vacío usa el origen del endpoint.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Usar endpoints compatibles con Anthropic",
@@ -5119,5 +5119,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Está activado para este agente: puedes desactivarlo.",
   "shared.ui.filterBar.clear": "Borrar filtros",
   "pages.admin.accessHistory.filter.group": "Filtros del historial de acceso",
-  "features.agentLifecycle.publish.blockedByPolicy": "La publicación está bloqueada en esta implementación para este proyecto. Un administrador puede cambiarlo en Funciones, en Publicación de agentes."
+  "features.agentLifecycle.publish.blockedByPolicy": "La publicación está bloqueada en esta implementación para este proyecto. Un administrador puede cambiarlo en Funciones, en Publicación de agentes.",
+  "chat-participants.modal.save": "Guardar",
+  "chat-participants.modal.wholeTeam": "Todo el equipo ({{count}})"
 }

@@ -102,12 +102,12 @@ pub(super) struct ParsedRustFile {
     pub copy_types: HashMap<(Vec<String>, String), bool>,
     pub defs_by_inline_mod: HashMap<Vec<String>, Vec<String>>,
     pub type_generic_arity: HashMap<(Vec<String>, String), usize>,
-    pub type_alias_targets: Vec<(
-        Vec<String>,
-        String,
-        super::LexicalScope,
-        Vec<super::AstPathSeg>,
-    )>,
+    pub type_generic_defaults: HashMap<(Vec<String>, String), Vec<Option<super::RawTypeArg>>>,
+    pub type_alias_targets: Vec<super::AstTypeAliasDef>,
+    pub macro_trait_fn_names: Vec<String>,
+    pub non_trait_ident_uses: HashMap<String, bool>,
+    pub strict_type_non_trait_uses: HashMap<String, bool>,
+    pub trait_zone_ident_uses: HashMap<String, bool>,
 }
 
 /// Parse one Rust source (already decoded as Python decodes it) into the
@@ -153,7 +153,12 @@ fn empty_parsed_rust_file(result: ParseResult) -> ParsedRustFile {
         copy_types: HashMap::new(),
         defs_by_inline_mod: HashMap::new(),
         type_generic_arity: HashMap::new(),
+        type_generic_defaults: HashMap::new(),
         type_alias_targets: Vec::new(),
+        macro_trait_fn_names: Vec::new(),
+        non_trait_ident_uses: HashMap::new(),
+        strict_type_non_trait_uses: HashMap::new(),
+        trait_zone_ident_uses: HashMap::new(),
     }
 }
 
@@ -181,6 +186,12 @@ pub(super) fn parse_source_with_facts(
     if enhanced_graph {
         visitor.precollect_file_signatures(tree.root_node());
         visitor.local_macro_defs.clear();
+        let (macro_fns, non_trait_uses, strict_type_uses, trait_zone_uses) =
+            collect_macro_local_traits_and_non_trait_uses(tree.root_node(), source);
+        visitor.macro_trait_fn_names = macro_fns;
+        visitor.non_trait_ident_uses = non_trait_uses;
+        visitor.strict_type_non_trait_uses = strict_type_uses;
+        visitor.trait_zone_ident_uses = trait_zone_uses;
     }
     visitor.visit_top_level(tree.root_node());
     if enhanced_graph {
@@ -272,7 +283,12 @@ impl Visitor<'_> {
             copy_types: self.copy_types,
             defs_by_inline_mod,
             type_generic_arity: self.type_generic_arity,
+            type_generic_defaults: self.type_generic_defaults,
             type_alias_targets: self.type_alias_targets,
+            macro_trait_fn_names: self.macro_trait_fn_names,
+            non_trait_ident_uses: self.non_trait_ident_uses,
+            strict_type_non_trait_uses: self.strict_type_non_trait_uses,
+            trait_zone_ident_uses: self.trait_zone_ident_uses,
         }
     }
 }
@@ -284,6 +300,84 @@ pub(super) fn failed(file_path: &str, error: impl Into<String>) -> ParseResult {
     result
 }
 
+#[cfg(test)]
+thread_local! {
+    static TEST_COPIED_INHERITED_PAIRS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static TEST_PARAM_NAME_COMPARISONS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    static TEST_FORMAT_BOUND_APPENDS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[derive(Clone, Debug)]
+struct IndexedParamName(String);
+
+trait ParamKey {
+    fn key_str(&self) -> &str;
+}
+
+impl ParamKey for IndexedParamName {
+    fn key_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl ParamKey for &str {
+    fn key_str(&self) -> &str {
+        self
+    }
+}
+
+impl PartialEq for IndexedParamName {
+    fn eq(&self, other: &Self) -> bool {
+        #[cfg(test)]
+        TEST_PARAM_NAME_COMPARISONS.set(TEST_PARAM_NAME_COMPARISONS.get().saturating_add(1));
+        self.0 == other.0
+    }
+}
+
+impl Eq for IndexedParamName {}
+
+impl std::hash::Hash for IndexedParamName {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        let s: &str = &self.0;
+        s.hash(state);
+    }
+}
+
+impl PartialEq for dyn ParamKey + '_ {
+    fn eq(&self, other: &Self) -> bool {
+        #[cfg(test)]
+        TEST_PARAM_NAME_COMPARISONS.set(TEST_PARAM_NAME_COMPARISONS.get().saturating_add(1));
+        self.key_str() == other.key_str()
+    }
+}
+
+impl Eq for dyn ParamKey + '_ {}
+
+impl std::hash::Hash for dyn ParamKey + '_ {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.key_str().hash(state);
+    }
+}
+
+impl<'a> std::borrow::Borrow<dyn ParamKey + 'a> for IndexedParamName {
+    fn borrow(&self) -> &(dyn ParamKey + 'a) {
+        self
+    }
+}
+
+#[derive(Default, Clone)]
+pub(super) struct EnhancedGenerics {
+    pub type_params: Vec<Pair>,
+    pub const_params: Vec<Pair>,
+    pub precharged_bytes: std::cell::Cell<usize>,
+}
+
+impl EnhancedGenerics {
+    fn take_precharged(&self) -> usize {
+        self.precharged_bytes.take()
+    }
+}
+
 /// Options of `_handle_function_item` for a method.
 #[derive(Default, Clone, Copy)]
 pub(super) struct MethodContext<'a> {
@@ -292,6 +386,7 @@ pub(super) struct MethodContext<'a> {
     pub impl_trait: Option<&'a str>,
     pub impl_trait_path: Option<&'a str>,
     pub is_trait_default: bool,
+    pub inherited_generics: Option<&'a EnhancedGenerics>,
 }
 
 pub(super) type FnSignatureInfo = (Option<String>, Option<String>, Option<String>, bool);
@@ -384,12 +479,14 @@ pub(super) struct Visitor<'s> {
     pub(super) derived_defaults: HashMap<(Vec<String>, String), bool>,
     pub(super) copy_types: HashMap<(Vec<String>, String), bool>,
     pub(super) type_generic_arity: HashMap<(Vec<String>, String), usize>,
-    pub(super) type_alias_targets: Vec<(
-        Vec<String>,
-        String,
-        super::LexicalScope,
-        Vec<super::AstPathSeg>,
-    )>,
+    pub(super) type_generic_defaults:
+        HashMap<(Vec<String>, String), Vec<Option<super::RawTypeArg>>>,
+    pub(super) type_alias_targets: Vec<super::AstTypeAliasDef>,
+    pub(super) macro_trait_fn_names: Vec<String>,
+    pub(super) non_trait_ident_uses: HashMap<String, bool>,
+    pub(super) strict_type_non_trait_uses: HashMap<String, bool>,
+    pub(super) trait_zone_ident_uses: HashMap<String, bool>,
+    pub(super) block_unqual_macros: Vec<String>,
 }
 
 impl<'s> Visitor<'s> {
@@ -461,7 +558,13 @@ impl<'s> Visitor<'s> {
             derived_defaults: HashMap::new(),
             copy_types: HashMap::new(),
             type_generic_arity: HashMap::new(),
+            type_generic_defaults: HashMap::new(),
             type_alias_targets: Vec::new(),
+            macro_trait_fn_names: Vec::new(),
+            non_trait_ident_uses: HashMap::new(),
+            strict_type_non_trait_uses: HashMap::new(),
+            trait_zone_ident_uses: HashMap::new(),
+            block_unqual_macros: Vec::new(),
         }
     }
 
@@ -630,9 +733,9 @@ impl<'s> Visitor<'s> {
                 "trait_item" => self.trait_item(child),
                 "impl_item" => self.impl_item(child),
                 "function_item" => self.function_item(child, MethodContext::default()),
-                "const_item" => self.const_item(child, None),
+                "const_item" => self.const_item(child, None, None),
                 "static_item" => self.static_item(child),
-                "type_item" => self.type_item(child, None),
+                "type_item" => self.type_item(child, None, None),
                 "mod_item" => self.mod_item(child),
                 "use_declaration" => self.use_declaration(child),
                 "macro_definition" => self.macro_definition(child),
@@ -893,6 +996,370 @@ impl<'s> Visitor<'s> {
         lifetimes
     }
 
+    fn is_comment_node(node: Node<'_>) -> bool {
+        matches!(node.kind(), "line_comment" | "block_comment")
+    }
+
+    fn format_for_binder(&self, tp_node: Node<'_>) -> String {
+        let mut parts = Vec::new();
+        for c in children(tp_node) {
+            if !c.is_named() || Self::is_comment_node(c) {
+                continue;
+            }
+            match c.kind() {
+                "lifetime_parameter" => {
+                    let lt = c.child_by_field_name("name").map_or("", |n| self.text(n));
+                    if lt.is_empty() {
+                        continue;
+                    }
+                    if let Some(b) = c.child_by_field_name("bounds") {
+                        let mut dummy = 0usize;
+                        let btxt = self.format_trait_bounds(b, None, &mut dummy);
+                        if btxt.is_empty() {
+                            parts.push(lt.to_owned());
+                        } else {
+                            parts.push(format!("{lt}: {btxt}"));
+                        }
+                    } else {
+                        parts.push(lt.to_owned());
+                    }
+                }
+                "lifetime" => {
+                    let lt = self.text(c);
+                    if !lt.is_empty() {
+                        parts.push(lt.to_owned());
+                    }
+                }
+                _ => {}
+            }
+        }
+        if parts.is_empty() {
+            String::new()
+        } else {
+            format!("for<{}>", parts.join(", "))
+        }
+    }
+
+    fn format_bound_item(&self, ch: Node<'_>) -> String {
+        match ch.kind() {
+            "higher_ranked_trait_bound" => {
+                let binder = ch
+                    .child_by_field_name("type_parameters")
+                    .map(|tp| self.format_for_binder(tp))
+                    .unwrap_or_default();
+                let inner = ch
+                    .child_by_field_name("type")
+                    .map(|t| self.format_bound_item(t))
+                    .unwrap_or_default();
+                match (binder.is_empty(), inner.is_empty()) {
+                    (true, _) => inner,
+                    (_, true) => binder,
+                    (false, false) => format!("{binder} {inner}"),
+                }
+            }
+            "removed_trait_bound" => children(ch)
+                .into_iter()
+                .find(|c| c.is_named() && !Self::is_comment_node(*c))
+                .map_or_else(String::new, |inner| {
+                    format!("?{}", self.format_bound_item(inner))
+                }),
+            _ => self.text(ch).to_owned(),
+        }
+    }
+
+    fn format_trait_bounds(
+        &self,
+        bounds_node: Node<'_>,
+        for_prefix: Option<&str>,
+        precharged: &mut usize,
+    ) -> String {
+        if limits::is_exceeded() {
+            return String::new();
+        }
+        let pfx = for_prefix.filter(|p| !p.is_empty());
+        let mut out = String::new();
+        for ch in children(bounds_node) {
+            if !ch.is_named() || Self::is_comment_node(ch) {
+                continue;
+            }
+            if limits::is_exceeded() {
+                return String::new();
+            }
+            let item = self.format_bound_item(ch);
+            if item.is_empty() {
+                continue;
+            }
+            let sep_len: usize = if out.is_empty() { 0 } else { 3 };
+            let use_pfx = pfx.filter(|_| ch.kind() != "lifetime");
+            let pfx_len = use_pfx.map_or(0, |p| p.len() + 1);
+            let added = sep_len.saturating_add(pfx_len).saturating_add(item.len());
+            if !limits::charge(added) {
+                return String::new();
+            }
+            *precharged = precharged.saturating_add(added);
+            #[cfg(test)]
+            TEST_FORMAT_BOUND_APPENDS.set(TEST_FORMAT_BOUND_APPENDS.get().saturating_add(1));
+            if !out.is_empty() {
+                out.push_str(" + ");
+            }
+            if let Some(p) = use_pfx {
+                out.push_str(p);
+                out.push(' ');
+            }
+            out.push_str(&item);
+        }
+        out
+    }
+
+    fn extract_one_enhanced_param(&self, child: Node<'_>, out: &mut EnhancedGenerics) {
+        if limits::is_exceeded() {
+            return;
+        }
+        match child.kind() {
+            "type_parameter" | "constrained_type_parameter" | "optional_type_parameter" => {
+                let (name_node, bounds_node) =
+                    if let Some(inner) = child_of_kind(child, "constrained_type_parameter") {
+                        (
+                            child_of_kind(inner, "type_identifier"),
+                            child_of_kind(inner, "trait_bounds"),
+                        )
+                    } else {
+                        (
+                            child
+                                .child_by_field_name("name")
+                                .filter(|n| n.kind() == "type_identifier")
+                                .or_else(|| child_of_kind(child, "type_identifier")),
+                            child
+                                .child_by_field_name("bounds")
+                                .or_else(|| child_of_kind(child, "trait_bounds")),
+                        )
+                    };
+                let Some(name) = name_node
+                    .map(|n| super::strip_raw_ident(self.text(n)))
+                    .filter(|s| !s.is_empty())
+                else {
+                    return;
+                };
+                let mut pc = out.precharged_bytes.get();
+                let bounds = bounds_node
+                    .map(|b| self.format_trait_bounds(b, None, &mut pc))
+                    .unwrap_or_default();
+                out.precharged_bytes.set(pc);
+                if limits::is_exceeded() {
+                    return;
+                }
+                out.type_params.push((name.to_owned(), bounds));
+            }
+            "const_parameter" => {
+                let Some(name_node) = child
+                    .child_by_field_name("name")
+                    .or_else(|| child_of_kind(child, "identifier"))
+                else {
+                    return;
+                };
+                let name = super::strip_raw_ident(self.text(name_node));
+                if name.is_empty() {
+                    return;
+                }
+                let ty_text = child
+                    .child_by_field_name("type")
+                    .map_or("", |t| self.text(t));
+                if !limits::charge(ty_text.len()) {
+                    return;
+                }
+                out.precharged_bytes
+                    .set(out.precharged_bytes.get().saturating_add(ty_text.len()));
+                out.const_params.push((name.to_owned(), ty_text.to_owned()));
+            }
+            "type_identifier" => {
+                let name = super::strip_raw_ident(self.text(child));
+                if !name.is_empty() {
+                    out.type_params.push((name.to_owned(), String::new()));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn enhanced_own_generics(&self, node: Node<'_>) -> EnhancedGenerics {
+        let mut out = EnhancedGenerics::default();
+        if limits::is_exceeded() {
+            return out;
+        }
+        if let Some(list) = child_of_kind(node, "type_parameters") {
+            for child in children(list) {
+                self.extract_one_enhanced_param(child, &mut out);
+                if limits::is_exceeded() {
+                    return EnhancedGenerics::default();
+                }
+            }
+        }
+        if let Some(where_node) = child_of_kind(node, "where_clause") {
+            let mut type_param_pos: HashMap<IndexedParamName, usize> =
+                HashMap::with_capacity(out.type_params.len());
+            for (idx, (name, _)) in out.type_params.iter().enumerate() {
+                type_param_pos
+                    .entry(IndexedParamName(name.clone()))
+                    .or_insert(idx);
+            }
+            for pred in children(where_node) {
+                if limits::is_exceeded() {
+                    return EnhancedGenerics::default();
+                }
+                if pred.kind() != "where_predicate" {
+                    continue;
+                }
+                let left = pred.child_by_field_name("left").or_else(|| {
+                    children(pred).into_iter().find(|c| {
+                        c.is_named() && !Self::is_comment_node(*c) && c.kind() != "trait_bounds"
+                    })
+                });
+                let (left_node, for_binder) = match left {
+                    Some(l) if l.kind() == "type_identifier" => (Some(l), None),
+                    Some(l) if l.kind() == "higher_ranked_trait_bound" => (
+                        l.child_by_field_name("type")
+                            .filter(|t| t.kind() == "type_identifier"),
+                        l.child_by_field_name("type_parameters")
+                            .map(|tp| self.format_for_binder(tp))
+                            .filter(|s| !s.is_empty()),
+                    ),
+                    _ => (None, None),
+                };
+                let Some(left_node) = left_node else {
+                    continue;
+                };
+                let lname = super::strip_raw_ident(self.text(left_node));
+                let Some(&tp_idx) = type_param_pos.get(&lname as &dyn ParamKey) else {
+                    continue;
+                };
+                let Some(bnode) = pred
+                    .child_by_field_name("bounds")
+                    .or_else(|| child_of_kind(pred, "trait_bounds"))
+                else {
+                    continue;
+                };
+                let mut pc = out.precharged_bytes.get();
+                let wbounds = self.format_trait_bounds(bnode, for_binder.as_deref(), &mut pc);
+                out.precharged_bytes.set(pc);
+                if limits::is_exceeded() {
+                    return EnhancedGenerics::default();
+                }
+                if !wbounds.is_empty() {
+                    let (_, existing_bounds) = &mut out.type_params[tp_idx];
+                    if existing_bounds.is_empty() {
+                        *existing_bounds = wbounds;
+                    } else {
+                        if !limits::charge(3) {
+                            return EnhancedGenerics::default();
+                        }
+                        out.precharged_bytes
+                            .set(out.precharged_bytes.get().saturating_add(3));
+                        existing_bounds.push_str(" + ");
+                        existing_bounds.push_str(&wbounds);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    fn merge_param_pairs(inherited: &[Pair], own: Vec<Pair>) -> Vec<Pair> {
+        let mut out = Vec::with_capacity(inherited.len().saturating_add(own.len()));
+        if own.is_empty() {
+            for (name, bounds) in inherited {
+                #[cfg(test)]
+                TEST_COPIED_INHERITED_PAIRS
+                    .set(TEST_COPIED_INHERITED_PAIRS.get().saturating_add(1));
+                out.push((name.clone(), bounds.clone()));
+            }
+            return out;
+        }
+        let mut pos_by_name: HashMap<IndexedParamName, usize> =
+            HashMap::with_capacity(inherited.len().saturating_add(own.len()));
+        for (name, bounds) in inherited {
+            let idx = out.len();
+            let pair = (name.clone(), bounds.clone());
+            #[cfg(test)]
+            TEST_COPIED_INHERITED_PAIRS.set(TEST_COPIED_INHERITED_PAIRS.get().saturating_add(1));
+            pos_by_name
+                .entry(IndexedParamName(pair.0.clone()))
+                .or_insert(idx);
+            out.push(pair);
+        }
+        for (name, bounds) in own {
+            let name_ref: &str = &name;
+            if let Some(&idx) = pos_by_name.get(&name_ref as &dyn ParamKey) {
+                out[idx] = (name, bounds);
+            } else {
+                let idx = out.len();
+                pos_by_name.insert(IndexedParamName(name.clone()), idx);
+                out.push((name, bounds));
+            }
+        }
+        out
+    }
+
+    fn merge_and_insert_enhanced_generics(
+        &self,
+        map: &mut Map<String, Value>,
+        inherited: Option<&EnhancedGenerics>,
+        node: Node<'_>,
+    ) {
+        if limits::is_exceeded() {
+            return;
+        }
+        let own = self.enhanced_own_generics(node);
+        if limits::is_exceeded() {
+            return;
+        }
+        let Some(inherited) = inherited else {
+            insert_enhanced_generics(map, &own);
+            return;
+        };
+        let total_bytes =
+            merged_pairs_bytes(&inherited.type_params, &own.type_params).saturating_add(
+                merged_pairs_bytes(&inherited.const_params, &own.const_params),
+            );
+        let precharged = own
+            .take_precharged()
+            .saturating_add(inherited.take_precharged());
+        let remaining = total_bytes.saturating_sub(precharged);
+        if !limits::charge(remaining) {
+            return;
+        }
+        let type_params = Self::merge_param_pairs(&inherited.type_params, own.type_params);
+        if !type_params.is_empty() {
+            map.insert("type_parameters".to_owned(), pairs_value(&type_params));
+        }
+        let const_params = Self::merge_param_pairs(&inherited.const_params, own.const_params);
+        if !const_params.is_empty() {
+            map.insert("const_parameters".to_owned(), pairs_value(&const_params));
+        }
+    }
+
+    fn insert_inherited_enhanced_generics(
+        map: &mut Map<String, Value>,
+        inherited: &EnhancedGenerics,
+    ) {
+        if limits::is_exceeded() {
+            return;
+        }
+        let total_bytes = pairs_byte_cost(&inherited.type_params)
+            .saturating_add(pairs_byte_cost(&inherited.const_params));
+        let remaining = total_bytes.saturating_sub(inherited.take_precharged());
+        if !limits::charge(remaining) {
+            return;
+        }
+        if !inherited.type_params.is_empty() {
+            let copied = Self::merge_param_pairs(&inherited.type_params, Vec::new());
+            map.insert("type_parameters".to_owned(), pairs_value(&copied));
+        }
+        if !inherited.const_params.is_empty() {
+            let copied = Self::merge_param_pairs(&inherited.const_params, Vec::new());
+            map.insert("const_parameters".to_owned(), pairs_value(&copied));
+        }
+    }
+
     // ------------------------------------------------------------------
     // Items
     // ------------------------------------------------------------------
@@ -975,7 +1442,10 @@ impl<'s> Visitor<'s> {
         let lifetimes = self.lifetimes(node);
 
         let mut metadata = Map::new();
-        if !type_params.is_empty() {
+        if self.enhanced_graph {
+            let generics = self.enhanced_own_generics(node);
+            insert_enhanced_generics(&mut metadata, &generics);
+        } else if !type_params.is_empty() {
             metadata.insert("type_parameters".to_owned(), pairs_value(&type_params));
         }
         if !lifetimes.is_empty() {
@@ -1021,6 +1491,12 @@ impl<'s> Visitor<'s> {
             if arity > 0 {
                 self.type_generic_arity
                     .insert((self.inline_mod_stack.clone(), clean_name.clone()), arity);
+                if let Some(defaults) = self.extract_type_param_defaults(node) {
+                    self.type_generic_defaults.insert(
+                        (self.inline_mod_stack.clone(), clean_name.clone()),
+                        defaults,
+                    );
+                }
             }
             self.record_type_def(
                 self.inline_mod_stack.clone(),
@@ -1177,7 +1653,10 @@ impl<'s> Visitor<'s> {
         let type_params = self.type_parameters(node);
 
         let mut metadata = Map::new();
-        if !type_params.is_empty() {
+        if self.enhanced_graph {
+            let generics = self.enhanced_own_generics(node);
+            insert_enhanced_generics(&mut metadata, &generics);
+        } else if !type_params.is_empty() {
             metadata.insert("type_parameters".to_owned(), pairs_value(&type_params));
         }
         if !derives.is_empty() {
@@ -1220,6 +1699,12 @@ impl<'s> Visitor<'s> {
             if arity > 0 {
                 self.type_generic_arity
                     .insert((self.inline_mod_stack.clone(), clean_name.clone()), arity);
+                if let Some(defaults) = self.extract_type_param_defaults(node) {
+                    self.type_generic_defaults.insert(
+                        (self.inline_mod_stack.clone(), clean_name.clone()),
+                        defaults,
+                    );
+                }
             }
             self.record_type_def(
                 self.inline_mod_stack.clone(),
@@ -1315,63 +1800,136 @@ impl<'s> Visitor<'s> {
         }
     }
 
+    pub(super) fn typed_self_param_node(params: Node<'_>) -> Option<Node<'_>> {
+        let first = children(params).into_iter().find(|c| {
+            c.is_named()
+                && !matches!(
+                    c.kind(),
+                    "attribute_item" | "line_comment" | "block_comment"
+                )
+        })?;
+        if first.kind() == "parameter"
+            && first
+                .child_by_field_name("pattern")
+                .is_some_and(|p| p.kind() == "self")
+        {
+            Some(first)
+        } else {
+            None
+        }
+    }
+
+    fn smart_ptr_self_kind(
+        &self,
+        ty_node: Node<'_>,
+        is_shared_ref: bool,
+    ) -> Option<super::SelfParamKind> {
+        if ty_node.kind() != "generic_type" {
+            return None;
+        }
+        let type_head = ty_node.child_by_field_name("type")?;
+        let name_node = match type_head.kind() {
+            "type_identifier" => type_head,
+            "scoped_type_identifier" => type_head
+                .child_by_field_name("name")
+                .filter(|n| n.kind() == "type_identifier")?,
+            _ => return None,
+        };
+        let ptr_name = super::strip_raw_ident(self.text(name_node));
+        let args_node = child_of_kind(ty_node, "type_arguments")?;
+        let mut non_lt = children(args_node)
+            .into_iter()
+            .filter(|c| c.is_named() && !matches!(c.kind(), "lifetime" | "use_bounds"));
+        let arg = non_lt.next()?;
+        if non_lt.next().is_some()
+            || arg.kind() != "type_identifier"
+            || super::strip_raw_ident(self.text(arg)) != "Self"
+        {
+            return None;
+        }
+        match (ptr_name, is_shared_ref) {
+            ("Arc", false) => Some(super::SelfParamKind::Arc),
+            ("Arc", true) => Some(super::SelfParamKind::RefArc),
+            ("Rc", false) => Some(super::SelfParamKind::Rc),
+            ("Rc", true) => Some(super::SelfParamKind::RefRc),
+            ("Box", false) => Some(super::SelfParamKind::Box),
+            ("Box", true) => Some(super::SelfParamKind::RefBox),
+            _ => None,
+        }
+    }
+
     pub(super) fn extract_self_param_kind(&self, fn_node: Node<'_>) -> super::SelfParamKind {
         let Some(params) = child_of_kind(fn_node, "parameters") else {
             return super::SelfParamKind::None;
         };
-        let Some(sp) = child_of_kind(params, "self_parameter") else {
-            return super::SelfParamKind::None;
-        };
-        let has_colon = children(sp)
-            .iter()
-            .any(|c| !c.is_named() && c.kind() == ":");
-        if has_colon {
-            let mut ty_node = sp.child_by_field_name("type");
-            if ty_node.is_none() {
+        let ty_node = if let Some(sp) = child_of_kind(params, "self_parameter") {
+            let has_colon = children(sp)
+                .iter()
+                .any(|c| !c.is_named() && c.kind() == ":");
+            if !has_colon {
+                let has_amp = children(sp)
+                    .iter()
+                    .any(|c| !c.is_named() && c.kind() == "&");
+                return if has_amp {
+                    if child_of_kind(sp, "mutable_specifier").is_some() {
+                        super::SelfParamKind::MutRef
+                    } else {
+                        super::SelfParamKind::SharedRef
+                    }
+                } else {
+                    super::SelfParamKind::ByValue
+                };
+            }
+            let mut tn = sp.child_by_field_name("type");
+            if tn.is_none() {
                 let mut seen_colon = false;
                 for c in children(sp) {
                     if !c.is_named() && c.kind() == ":" {
                         seen_colon = true;
                     } else if seen_colon && c.is_named() {
-                        ty_node = Some(c);
+                        tn = Some(c);
                         break;
                     }
                 }
             }
-            return match ty_node {
-                Some(t)
-                    if t.kind() == "type_identifier"
-                        && super::strip_raw_ident(self.text(t)) == "Self" =>
-                {
-                    super::SelfParamKind::ByValue
-                }
-                Some(t)
-                    if t.kind() == "reference_type"
-                        && t.child_by_field_name("type").is_some_and(|inner| {
-                            inner.kind() == "type_identifier"
-                                && super::strip_raw_ident(self.text(inner)) == "Self"
-                        }) =>
-                {
-                    if child_of_kind(t, "mutable_specifier").is_some() {
+            tn
+        } else if let Some(tp) = Self::typed_self_param_node(params) {
+            tp.child_by_field_name("type")
+        } else {
+            return super::SelfParamKind::None;
+        };
+        match ty_node {
+            Some(t)
+                if t.kind() == "type_identifier"
+                    && super::strip_raw_ident(self.text(t)) == "Self" =>
+            {
+                super::SelfParamKind::ByValue
+            }
+            Some(t) if t.kind() == "reference_type" => {
+                let Some(inner) = t.child_by_field_name("type") else {
+                    return super::SelfParamKind::Arbitrary;
+                };
+                if child_of_kind(t, "mutable_specifier").is_some() {
+                    if inner.kind() == "type_identifier"
+                        && super::strip_raw_ident(self.text(inner)) == "Self"
+                    {
                         super::SelfParamKind::MutRef
                     } else {
-                        super::SelfParamKind::SharedRef
+                        super::SelfParamKind::Arbitrary
                     }
+                } else if inner.kind() == "type_identifier"
+                    && super::strip_raw_ident(self.text(inner)) == "Self"
+                {
+                    super::SelfParamKind::SharedRef
+                } else {
+                    self.smart_ptr_self_kind(inner, true)
+                        .unwrap_or(super::SelfParamKind::Arbitrary)
                 }
-                _ => super::SelfParamKind::Arbitrary,
-            };
-        }
-        let has_amp = children(sp)
-            .iter()
-            .any(|c| !c.is_named() && c.kind() == "&");
-        if has_amp {
-            if child_of_kind(sp, "mutable_specifier").is_some() {
-                super::SelfParamKind::MutRef
-            } else {
-                super::SelfParamKind::SharedRef
             }
-        } else {
-            super::SelfParamKind::ByValue
+            Some(t) => self
+                .smart_ptr_self_kind(t, false)
+                .unwrap_or(super::SelfParamKind::Arbitrary),
+            None => super::SelfParamKind::Arbitrary,
         }
     }
 
@@ -1423,6 +1981,9 @@ impl<'s> Visitor<'s> {
         let (_, pending_attrs) = self.consume_pending();
         let cfg_pushed = self.push_cfgs(&pending_attrs);
         let type_params = self.type_parameters(node);
+        let trait_generics = self
+            .enhanced_graph
+            .then(|| self.enhanced_own_generics(node));
 
         let mut symbol = self.symbol(name, SymbolType::Trait, Scope::Global, node);
         symbol.full_name = Some(name.to_owned());
@@ -1430,7 +1991,9 @@ impl<'s> Visitor<'s> {
         symbol.docstring = self.preceding_comment(node);
         symbol.source_text = limits::kept_str(self.text(node));
         symbol.signature = Some(format!("trait {name}{}", generic_suffix(&type_params)));
-        if !type_params.is_empty() {
+        if let Some(ref generics) = trait_generics {
+            insert_enhanced_generics(&mut symbol.metadata, generics);
+        } else if !type_params.is_empty() {
             symbol
                 .metadata
                 .insert("type_parameters".to_owned(), pairs_value(&type_params));
@@ -1464,6 +2027,7 @@ impl<'s> Visitor<'s> {
                                     scope: self.current_lexical_scope(),
                                     via_self: false,
                                     head_is_type_param: head_is_tp,
+                                    guard_macros: Vec::new(),
                                 }
                             })
                         } else {
@@ -1489,16 +2053,20 @@ impl<'s> Visitor<'s> {
             parts.push(name.to_owned());
             parts.join("::")
         };
-        let trait_methods = if let Some(list) = child_of_kind(node, "declaration_list") {
-            self.visit_trait_members(name, &qualified_trait_path, list)
-        } else {
-            Vec::new()
-        };
+        let inherited = trait_generics.as_ref();
+        let (trait_methods, has_macro_body) =
+            if let Some(list) = child_of_kind(node, "declaration_list") {
+                self.visit_trait_members(name, &qualified_trait_path, list, inherited)
+            } else {
+                (Vec::new(), false)
+            };
         if self.enhanced_graph {
             self.trait_records.push(super::TraitRecord {
                 inline_mod: self.inline_mod_stack.clone(),
                 trait_name: super::strip_raw_ident(name).to_owned(),
                 methods: trait_methods,
+                is_private: self.visibility(node) == "private",
+                has_macro_body,
             });
         }
         self.type_param_names = saved_tps;
@@ -1510,8 +2078,10 @@ impl<'s> Visitor<'s> {
         trait_name: &str,
         trait_path: &str,
         list: Node<'_>,
-    ) -> Vec<super::TraitMethodInfo> {
+        inherited_generics: Option<&EnhancedGenerics>,
+    ) -> (Vec<super::TraitMethodInfo>, bool) {
         let mut trait_methods = Vec::new();
+        let mut has_macro_body = false;
         for child in children(list) {
             match child.kind() {
                 "function_signature_item" => {
@@ -1526,7 +2096,7 @@ impl<'s> Visitor<'s> {
                             });
                         }
                     }
-                    self.trait_method_signature(trait_name, trait_path, child);
+                    self.trait_method_signature(trait_name, trait_path, child, inherited_generics);
                 }
                 "function_item" => {
                     if let Some(mn) = child_of_kind(child, "identifier") {
@@ -1545,22 +2115,30 @@ impl<'s> Visitor<'s> {
                             impl_trait: Some(trait_name),
                             impl_trait_path: Some(trait_path),
                             is_trait_default: true,
+                            inherited_generics,
                             ..MethodContext::default()
                         },
                     );
                 }
-                "type_item" => self.type_item(child, Some(trait_name)),
-                "const_item" => self.const_item(child, Some(trait_name)),
+                "type_item" => self.type_item(child, Some(trait_name), inherited_generics),
+                "const_item" => self.const_item(child, Some(trait_name), inherited_generics),
                 "attribute_item" => self.attribute(child),
+                "macro_invocation" => has_macro_body = true,
                 _ => {}
             }
         }
-        trait_methods
+        (trait_methods, has_macro_body)
     }
 
     /// `_handle_trait_method_signature`: an abstract method, always public,
     /// with no docstring. It consumes no pending attributes.
-    fn trait_method_signature(&mut self, trait_name: &str, trait_path: &str, node: Node<'_>) {
+    fn trait_method_signature(
+        &mut self,
+        trait_name: &str,
+        trait_path: &str,
+        node: Node<'_>,
+        inherited_generics: Option<&EnhancedGenerics>,
+    ) {
         let Some(name_node) =
             child_of_kind(node, "identifier").or_else(|| child_of_kind(node, "name"))
         else {
@@ -1597,6 +2175,9 @@ impl<'s> Visitor<'s> {
             );
         }
         metadata.extend(modifiers);
+        if self.enhanced_graph {
+            self.merge_and_insert_enhanced_generics(&mut metadata, inherited_generics, node);
+        }
         symbol.metadata.extend(metadata);
         let sym_range = symbol.range;
         self.symbols.push(symbol);
@@ -1665,6 +2246,9 @@ impl<'s> Visitor<'s> {
 
         let ty_node = node.child_by_field_name("type");
         let saved_tps = self.push_type_param_scope(node);
+        let impl_generics = self
+            .enhanced_graph
+            .then(|| self.enhanced_own_generics(node));
         let (target_kind, target_ref_kind, ref_inner_segs) =
             self.classify_impl_target_shape(ty_node, trait_name.is_some());
         let inherent_form = if trait_name.is_none() {
@@ -1685,13 +2269,14 @@ impl<'s> Visitor<'s> {
         let impl_cfg_attrs = self.take_pending_cfg_attributes();
         let cfg_pushed = self.push_cfgs(&impl_cfg_attrs);
         if let Some(trait_name) = trait_name.as_deref() {
-            self.emit_impl_trait_edge(node, &target, trait_name);
+            self.emit_impl_trait_edge(node, &target, trait_name, impl_generics.as_ref());
         }
         let impl_methods = self.collect_impl_body_items(
             node,
             &target,
             trait_name.as_deref(),
             impl_trait_path.as_deref(),
+            impl_generics.as_ref(),
         );
         if self.enhanced_graph
             && (!impl_methods.is_empty() || trait_name.is_some())
@@ -1779,6 +2364,19 @@ impl<'s> Visitor<'s> {
                             had_constraints = true;
                         }
                     }
+                    "const_parameter" => {
+                        let Some(tp_n) = child
+                            .child_by_field_name("name")
+                            .or_else(|| child_of_kind(child, "identifier"))
+                        else {
+                            return super::InherentImplForm::ConstrainedOrComplex;
+                        };
+                        let name = super::strip_raw_ident(self.text(tp_n));
+                        if name.is_empty() || impl_type_params.iter().any(|p| p == name) {
+                            return super::InherentImplForm::ConstrainedOrComplex;
+                        }
+                        impl_type_params.push(name.to_owned());
+                    }
                     "type_parameter" | "type_identifier" | "constrained_type_parameter" => {
                         if child.kind() == "constrained_type_parameter"
                             || child_of_kind(child, "trait_bounds").is_some()
@@ -1852,7 +2450,7 @@ impl<'s> Visitor<'s> {
                 }
                 let mut seen: Vec<&str> = Vec::new();
                 for arg in type_args {
-                    if arg.kind() != "type_identifier" {
+                    if arg.kind() != "type_identifier" && arg.kind() != "identifier" {
                         return super::InherentImplForm::ConstrainedOrComplex;
                     }
                     let id = super::strip_raw_ident(self.text(arg));
@@ -2004,6 +2602,7 @@ impl<'s> Visitor<'s> {
         target: &str,
         impl_trait: Option<&str>,
         impl_trait_path: Option<&str>,
+        inherited_generics: Option<&EnhancedGenerics>,
     ) -> Vec<super::ImplMethodInfo> {
         let mut impl_methods = Vec::new();
         let Some(list) = child_of_kind(node, "declaration_list") else {
@@ -2036,11 +2635,12 @@ impl<'s> Visitor<'s> {
                             impl_trait,
                             impl_trait_path,
                             is_trait_default: false,
+                            inherited_generics,
                         },
                     );
                 }
-                "type_item" => self.type_item(child, Some(target)),
-                "const_item" => self.const_item(child, Some(target)),
+                "type_item" => self.type_item(child, Some(target), inherited_generics),
+                "const_item" => self.const_item(child, Some(target), inherited_generics),
                 "attribute_item" => self.attribute(child),
                 _ => {}
             }
@@ -2067,12 +2667,21 @@ impl<'s> Visitor<'s> {
         self.impl_target_segs.replace(segs)
     }
 
-    fn emit_impl_trait_edge(&mut self, node: Node<'_>, target: &str, trait_name: &str) {
-        let annotations = object([
+    fn emit_impl_trait_edge(
+        &mut self,
+        node: Node<'_>,
+        target: &str,
+        trait_name: &str,
+        impl_generics: Option<&EnhancedGenerics>,
+    ) {
+        let mut annotations = object([
             ("trait_name", Value::String(trait_name.to_owned())),
             ("target", Value::String(target.to_owned())),
             ("impl_kind", Value::String("trait".to_owned())),
         ]);
+        if let Some(generics) = impl_generics {
+            insert_enhanced_generics(&mut annotations, generics);
+        }
         let fact = if self.enhanced_graph {
             node.child_by_field_name("trait").and_then(|tr_node| {
                 let mut segs = Vec::new();
@@ -2083,6 +2692,7 @@ impl<'s> Visitor<'s> {
                     scope: self.current_lexical_scope(),
                     via_self: false,
                     head_is_type_param: false,
+                    guard_macros: Vec::new(),
                 })
             })
         } else {
@@ -2101,14 +2711,23 @@ impl<'s> Visitor<'s> {
     fn build_fn_symbol_metadata(
         &self,
         modifiers: &Map<String, Value>,
-        type_params: &[(String, String)],
+        node: Node<'_>,
         context: MethodContext<'_>,
         is_static_method: bool,
         is_test_fn: bool,
     ) -> Map<String, Value> {
         let mut metadata = modifiers.clone();
-        if !type_params.is_empty() {
-            metadata.insert("type_parameters".to_owned(), pairs_value(type_params));
+        if self.enhanced_graph {
+            self.merge_and_insert_enhanced_generics(
+                &mut metadata,
+                context.inherited_generics,
+                node,
+            );
+        } else {
+            let type_params = self.type_parameters(node);
+            if !type_params.is_empty() {
+                metadata.insert("type_parameters".to_owned(), pairs_value(&type_params));
+            }
         }
         if let Some(kind) = context.impl_kind {
             metadata.insert("impl_kind".to_owned(), Value::String(kind.to_owned()));
@@ -2158,20 +2777,14 @@ impl<'s> Visitor<'s> {
         let cfg_pushed = self.push_cfgs(&pending_attrs);
         let is_test_fn = Self::attrs_mark_test(&pending_attrs);
         let modifiers = self.function_modifiers(node);
-        let type_params = self.type_parameters(node);
         let is_method = context.parent.is_some();
         let is_static_method = is_method && !self.has_self_parameter(node);
         let return_type = self.return_type(node);
         let full_name = context
             .parent
             .map_or_else(|| func_name.to_owned(), |p| format!("{p}.{func_name}"));
-        let metadata = self.build_fn_symbol_metadata(
-            &modifiers,
-            &type_params,
-            context,
-            is_static_method,
-            is_test_fn,
-        );
+        let metadata =
+            self.build_fn_symbol_metadata(&modifiers, node, context, is_static_method, is_test_fn);
 
         let (symbol_type, scope) = if is_method {
             (SymbolType::Method, Scope::Class)
@@ -2284,7 +2897,12 @@ impl<'s> Visitor<'s> {
     }
 
     /// `_handle_const_item`.
-    fn const_item(&mut self, node: Node<'_>, parent: Option<&str>) {
+    fn const_item(
+        &mut self,
+        node: Node<'_>,
+        parent: Option<&str>,
+        inherited_generics: Option<&EnhancedGenerics>,
+    ) {
         let Some(name_node) = child_of_kind(node, "identifier") else {
             return;
         };
@@ -2303,38 +2921,18 @@ impl<'s> Visitor<'s> {
         symbol.visibility = Some(self.visibility(node).to_owned());
         symbol.docstring = self.preceding_comment(node);
         symbol.source_text = limits::kept_str(self.text(node));
+        if self.enhanced_graph
+            && let Some(generics) = inherited_generics
+        {
+            Self::insert_inherited_enhanced_generics(&mut symbol.metadata, generics);
+        }
         self.symbols.push(symbol);
-
-        if self.enhanced_graph && parent.is_none() {
-            let alias_name = super::strip_raw_ident(name).to_owned();
-            self.record_type_def(
+        if self.enhanced_graph && parent.is_none() && self.block_scope_stack.is_empty() {
+            self.record_value_def(
                 self.inline_mod_stack.clone(),
-                alias_name.clone(),
-                super::TypeDefKind::TypeAlias,
+                super::strip_raw_ident(name).to_owned(),
+                super::ValueDefKind::ConstOrStatic,
             );
-            let target_ty_node = children(node)
-                .into_iter()
-                .rev()
-                .find(|c| ALIAS_TARGET_KINDS.contains(&c.kind()) && *c != name_node);
-            if let Some(ty_n) = target_ty_node {
-                let saved_alias_tps = self.push_type_param_scope(node);
-                if let Some((core_node, _, false)) =
-                    self.unwrap_allowlisted_type_node(ty_n, false, true, false)
-                {
-                    let mut segs = Vec::new();
-                    let mut truncated = false;
-                    self.collect_ast_path_segs(core_node, &mut segs, &mut truncated);
-                    if !truncated && !segs.is_empty() && !alias_name.is_empty() {
-                        self.type_alias_targets.push((
-                            self.inline_mod_stack.clone(),
-                            alias_name,
-                            self.current_lexical_scope(),
-                            segs,
-                        ));
-                    }
-                }
-                self.type_param_names = saved_alias_tps;
-            }
         }
 
         if let Some(parent) = parent {
@@ -2368,6 +2966,13 @@ impl<'s> Visitor<'s> {
             .metadata
             .extend(object([("is_static", Value::Bool(true))]));
         self.symbols.push(symbol);
+        if self.enhanced_graph && self.block_scope_stack.is_empty() {
+            self.record_value_def(
+                self.inline_mod_stack.clone(),
+                super::strip_raw_ident(name).to_owned(),
+                super::ValueDefKind::ConstOrStatic,
+            );
+        }
         self.pop_cfgs(cfg_pushed);
     }
 
@@ -2376,7 +2981,12 @@ impl<'s> Visitor<'s> {
     /// target, to each plain type argument that is not one of the alias's
     /// own parameters.
     #[allow(clippy::too_many_lines)]
-    fn type_item(&mut self, node: Node<'_>, parent: Option<&str>) {
+    fn type_item(
+        &mut self,
+        node: Node<'_>,
+        parent: Option<&str>,
+        inherited_generics: Option<&EnhancedGenerics>,
+    ) {
         let Some(name_node) = child_of_kind(node, "type_identifier") else {
             return;
         };
@@ -2395,6 +3005,9 @@ impl<'s> Visitor<'s> {
         symbol.visibility = Some(self.visibility(node).to_owned());
         symbol.docstring = self.preceding_comment(node);
         symbol.source_text = limits::kept_str(self.text(node));
+        if self.enhanced_graph {
+            self.merge_and_insert_enhanced_generics(&mut symbol.metadata, inherited_generics, node);
+        }
         self.symbols.push(symbol);
 
         if self.enhanced_graph && parent.is_none() {
@@ -2404,28 +3017,53 @@ impl<'s> Visitor<'s> {
                 alias_name.clone(),
                 super::TypeDefKind::TypeAlias,
             );
+            let mut alias_type_params = Vec::new();
+            if let Some(tp_list) = child_of_kind(node, "type_parameters") {
+                for tp in children(tp_list) {
+                    if !tp.is_named() {
+                        continue;
+                    }
+                    let tp_name_node = match tp.kind() {
+                        "type_identifier" => Some(tp),
+                        "const_parameter" => tp
+                            .child_by_field_name("name")
+                            .or_else(|| child_of_kind(tp, "identifier")),
+                        "type_parameter"
+                        | "constrained_type_parameter"
+                        | "optional_type_parameter" => tp
+                            .child_by_field_name("name")
+                            .or_else(|| child_of_kind(tp, "type_identifier")),
+                        _ => None,
+                    };
+                    if let Some(n) = tp_name_node {
+                        let pn = super::strip_raw_ident(self.text(n));
+                        if !pn.is_empty() {
+                            alias_type_params.push(pn.to_owned());
+                        }
+                    }
+                }
+            }
             let target_ty_node = children(node)
                 .into_iter()
                 .rev()
                 .find(|c| ALIAS_TARGET_KINDS.contains(&c.kind()) && *c != name_node);
-            if let Some(ty_n) = target_ty_node {
+            if let Some(ty_n) = target_ty_node
+                && !alias_name.is_empty()
+            {
+                let raw_arg = self.extract_raw_type_arg_node(ty_n);
                 let saved_alias_tps = self.push_type_param_scope(node);
-                if let Some((core_node, _, false)) =
-                    self.unwrap_allowlisted_type_node(ty_n, false, true, false)
-                {
-                    let mut segs = Vec::new();
-                    let mut truncated = false;
-                    self.collect_ast_path_segs(core_node, &mut segs, &mut truncated);
-                    if !truncated && !segs.is_empty() && !alias_name.is_empty() {
-                        self.type_alias_targets.push((
-                            self.inline_mod_stack.clone(),
-                            alias_name,
-                            self.current_lexical_scope(),
-                            segs,
-                        ));
-                    }
-                }
+                let target = self.scoped_type_ref_from_node(ty_n, None);
                 self.type_param_names = saved_alias_tps;
+                if target.is_some() || raw_arg.is_some() {
+                    self.type_alias_targets.push(super::AstTypeAliasDef {
+                        inline_mod: self.inline_mod_stack.clone(),
+                        name: alias_name,
+                        scope: self.current_lexical_scope(),
+                        type_params: alias_type_params,
+                        target,
+                        raw_arg,
+                    });
+                }
             }
         }
 
@@ -2607,9 +3245,9 @@ impl<'s> Visitor<'s> {
                 "trait_item" => self.trait_item(child),
                 "impl_item" => self.impl_item(child),
                 "function_item" => self.function_item(child, MethodContext::default()),
-                "const_item" => self.const_item(child, None),
+                "const_item" => self.const_item(child, None, None),
                 "static_item" => self.static_item(child),
-                "type_item" => self.type_item(child, None),
+                "type_item" => self.type_item(child, None, None),
                 "mod_item" if self.enhanced_graph => self.mod_item(child),
                 "use_declaration" => self.use_declaration(child),
                 "macro_definition" => self.macro_definition(child),
@@ -2677,6 +3315,10 @@ impl<'s> Visitor<'s> {
         let (derives, pending_attrs) = self.consume_pending();
         let cfg_pushed = self.push_cfgs(&pending_attrs);
         let mut metadata = object([("is_union", Value::Bool(true))]);
+        if self.enhanced_graph {
+            let generics = self.enhanced_own_generics(node);
+            insert_enhanced_generics(&mut metadata, &generics);
+        }
         if !derives.is_empty() {
             metadata.insert("derives".to_owned(), strings(&derives));
         }
@@ -2809,6 +3451,7 @@ impl<'s> Visitor<'s> {
                     scope: self.current_lexical_scope(),
                     via_self: false,
                     head_is_type_param: false,
+                    guard_macros: Vec::new(),
                 })
         } else {
             None
@@ -3605,6 +4248,8 @@ fn strings(values: &[String]) -> Value {
     Value::Array(values.iter().cloned().map(Value::String).collect())
 }
 
+const PARAM_PAIR_BYTES: usize = 96;
+
 /// Pairs as Python's JSON writes a list of tuples.
 fn pairs_value(pairs: &[Pair]) -> Value {
     Value::Array(
@@ -3634,6 +4279,48 @@ fn count_non_lifetime_type_params(node: Node<'_>) -> usize {
         .count()
 }
 
+fn pairs_byte_cost(pairs: &[Pair]) -> usize {
+    pairs.iter().fold(0usize, |acc, (n, t)| {
+        acc.saturating_add(n.len())
+            .saturating_add(t.len())
+            .saturating_add(PARAM_PAIR_BYTES)
+    })
+}
+
+fn merged_pairs_bytes(inherited: &[Pair], own: &[Pair]) -> usize {
+    pairs_byte_cost(inherited).saturating_add(pairs_byte_cost(own))
+}
+
+/// Count copied parameters in the output budget before building metadata arrays.
+fn kept_pairs_value(pairs: &[Pair], precharged: usize) -> Option<Value> {
+    let bytes = pairs_byte_cost(pairs).saturating_sub(precharged);
+    limits::charge(bytes).then(|| pairs_value(pairs))
+}
+
+fn insert_enhanced_generics(map: &mut Map<String, Value>, generics: &EnhancedGenerics) {
+    if limits::is_exceeded() {
+        return;
+    }
+    let mut pre = generics.take_precharged();
+    let charge_with_pre = |cost: usize, pre: &mut usize| -> usize {
+        let used = (*pre).min(cost);
+        *pre -= used;
+        used
+    };
+    if !generics.type_params.is_empty() {
+        let used_pre = charge_with_pre(pairs_byte_cost(&generics.type_params), &mut pre);
+        if let Some(val) = kept_pairs_value(&generics.type_params, used_pre) {
+            map.insert("type_parameters".to_owned(), val);
+        }
+    }
+    if !generics.const_params.is_empty() {
+        let used_pre = charge_with_pre(pairs_byte_cost(&generics.const_params), &mut pre);
+        if let Some(val) = kept_pairs_value(&generics.const_params, used_pre) {
+            map.insert("const_parameters".to_owned(), val);
+        }
+    }
+}
+
 fn ast_impl_type_name(node: Node<'_>, source: &str) -> Option<String> {
     match node.kind() {
         "type_identifier" | "primitive_type" => crate::visit_support::ident(source, node)
@@ -3655,5 +4342,758 @@ fn ast_impl_type_name(node: Node<'_>, source: &str) -> Option<String> {
                 .find_map(|c| ast_impl_type_name(c, source))
         }
         _ => None,
+    }
+}
+
+impl Visitor<'_> {
+    fn extract_type_param_defaults(
+        &self,
+        node: Node<'_>,
+    ) -> Option<Vec<Option<super::RawTypeArg>>> {
+        let list = child_of_kind(node, "type_parameters")?;
+        let mut defaults = Vec::new();
+        for child in children(list) {
+            if !matches!(
+                child.kind(),
+                "type_parameter"
+                    | "constrained_type_parameter"
+                    | "optional_type_parameter"
+                    | "const_parameter"
+                    | "type_identifier"
+            ) {
+                continue;
+            }
+            let def_arg = match child.kind() {
+                "optional_type_parameter" | "type_parameter" => child
+                    .child_by_field_name("default_type")
+                    .and_then(|dt| self.extract_raw_type_arg_node(dt)),
+                _ => None,
+            };
+            defaults.push(def_arg);
+        }
+        defaults.iter().any(Option::is_some).then_some(defaults)
+    }
+}
+
+fn collect_pattern_bound_idents(root: Node<'_>, source: &str, out: &mut HashSet<String>) {
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        let kind = node.kind();
+        match kind {
+            "identifier" | "shorthand_field_identifier" => {
+                let clean = super::strip_raw_ident(
+                    crate::visit_support::ident(source, node)
+                        .unwrap_or_else(|| crate::visit_support::raw_node_text(source, node)),
+                );
+                if !clean.is_empty() && !matches!(clean, "Self" | "self" | "super" | "crate" | "_")
+                {
+                    out.insert(clean.to_owned());
+                }
+            }
+            "tuple_struct_pattern" | "struct_pattern" => {
+                let type_child = node.child_by_field_name("type");
+                let mut cursor = node.walk();
+                for ch in node.named_children(&mut cursor) {
+                    if type_child != Some(ch) {
+                        stack.push(ch);
+                    }
+                }
+            }
+            "field_pattern" => {
+                if let Some(pat) = node.child_by_field_name("pattern") {
+                    stack.push(pat);
+                } else if let Some(sh) = child_of_kind(node, "shorthand_field_identifier") {
+                    stack.push(sh);
+                }
+            }
+            "match_pattern" => {
+                let skip_cond = node.child_by_field_name("condition");
+                let mut cursor = node.walk();
+                for ch in node.named_children(&mut cursor) {
+                    if skip_cond != Some(ch) {
+                        stack.push(ch);
+                    }
+                }
+            }
+            "scoped_identifier"
+            | "scoped_type_identifier"
+            | "type_identifier"
+            | "const_block"
+            | "range_pattern" => {}
+            _ => {
+                let mut cursor = node.walk();
+                for ch in node.named_children(&mut cursor) {
+                    stack.push(ch);
+                }
+            }
+        }
+    }
+}
+
+fn record_leading_path_non_trait_ident(
+    mut cur: Node<'_>,
+    source: &str,
+    type_non_trait_uses: &mut HashMap<String, bool>,
+    strict_type_non_trait_uses: &mut HashMap<String, bool>,
+) {
+    while let Some(p) = cur.child_by_field_name("path") {
+        cur = p;
+    }
+    let ident_node = match cur.kind() {
+        "identifier" | "type_identifier" => Some(cur),
+        "generic_type" | "generic_type_with_turbofish" => cur
+            .child_by_field_name("type")
+            .filter(|t| matches!(t.kind(), "identifier" | "type_identifier")),
+        _ => None,
+    };
+    if let Some(n) = ident_node {
+        let clean = super::strip_raw_ident(
+            crate::visit_support::ident(source, n)
+                .unwrap_or_else(|| crate::visit_support::raw_node_text(source, n)),
+        );
+        if !clean.is_empty() && !matches!(clean, "Self" | "self" | "super" | "crate" | "_") {
+            type_non_trait_uses.insert(clean.to_owned(), true);
+            strict_type_non_trait_uses.insert(clean.to_owned(), true);
+        }
+    }
+}
+
+type MacroLocalScanResult = (
+    Vec<String>,
+    HashMap<String, bool>,
+    HashMap<String, bool>,
+    HashMap<String, bool>,
+);
+
+#[allow(clippy::too_many_lines)]
+fn collect_macro_local_traits_and_non_trait_uses(
+    root: Node<'_>,
+    source: &str,
+) -> MacroLocalScanResult {
+    #[derive(Clone, Copy)]
+    struct Frame<'a> {
+        node: Node<'a>,
+        in_trait_zone: bool,
+        track_trait_zone: bool,
+        in_macro: bool,
+    }
+
+    let mut fn_names = Vec::new();
+    let mut fn_seen = HashSet::new();
+    let mut type_non_trait_uses = HashMap::new();
+    let mut strict_type_non_trait_uses = HashMap::new();
+    let mut expr_non_trait_uses = HashMap::new();
+    let mut trait_zone_uses: HashMap<String, bool> = HashMap::new();
+    let mut local_value_bindings = HashSet::new();
+
+    let record_non_trait = |n: Node<'_>, map: &mut HashMap<String, bool>| {
+        let clean = super::strip_raw_ident(
+            crate::visit_support::ident(source, n)
+                .unwrap_or_else(|| crate::visit_support::raw_node_text(source, n)),
+        );
+        if !clean.is_empty() && !matches!(clean, "Self" | "self" | "super" | "crate" | "_") {
+            map.insert(clean.to_owned(), true);
+        }
+    };
+
+    let mut stack = vec![Frame {
+        node: root,
+        in_trait_zone: false,
+        track_trait_zone: false,
+        in_macro: false,
+    }];
+    while let Some(frame) = stack.pop() {
+        let node = frame.node;
+        let kind = node.kind();
+
+        if !frame.in_macro
+            && frame.track_trait_zone
+            && matches!(kind, "identifier" | "type_identifier")
+        {
+            let clean = super::strip_raw_ident(
+                crate::visit_support::ident(source, node)
+                    .unwrap_or_else(|| crate::visit_support::raw_node_text(source, node)),
+            );
+            if !clean.is_empty() && !matches!(clean, "Self" | "self" | "super" | "crate" | "_") {
+                trait_zone_uses.insert(clean.to_owned(), true);
+            }
+        }
+
+        if frame.in_macro {
+            if matches!(kind, "token_tree" | "macro_rule" | "token_repetition") {
+                let mut cursor = node.walk();
+                let mut prev_fn = false;
+                for ch in node.children(&mut cursor) {
+                    let ck = ch.kind();
+                    if matches!(ck, "line_comment" | "block_comment") {
+                        continue;
+                    }
+                    if prev_fn && ck == "identifier" {
+                        let clean = super::strip_raw_ident(
+                            crate::visit_support::ident(source, ch)
+                                .unwrap_or_else(|| crate::visit_support::raw_node_text(source, ch)),
+                        );
+                        if !clean.is_empty() && fn_seen.insert(clean.to_owned()) {
+                            fn_names.push(clean.to_owned());
+                        }
+                        prev_fn = false;
+                    } else {
+                        prev_fn = ck == "fn";
+                    }
+                }
+            }
+        } else if kind == "trait_item" {
+            if let Some(decl_list) = child_of_kind(node, "declaration_list") {
+                let mut cursor = decl_list.walk();
+                for ch in decl_list.named_children(&mut cursor) {
+                    if matches!(ch.kind(), "function_item" | "function_signature_item")
+                        && let Some(nn) = child_of_kind(ch, "identifier")
+                            .or_else(|| ch.child_by_field_name("name"))
+                    {
+                        let clean = super::strip_raw_ident(
+                            crate::visit_support::ident(source, nn)
+                                .unwrap_or_else(|| crate::visit_support::raw_node_text(source, nn)),
+                        );
+                        if !clean.is_empty() && fn_seen.insert(clean.to_owned()) {
+                            fn_names.push(clean.to_owned());
+                        }
+                    }
+                }
+            }
+        } else if kind == "attribute_item" {
+            if let Some(attr) = child_of_kind(node, "attribute")
+                && let Some(head) = attr.named_child(0)
+            {
+                let head_txt = crate::visit_support::raw_node_text(source, head);
+                if !matches!(
+                    head_txt,
+                    "derive"
+                        | "cfg"
+                        | "cfg_attr"
+                        | "allow"
+                        | "warn"
+                        | "deny"
+                        | "forbid"
+                        | "expect"
+                        | "deprecated"
+                        | "doc"
+                        | "inline"
+                        | "must_use"
+                        | "allow_internal"
+                        | "test"
+                        | "bench"
+                ) {
+                    match head.kind() {
+                        "identifier" => record_non_trait(head, &mut type_non_trait_uses),
+                        "scoped_identifier" => {
+                            if let Some(leaf) = head.child_by_field_name("name") {
+                                record_non_trait(leaf, &mut type_non_trait_uses);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        } else {
+            if kind == "scoped_type_identifier"
+                && !matches!(
+                    node.parent().map(|p| p.kind()),
+                    Some("scoped_type_identifier")
+                )
+                && let Some(path_node) = node.child_by_field_name("path")
+            {
+                record_leading_path_non_trait_ident(
+                    path_node,
+                    source,
+                    &mut type_non_trait_uses,
+                    &mut strict_type_non_trait_uses,
+                );
+            }
+            if !frame.in_trait_zone {
+                match kind {
+                    "let_declaration" | "parameter" | "for_expression" | "let_condition" => {
+                        if let Some(pat) = node.child_by_field_name("pattern") {
+                            collect_pattern_bound_idents(pat, source, &mut local_value_bindings);
+                        }
+                    }
+                    "closure_parameters" | "match_pattern" => {
+                        collect_pattern_bound_idents(node, source, &mut local_value_bindings);
+                    }
+                    _ => {}
+                }
+                match kind {
+                    "identifier" => {
+                        if let Some(parent) = node.parent()
+                            && matches!(
+                                parent.kind(),
+                                "arguments"
+                                    | "binary_expression"
+                                    | "unary_expression"
+                                    | "reference_expression"
+                                    | "parenthesized_expression"
+                                    | "await_expression"
+                                    | "try_expression"
+                                    | "range_expression"
+                                    | "expression_statement"
+                                    | "tuple_expression"
+                                    | "array_expression"
+                                    | "return_expression"
+                                    | "shorthand_field_initializer"
+                                    | "index_expression"
+                                    | "assignment_expression"
+                                    | "compound_assignment_expr"
+                            )
+                        {
+                            record_non_trait(node, &mut expr_non_trait_uses);
+                        } else if let Some(parent) = node.parent()
+                            && matches!(
+                                parent.kind(),
+                                "let_declaration"
+                                    | "const_item"
+                                    | "static_item"
+                                    | "field_initializer"
+                                    | "field_expression"
+                                    | "match_expression"
+                                    | "if_expression"
+                                    | "closure_expression"
+                            )
+                        {
+                            let role_is_val = match parent.kind() {
+                                "let_declaration" | "const_item" | "static_item"
+                                | "field_initializer" | "field_expression" | "match_expression" => {
+                                    parent.child_by_field_name("value") == Some(node)
+                                }
+                                "if_expression" => {
+                                    parent.child_by_field_name("condition") == Some(node)
+                                }
+                                "closure_expression" => {
+                                    parent.child_by_field_name("body") == Some(node)
+                                }
+                                _ => false,
+                            };
+                            if role_is_val {
+                                record_non_trait(node, &mut expr_non_trait_uses);
+                            }
+                        }
+                    }
+                    "struct_expression" => {
+                        if let Some(nn) = node.child_by_field_name("name") {
+                            record_leading_path_non_trait_ident(
+                                nn,
+                                source,
+                                &mut type_non_trait_uses,
+                                &mut strict_type_non_trait_uses,
+                            );
+                        }
+                    }
+                    "struct_pattern" | "tuple_struct_pattern" => {
+                        if let Some(tn) = node.child_by_field_name("type") {
+                            record_leading_path_non_trait_ident(
+                                tn,
+                                source,
+                                &mut type_non_trait_uses,
+                                &mut strict_type_non_trait_uses,
+                            );
+                        }
+                    }
+                    "call_expression" | "generic_function" => {
+                        if let Some(f) = node.child_by_field_name("function")
+                            && f.kind() == "identifier"
+                        {
+                            record_non_trait(f, &mut type_non_trait_uses);
+                        }
+                    }
+                    "macro_invocation" => {
+                        if let Some(m) = node.child_by_field_name("macro")
+                            && m.kind() == "identifier"
+                        {
+                            record_non_trait(m, &mut type_non_trait_uses);
+                        }
+                    }
+                    "scoped_identifier" | "scoped_type_identifier" => {
+                        if !matches!(
+                            node.parent().map(|p| p.kind()),
+                            Some("scoped_identifier" | "scoped_type_identifier")
+                        ) {
+                            let in_pattern_pos = kind == "scoped_identifier"
+                                && node.parent().is_some_and(|p| {
+                                    matches!(
+                                        p.kind(),
+                                        "match_pattern"
+                                            | "or_pattern"
+                                            | "tuple_pattern"
+                                            | "slice_pattern"
+                                            | "ref_pattern"
+                                            | "mut_pattern"
+                                            | "captured_pattern"
+                                    ) || (matches!(p.kind(), "field_pattern" | "let_condition")
+                                        && p.child_by_field_name("pattern") == Some(node))
+                                });
+                            let mut cur = node;
+                            while let Some(p) = cur.child_by_field_name("path") {
+                                cur = p;
+                            }
+                            match cur.kind() {
+                                "identifier" | "type_identifier" => {
+                                    record_non_trait(cur, &mut type_non_trait_uses);
+                                    if in_pattern_pos {
+                                        record_non_trait(cur, &mut strict_type_non_trait_uses);
+                                    }
+                                }
+                                "generic_type" | "generic_type_with_turbofish" => {
+                                    if let Some(t) = cur.child_by_field_name("type")
+                                        && matches!(t.kind(), "identifier" | "type_identifier")
+                                    {
+                                        record_non_trait(t, &mut type_non_trait_uses);
+                                        if in_pattern_pos {
+                                            record_non_trait(t, &mut strict_type_non_trait_uses);
+                                        }
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    "type_identifier" => {
+                        if let Some(parent) = node.parent()
+                            && matches!(
+                                parent.kind(),
+                                "parameter"
+                                    | "parameters"
+                                    | "function_type"
+                                    | "let_declaration"
+                                    | "field_declaration"
+                                    | "ordered_field_declaration_list"
+                                    | "type_arguments"
+                                    | "type_binding"
+                                    | "array_type"
+                                    | "reference_type"
+                                    | "pointer_type"
+                                    | "tuple_type"
+                                    | "generic_type"
+                                    | "generic_type_with_turbofish"
+                                    | "bracketed_type"
+                                    | "type_cast_expression"
+                                    | "impl_item"
+                                    | "qualified_type"
+                                    | "const_item"
+                                    | "static_item"
+                                    | "type_item"
+                                    | "function_item"
+                                    | "function_signature_item"
+                                    | "closure_parameters"
+                                    | "associated_type"
+                                    | "struct_pattern"
+                                    | "tuple_struct_pattern"
+                            )
+                        {
+                            record_non_trait(node, &mut type_non_trait_uses);
+                            record_non_trait(node, &mut strict_type_non_trait_uses);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        let next_in_macro =
+            frame.in_macro || matches!(kind, "macro_definition" | "macro_invocation");
+        let is_derive_attr = kind == "attribute"
+            && node
+                .named_child(0)
+                .is_some_and(|head| crate::visit_support::raw_node_text(source, head) == "derive");
+        let trait_node = if kind == "impl_item" {
+            node.child_by_field_name("trait")
+        } else {
+            None
+        };
+        let qual_alias = if kind == "qualified_type" {
+            node.child_by_field_name("alias")
+        } else {
+            None
+        };
+        let bounds_child = if matches!(kind, "where_predicate" | "trait_item") {
+            node.child_by_field_name("bounds")
+                .or_else(|| child_of_kind(node, "trait_bounds"))
+        } else {
+            None
+        };
+        let fn_trait_child = if kind == "function_type" {
+            node.child_by_field_name("trait")
+                .or_else(|| node.child_by_field_name("type"))
+        } else {
+            None
+        };
+        let scoped_path_child = if matches!(kind, "scoped_type_identifier" | "scoped_identifier") {
+            node.child_by_field_name("path")
+        } else {
+            None
+        };
+
+        let mut cursor = node.walk();
+        for ch in node.named_children(&mut cursor) {
+            let ck = ch.kind();
+            let (child_trait_zone, child_track_trait_zone) = if next_in_macro {
+                (true, false)
+            } else if (is_derive_attr && ck == "token_tree")
+                || matches!(ck, "trait_bounds" | "dynamic_type" | "abstract_type")
+            {
+                (true, true)
+            } else if matches!(ck, "use_declaration" | "attribute_item" | "token_tree") {
+                (true, false)
+            } else if kind == "function_type" {
+                if fn_trait_child == Some(ch) {
+                    (frame.in_trait_zone, frame.track_trait_zone)
+                } else {
+                    (false, false)
+                }
+            } else if scoped_path_child == Some(ch) {
+                (frame.in_trait_zone, false)
+            } else if kind == "higher_ranked_trait_bound" && ck == "type_parameters" {
+                (true, false)
+            } else if kind == "impl_item" {
+                if trait_node == Some(ch) {
+                    (true, true)
+                } else if ck == "type_parameters" {
+                    (true, false)
+                } else {
+                    (frame.in_trait_zone, frame.track_trait_zone)
+                }
+            } else if kind == "qualified_type" {
+                if qual_alias == Some(ch) {
+                    (true, true)
+                } else {
+                    (frame.in_trait_zone, frame.track_trait_zone)
+                }
+            } else if kind == "trait_item" {
+                if bounds_child == Some(ch) {
+                    (true, true)
+                } else if ck == "type_parameters" {
+                    (true, false)
+                } else {
+                    (frame.in_trait_zone, frame.track_trait_zone)
+                }
+            } else if kind == "where_predicate" {
+                if bounds_child == Some(ch) {
+                    (true, true)
+                } else {
+                    (frame.in_trait_zone, frame.track_trait_zone)
+                }
+            } else if ck == "type_arguments" {
+                (false, false)
+            } else {
+                (frame.in_trait_zone, frame.track_trait_zone)
+            };
+            stack.push(Frame {
+                node: ch,
+                in_trait_zone: child_trait_zone,
+                track_trait_zone: child_track_trait_zone,
+                in_macro: next_in_macro,
+            });
+        }
+    }
+
+    for name in &local_value_bindings {
+        expr_non_trait_uses.remove(name);
+    }
+    let mut non_trait_uses = type_non_trait_uses;
+    for (name, v) in expr_non_trait_uses {
+        non_trait_uses.insert(name.clone(), v);
+        strict_type_non_trait_uses.insert(name, v);
+    }
+    for name in trait_zone_uses.keys() {
+        non_trait_uses.remove(name);
+        strict_type_non_trait_uses.remove(name);
+    }
+
+    (
+        fn_names,
+        non_trait_uses,
+        strict_type_non_trait_uses,
+        trait_zone_uses,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inherited_parameter_copy_stops_once_output_budget_refuses() {
+        use std::fmt::Write;
+
+        let mut src = String::from("pub trait BigTrait<T: Clone + Send, const N: usize> {\n");
+        for i in 0..50 {
+            let _ = writeln!(src, "    fn m{i:02}();");
+        }
+        src.push_str("}\n");
+
+        TEST_COPIED_INHERITED_PAIRS.set(0);
+        let full = limits::with_output_budget(|| parse_source_with("t.rs", &src, true))
+            .expect("small trait fits full budget");
+        assert_eq!(full.symbols.len(), 51);
+        let full_copies = TEST_COPIED_INHERITED_PAIRS.get();
+        assert_eq!(full_copies, 50 * 2);
+
+        // Tight budget that runs out after a few methods: copying stops at refusal.
+        let one_method_approx = src.len() + 6 * (PARAM_PAIR_BYTES + 24);
+        TEST_COPIED_INHERITED_PAIRS.set(0);
+        let res = limits::with_test_output_budget(one_method_approx, || {
+            parse_source_with("t.rs", &src, true)
+        });
+        assert!(res.is_err(), "expected budget exceeded error");
+        let stopped_copies = TEST_COPIED_INHERITED_PAIRS.get();
+        assert!(
+            stopped_copies > 0 && stopped_copies < full_copies,
+            "expected inherited pair copies to stop after refusal: got {stopped_copies} vs full {full_copies}"
+        );
+    }
+
+    #[test]
+    fn parameter_name_indexing_is_linear_in_lookup_count() {
+        use std::fmt::Write;
+
+        let build_merge_src = |n: usize| -> String {
+            let mut src = String::from("impl<");
+            for i in 0..n {
+                if i > 0 {
+                    src.push_str(", ");
+                }
+                let _ = write!(src, "T{i}: Copy");
+            }
+            src.push_str("> S {\n    fn m<");
+            for i in 0..n {
+                if i > 0 {
+                    src.push_str(", ");
+                }
+                if i % 2 == 0 {
+                    let _ = write!(src, "T{i}: Send");
+                } else {
+                    let _ = write!(src, "U{i}: Sync");
+                }
+            }
+            src.push_str(">() {}\n}\n");
+            src
+        };
+
+        let run_count = |src: &str| -> usize {
+            TEST_PARAM_NAME_COMPARISONS.set(0);
+            let parsed = limits::with_output_budget(|| parse_source_with("t.rs", src, true))
+                .expect("indexed merge fits budget");
+            assert_eq!(parsed.symbols.len(), 1);
+            TEST_PARAM_NAME_COMPARISONS.get()
+        };
+
+        let small_merge = run_count(&build_merge_src(150));
+        let large_merge = run_count(&build_merge_src(600));
+        assert!(
+            small_merge >= 75 && large_merge <= small_merge * 5 && large_merge <= 3 * 600,
+            "merge comparison count should stay linear: 150->{small_merge}, 600->{large_merge}"
+        );
+
+        let parsed_order = parse_source_with(
+            "t.rs",
+            "impl<A: Copy, B: Clone, const C: usize> S { fn m<B: Send, D: Sync, const E: u8>() {} }",
+            true,
+        );
+        assert_eq!(
+            parsed_order.symbols[0].metadata.get("type_parameters"),
+            Some(&serde_json::json!([
+                ["A", "Copy"],
+                ["B", "Send"],
+                ["D", "Sync"]
+            ]))
+        );
+        assert_eq!(
+            parsed_order.symbols[0].metadata.get("const_parameters"),
+            Some(&serde_json::json!([["C", "usize"], ["E", "u8"]]))
+        );
+
+        let build_where_src = |n: usize| -> String {
+            let mut src = String::from("pub fn f<");
+            for i in 0..n {
+                if i > 0 {
+                    src.push_str(", ");
+                }
+                let _ = write!(src, "T{i}");
+            }
+            src.push_str(">() where ");
+            for i in 0..n {
+                if i > 0 {
+                    src.push_str(", ");
+                }
+                let _ = write!(src, "T{i}: Send, T{i}: Sync");
+            }
+            src.push_str(" {}\n");
+            src
+        };
+
+        let small_where = run_count(&build_where_src(150));
+        let large_where = run_count(&build_where_src(600));
+        assert!(
+            small_where >= 300 && large_where <= small_where * 5 && large_where <= 4 * 600,
+            "where comparison count should stay linear: 150->{small_where}, 600->{large_where}"
+        );
+    }
+
+    #[test]
+    fn function_parameter_bounds_stop_once_output_budget_refuses() {
+        use std::fmt::Write;
+
+        let long_name = "P".repeat(16_000);
+        let mut src = format!("pub fn f<{long_name}: ");
+        for i in 0..64 {
+            if i > 0 {
+                src.push_str(" + ");
+            }
+            let _ = write!(src, "B{i:02}");
+        }
+        src.push_str(">() {}");
+
+        let full = limits::with_output_budget(|| parse_source_with("t.rs", &src, true))
+            .expect("64 bounds fit full budget");
+        assert_eq!(full.symbols.len(), 1);
+        let full_rels = full.relationships.len();
+        assert_eq!(full_rels, 64);
+
+        let tight_budget = src.len() + 2 * long_name.len() + 10 * long_name.len();
+        let res =
+            limits::with_test_output_budget(tight_budget, || parse_source_with("t.rs", &src, true));
+        assert!(
+            res.is_err(),
+            "expected budget exceeded error for long param bounds"
+        );
+    }
+
+    #[test]
+    fn format_trait_bounds_stops_appending_once_output_budget_refuses() {
+        use std::fmt::Write;
+
+        let binder_lt = format!("'{}", "a".repeat(2_000));
+        let mut src = format!("pub fn f<T>() where for<{binder_lt}> T: ");
+        for i in 0..64 {
+            if i > 0 {
+                src.push_str(" + ");
+            }
+            let _ = write!(src, "B{i:02}");
+        }
+        src.push_str(" {}");
+
+        TEST_FORMAT_BOUND_APPENDS.set(0);
+        let full = limits::with_output_budget(|| parse_source_with("t.rs", &src, true))
+            .expect("64 bounds fit full budget");
+        assert_eq!(full.symbols.len(), 1);
+        assert_eq!(TEST_FORMAT_BOUND_APPENDS.get(), 64);
+
+        let tight_budget = src.len() + 12 * 2_020;
+        TEST_FORMAT_BOUND_APPENDS.set(0);
+        let res =
+            limits::with_test_output_budget(tight_budget, || parse_source_with("t.rs", &src, true));
+        assert!(res.is_err(), "expected budget exceeded error");
+        let stopped = TEST_FORMAT_BOUND_APPENDS.get();
+        assert!(
+            stopped > 0 && stopped < 64,
+            "expected bound building to stop once budget refuses: got {stopped}"
+        );
     }
 }

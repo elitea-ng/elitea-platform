@@ -18,6 +18,7 @@
 //! symbols and relations its parser found ([`parse`]). The LLM extraction
 //! (P3d), communities and embeddings (P3e) add to the same step.
 
+pub mod estimate;
 pub mod source;
 
 // The store-free steps (selection, comparison, parsing, the file nodes, the
@@ -156,14 +157,19 @@ pub struct ModelOptions {
 }
 
 impl ModelOptions {
+    /// `min_file_lines` of a run (the Python pipeline's).
+    pub const MIN_FILE_LINES: usize = 20;
+    /// `min_file_chars` of a run (the Python pipeline's).
+    pub const MIN_FILE_CHARS: usize = 300;
+
     /// The Python pipeline's defaults around `model`.
     #[must_use]
     pub fn new(model: extract::Model) -> Self {
         Self {
             model,
             tuning: extract::Tuning::default(),
-            min_file_lines: 20,
-            min_file_chars: 300,
+            min_file_lines: Self::MIN_FILE_LINES,
+            min_file_chars: Self::MIN_FILE_CHARS,
         }
     }
 }
@@ -321,7 +327,7 @@ impl Drop for JobScratch {
     }
 }
 
-fn store_error(error: &StoreError) -> EngineError {
+pub(crate) fn store_error(error: &StoreError) -> EngineError {
     if let StoreError::Deleted(message) = error {
         // The toolkit was deleted (the lease's fence): not a store failure,
         // a refusal, and the host reads the code.
@@ -521,6 +527,19 @@ async fn clone(
     source: &Source,
     context: &Context,
 ) -> Result<(JobScratch, elitea_repo_ingest::ClonedRepository), EngineError> {
+    // A GitHub App source clones with an installation token (#3886); a stop
+    // ends the wait for GitHub.
+    let stop = context.stop_signal();
+    let prepared = source::github_app::clone_config(
+        source,
+        repo_config,
+        &settings.git_allowlist,
+        settings.limits.clone_timeout,
+    );
+    let config = tokio::select! {
+        config = prepared => config?,
+        () = stop.stopped() => return Err(EngineError::cancelled()),
+    };
     let scratch = JobScratch(settings.scratch_path.join(format!(
         "inventory-{}-{}-{}",
         key.project_id,
@@ -543,9 +562,10 @@ async fn clone(
         })
     };
     context.thinking(format!("[fetch] Cloning {}", source.active_branch()));
-    let cloned = elitea_repo_ingest::ingest(repo_config, settings, &scratch.0, cancel).await;
+    let cloned =
+        elitea_repo_ingest::ingest(config.repo_config(), settings, &scratch.0, cancel).await;
     watcher.abort();
-    let cloned = cloned?;
+    let cloned = cloned.map_err(|error| config.explain(error))?;
     context.checkpoint()?;
     Ok((scratch, cloned))
 }

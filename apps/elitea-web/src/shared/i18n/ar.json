@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "المزيد من الإجراءات",
   "features.agentLifecycle.menu.publish": "نشر",
   "features.agentLifecycle.menu.shareEntity": "مشاركة",
+  "features.agentLifecycle.menu.sharePipeline": "مشاركة",
   "features.agentLifecycle.menu.shareVersion": "مشاركة",
   "features.agentLifecycle.menu.unpublish": "إلغاء النشر",
   "features.agentLifecycle.menu.versionGroup": "الإصدار",
@@ -4758,7 +4759,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "غير محدد",
   "pages.admin.llmProviders.field.authMode": "المصادقة",
   "pages.admin.llmProviders.field.authModeKey": "المفتاح",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "هوية عبء العمل (حساب خدمة GKE)",
   "pages.admin.llmProviders.field.tokenAudience": "جمهور الرمز",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "اختياري. جمهور رمز Google ID المرسل إلى DIAL. إذا ترك فارغًا يُستخدم أصل نقطة النهاية.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "استخدام نقاط نهاية متوافقة مع Anthropic",
@@ -5119,5 +5119,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. هذه الأداة مفعّلة لهذا الوكيل: يمكنك إيقافها.",
   "shared.ui.filterBar.clear": "مسح عوامل التصفية",
   "pages.admin.accessHistory.filter.group": "عوامل تصفية سجل الوصول",
-  "features.agentLifecycle.publish.blockedByPolicy": "نشر الوكلاء محظور في هذا النشر لهذا المشروع. يمكن للمسؤول تغيير ذلك في الميزات، ضمن نشر الوكلاء."
+  "features.agentLifecycle.publish.blockedByPolicy": "نشر الوكلاء محظور في هذا النشر لهذا المشروع. يمكن للمسؤول تغيير ذلك في الميزات، ضمن نشر الوكلاء.",
+  "chat-participants.modal.save": "حفظ",
+  "chat-participants.modal.wholeTeam": "الفريق بالكامل ({{count}})"
 }

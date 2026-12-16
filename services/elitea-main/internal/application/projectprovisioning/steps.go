@@ -79,6 +79,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 )
 
 // Step names, as they appear in a Result's status records.
@@ -1122,14 +1124,12 @@ func (p *Provisioner) liveBucketCount(ctx context.Context, projectID int64) (int
 	if !present {
 		return 0, nil
 	}
-	var live int
-	if err := p.pool.QueryRow(ctx,
-		`SELECT count(*) FROM elitea_storage.buckets WHERE project_id = $1 AND deleted_at IS NULL`,
-		projectID,
-	).Scan(&live); err != nil {
+	// The same set TeardownProjectBuckets purges (one sqlc definition, #3530).
+	live, err := sqlcgen.New(p.pool).CountProjectBucketsForTeardown(ctx, projectID)
+	if err != nil {
 		return 0, fmt.Errorf("count live buckets: %w", err)
 	}
-	return live, nil
+	return int(live), nil
 }
 
 /* ── project_admin ─────────────────────────────────────────────────────── */

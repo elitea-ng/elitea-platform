@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { useState } from 'react';
 
+import { fetchProjectSkills } from '@/api/queries/conversationSkills';
 import { fetchAgentSkills, fetchToolkitTools } from '@/api/queries/skillsTools';
 import { Composer, type PickResult } from '@/features/chat/Composer';
 import type { ActiveTrigger } from '@/features/chat/mentions/mentions';
@@ -10,6 +11,7 @@ import {
   skillInsert,
   skillRows,
   skillsEntryMatches,
+  skillSubtitle,
   slashPhase,
   toolInsert,
   toolkitInsert,
@@ -73,6 +75,13 @@ describe('the skill phase (ADR-0050 amendment 1, A1.5)', () => {
     ]);
     expect(rows[0].subtitle).toBe('Skill');
     expect(skillRows(options, [], 'SUM').map((row) => row.title)).toEqual(['summarize']);
+  });
+
+  it('puts the argument hint before the description on the second line (issue 3895)', () => {
+    expect(skillSubtitle({ description: 'Short summaries', argumentHint: '[file]' })).toBe('[file] · Short summaries');
+    expect(skillSubtitle({ description: '', argumentHint: '[file]' })).toBe('[file]');
+    expect(skillSubtitle({ description: '' })).toBe('Skill');
+    expect(skillRows([{ id: 1, name: 'review', description: 'Reviews', argumentHint: '[pr]' }], [], '')[0].subtitle).toBe('[pr] · Reviews');
   });
 
   it('badges an unpinned foreign skill the project has not trusted, from the listing row alone', () => {
@@ -194,6 +203,63 @@ describe('skills and toolkit tools (1.1 reads)', () => {
       },
     });
     await expect(fetchAgentSkills(7, 310, server.client)).resolves.toEqual([{ name: 'summarize', description: 'Short summaries' }]);
+  });
+
+  // Issue 3895 (client contract 1.134): a skill whose frontmatter says `user-invocable: false` is not offered,
+  // and a skill's argument hint rides along. A server before 1.134 sends neither field.
+  it('leaves out an agent skill that says user_invocable false and carries the hint', async () => {
+    const server = fakeServer();
+    const row = { project_id: '7', is_default: false, type: 'skill', created_at: '2026-10-05T09:00:00Z', updated_at: '0001-01-01T00:00:00Z' };
+    server.on('GET', '/elitea_core/application_skills/prompt_lib/7/310', {
+      status: 200,
+      body: {
+        items: [
+          { ...row, id: '4', name: 'summarize', description: 'Short summaries', user_invocable: true, argument_hint: '[file]' },
+          { ...row, id: '5', name: 'internal', description: 'Model only', user_invocable: false },
+        ],
+        total: 2,
+        page: 1,
+        page_size: 50,
+        total_pages: 1,
+        max_skills: 5,
+        skills: [
+          { skill_id: 4, name: 'summarize', description: 'Short summaries', version_name: 'base', version_missing: false },
+          { skill_id: 5, name: 'internal', description: 'Model only', version_name: 'base', version_missing: false },
+        ],
+      },
+    });
+    await expect(fetchAgentSkills(7, 310, server.client)).resolves.toEqual([{ name: 'summarize', description: 'Short summaries', argumentHint: '[file]' }]);
+  });
+
+  it('leaves out a project skill that says user_invocable false, carries the hint, and offers every skill of a server before 1.134', async () => {
+    const server = fakeServer();
+    server.on('GET', '/elitea_core/skills/prompt_lib/7', {
+      status: 200,
+      body: {
+        items: [
+          { id: '4', name: 'summarize', description: 'Short', argument_hint: ' [file] ' },
+          { id: '5', name: 'internal', description: '', user_invocable: false },
+          { id: '6', name: 'translate', description: '' },
+        ],
+        total: 3,
+        page: 1,
+        page_size: 100,
+        total_pages: 1,
+      },
+    });
+    const options = await fetchProjectSkills(7, server.client);
+    expect(options).toEqual([
+      { id: 5, name: 'internal', description: '', untrusted: false, userInvocable: false },
+      { id: 4, name: 'summarize', description: 'Short', untrusted: false, argumentHint: '[file]' },
+      { id: 6, name: 'translate', description: '', untrusted: false },
+    ]);
+    // The /skill picker leaves the hidden one out, unless it is pinned (so it can be unpinned).
+    expect(skillRows(options, [], '').map((row) => row.title)).toEqual(['summarize', 'translate']);
+    expect(skillRows(options, [{ skillId: 5, untrusted: false }], '').map((row) => [row.title, row.badge])).toEqual([
+      ['internal', 'Pinned'],
+      ['summarize', null],
+      ['translate', null],
+    ]);
   });
 
   it("lists a toolkit's tools, and reads discovery switched off as not available", async () => {

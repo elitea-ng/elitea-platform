@@ -38,6 +38,7 @@ import { flowEditorContainerSx, flowEditorStateBarSx, FLOW_EDITOR_DEFAULT_VIEWPO
 import type { CanvasArrangeOrientation } from './canvas-controls';
 import { FlowEditorBackground, FlowEditorCanvasControls } from './FlowEditorCanvasControls';
 import { FlowEditorProvider } from './FlowEditorProvider';
+import { PipelineNoticeToast } from './PipelineNoticeToast';
 import { flowEditorFitViewOptions } from './flowEditorFitView';
 import { FlowEditorStateToggle } from './FlowEditorStateToggle';
 import { FlowEmptyState } from './empty-state';
@@ -115,6 +116,8 @@ const FlowEditorImpl = forwardRef<FlowEditorHandle, FlowEditorProps>(function Fl
   const { colorScheme } = useColorScheme();
   const [expandAll] = useState(true);
   const [isCanvasLocked, setIsCanvasLocked] = useState(false);
+  const [duplicateNotice, setDuplicateNotice] = useState<string>();
+  const clearDuplicateNotice = useCallback(() => setDuplicateNotice(undefined), []);
   const [orientation, setOrientation] = useState<CanvasArrangeOrientation>('TB');
   const [isStateDrawerOpen, setIsStateDrawerOpen] = useState(false);
   const [stateDrawerWidth, setStateDrawerWidth] = useState(0);
@@ -129,6 +132,8 @@ const FlowEditorImpl = forwardRef<FlowEditorHandle, FlowEditorProps>(function Fl
   const fitViewVoid = useCallback(() => {
     void fitView(flowEditorFitViewOptions(editorRef.current?.querySelector<HTMLElement>('.react-flow') ?? null));
   }, [fitView, editorRef]);
+  // A "Used by" chip brings its node into view at the current zoom.
+  const revealNode = useCallback((id: string) => void fitView({ nodes: [{ id }], minZoom: getZoom(), maxZoom: getZoom(), duration: 200 }), [fitView, getZoom]);
   const nodesInitialized = useNodesInitialized({ includeHiddenNodes: true });
 
   const [flowNodes, setFlowNodes] = useNodesState<FlowNode>(cachedNodes.length ? [...cachedNodes] : [...initialNodes]);
@@ -206,7 +211,11 @@ const FlowEditorImpl = forwardRef<FlowEditorHandle, FlowEditorProps>(function Fl
     (nodeId: string): FlowNode | undefined => {
       if (safeDisabled) return undefined;
       onCanvasNodeInteraction?.();
-      return onDuplicateNode(nodeId, versionToolNames);
+      const copy = onDuplicateNode(nodeId, versionToolNames);
+      if (copy) {
+        setDuplicateNotice(t('pipelines.flowEditor.duplicatedNotice', '{{name}} duplicated as {{copy}}', { name: nodeId, copy: copy.id }));
+      }
+      return copy;
     },
     [onDuplicateNode, safeDisabled, versionToolNames, onCanvasNodeInteraction],
   );
@@ -277,7 +286,7 @@ const FlowEditorImpl = forwardRef<FlowEditorHandle, FlowEditorProps>(function Fl
   );
 
   const { nodeTypes, edgeTypes } = useFlowEditorNodeTypes({ versionTools, llmSettings });
-  const { selectedNodeId, isNodeDrawerOpen, handleSelectNode, handleCloseNodeDrawer } = useFlowEditorNodeSelection(visibleFlowNodes, setFlowNodes, onCanvasNodeInteraction);
+  const { selectedNodeId, isNodeDrawerOpen, handleSelectNode, handleCloseNodeDrawer } = useFlowEditorNodeSelection(visibleFlowNodes, setFlowNodes, onCanvasNodeInteraction, sxDisplay !== 'none', revealNode);
   const { drawerRightOffset, minimapRightOffset } = computeDockingOffsets(isNodeDrawerOpen, isStateDrawerOpen, stateDrawerWidth);
 
   return (
@@ -285,6 +294,11 @@ const FlowEditorImpl = forwardRef<FlowEditorHandle, FlowEditorProps>(function Fl
       sx={combineSx(flowEditorContainerSx, sx)}
       ref={editorRef}
     >
+      <PipelineNoticeToast
+        message={duplicateNotice}
+        onClose={clearDuplicateNotice}
+        testId="pipeline-duplicate-notice"
+      />
       <Box sx={flowEditorStateBarSx}>
         <RunStateNodeGroup
           deleteRunNode={deleteRunNode}

@@ -147,6 +147,12 @@ export const PipelineSchedule = zod
       .describe(
         "What a run does at a step that needs a person's approval (a sensitive tool or a review node), when no person is there. `fail` ends the run with `approval_required_unattended`. `skip` refuses the step, and the model reads that it was skipped. `notify_and_wait` pauses the run, notifies its owner, and ends it with `approval_timed_out` when nobody answers in time. A run never approves on its own. The value shown is the schedule's own value, else the platform default `approvals.unattended_default` (default `fail`). Each run keeps the value it started with.\n",
       ),
+    timezone: zod
+      .string()
+      .nullish()
+      .describe(
+        "Client contract 1.133. The IANA time zone the cron is evaluated in, for example `Europe/Berlin`. Absent or null is UTC, which is what every schedule saved before 1.133 uses. `next_run` is computed in this zone. A local time the clock skips (the spring change) runs once at the instant the clock jumps, and a local time the clock repeats (the autumn change) runs once, at its first occurrence.\n",
+      ),
   })
   .describe(
     "One pipeline version's cron schedule (schedules.go scheduleView). `configured: false` is the answer for a pipeline with no schedule. `grant` is the stored grant of a `workspace_thread` schedule, with the default filled in when none was saved.\n",

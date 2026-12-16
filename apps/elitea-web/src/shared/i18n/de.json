@@ -3680,8 +3680,9 @@
   "features.agentLifecycle.menu.label": "Lebenszyklus-Aktionen",
   "features.agentLifecycle.menu.open": "Weitere Aktionen",
   "features.agentLifecycle.menu.publish": "Veröffentlichen",
-  "features.agentLifecycle.menu.shareEntity": "Anteil",
-  "features.agentLifecycle.menu.shareVersion": "Anteil",
+  "features.agentLifecycle.menu.shareEntity": "Teilen",
+  "features.agentLifecycle.menu.sharePipeline": "Teilen",
+  "features.agentLifecycle.menu.shareVersion": "Teilen",
   "features.agentLifecycle.menu.unpublish": "Veröffentlichung aufheben",
   "features.agentLifecycle.menu.versionGroup": "VERSION",
   "features.agentLifecycle.notice.forked": "Im gewählten Projekt wurde eine Kopie erstellt.",
@@ -4758,7 +4759,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Nicht angegeben",
   "pages.admin.llmProviders.field.authMode": "Authentifizierung",
   "pages.admin.llmProviders.field.authModeKey": "Schlüssel",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "Workload Identity (GKE-Dienstkonto)",
   "pages.admin.llmProviders.field.tokenAudience": "Token-Audience",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "Optional. Die Audience des an DIAL gesendeten Google-ID-Tokens. Leer verwendet den Ursprung des Endpunkts.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Anthropic-kompatible Endpunkte verwenden",
@@ -5119,5 +5119,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Für diesen Agenten ist es aktiviert: Sie können es ausschalten.",
   "shared.ui.filterBar.clear": "Filter löschen",
   "pages.admin.accessHistory.filter.group": "Filter für den Zugriffsverlauf",
-  "features.agentLifecycle.publish.blockedByPolicy": "Das Veröffentlichen ist auf dieser Bereitstellung für dieses Projekt blockiert. Ein Administrator kann das unter „Funktionen“, „Agent-Veröffentlichung“ ändern."
+  "features.agentLifecycle.publish.blockedByPolicy": "Das Veröffentlichen ist auf dieser Bereitstellung für dieses Projekt blockiert. Ein Administrator kann das unter „Funktionen“, „Agent-Veröffentlichung“ ändern.",
+  "chat-participants.modal.save": "Speichern",
+  "chat-participants.modal.wholeTeam": "Ganzes Team ({{count}})"
 }

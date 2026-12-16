@@ -50,3 +50,13 @@ def test_v2_declares_the_graph_transfer_tools_on_the_inventory_family_only() -> 
 def test_smart_normalize_types_no_longer_claims_to_run_after_ingestion() -> None:
     (tool,) = [t for t in _tools("legacy-v2")["inventory"] if t["name"] == "smart_normalize_types"]
     assert "automatically" not in tool["description"]
+
+
+def test_run_ingestion_declares_the_estimate_and_the_confirmation() -> None:
+    v1, v2 = _tools("legacy-v1"), _tools("legacy-v2")
+    (before,) = [t for t in v1["inventory"] if t["name"] == "run_ingestion"]
+    (after,) = [t for t in v2["inventory"] if t["name"] == "run_ingestion"]
+    schema = dict(after["args_schema"])
+    for added in ("estimate_only", "confirm"):
+        assert schema.pop(added)["type"] == "Boolean"
+    assert schema == before["args_schema"]

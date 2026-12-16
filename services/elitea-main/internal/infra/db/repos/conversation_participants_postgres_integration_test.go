@@ -193,3 +193,75 @@ WHERE m.conversation_id = $1`, conversationID).Scan(&name); err != nil {
 		t.Fatalf("participant meta name = %v, want \"Foo\"", name)
 	}
 }
+
+// Issue 3363: the toolkit Test chat adds its toolkit with only id and
+// project_id, and the participant then rendered as the fallback "Elitea".
+// The name now comes from the toolkit row; a name the client did send wins.
+func TestAddParticipantFillsAMissingToolkitName(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	repo := NewConversationsRepo(pool)
+	conversationID := seedConversation(t, repo)
+	ctx := context.Background()
+
+	seedToolkitTables(t, repo)
+	if _, err := pool.Exec(ctx, `
+INSERT INTO p_1.elitea_tools (id, type, name, description, owner_id, author_id)
+VALUES (3363, 'ado_boards', 'ado-board-tools', '', 7, 7),
+       (3364, 'github', 'stored-name', '', 7, 7)`); err != nil {
+		t.Fatalf("seed toolkits: %v", err)
+	}
+	for _, meta := range []map[string]any{
+		{"id": 3363, "project_id": 1},
+		{"id": 3364, "project_id": 1, "name": "sent-name"},
+	} {
+		if err := repo.AddParticipant(ctx, "1", conversationID, map[string]any{"entity_name": "toolkit", "entity_meta": meta}); err != nil {
+			t.Fatalf("add toolkit participant: %v", err)
+		}
+	}
+
+	rows, err := pool.Query(ctx, `
+SELECT p.entity_meta->>'id', p.meta->>'name'
+FROM p_1.chat_participant_mapping m JOIN p_1.chat_participants p ON p.id = m.participant_id
+WHERE m.conversation_id = $1`, conversationID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	got := map[string]string{}
+	for rows.Next() {
+		var id, name string
+		if err := rows.Scan(&id, &name); err != nil {
+			t.Fatal(err)
+		}
+		got[id] = name
+	}
+	if got["3363"] != "ado-board-tools" || got["3364"] != "sent-name" {
+		t.Fatalf("participant names = %v, want 3363 filled from the toolkit and 3364 keeping the sent name", got)
+	}
+}
+
+// A toolkit chatted with before the name was sent has a nameless participant
+// row; the next add gives it the toolkit's name instead of reusing it blank.
+func TestAddParticipantBackfillsANamelessToolkitParticipant(t *testing.T) {
+	pool := newMigratedPostgresIntegrationPool(t)
+	repo := NewConversationsRepo(pool)
+	seedToolkitTables(t, repo)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `INSERT INTO p_1.elitea_tools (id, type, name, description, owner_id, author_id) VALUES (3365, 'github', 'late-name', '', 7, 7)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO p_1.chat_participants (uuid, entity_name, entity_meta, meta) VALUES (gen_random_uuid(), 'toolkit', '{"id":3365,"project_id":1}'::jsonb, '{}'::json)`); err != nil {
+		t.Fatal(err)
+	}
+	conversationID := seedConversation(t, repo)
+	if err := repo.AddParticipant(ctx, "1", conversationID, map[string]any{"entity_name": "toolkit", "entity_meta": map[string]any{"id": 3365, "project_id": 1}}); err != nil {
+		t.Fatal(err)
+	}
+	var name string
+	if err := pool.QueryRow(ctx, `SELECT meta->>'name' FROM p_1.chat_participants WHERE entity_meta->>'id' = '3365'`).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	if name != "late-name" {
+		t.Fatalf("participant name = %q, want late-name", name)
+	}
+}

@@ -20,9 +20,9 @@ use serde_json::{Map, Value};
 
 use super::client::{
     GitHubRequestKind, GitHubRest, REQUEST_TIMEOUT, project_commit_tree_sha, project_tree_sha,
-    unsupported_authentication, validate_repository,
+    validate_repository,
 };
-use super::config::{GitHubAuthKind, GitHubToolkitConfig};
+use super::config::GitHubToolkitConfig;
 use crate::egress::HostAllowlist;
 use crate::source::{
     Backoff, Failure, Listed, ListingCache, SourceHttp, SourceLimits, Timeouts, references,
@@ -67,15 +67,6 @@ impl GitHubSource {
             .map_err(|error| {
                 Failure::Client(error.to_string()).into_source_error(PROVIDER, None)
             })?;
-        // Repository requests refuse App auth (only the probe signs a JWT),
-        // so refuse it here rather than fail every request later.
-        if config.auth_kind() == GitHubAuthKind::App {
-            return Err(Failure::Client(format!(
-                "the credential cannot be used: {}",
-                unsupported_authentication()
-            ))
-            .into_source_error(PROVIDER, None));
-        }
         let branch = config.active_branch().to_owned();
         let rest = GitHubRest::new(config, http.transport()).map_err(|error| {
             Failure::Client(error.to_string()).into_source_error(PROVIDER, None)
@@ -117,7 +108,13 @@ impl GitHubSource {
         self
     }
 
-    fn request(&self, path: &[&str], query: &[(&str, String)]) -> Result<Request, Failure> {
+    async fn request(&self, path: &[&str], query: &[(&str, String)]) -> Result<Request, Failure> {
+        // A GitHub App reads with an installation token (minted, cached and
+        // refreshed by the client); any other credential has nothing to do.
+        self.rest
+            .prepare()
+            .await
+            .map_err(|error| Failure::Client(error.to_string()))?;
         let mut segments = vec!["repos", self.owner.as_str(), self.repository.as_str()];
         segments.extend_from_slice(path);
         self.rest
@@ -131,9 +128,26 @@ impl GitHubSource {
             .map_err(|error| Failure::Client(error.to_string()))
     }
 
+    async fn blob(&self, handle: &str) -> Result<Vec<u8>, Failure> {
+        let mut request = self.request(&["git", "blobs", handle], &[]).await?;
+        request
+            .headers_mut()
+            .insert(ACCEPT, HeaderValue::from_static(RAW_ACCEPT));
+        self.http.raw(request).await
+    }
+
     async fn get(&self, path: &[&str], query: &[(&str, String)]) -> Result<Value, Failure> {
-        let request = self.request(path, query)?;
-        Ok(self.http.json(request).await?.1)
+        let request = self.request(path, query).await?;
+        match self.http.json(request).await {
+            Err(Failure::Status(StatusCode::UNAUTHORIZED)) if self.rest.uses_app() => {
+                // The installation token was revoked early: one fresh token,
+                // one retry.
+                self.rest.forget_installation_token();
+                let request = self.request(path, query).await?;
+                Ok(self.http.json(request).await?.1)
+            }
+            other => Ok(other?.1),
+        }
     }
 
     /// The branch's (or tag's, or sha's) root tree sha, parsed by the
@@ -295,13 +309,13 @@ impl ContentSource for GitHubSource {
         self.http
             .check_size(listed.reference.size)
             .map_err(failed)?;
-        let mut request = self
-            .request(&["git", "blobs", &listed.handle], &[])
-            .map_err(failed)?;
-        request
-            .headers_mut()
-            .insert(ACCEPT, HeaderValue::from_static(RAW_ACCEPT));
-        let bytes = self.http.raw(request).await.map_err(failed)?;
+        let bytes = match self.blob(&listed.handle).await {
+            Err(Failure::Status(StatusCode::UNAUTHORIZED)) if self.rest.uses_app() => {
+                self.rest.forget_installation_token();
+                self.blob(&listed.handle).await.map_err(failed)?
+            }
+            other => other.map_err(failed)?,
+        };
         let mut reference = listed.reference.clone();
         reference.size = bytes.len() as u64;
         let mut metadata = Map::new();
@@ -496,31 +510,63 @@ mod tests {
         }
     }
 
+    /// A GitHub App credential indexes through an installation token, minted
+    /// from the App JWT and narrowed to the repository (it used to be refused
+    /// when the source was built).
     #[tokio::test]
-    async fn a_github_app_credential_is_refused_up_front() {
+    async fn a_github_app_credential_lists_and_fetches_through_an_installation_token() {
+        const KEY_BODY: &str = "MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDIp4UApaJQ247TbIW43Pg8S+GVMRT6qsdhbg6iSSL6a3qwH4VYLIFcw73rXtRnYrxTasyqi3JwWwDO8xay7FCPuWlyQbnjQjhBnMz3M57riwYhR69PWTL2E9m8CucL9tVtRDLoPhN2dYdTG/qd1WUxdBJEvnXovJImufpEtLihATWNfou3XQxySk8R7Od3diY/rv55YS6x1xZG536JgoZr4UAOr8NYDTE5tBqqc4AYc3LyLjW9VbKISWFlyIHtFU1YESRcUtVswJ1JFtTypQvPWuCiY39M+mv52q/BE9uoODtt19pt2Nsi2FEKjTEVmDMIkJoaAzJReqVeiW4VQkmzAgMBAAECggEAI6TukZDa5rY6BwDOOGq4hi2Moy4W5fiUdpBQdS+80PNq1gKjc2hkipATGs67uKnnfoIIXXtsFt1zpU+1ho9IOF/dhXh7hw1qZO1v07IN1xXZPuw3DkdwMBqSoT7mkE+G1mQ5DtyIJJD4OyFLQeJ4mXJfFGspEvD8nXiIJtBbw+3cMzbUJRYwTWfTxIHfkq7uuXUs1zn3hGm1Ku3WIQo/e3+y1eiecSTqJqrGGWLtZjB6689c59RI0leT6jM4tizOIQ3BkUXAetn/HRFbKZRcNFhh0e7+G6QIVTFX/wXHbLZsJWkPzHxNX2USoWqgpnmgiGZSGTbAt/CJ492NeX0K8QKBgQD4W6jcKVAjlu6SKrhVlhO8RdjYs4IC+Mi4/1eyhvCtgtPhrHxWb/5zHPrlYZrt3E5rdhvcshNkcOM9cS1MxwPCnJshs+eWnjXwkl+tWy3ceroc21xAhu9XHrPqNLuyX04YHV/B0Rg23aC+/C8aQmikq30yeLxFpTiz0jQdSDgnFwKBgQDO1BfuiMQBoDRDYfUx3NfwJXcw5AX81U625OU5aOZc5WBC3I/F4W5S5r3D3CbsiunD+JGxxEuR+xFjSinxQkT9hQ/Vjp5PX53wJ1WmGQmM/VyBlSN6htfCR/Y8ra9nuUiV1qphlTrckdy1wY2VreK/RG3QZcFRlrlv+mFWGXaTxQKBgQC/yYCHq3uQUDChPU4mAYPyAvomtdBzXQ0cF0rwuVXIl9vpTNqjoU6cNEfntM0AW/1O7OEtN3LUQHyq6Ogzfwf/VBJUH2p6nGhJA6/Q3jV3Kmrod9kwl0LiQvpqpRhA8WoMIzrcIA0T6WgFtBbnr1rBtxAyVpwFKEa2TmAiMK/0NwKBgDW7gCQmP9W0Sx+eWVcE6symzxpSgwO2XubA/JQ3nnFP3fxA1NExybmb3Hz/utUFGcohz6gBOSjJszC6Wb8l2kqKwRxYGuTAEIYNkgC+zG5mfBvmJPt2AKOmkmAdN06ZIjRbOpRzcoFPG6nUiPXz4M6T9nuHk/ugTri6sYLuxpGJAoGBALI0mlazlyncjdZYq8GNnN8HaQu6uMahky1cgJjnN5LSq8jC03gEhHwyPlFSmjKVXD0En2YyQC5dEZAtFde76EJMAqtU3ZbEDADY/0H1ajcguEPUXBtey/xQ2y5tWgsXtaF0PeIfamGlgC2pAnH72m5MbRKuM5IiUql/qXNlOreq";
         let settings = json!({
             "github_configuration": {
                 "base_url": "https://api.github.com",
                 "app_id": "42",
-                "app_private_key": "not used before the refusal",
+                "app_private_key": format!("-----BEGIN PRIVATE KEY-----\n{KEY_BODY}\n-----END PRIVATE KEY-----"),
             },
-            "repository": "EliteaAI/demo",
+            "repository": "EliteaAI/app-source",
             "active_branch": "main",
             "base_branch": "main",
             "selected_tools": ["read_file"],
         });
         let config =
             GitHubToolkitConfig::parse(settings.as_object().expect("settings")).expect("config");
-        assert_eq!(config.auth_kind(), GitHubAuthKind::App);
-        let transport = Scripted::new(|_, _| panic!("no request may be sent"));
-        let refused = GitHubSource::new(config, allow(), transport.clone())
-            .err()
-            .expect("refused");
-        assert!(
-            refused.to_string().contains("credential cannot be used"),
-            "{refused}"
-        );
-        assert_eq!(transport.seen(), [] as [String; 0]);
+        let expires = (chrono::Utc::now() + chrono::Duration::hours(1))
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+        let transport = Scripted::new(move |request, _| match request.url().path() {
+            "/repos/EliteaAI/app-source/installation" => Reply::json(&json!({"id": 9})),
+            "/app/installations/9/access_tokens" => {
+                Reply::json(&json!({"token": "ghs_made_up", "expires_at": expires}))
+                    .with_status(StatusCode::CREATED)
+            }
+            path => {
+                let bearer = request
+                    .headers()
+                    .get(crate::transport::header::AUTHORIZATION)
+                    .and_then(|value| value.to_str().ok());
+                assert_eq!(bearer, Some("Bearer ghs_made_up"), "{path}");
+                match path {
+                    "/repos/EliteaAI/app-source/branches/main" => Reply::json(&branch()),
+                    "/repos/EliteaAI/app-source/git/trees/1111111111111111111111111111111111111111" => {
+                        Reply::json(&json!({"truncated": false, "tree": [
+                            entry("README.md", "blob", README, Some(5)),
+                        ]}))
+                    }
+                    "/repos/EliteaAI/app-source/git/blobs/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" => {
+                        Reply::bytes(b"hello")
+                    }
+                    other => panic!("unexpected request {other}"),
+                }
+            }
+        });
+        let source = GitHubSource::new(config, allow(), transport.clone()).expect("source");
+        assert_eq!(source.list().await.expect("listing").len(), 1);
+        let document = source.fetch("README.md").await.expect("fetch");
+        assert_eq!(document.bytes, b"hello");
+        let mints = transport
+            .seen()
+            .iter()
+            .filter(|line| line.starts_with("POST"))
+            .count();
+        assert_eq!(mints, 1, "{:?}", transport.seen());
     }
 
     #[tokio::test]

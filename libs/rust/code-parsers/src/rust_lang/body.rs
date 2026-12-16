@@ -73,6 +73,7 @@ struct SavedLocalEnv {
     init_facts: HashMap<String, super::MethodReceiverFact>,
     macro_defs: HashMap<String, bool>,
     unqual_macros: HashMap<String, Vec<String>>,
+    block_unqual_macros: Vec<String>,
 }
 
 fn slice_of<'a>(src: &'a str, node: Node<'_>) -> &'a str {
@@ -100,17 +101,25 @@ fn type_short_name<'a>(src: &'a str, node: Node<'_>) -> &'a str {
 }
 
 fn is_non_type_arg_kind(kind: &str) -> bool {
-    matches!(
-        kind,
-        "lifetime"
-            | "use_bounds"
-            | "integer_literal"
-            | "float_literal"
-            | "string_literal"
-            | "char_literal"
-            | "boolean_literal"
-            | "negative_literal"
-    )
+    matches!(kind, "lifetime" | "use_bounds")
+}
+
+fn classify_surface_wrapper(short: &str) -> Option<super::SurfaceLayer> {
+    match short {
+        "Box" | "ManuallyDrop" => Some(super::SurfaceLayer::Box),
+        "Rc" => Some(super::SurfaceLayer::Rc),
+        "Arc" => Some(super::SurfaceLayer::Arc),
+        "Cow" => Some(super::SurfaceLayer::Cow),
+        "Pin" => Some(super::SurfaceLayer::Pin),
+        "Option" => Some(super::SurfaceLayer::Option),
+        "Result" => Some(super::SurfaceLayer::Result),
+        "Mutex" | "RwLock" => Some(super::SurfaceLayer::Lock),
+        "Cell" | "RefCell" => Some(super::SurfaceLayer::Cell),
+        "LockResult" => Some(super::SurfaceLayer::LockResult),
+        "MutexGuard" | "RwLockWriteGuard" | "RefMut" => Some(super::SurfaceLayer::MutGuard),
+        "RwLockReadGuard" | "Ref" => Some(super::SurfaceLayer::SharedGuard),
+        _ => None,
+    }
 }
 
 pub(super) fn non_lifetime_type_arg_nodes(args_node: Node<'_>) -> Vec<Node<'_>> {
@@ -1259,6 +1268,9 @@ impl Visitor<'_> {
     /// `_extract_signature_type_references`: `dyn` / `impl` traits in the
     /// parameters and return type, then generic bounds, then where bounds.
     pub(super) fn signature_type_references(&mut self, source: &str, node: Node<'_>) {
+        if crate::limits::is_exceeded() {
+            return;
+        }
         if let Some(params) = child_of_kind(node, "parameters") {
             self.trait_references(params, source);
         }
@@ -1267,6 +1279,9 @@ impl Visitor<'_> {
         }
         if let Some(list) = child_of_kind(node, "type_parameters") {
             for child in children(list) {
+                if crate::limits::is_exceeded() {
+                    return;
+                }
                 if matches!(
                     child.kind(),
                     "constrained_type_parameter" | "type_parameter"
@@ -1277,6 +1292,9 @@ impl Visitor<'_> {
         }
         if let Some(clause) = child_of_kind(node, "where_clause") {
             for child in children(clause) {
+                if crate::limits::is_exceeded() {
+                    return;
+                }
                 if child.kind() == "where_predicate" {
                     self.bound_references(child, source, "where_bound");
                 }
@@ -1393,11 +1411,17 @@ impl Visitor<'_> {
     /// for one parameter or predicate: the bounded name is its first
     /// `type_identifier` (empty when the left side is not one).
     fn bound_references(&mut self, node: Node<'_>, source: &str, dispatch: &str) {
+        if crate::limits::is_exceeded() {
+            return;
+        }
         let type_param = child_of_kind(node, "type_identifier").map_or("", |n| self.text(n));
         let Some(bounds) = child_of_kind(node, "trait_bounds") else {
             return;
         };
         for child in children(bounds) {
+            if crate::limits::is_exceeded() {
+                return;
+            }
             let trait_name = match child.kind() {
                 "type_identifier" | "scoped_type_identifier" => Some(self.text(child)),
                 // `Iterator<Item = T>`: the generic's own name, at the
@@ -1406,6 +1430,16 @@ impl Visitor<'_> {
                 _ => None,
             };
             if let Some(trait_name) = trait_name.filter(|t| !is_builtin_type(t)) {
+                const BOUND_REFERENCE_BYTES: usize = 128;
+                let edge_bytes = source
+                    .len()
+                    .saturating_add(trait_name.len())
+                    .saturating_add(dispatch.len())
+                    .saturating_add(type_param.len())
+                    .saturating_add(BOUND_REFERENCE_BYTES);
+                if !crate::limits::charge(edge_bytes) {
+                    return;
+                }
                 let annotations = object([
                     ("dispatch", Value::String(dispatch.to_owned())),
                     ("type_param", Value::String(type_param.to_owned())),
@@ -1877,7 +1911,94 @@ impl Visitor<'_> {
             err_inner: None,
             surface_form: super::SurfaceRefForm::Unknown { pat_is_mut: None },
             unwrapped_surface_form: None,
+            layers: Vec::new(),
+            layers_proven: false,
         })
+    }
+
+    fn extract_surface_layers_from_type_node(
+        &self,
+        mut node: Node<'_>,
+        allow_leading_self: bool,
+        has_owner: bool,
+        layers: &mut Vec<super::SurfaceLayer>,
+    ) -> bool {
+        let src = self.source_text();
+        for _ in 0..8 {
+            match node.kind() {
+                "reference_type" => {
+                    let is_mut = child_of_kind(node, "mutable_specifier").is_some();
+                    layers.push(if is_mut {
+                        super::SurfaceLayer::MutRef
+                    } else {
+                        super::SurfaceLayer::SharedRef
+                    });
+                    let Some(inner) = node.child_by_field_name("type") else {
+                        return false;
+                    };
+                    node = inner;
+                }
+                "pointer_type" => {
+                    layers.push(super::SurfaceLayer::RawPtr);
+                    let Some(inner) = node.child_by_field_name("type") else {
+                        return false;
+                    };
+                    node = inner;
+                }
+                "parenthesized_type" => {
+                    let mut found = None;
+                    for c in children(node) {
+                        if c.is_named() && !is_non_type_arg_kind(c.kind()) {
+                            found = Some(c);
+                            break;
+                        }
+                    }
+                    let Some(inner) = found else {
+                        return false;
+                    };
+                    node = inner;
+                }
+                "tuple_type" => {
+                    let has_comma = children(node).iter().any(|c| c.kind() == ",");
+                    let elems: Vec<Node<'_>> =
+                        children(node).into_iter().filter(Node::is_named).collect();
+                    if !has_comma && elems.len() == 1 {
+                        node = elems[0];
+                    } else {
+                        return false;
+                    }
+                }
+                "generic_type" => {
+                    let Some(head) = node.child_by_field_name("type") else {
+                        return false;
+                    };
+                    let short = type_short_name(src, head);
+                    if self.is_valid_wrapper_type_head(head)
+                        && let Some(layer) = classify_surface_wrapper(short)
+                        && let Some(args) = node.child_by_field_name("type_arguments")
+                        && let Some(arg) = non_lifetime_type_arg_nodes(args).into_iter().next()
+                    {
+                        layers.push(layer);
+                        node = arg;
+                        continue;
+                    }
+                    return self.is_valid_nominal_core_type_node(
+                        head,
+                        allow_leading_self,
+                        has_owner,
+                    );
+                }
+                "type_identifier" | "scoped_type_identifier" => {
+                    return self.is_valid_nominal_core_type_node(
+                        node,
+                        allow_leading_self,
+                        has_owner,
+                    );
+                }
+                _ => return false,
+            }
+        }
+        false
     }
 
     fn extract_unwrapped_opt_res_surface_form(
@@ -2002,6 +2123,14 @@ impl Visitor<'_> {
         let has_owner = owner_override.is_some_and(|(_, segs)| segs.is_some())
             || self.impl_target_is_allowlisted;
         if let Some(err_arg) = unwrap_rust_result_err_arg_node(self.source_text(), node) {
+            let mut err_layers = Vec::new();
+            let err_layers_proven = self.extract_surface_layers_from_type_node(
+                err_arg,
+                false,
+                has_owner,
+                &mut err_layers,
+            );
+            let err_sf = self.classify_type_node_surface_form(err_arg, true);
             let Some((core_node, wrappers, false)) =
                 self.unwrap_allowlisted_type_node(err_arg, false, false, has_owner)
             else {
@@ -2011,19 +2140,23 @@ impl Visitor<'_> {
                 .map(|(o, _)| o)
                 .or(self.impl_target.as_deref());
             let disp = clean_rust_type_node(self.source_text(), core_node, impl_name);
-            return self.scoped_type_ref_from_core_node(
+            let mut tref = self.scoped_type_ref_from_core_node(
                 core_node,
                 disp,
                 owner_override,
                 wrappers,
                 false,
-            );
+            )?;
+            tref.layers = err_layers;
+            tref.layers_proven = err_layers_proven;
+            tref.surface_form = err_sf;
+            return Some(tref);
         }
         self.lookup_local_alias_err(node)
             .map(|(tref, _)| tref.clone())
     }
 
-    fn scoped_type_ref_from_node(
+    pub(super) fn scoped_type_ref_from_node(
         &self,
         node: Node<'_>,
         owner_override: Option<(&str, Option<&[super::AstPathSeg]>)>,
@@ -2034,6 +2167,9 @@ impl Visitor<'_> {
             .or(self.impl_target.as_deref());
         let has_owner = owner_override.is_some_and(|(_, segs)| segs.is_some())
             || self.impl_target_is_allowlisted;
+        let mut parsed_layers = Vec::new();
+        let parsed_layers_proven =
+            self.extract_surface_layers_from_type_node(node, true, has_owner, &mut parsed_layers);
         if let Some((core_node, wrappers, must_be_trait)) =
             self.unwrap_allowlisted_type_node(node, true, true, has_owner)
         {
@@ -2048,6 +2184,10 @@ impl Visitor<'_> {
             ) {
                 tref.err_inner = err_inner.map(Box::new);
                 tref.unwrapped_surface_form = unwrapped_surface_form;
+                if !must_be_trait {
+                    tref.layers = parsed_layers;
+                    tref.layers_proven = parsed_layers_proven;
+                }
                 return Some(tref);
             }
             if wrappers.first() == Some(&super::WrapperKind::Result)
@@ -2063,6 +2203,8 @@ impl Visitor<'_> {
                     err_inner: Some(Box::new(err_tref)),
                     surface_form: super::SurfaceRefForm::Unknown { pat_is_mut: None },
                     unwrapped_surface_form,
+                    layers: Vec::new(),
+                    layers_proven: false,
                 });
             }
             return None;
@@ -2077,6 +2219,8 @@ impl Visitor<'_> {
             err_inner: Some(Box::new(err_tref)),
             surface_form: super::SurfaceRefForm::Unknown { pat_is_mut: None },
             unwrapped_surface_form: None,
+            layers: Vec::new(),
+            layers_proven: false,
         })
     }
 
@@ -2232,6 +2376,7 @@ impl Visitor<'_> {
         self.local_surface_forms.clear();
         self.local_init_facts.clear();
         self.local_var_unqual_macros.clear();
+        self.block_unqual_macros.clear();
     }
 
     fn clear_pattern_bindings(&mut self, pat: Node<'_>) {
@@ -2252,6 +2397,7 @@ impl Visitor<'_> {
             init_facts: self.local_init_facts.clone(),
             macro_defs: self.local_macro_defs.clone(),
             unqual_macros: self.local_var_unqual_macros.clone(),
+            block_unqual_macros: self.block_unqual_macros.clone(),
         }
     }
 
@@ -2264,6 +2410,7 @@ impl Visitor<'_> {
         self.local_init_facts = saved.init_facts;
         self.local_macro_defs = saved.macro_defs;
         self.local_var_unqual_macros = saved.unqual_macros;
+        self.block_unqual_macros = saved.block_unqual_macros;
     }
 
     fn classify_type_node_surface_form(
@@ -2367,19 +2514,69 @@ impl Visitor<'_> {
                 .clone()
                 .unwrap_or_else(|| vec![super::AstPathSeg::simple_ident(impl_ty.clone())]);
             let self_surface = match self_kind {
-                super::SelfParamKind::SharedRef => super::SurfaceRefForm::SharedRef,
+                super::SelfParamKind::SharedRef
+                | super::SelfParamKind::RefArc
+                | super::SelfParamKind::RefRc
+                | super::SelfParamKind::RefBox => super::SurfaceRefForm::SharedRef,
                 super::SelfParamKind::MutRef => super::SurfaceRefForm::MutRef,
                 super::SelfParamKind::ByValue => {
                     let has_mut = child_of_kind(node, "parameters")
-                        .and_then(|p| child_of_kind(p, "self_parameter"))
+                        .and_then(|p| {
+                            child_of_kind(p, "self_parameter")
+                                .or_else(|| Self::typed_self_param_node(p))
+                        })
                         .is_some_and(|sp| child_of_kind(sp, "mutable_specifier").is_some());
                     super::SurfaceRefForm::Value {
                         can_mut_borrow: has_mut,
                     }
                 }
+                super::SelfParamKind::Arc
+                | super::SelfParamKind::Rc
+                | super::SelfParamKind::Box => super::SurfaceRefForm::Value {
+                    can_mut_borrow: false,
+                },
                 super::SelfParamKind::Arbitrary | super::SelfParamKind::None => {
                     super::SurfaceRefForm::Unknown { pat_is_mut: None }
                 }
+            };
+            let (self_layers, self_layers_proven) = match self_kind {
+                super::SelfParamKind::ByValue => (Vec::new(), true),
+                super::SelfParamKind::SharedRef => (vec![super::SurfaceLayer::SharedRef], true),
+                super::SelfParamKind::MutRef => (vec![super::SurfaceLayer::MutRef], true),
+                super::SelfParamKind::Arc => (vec![super::SurfaceLayer::Arc], true),
+                super::SelfParamKind::RefArc => (
+                    vec![super::SurfaceLayer::SharedRef, super::SurfaceLayer::Arc],
+                    true,
+                ),
+                super::SelfParamKind::Rc => (vec![super::SurfaceLayer::Rc], true),
+                super::SelfParamKind::RefRc => (
+                    vec![super::SurfaceLayer::SharedRef, super::SurfaceLayer::Rc],
+                    true,
+                ),
+                super::SelfParamKind::Box => (vec![super::SurfaceLayer::Box], true),
+                super::SelfParamKind::RefBox => (
+                    vec![super::SurfaceLayer::SharedRef, super::SurfaceLayer::Box],
+                    true,
+                ),
+                super::SelfParamKind::Arbitrary => {
+                    let mut ls = Vec::new();
+                    let ok = child_of_kind(node, "parameters")
+                        .and_then(|p| {
+                            child_of_kind(p, "self_parameter")
+                                .or_else(|| Self::typed_self_param_node(p))
+                        })
+                        .and_then(|sp| sp.child_by_field_name("type"))
+                        .is_some_and(|tn| {
+                            self.extract_surface_layers_from_type_node(
+                                tn,
+                                true,
+                                self.impl_target_is_allowlisted,
+                                &mut ls,
+                            )
+                        });
+                    (ls, ok)
+                }
+                super::SelfParamKind::None => (Vec::new(), false),
             };
             self.local_var_refs.insert(
                 "self".to_owned(),
@@ -2393,6 +2590,8 @@ impl Visitor<'_> {
                     err_inner: None,
                     surface_form: self_surface,
                     unwrapped_surface_form: None,
+                    layers: self_layers,
+                    layers_proven: self_layers_proven,
                 },
             );
             self.local_surface_forms
@@ -2402,6 +2601,7 @@ impl Visitor<'_> {
 
     /// Seed `local_vars` from function parameter types when `enhanced_graph` is enabled.
     pub(super) fn seed_param_types(&mut self, node: Node<'_>) {
+        self.block_unqual_macros.clear();
         self.seed_self_param_type(node);
         let (generic_bounds, generic_bounds_ref) = self.collect_generic_trait_bounds(node);
         let Some(params) = child_of_kind(node, "parameters") else {
@@ -2606,7 +2806,8 @@ impl Visitor<'_> {
         }
     }
 
-    fn extract_raw_type_arg_node(&self, mut arg: Node<'_>) -> Option<super::RawTypeArg> {
+    #[allow(clippy::too_many_lines)]
+    pub(super) fn extract_raw_type_arg_node(&self, mut arg: Node<'_>) -> Option<super::RawTypeArg> {
         let src = self.source_text();
         for _ in 0..4 {
             if arg.kind() == "parenthesized_type"
@@ -2625,14 +2826,59 @@ impl Visitor<'_> {
             )),
             "unit_type" => Some(super::RawTypeArg::PrimitiveOrStd("()".to_owned())),
             "never_type" => Some(super::RawTypeArg::PrimitiveOrStd("!".to_owned())),
+            "integer_literal" | "boolean_literal" | "char_literal" => {
+                Some(super::RawTypeArg::ConstVal(slice_of(src, arg).to_owned()))
+            }
+            "negative_literal" => {
+                let mut inner = None;
+                for c in children(arg) {
+                    if c.is_named() && c.kind() == "integer_literal" {
+                        inner = Some(c);
+                        break;
+                    }
+                }
+                let inner = inner?;
+                Some(super::RawTypeArg::ConstVal(format!(
+                    "-{}",
+                    slice_of(src, inner)
+                )))
+            }
+            "tuple_type" => {
+                let elems: Vec<Node<'_>> =
+                    children(arg).into_iter().filter(Node::is_named).collect();
+                let mut parsed = Vec::with_capacity(elems.len());
+                for e in elems {
+                    parsed.push(self.extract_raw_type_arg_node(e)?);
+                }
+                Some(super::RawTypeArg::Tuple(parsed))
+            }
+            "reference_type" => {
+                let is_mut = child_of_kind(arg, "mutable_specifier").is_some();
+                let inner = arg.child_by_field_name("type")?;
+                Some(super::RawTypeArg::Ref {
+                    is_mut,
+                    inner: Box::new(self.extract_raw_type_arg_node(inner)?),
+                })
+            }
+            "array_type" => {
+                let elem = arg.child_by_field_name("element")?;
+                let len = arg
+                    .child_by_field_name("length")
+                    .map_or("", |l| slice_of(src, l));
+                if len.is_empty() {
+                    return None;
+                }
+                Some(super::RawTypeArg::Array {
+                    elem: Box::new(self.extract_raw_type_arg_node(elem)?),
+                    len: len.to_owned(),
+                })
+            }
             "type_identifier" => {
                 let id = super::strip_raw_ident(
                     crate::visit_support::ident(src, arg).unwrap_or_else(|| slice_of(src, arg)),
                 );
                 if id.is_empty() || id == "Self" || self.type_param_names.contains_key(id) {
                     None
-                } else if matches!(id, "String" | "str") {
-                    Some(super::RawTypeArg::PrimitiveOrStd(id.to_owned()))
                 } else {
                     Some(super::RawTypeArg::Nominal(vec![
                         super::AstPathSeg::simple_ident(id),
@@ -2640,13 +2886,30 @@ impl Visitor<'_> {
                 }
             }
             "scoped_type_identifier" | "scoped_identifier" => {
-                if !self.is_valid_nominal_core_type_node(arg, false, false) {
+                if !self.is_valid_wrapper_type_head(arg) {
                     return None;
                 }
                 let mut segs = Vec::new();
                 let mut saw_gen = false;
                 self.collect_ast_path_segs(arg, &mut segs, &mut saw_gen);
                 (!saw_gen && !segs.is_empty()).then_some(super::RawTypeArg::Nominal(segs))
+            }
+            "generic_type" => {
+                let head = arg.child_by_field_name("type")?;
+                if !self.is_valid_wrapper_type_head(head) {
+                    return None;
+                }
+                let mut segs = Vec::new();
+                let mut saw_gen = false;
+                self.collect_ast_path_segs(arg, &mut segs, &mut saw_gen);
+                let has_parsed_args = matches!(
+                    segs.last(),
+                    Some(super::AstPathSeg::Ident {
+                        type_args: Some(_),
+                        ..
+                    })
+                );
+                (!segs.is_empty() && has_parsed_args).then_some(super::RawTypeArg::Nominal(segs))
             }
             _ => None,
         }
@@ -3140,21 +3403,36 @@ impl Visitor<'_> {
         if depth > 6 {
             return None;
         }
-        if expr.kind() == "call_expression" {
-            let (recv_node, _, method) = self.call_target_parts(expr)?;
-            if let Some(recv) = recv_node
-                && matches!(
-                    method.as_str(),
-                    "iter" | "into_iter" | "iter_mut" | "unwrap" | "expect"
-                )
-            {
-                return self.infer_iter_elem_receiver_fact(recv, depth + 1);
+        let mut force_mut = None;
+        let target_expr = if expr.kind() == "call_expression"
+            && let Some((Some(recv), _, method)) = self.call_target_parts(expr)
+        {
+            match method.as_str() {
+                "iter" => {
+                    force_mut = Some(false);
+                    recv
+                }
+                "iter_mut" => {
+                    force_mut = Some(true);
+                    recv
+                }
+                "into_iter" => recv,
+                _ => expr,
             }
-        }
-        self.infer_expr_receiver_fact(expr, depth)
-            .map(Self::mark_receiver_fact_iter)
+        } else {
+            expr
+        };
+        let base_fact = self
+            .infer_expr_receiver_fact(target_expr, depth)
+            .map(Self::mark_receiver_fact_iter)?;
+        Some(super::MethodReceiverFact::Unwrap {
+            base: Box::new(base_fact),
+            op: super::UnwrapOp::IterElem { force_mut },
+            method_name: None,
+        })
     }
 
+    #[allow(clippy::too_many_lines)]
     fn infer_expr_receiver_fact(
         &self,
         expr: Node<'_>,
@@ -3198,10 +3476,38 @@ impl Visitor<'_> {
                     op: super::UnwrapOp::Await,
                     method_name: None,
                 }),
-            "reference_expression" | "parenthesized_expression" => expr
+            "reference_expression" => {
+                let is_mut = child_of_kind(expr, "mutable_specifier").is_some();
+                let mut inner = expr.child_by_field_name("value");
+                if inner.is_none() {
+                    for c in children(expr) {
+                        if c.is_named() {
+                            inner = Some(c);
+                        }
+                    }
+                }
+                let inner = inner?;
+                let base = self.infer_expr_receiver_fact(inner, depth + 1)?;
+                Some(super::MethodReceiverFact::Ref {
+                    base: Box::new(base),
+                    is_mut,
+                })
+            }
+            "parenthesized_expression" => expr
                 .child_by_field_name("value")
                 .or_else(|| expr.named_child(0))
                 .and_then(|inner| self.infer_expr_receiver_fact(inner, depth + 1)),
+            "block" => {
+                let named: Vec<Node<'_>> = children(expr)
+                    .into_iter()
+                    .filter(|c| {
+                        c.is_named() && !matches!(c.kind(), "line_comment" | "block_comment")
+                    })
+                    .collect();
+                (named.len() == 1)
+                    .then(|| self.infer_expr_receiver_fact(named[0], depth + 1))
+                    .flatten()
+            }
             "identifier" => {
                 let name = self.norm_ident(self.text(expr));
                 if let Some(tref) = self.local_var_refs.get(name) {
@@ -3257,6 +3563,7 @@ impl Visitor<'_> {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     fn infer_call_expr_receiver_fact(
         &self,
         expr: Node<'_>,
@@ -3293,13 +3600,25 @@ impl Visitor<'_> {
                 });
             }
             let unwrap_op = match method.as_str() {
-                "unwrap" | "expect" | "unwrap_or_default" | "into_inner" => {
+                "unwrap" | "expect" | "unwrap_or" | "unwrap_or_else" | "unwrap_or_default" => {
                     Some(super::UnwrapOp::OptionOrResult)
                 }
                 "ok" => Some(super::UnwrapOp::OkToOption),
-                "lock" | "read" | "write" => Some(super::UnwrapOp::Lock),
-                "borrow" | "borrow_mut" => Some(super::UnwrapOp::Borrow),
-                "as_ref" | "as_mut" | "as_deref" | "as_deref_mut" => Some(super::UnwrapOp::AsRef),
+                "lock" => Some(super::UnwrapOp::Lock),
+                "read" => Some(super::UnwrapOp::ReadLock),
+                "write" => Some(super::UnwrapOp::WriteLock),
+                "borrow" => Some(super::UnwrapOp::Borrow),
+                "borrow_mut" => Some(super::UnwrapOp::BorrowMut),
+                "as_ref" => Some(super::UnwrapOp::AsRef),
+                "as_mut" => Some(super::UnwrapOp::AsMut),
+                "as_deref" => Some(super::UnwrapOp::OptionAsDeref),
+                "as_deref_mut" => Some(super::UnwrapOp::OptionAsDerefMut),
+                "take" => Some(super::UnwrapOp::OptionTake),
+                "get_or_insert" | "get_or_insert_with" | "insert" => {
+                    Some(super::UnwrapOp::OptionGetOrInsert)
+                }
+                "get_mut" => Some(super::UnwrapOp::PinGetMut),
+                "into_inner" => Some(super::UnwrapOp::PinIntoInner),
                 _ => None,
             };
             if let Some(op) = unwrap_op {
@@ -3324,6 +3643,85 @@ impl Visitor<'_> {
         let mut dummy = false;
         self.collect_ast_path_segs(callable, &mut callee_segs, &mut dummy);
         let _ = self.expand_leading_self(&mut callee_segs);
+        let mut first_arg = None;
+        if let Some(args) = expr.child_by_field_name("arguments") {
+            for c in children(args) {
+                if c.is_named() {
+                    first_arg = Some(c);
+                    break;
+                }
+            }
+        }
+        let path_joined = super::segs_join_colon(&callee_segs);
+        if !matches!(
+            callee_segs.first(),
+            Some(super::AstPathSeg::Ident { name, .. })
+                if self.local_bindings.iter().any(|b| b == name.as_str())
+        ) {
+            let wrap_layer = match path_joined.as_str() {
+                "Box::new"
+                | "std::boxed::Box::new"
+                | "ManuallyDrop::new"
+                | "std::mem::ManuallyDrop::new"
+                | "core::mem::ManuallyDrop::new" => Some(super::SurfaceLayer::Box),
+                "Rc::new" | "std::rc::Rc::new" => Some(super::SurfaceLayer::Rc),
+                "Arc::new" | "std::sync::Arc::new" => Some(super::SurfaceLayer::Arc),
+                "Pin::new" | "std::pin::Pin::new" | "core::pin::Pin::new" => {
+                    Some(super::SurfaceLayer::Pin)
+                }
+                "Mutex::new"
+                | "std::sync::Mutex::new"
+                | "RwLock::new"
+                | "std::sync::RwLock::new" => Some(super::SurfaceLayer::Lock),
+                "RefCell::new"
+                | "std::cell::RefCell::new"
+                | "Cell::new"
+                | "std::cell::Cell::new" => Some(super::SurfaceLayer::Cell),
+                "Some" | "Option::Some" | "std::option::Option::Some" => {
+                    Some(super::SurfaceLayer::Option)
+                }
+                "Ok" | "Result::Ok" | "std::result::Result::Ok" => {
+                    Some(super::SurfaceLayer::Result)
+                }
+                _ => None,
+            };
+            if let Some(layer) = wrap_layer
+                && let Some(arg) = first_arg
+                && let Some(base) = self.infer_expr_receiver_fact(arg, depth + 1)
+            {
+                return Some(super::MethodReceiverFact::Wrap {
+                    base: Box::new(base),
+                    layer,
+                });
+            }
+            if matches!(
+                path_joined.as_str(),
+                "Rc::get_mut" | "std::rc::Rc::get_mut" | "Arc::get_mut" | "std::sync::Arc::get_mut"
+            ) && let Some(arg) = first_arg
+                && let Some(base) = self.infer_expr_receiver_fact(arg, depth + 1)
+            {
+                return Some(super::MethodReceiverFact::Unwrap {
+                    base: Box::new(base),
+                    op: super::UnwrapOp::RcGetMut,
+                    method_name: None,
+                });
+            }
+            if matches!(
+                path_joined.as_str(),
+                "Rc::make_mut"
+                    | "std::rc::Rc::make_mut"
+                    | "Arc::make_mut"
+                    | "std::sync::Arc::make_mut"
+            ) && let Some(arg) = first_arg
+                && let Some(base) = self.infer_expr_receiver_fact(arg, depth + 1)
+            {
+                return Some(super::MethodReceiverFact::Unwrap {
+                    base: Box::new(base),
+                    op: super::UnwrapOp::RcMakeMut,
+                    method_name: None,
+                });
+            }
+        }
         (!callee_segs.is_empty()).then(|| super::MethodReceiverFact::FnCallReturn {
             callee_segs,
             call_scope: self.current_lexical_scope(),
@@ -3340,6 +3738,9 @@ impl Visitor<'_> {
         init_fact: Option<super::MethodReceiverFact>,
     ) {
         self.clear_pattern_bindings(pat);
+        let ref_mut_spec = (pat.kind() == "ref_pattern")
+            .then(|| child_of_kind(pat, "mutable_specifier").is_some());
+        let pat_is_mut = pat.kind() == "mut_pattern";
         let ident = match pat.kind() {
             "identifier" => Some(self.norm_ident(self.text(pat)).to_owned()),
             "mut_pattern" | "ref_pattern" => {
@@ -3348,17 +3749,44 @@ impl Visitor<'_> {
             _ => None,
         };
         if let Some(name) = ident.filter(|n| !n.is_empty()) {
+            let bind_sf = match ref_mut_spec {
+                Some(true) => super::SurfaceRefForm::MutRef,
+                Some(false) => super::SurfaceRefForm::SharedRef,
+                None => super::SurfaceRefForm::Unknown {
+                    pat_is_mut: Some(pat_is_mut),
+                },
+            };
+            self.local_surface_forms.insert(name.clone(), bind_sf);
             if let Some(t) = ty {
                 self.local_vars.insert(name.clone(), t);
             }
             if let Some(i) = init {
                 self.local_inits.insert(name.clone(), i);
             }
-            if let Some(tr) = ty_ref {
+            if let Some(mut tr) = ty_ref {
+                if let Some(is_mut) = ref_mut_spec {
+                    tr.layers.insert(
+                        0,
+                        if is_mut {
+                            super::SurfaceLayer::MutRef
+                        } else {
+                            super::SurfaceLayer::SharedRef
+                        },
+                    );
+                }
                 self.local_var_refs.insert(name, tr);
             } else if let Some(rf) = init_fact {
+                let rf = if let Some(is_mut) = ref_mut_spec {
+                    super::MethodReceiverFact::Ref {
+                        base: Box::new(rf),
+                        is_mut,
+                    }
+                } else {
+                    rf
+                };
                 match rf {
-                    super::MethodReceiverFact::Direct(tr) => {
+                    super::MethodReceiverFact::Direct(mut tr) => {
+                        tr.surface_form = bind_sf;
                         self.local_var_refs.insert(name, tr);
                     }
                     other => {
@@ -3391,14 +3819,14 @@ impl Visitor<'_> {
                     let unwrapped_err_fact =
                         init_fact.map(|rf| super::MethodReceiverFact::Unwrap {
                             base: Box::new(rf),
-                            op: super::UnwrapOp::ResultErr,
+                            op: super::UnwrapOp::MatchResultErr,
                             method_name: None,
                         });
                     self.bind_simple_pattern(inner, err_ty, None, None, unwrapped_err_fact);
                 } else if matches!(short, "Some" | "Ok") {
                     let unwrapped_fact = init_fact.map(|rf| super::MethodReceiverFact::Unwrap {
                         base: Box::new(rf),
-                        op: super::UnwrapOp::OptionOrResult,
+                        op: super::UnwrapOp::MatchOptionOrResult,
                         method_name: None,
                     });
                     self.bind_simple_pattern(inner, ok_ty, init, None, unwrapped_fact);
@@ -3508,10 +3936,13 @@ impl Visitor<'_> {
                 return;
             }
         }
+        let ref_mut_spec = pattern
+            .filter(|p| p.kind() == "ref_pattern")
+            .map(|p| child_of_kind(p, "mutable_specifier").is_some());
         let Some(var_name) = pattern
             .and_then(|p| match p.kind() {
                 "identifier" => Some(self.norm_ident(self.text(p)).to_owned()),
-                "mut_pattern" => {
+                "mut_pattern" | "ref_pattern" => {
                     child_of_kind(p, "identifier").map(|i| self.norm_ident(self.text(i)).to_owned())
                 }
                 _ => None,
@@ -3525,17 +3956,39 @@ impl Visitor<'_> {
         } else if let Some(init) = inferred_init {
             self.local_inits.insert(var_name.clone(), init);
         }
+        let eff_let_sf = match ref_mut_spec {
+            Some(true) => super::SurfaceRefForm::MutRef,
+            Some(false) => super::SurfaceRefForm::SharedRef,
+            None => inferred_surface_form,
+        };
         if let Some(mut tref) = explicit_ty_ref {
-            tref.surface_form = inferred_surface_form;
+            tref.surface_form = eff_let_sf;
+            if let Some(is_mut) = ref_mut_spec {
+                tref.layers.insert(
+                    0,
+                    if is_mut {
+                        super::SurfaceLayer::MutRef
+                    } else {
+                        super::SurfaceLayer::SharedRef
+                    },
+                );
+            }
             self.local_var_refs.insert(var_name.clone(), tref);
-            self.local_surface_forms
-                .insert(var_name, inferred_surface_form);
+            self.local_surface_forms.insert(var_name, eff_let_sf);
         } else if let Some(rfact) = inferred_rfact {
+            let rfact = if let Some(is_mut) = ref_mut_spec {
+                super::MethodReceiverFact::Ref {
+                    base: Box::new(rfact),
+                    is_mut,
+                }
+            } else {
+                rfact
+            };
             self.local_surface_forms
-                .insert(var_name.clone(), inferred_surface_form);
+                .insert(var_name.clone(), eff_let_sf);
             match rfact {
                 super::MethodReceiverFact::Direct(mut tref) => {
-                    tref.surface_form = inferred_surface_form;
+                    tref.surface_form = eff_let_sf;
                     self.local_var_refs.insert(var_name, tref);
                 }
                 other => {
@@ -3555,6 +4008,7 @@ impl Visitor<'_> {
         self.local_init_facts.clear();
         self.local_bindings.clear();
         self.local_var_unqual_macros.clear();
+        self.block_unqual_macros.clear();
         self.seed_param_types(node);
         if let Some(block) = child_of_kind(node, "block") {
             self.walk_body(block, source);
@@ -4197,6 +4651,7 @@ impl Visitor<'_> {
                     scope: self.current_lexical_scope(),
                     via_self: false,
                     head_is_type_param: head_is_tp,
+                    guard_macros: self.block_unqual_macros.clone(),
                 };
                 self.relate_with_fact(
                     source,
@@ -4356,6 +4811,7 @@ impl Visitor<'_> {
                 scope: self.current_lexical_scope(),
                 via_self,
                 head_is_type_param: head_is_tp,
+                guard_macros: self.block_unqual_macros.clone(),
             };
             self.relate_with_fact(
                 source,
@@ -4498,6 +4954,7 @@ impl Visitor<'_> {
                         scope: self.current_lexical_scope(),
                         via_self,
                         head_is_type_param: head_is_tp,
+                        guard_macros: self.block_unqual_macros.clone(),
                     };
                     self.relate_with_fact(
                         source,
@@ -4598,6 +5055,12 @@ impl Visitor<'_> {
             } else {
                 is_known_name && !self.local_macro_defs.contains_key(short)
             };
+            if name_node.kind() == "identifier"
+                && !self.local_macro_defs.contains_key(short)
+                && !self.block_unqual_macros.iter().any(|m| m == short)
+            {
+                self.block_unqual_macros.push(short.to_owned());
+            }
             if let Some(tt) = child_of_kind(node, "token_tree") {
                 if !exempt {
                     self.clear_macro_tt_identifiers(tt);
@@ -4735,6 +5198,8 @@ impl Visitor<'_> {
         sub.local_bindings.clone_from(&self.local_bindings);
         sub.local_var_unqual_macros
             .clone_from(&self.local_var_unqual_macros);
+        sub.block_unqual_macros
+            .clone_from(&self.block_unqual_macros);
         sub.fn_return_types.clone_from(&self.fn_return_types);
         sub.file_struct_fields.clone_from(&self.file_struct_fields);
         sub.same_file_struct_fields

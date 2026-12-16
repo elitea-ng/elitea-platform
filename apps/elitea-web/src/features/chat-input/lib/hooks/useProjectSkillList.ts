@@ -21,6 +21,10 @@ interface SkillRow {
   description?: unknown;
   /** `{foreign, state}` (client contract 1.63): what the project trusts of the skill's text. */
   trust?: { state?: unknown } | null;
+  /** Client contract 1.134: `false` when the skill's frontmatter says `user-invocable: false`. */
+  user_invocable?: unknown;
+  /** Client contract 1.134: the skill's `argument-hint` frontmatter. */
+  argument_hint?: unknown;
 }
 
 /** One project skill the menu offers. */
@@ -30,6 +34,10 @@ export interface ProjectSkillEntry {
   readonly description?: string | undefined;
   /** The skill was written in another project and this one has not trusted its text (`trust.state`, client contract 1.63). */
   readonly untrusted?: boolean;
+  /** `false` when the skill's frontmatter says `user-invocable: false` (client contract 1.134): the menus do not offer it. Absent is true, all a server before 1.134 says. */
+  readonly userInvocable?: boolean;
+  /** The skill's `argument-hint` (client contract 1.134), shown beside it in the menus. */
+  readonly argumentHint?: string;
 }
 
 /** One page of the project's skills (the server's largest). */
@@ -47,6 +55,21 @@ async function readProjectSkills(projectId: string): Promise<SkillRow[]> {
   return rows.slice(0, MAX_SKILLS);
 }
 
+/** The row's invocation fields (client contract 1.134): only a plain `false` hides a skill, and a blank hint is none. */
+function invocationOf(row: SkillRow): Pick<ProjectSkillEntry, 'userInvocable' | 'argumentHint'> {
+  const hint = typeof row.argument_hint === 'string' ? row.argument_hint.trim() : '';
+  return { ...(row.user_invocable === false ? { userInvocable: false } : {}), ...(hint !== '' ? { argumentHint: hint } : {}) };
+}
+
+/**
+ * The project's skills a person may invoke (client contract 1.134, issue 3895): a skill whose frontmatter says
+ * `user-invocable: false` is not offered by the "~" menu or the "+" menu, and a typed `~Name` of one is not sent by
+ * id. One already pinned to the conversation stays in the "+" menu (`keepIds`), so it can still be switched off.
+ */
+export function invocableEntries(project: readonly ProjectSkillEntry[], keepIds: ReadonlySet<string> = new Set()): readonly ProjectSkillEntry[] {
+  return project.filter((entry) => entry.userInvocable !== false || keepIds.has(entry.id));
+}
+
 function toEntries(rows: readonly SkillRow[]): readonly ProjectSkillEntry[] {
   return rows.flatMap((row): ProjectSkillEntry[] =>
     typeof row.name === 'string' && row.name.trim() !== '' && (typeof row.id === 'number' || typeof row.id === 'string')
@@ -56,6 +79,7 @@ function toEntries(rows: readonly SkillRow[]): readonly ProjectSkillEntry[] {
             name: row.name,
             ...(typeof row.description === 'string' && row.description !== '' ? { description: row.description } : {}),
             ...(row.trust?.state === 'untrusted' ? { untrusted: true } : {}),
+            ...invocationOf(row),
           },
         ]
       : [],

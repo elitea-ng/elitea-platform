@@ -97,7 +97,7 @@ export function applyToolkitSelection({
     batchUpdateYamlNode(id, { toolkit_name: undefined, tool: undefined, input_mapping: undefined }, yamlJsonObject, setYamlJsonObject);
     return;
   }
-  const { mapping } = getDefaultInputMappingOfTool(toolkitTypes as never, undefined, currentInputMapping as never, newToolkit as never);
+  const { mapping } = getDefaultInputMappingOfTool(toolkitTypes as never, undefined, currentInputMapping as never, newToolkit);
   batchUpdateYamlNode(
     id,
     { toolkit_name: newToolkit.toolkit_name ?? getToolkitNameFromSchema(newToolkit), tool: undefined, input_mapping: { ...mapping } },
