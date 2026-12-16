@@ -86,7 +86,7 @@ const PARTICIPANT_BATCH_LIMIT = 100;
  *
  * A longer list (a whole team, issue 3909) is sent in batches of `PARTICIPANT_BATCH_LIMIT`, one after another. Each
  * batch is all-or-nothing on the server and a repeated add is answered with the existing row, so retrying after a
- * failed batch is safe.
+ * failed batch is safe. A failure after the first batch rejects with the rows already added as `added`.
  */
 export function addParticipantIntoConversation(params: AddParticipantParams): Promise<Participant[]> {
   const { projectId, conversationId, participants } = params;
@@ -98,14 +98,23 @@ export function addParticipantIntoConversation(params: AddParticipantParams): Pr
   // Sequential on purpose: each batch is its own transaction, and the answer keeps the request's order.
   const post = (batch: readonly ParticipantAddInput[]) =>
     fetchData<readonly ParticipantWire[]>(url, { method: 'POST', body: JSON.stringify(batch), headers: { 'Content-Type': 'application/json' } }).then(normaliseParticipants);
-  return batches.reduce<Promise<Participant[]>>((prior, batch) => prior.then(async (rows) => [...rows, ...(await post(batch))]), Promise.resolve([]));
+  // A batch that fails after earlier ones committed rejects with the rows that DID land as `added`, so a caller can
+  // name only the people who were not added.
+  const withAdded = (rows: Participant[]) => (reason: unknown): never => {
+    throw Object.assign(reason instanceof Error ? reason : new Error(String(reason)), { added: rows });
+  };
+  return batches.reduce<Promise<Participant[]>>(
+    (prior, batch) => prior.then((rows) => post(batch).then((answered) => [...rows, ...answered], withAdded(rows))),
+    Promise.resolve([]),
+  );
 }
 
 export function useAddParticipantMutation(): UseMutationResult<Participant[], Error, AddParticipantParams> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: addParticipantIntoConversation,
-    onSuccess: (_data, variables) =>
+    // Settled, not success: a failed later batch still leaves the earlier ones in the conversation.
+    onSettled: (_data, _error, variables) =>
       void queryClient.invalidateQueries({
         queryKey: conversationDetailsQueryKey(String(variables.projectId), variables.conversationId),
       }),

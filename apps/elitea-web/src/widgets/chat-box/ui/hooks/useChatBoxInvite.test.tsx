@@ -26,18 +26,21 @@ interface Added {
   readonly body: unknown;
 }
 
-function serve(options: { personal?: string; grants?: string[]; addFails?: boolean; removed?: string[] } = {}): Added[] {
+function serve(options: { personal?: string; grants?: string[]; addFails?: boolean; removed?: string[]; removeFails?: boolean } = {}): Added[] {
   const added: Added[] = [];
   server.use(
     getGetCurrentAuthorMockHandler({ id: 'me', name: 'Me', email: 'me@example.test', avatar: '', description: '', personal_project_id: options.personal ?? 'personal-1' }),
     getPermissionListMockHandler((options.grants ?? [USERS_VIEW]).map((name) => ({ name, enabled: true }))),
     http.post(`*/elitea_core/participants/prompt_lib/:projectId/:conversationId`, async ({ request }) => {
-      added.push({ path: new URL(request.url).pathname, body: await request.json() });
-      return options.addFails ? HttpResponse.json({ error: 'no' }, { status: 500 }) : HttpResponse.json([]);
+      const body = (await request.json()) as { entity_meta: { id: string } }[];
+      added.push({ path: new URL(request.url).pathname, body });
+      if (options.addFails) return HttpResponse.json({ error: 'no' }, { status: 500 });
+      // The rows of this request, in order (v2.yaml `addConversationParticipants`): row id 100 + position.
+      return HttpResponse.json(body.map((row, index) => ({ id: 100 + index, entity_name: 'user', entity_meta: row.entity_meta })));
     }),
     http.delete(`*/elitea_core/participant/prompt_lib/:projectId/:conversationId/:participantId`, ({ request }) => {
       options.removed?.push(new URL(request.url).pathname);
-      return new HttpResponse(null, { status: 204 });
+      return options.removeFails ? HttpResponse.json({ error: 'no' }, { status: 500 }) : new HttpResponse(null, { status: 204 });
     }),
   );
   return added;
@@ -219,7 +222,7 @@ describe('useChatBoxInvite', () => {
     expect(added).toEqual([]);
   });
 
-  it('shows the chat\'s own people (not the signed-in one) and people just added as selected', async () => {
+  it('neither checks nor offers the chat\'s people who joined another way; it checks the people it added (issue 3910)', async () => {
     serve();
     const participants = [
       { id: 10, entity_name: 'user', entity_meta: { id: 'me' } },
@@ -227,21 +230,47 @@ describe('useChatBoxInvite', () => {
       { id: 12, entity_name: 'application', entity_meta: { id: 5 } },
     ];
     const { result } = renderInvite({ conversationId: '55', participants });
-    await waitFor(() => expect(selectedIds(result)).toEqual(['u-1']));
-    expect(result.current.picker.selected[0]).toEqual({ id: 'u-1', name: 'Ida' });
-    act(() => result.current.picker.onAddUsers([{ id: 'u-1' }, PICKED[0] as { id: string }]));
-    await waitFor(() => expect(selectedIds(result), String(result.current.picker.error)).toEqual(['u-1', 'u-2']));
+    await waitFor(() => expect(result.current.menu).toBeDefined());
+    expect(selectedIds(result)).toEqual([]);
+    await waitFor(() => expect(result.current.picker.participants.map((row) => String((row['entity_meta'] as { id: string }).id))).toEqual(['u-1']));
+    act(() => result.current.picker.onAddUsers([PICKED[0] as { id: string }]));
+    await waitFor(() => expect(selectedIds(result), String(result.current.picker.error)).toEqual(['u-2']));
+    expect(result.current.menu?.count).toBe(1);
   });
 
-  it('removes a person unchecked in an existing chat that has no message yet, by their participant row (issue 3910)', async () => {
+  it('removes a person it just added, by the participant row the add answered, without waiting for a refetch (issue 3910)', async () => {
     const removed: string[] = [];
-    const added = serve({ removed });
-    const participants = [{ id: 11, entity_name: 'user', entity_meta: { id: 'u-1' } }];
-    const { result } = renderInvite({ conversationId: '55', participants });
-    await waitFor(() => expect(selectedIds(result)).toEqual(['u-1']));
-    act(() => result.current.picker.onAddUsers([]));
-    await waitFor(() => expect(removed).toEqual(['/api/v2/elitea_core/participant/prompt_lib/team-9/55/11']));
-    expect(added).toEqual([]);
+    serve({ removed });
+    const { result } = renderInvite({ conversationId: '55' });
+    await waitFor(() => expect(result.current.menu).toBeDefined());
+    act(() => result.current.picker.onAddUsers(PICKED));
+    await waitFor(() => expect(selectedIds(result)).toEqual(['u-2', 'u-3']));
+    // Reopened: Ada unchecked.
+    act(() => result.current.picker.onAddUsers([PICKED[1] as { id: string }]));
+    await waitFor(() => expect(removed).toEqual(['/api/v2/elitea_core/participant/prompt_lib/team-9/55/100']));
+    await waitFor(() => expect(selectedIds(result)).toEqual(['u-3']));
+    expect(result.current.picker.error).toBeUndefined();
+  });
+
+  it('keeps the people it added when the screen moves onto the chat it just created', async () => {
+    serve();
+    const { result, rerender } = renderInvite();
+    await waitFor(() => expect(result.current.menu).toBeDefined());
+    act(() => result.current.picker.onAddUsers(PICKED));
+    act(() => result.current.wrapCreated(vi.fn())({ id: 77 }));
+    rerender({ projectId: 'team-9', conversationId: 77, hasMessages: false, isAgentsPage: false, editorTest: undefined });
+    await waitFor(() => expect(selectedIds(result)).toEqual(['u-2', 'u-3']));
+  });
+
+  it('names both who was not added and who was not removed when one save fails both ways', async () => {
+    serve({ removeFails: true });
+    const { result } = renderInvite({ conversationId: '55' });
+    await waitFor(() => expect(result.current.menu).toBeDefined());
+    act(() => result.current.picker.onAddUsers([PICKED[0] as { id: string; name: string }]));
+    await waitFor(() => expect(selectedIds(result)).toEqual(['u-2']));
+    server.use(http.post(`*/elitea_core/participants/prompt_lib/:projectId/:conversationId`, () => HttpResponse.json({ error: 'no' }, { status: 500 })));
+    act(() => result.current.picker.onAddUsers([PICKED[1] as { id: string; name: string }]));
+    await waitFor(() => expect(result.current.picker.error).toBe('Could not add Bo to this chat. Add them from Participants. Could not remove Ada from this chat. Remove them from Participants.'));
   });
 
   it('never queues a person without a usable id', async () => {

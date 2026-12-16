@@ -9507,6 +9507,6 @@
   "pages.admin.llmProviders.invalid.vertexWifProvider": "Enter projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>.",
   "pages.admin.llmProviders.field.authModeWorkloadIdentityAny": "Workload identity",
   "chat-participants.modal.save": "Save",
-  "chat-participants.modal.wholeTeam": "Whole team: {{count}} teammates",
+  "chat-participants.modal.wholeTeam": "Whole team ({{count}})",
   "widgets.chatBox.inviteRemoveFailed": "Could not remove {{names}} from this chat. Remove them from Participants."
 }

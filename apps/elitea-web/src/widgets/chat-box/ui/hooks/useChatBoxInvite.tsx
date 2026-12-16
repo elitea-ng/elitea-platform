@@ -14,8 +14,9 @@
  * Issue 3910: the first send shows its message before it creates the conversation, so "before the first message" is
  * already over when the conversation is announced. The people waiting are attached whenever the person may still
  * invite in the project they were picked in; the message gate only decides whether the picker is offered. Reopening
- * the picker shows everyone already invited (waiting, or already in the chat) as checked, and unchecking takes them
- * out again: the picker answers the whole invited set, not an addition.
+ * the picker shows the people invited from it (waiting, or added to this chat) as checked, and unchecking takes them
+ * out again: the picker answers the whole invited set, not an addition. People who joined the chat another way are
+ * not offered and are not removable here; that is the Participants panel's job.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -46,6 +47,51 @@ function invitable(users: readonly PickedUser[]): PickedUser[] {
 
 function displayNames(users: readonly PickedUser[]): string {
   return users.map((user) => (typeof user['name'] === 'string' && user['name'] !== '' ? user['name'] : String(user['id']))).join(', ');
+}
+
+/** The picker excludes by the wire shape of a participant row. */
+function asUserRows(ids: readonly (string | number)[]): { entity_name: string; entity_meta: { id: string | number } }[] {
+  return ids.map((id) => ({ entity_name: 'user', entity_meta: { id } }));
+}
+
+function sameId(left: PickedUser, right: PickedUser): boolean {
+  return String(left['id']) === String(right['id']);
+}
+
+/** The add's answer, as `entities/participant` normalises it: the participant row id and the user id it holds. */
+interface AddedRow {
+  readonly id?: string | number;
+  readonly entityMeta?: { readonly id?: unknown } | undefined;
+}
+
+/**
+ * The people an add landed, with the participant row id it answered, so unchecking can remove them at once. After a
+ * whole success everyone landed (a row the answer does not name only lacks its id); after a partial one, only those
+ * the committed batches answered.
+ */
+function addedMembers(users: readonly PickedUser[], rows: readonly AddedRow[], all: boolean): Member[] {
+  return users.flatMap((person) => {
+    const row = rows.find((entry) => {
+      const id = entry.entityMeta?.id;
+      return (typeof id === 'string' || typeof id === 'number') && String(id) === String(person['id']);
+    });
+    if (row === undefined) return all ? [{ person, rowId: undefined }] : [];
+    return [{ person, rowId: row.id === undefined ? undefined : String(row.id) }];
+  });
+}
+
+/** The rows a batched add committed before a later batch failed (`addParticipantIntoConversation`). */
+function addedBefore(reason: unknown): readonly AddedRow[] {
+  const added = typeof reason === 'object' && reason !== null ? (reason as { readonly added?: unknown }).added : undefined;
+  return Array.isArray(added) ? (added as AddedRow[]) : [];
+}
+
+function failureMessage(notAdded: readonly PickedUser[], notRemoved: readonly PickedUser[]): string | undefined {
+  const parts = [
+    notAdded.length > 0 ? t('widgets.chatBox.inviteFailed', 'Could not add {{names}} to this chat. Add them from Participants.', { names: displayNames(notAdded) }) : undefined,
+    notRemoved.length > 0 ? t('widgets.chatBox.inviteRemoveFailed', 'Could not remove {{names}} from this chat. Remove them from Participants.', { names: displayNames(notRemoved) }) : undefined,
+  ].filter((part): part is string => part !== undefined);
+  return parts.length > 0 ? parts.join(' ') : undefined;
 }
 
 /** A person in the chat: the user participants of the conversation, as the picker's rows, with the participant row id. */
@@ -103,8 +149,10 @@ export interface ChatBoxInvite {
     readonly onClose: () => void;
     /** The whole invited set the picker ends with: people in it are invited, people left out of it are not. */
     readonly onAddUsers: (users: PickedUser[]) => void;
-    /** Everyone already invited (waiting, or already in the chat): the picker shows them checked, and they can be unchecked. */
+    /** The people invited from here (waiting, or added to this chat): the picker shows them checked, and they can be unchecked. */
     readonly selected: readonly PickedUser[];
+    /** The chat's other people, in the shape the picker excludes by: they are neither offered nor removable here. */
+    readonly participants: readonly Readonly<Record<string, unknown>>[];
     readonly error: string | undefined;
     readonly onDismissError: () => void;
   };
@@ -117,7 +165,7 @@ export function useChatBoxInvite(params: {
   /** The agents page and the editor test pane have no invite. */
   readonly isAgentsPage: boolean | undefined;
   readonly editorTest: unknown;
-  /** The conversation's own participants: the people in it are shown to the picker as already invited. */
+  /** The conversation's own participants: people already in it are not offered again. */
   readonly participants?: readonly unknown[] | undefined;
 }): ChatBoxInvite {
   const { projectId, conversationId, hasMessages, isAgentsPage, editorTest, participants } = params;
@@ -129,10 +177,12 @@ export function useChatBoxInvite(params: {
   const { mutateAsync: deleteParticipant } = useDeleteParticipantMutation();
   const [isOpen, setIsOpen] = useState(false);
   const [waiting, setWaiting] = useState<readonly PickedUser[]>([]);
-  // Added from here and not yet in the conversation's refetched participants.
-  const [attached, setAttached] = useState<readonly PickedUser[]>([]);
+  // The people this picker added to the conversation on screen, with their participant rows.
+  const [attached, setAttached] = useState<readonly Member[]>([]);
   // The waiting people belong to the project they were picked in.
   const waitingRef = useRef<{ readonly projectId: string | number | undefined; readonly people: readonly PickedUser[] }>({ projectId, people: [] });
+  // The conversation this picker just created: moving onto it keeps the people added to it.
+  const createdRef = useRef<string | undefined>(undefined);
   // Issue 3910: whether the person may still invite, NOT whether the chat still has no message. The conversation is
   // announced after its first message is on screen, so a gate on "no message yet" dropped every waiting person.
   const mayInviteRef = useRef(mayInvite);
@@ -148,7 +198,8 @@ export function useChatBoxInvite(params: {
   useEffect(() => {
     waitingRef.current = { projectId, people: [] };
     setWaiting([]);
-    setAttached([]);
+    if (conversationId === undefined || String(conversationId) !== createdRef.current) setAttached([]);
+    createdRef.current = undefined;
   }, [conversationId, projectId]);
 
   // A picker left open must not reopen by itself when the invite is offered again.
@@ -156,52 +207,52 @@ export function useChatBoxInvite(params: {
     if (!offered) setIsOpen(false);
   }, [offered]);
 
+  /** Adds the people and answers the ones that were NOT added (a later batch can fail after earlier ones landed). */
   const attach = useCallback(
-    (target: string | number | undefined, users: readonly PickedUser[]) => {
-      const failed = () => setError(t('widgets.chatBox.inviteFailed', 'Could not add {{names}} to this chat. Add them from Participants.', { names: displayNames(users) }));
-      const ids = userIds(users);
-      if (projectId === undefined || ids.length === 0) return Promise.resolve();
-      if (target === undefined) {
-        failed();
-        return Promise.resolve();
-      }
-      return addParticipants({ projectId, conversationId: String(target), participants: ids.map(toUserParticipant) }).then(
-        () => setAttached((prior) => [...prior, ...users]),
-        failed,
+    (target: string | number | undefined, users: readonly PickedUser[]): Promise<readonly PickedUser[]> => {
+      if (projectId === undefined || userIds(users).length === 0) return Promise.resolve([]);
+      if (target === undefined) return Promise.resolve(users);
+      const record = (added: readonly Member[]) => {
+        setAttached((prior) => [...prior.filter((member) => !added.some((row) => sameId(row.person, member.person))), ...added]);
+        return users.filter((user) => !added.some((row) => sameId(row.person, user)));
+      };
+      return addParticipants({ projectId, conversationId: String(target), participants: userIds(users).map(toUserParticipant) }).then(
+        (rows) => record(addedMembers(users, rows, true)),
+        (reason: unknown) => record(addedMembers(users, addedBefore(reason), false)),
       );
     },
     [addParticipants, projectId],
   );
 
   const members = useMemo(() => chatMembers(participants, selfId), [participants, selfId]);
-  // Everyone invited: waiting for the chat, already in it, or just added and not yet in the refetched participants.
-  const invited = useMemo(() => {
-    const seen = new Set<string>();
-    return [...members.map((member) => member.person), ...attached, ...waiting].filter((person) => {
-      const id = String(person['id']);
-      if (seen.has(id)) return false;
-      seen.add(id);
-      return true;
-    });
-  }, [members, attached, waiting]);
+  // Issue 3910: the people invited from here, waiting for the chat or added to it. Only they are shown checked and can
+  // be unchecked; people who joined the chat another way are not this picker's to remove.
+  const invited = useMemo(() => [...attached.map((member) => member.person), ...waiting], [attached, waiting]);
+  const excluded = useMemo(
+    () => asUserRows(userIds(members.map((member) => member.person).filter((person) => !invited.some((user) => sameId(user, person))))),
+    [members, invited],
+  );
 
+  /** Removes the people and answers the ones that could not be removed. */
   const detach = useCallback(
-    (target: string | number, users: readonly PickedUser[]) => {
-      if (projectId === undefined || users.length === 0) return;
-      const failed = (who: readonly PickedUser[]) => setError(t('widgets.chatBox.inviteRemoveFailed', 'Could not remove {{names}} from this chat. Remove them from Participants.', { names: displayNames(who) }));
-      const rows = new Map(members.flatMap((member) => (member.rowId === undefined ? [] : [[String(member.person['id']), member.rowId] as const])));
-      const unknown = users.filter((user) => !rows.has(String(user['id'])));
-      if (unknown.length > 0) failed(unknown);
-      for (const user of users) {
-        const rowId = rows.get(String(user['id']));
-        if (rowId === undefined) continue;
-        void deleteParticipant({ projectId, conversationId: String(target), id: rowId }).then(
-          () => setAttached((prior) => prior.filter((person) => String(person['id']) !== String(user['id']))),
-          () => failed([user]),
-        );
-      }
+    (target: string | number, users: readonly PickedUser[]): Promise<readonly PickedUser[]> => {
+      if (projectId === undefined || users.length === 0) return Promise.resolve([]);
+      const rowOf = (user: PickedUser) => attached.find((member) => sameId(member.person, user))?.rowId ?? members.find((member) => sameId(member.person, user))?.rowId;
+      return Promise.all(
+        users.map((user) => {
+          const rowId = rowOf(user);
+          if (rowId === undefined) return Promise.resolve([user]);
+          return deleteParticipant({ projectId, conversationId: String(target), id: rowId }).then(
+            () => {
+              setAttached((prior) => prior.filter((member) => !sameId(member.person, user)));
+              return [];
+            },
+            () => [user],
+          );
+        }),
+      ).then((failed) => failed.flat());
     },
-    [deleteParticipant, members, projectId],
+    [attached, deleteParticipant, members, projectId],
   );
 
   const onAddUsers = useCallback(
@@ -211,10 +262,10 @@ export function useChatBoxInvite(params: {
         setWaitingPeople(people);
         return;
       }
-      const chosen = new Set(userIds(people).map(String));
-      const already = new Set(userIds(invited).map(String));
-      void attach(conversationId, people.filter((user) => !already.has(String(user['id']))));
-      detach(conversationId, invited.filter((user) => !chosen.has(String(user['id']))));
+      const adding = people.filter((user) => !invited.some((person) => sameId(person, user)));
+      const removing = invited.filter((person) => !people.some((user) => sameId(person, user)));
+      // One message for both halves of a save: a second failure must not hide the first.
+      void Promise.all([attach(conversationId, adding), detach(conversationId, removing)]).then(([notAdded, notRemoved]) => setError(failureMessage(notAdded, notRemoved)));
     },
     [attach, conversationId, detach, invited, setWaitingPeople],
   );
@@ -226,7 +277,8 @@ export function useChatBoxInvite(params: {
         const { projectId: pickedIn, people } = waitingRef.current;
         if (people.length > 0 && pickedIn === projectId && mayInviteRef.current) {
           setWaitingPeople([]);
-          void attach(conversation.id, people);
+          if (conversation.id !== undefined) createdRef.current = String(conversation.id);
+          void attach(conversation.id, people).then((notAdded) => setError(failureMessage(notAdded, [])));
         }
         onCreated(conversation);
       },
@@ -237,6 +289,6 @@ export function useChatBoxInvite(params: {
   const close = useCallback(() => setIsOpen(false), []);
   const menu = useMemo(() => (offered ? { count: invited.length, onOpen: open } : undefined), [offered, invited.length, open]);
 
-  const picker = { open: isOpen && menu !== undefined, onClose: close, onAddUsers, selected: invited, error, onDismissError: () => setError(undefined) };
+  const picker = { open: isOpen && menu !== undefined, onClose: close, onAddUsers, selected: invited, participants: excluded, error, onDismissError: () => setError(undefined) };
   return { menu, wrapCreated, picker };
 }

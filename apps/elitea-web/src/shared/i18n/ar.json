@@ -5120,5 +5120,5 @@
   "pages.admin.accessHistory.filter.group": "عوامل تصفية سجل الوصول",
   "features.agentLifecycle.publish.blockedByPolicy": "نشر الوكلاء محظور في هذا النشر لهذا المشروع. يمكن للمسؤول تغيير ذلك في الميزات، ضمن نشر الوكلاء.",
   "chat-participants.modal.save": "حفظ",
-  "chat-participants.modal.wholeTeam": "الفريق بالكامل: {{count}} من الزملاء"
+  "chat-participants.modal.wholeTeam": "الفريق بالكامل ({{count}})"
 }

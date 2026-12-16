@@ -1,5 +1,5 @@
 /**
- * "Whole team: N teammates" — the first row of the Add Participants picker (issue 3909).
+ * "Whole team (N)" — the first row of the Add Participants picker (issue 3909).
  *
  * The teammates are the project's members as the picker lists them right now (the member list is one unpaged read),
  * minus the signed-in person and the people already in the chat, both already left out of `candidates`. Choosing the
@@ -61,7 +61,7 @@ export function WholeTeamOption(props: {
         '&:hover': { backgroundColor: 'action.hover' },
       }}
     >
-      <Typography variant="labelMedium" component="p">{t('chat-participants.modal.wholeTeam', 'Whole team: {{count}} teammates', { count: teammates.length })}</Typography>
+      <Typography variant="labelMedium" component="p">{t('chat-participants.modal.wholeTeam', 'Whole team ({{count}})', { count: teammates.length })}</Typography>
       {isSelected && <CheckCircleRounded sx={{ color: 'role.primary' }} />}
     </Box>
   );

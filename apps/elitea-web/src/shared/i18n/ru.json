@@ -5120,5 +5120,5 @@
   "pages.admin.accessHistory.filter.group": "Фильтры истории доступа",
   "features.agentLifecycle.publish.blockedByPolicy": "Публикация заблокирована в этом развёртывании для этого проекта. Администратор может изменить это в разделе «Функции», «Публикация агентов».",
   "chat-participants.modal.save": "Сохранить",
-  "chat-participants.modal.wholeTeam": "Вся команда: {{count}} участников"
+  "chat-participants.modal.wholeTeam": "Вся команда ({{count}})"
 }

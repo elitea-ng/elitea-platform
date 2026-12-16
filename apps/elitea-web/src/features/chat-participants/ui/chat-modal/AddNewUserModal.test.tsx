@@ -66,13 +66,13 @@ describe('AddNewUserModal', () => {
   it('offers "Whole team" with the teammates it would add, leaving out the signed-in person and people already in the chat', async () => {
     renderModal({ participants: [{ entity_name: 'user', entity_meta: { id: '4' } }] });
     const row = await screen.findByTestId('add-participant-whole-team');
-    await waitFor(() => expect(row).toHaveTextContent('Whole team: 2 teammates'));
+    await waitFor(() => expect(row).toHaveTextContent('Whole team (2)'));
   });
 
   it('selects every teammate at once and adds them once, as a snapshot (issue 3909)', async () => {
     const user = userEvent.setup();
     const { onAddUsers } = renderModal();
-    await waitFor(() => expect(screen.getByTestId('add-participant-whole-team')).toHaveTextContent('Whole team: 3 teammates'));
+    await waitFor(() => expect(screen.getByTestId('add-participant-whole-team')).toHaveTextContent('Whole team (3)'));
 
     await user.click(screen.getByTestId('add-participant-whole-team'));
     await user.click(screen.getByTestId('add-participants-confirm'));
@@ -84,7 +84,7 @@ describe('AddNewUserModal', () => {
     const user = userEvent.setup();
     renderModal();
     const row = await screen.findByTestId('add-participant-whole-team');
-    await waitFor(() => expect(row).toHaveTextContent('3 teammates'));
+    await waitFor(() => expect(row).toHaveTextContent('Whole team (3)'));
     await user.click(row);
     expect(screen.getByTestId('add-participants-confirm')).toBeEnabled();
     await user.click(row);
@@ -119,6 +119,17 @@ describe('AddNewUserModal', () => {
     const confirm = screen.getByTestId('add-participants-confirm');
     expect(confirm).toBeEnabled();
     await user.click(confirm);
+    expect(onAddUsers).toHaveBeenCalledWith([]);
+  });
+
+  it('shows an invited person the member list no longer holds, checked, so they can be unchecked (issue 3910)', async () => {
+    const user = userEvent.setup();
+    const { onAddUsers } = renderModal({ initialSelected: [{ id: '9', name: 'Gone' }] });
+    const row = await screen.findByTestId('add-participant-option-9');
+    expect(row).toHaveTextContent('Gone');
+    expect(within(row).getByTestId('CheckCircleRoundedIcon')).toBeInTheDocument();
+    await user.click(row);
+    await user.click(screen.getByTestId('add-participants-confirm'));
     expect(onAddUsers).toHaveBeenCalledWith([]);
   });
 });

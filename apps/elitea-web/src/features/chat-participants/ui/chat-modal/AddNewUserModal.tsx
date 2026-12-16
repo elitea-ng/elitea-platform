@@ -30,6 +30,7 @@ import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 
 import { t } from '@/shared/i18n';
 
+import { InvitedOutsideListRows } from './InvitedOutsideListRows';
 import { WholeTeamOption } from './WholeTeamOption';
 
 /**
@@ -105,6 +106,11 @@ function ConfirmButton({ editsInvited, count, onClick }: { readonly editsInvited
 }
 
 const NOBODY: readonly Record<string, unknown>[] = [];
+
+/** "No participants found", unless the picker opened on invited people: those rows are shown even off the list. */
+function showsNoResults(isLoading: boolean, visible: number, editsInvited: boolean): boolean {
+  return !isLoading && visible === 0 && !editsInvited;
+}
 
 /**
  * Current-user identity, resolved the same way every other Wave-2 unit's own
@@ -214,10 +220,11 @@ const AddNewUserModal = memo((props: AddNewUserModalProps): React.ReactElement =
         </Box>
         <Box sx={{ maxHeight: 300, overflow: 'auto' }}>
           {isLoading && <Typography variant="bodyMedium" component="p" color="text.disabled">{t('chat-participants.modal.loading', 'Loading...')}</Typography>}
-          {!isLoading && visibleCandidates.length === 0 && (
+          {showsNoResults(isLoading, visibleCandidates.length, editsInvited) && (
             <Typography variant="bodyMedium" component="p" color="text.disabled">{t('chat-participants.modal.noResults', 'No participants found')}</Typography>
           )}
           <WholeTeamOption candidates={visibleCandidates} searchQuery={searchQuery} selectedUsers={selectedUsers} setSelectedUsers={setSelectedUsers} />
+          <InvitedOutsideListRows initialSelected={initialSelected} candidates={candidates} selectedUsers={selectedUsers} onToggle={handleSelectUser} active={!isLoading && searchQuery.trim() === ''} />
           {visibleCandidates.map((candidate) => {
             // `candidate` is a `ParticipantEntityItem` (`label`/`data`, not
             // `entity_meta`/`id`) — `candidate.data` is the raw wire row

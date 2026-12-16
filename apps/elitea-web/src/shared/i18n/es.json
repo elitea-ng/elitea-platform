@@ -5120,5 +5120,5 @@
   "pages.admin.accessHistory.filter.group": "Filtros del historial de acceso",
   "features.agentLifecycle.publish.blockedByPolicy": "La publicación está bloqueada en esta implementación para este proyecto. Un administrador puede cambiarlo en Funciones, en Publicación de agentes.",
   "chat-participants.modal.save": "Guardar",
-  "chat-participants.modal.wholeTeam": "Todo el equipo: {{count}} compañeros"
+  "chat-participants.modal.wholeTeam": "Todo el equipo ({{count}})"
 }

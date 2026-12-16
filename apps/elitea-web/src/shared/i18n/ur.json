@@ -5120,5 +5120,5 @@
   "pages.admin.accessHistory.filter.group": "رسائی کی سرگزشت کے فلٹرز",
   "features.agentLifecycle.publish.blockedByPolicy": "اس ڈپلائمنٹ پر اس پروجیکٹ کے لیے شائع کرنا بلاک ہے۔ ایڈمنسٹریٹر اسے فیچرز میں، ایجنٹ کی اشاعت کے تحت تبدیل کر سکتا ہے۔",
   "chat-participants.modal.save": "محفوظ کریں",
-  "chat-participants.modal.wholeTeam": "پوری ٹیم: {{count}} ساتھی"
+  "chat-participants.modal.wholeTeam": "پوری ٹیم ({{count}})"
 }
