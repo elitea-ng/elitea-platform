@@ -941,9 +941,12 @@ func TestProductionRouterMountsOnlyExactCurrentApplicationSkillsPathWhenComposed
 			want:          http.StatusOK,
 			// One body, both clients (#395): `items` is the published
 			// SkillsList contract apps/elitea-web reads, `skills` and
-			// `max_skills` are the legacy keys apps/elitea-ui reads.
+			// `max_skills` are the legacy keys apps/elitea-ui reads. Issue 3895:
+			// a reader that did not read the frontmatter gives `user_invocable`
+			// true in `items` only.
 			wantBody: "{\"items\":[{\"id\":\"17\",\"project_id\":\"7\",\"name\":\"deploy\"," +
 				"\"description\":\"Deploy safely\",\"type\":\"skill\",\"is_default\":false," +
+				"\"user_invocable\":true," +
 				"\"created_at\":\"0001-01-01T00:00:00Z\",\"updated_at\":\"0001-01-01T00:00:00Z\"}]," +
 				"\"total\":1,\"page\":1,\"page_size\":1,\"total_pages\":1," +
 				"\"skills\":[{\"name\":\"deploy\",\"description\":\"Deploy safely\",\"skill_id\":17," +

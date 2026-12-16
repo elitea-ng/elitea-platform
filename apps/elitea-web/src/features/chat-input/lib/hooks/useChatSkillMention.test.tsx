@@ -52,11 +52,11 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-function mockSkills(items: readonly { id: string; name: string; description?: string }[]): void {
+function mockSkills(items: readonly { id: string; name: string; description?: string; user_invocable?: boolean; argument_hint?: string }[]): void {
   server.use(
     http.get(`${BASE}/elitea_core/application_skills/prompt_lib/proj-1/42`, () =>
       HttpResponse.json({
-        items: items.map((s) => ({ id: s.id, project_id: 'proj-1', name: s.name, description: s.description, type: 'skill', is_default: false, created_at: 't', updated_at: 't' })),
+        items: items.map((s) => ({ project_id: 'proj-1', type: 'skill', is_default: false, created_at: 't', updated_at: 't', ...s })),
         total: items.length,
         page: 0,
         page_size: 20,
@@ -225,7 +225,10 @@ describe('useChatSkillMention', () => {
   });
 
   describe('project skills', () => {
-    function mockProjectSkills(items: readonly { id: number; name: string; description?: string }[], seen?: { count: number }): void {
+    function mockProjectSkills(
+      items: readonly { id: number; name: string; description?: string; user_invocable?: boolean; argument_hint?: string }[],
+      seen?: { count: number },
+    ): void {
       server.use(
         http.get(`${BASE}/elitea_core/skills/prompt_lib/proj-1`, () => {
           if (seen) seen.count += 1;
@@ -302,6 +305,67 @@ describe('useChatSkillMention', () => {
       expect(result.current.projectSkillIdsFor('use ~Alpha then ~Triage and ~Triage, also ~Build')).toEqual(['9', '8']);
       expect(result.current.projectSkillIdsFor('only ~Alpha')).toEqual([]);
       expect(result.current.projectSkillIdsFor('~Unknown and Triage without a sigil')).toEqual([]);
+    });
+
+    /** Issue 3895 (client contract 1.134): `user-invocable: false` hides a skill from the menus; `argument-hint` is shown. */
+    describe('frontmatter invocation', () => {
+      it('leaves out the agent’s and the project’s skills that say user_invocable false, and carries each hint', async () => {
+        mockSkills([
+          { id: 's-1', name: 'Alpha', argument_hint: '[file]' },
+          { id: 's-2', name: 'Hidden', user_invocable: false },
+        ]);
+        mockProjectSkills([
+          { id: 9, name: 'Triage', argument_hint: '[ticket] [priority]' },
+          { id: 8, name: 'Internal', user_invocable: false, argument_hint: '[x]' },
+        ]);
+        const chatInput = makeRef();
+        const { result } = renderHookWithProviders(() => useChatSkillMention({ chatInput, activeParticipant: AGENT_PARTICIPANT, projectId: 'proj-1' }));
+
+        act(() => result.current.onSkillInputChange('~'));
+        await waitFor(() => expect(result.current.filteredItems.map((i) => i.name)).toEqual(['Alpha', 'Triage']));
+        expect(result.current.filteredItems.map((i) => i.argumentHint)).toEqual(['[file]', '[ticket] [priority]']);
+        // A typed ~Name of a hidden project skill is not sent by id.
+        expect(result.current.projectSkillIdsFor('use ~Internal and ~Triage')).toEqual(['9']);
+      });
+
+      it('offers every skill, with no hint, when the server sends neither field (a server before 1.134)', async () => {
+        mockSkills([{ id: 's-1', name: 'Alpha' }]);
+        mockProjectSkills([{ id: 9, name: 'Triage' }]);
+        const chatInput = makeRef();
+        const { result } = renderHookWithProviders(() => useChatSkillMention({ chatInput, activeParticipant: AGENT_PARTICIPANT, projectId: 'proj-1' }));
+
+        act(() => result.current.onSkillInputChange('~'));
+        await waitFor(() => expect(result.current.filteredItems.map((i) => i.name)).toEqual(['Alpha', 'Triage']));
+        expect(result.current.filteredItems.every((i) => i.argumentHint === undefined)).toBe(true);
+      });
+
+      it('leaves a hidden skill out of the + menu’s Skills unless it is already pinned, so a pin can still be switched off', async () => {
+        mockSkills([]);
+        mockProjectSkills([
+          { id: 9, name: 'Triage', argument_hint: '[ticket]' },
+          { id: 8, name: 'Internal', user_invocable: false },
+          { id: 7, name: 'Pinned hidden', user_invocable: false },
+        ]);
+        server.use(
+          http.get(`${BASE}/elitea_core/conversation_skills/prompt_lib/proj-1/55`, () =>
+            HttpResponse.json({
+              rows: [{ id: 1, kind: 'skill', skill_id: 7, name: 'Pinned hidden', description: '', available: true, trust: { foreign: false, state: 'trusted' }, pinned_by: 1, pinned_at: '2026-12-15T00:00:00Z' }],
+              total: 1,
+              max: 5,
+              model_skills: true,
+            }),
+          ),
+        );
+        const chatInput = makeRef();
+        const { result } = renderHookWithProviders(() =>
+          useChatSkillMention({ chatInput, activeParticipant: AGENT_PARTICIPANT, projectId: 'proj-1', conversationId: '55' }),
+        );
+
+        await waitFor(() => expect(result.current.pinnableSkills?.map((i) => [i.name, i.pinned])).toEqual([['Pinned hidden', true], ['Triage', false]]));
+        expect(result.current.pinnableSkills?.find((i) => i.name === 'Triage')?.argumentHint).toBe('[ticket]');
+        act(() => result.current.onSkillInputChange('~'));
+        await waitFor(() => expect(result.current.filteredItems.map((i) => i.name)).toEqual(['Triage']));
+      });
     });
   });
 });

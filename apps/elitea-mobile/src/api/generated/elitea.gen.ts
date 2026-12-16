@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.133
+ * client contract:    1.134
  * operations sha256:  d2abab2f9673b3c3fc4fa4a55cbf8adaa9061bbfefb470b2ed00cbcbfad19d93
  */
 export interface paths {
@@ -5975,6 +5975,11 @@ export interface components {
         SelectedTools: unknown;
         /** @description NOTE(W2): `config` is never populated in responses, `is_default` (the boolean property, unrelated to `default_version_id`) is always false, `type` is always the literal "skill", and `updated_at` is always the zero sentinel "0001-01-01T00:00:00Z" — the skills table itself has no updated_at/is_default columns (migrations/001_initial.sql). instructions/tags/versions/ version_details/default_version_id, in contrast, DO round-trip. */
         Skill: {
+            /**
+             * @description Client contract 1.134 (issue 3895). The skill's `argument-hint` frontmatter, shown beside the skill in the chat skill menus: what to write after `~name`. One line (whitespace collapsed); a hint longer than 256 characters, or one that is not a string, is left out. Set on the same rows as user_invocable; absent when the skill has no hint.
+             * @example [file] [focus]
+             */
+            argument_hint?: string;
             config?: {
                 [key: string]: unknown;
             };
@@ -5996,6 +6001,11 @@ export interface components {
             type: string;
             /** Format: date-time */
             updated_at: string;
+            /**
+             * @description Client contract 1.134 (issue 3895). False when the skill's frontmatter says `user-invocable: false`: the chat skill menus (the `~` and `/skill` picker and the + menu's Skills) do not offer it, and the model can still use it. Read from the base version on listSkills and from the current version on getSkill and getSkillVersion; on listApplicationSkills, from the attached version. A missing frontmatter key, or a value that is not a boolean, is true. Absent (another operation, or a server before 1.134) means true.
+             * @example true
+             */
+            user_invocable?: boolean;
             /** @description The CURRENT version (see `instructions`), not always versions[0]. */
             version_details?: components["schemas"]["SkillVersion"];
             /** @description EVERY version of the skill (issue 874), `base` first — not just `base`, as before issue 874. getSkill/getSkillVersion both carry the full set; there is no separate list-versions endpoint. */

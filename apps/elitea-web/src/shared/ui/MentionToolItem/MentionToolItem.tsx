@@ -9,6 +9,8 @@ import Typography from '@mui/material/Typography';
 export interface MentionToolItemProps {
   label: string;
   description?: string;
+  /** Secondary text beside the label, such as a skill's argument hint (`[file] [focus]`). */
+  hint?: string;
   icon?: ReactNode;
   onClick?: () => void;
   isHighlighted?: boolean;
@@ -32,6 +34,7 @@ export interface MentionToolItemProps {
 export function MentionToolItem({
   label,
   description,
+  hint,
   icon,
   onClick,
   isHighlighted = false,
@@ -73,6 +76,15 @@ export function MentionToolItem({
         >
           {label}
         </Typography>
+        {hint && (
+          <Typography
+            variant="bodySmall"
+            data-testid="mention-tool-hint"
+            sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}
+          >
+            {hint}
+          </Typography>
+        )}
         {badges.map((badge) => (
           <Typography
             key={badge.label}

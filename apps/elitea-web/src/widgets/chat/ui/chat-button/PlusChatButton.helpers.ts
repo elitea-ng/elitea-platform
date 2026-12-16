@@ -52,6 +52,8 @@ interface PlusChatSkillItem {
   readonly pinned: boolean;
   /** A pin or an unpin of this skill is in flight. */
   readonly pending?: boolean;
+  /** The skill's `argument-hint` (client contract 1.134), shown under its name. */
+  readonly argumentHint?: string;
 }
 
 /**
@@ -129,6 +131,8 @@ interface SubmenuItem {
   /** A tool this deployment cannot run (issue 3362): shown off and disabled, with `reason`. */
   disabled?: boolean;
   reason?: string;
+  /** Quiet text under the label (a skill's argument hint); `reason` wins when both are set. */
+  secondary?: string;
 }
 
 /** A Modules row: `available`/`unavailableReason` are `useAvailableInternalTools`' answer from `/runtime_capabilities`. */
@@ -167,6 +171,7 @@ function toSkillItems(skills: PlusChatButtonSkills | undefined): SubmenuItem[] {
     checked: item.pinned,
     onClick: () => skills.onToggle(item),
     ...(item.pending === true ? { pending: true } : {}),
+    ...(item.argumentHint !== undefined ? { secondary: item.argumentHint } : {}),
   }));
 }
 

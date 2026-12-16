@@ -22,7 +22,15 @@ export function normaliseSkill(wire: SkillWire): Skill {
     isDefault: wire.is_default,
     createdAt: wire.created_at,
     updatedAt: wire.updated_at,
+    // Client contract 1.134: only a plain `false` hides a skill; absent (an older server) is invocable.
+    ...(wire.user_invocable === false ? { userInvocable: false } : {}),
+    ...(typeof wire.argument_hint === 'string' && wire.argument_hint.trim() !== '' ? { argumentHint: wire.argument_hint.trim() } : {}),
   };
+}
+
+/** Whether the chat skill menus offer a skill: everything but a skill whose frontmatter says `user-invocable: false` (client contract 1.134). */
+export function isUserInvocable(skill: { readonly userInvocable?: boolean | undefined }): boolean {
+  return skill.userInvocable !== false;
 }
 
 export function normaliseSkills(wire: readonly SkillWire[]): Skill[] {

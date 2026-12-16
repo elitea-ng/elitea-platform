@@ -30,6 +30,10 @@ export interface Skill {
   readonly createdAt: string;
   /** Zero sentinel `"0001-01-01T00:00:00Z"` today — see the note above. */
   readonly updatedAt: string;
+  /** `false` only when the skill's frontmatter says `user-invocable: false` (client contract 1.134): the chat skill menus do not offer it. Absent is true, which is all a server before 1.134 says. */
+  readonly userInvocable?: boolean;
+  /** The skill's `argument-hint` frontmatter (client contract 1.134), shown beside it in the chat skill menus. */
+  readonly argumentHint?: string;
 }
 
 export interface SkillsPage {
@@ -74,6 +78,10 @@ export interface SkillWire {
   readonly is_default: boolean;
   readonly created_at: string;
   readonly updated_at: string;
+  /** Client contract 1.134; absent from an older server, which means true. */
+  readonly user_invocable?: boolean;
+  /** Client contract 1.134; absent when the skill has no hint. */
+  readonly argument_hint?: string;
 }
 
 /**

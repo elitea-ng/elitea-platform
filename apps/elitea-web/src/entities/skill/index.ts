@@ -3,4 +3,4 @@
  */
 export type { Skill, SkillsPage, SkillsPageWire, SkillWire } from './model/types';
 export { filterSkillsByQuery, skillDescription, sortSkillsByName } from './model/selectors';
-export { normaliseSkill, normaliseSkills, normaliseSkillsPage } from './lib/normalise';
+export { isUserInvocable, normaliseSkill, normaliseSkills, normaliseSkillsPage } from './lib/normalise';
