@@ -530,6 +530,63 @@ fn rust_copied_parameters_are_counted_in_output_budget() {
         .map(|i| format!("for<{binder_lt}> B{i:03}").len())
         .sum::<usize>()
         + (BINDER_TERMS - 1) * 3;
-    let binder_charge = binder_src.len() + 1 + expected_binder_bound_len + PAIR_OVERHEAD;
+    let binder_edge_charge = BINDER_TERMS * ("binder_budget".len() + 4 + "where_bound".len() + 128);
+    let binder_charge =
+        binder_src.len() + 1 + expected_binder_bound_len + PAIR_OVERHEAD + binder_edge_charge;
     assert_budget_boundary(&binder_src, 2, binder_charge);
+}
+
+#[test]
+fn rust_repeated_inherited_parameters_are_counted_in_output_budget() {
+    use std::fmt::Write;
+
+    const PAIR_OVERHEAD: usize = 96;
+    const REPEAT_METHODS: usize = 128;
+
+    let long_bound = "B".repeat(1_040_000);
+    let param_charge_per_copy = 1 + long_bound.len() + PAIR_OVERHEAD;
+    let mut repeated_src = format!(
+        "impl<#[cfg(a)] T: {long_bound}, #[cfg(b)] T: {long_bound}> RepeatedHolder<T> {{\n"
+    );
+    let mut repeated_method_bytes = 0usize;
+    for i in 0..REPEAT_METHODS {
+        let sig = format!("fn r{i:03}<T>() {{}}");
+        repeated_method_bytes += sig.len();
+        let _ = writeln!(repeated_src, "    {sig}");
+    }
+    repeated_src.push('}');
+    let own_t_charge = 1 + PAIR_OVERHEAD;
+    let repeated_charge =
+        repeated_method_bytes + REPEAT_METHODS * (2 * param_charge_per_copy + own_t_charge);
+    assert_budget_boundary(&repeated_src, REPEAT_METHODS + 1, repeated_charge);
+}
+
+#[test]
+fn rust_function_parameter_bounds_are_counted_in_output_budget() {
+    use std::fmt::Write;
+
+    const PAIR_OVERHEAD: usize = 96;
+    const FN_BOUND_TERMS: usize = 128;
+
+    let long_param_name = "P".repeat(20_000);
+    let mut fn_bounds_src = format!("pub fn fn_param_bounds<{long_param_name}: ");
+    for i in 0..FN_BOUND_TERMS {
+        if i > 0 {
+            fn_bounds_src.push_str(" + ");
+        }
+        let _ = write!(fn_bounds_src, "B{i:03}");
+    }
+    fn_bounds_src.push_str(">() {}");
+    let fn_bounds_str_len = (0..FN_BOUND_TERMS)
+        .map(|i| format!("B{i:03}").len())
+        .sum::<usize>()
+        + (FN_BOUND_TERMS - 1) * 3;
+    let fn_bound_edge_charge = FN_BOUND_TERMS
+        * ("fn_param_bounds".len() + 4 + "generic_bound".len() + long_param_name.len() + 128);
+    let fn_bounds_charge = fn_bounds_src.len()
+        + long_param_name.len()
+        + fn_bounds_str_len
+        + PAIR_OVERHEAD
+        + fn_bound_edge_charge;
+    assert_budget_boundary(&fn_bounds_src, 2, fn_bounds_charge);
 }
