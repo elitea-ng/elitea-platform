@@ -1,0 +1,135 @@
+/**
+ * The state and the input handling of one diagram viewport (issue 3987).
+ *
+ * THE WHEEL LISTENER IS NATIVE. React attaches `wheel` as a passive listener,
+ * and a passive listener cannot `preventDefault`: Ctrl + wheel would zoom the
+ * diagram AND the browser page. So the listener is added on the element with
+ * `{passive: false}`, and it cancels the event only when it zooms — a plain
+ * wheel keeps scrolling the page.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { fitView, IDENTITY_VIEW, keyAction, panBy, wheelZoom, zoomStep, type Size, type ViewState } from './viewportMath';
+
+interface DragStart {
+  readonly pointerId: number;
+  readonly x: number;
+  readonly y: number;
+  readonly view: ViewState;
+}
+
+function sizeOf(element: HTMLElement | null): Size {
+  if (element === null) return { width: 0, height: 0 };
+  return { width: element.clientWidth, height: element.clientHeight };
+}
+
+/** The content's own size, without the transform (offset sizes ignore transforms). */
+function contentSizeOf(element: HTMLElement | null): Size {
+  if (element === null) return { width: 0, height: 0 };
+  return { width: element.offsetWidth, height: element.offsetHeight };
+}
+
+export interface DiagramViewportControls {
+  readonly view: ViewState;
+  readonly viewportRef: React.RefObject<HTMLDivElement | null>;
+  readonly contentRef: React.RefObject<HTMLDivElement | null>;
+  readonly dragging: boolean;
+  readonly zoomIn: () => void;
+  readonly zoomOut: () => void;
+  readonly fit: () => void;
+  readonly onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void;
+  readonly onPointerDown: (event: React.PointerEvent<HTMLElement>) => void;
+  readonly onPointerMove: (event: React.PointerEvent<HTMLElement>) => void;
+  readonly onPointerUp: (event: React.PointerEvent<HTMLElement>) => void;
+}
+
+/** `onFullscreen`: what `f` does; without it the key is left alone. */
+export function useDiagramViewport(onFullscreen?: () => void): DiagramViewportControls {
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const [view, setView] = useState<ViewState>(IDENTITY_VIEW);
+  const [drag, setDrag] = useState<DragStart | null>(null);
+
+  const zoomIn = useCallback(() => {
+    setView((current) => zoomStep(current, 1, sizeOf(viewportRef.current)));
+  }, []);
+  const zoomOut = useCallback(() => {
+    setView((current) => zoomStep(current, -1, sizeOf(viewportRef.current)));
+  }, []);
+  // Fit is also the reset: inline, where the content already fills the
+  // column, the fitted view is 1×.
+  const fit = useCallback(() => {
+    setView(fitView(contentSizeOf(contentRef.current), sizeOf(viewportRef.current)));
+  }, []);
+
+  useEffect(() => {
+    const element = viewportRef.current;
+    if (element === null) return;
+    const onWheel = (event: WheelEvent) => {
+      // No modifier: the page's scroll, untouched.
+      if (!event.ctrlKey && !event.metaKey) return;
+      // With one, the browser's own page zoom is cancelled even at a limit.
+      event.preventDefault();
+      const rect = element.getBoundingClientRect();
+      const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      setView((current) => wheelZoom(current, event, anchor) ?? current);
+    };
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      element.removeEventListener('wheel', onWheel);
+    };
+  }, []);
+
+  const onKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLElement>) => {
+      const action = keyAction(event);
+      if (action === null) return;
+      if (action.kind === 'fullscreen' && onFullscreen === undefined) return;
+      event.preventDefault();
+      if (action.kind === 'zoom') setView((current) => zoomStep(current, action.direction, sizeOf(viewportRef.current)));
+      else if (action.kind === 'fit') fit();
+      else if (action.kind === 'pan') setView((current) => panBy(current, action.dx, action.dy));
+      else onFullscreen?.();
+    },
+    [fit, onFullscreen],
+  );
+
+  const onPointerDown = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      // Drag pans only once zoomed in: at 1× a drag is a text selection.
+      if (event.button !== 0 || view.scale <= 1) return;
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      setDrag({ pointerId: event.pointerId, x: event.clientX, y: event.clientY, view });
+    },
+    [view],
+  );
+  const onPointerMove = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      if (drag?.pointerId !== event.pointerId) return;
+      setView(panBy(drag.view, event.clientX - drag.x, event.clientY - drag.y));
+    },
+    [drag],
+  );
+  const onPointerUp = useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      if (drag?.pointerId !== event.pointerId) return;
+      event.currentTarget.releasePointerCapture?.(event.pointerId);
+      setDrag(null);
+    },
+    [drag],
+  );
+
+  return {
+    view,
+    viewportRef,
+    contentRef,
+    dragging: drag !== null,
+    zoomIn,
+    zoomOut,
+    fit,
+    onKeyDown,
+    onPointerDown,
+    onPointerMove,
+    onPointerUp,
+  };
+}

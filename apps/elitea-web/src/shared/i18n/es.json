@@ -5146,5 +5146,21 @@
   "deepwiki.tree.overview": "Resumen",
   "deepwiki.version.button": "Versión",
   "deepwiki.version.label": "Versión: {{version}}",
-  "deepwiki.version.latest": "{{label}} (Más reciente)"
+  "deepwiki.version.latest": "{{label}} (Más reciente)",
+  "deepwiki.citation.open": "Abrir {{source}} en el host de código",
+  "deepwiki.diagram.label": "Diagrama",
+  "deepwiki.editor.edited": "Editado {{when}}",
+  "deepwiki.page.failedToGenerate": "No se pudo generar esta página.",
+  "deepwiki.sources.title": "Archivos de origen relevantes ({{count}})",
+  "deepwiki.toc.title": "En esta página",
+  "shared.ui.diagramViewport.exitFullscreen": "Salir de pantalla completa",
+  "shared.ui.diagramViewport.fit": "Ajustar (0)",
+  "shared.ui.diagramViewport.fullscreen": "Pantalla completa (F)",
+  "shared.ui.diagramViewport.label": "Diagrama",
+  "shared.ui.diagramViewport.roleDescription": "diagrama ampliable",
+  "shared.ui.diagramViewport.toolbar": "Controles del diagrama",
+  "shared.ui.diagramViewport.zoomIn": "Acercar (+)",
+  "shared.ui.diagramViewport.zoomOut": "Alejar (−)",
+  "shared.ui.markdown.copyHeadingLink": "Copiar enlace a esta sección",
+  "shared.ui.markdown.linkCopied": "Enlace copiado"
 }

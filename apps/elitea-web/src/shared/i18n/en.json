@@ -9564,5 +9564,21 @@
   "deepwiki.version.label": "Version: {{version}}",
   "deepwiki.version.latest": "{{label}} (Latest)",
   "deepwiki.delete.allVersions": "This deletes every version of this wiki and all its pages, not only the version that is open.",
-  "deepwiki.version.note": "A version sets the commit and time shown above. Page text is from the latest generation until versions keep their own pages."
+  "deepwiki.version.note": "A version sets the commit and time shown above. Page text is from the latest generation until versions keep their own pages.",
+  "deepwiki.citation.open": "Open {{source}} on the code host",
+  "deepwiki.diagram.label": "Diagram",
+  "deepwiki.editor.edited": "Edited {{when}}",
+  "deepwiki.page.failedToGenerate": "This page failed to generate.",
+  "deepwiki.sources.title": "Relevant source files ({{count}})",
+  "deepwiki.toc.title": "On this page",
+  "shared.ui.diagramViewport.exitFullscreen": "Exit fullscreen",
+  "shared.ui.diagramViewport.fit": "Fit (0)",
+  "shared.ui.diagramViewport.fullscreen": "Fullscreen (F)",
+  "shared.ui.diagramViewport.label": "Diagram",
+  "shared.ui.diagramViewport.roleDescription": "zoomable diagram",
+  "shared.ui.diagramViewport.toolbar": "Diagram controls",
+  "shared.ui.diagramViewport.zoomIn": "Zoom in (+)",
+  "shared.ui.diagramViewport.zoomOut": "Zoom out (−)",
+  "shared.ui.markdown.copyHeadingLink": "Copy link to this section",
+  "shared.ui.markdown.linkCopied": "Link copied"
 }
