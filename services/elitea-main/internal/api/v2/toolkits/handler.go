@@ -339,12 +339,22 @@ func (h *Handler) ListTypes(w http.ResponseWriter, r *http.Request) {
 //
 // The map is now an OVERRIDE, not the catalogue. Four of its keys — database,
 // custom, datasource and application — are the elitea_core-native types the SDK
-// does not define at all, and they exist nowhere else. The other four —
-// artifact, github, jira and openapi — also exist in the SDK catalogue, and the
-// entries here still win, because they carry client contract the SDK model does
+// does not define at all, and they exist nowhere else. Three more — artifact,
+// github and openapi — also exist in the SDK catalogue. The artifact and openapi
+// entries still win, because they carry client contract the SDK model does
 // not: openapi's ui_component and its "a URL is not fetched" description,
-// github's inline access_token. Replacing those four is a change to four
-// working create forms and belongs in its own change.
+// artifact's bare bucket field. github is served from the catalogue whenever
+// one is composed (toolkitTypeSchema in type_catalogue.go); its entry here is
+// the fallback for a handler built without one.
+//
+// jira has NO entry (#3918). Its old one declared only inline url, username
+// and password, which no runtime reads (the Jira family takes the URL and the
+// credential from jira_configuration), and it hid the settings the runtime
+// does read: api_version, limit, labels, verify_ssl, additional_fields and
+// custom_headers. Jira is served from the pinned catalogue like every other SDK
+// type. A toolkit saved with the old inline keys still loads, saves and runs:
+// nothing on the read, write or run path refuses a settings key the served
+// schema does not declare, and the runtime ignores them.
 //
 // Every OTHER type is served from the pinned SDK catalogue snapshot. See
 // type_catalogue.go.
@@ -359,10 +369,8 @@ func (h *Handler) ListTypes(w http.ResponseWriter, r *http.Request) {
 // expands it into a "$defs" entry plus a "$ref" property that replaces the
 // hand-written stub of the same name (see withSettingsDefinitions). The entries
 // below therefore do not declare the *_configuration fields themselves; the
-// pinned SDK snapshot names them. github's access_token and jira's
-// url/username/password are the pre-configuration inline shape and are left as
-// they are — removing them changes the create-toolkit form, which #330 does not
-// own.
+// pinned SDK snapshot names them. github's access_token is the
+// pre-configuration inline shape and is left as it is in the fallback entry.
 var toolkitTypeSchemas = map[string]map[string]any{
 	// SDK runtime/toolkits/mcp.py::McpToolkit.toolkit_config_schema defines
 	// these connection settings. Tools remain remote discovery results.
@@ -465,24 +473,6 @@ var toolkitTypeSchemas = map[string]map[string]any{
 					"delete_file":         map[string]any{"type": "object"},
 					"list_branches":       map[string]any{"type": "object"},
 					"create_branch":       map[string]any{"type": "object"},
-				},
-			},
-		},
-	},
-	"jira": {
-		"type": "object",
-		"properties": map[string]any{
-			"url":      map[string]any{"type": "string"},
-			"username": map[string]any{"type": "string"},
-			"password": map[string]any{"type": "string"},
-			"selected_tools": map[string]any{
-				"type": "object",
-				"args_schemas": map[string]any{
-					"get_issue":    map[string]any{"type": "object"},
-					"search_jql":   map[string]any{"type": "object"},
-					"create_issue": map[string]any{"type": "object"},
-					"update_issue": map[string]any{"type": "object"},
-					"add_comment":  map[string]any{"type": "object"},
 				},
 			},
 		},
@@ -689,7 +679,7 @@ func writeToolkitInternalError(w http.ResponseWriter, r *http.Request, operation
 // four pinned sources: the SDK settings schemas and metadata, the per-tool
 // argument schemas, the configuration definitions, and the worker capability
 // projection. toolkitTypeSchemas below is the fifth, and it is an OVERRIDE for
-// the eight keys it names rather than the catalogue itself.
+// the keys it names rather than the catalogue itself.
 //
 // Each type also carries a "$defs" block beside its properties, holding the
 // configuration definitions its settings reference. The web client keys its
