@@ -47,6 +47,13 @@ func newApplicationsTestRepo(t *testing.T) (*ApplicationsRepo, *pgxpool.Pool) {
 // the caller's pins.
 func applyTenantPinsTables(ctx context.Context, t *testing.T, pool *pgxpool.Pool) {
 	t.Helper()
+	applyTenantMigrationFiles(ctx, t, pool, "tenant/0247_project_entity_folders.sql", "tenant/0249_project_folder_item_order_and_pins.sql")
+}
+
+// applyTenantMigrationFiles applies tenant migration files to the fixture's
+// tenant schema p_1, in order.
+func applyTenantMigrationFiles(ctx context.Context, t *testing.T, pool *pgxpool.Pool, names ...string) {
+	t.Helper()
 	tx, err := pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +62,7 @@ func applyTenantPinsTables(ctx context.Context, t *testing.T, pool *pgxpool.Pool
 	if _, err = tx.Exec(ctx, `SET LOCAL search_path TO p_1`); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"tenant/0247_project_entity_folders.sql", "tenant/0249_project_folder_item_order_and_pins.sql"} {
+	for _, name := range names {
 		raw, readErr := platformmigrations.Files.ReadFile(name)
 		if readErr != nil {
 			t.Fatal(readErr)
@@ -1203,6 +1210,63 @@ func TestApplicationsRepoPostgres_CreateVersionCopiesToolBindingsFromTheSameAppl
 	}
 	if count != 0 {
 		t.Errorf("a foreign source copied %d binding(s), want 0", count)
+	}
+}
+
+// TestApplicationsRepoPostgres_CreateVersionCopiesToolsOntoTheProductionMappingShape
+// runs the tool copy on the shape every real tenant has: tenant migration 0125
+// makes entity_tool_mapping.entity_id NOT NULL. The baseline fixture lacks the
+// column, which is why the copy's entity_id probe could compare the QUOTED
+// schema name with information_schema's bare one, never match, and leave
+// entity_id out without a test noticing: on production that INSERT failed with
+// 23502 and Save As Version with tools answered 500 (#2927). CreateVersion is
+// called with the project id, as the handler calls it, so the schema reaches
+// the copy quoted.
+func TestApplicationsRepoPostgres_CreateVersionCopiesToolsOntoTheProductionMappingShape(t *testing.T) {
+	repo, pool := newApplicationsTestRepo(t)
+	ctx := testContext(t)
+	applyTenantMigrationFiles(ctx, t, pool, "tenant/0125_entity_tool_mapping_entity_id.sql")
+	seedUser(t, pool, 1, "one@elitea.ai")
+
+	var notNull string
+	if err := pool.QueryRow(ctx, `
+		SELECT is_nullable FROM information_schema.columns
+		WHERE table_schema = 'p_1' AND table_name = 'entity_tool_mapping' AND column_name = 'entity_id'`).Scan(&notNull); err != nil {
+		t.Fatalf("fixture has no entity_tool_mapping.entity_id: %v", err)
+	}
+	if notNull != "NO" {
+		t.Fatalf("entity_tool_mapping.entity_id is_nullable = %q, want NO (production shape)", notNull)
+	}
+
+	app := createTestApplication(t, repo, "copy-tools-entity-id", 1, &applications.Version{Name: "base"})
+	var toolID int
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO p_1.elitea_tools (name, type, owner_id, author_id, created_at) VALUES ('t', 'github', 1, 1, now() AT TIME ZONE 'UTC')
+		RETURNING id`).Scan(&toolID); err != nil {
+		t.Fatalf("seed tool: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO p_1.entity_tool_mapping (entity_version_id, entity_id, entity_type, tool_id, selected_tools)
+		VALUES ($1::integer, $2::integer, 'agent', $3, '["a"]'::jsonb)`,
+		app.Versions[0].ID, app.ID, toolID); err != nil {
+		t.Fatalf("seed mapping: %v", err)
+	}
+
+	copied, err := repo.CreateVersion(ctx, testProjectID, app.ID, applications.Version{
+		Name: "with-tools", AuthorID: 1, CopyToolsFromVersionID: int32(mustAtoi(t, app.Versions[0].ID)),
+	})
+	if err != nil {
+		t.Fatalf("create version with copied tools: %v", err)
+	}
+	var count int
+	var entityID string
+	if err := pool.QueryRow(ctx, `
+		SELECT count(*), coalesce(max(entity_id)::text, '') FROM p_1.entity_tool_mapping WHERE entity_version_id = $1::integer`,
+		copied.ID).Scan(&count, &entityID); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 || entityID != app.ID {
+		t.Errorf("copied %d binding(s) with entity_id %q, want 1 with %q", count, entityID, app.ID)
 	}
 }
 
