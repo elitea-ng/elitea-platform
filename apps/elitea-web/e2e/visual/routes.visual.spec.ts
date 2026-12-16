@@ -503,7 +503,9 @@ const ROUTES: readonly VisualRoute[] = [
     // /app/deepwiki renders the chooser, not a wiki.
     path: '/app/deepwiki/9001',
     project: { id: '90200', name: 'e2e-deepwiki' },
+    // Settings open in a side drawer from the header's ⋮ menu (issue 3984).
     prepare: async (page) => {
+      await page.getByTestId('wiki-header-menu').click();
       await page.getByTestId('wiki-settings-toggle').click();
     },
     landmark: (page) => page.getByTestId('wiki-settings-panel'),

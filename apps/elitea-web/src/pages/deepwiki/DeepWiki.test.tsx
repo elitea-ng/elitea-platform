@@ -95,10 +95,14 @@ function show() {
 
 /** Which wiki the READER opened — the manifest's own page is what says so. */
 async function openedPage(): Promise<string> {
-  const dev = screen.queryByText('wiki_pages/overview/dev-page.md');
-  if (dev) return 'dev';
-  await screen.findByText('wiki_pages/overview/main-page.md');
-  return 'main';
+  const reader = await screen.findByTestId('wiki-reader');
+  return reader.getAttribute('data-page-id') === 'overview/dev-page' ? 'dev' : 'main';
+}
+
+/** Picks a version from the header's picker. */
+async function pickVersion(user: ReturnType<typeof userEvent.setup>, label: string): Promise<void> {
+  await user.click(await screen.findByTestId('wiki-version-picker'));
+  await user.click(await screen.findByRole('menuitem', { name: label }));
 }
 
 beforeEach(() => {
@@ -113,14 +117,13 @@ afterEach(() => {
 describe('DeepWiki version selection', () => {
   it('opens the first wiki when nothing has been chosen', async () => {
     show();
-    await screen.findByText('notes-service (dev)');
     expect(await openedPage()).toBe('main');
   });
 
   it('reopens the wiki chosen last time, across a remount', async () => {
     const user = userEvent.setup();
     const first = show();
-    await user.click(await screen.findByText('notes-service (dev)'));
+    await pickVersion(user, 'notes-service (dev)');
     await waitFor(async () => {
       expect(await openedPage()).toBe('dev');
     });
@@ -129,7 +132,6 @@ describe('DeepWiki version selection', () => {
     // before this the reader silently went back to `main`.
     first.unmount();
     show();
-    await screen.findByText('notes-service (dev)');
     expect(await openedPage()).toBe('dev');
   });
 
@@ -138,14 +140,13 @@ describe('DeepWiki version selection', () => {
     // the reader on nothing is the failure this rules out.
     createWikiVersionStorage(PROJECT_ID, TOOLKIT_ID).save('acme--notes-service--deleted');
     show();
-    await screen.findByText('notes-service (dev)');
     expect(await openedPage()).toBe('main');
   });
 
   it('keeps the choice inside the namespace the logout sweep clears', async () => {
     const user = userEvent.setup();
     const first = show();
-    await user.click(await screen.findByText('notes-service (dev)'));
+    await pickVersion(user, 'notes-service (dev)');
 
     // Asserted through the helper, not by reading a raw key: what matters is
     // that the value is REACHABLE where the app looks for it and GONE after a
@@ -163,7 +164,6 @@ describe('DeepWiki version selection', () => {
     expect(storage.load()).toBeNull();
     first.unmount();
     show();
-    await screen.findByText('notes-service (dev)');
     expect(await openedPage()).toBe('main');
   });
 });

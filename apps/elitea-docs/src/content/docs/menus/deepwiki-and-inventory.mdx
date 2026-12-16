@@ -13,9 +13,34 @@ DeepWiki generates a searchable, AI-authored wiki from a connected code reposito
 
 **Configuration:** a code toolkit (GitHub, GitLab, Bitbucket, or Azure DevOps Repos), an LLM model, a max-token budget, and an embedding model.
 
+### The wiki workspace
+
+The workspace has three parts:
+
+- **Header.** The wiki's title, then one line about it: the repository, the branch and the commit it was generated from, when it was generated, and how many pages it has (and how many failed). The **Version** button beside that line lists every generation of this wiki, newest first, by time and commit; the newest is marked **Latest**. Your choice is remembered for the toolkit. **Ask** opens the wiki chat, **Generate** shows the generation panel, and the **⋮** menu holds **Settings**, **Copy link** and **Delete wiki**.
+- **Page tree.** On the left: **Overview** first, then each section with its pages, by title. A page that failed to generate is marked with a warning dot. Type in **Filter pages** to narrow the tree; letters match in order, so `rqfl` finds "Request flow".
+- **Reader.** The page, with its section and title above it, and **Previous** and **Next** links below it in tree order.
+
+**Settings** open in a side panel beside the wiki, so you can keep reading while you change them. On a screen narrower than 900 px the tree moves into a panel you open with the **☰** button in the header.
+
+**Links.** The open page is part of the address (`?page=architecture/router`), and a heading can be added after `#` (`#request-flow`), so you can reload, bookmark or share the exact place. **Copy link** in the **⋮** menu copies the link to the open page.
+
+**Keyboard:**
+
+| Key | Does |
+| --- | --- |
+| `/` | Focus the page filter |
+| `↑` `↓` | Move through the tree |
+| `←` `→` | Collapse or expand a section; `←` on a page goes to its section |
+| `Enter` | Open the page under focus |
+| `[` `]` | Previous or next page |
+
+The keys do nothing while you are typing in a field.
+
 **What you can do:**
 
-- Browse generated wiki pages and architecture diagrams.
+- Browse generated wiki pages and architecture diagrams, page by page or from a shared link.
+- Open an earlier generation of the wiki from **Version**.
 - Ask questions in the wiki chat drawer as a continuable, multi-turn session: it's saved server-side, survives closing the drawer and reloading the page, and each new question carries earlier turns as context.
 - List, resume, or delete this toolkit's past wiki chat sessions from the drawer's history control.
 - Attach context to a question — specific wiki pages, small text files from your own machine (Markdown, plain text, CSV, source code; a few hundred KB and up to five files per question), or both together.

@@ -29,7 +29,7 @@ afterEach(() => {
   resetGeneratedClient();
 });
 
-import { DeleteWikiButton } from './DeleteWikiButton';
+import { DeleteWikiDialog } from './DeleteWikiDialog';
 
 const WIKI = { wiki_id: 'acme--svc--main', wiki_title: 'Service Wiki', pages: ['acme--svc--main/wiki_pages/a.md'] };
 
@@ -52,7 +52,7 @@ function serveBucket(keys: string[], failed: string[] = []) {
   return () => deleted;
 }
 
-describe('DeleteWikiButton', () => {
+describe('DeleteWikiDialog', () => {
   it('deletes every key under the wiki, and ONLY those, in one batch', async () => {
     const user = userEvent.setup();
     // The key set is read at delete time: the analysis file is not in the
@@ -64,8 +64,7 @@ describe('DeleteWikiButton', () => {
       'other--wiki--main/wiki_manifest_1.json',
     ]);
     const onDeleted = vi.fn();
-    show(<DeleteWikiButton projectId="7" wiki={WIKI} onDeleted={onDeleted} />);
-    await user.click(screen.getByTestId('wiki-delete'));
+    show(<DeleteWikiDialog projectId="7" wiki={WIKI} open onClose={vi.fn()} onDeleted={onDeleted} />);
     await user.click(await screen.findByRole('button', { name: /confirm|delete/i }));
     await waitFor(() => expect(onDeleted).toHaveBeenCalled());
     expect(sent()).toEqual([
@@ -79,8 +78,7 @@ describe('DeleteWikiButton', () => {
     const user = userEvent.setup();
     serveBucket(['acme--svc--main/wiki_manifest_1.json', 'acme--svc--main/wiki_pages/a.md'], ['acme--svc--main/wiki_pages/a.md']);
     const onDeleted = vi.fn();
-    show(<DeleteWikiButton projectId="7" wiki={WIKI} onDeleted={onDeleted} />);
-    await user.click(screen.getByTestId('wiki-delete'));
+    show(<DeleteWikiDialog projectId="7" wiki={WIKI} open onClose={vi.fn()} onDeleted={onDeleted} />);
     await user.click(await screen.findByRole('button', { name: /confirm|delete/i }));
     const partial = await screen.findByTestId('wiki-delete-partial');
     expect(partial).toHaveTextContent('acme--svc--main/wiki_pages/a.md');

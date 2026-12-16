@@ -65,9 +65,17 @@ interface WikiSettingsPanelProps {
   /** The toolkit row as last read. */
   readonly toolkit: Record<string, unknown>;
   readonly settings: ToolkitSettings;
+  /** False inside a drawer whose header already names it (issue 3984). */
+  readonly showTitle?: boolean;
 }
 
-export function WikiSettingsPanel({ projectId, toolkitId, toolkit, settings }: WikiSettingsPanelProps): React.JSX.Element {
+export function WikiSettingsPanel({
+  projectId,
+  toolkitId,
+  toolkit,
+  settings,
+  showTitle = true,
+}: WikiSettingsPanelProps): React.JSX.Element {
   const [draft, setDraft] = useState(() => JSON.stringify(settings, null, 2));
   const [saved, setSaved] = useState(false);
   const save = useSaveWikiSettings();
@@ -111,7 +119,7 @@ export function WikiSettingsPanel({ projectId, toolkitId, toolkit, settings }: W
 
   return (
     <Stack sx={{ gap: 1 }} data-testid="wiki-settings-panel">
-      <Typography variant="headingSmall">{t('deepwiki.settings.title', 'Toolkit settings')}</Typography>
+      {showTitle ? <Typography variant="headingSmall">{t('deepwiki.settings.title', 'Toolkit settings')}</Typography> : null}
       <WikiSourcePicker
         projectId={projectId}
         source={getArtifactSource(settings)}

@@ -21,9 +21,13 @@ export { getArtifactSource, readArtifactSource } from './lib/artifactSource';
 // resolves, for the edit that saves back over it.
 export { wikiPageObjectKey } from './lib/pageKey';
 export { chatPinsFor } from './lib/chatPins';
+// Added with the workspace layout (issue 3984): the page tree's titles, and
+// the heading slugs deep links scroll to.
+export { parseWikiDocument } from './lib/wikiDocument';
 export {
   fetchWikiManifest,
   fetchWikiPage,
+  fetchWikiStructure,
   listWikiObjects,
   manifestKeys,
   putWikiPage,
