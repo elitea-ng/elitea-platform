@@ -861,6 +861,94 @@ async fn one_ingestion_per_graph_at_a_time() {
     assert!(retaken.is_some(), "released when dropped");
 }
 
+/// Issue 3921: a run killed mid-way (its pod deleted) never writes its
+/// `error`, so its source stays `in_progress`. The status tools call such a
+/// row running only while the graph's lease is held, and never take the
+/// lease to find out.
+#[tokio::test]
+async fn an_in_progress_row_without_its_lease_reads_as_interrupted() {
+    let Some(pool) = database("stale_run").await else {
+        return;
+    };
+    let key = GraphKey::new(3, 30).expect("key");
+    let status = sources::SourceStatus {
+        toolkit_id: "5".to_owned(),
+        toolkit_name: "repo".to_owned(),
+        toolkit_type: "github".to_owned(),
+        branch: Some("main".to_owned()),
+    };
+    let source = |document: &Value| document["sources"]["5"].clone();
+
+    // A live run: the lease is held, so the row is running.
+    let run = sources::lease(&pool, key)
+        .await
+        .expect("lease")
+        .expect("free");
+    sources::start(&pool, key, &status).await.expect("start");
+    assert!(sources::lease_held(&pool, key).await.expect("held"));
+    let live = sources::live_status_document(&pool, key)
+        .await
+        .expect("status");
+    assert_eq!(source(&live)["status"], json!("in_progress"), "{live}");
+    // Looking did not take the lease: another graph's lease is not seen as
+    // this one's, and this one is still refused to a second run.
+    assert!(
+        !sources::lease_held(&pool, GraphKey::new(3, 31).expect("key"))
+            .await
+            .expect("held")
+    );
+    assert!(sources::lease(&pool, key).await.expect("lease").is_none());
+
+    // The run dies without reaching `fail`: its lease goes with its
+    // connection, its row stays `in_progress`.
+    run.release().await.expect("release");
+    assert!(!sources::lease_held(&pool, key).await.expect("held"));
+    let stored = sources::status_document(&pool, key).await.expect("status");
+    assert_eq!(source(&stored)["status"], json!("in_progress"));
+    let interrupted = sources::live_status_document(&pool, key)
+        .await
+        .expect("status");
+    let row = source(&interrupted);
+    assert_eq!(row["status"], json!("error"), "{interrupted}");
+    assert!(
+        row["error_message"]
+            .as_str()
+            .is_some_and(|m| m.starts_with("Interrupted: ")),
+        "{row}"
+    );
+    assert_eq!(row["progress_message"], Value::Null);
+    assert_eq!(row["started_at"], source(&stored)["started_at"]);
+    // Reading wrote nothing, and the lease is free for the next run, which
+    // makes the row its own again.
+    assert_eq!(
+        source(&sources::status_document(&pool, key).await.expect("status"))["status"],
+        json!("in_progress")
+    );
+    // Another source left `in_progress` by an earlier interrupted run.
+    let other = sources::SourceStatus {
+        toolkit_id: "6".to_owned(),
+        ..status.clone()
+    };
+    sources::start(&pool, key, &other).await.expect("start");
+    let next = sources::lease(&pool, key)
+        .await
+        .expect("lease")
+        .expect("a free lease");
+    sources::start(&pool, key, &status).await.expect("start");
+    let running = sources::live_status_document(&pool, key)
+        .await
+        .expect("status");
+    assert_eq!(source(&running)["status"], json!("in_progress"));
+    // The lease is per graph: one run is live, the newest; the older
+    // `in_progress` row of another source is not the current run.
+    assert_eq!(
+        running["sources"]["6"]["status"],
+        json!("error"),
+        "{running}"
+    );
+    next.release().await.expect("release");
+}
+
 fn by_name(graph: &Graph, name: &str, kind: &str) -> String {
     let found = graph
         .nodes()
