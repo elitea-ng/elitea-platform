@@ -214,11 +214,15 @@ function shouldReadToolCatalogue(toolkit: VersionTool | undefined): boolean {
   return !Array.isArray(selected) || selected.length === 0;
 }
 
-/** The selected MCP toolkit's argument schemas by tool name, from wherever "Load Tools" stored them. */
+/**
+ * The selected MCP toolkit's argument schemas by tool name, from wherever "Load Tools" stored them. Keyed by
+ * `value`, else `label`: the same two keys `flowEditorInputMapping.helpers.ts`'s `findMcpToolSchema` matches.
+ */
 function mcpArgsSchemasOf(toolkit: VersionTool | undefined): Readonly<Record<string, unknown>> {
   const acc: Record<string, unknown> = {};
   for (const tool of toolkitTools.mcpToolOptionsFromSettings(toolkit?.settings) ?? []) {
-    if (tool.args_schema && tool.value) acc[tool.value] = tool.args_schema;
+    const key = tool.value ?? tool.label;
+    if (tool.args_schema && key && !Object.hasOwn(acc, key)) acc[key] = tool.args_schema;
   }
   return acc;
 }

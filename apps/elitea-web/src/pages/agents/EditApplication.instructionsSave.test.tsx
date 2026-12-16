@@ -114,8 +114,9 @@ describe('EditApplication - instructions-only edit (issue 3752)', () => {
     await waitFor(nameLoaded, { timeout: testTimeout(5_000) });
     await waitFor(() => expect(screen.getByTestId('agent-save-button')).toBeDisabled());
 
-    // The Builder's patch, as a reload or a window-focus refetch brings it back.
-    server.use(getGetApplicationVersionDetailMockHandler(patched('You are helpful.\nRef: MOD-2')));
+    // The Builder's patch, as a reload or a window-focus refetch brings it back. It differs in a field the form does
+    // not show, so structural sharing cannot hand the page the old object.
+    server.use(getGetApplicationVersionDetailMockHandler({ ...patched('You are helpful.\nRef: MOD-2'), created_at: '2026-12-15T00:00:00Z' }));
     await queryClient.refetchQueries();
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     await editInstructionsOnly(user);

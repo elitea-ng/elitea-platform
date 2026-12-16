@@ -22,8 +22,11 @@ export interface McpToolOptionOf<Schema> {
 }
 
 /**
- * The schema map first, then any legacy object entries. `undefined` when the
- * settings hold neither: a names-only list has no schema to offer.
+ * The schema map first, then any legacy object entries, ONE entry per tool:
+ * a legacy entry for a tool the schema map already holds is dropped, so every
+ * reader sees the same schema for it (a fresh "Load Tools" wins over an old
+ * `args_schema`). `undefined` when the settings hold neither: a names-only
+ * list has no schema to offer.
  */
 export function mcpToolOptionsFromSettings<Schema = unknown>(
   settings: Readonly<Record<string, unknown>> | undefined,
@@ -37,6 +40,7 @@ export function mcpToolOptionsFromSettings<Schema = unknown>(
     typeof schemas === 'object' && schemas !== null && !Array.isArray(schemas)
       ? Object.entries(schemas).map(([value, schema]) => ({ value, args_schema: schema as Schema }))
       : [];
-  const merged = [...fromSchemas, ...fromObjects];
+  const loaded = new Set(fromSchemas.map((entry) => entry.value));
+  const merged = [...fromSchemas, ...fromObjects.filter((entry) => entry.value === undefined || !loaded.has(entry.value))];
   return merged.length > 0 ? merged : undefined;
 }
