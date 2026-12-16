@@ -102,6 +102,11 @@ pub(crate) fn with_output_budget<T>(parse: impl FnOnce() -> T) -> Result<T, &'st
     }
 }
 
+/// Whether the active per-file output budget has already been exceeded.
+pub(crate) fn is_exceeded() -> bool {
+    BUDGET.get().is_some() && EXCEEDED.get()
+}
+
 /// Count `bytes` of output. `false` once the file is over its budget
 /// (outside a budget, always `true`).
 pub(crate) fn charge(bytes: usize) -> bool {
@@ -117,6 +122,25 @@ pub(crate) fn charge(bytes: usize) -> bool {
                 false
             }
         }
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn with_test_output_budget<T>(
+    limit_bytes: usize,
+    parse: impl FnOnce() -> T,
+) -> Result<T, &'static str> {
+    let saved = (BUDGET.get(), EXCEEDED.get());
+    BUDGET.set(Some(limit_bytes));
+    EXCEEDED.set(false);
+    let result = parse();
+    let exceeded = EXCEEDED.get();
+    BUDGET.set(saved.0);
+    EXCEEDED.set(saved.1);
+    if exceeded {
+        Err(OUTPUT_ERROR)
+    } else {
+        Ok(result)
     }
 }
 

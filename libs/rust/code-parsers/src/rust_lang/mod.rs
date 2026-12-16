@@ -47,6 +47,10 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 const MAX_CARGO_TOML_BYTES: usize = 262_144;
 const MAX_REEXPORT_HOPS: usize = 4;
 
+pub(super) fn strip_raw_ident(s: &str) -> &str {
+    s.strip_prefix("r#").unwrap_or(s)
+}
+
 /// The Rust [`LanguageParser`].
 #[derive(Debug, Default, Clone, Copy)]
 pub struct RustParser;
