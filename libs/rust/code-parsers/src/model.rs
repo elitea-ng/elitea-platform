@@ -322,6 +322,14 @@ pub struct ParseResult {
     /// Not in the reference dumps (`python_parse_dump.py` drops it).
     #[serde(default)]
     pub warnings: Vec<String>,
+    /// Free-form, language-specific file metadata. Omitted when empty so
+    /// default-mode output stays unchanged.
+    #[serde(
+        default,
+        skip_serializing_if = "Map::is_empty",
+        deserialize_with = "null_as_default"
+    )]
+    pub metadata: Map<String, Value>,
 }
 
 impl ParseResult {

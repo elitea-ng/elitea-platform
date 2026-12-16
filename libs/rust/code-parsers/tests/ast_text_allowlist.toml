@@ -7319,31 +7319,103 @@ reason = "Walks Go import path slash boundaries in `go/gomod.rs::resolve_replace
 test = "go_gomod_module_prefix_nested_modules_and_replace_directives"
 
 [[allow]]
+file = "go/mod.rs"
+fn = "is_external_test_pkg"
+pattern = "strip_suffix"
+max_hits = 1
+class = "A-ident"
+reason = "Checks external `_test` Go package suffix in `go/mod.rs::is_external_test_pkg` via `strip_suffix`."
+test = "go_file_package_metadata_test_flags_build_ignored_and_import_target_package"
+
+[[allow]]
+file = "go/mod.rs"
+fn = "is_go_ignored_filename"
+pattern = "starts_with"
+max_hits = 2
+class = "A-path"
+reason = "Matches leading `_` and `.` filename prefixes ignored by Go in `go/mod.rs::is_go_ignored_filename` via `starts_with`."
+test = "go_build_constraint_expressions_hidden_files_and_mutation_pins"
+
+[[allow]]
+file = "go/mod.rs"
+fn = "is_go_test_file"
+pattern = "ends_with"
+max_hits = 1
+class = "A-path"
+reason = "Matches `_test.go` filename suffix in `go/mod.rs::is_go_test_file` via `ends_with`."
+test = "go_file_package_metadata_test_flags_build_ignored_and_import_target_package"
+
+[[allow]]
 file = "go/visitor.rs"
-fn = "is_build_ignore_comment"
+fn = "comments_require_ignore_tag"
+pattern = "starts_with"
+max_hits = 2
+class = "A-literal"
+reason = "Verifies separator whitespace after Go build constraint prefixes in `go/visitor.rs::comments_require_ignore_tag` via `starts_with`."
+test = "go_build_constraint_expressions_hidden_files_and_mutation_pins"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "comments_require_ignore_tag"
+pattern = "strip_prefix"
+max_hits = 3
+class = "A-literal"
+reason = "Matches `//`, `go:build`, and `+build` directive prefixes in leading Go comment AST nodes in `go/visitor.rs::comments_require_ignore_tag`."
+test = "go_build_constraint_expressions_hidden_files_and_mutation_pins"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "comments_require_ignore_tag"
+pattern = "trim_start_matches"
+max_hits = 1
+class = "A-literal"
+reason = "Strips leading spaces or tabs before `+build` in leading Go comment AST nodes in `go/visitor.rs::comments_require_ignore_tag`."
+test = "go_build_constraint_expressions_hidden_files_and_mutation_pins"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "eval_go_build_expr"
+pattern = "chars"
+max_hits = 1
+class = "A-literal"
+reason = "Tokenizes Go `//go:build` constraint expressions extracted from comment AST nodes in `go/visitor.rs::eval_go_build_expr`."
+test = "go_build_constraint_expressions_hidden_files_and_mutation_pins"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "eval_plus_build_line"
 pattern = "split"
 max_hits = 1
 class = "A-literal"
-reason = "Parses `// +build` directive tokens in leading Go comment AST nodes in `go/visitor.rs::is_build_ignore_comment` via `split`."
-test = "go_import_skips_build_ignore_and_checks_require_versions_for_replace"
+reason = "Splits `+build` AND-comma clauses from leading Go comment AST nodes in `go/visitor.rs::eval_plus_build_line`."
+test = "go_build_constraint_expressions_hidden_files_and_mutation_pins"
 
 [[allow]]
 file = "go/visitor.rs"
-fn = "is_build_ignore_comment"
+fn = "eval_plus_build_line"
 pattern = "split_whitespace"
 max_hits = 1
 class = "A-literal"
-reason = "Parses `//go:build` directive tokens in leading Go comment AST nodes in `go/visitor.rs::is_build_ignore_comment` via `split_whitespace`."
-test = "go_import_skips_build_ignore_and_checks_require_versions_for_replace"
+reason = "Splits `+build` OR-whitespace clauses from leading Go comment AST nodes in `go/visitor.rs::eval_plus_build_line`."
+test = "go_build_constraint_expressions_hidden_files_and_mutation_pins"
 
 [[allow]]
 file = "go/visitor.rs"
-fn = "is_build_ignore_comment"
-pattern = "strip_prefix"
-max_hits = 2
+fn = "eval_plus_build_line"
+pattern = "starts_with"
+max_hits = 1
 class = "A-literal"
-reason = "Matches `//go:build` and `// +build` prefixes on leading comment nodes in `go/visitor.rs::is_build_ignore_comment`."
-test = "go_import_skips_build_ignore_and_checks_require_versions_for_replace"
+reason = "Rejects double `!` prefixes on `+build` tag terms in `go/visitor.rs::eval_plus_build_line`."
+test = "go_build_constraint_expressions_hidden_files_and_mutation_pins"
+
+[[allow]]
+file = "go/visitor.rs"
+fn = "eval_plus_build_line"
+pattern = "strip_prefix"
+max_hits = 1
+class = "A-literal"
+reason = "Strips `!` negation on `+build` tag terms in `go/visitor.rs::eval_plus_build_line`."
+test = "go_build_constraint_expressions_hidden_files_and_mutation_pins"
 
 [[allow]]
 file = "python/mod.rs"
