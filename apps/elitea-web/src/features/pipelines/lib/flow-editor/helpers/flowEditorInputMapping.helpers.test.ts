@@ -226,3 +226,33 @@ describe('getRequiredInputsAndTooltips', () => {
     expect(getRequiredInputsAndTooltips(undefined, 'missing', { type: 'github' }).required).toEqual([]);
   });
 });
+
+describe('MCP schemas saved by Load Tools (#3783)', () => {
+  const loaded = {
+    type: 'mcp_hf',
+    settings: {
+      available_mcp_tools: ['hub_repo_details'],
+      available_mcp_tool_schemas: {
+        hub_repo_details: { name: 'hub_repo_details', inputSchema: { properties: { repo_ids: { type: 'array' } }, required: ['repo_ids'] } },
+      },
+    },
+  };
+
+  it('reads the schema map for an mcp_* toolkit, for the mapping and the required inputs', () => {
+    expect(Object.keys(getDefaultInputMappingOfTool(undefined, 'hub_repo_details', undefined, loaded, {}, true).mapping)).toEqual(['repo_ids']);
+    expect(getRequiredInputsAndTooltips(undefined, 'hub_repo_details', loaded).required).toEqual(['repo_ids']);
+  });
+
+  it('prefers the schema map over a legacy args_schema for the same tool', () => {
+    const both = {
+      ...loaded,
+      settings: { ...loaded.settings, available_mcp_tools: [{ value: 'hub_repo_details', args_schema: { properties: { old: { type: 'string' } }, required: ['old'] } }] },
+    };
+    expect(getRequiredInputsAndTooltips(undefined, 'hub_repo_details', both).required).toEqual(['repo_ids']);
+  });
+
+  it('keeps the saved mapping of an MCP toolkit with no settings', () => {
+    const saved = { q: { type: 'fixed', value: 'kept' } };
+    expect(getDefaultInputMappingOfTool(undefined, 'search', saved, { type: 'mcp' }).mapping).toEqual(saved);
+  });
+});
