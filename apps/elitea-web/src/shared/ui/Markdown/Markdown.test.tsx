@@ -26,6 +26,26 @@ describe('Markdown', () => {
     expect(container.querySelectorAll('li')).toHaveLength(2);
   });
 
+  it('adds no copy button to a code block by default', () => {
+    const { container, queryByRole } = renderWithTheme(<Markdown>{'```ts\nconst a = 1;\n```'}</Markdown>);
+    expect(queryByRole('button')).toBeNull();
+    expect(container.querySelector('[data-testid="markdown-code-block"]')).toBeNull();
+  });
+
+  it('gives every code block a named copy button that copies its raw text when opted in', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { getAllByRole } = renderWithTheme(
+      <Markdown copyableCode>{'```ts\nconst a = 1;\n```\n\ntext\n\n```\n**not bold**\n```'}</Markdown>,
+    );
+    const buttons = getAllByRole('button', { name: 'Copy code' });
+    expect(buttons).toHaveLength(2);
+    buttons[1]?.click();
+    await vi.waitFor(() => {
+      expect(writeText).toHaveBeenCalledExactlyOnceWith('**not bold**');
+    });
+  });
+
   it('renders an empty document as an empty container', () => {
     const { container, getByTestId } = renderWithTheme(<Markdown data-testid="md">{''}</Markdown>);
     expect(getByTestId('md').textContent).toBe('');

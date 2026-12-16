@@ -58,6 +58,16 @@ export const EMPTY_GRAPH_FILTER: GraphFilter = {
  */
 const GRAPH_PAGE_SIZE = 200;
 
+/**
+ * `search_graph` in JSON mode answers the WHOLE edge set of the graph beside
+ * its matches unless told not to: the engine defaults `show_all_edges` to
+ * true (libs/rust/inventory-core/src/retrieval/inventory_tools.rs). The list
+ * renders entities and nothing else, so every list read downloaded every edge
+ * and threw it away (#3969). Sent on every `search_graph` call, the
+ * empty-query "everything" read included.
+ */
+const LIST_EDGES = { show_all_edges: false } as const;
+
 /** Which tool answers this filter, and with which arguments. */
 export function toolForFilter(filter: GraphFilter): { readonly tool: string; readonly params: Record<string, unknown> } {
   if (filter.query.trim() !== '') {
@@ -66,6 +76,7 @@ export function toolForFilter(filter: GraphFilter): { readonly tool: string; rea
       params: {
         query: filter.query.trim(),
         top_k: GRAPH_PAGE_SIZE,
+        ...LIST_EDGES,
         // Sent only when set: the provider's merge takes a tool argument over
         // a configured one only when it is truthy, and an empty string here
         // reads as "no filter" on both sides — but sending it invites a reader
@@ -105,7 +116,7 @@ export function toolForFilter(filter: GraphFilter): { readonly tool: string; rea
   // The empty query is the provider's own "everything": its matcher treats it
   // as matching every entity. A screen that refused to read without a filter
   // would open on nothing and give the user no way to see what is there.
-  return { tool: 'search_graph', params: { query: '', top_k: GRAPH_PAGE_SIZE } };
+  return { tool: 'search_graph', params: { query: '', top_k: GRAPH_PAGE_SIZE, ...LIST_EDGES } };
 }
 
 /** What the entity list renders. */

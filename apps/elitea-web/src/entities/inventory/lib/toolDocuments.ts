@@ -90,11 +90,23 @@ export function readEntity(row: unknown): InventoryEntity | undefined {
   };
 }
 
-/** Every entity row a listing, a search or a query answered. */
+/**
+ * A `search_graph` row that is a NEIGHBOUR of a hit, not a hit. With
+ * `show_all_edges: false` the engine appends every entity the hits' edges
+ * touch to `results` as `match_field: "connected"`, score 0
+ * (libs/rust/inventory-core/src/retrieval/inventory_tools.rs). They match
+ * none of the query's filters, so a list of matches must not show them.
+ */
+function isConnectedRow(row: unknown): boolean {
+  return isRecord(row) && row['match_field'] === 'connected';
+}
+
+/** Every entity row a listing, a search or a query answered — matches only. */
 export function readEntities(document: Doc): readonly InventoryEntity[] {
   const rows = rowsUnder(document, ['entities', 'results', 'matches']);
   const entities: InventoryEntity[] = [];
   for (const row of rows) {
+    if (isConnectedRow(row)) continue;
     const entity = readEntity(row);
     if (entity !== undefined) entities.push(entity);
   }

@@ -185,7 +185,7 @@ async fn a_failing_call_is_retried_then_counted() {
                 return Ok("[]".to_owned());
             }
             match n {
-                0 => Err(EngineError::new(ErrorType::Runtime, "502")),
+                0 => Err(failing_model()),
                 1 => Ok("I cannot answer that".to_owned()),
                 _ => Ok(r#"[{"type": "feature", "name": "Late"}]"#.to_owned()),
             }
@@ -209,8 +209,7 @@ async fn a_failing_call_is_retried_then_counted() {
     };
     assert_eq!(extraction.entities.len(), 1, "the third attempt answered");
 
-    let failing =
-        Model::new(|_| Box::pin(async { Err(EngineError::new(ErrorType::Runtime, "down")) }));
+    let failing = Model::new(|_| Box::pin(async { Err(failing_model()) }));
     let Ok(extraction) = extract_file(
         &failing,
         &FileInput {
@@ -310,7 +309,7 @@ async fn relations_resolve_and_low_confidence_ones_are_dropped() {
         ),
         ("e3".to_owned(), "get".to_owned(), "function".to_owned()),
     ];
-    let Ok(relations) = extract_relations(
+    let Ok(Some(relations)) = extract_relations(
         &model,
         "docs/r.md",
         "the text",
@@ -398,4 +397,263 @@ async fn a_limited_model_keeps_at_most_its_permits_in_flight_and_a_stop_drops_th
     holder.abort();
     let _ = holder.await;
     assert_eq!(limit.available_permits(), 1);
+}
+
+/// The model client's error for a failing model (HTTP 502 after its own
+/// retries): a passing failure.
+fn failing_model() -> EngineError {
+    EngineError::new(
+        ErrorType::Runtime,
+        "Chat completion inference failed: HTTP 502 for model 'm' after 3 attempts",
+    )
+}
+
+// A chunk that fails the same way every time (an answer that is never
+// JSON, a refused request) gives nothing, as in Python, and is not counted:
+// reading its file again would fail the same way, on every run (#3925
+// review). A passing failure is counted.
+#[tokio::test]
+async fn only_a_passing_failure_counts_a_chunk() {
+    for (answer, counted) in [
+        (Ok("I cannot answer that".to_owned()), 0),
+        (
+            Err(EngineError::new(
+                ErrorType::Runtime,
+                "Chat completion inference failed: HTTP 400 for model 'm': too long",
+            )),
+            0,
+        ),
+        (Err(failing_model()), 1),
+        (
+            Err(EngineError::new(
+                ErrorType::Runtime,
+                "Chat completion request for model 'm' hit a timeout after 120 s",
+            )),
+            1,
+        ),
+    ] {
+        let model = Model::new(move |_| {
+            let answer = answer.clone();
+            Box::pin(async move { answer })
+        });
+        let Ok(extraction) =
+            extract_file(&model, &a_file("text\n"), quick(), &StopSignal::default()).await
+        else {
+            panic!("a failed chunk is not a failed file");
+        };
+        assert_eq!(extraction.failed_chunks, counted);
+    }
+    // The relation step: a passing failure asks for the file again.
+    let resolver = IdResolver::new([
+        ("e1", "Refunds Guide", "document"),
+        ("e2", "Refund Window", "rule"),
+    ]);
+    let entities = vec![
+        (
+            "e1".to_owned(),
+            "Refunds Guide".to_owned(),
+            "document".to_owned(),
+        ),
+        (
+            "e2".to_owned(),
+            "Refund Window".to_owned(),
+            "rule".to_owned(),
+        ),
+    ];
+    let failing = Model::new(|_| Box::pin(async { Err(failing_model()) }));
+    let relations = extract_relations(
+        &failing,
+        "a.md",
+        "text",
+        &entities,
+        &resolver,
+        quick(),
+        &StopSignal::default(),
+    )
+    .await;
+    assert!(relations.is_ok_and(|r| r.is_none()), "read again");
+    let unparsable = Model::new(|_| Box::pin(async { Ok("no".to_owned()) }));
+    let relations = extract_relations(
+        &unparsable,
+        "a.md",
+        "text",
+        &entities,
+        &resolver,
+        quick(),
+        &StopSignal::default(),
+    )
+    .await;
+    assert!(
+        relations.is_ok_and(|r| r.is_some_and(|r| r.is_empty())),
+        "nothing, as in Python"
+    );
+}
+
+/// The model client's error for a spent project budget (HTTP 402).
+fn budget_spent() -> EngineError {
+    EngineError::new(
+        ErrorType::Value,
+        "The project model budget is exhausted: HTTP 402 for model 'm': spent",
+    )
+}
+
+/// The model client's error for a refused credential (HTTP 401).
+fn credential_refused() -> EngineError {
+    EngineError::new(
+        ErrorType::Runtime,
+        "Chat completion inference refused: the gateway rejected the credential for model 'm' (HTTP 401)",
+    )
+}
+
+fn a_file(text: &str) -> FileInput<'_> {
+    static NONE: std::sync::LazyLock<HashSet<String>> = std::sync::LazyLock::new(HashSet::new);
+    FileInput {
+        path: "a.md",
+        text,
+        content_hash: "h",
+        source_toolkit: "repo",
+        parser_names: &NONE,
+    }
+}
+
+// #3925: a fact chunk that failed was skipped without a trace, so its file
+// was recorded as read. It now counts as a failed chunk, once per chunk.
+#[tokio::test]
+async fn a_failed_fact_chunk_is_a_failed_chunk() {
+    let model = Model::new(|prompt: String| {
+        Box::pin(async move {
+            if prompt.starts_with("Extract semantic entities") {
+                Ok(r#"[{"type": "feature", "name": "Kept"}]"#.to_owned())
+            } else {
+                Err(failing_model())
+            }
+        })
+    });
+    let Ok(extraction) =
+        extract_file(&model, &a_file("text\n"), quick(), &StopSignal::default()).await
+    else {
+        panic!("a failed chunk is not a failed file");
+    };
+    assert_eq!(extraction.failed_chunks, 1);
+    assert_eq!(extraction.entities.len(), 1, "the entities are kept");
+}
+
+// #3925: a spent budget or a refused credential ends the file (and the run)
+// at the first answer: no retry, and a message that says why.
+#[tokio::test]
+async fn a_budget_or_credential_refusal_ends_the_extraction_without_retries() {
+    for (refusal, says) in [
+        (budget_spent(), "the project's LLM budget is exhausted"),
+        (credential_refused(), "the model credential was refused"),
+    ] {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counter = Arc::clone(&calls);
+        let model = Model::new(move |_| {
+            counter.fetch_add(1, Ordering::SeqCst);
+            let refusal = refusal.clone();
+            Box::pin(async move { Err(refusal) })
+        });
+        let tuning = Tuning {
+            parallel_chunks: 1,
+            ..quick()
+        };
+        let Err(error) =
+            extract_file(&model, &a_file("text\n"), tuning, &StopSignal::default()).await
+        else {
+            panic!("a refusal that ends the run is not a failed chunk");
+        };
+        assert!(
+            error.message.starts_with("Ingestion stopped: "),
+            "{}",
+            error.message
+        );
+        assert!(error.message.contains(says), "{}", error.message);
+        // One chunk: one entity call and one fact call, neither retried
+        // (the old code made three attempts of each).
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+        let resolver = IdResolver::new([
+            ("e1", "Refunds Guide", "document"),
+            ("e2", "Refund Window", "rule"),
+        ]);
+        let entities = vec![
+            (
+                "e1".to_owned(),
+                "Refunds Guide".to_owned(),
+                "document".to_owned(),
+            ),
+            (
+                "e2".to_owned(),
+                "Refund Window".to_owned(),
+                "rule".to_owned(),
+            ),
+        ];
+        let relations = extract_relations(
+            &model,
+            "a.md",
+            "text",
+            &entities,
+            &resolver,
+            quick(),
+            &StopSignal::default(),
+        )
+        .await;
+        assert!(
+            relations.is_err_and(|e| e.message.contains(says)),
+            "the relation step stops the run too"
+        );
+    }
+}
+
+#[test]
+fn only_final_refusals_halt_and_halting_is_idempotent() {
+    assert!(halting(&EngineError::new(ErrorType::Runtime, "HTTP 502")).is_none());
+    assert!(halting(&EngineError::cancelled()).is_none());
+    let member = EngineError::new(
+        ErrorType::Value,
+        "The member model budget is exhausted: HTTP 402 for model 'm'",
+    );
+    let halted = halting(&member).unwrap_or_else(|| panic!("halts"));
+    assert!(
+        halted
+            .message
+            .contains("your member LLM budget is exhausted"),
+        "{}",
+        halted.message
+    );
+    assert_eq!(halted.error_type, ErrorType::Value, "the category is kept");
+    assert_eq!(halting(&halted), Some(halted.clone()), "not wrapped twice");
+    let forbidden = EngineError::new(
+        ErrorType::Runtime,
+        "Chat completion inference refused: the gateway rejected the credential for model 'm' (HTTP 403)",
+    );
+    let halted = halting(&forbidden).unwrap_or_else(|| panic!("halts"));
+    assert!(
+        halted
+            .message
+            .contains("the gateway refused access to the model")
+            && halted.message.contains("model access policy"),
+        "{}",
+        halted.message
+    );
+    let unscoped = EngineError::new(
+        ErrorType::Value,
+        "The model budget is exhausted: HTTP 402 for model 'm'",
+    );
+    let halted = halting(&unscoped).unwrap_or_else(|| panic!("halts"));
+    assert!(
+        halted
+            .message
+            .contains("the LLM budget or the model provider's quota is exhausted"),
+        "{}",
+        halted.message
+    );
+    // After the commit, the message says what was kept.
+    let after = halted_after_commit(&halted);
+    assert!(
+        after.message.contains("The files this run read were saved"),
+        "{}",
+        after.message
+    );
+    assert!(!after.message.contains("Nothing from this run was saved"));
 }

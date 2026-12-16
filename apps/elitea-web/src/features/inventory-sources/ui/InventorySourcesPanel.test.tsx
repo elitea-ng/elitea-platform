@@ -183,6 +183,13 @@ describe('InventorySourcesPanel', () => {
     expect(screen.getByTestId('inventory-source-error')).toHaveTextContent('branch "dev" not found');
   });
 
+  it('shows a completed source message as a warning, not an error (issue 3925)', () => {
+    const errorMessage = 'Completed with 2 files failed: the model failed on part of them after every retry.';
+    show({ sources: [source({ status: 'completed', errorMessage })] });
+    expect(screen.getByTestId('inventory-source-warning')).toHaveTextContent('Completed with 2 files failed');
+    expect(screen.queryByTestId('inventory-source-error')).toBeNull();
+  });
+
   it('shows the effective scope on the row and opens its editor (issue 3889)', async () => {
     const props = show({
       sources: [source({ filePatterns: 'services/a/*,docs/*', excludePatterns: '*_test.go' })],
