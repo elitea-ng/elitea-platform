@@ -342,4 +342,31 @@ describe('useIngestionRun', () => {
     expect(result.current.steps).toEqual([]);
     expect(result.current.runningSourceId).toBe('9011');
   });
+
+  it('stops a run this browser did not start by the id the status names, without polling it (issue 3924)', async () => {
+    const cancels: string[] = [];
+    let polls = 0;
+    server.use(
+      http.delete(INVOCATION_ROUTE, ({ request }) => {
+        cancels.push(new URL(request.url).pathname);
+        return new HttpResponse(null, { status: 204 });
+      }),
+      http.get(INVOCATION_ROUTE, () => {
+        polls += 1;
+        return HttpResponse.json({ status: 'InProgress' });
+      }),
+    );
+
+    const { result } = renderHookWithProviders(() => useIngestionRun(TARGET, () => {}));
+    act(() => {
+      result.current.stopRunning('');
+      result.current.stopRunning('inv-elsewhere');
+    });
+    await waitFor(() => {
+      expect(cancels).toEqual(['/api/v2/inventory/invocations/7/inventory/run_ingestion/inv-elsewhere']);
+    });
+    // Its progress lines belong to whoever started it: a poll would take them.
+    expect(polls).toBe(0);
+    expect(result.current.runningSourceId).toBeNull();
+  });
 });

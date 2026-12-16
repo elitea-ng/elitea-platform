@@ -150,36 +150,66 @@ export function useInventoryToolkits(
   });
 }
 
+/** One project toolkit as the sources screen knows it. */
+interface SourceToolkitRow {
+  readonly name: string;
+  readonly type: string;
+  /**
+   * The repository it reads, normalised for comparison (`project/repository`
+   * for Azure DevOps, lowercase); '' when the row names none.
+   */
+  readonly repository: string;
+  /** The branch it reads by default: the engine's order, then `main`. */
+  readonly branch: string;
+}
+
+/** The engine's repository identity of a toolkit's settings (ingest/source.rs). */
+function repositoryOf(settings: InventorySettings): string {
+  const repository = scalar(settings['repository_id']) || scalar(settings['repository']);
+  if (repository === '') return '';
+  const project = scalar(settings['project']);
+  return (project === '' ? repository : `${project}/${repository}`).trim().toLowerCase();
+}
+
+/** The engine's default branch of a toolkit's settings: active, then base, then `main`. */
+function branchOf(settings: InventorySettings): string {
+  return scalar(settings['active_branch']) || scalar(settings['base_branch']) || 'main';
+}
+
 /**
- * The names of the source toolkits a project holds, by id.
+ * The names of the source toolkits a project holds, by id, with the
+ * repository and branch each reads (the Add Source dialog warns about a second
+ * source on the same repository and branch, issue 3924).
  *
  * A source is stored as a bare id in `sources`, and an id is not something a
  * user recognises. This resolves the listing ONCE for the whole panel rather
  * than fetching each source toolkit separately: a project with eight sources
  * would otherwise make eight requests to render eight labels.
  */
-export async function fetchSourceToolkitNames(
-  projectId: string,
-): Promise<ReadonlyMap<string, { readonly name: string; readonly type: string }>> {
+export async function fetchSourceToolkitNames(projectId: string): Promise<ReadonlyMap<string, SourceToolkitRow>> {
   const rows = unwrapList<ToolkitRow>(
     await eliteaFetch<unknown>(`/elitea_core/tools/prompt_lib/${projectId}?limit=100`),
     'inventorySourceToolkitList',
   );
-  const names = new Map<string, { name: string; type: string }>();
+  const names = new Map<string, SourceToolkitRow>();
   for (const row of rows) {
     const id = scalar(row.id);
     if (id === '') continue;
     const name = scalar(row.name);
-    names.set(id, { name: name === '' ? id : name, type: scalar(row.type) });
+    const settings = settingsOf(row);
+    names.set(id, {
+      name: name === '' ? id : name,
+      type: scalar(row.type),
+      repository: repositoryOf(settings),
+      branch: branchOf(settings),
+    });
   }
   return names;
 }
 
 const sourceToolkitNamesKey = (projectId: string) => ['inventory', 'sources', 'names', projectId] as const;
 
-export function useSourceToolkitNames(
-  projectId: string,
-): UseQueryResult<ReadonlyMap<string, { readonly name: string; readonly type: string }>, Error> {
+export function useSourceToolkitNames(projectId: string): UseQueryResult<ReadonlyMap<string, SourceToolkitRow>, Error> {
   return useQuery({
     queryKey: sourceToolkitNamesKey(projectId),
     enabled: projectId !== '',

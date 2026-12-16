@@ -19,6 +19,7 @@
 //! (P3d), communities and embeddings (P3e) add to the same step.
 
 pub mod estimate;
+pub mod progress;
 pub mod source;
 
 // The store-free steps (selection, comparison, parsing, the file nodes, the
@@ -42,6 +43,7 @@ use elitea_engine_core::stream::Context;
 use elitea_inventory_core::ingest as core;
 use elitea_inventory_core::store::GraphStore as _;
 use elitea_repo_ingest::IngestSettings;
+use progress::{Phase, Progress};
 use source::Source;
 use sqlx::postgres::PgPool;
 use std::collections::{BTreeMap, HashMap};
@@ -143,6 +145,10 @@ pub struct RunOptions {
     /// forgetting everything it said ([`Graph::remove_source`]); the other
     /// sources of the graph are untouched.
     pub full_rebuild: bool,
+    /// The run's live progress (#3924). The model's usage is counted when
+    /// the model records into this progress's meter
+    /// (`extract::gateway_model_with_usage`).
+    pub progress: Progress,
 }
 
 /// How a run uses a model.
@@ -175,7 +181,8 @@ impl ModelOptions {
 }
 
 /// The model stage over the files to read: each file not skipped
-/// (`extract::skip`) is extracted, up to `parallel_files` at once.
+/// (`extract::skip`) is extracted, up to `parallel_files` at once, and
+/// counted in `progress`.
 ///
 /// # Errors
 ///
@@ -186,12 +193,14 @@ pub async fn model_files(
     to_read: &[FileToRead],
     parsed: &BTreeMap<String, parse::FileExtraction>,
     outcome: &mut Outcome,
+    progress: &Progress,
     context: &Context,
 ) -> Result<HashMap<String, extract::ModelExtraction>, EngineError> {
     let stop = context.stop_signal();
     let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(
         options.tuning.parallel_files.max(1),
     ));
+    progress.phase(Phase::Extract, 0);
     let mut tasks = tokio::task::JoinSet::new();
     for file in to_read {
         if let Some(reason) =
@@ -205,11 +214,12 @@ pub async fn model_files(
             .get(&file.path)
             .map(|p| p.entities.iter().map(|e| e.name.to_lowercase()).collect())
             .unwrap_or_default();
-        let (model, tuning, stop, semaphore) = (
+        let (model, tuning, stop, semaphore, progress) = (
             options.model.clone(),
             options.tuning,
             stop.clone(),
             std::sync::Arc::clone(&semaphore),
+            progress.clone(),
         );
         let (path, text, hash, toolkit) = (
             file.path.clone(),
@@ -219,6 +229,7 @@ pub async fn model_files(
         );
         tasks.spawn(async move {
             let _permit = semaphore.acquire().await;
+            progress.file_started(&path);
             let input = extract::FileInput {
                 path: &path,
                 text: &text,
@@ -231,6 +242,7 @@ pub async fn model_files(
         });
     }
     let total = tasks.len();
+    progress.set_total(total);
     let mut done = 0usize;
     let mut results = HashMap::new();
     while let Some(joined) = tasks.join_next().await {
@@ -240,7 +252,9 @@ pub async fn model_files(
                 format!("a model task ended abnormally ({join})"),
             )
         })?;
-        results.insert(path, extraction?);
+        let extraction = extraction?;
+        progress.file_finished(&path, extraction.failed_chunks > 0);
+        results.insert(path, extraction);
         done += 1;
         if done.is_multiple_of(10) || done == total {
             context.thinking(format!(
@@ -253,7 +267,7 @@ pub async fn model_files(
 
 /// The model relation step: each file with two or more entities this run
 /// is read once more for the relations between them, resolved against the
-/// whole graph.
+/// whole graph, and counted in `progress`.
 ///
 /// # Errors
 ///
@@ -263,6 +277,7 @@ pub async fn model_relations(
     graph: &Graph,
     to_read: &[FileToRead],
     per_file: &FileEntities,
+    progress: &Progress,
     context: &Context,
 ) -> Result<Vec<parse::PendingRelation>, EngineError> {
     let resolver =
@@ -281,21 +296,24 @@ pub async fn model_relations(
     let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(
         options.tuning.parallel_files.max(1),
     ));
+    progress.phase(Phase::Relations, 0);
     let mut tasks = tokio::task::JoinSet::new();
     for file in to_read {
         let Some(entities) = per_file.get(&file.path).filter(|e| e.len() >= 2) else {
             continue;
         };
-        let (model, tuning, stop, semaphore, resolver) = (
+        let (model, tuning, stop, semaphore, resolver, progress) = (
             options.model.clone(),
             options.tuning,
             stop.clone(),
             std::sync::Arc::clone(&semaphore),
             std::sync::Arc::clone(&resolver),
+            progress.clone(),
         );
         let (path, text, entities) = (file.path.clone(), file.text.clone(), entities.clone());
         tasks.spawn(async move {
             let _permit = semaphore.acquire().await;
+            progress.file_started(&path);
             (
                 path.clone(),
                 extract::extract_relations(
@@ -305,6 +323,7 @@ pub async fn model_relations(
             )
         });
     }
+    progress.set_total(tasks.len());
     let mut by_file: BTreeMap<String, Vec<parse::PendingRelation>> = BTreeMap::new();
     while let Some(joined) = tasks.join_next().await {
         let (path, relations) = joined.map_err(|join| {
@@ -313,7 +332,9 @@ pub async fn model_relations(
                 format!("a model task ended abnormally ({join})"),
             )
         })?;
-        by_file.insert(path, relations?);
+        let relations = relations?;
+        progress.file_finished(&path, false);
+        by_file.insert(path, relations);
     }
     Ok(by_file.into_values().flatten().collect())
 }
@@ -355,9 +376,12 @@ async fn build(
     options: &RunOptions,
     context: &Context,
 ) -> Result<(), EngineError> {
+    let progress = &options.progress;
     let model = options.model.as_ref();
     let modelled = match model {
-        Some(options) => model_files(options, source, to_read, parsed, outcome, context).await?,
+        Some(options) => {
+            model_files(options, source, to_read, parsed, outcome, progress, context).await?
+        }
         None => HashMap::new(),
     };
     let (relations, per_file) =
@@ -368,7 +392,7 @@ async fn build(
             "[relations] 🔗 Extracting semantic relations from {} files...",
             per_file.values().filter(|e| e.len() >= 2).count()
         ));
-        let found = model_relations(options, graph, to_read, &per_file, context).await?;
+        let found = model_relations(options, graph, to_read, &per_file, progress, context).await?;
         outcome.relations_added += parse::add_relations(graph, &found, &source.name, "llm");
     }
     let pruned = quality_pass(graph);
@@ -379,8 +403,9 @@ async fn build(
         ));
     }
     context.checkpoint()?;
-    communities(graph, model, outcome, context).await?;
+    communities(graph, model, outcome, progress, context).await?;
     if let Some(client) = &options.embeddings {
+        progress.phase(Phase::Embeddings, 0);
         context.thinking("[embeddings] 🧮 Generating entity embeddings...".to_owned());
         let count = crate::embed::embed_graph(
             graph,
@@ -403,8 +428,10 @@ async fn communities(
     graph: &mut Graph,
     model: Option<&ModelOptions>,
     outcome: &mut Outcome,
+    progress: &Progress,
     context: &Context,
 ) -> Result<(), EngineError> {
+    progress.phase(Phase::Communities, 0);
     context.thinking("[communities] 🔍 Detecting communities...".to_owned());
     let Some(mut data) = crate::communities::detect(graph, 1.0) else {
         return Ok(());
@@ -421,6 +448,7 @@ async fn communities(
         "[communities] 🏘️ Detected {count} communities (modularity={modularity:.3})"
     ));
     if let Some(options) = model.filter(|_| count > 0) {
+        progress.phase(Phase::Labels, 0);
         context.thinking(format!(
             "[communities] 🏷️ Generating labels for {count} communities..."
         ));
@@ -507,7 +535,13 @@ pub async fn run_in(
         .start(key, &status)
         .await
         .map_err(|e| store_error(&e))?;
+    // The live progress (#3924): written to the status row every few
+    // seconds until the run ends (the reporter drops with this frame).
+    let reporter = options
+        .progress
+        .report(graphs.pool().clone(), key, status.toolkit_id.clone());
     let outcome = run_started(graphs, key, source, settings, options, context).await;
+    drop(reporter);
     if let Err(error) = &outcome {
         // The run's own error is what the caller sees; a failure to record
         // it as well is only logged.
@@ -578,6 +612,7 @@ async fn run_started(
     options: &RunOptions,
     context: &Context,
 ) -> Result<Outcome, EngineError> {
+    let progress = &options.progress;
     let repo_config = source.repo_config()?;
     context.thinking(format!(
         "Ingesting from {} source {}",
@@ -603,11 +638,14 @@ async fn run_started(
             .map_err(|e| store_error(&e))?
     };
 
+    progress.phase(Phase::Clone, 0);
     let (_scratch, cloned) = clone(settings, &repo_config, key, source, context).await?;
 
     let tree = cloned.path.clone();
     let checkout = GitSource::new(&tree);
+    progress.phase(Phase::Select, 0);
     let (outcome, to_read) = prepare(&mut graph, source, &checkout, &previous, context).await?;
+    progress.phase(Phase::Parse, to_read.len());
     let source_for_tree = source.clone();
     let context_for_tree = context.clone();
     let (to_read, parsed) = tokio::task::spawn_blocking(move || {
@@ -636,6 +674,7 @@ async fn run_started(
         context,
     )
     .await?;
+    progress.phase(Phase::Commit, 0);
 
     // What the source status records: what the stored graph holds of the
     // source. Python's sources_status.json recorded this run's add calls

@@ -16,6 +16,7 @@
  * the entity they searched for.
  */
 import type {
+  IngestionProgress,
   IngestionStatus,
   InventoryCacheStats,
   InventoryCount,
@@ -233,15 +234,41 @@ export function readSourceStatuses(document: Doc): readonly SourceStatusRow[] {
  * `has_active_ingestion` and the fixture reports `running`. Reading only one
  * makes the "an ingestion is already going" banner never appear, which is
  * exactly when a user starts a second one.
+ *
+ * THE RUNNING SOURCE IS NESTED. The engine answers `current_ingestion: {…}`
+ * (services/elitea-inventory-engine/src/native.rs, `ingestion_status_result`)
+ * and the fixture answers flat fields; reading only the top level left the
+ * source and the progress line empty for every real run (issue 3924).
  */
 export function readIngestionStatus(document: Doc): IngestionStatus {
+  const current = isRecord(document?.['current_ingestion']) ? document['current_ingestion'] : undefined;
+  const sourceId = text(current?.['toolkit_id']);
   return {
     running: isRunning(document),
     lastStatus: text(first(document, ['last_status', 'status'])),
     entityCount: count(document?.['entity_count']),
     relationCount: count(document?.['relation_count']),
-    source: text(first(document, ['source', 'current_source'])),
-    message: text(first(document, ['progress_message', 'message'])),
+    source: text(first(current, ['toolkit_name', 'toolkit_id']) ?? first(document, ['source', 'current_source'])),
+    sourceId,
+    message: text(first(current, ['progress_message']) ?? first(document, ['progress_message', 'message'])),
+    progress: readProgress(current?.['progress']),
+    invocationId: text(current?.['invocation_id']),
+  };
+}
+
+/** The engine's progress object (issue 3924), or null when there is none. */
+function readProgress(value: unknown): IngestionProgress | null {
+  if (!isRecord(value)) return null;
+  return {
+    phase: text(value['phase']),
+    filesTotal: count(value['files_total']),
+    filesDone: count(value['files_done']),
+    filesFailed: count(value['files_failed']),
+    currentFiles: list(value['current_files']).map(text).filter((path) => path !== ''),
+    calls: count(value['calls']),
+    promptTokens: count(value['prompt_tokens']),
+    completionTokens: count(value['completion_tokens']),
+    etaSeconds: count(value['eta_seconds']),
   };
 }
 

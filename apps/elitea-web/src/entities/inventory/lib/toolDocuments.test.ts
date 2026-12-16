@@ -360,7 +360,70 @@ describe('readIngestionStatus', () => {
       entityCount: 4,
       relationCount: 3,
       source: 'github:9010',
+      sourceId: '',
       message: 'Extracting entities',
+      progress: null,
+      invocationId: '',
+    });
+  });
+
+  it('reads the running source and its live progress from `current_ingestion` (issue 3924)', () => {
+    // The engine's shape. Reading the top level only left the source and the
+    // progress line empty for every real run.
+    expect(
+      readIngestionStatus({
+        has_active_ingestion: true,
+        current_ingestion: {
+          toolkit_id: '9010',
+          toolkit_name: 'checkout-repo',
+          progress_message: 'Extracting entities: 12/40 files',
+          invocation_id: 'inv-1',
+          progress: {
+            phase: 'extract',
+            files_total: 40,
+            files_done: 12,
+            files_failed: 1,
+            current_files: ['src/a.py', 7, ''],
+            calls: 30,
+            prompt_tokens: 9000,
+            completion_tokens: 1200,
+            eta_seconds: 70,
+          },
+        },
+      }),
+    ).toMatchObject({
+      running: true,
+      source: 'checkout-repo',
+      sourceId: '9010',
+      message: 'Extracting entities: 12/40 files',
+      invocationId: 'inv-1',
+      progress: {
+        phase: 'extract',
+        filesTotal: 40,
+        filesDone: 12,
+        filesFailed: 1,
+        currentFiles: ['src/a.py', '7'],
+        calls: 30,
+        promptTokens: 9000,
+        completionTokens: 1200,
+        etaSeconds: 70,
+      },
+    });
+  });
+
+  it('reads a progress object with fields missing as unreported, not zero', () => {
+    expect(
+      readIngestionStatus({ has_active_ingestion: true, current_ingestion: { progress: { phase: 'clone' } } }).progress,
+    ).toEqual({
+      phase: 'clone',
+      filesTotal: null,
+      filesDone: null,
+      filesFailed: null,
+      currentFiles: [],
+      calls: null,
+      promptTokens: null,
+      completionTokens: null,
+      etaSeconds: null,
     });
   });
 
@@ -371,7 +434,10 @@ describe('readIngestionStatus', () => {
       entityCount: null,
       relationCount: null,
       source: '',
+      sourceId: '',
       message: '',
+      progress: null,
+      invocationId: '',
     });
   });
 

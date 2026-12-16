@@ -101,19 +101,28 @@ impl Model {
 /// most 4096 tokens (the Python `ChatOpenAI`), one blocking completion.
 #[must_use]
 pub fn gateway_model(client: elitea_model_client::chat::ChatClient, stop: StopSignal) -> Model {
+    gateway_model_with_usage(client, stop, Arc::default())
+}
+
+/// [`gateway_model`], recording every answer's calls and tokens in `usage`
+/// (a run's live progress, #3924).
+#[must_use]
+pub fn gateway_model_with_usage(
+    client: elitea_model_client::chat::ChatClient,
+    stop: StopSignal,
+    usage: Arc<crate::ingest::progress::UsageMeter>,
+) -> Model {
     use elitea_model_client::chat::{ChatMessage, ChatRequest, Sampling};
     let client = Arc::new(client);
     Model::new(move |prompt| {
-        let client = Arc::clone(&client);
-        let stop = stop.clone();
+        let (client, stop, usage) = (Arc::clone(&client), stop.clone(), Arc::clone(&usage));
         Box::pin(async move {
             let mut request = ChatRequest::new(vec![ChatMessage::User(prompt)]);
             request.sampling = Sampling::Deterministic;
             request.max_tokens = Some(4096);
-            client
-                .complete(&request, &stop)
-                .await
-                .map(|response| response.content)
+            let response = client.complete(&request, &stop).await?;
+            usage.record(response.usage.as_ref());
+            Ok(response.content)
         })
     })
 }

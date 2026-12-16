@@ -72,4 +72,24 @@ describe('AddSourceDialog', () => {
     );
     expect(screen.queryByTestId('inventory-add-source-dialog')).toBeNull();
   });
+
+  it('warns when a candidate reads the repository and branch of a configured source (issue 3924)', () => {
+    renderWithProviders(
+      <AddSourceDialog
+        open
+        candidates={[
+          { id: '1', name: 'shop-again', type: 'github', sameRepositoryAs: ['shop-main'] },
+          { id: '2', name: 'billing', type: 'github', sameRepositoryAs: [] },
+        ]}
+        allAdded={false}
+        onAdd={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const warnings = screen.getAllByTestId('inventory-source-same-repository');
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toHaveTextContent(
+      'shop-main already reads this repository and branch. Widening its scope is cheaper: a run reads only the files it adds.',
+    );
+  });
 });

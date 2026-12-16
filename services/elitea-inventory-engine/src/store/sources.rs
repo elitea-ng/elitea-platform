@@ -27,9 +27,10 @@ pub async fn start(pool: &PgPool, key: GraphKey, source: &SourceStatus) -> Resul
     sqlx::query(
         "INSERT INTO inventory_graph.sources
              (project_id, application_id, toolkit_id, toolkit_name, toolkit_type, status,
-              started_at, last_updated, documents_processed, error_message, progress_message, branch)
+              started_at, last_updated, documents_processed, error_message, progress_message, branch,
+              progress, heartbeat_at)
          VALUES ($1, $2, $3, $4, $5, 'in_progress', clock_timestamp(), clock_timestamp(), 0, NULL,
-                 'Starting ingestion...', $6)
+                 'Starting ingestion...', $6, NULL, clock_timestamp())
          ON CONFLICT (project_id, application_id, toolkit_id) DO UPDATE SET
              toolkit_name = EXCLUDED.toolkit_name,
              toolkit_type = EXCLUDED.toolkit_type,
@@ -39,7 +40,9 @@ pub async fn start(pool: &PgPool, key: GraphKey, source: &SourceStatus) -> Resul
              documents_processed = 0,
              error_message = NULL,
              progress_message = EXCLUDED.progress_message,
-             branch = EXCLUDED.branch",
+             branch = EXCLUDED.branch,
+             progress = NULL,
+             heartbeat_at = EXCLUDED.heartbeat_at",
     )
     .bind(key.project_id)
     .bind(key.application_id)
@@ -52,24 +55,61 @@ pub async fn start(pool: &PgPool, key: GraphKey, source: &SourceStatus) -> Resul
     Ok(())
 }
 
-/// The progress line a running source shows.
+/// The live progress of a running source (#3924, migration 0011): its
+/// progress line, its progress object and its heartbeat. Only a row that is
+/// still `in_progress` is written, so a write that races the run's own
+/// `complete` or `fail` cannot bring back the progress of a finished run.
+/// `last_updated` is not touched: it says when the status last changed.
+/// Returns whether a row was written.
 ///
 /// # Errors
 ///
 /// [`StoreError::Database`].
-pub async fn progress(pool: &PgPool, key: GraphKey, toolkit_id: &str, message: &str) -> Result<()> {
-    sqlx::query(
+pub async fn progress(
+    pool: &PgPool,
+    key: GraphKey,
+    toolkit_id: &str,
+    message: &str,
+    progress: &Value,
+) -> Result<bool> {
+    let written = sqlx::query(
         "UPDATE inventory_graph.sources
-            SET progress_message = $4, last_updated = clock_timestamp()
-          WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3",
+            SET progress_message = $4, progress = $5, heartbeat_at = clock_timestamp()
+          WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3
+            AND status = 'in_progress'",
     )
     .bind(key.project_id)
     .bind(key.application_id)
     .bind(toolkit_id)
     .bind(message)
+    .bind(Json(progress))
     .execute(pool)
     .await?;
-    Ok(())
+    Ok(written.rows_affected() > 0)
+}
+
+/// The invocation id of the `run_ingestion` that is running into the graph
+/// `key`, from the host's invocation store (migration 0009, which the host
+/// writes in this schema): the one a viewer that did not start the run
+/// needs to stop it. `None` when none is in flight, or when the host keeps
+/// its invocations in memory. One run holds a graph at a time (the lease),
+/// so the newest unfinished one is it.
+///
+/// # Errors
+///
+/// [`StoreError::Database`].
+pub async fn running_invocation(pool: &PgPool, key: GraphKey) -> Result<Option<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT invocation_id FROM inventory_graph.invocations
+          WHERE tool_name = 'run_ingestion' AND finished_at IS NULL AND NOT stop_requested
+            AND labels ->> 'project' = $1 AND labels ->> 'toolkit' = $2
+          ORDER BY created_at DESC
+          LIMIT 1",
+    )
+    .bind(key.project_id.to_string())
+    .bind(key.application_id.to_string())
+    .fetch_optional(pool)
+    .await?)
 }
 
 /// `fail_ingestion`: the run ended in `error`, saying why.
@@ -80,7 +120,7 @@ pub async fn progress(pool: &PgPool, key: GraphKey, toolkit_id: &str, message: &
 pub async fn fail(pool: &PgPool, key: GraphKey, toolkit_id: &str, error: &str) -> Result<()> {
     sqlx::query(
         "UPDATE inventory_graph.sources
-            SET status = 'error', error_message = $4, progress_message = NULL,
+            SET status = 'error', error_message = $4, progress_message = NULL, progress = NULL,
                 last_updated = clock_timestamp()
           WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3",
     )
@@ -245,7 +285,7 @@ async fn commit_prepared(
         "UPDATE inventory_graph.sources
             SET status = 'completed', entities_count = $4, relations_count = $5,
                 documents_processed = $6, error_message = NULL, progress_message = NULL,
-                commit_sha = $7, last_updated = clock_timestamp()
+                progress = NULL, commit_sha = $7, last_updated = clock_timestamp()
           WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3",
     )
     .bind(key.project_id)
@@ -340,7 +380,8 @@ pub async fn status_document(pool: &PgPool, key: GraphKey) -> Result<Value> {
                 to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') AS started_at,
                 to_char(last_updated AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') AS last_updated,
                 entities_count, relations_count, documents_processed,
-                error_message, progress_message, branch
+                error_message, progress_message, branch, progress,
+                to_char(heartbeat_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') AS heartbeat_at
            FROM inventory_graph.sources
           WHERE project_id = $1 AND application_id = $2
           ORDER BY toolkit_id",
@@ -372,6 +413,8 @@ pub async fn status_document(pool: &PgPool, key: GraphKey) -> Result<Value> {
                 "error_message": row.try_get::<Option<String>, _>("error_message")?,
                 "progress_message": row.try_get::<Option<String>, _>("progress_message")?,
                 "branch": row.try_get::<Option<String>, _>("branch")?,
+                "progress": row.try_get::<Option<Json<Value>>, _>("progress")?.map(|p| p.0),
+                "heartbeat_at": row.try_get::<Option<String>, _>("heartbeat_at")?,
             }),
         );
     }

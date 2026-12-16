@@ -169,9 +169,22 @@ describe('fetchSourceToolkitNames', () => {
 
     const names = await fetchSourceToolkitNames('7');
     expect(list.count()).toBe(1);
-    expect(names.get('9010')).toEqual({ name: 'Checkout repo', type: 'github' });
-    expect(names.get('9011')).toEqual({ name: '9011', type: 'confluence' });
+    expect(names.get('9010')).toEqual({ name: 'Checkout repo', type: 'github', repository: '', branch: 'main' });
+    expect(names.get('9011')).toEqual({ name: '9011', type: 'confluence', repository: '', branch: 'main' });
     expect(names.size).toBe(2);
+  });
+
+  it('reads the repository and default branch each toolkit reads, as the engine does (issue 3924)', async () => {
+    serveList([
+      { id: 1, name: 'gh', type: 'github', settings: { repository: 'Org/Shop', active_branch: 'dev', base_branch: 'main' } },
+      { id: 2, name: 'ado', type: 'ado_repos', settings: { project: 'P', repository_id: 'R', base_branch: 'develop' } },
+      { id: 3, name: 'cfg', type: 'github', toolkit_config: { repository: 'org/shop' } },
+    ]);
+
+    const names = await fetchSourceToolkitNames('7');
+    expect(names.get('1')).toMatchObject({ repository: 'org/shop', branch: 'dev' });
+    expect(names.get('2')).toMatchObject({ repository: 'p/r', branch: 'develop' });
+    expect(names.get('3')).toMatchObject({ repository: 'org/shop', branch: 'main' });
   });
 });
 
