@@ -3519,6 +3519,7 @@ export class ConcreteCache {
   afterSwitchLeak(): void {}
   inNamespacePing(): void {}
   afterNamespaceLeak(): void {}
+  afterNamespacePreserved(): void {}
   partialLeak(): void {}
   fullBagPing(): void {}
 }
@@ -3603,14 +3604,26 @@ export function checkSwitchFrame(tag: number, item: any) {
   item.afterSwitchLeak();
 }
 
+declare const nsLeaked: any;
+declare const nsPreserved: ConcreteCache;
+
 namespace ScopedBox {
+  const nsLeaked = new Db();
   const localCache = new ConcreteCache();
   export function runInside() {
+    nsLeaked.run();
     localCache.inNamespacePing();
   }
 }
-export function checkNamespaceLeak(localCache: any) {
-  localCache.afterNamespaceLeak();
+namespace ScopedBoxTwo {
+  const nsPreserved = new Db();
+  export function runInsideTwo() {
+    nsPreserved.run();
+  }
+}
+export function checkNamespaceLeak() {
+  nsLeaked.afterNamespaceLeak();
+  nsPreserved.afterNamespacePreserved();
 }
 
 function partialBag(flag: boolean) {
@@ -3726,6 +3739,7 @@ export function checkObjectReturns() {
         "lib.ConcreteCache.inSwitchPing",
         "lib.ConcreteCache.inSwitchFallthrough",
         "lib.ConcreteCache.inNamespacePing",
+        "lib.ConcreteCache.afterNamespacePreserved",
         "lib.ConcreteCache.fullBagPing",
     ] {
         assert!(
@@ -3736,6 +3750,8 @@ export function checkObjectReturns() {
     for leaked in [
         "lib.ConcreteCache.afterSwitchLeak",
         "lib.ConcreteCache.afterNamespaceLeak",
+        "lib.Db.afterNamespaceLeak",
+        "lib.Db.afterNamespacePreserved",
         "lib.ConcreteCache.partialLeak",
     ] {
         assert!(
@@ -3743,4 +3759,376 @@ export function checkObjectReturns() {
             "unexpected leaked call {leaked}: {calls:#?}"
         );
     }
+}
+
+#[test]
+fn ts_variance_modifiers_and_local_type_shadowing_do_not_bind_to_imports() {
+    let types_ts = r"
+export class Db {
+  run(): void {}
+  close(): void {}
+}
+export class ConcreteCache {
+  ping(): void {}
+}
+";
+    let cases_ts = r"
+import { Db, ConcreteCache } from './types';
+declare function anything(): any;
+
+export interface OutBox<out Db> {
+  get(): Db;
+}
+export interface InBox<in Db> {
+  get(): Db;
+}
+export interface InOutBox<in out Db> {
+  get(): Db;
+}
+export class VarClass<out Db> {
+  item: Db;
+  constructor(private privItem: Db) {}
+  get(): Db {
+    return this.item;
+  }
+  go() {
+    this.item.run();
+    this.privItem.run();
+  }
+}
+export type VarObjAlias<in Db> = { make: () => Db };
+export type VarFnAlias<out Db> = () => Db;
+export const varFnVal: VarFnAlias<ConcreteCache> = () => new ConcreteCache();
+
+export async function checkVariance(
+  a: OutBox<ConcreteCache>,
+  b: InBox<ConcreteCache>,
+  c: InOutBox<ConcreteCache>,
+  d: VarClass<ConcreteCache>,
+  e: VarObjAlias<ConcreteCache>,
+  f: <out Db>() => Promise<Db>,
+) {
+  a.get().run();
+  b.get().run();
+  c.get().run();
+  d.get().run();
+  e.make().run();
+  varFnVal().run();
+  f().then((x) => x.run());
+  const awaited = await f();
+  awaited.run();
+}
+
+export function localInterfaceShadow() {
+  interface Db {
+    run(): void;
+  }
+  const d: Db = anything();
+  d.run();
+  function mk(): Db {
+    return anything();
+  }
+  const d2 = mk();
+  d2.run();
+}
+
+export function localHoistedInterfaceShadow() {
+  interface Box {
+    get(): Db;
+  }
+  interface Db {
+    run(): void;
+  }
+  const b: Box = anything();
+  const d = b.get();
+  d.run();
+}
+
+export function localTypeAliasShadow() {
+  type Db = { run(): void };
+  const mk = (): Db => anything();
+  const d = mk();
+  d.run();
+  class InnerHolder {
+    f: Db;
+    constructor(private e: Db) {}
+    go() {
+      this.f.run();
+      this.e.run();
+    }
+  }
+  return InnerHolder;
+}
+
+export function localClassAndEnumShadow(flag: boolean) {
+  if (flag) {
+    class Db {
+      run(): void {}
+    }
+    const mk = (): Db => new Db();
+    const d = mk();
+    d.run();
+  } else {
+    enum Db {
+      One,
+    }
+    const d: Db = Db.One;
+    d.run();
+  }
+}
+
+export function localParamAndArrowShadow() {
+  interface Db {
+    run(): void;
+  }
+  function take(d: Db) {
+    d.run();
+  }
+  const arr = (): Db => anything();
+  const x = arr();
+  x.run();
+  return take;
+}
+
+export namespace ShadowNs {
+  export interface Db {
+    run(): void;
+  }
+  export function g(): Db {
+    return anything();
+  }
+  export class Own {
+    d: Db;
+    constructor(private e: Db) {}
+    go() {
+      this.d.run();
+      this.e.run();
+    }
+  }
+  export function inside(d: Db) {
+    d.run();
+    const y = g();
+    y.run();
+  }
+}
+
+export function externalNsShadowCaller() {
+  const d = ShadowNs.g();
+  d.run();
+}
+
+export class ConcreteFieldWithGenericMethod {
+  db: Db;
+  own<Db>(v: Db) {
+    this.db.run();
+    v.run();
+  }
+}
+
+export function localAliasToImported() {
+  type Loader = () => Db;
+  const l: Loader = () => new Db();
+  const d = l();
+  d.run();
+}
+";
+    let error_param_ts = r"
+import { Db } from './types';
+export interface UnparsedTypeParams<@> {
+  get(): Db;
+}
+export function checkUnparsed(u: UnparsedTypeParams<any>) {
+  const d = u.get();
+  d.run();
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[
+            ("types.ts", types_ts),
+            ("cases.ts", cases_ts),
+            ("error_param.ts", error_param_ts),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    let cases_calls: Vec<_> = res["cases.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    let db_run_callers: Vec<&str> = cases_calls
+        .iter()
+        .filter(|r| {
+            r.target_symbol == "types.Db.run" && r.target_file.as_deref() == Some("types.ts")
+        })
+        .map(|r| r.source_symbol.as_str())
+        .collect();
+    assert_eq!(
+        db_run_callers,
+        vec![
+            "cases.ConcreteFieldWithGenericMethod.own",
+            "cases.localAliasToImported",
+        ],
+        "unexpected callers bound to imported types.Db.run: {cases_calls:#?}"
+    );
+
+    let err_calls: Vec<_> = res["error_param.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    assert!(
+        !err_calls
+            .iter()
+            .any(|r| r.target_symbol == "types.Db.run" || r.target_symbol == "Db.run"),
+        "unparsed type_parameters list should fail closed: {err_calls:#?}"
+    );
+}
+
+#[test]
+fn ts_generic_awaited_alias_signature_arrow_and_default_export_pins() {
+    let types_ts = r"
+export class Db {
+  run(): void {}
+}
+export class ConcreteCache {
+  ping(): void {}
+}
+";
+    let dflt_cls_ts = r"
+export default class<Db> {
+  item: Db;
+  get(): Db {
+    return this.item;
+  }
+  go() {
+    this.item.run();
+  }
+}
+";
+    let dflt_fn_ts = r"
+export default function<Db>(v: Db): Db {
+  return v;
+}
+";
+    let consumer_ts = r"
+import { Db, ConcreteCache } from './types';
+import DfltCls from './dflt_cls';
+import dfltFn from './dflt_fn';
+declare function anything(): any;
+
+export class AsyncBox<Db> {
+  async load(): Promise<Db> {
+    return anything();
+  }
+  wrapObj(): { item: Db } {
+    return anything();
+  }
+}
+export async function asyncFn<Db>(v: Promise<Db>): Promise<Db> {
+  return await v;
+}
+export function localWrap<Db>(v: Db) {
+  const q: Db = v;
+  return { q };
+}
+export type ObjAlias<Db> = { make: () => Db; item: Db };
+export type SyncFnAlias<Db> = () => Db;
+export type AsyncFnAlias<Db> = () => Promise<Db>;
+export const syncAliasVal: SyncFnAlias<ConcreteCache> = () => new ConcreteCache();
+export const asyncAliasVal: AsyncFnAlias<ConcreteCache> = async () => new ConcreteCache();
+
+export declare function declPick<Db>(v: Db): Db;
+
+export interface SigContainer {
+  meth<Db>(v: Db): Db;
+  propFn: <Db>(v: Db) => Db;
+}
+
+export const arrowPick = <Db,>(v: Db): Db => v;
+export const exprPick = function<Db>(v: Db): Db {
+  return v;
+};
+
+export class NonGenericPositive {
+  async load(): Promise<ConcreteCache> {
+    return new ConcreteCache();
+  }
+}
+
+export async function exercise(
+  ab: AsyncBox<ConcreteCache>,
+  oa: ObjAlias<ConcreteCache>,
+  sfa: SyncFnAlias<ConcreteCache>,
+  afa: AsyncFnAlias<ConcreteCache>,
+  sigs: SigContainer,
+  dc: DfltCls<ConcreteCache>,
+  inlineAsync: <Db>() => Promise<Db>,
+  pos: NonGenericPositive,
+) {
+  (await ab.load()).run();
+  (await asyncFn(Promise.resolve(new ConcreteCache()))).run();
+  ab.wrapObj().item.run();
+  const { q } = localWrap(new ConcreteCache());
+  q.run();
+  oa.make().run();
+  oa.item.run();
+  sfa().run();
+  (await afa()).run();
+  syncAliasVal().run();
+  (await asyncAliasVal()).run();
+  declPick(new ConcreteCache()).run();
+  sigs.meth(new ConcreteCache()).run();
+  sigs.propFn(new ConcreteCache()).run();
+  arrowPick(new ConcreteCache()).run();
+  exprPick(new ConcreteCache()).run();
+  dc.get().run();
+  dfltFn(new ConcreteCache()).run();
+  (await inlineAsync()).run();
+  const inlineDirect = await inlineAsync();
+  inlineDirect.run();
+  const ok = await pos.load();
+  ok.ping();
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[
+            ("types.ts", types_ts),
+            ("dflt_cls.ts", dflt_cls_ts),
+            ("dflt_fn.ts", dflt_fn_ts),
+            ("consumer.ts", consumer_ts),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    for (fname, doc) in &res {
+        let leaked_db_calls: Vec<_> = doc
+            .relationships
+            .iter()
+            .filter(|r| {
+                r.relationship_type == RelationshipType::Calls
+                    && (r.target_symbol == "Db.run"
+                        || r.target_symbol == "types.Db.run"
+                        || (r.target_file.as_deref() == Some("types.ts")
+                            && r.target_symbol.contains(".Db.")))
+            })
+            .collect();
+        assert!(
+            leaked_db_calls.is_empty(),
+            "{fname}: generic parameter leaked to imported Db: {leaked_db_calls:#?}"
+        );
+    }
+    let consumer_calls: Vec<_> = res["consumer.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    assert!(
+        consumer_calls.iter().any(|r| {
+            r.source_symbol == "consumer.exercise"
+                && r.target_file.as_deref() == Some("types.ts")
+                && r.target_symbol == "types.ConcreteCache.ping"
+        }),
+        "positive awaited ConcreteCache.ping call missing: {consumer_calls:#?}"
+    );
 }

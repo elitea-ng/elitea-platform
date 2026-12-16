@@ -181,7 +181,7 @@ pub(super) struct RelationshipExtractor<'a> {
     map_value_undo: Vec<TypeUndoFrame>,
     local_var_bindings: Vec<HashSet<String>>,
     scoped_shadow_names: Vec<HashMap<String, bool>>,
-    type_param_scopes: Vec<HashSet<String>>,
+    blocked_types: super::TsBlockedTypeScopes,
     class_field_types: HashMap<(String, String), String>,
     type_props_by_owner: HashMap<String, HashMap<String, String>>,
     imported_names: HashMap<String, bool>,
@@ -267,7 +267,7 @@ impl<'a> RelationshipExtractor<'a> {
             map_value_undo: Vec::new(),
             local_var_bindings: Vec::new(),
             scoped_shadow_names: Vec::new(),
-            type_param_scopes: Vec::new(),
+            blocked_types: super::TsBlockedTypeScopes::default(),
             class_field_types,
             type_props_by_owner,
             imported_names,
@@ -631,10 +631,7 @@ impl<'a> RelationshipExtractor<'a> {
     }
 
     fn is_type_parameter(&self, name: &str) -> bool {
-        self.type_param_scopes
-            .iter()
-            .rev()
-            .any(|s| s.contains(name))
+        self.blocked_types.is_declared_in_scope(name)
     }
 
     fn is_local_binding(&self, name: &str) -> bool {
@@ -645,28 +642,14 @@ impl<'a> RelationshipExtractor<'a> {
     }
 
     fn push_type_params(&mut self, node: Node<'_>) {
-        if !self.enhanced_graph {
-            return;
+        if self.enhanced_graph {
+            self.blocked_types.push_type_params(node, self.source);
         }
-        let mut set = HashSet::new();
-        if let Some(list) = find_child(node, &["type_parameters"]) {
-            for tp in children(list) {
-                if tp.kind() == "type_parameter"
-                    && let Some(id) = find_child(tp, &["type_identifier"])
-                {
-                    let nm = self.text(id);
-                    if !nm.is_empty() {
-                        set.insert(nm);
-                    }
-                }
-            }
-        }
-        self.type_param_scopes.push(set);
     }
 
     fn pop_type_params(&mut self) {
         if self.enhanced_graph {
-            self.type_param_scopes.pop();
+            self.blocked_types.pop();
         }
     }
 
@@ -904,10 +887,14 @@ impl<'a> RelationshipExtractor<'a> {
                     .is_some_and(|n| self.text(n) == "global");
                 if is_global && let Some(body) = find_child(node, &["statement_block"]) {
                     self.scope_stack.push("global".to_owned());
+                    self.push_undo_frame();
+                    self.blocked_types.push_local_types(body, self.source);
                     self.refresh_state();
                     for child in children(body) {
                         self.visit(child);
                     }
+                    self.blocked_types.pop();
+                    self.pop_undo_frame();
                     self.scope_stack.pop();
                     self.refresh_state();
                     return;
@@ -938,6 +925,14 @@ impl<'a> RelationshipExtractor<'a> {
             }
             "class" if self.enhanced_graph && self.by_range.contains_key(&range(node)) => {
                 self.visit_scope(node);
+                return;
+            }
+            "class" if self.enhanced_graph => {
+                self.push_type_params(node);
+                for child in children(node) {
+                    self.visit(child);
+                }
+                self.pop_type_params();
                 return;
             }
             "function_declaration" => {
@@ -1084,6 +1079,10 @@ impl<'a> RelationshipExtractor<'a> {
                 };
                 self.local_var_bindings.push(block_bindings);
                 self.scoped_shadow_names.push(block_shadows);
+                let pushed_local_types = matches!(node.kind(), "statement_block" | "switch_body");
+                if pushed_local_types {
+                    self.blocked_types.push_local_types(node, self.source);
+                }
                 if let Some((loop_var, info)) = for_of_info {
                     match info {
                         Ok(elem_ty) => self.insert_local_var_type(loop_var, elem_ty),
@@ -1092,6 +1091,9 @@ impl<'a> RelationshipExtractor<'a> {
                 }
                 for child in children(node) {
                     self.visit(child);
+                }
+                if pushed_local_types {
+                    self.blocked_types.pop();
                 }
                 self.scoped_shadow_names.pop();
                 self.local_var_bindings.pop();
@@ -1126,9 +1128,13 @@ impl<'a> RelationshipExtractor<'a> {
     fn visit_namespace_scope(&mut self, node: Node<'_>) {
         let Some(name_node) = node.child_by_field_name("name") else {
             if let Some(body) = find_child(node, &["statement_block"]) {
+                self.push_undo_frame();
+                self.blocked_types.push_local_types(body, self.source);
                 for child in children(body) {
                     self.visit(child);
                 }
+                self.blocked_types.pop();
+                self.pop_undo_frame();
             }
             return;
         };
@@ -1158,9 +1164,13 @@ impl<'a> RelationshipExtractor<'a> {
         };
         if segs.is_empty() {
             if let Some(body) = find_child(node, &["statement_block"]) {
+                self.push_undo_frame();
+                self.blocked_types.push_local_types(body, self.source);
                 for child in children(body) {
                     self.visit(child);
                 }
+                self.blocked_types.pop();
+                self.pop_undo_frame();
             }
             return;
         }
@@ -1169,9 +1179,11 @@ impl<'a> RelationshipExtractor<'a> {
         self.push_undo_frame();
         self.refresh_state();
         if let Some(body) = find_child(node, &["statement_block"]) {
+            self.blocked_types.push_local_types(body, self.source);
             for child in children(body) {
                 self.visit(child);
             }
+            self.blocked_types.pop();
         }
         self.pop_undo_frame();
         self.scope_stack.truncate(saved_len);
@@ -1596,8 +1608,8 @@ impl<'a> RelationshipExtractor<'a> {
                     if ch.kind() == "property_signature"
                         && let Some(id) = find_child(ch, &["property_identifier", "identifier"])
                         && let Some(ann) = find_child(ch, &["type_annotation"])
-                        && let Some(prop_ty) = super::ts_single_named_type(ann, self.source)
-                        && !self.is_type_parameter(&prop_ty)
+                        && let Some(prop_ty) =
+                            super::ts_single_named_type(ann, self.source, &self.blocked_types)
                     {
                         let prop_name = self.text(id);
                         if !prop_name.is_empty() {
@@ -1614,13 +1626,12 @@ impl<'a> RelationshipExtractor<'a> {
                 }
             }
             "type_identifier" | "nested_type_identifier" | "generic_type" => {
-                if let Some(owner) = super::ts_single_named_type(ty_node, self.source)
+                if let Some(owner) =
+                    super::ts_single_named_type(ty_node, self.source, &self.blocked_types)
                     && let Some(props) = self.type_props_by_owner.get(&owner)
                 {
                     for (k, v) in props {
-                        if !self.is_type_parameter(v) {
-                            out.insert(k.clone(), v.clone());
-                        }
+                        out.insert(k.clone(), v.clone());
                     }
                 }
             }
@@ -1631,8 +1642,8 @@ impl<'a> RelationshipExtractor<'a> {
     fn infer_new_expr_elem_or_map_type(&self, ne: Node<'_>) -> (Option<String>, Option<String>) {
         if let Some(generic_ty) = find_child(ne, &["generic_type"]) {
             return (
-                super::ts_iterable_element_type(generic_ty, self.source),
-                super::ts_map_value_type(generic_ty, self.source),
+                super::ts_iterable_element_type(generic_ty, self.source, &self.blocked_types),
+                super::ts_map_value_type(generic_ty, self.source, &self.blocked_types),
             );
         }
         let Some(base_id) = find_child(ne, &["identifier", "type_identifier"]) else {
@@ -1647,16 +1658,16 @@ impl<'a> RelationshipExtractor<'a> {
             .collect();
         match self.text(base_id).as_str() {
             "Array" | "ReadonlyArray" | "Set" | "ReadonlySet" => (
-                type_args
-                    .first()
-                    .and_then(|t| super::ts_single_named_type(*t, self.source)),
+                type_args.first().and_then(|t| {
+                    super::ts_single_named_type(*t, self.source, &self.blocked_types)
+                }),
                 None,
             ),
             "Map" | "ReadonlyMap" => (
                 None,
-                type_args
-                    .get(1)
-                    .and_then(|t| super::ts_single_named_type(*t, self.source)),
+                type_args.get(1).and_then(|t| {
+                    super::ts_single_named_type(*t, self.source, &self.blocked_types)
+                }),
             ),
             _ => (None, None),
         }
@@ -1673,8 +1684,8 @@ impl<'a> RelationshipExtractor<'a> {
         }
         if let Some(ty_node) = Self::unwrap_ts_type_assertion(val) {
             return (
-                super::ts_iterable_element_type(ty_node, self.source),
-                super::ts_map_value_type(ty_node, self.source),
+                super::ts_iterable_element_type(ty_node, self.source, &self.blocked_types),
+                super::ts_map_value_type(ty_node, self.source, &self.blocked_types),
             );
         }
         match val.kind() {
@@ -1764,7 +1775,7 @@ impl<'a> RelationshipExtractor<'a> {
 
     fn infer_for_of_element_type(&self, right: Node<'_>) -> Option<String> {
         let (elem, _) = self.infer_expr_iterable_or_map_types(right);
-        elem.filter(|t| !self.is_type_parameter(t))
+        elem
     }
 
     fn seed_ts_params(&mut self, params: Node<'_>) {
@@ -1778,18 +1789,18 @@ impl<'a> RelationshipExtractor<'a> {
             if let Some(id) = find_child(child, &["identifier"]) {
                 let name = self.text(id);
                 if let Some(ty_node) = children(ann).into_iter().find(|c| c.kind() != ":")
-                    && let Some(clean) = super::ts_single_named_type(ty_node, self.source)
-                    && !self.is_type_parameter(&clean)
+                    && let Some(clean) =
+                        super::ts_single_named_type(ty_node, self.source, &self.blocked_types)
                 {
                     self.insert_local_var_type(name.clone(), clean);
                 }
-                if let Some(elem_ty) = super::ts_iterable_element_type(ann, self.source)
-                    .filter(|t| !self.is_type_parameter(t))
+                if let Some(elem_ty) =
+                    super::ts_iterable_element_type(ann, self.source, &self.blocked_types)
                 {
                     self.insert_iterable_elem_type(name.clone(), elem_ty);
                 }
-                if let Some(val_ty) = super::ts_map_value_type(ann, self.source)
-                    .filter(|t| !self.is_type_parameter(t))
+                if let Some(val_ty) =
+                    super::ts_map_value_type(ann, self.source, &self.blocked_types)
                 {
                     self.insert_map_value_type(name, val_ty);
                 }
@@ -1803,8 +1814,8 @@ impl<'a> RelationshipExtractor<'a> {
                 if !pairs.is_empty() {
                     let mut prop_map = HashMap::new();
                     self.collect_type_prop_map(ann, &mut prop_map);
-                    let owner_ty = super::ts_single_named_type(ann, self.source)
-                        .filter(|t| !self.is_type_parameter(t));
+                    let owner_ty =
+                        super::ts_single_named_type(ann, self.source, &self.blocked_types);
                     for (prop_name, bound_ident) in pairs {
                         if let Some(prop_ty) = prop_map.get(&prop_name) {
                             self.insert_local_var_type(bound_ident, prop_ty.clone());
@@ -1925,18 +1936,13 @@ impl<'a> RelationshipExtractor<'a> {
                 .clone();
             let ft = self
                 .class_field_types
-                .get(&(cls, self.text(field_prop)))
-                .filter(|t| !self.is_type_parameter(t))?
+                .get(&(cls, self.text(field_prop)))?
                 .clone();
             return Some((ft, meth_name));
         }
         if obj.kind() == "identifier" {
             let obj_name = self.text(obj);
-            let owner_ty = self
-                .local_var_types
-                .get(&obj_name)
-                .filter(|t| !self.is_type_parameter(t))?
-                .clone();
+            let owner_ty = self.local_var_types.get(&obj_name)?.clone();
             return Some((owner_ty, meth_name));
         }
         None
@@ -2002,35 +2008,37 @@ impl<'a> RelationshipExtractor<'a> {
                     let var_name = self.text(lhs);
                     let type_ann = find_child(declarator, &["type_annotation"]);
                     if let Some(ann) = type_ann {
-                        if let Some(elem_ty) = super::ts_iterable_element_type(ann, self.source)
-                            .filter(|t| !self.is_type_parameter(t))
+                        if let Some(elem_ty) =
+                            super::ts_iterable_element_type(ann, self.source, &self.blocked_types)
                         {
                             self.insert_iterable_elem_type(var_name.clone(), elem_ty);
                         }
-                        if let Some(val_ty) = super::ts_map_value_type(ann, self.source)
-                            .filter(|t| !self.is_type_parameter(t))
+                        if let Some(val_ty) =
+                            super::ts_map_value_type(ann, self.source, &self.blocked_types)
                         {
                             self.insert_map_value_type(var_name.clone(), val_ty);
                         }
-                        if let Some(explicit) = super::ts_single_named_type(ann, self.source)
-                            .filter(|t| !self.is_type_parameter(t))
+                        if let Some(explicit) =
+                            super::ts_single_named_type(ann, self.source, &self.blocked_types)
                         {
                             self.insert_local_var_type(var_name, explicit);
                         }
                     } else if let Some(raw_val) = declarator.child_by_field_name("value") {
                         let (elem_opt, map_val_opt) =
                             self.infer_expr_iterable_or_map_types(raw_val);
-                        if let Some(elem_ty) = elem_opt.filter(|t| !self.is_type_parameter(t)) {
+                        if let Some(elem_ty) = elem_opt {
                             self.insert_iterable_elem_type(var_name.clone(), elem_ty);
                         }
-                        if let Some(val_ty) = map_val_opt.filter(|t| !self.is_type_parameter(t)) {
+                        if let Some(val_ty) = map_val_opt {
                             self.insert_map_value_type(var_name.clone(), val_ty);
                         }
                         let mut val = Self::unwrap_ts_value(raw_val);
                         if let Some(ty_node) = Self::unwrap_ts_type_assertion(val) {
-                            if let Some(ty) = super::ts_single_named_type(ty_node, self.source)
-                                .filter(|t| !self.is_type_parameter(t))
-                            {
+                            if let Some(ty) = super::ts_single_named_type(
+                                ty_node,
+                                self.source,
+                                &self.blocked_types,
+                            ) {
                                 self.insert_local_var_type(var_name, ty);
                             }
                         } else {
@@ -2043,9 +2051,11 @@ impl<'a> RelationshipExtractor<'a> {
                                 val = Self::unwrap_ts_value(inner);
                             }
                             if let Some(ty_node) = Self::unwrap_ts_type_assertion(val) {
-                                if let Some(ty) = super::ts_single_named_type(ty_node, self.source)
-                                    .filter(|t| !self.is_type_parameter(t))
-                                {
+                                if let Some(ty) = super::ts_single_named_type(
+                                    ty_node,
+                                    self.source,
+                                    &self.blocked_types,
+                                ) {
                                     self.insert_local_var_type(var_name, ty);
                                 }
                             } else if val.kind() == "new_expression" {
@@ -2053,9 +2063,9 @@ impl<'a> RelationshipExtractor<'a> {
                                     val,
                                     &["identifier", "type_identifier", "generic_type"],
                                 )
-                                .and_then(|n| super::ts_single_named_type(n, self.source))
-                                .filter(|t| !self.is_type_parameter(t))
-                                {
+                                .and_then(|n| {
+                                    super::ts_single_named_type(n, self.source, &self.blocked_types)
+                                }) {
                                     self.insert_local_var_type(var_name, ty);
                                 }
                             } else if val.kind() == "call_expression"
@@ -2083,8 +2093,8 @@ impl<'a> RelationshipExtractor<'a> {
                         if let Some(ann) = find_child(declarator, &["type_annotation"]) {
                             let mut prop_map = HashMap::new();
                             self.collect_type_prop_map(ann, &mut prop_map);
-                            let owner_ty = super::ts_single_named_type(ann, self.source)
-                                .filter(|t| !self.is_type_parameter(t));
+                            let owner_ty =
+                                super::ts_single_named_type(ann, self.source, &self.blocked_types);
                             for (prop_name, bound_ident) in pairs {
                                 if let Some(prop_ty) = prop_map.get(&prop_name) {
                                     self.insert_local_var_type(bound_ident, prop_ty.clone());
@@ -2100,8 +2110,11 @@ impl<'a> RelationshipExtractor<'a> {
                             if let Some(ty_node) = Self::unwrap_ts_type_assertion(val) {
                                 let mut prop_map = HashMap::new();
                                 self.collect_type_prop_map(ty_node, &mut prop_map);
-                                let owner_ty = super::ts_single_named_type(ty_node, self.source)
-                                    .filter(|t| !self.is_type_parameter(t));
+                                let owner_ty = super::ts_single_named_type(
+                                    ty_node,
+                                    self.source,
+                                    &self.blocked_types,
+                                );
                                 for (prop_name, bound_ident) in pairs {
                                     if let Some(prop_ty) = prop_map.get(&prop_name) {
                                         self.insert_local_var_type(bound_ident, prop_ty.clone());
@@ -2124,9 +2137,11 @@ impl<'a> RelationshipExtractor<'a> {
                                 if let Some(ty_node) = Self::unwrap_ts_type_assertion(val) {
                                     let mut prop_map = HashMap::new();
                                     self.collect_type_prop_map(ty_node, &mut prop_map);
-                                    let owner_ty =
-                                        super::ts_single_named_type(ty_node, self.source)
-                                            .filter(|t| !self.is_type_parameter(t));
+                                    let owner_ty = super::ts_single_named_type(
+                                        ty_node,
+                                        self.source,
+                                        &self.blocked_types,
+                                    );
                                     for (prop_name, bound_ident) in pairs {
                                         if let Some(prop_ty) = prop_map.get(&prop_name) {
                                             self.insert_local_var_type(
@@ -2150,20 +2165,15 @@ impl<'a> RelationshipExtractor<'a> {
                                             let resolved_props: Vec<(String, String)> = pairs
                                                 .into_iter()
                                                 .filter_map(|(prop_name, bound_ident)| {
-                                                    props
-                                                        .get(&prop_name)
-                                                        .filter(|prop_ty| {
-                                                            !self.is_type_parameter(prop_ty)
-                                                        })
-                                                        .map(|prop_ty| {
-                                                            (bound_ident, prop_ty.clone())
-                                                        })
+                                                    props.get(&prop_name).map(|prop_ty| {
+                                                        (bound_ident, prop_ty.clone())
+                                                    })
                                                 })
                                                 .collect();
                                             for (bound_ident, prop_ty) in resolved_props {
                                                 self.insert_local_var_type(bound_ident, prop_ty);
                                             }
-                                        } else if !self.is_type_parameter(&owner_ty) {
+                                        } else {
                                             for (prop_name, bound_ident) in pairs {
                                                 self.insert_local_type_prop(
                                                     bound_ident,
@@ -2328,10 +2338,9 @@ impl<'a> RelationshipExtractor<'a> {
                             let ty_node = unwrapped_obj.child_by_field_name("type").or_else(|| {
                                 children(unwrapped_obj).into_iter().rfind(Node::is_named)
                             });
-                            if let Some(ty) = ty_node
-                                .and_then(|t| super::ts_single_named_type(t, self.source))
-                                .filter(|t| !self.is_type_parameter(t))
-                            {
+                            if let Some(ty) = ty_node.and_then(|t| {
+                                super::ts_single_named_type(t, self.source, &self.blocked_types)
+                            }) {
                                 resolved_recv_type = Some(ty.clone());
                                 out = format!("{ty}.{meth}");
                             }
@@ -2340,9 +2349,9 @@ impl<'a> RelationshipExtractor<'a> {
                                 unwrapped_obj,
                                 &["identifier", "type_identifier", "generic_type"],
                             )
-                            .and_then(|n| super::ts_single_named_type(n, self.source))
-                            .filter(|t| !self.is_type_parameter(t))
-                            {
+                            .and_then(|n| {
+                                super::ts_single_named_type(n, self.source, &self.blocked_types)
+                            }) {
                                 resolved_recv_type = Some(ty.clone());
                                 out = format!("{ty}.{meth}");
                             }
@@ -2386,10 +2395,8 @@ impl<'a> RelationshipExtractor<'a> {
                             } else if let Some(field_name) = this_field
                                 && let Some(cls) =
                                     self.class_scope_stack.last().filter(|c| !c.is_empty())
-                                && let Some(ft) = self
-                                    .class_field_types
-                                    .get(&(cls.clone(), field_name))
-                                    .filter(|t| !self.is_type_parameter(t))
+                                && let Some(ft) =
+                                    self.class_field_types.get(&(cls.clone(), field_name))
                             {
                                 resolved_recv_type = Some(ft.clone());
                                 out = format!("{ft}.{meth}");

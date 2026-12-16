@@ -101,25 +101,351 @@ pub(super) fn is_ts_excluded_receiver_type(name: &str) -> bool {
     )
 }
 
-fn is_own_ts_type_param(ty: tree_sitter::Node<'_>, source: &Source, name: &str) -> bool {
-    let Some(params) = ast::find_child(ty, &["type_parameters"]) else {
-        return false;
+#[derive(Default)]
+pub(in crate::typescript) struct TsTypeScopeFrame {
+    pub(in crate::typescript) names: HashMap<String, bool>,
+    pub(in crate::typescript) local_types: HashMap<String, bool>,
+    pub(in crate::typescript) poison_all: bool,
+}
+
+#[derive(Default)]
+pub(in crate::typescript) struct TsBlockedTypeScopes {
+    frames: Vec<TsTypeScopeFrame>,
+}
+
+impl TsBlockedTypeScopes {
+    pub(in crate::typescript) fn push_type_params(
+        &mut self,
+        node: tree_sitter::Node<'_>,
+        source: &Source,
+    ) {
+        self.frames.push(collect_ts_type_param_frame(node, source));
+    }
+
+    pub(in crate::typescript) fn push_local_types(
+        &mut self,
+        container: tree_sitter::Node<'_>,
+        source: &Source,
+    ) {
+        self.frames
+            .push(collect_ts_local_type_frame(container, source));
+    }
+
+    pub(in crate::typescript) fn pop(&mut self) {
+        self.frames.pop();
+    }
+
+    pub(in crate::typescript) fn is_blocked(&self, name: &str) -> bool {
+        self.frames
+            .iter()
+            .rev()
+            .any(|f| f.poison_all || f.names.contains_key(name) || f.local_types.contains_key(name))
+    }
+
+    pub(in crate::typescript) fn is_poisoned(&self) -> bool {
+        self.frames.iter().rev().any(|f| f.poison_all)
+    }
+
+    pub(in crate::typescript) fn is_local_type_or_ns(&self, name: &str) -> bool {
+        self.frames
+            .iter()
+            .rev()
+            .any(|f| f.local_types.contains_key(name))
+    }
+
+    pub(in crate::typescript) fn is_type_param_or_poisoned(&self, name: &str) -> bool {
+        self.frames
+            .iter()
+            .rev()
+            .any(|f| f.poison_all || f.names.contains_key(name))
+    }
+
+    pub(in crate::typescript) fn is_declared_in_scope(&self, name: &str) -> bool {
+        self.frames
+            .iter()
+            .rev()
+            .any(|f| f.names.contains_key(name) || f.local_types.contains_key(name))
+    }
+}
+
+fn is_ts_type_param_modifier(name: &str) -> bool {
+    matches!(name, "" | "in" | "out" | "const")
+}
+
+fn collect_ts_error_type_param_idents(
+    node: tree_sitter::Node<'_>,
+    source: &Source,
+    names: &mut HashMap<String, bool>,
+    extracted_any: &mut bool,
+    skip_until_comma: &mut bool,
+) {
+    for ch in ast::children(node) {
+        match ch.kind() {
+            "," => {
+                *skip_until_comma = false;
+            }
+            "extends" | "=" | ":" | "constraint" | "default_type" | "type_annotation"
+            | "type_arguments" => {
+                *skip_until_comma = true;
+            }
+            "<" | ">" | "in" | "out" | "const" => {}
+            "type_identifier" | "identifier" => {
+                if !*skip_until_comma {
+                    let nm = ast::text(source, ch);
+                    if !is_ts_type_param_modifier(nm) {
+                        names.insert(nm.to_owned(), true);
+                        *extracted_any = true;
+                    }
+                }
+            }
+            _ => {
+                collect_ts_error_type_param_idents(
+                    ch,
+                    source,
+                    names,
+                    extracted_any,
+                    skip_until_comma,
+                );
+            }
+        }
+    }
+}
+
+fn split_ts_type_param_header<'a>(
+    node: tree_sitter::Node<'a>,
+    source: &Source,
+    frame: &mut TsTypeScopeFrame,
+) -> Option<tree_sitter::Node<'a>> {
+    let mut params_opt = None;
+    for ch in ast::children(node) {
+        if matches!(
+            ch.kind(),
+            "interface_body"
+                | "class_body"
+                | "formal_parameters"
+                | "statement_block"
+                | "type_annotation"
+                | "enum_body"
+        ) {
+            break;
+        }
+        match ch.kind() {
+            "type_parameters" => {
+                params_opt = Some(ch);
+            }
+            "ERROR" => {
+                let mut skip_until_comma = false;
+                let mut extracted = false;
+                collect_ts_error_type_param_idents(
+                    ch,
+                    source,
+                    &mut frame.names,
+                    &mut extracted,
+                    &mut skip_until_comma,
+                );
+                if !extracted {
+                    frame.poison_all = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    params_opt
+}
+
+pub(in crate::typescript) fn collect_ts_type_param_frame(
+    node: tree_sitter::Node<'_>,
+    source: &Source,
+) -> TsTypeScopeFrame {
+    let mut frame = TsTypeScopeFrame::default();
+    let Some(params) = split_ts_type_param_header(node, source, &mut frame) else {
+        return frame;
     };
-    ast::children(params).into_iter().any(|tp| {
-        tp.kind() == "type_parameter"
-            && ast::find_child(tp, &["type_identifier"])
-                .is_some_and(|id| ast::text(source, id) == name)
-    })
+    let mut skip_until_comma = false;
+    let mut saw_unparsed = false;
+    for ch in ast::children(params) {
+        match ch.kind() {
+            "type_parameter" => {
+                skip_until_comma = false;
+                if let Some(id) = ast::find_child(ch, &["type_identifier", "identifier"]) {
+                    let nm = ast::text(source, id);
+                    if !is_ts_type_param_modifier(nm) {
+                        frame.names.insert(nm.to_owned(), true);
+                    }
+                } else {
+                    saw_unparsed = true;
+                }
+                if ch.has_error() {
+                    let mut inner_skip = false;
+                    let mut extracted = false;
+                    for sub in ast::children(ch) {
+                        if sub.kind() == "ERROR" {
+                            collect_ts_error_type_param_idents(
+                                sub,
+                                source,
+                                &mut frame.names,
+                                &mut extracted,
+                                &mut inner_skip,
+                            );
+                        }
+                    }
+                    if !extracted {
+                        frame.poison_all = true;
+                    }
+                }
+            }
+            "ERROR" => {
+                let mut extracted = false;
+                collect_ts_error_type_param_idents(
+                    ch,
+                    source,
+                    &mut frame.names,
+                    &mut extracted,
+                    &mut skip_until_comma,
+                );
+                if !extracted {
+                    frame.poison_all = true;
+                }
+            }
+            "," => {
+                skip_until_comma = false;
+            }
+            "<" | ">" => {}
+            _ => {
+                saw_unparsed = true;
+            }
+        }
+    }
+    if params.has_error() && (frame.names.is_empty() || saw_unparsed) {
+        frame.poison_all = true;
+    }
+    frame
+}
+
+fn leftmost_nested_ident<'n>(node: tree_sitter::Node<'_>, source: &'n Source) -> Option<&'n str> {
+    let mut cur = node;
+    for _ in 0..16 {
+        match cur.kind() {
+            "identifier" | "type_identifier" => {
+                let s = ast::text(source, cur);
+                return (!s.is_empty()).then_some(s);
+            }
+            "nested_identifier" | "nested_type_identifier" => {
+                let first = ast::children(cur).into_iter().find(|c| {
+                    matches!(
+                        c.kind(),
+                        "identifier"
+                            | "type_identifier"
+                            | "nested_identifier"
+                            | "nested_type_identifier"
+                    )
+                })?;
+                cur = first;
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn collect_stmt_local_types(
+    stmt: tree_sitter::Node<'_>,
+    source: &Source,
+    out: &mut HashMap<String, bool>,
+) {
+    match stmt.kind() {
+        "class_declaration"
+        | "abstract_class_declaration"
+        | "interface_declaration"
+        | "type_alias_declaration" => {
+            if let Some(id) = ast::find_child(stmt, &["type_identifier", "identifier"]) {
+                let nm = ast::text(source, id);
+                if !nm.is_empty() {
+                    out.insert(nm.to_owned(), true);
+                }
+            }
+        }
+        "enum_declaration" => {
+            if let Some(id) = stmt
+                .child_by_field_name("name")
+                .or_else(|| ast::find_child(stmt, &["identifier"]))
+            {
+                let nm = ast::text(source, id);
+                if !nm.is_empty() {
+                    out.insert(nm.to_owned(), true);
+                }
+            }
+        }
+        "internal_module" | "module" if stmt.is_named() => {
+            if let Some(name_node) = stmt.child_by_field_name("name")
+                && let Some(root) = leftmost_nested_ident(name_node, source)
+            {
+                out.insert(root.to_owned(), true);
+            }
+        }
+        "export_statement" => {
+            for ch in ast::children(stmt) {
+                if ch.is_named() {
+                    collect_stmt_local_types(ch, source, out);
+                }
+            }
+        }
+        "ambient_declaration" => {
+            let is_global = ast::find_child(stmt, &["property_identifier", "identifier"])
+                .is_some_and(|n| ast::text(source, n) == "global");
+            if !is_global {
+                for ch in ast::children(stmt) {
+                    if ch.is_named() {
+                        collect_stmt_local_types(ch, source, out);
+                    }
+                }
+            }
+        }
+        "expression_statement" => {
+            for ch in ast::children(stmt) {
+                if matches!(ch.kind(), "internal_module" | "module") && ch.is_named() {
+                    collect_stmt_local_types(ch, source, out);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+pub(in crate::typescript) fn collect_ts_local_type_frame(
+    container: tree_sitter::Node<'_>,
+    source: &Source,
+) -> TsTypeScopeFrame {
+    let mut frame = TsTypeScopeFrame::default();
+    if container.kind() == "switch_body" {
+        for arm in ast::children(container) {
+            if matches!(arm.kind(), "switch_case" | "switch_default") {
+                for ch in ast::children(arm) {
+                    collect_stmt_local_types(ch, source, &mut frame.local_types);
+                }
+            }
+        }
+    } else {
+        for ch in ast::children(container) {
+            collect_stmt_local_types(ch, source, &mut frame.local_types);
+        }
+    }
+    frame
 }
 
 pub(in crate::typescript) fn ts_function_type_return(
     node: tree_sitter::Node<'_>,
     source: &Source,
+    scopes: &TsBlockedTypeScopes,
 ) -> (Option<String>, Option<String>) {
     let Some(ty) = ts_unwrap_non_nullish_type(node, source) else {
         return (None, None);
     };
     if ty.kind() != "function_type" {
+        return (None, None);
+    }
+    let own = collect_ts_type_param_frame(ty, source);
+    if own.poison_all {
         return (None, None);
     }
     let ret = ty.child_by_field_name("return_type").or_else(|| {
@@ -129,9 +455,8 @@ pub(in crate::typescript) fn ts_function_type_return(
     });
     match ret {
         Some(r) => (
-            ts_single_named_type(r, source).filter(|n| !is_own_ts_type_param(ty, source, n)),
-            ts_awaited_single_named_type(r, source)
-                .filter(|n| !is_own_ts_type_param(ty, source, n)),
+            ts_single_named_type(r, source, scopes).filter(|n| !own.names.contains_key(n)),
+            ts_awaited_single_named_type(r, source, scopes).filter(|n| !own.names.contains_key(n)),
         ),
         None => (None, None),
     }
@@ -194,16 +519,17 @@ fn is_ts_nullish_type_node(node: tree_sitter::Node<'_>, source: &Source) -> bool
 pub(in crate::typescript) fn ts_single_named_type(
     node: tree_sitter::Node<'_>,
     source: &Source,
+    scopes: &TsBlockedTypeScopes,
 ) -> Option<String> {
     match node.kind() {
         "type_annotation" => ast::children(node)
             .into_iter()
             .find(|c| c.kind() != ":")
-            .and_then(|c| ts_single_named_type(c, source)),
+            .and_then(|c| ts_single_named_type(c, source, scopes)),
         "parenthesized_type" => ast::children(node)
             .into_iter()
             .find(tree_sitter::Node::is_named)
-            .and_then(|c| ts_single_named_type(c, source)),
+            .and_then(|c| ts_single_named_type(c, source, scopes)),
         "readonly_type" => {
             let inner = ast::children(node)
                 .into_iter()
@@ -211,7 +537,7 @@ pub(in crate::typescript) fn ts_single_named_type(
             if matches!(inner.kind(), "array_type" | "tuple_type") {
                 None
             } else {
-                ts_single_named_type(inner, source)
+                ts_single_named_type(inner, source, scopes)
             }
         }
         "union_type" => {
@@ -222,7 +548,7 @@ pub(in crate::typescript) fn ts_single_named_type(
                 .filter(|a| !is_ts_nullish_type_node(*a, source))
                 .collect();
             if let [only] = non_nullish[..] {
-                ts_single_named_type(only, source)
+                ts_single_named_type(only, source, scopes)
             } else {
                 None
             }
@@ -231,12 +557,21 @@ pub(in crate::typescript) fn ts_single_named_type(
             node,
             &["type_identifier", "nested_type_identifier", "identifier"],
         )
-        .and_then(|b| ts_single_named_type(b, source)),
+        .and_then(|b| ts_single_named_type(b, source, scopes)),
         "type_identifier" | "identifier" => {
             let s = ast::text(source, node);
-            (!s.is_empty() && !is_ts_excluded_receiver_type(s)).then(|| s.to_owned())
+            (!s.is_empty() && !is_ts_excluded_receiver_type(s) && !scopes.is_blocked(s))
+                .then(|| s.to_owned())
         }
         "nested_type_identifier" => {
+            if scopes.is_poisoned() {
+                return None;
+            }
+            if let Some(root) = leftmost_nested_ident(node, source)
+                && scopes.is_local_type_or_ns(root)
+            {
+                return None;
+            }
             let joined = ts_nested_type_name(node, source)?;
             (!is_ts_excluded_receiver_type(&joined)).then_some(joined)
         }
@@ -327,13 +662,14 @@ fn ts_unwrap_container_type<'n>(
 pub(in crate::typescript) fn ts_iterable_element_type(
     node: tree_sitter::Node<'_>,
     source: &Source,
+    scopes: &TsBlockedTypeScopes,
 ) -> Option<String> {
     let ty = ts_unwrap_container_type(node, source)?;
     match ty.kind() {
         "array_type" => ast::children(ty)
             .into_iter()
             .find(|c| c.is_named() && !matches!(c.kind(), "[" | "]"))
-            .and_then(|elem| ts_single_named_type(elem, source)),
+            .and_then(|elem| ts_single_named_type(elem, source, scopes)),
         "generic_type" => {
             let base = ast::find_child(ty, &["type_identifier"])?;
             if !matches!(
@@ -352,7 +688,7 @@ pub(in crate::typescript) fn ts_iterable_element_type(
             let first = ast::children(args)
                 .into_iter()
                 .find(|c| c.is_named() && !matches!(c.kind(), "<" | ">" | ","))?;
-            ts_single_named_type(first, source)
+            ts_single_named_type(first, source, scopes)
         }
         _ => None,
     }
@@ -361,6 +697,7 @@ pub(in crate::typescript) fn ts_iterable_element_type(
 pub(in crate::typescript) fn ts_map_value_type(
     node: tree_sitter::Node<'_>,
     source: &Source,
+    scopes: &TsBlockedTypeScopes,
 ) -> Option<String> {
     let ty = ts_unwrap_container_type(node, source)?;
     if ty.kind() != "generic_type" {
@@ -375,22 +712,23 @@ pub(in crate::typescript) fn ts_map_value_type(
         .into_iter()
         .filter(|c| c.is_named() && !matches!(c.kind(), "<" | ">" | ","))
         .nth(1)?;
-    ts_single_named_type(second, source)
+    ts_single_named_type(second, source, scopes)
 }
 
 pub(in crate::typescript) fn ts_awaited_single_named_type(
     node: tree_sitter::Node<'_>,
     source: &Source,
+    scopes: &TsBlockedTypeScopes,
 ) -> Option<String> {
     match node.kind() {
         "type_annotation" => ast::children(node)
             .into_iter()
             .find(|c| c.kind() != ":")
-            .and_then(|c| ts_awaited_single_named_type(c, source)),
+            .and_then(|c| ts_awaited_single_named_type(c, source, scopes)),
         "parenthesized_type" => ast::children(node)
             .into_iter()
             .find(tree_sitter::Node::is_named)
-            .and_then(|c| ts_awaited_single_named_type(c, source)),
+            .and_then(|c| ts_awaited_single_named_type(c, source, scopes)),
         "union_type" => {
             let mut arms = Vec::new();
             collect_ts_union_arms(node, &mut arms);
@@ -399,7 +737,7 @@ pub(in crate::typescript) fn ts_awaited_single_named_type(
                 .filter(|a| !is_ts_nullish_type_node(*a, source))
                 .collect();
             if let [only] = non_nullish[..] {
-                ts_awaited_single_named_type(only, source)
+                ts_awaited_single_named_type(only, source, scopes)
             } else {
                 None
             }
@@ -413,7 +751,7 @@ pub(in crate::typescript) fn ts_awaited_single_named_type(
             let first = ast::children(args)
                 .into_iter()
                 .find(|c| c.is_named() && !matches!(c.kind(), "<" | ">" | ","))?;
-            ts_single_named_type(first, source)
+            ts_single_named_type(first, source, scopes)
         }
         _ => None,
     }
