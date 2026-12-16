@@ -1691,3 +1691,136 @@ func main() {
     );
     assert!(py_res["pkg/mod.py"].metadata.is_empty());
 }
+
+const GO_CONSTRAINT_PIN_FILES: &[(&str, &str)] = &[
+    ("go.mod", "module example.com/m\n\ngo 1.22\n"),
+    (
+        "clean/ignored_and.go",
+        "//go:build ignore && aix\n\npackage clean\nfunc IgnAnd() {}\n",
+    ),
+    (
+        "clean/ignored_paren.go",
+        "//go:build (ignore)\npackage clean\nfunc IgnParen() {}\n",
+    ),
+    (
+        "clean/ignored_nospace_plus.go",
+        "//+build ignore\n\npackage clean\nfunc IgnPlusNoSpace() {}\n",
+    ),
+    (
+        "clean/ignored_plus_and.go",
+        "// +build ignore,linux\n\npackage clean\nfunc IgnPlusAnd() {}\n",
+    ),
+    (
+        "clean/_state.go",
+        "package conflictpkg\nfunc HiddenUnderscore() {}\n",
+    ),
+    ("clean/.dot.go", "package clean\nfunc HiddenDot() {}\n"),
+    (
+        "clean/not_ignore.go",
+        "//go:build !ignore\n\npackage clean\nfunc NotIgn() {}\n",
+    ),
+    (
+        "clean/ignore_or_linux.go",
+        "//go:build ignore || linux\n\npackage clean\nfunc IgnOrLinux() {}\n",
+    ),
+    (
+        "clean/plus_not_ignore.go",
+        "// +build !ignore\n\npackage clean\nfunc PlusNotIgn() {}\n",
+    ),
+    (
+        "clean/plus_or_linux.go",
+        "// +build ignore linux\n\npackage clean\nfunc PlusOrLinux() {}\n",
+    ),
+    (
+        "clean/override.go",
+        "//go:build linux || darwin\n// +build ignore\n\npackage clean\nfunc Override() {}\n",
+    ),
+    (
+        "clean/plus_no_blank.go",
+        "// +build ignore\npackage clean\nfunc PlusNoBlank() {}\n",
+    ),
+    (
+        "clean/bad_prefix.go",
+        "//go:buildignore\n\npackage clean\nfunc BadPrefix() {}\n",
+    ),
+    (
+        "clean/after_pkg.go",
+        "package clean\n//go:build ignore\n// +build ignore\nfunc AfterPkg() {}\n",
+    ),
+    ("clean/clean.go", "package clean\nfunc Run() {}\n"),
+    ("weird/real.go", "package weird_test\nfunc W() {}\n"),
+    ("testdata/fixture.go", "package helper\nfunc F() {}\n"),
+    ("tests/helper.go", "package helper\nfunc H() {}\n"),
+    (
+        "cmd/main.go",
+        "package main\nimport \"example.com/m/clean\"\nfunc main() { clean.Run() }\n",
+    ),
+];
+
+#[test]
+fn go_build_constraint_expressions_hidden_files_and_mutation_pins() {
+    let res = parse_repo("go", GO_CONSTRAINT_PIN_FILES, ParseOptions::ekg_v2());
+
+    for ignored_path in [
+        "clean/ignored_and.go",
+        "clean/ignored_paren.go",
+        "clean/ignored_nospace_plus.go",
+        "clean/ignored_plus_and.go",
+        "clean/_state.go",
+        "clean/.dot.go",
+    ] {
+        assert_eq!(
+            res[ignored_path].metadata.get("build_ignored"),
+            Some(&json!(true)),
+            "expected build_ignored=true for {ignored_path}: {:?}",
+            res[ignored_path].metadata
+        );
+    }
+
+    for built_path in [
+        "clean/not_ignore.go",
+        "clean/ignore_or_linux.go",
+        "clean/plus_not_ignore.go",
+        "clean/plus_or_linux.go",
+        "clean/override.go",
+        "clean/plus_no_blank.go",
+        "clean/bad_prefix.go",
+        "clean/after_pkg.go",
+        "clean/clean.go",
+    ] {
+        assert_eq!(
+            res[built_path].metadata.get("build_ignored"),
+            Some(&json!(false)),
+            "expected build_ignored=false for {built_path}: {:?}",
+            res[built_path].metadata
+        );
+    }
+
+    assert_eq!(
+        res["weird/real.go"].metadata.get("package_name"),
+        Some(&json!("weird_test"))
+    );
+    assert_eq!(
+        res["weird/real.go"].metadata.get("is_test"),
+        Some(&json!(false))
+    );
+    assert_eq!(
+        res["weird/real.go"].metadata.get("is_external_test"),
+        Some(&json!(false))
+    );
+
+    for non_test_path in ["testdata/fixture.go", "tests/helper.go"] {
+        assert_eq!(
+            res[non_test_path].metadata.get("is_test"),
+            Some(&json!(false)),
+            "{non_test_path} must not be marked is_test by folder name"
+        );
+    }
+
+    let imp = import_rels(&res["cmd/main.go"])
+        .into_iter()
+        .find(|r| r.target_symbol == "example.com/m/clean")
+        .unwrap();
+    assert_eq!(imp.annotations.get("resolved_dir"), Some(&json!("clean")));
+    assert_eq!(imp.annotations.get("target_package"), Some(&json!("clean")));
+}

@@ -95,7 +95,7 @@ impl LanguageParser for GoParser {
                 .unwrap_or_else(|error| visitor::ParsedGoFile {
                     result: visitor::failed(path, error),
                     package_name: None,
-                    build_ignored: false,
+                    build_ignored: is_go_ignored_filename(path),
                     func_returns: HashMap::new(),
                     method_returns: HashMap::new(),
                     struct_fields: HashMap::new(),
@@ -104,7 +104,7 @@ impl LanguageParser for GoParser {
                 Err(error) => visitor::ParsedGoFile {
                     result: visitor::failed(path, error),
                     package_name: None,
-                    build_ignored: false,
+                    build_ignored: is_go_ignored_filename(path),
                     func_returns: HashMap::new(),
                     method_returns: HashMap::new(),
                     struct_fields: HashMap::new(),
@@ -411,6 +411,16 @@ fn go_pkg_dir(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(d, _)| d)
 }
 
+pub(super) fn is_go_ignored_filename(path: &str) -> bool {
+    let Some(name) = std::path::Path::new(path)
+        .file_name()
+        .and_then(|s| s.to_str())
+    else {
+        return false;
+    };
+    name.starts_with('_') || name.starts_with('.')
+}
+
 fn is_go_test_file(path: &str) -> bool {
     let Some(name) = std::path::Path::new(path)
         .file_name()
@@ -418,14 +428,12 @@ fn is_go_test_file(path: &str) -> bool {
     else {
         return false;
     };
-    matches!(
-        name.as_bytes(),
-        [.., b'_', b't', b'e', b's', b't', b'.', b'g', b'o']
-    )
+    !is_go_ignored_filename(path) && name.ends_with("_test.go")
 }
 
 fn is_external_test_pkg(pkg: &str) -> bool {
-    matches!(pkg.as_bytes(), [_, .., b'_', b't', b'e', b's', b't'])
+    pkg.strip_suffix("_test")
+        .is_some_and(|prefix| !prefix.is_empty())
 }
 
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
