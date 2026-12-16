@@ -284,7 +284,7 @@ const FlowEditorImpl = forwardRef<FlowEditorHandle, FlowEditorProps>(function Fl
   );
 
   const { nodeTypes, edgeTypes } = useFlowEditorNodeTypes({ versionTools, llmSettings });
-  const { selectedNodeId, isNodeDrawerOpen, handleSelectNode, handleCloseNodeDrawer } = useFlowEditorNodeSelection(visibleFlowNodes, setFlowNodes, onCanvasNodeInteraction);
+  const { selectedNodeId, isNodeDrawerOpen, handleSelectNode, handleCloseNodeDrawer } = useFlowEditorNodeSelection(visibleFlowNodes, setFlowNodes, onCanvasNodeInteraction, sxDisplay !== 'none');
   const { drawerRightOffset, minimapRightOffset } = computeDockingOffsets(isNodeDrawerOpen, isStateDrawerOpen, stateDrawerWidth);
 
   return (

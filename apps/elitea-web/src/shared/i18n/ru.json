@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "Другие действия",
   "features.agentLifecycle.menu.publish": "Опубликовать",
   "features.agentLifecycle.menu.shareEntity": "Поделиться",
+  "features.agentLifecycle.menu.sharePipeline": "Поделиться",
   "features.agentLifecycle.menu.shareVersion": "Поделиться",
   "features.agentLifecycle.menu.unpublish": "Снять с публикации",
   "features.agentLifecycle.menu.versionGroup": "ВЕРСИЯ",

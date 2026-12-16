@@ -386,6 +386,19 @@ const ROUTES: readonly VisualRoute[] = [
     landmark: (page) => page.getByRole('columnheader', { name: 'Name' }),
   },
   {
+    // @covers /settings/environment
+    name: 'settings-environment',
+    path: '/app/settings/environment',
+    // Added with #3146 (ADR-0062 decision 5): the content padding was invalid
+    // CSS and the browser dropped it, so this shot is the first to show it.
+    // The tab exists only in the public project, which project 1 is on this
+    // stack (elitea-main publishes `public_project_id` 1 on platform_settings).
+    // A field row, which renders only from the RESOLVED
+    // `/configurations/available/` schema: while it is in flight the section
+    // draws an empty column. Its name is the schema's own field title.
+    landmark: (page) => page.getByTestId('settings-environment').getByRole('textbox', { name: 'System Sender Name' }),
+  },
+  {
     // @covers /settings/model-configuration
     name: 'settings-model-configuration',
     path: '/app/settings/model-configuration',

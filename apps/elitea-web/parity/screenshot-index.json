@@ -290,6 +290,15 @@
       "baseline": "e2e/snapshots/visual/routes.visual.spec.ts-snapshots/settings-security-light-visual-linux.png"
     },
     {
+      "file": null,
+      "route": "/settings/environment",
+      "targetComponent": "src/pages/settings/Environment.tsx",
+      "theme": "dark",
+      "wiringStatus": "wired",
+      "notes": "Settings › Environment (public project only): the System Sender Name and Error Toast Duration rows from the server's environment_settings schema, saved on blur. Baselined with #3146, which made the content padding (dropped as invalid CSS before) visible.",
+      "baseline": "e2e/snapshots/visual/routes.visual.spec.ts-snapshots/settings-environment-visual-linux.png"
+    },
+    {
       "file": "settings-secrets.dark.jpeg",
       "route": "/settings/secrets",
       "targetComponent": "src/pages/settings/Secrets.tsx",

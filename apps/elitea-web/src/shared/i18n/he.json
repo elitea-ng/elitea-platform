@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "פעולות נוספות",
   "features.agentLifecycle.menu.publish": "פרסום",
   "features.agentLifecycle.menu.shareEntity": "שיתוף",
+  "features.agentLifecycle.menu.sharePipeline": "שיתוף",
   "features.agentLifecycle.menu.shareVersion": "שיתוף",
   "features.agentLifecycle.menu.unpublish": "ביטול פרסום",
   "features.agentLifecycle.menu.versionGroup": "גרסה",

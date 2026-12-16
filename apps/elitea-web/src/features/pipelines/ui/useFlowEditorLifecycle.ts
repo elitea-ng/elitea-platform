@@ -37,6 +37,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { FlowEditorConstants } from '../lib/flow-editor/constants';
 import type { YamlPipelineDocument } from '../lib/flow-editor/helpers/pipelineFlow.types';
 import type { FlowEdge, FlowNode, SetFlowEdges, SetFlowNodes, YamlPipelineDocumentRef } from '../lib/flow-editor/reactFlowTypes';
+import { useRegisterFlowNodeSelector } from '../model/flowNodeSelectorStore';
 
 /** `FlowEditor.jsx:102,116-118` — mirrors `yamlJsonObject` into a ref every render so callback closures (`onConnect`, `useIncompleteEdge`) always read the latest value without being re-created. */
 export function useYamlJsonObjectRef(yamlJsonObject: YamlPipelineDocument): YamlPipelineDocumentRef {
@@ -246,11 +247,15 @@ export interface FlowEditorNodeSelectionState {
   readonly handleCloseNodeDrawer: () => void;
 }
 
-/** Tracks single-node canvas selection and whether the 400px `FlowNodeConfigDrawer` is active (excluding `End` and `Ghost`). */
+/**
+ * Tracks single-node canvas selection and whether the 400px `FlowNodeConfigDrawer` is active (excluding `End` and `Ghost`).
+ * While `canvasShown`, the select callback is published for the Tools list's "Used by" chips (`flowNodeSelectorStore`).
+ */
 export function useFlowEditorNodeSelection(
   visibleFlowNodes: readonly FlowNode[],
   setFlowNodes: SetFlowNodes,
   onNodeInteraction?: () => void,
+  canvasShown = false,
 ): FlowEditorNodeSelectionState {
   const { selectedNodeId, isNodeDrawerOpen } = useMemo(() => {
     const selected = visibleFlowNodes.filter(node => node.selected);
@@ -281,6 +286,7 @@ export function useFlowEditorNodeSelection(
   );
 
   const handleCloseNodeDrawer = useCallback(() => handleSelectNode(null), [handleSelectNode]);
+  useRegisterFlowNodeSelector(canvasShown ? handleSelectNode : null);
 
   return { selectedNodeId, isNodeDrawerOpen, handleSelectNode, handleCloseNodeDrawer };
 }

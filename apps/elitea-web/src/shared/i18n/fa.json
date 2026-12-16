@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "اقدامات بیشتر",
   "features.agentLifecycle.menu.publish": "انتشار",
   "features.agentLifecycle.menu.shareEntity": "اشتراک‌گذاری",
+  "features.agentLifecycle.menu.sharePipeline": "اشتراک‌گذاری",
   "features.agentLifecycle.menu.shareVersion": "اشتراک‌گذاری",
   "features.agentLifecycle.menu.unpublish": "لغو انتشار",
   "features.agentLifecycle.menu.versionGroup": "نسخه",

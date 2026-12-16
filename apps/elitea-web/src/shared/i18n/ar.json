@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "المزيد من الإجراءات",
   "features.agentLifecycle.menu.publish": "نشر",
   "features.agentLifecycle.menu.shareEntity": "مشاركة",
+  "features.agentLifecycle.menu.sharePipeline": "مشاركة",
   "features.agentLifecycle.menu.shareVersion": "مشاركة",
   "features.agentLifecycle.menu.unpublish": "إلغاء النشر",
   "features.agentLifecycle.menu.versionGroup": "الإصدار",
