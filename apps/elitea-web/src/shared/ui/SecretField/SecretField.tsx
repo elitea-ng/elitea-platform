@@ -1,4 +1,4 @@
-import type { ChangeEvent, MouseEvent, ReactNode } from 'react';
+import type { ChangeEvent, ClipboardEvent, MouseEvent, ReactNode } from 'react';
 import { useCallback, useState } from 'react';
 
 // [S1-H] Same fallback rationale `BaseModal`'s doc comment records for
@@ -47,6 +47,8 @@ export interface SecretFieldProps {
   onReveal?: () => void;
   /** Fires on blur of the password field — a commit signal for callers that want to persist on blur rather than per keystroke (replaces the baseline's `onInputBlur`). */
   onSave?: () => void;
+  /** #3900: the value spans lines (a PEM private key). Renders a masked textarea that keeps line breaks instead of a single-line password input, which drops them. Default `false`. */
+  multiline?: boolean;
   secrets?: SecretFieldSecretsOptions;
 }
 
@@ -55,6 +57,33 @@ export interface SecretFieldProps {
 // sidesteps any doubt about oxlint's `no-control-regex`-style rules, since
 // neither boundary character is itself a control code).
 const NON_PRINTABLE_ASCII_RE = /[^ -~]/g;
+/** The multiline variant keeps line feeds: they are the value (a PEM key's lines). */
+const NON_PRINTABLE_ASCII_EXCEPT_LF_RE = /[^ -~\n]/g;
+const CARRIAGE_RETURNS_RE = /\r\n?/g;
+
+/** A raw value as the field stores it: printable ASCII, plus line feeds when the field is multiline. */
+function sanitizeSecretInput(raw: string, multiline: boolean): string {
+  if (!multiline) return raw.replace(NON_PRINTABLE_ASCII_RE, '');
+  return raw.replace(CARRIAGE_RETURNS_RE, '\n').replace(NON_PRINTABLE_ASCII_EXCEPT_LF_RE, '');
+}
+
+/**
+ * Masks a textarea's text while it is hidden. A textarea has no
+ * `type="password"`, so the mask is the text-security property (every
+ * engine the web and desktop builds run on), with a blur where an engine
+ * lacks it. Copy and cut are refused while masked, as a password input
+ * refuses them.
+ */
+const MASKED_TEXTAREA_SX = {
+  '& textarea': {
+    WebkitTextSecurity: 'disc',
+    '@supports not (-webkit-text-security: disc)': { filter: 'blur(4px)' },
+  },
+} as const;
+
+function refuseWhileMasked(event: ClipboardEvent<HTMLElement>): void {
+  event.preventDefault();
+}
 
 interface PasswordFieldProps {
   name: string | undefined;
@@ -68,6 +97,7 @@ interface PasswordFieldProps {
   helperText: string | undefined;
   showPassword: boolean;
   onToggleVisibility: (() => void) | undefined;
+  multiline: boolean;
 }
 
 /** The masked/plain text entry, split out to keep `SecretField` under the §3.5 cyclomatic-complexity budget. This is the reveal/mask toggle target — see the component doc comment's mutation-proof note. */
@@ -83,6 +113,7 @@ function PasswordField({
   helperText,
   showPassword,
   onToggleVisibility,
+  multiline,
 }: PasswordFieldProps): ReactNode {
   const toggleLabel = showPassword
     ? t('shared.ui.secretField.hideValue', 'Hide value')
@@ -101,10 +132,20 @@ function PasswordField({
       required={required}
       onChange={onChange}
       onBlur={onBlur}
-      type={showPassword ? 'text' : 'password'}
+      // A textarea has no password type: the multiline field masks with MASKED_TEXTAREA_SX instead.
+      type={multiline || showPassword ? 'text' : 'password'}
       error={error}
       helperText={helperText}
+      {...(multiline
+        ? {
+            multiline: true,
+            minRows: 4,
+            maxRows: 12,
+            ...(showPassword ? {} : { sx: MASKED_TEXTAREA_SX, onCopy: refuseWhileMasked, onCut: refuseWhileMasked }),
+          }
+        : {})}
       slotProps={{
+        htmlInput: { spellCheck: false, 'data-masked': showPassword ? 'false' : 'true' },
         input: {
           endAdornment: onToggleVisibility && (
             <InputAdornment position="end">
@@ -184,6 +225,7 @@ export function SecretField({
   passwordVisibilityToggle = true,
   onReveal,
   onSave,
+  multiline = false,
   secrets,
 }: SecretFieldProps): ReactNode {
   const [mode, setMode] = useState<SecretFieldMode>(() =>
@@ -210,9 +252,9 @@ export function SecretField({
 
   const handlePasswordChange = useCallback(
     (event: ChangeEvent<HTMLInputElement>): void => {
-      onChange(event.target.value.replace(NON_PRINTABLE_ASCII_RE, ''));
+      onChange(sanitizeSecretInput(event.target.value, multiline));
     },
-    [onChange],
+    [onChange, multiline],
   );
 
   const handleSecretChange = useCallback(
@@ -258,6 +300,7 @@ export function SecretField({
           helperText={helperText}
           showPassword={showPassword}
           onToggleVisibility={passwordVisibilityToggle ? handleToggleVisibility : undefined}
+          multiline={multiline}
         />
       )}
       {showToggle && (

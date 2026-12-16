@@ -403,4 +403,6 @@ fn map_app_status(
 }
 
 #[cfg(test)]
+mod pem_tests;
+#[cfg(test)]
 mod tests;

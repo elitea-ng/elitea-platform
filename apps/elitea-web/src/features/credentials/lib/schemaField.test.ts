@@ -7,6 +7,7 @@ import {
   initialDataForSchema,
   initialValueForSchemaField,
   isLikelySecretField,
+  isMultilineSecretField,
 } from './schemaField';
 
 /**
@@ -325,5 +326,53 @@ describe('Microsoft credential widgets', () => {
   it('seeds the scope default as the list, and the Default app as nothing chosen', () => {
     expect(initialValueForSchemaField('scopes', SCOPES)).toEqual(['Mail.Read']);
     expect(initialValueForSchemaField('oauth_app_id', APP)).toBeNull();
+  });
+});
+
+/**
+ * #3900: GitHub's App key is a multi-line `.pem`. A single-line password
+ * input dropped its line breaks, so the key could never be read back.
+ */
+describe('isMultilineSecretField', () => {
+  /** The `app_private_key` property exactly as the GitHub credential schema ships it. */
+  const GITHUB_APP_PRIVATE_KEY = {
+    type: 'string',
+    title: 'App Private Key',
+    description: 'Github APP private key',
+    default: null,
+    format: 'password',
+    writeOnly: true,
+  };
+
+  it('is multiline for the GitHub App private key', () => {
+    expect(isMultilineSecretField('app_private_key', GITHUB_APP_PRIVATE_KEY)).toBe(true);
+  });
+
+  it('is multiline for other PEM-shaped secret names', () => {
+    expect(isMultilineSecretField('ssh_private_key', { type: 'string', format: 'password' })).toBe(true);
+    expect(isMultilineSecretField('privateKey', { secret: true })).toBe(true);
+    expect(isMultilineSecretField('client_pem', { anyOf: [{ type: 'string', format: 'password' }, { type: 'null' }] })).toBe(true);
+  });
+
+  it('follows a schema hint on a field whose name says nothing', () => {
+    expect(isMultilineSecretField('material', { type: 'string', format: 'password', multiline: true })).toBe(true);
+    expect(isMultilineSecretField('material', { type: 'string', format: 'password', ui_component: 'textarea' })).toBe(true);
+    expect(
+      isMultilineSecretField('material', {
+        anyOf: [{ type: 'string', format: 'password', contentMediaType: 'application/x-pem-file' }, { type: 'null' }],
+      }),
+    ).toBe(true);
+  });
+
+  it('stays single-line for ordinary secrets', () => {
+    expect(isMultilineSecretField('access_token', { type: 'string', format: 'password' })).toBe(false);
+    expect(isMultilineSecretField('api_key', { type: 'string', format: 'password' })).toBe(false);
+    expect(isMultilineSecretField('password', { type: 'string', format: 'password' })).toBe(false);
+  });
+
+  it('never applies to a field that is not a secret', () => {
+    // The hint picks the secret widget's shape; it never decides masking.
+    expect(isMultilineSecretField('private_key_path', { type: 'string' })).toBe(false);
+    expect(isMultilineSecretField('notes', { type: 'string', multiline: true })).toBe(false);
   });
 });

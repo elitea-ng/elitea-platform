@@ -172,6 +172,55 @@ function hasExplicitSecretMarker(property: ConfigSchemaNode | undefined): boolea
 }
 
 /**
+ * Schema hints that a value spans several lines. None of the shipped
+ * credential schemas sets one today; they are read so a type can opt in
+ * without a change here.
+ */
+const MULTILINE_UI_COMPONENTS: ReadonlySet<string> = new Set(['textarea', 'multiline']);
+
+function hasMultilineHint(node: ConfigSchemaNode): boolean {
+  if (node['multiline'] === true) return true;
+  const component = node['ui_component'];
+  if (typeof component === 'string' && MULTILINE_UI_COMPONENTS.has(component)) return true;
+  const mediaType = node['contentMediaType'];
+  return typeof mediaType === 'string' && mediaType.toLowerCase().includes('pem');
+}
+
+/**
+ * Key names whose secret is PEM material (or similar multi-line text). A
+ * private key is the case #3900 is about: GitHub's App key is a `.pem` of
+ * about thirty lines.
+ */
+function isMultilineKeyName(key: string): boolean {
+  const words = keyWords(key);
+  if (words.includes('pem') || words.includes('certificate')) return true;
+  return words.some((word, index) => word === 'private' && words[index + 1] === 'key');
+}
+
+/**
+ * True when a field holds multi-line secret material and needs a masked
+ * TEXTAREA rather than a single-line password input (#3900).
+ *
+ * A single-line `<input>` drops every line break of a pasted value, so a
+ * GitHub App's `.pem` was stored with its header, body and footer run
+ * together and no consumer could read the key. The schema decides first
+ * (`multiline: true`, `ui_component: 'textarea'`, a PEM `contentMediaType`
+ * on the property or one of its `anyOf`/`oneOf` branches); without a hint the
+ * key name does (`app_private_key`, `ssh_private_key`, `*_pem`,
+ * `*_certificate`). Only a field `classifySchemaField` already calls
+ * `'secret'` qualifies: this picks the secret widget's shape, never whether
+ * a value is masked.
+ */
+export function isMultilineSecretField(key: string, property: ConfigSchemaNode | undefined): boolean {
+  if (classifySchemaField(key, property) !== 'secret') return false;
+  const branches = [property, ...asSchemaNodeArray(property?.anyOf), ...asSchemaNodeArray(property?.oneOf)].filter(
+    (branch): branch is ConfigSchemaNode => branch !== undefined,
+  );
+  if (branches.some(hasMultilineHint)) return true;
+  return isMultilineKeyName(key);
+}
+
+/**
  * The sections a "pick an existing configuration" field draws its options
  * from, or `undefined` when the property is not one.
  *

@@ -757,12 +757,22 @@ pub(super) fn github_app_jwt(
 // The decoded DER and all JWT buffers are zeroized by this module. `ring` does
 // not promise zeroization of `RsaKeyPair`'s internal key schedule, so complete
 // erasure remains a process-isolation and process-termination property.
+//
+// A key whose line breaks were lost on the way in still parses (#3900): a
+// single-line control drops them (header, body and footer run together), a
+// copy may turn them into spaces, and a JSON or shell round trip may leave
+// them as the two characters `\n`. The armour is found by its markers, not
+// by its lines, every whitespace character is dropped from the body, and an
+// escaped break is read as the break it stands for (no base64 body contains
+// a backslash).
 fn parse_rsa_key(private_key: &str) -> Result<RsaKeyPair, GitHubClientError> {
     const PKCS1_BEGIN: &str = "-----BEGIN RSA PRIVATE KEY-----";
     const PKCS1_END: &str = "-----END RSA PRIVATE KEY-----";
     const PKCS8_BEGIN: &str = "-----BEGIN PRIVATE KEY-----";
     const PKCS8_END: &str = "-----END PRIVATE KEY-----";
 
+    let unescaped = unescape_line_breaks(private_key);
+    let private_key = unescaped.as_str();
     let (kind, body) = if private_key.contains(PKCS1_BEGIN) {
         (
             PemKind::Pkcs1,
@@ -796,6 +806,23 @@ fn parse_rsa_key(private_key: &str) -> Result<RsaKeyPair, GitHubClientError> {
         PemKind::Pkcs8 => RsaKeyPair::from_pkcs8(&der),
     }
     .map_err(|_| invalid_configuration())
+}
+
+/// `private_key` with every escaped line break (`\n`, `\r`) replaced by a
+/// real one. Written into a buffer sized up front, so the key text is never
+/// left behind in a reallocated, unzeroized copy.
+fn unescape_line_breaks(private_key: &str) -> Zeroizing<String> {
+    let mut unescaped = Zeroizing::new(String::with_capacity(private_key.len()));
+    let mut characters = private_key.chars().peekable();
+    while let Some(character) = characters.next() {
+        if character == '\\' && matches!(characters.peek(), Some('n' | 'r')) {
+            characters.next();
+            unescaped.push('\n');
+        } else {
+            unescaped.push(character);
+        }
+    }
+    unescaped
 }
 
 fn remove_pem_markers<'a>(
