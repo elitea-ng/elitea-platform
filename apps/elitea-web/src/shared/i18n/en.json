@@ -9505,5 +9505,8 @@
   "pages.admin.llmProviders.invalid.guid": "Enter a GUID, like 00000000-0000-0000-0000-000000000000.",
   "pages.admin.llmProviders.invalid.vertexServiceAccount": "Enter a service account email ending in .iam.gserviceaccount.com.",
   "pages.admin.llmProviders.invalid.vertexWifProvider": "Enter projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>.",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentityAny": "Workload identity"
+  "pages.admin.llmProviders.field.authModeWorkloadIdentityAny": "Workload identity",
+  "chat-participants.modal.save": "Save",
+  "chat-participants.modal.wholeTeam": "Whole team ({{count}})",
+  "widgets.chatBox.inviteRemoveFailed": "Could not remove {{names}} from this chat. Remove them from Participants."
 }
