@@ -116,6 +116,24 @@ describe('createToolkitConversationWithParticipant', () => {
     expect(result?.participants).toHaveLength(2);
   });
 
+  // #3363: without a name in entity_meta the participant is shown as "Elitea".
+  it('sends the toolkit name in the participant entity_meta, and omits it when blank', async () => {
+    const run = async (name: string | undefined) => {
+      const addParticipant = vi.fn().mockResolvedValue({ data: [] });
+      await createToolkitConversationWithParticipant({
+        createConversation: vi.fn().mockResolvedValue({ data: { id: 'c1', uuid: 'u1', participants: [] } }),
+        addParticipant,
+        toolkitId: 'tk1',
+        projectId: 'p1',
+        values: { type: 'ado_boards', ...(name !== undefined ? { name } : {}), settings: {} },
+      });
+      const sent = addParticipant.mock.calls[0]?.[0] as { readonly participants: readonly { readonly entity_meta: Record<string, unknown> }[] };
+      return sent.participants[0]?.entity_meta;
+    };
+    expect(await run('ado-board-tools')).toEqual({ id: 'tk1', project_id: 'p1', name: 'ado-board-tools' });
+    expect(await run('  ')).toEqual({ id: 'tk1', project_id: 'p1' });
+  });
+
   it('uses meta.name as the conversation name when supplied', async () => {
     const createConversation = vi.fn().mockResolvedValue({ data: { id: 'c1', uuid: 'u1', participants: [] } });
     await createToolkitConversationWithParticipant({

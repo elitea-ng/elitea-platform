@@ -431,6 +431,9 @@ func TestAWebhookWithNoBodyStartsARun(t *testing.T) {
 		{"a payload with no input key", `{"object_kind":"push","ref":"refs/heads/main"}`},
 		{"an explicitly empty input", `{"input":""}`},
 	} {
+		// Issue 3782: the first message is the v1 label, and a body that is
+		// not this route's own format follows it inside the untrusted envelope.
+		wantPayload := strings.Contains(test.body, "object_kind")
 		t.Run(test.name, func(t *testing.T) {
 			h := newHarness(t)
 			_, tokenID, secret := h.mintTrigger(t, homeProject, homeSchema, "On push", ownerUserID)
@@ -443,8 +446,9 @@ func TestAWebhookWithNoBodyStartsARun(t *testing.T) {
 			if !ok {
 				t.Fatal("nothing was dispatched")
 			}
-			if request.UserInput != "" || !request.AllowEmptyUserInput {
-				t.Fatalf("UserInput = %q, AllowEmptyUserInput = %v; want an empty, unattended start",
+			if !strings.HasPrefix(request.UserInput, "[Webhook triggered: ") || !request.AllowEmptyUserInput ||
+				strings.Contains(request.UserInput, "<webhook_payload") != wantPayload {
+				t.Fatalf("UserInput = %q, AllowEmptyUserInput = %v; want the label (and the envelope only for a provider payload), unattended",
 					request.UserInput, request.AllowEmptyUserInput)
 			}
 			// Legacy issue 6802: the run is stamped as a webhook run, so the
@@ -1335,8 +1339,8 @@ func TestGitHubTriggerAcceptsItsOwnSignature(t *testing.T) {
 		t.Fatalf("dispatches = %d, want 1", h.start.count())
 	}
 	request, _ := h.start.last()
-	if request.UserInput != "" {
-		t.Fatalf("UserInput = %q, want empty — a push payload carries no `input`", request.UserInput)
+	if !strings.HasPrefix(request.UserInput, "[Webhook triggered: github]\n") || !strings.Contains(request.UserInput, "<webhook_payload") {
+		t.Fatalf("UserInput = %q, want the label then the push payload in its untrusted envelope", request.UserInput)
 	}
 
 	// The stored row says what the settings tab renders, and the plain read
