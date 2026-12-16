@@ -85,23 +85,30 @@ describe('useFlowEditorNodeSelection publishes its select callback', () => {
     { id: 'n2', type: 'toolkit', position: { x: 0, y: 0 }, data: {} },
   ];
 
-  it('while the canvas is shown, and selects only the named node', () => {
+  it('while the canvas is shown; selects and reveals only a node on the canvas', () => {
     const setFlowNodes = vi.fn();
+    const revealNode = vi.fn();
     const { result, rerender, unmount } = renderHook(
       ({ shown }: { shown: boolean }) => ({
-        selection: useFlowEditorNodeSelection(nodes, setFlowNodes, undefined, shown),
+        selection: useFlowEditorNodeSelection(nodes, setFlowNodes, undefined, shown, revealNode),
         selector: useFlowNodeSelector(),
       }),
       { initialProps: { shown: true } },
     );
 
-    expect(result.current.selector).toBe(result.current.selection.handleSelectNode);
+    expect(result.current.selector).not.toBeNull();
     act(() => result.current.selector?.('n2'));
     const updater = setFlowNodes.mock.calls[0]?.[0] as (prev: readonly FlowNode[]) => readonly FlowNode[];
     expect(updater(nodes).map((node) => [node.id, node.selected])).toEqual([
       ['n1', false],
       ['n2', true],
     ]);
+    expect(revealNode).toHaveBeenCalledWith('n2');
+
+    // An id the canvas does not hold leaves the selection (and the open drawer) alone.
+    act(() => result.current.selector?.('gone'));
+    expect(setFlowNodes).toHaveBeenCalledTimes(1);
+    expect(revealNode).toHaveBeenCalledTimes(1);
 
     rerender({ shown: false });
     expect(result.current.selector).toBeNull();

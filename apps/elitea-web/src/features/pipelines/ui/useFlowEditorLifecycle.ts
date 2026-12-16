@@ -249,13 +249,16 @@ export interface FlowEditorNodeSelectionState {
 
 /**
  * Tracks single-node canvas selection and whether the 400px `FlowNodeConfigDrawer` is active (excluding `End` and `Ghost`).
- * While `canvasShown`, the select callback is published for the Tools list's "Used by" chips (`flowNodeSelectorStore`).
+ * While `canvasShown`, a select callback is published for the Tools list's "Used by" chips (`flowNodeSelectorStore`):
+ * it ignores an id that is not on the canvas (so a stale chip does not clear the selection) and asks `revealNode` to
+ * bring the node into view.
  */
 export function useFlowEditorNodeSelection(
   visibleFlowNodes: readonly FlowNode[],
   setFlowNodes: SetFlowNodes,
   onNodeInteraction?: () => void,
   canvasShown = false,
+  revealNode?: (nodeId: string) => void,
 ): FlowEditorNodeSelectionState {
   const { selectedNodeId, isNodeDrawerOpen } = useMemo(() => {
     const selected = visibleFlowNodes.filter(node => node.selected);
@@ -286,7 +289,19 @@ export function useFlowEditorNodeSelection(
   );
 
   const handleCloseNodeDrawer = useCallback(() => handleSelectNode(null), [handleSelectNode]);
-  useRegisterFlowNodeSelector(canvasShown ? handleSelectNode : null);
+  // Refs keep the published selector stable, so it is not re-registered on every canvas change.
+  const chipTargetsRef = useRef({ visibleFlowNodes, revealNode });
+  chipTargetsRef.current = { visibleFlowNodes, revealNode };
+  const selectFromChip = useCallback(
+    (nodeId: string) => {
+      const targets = chipTargetsRef.current;
+      if (!targets.visibleFlowNodes.some(node => node.id === nodeId)) return;
+      handleSelectNode(nodeId);
+      targets.revealNode?.(nodeId);
+    },
+    [handleSelectNode],
+  );
+  useRegisterFlowNodeSelector(canvasShown ? selectFromChip : null);
 
   return { selectedNodeId, isNodeDrawerOpen, handleSelectNode, handleCloseNodeDrawer };
 }

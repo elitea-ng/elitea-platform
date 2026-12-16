@@ -364,7 +364,7 @@ const styles: Record<string, SxProps<Theme>> = {
     flexDirection: 'column',
     alignItems: 'center',
     p: 3,
-    gap: theme.spacing(3),
+    gap: 3,
     backgroundColor: theme.vars.palette.background.tabPanel,
     height: '100%',
     overflowY: 'auto',

@@ -132,6 +132,8 @@ const FlowEditorImpl = forwardRef<FlowEditorHandle, FlowEditorProps>(function Fl
   const fitViewVoid = useCallback(() => {
     void fitView(flowEditorFitViewOptions(editorRef.current?.querySelector<HTMLElement>('.react-flow') ?? null));
   }, [fitView, editorRef]);
+  // A "Used by" chip brings its node into view at the current zoom.
+  const revealNode = useCallback((id: string) => void fitView({ nodes: [{ id }], minZoom: getZoom(), maxZoom: getZoom(), duration: 200 }), [fitView, getZoom]);
   const nodesInitialized = useNodesInitialized({ includeHiddenNodes: true });
 
   const [flowNodes, setFlowNodes] = useNodesState<FlowNode>(cachedNodes.length ? [...cachedNodes] : [...initialNodes]);
@@ -284,7 +286,7 @@ const FlowEditorImpl = forwardRef<FlowEditorHandle, FlowEditorProps>(function Fl
   );
 
   const { nodeTypes, edgeTypes } = useFlowEditorNodeTypes({ versionTools, llmSettings });
-  const { selectedNodeId, isNodeDrawerOpen, handleSelectNode, handleCloseNodeDrawer } = useFlowEditorNodeSelection(visibleFlowNodes, setFlowNodes, onCanvasNodeInteraction, sxDisplay !== 'none');
+  const { selectedNodeId, isNodeDrawerOpen, handleSelectNode, handleCloseNodeDrawer } = useFlowEditorNodeSelection(visibleFlowNodes, setFlowNodes, onCanvasNodeInteraction, sxDisplay !== 'none', revealNode);
   const { drawerRightOffset, minimapRightOffset } = computeDockingOffsets(isNodeDrawerOpen, isStateDrawerOpen, stateDrawerWidth);
 
   return (
