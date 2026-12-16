@@ -117,7 +117,7 @@ impl ChatModel for PythonStub {
     }
 }
 
-/// The JSON object of a stub answer, with or without a ```json fence.
+/// The JSON object of a stub answer, bare or in a Markdown `json` code fence.
 fn answer_json(answer: &str) -> Value {
     let body = answer
         .trim()
