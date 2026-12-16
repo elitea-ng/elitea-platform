@@ -48,3 +48,15 @@ export const MaliciousInputSanitized: Story = {
     await expect(canvasElement.innerHTML).not.toContain('__pwned');
   },
 };
+
+export const CopyableCode: Story = {
+  name: 'copyableCode puts a named copy button on every code block',
+  args: { copyableCode: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // Presence and name only: a story runner's clipboard permission varies by
+    // browser, and the copy itself is covered in Markdown.test.tsx.
+    await expect(canvas.getByRole('button', { name: 'Copy code' })).toBeInTheDocument();
+    await expect(canvas.getByText("const greeting = 'hello';")).toBeInTheDocument();
+  },
+};

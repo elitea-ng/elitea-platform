@@ -282,7 +282,8 @@ fn clean_label(raw: &str) -> String {
 
 /// Ask `ask` every prompt, at most `workers` at once; per prompt its
 /// answer, or `None` for a failed call. A stop (or a cancelled call) is
-/// [`EngineError::cancelled`].
+/// [`EngineError::cancelled`]; a refusal that ends the run
+/// ([`crate::extract::halting`]) is returned at once.
 async fn ask_all<F>(
     ask: &F,
     prompts: Vec<String>,
@@ -319,6 +320,12 @@ where
             Ok((position, Ok(text))) => answers[position] = Some(text),
             Ok((_, Err(error))) if error == EngineError::cancelled() => return Err(error),
             Ok((position, Err(error))) => {
+                // The budget is spent or the credential refused: every
+                // other call gets the same answer, so the run ends here
+                // (#3925).
+                if let Some(halted) = crate::extract::halting(&error) {
+                    return Err(halted);
+                }
                 tracing::warn!(stage, position, error = %error.message, "community model call failed");
             }
             Err(error) => {
@@ -369,7 +376,8 @@ pub async fn label_and_summarize(
 /// # Errors
 ///
 /// [`EngineError::cancelled`] once `stop` is requested (or a call reports
-/// it); `community_data` then holds what was set before.
+/// it), or a refusal that ends the run ([`crate::extract::halting`]);
+/// `community_data` then holds what was set before.
 pub async fn label_and_summarize_with<F>(
     ask: F,
     community_data: &mut Value,

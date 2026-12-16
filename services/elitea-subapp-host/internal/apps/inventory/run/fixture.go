@@ -805,20 +805,42 @@ func fixtureQueryGraph(_, _ string, params Params) map[string]any {
 		fmt.Sprintf("# Query: %s\n\n%d matching entities.\n", query, len(matches)))
 }
 
+// fixtureInvestigate answers the document the engine's `investigate` does:
+// `answer`, `entities` (ids, #3970), `duration_ms` and `citations`, each citation `{entity_name}` or
+// `{source_toolkit, file_path}` (services/elitea-inventory-engine/src/
+// investigate/mod.rs). Entities are cited by NAME, as the engine cites the
+// identifiers an answer names, then each distinct source file once. The Rust
+// fixture (services/elitea-inventory-engine/src/fixture.rs) answers the same.
 func fixtureInvestigate(_, _ string, params Params) map[string]any {
 	question := strings.TrimSpace(str(firstTruthy(params["question"], params["query"], "")))
 	matches := fixtureMatch(strings.ToLower(question))
-	cited := make([]any, 0, len(matches))
+	citations := make([]any, 0, 2*len(matches))
+	var files []any
+	seenFiles := map[string]bool{}
 	var lines strings.Builder
 	for _, entity := range matches {
-		cited = append(cited, entity.ID)
+		citations = append(citations, map[string]any{"entity_name": entity.Name})
+		if key := entity.Source + "\x00" + entity.FilePath; !seenFiles[key] {
+			seenFiles[key] = true
+			files = append(files, map[string]any{"source_toolkit": entity.Source, "file_path": entity.FilePath})
+		}
 		fmt.Fprintf(&lines, "- %s (%s)\n", entity.Name, entity.FilePath)
+	}
+	citations = append(citations, files...)
+	// #3970: the cited entities by id (at most 50) and the run's wall time,
+	// which a canned answer spends none of.
+	entities := make([]any, 0, min(len(matches), 50))
+	for _, entity := range matches[:min(len(matches), 50)] {
+		entities = append(entities, entity.ID)
 	}
 	answer := fmt.Sprintf(
 		"[fixture] Answer to %s, from the canned graph:\n\n%s",
 		pyRepr(question), lines.String())
 	return fixtureAnswer(params,
-		map[string]any{"question": question, "answer": answer, "entities": cited}, answer)
+		map[string]any{
+			"question": question, "answer": answer, "citations": citations,
+			"entities": entities, "duration_ms": 0,
+		}, answer)
 }
 
 func fixtureListPresets(_, _ string, params Params) map[string]any {

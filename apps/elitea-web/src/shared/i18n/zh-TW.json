@@ -5122,5 +5122,8 @@
   "pages.admin.accessHistory.filter.group": "存取歷史篩選條件",
   "features.agentLifecycle.publish.blockedByPolicy": "此部署已阻止此專案發布。管理員可以在「功能」下的「代理發布」中更改。",
   "chat-participants.modal.save": "儲存",
-  "chat-participants.modal.wholeTeam": "整個團隊（{{count}}）"
+  "chat-participants.modal.wholeTeam": "整個團隊（{{count}}）",
+  "shared.ui.markdown.codeCopied": "已複製",
+  "shared.ui.markdown.copyCode": "複製程式碼",
+  "inventory.ask.citationMissing": "在此圖中找不到"
 }

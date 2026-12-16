@@ -920,7 +920,25 @@ fn query_graph(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
 fn investigate(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
     let question = first_str(params, &["question", "query"]).trim().to_owned();
     let matches = graph.matching(&question.to_lowercase());
-    let cited: Vec<&str> = matches.iter().map(|entity| entity.id.as_str()).collect();
+    // The engine's `citations` shape (src/investigate/mod.rs): entities by
+    // NAME, then each distinct source file once — as the Go fixture answers;
+    // then `entities` and `duration_ms` (#3970).
+    let mut citations: Vec<Value> = matches
+        .iter()
+        .map(|entity| json!({"entity_name": entity.name}))
+        .collect();
+    let mut files: Vec<(&str, &str)> = Vec::new();
+    for entity in &matches {
+        let file = (entity.source_toolkit.as_str(), entity.file_path.as_str());
+        if !files.contains(&file) {
+            files.push(file);
+        }
+    }
+    citations.extend(
+        files
+            .iter()
+            .map(|(source, path)| json!({"source_toolkit": source, "file_path": path})),
+    );
     let lines: Vec<String> = matches
         .iter()
         .map(|entity| format!("- {} ({})", entity.name, entity.file_path))
@@ -935,7 +953,13 @@ fn investigate(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
     }
     answer(
         params,
-        &json!({"question": question, "answer": text, "entities": cited}),
+        // #3970: the cited entities by id (at most 50) and the run's wall
+        // time, which a canned answer spends none of.
+        &json!({
+            "question": question, "answer": text, "citations": citations,
+            "entities": matches.iter().take(50).map(|entity| entity.id.as_str()).collect::<Vec<_>>(),
+            "duration_ms": 0,
+        }),
         text,
     )
 }

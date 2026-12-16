@@ -120,6 +120,20 @@ func TestTheAskAndCanvasArgumentsAreDeclared(t *testing.T) {
 	if len(nodes) != 2 || answer["truncated"] != true {
 		t.Fatalf("get_subgraph did not answer the capped neighbourhood of the seed: %v", answer)
 	}
+
+	// The fixture's Ask answers the engine's report: #3976's citations, and
+	// #3970's entity ids and wall time.
+	body, err = h.invoke("inventory_search", "inventory_search", "investigate",
+		read(map[string]any{"question": "checkout", "output_format": "json"}))
+	if err != nil {
+		t.Fatalf("investigate: %v", err)
+	}
+	report := document(t, body)
+	entities, _ := report["entities"].([]any)
+	citations, _ := report["citations"].([]any)
+	if len(entities) == 0 || len(citations) == 0 || report["duration_ms"] == nil {
+		t.Fatalf("investigate does not answer entities, citations and duration_ms: %v", report)
+	}
 }
 
 // run_FirstFixtureEntityID is the id of the first canned entity, which every
