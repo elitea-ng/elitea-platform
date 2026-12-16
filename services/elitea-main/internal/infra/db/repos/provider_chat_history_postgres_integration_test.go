@@ -1,6 +1,7 @@
 package repos
 
-// The wiki chat transcript, against a real tenant schema.
+// A provider chat transcript (DeepWiki, Inventory), against a real tenant
+// schema.
 //
 // These assertions cannot be made against a mock. What the feature turns on is
 // whether TWO polls of the same invocation produce ONE answer, and the answer
@@ -16,22 +17,23 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/wikichat"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/providerchat"
 )
 
 const wikiHistoryUser int64 = 4242
 
-func newWikiHistoryRepo(t *testing.T) *DeepWikiHistoryRepo {
+func newWikiHistoryRepo(t *testing.T) *ProviderChatRepo {
 	t.Helper()
-	repo, err := NewDeepWikiHistoryRepo(newMigratedPostgresIntegrationPool(t))
+	repo, err := NewProviderChatRepo(newMigratedPostgresIntegrationPool(t))
 	if err != nil {
 		t.Fatalf("build the wiki history repository: %v", err)
 	}
 	return repo
 }
 
-func wikiQuestion(chatKey, invocation, text string) wikichat.Question {
-	return wikichat.Question{
+func wikiQuestion(chatKey, invocation, text string) providerchat.Question {
+	return providerchat.Question{
+		Source:       providerchat.DeepWikiSource,
 		ProjectID:    postgresIntegrationTenant,
 		UserID:       wikiHistoryUser,
 		ChatKey:      chatKey,
@@ -43,8 +45,9 @@ func wikiQuestion(chatKey, invocation, text string) wikichat.Question {
 	}
 }
 
-func wikiAnswer(invocation, text string, isError bool) wikichat.Answer {
-	return wikichat.Answer{
+func wikiAnswer(invocation, text string, isError bool) providerchat.Answer {
+	return providerchat.Answer{
+		Source:       providerchat.DeepWikiSource,
 		ProjectID:    postgresIntegrationTenant,
 		UserID:       wikiHistoryUser,
 		InvocationID: invocation,
@@ -55,7 +58,7 @@ func wikiAnswer(invocation, text string, isError bool) wikichat.Answer {
 
 // transcript reads one conversation's turns back in the order they were
 // written, as `role: text`.
-func transcript(t *testing.T, repo *DeepWikiHistoryRepo, chatKey string) []string {
+func transcript(t *testing.T, repo *ProviderChatRepo, chatKey string) []string {
 	t.Helper()
 	rows, err := repo.pool.Query(context.Background(), fmt.Sprintf(`
 SELECT p.entity_name, mt.content
@@ -87,7 +90,7 @@ ORDER BY mg.id`,
 	return turns
 }
 
-func countConversations(t *testing.T, repo *DeepWikiHistoryRepo, chatKey string) int {
+func countConversations(t *testing.T, repo *ProviderChatRepo, chatKey string) int {
 	t.Helper()
 	var count int
 	if err := repo.pool.QueryRow(context.Background(), fmt.Sprintf(
@@ -274,11 +277,11 @@ FROM p_%d.chat_conversations c WHERE c.meta->>'wiki_chat_key' = $1`,
 	if hidden != "true" {
 		t.Errorf("is_hidden = %q, want true — the chat list would show it", hidden)
 	}
-	if source != DeepWikiSource {
-		t.Errorf("source = %q, want %q", source, DeepWikiSource)
+	if source != providerchat.DeepWikiSource {
+		t.Errorf("source = %q, want %q", source, providerchat.DeepWikiSource)
 	}
-	if entityName != DeepWikiParticipantEntity || entityID != "77" {
-		t.Errorf("single_participant = %q/%q, want %q/77", entityName, entityID, DeepWikiParticipantEntity)
+	if entityName != providerchat.ParticipantEntity || entityID != "77" {
+		t.Errorf("single_participant = %q/%q, want %q/77", entityName, entityID, providerchat.ParticipantEntity)
 	}
 	if name != "a question" {
 		t.Errorf("name = %q, want the question that opened it", name)
@@ -346,5 +349,95 @@ WHERE c.meta->>'wiki_chat_key' = $1 AND mg.reply_to_id IS NOT NULL`,
 	}
 	if !isError {
 		t.Fatal("a failed run was recorded as an ordinary answer")
+	}
+}
+
+// ---- The Inventory Ask chat (issue 3973) ------------------------------------
+
+func inventoryQuestion(chatKey, invocation string, toolkit int64) providerchat.Question {
+	question := wikiQuestion(chatKey, invocation, "Which services call billing?")
+	question.Source = providerchat.InventorySource
+	question.ToolkitID = toolkit
+	question.ToolkitName = "inventory_search"
+	question.Capability = ""
+	question.Model = "gpt-5"
+	return question
+}
+
+// conversationsFor counts the conversations one key opened under one source,
+// and reads the toolkit each is filed under.
+func conversationsFor(t *testing.T, repo *ProviderChatRepo, source, chatKey string) []string {
+	t.Helper()
+	rows, err := repo.pool.Query(context.Background(), fmt.Sprintf(`
+SELECT c.meta->'single_participant'->'entity_meta'->>'id'
+FROM p_%d.chat_conversations c
+WHERE c.source = $1 AND c.meta->>'chat_key' = $2 AND c.meta->>'is_hidden' = 'true'
+ORDER BY c.id`, postgresIntegrationTenant), source, chatKey)
+	if err != nil {
+		t.Fatalf("read conversations: %v", err)
+	}
+	defer rows.Close()
+	var toolkits []string
+	for rows.Next() {
+		var toolkit string
+		if err := rows.Scan(&toolkit); err != nil {
+			t.Fatalf("scan conversation: %v", err)
+		}
+		toolkits = append(toolkits, toolkit)
+	}
+	return toolkits
+}
+
+// An Inventory turn is its own source, keyed by `chat_key`, and its answer
+// keeps the structured result a resumed session renders.
+func TestAnInventoryTurnIsFiledUnderItsSourceWithItsResult(t *testing.T) {
+	repo := newWikiHistoryRepo(t)
+	ctx := context.Background()
+	if err := repo.RecordQuestion(ctx, inventoryQuestion("ask-a", "inv-i1", 91)); err != nil {
+		t.Fatalf("record question: %v", err)
+	}
+	answer := wikiAnswer("inv-i1", "Two services do.", false)
+	answer.Source = providerchat.InventorySource
+	answer.Result = map[string]any{"citations": []any{map[string]any{"entity_id": "e1"}}, "tokens_in": 120}
+	if written, err := repo.RecordAnswer(ctx, answer); err != nil || !written {
+		t.Fatalf("record answer: written=%v err=%v", written, err)
+	}
+
+	if got := conversationsFor(t, repo, providerchat.InventorySource, "ask-a"); fmt.Sprint(got) != "[91]" {
+		t.Fatalf("conversations = %v, want one filed under toolkit 91", got)
+	}
+	var model, tokens, citation string
+	if err := repo.pool.QueryRow(ctx, fmt.Sprintf(`
+SELECT q.meta->>'llm_model', a.meta->'result'->>'tokens_in', a.meta->'result'->'citations'->0->>'entity_id'
+FROM p_%d.chat_message_group q
+JOIN p_%d.chat_message_group a ON a.reply_to_id = q.id
+WHERE q.task_id = $1`, postgresIntegrationTenant, postgresIntegrationTenant), "inv-i1").
+		Scan(&model, &tokens, &citation); err != nil {
+		t.Fatalf("read turn meta: %v", err)
+	}
+	if model != "gpt-5" || tokens != "120" || citation != "e1" {
+		t.Errorf("meta: model=%q tokens_in=%q citation=%q", model, tokens, citation)
+	}
+}
+
+// A key cannot carry a turn across toolkits, or across features: the same key
+// on another toolkit opens that toolkit its own conversation, and a DeepWiki
+// answer does not land in an Inventory turn.
+func TestAKeyFromAnotherToolkitOrSourceIsNeverAppendedTo(t *testing.T) {
+	repo := newWikiHistoryRepo(t)
+	ctx := context.Background()
+	if err := repo.RecordQuestion(ctx, inventoryQuestion("ask-b", "inv-i2", 91)); err != nil {
+		t.Fatalf("record question: %v", err)
+	}
+	if err := repo.RecordQuestion(ctx, inventoryQuestion("ask-b", "inv-i3", 92)); err != nil {
+		t.Fatalf("record question: %v", err)
+	}
+	if got := conversationsFor(t, repo, providerchat.InventorySource, "ask-b"); fmt.Sprint(got) != "[91 92]" {
+		t.Fatalf("conversations = %v, want one per toolkit", got)
+	}
+
+	wrongSource := wikiAnswer("inv-i2", "a wiki answer", false)
+	if written, err := repo.RecordAnswer(ctx, wrongSource); err != nil || written {
+		t.Fatalf("a deepwiki answer was written into an inventory turn: written=%v err=%v", written, err)
 	}
 }

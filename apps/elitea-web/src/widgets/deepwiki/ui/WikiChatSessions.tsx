@@ -20,6 +20,8 @@
  * the ordinary case, and Resume is disabled on it rather than sent to a key
  * that would file the next question in the wrong place.
  *
+ * The menu itself is `shared/ui/ChatSessionsMenu` since issue 3973.
+ *
  * DELETE GOES THROUGH THE ORDINARY CONVERSATION ROUTE. No new authorization
  * rule: `deleteWikiConversation` is the exact same `DELETE
  * /conversation/prompt_lib/{projectId}/{id}` the chat page's own
@@ -27,19 +29,10 @@
  * standing delete-confirmation surface — a wiki transcript is exactly the
  * kind of thing "click and it's gone" should not apply to.
  */
-import { memo, useCallback, useState } from 'react';
-
-import Box from '@mui/material/Box';
-import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
-import HistoryIcon from '@mui/icons-material/History';
-import IconButton from '@mui/material/IconButton';
-import ListItemText from '@mui/material/ListItemText';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
-import Tooltip from '@mui/material/Tooltip';
+import { memo, useMemo } from 'react';
 
 import { t } from '@/shared/i18n';
-import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
+import { ChatSessionsMenu, type ChatSessionSummary } from '@/shared/ui/ChatSessionsMenu';
 
 import type { WikiConversationSummary } from '../api/wikiHistoryApi';
 
@@ -53,11 +46,13 @@ export interface WikiChatSessionsProps {
   readonly disabled: boolean;
 }
 
-/** A row's label: the stored name, falling back to the id for one with none. */
-function sessionLabel(conversation: WikiConversationSummary): string {
-  return conversation.name !== '' ? conversation.name : conversation.id;
-}
+type WikiSession = WikiConversationSummary & ChatSessionSummary;
 
+/**
+ * The drawer's sessions, through the shared `ChatSessionsMenu` (lifted from
+ * here for the Inventory Ask panel, issue 3973). What is DeepWiki's is the
+ * resume rule — a session with no key cannot be filed into — and the labels.
+ */
 export const WikiChatSessions = memo(function WikiChatSessions({
   conversations,
   currentConversationId,
@@ -65,108 +60,23 @@ export const WikiChatSessions = memo(function WikiChatSessions({
   onDelete,
   disabled,
 }: WikiChatSessionsProps) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<WikiConversationSummary | null>(null);
-
-  const openMenu = useCallback((event: { currentTarget: HTMLElement }) => {
-    setAnchor(event.currentTarget);
-  }, []);
-  const closeMenu = useCallback(() => {
-    setAnchor(null);
-  }, []);
-
-  const resume = useCallback(
-    (conversation: WikiConversationSummary) => {
-      closeMenu();
-      onResume(conversation);
-    },
-    [closeMenu, onResume],
+  const sessions = useMemo<readonly WikiSession[]>(
+    () => conversations.map((conversation) => ({ ...conversation, resumable: conversation.chatKey !== undefined })),
+    [conversations],
   );
-
-  const requestDelete = useCallback((conversation: WikiConversationSummary) => {
-    setPendingDelete(conversation);
-  }, []);
-
-  const confirmDelete = useCallback(() => {
-    if (pendingDelete === null) return;
-    // Closed BEFORE the caller's delete resolves: a session list re-fetch
-    // that lands while this dialog is still open would otherwise be reading
-    // `pendingDelete` against an array that no longer contains it.
-    const conversation = pendingDelete;
-    setPendingDelete(null);
-    closeMenu();
-    onDelete(conversation);
-  }, [closeMenu, onDelete, pendingDelete]);
-
-  const label = t('widgets.deepwiki.chat.sessions', 'Past conversations');
-
-  if (conversations.length === 0) return null;
-
   return (
-    <>
-      <Tooltip title={label}>
-        <span>
-          <IconButton
-            size="small"
-            onClick={openMenu}
-            disabled={disabled}
-            aria-label={label}
-            data-testid="wiki-chat-sessions-button"
-          >
-            <HistoryIcon fontSize="small" />
-          </IconButton>
-        </span>
-      </Tooltip>
-
-      <Menu open={anchor !== null} anchorEl={anchor} onClose={closeMenu}>
-        {conversations.map((conversation) => (
-          <MenuItem
-            key={conversation.id}
-            selected={conversation.id === currentConversationId}
-            onClick={() => {
-              resume(conversation);
-            }}
-            disabled={conversation.chatKey === undefined}
-            data-testid="wiki-chat-session-option"
-          >
-            <ListItemText
-              primary={sessionLabel(conversation)}
-              secondary={conversation.updatedAt}
-            />
-            <Box
-              component="span"
-              onClick={(event) => {
-                // A delete inside a resume row must not also resume it.
-                event.stopPropagation();
-                requestDelete(conversation);
-              }}
-            >
-              <IconButton
-                size="small"
-                aria-label={t('widgets.deepwiki.chat.deleteSession', 'Delete this conversation')}
-                data-testid="wiki-chat-session-delete"
-              >
-                <DeleteOutlinedIcon fontSize="small" />
-              </IconButton>
-            </Box>
-          </MenuItem>
-        ))}
-      </Menu>
-
-      <DeleteEntityModal
-        open={pendingDelete !== null}
-        onClose={() => {
-          setPendingDelete(null);
-        }}
-        onConfirm={confirmDelete}
-        // exactOptionalPropertyTypes: `name` is only added when there is a
-        // pending session, rather than passed as an explicit `undefined`.
-        {...(pendingDelete ? { name: sessionLabel(pendingDelete) } : {})}
-        copy={{
-          title: t('widgets.deepwiki.chat.deleteSessionTitle', 'Delete conversation'),
-        }}
-        data-testid="wiki-chat-session-delete-modal"
-      />
-    </>
+    <ChatSessionsMenu<WikiSession>
+      conversations={sessions}
+      currentConversationId={currentConversationId}
+      onResume={onResume}
+      onDelete={onDelete}
+      disabled={disabled}
+      testIdPrefix="wiki-chat"
+      labels={{
+        open: t('widgets.deepwiki.chat.sessions', 'Past conversations'),
+        remove: t('widgets.deepwiki.chat.deleteSession', 'Delete this conversation'),
+        removeTitle: t('widgets.deepwiki.chat.deleteSessionTitle', 'Delete conversation'),
+      }}
+    />
   );
 });

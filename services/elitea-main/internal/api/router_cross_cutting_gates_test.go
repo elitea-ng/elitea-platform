@@ -259,7 +259,7 @@ func gatesRouterConfig(t *testing.T) RouterConfig {
 	// (providerhost/routes) and needs a credential plane besides, so the
 	// inventory facade stands for both.
 	cfg.DeepWiki = nil
-	cfg.Inventory, err = inventoryapi.NewRoute(gateFacadeConfig(t), group, permissions, nil,
+	cfg.Inventory, err = inventoryapi.NewRoute(gateFacadeConfig(t), group, permissions, nil, nil,
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	must(err)
 	return cfg

@@ -80,6 +80,16 @@ Filter entities by source, type and layer, and search by name. Select an entity 
 
 Select **Ask this inventory** to open a question panel over the graph. Answers name the entities they came from, rather than answering from general knowledge.
 
+Each Ask conversation is saved, as the DeepWiki chat is. The question and the answer, with its citations, are stored as one of your conversations, so closing the panel or reloading the page loses nothing:
+
+- **Clear** starts a new conversation. The previous one stays saved.
+- The history button lists this inventory's earlier conversations, newest first. Select one to resume it: its questions and answers come back, and your next question continues that conversation.
+- The delete button beside a conversation removes it, after you confirm.
+
+Only you see your Ask conversations, and only for this inventory. They are not shown in the main chat list. A question asked while the history cannot be saved is still answered; it is just not kept.
+
+For API clients: the Ask panel sends two optional headers with the `investigate` call, `X-Elitea-Inventory-Chat` (an opaque key of the conversation, up to 64 characters) and `X-Elitea-Inventory-Toolkit` (the inventory's toolkit id, which must match the request's `configuration.application_id`). elitea-main saves the question and, when the run's final poll passes through it, the answer, then removes both headers before calling the engine. The saved conversations have `source = inventory`: list them with `GET /elitea_core/conversations/prompt_lib/{project_id}?source=inventory&entity_name=toolkit&entity_meta_id={toolkit_id}&hidden=only&mine=true`, and delete one with the ordinary conversation delete.
+
 ## Statistics and maintenance
 
 The Stats view breaks the graph down by layer and entity type, and reports cache size and cached-graph count. **Maintenance** normalizes type-name variations (for example "Feature" vs. "feature") and rebuilds the name, type, file and source indices.

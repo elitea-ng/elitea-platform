@@ -1164,8 +1164,8 @@ export interface paths {
          *     (`entity_name=toolkit`) — internal/api/v2/conversations/handler.go's
          *     List, registered at router.go's models.chat.conversations.list route.
          *
-         *     Hidden (support/DeepWiki) conversations are excluded unless
-         *     hidden=only. mine=true narrows to the CALLER's own conversations;
+         *     Hidden (support, DeepWiki and Inventory Ask) conversations are
+         *     excluded unless hidden=only. mine=true narrows to the CALLER's own conversations;
          *     with no resolvable caller it answers an empty page rather than
          *     everybody's — see the handler's own comment on why that is a safety
          *     property, not a convenience.
@@ -8574,7 +8574,7 @@ export interface operations {
                 mine?: boolean;
                 /** @description Legacy paging only; ignored with `changes_since`. */
                 offset?: number;
-                /** @description Filter by `chat_conversations.source` (e.g. `deepwiki`). */
+                /** @description Filter by `chat_conversations.source`. Values written by the platform include `deepwiki` (the DeepWiki chat drawer) and `inventory` (the Inventory Ask panel, issue 3973); both are hidden conversations with a `toolkit` participant, listed with `entity_name=toolkit&entity_meta_id=<toolkit id>&hidden=only&mine=true`. */
                 source?: string;
             };
             header?: {

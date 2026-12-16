@@ -29,7 +29,7 @@ import type { AskTurn } from '../model/useInventoryAsk';
 const panelSx = { display: 'flex', flexDirection: 'column', gap: 1.5, height: '100%' } as const;
 const transcriptSx = { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 2 } as const;
 const composerSx = { display: 'flex', alignItems: 'flex-start', gap: 1 } as const;
-const headerSx = { display: 'flex', justifyContent: 'flex-end' } as const;
+const headerSx = { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 1 } as const;
 const answerSx = { whiteSpace: 'pre-wrap' } as const;
 const chipRowSx = { display: 'flex', flexWrap: 'wrap', gap: 1 } as const;
 
@@ -42,6 +42,12 @@ export interface InventoryAskPanelProps {
   readonly onStop: () => void;
   readonly onClear: () => void;
   readonly onOpenEntity: (entityId: string) => void;
+  /**
+   * The saved-sessions menu (issue 3973), rendered beside Clear. Leave it
+   * undefined while there is nothing saved, so an empty panel keeps its
+   * layout.
+   */
+  readonly sessions?: React.ReactNode;
 }
 
 export function InventoryAskPanel({
@@ -53,17 +59,21 @@ export function InventoryAskPanel({
   onStop,
   onClear,
   onOpenEntity,
+  sessions,
 }: InventoryAskPanelProps): React.JSX.Element {
   const [draft, setDraft] = useState('');
   const running = pendingQuestion !== null;
 
   return (
     <Box sx={panelSx} data-testid="inventory-ask-panel">
-      {turns.length === 0 ? null : (
+      {turns.length === 0 && sessions === undefined ? null : (
         <Box sx={headerSx}>
-          <BaseBtn variant="text" size="small" data-testid="inventory-ask-clear" onClick={onClear}>
-            {t('inventory.ask.clear', 'Clear')}
-          </BaseBtn>
+          {sessions}
+          {turns.length === 0 ? null : (
+            <BaseBtn variant="text" size="small" data-testid="inventory-ask-clear" onClick={onClear}>
+              {t('inventory.ask.clear', 'Clear')}
+            </BaseBtn>
+          )}
         </Box>
       )}
 

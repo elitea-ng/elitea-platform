@@ -267,4 +267,41 @@ describe('useInventoryAsk', () => {
     expect(result.current.turns).toEqual([]);
     expect(result.current.error).toBeNull();
   });
+
+  it('saves every question under the session key, and Clear starts a new session', async () => {
+    // Issue 3973: the facade files the question under X-Elitea-Inventory-Chat.
+    const headers: Headers[] = [];
+    server.use(
+      http.post(INVOKE_ROUTE, ({ request }) => {
+        headers.push(request.headers);
+        return HttpResponse.json({ invocation_id: `inv-${String(headers.length)}`, status: 'Started' });
+      }),
+    );
+    servePoll(answered(ANSWER));
+
+    const { result } = renderHookWithProviders(() => useInventoryAsk(TARGET));
+    const first = result.current.chatKey;
+    act(() => {
+      result.current.ask('What places orders?');
+    });
+    await waitFor(() => {
+      expect(result.current.turns).toHaveLength(1);
+    });
+    expect(headers[0]?.get('X-Elitea-Inventory-Chat')).toBe(first);
+    expect(headers[0]?.get('X-Elitea-Inventory-Toolkit')).toBe('42');
+
+    act(() => {
+      result.current.clear();
+    });
+    expect(result.current.turns).toEqual([]);
+    expect(result.current.chatKey).not.toBe(first);
+    const second = result.current.chatKey;
+    act(() => {
+      result.current.ask('And who pays?');
+    });
+    await waitFor(() => {
+      expect(headers).toHaveLength(2);
+    });
+    expect(headers[1]?.get('X-Elitea-Inventory-Chat')).toBe(second);
+  });
 });

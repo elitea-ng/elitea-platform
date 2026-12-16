@@ -1,16 +1,18 @@
 package repos
 
-// The DeepWiki wiki chat's transcript, in the ordinary tenant chat tables.
+// A provider chat's transcript, in the ordinary tenant chat tables: the
+// DeepWiki wiki chat drawer (`source = 'deepwiki'`) and, since issue 3973, the
+// Inventory Ask panel (`source = 'inventory'`).
 //
-// It satisfies `internal/domain/wikichat.Store`, whose types live in their own
-// package because this one is imported by the facade's dependencies — see that
-// package's doc comment for the cycle it avoids.
+// It satisfies `internal/domain/providerchat.Store`, whose types live in their
+// own package because this one is imported by the facades' dependencies — see
+// that package's doc comment for the cycle it avoids.
 //
 // NO MIGRATION. migrations/tenant/0123 already declares every column this
 // file writes: `chat_conversations.source`, `chat_participants.entity_name`,
-// `chat_message_group.task_id`. A wiki chat is an ordinary conversation with
-// two distinguishing marks — `source = 'deepwiki'` and a `toolkit`
-// participant — and both are values, not schema.
+// `chat_message_group.task_id`. A provider chat is an ordinary conversation
+// with two distinguishing marks — its `source` and a `toolkit` participant —
+// and both are values, not schema.
 //
 // # WHY THE STATEMENTS INTERPOLATE THE SCHEMA
 //
@@ -20,13 +22,15 @@ package repos
 // statements; a value that is not a project id yields a schema that cannot
 // exist, so the statement fails closed rather than reading another tenant.
 //
-// # WHY EVERY PREDICATE CARRIES author_id
+// # WHY EVERY PREDICATE CARRIES author_id, source AND THE TOOLKIT
 //
 // The conversation key comes from the browser. It is opaque and unguessable,
 // but "unguessable" is not an authorisation rule — so every statement that
-// resolves one also requires the row to belong to the caller. The worst a
-// caller can do with somebody else's key is fail to match it and open a
-// conversation of their own.
+// resolves one also requires the row to belong to the caller, to the same
+// feature (`source`) and to the same toolkit. The worst a caller can do with
+// somebody else's key, or with a key from another toolkit, is fail to match
+// it and open a conversation of their own. Another PROJECT's key cannot even
+// be looked up: the schema is the project.
 
 import (
 	"context"
@@ -34,64 +38,62 @@ import (
 	"errors"
 	"fmt"
 	"hash/fnv"
+	"strconv"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/wikichat"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/providerchat"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/entitylimits"
 )
 
-// DeepWikiSource is the `chat_conversations.source` a wiki chat is filed
-// under, and DeepWikiParticipantEntity the `entity_name` its toolkit takes
-// part under. Both are what the drawer's listing filters by
-// (`?source=deepwiki&entity_name=toolkit`), so they are constants rather than
-// literals in five statements.
-const (
-	DeepWikiSource            = wikichat.Source
-	DeepWikiParticipantEntity = wikichat.ParticipantEntity
-)
+// providerChatParticipantEntity is the `entity_name` the toolkit takes part
+// under — what a session list filters by (`?entity_name=toolkit`), so a
+// constant rather than a literal in several statements.
+const providerChatParticipantEntity = providerchat.ParticipantEntity
 
-// deepWikiConversationName bounds the name derived from the first question.
-// `chat_conversations.name` is an unbounded varchar, but the chat list renders
-// it in one line and the support assistant already refuses more than this.
-const deepWikiConversationName = entitylimits.MaxNameLength
+// providerChatConversationName bounds the name derived from the first
+// question. `chat_conversations.name` is an unbounded varchar, but the chat
+// list renders it in one line and the support assistant already refuses more
+// than this.
+const providerChatConversationName = entitylimits.MaxNameLength
 
-// DeepWikiHistoryRepo writes wiki chat transcripts.
-type DeepWikiHistoryRepo struct {
+// ProviderChatRepo writes provider chat transcripts (DeepWiki, Inventory).
+type ProviderChatRepo struct {
 	pool *pgxpool.Pool
 }
 
-// NewDeepWikiHistoryRepo builds the repository, refusing one with no pool
-// rather than returning a value whose every method answers an error.
-func NewDeepWikiHistoryRepo(pool *pgxpool.Pool) (*DeepWikiHistoryRepo, error) {
+// NewProviderChatRepo builds the repository, refusing one with no pool rather
+// than returning a value whose every method answers an error.
+func NewProviderChatRepo(pool *pgxpool.Pool) (*ProviderChatRepo, error) {
 	if pool == nil {
-		return nil, errors.New("deepwiki history: a database pool is required")
+		return nil, errors.New("provider chat history: a database pool is required")
 	}
-	return &DeepWikiHistoryRepo{pool: pool}, nil
+	return &ProviderChatRepo{pool: pool}, nil
 }
 
-// RecordQuestion opens or resumes the caller's wiki conversation and appends
-// the question, in ONE transaction.
+// RecordQuestion opens or resumes the caller's conversation and appends the
+// question, in ONE transaction.
 //
 // The whole turn is one transaction because a conversation with no question,
 // or a question whose participants were never mapped, is a row the drawer
 // renders as an empty chat it cannot explain. Either the turn is there or the
 // conversation was never opened.
-func (r *DeepWikiHistoryRepo) RecordQuestion(ctx context.Context, question wikichat.Question) error {
+func (r *ProviderChatRepo) RecordQuestion(ctx context.Context, question providerchat.Question) error {
 	schema, err := tenantschema.QuoteInt(question.ProjectID)
 	if err != nil {
-		return fmt.Errorf("deepwiki history: project %d: %w", question.ProjectID, err)
+		return fmt.Errorf("provider chat history: project %d: %w", question.ProjectID, err)
 	}
-	if question.ChatKey == "" || question.InvocationID == "" || question.UserID <= 0 {
-		return errors.New("deepwiki history: a conversation key, an invocation and a caller are required")
+	if question.Source == "" || question.ChatKey == "" || question.InvocationID == "" ||
+		question.UserID <= 0 || question.ToolkitID <= 0 {
+		return errors.New("provider chat history: a source, a conversation key, a toolkit, an invocation and a caller are required")
 	}
 
 	transaction, err := r.pool.Begin(ctx)
 	if err != nil {
-		return fmt.Errorf("deepwiki history: begin: %w", err)
+		return fmt.Errorf("provider chat history: begin: %w", err)
 	}
 	defer func() { _ = transaction.Rollback(ctx) }()
 
@@ -99,8 +101,8 @@ func (r *DeepWikiHistoryRepo) RecordQuestion(ctx context.Context, question wikic
 	// conversation. Two questions asked at once would otherwise both miss the
 	// conversation lookup and open two conversations under one key.
 	if _, err := transaction.Exec(ctx, `SELECT pg_advisory_xact_lock($1, $2)`,
-		deepWikiLockClass, lockKeyFor(question.ChatKey)); err != nil {
-		return fmt.Errorf("deepwiki history: lock conversation: %w", err)
+		providerChatLockClass, lockKeyFor(question.ChatKey)); err != nil {
+		return fmt.Errorf("provider chat history: lock conversation: %w", err)
 	}
 
 	conversationID, err := r.resolveConversation(ctx, transaction, schema, question)
@@ -113,7 +115,7 @@ func (r *DeepWikiHistoryRepo) RecordQuestion(ctx context.Context, question wikic
 	if err != nil {
 		return err
 	}
-	toolkitParticipant, err := r.participant(ctx, transaction, schema, DeepWikiParticipantEntity,
+	toolkitParticipant, err := r.participant(ctx, transaction, schema, providerChatParticipantEntity,
 		map[string]any{"id": question.ToolkitID, "project_id": question.ProjectID},
 		map[string]any{"name": question.ToolkitName})
 	if err != nil {
@@ -125,19 +127,25 @@ INSERT INTO %s.chat_participant_mapping (conversation_id, participant_id, entity
 VALUES ($1, $2, '{}'::jsonb, now() AT TIME ZONE 'UTC')
 ON CONFLICT (participant_id, conversation_id) DO NOTHING`, schema),
 			conversationID, participantID); err != nil {
-			return fmt.Errorf("deepwiki history: map participant: %w", err)
+			return fmt.Errorf("provider chat history: map participant: %w", err)
 		}
 	}
 
 	// task_id is the invocation. It is what the answer's tee looks the turn
 	// up by, and it is why a repeated poll cannot write a second answer.
-	meta, err := json.Marshal(map[string]any{
-		"source":     DeepWikiSource,
-		"capability": question.Capability,
+	questionMeta := map[string]any{
+		"source":     question.Source,
 		"toolkit_id": question.ToolkitID,
-	})
+	}
+	if question.Capability != "" {
+		questionMeta["capability"] = question.Capability
+	}
+	if question.Model != "" {
+		questionMeta["llm_model"] = question.Model
+	}
+	meta, err := json.Marshal(questionMeta)
 	if err != nil {
-		return fmt.Errorf("deepwiki history: encode question meta: %w", err)
+		return fmt.Errorf("provider chat history: encode question meta: %w", err)
 	}
 	var groupID int64
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
@@ -147,7 +155,7 @@ VALUES (gen_random_uuid(), $1, $2, $3, $4::jsonb, FALSE, (clock_timestamp() AT T
 RETURNING id`, schema),
 		userParticipant, conversationID, toolkitParticipant, string(meta), question.InvocationID,
 	).Scan(&groupID); err != nil {
-		return fmt.Errorf("deepwiki history: insert question group: %w", err)
+		return fmt.Errorf("provider chat history: insert question group: %w", err)
 	}
 	if err := insertTextItem(ctx, transaction, schema, groupID, question.Question); err != nil {
 		return err
@@ -158,10 +166,10 @@ RETURNING id`, schema),
 	if _, err := transaction.Exec(ctx, fmt.Sprintf(
 		`UPDATE %s.chat_conversations SET updated_at = (clock_timestamp() AT TIME ZONE 'UTC') WHERE id = $1`, schema),
 		conversationID); err != nil {
-		return fmt.Errorf("deepwiki history: touch conversation: %w", err)
+		return fmt.Errorf("provider chat history: touch conversation: %w", err)
 	}
 	if err := transaction.Commit(ctx); err != nil {
-		return fmt.Errorf("deepwiki history: commit question: %w", err)
+		return fmt.Errorf("provider chat history: commit question: %w", err)
 	}
 	return nil
 }
@@ -175,28 +183,28 @@ RETURNING id`, schema),
 // question group's `task_id` is the key, the reply is the fact, and the
 // advisory lock is what makes "look, then insert" atomic. A plain
 // `WHERE NOT EXISTS` would let two simultaneous polls both find nothing.
-func (r *DeepWikiHistoryRepo) RecordAnswer(ctx context.Context, answer wikichat.Answer) (bool, error) {
+func (r *ProviderChatRepo) RecordAnswer(ctx context.Context, answer providerchat.Answer) (bool, error) {
 	schema, err := tenantschema.QuoteInt(answer.ProjectID)
 	if err != nil {
-		return false, fmt.Errorf("deepwiki history: project %d: %w", answer.ProjectID, err)
+		return false, fmt.Errorf("provider chat history: project %d: %w", answer.ProjectID, err)
 	}
-	if answer.InvocationID == "" || answer.UserID <= 0 {
-		return false, errors.New("deepwiki history: an invocation and a caller are required")
+	if answer.Source == "" || answer.InvocationID == "" || answer.UserID <= 0 {
+		return false, errors.New("provider chat history: a source, an invocation and a caller are required")
 	}
 
 	transaction, err := r.pool.Begin(ctx)
 	if err != nil {
-		return false, fmt.Errorf("deepwiki history: begin: %w", err)
+		return false, fmt.Errorf("provider chat history: begin: %w", err)
 	}
 	defer func() { _ = transaction.Rollback(ctx) }()
 
 	if _, err := transaction.Exec(ctx, `SELECT pg_advisory_xact_lock($1, $2)`,
-		deepWikiLockClass, lockKeyFor(answer.InvocationID)); err != nil {
-		return false, fmt.Errorf("deepwiki history: lock invocation: %w", err)
+		providerChatLockClass, lockKeyFor(answer.InvocationID)); err != nil {
+		return false, fmt.Errorf("provider chat history: lock invocation: %w", err)
 	}
 
-	// The question this invocation opened, in the caller's OWN wiki
-	// conversation. A caller who names an invocation belonging to somebody
+	// The question this invocation opened, in the caller's OWN conversation
+	// of this feature. A caller who names an invocation belonging to somebody
 	// else's conversation matches nothing.
 	var questionGroup, conversationID, toolkitParticipant int64
 	err = transaction.QueryRow(ctx, fmt.Sprintf(`
@@ -208,7 +216,7 @@ WHERE mg.task_id = $1
   AND c.source = $2
   AND c.author_id = $3
 ORDER BY mg.id
-LIMIT 1`, schema, schema), answer.InvocationID, DeepWikiSource, answer.UserID).
+LIMIT 1`, schema, schema), answer.InvocationID, answer.Source, answer.UserID).
 		Scan(&questionGroup, &conversationID, &toolkitParticipant)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// No question to reply to. That is the ordinary state of a poll on an
@@ -217,7 +225,7 @@ LIMIT 1`, schema, schema), answer.InvocationID, DeepWikiSource, answer.UserID).
 		return false, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("deepwiki history: resolve question: %w", err)
+		return false, fmt.Errorf("provider chat history: resolve question: %w", err)
 	}
 
 	var existing int64
@@ -228,15 +236,19 @@ LIMIT 1`, schema, schema), answer.InvocationID, DeepWikiSource, answer.UserID).
 		return false, nil // already written by an earlier poll
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return false, fmt.Errorf("deepwiki history: read existing answer: %w", err)
+		return false, fmt.Errorf("provider chat history: read existing answer: %w", err)
 	}
 
-	meta, err := json.Marshal(map[string]any{
-		"source":   DeepWikiSource,
+	answerMeta := map[string]any{
+		"source":   answer.Source,
 		"is_error": answer.IsError,
-	})
+	}
+	if len(answer.Result) > 0 {
+		answerMeta["result"] = answer.Result
+	}
+	meta, err := json.Marshal(answerMeta)
 	if err != nil {
-		return false, fmt.Errorf("deepwiki history: encode answer meta: %w", err)
+		return false, fmt.Errorf("provider chat history: encode answer meta: %w", err)
 	}
 	var groupID int64
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
@@ -246,7 +258,7 @@ VALUES (gen_random_uuid(), $1, $2, $3, $4::jsonb, FALSE, (clock_timestamp() AT T
 RETURNING id`, schema),
 		toolkitParticipant, conversationID, questionGroup, string(meta), answer.InvocationID,
 	).Scan(&groupID); err != nil {
-		return false, fmt.Errorf("deepwiki history: insert answer group: %w", err)
+		return false, fmt.Errorf("provider chat history: insert answer group: %w", err)
 	}
 	if err := insertTextItem(ctx, transaction, schema, groupID, answer.Content); err != nil {
 		return false, err
@@ -254,45 +266,54 @@ RETURNING id`, schema),
 	if _, err := transaction.Exec(ctx, fmt.Sprintf(
 		`UPDATE %s.chat_conversations SET updated_at = (clock_timestamp() AT TIME ZONE 'UTC') WHERE id = $1`, schema),
 		conversationID); err != nil {
-		return false, fmt.Errorf("deepwiki history: touch conversation: %w", err)
+		return false, fmt.Errorf("provider chat history: touch conversation: %w", err)
 	}
 	if err := transaction.Commit(ctx); err != nil {
-		return false, fmt.Errorf("deepwiki history: commit answer: %w", err)
+		return false, fmt.Errorf("provider chat history: commit answer: %w", err)
 	}
 	return true, nil
 }
 
-// resolveConversation finds the caller's conversation for this key, or opens
-// one.
+// resolveConversation finds the caller's conversation for this key, source
+// and toolkit, or opens one.
+//
+// THE TOOLKIT IS PART OF THE MATCH (issue 3973). A key the browser first used
+// on toolkit A and then sends with toolkit B does not append B's turn to A's
+// conversation — which would put a question about one graph into another
+// graph's session list — it opens B a conversation of its own.
 //
 // The meta document is written HERE and never accepted from a client, for the
 // reason the support assistant gives: a client that could choose
-// `is_hidden: false` could publish its own wiki transcript into the project's
-// ordinary chat list. `single_participant` is the shape
+// `is_hidden: false` could publish its own transcript into the project's
+// ordinary chat list. Hidden is also what keeps these conversations out of the
+// main chat list (conversations.Handler.List excludes them unless
+// `hidden=only`). `single_participant` is the shape
 // `conversations.Handler.List` filters on — it is what makes
 // `?entity_name=toolkit&entity_meta_id={id}` select this toolkit's chats.
-func (r *DeepWikiHistoryRepo) resolveConversation(
-	ctx context.Context, transaction pgx.Tx, schema string, question wikichat.Question,
+func (r *ProviderChatRepo) resolveConversation(
+	ctx context.Context, transaction pgx.Tx, schema string, question providerchat.Question,
 ) (int64, error) {
 	var conversationID int64
 	err := transaction.QueryRow(ctx, fmt.Sprintf(`
 SELECT id FROM %s.chat_conversations
-WHERE source = $1 AND author_id = $2 AND meta->>'wiki_chat_key' = $3
+WHERE source = $1 AND author_id = $2 AND meta->>$3 = $4
+  AND meta->'single_participant'->'entity_meta'->>'id' = $5
 ORDER BY id
-LIMIT 1`, schema), DeepWikiSource, question.UserID, question.ChatKey).Scan(&conversationID)
+LIMIT 1`, schema), question.Source, question.UserID, providerchat.ChatKeyField(question.Source),
+		question.ChatKey, strconv.FormatInt(question.ToolkitID, 10)).Scan(&conversationID)
 	if err == nil {
 		return conversationID, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return 0, fmt.Errorf("deepwiki history: resolve conversation: %w", err)
+		return 0, fmt.Errorf("provider chat history: resolve conversation: %w", err)
 	}
 
 	meta, err := json.Marshal(map[string]any{
 		"is_hidden":         true,
-		"conversation_type": DeepWikiSource,
-		"wiki_chat_key":     question.ChatKey,
+		"conversation_type": question.Source,
+		providerchat.ChatKeyField(question.Source): question.ChatKey,
 		"single_participant": map[string]any{
-			"entity_name": DeepWikiParticipantEntity,
+			"entity_name": providerChatParticipantEntity,
 			"entity_meta": map[string]any{
 				"id":         question.ToolkitID,
 				"project_id": question.ProjectID,
@@ -301,15 +322,15 @@ LIMIT 1`, schema), DeepWikiSource, question.UserID, question.ChatKey).Scan(&conv
 		},
 	})
 	if err != nil {
-		return 0, fmt.Errorf("deepwiki history: encode conversation meta: %w", err)
+		return 0, fmt.Errorf("provider chat history: encode conversation meta: %w", err)
 	}
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_conversations (uuid, name, is_private, author_id, meta, source, created_at)
 VALUES (gen_random_uuid(), $1, TRUE, $2, $3::jsonb, $4, now() AT TIME ZONE 'UTC')
 RETURNING id`, schema),
-		conversationTitle(question.Question), question.UserID, string(meta), DeepWikiSource,
+		conversationTitle(question.Question), question.UserID, string(meta), question.Source,
 	).Scan(&conversationID); err != nil {
-		return 0, fmt.Errorf("deepwiki history: create conversation: %w", err)
+		return 0, fmt.Errorf("provider chat history: create conversation: %w", err)
 	}
 	return conversationID, nil
 }
@@ -322,13 +343,13 @@ RETURNING id`, schema),
 // it is unreachable — which is how one agent came to have two participant
 // rows in one conversation. Here the enclosing advisory lock covers the race
 // the mapping's ON CONFLICT cannot.
-func (r *DeepWikiHistoryRepo) participant(
+func (r *ProviderChatRepo) participant(
 	ctx context.Context, transaction pgx.Tx, schema, entityName string,
 	entityMeta, displayMeta map[string]any,
 ) (int64, error) {
 	encodedEntity, err := json.Marshal(entityMeta)
 	if err != nil {
-		return 0, fmt.Errorf("deepwiki history: encode participant identity: %w", err)
+		return 0, fmt.Errorf("provider chat history: encode participant identity: %w", err)
 	}
 	var participantID int64
 	err = transaction.QueryRow(ctx, fmt.Sprintf(`
@@ -342,19 +363,19 @@ LIMIT 1`, schema), entityName, string(encodedEntity)).Scan(&participantID)
 		return participantID, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
-		return 0, fmt.Errorf("deepwiki history: resolve participant: %w", err)
+		return 0, fmt.Errorf("provider chat history: resolve participant: %w", err)
 	}
 
 	encodedDisplay, err := json.Marshal(displayMeta)
 	if err != nil {
-		return 0, fmt.Errorf("deepwiki history: encode participant meta: %w", err)
+		return 0, fmt.Errorf("provider chat history: encode participant meta: %w", err)
 	}
 	if err := transaction.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.chat_participants (uuid, entity_name, entity_meta, meta)
 VALUES (gen_random_uuid(), $1, $2::jsonb, $3::json)
 RETURNING id`, schema), entityName, string(encodedEntity), string(encodedDisplay)).
 		Scan(&participantID); err != nil {
-		return 0, fmt.Errorf("deepwiki history: create participant: %w", err)
+		return 0, fmt.Errorf("provider chat history: create participant: %w", err)
 	}
 	return participantID, nil
 }
@@ -375,14 +396,14 @@ WITH item AS (
 )
 INSERT INTO %s.chat_messages_text (id, content)
 SELECT item.id, $2 FROM item`, schema, schema), groupID, content); err != nil {
-		return fmt.Errorf("deepwiki history: insert text item: %w", err)
+		return fmt.Errorf("provider chat history: insert text item: %w", err)
 	}
 	return nil
 }
 
 // conversationTitle names a new conversation after the question that opened
-// it, which is what the ordinary chat list does and what makes a list of wiki
-// chats readable at all. A blank question yields the same default the support
+// it, which is what the ordinary chat list does and what makes a session list
+// readable at all. A blank question yields the same default the support
 // assistant uses.
 func conversationTitle(question string) string {
 	trimmed := strings.TrimSpace(question)
@@ -392,16 +413,16 @@ func conversationTitle(question string) string {
 	// Runes, not bytes: cutting a multi-byte character in half writes invalid
 	// UTF-8 into a text column.
 	runes := []rune(trimmed)
-	if len(runes) > deepWikiConversationName {
-		return string(runes[:deepWikiConversationName])
+	if len(runes) > providerChatConversationName {
+		return string(runes[:providerChatConversationName])
 	}
 	return trimmed
 }
 
-// deepWikiLockClass is this feature's half of the two-integer advisory lock
+// providerChatLockClass is this feature's half of the two-integer advisory lock
 // key space. It is an arbitrary fixed constant; the only requirement is that
 // every replica uses the same one and no other feature uses it.
-const deepWikiLockClass int32 = 0x0DEE0417
+const providerChatLockClass int32 = 0x0DEE0417
 
 // lockKeyFor hashes an opaque identifier into the second half of the key.
 //

@@ -15,6 +15,13 @@
  * ignoring the polls throws the whole visible reasoning away and leaves a
  * spinner for as long as the agent takes.
  *
+ * IT IS SAVED AS A CONVERSATION (issue 3973). Every question carries the
+ * session's key in `X-Elitea-Inventory-Chat` (and the toolkit in
+ * `X-Elitea-Inventory-Toolkit`); elitea-main files both turns of it as an
+ * ordinary hidden conversation, DeepWiki-style. The browser writes no turn.
+ * "Clear" starts a new session (a new key); `resume` continues a stored one
+ * by adopting its key and its turns (`useAskSessions` drives both).
+ *
  * THE ANSWER IS TEXT AND THE CITATIONS ARE IDS. `investigate` answers a
  * document with `answer` and `entities`; the ids are what makes the answer
  * checkable — the reader clicks one and lands on the entity the agent used.
@@ -40,6 +47,15 @@ const ASK_POLL_INTERVAL_MS = 1000;
 /** The tool the question is sent to. */
 const ASK_TOOL = 'investigate';
 
+/** The two headers that file a question under a saved conversation. */
+const CHAT_HEADER = 'X-Elitea-Inventory-Chat';
+const TOOLKIT_HEADER = 'X-Elitea-Inventory-Toolkit';
+
+/** A fresh session key: opaque, unguessable, at most 64 characters. */
+function newChatKey(): string {
+  return crypto.randomUUID();
+}
+
 /** One exchange, as the transcript holds it. */
 export interface AskTurn {
   readonly question: string;
@@ -58,7 +74,12 @@ export interface InventoryAskController {
   readonly error: string | null;
   readonly ask: (question: string) => void;
   readonly stop: () => void;
+  /** Start a new conversation: an empty transcript and a new session key. */
   readonly clear: () => void;
+  /** The session key the next question is saved under. */
+  readonly chatKey: string;
+  /** Continue a stored conversation: its turns, and its key. Refused while a question runs. */
+  readonly resume: (turns: readonly AskTurn[], chatKey: string) => void;
 }
 
 function progressText(message: unknown): string {
@@ -106,6 +127,10 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
   // read `null` and do nothing — a race a user hits by pressing the button as
   // soon as it appears, which is exactly when they press it.
   const invocationIdRef = useRef<string | null>(null);
+  // State for the render (the session list marks the current one), a ref for
+  // `ask`, which must send the key of the session on screen right now.
+  const [chatKey, setChatKey] = useState(newChatKey);
+  const chatKeyRef = useRef(chatKey);
 
   const ask = useCallback(
     (question: string) => {
@@ -122,10 +147,13 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
       setSteps([]);
       setError(null);
       void inventoryInvocations
-        .start(target, INVENTORY_SEARCH_FAMILY, ASK_TOOL, {
-          question: text,
-          output_format: 'json',
-        })
+        .start(
+          target,
+          INVENTORY_SEARCH_FAMILY,
+          ASK_TOOL,
+          { question: text, output_format: 'json' },
+          { [CHAT_HEADER]: chatKeyRef.current, [TOOLKIT_HEADER]: target.toolkitId },
+        )
         .then((id) => {
           invocationIdRef.current = id;
           setInvocationId(id);
@@ -151,13 +179,30 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
     void inventoryInvocations.cancel(target, INVENTORY_SEARCH_FAMILY, ASK_TOOL, id);
   }, [target]);
 
+  const adopt = useCallback((next: readonly AskTurn[], key: string) => {
+    chatKeyRef.current = key;
+    setChatKey(key);
+    setTurns(next);
+    setError(null);
+  }, []);
+
   const clear = useCallback(() => {
     // The RUN is not cancelled here: clearing the transcript is a view action,
     // and stopping an invocation the user did not ask to stop would lose an
-    // answer they are still waiting for.
-    setTurns([]);
-    setError(null);
-  }, []);
+    // answer they are still waiting for. The stored conversation is kept; the
+    // next question opens a new one.
+    adopt([], newChatKey());
+  }, [adopt]);
+
+  const resume = useCallback(
+    (next: readonly AskTurn[], key: string) => {
+      // A question in flight belongs to the session it was asked in; swapping
+      // the transcript under it would land its answer in the wrong one.
+      if (invocationIdRef.current !== null) return;
+      adopt(next, key);
+    },
+    [adopt],
+  );
 
   const handlePoll = useCallback((poll: InvocationPoll | undefined) => {
     const lines = drainEventMessages(poll).map(progressText).filter((line) => line !== '');
@@ -193,5 +238,5 @@ export function useInventoryAsk(target: InventoryTarget): InventoryAskController
     intervalMs: ASK_POLL_INTERVAL_MS,
   });
 
-  return { turns, pendingQuestion, steps, error, ask, stop, clear };
+  return { turns, pendingQuestion, steps, error, ask, stop, clear, chatKey, resume };
 }

@@ -1,13 +1,12 @@
-package deepwiki
+package chathistory_test
 
-// The two write paths of the wiki chat transcript, and the rules that decide
+// The two write paths of a provider chat transcript, and the rules that decide
 // whether a turn is recorded at all.
 //
-// Both are exercised through History rather than through the mounted route,
+// Both are exercised through History rather than through a mounted route,
 // because what is under test is the DECISION — is this a turn, whose is it,
-// did the provider accept it, is this poll terminal — and a route test would
-// spend most of its lines building authentication for a question already
-// answered by route_test.go.
+// did the provider accept it, is this poll terminal. The DeepWiki and
+// Inventory route tests prove the wrapper is mounted.
 
 import (
 	"context"
@@ -20,19 +19,22 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/wikichat"
+	"github.com/go-chi/chi/v5"
+
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/providerchat"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/chathistory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/material"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
 )
 
-// recordingStore is a wikichat.Store that remembers what it was asked to
+// recordingStore is a providerchat.Store that remembers what it was asked to
 // write, and enforces the same idempotency rule the real one does — the
 // answer of an invocation that already has one is not written twice. Without
 // that rule here, a tee that recorded every poll would pass.
 type recordingStore struct {
 	mutex     sync.Mutex
-	questions []wikichat.Question
-	answers   []wikichat.Answer
+	questions []providerchat.Question
+	answers   []providerchat.Answer
 	answered  map[string]bool
 	questErr  error
 	answerErr error
@@ -42,7 +44,7 @@ func newRecordingStore() *recordingStore {
 	return &recordingStore{answered: map[string]bool{}}
 }
 
-func (s *recordingStore) RecordQuestion(_ context.Context, question wikichat.Question) error {
+func (s *recordingStore) RecordQuestion(_ context.Context, question providerchat.Question) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if s.questErr != nil {
@@ -52,7 +54,7 @@ func (s *recordingStore) RecordQuestion(_ context.Context, question wikichat.Que
 	return nil
 }
 
-func (s *recordingStore) RecordAnswer(_ context.Context, answer wikichat.Answer) (bool, error) {
+func (s *recordingStore) RecordAnswer(_ context.Context, answer providerchat.Answer) (bool, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if s.answerErr != nil {
@@ -66,26 +68,52 @@ func (s *recordingStore) RecordAnswer(_ context.Context, answer wikichat.Answer)
 	return true, nil
 }
 
-func (s *recordingStore) recorded() ([]wikichat.Question, []wikichat.Answer) {
+func (s *recordingStore) recorded() ([]providerchat.Question, []providerchat.Answer) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
-	return append([]wikichat.Question(nil), s.questions...), append([]wikichat.Answer(nil), s.answers...)
+	return append([]providerchat.Question(nil), s.questions...), append([]providerchat.Answer(nil), s.answers...)
 }
 
-func quietHistory(store wikichat.Store) *History {
-	return NewHistory(store, slog.New(slog.NewTextHandler(io.Discard, nil)))
+const (
+	ChatKeyHeader = "X-Test-Chat"
+	ToolkitHeader = "X-Test-Toolkit"
+)
+
+// wikiSpec is shaped like DeepWiki's: every tool, a capability per tool.
+var wikiSpec = chathistory.Spec{
+	Source: providerchat.DeepWikiSource, ChatHeader: ChatKeyHeader, ToolkitHeader: ToolkitHeader,
+	Capability: func(tool string) string {
+		if tool == "deep_research" {
+			return "research"
+		}
+		return "ask"
+	},
+}
+
+// inventorySpec is shaped like Inventory's: one chat tool, the toolkit in the
+// body, an answer document.
+var inventorySpec = chathistory.Spec{
+	Source: providerchat.InventorySource, ChatHeader: ChatKeyHeader, ToolkitHeader: ToolkitHeader,
+	Tools: []string{"inventory_search/investigate"}, ToolkitInBody: true,
+	AnswerFields: []string{"citations", "tokens_in", "tokens_out"},
+}
+
+func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
+
+func quietHistory(store providerchat.Store) *chathistory.History {
+	return chathistory.New(wikiSpec, store, quiet())
 }
 
 // serveInvoke drives one invoke through WrapInvoke, standing in for
 // material.Invocation.Serve: it reports what the handler saw and then calls
-// the observer exactly where Serve does — after the hop, with the client's
-// own body and the provider's answer.
+// the observer the request carries exactly where Serve does — after the hop,
+// with the client's own body and the provider's answer.
 func serveInvoke(
-	history *History, request *http.Request, served material.Served,
+	history *chathistory.History, request *http.Request, served material.Served,
 ) (seenHeaders http.Header) {
 	handler := history.WrapInvoke(func(_ http.ResponseWriter, r *http.Request) {
 		seenHeaders = r.Header.Clone()
-		if observer := history.Observer(); observer != nil {
+		if observer := material.ObserverFrom(r.Context()); observer != nil {
 			observer(r.Context(), served)
 		}
 	})
@@ -93,9 +121,13 @@ func serveInvoke(
 	return seenHeaders
 }
 
-func invokeRequest(chatKey, toolkit, body string) *http.Request {
-	request := httptest.NewRequest(http.MethodPost, "/api/v2/deepwiki/tools/7/Wikis/ask/invoke",
-		strings.NewReader(body))
+func invokeRequestFor(toolkitName, toolName, chatKey, toolkit, body string) *http.Request {
+	request := httptest.NewRequest(http.MethodPost,
+		"/api/v2/x/tools/7/"+toolkitName+"/"+toolName+"/invoke", strings.NewReader(body))
+	routeContext := chi.NewRouteContext()
+	routeContext.URLParams.Add("toolkit_name", toolkitName)
+	routeContext.URLParams.Add("tool_name", toolName)
+	request = request.WithContext(context.WithValue(request.Context(), chi.RouteCtxKey, routeContext))
 	if chatKey != "" {
 		request.Header.Set(ChatKeyHeader, chatKey)
 	}
@@ -103,6 +135,10 @@ func invokeRequest(chatKey, toolkit, body string) *http.Request {
 		request.Header.Set(ToolkitHeader, toolkit)
 	}
 	return request
+}
+
+func invokeRequest(chatKey, toolkit, body string) *http.Request {
+	return invokeRequestFor("Wikis", "ask", chatKey, toolkit, body)
 }
 
 const askBody = `{"configuration":{"parameters":{}},"parameters":{"question":"Where do the pages live?"}}`
@@ -213,22 +249,28 @@ func TestObserveRecordsNothingForARefusedOrUnfollowableInvoke(t *testing.T) {
 	}
 }
 
-// A nil History must not switch body capture on: material.Invocation decides
-// on `Observe != nil`, and a method value of a nil pointer is not nil.
-func TestObserverIsNilWhenNothingIsRecorded(t *testing.T) {
-	var history *History
-	if history.Observer() != nil {
-		t.Fatal("a facade that records nothing handed out a non-nil observer")
+// A nil History must not switch body capture on, and must still serve.
+func TestANilHistoryObservesNothingAndStillServes(t *testing.T) {
+	if chathistory.New(wikiSpec, nil, nil) != nil {
+		t.Fatal("New built a recorder with no store")
 	}
-	if NewHistory(nil, nil) != nil {
-		t.Fatal("NewHistory built a recorder with no store")
+	var history *chathistory.History
+	served := false
+	history.WrapInvoke(func(_ http.ResponseWriter, r *http.Request) {
+		served = true
+		if material.ObserverFrom(r.Context()) != nil {
+			t.Error("a facade that records nothing asked for body capture")
+		}
+	})(httptest.NewRecorder(), invokeRequest("chat-1", "42", askBody))
+	if !served {
+		t.Fatal("a nil History did not serve the invoke")
 	}
 }
 
 // pollThrough drives one poll through the tee. `inner` stands in for the hop:
 // it fills the Outcome the way providerhost/proxy's Forward does and
 // writes the same bytes to the caller.
-func pollThrough(history *History, status int, body string) *httptest.ResponseRecorder {
+func pollThrough(history *chathistory.History, status int, body string) *httptest.ResponseRecorder {
 	recorder := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodGet,
 		"/api/v2/deepwiki/invocations/7/Wikis/ask/inv-1", nil)
@@ -382,5 +424,132 @@ func TestARecordingFailureDoesNotChangeWhatTheCallerReceives(t *testing.T) {
 
 	if recorder.Code != http.StatusOK || recorder.Body.String() == "" {
 		t.Fatalf("a failed recording changed the response: %d %q", recorder.Code, recorder.Body.String())
+	}
+}
+
+// ---- An Inventory-shaped chat (issue 3973) ---------------------------------
+
+const investigateBody = `{"configuration":{"application_id":42,"parameters":{}},` +
+	`"parameters":{"question":"Which services call billing?","llm_model":"gpt-5","output_format":"json"}}`
+
+func investigate(history *chathistory.History, toolkitName, toolName, toolkit, body string) http.Header {
+	return serveInvoke(history, invokeRequestFor(toolkitName, toolName, "ask-1", toolkit, body), material.Served{
+		ProjectID: 7, UserID: 3, ToolkitName: toolkitName, ToolName: toolName,
+		Request:  []byte(body),
+		Response: []byte(`{"invocation_id":"inv-7","status":"Started"}`),
+		Status:   http.StatusOK,
+	})
+}
+
+func TestAnInventoryQuestionIsRecordedUnderItsSourceWithItsModel(t *testing.T) {
+	store := newRecordingStore()
+	seen := investigate(chathistory.New(inventorySpec, store, quiet()),
+		"inventory_search", "investigate", "42", investigateBody)
+
+	questions, _ := store.recorded()
+	if len(questions) != 1 {
+		t.Fatalf("recorded %d questions, want 1", len(questions))
+	}
+	got := questions[0]
+	if got.Source != providerchat.InventorySource || got.ToolkitID != 42 || got.ChatKey != "ask-1" {
+		t.Errorf("question = %+v, want source inventory, toolkit 42, key ask-1", got)
+	}
+	if got.Question != "Which services call billing?" || got.Model != "gpt-5" {
+		t.Errorf("question = %q model = %q", got.Question, got.Model)
+	}
+	if got.Capability != "" {
+		t.Errorf("capability = %q, want none for a one-agent chat", got.Capability)
+	}
+	if seen.Get(ChatKeyHeader) != "" || seen.Get(ToolkitHeader) != "" {
+		t.Errorf("the chat headers reached the hop: %v", seen)
+	}
+}
+
+// Only investigate is a chat. Every other tool on the route — an ingestion, a
+// read — is forwarded with the headers STRIPPED and nothing recorded.
+func TestAToolThatIsNotAChatIgnoresTheHeadersButStillStripsThem(t *testing.T) {
+	for _, pair := range [][2]string{{"inventory", "run_ingestion"}, {"inventory", "investigate"}, {"inventory_search", "search_graph"}} {
+		t.Run(pair[0]+"/"+pair[1], func(t *testing.T) {
+			store := newRecordingStore()
+			seen := investigate(chathistory.New(inventorySpec, store, quiet()), pair[0], pair[1], "42", investigateBody)
+			if questions, _ := store.recorded(); len(questions) != 0 {
+				t.Fatalf("recorded %d questions for %s/%s", len(questions), pair[0], pair[1])
+			}
+			if seen.Get(ChatKeyHeader) != "" || seen.Get(ToolkitHeader) != "" {
+				t.Errorf("the chat headers reached the hop: %v", seen)
+			}
+		})
+	}
+}
+
+// The header cannot file a question about one toolkit under another's
+// session list: the body names the toolkit the facade actually invoked.
+func TestAToolkitHeaderThatIsNotTheInvokedToolkitIsNotRecorded(t *testing.T) {
+	store := newRecordingStore()
+	investigate(chathistory.New(inventorySpec, store, quiet()),
+		"inventory_search", "investigate", "99", investigateBody)
+	if questions, _ := store.recorded(); len(questions) != 0 {
+		t.Fatalf("recorded %d questions under a toolkit the request did not invoke", len(questions))
+	}
+}
+
+func inventoryPoll(store *recordingStore, document string) {
+	result := `[{"object_type":"message","result_target":"response","data":` + quoteJSON(document) + `}]`
+	pollThrough(chathistory.New(inventorySpec, store, quiet()), http.StatusOK,
+		`{"invocation_id":"inv-7","status":"Completed","result":`+quoteJSON(result)+`}`)
+}
+
+func quoteJSON(text string) string {
+	replacer := strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`)
+	return `"` + replacer.Replace(text) + `"`
+}
+
+// The answer is the document's `answer`, and what renders the chips and the
+// footer on a resumed session is kept beside it — and nothing else is.
+func TestAnInventoryAnswerKeepsItsTextAndItsMetadata(t *testing.T) {
+	store := newRecordingStore()
+	inventoryPoll(store, `{"answer":"Two services do.","citations":[{"entity_id":"e1"}],`+
+		`"tool_calls":[{"tool":"search_graph"}],"tokens_in":120,"tokens_out":30}`)
+
+	_, answers := store.recorded()
+	if len(answers) != 1 {
+		t.Fatalf("recorded %d answers, want 1", len(answers))
+	}
+	got := answers[0]
+	if got.Source != providerchat.InventorySource || got.Content != "Two services do." || got.IsError {
+		t.Fatalf("answer = %+v", got)
+	}
+	if _, ok := got.Result["citations"]; !ok || got.Result["tokens_in"] != float64(120) || got.Result["tokens_out"] != float64(30) {
+		t.Errorf("result = %v, want citations and token counts", got.Result)
+	}
+	if _, ok := got.Result["tool_calls"]; ok {
+		t.Errorf("result kept a field the spec does not name: %v", got.Result)
+	}
+}
+
+func TestAnInventoryAnswerWithNoAnswerIsAnErrorTurn(t *testing.T) {
+	for name, document := range map[string]string{
+		"the engine's error": `{"answer":"","error":"the model refused"}`,
+		"nothing at all":     `{"answer":""}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := newRecordingStore()
+			inventoryPoll(store, document)
+			_, answers := store.recorded()
+			if len(answers) != 1 || !answers[0].IsError || answers[0].Content == "" {
+				t.Fatalf("answers = %+v, want one error turn with text", answers)
+			}
+		})
+	}
+}
+
+// Prose is still an answer: a provider that did not answer a document keeps
+// its text, with nothing beside it.
+func TestAnInventoryAnswerThatIsNotADocumentIsKeptAsText(t *testing.T) {
+	store := newRecordingStore()
+	inventoryPoll(store, "Plain words.")
+	_, answers := store.recorded()
+	if len(answers) != 1 || answers[0].Content != "Plain words." || answers[0].Result != nil {
+		t.Fatalf("answers = %+v", answers)
 	}
 }

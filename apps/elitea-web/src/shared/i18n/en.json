@@ -9516,5 +9516,8 @@
   "pages.admin.llmProviders.field.authModeWorkloadIdentityAny": "Workload identity",
   "chat-participants.modal.save": "Save",
   "chat-participants.modal.wholeTeam": "Whole team ({{count}})",
-  "widgets.chatBox.inviteRemoveFailed": "Could not remove {{names}} from this chat. Remove them from Participants."
+  "widgets.chatBox.inviteRemoveFailed": "Could not remove {{names}} from this chat. Remove them from Participants.",
+  "inventory.ask.deleteSession": "Delete this conversation",
+  "inventory.ask.deleteSessionTitle": "Delete conversation",
+  "inventory.ask.sessions": "Earlier conversations"
 }

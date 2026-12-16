@@ -34,6 +34,7 @@ import (
 
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/chathistory"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/facade"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/proxy"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/providerhost/routes"
@@ -88,6 +89,16 @@ const (
 	InvocationPath = "/api/v2/inventory/invocations/{project_id}/{toolkit_name}/{tool_name}/{invocation_id}"
 )
 
+// ChatHistory is the Ask panel's conversation, saved DeepWiki-style as an
+// ordinary hidden conversation with `source = 'inventory'` (issue 3973; the
+// recorder is providerhost/chathistory). Only `inventory_search/investigate`
+// is a chat; both headers are stripped from every invoke. The toolkit header
+// must name the body's `configuration.application_id`, and the answer
+// document's citations and token counts are kept beside its text.
+var ChatHistory = chathistory.Spec{Source: "inventory", // providerchat.InventorySource
+	ChatHeader: "X-Elitea-Inventory-Chat", ToolkitHeader: "X-Elitea-Inventory-Toolkit", ToolkitInBody: true,
+	Tools: []string{"inventory_search/investigate"}, AnswerFields: []string{"citations", "entities", "tokens_in", "tokens_out", "total_tokens", "duration_ms", "model", "error"}}
+
 // Route serves the Inventory facade.
 type Route struct{ handler http.Handler }
 
@@ -98,11 +109,16 @@ type Route struct{ handler http.Handler }
 // that only read the graph still work, and the three that name a source get
 // the provider's own refusal instead of a facade that silently forwards an
 // unexpanded id. The composition root logs which of the two it built.
+//
+// history may be nil (chathistory.New over ChatHistory, nil with no store):
+// Ask then works exactly as before and nothing is saved. With no sources
+// either, the question cannot be observed and only answers would be teed —
+// to a question that was never recorded, so nothing is written.
 func NewRoute(
 	cfg facade.Config,
 	authConfig apimw.AuthConfig,
 	permissions auth.PermissionResolver,
-	sources *Sources,
+	sources *Sources, history *chathistory.History,
 	logger *slog.Logger, options ...proxy.RouteOption, // proxy.WithHop: share the registrar's hop
 ) (*Route, error) {
 	if !facade.Composable(authConfig, permissions) {
@@ -124,6 +140,7 @@ func NewRoute(
 		Permissions:      permissions,
 		Forward:          hop.Forward,
 		Admission:        cfg.Admission,
+		History:          history,
 	})
 	if err != nil {
 		return nil, ErrInvalidRoute

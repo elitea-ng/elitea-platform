@@ -41,8 +41,41 @@ type Served struct {
 	Status      int
 }
 
-// Observer is told about one served invocation.
+// Observer is told about one served invocation — after the hop, with the
+// client's ORIGINAL body and a bounded capture of the provider's answer.
+//
+// THE ORIGINAL BODY AND NOT THE REWRITTEN ONE. The rewrite is what puts
+// credentials and a minted bearer into the payload; an observer that recorded
+// that would persist secrets on behalf of a feature that only wanted the
+// question the user typed.
+//
+// It runs on the request's own goroutine, after the response has been
+// written, so a slow observer delays nothing the caller is waiting for but
+// does hold the connection's handler. Observers here are expected to be one
+// bounded database write.
 type Observer func(context.Context, Served)
+
+// observerKey carries an Observer on the request context.
+type observerKey struct{}
+
+// WithObserver asks Invocation.Serve to report the invocation this context's
+// request starts.
+//
+// ON THE REQUEST AND NOT ON THE HANDLER, so bodies are captured only for the
+// requests something asked to observe: a chat turn is, an ingestion or a wiki
+// generation on the same route is not (providerhost/chathistory decides).
+func WithObserver(ctx context.Context, observer Observer) context.Context {
+	if observer == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, observerKey{}, observer)
+}
+
+// ObserverFrom is the Observer WithObserver put on ctx, or nil.
+func ObserverFrom(ctx context.Context) Observer {
+	observer, _ := ctx.Value(observerKey{}).(Observer)
+	return observer
+}
 
 // DefaultObserveLimit bounds both captured bodies when a facade names no
 // limit of its own. An invoke request is a question and a settings block, and
@@ -74,20 +107,6 @@ type Invocation struct {
 	// reference optional, and "optional" is how a body that names no
 	// credential gets forwarded to a tool that needs one.
 	RewriteFor func(toolkitName, toolName string) Rewriter
-	// Observe, when set, is told about every invocation this handler served —
-	// after the hop, with the client's ORIGINAL body and a bounded capture of
-	// the provider's answer.
-	//
-	// THE ORIGINAL BODY AND NOT THE REWRITTEN ONE. The rewrite is what puts
-	// credentials and a minted bearer into the payload; an observer that
-	// recorded that would persist secrets on behalf of a feature that only
-	// wanted the question the user typed.
-	//
-	// It runs on the request's own goroutine, after the response has been
-	// written, so a slow observer delays nothing the caller is waiting for
-	// but does hold the connection's handler. Observers here are expected to
-	// be one bounded database write.
-	Observe Observer
 	// ObserveLimit bounds the captured response. Zero uses DefaultObserveLimit.
 	ObserveLimit int
 	// Tools, when set, are the only tool names this handler rewrites for.
@@ -101,7 +120,7 @@ type Invocation struct {
 func (in Invocation) Handler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if len(in.Tools) > 0 && !allowed(in.Tools, chi.URLParam(r, "tool_name")) {
-			in.Forward(w, r, in.Path(r),
+			ObservedForward(in.Forward)(w, r, in.Path(r),
 				chi.URLParam(r, "project_id"), facade.UserID(r))
 			return
 		}
@@ -159,9 +178,10 @@ func (in Invocation) Serve(w http.ResponseWriter, r *http.Request) {
 	// A body over the limit is not observed at all (see Served); the rewrite
 	// still gets every byte, because the buffer is put back in front of the
 	// rest of the stream rather than replacing it.
+	observe := ObserverFrom(r.Context())
 	var original []byte
 	body := io.Reader(r.Body)
-	if in.Observe != nil {
+	if observe != nil {
 		original, body = peek(r.Body, in.limit())
 	}
 
@@ -189,7 +209,7 @@ func (in Invocation) Serve(w http.ResponseWriter, r *http.Request) {
 	// caller-influenced response body, which CodeQL reads as a reflected-XSS
 	// sink (go/reflected-xss).
 	outcome := &proxy.Outcome{}
-	if in.Observe != nil {
+	if observe != nil {
 		outcome.CaptureLimit = in.limit()
 	}
 	in.Forward(w, r.WithContext(proxy.WithOutcome(r.Context(), outcome)),
@@ -201,7 +221,7 @@ func (in Invocation) Serve(w http.ResponseWriter, r *http.Request) {
 		Revoke(r.Context(), in.Minter, logger, userID, grant.UUID)
 	}
 
-	if in.Observe != nil {
+	if observe != nil {
 		response := outcome.Body
 		if outcome.Truncated {
 			response = nil
@@ -210,9 +230,48 @@ func (in Invocation) Serve(w http.ResponseWriter, r *http.Request) {
 		// request context may be cancelled the instant the client has its
 		// bytes — and an observer that records the turn must not lose it
 		// because the browser was quick.
-		in.Observe(context.WithoutCancel(r.Context()), Served{
+		observe(context.WithoutCancel(r.Context()), Served{
 			ProjectID:   projectID,
 			UserID:      userID,
+			ToolkitName: chi.URLParam(r, "toolkit_name"),
+			ToolName:    chi.URLParam(r, "tool_name"),
+			Request:     original,
+			Response:    response,
+			Status:      outcome.Status,
+		})
+	}
+}
+
+// ObservedForward is forward for an invoke NO REWRITE touches, reporting it
+// to the request's Observer (WithObserver) exactly as Serve reports a
+// rewritten one: after the hop, with the client's body and a bounded capture
+// of the answer.
+//
+// It exists so an observed chat does not depend on whether a facade happens
+// to rewrite the tool — a deployment that mounts Inventory without source
+// expansion forwards `investigate` plainly, and its Ask conversations must
+// still be saved. A request nothing observes is forwarded untouched.
+func ObservedForward(forward Forwarder) Forwarder {
+	return func(w http.ResponseWriter, r *http.Request, providerPath, projectID, userID string) {
+		observe := ObserverFrom(r.Context())
+		if observe == nil {
+			forward(w, r, providerPath, projectID, userID)
+			return
+		}
+		original, body := peek(r.Body, DefaultObserveLimit)
+		r.Body = io.NopCloser(body)
+		outcome := &proxy.Outcome{CaptureLimit: DefaultObserveLimit}
+		forward(w, r.WithContext(proxy.WithOutcome(r.Context(), outcome)), providerPath, projectID, userID)
+
+		project, _ := strconv.ParseInt(projectID, 10, 64)
+		user, _ := strconv.ParseInt(userID, 10, 64)
+		response := outcome.Body
+		if outcome.Truncated {
+			response = nil
+		}
+		observe(context.WithoutCancel(r.Context()), Served{
+			ProjectID:   project,
+			UserID:      user,
 			ToolkitName: chi.URLParam(r, "toolkit_name"),
 			ToolName:    chi.URLParam(r, "tool_name"),
 			Request:     original,
