@@ -286,7 +286,10 @@ pub(super) fn search_graph(
     else {
         return Ok(result);
     };
-    let filtered = from_source(search(view, &query_text, top_k.saturating_mul(2), filters));
+    // The same hits as the JSON form (#3970): every match from the source,
+    // then the first `top_k` (Python searched `2 * top_k` before filtering,
+    // so a source with few hits near the top came back short).
+    let filtered = from_source(search(view, &query_text, i64::MAX, filters));
     if filtered.is_empty() {
         return Ok(format!(
             "No entities found matching '{query_text}' from source '{source}'"
@@ -1424,7 +1427,8 @@ fn get_entities_by_ids(
     }
     // The node bound (#3970): the named entities first, then the bridges,
     // cut at `max_nodes`; the edges are the kept nodes' only.
-    let truncated = results.len() > max_nodes;
+    let found = results.len();
+    let truncated = found > max_nodes;
     if truncated {
         results.truncate(max_nodes);
         id_set = results
@@ -1459,23 +1463,55 @@ fn get_entities_by_ids(
             }
         }
     }
+    Ok(ids_answer(view, json, results, &edges, &bridging, found))
+}
+
+/// `get_entities_by_ids`'s answer: the JSON document, or the text form with
+/// a line saying the bound cut it (#3970). `found` is the count before the
+/// cut.
+fn ids_answer(
+    view: &GraphView,
+    json: bool,
+    results: Vec<(Entity, f64)>,
+    edges: &[Value],
+    bridging: &query::Bridging,
+    found: usize,
+) -> String {
+    let truncated = found > results.len();
+    // After a cut, the bridges that survived it (uncut, the legacy count).
+    let bridging_added = if truncated {
+        results
+            .iter()
+            .filter(|(row, _)| row.contains_key("is_bridging"))
+            .count()
+    } else {
+        bridging.nodes.len()
+    };
     if json {
         let rows: Vec<Value> = results
             .into_iter()
             .map(|(row, score)| json!({"entity": public(row), "score": score}))
             .collect();
-        return Ok(dumps(&json!({
+        return dumps(&json!({
             "results": rows,
             "edges": edges,
             "total_entities": rows.len(),
             "total_edges": edges.len(),
             "clusters_found": bridging.clusters,
-            "bridging_nodes_added": bridging.nodes.len(),
+            "bridging_nodes_added": bridging_added,
             "truncated": truncated,
             "revision": view.revision,
-        })));
+        }));
     }
-    Ok(ids_text(&results, &edges))
+    let mut output = ids_text(&results, edges);
+    if truncated {
+        output += &format!(
+            "\nShowing {} of {found} entities (max_nodes): the named entities come first, then the bridging ones. Raise max_nodes (at most {}) to see more.\n",
+            results.len(),
+            super::subgraph::MAX_NODES_CAP
+        );
+    }
+    output
 }
 
 /// The text form of `get_entities_by_ids`.

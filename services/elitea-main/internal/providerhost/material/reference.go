@@ -273,22 +273,36 @@ func Settle(
 }
 
 // SettleModel is the model a call answers with, as the engines read it out
-// of the merged parameters: the tool's own llm_model when it is a non-empty
-// string (the host overlays a truthy tool argument on the configuration),
-// else the toolkit configuration's.
+// of the merged parameters. The host overlays every truthy tool argument on
+// the configuration, and the engines take the first non-empty of
+// `llm_model`, then `toolkit_configuration_llm_model`. So the caller can
+// choose a model through either key: its `llm_model` always wins, and its
+// `toolkit_configuration_llm_model` wins when the configuration names no
+// `llm_model`.
 //
-// A tool model that differs from the configured one is the caller's choice,
-// and is admitted only when the project's catalogue has it; an absent
-// catalogue reader or an unreadable catalogue is ErrSourceUnavailable, never
-// an admission.
+// A model the configuration did not name is the caller's choice, and is
+// admitted only when the project's catalogue has it; an absent catalogue
+// reader or an unreadable catalogue is ErrSourceUnavailable, never an
+// admission. With no choice, the configured `llm_model` is the answer, as
+// before.
 func SettleModel(ctx context.Context, envelope *Envelope, catalogue ModelAvailability, projectID int64) (string, error) {
-	configured := String(envelope.Parameters(), "llm_model")
+	config := envelope.Parameters()
+	configured := String(config, "llm_model")
 	tool, err := envelope.ToolParameters()
 	if err != nil {
 		return "", err
 	}
-	chosen := String(tool, "llm_model")
-	if chosen == "" || chosen == configured {
+	merged := make(map[string]json.RawMessage, len(config)+len(tool))
+	for key, value := range config {
+		merged[key] = value
+	}
+	for _, key := range engineModelKeys {
+		if String(tool, key) != "" {
+			merged[key] = tool[key]
+		}
+	}
+	chosen := FirstString(merged, engineModelKeys...)
+	if chosen == "" || chosen == FirstString(config, engineModelKeys...) {
 		return configured, nil
 	}
 	if catalogue == nil {
@@ -303,6 +317,12 @@ func SettleModel(ctx context.Context, envelope *Envelope, catalogue ModelAvailab
 	}
 	return chosen, nil
 }
+
+// engineModelKeys are the parameters the Inventory engine reads its model
+// from, in its order of preference (`model_name`), ahead of the llm_settings
+// block. DeepWiki reads only that block, which Settle writes from the same
+// answer, so both engines answer with the model checked here.
+var engineModelKeys = []string{"llm_model", "toolkit_configuration_llm_model"}
 
 // FirstText reads the first of several settings keys carrying a non-empty
 // string.

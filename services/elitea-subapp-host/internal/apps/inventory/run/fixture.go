@@ -537,9 +537,11 @@ func fixtureRelated(_, _ string, params Params) map[string]any {
 
 // fixtureSubgraph is get_subgraph (#3970): breadth first from the seeds
 // (`seeds`, else the entities a `query` matches) over both directions, at most
-// `depth` (1–3) hops, ranked by hop, then degree (most edges first), then id,
-// and cut at `max_nodes` (default 500, at most 2,000). The canned graph
-// applies no type, layer, relation or source filter.
+// `depth` (1–3) hops, the seeds first in their order, then by hop, then
+// degree (most edges first), then id, and cut at `max_nodes` (default 500, at
+// most 2,000). The answer has the native engine's keys and edge shape
+// (`type`, `properties`). The canned graph applies no type, layer, relation
+// or source filter.
 func fixtureSubgraph(_, _ string, params Params) map[string]any {
 	var seeds []string
 	named := fixtureList(params["seeds"])
@@ -548,12 +550,19 @@ func fixtureSubgraph(_, _ string, params Params) map[string]any {
 			named = append(named, part)
 		}
 	}
+	missing := []any{}
 	for _, raw := range named {
-		if entity, found := fixtureLookup(fmt.Sprint(raw)); found {
+		id := strings.TrimSpace(fmt.Sprint(raw))
+		if id == "" {
+			continue
+		}
+		if entity, found := fixtureLookup(id); found {
 			seeds = append(seeds, entity.ID)
+		} else {
+			missing = append(missing, id)
 		}
 	}
-	if len(named) == 0 {
+	if len(seeds) == 0 && len(missing) == 0 {
 		if query := strings.ToLower(strings.TrimSpace(str(params["query"]))); query != "" {
 			for _, entity := range fixtureMatch(query) {
 				seeds = append(seeds, entity.ID)
@@ -602,10 +611,19 @@ func fixtureSubgraph(_, _ string, params Params) map[string]any {
 		}
 		frontier = next
 	}
+	seedAt := map[string]int{}
+	for i, id := range order {
+		if hop[id] == 0 {
+			seedAt[id] = i
+		}
+	}
 	sort.SliceStable(order, func(i, j int) bool {
 		a, b := order[i], order[j]
 		if hop[a] != hop[b] {
 			return hop[a] < hop[b]
+		}
+		if hop[a] == 0 {
+			return seedAt[a] < seedAt[b]
 		}
 		if degree(a) != degree(b) {
 			return degree(a) > degree(b)
@@ -618,8 +636,10 @@ func fixtureSubgraph(_, _ string, params Params) map[string]any {
 	}
 	kept := map[string]bool{}
 	nodes := make([]any, 0, len(order))
+	hops := map[string]any{}
 	for _, id := range order {
 		kept[id] = true
+		hops[id] = hop[id]
 		if entity, found := fixtureLookup(id); found {
 			nodes = append(nodes, fixtureEntityRow(entity))
 		}
@@ -628,12 +648,27 @@ func fixtureSubgraph(_, _ string, params Params) map[string]any {
 	for _, relation := range FixtureRelations {
 		if kept[relation.From] && kept[relation.To] {
 			edges = append(edges, map[string]any{
-				"source": relation.From, "target": relation.To, "relation_type": relation.Type})
+				"source": relation.From, "target": relation.To, "type": relation.Type,
+				"properties": map[string]any{}})
 		}
 	}
+	keptSeeds, droppedSeeds := []any{}, []any{}
+	for _, id := range seeds {
+		if _, isSeed := seedAt[id]; !isSeed {
+			continue
+		}
+		if kept[id] {
+			keptSeeds = append(keptSeeds, id)
+		} else {
+			droppedSeeds = append(droppedSeeds, id)
+		}
+		delete(seedAt, id)
+	}
 	return fixtureAnswer(params, map[string]any{
-		"nodes": nodes, "edges": edges, "truncated": reachable > len(order),
-		"reachable_total": reachable, "revision": 0,
+		"nodes": nodes, "edges": edges, "hops": hops, "seeds": keptSeeds,
+		"dropped_seeds": droppedSeeds, "missing": missing, "max_nodes": maxNodes,
+		"total_nodes": len(nodes), "total_edges": len(edges),
+		"truncated": reachable > len(order), "reachable_total": reachable, "revision": 0,
 	}, fmt.Sprintf("# Subgraph (%d of %d reachable nodes, %d edges)\n", len(nodes), reachable, len(edges)))
 }
 

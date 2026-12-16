@@ -115,6 +115,52 @@ func TestSettleNamesTheModelTheEngineAnswersWith(t *testing.T) {
 	}
 }
 
+// The engine also reads `toolkit_configuration_llm_model` after
+// `llm_model`, and the host overlays that key from the tool arguments too.
+// A caller choosing through it is checked like one choosing through
+// `llm_model`; the configuration's `llm_model` still wins over it, as in the
+// engine.
+func TestTheSecondModelKeyIsCheckedToo(t *testing.T) {
+	for name, tc := range map[string]struct {
+		body      string
+		wantModel string
+		wantErr   error
+		wantReads int
+	}{
+		"chosen through the second key with no configured model": {
+			body:    `{"configuration":{"parameters":{}},"parameters":{"toolkit_configuration_llm_model":"elsewhere"}}`,
+			wantErr: ErrModelNotAvailable, wantReads: 1,
+		},
+		"admitted through the second key": {
+			body:      `{"configuration":{"parameters":{}},"parameters":{"toolkit_configuration_llm_model":"chosen"}}`,
+			wantModel: "chosen", wantReads: 1,
+		},
+		"the configured llm_model outranks the second key": {
+			body:      `{"configuration":{"parameters":{"llm_model":"toolkit-model"}},"parameters":{"toolkit_configuration_llm_model":"elsewhere"}}`,
+			wantModel: "toolkit-model",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			catalogue := &availabilityStub{models: map[string]bool{"chosen": true}}
+			rewrite := CallbackOnly("inventory", &countingMinter{}, catalogue, PlatformRouteBase, time.Minute)
+			rewritten, _, err := rewrite(context.Background(), strings.NewReader(tc.body), 7, 3)
+			switch {
+			case tc.wantErr != nil:
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("err = %v, want %v", err, tc.wantErr)
+				}
+			case err != nil:
+				t.Fatal(err)
+			case settledModel(t, rewritten) != tc.wantModel:
+				t.Fatalf("model_name = %q, want %q", settledModel(t, rewritten), tc.wantModel)
+			}
+			if catalogue.reads != tc.wantReads {
+				t.Fatalf("catalogue reads = %d, want %d", catalogue.reads, tc.wantReads)
+			}
+		})
+	}
+}
+
 // A refused model is a rejection (4xx), not an outage.
 func TestARefusedModelIsARejection(t *testing.T) {
 	if !errors.Is(ErrModelNotAvailable, ErrRejected) {

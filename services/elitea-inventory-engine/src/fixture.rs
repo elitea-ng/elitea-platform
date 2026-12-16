@@ -628,12 +628,9 @@ fn get_entities_by_ids(graph: &FixtureGraph, params: &Map<String, Value>) -> Val
     answer(params, &json!({"entities": rows, "missing": missing}), text)
 }
 
-/// `get_subgraph` (#3970): breadth first from the seeds (`seeds`, else the
-/// entities a `query` matches) over both directions, at most `depth` (1–3)
-/// hops, ranked by hop, then degree (most edges first), then id, and cut at
-/// `max_nodes` (default 500, at most 2,000). The canned graph applies no
-/// type, layer, relation or source filter.
-fn get_subgraph(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
+/// `get_subgraph`'s seeds: the named ids the graph holds, else the entities a
+/// `query` matches; and the named ids it does not hold.
+fn subgraph_seeds(graph: &FixtureGraph, params: &Map<String, Value>) -> (Vec<String>, Vec<String>) {
     let named: Vec<String> = match param(params, "seeds") {
         Some(Value::Array(items)) => items
             .iter()
@@ -643,7 +640,13 @@ fn get_subgraph(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
         _ => Vec::new(),
     };
     let query = first_str(params, &["query"]).trim().to_lowercase();
-    let seeds: Vec<String> = if named.iter().any(|id| !id.is_empty()) {
+    let named: Vec<String> = named.into_iter().filter(|id| !id.is_empty()).collect();
+    let missing: Vec<String> = named
+        .iter()
+        .filter(|id| graph.lookup(id).is_none())
+        .cloned()
+        .collect();
+    let seeds: Vec<String> = if !named.is_empty() {
         named
             .iter()
             .filter_map(|id| graph.lookup(id).map(|entity| entity.id.clone()))
@@ -657,6 +660,18 @@ fn get_subgraph(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
             .map(|entity| entity.id.clone())
             .collect()
     };
+    (seeds, missing)
+}
+
+/// `get_subgraph` (#3970): breadth first from the seeds (`seeds`, else the
+/// entities a `query` matches) over both directions, at most `depth` (1–3)
+/// hops, the seeds first in their order, then by hop, then degree (most
+/// edges first), then id, and cut at `max_nodes` (default 500, at most
+/// 2,000). The answer has the native engine's keys and edge shape
+/// (`type`, `properties`). The canned graph applies no type, layer,
+/// relation or source filter.
+fn get_subgraph(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
+    let (seeds, missing) = subgraph_seeds(graph, params);
     let number = |key: &str, default: i64| {
         param(params, key)
             .and_then(|value| value.as_i64().or_else(|| py_str(value).trim().parse().ok()))
@@ -697,10 +712,28 @@ fn get_subgraph(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
         }
         frontier = next;
     }
-    hops.sort_by_key(|(id, hop)| (*hop, std::cmp::Reverse(degree(id)), id.clone()));
+    let seeds: Vec<String> = hops
+        .iter()
+        .filter(|(_, hop)| *hop == 0)
+        .map(|(id, _)| id.clone())
+        .collect();
+    hops.sort_by_key(|(id, hop)| {
+        let seed = seeds
+            .iter()
+            .position(|seed| seed == id)
+            .unwrap_or(usize::MAX);
+        (*hop, seed, std::cmp::Reverse(degree(id)), id.clone())
+    });
     let reachable = hops.len();
     hops.truncate(max_nodes);
     let kept: Vec<&str> = hops.iter().map(|(id, _)| id.as_str()).collect();
+    let (kept_seeds, dropped_seeds): (Vec<String>, Vec<String>) = seeds
+        .into_iter()
+        .partition(|seed| kept.contains(&seed.as_str()));
+    let hop_of: Map<String, Value> = hops
+        .iter()
+        .map(|(id, hop)| (id.clone(), json!(hop)))
+        .collect();
     let nodes: Vec<Value> = kept
         .iter()
         .filter_map(|id| graph.lookup(id).map(Entity::row))
@@ -711,7 +744,7 @@ fn get_subgraph(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
         .filter(|relation| {
             kept.contains(&relation.source.as_str()) && kept.contains(&relation.target.as_str())
         })
-        .map(|relation| json!({"source": relation.source, "target": relation.target, "relation_type": relation.relation_type}))
+        .map(|relation| json!({"source": relation.source, "target": relation.target, "type": relation.relation_type, "properties": {}}))
         .collect();
     let text = format!(
         "# Subgraph ({} of {reachable} reachable nodes, {} edges)\n",
@@ -721,8 +754,10 @@ fn get_subgraph(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
     answer(
         params,
         &json!({
-            "nodes": nodes, "edges": edges, "truncated": reachable > kept.len(),
-            "reachable_total": reachable, "revision": 0,
+            "total_nodes": nodes.len(), "total_edges": edges.len(),
+            "nodes": nodes, "edges": edges, "hops": hop_of, "seeds": kept_seeds,
+            "dropped_seeds": dropped_seeds, "missing": missing, "max_nodes": max_nodes,
+            "truncated": reachable > kept.len(), "reachable_total": reachable, "revision": 0,
         }),
         text,
     )

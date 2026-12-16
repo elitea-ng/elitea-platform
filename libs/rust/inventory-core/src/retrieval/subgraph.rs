@@ -5,8 +5,8 @@
 //! (or a search that finds them), walks at most three hops in both
 //! directions, and answers at most `max_nodes` (default 500, never more than
 //! 2,000). What it keeps when it must cut is the nearest and most connected:
-//! the reached nodes are ranked by hop distance, then by degree (most edges
-//! first), then by id. It answers only the edges between the nodes it
+//! the seeds first, in the order named (or found), then the reached nodes by
+//! hop distance, then by degree (most edges first), then by id. It answers only the edges between the nodes it
 //! returns, and says how many nodes were reachable before the cut.
 //!
 //! The view it reads is the caller's (ADR-0028 D3): the runner hands every
@@ -146,12 +146,19 @@ fn seeds_of(
 /// The bounded neighbourhood.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Subgraph {
-    /// The returned ids, ranked (hop, degree descending, id), with their hop.
+    /// The returned ids, ranked (seeds in order, then hop, degree
+    /// descending, id), with their hop.
     pub nodes: Vec<(String, usize)>,
     /// The nodes reachable within the depth, before the cap.
     pub reachable_total: usize,
+    /// The seeds returned.
     pub seeds: Vec<String>,
+    /// The seeds the cap cut (only when `max_nodes` is below their count).
+    pub dropped_seeds: Vec<String>,
+    /// Named seeds the caller's view does not hold.
     pub missing: Vec<String>,
+    /// The cap applied: `max_nodes` clamped to `1..=MAX_NODES_CAP`.
+    pub max_nodes: usize,
 }
 
 impl Subgraph {
@@ -164,8 +171,8 @@ impl Subgraph {
 
 /// Walk `depth` hops out from `seeds` in both directions over the admitted
 /// relations, keeping the nodes the filter admits (a seed is always kept):
-/// every reached id with its hop, ranked by hop, then degree (most edges
-/// first), then id.
+/// every reached id with its hop, the seeds first in their order, then the
+/// rest by hop, then degree (most edges first), then id.
 #[must_use]
 pub fn walk(
     view: &GraphView,
@@ -197,7 +204,10 @@ pub fn walk(
         frontier = next;
     }
     let mut ranked: Vec<(String, usize)> = hops.into_iter().collect();
-    ranked.sort_by_cached_key(|(id, hop)| (*hop, Reverse(degree(view, id)), id.clone()));
+    ranked.sort_by_cached_key(|(id, hop)| {
+        let seed = seeds.get_index_of(id).unwrap_or(usize::MAX);
+        (*hop, seed, Reverse(degree(view, id)), id.clone())
+    });
     ranked
 }
 
@@ -225,11 +235,16 @@ pub fn subgraph(view: &GraphView, params: &Map<String, Value>) -> Result<Subgrap
     );
     let reachable_total = ranked.len();
     ranked.truncate(max_nodes);
+    let (kept, dropped_seeds): (Vec<String>, Vec<String>) = seeds
+        .into_iter()
+        .partition(|seed| ranked.iter().any(|(id, _)| id == seed));
     Ok(Subgraph {
         nodes: ranked,
         reachable_total,
-        seeds: seeds.into_iter().collect(),
+        seeds: kept,
+        dropped_seeds,
         missing,
+        max_nodes,
     })
 }
 
@@ -279,7 +294,9 @@ pub fn get_subgraph(view: &GraphView, params: &Map<String, Value>) -> Result<Str
             "edges": edges,
             "hops": hops,
             "seeds": found.seeds,
+            "dropped_seeds": found.dropped_seeds,
             "missing": found.missing,
+            "max_nodes": found.max_nodes,
             "truncated": found.truncated(),
             "reachable_total": found.reachable_total,
             "total_nodes": found.nodes.len(),

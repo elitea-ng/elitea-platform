@@ -150,6 +150,37 @@ pub fn history_param(params: &Map<String, Value>) -> Vec<Turn> {
     turns.into_iter().skip(skip).collect()
 }
 
+/// The history as a conversation a provider accepts ahead of the question:
+/// user and assistant turns alternating, starting with the user's and ending
+/// with the assistant's. A client that resends its whole transcript sends the
+/// pending question as the last turn, and providers refuse two user turns in
+/// a row or a conversation that opens with the assistant. So a trailing user
+/// turn is dropped (the question asks it now), adjacent turns of one role
+/// are joined (each join still cut to [`MAX_TURN_BYTES`]), and leading
+/// assistant turns are dropped.
+#[must_use]
+pub fn alternating(turns: Vec<Turn>) -> Vec<Turn> {
+    let mut joined: Vec<Turn> = Vec::with_capacity(turns.len());
+    for turn in turns {
+        match joined.last_mut() {
+            Some(last) if last.user == turn.user => {
+                let both = format!("{}\n\n{}", last.content, turn.content);
+                cut(&both, MAX_TURN_BYTES).clone_into(&mut last.content);
+            }
+            _ => joined.push(turn),
+        }
+    }
+    while joined.last().is_some_and(|turn| turn.user) {
+        joined.pop();
+    }
+    let first_user = joined
+        .iter()
+        .position(|turn| turn.user)
+        .unwrap_or(joined.len());
+    joined.drain(..first_user);
+    joined
+}
+
 /// `text` cut to at most `bytes`, at a character boundary.
 fn cut(text: &str, bytes: usize) -> &str {
     if text.len() <= bytes {
@@ -198,7 +229,7 @@ impl Question {
             layers: list_param(params, "layers"),
             depth: params.get("depth").cloned().unwrap_or(json!(2)),
             max_nodes: params.get("max_nodes").cloned().unwrap_or(json!(500)),
-            history: history_param(params),
+            history: alternating(history_param(params)),
         })
     }
 
@@ -1053,6 +1084,39 @@ mod tests {
             ),
             Vec::<Turn>::new()
         );
+    }
+
+    /// A resent transcript (ending with the pending question), a history that
+    /// the cut left opening with the assistant, and two turns of one role in
+    /// a row all become a conversation that alternates, opens with the user
+    /// and ends with the assistant.
+    #[test]
+    fn the_history_alternates_from_the_user_to_the_assistant() {
+        let turn = |user: bool, content: &str| Turn {
+            user,
+            content: content.to_owned(),
+        };
+        let history = alternating(vec![
+            turn(false, "an answer the cut orphaned"),
+            turn(true, "What sends the e-mails?"),
+            turn(true, "And the SMS?"),
+            turn(false, "The `Mailer` class."),
+            turn(true, "and how does it retry?"),
+        ]);
+        assert_eq!(
+            history,
+            [
+                turn(true, "What sends the e-mails?\n\nAnd the SMS?"),
+                turn(false, "The `Mailer` class."),
+            ]
+        );
+        let question = Question::from_params(
+            json!({"question": "q", "history": [{"role": "user", "content": "q"}]})
+                .as_object()
+                .unwrap_or(&Map::new()),
+        )
+        .unwrap_or_default();
+        assert_eq!(question.history, Vec::<Turn>::new());
     }
 
     /// #3970: the JSON report carries the cited entities as ids and the

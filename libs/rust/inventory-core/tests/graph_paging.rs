@@ -339,6 +339,29 @@ fn get_subgraph_clamps_max_nodes_to_the_hard_cap() {
     assert_eq!(default["nodes"].as_array().map(Vec::len), Some(500));
 }
 
+/// Review of #3977: the seeds come first in the order named, so a cap below
+/// their count keeps the first named; the answer says which seeds it cut
+/// and the cap it applied (a cap of 0 is applied as 1, and says so).
+#[test]
+fn get_subgraph_keeps_the_seeds_in_order_and_reports_the_cut_and_the_cap() {
+    let view = tree_view();
+    // a5 has fewer edges than a0 (6 against 7): ranked by degree it would
+    // lose to a0, named first it is kept.
+    let cut = subgraph(&view, &json!({"seeds": ["a5", "a0", "a1"], "max_nodes": 2}));
+    assert_eq!(node_ids(&cut), ["a5", "a0"]);
+    assert_eq!(cut["seeds"], json!(["a5", "a0"]));
+    assert_eq!(cut["dropped_seeds"], json!(["a1"]));
+    assert_eq!(cut["max_nodes"], json!(2));
+    let zero = subgraph(&view, &json!({"seeds": ["root"], "max_nodes": 0}));
+    assert_eq!(zero["max_nodes"], json!(1));
+    assert_eq!(node_ids(&zero), ["root"]);
+    assert_eq!(zero["dropped_seeds"], json!([]));
+    // The edge shape is every other read tool's.
+    let edge = &subgraph(&view, &json!({"seeds": ["root"], "max_nodes": 2}))["edges"][0];
+    assert_eq!(edge["type"], json!("calls"), "{edge}");
+    assert!(edge.get("relation_type").is_none(), "{edge}");
+}
+
 #[test]
 fn get_subgraph_filters_types_relations_and_sources_and_seeds_from_a_query() {
     let view = tree_view();
@@ -433,4 +456,23 @@ fn get_entities_by_ids_is_bounded_and_reports_the_revision() {
         &json!({"entity_ids": ["a0", "a1"]}),
     );
     assert_eq!(whole["truncated"], json!(false));
+    // Review of #3977: the default text form says it was cut, and the JSON
+    // form counts only the bridges that survived the cut.
+    let text = run(
+        &view,
+        "inventory",
+        "get_entities_by_ids",
+        &json!({"entity_ids": ["a0", "a5"], "max_nodes": 2, "output_format": "text"}),
+    );
+    assert!(
+        text.contains("Showing 2 of 3 entities (max_nodes)"),
+        "{text}"
+    );
+    let bridged = json_of(
+        &view,
+        "get_entities_by_ids",
+        &json!({"entity_ids": ["a0", "a5"], "max_nodes": 2}),
+    );
+    assert_eq!(bridged["truncated"], json!(true));
+    assert_eq!(bridged["bridging_nodes_added"], json!(0));
 }
