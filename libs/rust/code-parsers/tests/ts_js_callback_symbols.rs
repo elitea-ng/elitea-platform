@@ -4219,8 +4219,10 @@ export namespace AliasNs {
   import Db = Other.Db;
   export function f(d: Db) { d.run(); }
 }
-export namespace MergedNs { export interface Db { run(): void } }
-export namespace MergedNs { export function f(d: Db) { d.run(); } }
+export namespace SingleNs {
+  export interface Db { run(): void }
+  export function f(d: Db) { d.run(); }
+}
 export namespace TextNs {
   export function spaces() {}
   export function noSpace() { spaces(); }
@@ -4264,10 +4266,22 @@ export function genericRef<T>(x: T): T { return x; }
             && r.target_symbol == "types.Cache.ping"
             && r.target_file.as_deref() == Some("types.ts")
     }));
-    assert!(calls.iter().any(|r| {
-        r.source_symbol == "main.localRefsAndClassStatic"
-            && r.target_symbol == "main.localRefsAndClassStatic.LocalBox.make"
-    }));
+    assert!(
+        !calls.iter().any(|r| {
+            r.source_symbol == "main.localRefsAndClassStatic"
+                && r.target_symbol == "main.localRefsAndClassStatic.LocalBox.make"
+        }),
+        "removed local container call must not resolve cross-scope: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.localRefsAndClassStatic"
+                && r.target_symbol == "LocalBox.make"
+                && r.target_file.is_none()
+                && r.annotations.get("local") == Some(&json!(true))
+        }),
+        "local container call should remain unlinked and marked local: {calls:#?}"
+    );
     assert!(calls.iter().any(|r| {
         r.source_symbol == "main.TextNs.noSpace" && r.target_symbol == "main.TextNs.spaces"
     }));
@@ -4449,5 +4463,409 @@ export class BadHeader {
             r.source_symbol == "err.BadHeader.bad" && r.target_symbol == "types.Db.run"
         }),
         "{err_calls:#?}"
+    );
+}
+
+#[test]
+fn ts_local_container_shadowing_and_static_instance_class_call_guards() {
+    let db_ts = r"
+export class Db {
+  static run(): void {}
+  run(): void {}
+}
+export class Item {
+  make(): void {}
+  get label(): string { return 'x'; }
+  static build(): void {}
+}
+export function go(): void {}
+";
+    let main_ts = r"
+import { Db, Item, go } from './db';
+
+export class Top { static go(): void {} }
+export class Inner { static go(): void {} }
+
+export function innerBlockDoesNotLeakContainer() {
+  {
+    class Top { static go(): void {} }
+  }
+  Top.go();
+}
+
+export function defaultParamDoesNotSeeBodyContainer(x = Top.go()) {
+  class Top { static go(): void {} }
+  return x;
+}
+
+class BoxOwner {
+  m() { Inner.go(); }
+}
+namespace BoxOwner {
+  export class Inner { static go(): void {} }
+}
+
+export namespace NsShadowsImport {
+  class Db { static run(): void {} }
+  export function helper() {}
+  export function runAll() {
+    Db.run();
+    const d = new Db();
+    d.run();
+    helper();
+  }
+}
+
+export function missingStaticStaysLocal() {
+  class LocalOnly { static ok(): void {} }
+  LocalOnly.go();
+  Top.missing();
+}
+
+export function sameFileClassMemberCalls() {
+  Item.make();
+  Item.label();
+  Item.build();
+  const it = new Item();
+  it.make();
+}
+
+export function returnedClassExprOwnName() {
+  return class Top {
+    m() { Top.go(); }
+  };
+}
+
+export const assignedClassExprOwnName = class Top {
+  m() { Top.go(); }
+};
+
+export function useOtherTop() {
+  return [go, BoxOwner];
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[("db.ts", db_ts), ("main.ts", main_ts)],
+        ParseOptions::ekg_v2(),
+    );
+    let calls: Vec<_> = res["main.ts"]
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.innerBlockDoesNotLeakContainer"
+                && r.target_symbol == "main.Top.go"
+                && r.target_file.is_none()
+        }),
+        "outer call must resolve to module Top.go: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.defaultParamDoesNotSeeBodyContainer"
+                && r.target_symbol == "main.Top.go"
+                && r.target_file.is_none()
+        }),
+        "default param must resolve to module Top.go: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.BoxOwner.m"
+                && r.target_symbol == "main.Inner.go"
+                && r.target_file.is_none()
+        }),
+        "class merged with namespace must resolve Inner.go to module Inner.go: {calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.source_symbol == "main.NsShadowsImport.runAll"
+                && r.target_file.as_deref() == Some("db.ts")
+        }),
+        "namespace class must shadow imported Db: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.NsShadowsImport.runAll"
+                && r.target_symbol == "main.NsShadowsImport.helper"
+        }),
+        "bare namespace-internal call must still resolve: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.NsShadowsImport.runAll"
+                && r.target_symbol == "Db.run"
+                && r.annotations.get("local") == Some(&json!(true))
+        }),
+        "namespace-shadowed Db.run should be marked local: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.missingStaticStaysLocal"
+                && r.target_symbol == "LocalOnly.go"
+                && r.target_file.is_none()
+                && r.annotations.get("local") == Some(&json!(true))
+        }),
+        "missing static on local class must be marked local: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.missingStaticStaysLocal"
+                && r.target_symbol == "Top.missing"
+                && r.target_file.is_none()
+                && r.annotations.get("local") == Some(&json!(true))
+        }),
+        "missing static on file-top class must be marked local: {calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.source_symbol == "main.sameFileClassMemberCalls"
+                && r.target_file.as_deref() == Some("db.ts")
+                && (r.target_symbol == "db.Item.make"
+                    && r.annotations.get("receiver") == Some(&json!("name"))
+                    && r.annotations.get("receiver_name") == Some(&json!("Item")))
+        }),
+        "instance method called on imported class must not link: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.sameFileClassMemberCalls"
+                && r.target_symbol == "Item.make"
+                && r.target_file.is_none()
+                && r.annotations.get("local") == Some(&json!(true))
+        }) && calls.iter().any(|r| {
+            r.source_symbol == "main.sameFileClassMemberCalls"
+                && r.target_symbol == "Item.label"
+                && r.target_file.is_none()
+                && r.annotations.get("local") == Some(&json!(true))
+        }),
+        "instance method and getter called on class must be marked local: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.sameFileClassMemberCalls"
+                && r.target_symbol == "db.Item.build"
+                && r.target_file.as_deref() == Some("db.ts")
+        }) && calls.iter().any(|r| {
+            r.source_symbol == "main.sameFileClassMemberCalls"
+                && r.target_symbol == "db.Item.make"
+                && r.target_file.as_deref() == Some("db.ts")
+                && r.annotations.get("receiver_name") == Some(&json!("it"))
+        }),
+        "static class call and instance call via new must still resolve: {calls:#?}"
+    );
+    for expr_src in ["main.returnedClassExprOwnName.m", "main.m"] {
+        assert!(
+            !calls
+                .iter()
+                .any(|r| r.source_symbol == expr_src && r.target_symbol == "main.Top.go"),
+            "class expression own name {expr_src} leaked to module Top.go: {calls:#?}"
+        );
+        assert!(
+            calls.iter().any(|r| {
+                r.source_symbol == expr_src
+                    && r.target_symbol == "Top.go"
+                    && r.annotations.get("local") == Some(&json!(true))
+            }),
+            "class expression own name call {expr_src} must be marked local: {calls:#?}"
+        );
+    }
+}
+
+#[test]
+fn ts_error_recovery_module_block_preserves_following_calls() {
+    let worker_ts = r"
+export class Worker {
+  step1(): void {}
+  step2(): void {}
+  step3(): void {}
+}
+export function helperA(): void {}
+export function helperB(): void {}
+";
+    let main_ts = r"
+import { Worker, helperA, helperB } from './worker';
+export interface RecoveredBroken {
+  validProp: Worker;
+  syntaxError(a: );
+}
+export function runAfterError(w: Worker) {
+  w.step1();
+  w.step2();
+  w.step3();
+  helperA();
+  helperB();
+  w.step1();
+  w.step2();
+  w.step3();
+  helperA();
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[("worker.ts", worker_ts), ("main.ts", main_ts)],
+        ParseOptions::ekg_v2(),
+    );
+    let resolved_after_err = res["main.ts"]
+        .relationships
+        .iter()
+        .filter(|r| {
+            r.relationship_type == RelationshipType::Calls
+                && r.source_symbol == "main.runAfterError"
+                && r.target_file.as_deref() == Some("worker.ts")
+        })
+        .count();
+    assert_eq!(resolved_after_err, 9, "{:#?}", res["main.ts"].relationships);
+}
+
+#[test]
+fn ts_type_param_header_scan_comma_bounds_unclosed_and_modifier_pins() {
+    let types_ts = r"
+export class Bound { work(): void {} }
+export class OuterDefault { work(): void {} }
+export class U { work(): void {} }
+export class Good { work(): void {} }
+";
+    let main_ts = r"
+import { Bound, OuterDefault, U, Good } from './types';
+
+export function commaReset<T extends Bound, U>(x: U, y: Bound): Bound {
+  x.work();
+  y.work();
+  return y;
+}
+
+export function boundAndDefault<T extends Bound = OuterDefault>(a: Bound, b: OuterDefault) {
+  a.work();
+  b.work();
+}
+
+export function missingCloseAngle<Good(x: Good) {
+  x.work();
+}
+
+export function afterMissingClose(g: Good) {
+  g.work();
+}
+
+export class ModifiersOnly<in out T, const U> {
+  m(u: U, g: Good) {
+    u.work();
+    g.work();
+  }
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[("types.ts", types_ts), ("main.ts", main_ts)],
+        ParseOptions::ekg_v2(),
+    );
+    let doc = &res["main.ts"];
+    let calls: Vec<_> = doc
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+    let type_refs: Vec<_> = doc
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::References)
+        .collect();
+
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.commaReset"
+                && r.target_file.as_deref() == Some("types.ts")
+                && r.target_symbol == "types.Bound.work"
+        }),
+        "Bound in commaReset must still resolve: {calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.source_symbol == "main.commaReset"
+                && r.target_file.as_deref() == Some("types.ts")
+                && r.target_symbol == "types.U.work"
+        }),
+        "U after comma in type param list must remain shadowed: {calls:#?}"
+    );
+    assert!(
+        type_refs.iter().any(|r| {
+            r.source_symbol == "main.boundAndDefault"
+                && r.target_file.as_deref() == Some("types.ts")
+                && r.target_symbol == "types.Bound"
+        }) && type_refs.iter().any(|r| {
+            r.source_symbol == "main.boundAndDefault"
+                && r.target_file.as_deref() == Some("types.ts")
+                && r.target_symbol == "types.OuterDefault"
+        }),
+        "bounds and defaults must still emit external references: {type_refs:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.source_symbol == "main.missingCloseAngle"
+                && r.target_file.as_deref() == Some("types.ts")
+        }),
+        "unclosed header must poison bindings in that declaration: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "main.afterMissingClose"
+                && r.target_file.as_deref() == Some("types.ts")
+                && r.target_symbol == "types.Good.work"
+        }),
+        "unclosed header poison must not leak to following declarations: {calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.source_symbol == "main.ModifiersOnly.m" && r.target_symbol == "types.U.work"
+        }) && calls.iter().any(|r| {
+            r.source_symbol == "main.ModifiersOnly.m" && r.target_symbol == "types.Good.work"
+        }),
+        "variance and const modifiers must still bind U as type param: {calls:#?}"
+    );
+}
+
+#[test]
+fn ts_reopened_namespace_scales_linearly() {
+    fn make_reopened(n: usize) -> String {
+        use std::fmt::Write;
+        let mut s = String::new();
+        for i in 0..n {
+            let _ = writeln!(
+                s,
+                "export namespace Big {{ export type T{i} = number; export function f{i}(): T{i} {{ return {i}; }} }}"
+            );
+        }
+        s
+    }
+
+    let small = make_reopened(1_000);
+    let large = make_reopened(4_000);
+
+    let t0 = Instant::now();
+    let r_small = parse_repo("typescript", &[("big.ts", &small)], ParseOptions::ekg_v2());
+    let d_small = t0.elapsed().as_micros().max(1);
+
+    let t1 = Instant::now();
+    let r_large = parse_repo("typescript", &[("big.ts", &large)], ParseOptions::ekg_v2());
+    let d_large = t1.elapsed().as_micros().max(1);
+
+    assert_eq!(r_small["big.ts"].errors, Vec::<String>::new());
+    assert_eq!(r_large["big.ts"].errors, Vec::<String>::new());
+    assert!(
+        r_large["big.ts"].symbols.len() >= 12_000,
+        "expected symbols for 4k reopened namespace blocks"
+    );
+    let ratio_4x_x100 = (d_large * 100) / d_small;
+    let max_ratio = if cfg!(not(debug_assertions)) {
+        750
+    } else {
+        950
+    };
+    assert!(
+        ratio_4x_x100 < max_ratio,
+        "reopened namespace scaling superlinear: 1k={d_small}us 4k={d_large}us (ratio={ratio_4x_x100})"
     );
 }

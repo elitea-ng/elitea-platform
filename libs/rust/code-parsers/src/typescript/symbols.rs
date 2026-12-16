@@ -131,7 +131,6 @@ pub(super) struct SymbolExtractor<'a> {
     stem: String,
     tsx_mode: bool,
     enhanced_graph: bool,
-    merged_ns_types: &'a super::MergedNsLocalTypes,
     pub(super) symbols: Vec<Symbol>,
     pub(super) relationships: Vec<Relationship>,
     pub(super) field_receiver_types: HashMap<(super::FieldOwnerKey, String), String>,
@@ -169,19 +168,13 @@ pub(super) struct SymbolExtractor<'a> {
 }
 
 impl<'a> SymbolExtractor<'a> {
-    pub(super) fn new(
-        source: &'a Source,
-        file_path: &'a str,
-        enhanced_graph: bool,
-        merged_ns_types: &'a super::MergedNsLocalTypes,
-    ) -> Self {
+    pub(super) fn new(source: &'a Source, file_path: &'a str, enhanced_graph: bool) -> Self {
         Self {
             source,
             file_path,
             stem: stem(file_path),
             tsx_mode: is_tsx(file_path),
             enhanced_graph,
-            merged_ns_types,
             symbols: Vec::new(),
             relationships: Vec::new(),
             field_receiver_types: HashMap::new(),
@@ -2617,8 +2610,6 @@ impl<'a> SymbolExtractor<'a> {
         }
         let saved_len = self.scope_stack.len();
         let saved_ns_len = self.active_ns_prefix.len();
-        let cid = self.current_container_id();
-        let mut pushed_merged = 0usize;
         for seg in &segs {
             let parent = self.parent_symbol();
             let full_name = Self::qualify(parent.as_ref(), seg);
@@ -2628,27 +2619,14 @@ impl<'a> SymbolExtractor<'a> {
             self.symbols.push(sym);
             self.scope_stack.push(seg.clone());
             self.active_ns_prefix.push(seg.clone());
-            if let Some(shared) = self
-                .merged_ns_types
-                .get(&(cid, self.active_ns_prefix.clone()))
-                .cloned()
-            {
-                self.blocked_types.push_shared_local_types(shared);
-                pushed_merged += 1;
-            }
         }
         if let Some(body) = find_child(node, &["statement_block"]) {
-            if pushed_merged == 0 {
-                self.blocked_types.push_local_types(body, self.source);
-                pushed_merged = 1;
-            }
+            self.blocked_types.push_local_types(body, self.source);
             self.push_fn_type_alias_scope_from_blocked();
             self.namespace_depth += 1;
             self.visit_children_with_ctx(body);
             self.namespace_depth -= 1;
             self.pop_fn_type_alias_scope();
-        }
-        for _ in 0..pushed_merged {
             self.blocked_types.pop();
         }
         self.active_ns_prefix.truncate(saved_ns_len);
