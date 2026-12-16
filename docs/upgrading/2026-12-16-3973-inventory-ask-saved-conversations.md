@@ -13,7 +13,7 @@ sent. The answer is written when the run's terminal poll passes through the
 facade, with the answer text and, in the message's `meta.result`, the
 document's `citations`, `entities` and token counts.
 
-**API (additive, no client contract version bump yet — see the PR).**
+**API (additive; client contract stays 1.134 — `invokeInventoryTool` is not part of it).**
 `POST /api/v2/inventory/tools/{project_id}/{toolkit_name}/{tool_name}/invoke`
 (`invokeInventoryTool`) accepts two optional request headers:
 
