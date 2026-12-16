@@ -88,22 +88,44 @@ Two changes address it:
 
    Over 2026-11-20 to 2026-11-23, 37 of the 87 runs that started the macOS host would not start it now. Four of
    the five jobs GitHub never acquired came from those runs.
-2. **One second attempt, and a verdict.** If the macOS host job fails or is cancelled, `host-runner` (on the
-   pool) reads the API through `scripts/ci/runner-acquired.mjs`. The job counts as never acquired only when all
-   of these hold: it had no runner, it ran no step, and it carries GitHub's annotation. In that case
-   `desktop-second-attempt` runs the same steps once on `macos-latest`
-   (`.github/actions/desktop-host-checks`). It restores the same cache entry and never writes it. A job that
-   ran and failed, timed out, or was cancelled by a newer push gets no second attempt.
+2. **One second attempt.** `ci-desktop.yml`'s macOS host (`desktop`) and `ci-local-tools-macos.yml`'s
+   `seatbelt` each have a probe job (`host-runner`, `seatbelt-runner`, on the pool) and a second attempt
+   (`desktop-second-attempt`, `seatbelt-second-attempt`). When the first attempt did not pass, the probe reads
+   the API through `scripts/ci/runner-acquired.mjs`. The job counts as never acquired only when all of these
+   hold: it had no runner, it ran no step, and it carries GitHub's annotation. In that case the second attempt
+   runs the same steps once on `macos-latest`, from the same local action (`.github/actions/desktop-host-checks`,
+   `.github/actions/local-tools-macos-checks`). The desktop one restores the same cache entry and never writes
+   it. A job that ran and failed, timed out, or was cancelled by a newer push gets no second attempt. A second
+   attempt is named after the first plus " — second attempt (the first got no runner)": the gate finds it by
+   that name, and `runner-acquired.test.mjs` holds both workflows to it.
 
-   The workflow's own result stays failed, because the first job stays cancelled. So `ci-desktop.yml`'s
-   `verdict` job publishes the output `verdict`. The value is `pass` only when every job passed, or when the
-   host was never acquired and its second attempt ran and passed. `ci-gate` accepts a failed or cancelled
-   `ci-desktop` only when `verdict` is exactly `pass`, and it posts a notice when it does. The gate never goes
-   green for a job that did not run.
+   **`abandoned`, not `cancelled` (#3979).** The jobs API reports a never-acquired job as `cancelled`, but in
+   the expression context `needs.<job>.result` reads `abandoned`, a value GitHub does not document. The
+   calling job in `ci.yml` reads `abandoned` too, and its `outputs` are empty. Run 49859250761 (PR #3928)
+   shows both: the probe's `if` listed `failure` and `cancelled`, so it was false and the probe and the second
+   attempt were skipped; and the old `verdict` job set `verdict=fail`, but `ci-gate` read `"outputs": {}`. So
+   nothing compares a result with a list of failure words any more. A probe's `if` asks only whether the job
+   did not pass (`!= 'success' && != 'skipped'`), and `ci-gate.mjs` treats every result other than `success`
+   or `skipped` as "did not pass".
 
-The trade-off: in the never-acquired case the first job still shows red in the check list. That mark is
-GitHub's, and `ci-gate` is the verdict. If the second attempt is not acquired either, `ci-gate` fails and says
-so. Push again later. Re-running the jobs does not help, because the capacity is GitHub's.
+3. **The gate reads the jobs, not an output.** For every workflow in its `needs` that did not pass,
+   `ci-gate` (and `fast-gate`) lists this run's latest jobs and judges each workflow
+   (`judgeCalledWorkflow` in `runner-acquired.mjs`):
+
+   - **pass**: every job of it that did not pass was never acquired, and its second attempt ran and passed.
+     The gate counts the workflow as passed and posts a notice.
+   - **no runner**: a job got no runner on its last try (a second attempt that was never acquired either, or
+     a never-acquired job with no second attempt). Nothing failed and nothing ran, so there is no verdict.
+     The gate force-cancels its own run and ends grey, not red and not green, like a superseded run. A grey
+     gate does not satisfy the required check, so the pull request cannot merge on it. Push again or re-run
+     later.
+   - **fail**: anything else, including any job that ran and failed. The gate is red. A failure anywhere
+     is red even when another job had no runner.
+
+   If the gate cannot read the jobs (no token, an API error), a workflow that did not pass fails the gate.
+
+The trade-off: in the never-acquired case the first job still shows in the check list as cancelled. That
+mark is GitHub's, and `ci-gate` is the verdict.
 
 ### Logging in to ghcr.io
 
@@ -488,9 +510,10 @@ job definitions, down from 59; every other job is routed):
 - **The pool's own janitor**: `cancel-merged-pr-runs.yml` (`cancel`, `delete-caches`) cancels the runs of
   merged pull requests to free the pool. Queued on the pool, it would wait behind the very runs it cancels.
 - **macOS and Windows**: `ci-desktop.yml` `desktop` (and `desktop-second-attempt`, which runs only when GitHub
-  never acquired `desktop`) and `windows-host`, `ci-local-tools-macos.yml`, `desktop-package.yml` (`macos`, `windows`), and
-  `ci-desktop-control.yml`, whose matrix has a Windows leg. `ci-desktop.yml` `host-runner` and `verdict` run on
-  the pool. A web-only change starts none of `ci-desktop.yml` (see "A job GitHub never acquired").
+  never acquired `desktop`) and `windows-host`, `ci-local-tools-macos.yml` `seatbelt` (and
+  `seatbelt-second-attempt`), `desktop-package.yml` (`macos`, `windows`), and `ci-desktop-control.yml`, whose
+  matrix has a Windows leg. The probes `ci-desktop.yml` `host-runner` and `ci-local-tools-macos.yml`
+  `seatbelt-runner` run on the pool. A web-only change starts none of `ci-desktop.yml` (see "A job GitHub never acquired").
 
 The routed jobs pin their parallelism to the pod's 4 CPUs, because the node reports 8. `eng-runner-env` sets
 `GOMAXPROCS=4`, `CARGO_BUILD_JOBS=4` and `RUST_TEST_THREADS=4` on the pool only, and a job's own `env:` still wins

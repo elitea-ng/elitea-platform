@@ -27,7 +27,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { cancelOwnRun } from "./ci-gate-superseded.mjs";
 import { isEntrypoint } from "./py-compat.mjs";
+import { judgeCalledWorkflows } from "./runner-acquired.mjs";
 
 const SELF = fileURLToPath(import.meta.url);
 export const TIERS_FILE = path.join(path.dirname(SELF), "tier-paths.json");
@@ -50,43 +52,51 @@ export function e2eReachesNoLane(needs) {
   return E2E_LANE_OUTPUTS.every((key) => outputs[key] === "false");
 }
 
-// A hosted job GitHub never gives a runner ends as cancelled with no step run
-// (scripts/ci/runner-acquired.mjs). ci-desktop.yml gives its macOS host ONE
-// second attempt then, and its `verdict` job publishes the workflow's real
-// result as the output `verdict`, because the first attempt's job stays
-// cancelled and so does the workflow's result. Only these called workflows
-// may decide their own result that way, and only with exactly `pass`: an
-// empty, missing or other value leaves the failure a failure.
-export const VERDICT_OUTPUT = "verdict";
-export const VERDICT_JOBS = new Set(["ci-desktop"]);
+// A hosted job GitHub never gives a runner (scripts/ci/runner-acquired.mjs) ends
+// with no step run, and its calling job's result is `abandoned` (not `failure`
+// or `cancelled`), with its `outputs` empty (#3979). So the gate never reads a
+// called workflow's own output for this: for every job that did not pass, it
+// asks the jobs API (judgeCalledWorkflows) and passes the answers in as
+// `attempts`:
+//
+//   pass       every job of it that did not pass was never acquired, and its
+//              second attempt ran and passed: the job counts as passed.
+//   no-runner  a job got no runner on its last try. Nothing failed and nothing
+//              ran: no verdict. The gate ends grey (ci-gate-superseded.mjs's
+//              force-cancel of its own run), never green and never red.
+//   fail       anything else, including a job that ran and failed.
+//
+// Without an answer (no token, the API failed) a job that did not pass fails.
 
-/** True when a called workflow failed only by a job that was never acquired, and its second attempt passed. */
-export function retriedAndPassed(id, need) {
-  return VERDICT_JOBS.has(id) && need?.outputs?.[VERDICT_OUTPUT] === "pass";
+/** A result that is not a pass: `failure`, `cancelled`, `abandoned`, or any value GitHub adds. */
+export function didNotPass(result) {
+  return result !== undefined && result !== "success" && result !== "skipped";
 }
 
 /**
- * @param {{stage: "fast"|"final", needs: Record<string,{result:string}>, run: Record<string,boolean>, draft: boolean, tiers: {jobs: Record<string,{tier:string}>}}} input
- * @returns {{ok: boolean, problems: string[]}}
+ * @param {{stage: "fast"|"final", needs: Record<string,{result:string}>, run: Record<string,boolean>, draft: boolean, tiers: {jobs: Record<string,{tier:string}>}, attempts?: Record<string,{verdict:string, why:string[]}>}} input
+ * @returns {{ok: boolean, problems: string[], noRunner: string[], notices: string[]}}
  */
-export function evaluate({ stage, needs, run, draft, tiers }) {
+export function evaluate({ stage, needs, run, draft, tiers, attempts = {} }) {
   const problems = [];
+  const noRunner = [];
+  const notices = [];
   const changes = needs.changes?.result;
   if (changes !== "success") {
     problems.push(`changes: ${changes ?? "missing"} — the path filter did not produce a verdict`);
-    return { ok: false, problems };
+    return { ok: false, problems, noRunner, notices };
   }
   for (const [id, job] of Object.entries(tiers.jobs)) {
     if (stage === "fast" && job.tier !== "fast") continue;
     const result = needs[id]?.result;
     if (result === undefined) {
       problems.push(`${id}: not in the gate's needs`);
-    } else if ((result === "failure" || result === "cancelled") && retriedAndPassed(id, needs[id])) {
-      // A job of it was never acquired by a runner, and its second attempt ran and passed.
-      continue;
-    } else if (result === "failure" || result === "cancelled") {
-      const v = needs[id]?.outputs?.[VERDICT_OUTPUT];
-      problems.push(`${id}: ${result}${v === "fail" ? " (its verdict job says fail)" : ""}`);
+    } else if (didNotPass(result)) {
+      const a = attempts[id];
+      const why = a?.why?.length ? ` (${a.why.join("; ")})` : "";
+      if (a?.verdict === "pass") notices.push(`${id}: ${result}, but nothing failed${why}`);
+      else if (a?.verdict === "no-runner") noRunner.push(`${id}: ${result}${why}`);
+      else problems.push(`${id}: ${result}${why}`);
     } else if (run[id] === true && result !== "success") {
       // A draft never runs the heavy tier: the one `draft` problem below says so.
       if (draft && job.tier === "heavy") continue;
@@ -96,15 +106,15 @@ export function evaluate({ stage, needs, run, draft, tiers }) {
     }
   }
   if (stage === "fast") {
-    return { ok: problems.length === 0, problems };
+    return { ok: problems.length === 0 && noRunner.length === 0, problems, noRunner, notices };
   }
   if (needs["fast-gate"]?.result !== "success") problems.push(`fast-gate: ${needs["fast-gate"]?.result ?? "missing"}`);
   if (draft) problems.unshift("draft: the pull request is a draft, so the heavy tier has not run — mark it ready for review (gh pr ready) once the fast tier is green");
-  return { ok: problems.length === 0, problems };
+  return { ok: problems.length === 0 && noRunner.length === 0, problems, noRunner, notices };
 }
 
-export function main(env = process.env, log = console.log, err = console.error) {
-  const stage = process.argv[2] === "fast" ? "fast" : "final";
+export async function main(env = process.env, log = console.log, err = console.error, { argv = process.argv, fetchImpl = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
+  const stage = argv[2] === "fast" ? "fast" : "final";
   const tiers = JSON.parse(fs.readFileSync(TIERS_FILE, "utf8"));
   const needs = JSON.parse(env.NEEDS || "{}");
   let run = {};
@@ -113,19 +123,42 @@ export function main(env = process.env, log = console.log, err = console.error) 
   } catch {
     run = {};
   }
-  const { ok, problems } = evaluate({ stage, needs, run, draft: env.DRAFT === "true", tiers });
-  for (const [id, n] of Object.entries(needs)) log(`${String(n.result).padEnd(10)} ${id}`);
-  for (const [id, n] of Object.entries(needs)) {
-    if ((n.result === "failure" || n.result === "cancelled") && retriedAndPassed(id, n)) {
-      log(`::notice::${id}: a job of it was never acquired by a GitHub-hosted runner (nothing ran); its second attempt ran and passed`);
+  // Only the jobs that did not pass are asked about; a failed lookup leaves them failed.
+  const ids = Object.keys(tiers.jobs).filter((id) => didNotPass(needs[id]?.result));
+  let attempts = {};
+  if (ids.length && env.GITHUB_TOKEN) {
+    try {
+      attempts = await judgeCalledWorkflows(ids, env, fetchImpl);
+    } catch (e) {
+      log(`::warning::could not read this run's jobs (${e.message}); a job that did not pass fails the gate`);
     }
   }
+  const { ok, problems, noRunner, notices } = evaluate({ stage, needs, run, draft: env.DRAFT === "true", tiers, attempts });
+  for (const [id, n] of Object.entries(needs)) log(`${String(n.result).padEnd(10)} ${id}`);
+  for (const n of notices) log(`::notice::${n}`);
+  const label = stage === "fast" ? "fast tier" : "ci-gate";
+  if (problems.length) {
+    for (const p of problems) err(`::error::${label}: ${p}`);
+    for (const p of noRunner) err(`::error::${label}: ${p}`);
+    return 1;
+  }
   if (!ok) {
-    for (const p of problems) err(`::error::${stage === "fast" ? "fast tier" : "ci-gate"}: ${p}`);
+    // Only capacity: GitHub never ran a job, twice. No verdict, so grey, not red and not green.
+    for (const p of noRunner) log(`::warning::${label}: ${p}`);
+    log(`::warning::${label}: GitHub gave no hosted runner to a job (capacity, not a failure of this change); this run has no verdict and ends cancelled. Push again or re-run later.`);
+    try {
+      await cancelOwnRun(env, fetchImpl);
+    } catch (e) {
+      err(`::error::${label}: could not cancel this run to end it grey (${e.message}); failing instead, since a gate never passes for a job that did not run`);
+      return 1;
+    }
+    // The runner stops this job once the cancel lands; if it never does, the gate fails.
+    await wait(120_000);
+    err(`::error::${label}: the run was not cancelled; failing, since a gate never passes for a job that did not run`);
     return 1;
   }
   log(stage === "fast" ? "the fast tier passed" : "every job that should have run passed");
   return 0;
 }
 
-if (isEntrypoint(import.meta.url)) process.exit(main());
+if (isEntrypoint(import.meta.url)) main().then((code) => process.exit(code), (e) => { console.error(`::error::${e.message}`); process.exit(1); });
