@@ -225,6 +225,29 @@ describe('InventoryWorkspace', () => {
     const empty = await screen.findByTestId('inventory-no-candidates');
     expect(empty).toHaveTextContent(/already a source/i);
   });
+  it('offers only the repository toolkits that are not sources yet', async () => {
+    serveInventory();
+    server.use(
+      http.get(TOOLKITS_ROUTE, () =>
+        HttpResponse.json({
+          rows: [
+            { id: 9110, name: 'e2e-github', type: 'github' },
+            { id: 9111, name: 'docs-repo', type: 'GitHub' },
+            { id: 9200, name: 'team-chat', type: 'slack' },
+          ],
+          total: 3,
+        }),
+      ),
+    );
+    renderWorkspace();
+    await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 });
+
+    await userEvent.click(screen.getByTestId('inventory-add-source'));
+    // 9110 is already a source and 9200 is not a repository: only 9111 is offered.
+    const candidates = await screen.findAllByTestId('inventory-source-candidate');
+    expect(candidates.map((row) => row.getAttribute('data-toolkit-id'))).toEqual(['9111']);
+  });
+
   it('shows the estimate first, then starts the ingestion the reader confirmed', async () => {
     const bodies: Array<Record<string, unknown>> = [];
     serveInventory({}, bodies);

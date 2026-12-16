@@ -57,8 +57,11 @@ export function InventorySourcesTab({
   const saveScope = useSaveSourceScope();
   const configuredSourceIds = useMemo(() => inventoryConfig.sourceIds(target.settings), [target.settings]);
 
-  const nameOf = (sourceId: string | null): string =>
-    sources.sources.find((source) => source.toolkitId === sourceId)?.name ?? sourceId ?? '';
+  // The id stands in for a source the list no longer holds (a refresh
+  // removed it while its dialog was open).
+  const nameOf = (sourceId: string): string =>
+    sources.sources.find((source) => source.toolkitId === sourceId)?.name ?? sourceId;
+  const estimateSourceId = estimate.sourceId;
 
   const closeScope = () => {
     setScopeSourceId(null);
@@ -121,16 +124,15 @@ export function InventorySourcesTab({
           onClose={closeScope}
         />
       )}
-      {estimate.sourceId === null ? null : (
+      {estimateSourceId === null ? null : (
         <IngestionEstimateDialog
-          key={estimate.sourceId}
+          key={estimateSourceId}
           open
-          sourceName={nameOf(estimate.sourceId)}
+          sourceName={nameOf(estimateSourceId)}
           state={estimate}
           onRun={(confirmed) => {
-            const sourceId = estimate.sourceId;
             estimate.clear();
-            if (sourceId !== null) ingestion.start(sourceId, false, confirmed);
+            ingestion.start(estimateSourceId, false, confirmed);
           }}
           onClose={estimate.clear}
         />
