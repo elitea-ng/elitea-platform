@@ -444,6 +444,9 @@ impl Visitor<'_> {
     /// `_extract_signature_type_references`: `dyn` / `impl` traits in the
     /// parameters and return type, then generic bounds, then where bounds.
     pub(super) fn signature_type_references(&mut self, source: &str, node: Node<'_>) {
+        if crate::limits::is_exceeded() {
+            return;
+        }
         if let Some(params) = child_of_kind(node, "parameters") {
             self.trait_references(params, source);
         }
@@ -452,6 +455,9 @@ impl Visitor<'_> {
         }
         if let Some(list) = child_of_kind(node, "type_parameters") {
             for child in children(list) {
+                if crate::limits::is_exceeded() {
+                    return;
+                }
                 if matches!(
                     child.kind(),
                     "constrained_type_parameter" | "type_parameter"
@@ -462,6 +468,9 @@ impl Visitor<'_> {
         }
         if let Some(clause) = child_of_kind(node, "where_clause") {
             for child in children(clause) {
+                if crate::limits::is_exceeded() {
+                    return;
+                }
                 if child.kind() == "where_predicate" {
                     self.bound_references(child, source, "where_bound");
                 }
@@ -578,11 +587,17 @@ impl Visitor<'_> {
     /// for one parameter or predicate: the bounded name is its first
     /// `type_identifier` (empty when the left side is not one).
     fn bound_references(&mut self, node: Node<'_>, source: &str, dispatch: &str) {
+        if crate::limits::is_exceeded() {
+            return;
+        }
         let type_param = child_of_kind(node, "type_identifier").map_or("", |n| self.text(n));
         let Some(bounds) = child_of_kind(node, "trait_bounds") else {
             return;
         };
         for child in children(bounds) {
+            if crate::limits::is_exceeded() {
+                return;
+            }
             let trait_name = match child.kind() {
                 "type_identifier" | "scoped_type_identifier" => Some(self.text(child)),
                 // `Iterator<Item = T>`: the generic's own name, at the
@@ -591,6 +606,16 @@ impl Visitor<'_> {
                 _ => None,
             };
             if let Some(trait_name) = trait_name.filter(|t| !is_builtin_type(t)) {
+                const BOUND_REFERENCE_BYTES: usize = 128;
+                let edge_bytes = source
+                    .len()
+                    .saturating_add(trait_name.len())
+                    .saturating_add(dispatch.len())
+                    .saturating_add(type_param.len())
+                    .saturating_add(BOUND_REFERENCE_BYTES);
+                if !crate::limits::charge(edge_bytes) {
+                    return;
+                }
                 let annotations = object([
                     ("dispatch", Value::String(dispatch.to_owned())),
                     ("type_param", Value::String(type_param.to_owned())),
