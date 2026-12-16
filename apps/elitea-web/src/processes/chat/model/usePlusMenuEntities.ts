@@ -42,6 +42,8 @@
 import { useCallback, useMemo, useState } from 'react';
 
 import type { ParticipantEntityItem } from '@/entities/participant';
+import { useListToolkits } from '@/shared/api/generated/toolkits/toolkits';
+import { toolkitTypeUnavailableReason } from '@/shared/lib/toolkitTypeAvailability';
 import { useSelectedProject } from '@/widgets/app-shell';
 
 import { useChatEntityBrowser } from './useChatEntityBrowser';
@@ -78,6 +80,20 @@ export function toPlusMenuItem(
   };
 }
 
+/**
+ * #3982: a toolkit row whose TYPE the agent worker cannot run carries the type
+ * catalogue's reason as `unavailableReason`; the menu lists it but will not
+ * attach it (`widgets/chat`'s `toEntityItems`). The catalogue is the server's
+ * one answer, so nothing here names a type.
+ */
+function withUnavailableReason(
+  item: ReturnType<typeof toPlusMenuItem>,
+  schemas: Readonly<Record<string, unknown>> | undefined,
+): ReturnType<typeof toPlusMenuItem> {
+  const reason = toolkitTypeUnavailableReason(schemas, typeof item['type'] === 'string' ? item['type'] : undefined);
+  return reason === undefined ? item : { ...item, unavailableReason: reason };
+}
+
 /** Mirrors `widgets/chat`'s `PlusChatButtonEntitySubmenus` without importing it (a `widgets/` type in a `processes/` model file is legal, but this stays structural to keep the model layer JSX/widget-free). */
 interface PlusMenuEntities {
   readonly agents: readonly unknown[];
@@ -105,14 +121,18 @@ export function usePlusMenuEntities(): UsePlusMenuEntitiesResult {
     skip: !hasOpened,
   });
 
+  // The toolkit TYPE catalogue, for the worker's verdict on each row's type (#3982).
+  const typeCatalogue = useListToolkits(projectId ?? '', { query: { enabled: hasOpened && projectId !== undefined } });
+  const typeSchemas = (typeCatalogue.data as { data?: Readonly<Record<string, unknown>> } | undefined)?.data;
+
   const entities = useMemo(
     () => ({
       agents: browser.agents.items.map((item) => toPlusMenuItem(item, projectId)),
       pipelines: browser.pipelines.items.map((item) => toPlusMenuItem(item, projectId, { pipeline: true })),
-      toolkits: browser.toolkits.items.map((item) => toPlusMenuItem(item, projectId)),
-      mcps: browser.mcps.items.map((item) => toPlusMenuItem(item, projectId, { mcp: true })),
+      toolkits: browser.toolkits.items.map((item) => withUnavailableReason(toPlusMenuItem(item, projectId), typeSchemas)),
+      mcps: browser.mcps.items.map((item) => withUnavailableReason(toPlusMenuItem(item, projectId, { mcp: true }), typeSchemas)),
     }),
-    [browser.agents.items, browser.pipelines.items, browser.toolkits.items, browser.mcps.items, projectId],
+    [browser.agents.items, browser.pipelines.items, browser.toolkits.items, browser.mcps.items, projectId, typeSchemas],
   );
 
   return { entities, onOpen };

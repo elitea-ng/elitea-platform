@@ -29,6 +29,8 @@ export interface ParticipantWarningProps {
   mcpIsDisconnected?: boolean;
   someToolsAreUnavailable?: boolean;
   blockedToolkitNames?: string[];
+  /** #3982: the toolkit type catalogue's reason the agent worker will skip this toolkit. */
+  unavailableToolkitReason?: string;
   remoteMcpLoggedOut?: boolean;
   spOAuthLoggedOut?: boolean;
   isSkippedContainer?: boolean;
@@ -275,7 +277,9 @@ function checkSpOAuthExpired(spOAuthLoggedOut: boolean | undefined, spConfig: un
  * Memo'd for performance.
  */
 const ParticipantWarning = memo((props: ParticipantWarningProps): React.ReactElement | null => {
-  const warningText = getWarningText(props);
+  // #3982: a toolkit the agent worker cannot run says so before anything
+  // else: no other warning matters for a toolkit that will not run at all.
+  const warningText = props.unavailableToolkitReason ?? getWarningText(props);
   if (!warningText) return null;
 
   return (
