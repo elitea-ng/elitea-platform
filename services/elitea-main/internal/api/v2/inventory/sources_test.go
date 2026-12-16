@@ -148,6 +148,12 @@ func (m *recordingMinter) Revoke(_ context.Context, _ int64, tokenUUID string) e
 	return nil
 }
 
+// ModelAvailable is the project catalogue the facade checks a tool-level
+// llm_model in (#3970): it holds gpt-x, as the tests' callers choose it.
+func (m *recordingMinter) ModelAvailable(_ context.Context, _ int64, model string) (bool, error) {
+	return model == "gpt-x", nil
+}
+
 // recordingGrants stands in for the callback_token_grant store.
 type recordingGrants struct {
 	mu       sync.Mutex
@@ -670,7 +676,9 @@ func TestInvestigateGetsTheCallbackBlockAndNothingElse(t *testing.T) {
 	forwarded := (*bodies)[0]
 	// The model stays where the caller set it (the engine reads llm_model
 	// from the merged parameters); the gateway and bearer are the facade's.
-	for _, want := range []string{"bearer-for-token-a", "/llm/v1", `"llm_model":"gpt-x"`, "who refunds?"} {
+	// The minted block names the same model (#3970): the gateway enforces
+	// the block, and the engine answers with the tool's llm_model.
+	for _, want := range []string{"bearer-for-token-a", "/llm/v1", `"llm_model":"gpt-x"`, `"model_name":"gpt-x"`, "who refunds?"} {
 		if !strings.Contains(forwarded, want) {
 			t.Errorf("the forwarded body lacks %q: %s", want, forwarded)
 		}
@@ -683,6 +691,21 @@ func TestInvestigateGetsTheCallbackBlockAndNothingElse(t *testing.T) {
 	}
 	if _, decrypts := settings.counts(); decrypts != 0 {
 		t.Errorf("investigate opened the vault %d time(s)", decrypts)
+	}
+}
+
+// A tool-level llm_model outside the project's catalogue is refused with a
+// 400 that names the reason, before a bearer exists (#3970).
+func TestInvestigateWithAModelOutsideTheCatalogueIsRefused(t *testing.T) {
+	minter, grants := &recordingMinter{}, &recordingGrants{}
+	route, bodies := grantRoute(t, minter, grants, http.StatusOK)
+	response := post(route, investigatePath,
+		`{"configuration":{"application_id":7},"parameters":{"question":"q","llm_model":"not-in-catalogue"}}`)
+	if response.Code != http.StatusBadRequest || !strings.Contains(response.Body.String(), "Model not available") {
+		t.Fatalf("want 400 model not available, got %d: %s", response.Code, response.Body.String())
+	}
+	if minted, _ := minter.snapshot(); len(minted) != 0 || len(grants.snapshot()) != 0 || len(*bodies) != 0 {
+		t.Errorf("a refused model minted %v / recorded %v / forwarded %v", minted, grants.snapshot(), *bodies)
 	}
 }
 

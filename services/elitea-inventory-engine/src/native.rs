@@ -646,8 +646,10 @@ impl NativeRunner {
         )))
     }
 
-    /// The toolkit's chat model: `llm_model` (either spelling), else
-    /// `llm_settings.model_name`.
+    /// The chat model: `llm_model` (either spelling), else
+    /// `llm_settings.model_name`. The params are the host's merge, where a
+    /// non-empty tool-level `llm_model` overrides the toolkit's (#3970), and
+    /// elitea-main mints `llm_settings.model_name` from the same choice.
     fn model_name(params: &Map<String, Value>) -> Option<String> {
         text_param(params, &["llm_model", "toolkit_configuration_llm_model"])
             .map(str::to_owned)
@@ -1430,6 +1432,33 @@ fn status_text(summary: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #3970: the model an `investigate` answers with is the merged
+    /// parameters' `llm_model` (a non-empty tool argument overrides the
+    /// configuration's in the host's merge), then the other spelling, and
+    /// only then the callback block's `model_name` — which elitea-main mints
+    /// from the same choice.
+    #[test]
+    fn the_chosen_llm_model_wins_over_the_callback_block() {
+        let model =
+            |params: Value| NativeRunner::model_name(params.as_object().unwrap_or(&Map::new()));
+        let block = json!({"model_name": "configured"});
+        assert_eq!(
+            model(json!({"llm_model": "chosen", "llm_settings": block})).as_deref(),
+            Some("chosen")
+        );
+        assert_eq!(
+            model(json!({"toolkit_configuration_llm_model": "chosen", "llm_settings": block}))
+                .as_deref(),
+            Some("chosen")
+        );
+        for absent in [json!({"llm_model": "  "}), json!({})] {
+            let mut params = absent;
+            params["llm_settings"] = block.clone();
+            assert_eq!(model(params).as_deref(), Some("configured"));
+        }
+        assert_eq!(model(json!({})), None);
+    }
 
     #[test]
     fn confirm_is_read_strictly() {

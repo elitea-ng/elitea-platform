@@ -225,6 +225,11 @@ func (o Owner) reference(
 		refused, toolkitID, strings.Join(o.Keys, " or "))
 }
 
+// ErrModelNotAvailable refuses a call whose tool-level llm_model is not in
+// the caller's model catalogue for the project (#3970). It is a rejection: the
+// caller chose the model and can choose another.
+var ErrModelNotAvailable = fmt.Errorf("%w: model not available", ErrRejected)
+
 // Settle mints the callback grant, writes the llm_settings block over
 // whatever the client sent, and encodes the body to forward.
 //
@@ -232,17 +237,25 @@ func (o Owner) reference(
 // llm_settings in the TOOL parameters would otherwise reach the provider
 // beside the facade's block, and that block is what a provider calls back
 // with.
+//
+// The block's model is the one the engine answers with (SettleModel): a
+// tool-level llm_model first, else the toolkit configuration's. A model the
+// client chose is checked against the project's catalogue BEFORE the mint,
+// so a refused model leaves no bearer behind.
 func Settle(
 	ctx context.Context, envelope *Envelope, minter Minter, reasoning ModelReasoning,
 	provider, callbackBase string, lifetime time.Duration, projectID, userID int64,
 ) ([]byte, Grant, error) {
+	model, err := SettleModel(ctx, envelope, availabilityFor(reasoning, minter), projectID)
+	if err != nil {
+		return nil, Grant{}, err
+	}
 	grant, err := minter.Mint(ctx, userID, projectID,
 		fmt.Sprintf("%s callback (project %d)", provider, projectID), lifetime)
 	if err != nil {
 		return nil, Grant{}, err
 	}
-	block := CallbackSettings(callbackBase, grant, projectID,
-		String(envelope.Parameters(), "llm_model"))
+	block := CallbackSettings(callbackBase, grant, projectID, model)
 	if err := envelope.LiftToolLLMSettings(block); err != nil {
 		return nil, grant, err
 	}
@@ -257,6 +270,38 @@ func Settle(
 		return nil, grant, err
 	}
 	return rewritten, grant, nil
+}
+
+// SettleModel is the model a call answers with, as the engines read it out
+// of the merged parameters: the tool's own llm_model when it is a non-empty
+// string (the host overlays a truthy tool argument on the configuration),
+// else the toolkit configuration's.
+//
+// A tool model that differs from the configured one is the caller's choice,
+// and is admitted only when the project's catalogue has it; an absent
+// catalogue reader or an unreadable catalogue is ErrSourceUnavailable, never
+// an admission.
+func SettleModel(ctx context.Context, envelope *Envelope, catalogue ModelAvailability, projectID int64) (string, error) {
+	configured := String(envelope.Parameters(), "llm_model")
+	tool, err := envelope.ToolParameters()
+	if err != nil {
+		return "", err
+	}
+	chosen := String(tool, "llm_model")
+	if chosen == "" || chosen == configured {
+		return configured, nil
+	}
+	if catalogue == nil {
+		return "", fmt.Errorf("%w: %w", ErrSourceUnavailable, errNoCatalogue)
+	}
+	available, err := catalogue.ModelAvailable(ctx, projectID, chosen)
+	if err != nil {
+		return "", fmt.Errorf("%w: the model catalogue could not be read: %w", ErrSourceUnavailable, err)
+	}
+	if !available {
+		return "", fmt.Errorf("%w: %q is not in project %d's model catalogue", ErrModelNotAvailable, chosen, projectID)
+	}
+	return chosen, nil
 }
 
 // FirstText reads the first of several settings keys carrying a non-empty

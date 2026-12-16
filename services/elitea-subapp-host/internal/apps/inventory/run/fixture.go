@@ -38,6 +38,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -305,6 +306,7 @@ func fixtureHandlers() map[string]fixtureFunc {
 		"get_entities_by_ids":        fixtureEntitiesByIDs,
 		"get_related_entities":       fixtureRelated,
 		"get_entity_neighbors":       fixtureRelated,
+		"get_subgraph":               fixtureSubgraph,
 		"impact_analysis":            fixtureImpact,
 		"get_cross_source_relations": fixtureCrossSource,
 		"get_stats":                  fixtureStats,
@@ -531,6 +533,128 @@ func fixtureRelated(_, _ string, params Params) map[string]any {
 	}
 	return fixtureAnswer(params,
 		map[string]any{"entity_id": id, "related": rows, "total": len(rows)}, text.String())
+}
+
+// fixtureSubgraph is get_subgraph (#3970): breadth first from the seeds
+// (`seeds`, else the entities a `query` matches) over both directions, at most
+// `depth` (1–3) hops, ranked by hop, then degree (most edges first), then id,
+// and cut at `max_nodes` (default 500, at most 2,000). The canned graph
+// applies no type, layer, relation or source filter.
+func fixtureSubgraph(_, _ string, params Params) map[string]any {
+	var seeds []string
+	named := fixtureList(params["seeds"])
+	if text, ok := params["seeds"].(string); ok && strings.TrimSpace(text) != "" {
+		for _, part := range strings.Split(text, ",") {
+			named = append(named, part)
+		}
+	}
+	for _, raw := range named {
+		if entity, found := fixtureLookup(fmt.Sprint(raw)); found {
+			seeds = append(seeds, entity.ID)
+		}
+	}
+	if len(named) == 0 {
+		if query := strings.ToLower(strings.TrimSpace(str(params["query"]))); query != "" {
+			for _, entity := range fixtureMatch(query) {
+				seeds = append(seeds, entity.ID)
+			}
+		}
+	}
+	depth := min(max(fixtureInt(params["depth"], 1), 1), 3)
+	maxNodes := min(max(fixtureInt(params["max_nodes"], 500), 1), 2000)
+	degree := func(id string) int {
+		count := 0
+		for _, relation := range FixtureRelations {
+			if relation.From == id || relation.To == id {
+				count++
+			}
+		}
+		return count
+	}
+	hop := map[string]int{}
+	var order []string
+	for _, id := range seeds {
+		if _, seen := hop[id]; !seen {
+			hop[id] = 0
+			order = append(order, id)
+		}
+	}
+	frontier := append([]string(nil), order...)
+	for level := 1; level <= depth; level++ {
+		var next []string
+		for _, id := range frontier {
+			for _, relation := range FixtureRelations {
+				other := ""
+				switch id {
+				case relation.From:
+					other = relation.To
+				case relation.To:
+					other = relation.From
+				default:
+					continue
+				}
+				if _, seen := hop[other]; !seen {
+					hop[other] = level
+					order = append(order, other)
+					next = append(next, other)
+				}
+			}
+		}
+		frontier = next
+	}
+	sort.SliceStable(order, func(i, j int) bool {
+		a, b := order[i], order[j]
+		if hop[a] != hop[b] {
+			return hop[a] < hop[b]
+		}
+		if degree(a) != degree(b) {
+			return degree(a) > degree(b)
+		}
+		return a < b
+	})
+	reachable := len(order)
+	if len(order) > maxNodes {
+		order = order[:maxNodes]
+	}
+	kept := map[string]bool{}
+	nodes := make([]any, 0, len(order))
+	for _, id := range order {
+		kept[id] = true
+		if entity, found := fixtureLookup(id); found {
+			nodes = append(nodes, fixtureEntityRow(entity))
+		}
+	}
+	edges := make([]any, 0, len(FixtureRelations))
+	for _, relation := range FixtureRelations {
+		if kept[relation.From] && kept[relation.To] {
+			edges = append(edges, map[string]any{
+				"source": relation.From, "target": relation.To, "relation_type": relation.Type})
+		}
+	}
+	return fixtureAnswer(params, map[string]any{
+		"nodes": nodes, "edges": edges, "truncated": reachable > len(order),
+		"reachable_total": reachable, "revision": 0,
+	}, fmt.Sprintf("# Subgraph (%d of %d reachable nodes, %d edges)\n", len(nodes), reachable, len(edges)))
+}
+
+// fixtureInt reads an integer parameter as JSON decodes it (a float64 or a
+// json.Number) or as a numeric string; anything else is the default.
+func fixtureInt(value any, fallback int) int {
+	switch typed := value.(type) {
+	case float64:
+		return int(typed)
+	case int:
+		return typed
+	case json.Number:
+		if parsed, err := typed.Int64(); err == nil {
+			return int(parsed)
+		}
+	case string:
+		if parsed, err := strconv.Atoi(strings.TrimSpace(typed)); err == nil {
+			return parsed
+		}
+	}
+	return fallback
 }
 
 func fixtureImpact(_, _ string, params Params) map[string]any {

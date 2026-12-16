@@ -26,6 +26,17 @@ two optional `run_ingestion` arguments (#3889):
     confirm        run although the estimate is above the deployment's
                    confirmation threshold
 
+#3970 adds, still within legacy-v2 (tool arguments are a passthrough, so no
+client contract changes), the reads a multi-turn Ask and a graph canvas need:
+
+    get_subgraph   a bounded neighbourhood: seeds or a query, at most three
+                   hops, at most max_nodes nodes (hard cap 2,000)
+    investigate    history (the earlier turns) and llm_model (the model to
+                   answer with, checked against the project's catalogue)
+    search_graph,  offset and sort, for paging
+    list_entities_by_{type,layer,source}
+    get_entities_by_ids   max_nodes
+
 The host's conformance test diffs the two revisions and fails on any other
 difference.
 
@@ -162,17 +173,130 @@ RUN_INGESTION_ARGS = [
 #: The new tools go after the last maintenance tool, in this order.
 INSERT_AFTER = "smart_normalize_types"
 
+OFFSET_ARG = (
+    "offset",
+    _arg(
+        "Integer",
+        False,
+        "Skip this many matches before the page (JSON form). Pages are stable "
+        "within one graph revision, which the answer reports",
+        0,
+    ),
+)
+SORT_ARG = (
+    "sort",
+    _arg(
+        "String",
+        False,
+        "Order: name, type, degree (most edges first) or score (relevance to the "
+        "query). Every order ends in the entity id. Empty keeps the tool's own "
+        "order: score for a query, graph order for a list",
+        "",
+    ),
+)
+MAX_NODES_ARG = (
+    "max_nodes",
+    _arg(
+        "Integer",
+        False,
+        "Most entities to return; larger values are clamped to 2000",
+        500,
+    ),
+)
+
+#: The arguments existing tools gain (#3970), after their own, in this order.
+ADDED_ARGS = {
+    ("inventory", "search_graph"): [OFFSET_ARG, SORT_ARG],
+    ("inventory", "list_entities_by_type"): [OFFSET_ARG, SORT_ARG],
+    ("inventory", "list_entities_by_layer"): [OFFSET_ARG, SORT_ARG],
+    ("inventory", "list_entities_by_source"): [OFFSET_ARG, SORT_ARG],
+    ("inventory", "get_entities_by_ids"): [MAX_NODES_ARG],
+    ("inventory_search", "investigate"): [
+        (
+            "history",
+            _arg(
+                "JSON",
+                False,
+                "The conversation before the question, oldest first: a list of "
+                '{"role": "user" or "assistant", "content": text}. The last 10 turns '
+                "are kept, each cut to 8 KB",
+                [],
+            ),
+        ),
+        (
+            "llm_model",
+            _arg(
+                "String",
+                False,
+                "The model to answer with, instead of the toolkit's llm_model. It must "
+                "be in the project's model catalogue, or the call is refused",
+            ),
+        ),
+    ],
+}
+
+#: get_subgraph (#3970) goes after get_entity_neighbors.
+SUBGRAPH_AFTER = "get_entity_neighbors"
+SUBGRAPH = _tool(
+    "get_subgraph",
+    "Get a bounded neighbourhood of the graph for display: the entities within "
+    "depth hops of the seeds (or of a search's hits), nearest and most connected "
+    "first, at most max_nodes of them, with the edges between them. Reports whether "
+    "the result was cut and how many entities were reachable.",
+    [
+        ("seeds", _arg("JSON", False, "Entity ids to start from", [])),
+        (
+            "query",
+            _arg(
+                "String",
+                False,
+                "Start from the entities this search finds, when no seeds are given",
+            ),
+        ),
+        ("top_k", _arg("Integer", False, "Most search hits to start from", 10)),
+        (
+            "depth",
+            _arg(
+                "Integer",
+                False,
+                "Hops to walk (1, 2 or 3); values outside that range are clamped",
+                1,
+            ),
+        ),
+        MAX_NODES_ARG,
+        (
+            "entity_types",
+            _arg("String", False, "Comma-separated entity types to keep (e.g., 'class,function')"),
+        ),
+        ("layers", _arg("String", False, "Comma-separated layers to keep (e.g., 'code,data')")),
+        (
+            "relation_types",
+            _arg("String", False, "Comma-separated relation types to walk (e.g., 'calls,uses')"),
+        ),
+        (
+            "source_toolkit",
+            _arg("String", False, "Keep only entities cited by this source toolkit"),
+        ),
+        ("output_format", _arg("String", False, "'json' or 'text'", "json")),
+    ],
+)
+
 
 def build() -> str:
     document = json.loads(V1.read_text(encoding="utf-8"), object_pairs_hook=collections.OrderedDict)
     inserted = 0
     for toolkit in document["provided_toolkits"]:
+        for tool in toolkit["provided_tools"]:
+            tool["args_schema"].update(ADDED_ARGS.get((toolkit["name"], tool["name"]), []))
         if toolkit["name"] != "inventory":
             continue
         expanded = []
         for tool in toolkit["provided_tools"]:
             if tool["name"] == "run_ingestion":
                 tool["args_schema"].update(RUN_INGESTION_ARGS)
+            if tool["name"] == SUBGRAPH_AFTER:
+                expanded.extend([tool, SUBGRAPH])
+                continue
             if tool["name"] == INSERT_AFTER:
                 tool["description"] = SMART_NORMALIZE_DESCRIPTION
                 expanded.append(tool)

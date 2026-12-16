@@ -628,6 +628,106 @@ fn get_entities_by_ids(graph: &FixtureGraph, params: &Map<String, Value>) -> Val
     answer(params, &json!({"entities": rows, "missing": missing}), text)
 }
 
+/// `get_subgraph` (#3970): breadth first from the seeds (`seeds`, else the
+/// entities a `query` matches) over both directions, at most `depth` (1–3)
+/// hops, ranked by hop, then degree (most edges first), then id, and cut at
+/// `max_nodes` (default 500, at most 2,000). The canned graph applies no
+/// type, layer, relation or source filter.
+fn get_subgraph(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
+    let named: Vec<String> = match param(params, "seeds") {
+        Some(Value::Array(items)) => items
+            .iter()
+            .map(|item| py_str(item).trim().to_owned())
+            .collect(),
+        Some(Value::String(text)) => text.split(',').map(|item| item.trim().to_owned()).collect(),
+        _ => Vec::new(),
+    };
+    let query = first_str(params, &["query"]).trim().to_lowercase();
+    let seeds: Vec<String> = if named.iter().any(|id| !id.is_empty()) {
+        named
+            .iter()
+            .filter_map(|id| graph.lookup(id).map(|entity| entity.id.clone()))
+            .collect()
+    } else if query.is_empty() {
+        Vec::new()
+    } else {
+        graph
+            .matching(&query)
+            .iter()
+            .map(|entity| entity.id.clone())
+            .collect()
+    };
+    let number = |key: &str, default: i64| {
+        param(params, key)
+            .and_then(|value| value.as_i64().or_else(|| py_str(value).trim().parse().ok()))
+            .unwrap_or(default)
+    };
+    let depth = number("depth", 1).clamp(1, 3);
+    let max_nodes = usize::try_from(number("max_nodes", 500).clamp(1, 2_000)).unwrap_or(500);
+    let degree = |id: &str| {
+        graph
+            .relations
+            .iter()
+            .filter(|relation| relation.source == id || relation.target == id)
+            .count()
+    };
+    let mut hops: Vec<(String, i64)> = Vec::new();
+    for id in seeds {
+        if !hops.iter().any(|(seen, _)| *seen == id) {
+            hops.push((id, 0));
+        }
+    }
+    let mut frontier: Vec<String> = hops.iter().map(|(id, _)| id.clone()).collect();
+    for hop in 1..=depth {
+        let mut next = Vec::new();
+        for id in &frontier {
+            for relation in &graph.relations {
+                let other = if relation.source == *id {
+                    &relation.target
+                } else if relation.target == *id {
+                    &relation.source
+                } else {
+                    continue;
+                };
+                if !hops.iter().any(|(seen, _)| seen == other) {
+                    hops.push((other.clone(), hop));
+                    next.push(other.clone());
+                }
+            }
+        }
+        frontier = next;
+    }
+    hops.sort_by_key(|(id, hop)| (*hop, std::cmp::Reverse(degree(id)), id.clone()));
+    let reachable = hops.len();
+    hops.truncate(max_nodes);
+    let kept: Vec<&str> = hops.iter().map(|(id, _)| id.as_str()).collect();
+    let nodes: Vec<Value> = kept
+        .iter()
+        .filter_map(|id| graph.lookup(id).map(Entity::row))
+        .collect();
+    let edges: Vec<Value> = graph
+        .relations
+        .iter()
+        .filter(|relation| {
+            kept.contains(&relation.source.as_str()) && kept.contains(&relation.target.as_str())
+        })
+        .map(|relation| json!({"source": relation.source, "target": relation.target, "relation_type": relation.relation_type}))
+        .collect();
+    let text = format!(
+        "# Subgraph ({} of {reachable} reachable nodes, {} edges)\n",
+        nodes.len(),
+        edges.len()
+    );
+    answer(
+        params,
+        &json!({
+            "nodes": nodes, "edges": edges, "truncated": reachable > kept.len(),
+            "reachable_total": reachable, "revision": 0,
+        }),
+        text,
+    )
+}
+
 fn get_related_entities(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
     let entity_id = entity_ref(params);
     if graph.lookup(&entity_id).is_none() {
@@ -942,6 +1042,7 @@ pub fn handler(tool: &str) -> Option<Handler> {
         "get_entity_content" => get_entity_content,
         "get_entities_by_ids" => get_entities_by_ids,
         "get_related_entities" | "get_entity_neighbors" => get_related_entities,
+        "get_subgraph" => get_subgraph,
         "impact_analysis" => impact_analysis,
         "get_cross_source_relations" => get_cross_source_relations,
         "get_stats" => get_stats,

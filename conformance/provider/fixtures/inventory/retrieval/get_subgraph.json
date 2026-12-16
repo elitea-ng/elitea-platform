@@ -1,0 +1,19 @@
+{
+  "_comment": "get_subgraph (#3970) from code:place-order, one hop, at most three nodes. Its four neighbours-and-self are ranked by hop, then degree (most edges first), then id: the seed, code:checkout-service (2 edges) and code:payment-client (2 edges) before code:order-model (1 edge), which the cap cuts. Only the two edges between returned nodes, in relation-list order.",
+  "tool": "get_subgraph",
+  "params": { "seeds": ["code:place-order"], "depth": 1, "max_nodes": 3, "output_format": "json" },
+  "expected": {
+    "nodes": [
+      { "id": "code:place-order", "name": "place_order", "type": "function", "layer": "application", "source_toolkit": "code", "file_path": "src/checkout/service.py" },
+      { "id": "code:checkout-service", "name": "CheckoutService", "type": "class", "layer": "application", "source_toolkit": "code", "file_path": "src/checkout/service.py" },
+      { "id": "code:payment-client", "name": "PaymentClient", "type": "class", "layer": "infrastructure", "source_toolkit": "code", "file_path": "src/payments/client.py" }
+    ],
+    "edges": [
+      { "source": "code:checkout-service", "target": "code:place-order", "relation_type": "defines" },
+      { "source": "code:place-order", "target": "code:payment-client", "relation_type": "calls" }
+    ],
+    "truncated": true,
+    "reachable_total": 4,
+    "revision": 0
+  }
+}

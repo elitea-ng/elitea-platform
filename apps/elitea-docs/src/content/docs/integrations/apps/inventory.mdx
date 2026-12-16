@@ -80,6 +80,25 @@ Filter entities by source, type and layer, and search by name. Select an entity 
 
 Select **Ask this inventory** to open a question panel over the graph. Answers name the entities they came from, rather than answering from general knowledge.
 
+### Ask through the tool
+
+Agents and API clients ask through the `investigate` tool of an Inventory search toolkit. Besides `question` and the filters, it takes:
+
+- `history`: the conversation before the question, oldest first, as a list of `{"role": "user" | "assistant", "content": "…"}`. The engine keeps the last 10 turns and cuts each to 8 KB. It drops other roles and empty turns. The model reads these turns before the question, so a follow-up such as "and how does it retry?" keeps its context. The turns count toward the point where a long investigation is summarised.
+- `llm_model`: the model to answer with, instead of the toolkit's `llm_model`. It must be in your project's model catalogue (the models the chat offers you). If it is not, the call is refused with **Model not available** and nothing runs. Without it, the toolkit's model answers, as before.
+
+With `output_format: "json"`, the answer also has `entities`, the ids of the graph entities the answer cites or the agent looked up (at most 50), and `duration_ms`, the run's wall time. `citations` is unchanged.
+
+## Graph tools for large graphs
+
+The read tools that list entities return pages, and the graph tools that expand a neighbourhood are bounded:
+
+- `search_graph`, `list_entities_by_type`, `list_entities_by_layer` and `list_entities_by_source` take `offset` (default 0) and `sort`: `name`, `type`, `degree` (most edges first) or `score` (relevance to the query). Every order ends in the entity id, so pages never overlap. Without `sort`, a search keeps its relevance order and a list keeps the graph's order. The JSON answers add `total` (the matches before the page), `offset`, `limit` and `revision`. A page is stable within one revision. If `revision` changes, the graph changed, so start again from the first page. A source-filtered list fills its page whenever enough entities match. `search_graph` pages its JSON form only. Its JSON form also returns every edge of the graph unless you send `show_all_edges: false`, so send `false` for large graphs.
+- `get_subgraph` returns the neighbourhood of `seeds` (entity ids), or of the entities a `query` finds: up to `depth` hops (1 to 3, default 1) in both directions, at most `max_nodes` entities (default 500, never more than 2,000). When it must cut, it keeps the nearest entities first, then the most connected. It returns only the edges between the entities it returns. `truncated` and `reachable_total` say whether it cut and how many entities were within reach. `entity_types`, `layers`, `relation_types` and `source_toolkit` narrow the walk.
+- `get_entities_by_ids` (the entities an answer cites, with the entities that connect them) takes `max_nodes` with the same default and limit, and reports `truncated` and `revision`.
+
+Every read tool, these included, shows only what you may read: entities that come only from documents restricted to other people are left out.
+
 ## Statistics and maintenance
 
 The Stats view breaks the graph down by layer and entity type, and reports cache size and cached-graph count. **Maintenance** normalizes type-name variations (for example "Feature" vs. "feature") and rebuilds the name, type, file and source indices.

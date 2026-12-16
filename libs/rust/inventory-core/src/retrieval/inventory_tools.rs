@@ -59,6 +59,7 @@
 // The answers are built line by line, as the Python handlers built them.
 #![allow(clippy::format_push_string)]
 
+use super::paging::{self, Page, Sort};
 use super::query::{
     self, AdvancedFilters, Entity, SearchFilters, available_layers, citations_of, cited_by,
     description_of, edges_touching, entity, entity_id_first, find_bridging_nodes,
@@ -74,6 +75,7 @@ use elitea_engine_core::pystr::{self, prefix_chars};
 use elitea_engine_core::pyvalue::py_truthy;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Map, Value, json};
+use std::collections::HashMap;
 
 /// See [`super::dispatch`].
 #[must_use]
@@ -99,6 +101,7 @@ pub fn handle(call: &Call<'_>) -> Handled {
         "list_entities_by_source" => list_entities_by_source(view, params),
         "get_entities_by_ids" => get_entities_by_ids(view, params),
         "get_entity_neighbors" => get_entity_neighbors(view, params),
+        "get_subgraph" => super::subgraph::get_subgraph(view, params),
         _ => return None,
     };
     Some(result.map(answer))
@@ -259,51 +262,21 @@ pub(super) fn search_graph(
     };
 
     if wants_json(params, false) {
-        let hits = from_source(search(view, &query_text, top_k, filters));
-        let mut results: Vec<Value> = hits
-            .iter()
-            .map(|hit| {
-                json!({"entity": public_row(view, &hit.id), "score": hit.score, "match_field": hit.match_field})
-            })
-            .collect();
-        let initial: IndexSet<String> = hits.iter().map(|hit| hit.id.clone()).collect();
-        let entity_ids = if max_depth > 0 && !initial.is_empty() {
-            let (all, expanded) = expand_by_depth(view, &initial, max_depth);
-            results.extend(expanded);
-            all
-        } else {
-            initial
-        };
-        let edges: Vec<Value> = if show_all_edges {
-            view.graph
-                .edges()
-                .map(|(source, target, attributes)| query::edge_row(source, target, attributes))
-                .collect()
-        } else {
-            let (edges, connected) = edges_touching(view, &entity_ids);
-            for id in &connected {
-                if view.node(id).is_some() {
-                    results.push(json!({"entity": public_row(view, id), "score": 0.0, "match_field": "connected"}));
-                }
-            }
-            edges
-        };
-        let document = json!({
-            "results": results,
-            "edges": edges,
-            "query": query_text,
-            "filters": {
-                "entity_type": raw(params, "entity_type"),
-                "layer": raw(params, "layer"),
-                "source_toolkit": raw(params, "source_toolkit"),
-                "file_pattern": raw(params, "file_pattern"),
-                "max_depth": params.get("max_depth").cloned().unwrap_or_else(|| json!(0)),
-            },
-            "total_results": results.len(),
-            "total_edges": edges.len(),
-            "initial_matches": hits.len(),
-        });
-        return Ok(dumps(&document));
+        // Every match, then the page (#3970): the source filter no longer
+        // shortens a page, and `total` counts what the page was cut from.
+        let mut matches = from_source(search(view, &query_text, i64::MAX, filters));
+        if let Some(sort) = Sort::from_params(params)? {
+            matches = sorted_hits(view, matches, sort);
+        }
+        let page = paging::page(matches, paging::offset_param(params)?, top_k, false);
+        return Ok(search_document(
+            view,
+            params,
+            &query_text,
+            &page,
+            max_depth,
+            show_all_edges,
+        ));
     }
 
     let result = wrapper_search_graph(view, &query_text, filters, top_k);
@@ -334,6 +307,78 @@ pub(super) fn search_graph(
         );
     }
     Ok(output)
+}
+
+/// The JSON form of one `search_graph` page: the hits, the rows their
+/// `max_depth` expansion or their edges' other ends add, the edges, and the
+/// paging keys (#3970).
+fn search_document(
+    view: &GraphView,
+    params: &Map<String, Value>,
+    query_text: &str,
+    page: &Page<query::Hit>,
+    max_depth: i64,
+    show_all_edges: bool,
+) -> String {
+    let hits = &page.items;
+    let mut results: Vec<Value> = hits
+        .iter()
+        .map(|hit| {
+            json!({"entity": public_row(view, &hit.id), "score": hit.score, "match_field": hit.match_field})
+        })
+        .collect();
+    let initial: IndexSet<String> = hits.iter().map(|hit| hit.id.clone()).collect();
+    let entity_ids = if max_depth > 0 && !initial.is_empty() {
+        let (all, expanded) = expand_by_depth(view, &initial, max_depth);
+        results.extend(expanded);
+        all
+    } else {
+        initial
+    };
+    let edges: Vec<Value> = if show_all_edges {
+        view.graph
+            .edges()
+            .map(|(source, target, attributes)| query::edge_row(source, target, attributes))
+            .collect()
+    } else {
+        let (edges, connected) = edges_touching(view, &entity_ids);
+        for id in &connected {
+            if view.node(id).is_some() {
+                results.push(json!({"entity": public_row(view, id), "score": 0.0, "match_field": "connected"}));
+            }
+        }
+        edges
+    };
+    let mut document = json!({
+        "results": results,
+        "edges": edges,
+        "query": query_text,
+        "filters": {
+            "entity_type": raw(params, "entity_type"),
+            "layer": raw(params, "layer"),
+            "source_toolkit": raw(params, "source_toolkit"),
+            "file_pattern": raw(params, "file_pattern"),
+            "max_depth": params.get("max_depth").cloned().unwrap_or_else(|| json!(0)),
+        },
+        "total_results": results.len(),
+        "total_edges": edges.len(),
+        "initial_matches": hits.len(),
+    });
+    if let Value::Object(fields) = &mut document {
+        paging::append_paging(fields, page, view);
+    }
+    dumps(&document)
+}
+
+/// `hits` in the order `sort` names (a search's own order is score, then
+/// name; the explicit orders end in the id).
+fn sorted_hits(view: &GraphView, hits: Vec<query::Hit>, sort: Sort) -> Vec<query::Hit> {
+    let scores: HashMap<String, f64> = hits.iter().map(|hit| (hit.id.clone(), hit.score)).collect();
+    let mut ids: Vec<String> = hits.iter().map(|hit| hit.id.clone()).collect();
+    paging::sort_ids(view, &mut ids, sort, Some(&scores));
+    let mut by_id: HashMap<String, query::Hit> =
+        hits.into_iter().map(|hit| (hit.id.clone(), hit)).collect();
+    ids.iter().filter_map(|id| by_id.remove(id)).collect()
 }
 
 /// `_expand_entities_by_depth`: every id within `max_depth` hops, and the
@@ -1074,8 +1119,8 @@ fn load_graph(view: &GraphView, params: &Map<String, Value>) -> String {
 
 // ------------------------------------------------------------- listings
 
-fn listing_document(view: &GraphView, head: [(&str, Value); 2], ids: &[String]) -> String {
-    let set: IndexSet<String> = ids.iter().cloned().collect();
+fn listing_document(view: &GraphView, head: [(&str, Value); 2], page: &Page<String>) -> String {
+    let set: IndexSet<String> = page.items.iter().cloned().collect();
     let (edges, _) = edges_touching(view, &set);
     let mut document = Map::new();
     for (key, value) in head {
@@ -1083,28 +1128,37 @@ fn listing_document(view: &GraphView, head: [(&str, Value); 2], ids: &[String]) 
     }
     document.insert(
         "entities".to_owned(),
-        Value::Array(ids.iter().map(|id| public_row(view, id)).collect()),
+        Value::Array(page.items.iter().map(|id| public_row(view, id)).collect()),
     );
     document.insert("edges".to_owned(), Value::Array(edges));
-    document.insert("total".to_owned(), json!(ids.len()));
+    paging::append_paging(&mut document, page, view);
     dumps(&Value::Object(document))
 }
 
-fn source_filtered(
+/// One page of a listing (#3970): every match the source filter admits, in
+/// the order `sort` names (graph order without one), from `offset`, at most
+/// `limit` (0 lists everything, as `if limit:` did). The filter runs before
+/// the page is cut, so a page is full whenever enough matches exist; v1 read
+/// `2 * limit` rows and filtered those, which could come back short.
+fn list_page(
     view: &GraphView,
-    ids: Vec<String>,
+    mut ids: Vec<String>,
     source: Option<&str>,
+    params: &Map<String, Value>,
     limit: i64,
-) -> Vec<String> {
-    let Some(source) = source else {
-        return ids;
-    };
-    let mut kept: Vec<String> = ids
-        .into_iter()
-        .filter(|id| view.node(id).is_some_and(|node| cited_by(node, source)))
-        .collect();
-    kept.truncate(head_len(kept.len(), limit));
-    kept
+) -> Result<Page<String>, EngineError> {
+    if let Some(source) = source {
+        ids.retain(|id| view.node(id).is_some_and(|node| cited_by(node, source)));
+    }
+    if let Some(sort) = Sort::from_params(params)? {
+        paging::sort_ids(view, &mut ids, sort, None::<&HashMap<String, f64>>);
+    }
+    Ok(paging::page(
+        ids,
+        paging::offset_param(params)?,
+        limit,
+        true,
+    ))
 }
 
 fn from_source_suffix(source: Option<&str>) -> String {
@@ -1120,17 +1174,13 @@ fn list_entities_by_type(
     let entity_type = str_param(params, "entity_type", "");
     let source = truthy_str(params, "source_toolkit");
     let limit = int_param(params, "limit", 50)?;
-    let wide = if source.is_some() {
-        limit.saturating_mul(2)
-    } else {
-        limit
-    };
-    let ids = source_filtered(
+    let page = list_page(
         view,
-        ids_by_type(view, &entity_type, wide),
+        ids_by_type(view, &entity_type, 0),
         source.as_deref(),
+        params,
         limit,
-    );
+    )?;
     if wants_json(params, false) {
         return Ok(listing_document(
             view,
@@ -1138,9 +1188,10 @@ fn list_entities_by_type(
                 ("entity_type", json!(entity_type)),
                 ("source_toolkit", raw(params, "source_toolkit")),
             ],
-            &ids,
+            &page,
         ));
     }
+    let ids = page.items;
     if ids.is_empty() {
         return Ok(format!(
             "No entities of type '{entity_type}' found{}",
@@ -1148,7 +1199,14 @@ fn list_entities_by_type(
         ));
     }
     // The wrapper lists again, WITHOUT the source filter, as Python did.
-    let listed = ids_by_type(view, &entity_type, limit);
+    let listed = list_page(
+        view,
+        ids_by_type(view, &entity_type, 0),
+        None,
+        params,
+        limit,
+    )?
+    .items;
     if listed.is_empty() {
         return Ok(format!("No entities of type '{entity_type}' found"));
     }
@@ -1174,17 +1232,13 @@ fn list_entities_by_layer(
     let layer = str_param(params, "layer", "");
     let source = truthy_str(params, "source_toolkit");
     let limit = int_param(params, "limit", 50)?;
-    let wide = if source.is_some() {
-        limit.saturating_mul(2)
-    } else {
-        limit
-    };
-    let ids = source_filtered(
+    let page = list_page(
         view,
-        ids_by_layer(view, &layer, wide),
+        ids_by_layer(view, &layer, 0),
         source.as_deref(),
+        params,
         limit,
-    );
+    )?;
     if wants_json(params, false) {
         return Ok(listing_document(
             view,
@@ -1192,16 +1246,17 @@ fn list_entities_by_layer(
                 ("layer", json!(layer)),
                 ("source_toolkit", raw(params, "source_toolkit")),
             ],
-            &ids,
+            &page,
         ));
     }
+    let ids = page.items;
     if ids.is_empty() {
         return Ok(format!(
             "No entities in layer '{layer}' found{}",
             from_source_suffix(source.as_deref())
         ));
     }
-    let listed = ids_by_layer(view, &layer, limit);
+    let listed = list_page(view, ids_by_layer(view, &layer, 0), None, params, limit)?.items;
     if listed.is_empty() {
         return Ok(format!(
             "No entities in layer '{layer}' found. Available layers: {}",
@@ -1251,20 +1306,17 @@ fn list_entities_by_source(
     if source.is_empty() {
         return Ok("Error: source_toolkit is required".to_owned());
     }
-    let mut ids: Vec<String> = Vec::new();
-    for (id, node) in view.graph.nodes() {
-        if let Some(kind) = &entity_type
-            && text(node, "type").to_lowercase() != kind.to_lowercase()
-        {
-            continue;
-        }
-        if cited_by(node, &source) {
-            ids.push(id.to_owned());
-        }
-        if i64::try_from(ids.len()).is_ok_and(|n| n >= limit) {
-            break;
-        }
-    }
+    let matching: Vec<String> = view
+        .graph
+        .nodes()
+        .filter(|(_, node)| {
+            entity_type
+                .as_ref()
+                .is_none_or(|kind| text(node, "type").to_lowercase() == kind.to_lowercase())
+        })
+        .map(|(id, _)| id.to_owned())
+        .collect();
+    let page = list_page(view, matching, Some(&source), params, limit)?;
     if wants_json(params, false) {
         return Ok(listing_document(
             view,
@@ -1272,9 +1324,10 @@ fn list_entities_by_source(
                 ("source_toolkit", json!(source)),
                 ("entity_type", raw(params, "entity_type")),
             ],
-            &ids,
+            &page,
         ));
     }
+    let ids = page.items;
     if ids.is_empty() {
         let filter = entity_type
             .map(|kind| format!(" of type '{kind}'"))
@@ -1342,6 +1395,7 @@ fn get_entities_by_ids(
     let include_edges = flag(params, "include_edges", true);
     let include_bridging = flag(params, "include_bridging", true);
     let max_bridge_length = int_param(params, "max_bridge_length", 4)?;
+    let max_nodes = super::subgraph::max_nodes_param(params)?;
     if entity_ids.is_empty() {
         return Ok(no_results(json, "No entity_ids provided"));
     }
@@ -1368,6 +1422,16 @@ fn get_entities_by_ids(
             }
         }
     }
+    // The node bound (#3970): the named entities first, then the bridges,
+    // cut at `max_nodes`; the edges are the kept nodes' only.
+    let truncated = results.len() > max_nodes;
+    if truncated {
+        results.truncate(max_nodes);
+        id_set = results
+            .iter()
+            .filter_map(|(row, _)| row.get("id").and_then(Value::as_str).map(str::to_owned))
+            .collect();
+    }
     let mut edges: Vec<Value> = if include_edges && !results.is_empty() {
         edges_within(view, &id_set)
     } else {
@@ -1383,8 +1447,14 @@ fn get_entities_by_ids(
             )
         };
         let mut existing: IndexSet<String> = edges.iter().map(key).collect();
+        let kept = |edge: &Value| {
+            !truncated
+                || [&edge["source"], &edge["target"]]
+                    .iter()
+                    .all(|end| end.as_str().is_some_and(|id| id_set.contains(id)))
+        };
         for edge in &bridging.edges {
-            if existing.insert(key(edge)) {
+            if kept(edge) && existing.insert(key(edge)) {
                 edges.push(edge.clone());
             }
         }
@@ -1401,6 +1471,8 @@ fn get_entities_by_ids(
             "total_edges": edges.len(),
             "clusters_found": bridging.clusters,
             "bridging_nodes_added": bridging.nodes.len(),
+            "truncated": truncated,
+            "revision": view.revision,
         })));
     }
     Ok(ids_text(&results, &edges))
