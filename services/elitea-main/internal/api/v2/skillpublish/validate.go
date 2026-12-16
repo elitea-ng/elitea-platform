@@ -115,7 +115,7 @@ func runDeterministicChecks(row skillVersionRow, versionName, category string, a
 
 	// Icon. A warning, never a refusal (#3359): the version still publishes.
 	if !hasCustomIcon(row.Meta) {
-		addWarning("icon", "No custom icon set", "Add a custom icon so the skill is easy to recognise in the catalog")
+		addWarning("icon", "No custom icon set", "Add a custom icon to the skill (optional: publishing does not need one)")
 	}
 
 	// Tags
