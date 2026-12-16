@@ -439,7 +439,10 @@ prometheus.io/path: {{ .path }}
                      (finished_at IS NULL) or were refused with busy_reason
                      fleet_full in the last 5 minutes, divided by MAX_PARALLEL_WORKERS. Needs KEDA and
                      the host's own database (DeepWiki: invocations;
-                     Inventory: inventory_graph.invocations).
+                     Inventory: inventory_graph.invocations). While any row
+                     is unfinished it is at least the live admitting
+                     replicas (host_replicas) x MAX_PARALLEL_WORKERS, so it
+                     never scales in under running work (#3904).
     cpu              a CPU HorizontalPodAutoscaler (metrics-server).
   `auto` takes the first that is available, in that order.
 */}}
@@ -585,7 +588,8 @@ cpu
   the PodDisruptionBudget and the PodMonitor. Takes (dict "ctx" $ "key"
   "deepwiki"|"inventory" "fullname" <name> "labels" <labels> "selector"
   <selector labels> "dbSecret" <{secretName,key} of the HOST's database, or
-  empty>).
+  empty> "table" <the host's invocations table, default invocations>
+  "replicas" <the host's host_replicas table, default host_replicas>).
 */}}
 {{- define "elitea.scaling.subappAutoscaler" -}}
 {{- $ctx := .ctx -}}
@@ -695,9 +699,23 @@ spec:
     # minutes: the table the engine's migrations own. DeepWiki's is
     # unqualified and resolves through the DSN's search_path, as the host's
     # own statements do; Inventory's is in the inventory_graph schema.
+    #
+    # Scale-in waits for idle (#3904). The ReplicaSet picks the pod a
+    # scale-in deletes, not the scaler, and it deletes the newest, which is
+    # as likely as not the one running the last long invocation: its drain
+    # then cancels it. So while ANY row is unfinished the value is at least
+    # the live replicas that admit work x the per-replica target, and the
+    # HPA never asks for fewer replicas than are alive; scale-out is the
+    # plain count, unchanged. Live is the host's own window (fleetQuery:
+    # seen_at within replicaLiveChecks x claimCheckInterval = 30 seconds); a
+    # draining replica (admitting false) is already leaving and is not held.
+    # Once nothing is unfinished the value is the plain count again and the
+    # idle replicas go after the stabilisation window.
+    {{- $inv := .table | default "invocations" }}
+    {{- $rep := .replicas | default "host_replicas" }}
     - type: postgresql
       metadata:
-        query: {{ printf "SELECT count(*) FROM %s WHERE finished_at IS NULL OR (finished_at > now() - interval '5 minutes' AND result->>'busy_reason' = 'fleet_full')" (.table | default "invocations") | quote }}
+        query: {{ printf "SELECT GREATEST(count(*), CASE WHEN bool_or(finished_at IS NULL) THEN (SELECT count(*) FROM %s WHERE admitting AND seen_at > now() - interval '30 seconds') * %s ELSE 0 END) FROM %s WHERE finished_at IS NULL OR (finished_at > now() - interval '5 minutes' AND result->>'busy_reason' = 'fleet_full')" $rep $slots $inv | quote }}
         targetQueryValue: {{ $slots | quote }}
       authenticationRef:
         name: {{ .fullname }}-keda-postgresql

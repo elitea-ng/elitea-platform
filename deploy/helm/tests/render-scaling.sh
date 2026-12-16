@@ -339,7 +339,10 @@ check keda-cluster "no hook beside an external KEDA (Capabilities)" "not [d for 
 
 # ── DeepWiki: keda-prometheus / keda-postgresql / cpu ──────────────────────
 echo "== deepwiki"
-DW_PG_QUERY="SELECT count(*) FROM invocations WHERE finished_at IS NULL OR (finished_at > now() - interval '5 minutes' AND result->>'busy_reason' = 'fleet_full')"
+# While any row is unfinished, at least the live admitting replicas x the
+# target, so a busy fleet never scales in (#3904). What the SQL returns is
+# proven against a real PostgreSQL by scaling-subapp-query-pg.sh.
+DW_PG_QUERY="SELECT GREATEST(count(*), CASE WHEN bool_or(finished_at IS NULL) THEN (SELECT count(*) FROM host_replicas WHERE admitting AND seen_at > now() - interval '30 seconds') * 1 ELSE 0 END) FROM invocations WHERE finished_at IS NULL OR (finished_at > now() - interval '5 minutes' AND result->>'busy_reason' = 'fleet_full')"
 DW_PROM_QUERY='(sum(elitea_subapp_invocations_in_flight{app="elitea-deepwiki",namespace="elitea"}) or vector(0)) + (sum(increase(elitea_subapp_slot_refusals_total{app="elitea-deepwiki",reason="fleet_full",namespace="elitea"}[5m])) or vector(0))'
 check default "auto without KEDA: a CPU HPA, no ScaledObject, no replicas:" \
   "one('HorizontalPodAutoscaler','elitea-deepwiki')['spec']['metrics'][0]['resource']['name'] == 'cpu' and not has('ScaledObject','elitea-deepwiki') and 'replicas' not in one('Deployment','elitea-deepwiki')['spec']"
@@ -352,6 +355,10 @@ check dw-pg "the postgresql threshold is the slots of one replica" \
   "trigger('elitea-deepwiki', 0)['metadata']['targetQueryValue'] == env('elitea-deepwiki','elitea-deepwiki','ELITEA_DEEPWIKI_MAX_PARALLEL_WORKERS') == '1'"
 check dw-pg "a postgresql trigger over running and refused-busy invocations, then CPU; its TriggerAuthentication on the host's DB Secret" \
   "triggers('elitea-deepwiki') == ['postgresql', 'cpu'] and trigger('elitea-deepwiki', 0)['metadata']['query'] == \"$DW_PG_QUERY\" and one('TriggerAuthentication','elitea-deepwiki-keda-postgresql')['spec']['secretTargetRef'][0]['parameter'] == 'connection' and not has('HorizontalPodAutoscaler','elitea-deepwiki')"
+expect_render "keda-postgresql at 4 slots per replica" dw-pg4 --set scaling.keda.clusterInstalled=true \
+  --set deepwiki.env.ELITEA_DEEPWIKI_MAX_PARALLEL_WORKERS=4
+check dw-pg4 "the busy floor is live replicas x the same per-replica target the threshold is" \
+  "trigger('elitea-deepwiki', 0)['metadata']['targetQueryValue'] == '4' and \") * 4 ELSE 0 END)\" in trigger('elitea-deepwiki', 0)['metadata']['query']"
 expect_render "auto with KEDA, Prometheus and the Operator: in-flight invocations" dw-prom \
   --set scaling.keda.clusterInstalled=true "${PROM[@]}" "${MON_API[@]}"
 check dw-prom "a prometheus trigger on in-flight invocations plus refused slots, threshold MAX_PARALLEL_WORKERS, and the PodMonitor that feeds it" \
@@ -379,7 +386,7 @@ expect_render "DeepWiki at one replica without a database" dw-one "${NO_DB[@]}" 
 
 # ── Inventory: more than one replica on its invocation store ───────────────
 echo "== inventory"
-INV_PG_QUERY="SELECT count(*) FROM inventory_graph.invocations WHERE finished_at IS NULL OR (finished_at > now() - interval '5 minutes' AND result->>'busy_reason' = 'fleet_full')"
+INV_PG_QUERY="SELECT GREATEST(count(*), CASE WHEN bool_or(finished_at IS NULL) THEN (SELECT count(*) FROM inventory_graph.host_replicas WHERE admitting AND seen_at > now() - interval '30 seconds') * 1 ELSE 0 END) FROM inventory_graph.invocations WHERE finished_at IS NULL OR (finished_at > now() - interval '5 minutes' AND result->>'busy_reason' = 'fleet_full')"
 check default "Inventory autoscales 1-3 with its database (a CPU HPA without KEDA)" \
   "hpa_range('elitea-inventory') == (1, 3) and 'replicas' not in one('Deployment','elitea-inventory')['spec']"
 expect_render "Inventory, two fixed replicas with the database" inv-two \

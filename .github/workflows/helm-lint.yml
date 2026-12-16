@@ -286,6 +286,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-scaling.sh
 
+      # The pins above prove the sub-app hosts' keda-postgresql SQL did not
+      # change; this runs it on a real PostgreSQL over the engines' own
+      # migrations (#3904): a busy fleet is held at its live replicas, an idle
+      # one scales in, scale-out is the plain count. The runner image ships
+      # the PostgreSQL server binaries; the script fails without them.
+      - name: The sub-app scaler never scales in under running work
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/scaling-subapp-query-pg.sh
+
       # The shared provider shape (templates/_provider.tpl). Every invariant
       # here is one several templates have to agree on, and every disagreement
       # is silent: a migration Job pointed at a different database migrates it
