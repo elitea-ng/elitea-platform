@@ -7,6 +7,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 
+import { useEntityPins } from '@/entities/entity-folder';
 import {
   exportSkillPackage,
   PublicSkillsCatalog,
@@ -51,12 +52,25 @@ export function filterSkillsByTags<T extends { readonly tags?: readonly string[]
   return items.filter((item) => selectedTags.every((selected) => (item.tags ?? []).includes(selected)));
 }
 
-/** Sorts the listed skills by the sidebar's sort field. The list endpoint answers newest first, so no field means no reordering. */
-export function sortSkills<T extends { readonly name: string; readonly created_at?: string | undefined }>(items: readonly T[], sortBy: string | undefined, ascending: boolean): T[] {
-  if ((sortBy === undefined || sortBy === '') && !ascending) return [...items];
+/**
+ * Sorts the listed skills by the sidebar's sort field, the caller's pinned
+ * skills first whatever the sort (#3916), as the list endpoint and the agents
+ * and pipelines lists do. The list endpoint answers newest first, so no field
+ * keeps its order within the pinned and the unpinned skills. Applying the pins
+ * here too moves a skill the moment it is pinned, before the list refetches.
+ */
+export function sortSkills<T extends { readonly id?: string | number; readonly name: string; readonly created_at?: string | undefined }>(
+  items: readonly T[],
+  sortBy: string | undefined,
+  ascending: boolean,
+  pinnedIds: readonly number[] = [],
+): T[] {
+  const pinned = new Set(pinnedIds);
+  const pinRank = (item: T): number => (item.id !== undefined && pinned.has(Number(item.id)) ? 0 : 1);
+  const unsorted = (sortBy === undefined || sortBy === '') && !ascending;
   const direction = ascending ? 1 : -1;
   const key = (item: T): string => (sortBy === 'name' ? item.name : (item.created_at ?? ''));
-  return [...items].sort((a, b) => key(a).localeCompare(key(b)) * direction);
+  return [...items].sort((a, b) => pinRank(a) - pinRank(b) || (unsorted ? 0 : key(a).localeCompare(key(b)) * direction));
 }
 
 /**
@@ -105,9 +119,16 @@ export function Skills(): ReactNode {
   const { selectedTags, toggleTag } = useRailTagSelection();
   const permissions = usePermissionSet(projectId);
   const folderFilter = useFolderFilter(projectId, 'skill');
+  const pinnedIds = useEntityPins(projectId, 'skill').data;
   const visibleSkills = useMemo(
-    () => sortSkills(filterSkillsByTags(skills.data?.items ?? [], selectedTags).filter((skill) => folderFilter.includes(skill.id)), search.sort_by, search.sort_order === 'asc'),
-    [skills.data, selectedTags, folderFilter, search.sort_by, search.sort_order],
+    () =>
+      sortSkills(
+        filterSkillsByTags(skills.data?.items ?? [], selectedTags).filter((skill) => folderFilter.includes(skill.id)),
+        search.sort_by,
+        search.sort_order === 'asc',
+        pinnedIds,
+      ),
+    [skills.data, selectedTags, folderFilter, search.sort_by, search.sort_order, pinnedIds],
   );
   const visibleIds = useMemo(() => visibleSkills.map((skill) => skill.id), [visibleSkills]);
   const selected = useListSelection(visibleIds);

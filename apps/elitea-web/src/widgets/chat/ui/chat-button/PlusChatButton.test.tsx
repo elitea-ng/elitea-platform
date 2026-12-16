@@ -53,7 +53,7 @@ async function renderPlusButton(props: {
   readonly skills?: PlusChatButtonSkills;
   readonly entitySubmenus?: PlusChatButtonEntitySubmenus;
   readonly onError?: (message: string) => void;
-}): Promise<{ readonly container: HTMLElement }> {
+}): Promise<{ readonly container: HTMLElement; readonly navigate: (to: string) => Promise<void> }> {
   configureGeneratedClient({ baseUrl: BASE });
   server.use(
     http.get(`${BASE}/elitea_core/platform_settings/prompt_lib`, () => HttpResponse.json({ mcp_enabled: true, mcp_in_menu_enabled: true })),
@@ -79,7 +79,7 @@ async function renderPlusButton(props: {
   await waitFor(() => {
     expect(screen.getByTestId('plus-menu-button')).toBeInTheDocument();
   });
-  return { container: view.container };
+  return { container: view.container, navigate: (to: string) => router.navigate({ to }) };
 }
 
 describe('PlusChatButton — drop/paste attachment handle', () => {
@@ -315,6 +315,20 @@ describe('PlusChatButton — the tooltip never covers the button', () => {
     const tooltip = await screen.findByRole('tooltip', { name: TOOLTIP });
     return tooltip;
   }
+
+  it('closes when the page changes under a still pointer (issue 3911)', async () => {
+    const view = await renderPlusButton({ attachmentButtonRef: createRef<AttachmentButtonHandle | null>(), onAttachFiles: vi.fn() });
+    fireEvent.mouseOver(screen.getByTestId('plus-menu-button'));
+    await screen.findByRole('tooltip', { name: TOOLTIP });
+
+    // No pointer-leave: the composer stays mounted while the route changes.
+    await act(async () => {
+      await view.navigate('/agents');
+    });
+
+    await waitFor(() => expect(screen.queryByRole('tooltip', { name: TOOLTIP })).toBeNull());
+    expect(screen.getByTestId('plus-menu-button')).toBeInTheDocument();
+  });
 
   it('takes no pointer events while it is open', async () => {
     const tooltip = await showTooltip();

@@ -495,7 +495,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 
 	selectArgs := append([]any{}, args...)
 	selectArgs = append(selectArgs, kinds, access.ActorID)
-	pinnedFirstSQL := fmt.Sprintf("EXISTS (SELECT 1 FROM %s.project_entity_pins pf WHERE pf.entity_id=a.id AND pf.entity_kind=ANY($%d::text[]) AND pf.user_id=$%d)", s, len(selectArgs)-1, len(selectArgs))
+	pinnedFirst := pinnedFirstSQL(s, "a.id", fmt.Sprintf("$%d", len(selectArgs)-1), fmt.Sprintf("$%d", len(selectArgs)))
 	limitIdx := len(selectArgs) + 1
 	// Every tag of every version of the application, by name, deduplicated
 	// and sorted.
@@ -534,7 +534,7 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 		// The caller's pinned entities come first, whatever the sort: "Pin to top"
 		// is a promise about the list order, not only about the Pinned group
 		// (#3793). The pin is the caller's own, so two users see different heads.
-		fmt.Sprintf(` ORDER BY %s DESC, %s %s, a.id ASC LIMIT $%d OFFSET $%d`, pinnedFirstSQL, applicationListSort(s, req.SortBy), strings.ToUpper(req.SortOrder), limitIdx, limitIdx+1)
+		fmt.Sprintf(` ORDER BY %s DESC, %s %s, a.id ASC LIMIT $%d OFFSET $%d`, pinnedFirst, applicationListSort(s, req.SortBy), strings.ToUpper(req.SortOrder), limitIdx, limitIdx+1)
 	offset := (page - 1) * pageSize
 	if req.Offset != nil {
 		offset = *req.Offset

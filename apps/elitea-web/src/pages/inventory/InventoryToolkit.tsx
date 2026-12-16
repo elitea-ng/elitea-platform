@@ -59,6 +59,7 @@ export function InventoryToolkit({
     <InventoryWorkspace
       projectId={projectId}
       toolkitId={toolkitId}
+      name={query.data.name}
       settings={query.data.settings}
       // The WHOLE ROW, because saving a source list is a PUT that replaces the
       // resource: sending only the settings would clear every other field the

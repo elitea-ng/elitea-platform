@@ -12,6 +12,10 @@ Inventory ingests one or more source repositories into a knowledge graph — fil
 - An `llm_model` set on the Inventory toolkit — ingestion is refused without one.
 - A GitHub source can use a token, a username and password, or a GitHub App credential (see [GitHub App sources](#github-app-sources)).
 
+## The Inventory workspace
+
+The top of the workspace shows the toolkit's name and, if it has one, its description. Below them, one line sums up the inventory: how many sources it has, how many entities and relations are in the graph, and when the last completed run finished. The source count includes only the sources the toolkit still has. The entity and relation counts also include what removed sources left in the graph. An entity that two sources both contain is counted once for each source, so for exact totals use **Statistics**. A count that no source reports is left out, not shown as 0, and the run time is left out when the finished runs don't record one. An inventory with no sources and no entities says **Add a source, then run ingestion**. One that has sources but no entities yet, and no run under way, says **Run ingestion**.
+
 ## Build a knowledge graph
 
 <Steps>
@@ -72,10 +76,10 @@ An agent's `run_ingestion` call has the same guard. Above the threshold, the eng
 
 A run commits the graph only when it completes. A run that fails, is stopped or is interrupted (for example, its engine was restarted) leaves the previous graph as it was. It keeps what the model already extracted, file by file, as each file is done.
 
-On a source whose last run shows Error or Interrupted, select **Resume**. Resume starts an ordinary run, with the estimate first, as **Run ingestion** does. The run reuses each file the stopped run finished, so the model reads only the files that were not finished. The estimate still counts every file the run reads, so the run costs less than the estimate shows.
+On a source whose last run shows Error, including an interrupted run ("Interrupted: ..."), select **Resume**. Resume starts an ordinary run, with the estimate first, as **Run ingestion** does. The run reuses each file the stopped run finished, so the model reads only the files that were not finished. The estimate still counts every file the run reads, so the run costs less than the estimate shows.
 
 - A file is reused only at the same version, with the same LLM model and the same extraction prompts. A file that changed since, or a run with another model, is read again.
-- A file whose extraction failed in part (for example, the model was unavailable for one of its chunks) is never kept: the next run reads it again.
+- A file whose extraction failed in part (for example, the model timed out on one of its chunks after every retry) is never kept: the next run reads it again. A refusal that stops the run (an exhausted budget, a refused credential) keeps every file finished before it.
 - A completed run removes what was kept for the source. What is kept for a source that is not run again is removed after 14 days.
 - A full rebuild reuses only what its own earlier attempts kept, never what a normal run kept. Resume does not continue a stopped full rebuild: it runs a normal run. To finish a full rebuild, run the full rebuild again; it reuses what the stopped rebuild already extracted.
 - Deleting the Inventory toolkit, or removing a source's entities, removes what was kept for it.
@@ -89,6 +93,15 @@ Filter entities by source, type and layer, and search by name. Select an entity 
 ## Ask about the inventory
 
 Select **Ask this inventory** to open a question panel over the graph. Answers name the entities they came from, rather than answering from general knowledge.
+
+Your question shows as its own bubble, above the answer. The answer is rendered as Markdown: headings, lists, bold text, tables, links and code. HTML written in an answer is not rendered. Each code block has a **Copy code** button that copies the code exactly as written; the button shows **Copied** for a moment after you use it.
+
+Under the answer, chips show what it cites:
+
+- An **entity** chip shows the entity's name. Select it to open that entity on the Graph tab. If the graph has no entity with that name, the chip is disabled and shows **Not found in this graph** instead.
+- A **file** chip shows the source and the file path, for example `code › src/checkout/service.py`. Hover over it to see the full path. File chips do not open anything yet.
+
+An answer that cites nothing shows no chips.
 
 ## Statistics and maintenance
 
@@ -122,7 +135,19 @@ Inventory runs on the deployment's engine sidecar, not the Rust/Python agent wor
 </Note>
 
 <Note>
-"Service stopped while the invocation was running" means the replica running the ingestion stopped before the run finished: a rollout, a node drain, or (on older charts, or with an autoscaling source other than `keda-postgresql`) a scale-in. The run is not resumed; start it again. An ingestion saves its graph only at the end, so a run that is cut off keeps nothing. An operator can make long runs safe: see [Scale-in waits until the fleet is idle](/deployment/scaling#scale-in-waits-until-the-fleet-is-idle) and [Drain and grace periods](/deployment/scaling#drain-and-grace-periods). The drain must be longer than your longest ingestion.
+"Service stopped while the invocation was running" means the replica running the ingestion stopped before the run finished: a rollout, a node drain, or (on older charts, or with an autoscaling source other than `keda-postgresql`) a scale-in. The run is not resumed by itself; select **Resume** on the source. An ingestion saves its graph only at the end, so a run that is cut off saves nothing to the graph, but the files it finished are reused by the next run (see [Resume a stopped run](#resume-a-stopped-run)). An operator can make long runs safe: see [Scale-in waits until the fleet is idle](/deployment/scaling#scale-in-waits-until-the-fleet-is-idle) and [Drain and grace periods](/deployment/scaling#drain-and-grace-periods). The drain must be longer than your longest ingestion.
+</Note>
+
+<Note>
+"Ingestion stopped: the project's LLM budget is exhausted" (or "your member LLM budget is exhausted", or "the LLM budget or the model provider's quota is exhausted") means the model gateway refused a call because the budget it is billed to is spent. "Ingestion stopped: the model credential was refused" means the gateway refused the model credential. "Ingestion stopped: the gateway refused access to the model" means a project policy does not permit the model or its credential. The run stops at the first such refusal instead of retrying every remaining file. If the refusal came while files were being read, nothing is saved to the graph and it stays as the last completed run left it; the files finished before the refusal are kept, and **Resume** reuses them. If it came after every file was read (in the relation step, the community labels or the embeddings), the files read are saved, and the next run finishes what was left. Raise the budget, or fix the credential or the policy, then run the ingestion again. Other model errors (a timeout, a busy or failing model) are still retried.
+</Note>
+
+<Note>
+A source that shows **Done** with a warning, "Completed with N files failed: the model failed on part of them after every retry", completed, but the model failed on part of those files even after its retries: a timeout, or a busy or failing model. Their file nodes and everything the model did read are in the graph. The files are not recorded as read, so the next run reads them again even if they did not change. The run result also counts them (`failed_files`, `failed_chunks`). A part of a file that fails the same way every time (the model never answers in the expected format, or the request is refused) is skipped and does not make the file fail, so an unchanged repository is not re-read on every run. If the same files fail on every run, check the model's error rate and timeouts.
+</Note>
+
+<Note>
+A source that shows Error with "Interrupted: the ingestion run … stopped before it finished" had a run that stopped without recording its end, for example because the engine was restarted in the middle of it. Nothing from that run was saved to the graph. A source counts as Ingesting only while a run actually holds the inventory, so an interrupted run doesn't block **Run ingestion**. Select **Resume** to run it again and reuse the files it finished.
 </Note>
 
 <Note>

@@ -20,9 +20,11 @@ keeps each file's extraction as soon as the file is done:
   the model. The graph commit is still one transaction, and these rows are
   never read as graph, so a failed or stopped run still leaves the previous
   graph readable. A `full_rebuild` still deletes nothing up front.
-- A file whose extraction had failed chunks (the model was unavailable or
-  answered badly after its retries) is never kept, so the next run reads it
-  again.
+- A file whose extraction had failed chunks (the model failed for a passing
+  reason, such as a timeout, after its retries: the file the run records as
+  incomplete, #3925) is never kept, so the next run reads it again. A
+  refusal that stops the run (an exhausted budget, a refused credential)
+  keeps the rows of every file finished before it.
 - A `full_rebuild` reuses only rows written since its own first attempt
   began, never rows a normal run wrote before it.
 - A completed run deletes its source's rows in the commit's transaction.
@@ -35,7 +37,7 @@ keeps each file's extraction as soon as the file is done:
   otherwise), so answers to old prompts are never reused.
 
 The web Sources tab shows **Resume** on a source whose last run ended in
-Error or Interrupted. It starts an ordinary run through the same path as
+Error, which includes a run read as Interrupted (#3921). It starts an ordinary run through the same path as
 **Run ingestion** (estimate first, never a full rebuild). The estimate still
 counts every file the run reads.
 

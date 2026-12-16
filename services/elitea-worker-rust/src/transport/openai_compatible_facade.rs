@@ -780,7 +780,12 @@ impl EliteaOpenAiCompatibleModel {
                 self.config.max_sse_event_bytes,
                 self.config.max_stream_bytes,
                 self.config.max_sse_events,
-                allowed_tools,
+                ResponsesStreamState::new(
+                    allowed_tools,
+                    super::tool_argument_types::DeclaredArgumentTypes::from_declarations(
+                        &request.tools,
+                    ),
+                ),
                 self.completion.clone(),
             ))
         } else {
@@ -2665,6 +2670,8 @@ struct ResponsesToolCallBuf {
 
 struct ResponsesStreamState {
     allowed_tools: std::collections::HashSet<String>,
+    /// The declared parameter types, to decode JSON-text arguments (#3927).
+    argument_types: super::tool_argument_types::DeclaredArgumentTypes,
     tool_calls: std::collections::BTreeMap<usize, ResponsesToolCallBuf>,
     accumulated_text: String,
     saw_reasoning_delta: bool,
@@ -2678,9 +2685,13 @@ struct ResponsesStreamState {
 }
 
 impl ResponsesStreamState {
-    fn new(allowed_tools: std::collections::HashSet<String>) -> Self {
+    fn new(
+        allowed_tools: std::collections::HashSet<String>,
+        argument_types: super::tool_argument_types::DeclaredArgumentTypes,
+    ) -> Self {
         Self {
             allowed_tools,
+            argument_types,
             tool_calls: std::collections::BTreeMap::new(),
             accumulated_text: String::new(),
             saw_reasoning_delta: false,
@@ -3018,10 +3029,30 @@ impl ResponsesStreamState {
             } else {
                 buf.arguments.as_str()
             };
-            let args: serde_json::Value =
+            let mut args: serde_json::Value =
                 serde_json::from_str(raw_args).map_err(|_| invalid_sse())?;
             if !args.is_object() {
                 return Err(invalid_sse());
+            }
+            // #3927: a server that returns every parameter as text (vLLM's
+            // XML tool parsers on the Responses API) sent `ask_user`'s
+            // questions as a string, and the turn failed as INTERNAL.
+            let outcome = self.argument_types.decode(&buf.name, &mut args);
+            if outcome.decoded > 0 {
+                tracing::info!(
+                    event = "model_tool_arguments_decoded",
+                    tool_name = %super::model_facade::noted_tool_name(&buf.name),
+                    decoded = outcome.decoded,
+                    "decoded tool arguments the model service returned as text"
+                );
+            }
+            if outcome.undecodable > 0 {
+                tracing::warn!(
+                    event = "model_tool_arguments_undecodable",
+                    tool_name = %super::model_facade::noted_tool_name(&buf.name),
+                    undecodable = outcome.undecodable,
+                    "tool arguments arrived as text that is no value of the declared type"
+                );
             }
             calls.push(Part::FunctionCall {
                 name: buf.name,
@@ -3052,14 +3083,13 @@ fn responses_response_stream(
     max_event_bytes: usize,
     max_stream_bytes: usize,
     max_events: usize,
-    allowed_tools: std::collections::HashSet<String>,
+    mut state: ResponsesStreamState,
     completion: Arc<Mutex<CompletionState>>,
 ) -> LlmResponseStream {
     Box::pin(try_stream! {
         // /llm/v1/responses streams named `event: <type>` lines and ends on
         // `response.completed` / `response.incomplete` (without `[DONE]`).
         let mut parser = gateway_sse_splitter(max_event_bytes, max_stream_bytes, max_events, false);
-        let mut state = ResponsesStreamState::new(allowed_tools);
         let mut saw_done = false;
         loop {
             let chunk = next_response_chunk(&mut response, idle_timeout).await?;

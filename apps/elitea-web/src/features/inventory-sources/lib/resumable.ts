@@ -8,10 +8,11 @@
  * because elitea-main issues the source credentials and the model token for
  * each run.
  *
- * `interrupted` is the reading of a run whose engine stopped before it could
- * record an error (issue 3923); `error` is every other failed or stopped run.
+ * `error` covers every run that failed or was stopped, and an Interrupted one
+ * too: the engine answers a run whose engine stopped before it could record an
+ * error as `error` with an "Interrupted: ..." message (issue 3923).
  */
-const RESUMABLE: ReadonlySet<string> = new Set(['error', 'interrupted']);
+const RESUMABLE: ReadonlySet<string> = new Set(['error']);
 
 export function isResumable(status: string): boolean {
   return RESUMABLE.has(status.trim().toLowerCase());

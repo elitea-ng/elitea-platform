@@ -188,7 +188,12 @@ describe('InventorySourcesPanel', () => {
     const props = show({
       sources: [
         source({ status: 'error', errorMessage: 'cancelled' }),
-        source({ toolkitId: '9011', name: 'Docs', status: 'interrupted' }),
+        source({
+          toolkitId: '9011',
+          name: 'Docs',
+          status: 'error',
+          errorMessage: 'Interrupted: the ingestion run stopped before it finished.',
+        }),
         source({ toolkitId: '9012', name: 'Wiki', status: 'completed' }),
       ],
     });
@@ -219,6 +224,13 @@ describe('InventorySourcesPanel', () => {
   it('disables Resume when no model is configured', () => {
     show({ sources: [source({ status: 'error' })], canIngest: false });
     expect(screen.getByTestId('inventory-resume-ingestion')).toBeDisabled();
+  });
+
+  it('shows a completed source message as a warning, not an error (issue 3925)', () => {
+    const errorMessage = 'Completed with 2 files failed: the model failed on part of them after every retry.';
+    show({ sources: [source({ status: 'completed', errorMessage })] });
+    expect(screen.getByTestId('inventory-source-warning')).toHaveTextContent('Completed with 2 files failed');
+    expect(screen.queryByTestId('inventory-source-error')).toBeNull();
   });
 
   it('shows the effective scope on the row and opens its editor (issue 3889)', async () => {

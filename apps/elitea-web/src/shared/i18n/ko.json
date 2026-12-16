@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "더 많은 작업",
   "features.agentLifecycle.menu.publish": "게시",
   "features.agentLifecycle.menu.shareEntity": "공유",
+  "features.agentLifecycle.menu.sharePipeline": "공유",
   "features.agentLifecycle.menu.shareVersion": "공유",
   "features.agentLifecycle.menu.unpublish": "게시 취소",
   "features.agentLifecycle.menu.versionGroup": "버전",
@@ -4913,6 +4914,7 @@
   "desktop.chats.renameLabel": "대화 이름",
   "desktop.chats.show": "채팅 표시",
   "desktop.chats.showMore": "더 보기",
+  "desktop.chats.showAllInGroup": "모든 채팅 보기",
   "desktop.chats.today": "오늘",
   "desktop.chats.unpin": "고정 해제",
   "desktop.chats.untitled": "제목 없는 채팅",
@@ -5118,5 +5120,10 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. 이 에이전트에서 켜져 있습니다. 끌 수 있습니다.",
   "shared.ui.filterBar.clear": "필터 지우기",
   "pages.admin.accessHistory.filter.group": "접근 기록 필터",
-  "features.agentLifecycle.publish.blockedByPolicy": "이 프로젝트의 게시가 이 배포에서 차단되어 있습니다. 관리자는 기능의 에이전트 게시에서 변경할 수 있습니다."
+  "features.agentLifecycle.publish.blockedByPolicy": "이 프로젝트의 게시가 이 배포에서 차단되어 있습니다. 관리자는 기능의 에이전트 게시에서 변경할 수 있습니다.",
+  "chat-participants.modal.save": "저장",
+  "chat-participants.modal.wholeTeam": "팀 전체 ({{count}})",
+  "shared.ui.markdown.codeCopied": "복사됨",
+  "shared.ui.markdown.copyCode": "코드 복사",
+  "inventory.ask.citationMissing": "이 그래프에서 찾을 수 없음"
 }

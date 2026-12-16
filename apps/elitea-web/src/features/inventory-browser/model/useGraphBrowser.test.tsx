@@ -79,8 +79,22 @@ describe('toolForFilter', () => {
     // A screen that refused to read without a filter would open on nothing.
     expect(toolForFilter(EMPTY_GRAPH_FILTER)).toEqual({
       tool: 'search_graph',
-      params: { query: '', top_k: 200 },
+      params: { query: '', top_k: 200, show_all_edges: false },
     });
+  });
+
+  it('never asks search_graph for the whole edge set the list throws away', () => {
+    // The engine defaults `show_all_edges` to true in JSON mode, so a read
+    // that does not say false downloads every edge in the graph (#3969).
+    for (const filter of [
+      EMPTY_GRAPH_FILTER,
+      { ...EMPTY_GRAPH_FILTER, query: 'checkout' },
+      { ...EMPTY_GRAPH_FILTER, query: 'checkout', entityType: 'class', layer: 'application' },
+    ]) {
+      const { tool, params } = toolForFilter(filter);
+      expect(tool).toBe('search_graph');
+      expect(params['show_all_edges']).toBe(false);
+    }
   });
 
   it('sends a query to search_graph, trimmed, with every facet beside it', () => {
@@ -96,6 +110,7 @@ describe('toolForFilter', () => {
       params: {
         query: 'checkout',
         top_k: 200,
+        show_all_edges: false,
         entity_type: 'class',
         layer: 'application',
         source_toolkit: 'code',
@@ -107,6 +122,7 @@ describe('toolForFilter', () => {
     expect(toolForFilter({ ...EMPTY_GRAPH_FILTER, query: 'checkout' }).params).toEqual({
       query: 'checkout',
       top_k: 200,
+      show_all_edges: false,
     });
   });
 

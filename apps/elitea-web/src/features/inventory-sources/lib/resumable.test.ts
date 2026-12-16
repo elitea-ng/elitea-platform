@@ -9,9 +9,9 @@ import { isResumable } from './resumable';
 
 describe('isResumable', () => {
   it('offers a resume after a failed or interrupted run', () => {
+    // An Interrupted run (issue 3923) reads as `error` too.
     expect(isResumable('error')).toBe(true);
-    expect(isResumable('interrupted')).toBe(true);
-    expect(isResumable(' Interrupted ')).toBe(true);
+    expect(isResumable(' Error ')).toBe(true);
   });
 
   it('offers none after a completed run, during a run, or before the first one', () => {

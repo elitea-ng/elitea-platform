@@ -275,6 +275,34 @@ fn configuration_resolves_hosting_version_credentials_and_lists_like_the_sdk() {
     assert!(!rendered.contains(TOKEN) && !rendered.contains(API_KEY));
 }
 
+/// A toolkit saved through the old create form carries inline `url`,
+/// `username` and `password` beside its credential (#3918). They are kept on
+/// the row, with no migration, and they never steer a run: the origin and the
+/// credential are the selected `jira_configuration`'s.
+#[test]
+fn legacy_inline_connection_fields_are_tolerated_and_ignored() {
+    let legacy = with(
+        with(
+            with(
+                server_settings(),
+                "url",
+                json!("https://legacy.example.test/other"),
+            ),
+            "username",
+            json!("legacy-user"),
+        ),
+        "password",
+        json!("legacy-password"),
+    );
+    let parsed = JiraToolkitConfig::parse(&legacy).expect("a legacy row still runs");
+    let current = JiraToolkitConfig::parse(&server_settings()).expect("server");
+    assert_eq!(parsed.test_base_url(), "https://jira.example.test/jira");
+    assert_eq!(parsed.test_base_url(), current.test_base_url());
+    assert_eq!(parsed.api_version(), current.api_version());
+    assert_eq!(parsed.test_cloud(), current.test_cloud());
+    assert_eq!(parsed.test_limit(), current.test_limit());
+}
+
 #[test]
 fn unsupported_and_invalid_configuration_fail_closed_with_distinct_codes() {
     let code = |settings: Map<String, Value>| {

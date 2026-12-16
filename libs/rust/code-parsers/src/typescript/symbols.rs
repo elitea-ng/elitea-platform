@@ -122,6 +122,9 @@ pub(super) enum TsRetPropSource {
     Call { callee: String, awaited: bool },
 }
 
+type FnTypeReturn = (Option<String>, Option<String>);
+type FnTypeAliasUndoFrame = Vec<(String, Option<FnTypeReturn>)>;
+
 pub(super) struct SymbolExtractor<'a> {
     source: &'a Source,
     file_path: &'a str,
@@ -130,22 +133,28 @@ pub(super) struct SymbolExtractor<'a> {
     enhanced_graph: bool,
     pub(super) symbols: Vec<Symbol>,
     pub(super) relationships: Vec<Relationship>,
-    pub(super) field_receiver_types: HashMap<(String, String), String>,
+    pub(super) field_receiver_types: HashMap<(super::FieldOwnerKey, String), String>,
     pub(super) type_prop_types: HashMap<(String, String), String>,
     pub(super) exported_iterable_elems: HashMap<String, String>,
     pub(super) exported_map_values: HashMap<String, String>,
-    fn_type_aliases: HashMap<String, (Option<String>, Option<String>)>,
+    fn_type_aliases: HashMap<String, FnTypeReturn>,
+    fn_type_alias_undo: Vec<FnTypeAliasUndoFrame>,
     pub(super) exports_complete: bool,
     pub(super) fn_returns: HashMap<String, Option<String>>,
     pub(super) fn_awaited_returns: HashMap<String, Option<String>>,
     pub(super) fn_obj_returns: HashMap<String, Option<HashMap<String, TsRetPropSource>>>,
     pub(super) fn_awaited_obj_returns: HashMap<String, Option<HashMap<String, TsRetPropSource>>>,
     scope_stack: Vec<String>,
-    type_param_scopes: Vec<HashMap<String, bool>>,
+    blocked_types: super::TsBlockedTypeScopes,
     current_decorators: Vec<Value>,
     in_non_top_ctx: usize,
     namespace_depth: usize,
     fn_body_depth: usize,
+    local_block_depth: usize,
+    lexical_container_ids: Vec<usize>,
+    active_ns_prefix: Vec<String>,
+    saved_ns_prefixes: Vec<Vec<String>>,
+    class_owner_stack: Vec<super::FieldOwnerKey>,
     parent_kinds: Vec<(SymParentKind, bool)>,
     stmt_containers: Vec<usize>,
     claimed_callables: HashMap<usize, bool>,
@@ -173,17 +182,23 @@ impl<'a> SymbolExtractor<'a> {
             exported_iterable_elems: HashMap::new(),
             exported_map_values: HashMap::new(),
             fn_type_aliases: HashMap::new(),
+            fn_type_alias_undo: Vec::new(),
             exports_complete: true,
             fn_returns: HashMap::new(),
             fn_awaited_returns: HashMap::new(),
             fn_obj_returns: HashMap::new(),
             fn_awaited_obj_returns: HashMap::new(),
             scope_stack: Vec::new(),
-            type_param_scopes: Vec::new(),
+            blocked_types: super::TsBlockedTypeScopes::default(),
             current_decorators: Vec::new(),
             in_non_top_ctx: 0,
             namespace_depth: 0,
             fn_body_depth: 0,
+            local_block_depth: 0,
+            lexical_container_ids: Vec::new(),
+            active_ns_prefix: Vec::new(),
+            saved_ns_prefixes: Vec::new(),
+            class_owner_stack: Vec::new(),
             parent_kinds: Vec::new(),
             stmt_containers: Vec::new(),
             claimed_callables: HashMap::new(),
@@ -194,6 +209,21 @@ impl<'a> SymbolExtractor<'a> {
             fn_impls: HashMap::new(),
             emitted_fn_sigs: HashMap::new(),
             scope_ordinals: HashMap::new(),
+        }
+    }
+
+    fn current_container_id(&self) -> usize {
+        self.lexical_container_ids.last().copied().unwrap_or(0)
+    }
+
+    fn top_level_prop_owner(&self, bare_name: &str) -> Option<String> {
+        if self.fn_body_depth > 0 || self.local_block_depth > 0 || bare_name.is_empty() {
+            return None;
+        }
+        if self.active_ns_prefix.is_empty() {
+            Some(bare_name.to_owned())
+        } else {
+            Some(format!("{}.{bare_name}", self.active_ns_prefix.join(".")))
         }
     }
 
@@ -213,6 +243,28 @@ impl<'a> SymbolExtractor<'a> {
         self.parent_is_export() || has_child(node, "export")
     }
 
+    fn push_fn_type_alias_scope_from_blocked(&mut self) {
+        let mut undo = Vec::new();
+        for nm in self.blocked_types.current_local_type_names() {
+            if let Some(prev) = self.fn_type_aliases.remove(&nm) {
+                undo.push((nm, Some(prev)));
+            }
+        }
+        self.fn_type_alias_undo.push(undo);
+    }
+
+    fn pop_fn_type_alias_scope(&mut self) {
+        if let Some(entries) = self.fn_type_alias_undo.pop() {
+            for (k, prev) in entries.into_iter().rev() {
+                if let Some(v) = prev {
+                    self.fn_type_aliases.insert(k, v);
+                } else {
+                    self.fn_type_aliases.remove(&k);
+                }
+            }
+        }
+    }
+
     fn visit_children_with_ctx(&mut self, parent: Node<'_>) {
         self.parent_kinds.push((
             SymParentKind::from_kind(parent.kind()),
@@ -222,8 +274,35 @@ impl<'a> SymbolExtractor<'a> {
         if pushed_container {
             self.stmt_containers.push(parent.id());
         }
+        let pushed_local_types = self.enhanced_graph
+            && ((parent.kind() == "statement_block"
+                && !super::is_error_recovered_module_block(parent)
+                && !parent.parent().is_some_and(|p| {
+                    matches!(
+                        p.kind(),
+                        "internal_module" | "module" | "ambient_declaration"
+                    )
+                }))
+                || parent.kind() == "switch_body");
+        if pushed_local_types {
+            self.lexical_container_ids.push(parent.id());
+            self.saved_ns_prefixes
+                .push(std::mem::take(&mut self.active_ns_prefix));
+            self.local_block_depth += 1;
+            self.blocked_types.push_local_types(parent, self.source);
+            self.push_fn_type_alias_scope_from_blocked();
+        }
         for child in children(parent) {
             self.visit(child);
+        }
+        if pushed_local_types {
+            self.pop_fn_type_alias_scope();
+            self.blocked_types.pop();
+            self.local_block_depth -= 1;
+            if let Some(prev_ns) = self.saved_ns_prefixes.pop() {
+                self.active_ns_prefix = prev_ns;
+            }
+            self.lexical_container_ids.pop();
         }
         if pushed_container {
             self.stmt_containers.pop();
@@ -236,8 +315,10 @@ impl<'a> SymbolExtractor<'a> {
             return;
         }
         let ann = find_child(type_ann_parent, &["type_annotation"]);
-        let sync_ret = ann.and_then(|a| super::ts_single_named_type(a, self.source));
-        let await_ret = ann.and_then(|a| super::ts_awaited_single_named_type(a, self.source));
+        let sync_ret =
+            ann.and_then(|a| super::ts_single_named_type(a, self.source, &self.blocked_types));
+        let await_ret = ann
+            .and_then(|a| super::ts_awaited_single_named_type(a, self.source, &self.blocked_types));
         self.record_return_pair(full_name, sync_ret, await_ret);
 
         let mut sync_obj = ann.and_then(|a| self.ts_object_type_props(a));
@@ -269,42 +350,16 @@ impl<'a> SymbolExtractor<'a> {
             .or_insert(await_obj);
     }
 
-    fn push_type_params_list(&mut self, params: Vec<String>) {
-        if !self.enhanced_graph {
-            return;
-        }
-        let mut set = HashMap::new();
-        for p in params {
-            if !p.is_empty() {
-                set.insert(p, true);
-            }
-        }
-        self.type_param_scopes.push(set);
-    }
-
     fn push_type_params(&mut self, node: Node<'_>) {
-        if !self.enhanced_graph {
-            return;
+        if self.enhanced_graph {
+            self.blocked_types.push_type_params(node, self.source);
         }
-        let params = self.generic_parameters(node);
-        self.push_type_params_list(params);
     }
 
     fn pop_type_params(&mut self) {
         if self.enhanced_graph {
-            self.type_param_scopes.pop();
+            self.blocked_types.pop();
         }
-    }
-
-    fn is_type_parameter(&self, name: &str) -> bool {
-        self.type_param_scopes
-            .iter()
-            .rev()
-            .any(|s| s.contains_key(name))
-    }
-
-    fn filter_non_type_param(&self, ty: Option<String>) -> Option<String> {
-        ty.filter(|name| !self.is_type_parameter(name))
     }
 
     fn record_return_pair(
@@ -313,8 +368,6 @@ impl<'a> SymbolExtractor<'a> {
         sync_ret: Option<String>,
         await_ret: Option<String>,
     ) {
-        let sync_ret = self.filter_non_type_param(sync_ret);
-        let await_ret = self.filter_non_type_param(await_ret);
         self.fn_returns
             .entry(full_name.to_owned())
             .and_modify(|e| {
@@ -353,8 +406,8 @@ impl<'a> SymbolExtractor<'a> {
                     if ch.kind() == "property_signature"
                         && let Some(id) = find_child(ch, &["property_identifier", "identifier"])
                         && let Some(ann) = find_child(ch, &["type_annotation"])
-                        && let Some(prop_ty) = self
-                            .filter_non_type_param(super::ts_single_named_type(ann, self.source))
+                        && let Some(prop_ty) =
+                            super::ts_single_named_type(ann, self.source, &self.blocked_types)
                     {
                         let prop_name = self.text(id);
                         if !prop_name.is_empty() {
@@ -421,8 +474,45 @@ impl<'a> SymbolExtractor<'a> {
         &self,
         expr: Node<'_>,
         local_props: &HashMap<String, Option<TsRetPropSource>>,
+        local_values: &HashMap<String, bool>,
     ) -> Option<TsRetPropSource> {
-        let mut val = Self::unwrap_ts_expr_for_return(expr);
+        let mut val = expr;
+        let mut steps = 0usize;
+        while steps < 8
+            && matches!(
+                val.kind(),
+                "parenthesized_expression" | "non_null_expression"
+            )
+        {
+            let mut next = None;
+            for c in children(val) {
+                if c.is_named() && !matches!(c.kind(), "(" | ")" | "!") {
+                    next = Some(c);
+                    break;
+                }
+            }
+            let Some(n) = next else { break };
+            val = n;
+            steps += 1;
+        }
+        if matches!(
+            val.kind(),
+            "as_expression" | "type_assertion" | "satisfies_expression"
+        ) {
+            let mut ty_node = val.child_by_field_name("type");
+            if ty_node.is_none() {
+                for c in children(val) {
+                    if c.is_named() {
+                        ty_node = Some(c);
+                    }
+                }
+            }
+            if let Some(ty_n) = ty_node {
+                return super::ts_single_named_type(ty_n, self.source, &self.blocked_types)
+                    .map(TsRetPropSource::NamedType);
+            }
+        }
+        val = Self::unwrap_ts_expr_for_return(val);
         let is_awaited = val.kind() == "await_expression";
         if is_awaited
             && let Some(inner) = children(val)
@@ -433,9 +523,25 @@ impl<'a> SymbolExtractor<'a> {
         }
         match val.kind() {
             "identifier" => local_props.get(&self.text(val)).cloned().flatten(),
-            "new_expression" => find_child(val, &["identifier", "type_identifier", "generic_type"])
-                .and_then(|n| super::ts_single_named_type(n, self.source))
-                .map(TsRetPropSource::NamedType),
+            "new_expression" => {
+                if self.blocked_types.is_poisoned() {
+                    return None;
+                }
+                let ctor = find_child(val, &["identifier", "type_identifier", "generic_type"])?;
+                let base_id = if ctor.kind() == "generic_type" {
+                    find_child(ctor, &["type_identifier", "identifier"])?
+                } else {
+                    ctor
+                };
+                let base = self.text(base_id);
+                if base.is_empty()
+                    || super::is_ts_excluded_receiver_type(&base)
+                    || local_values.contains_key(&base)
+                {
+                    return None;
+                }
+                Some(TsRetPropSource::NamedType(base))
+            }
             "call_expression" => val
                 .child_by_field_name("function")
                 .or_else(|| children(val).into_iter().next())
@@ -452,6 +558,7 @@ impl<'a> SymbolExtractor<'a> {
         &self,
         obj: Node<'_>,
         local_props: &HashMap<String, Option<TsRetPropSource>>,
+        local_values: &HashMap<String, bool>,
         merged: &mut Option<HashMap<String, TsRetPropSource>>,
     ) {
         let mut cur_map = HashMap::new();
@@ -468,7 +575,8 @@ impl<'a> SymbolExtractor<'a> {
                         ch.child_by_field_name("key"),
                         ch.child_by_field_name("value"),
                     ) && let Some(kname) = self.ts_pair_key_name(key)
-                        && let Some(src) = self.infer_expr_prop_source(val, local_props)
+                        && let Some(src) =
+                            self.infer_expr_prop_source(val, local_props, local_values)
                     {
                         cur_map.insert(kname, src);
                     }
@@ -483,10 +591,29 @@ impl<'a> SymbolExtractor<'a> {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     fn infer_unannotated_fn_return_object_props(
-        &self,
+        &mut self,
         fn_node: Node<'_>,
     ) -> Option<HashMap<String, TsRetPropSource>> {
+        enum WalkStep<'n> {
+            Enter(Node<'n>),
+            ExitLocalTypes,
+        }
+
+        let mut local_values: HashMap<String, bool> = HashMap::new();
+        let mut pnames = Vec::new();
+        if let Some(params) = find_child(fn_node, &["formal_parameters"]) {
+            for p in children(params) {
+                self.collect_ts_pattern_idents(p, &mut pnames);
+            }
+        } else if let Some(p) = fn_node.child_by_field_name("parameter") {
+            self.collect_ts_pattern_idents(p, &mut pnames);
+        }
+        for nm in pnames {
+            local_values.insert(nm, true);
+        }
+
         let Some(body) = find_child(fn_node, &["statement_block"]) else {
             let single_param_id = fn_node.child_by_field_name("parameter").map(|p| p.id());
             let expr = children(fn_node).into_iter().find(|c| {
@@ -503,80 +630,129 @@ impl<'a> SymbolExtractor<'a> {
             }
             let empty_locals = HashMap::new();
             let mut merged = None;
-            self.record_return_object_props(unwrapped, &empty_locals, &mut merged);
+            self.record_return_object_props(unwrapped, &empty_locals, &local_values, &mut merged);
             return merged.filter(|m| !m.is_empty());
         };
 
         let mut local_props: HashMap<String, Option<TsRetPropSource>> = HashMap::new();
         let mut merged_ret: Option<HashMap<String, TsRetPropSource>> = None;
         let mut non_object_ret = false;
-        let mut stack = vec![body];
-        while let Some(cur) = stack.pop() {
-            for ch in children(cur) {
-                match ch.kind() {
-                    "arrow_function"
-                    | "function_declaration"
-                    | "generator_function_declaration"
-                    | "function_expression"
-                    | "generator_function"
-                    | "class_declaration"
-                    | "abstract_class_declaration"
-                    | "class" => {}
-                    "lexical_declaration" | "variable_declaration" => {
-                        for decl in children(ch) {
-                            if decl.kind() != "variable_declarator" {
-                                continue;
-                            }
-                            let Some(lhs) = decl.child_by_field_name("name") else {
-                                continue;
-                            };
-                            if lhs.kind() == "identifier" {
-                                let vname = self.text(lhs);
-                                let explicit = find_child(decl, &["type_annotation"])
-                                    .and_then(|a| {
-                                        self.filter_non_type_param(super::ts_single_named_type(
-                                            a,
-                                            self.source,
-                                        ))
-                                    })
-                                    .map(TsRetPropSource::NamedType);
-                                let inferred = explicit.or_else(|| {
-                                    decl.child_by_field_name("value")
-                                        .and_then(|v| self.infer_expr_prop_source(v, &local_props))
-                                });
-                                local_props
-                                    .entry(vname)
-                                    .and_modify(|e| *e = None)
-                                    .or_insert(inferred);
-                            } else {
-                                let mut names = Vec::new();
-                                self.collect_ts_pattern_idents(lhs, &mut names);
-                                for nm in names {
-                                    local_props.insert(nm, None);
+        let mut stack = vec![WalkStep::Enter(body)];
+        while let Some(step) = stack.pop() {
+            match step {
+                WalkStep::ExitLocalTypes => {
+                    self.blocked_types.pop();
+                }
+                WalkStep::Enter(cur) => {
+                    let is_local_scope = (cur.kind() == "statement_block"
+                        && !super::is_error_recovered_module_block(cur)
+                        && !cur
+                            .parent()
+                            .is_some_and(|p| matches!(p.kind(), "internal_module" | "module")))
+                        || cur.kind() == "switch_body";
+                    if is_local_scope {
+                        self.blocked_types.push_local_types(cur, self.source);
+                        stack.push(WalkStep::ExitLocalTypes);
+                    }
+                    let mut to_push = Vec::new();
+                    for ch in children(cur) {
+                        match ch.kind() {
+                            "arrow_function"
+                            | "function_expression"
+                            | "generator_function"
+                            | "class" => {}
+                            "function_declaration" | "generator_function_declaration" => {
+                                if let Some(id) = find_child(ch, &["identifier"]) {
+                                    local_values.insert(self.text(id), true);
                                 }
                             }
+                            "class_declaration"
+                            | "abstract_class_declaration"
+                            | "enum_declaration" => {
+                                if let Some(id) = ch
+                                    .child_by_field_name("name")
+                                    .or_else(|| find_child(ch, &["type_identifier", "identifier"]))
+                                {
+                                    local_values.insert(self.text(id), true);
+                                }
+                            }
+                            "internal_module" | "module" if ch.is_named() => {
+                                if let Some(head) =
+                                    self.ts_namespace_segments(ch).into_iter().next()
+                                {
+                                    local_values.insert(head, true);
+                                }
+                            }
+                            "lexical_declaration" | "variable_declaration" => {
+                                for decl in children(ch) {
+                                    if decl.kind() != "variable_declarator" {
+                                        continue;
+                                    }
+                                    let Some(lhs) = decl.child_by_field_name("name") else {
+                                        continue;
+                                    };
+                                    let mut lhs_names = Vec::new();
+                                    self.collect_ts_pattern_idents(lhs, &mut lhs_names);
+                                    for nm in &lhs_names {
+                                        local_values.insert(nm.clone(), true);
+                                    }
+                                    if lhs.kind() == "identifier" {
+                                        let vname = self.text(lhs);
+                                        let explicit = find_child(decl, &["type_annotation"])
+                                            .and_then(|a| {
+                                                super::ts_single_named_type(
+                                                    a,
+                                                    self.source,
+                                                    &self.blocked_types,
+                                                )
+                                            })
+                                            .map(TsRetPropSource::NamedType);
+                                        let inferred = explicit.or_else(|| {
+                                            decl.child_by_field_name("value").and_then(|v| {
+                                                self.infer_expr_prop_source(
+                                                    v,
+                                                    &local_props,
+                                                    &local_values,
+                                                )
+                                            })
+                                        });
+                                        local_props
+                                            .entry(vname)
+                                            .and_modify(|e| *e = None)
+                                            .or_insert(inferred);
+                                    } else {
+                                        for nm in lhs_names {
+                                            local_props.insert(nm, None);
+                                        }
+                                    }
+                                }
+                            }
+                            "return_statement" => {
+                                let expr = children(ch)
+                                    .into_iter()
+                                    .find(|c| c.is_named() && c.kind() != "return");
+                                let Some(expr) = expr else {
+                                    non_object_ret = true;
+                                    continue;
+                                };
+                                let unwrapped = Self::unwrap_ts_expr_for_return(expr);
+                                if unwrapped.kind() == "object" {
+                                    self.record_return_object_props(
+                                        unwrapped,
+                                        &local_props,
+                                        &local_values,
+                                        &mut merged_ret,
+                                    );
+                                } else {
+                                    non_object_ret = true;
+                                }
+                            }
+                            _ => to_push.push(ch),
                         }
                     }
-                    "return_statement" => {
-                        let expr = children(ch)
-                            .into_iter()
-                            .find(|c| c.is_named() && c.kind() != "return");
-                        let Some(expr) = expr else {
-                            non_object_ret = true;
-                            continue;
-                        };
-                        let unwrapped = Self::unwrap_ts_expr_for_return(expr);
-                        if unwrapped.kind() == "object" {
-                            self.record_return_object_props(
-                                unwrapped,
-                                &local_props,
-                                &mut merged_ret,
-                            );
-                        } else {
-                            non_object_ret = true;
-                        }
+                    for ch in to_push.into_iter().rev() {
+                        stack.push(WalkStep::Enter(ch));
                     }
-                    _ => stack.push(ch),
                 }
             }
         }
@@ -612,6 +788,7 @@ impl<'a> SymbolExtractor<'a> {
         let handled = match kind {
             "program" => {
                 if self.enhanced_graph {
+                    self.lexical_container_ids.push(node.id());
                     self.collect_ts_fn_impls(node);
                     self.collect_ts_anon_callback_scopes(node);
                     let mut module =
@@ -834,12 +1011,19 @@ impl<'a> SymbolExtractor<'a> {
         }
         self.symbols.push(symbol);
 
+        let owner_key = (
+            self.current_container_id(),
+            self.active_ns_prefix.join("."),
+            name.clone(),
+        );
         self.push_type_params(node);
+        self.class_owner_stack.push(owner_key);
         self.scope_stack.push(name);
         if let Some(body) = find_child(node, &["class_body"]) {
             self.visit_children_with_ctx(body);
         }
         self.scope_stack.pop();
+        self.class_owner_stack.pop();
         self.pop_type_params();
 
         for (targets, rel_type) in [
@@ -959,24 +1143,28 @@ impl<'a> SymbolExtractor<'a> {
         if self.enhanced_graph
             && let Some(rhs_node) = Self::unwrap_type_alias_rhs(node)
         {
-            self.push_type_params_list(generic_params);
-            let mut props = HashMap::new();
-            self.collect_object_type_props_inner(rhs_node, &mut props);
-            for (prop_name, prop_src) in props {
-                if let TsRetPropSource::NamedType(prop_ty) = prop_src
-                    && !self.is_type_parameter(&prop_ty)
-                {
-                    self.type_prop_types
-                        .insert((name.clone(), prop_name), prop_ty);
+            self.push_type_params(node);
+            if let Some(prop_owner) = self.top_level_prop_owner(&name) {
+                let mut props = HashMap::new();
+                self.collect_object_type_props_inner(rhs_node, &mut props);
+                for (prop_name, prop_src) in props {
+                    if let TsRetPropSource::NamedType(prop_ty) = prop_src {
+                        self.type_prop_types
+                            .insert((prop_owner.clone(), prop_name), prop_ty);
+                    }
                 }
             }
-            let fn_ret = super::ts_function_type_return(rhs_node, self.source);
-            let fn_ret = (
-                self.filter_non_type_param(fn_ret.0),
-                self.filter_non_type_param(fn_ret.1),
-            );
-            if fn_ret.0.is_some() || fn_ret.1.is_some() {
-                self.fn_type_aliases.insert(name, fn_ret);
+            let fn_ret = super::ts_function_type_return(rhs_node, self.source, &self.blocked_types);
+            let has_ret = fn_ret.0.is_some() || fn_ret.1.is_some();
+            let prev = if has_ret {
+                self.fn_type_aliases.insert(name.clone(), fn_ret)
+            } else {
+                self.fn_type_aliases.remove(&name)
+            };
+            if let Some(frame) = self.fn_type_alias_undo.last_mut()
+                && (prev.is_some() || has_ret)
+            {
+                frame.push((name, prev));
             }
             self.pop_type_params();
         }
@@ -1246,7 +1434,7 @@ impl<'a> SymbolExtractor<'a> {
         self.push_parameters(&parameters, &full_name, fallback, None);
         if self.enhanced_graph
             && let Some(formal) = find_child(node, &["formal_parameters"])
-            && let Some(owner) = self.scope_stack.last().filter(|o| !o.is_empty()).cloned()
+            && let Some(owner_key) = self.class_owner_stack.last().cloned()
         {
             for param in children(formal) {
                 if matches!(param.kind(), "required_parameter" | "optional_parameter")
@@ -1254,14 +1442,16 @@ impl<'a> SymbolExtractor<'a> {
                     && let Some(id) = find_child(param, &["identifier"])
                     && let Some(ann) = find_child(param, &["type_annotation"])
                     && let Some(recv_ty) =
-                        self.filter_non_type_param(super::ts_single_named_type(ann, self.source))
+                        super::ts_single_named_type(ann, self.source, &self.blocked_types)
                 {
                     let param_name = self.text(id);
                     if !param_name.is_empty() {
                         self.field_receiver_types
-                            .insert((owner.clone(), param_name.clone()), recv_ty.clone());
-                        self.type_prop_types
-                            .insert((owner.clone(), param_name), recv_ty);
+                            .insert((owner_key.clone(), param_name.clone()), recv_ty.clone());
+                        if let Some(prop_owner) = self.top_level_prop_owner(&owner_key.2) {
+                            self.type_prop_types
+                                .insert((prop_owner, param_name), recv_ty);
+                        }
                     }
                 }
             }
@@ -1361,13 +1551,15 @@ impl<'a> SymbolExtractor<'a> {
             && self.enhanced_graph
         {
             if let Some(owner) = self.scope_stack.last().filter(|o| !o.is_empty())
+                && let Some(prop_owner) = self.top_level_prop_owner(owner)
                 && let Some(prop_ty) =
-                    self.filter_non_type_param(super::ts_single_named_type(ann, self.source))
+                    super::ts_single_named_type(ann, self.source, &self.blocked_types)
             {
                 self.type_prop_types
-                    .insert((owner.clone(), name.clone()), prop_ty);
+                    .insert((prop_owner, name.clone()), prop_ty);
             }
-            let (fn_sync, fn_await) = super::ts_function_type_return(ann, self.source);
+            let (fn_sync, fn_await) =
+                super::ts_function_type_return(ann, self.source, &self.blocked_types);
             if fn_sync.is_some() || fn_await.is_some() {
                 self.record_return_pair(&full_name, fn_sync, fn_await);
             }
@@ -1445,16 +1637,19 @@ impl<'a> SymbolExtractor<'a> {
         let Some(ann) = find_child(node, &["type_annotation"]) else {
             return;
         };
-        if let Some(owner) = self.scope_stack.last().filter(|o| !o.is_empty())
+        if let Some(owner_key) = self.class_owner_stack.last().cloned()
             && let Some(recv_ty) =
-                self.filter_non_type_param(super::ts_single_named_type(ann, self.source))
+                super::ts_single_named_type(ann, self.source, &self.blocked_types)
         {
             self.field_receiver_types
-                .insert((owner.clone(), field_name.to_owned()), recv_ty.clone());
-            self.type_prop_types
-                .insert((owner.clone(), field_name.to_owned()), recv_ty);
+                .insert((owner_key.clone(), field_name.to_owned()), recv_ty.clone());
+            if let Some(prop_owner) = self.top_level_prop_owner(&owner_key.2) {
+                self.type_prop_types
+                    .insert((prop_owner, field_name.to_owned()), recv_ty);
+            }
         }
-        let (fn_sync, fn_await) = super::ts_function_type_return(ann, self.source);
+        let (fn_sync, fn_await) =
+            super::ts_function_type_return(ann, self.source, &self.blocked_types);
         if fn_sync.is_some() || fn_await.is_some() {
             self.record_return_pair(full_name, fn_sync, fn_await);
         }
@@ -2215,9 +2410,13 @@ impl<'a> SymbolExtractor<'a> {
                     sym.full_name = Some(full_name);
                     self.symbols.push(sym);
                     self.scope_stack.push("global".to_owned());
+                    self.active_ns_prefix.push("global".to_owned());
                     self.namespace_depth += 1;
+                    self.blocked_types.push_local_types(body, self.source);
                     self.visit_children_with_ctx(body);
+                    self.blocked_types.pop();
                     self.namespace_depth -= 1;
+                    self.active_ns_prefix.pop();
                     self.scope_stack.pop();
                     return true;
                 }
@@ -2371,6 +2570,27 @@ impl<'a> SymbolExtractor<'a> {
                 }
                 true
             }
+            "class" => {
+                let own_name = find_child(node, &["type_identifier", "identifier"])
+                    .map(|id| self.text(id))
+                    .filter(|s| !s.is_empty());
+                self.push_type_params(node);
+                if let Some(ref nm) = own_name {
+                    self.blocked_types.push_single_local_type(nm);
+                }
+                self.class_owner_stack.push((
+                    node.id(),
+                    String::new(),
+                    own_name.clone().unwrap_or_default(),
+                ));
+                self.visit_children_with_ctx(node);
+                self.class_owner_stack.pop();
+                if own_name.is_some() {
+                    self.blocked_types.pop();
+                }
+                self.pop_type_params();
+                true
+            }
             "function_declaration" | "generator_function_declaration" => {
                 find_child(node, &["identifier"]).is_none()
             }
@@ -2382,11 +2602,14 @@ impl<'a> SymbolExtractor<'a> {
         let segs = self.ts_namespace_segments(node);
         if segs.is_empty() {
             if let Some(body) = find_child(node, &["statement_block"]) {
+                self.blocked_types.push_local_types(body, self.source);
                 self.visit_children_with_ctx(body);
+                self.blocked_types.pop();
             }
             return;
         }
         let saved_len = self.scope_stack.len();
+        let saved_ns_len = self.active_ns_prefix.len();
         for seg in &segs {
             let parent = self.parent_symbol();
             let full_name = Self::qualify(parent.as_ref(), seg);
@@ -2395,12 +2618,18 @@ impl<'a> SymbolExtractor<'a> {
             sym.full_name = Some(full_name);
             self.symbols.push(sym);
             self.scope_stack.push(seg.clone());
+            self.active_ns_prefix.push(seg.clone());
         }
         if let Some(body) = find_child(node, &["statement_block"]) {
+            self.blocked_types.push_local_types(body, self.source);
+            self.push_fn_type_alias_scope_from_blocked();
             self.namespace_depth += 1;
             self.visit_children_with_ctx(body);
             self.namespace_depth -= 1;
+            self.pop_fn_type_alias_scope();
+            self.blocked_types.pop();
         }
+        self.active_ns_prefix.truncate(saved_ns_len);
         self.scope_stack.truncate(saved_len);
     }
 
@@ -2461,9 +2690,12 @@ impl<'a> SymbolExtractor<'a> {
             self.symbols.push(symbol);
             if let Some(body) = find_child(val, &["class_body"]) {
                 self.push_type_params(val);
+                self.class_owner_stack
+                    .push((val.id(), String::new(), "default".to_owned()));
                 self.scope_stack.push("default".to_owned());
                 self.visit_children_with_ctx(body);
                 self.scope_stack.pop();
+                self.class_owner_stack.pop();
                 self.pop_type_params();
             }
             return;
@@ -2692,8 +2924,8 @@ impl<'a> SymbolExtractor<'a> {
     fn infer_var_container_types(&self, decl: Node<'_>) -> (Option<String>, Option<String>) {
         if let Some(ann) = find_child(decl, &["type_annotation"]) {
             return (
-                super::ts_iterable_element_type(ann, self.source),
-                super::ts_map_value_type(ann, self.source),
+                super::ts_iterable_element_type(ann, self.source, &self.blocked_types),
+                super::ts_map_value_type(ann, self.source, &self.blocked_types),
             );
         }
         let Some(ne) = decl.child_by_field_name("value").and_then(|v| {
@@ -2707,8 +2939,8 @@ impl<'a> SymbolExtractor<'a> {
         };
         if let Some(generic_ty) = find_child(ne, &["generic_type"]) {
             return (
-                super::ts_iterable_element_type(generic_ty, self.source),
-                super::ts_map_value_type(generic_ty, self.source),
+                super::ts_iterable_element_type(generic_ty, self.source, &self.blocked_types),
+                super::ts_map_value_type(generic_ty, self.source, &self.blocked_types),
             );
         }
         let Some(base_id) = find_child(ne, &["identifier", "type_identifier"]) else {
@@ -2723,16 +2955,16 @@ impl<'a> SymbolExtractor<'a> {
             .collect();
         match self.text(base_id).as_str() {
             "Array" | "ReadonlyArray" | "Set" | "ReadonlySet" => (
-                type_args
-                    .first()
-                    .and_then(|t| super::ts_single_named_type(*t, self.source)),
+                type_args.first().and_then(|t| {
+                    super::ts_single_named_type(*t, self.source, &self.blocked_types)
+                }),
                 None,
             ),
             "Map" | "ReadonlyMap" => (
                 None,
-                type_args
-                    .get(1)
-                    .and_then(|t| super::ts_single_named_type(*t, self.source)),
+                type_args.get(1).and_then(|t| {
+                    super::ts_single_named_type(*t, self.source, &self.blocked_types)
+                }),
             ),
             _ => (None, None),
         }
@@ -2912,11 +3144,13 @@ impl<'a> SymbolExtractor<'a> {
             && find_child(arrow, &["type_annotation"]).is_none()
             && let Some(ann) = find_child(declarator, &["type_annotation"])
         {
-            let direct = super::ts_function_type_return(ann, self.source);
+            let direct = super::ts_function_type_return(ann, self.source, &self.blocked_types);
             if direct.0.is_some() || direct.1.is_some() {
                 Some(direct)
             } else {
-                super::ts_single_named_type(ann, self.source)
+                let empty = super::TsBlockedTypeScopes::default();
+                super::ts_single_named_type(ann, self.source, &empty)
+                    .filter(|n| !self.blocked_types.is_type_param_or_poisoned(n))
                     .and_then(|alias_name| self.fn_type_aliases.get(&alias_name).cloned())
             }
         } else {

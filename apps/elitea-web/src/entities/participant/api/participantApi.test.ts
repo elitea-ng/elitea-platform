@@ -58,6 +58,37 @@ describe('addParticipantIntoConversation', () => {
     const result = await addParticipantIntoConversation({ projectId: 7, conversationId: 'conv-1', participants: [] });
     expect(result[0]?.entityName).toBe('dummy');
   });
+
+  it('sends more than 100 people in batches of at most 100, in order, and answers every row (issue 3909)', async () => {
+    const sizes: number[] = [];
+    server.use(
+      http.post(`${BASE}/elitea_core/participants/prompt_lib/7/conv-1`, async ({ request }) => {
+        const body = (await request.json()) as { entity_meta: { id: string } }[];
+        sizes.push(body.length);
+        return HttpResponse.json(body.map((row) => ({ id: Number(row.entity_meta.id), entity_name: 'user', entity_meta: row.entity_meta })));
+      }),
+    );
+    const people = Array.from({ length: 205 }, (_unused, index) => ({ entity_name: 'user', entity_meta: { id: String(index + 1) } }));
+    const result = await addParticipantIntoConversation({ projectId: 7, conversationId: 'conv-1', participants: people });
+    expect(sizes).toEqual([100, 100, 5]);
+    expect(result.map((row) => row.id)).toEqual(people.map((row) => row.entity_meta.id));
+  });
+
+  it('rejects a failed later batch with the rows the earlier batches added', async () => {
+    let calls = 0;
+    server.use(
+      http.post(`${BASE}/elitea_core/participants/prompt_lib/7/conv-1`, async ({ request }) => {
+        calls += 1;
+        const body = (await request.json()) as { entity_meta: { id: string } }[];
+        if (calls === 2) return HttpResponse.json({ error: 'no' }, { status: 500 });
+        return HttpResponse.json(body.map((row) => ({ id: Number(row.entity_meta.id), entity_name: 'user', entity_meta: row.entity_meta })));
+      }),
+    );
+    const people = Array.from({ length: 150 }, (_unused, index) => ({ entity_name: 'user', entity_meta: { id: String(index + 1) } }));
+    const failure: unknown = await addParticipantIntoConversation({ projectId: 7, conversationId: 'conv-1', participants: people }).catch((reason: unknown) => reason);
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as { added: unknown[] }).added).toHaveLength(100);
+  });
 });
 
 describe('deleteParticipantFromConversation', () => {

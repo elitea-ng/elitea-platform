@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "Інші дії",
   "features.agentLifecycle.menu.publish": "Опублікувати",
   "features.agentLifecycle.menu.shareEntity": "Поділитися",
+  "features.agentLifecycle.menu.sharePipeline": "Поділитися",
   "features.agentLifecycle.menu.shareVersion": "Поділитися",
   "features.agentLifecycle.menu.unpublish": "Зняти з публікації",
   "features.agentLifecycle.menu.versionGroup": "ВЕРСІЯ",
@@ -4913,6 +4914,7 @@
   "desktop.chats.renameLabel": "Назва розмови",
   "desktop.chats.show": "Показати чати",
   "desktop.chats.showMore": "Показати ще",
+  "desktop.chats.showAllInGroup": "Показати всі чати",
   "desktop.chats.today": "Сьогодні",
   "desktop.chats.unpin": "Відкріпити",
   "desktop.chats.untitled": "Чат без назви",
@@ -5118,5 +5120,10 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Для цього агента його ввімкнено: його можна вимкнути.",
   "shared.ui.filterBar.clear": "Очистити фільтри",
   "pages.admin.accessHistory.filter.group": "Фільтри історії доступу",
-  "features.agentLifecycle.publish.blockedByPolicy": "Публікацію заблоковано в цьому розгортанні для цього проєкту. Адміністратор може змінити це в розділі «Функції», «Публікація агентів»."
+  "features.agentLifecycle.publish.blockedByPolicy": "Публікацію заблоковано в цьому розгортанні для цього проєкту. Адміністратор може змінити це в розділі «Функції», «Публікація агентів».",
+  "chat-participants.modal.save": "Зберегти",
+  "chat-participants.modal.wholeTeam": "Уся команда ({{count}})",
+  "shared.ui.markdown.codeCopied": "Скопійовано",
+  "shared.ui.markdown.copyCode": "Копіювати код",
+  "inventory.ask.citationMissing": "Не знайдено в цьому графі"
 }

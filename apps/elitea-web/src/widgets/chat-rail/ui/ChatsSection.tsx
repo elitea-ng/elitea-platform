@@ -47,7 +47,7 @@ import { useRowActions } from '../model/useRowActions';
 import { chatGroupKey } from '../model/useSectionOpen';
 import { useSidebarChatDrag } from '../model/useSidebarChatDrag';
 import { ChatsSearchField } from './ChatsSearchField';
-import { DragPreview, FolderItem, FolderNameField, Group, LIST_SX, RecentArea, Rows, ShowMore, type RowEnv } from './ChatsSectionParts';
+import { ChatGroup, DragPreview, FolderItem, FolderNameField, LIST_SX, RecentArea, type RowEnv } from './ChatsSectionParts';
 import type { NativeContextMenu } from './ConversationRow';
 import { CHILD_INDENT, ShellRow } from './rows';
 
@@ -162,9 +162,7 @@ function ChatsList(props: ChatsSectionProps & { readonly rail: ChatRail }): Reac
       {searchOpen && <ChatsSearchField filter={filter} />}
       <Box component="ul" data-testid="shell-chats" aria-label={t('desktop.chats.label', 'Chats')} sx={LIST_SX}>
         {rail.pinned.length > 0 && (
-          <Group caption={t('desktop.chats.pinned', 'Pinned')} count={rail.pinned.length} rows={rail.pinned} open={open.groupOpen(PINNED_GROUP)} onToggle={() => open.toggleGroup(PINNED_GROUP)}>
-            <Rows conversations={rail.pinned} openId={openId} indent={CHILD_INDENT} env={env} />
-          </Group>
+          <ChatGroup caption={t('desktop.chats.pinned', 'Pinned')} count={rail.pinned.length} rows={rail.pinned} open={open.groupOpen(PINNED_GROUP)} onToggle={() => open.toggleGroup(PINNED_GROUP)} openId={openId} env={env} />
         )}
         {props.creatingFolder === true && (
           <FolderNameField
@@ -191,10 +189,18 @@ function ChatsList(props: ChatsSectionProps & { readonly rail: ChatRail }): Reac
         ))}
         <RecentArea drag={drag}>
           {groups.map((group) => (
-            <Group key={group.name} caption={groupCaption(group.name)} count={group.total ?? group.conversations.length} rows={group.conversations} serverNeedsYou={group.needsYou} open={open.groupOpen(group.name)} onToggle={() => open.toggleGroup(group.name)}>
-              <Rows conversations={group.conversations} openId={openId} indent={CHILD_INDENT} env={env} />
-              {rail.hasMore(group) && <ShowMore indent={CHILD_INDENT} onClick={() => rail.loadMoreInGroup(group.name)} />}
-            </Group>
+            <ChatGroup
+              key={group.name}
+              caption={groupCaption(group.name)}
+              count={group.total ?? group.conversations.length}
+              rows={group.conversations}
+              serverNeedsYou={group.needsYou}
+              open={open.groupOpen(group.name)}
+              onToggle={() => open.toggleGroup(group.name)}
+              openId={openId}
+              env={env}
+              onMore={rail.hasMore(group) ? () => rail.loadMoreInGroup(group.name) : undefined}
+            />
           ))}
         </RecentArea>
         <TailRows empty={empty} searching={searching} pathname={pathname} />

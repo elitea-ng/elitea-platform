@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "مزید کارروائیاں",
   "features.agentLifecycle.menu.publish": "شائع کریں",
   "features.agentLifecycle.menu.shareEntity": "شیئر کریں",
+  "features.agentLifecycle.menu.sharePipeline": "شیئر کریں",
   "features.agentLifecycle.menu.shareVersion": "شیئر کریں",
   "features.agentLifecycle.menu.unpublish": "اشاعت منسوخ کریں",
   "features.agentLifecycle.menu.versionGroup": "ورژن",
@@ -4913,6 +4914,7 @@
   "desktop.chats.renameLabel": "گفتگو کا نام",
   "desktop.chats.show": "چیٹس دکھائیں",
   "desktop.chats.showMore": "مزید دکھائیں",
+  "desktop.chats.showAllInGroup": "تمام چیٹس دکھائیں",
   "desktop.chats.today": "آج",
   "desktop.chats.unpin": "ان پن",
   "desktop.chats.untitled": "بے عنوان چیٹ",
@@ -5118,5 +5120,10 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}۔ یہ اس ایجنٹ کے لیے آن ہے: آپ اسے بند کر سکتے ہیں۔",
   "shared.ui.filterBar.clear": "فلٹرز صاف کریں",
   "pages.admin.accessHistory.filter.group": "رسائی کی سرگزشت کے فلٹرز",
-  "features.agentLifecycle.publish.blockedByPolicy": "اس ڈپلائمنٹ پر اس پروجیکٹ کے لیے شائع کرنا بلاک ہے۔ ایڈمنسٹریٹر اسے فیچرز میں، ایجنٹ کی اشاعت کے تحت تبدیل کر سکتا ہے۔"
+  "features.agentLifecycle.publish.blockedByPolicy": "اس ڈپلائمنٹ پر اس پروجیکٹ کے لیے شائع کرنا بلاک ہے۔ ایڈمنسٹریٹر اسے فیچرز میں، ایجنٹ کی اشاعت کے تحت تبدیل کر سکتا ہے۔",
+  "chat-participants.modal.save": "محفوظ کریں",
+  "chat-participants.modal.wholeTeam": "پوری ٹیم ({{count}})",
+  "shared.ui.markdown.codeCopied": "کاپی ہو گیا",
+  "shared.ui.markdown.copyCode": "کوڈ کاپی کریں",
+  "inventory.ask.citationMissing": "اس گراف میں نہیں ملا"
 }

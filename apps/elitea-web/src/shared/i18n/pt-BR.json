@@ -3680,8 +3680,9 @@
   "features.agentLifecycle.menu.label": "Ações do ciclo de vida",
   "features.agentLifecycle.menu.open": "Mais ações",
   "features.agentLifecycle.menu.publish": "Publicar",
-  "features.agentLifecycle.menu.shareEntity": "Participação",
-  "features.agentLifecycle.menu.shareVersion": "Participação",
+  "features.agentLifecycle.menu.shareEntity": "Compartilhar",
+  "features.agentLifecycle.menu.sharePipeline": "Compartilhar",
+  "features.agentLifecycle.menu.shareVersion": "Compartilhar",
   "features.agentLifecycle.menu.unpublish": "Cancelar publicação",
   "features.agentLifecycle.menu.versionGroup": "VERSÃO",
   "features.agentLifecycle.notice.forked": "Uma cópia foi criada no projeto escolhido.",
@@ -4913,6 +4914,7 @@
   "desktop.chats.renameLabel": "Nome da conversa",
   "desktop.chats.show": "Mostrar chats",
   "desktop.chats.showMore": "Mostrar mais",
+  "desktop.chats.showAllInGroup": "Mostrar todos os chats",
   "desktop.chats.today": "Hoje",
   "desktop.chats.unpin": "Desafixar",
   "desktop.chats.untitled": "Chat sem título",
@@ -5118,5 +5120,10 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Está ativado para este agente: você pode desativá-lo.",
   "shared.ui.filterBar.clear": "Limpar filtros",
   "pages.admin.accessHistory.filter.group": "Filtros do histórico de acesso",
-  "features.agentLifecycle.publish.blockedByPolicy": "A publicação está bloqueada neste deployment para este projeto. Um administrador pode alterar isso em Recursos, em Publicação de agentes."
+  "features.agentLifecycle.publish.blockedByPolicy": "A publicação está bloqueada neste deployment para este projeto. Um administrador pode alterar isso em Recursos, em Publicação de agentes.",
+  "chat-participants.modal.save": "Salvar",
+  "chat-participants.modal.wholeTeam": "Equipe inteira ({{count}})",
+  "shared.ui.markdown.codeCopied": "Copiado",
+  "shared.ui.markdown.copyCode": "Copiar código",
+  "inventory.ask.citationMissing": "Não encontrado neste grafo"
 }

@@ -116,7 +116,9 @@ func hasDefinitionReference(schema map[string]any) bool {
 func TestToolkitTypeCatalogueServesResolvableCredentialDefinitions(t *testing.T) {
 	t.Parallel()
 
-	body := getToolkitTypeCatalogue(t, pinnedCatalogueOptions(t)...)
+	// With the catalogue: jira has no hand-written entry since #3918, so a
+	// handler composed without one does not serve it.
+	body := getToolkitTypeCatalogue(t, catalogueOptions(t, "")...)
 
 	for _, expected := range []struct {
 		toolkitType string
