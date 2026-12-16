@@ -254,6 +254,7 @@ fn rust_enhanced_type_parameters_inherit_impl_trait_and_preserve_default_parity(
 }
 
 #[test]
+#[allow(clippy::too_many_lines)]
 fn rust_enhanced_generics_handle_unions_const_params_hrtb_where_comments_and_raw_idents() {
     let src = r"
 pub trait Make {}
@@ -296,6 +297,12 @@ where
 pub fn raw_params<r#G: Make, const r#N: usize>()
 where
     for<'x> r#G: Send,
+{
+}
+
+pub fn hrtb_with_lifetime<T>()
+where
+    for<'a> T: 'static + Send,
 {
 }
 ";
@@ -354,47 +361,48 @@ where
         &[("G", "Make + for<'x> Send")],
     );
     assert_const_params(doc, "raw_params", SymbolType::Function, &[("N", "usize")]);
+    assert_type_params(
+        doc,
+        "hrtb_with_lifetime",
+        SymbolType::Function,
+        &[("T", "'static + for<'a> Send")],
+    );
+
+    let def = parse_repo("rust", &[("src/lib.rs", src)], ParseOptions::default());
+    let def_doc = &def["src/lib.rs"];
+    assert_eq!(
+        find_sym(def_doc, "RawSlot", SymbolType::Struct)
+            .signature
+            .as_deref(),
+        Some("union RawSlot")
+    );
+    assert_type_params(def_doc, "RawSlot", SymbolType::Struct, &[]);
+    assert_const_params(def_doc, "RawSlot", SymbolType::Struct, &[]);
 }
 
-#[test]
-fn rust_copied_parameters_are_counted_in_output_budget() {
-    use std::fmt::Write;
-
-    // Count copied parameters in the output budget.
+fn assert_budget_boundary(
+    prefix_src: &str,
+    expected_symbols: usize,
+    charged_metadata_bytes: usize,
+) {
     const MAX_OUT: usize = 256 << 20;
-    const PAIR_OVERHEAD: usize = 96;
-    const METHOD_COUNT: usize = 256;
-
-    let long_bound = "B".repeat(1_040_000);
-    let mut trait_src = format!("pub trait BudgetTrait<T: {long_bound}> {{\n");
-    let mut method_src_bytes = 0usize;
-    for i in 0..METHOD_COUNT {
-        let sig = format!("fn m{i:03}();");
-        method_src_bytes += sig.len();
-        let _ = writeln!(trait_src, "    {sig}");
-    }
-    trait_src.push('}');
-
-    let param_charge_per_copy = 1 + long_bound.len() + PAIR_OVERHEAD;
-    let total_param_charge = (1 + METHOD_COUNT) * param_charge_per_copy;
-    let trait_charged = trait_src.len() + method_src_bytes + total_param_charge;
-    let remaining = MAX_OUT - trait_charged;
+    let remaining = MAX_OUT - charged_metadata_bytes;
     let pad_shell_len = "fn pad() { /*  */ }".len();
     let exact_pad_len = remaining - pad_shell_len;
 
     let at_limit = format!(
-        "{trait_src}\nfn pad() {{ /* {} */ }}\n",
+        "{prefix_src}\nfn pad() {{ /* {} */ }}\n",
         "0".repeat(exact_pad_len)
     );
     let over_limit = format!(
-        "{trait_src}\nfn pad() {{ /* {} */ }}\n",
+        "{prefix_src}\nfn pad() {{ /* {} */ }}\n",
         "0".repeat(exact_pad_len + 1)
     );
 
     let ok_res = parse_repo("rust", &[("src/lib.rs", &at_limit)], ParseOptions::ekg_v2());
     let ok_doc = &ok_res["src/lib.rs"];
     assert!(ok_doc.errors.is_empty(), "{:?}", ok_doc.errors);
-    assert_eq!(ok_doc.symbols.len(), 1 + METHOD_COUNT + 1);
+    assert_eq!(ok_doc.symbols.len(), expected_symbols);
 
     let err_res = parse_repo(
         "rust",
@@ -409,4 +417,74 @@ fn rust_copied_parameters_are_counted_in_output_budget() {
         "{:?}",
         err_doc.errors
     );
+}
+
+#[test]
+fn rust_copied_parameters_are_counted_in_output_budget() {
+    use std::fmt::Write;
+
+    // Charge bound text and copied parameters before building them.
+    const PAIR_OVERHEAD: usize = 96;
+    const METHOD_COUNT: usize = 256;
+    const BINDER_TERMS: usize = 128;
+
+    let long_bound = "B".repeat(1_040_000);
+    let mut trait_src = format!("pub trait BudgetTrait<T: {long_bound}> {{\n");
+    let mut method_src_bytes = 0usize;
+    for i in 0..METHOD_COUNT {
+        let sig = format!("fn m{i:03}();");
+        method_src_bytes += sig.len();
+        let _ = writeln!(trait_src, "    {sig}");
+    }
+    trait_src.push('}');
+
+    let param_charge_per_copy = 1 + long_bound.len() + PAIR_OVERHEAD;
+    let total_param_charge = (1 + METHOD_COUNT) * param_charge_per_copy;
+    assert_budget_boundary(
+        &trait_src,
+        1 + METHOD_COUNT + 1,
+        trait_src.len() + method_src_bytes + total_param_charge,
+    );
+
+    // Const parameters are charged too.
+    let long_const_ty = "U".repeat(1_040_000);
+    let mut const_trait_src = format!("pub trait ConstBudgetTrait<const N: {long_const_ty}> {{\n");
+    let mut const_method_bytes = 0usize;
+    for i in 0..METHOD_COUNT {
+        let sig = format!("fn c{i:03}();");
+        const_method_bytes += sig.len();
+        let _ = writeln!(const_trait_src, "    {sig}");
+    }
+    const_trait_src.push('}');
+    let const_charge_per_copy = 1 + long_const_ty.len() + PAIR_OVERHEAD;
+    let total_const_charge = (1 + METHOD_COUNT) * const_charge_per_copy;
+    assert_budget_boundary(
+        &const_trait_src,
+        1 + METHOD_COUNT + 1,
+        const_trait_src.len() + const_method_bytes + total_const_charge,
+    );
+
+    // Implementation edge generics are charged alongside the impl target.
+    let impl_edge_src = format!("impl<T: {long_bound}> Repo for S {{}}");
+    let impl_edge_charge = 1 + long_bound.len() + PAIR_OVERHEAD;
+    assert_budget_boundary(&impl_edge_src, 1, impl_edge_charge);
+
+    // Repeating for<...> binders in where clauses charge bound text while building.
+    let binder_lt = format!("'{}", "a".repeat(2_000));
+    let mut binder_src = String::from("pub fn binder_budget<T>() where for<");
+    binder_src.push_str(&binder_lt);
+    binder_src.push_str("> T: ");
+    for i in 0..BINDER_TERMS {
+        if i > 0 {
+            binder_src.push_str(" + ");
+        }
+        let _ = write!(binder_src, "B{i:03}");
+    }
+    binder_src.push_str(" {}");
+    let expected_binder_bound_len = (0..BINDER_TERMS)
+        .map(|i| format!("for<{binder_lt}> B{i:03}").len())
+        .sum::<usize>()
+        + (BINDER_TERMS - 1) * 3;
+    let binder_charge = binder_src.len() + 1 + expected_binder_bound_len + PAIR_OVERHEAD;
+    assert_budget_boundary(&binder_src, 2, binder_charge);
 }

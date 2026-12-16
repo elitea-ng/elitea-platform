@@ -168,10 +168,22 @@ pub(super) fn failed(file_path: &str, error: impl Into<String>) -> ParseResult {
     result
 }
 
+#[cfg(test)]
+thread_local! {
+    static TEST_COPIED_INHERITED_PAIRS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 #[derive(Default, Clone)]
 pub(super) struct EnhancedGenerics {
     pub type_params: Vec<Pair>,
     pub const_params: Vec<Pair>,
+    pub precharged_bytes: std::cell::Cell<usize>,
+}
+
+impl EnhancedGenerics {
+    fn take_precharged(&self) -> usize {
+        self.precharged_bytes.take()
+    }
 }
 
 /// Options of `_handle_function_item` for a method.
@@ -611,7 +623,8 @@ impl<'s> Visitor<'s> {
                         continue;
                     }
                     if let Some(b) = c.child_by_field_name("bounds") {
-                        let btxt = self.format_trait_bounds(b, None);
+                        let mut dummy = 0usize;
+                        let btxt = self.format_trait_bounds(b, None, &mut dummy);
                         if btxt.is_empty() {
                             parts.push(lt.to_owned());
                         } else {
@@ -664,28 +677,52 @@ impl<'s> Visitor<'s> {
         }
     }
 
-    fn format_trait_bounds(&self, bounds_node: Node<'_>, for_prefix: Option<&str>) -> String {
-        children(bounds_node)
-            .into_iter()
-            .filter(|ch| ch.is_named() && !Self::is_comment_node(*ch))
-            .filter_map(|ch| {
-                let item = self.format_bound_item(ch);
-                if item.is_empty() {
-                    return None;
-                }
-                if let Some(pfx) = for_prefix.filter(|p| !p.is_empty())
-                    && ch.kind() != "lifetime"
-                {
-                    Some(format!("{pfx} {item}"))
-                } else {
-                    Some(item)
-                }
-            })
-            .collect::<Vec<_>>()
-            .join(" + ")
+    fn format_trait_bounds(
+        &self,
+        bounds_node: Node<'_>,
+        for_prefix: Option<&str>,
+        precharged: &mut usize,
+    ) -> String {
+        if limits::is_exceeded() {
+            return String::new();
+        }
+        let pfx = for_prefix.filter(|p| !p.is_empty());
+        let mut out = String::new();
+        for ch in children(bounds_node) {
+            if !ch.is_named() || Self::is_comment_node(ch) {
+                continue;
+            }
+            if limits::is_exceeded() {
+                return String::new();
+            }
+            let item = self.format_bound_item(ch);
+            if item.is_empty() {
+                continue;
+            }
+            let sep_len: usize = if out.is_empty() { 0 } else { 3 };
+            let use_pfx = pfx.filter(|_| ch.kind() != "lifetime");
+            let pfx_len = use_pfx.map_or(0, |p| p.len() + 1);
+            let added = sep_len.saturating_add(pfx_len).saturating_add(item.len());
+            if !limits::charge(added) {
+                return String::new();
+            }
+            *precharged = precharged.saturating_add(added);
+            if !out.is_empty() {
+                out.push_str(" + ");
+            }
+            if let Some(p) = use_pfx {
+                out.push_str(p);
+                out.push(' ');
+            }
+            out.push_str(&item);
+        }
+        out
     }
 
     fn extract_one_enhanced_param(&self, child: Node<'_>, out: &mut EnhancedGenerics) {
+        if limits::is_exceeded() {
+            return;
+        }
         match child.kind() {
             "type_parameter" | "constrained_type_parameter" | "optional_type_parameter" => {
                 let (name_node, bounds_node) =
@@ -711,9 +748,14 @@ impl<'s> Visitor<'s> {
                 else {
                     return;
                 };
+                let mut pc = out.precharged_bytes.get();
                 let bounds = bounds_node
-                    .map(|b| self.format_trait_bounds(b, None))
+                    .map(|b| self.format_trait_bounds(b, None, &mut pc))
                     .unwrap_or_default();
+                out.precharged_bytes.set(pc);
+                if limits::is_exceeded() {
+                    return;
+                }
                 out.type_params.push((name.to_owned(), bounds));
             }
             "const_parameter" => {
@@ -730,6 +772,11 @@ impl<'s> Visitor<'s> {
                 let ty_text = child
                     .child_by_field_name("type")
                     .map_or("", |t| self.text(t));
+                if !limits::charge(ty_text.len()) {
+                    return;
+                }
+                out.precharged_bytes
+                    .set(out.precharged_bytes.get().saturating_add(ty_text.len()));
                 out.const_params.push((name.to_owned(), ty_text.to_owned()));
             }
             "type_identifier" => {
@@ -744,13 +791,22 @@ impl<'s> Visitor<'s> {
 
     fn enhanced_own_generics(&self, node: Node<'_>) -> EnhancedGenerics {
         let mut out = EnhancedGenerics::default();
+        if limits::is_exceeded() {
+            return out;
+        }
         if let Some(list) = child_of_kind(node, "type_parameters") {
             for child in children(list) {
                 self.extract_one_enhanced_param(child, &mut out);
+                if limits::is_exceeded() {
+                    return EnhancedGenerics::default();
+                }
             }
         }
         if let Some(where_node) = child_of_kind(node, "where_clause") {
             for pred in children(where_node) {
+                if limits::is_exceeded() {
+                    return EnhancedGenerics::default();
+                }
                 if pred.kind() != "where_predicate" {
                     continue;
                 }
@@ -785,12 +841,23 @@ impl<'s> Visitor<'s> {
                 else {
                     continue;
                 };
-                let wbounds = self.format_trait_bounds(bnode, for_binder.as_deref());
+                let mut pc = out.precharged_bytes.get();
+                let wbounds = self.format_trait_bounds(bnode, for_binder.as_deref(), &mut pc);
+                out.precharged_bytes.set(pc);
+                if limits::is_exceeded() {
+                    return EnhancedGenerics::default();
+                }
                 if !wbounds.is_empty() {
                     if existing_bounds.is_empty() {
                         *existing_bounds = wbounds;
                     } else {
-                        *existing_bounds = format!("{existing_bounds} + {wbounds}");
+                        if !limits::charge(3) {
+                            return EnhancedGenerics::default();
+                        }
+                        out.precharged_bytes
+                            .set(out.precharged_bytes.get().saturating_add(3));
+                        existing_bounds.push_str(" + ");
+                        existing_bounds.push_str(&wbounds);
                     }
                 }
             }
@@ -799,7 +866,13 @@ impl<'s> Visitor<'s> {
     }
 
     fn merge_param_pairs(inherited: &[Pair], own: Vec<Pair>) -> Vec<Pair> {
-        let mut out: Vec<Pair> = inherited.to_vec();
+        let mut out = Vec::with_capacity(inherited.len().saturating_add(own.len()));
+        for (name, bounds) in inherited {
+            let pair = (name.clone(), bounds.clone());
+            #[cfg(test)]
+            TEST_COPIED_INHERITED_PAIRS.set(TEST_COPIED_INHERITED_PAIRS.get().saturating_add(1));
+            out.push(pair);
+        }
         for (name, bounds) in own {
             if let Some(slot) = out.iter_mut().find(|(n, _)| *n == name) {
                 *slot = (name, bounds);
@@ -810,16 +883,64 @@ impl<'s> Visitor<'s> {
         out
     }
 
-    fn merge_generics(
+    fn merge_and_insert_enhanced_generics(
+        &self,
+        map: &mut Map<String, Value>,
         inherited: Option<&EnhancedGenerics>,
-        own: EnhancedGenerics,
-    ) -> EnhancedGenerics {
+        node: Node<'_>,
+    ) {
+        if limits::is_exceeded() {
+            return;
+        }
+        let own = self.enhanced_own_generics(node);
+        if limits::is_exceeded() {
+            return;
+        }
         let Some(inherited) = inherited else {
-            return own;
+            insert_enhanced_generics(map, &own);
+            return;
         };
-        EnhancedGenerics {
-            type_params: Self::merge_param_pairs(&inherited.type_params, own.type_params),
-            const_params: Self::merge_param_pairs(&inherited.const_params, own.const_params),
+        let total_bytes =
+            merged_pairs_bytes(&inherited.type_params, &own.type_params).saturating_add(
+                merged_pairs_bytes(&inherited.const_params, &own.const_params),
+            );
+        let precharged = own
+            .take_precharged()
+            .saturating_add(inherited.take_precharged());
+        let remaining = total_bytes.saturating_sub(precharged);
+        if !limits::charge(remaining) {
+            return;
+        }
+        let type_params = Self::merge_param_pairs(&inherited.type_params, own.type_params);
+        if !type_params.is_empty() {
+            map.insert("type_parameters".to_owned(), pairs_value(&type_params));
+        }
+        let const_params = Self::merge_param_pairs(&inherited.const_params, own.const_params);
+        if !const_params.is_empty() {
+            map.insert("const_parameters".to_owned(), pairs_value(&const_params));
+        }
+    }
+
+    fn insert_inherited_enhanced_generics(
+        map: &mut Map<String, Value>,
+        inherited: &EnhancedGenerics,
+    ) {
+        if limits::is_exceeded() {
+            return;
+        }
+        let total_bytes = pairs_byte_cost(&inherited.type_params)
+            .saturating_add(pairs_byte_cost(&inherited.const_params));
+        let remaining = total_bytes.saturating_sub(inherited.take_precharged());
+        if !limits::charge(remaining) {
+            return;
+        }
+        if !inherited.type_params.is_empty() {
+            let copied = Self::merge_param_pairs(&inherited.type_params, Vec::new());
+            map.insert("type_parameters".to_owned(), pairs_value(&copied));
+        }
+        if !inherited.const_params.is_empty() {
+            let copied = Self::merge_param_pairs(&inherited.const_params, Vec::new());
+            map.insert("const_parameters".to_owned(), pairs_value(&copied));
         }
     }
 
@@ -1275,8 +1396,7 @@ impl<'s> Visitor<'s> {
         let mut metadata = object([("is_abstract", Value::Bool(true))]);
         metadata.extend(modifiers);
         if self.enhanced_graph {
-            let merged = Self::merge_generics(inherited_generics, self.enhanced_own_generics(node));
-            insert_enhanced_generics(&mut metadata, &merged);
+            self.merge_and_insert_enhanced_generics(&mut metadata, inherited_generics, node);
         }
         symbol.metadata.extend(metadata);
         let sym_range = symbol.range;
@@ -1417,9 +1537,11 @@ impl<'s> Visitor<'s> {
 
         let mut metadata = modifiers.clone();
         if self.enhanced_graph {
-            let merged =
-                Self::merge_generics(context.inherited_generics, self.enhanced_own_generics(node));
-            insert_enhanced_generics(&mut metadata, &merged);
+            self.merge_and_insert_enhanced_generics(
+                &mut metadata,
+                context.inherited_generics,
+                node,
+            );
         } else {
             let type_params = self.type_parameters(node);
             if !type_params.is_empty() {
@@ -1551,7 +1673,7 @@ impl<'s> Visitor<'s> {
         if self.enhanced_graph
             && let Some(generics) = inherited_generics
         {
-            insert_enhanced_generics(&mut symbol.metadata, generics);
+            Self::insert_inherited_enhanced_generics(&mut symbol.metadata, generics);
         }
         self.symbols.push(symbol);
 
@@ -1618,8 +1740,7 @@ impl<'s> Visitor<'s> {
         symbol.docstring = self.preceding_comment(node);
         symbol.source_text = limits::kept_str(self.text(node));
         if self.enhanced_graph {
-            let merged = Self::merge_generics(inherited_generics, self.enhanced_own_generics(node));
-            insert_enhanced_generics(&mut symbol.metadata, &merged);
+            self.merge_and_insert_enhanced_generics(&mut symbol.metadata, inherited_generics, node);
         }
         self.symbols.push(symbol);
 
@@ -2482,26 +2603,53 @@ fn pairs_value(pairs: &[Pair]) -> Value {
     )
 }
 
-/// Count copied parameters in the output budget before building metadata arrays.
-fn kept_pairs_value(pairs: &[Pair]) -> Option<Value> {
-    let bytes = pairs.iter().fold(0usize, |acc, (n, t)| {
+fn pairs_byte_cost(pairs: &[Pair]) -> usize {
+    pairs.iter().fold(0usize, |acc, (n, t)| {
         acc.saturating_add(n.len())
             .saturating_add(t.len())
             .saturating_add(PARAM_PAIR_BYTES)
-    });
+    })
+}
+
+fn merged_pairs_bytes(inherited: &[Pair], own: &[Pair]) -> usize {
+    let inh_kept = inherited
+        .iter()
+        .filter(|(n, _)| !own.iter().any(|(on, _)| on == n))
+        .fold(0usize, |acc, (n, t)| {
+            acc.saturating_add(n.len())
+                .saturating_add(t.len())
+                .saturating_add(PARAM_PAIR_BYTES)
+        });
+    inh_kept.saturating_add(pairs_byte_cost(own))
+}
+
+/// Count copied parameters in the output budget before building metadata arrays.
+fn kept_pairs_value(pairs: &[Pair], precharged: usize) -> Option<Value> {
+    let bytes = pairs_byte_cost(pairs).saturating_sub(precharged);
     limits::charge(bytes).then(|| pairs_value(pairs))
 }
 
 fn insert_enhanced_generics(map: &mut Map<String, Value>, generics: &EnhancedGenerics) {
-    if !generics.type_params.is_empty()
-        && let Some(val) = kept_pairs_value(&generics.type_params)
-    {
-        map.insert("type_parameters".to_owned(), val);
+    if limits::is_exceeded() {
+        return;
     }
-    if !generics.const_params.is_empty()
-        && let Some(val) = kept_pairs_value(&generics.const_params)
-    {
-        map.insert("const_parameters".to_owned(), val);
+    let mut pre = generics.take_precharged();
+    let charge_with_pre = |cost: usize, pre: &mut usize| -> usize {
+        let used = (*pre).min(cost);
+        *pre -= used;
+        used
+    };
+    if !generics.type_params.is_empty() {
+        let used_pre = charge_with_pre(pairs_byte_cost(&generics.type_params), &mut pre);
+        if let Some(val) = kept_pairs_value(&generics.type_params, used_pre) {
+            map.insert("type_parameters".to_owned(), val);
+        }
+    }
+    if !generics.const_params.is_empty() {
+        let used_pre = charge_with_pre(pairs_byte_cost(&generics.const_params), &mut pre);
+        if let Some(val) = kept_pairs_value(&generics.const_params, used_pre) {
+            map.insert("const_parameters".to_owned(), val);
+        }
     }
 }
 
@@ -2562,5 +2710,41 @@ fn ast_impl_scoped_path(node: Node<'_>, source: &str) -> Option<String> {
             .child_by_field_name("type")
             .and_then(|t| ast_impl_scoped_path(t, source)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inherited_parameter_copy_stops_once_output_budget_refuses() {
+        use std::fmt::Write;
+
+        let mut src = String::from("pub trait BigTrait<T: Clone + Send, const N: usize> {\n");
+        for i in 0..50 {
+            let _ = writeln!(src, "    fn m{i:02}();");
+        }
+        src.push_str("}\n");
+
+        TEST_COPIED_INHERITED_PAIRS.set(0);
+        let full = limits::with_output_budget(|| parse_source_with("t.rs", &src, true))
+            .expect("small trait fits full budget");
+        assert_eq!(full.symbols.len(), 51);
+        let full_copies = TEST_COPIED_INHERITED_PAIRS.get();
+        assert_eq!(full_copies, 50 * 2);
+
+        // Tight budget that runs out after a few methods: copying stops at refusal.
+        let one_method_approx = src.len() + 6 * (PARAM_PAIR_BYTES + 24);
+        TEST_COPIED_INHERITED_PAIRS.set(0);
+        let res = limits::with_test_output_budget(one_method_approx, || {
+            parse_source_with("t.rs", &src, true)
+        });
+        assert!(res.is_err(), "expected budget exceeded error");
+        let stopped_copies = TEST_COPIED_INHERITED_PAIRS.get();
+        assert!(
+            stopped_copies > 0 && stopped_copies < full_copies,
+            "expected inherited pair copies to stop after refusal: got {stopped_copies} vs full {full_copies}"
+        );
     }
 }
