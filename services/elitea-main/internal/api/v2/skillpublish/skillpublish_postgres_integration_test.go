@@ -407,6 +407,52 @@ func TestValidateTokenSkipsRevalidationAndDiesOnEdit(t *testing.T) {
 	}
 }
 
+// TestMissingIconWarnsAndStillPublishes is #3359: a skill with no custom icon
+// gets an "icon" WARNING in the validation results and a token, and the publish
+// that follows (here without a token, so the gate re-runs inline) succeeds.
+func TestMissingIconWarnsAndStillPublishes(t *testing.T) {
+	pool := newSkillPublishPool(t)
+	router := newRouter(skillpublish.NewHandler(pool))
+
+	// seedSkill writes meta '{}': no icon_meta.
+	skillID, versionID := seedSkill(t, pool, userSchema, "pr-reviewer", goodDescription, goodInstructions, []string{"review"})
+
+	validated := do(t, router, http.MethodPost,
+		fmt.Sprintf("/elitea_core/publish_skill_validate/prompt_lib/%s/%d/%d", userProject, skillID, versionID),
+		map[string]any{"version_name": "v1.0-initial", "category": "Development"})
+	if validated.Code != http.StatusOK {
+		t.Fatalf("validate status = %d, want 200 (body %s)", validated.Code, validated.Body.String())
+	}
+	result := decode(t, validated)
+	if result["status"] != "WARN" {
+		t.Errorf("status = %v, want WARN", result["status"])
+	}
+	if token, _ := result["validation_token"].(string); token == "" {
+		t.Error("a skill missing only its icon got no validation token")
+	}
+	iconWarned := false
+	warnings, _ := result["warnings"].([]any)
+	for _, item := range warnings {
+		if entry, _ := item.(map[string]any); entry["field"] == "icon" {
+			iconWarned = true
+		}
+	}
+	if !iconWarned {
+		t.Errorf("warnings = %v, want one on icon", warnings)
+	}
+	criticals, _ := result["critical_issues"].([]any)
+	if len(criticals) != 0 {
+		t.Errorf("critical issues = %v, want none", criticals)
+	}
+
+	published := do(t, router, http.MethodPost,
+		fmt.Sprintf("/elitea_core/publish_skill/prompt_lib/%s/%d/%d", userProject, skillID, versionID),
+		map[string]any{"version_name": "v1.0-initial", "category": "Development"})
+	if published.Code != http.StatusOK {
+		t.Fatalf("publish without an icon status = %d, want 200 (body %s)", published.Code, published.Body.String())
+	}
+}
+
 // TestPublishAcceptsATokenIssuedByAnotherReplica is #2100: replicas derive the
 // signing key from the shared APPLICATION_SECRET_KEY, so a token minted by
 // replica A verifies on replica B (the registry's publish_validation purpose). A token from a replica with a different key

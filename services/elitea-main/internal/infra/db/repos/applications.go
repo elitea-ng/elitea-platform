@@ -70,6 +70,13 @@ func (r *ApplicationsRepo) hasLifecycleRegistry(ctx context.Context, q sqlExecut
 	return ready, nil
 }
 
+// hasEntityToolID reports whether the tenant's entity_tool_mapping has the
+// entity_id column (tenant migration 0125). schema is the QUOTED identifier
+// every caller here interpolates (`"p_1"`, from tenantSchema);
+// information_schema stores the bare name, so the probe compares the name with
+// its quotes removed. Comparing the quoted form never matched, the copy then
+// left out the NOT NULL entity_id, and Save As Version with tools failed with
+// 23502 (#2927).
 func (r *ApplicationsRepo) hasEntityToolID(ctx context.Context, q sqlExecutor, schema string) (bool, error) {
 	if _, ok := r.entityToolIDReady.Load(schema); ok {
 		return true, nil
@@ -79,7 +86,7 @@ func (r *ApplicationsRepo) hasEntityToolID(ctx context.Context, q sqlExecutor, s
 		SELECT EXISTS (
 			SELECT 1 FROM information_schema.columns
 			WHERE table_schema = $1 AND table_name = 'entity_tool_mapping' AND column_name = 'entity_id'
-		)`, schema).Scan(&ready); err != nil {
+		)`, strings.Trim(schema, `"`)).Scan(&ready); err != nil {
 		return false, err
 	}
 	if ready {
