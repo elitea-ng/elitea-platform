@@ -63,11 +63,13 @@ func TestCurrentApplicationSkillsRoutePostgresContractAndTenantIsolation(t *test
 	}
 	var projectOneBody struct {
 		Items []struct {
-			ID        string `json:"id"`
-			ProjectID string `json:"project_id"`
-			Name      string `json:"name"`
-			Type      string `json:"type"`
-			CreatedAt string `json:"created_at"`
+			ID            string `json:"id"`
+			ProjectID     string `json:"project_id"`
+			Name          string `json:"name"`
+			Type          string `json:"type"`
+			CreatedAt     string `json:"created_at"`
+			UserInvocable *bool  `json:"user_invocable"`
+			ArgumentHint  string `json:"argument_hint"`
 		} `json:"items"`
 		Total      int                               `json:"total"`
 		Page       int                               `json:"page"`
@@ -95,6 +97,21 @@ func TestCurrentApplicationSkillsRoutePostgresContractAndTenantIsolation(t *test
 			item.Name == "" || item.CreatedAt == "" ||
 			strings.HasPrefix(item.CreatedAt, "0001-01-01") {
 			t.Fatalf("published item=%+v", item)
+		}
+	}
+	// Issue 3895: each item says what its ATTACHED version's frontmatter
+	// says about invoking it from chat. NULL frontmatter reads as invocable
+	// with no hint.
+	for _, item := range projectOneBody.Items {
+		switch item.ID {
+		case "101":
+			if item.UserInvocable == nil || *item.UserInvocable || item.ArgumentHint != "[environment]" {
+				t.Fatalf("deploy invocation=%v hint=%q", item.UserInvocable, item.ArgumentHint)
+			}
+		case "102":
+			if item.UserInvocable == nil || !*item.UserInvocable || item.ArgumentHint != "" {
+				t.Fatalf("review invocation=%v hint=%q", item.UserInvocable, item.ArgumentHint)
+			}
 		}
 	}
 	byID := make(map[int32]handler.CurrentApplicationSkill, len(projectOneBody.Skills))
@@ -557,7 +574,8 @@ CREATE TABLE p_1.skill_versions (
     skill_id INTEGER NOT NULL REFERENCES p_1.skills(id) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL,
     instructions TEXT NOT NULL DEFAULT '',
-    meta JSONB DEFAULT '{}'::jsonb
+    meta JSONB DEFAULT '{}'::jsonb,
+    frontmatter_json JSONB
 );
 CREATE TABLE p_1.entity_skill_mapping (
     id INTEGER PRIMARY KEY,
@@ -571,10 +589,11 @@ INSERT INTO p_1.skills (id, name, description, created_at) VALUES
     (101, 'deploy', 'Deploy safely', now() AT TIME ZONE 'UTC'),
     (102, 'review', 'Review changes', now() AT TIME ZONE 'UTC'),
     (103, 'pipeline-only', 'Not an agent skill', now() AT TIME ZONE 'UTC');
-INSERT INTO p_1.skill_versions (id, skill_id, name, meta) VALUES
-    (201, 101, 'release', '{"icon_meta":{"url":"/icons/deploy.svg","type":"image/svg+xml"}}'),
-    (202, 102, 'base', '{}'),
-    (203, 103, 'base', '{}');
+INSERT INTO p_1.skill_versions (id, skill_id, name, meta, frontmatter_json) VALUES
+    (201, 101, 'release', '{"icon_meta":{"url":"/icons/deploy.svg","type":"image/svg+xml"}}',
+     '{"user-invocable": false, "argument-hint": "  [environment]\n"}'),
+    (202, 102, 'base', '{}', NULL),
+    (203, 103, 'base', '{}', NULL);
 INSERT INTO p_1.entity_skill_mapping (
     id, entity_version_id, entity_type, skill_id, skill_version_id
 ) VALUES
@@ -594,7 +613,8 @@ CREATE TABLE p_2.skill_versions (
     skill_id INTEGER NOT NULL REFERENCES p_2.skills(id) ON DELETE CASCADE,
     name VARCHAR(128) NOT NULL,
     instructions TEXT NOT NULL DEFAULT '',
-    meta JSONB DEFAULT '{}'::jsonb
+    meta JSONB DEFAULT '{}'::jsonb,
+    frontmatter_json JSONB
 );
 CREATE TABLE p_2.entity_skill_mapping (
     id INTEGER PRIMARY KEY,

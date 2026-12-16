@@ -449,13 +449,24 @@ test('the schedule write refuses an unparseable cron, stores a five-field one, a
     expect(await refused.text()).toContain('cron');
   }
 
+  // The floor (issue 3782): an active schedule may not run more often than
+  // every 5 minutes, and the refusal names its code.
+  const tooFrequent = await page.request.put(
+    `${API_BASE}/pipeline_schedules/prompt_lib/${scope.projectId}/${scope.versionId}`,
+    { data: { cron: '* * * * *', active: true } },
+  );
+  expect(tooFrequent.status(), 'an every-minute schedule must be refused').toBe(400);
+  expect(((await tooFrequent.json()) as Record<string, unknown>)['code']).toBe('schedule_too_frequent');
+
   const saved = await savePipelineSchedule(page.request, scope, {
-    cron: '* * * * *',
+    cron: '*/5 * * * *',
     active: true,
     input: 'scheduled test input',
+    timezone: 'Europe/Berlin',
   });
   expect(saved['configured']).toBe(true);
-  expect(saved['cron']).toBe('* * * * *');
+  expect(saved['cron']).toBe('*/5 * * * *');
+  expect(saved['timezone']).toBe('Europe/Berlin');
   expect(saved['active'], 'the schedule is saved ACTIVE — the server defaults this to false when omitted').toBe(true);
   expect(saved['input']).toBe('scheduled test input');
   // Computed by the same parser that will fire it, so the preview and the
@@ -466,7 +477,8 @@ test('the schedule write refuses an unparseable cron, stores a five-field one, a
   expect(typeof saved['author_id']).toBe('number');
 
   const readBack = await readPipelineSchedule(page.request, scope);
-  expect(readBack['cron']).toBe('* * * * *');
+  expect(readBack['cron']).toBe('*/5 * * * *');
+  expect(readBack['timezone']).toBe('Europe/Berlin');
   expect(readBack['active']).toBe(true);
   expect(readBack['input']).toBe('scheduled test input');
   // Never fired here: this stack composes no runtime, so the tick that would

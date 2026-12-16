@@ -59,8 +59,8 @@ function modeHint(mode: AgentWebhookMode, settings?: AgentWebhookTrigger): strin
       );
     case 'custom':
       return t(
-        'pipelines.pipelineWebhookModal.modeCustomHint',
-        'The sender presents the secret itself, as an Authorization: Bearer header, as X-Elitea-Trigger-Token, or as a token query parameter.',
+        'pipelines.pipelineWebhookModal.modeCustomHintWebhookToken',
+        'The sender presents the secret itself, as an Authorization: Bearer header, as X-Elitea-Trigger-Token or X-Webhook-Token, or as a token query parameter.',
       );
     case 'custom_hmac':
       return t(

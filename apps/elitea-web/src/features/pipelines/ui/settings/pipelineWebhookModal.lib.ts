@@ -154,8 +154,8 @@ export function modeHint(mode: WebhookMode, signatureHeader: string | undefined)
       );
     case WEBHOOK_MODES.custom:
       return t(
-        'pipelines.pipelineWebhookModal.modeCustomHint',
-        'The sender presents the secret itself, as an Authorization: Bearer header, as X-Elitea-Trigger-Token, or as a token query parameter.',
+        'pipelines.pipelineWebhookModal.modeCustomHintWebhookToken',
+        'The sender presents the secret itself, as an Authorization: Bearer header, as X-Elitea-Trigger-Token or X-Webhook-Token, or as a token query parameter.',
       );
   }
 }

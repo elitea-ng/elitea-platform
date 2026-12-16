@@ -272,6 +272,7 @@ function skillMenuTools(
   return items.map((item) => ({
     name: item.name,
     ...optField('description', item.description),
+    ...optField('hint', item.argumentHint),
     ...(sectioned
       ? { group: item.isProject ? t('widgets.chatBox.projectSkills', 'Project skills') : t('widgets.chatBox.agentSkills', 'Agent skills') }
       : {}),

@@ -22,7 +22,8 @@ import type { Theme } from '@mui/material/styles';
 export interface PlusChatSubmenuProps {
   /** A defined `checked` value renders a switch. Agent and pipeline rows omit it. */
   /** `disabled` with a `reason`: a tool this deployment cannot run, shown off and not switchable (issue 3362). */
-  items?: { key: string; label: string; onClick?: () => void; checked?: boolean; pending?: boolean; disabled?: boolean; reason?: string }[];
+  /** `secondary`: quiet text under the label (a skill's argument hint); `reason` wins when both are set. */
+  items?: { key: string; label: string; onClick?: () => void; checked?: boolean; pending?: boolean; disabled?: boolean; reason?: string; secondary?: string }[];
   searchValue?: string;
   onSearchChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
   searchPlaceholder?: string;
@@ -74,9 +75,10 @@ function submenuStatusLabel(
   return searchValue ? noResultsMessage : emptyMessage;
 }
 
-/** One row. An unavailable tool is disabled and says why under its label (issue 3362). */
+/** One row. An unavailable tool is disabled and says why under its label (issue 3362); a skill shows its argument hint there. */
 function SubmenuItemRow({ item, onActivate }: { readonly item: PlusChatSubmenuItem; readonly onActivate: () => void }): React.JSX.Element {
   const inert = item.pending === true || item.disabled === true;
+  const secondary = item.reason ?? item.secondary;
   return (
     <MenuRow
       onClick={onActivate}
@@ -95,13 +97,13 @@ function SubmenuItemRow({ item, onActivate }: { readonly item: PlusChatSubmenuIt
           onChange={onActivate}
         />
       )}
-      {item.reason === undefined ? (
+      {secondary === undefined ? (
         <MenuRowText>{item.label}</MenuRowText>
       ) : (
         <Box sx={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
           <MenuRowText>{item.label}</MenuRowText>
           <Typography variant="bodySmall" sx={(theme: Theme) => ({ color: theme.vars.palette.text.metrics, whiteSpace: 'normal' })}>
-            {item.reason}
+            {secondary}
           </Typography>
         </Box>
       )}

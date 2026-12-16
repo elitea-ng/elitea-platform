@@ -3111,7 +3111,7 @@ impl PipelineDefinition {
             .code
             .clone()
             .ok_or(PipelineConfigurationError::Unsupported(
-                "Code execution requires an admitted sandbox backend",
+                CODE_SANDBOX_UNAVAILABLE_MESSAGE,
             ))?;
         let recovery_journals = runtimes
             .node_recovery
@@ -5204,6 +5204,20 @@ impl fmt::Display for PipelineIdentifierField {
     }
 }
 
+/// The data-free refusal of a Code node on a deployment with no admitted
+/// sandbox backend (#3780). Its cause code routes it to the registered
+/// "node type not available on this deployment" message instead of the generic
+/// "Configuration type is not supported.".
+pub(crate) const CODE_SANDBOX_UNAVAILABLE_MESSAGE: &str =
+    "Code execution requires an admitted sandbox backend";
+
+fn is_code_sandbox_unavailable(message: &str) -> bool {
+    message == CODE_SANDBOX_UNAVAILABLE_MESSAGE
+}
+
+/// Cause code of [`CODE_SANDBOX_UNAVAILABLE_MESSAGE`].
+pub(crate) const CODE_SANDBOX_UNAVAILABLE_CODE: &str = "graph.pipeline.code_sandbox_unavailable";
+
 /// Stable, data-free stored-pipeline admission failure.
 #[derive(Debug, Error)]
 pub(crate) enum PipelineConfigurationError {
@@ -5359,7 +5373,7 @@ impl std::fmt::Display for FanoutChildRefusal {
 
 impl PipelineConfigurationError {
     #[must_use]
-    pub(crate) const fn code(&self) -> &'static str {
+    pub(crate) fn code(&self) -> &'static str {
         match self {
             Self::ResourceExhausted => "graph.pipeline.configuration_resource_exhausted",
             Self::LimitExceeded(PipelineLimit::YamlBytes) => "graph.pipeline.yaml_bytes_exceeded",
@@ -5371,6 +5385,9 @@ impl PipelineConfigurationError {
             Self::InvalidIdentifier(_) => "graph.pipeline.invalid_identifier",
             Self::MalformedYaml { .. } => "graph.pipeline.malformed_yaml",
             Self::Invalid(_) => "graph.pipeline.invalid_configuration",
+            Self::Unsupported(message) if is_code_sandbox_unavailable(message) => {
+                CODE_SANDBOX_UNAVAILABLE_CODE
+            }
             Self::Unsupported(_) => "graph.pipeline.unsupported_capability",
             Self::Graph(_) => "graph.pipeline.compile_failed",
             Self::FanoutChildUnsupported { refusal, .. } => refusal.code(),
@@ -5382,10 +5399,12 @@ impl PipelineConfigurationError {
 
     /// The limit or field this refusal names, for data-free diagnostics.
     #[must_use]
-    pub(crate) const fn cause_detail(&self) -> Option<&'static str> {
+    pub(crate) fn cause_detail(&self) -> Option<&'static str> {
         match self {
             Self::LimitExceeded(limit) => Some(limit.as_str()),
             Self::InvalidIdentifier(field) => Some(field.as_str()),
+            // The cause code alone routes it (#3780); the detail names the node kind.
+            Self::Unsupported(message) if is_code_sandbox_unavailable(message) => Some("code"),
             Self::ResourceExhausted
             | Self::MalformedYaml { .. }
             | Self::Invalid(_)

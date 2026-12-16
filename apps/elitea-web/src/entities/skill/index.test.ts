@@ -13,6 +13,7 @@ import * as entity from './index';
  */
 const PUBLIC_SURFACE = [
   'filterSkillsByQuery',
+  'isUserInvocable',
   'normaliseSkill',
   'normaliseSkills',
   'normaliseSkillsPage',

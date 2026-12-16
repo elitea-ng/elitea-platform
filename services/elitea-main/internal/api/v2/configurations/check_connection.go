@@ -35,6 +35,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	configurationapp "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/configurations"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/llmproxy"
 )
 
@@ -176,6 +177,28 @@ type checkConnectionRequestBody struct {
 	// the mode would test as "missing key" for a provider that works.
 	AuthMode      string `json:"auth_mode,omitempty"`
 	TokenAudience string `json:"token_audience,omitempty"`
+	// The keyless fields of issue #3887: the gateway exchanges its own
+	// identity with them (Bedrock role, Entra application, Google Workload
+	// Identity Federation provider). None is a secret.
+	AWSRoleARN           string `json:"aws_role_arn,omitempty"`
+	AWSRoleSessionName   string `json:"aws_role_session_name,omitempty"`
+	AzureTenantID        string `json:"azure_tenant_id,omitempty"`
+	AzureClientID        string `json:"azure_client_id,omitempty"`
+	VertexWIFProvider    string `json:"vertex_workload_identity_provider,omitempty"`
+	VertexServiceAccount string `json:"vertex_service_account,omitempty"`
+}
+
+// withKeylessFields copies the keyless fields of `data` onto body. Every
+// builder of the gateway request calls it, so the three probe routes (check,
+// model check, model listing) send the same fields.
+func (body checkConnectionRequestBody) withKeylessFields(data map[string]any) checkConnectionRequestBody {
+	body.AWSRoleARN = strVal(data, configurationapp.CredentialAWSRoleARNField)
+	body.AWSRoleSessionName = strVal(data, configurationapp.CredentialAWSRoleSessionNameField)
+	body.AzureTenantID = strVal(data, configurationapp.CredentialAzureTenantIDField)
+	body.AzureClientID = strVal(data, configurationapp.CredentialAzureClientIDField)
+	body.VertexWIFProvider = strVal(data, configurationapp.CredentialVertexWIFProviderField)
+	body.VertexServiceAccount = strVal(data, configurationapp.CredentialVertexServiceAccountField)
+	return body
 }
 
 // checkConnectionResponseBody is the gateway's reply (mirrors
@@ -204,8 +227,13 @@ var connectionCheckMessages = map[string]string{
 	// checkconnection_workload_identity.go).
 	"workload_identity_not_allowed": "Workload identity is not enabled on the LLM gateway, " +
 		"or this credential is not a platform provider.",
-	"workload_identity_token_unavailable": "The LLM gateway could not get a token from its Google identity.",
+	"workload_identity_token_unavailable": "The LLM gateway could not get a token from its workload identity.",
 	"invalid_auth_mode":                   "The auth mode is invalid, or a keyless credential still holds a key.",
+	// #3887: the gateway's identity source and the cloud's token exchange.
+	"workload_identity_source_unsupported": "The LLM gateway's workload identity source cannot sign in " +
+		"to this provider. See the keyless providers deployment guide.",
+	"workload_identity_exchange_failed": "The cloud refused the LLM gateway's workload identity. " +
+		"Check the trust setup and the role, application or federation provider.",
 }
 
 // egressNotAllowedMessage is the browser message for the gateway's
@@ -385,7 +413,7 @@ func (c *GatewayConnectionChecker) Check(ctx context.Context, configType string,
 
 		AuthMode:      strVal(data, "auth_mode"),
 		TokenAudience: strVal(data, "token_audience"),
-	}
+	}.withKeylessFields(data)
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return ConnectionCheckResult{}, fmt.Errorf("check connection: encode request: %w", err)

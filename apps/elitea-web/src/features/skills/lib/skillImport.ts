@@ -94,8 +94,28 @@ export function stripFrontmatter(content: string): string {
 const HEADER_FORM_KEYS = new Set(['name', 'description', 'tags', 'elitea_run_settings', 'elitea_version', '__proto__']);
 
 function headerText(header: Readonly<Record<string, unknown>>, key: string): string {
-  const raw = header[key];
+  // A name the export wrote as a slug carries the display name in metadata.display_name (#3775).
+  const raw = key === 'name' ? (headerDisplayName(header) ?? header[key]) : header[key];
   return typeof raw === 'string' ? raw.trim() : '';
+}
+
+const DISPLAY_NAME_KEY = 'display_name';
+
+function headerDisplayName(header: Readonly<Record<string, unknown>>): string | undefined {
+  const meta = header['metadata'];
+  if (meta === null || typeof meta !== 'object' || Array.isArray(meta)) return undefined;
+  const raw = (meta as Record<string, unknown>)[DISPLAY_NAME_KEY];
+  return typeof raw === 'string' && raw.trim() !== '' ? raw : undefined;
+}
+
+function isEmptyRecord(value: unknown): boolean {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0;
+}
+
+/** A header `metadata` mapping without the display name, which is the skill's Name, not frontmatter. */
+function withoutDisplayName(raw: unknown): unknown {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return raw;
+  return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter(([key]) => key !== DISPLAY_NAME_KEY));
 }
 
 /** A header field that differs from a value the user already typed. */
@@ -167,10 +187,17 @@ function mergeHeaderFrontmatter(
   let added = false;
   for (const [key, raw] of Object.entries(header)) {
     if (HEADER_FORM_KEYS.has(key) || Object.hasOwn(merged, key)) continue;
-    merged[key] = raw;
+    const value = key === 'metadata' ? withoutDisplayName(raw) : raw;
+    // A `metadata` that held only the display name is nothing to keep, as on the server.
+    if (key === 'metadata' && isEmptyRecord(value)) continue;
+    merged[key] = value;
     added = true;
   }
   return added ? merged : undefined;
+}
+
+function draftName(fields: ReadonlyMap<string, string>): string {
+  return unquote(fields.get('display_name') ?? '') || unquote(fields.get('name') ?? '');
 }
 
 export function parseSkillMarkdown(content: string): SkillDraft {
@@ -184,7 +211,8 @@ export function parseSkillMarkdown(content: string): SkillDraft {
     fields.set(line.slice(0, separator).trim(), line.slice(separator + 1).trim());
   }
 
-  const name = unquote(fields.get('name') ?? '');
+  // An export writes a slug as `name` and the display name as metadata.display_name (#3775).
+  const name = draftName(fields);
   const description = unquote(fields.get('description') ?? '');
   if (name === '' || description === '') {
     throw new Error('Frontmatter must contain name and description.');

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
@@ -55,6 +55,8 @@ const CONFIGURED_SCHEDULE = {
 interface Fixtures {
   readonly trigger?: unknown;
   readonly schedule?: unknown;
+  /** The refusal the schedule save answers with (400), instead of saving. */
+  readonly refuseSave?: unknown;
 }
 
 /** Records what the section asked for, so a test can assert the write actually left. */
@@ -97,6 +99,7 @@ function serve(fixtures: Fixtures = {}): Recorded {
     ),
     http.put('*/pipeline_schedules/prompt_lib/:projectId/:versionId', async ({ request }) => {
       recorded.saved.push(await request.json());
+      if (fixtures.refuseSave !== undefined) return HttpResponse.json(fixtures.refuseSave, { status: 400 });
       return HttpResponse.json(CONFIGURED_SCHEDULE);
     }),
     http.delete('*/pipeline_schedules/prompt_lib/:projectId/:versionId', () => {
@@ -107,9 +110,9 @@ function serve(fixtures: Fixtures = {}): Recorded {
   return recorded;
 }
 
-function renderPanel(isReadOnly = false): void {
+function renderPanel(isReadOnly = false, versionInstructions?: string): void {
   renderPipelinesRoute(
-    <EditPipelineTriggersPanel projectId="9" versionId={1} isReadOnly={isReadOnly} />,
+    <EditPipelineTriggersPanel projectId="9" versionId={1} isReadOnly={isReadOnly} versionInstructions={versionInstructions} />,
     '/pipelines/all/42',
     { projectId: '9' },
   );
@@ -269,7 +272,54 @@ describe('EditPipelineTriggersPanel', () => {
 
     await user.click(await screen.findByTestId('pipeline-schedule-save'));
     await waitFor(() => expect(recorded.saved).toHaveLength(1));
-    expect(recorded.saved[0]).toEqual({ cron: '0 3 * * *', active: true });
+    // A schedule with no stored zone is UTC, and says so (issue 3782).
+    expect(recorded.saved[0]).toEqual({ cron: '0 3 * * *', active: true, timezone: 'UTC' });
+  });
+
+  it('shows the stored time zone, and the next run in it', async () => {
+    const user = userEvent.setup();
+    const recorded = serve({ schedule: { ...CONFIGURED_SCHEDULE, timezone: 'Asia/Tokyo', next_run: '2026-02-03T03:00:00Z' } });
+    renderPanel();
+
+    await waitFor(() => expect(screen.getByTestId('schedule-timezone-input')).toHaveValue('Asia/Tokyo'));
+    // 03:00 UTC is 12:00 in Tokyo.
+    expect(await screen.findByTestId('pipeline-schedule-next-run')).toHaveTextContent(/12:00.*GMT\+9/);
+
+    await user.click(screen.getByTestId('pipeline-schedule-save'));
+    await waitFor(() => expect(recorded.saved).toHaveLength(1));
+    expect(recorded.saved[0]).toEqual({ cron: '0 3 * * *', active: true, timezone: 'Asia/Tokyo' });
+  });
+
+  it('defaults a new schedule to the browser time zone', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockReturnValue({
+      locale: 'en-US',
+      calendar: 'gregory',
+      numberingSystem: 'latn',
+      timeZone: 'Europe/Berlin',
+    });
+    const recorded = serve();
+    renderPanel();
+
+    await waitFor(() => expect(screen.getByTestId('schedule-timezone-input')).toHaveValue('Europe/Berlin'));
+    await user.click(screen.getByTestId('pipeline-schedule-save'));
+    await waitFor(() => expect(recorded.saved).toHaveLength(1));
+    expect(recorded.saved[0]).toMatchObject({ timezone: 'Europe/Berlin' });
+    vi.restoreAllMocks();
+  });
+
+  it('says why a schedule more frequent than every 5 minutes was refused', async () => {
+    const user = userEvent.setup();
+    serve({
+      schedule: CONFIGURED_SCHEDULE,
+      refuseSave: { error: 'this schedule would run more often than every 5 minutes', code: 'schedule_too_frequent' },
+    });
+    renderPanel();
+
+    await user.click(await screen.findByTestId('pipeline-schedule-save'));
+    expect(await screen.findByTestId('pipeline-triggers-error')).toHaveTextContent(
+      'This schedule would run more often than every 5 minutes.',
+    );
   });
 
   it('removes the schedule', async () => {
@@ -322,5 +372,50 @@ describe('EditPipelineTriggersPanel', () => {
     expect(screen.getByTestId('pipeline-trigger-thread')).toHaveTextContent('Runs on Nightly checks');
     const link = screen.getAllByRole('link', { name: 'Nightly checks' })[0];
     expect(link).toHaveAttribute('href', expect.stringContaining(`conversation=${thread}`));
+  });
+
+  // Issue 3782: the help follows the stored type instead of always naming a bearer header.
+  it('shows the sender help of the stored webhook type', async () => {
+    serve({ trigger: { ...CONFIGURED_TRIGGER, auth_mode: 'hmac_sha256', provider: 'github', signature_header: 'X-Hub-Signature-256' } });
+    renderPanel();
+
+    await waitFor(() => expect(screen.getByTestId('pipeline-trigger-type-help')).toHaveTextContent('X-Hub-Signature-256'));
+    expect(screen.getByTestId('pipeline-trigger-type-help').textContent).not.toContain('Bearer');
+  });
+
+  it('creates the trigger as the selected webhook type', async () => {
+    const user = userEvent.setup();
+    const bodies: unknown[] = [];
+    serve();
+    server.use(
+      http.post('*/pipeline_triggers/prompt_lib/:projectId/:versionId', async ({ request }) => {
+        bodies.push(await request.json().catch(() => undefined));
+        return HttpResponse.json({ ...CONFIGURED_TRIGGER, secret: 'fresh-secret', secret_url: `${CONFIGURED_TRIGGER.url}?token=fresh-secret` });
+      }),
+    );
+    renderPanel();
+
+    await user.click(await screen.findByRole('combobox', { name: /webhook type/i }));
+    await user.click(await screen.findByRole('option', { name: /GitLab \(secret token\)/ }));
+    await user.click(screen.getByTestId('pipeline-trigger-rotate'));
+    await waitFor(() => expect(bodies).toEqual([{ type: 'gitlab' }]));
+  });
+
+  it('warns, without blocking, when a schedule is set on a pipeline with a human-input node', async () => {
+    const user = userEvent.setup();
+    const recorded = serve();
+    renderPanel(false, 'nodes:\n  - id: ask\n    type: hitl\n');
+
+    expect(await screen.findByTestId('pipeline-schedule-interactive-warning')).toBeInTheDocument();
+    await user.click(screen.getByTestId('pipeline-schedule-save'));
+    await waitFor(() => expect(recorded.saved).toHaveLength(1));
+  });
+
+  it('shows no schedule warning for a pipeline that runs unattended', async () => {
+    serve();
+    renderPanel(false, 'nodes:\n  - id: a\n    type: llm\n');
+
+    await screen.findByTestId('pipeline-schedule-card');
+    expect(screen.queryByTestId('pipeline-schedule-interactive-warning')).not.toBeInTheDocument();
   });
 });

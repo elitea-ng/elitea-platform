@@ -211,11 +211,29 @@ func main() {
 	// Handler for the probe routes — so a token cached for an audience is
 	// cached once, and neither half can be armed with a different source. nil
 	// when the mode is off: nothing can then mint a platform token.
-	var identityTokens workloadidentity.Tokens
+	//
+	// The SOURCE (GATEWAY_WORKLOAD_IDENTITY_SOURCE, issue #3887) decides where
+	// the gateway's identity comes from. An unknown source, or one whose
+	// injected variables are missing, stops the gateway here rather than at
+	// the first chat. The Google token source exists for the gcp source only.
+	var (
+		identityTokens     workloadidentity.Tokens
+		identityFederation *workloadidentity.Federation
+	)
 	if cfg.WorkloadIdentityEnabled {
-		identityTokens = workloadidentity.NewADC()
+		source, err := workloadidentity.SourceConfigFromEnv(os.Getenv)
+		if err != nil {
+			logger.Error("workload identity source is not usable", "err", err)
+			os.Exit(1)
+		}
+		if source.Kind == workloadidentity.SourceGCP {
+			identityTokens = workloadidentity.NewADC()
+		}
+		identityFederation = workloadidentity.NewFederation(workloadidentity.FederationConfig{
+			Source: source, IDTokens: identityTokens, Logger: logger,
+		})
 	}
-	logWorkloadIdentityMode(logger, cfg.WorkloadIdentityEnabled, cfg.PublicProjectIDString())
+	logWorkloadIdentityMode(logger, cfg.WorkloadIdentityEnabled, cfg.PublicProjectIDString(), identityFederation.Source().Kind)
 
 	// BFF.6: assemble the Account (BF0.2-account) so bifrost can resolve real
 	// per-project provider credentials. Without a pool the
@@ -259,6 +277,7 @@ func main() {
 			// The flag AND the source: the Account refuses every keyless row
 			// unless both are set (internal/account/workload_identity.go).
 			WorkloadIdentityEnabled: cfg.WorkloadIdentityEnabled,
+			Federation:              identityFederation,
 			IdentityTokens:          identityTokens,
 			Logger:                  logger,
 		})
@@ -571,7 +590,8 @@ func main() {
 			llmproxy.WithStreamDrainLimit(cfg.StreamDrainLimit),
 			llmproxy.WithEgressPolicy(egressPolicy),
 			llmproxy.WithGuardrailSecrets(guardrailSecretResolver(credentialResolver)),
-			llmproxy.WithWorkloadIdentity(cfg.WorkloadIdentityEnabled, cfg.PublicProjectIDString(), identityTokens),
+			llmproxy.WithWorkloadIdentity(cfg.WorkloadIdentityEnabled, cfg.PublicProjectIDString(), identityTokens,
+				identityFederation),
 			llmproxy.WithRealtimeDialer(llmproxy.NewBifrostRealtimeDialer(srv.Core(), logger)),
 			llmproxy.WithRealtimeBudgetRecheck(cfg.RealtimeBudgetRecheck),
 			llmproxy.WithRealtimeSessionLimit(cfg.RealtimeMaxSessions),
@@ -888,7 +908,7 @@ func logHopMarkerMode(logger *slog.Logger, armed bool) {
 // own Google identity to keyless platform credentials. The mode is the one
 // deliberate exception to "never use ambient identity", so it is logged like
 // the other guards: an operator must see it from the log alone.
-func logWorkloadIdentityMode(logger *slog.Logger, enabled bool, publicProjectID string) {
+func logWorkloadIdentityMode(logger *slog.Logger, enabled bool, publicProjectID string, source workloadidentity.SourceKind) {
 	if !enabled {
 		logger.Info("WORKLOAD IDENTITY OFF: every credential with auth_mode=workload_identity is refused " +
 			"(WORKLOAD_IDENTITY_NOT_ALLOWED). Set GATEWAY_WORKLOAD_IDENTITY_ENABLED=true to arm it")
@@ -900,8 +920,8 @@ func logWorkloadIdentityMode(logger *slog.Logger, enabled bool, publicProjectID 
 		return
 	}
 	logger.Info("WORKLOAD IDENTITY ARMED: shared credentials of the public project with "+
-		"auth_mode=workload_identity authenticate with this pod's Google identity (ADC). Tenant credentials "+
-		"are still refused", "public_project_id", publicProjectID)
+		"auth_mode=workload_identity authenticate with this pod's own identity, from the named source. Tenant "+
+		"credentials are still refused", "public_project_id", publicProjectID, "source", string(source))
 }
 
 // logLoopBreakerMode states, once at startup, whether the per-(project, model)

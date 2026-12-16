@@ -572,7 +572,14 @@ func TestAMissingCodeToolkitIsRejectedNotDefaulted(t *testing.T) {
 		`{"configuration":{"parameters":{}}}`,
 		`{"configuration":{"parameters":{"code_toolkit":null}}}`,
 		`{"configuration":{"parameters":{"code_toolkit":0}}}`,
-		`{"configuration":{"parameters":{"code_toolkit":"42"}}}`,
+		// A string of digits IS a row id since #3901 (material.RowID); a
+		// string that is not one still names no toolkit and is refused.
+		`{"configuration":{"parameters":{"code_toolkit":"0"}}}`,
+		`{"configuration":{"parameters":{"code_toolkit":""}}}`,
+		`{"configuration":{"parameters":{"code_toolkit":"forty-two"}}}`,
+		`{"configuration":{"parameters":{"code_toolkit":"-42"}}}`,
+		`{"configuration":{"parameters":{"code_toolkit":" 42"}}}`,
+		`{"configuration":{"parameters":{"code_toolkit":"42.0"}}}`,
 	} {
 		if _, _, err := rewriter(t, minter).Rewrite(
 			context.Background(), strings.NewReader(body), 7, 11); !errors.Is(
@@ -582,6 +589,28 @@ func TestAMissingCodeToolkitIsRejectedNotDefaulted(t *testing.T) {
 	}
 	if minted, _ := minter.snapshot(); len(minted) != 0 {
 		t.Fatalf("tokens were minted for unusable bodies: %v", minted)
+	}
+}
+
+// A code toolkit named as a digit string is the same row id as the number
+// (#3901): an unknown one is refused exactly as the number is, and a known
+// one expands. Nothing is minted for the refusal.
+func TestACodeToolkitAsADigitStringReadsLikeTheNumber(t *testing.T) {
+	minter := &recordingMinter{}
+	_, _, numberErr := rewriter(t, minter).Rewrite(context.Background(),
+		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":999}}}`), 7, 11)
+	_, _, stringErr := rewriter(t, minter).Rewrite(context.Background(),
+		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":"999"}}}`), 7, 11)
+	if numberErr == nil || stringErr == nil || numberErr.Error() != stringErr.Error() {
+		t.Fatalf("an unknown toolkit must be refused the same either way: %v / %v", numberErr, stringErr)
+	}
+	if minted, _ := minter.snapshot(); len(minted) != 0 {
+		t.Fatalf("tokens were minted for an unknown toolkit: %v", minted)
+	}
+	if _, _, err := rewriter(t, minter).Rewrite(context.Background(),
+		strings.NewReader(`{"configuration":{"parameters":{"code_toolkit":"42","llm_model":"gpt-4o",`+
+			`"repository":"octocat/hello","active_branch":"main"}},"parameters":{"query":"q"}}`), 7, 11); err != nil {
+		t.Fatalf("a known toolkit named as a digit string was refused: %v", err)
 	}
 }
 

@@ -54,3 +54,7 @@ DeepWiki runs on the deployment's engine sidecar, not the Rust/Python agent work
 <Note>
 "No embedding_model is set" or "No llm_model is set" warnings mean generation or chat will use the project's default model for that role — and refuse outright if the project has none.
 </Note>
+
+<Note>
+"Service stopped while the invocation was running" means the replica running the generation stopped before the run finished: a rollout, a node drain, or (on older charts, or with an autoscaling source other than `keda-postgresql`) a scale-in. The run is not resumed; start it again. A generation publishes the wiki only at the end, so a run that is cut off leaves no partial wiki. An operator can make long runs safe: see [Scale-in waits until the fleet is idle](/deployment/scaling#scale-in-waits-until-the-fleet-is-idle) and [Drain and grace periods](/deployment/scaling#drain-and-grace-periods). The drain must be longer than your longest generation.
+</Note>

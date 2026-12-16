@@ -135,7 +135,7 @@ func TestInboundTriggerRecordsAPipelineRunTrackerRow(t *testing.T) {
 func TestScheduleFireRecordsAPipelineRunTrackerRowWithScheduleOrigin(t *testing.T) {
 	h, tracker := newHarnessWithRunTracker(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly report", ownerUserID)
-	h.saveSchedule(t, versionID, "* * * * *", true)
+	h.saveSchedule(t, versionID, "*/5 * * * *", true)
 
 	result, err := h.handler.RunDueSchedules(context.Background(), time.Now().UTC())
 	if err != nil {

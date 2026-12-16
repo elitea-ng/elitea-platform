@@ -191,9 +191,10 @@ impl GitHubToolkitConfig {
 
     /// The user and secret a git client sends over HTTPS (basic auth):
     /// `x-access-token` and the token, or the configured user and password.
-    /// `None` for a GitHub App or an anonymous configuration, which push
-    /// nothing over git. The caller sends it only to this configuration's
-    /// own host.
+    /// `None` for a GitHub App (its git secret is an installation token
+    /// minted per push: `GitHubRest::app_git_secret`) or an anonymous
+    /// configuration, which pushes nothing over git. The caller sends it only
+    /// to this configuration's own host.
     #[must_use]
     pub fn git_http_credential(&self) -> Option<(&str, &str)> {
         match &self.auth {

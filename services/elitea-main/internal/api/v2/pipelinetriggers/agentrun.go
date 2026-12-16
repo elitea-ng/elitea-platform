@@ -120,6 +120,30 @@ func agentRunInput(input string, payload []byte, source payloadSource) (string, 
 	return agentPayloadInput(trimmed, source), true, nil
 }
 
+// pipelineWebhookInput is the first message of a PIPELINE run a webhook
+// started (issue 3782, v1 parity). A caller's own `input` stays as written. Without
+// one the message reads `[Webhook triggered: <provider>]`, followed, when the
+// delivery carried a body, by the payload in the same untrusted-data envelope
+// and the same size cap an agent gets. The label is built from the stored
+// provider reduced to safe characters; the payload is never interpreted. A
+// body that is not UTF-8 text is left out rather than refused: a pipeline never
+// read the body before, so a sender posting something else keeps working.
+func pipelineWebhookInput(input string, payload []byte, source payloadSource) (string, bool) {
+	if strings.TrimSpace(input) != "" {
+		return input, false
+	}
+	provider := envelopeLabel(source.Provider)
+	if provider == "" {
+		provider = "custom"
+	}
+	label := "[Webhook triggered: " + provider + "]"
+	trimmed := bytes.TrimSpace(payload)
+	if len(trimmed) == 0 || isOwnBodyFormat(trimmed) || !utf8.Valid(trimmed) || bytes.IndexByte(trimmed, 0) >= 0 {
+		return label, false
+	}
+	return label + "\n" + agentPayloadInput(trimmed, source), true
+}
+
 // agentPayloadInput puts a payload inside its untrusted-data envelope.
 //
 // The content is ESCAPED so it cannot end the envelope. A JSON payload is

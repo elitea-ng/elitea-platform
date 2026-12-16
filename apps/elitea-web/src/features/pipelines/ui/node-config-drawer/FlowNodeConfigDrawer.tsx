@@ -26,7 +26,9 @@ import type { NodeConfigViewMode } from './NodeConfigPanel';
 import { NodeConfigPanelHeader } from './NodeConfigPanelHeader';
 import { NodeDeprecationBanner } from './NodeDeprecationBanner';
 import { NodeNameField } from './NodeNameField';
+import { InvalidNodeYamlDialog } from './InvalidNodeYamlDialog';
 import { NodeYamlView } from './NodeYamlView';
+import { useHeldNodeSelection } from './useHeldNodeSelection';
 import { useNodeYamlEditor } from './useNodeYamlEditor';
 
 const { PipelineNodeTypes, DECISION_NODE_ID_SUFFIX } = FlowEditorConstants;
@@ -204,9 +206,39 @@ function LiveNodePanel({
     [],
   );
 
-  const handleViewChange = useCallback((next: string) => {
-    if (next === 'flow' || next === 'yaml') setView(next);
-  }, []);
+  // Invalid node YAML is never silently lost: leaving the YAML view or the panel asks first (#3785).
+  const [pendingLeave, setPendingLeave] = useState<'flow' | 'close' | null>(null);
+  const hasInvalidYaml = view === 'yaml' && yamlEditor.error !== null;
+
+  const handleViewChange = useCallback(
+    (next: string) => {
+      if (next === 'flow' && hasInvalidYaml) {
+        setPendingLeave('flow');
+        return;
+      }
+      if (next === 'flow' || next === 'yaml') setView(next);
+    },
+    [hasInvalidYaml],
+  );
+
+  const handleClose = useCallback(() => {
+    if (hasInvalidYaml) {
+      setPendingLeave('close');
+      return;
+    }
+    onClose();
+  }, [hasInvalidYaml, onClose]);
+
+  const { discardDraft } = yamlEditor;
+  const handleDiscardInvalid = useCallback(() => {
+    const leave = pendingLeave;
+    setPendingLeave(null);
+    discardDraft();
+    if (leave === 'flow') setView('flow');
+    else if (leave === 'close') onClose();
+  }, [discardDraft, onClose, pendingLeave]);
+
+  const handleKeepEditing = useCallback(() => setPendingLeave(null), []);
 
   const formContextValue = useMemo<FlowEditorContextValue>(
     () => (isDeprecated ? { ...flowContext, disabled: true } : flowContext),
@@ -220,7 +252,7 @@ function LiveNodePanel({
 
   return (
     <Box sx={panelRootSx} className="nokey" data-testid="pipeline-node-panel" data-node-id={id}>
-      <NodeConfigPanelHeader type={type} onClose={onClose} />
+      <NodeConfigPanelHeader type={type} onClose={handleClose} />
       <Box sx={panelBodySx}>
         <Box data-testid="pipeline-node-panel-view-toggle">
           <TabGroupButton
@@ -275,6 +307,11 @@ function LiveNodePanel({
           onDelete={handleDelete}
         />
       ) : null}
+      <InvalidNodeYamlDialog
+        open={pendingLeave !== null}
+        onKeepEditing={handleKeepEditing}
+        onDiscard={handleDiscardInvalid}
+      />
     </Box>
   );
 }
@@ -293,10 +330,12 @@ export const FlowNodeConfigDrawer = memo(function FlowNodeConfigDrawer({
   toolNames,
 }: FlowNodeConfigDrawerProps): ReactNode {
   const flowContext = useContext(FlowEditorContext);
+  const held = useHeldNodeSelection(selectedNodeId, onSelectNode);
+  const shownId = held.shownId;
 
   const selectedNode = useMemo(
-    () => (selectedNodeId ? flowNodes.find((node) => node.id === selectedNodeId) : undefined),
-    [flowNodes, selectedNodeId],
+    () => (shownId ? flowNodes.find((node) => node.id === shownId) : undefined),
+    [flowNodes, shownId],
   );
 
   const configurableNode = isConfigurableNode(selectedNode) ? selectedNode : undefined;
@@ -321,6 +360,7 @@ export const FlowNodeConfigDrawer = memo(function FlowNodeConfigDrawer({
           toolNames={toolNames}
         />
       ) : null}
+      <InvalidNodeYamlDialog open={held.blocked} onKeepEditing={held.keepEditing} onDiscard={held.discard} />
     </NodeConfigDrawer>
   );
 });

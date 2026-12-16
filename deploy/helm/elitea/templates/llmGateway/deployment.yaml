@@ -16,7 +16,17 @@
   it open. The binary accepts only "true" or "false".
 */ -}}
 {{- if hasKey $env "GATEWAY_WORKLOAD_IDENTITY_ENABLED" }}{{- fail "llmGateway.env.GATEWAY_WORKLOAD_IDENTITY_ENABLED is owned by the chart: set llmGateway.workloadIdentity.enabled instead" }}{{- end }}
-{{- if not (kindIs "bool" (dig "workloadIdentity" "enabled" false .Values.llmGateway)) }}{{- fail "llmGateway.workloadIdentity.enabled must be true or false" }}{{- end }}
+{{- /*
+  Every GATEWAY_WORKLOAD_IDENTITY_* name is chart-owned (#3887): the source, its
+  token directory and audiences, and the NetworkPolicy's link-local rules all
+  follow llmGateway.workloadIdentity, so a second source in env or secrets
+  could contradict them. The resolved wiring comes from one helper, which also
+  validates the source and its required settings.
+*/ -}}
+{{- range $name := concat (keys $env) (keys ($.Values.llmGateway.secrets | default dict)) }}
+{{- if hasPrefix "GATEWAY_WORKLOAD_IDENTITY_" $name }}{{- if ne $name "GATEWAY_WORKLOAD_IDENTITY_ENABLED" }}{{- fail (printf "llmGateway.env.%s is owned by the chart: set llmGateway.workloadIdentity (source and the settings under it) instead" $name) }}{{- end }}{{- end }}
+{{- end }}
+{{- $wi := include "elitea-llm-gateway.workloadIdentity" . | fromJson }}
 {{- /*
   The provider credential client (issue #2974): the chart owns the address of
   elitea-main's platform listener and the three files of the gateway's
@@ -133,6 +143,9 @@ spec:
     metadata:
       labels:
         {{- include "elitea-llm-gateway.selectorLabels" . | nindent 8 }}
+        {{- range $k, $v := $wi.podLabels }}
+        {{ $k }}: {{ $v | quote }}
+        {{- end }}
       {{- with (include "elitea.scaling.scrapeAnnotations" (dict "v" .Values.llmGateway "port" 8083 "path" "/metrics") | trim) }}
       annotations:
         {{- . | nindent 8 }}
@@ -225,7 +238,15 @@ spec:
             # Keyless platform credentials (llmGateway.workloadIdentity). Always
             # rendered, so the pod states the mode even when it is off.
             - name: GATEWAY_WORKLOAD_IDENTITY_ENABLED
-              value: {{ ternary "true" "false" (dig "workloadIdentity" "enabled" false .Values.llmGateway) | quote }}
+              value: {{ ternary "true" "false" $wi.enabled | quote }}
+            {{- if $wi.enabled }}
+            - name: GATEWAY_WORKLOAD_IDENTITY_SOURCE
+              value: {{ $wi.source | quote }}
+            {{- range $name, $value := $wi.env }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- end }}
             # The gateway's security signal key files (ADR-0058 E0.14d), from
             # main.securitySignals.keys; empty: the key is missing and its
             # feature is off (templates/llmGateway/_security-signal-keys.tpl).
@@ -294,6 +315,13 @@ spec:
             # The gateway's security signal keys (ADR-0058 E0.14c), optional:
             # the key bootstrap Job creates the Secret (templates/securitySignals).
             {{- include "elitea.signalKeys.gatewayVolumeMounts" . | nindent 12 }}
+            {{- if $wi.audiences }}
+            # Projected service-account tokens for the kubernetes source, one
+            # file per target (aws, azure, gcp), re-read by the gateway.
+            - name: workload-identity
+              mountPath: /var/run/secrets/elitea.ai/workload-identity
+              readOnly: true
+            {{- end }}
       volumes:
         - name: tmp
           emptyDir: {}
@@ -310,6 +338,23 @@ spec:
         - name: credential-client
           secret:
             secretName: {{ .Values.llmGateway.credentialClient.secretName }}
+        {{- end }}
+        {{- if $wi.audiences }}
+        - name: workload-identity
+          projected:
+            # Readable by the non-root gateway user without an fsGroup. The
+            # tokens are short-lived and audience-bound; the volume is mounted
+            # in the gateway container only.
+            defaultMode: 0444
+            sources:
+              {{- range $target := list "aws" "azure" "gcp" }}
+              {{- with get $wi.audiences $target }}
+              - serviceAccountToken:
+                  audience: {{ . | quote }}
+                  expirationSeconds: {{ $wi.expirationSeconds }}
+                  path: {{ $target }}
+              {{- end }}
+              {{- end }}
         {{- end }}
         {{- if .Values.natsClient.tls.enabled }}
         {{- include "elitea.natsClientVolume" (dict "secretName" (printf "%s-nats-client-tls" (include "elitea-llm-gateway.fullname" .))) | nindent 8 }}

@@ -4758,7 +4758,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "לא צוין",
   "pages.admin.llmProviders.field.authMode": "אימות",
   "pages.admin.llmProviders.field.authModeKey": "מפתח",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "זהות עומס עבודה (חשבון שירות GKE)",
   "pages.admin.llmProviders.field.tokenAudience": "קהל האסימון",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "אופציונלי. הקהל של אסימון Google ID הנשלח ל-DIAL. ריק משתמש במקור נקודת הקצה.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "שימוש בנקודות קצה תואמות Anthropic",

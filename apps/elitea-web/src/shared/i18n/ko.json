@@ -4758,7 +4758,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Unspecified",
   "pages.admin.llmProviders.field.authMode": "인증",
   "pages.admin.llmProviders.field.authModeKey": "키",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "워크로드 ID (GKE 서비스 계정)",
   "pages.admin.llmProviders.field.tokenAudience": "토큰 대상",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "선택 사항. DIAL에 전송되는 Google ID 토큰의 대상입니다. 비워 두면 엔드포인트 오리진을 사용합니다.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Anthropic 호환 엔드포인트 사용",

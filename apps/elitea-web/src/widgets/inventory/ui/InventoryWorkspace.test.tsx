@@ -76,20 +76,35 @@ const DOCUMENTS: Readonly<Record<string, unknown>> = {
     answer: 'CheckoutService places orders.',
     entities: ['code:checkout-service'],
   },
+  // The estimate `run_ingestion` answers with `estimate_only` (issue 3889).
+  run_ingestion: {
+    files: 12,
+    files_selected: 12,
+    bytes: 48_000,
+    chunks: 60,
+    model_calls: 132,
+    threshold: { files: 2000, chunks: 20_000 },
+    confirmation_required: false,
+  },
 };
 
 /** Every tool the workspace can reach, answered from one table. */
-function serveInventory(): string[] {
+function serveInventory(
+  overrides: Readonly<Record<string, unknown>> = {},
+  bodies: Array<Record<string, unknown>> = [],
+): string[] {
   const invoked: string[] = [];
   server.use(
-    http.post(INVOKE_ROUTE, ({ params }) => {
+    http.post(INVOKE_ROUTE, async ({ params, request }) => {
       const tool = String(params['tool']);
       invoked.push(tool);
+      const body = (await request.json()) as { parameters?: Record<string, unknown> };
+      bodies.push({ tool, ...body.parameters });
       return HttpResponse.json({ invocation_id: tool, status: 'Started' });
     }),
     http.get(INVOCATION_ROUTE, ({ params }) => {
       const tool = String(params['tool']);
-      const document = DOCUMENTS[tool] ?? {};
+      const document = overrides[tool] ?? DOCUMENTS[tool] ?? {};
       return HttpResponse.json({
         invocation_id: tool,
         status: 'Completed',
@@ -210,17 +225,120 @@ describe('InventoryWorkspace', () => {
     const empty = await screen.findByTestId('inventory-no-candidates');
     expect(empty).toHaveTextContent(/already a source/i);
   });
-  it('starts an ingestion for the source the reader chose, and shows what it does', async () => {
+  it('offers only the repository toolkits that are not sources yet', async () => {
     serveInventory();
+    server.use(
+      http.get(TOOLKITS_ROUTE, () =>
+        HttpResponse.json({
+          rows: [
+            { id: 9110, name: 'e2e-github', type: 'github' },
+            { id: 9111, name: 'docs-repo', type: 'GitHub' },
+            { id: 9200, name: 'team-chat', type: 'slack' },
+          ],
+          total: 3,
+        }),
+      ),
+    );
+    renderWorkspace();
+    await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 });
+
+    await userEvent.click(screen.getByTestId('inventory-add-source'));
+    // 9110 is already a source and 9200 is not a repository: only 9111 is offered.
+    const candidates = await screen.findAllByTestId('inventory-source-candidate');
+    expect(candidates.map((row) => row.getAttribute('data-toolkit-id'))).toEqual(['9111']);
+  });
+
+  it('shows the estimate first, then starts the ingestion the reader confirmed', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    serveInventory({}, bodies);
     renderWorkspace();
     await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 });
 
     await userEvent.click(screen.getByTestId('inventory-run-ingestion'));
 
+    // The click asks for the ESTIMATE, not the run (issue 3889): the numbers
+    // are on screen before anything is read for the model.
+    const dialog = await screen.findByTestId('inventory-estimate-dialog');
+    expect(
+      await within(dialog).findByTestId('inventory-estimate-chunks', undefined, { timeout: 10_000 }),
+    ).toHaveTextContent('60');
+    expect(bodies.filter((body) => body['tool'] === 'run_ingestion')).toEqual([
+      { tool: 'run_ingestion', toolkit_id: 9110, estimate_only: true, output_format: 'json' },
+    ]);
+
+    await userEvent.click(screen.getByTestId('inventory-estimate-run'));
+
     // The BANNER is the evidence: an ingestion is minutes long, and a spinner
     // for minutes is indistinguishable from a request that was never sent.
     const banner = await screen.findByTestId('inventory-ingestion-banner', undefined, { timeout: 10_000 });
     expect(banner).toBeVisible();
+    // The run carries the confirmation: the user saw the numbers.
+    expect(bodies.filter((body) => body['tool'] === 'run_ingestion').at(-1)).toEqual({
+      tool: 'run_ingestion',
+      toolkit_id: 9110,
+      confirm: true,
+    });
+  });
+
+  it('runs a run above the threshold only after the reader accepts its numbers', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    serveInventory(
+      {
+        run_ingestion: {
+          ...(DOCUMENTS['run_ingestion'] as Record<string, unknown>),
+          files: 26_037,
+          chunks: 302_000,
+          model_calls: 626_000,
+          confirmation_required: true,
+        },
+      },
+      bodies,
+    );
+    renderWorkspace();
+    await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 });
+
+    await userEvent.click(screen.getByTestId('inventory-run-ingestion'));
+    const accept = await screen.findByTestId('inventory-estimate-accept', undefined, { timeout: 10_000 });
+    // The confirmation NAMES the numbers it confirms.
+    expect(accept).toHaveTextContent((26_037).toLocaleString());
+    expect(accept).toHaveTextContent((626_000).toLocaleString());
+    const run = screen.getByTestId('inventory-estimate-run');
+    expect(run).toBeDisabled();
+
+    await userEvent.click(within(accept).getByRole('checkbox'));
+    expect(run).toBeEnabled();
+    await userEvent.click(run);
+    await waitFor(() => {
+      expect(bodies.filter((body) => body['tool'] === 'run_ingestion')).toHaveLength(2);
+    });
+  });
+
+  it('saves a source scope into source_configs, one pattern per line', async () => {
+    serveInventory();
+    const saved: unknown[] = [];
+    server.use(
+      http.put(`${BASE}/elitea_core/tool/prompt_lib/:projectId/:toolkitId`, async ({ request }) => {
+        const body = (await request.json()) as { settings?: { source_configs?: unknown } };
+        saved.push(body.settings?.source_configs);
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    renderWorkspace();
+    const row = await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 });
+    expect(within(row).getByTestId('inventory-source-scope')).toHaveTextContent('every supported file');
+
+    await userEvent.click(screen.getByTestId('inventory-edit-scope'));
+    await userEvent.type(await screen.findByTestId('inventory-scope-include'), 'services/a/*.go{Enter}docs/*');
+    await userEvent.type(screen.getByTestId('inventory-scope-exclude'), '*_test.go');
+    await userEvent.click(screen.getByTestId('inventory-scope-save'));
+
+    await waitFor(() => {
+      expect(saved).toEqual([
+        {
+          '9110': { branch: 'main', file_patterns: 'services/a/*.go,docs/*', exclude_patterns: '*_test.go' },
+        },
+      ]);
+    });
   });
 
   it('saves a source list without the source the reader removed', async () => {

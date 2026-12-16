@@ -75,7 +75,7 @@ function metaFor(fieldKey: string, property: ConfigSchemaNode | undefined, requi
  * queries, and this mounts on the secret branch alone.
  */
 function CredentialSecretField({ field, label }: { readonly field: CredentialSchemaFieldProps; readonly label: string }): ReactNode {
-  const { fieldKey, value, error, required, isTeamProject, onChange } = field;
+  const { fieldKey, property, value, error, required, isTeamProject, onChange } = field;
   const secrets = useSecretFieldOptions(isTeamProject === undefined ? {} : { isTeamProject });
   return (
     <SecretManagementInput
@@ -88,6 +88,7 @@ function CredentialSecretField({ field, label }: { readonly field: CredentialSch
       }}
       secrets={secrets}
       passwordVisibilityToggle
+      multiline={SchemaField.multiline(fieldKey, property)}
       {...(error !== undefined ? { error: true, helperText: error } : {})}
     />
   );

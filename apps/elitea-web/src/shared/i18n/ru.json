@@ -4758,7 +4758,6 @@
   "pages.admin.identityProviders.nameIdFormat.unspecified": "Не указан",
   "pages.admin.llmProviders.field.authMode": "Аутентификация",
   "pages.admin.llmProviders.field.authModeKey": "Ключ",
-  "pages.admin.llmProviders.field.authModeWorkloadIdentity": "Идентичность рабочей нагрузки (сервисный аккаунт GKE)",
   "pages.admin.llmProviders.field.tokenAudience": "Аудитория токена",
   "pages.admin.llmProviders.field.tokenAudienceHelp": "Необязательно. Аудитория токена Google ID, отправляемого в DIAL. Если пусто, используется источник конечной точки.",
   "pages.admin.llmProviders.field.useAnthropicEndpoints": "Использовать конечные точки, совместимые с Anthropic",

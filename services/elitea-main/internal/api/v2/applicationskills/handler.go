@@ -56,6 +56,11 @@ type CurrentApplicationSkill struct {
 	CreatedAt time.Time `json:"-"`
 	// Instructions serve internal MCP without changing the public list body.
 	Instructions string `json:"-"`
+	// Invocation is what the ATTACHED version's frontmatter says about
+	// invoking the skill from chat (issue 3895). It reaches the published
+	// `items` half only; the legacy dict keeps its keys.
+	// Nil (a reader that did not read it) is the default: invocable, no hint.
+	Invocation *v2skills.Invocation `json:"-"`
 }
 
 type CurrentApplicationSkillsReader interface {
@@ -114,7 +119,8 @@ SELECT
         ELSE COALESCE(version.meta -> 'icon_meta', 'null'::jsonb)
     END,
     skill.created_at,
-    COALESCE(version.instructions, '')
+    COALESCE(version.instructions, ''),
+    version.frontmatter_json
 FROM entity_skill_mapping AS mapping
 JOIN skills AS skill
   ON skill.id = mapping.skill_id
@@ -131,7 +137,7 @@ WHERE mapping.entity_version_id = $1
 
 			for rows.Next() {
 				var skill CurrentApplicationSkill
-				var iconMeta []byte
+				var iconMeta, frontmatter []byte
 				if err := rows.Scan(
 					&skill.Name,
 					&skill.Description,
@@ -142,9 +148,12 @@ WHERE mapping.entity_version_id = $1
 					&iconMeta,
 					&skill.CreatedAt,
 					&skill.Instructions,
+					&frontmatter,
 				); err != nil {
 					return fmt.Errorf("scan current application skill: %w", err)
 				}
+				invocation := v2skills.InvocationFromFrontmatterJSON(frontmatter)
+				skill.Invocation = &invocation
 				skill.IconMeta = json.RawMessage(bytes.Clone(iconMeta))
 				skills = append(skills, skill)
 			}
@@ -268,14 +277,20 @@ func newCurrentApplicationSkillsResponse(
 ) currentApplicationSkillsResponse {
 	items := make([]v2skills.Skill, 0, len(attached))
 	for _, skill := range attached {
-		items = append(items, v2skills.Skill{
+		item := v2skills.Skill{
 			ID:          strconv.FormatInt(int64(skill.SkillID), 10),
 			ProjectID:   projectID,
 			Name:        skill.Name,
 			Description: skill.Description,
 			Type:        currentApplicationSkillType,
 			CreatedAt:   skill.CreatedAt,
-		})
+		}
+		invocation := v2skills.Invocation{UserInvocable: true}
+		if skill.Invocation != nil {
+			invocation = *skill.Invocation
+		}
+		item.ApplyInvocation(invocation)
+		items = append(items, item)
 	}
 	totalPages := 0
 	if len(items) > 0 {

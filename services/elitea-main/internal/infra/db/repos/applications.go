@@ -70,6 +70,13 @@ func (r *ApplicationsRepo) hasLifecycleRegistry(ctx context.Context, q sqlExecut
 	return ready, nil
 }
 
+// hasEntityToolID reports whether the tenant's entity_tool_mapping has the
+// entity_id column (tenant migration 0125). schema is the QUOTED identifier
+// every caller here interpolates (`"p_1"`, from tenantSchema);
+// information_schema stores the bare name, so the probe compares the name with
+// its quotes removed. Comparing the quoted form never matched, the copy then
+// left out the NOT NULL entity_id, and Save As Version with tools failed with
+// 23502 (#2927).
 func (r *ApplicationsRepo) hasEntityToolID(ctx context.Context, q sqlExecutor, schema string) (bool, error) {
 	if _, ok := r.entityToolIDReady.Load(schema); ok {
 		return true, nil
@@ -79,7 +86,7 @@ func (r *ApplicationsRepo) hasEntityToolID(ctx context.Context, q sqlExecutor, s
 		SELECT EXISTS (
 			SELECT 1 FROM information_schema.columns
 			WHERE table_schema = $1 AND table_name = 'entity_tool_mapping' AND column_name = 'entity_id'
-		)`, schema).Scan(&ready); err != nil {
+		)`, strings.Trim(schema, `"`)).Scan(&ready); err != nil {
 		return false, err
 	}
 	if ready {
@@ -487,6 +494,8 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	}
 
 	selectArgs := append([]any{}, args...)
+	selectArgs = append(selectArgs, kinds, access.ActorID)
+	pinnedFirstSQL := fmt.Sprintf("EXISTS (SELECT 1 FROM %s.project_entity_pins pf WHERE pf.entity_id=a.id AND pf.entity_kind=ANY($%d::text[]) AND pf.user_id=$%d)", s, len(selectArgs)-1, len(selectArgs))
 	limitIdx := len(selectArgs) + 1
 	// Every tag of every version of the application, by name, deduplicated
 	// and sorted.
@@ -522,7 +531,10 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 		// The old join gave the list the account whose user id happened to
 		// equal the project id — user 1 in nearly every deployment.
 		` LEFT JOIN public.auth_core__user u ON u.id = av.author_id` + where +
-		fmt.Sprintf(` ORDER BY %s %s, a.id ASC LIMIT $%d OFFSET $%d`, applicationListSort(s, req.SortBy), strings.ToUpper(req.SortOrder), limitIdx, limitIdx+1)
+		// The caller's pinned entities come first, whatever the sort: "Pin to top"
+		// is a promise about the list order, not only about the Pinned group
+		// (#3793). The pin is the caller's own, so two users see different heads.
+		fmt.Sprintf(` ORDER BY %s DESC, %s %s, a.id ASC LIMIT $%d OFFSET $%d`, pinnedFirstSQL, applicationListSort(s, req.SortBy), strings.ToUpper(req.SortOrder), limitIdx, limitIdx+1)
 	offset := (page - 1) * pageSize
 	if req.Offset != nil {
 		offset = *req.Offset

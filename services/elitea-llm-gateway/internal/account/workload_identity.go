@@ -96,6 +96,23 @@ const WorkloadIdentityAmbiguousReason = "WORKLOAD_IDENTITY_CREDENTIAL_AMBIGUOUS"
 // ErrWorkloadIdentityAmbiguous carries WorkloadIdentityAmbiguousReason.
 var ErrWorkloadIdentityAmbiguous = errors.New(WorkloadIdentityAmbiguousReason)
 
+// WorkloadIdentitySourceUnsupportedReason is the rejection reason for a
+// keyless row this gateway's source cannot serve (issue #3887): a target the
+// source has no token for, or a field the source needs.
+const WorkloadIdentitySourceUnsupportedReason = "WORKLOAD_IDENTITY_SOURCE_UNSUPPORTED"
+
+// ErrWorkloadIdentitySourceUnsupported carries
+// WorkloadIdentitySourceUnsupportedReason.
+var ErrWorkloadIdentitySourceUnsupported = errors.New(WorkloadIdentitySourceUnsupportedReason)
+
+// WorkloadIdentityExchangeFailedReason is the rejection reason when the
+// target cloud refused the exchange or could not be reached. It is
+// retry-safe: nothing is cached for a failed exchange.
+const WorkloadIdentityExchangeFailedReason = "WORKLOAD_IDENTITY_EXCHANGE_FAILED"
+
+// ErrWorkloadIdentityExchangeFailed carries WorkloadIdentityExchangeFailedReason.
+var ErrWorkloadIdentityExchangeFailed = errors.New(WorkloadIdentityExchangeFailedReason)
+
 // InvalidAuthModeReason is the rejection reason for a credential whose
 // auth_mode is unknown, or that is ambiguous: a workload-identity row that also
 // stores the key it claims not to use.
@@ -119,7 +136,8 @@ func (a *EliteaAccount) isPlatformCredential(c credential) bool {
 
 // admitWorkloadIdentity decides a credential's auth mode. It returns true for
 // an admitted workload-identity credential, false for a key-mode one, and an
-// error for every refusal. It reads row fields only and resolves no secret.
+// error for every refusal. It reads row fields only, resolves no secret and
+// contacts nothing.
 func (a *EliteaAccount) admitWorkloadIdentity(provider schemas.ModelProvider, c credential) (bool, error) {
 	mode, known := workloadidentity.ParseAuthMode(c.authMode)
 	if !known {
@@ -136,13 +154,19 @@ func (a *EliteaAccount) admitWorkloadIdentity(provider schemas.ModelProvider, c 
 		if c.vertexCredentialsRef != "" {
 			return false, fmt.Errorf("%w: a workload_identity credential must not carry vertex_credentials", ErrInvalidAuthMode)
 		}
-	case provider == schemas.Azure && c.configType == DialCredentialType:
+	case provider == schemas.Azure && c.configType == DialCredentialType,
+		provider == schemas.Azure && c.configType == AzureOpenAICredentialType:
 		if c.apiKeyRef != "" {
 			return false, fmt.Errorf("%w: a workload_identity credential must not carry api_key", ErrInvalidAuthMode)
 		}
+	case provider == schemas.Bedrock && c.configType == BedrockCredentialType:
+		if c.awsAccessKeyID != "" || c.awsSecretAccessKeyRef != "" {
+			return false, fmt.Errorf("%w: a workload_identity credential must not carry "+
+				"aws_access_key_id or aws_secret_access_key", ErrInvalidAuthMode)
+		}
 	default:
-		return false, fmt.Errorf("%w: auth_mode workload_identity is supported for vertex_ai and ai_dial only",
-			ErrWorkloadIdentityNotAllowed)
+		return false, fmt.Errorf("%w: auth_mode workload_identity is supported for vertex_ai, ai_dial, "+
+			"azure_open_ai and amazon_bedrock only", ErrWorkloadIdentityNotAllowed)
 	}
 	if !a.workloadIdentityEnabled {
 		return false, fmt.Errorf("%w: GATEWAY_WORKLOAD_IDENTITY_ENABLED is not true", ErrWorkloadIdentityNotAllowed)
@@ -151,21 +175,166 @@ func (a *EliteaAccount) admitWorkloadIdentity(provider schemas.ModelProvider, c 
 		return false, fmt.Errorf("%w: only a shared credential of the public project may use workload identity",
 			ErrWorkloadIdentityNotAllowed)
 	}
+	if err := a.checkWorkloadIdentitySource(c); err != nil {
+		return false, err
+	}
 	return true, nil
 }
 
-// bindDialIdentityToken puts the ID token for the one workload-identity DIAL
-// key on the request context.
+// Credential types with a keyless mode besides vertex_ai and ai_dial.
+const (
+	AzureOpenAICredentialType = "azure_open_ai"
+	BedrockCredentialType     = "amazon_bedrock"
+)
+
+// checkWorkloadIdentitySource refuses a row this gateway's source cannot
+// serve, or whose keyless fields are missing or malformed. It contacts
+// nothing.
+func (a *EliteaAccount) checkWorkloadIdentitySource(c credential) error {
+	f := a.federation
+	if f == nil {
+		return fmt.Errorf("%w: no workload identity source is configured", ErrWorkloadIdentitySourceUnsupported)
+	}
+	var err error
+	switch c.configType {
+	case "vertex_ai":
+		err = f.CheckVertex(vertexRequest(c))
+	case DialCredentialType:
+		if !f.DialSupported() {
+			err = fmt.Errorf("%w: ai_dial needs the gcp source (a Google ID token)", workloadidentity.ErrSourceUnsupported)
+		}
+	case AzureOpenAICredentialType:
+		err = f.CheckAzure(azureRequest(c))
+	case BedrockCredentialType:
+		err = f.CheckBedrock(bedrockRequest(c))
+	}
+	return federationError(err)
+}
+
+func bedrockRequest(c credential) workloadidentity.BedrockRequest {
+	return workloadidentity.BedrockRequest{
+		CacheKey: c.ownerProjectID + "/" + c.keyID, RoleARN: c.awsRoleARN,
+		Region: c.awsRegion, SessionName: c.awsRoleSessionName,
+	}
+}
+
+func azureRequest(c credential) workloadidentity.AzureRequest {
+	return workloadidentity.AzureRequest{
+		CacheKey: c.ownerProjectID + "/" + c.keyID, TenantID: c.azureTenantID, ClientID: c.azureClientID,
+	}
+}
+
+func vertexRequest(c credential) workloadidentity.VertexRequest {
+	return workloadidentity.VertexRequest{
+		CacheKey: c.ownerProjectID + "/" + c.keyID, Provider: c.vertexWIFProvider, ServiceAccount: c.vertexSA,
+	}
+}
+
+// federationError maps a workloadidentity error onto this package's named
+// reasons. The workloadidentity texts are fixed and carry no secret, so the
+// detail is kept.
+func federationError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, workloadidentity.ErrSourceUnsupported):
+		return fmt.Errorf("%w: %v", ErrWorkloadIdentitySourceUnsupported, err)
+	case errors.Is(err, workloadidentity.ErrInvalidField):
+		return fmt.Errorf("%w: %v", ErrIncompleteCredential, err)
+	case errors.Is(err, workloadidentity.ErrSourceToken):
+		return fmt.Errorf("%w: %v", ErrWorkloadIdentityTokenUnavailable, err)
+	case errors.Is(err, workloadidentity.ErrEgress):
+		return fmt.Errorf("%w: %v", ErrEgressNotAllowed, err)
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return fmt.Errorf("%w: %w", ErrWorkloadIdentityExchangeFailed, err)
+	default:
+		return fmt.Errorf("%w: %v", ErrWorkloadIdentityExchangeFailed, err)
+	}
+}
+
+// bearerFunc mints the bearer token of one keyless Azure key.
+type bearerFunc func(ctx context.Context) (string, error)
+
+// prepareWorkloadIdentity runs the exchange an admitted keyless row needs and
+// records its result on c (Bedrock, Vertex) or in bearers (Azure, minted when
+// the request's one key is known).
+func (a *EliteaAccount) prepareWorkloadIdentity(
+	ctx context.Context, provider schemas.ModelProvider, c *credential,
+	bearers map[string]bearerFunc, dialAudiences map[string]string,
+) error {
+	f := a.federation
+	if f == nil {
+		return fmt.Errorf("%w: no workload identity source is configured", ErrWorkloadIdentitySourceUnsupported)
+	}
+	switch {
+	case provider == schemas.Bedrock:
+		creds, err := f.Bedrock(ctx, bedrockRequest(*c))
+		if err != nil {
+			return federationError(err)
+		}
+		c.awsSession = &creds
+	case provider == schemas.Vertex:
+		if f.VertexUsesPodIdentity() {
+			c.vertexPodIdentity = true
+			return nil
+		}
+		// The gateway's own exchange runs first, so a refused federation
+		// fails here with a named reason and not inside bifrost.
+		if _, err := f.VertexToken(ctx, vertexRequest(*c)); err != nil {
+			return federationError(err)
+		}
+		doc, err := f.VertexExternalAccount(ctx, vertexRequest(*c))
+		if err != nil {
+			return federationError(err)
+		}
+		c.vertexExternalAccount = doc
+	case provider == schemas.Azure && c.configType == DialCredentialType:
+		audience := dialAudiences[c.keyID]
+		bearers[c.keyID] = func(ctx context.Context) (string, error) {
+			return a.mintDialIDToken(ctx, audience)
+		}
+	case provider == schemas.Azure && c.configType == AzureOpenAICredentialType:
+		req := azureRequest(*c)
+		bearers[c.keyID] = func(ctx context.Context) (string, error) {
+			token, err := f.AzureToken(ctx, req)
+			if err != nil {
+				return "", federationError(err)
+			}
+			return token, nil
+		}
+	}
+	return nil
+}
+
+// mintDialIDToken mints the Google ID token of a keyless DIAL key.
+func (a *EliteaAccount) mintDialIDToken(ctx context.Context, audience string) (string, error) {
+	if a.identityTokens == nil {
+		return "", fmt.Errorf("%w: no token source is configured", ErrWorkloadIdentityTokenUnavailable)
+	}
+	token, err := a.identityTokens.IDToken(ctx, audience)
+	if err != nil || strings.TrimSpace(token) == "" {
+		// The error can name the metadata server's answer; it is logged and
+		// never returned to the caller, whose error names the reason only.
+		a.logger.WarnContext(ctx, "could not mint the workload-identity ID token",
+			"reason", WorkloadIdentityTokenUnavailableReason, "err", err)
+		return "", ErrWorkloadIdentityTokenUnavailable
+	}
+	return token, nil
+}
+
+// bindAzureBearer puts the bearer token of the one keyless Azure key (an AI
+// DIAL Google ID token, or an Entra access token for Azure OpenAI) on the
+// request context.
 //
-// audiences maps the Key ID of every workload-identity DIAL key in keys to its
-// audience. It is empty for a request that serves none, and then any token a
-// previous resolution of this request left on the context is cleared: a
-// fallback to another Azure credential must not inherit it.
-func (a *EliteaAccount) bindDialIdentityToken(
-	ctx context.Context, projectID string, keys []schemas.Key, audiences map[string]string,
+// bearers maps the Key ID of every keyless Azure key in keys to its minter. It
+// is empty for a request that serves none, and then any token a previous
+// resolution of this request left on the context is cleared: a fallback to
+// another Azure credential must not inherit it.
+func (a *EliteaAccount) bindAzureBearer(
+	ctx context.Context, projectID string, keys []schemas.Key, bearers map[string]bearerFunc,
 ) ([]schemas.Key, error) {
 	bctx, _ := ctx.(*schemas.BifrostContext)
-	if len(audiences) == 0 {
+	if len(bearers) == 0 {
 		clearDialIdentityToken(bctx)
 		return keys, nil
 	}
@@ -177,7 +346,7 @@ func (a *EliteaAccount) bindDialIdentityToken(
 		// picked (see the file header). Nothing says which credential serves
 		// the requested model, so the request is refused rather than guessed.
 		clearDialIdentityToken(bctx)
-		a.logger.WarnContext(ctx, "rejected request: a workload-identity DIAL credential is offered beside other "+
+		a.logger.WarnContext(ctx, "rejected request: a workload-identity Azure credential is offered beside other "+
 			"credentials; link the model to one credential",
 			"reason", WorkloadIdentityAmbiguousReason,
 			"error_code", gatewaycodes.CodeWorkloadIdentityAmbiguous,
@@ -187,30 +356,31 @@ func (a *EliteaAccount) bindDialIdentityToken(
 	}
 
 	key := keys[0]
-	audience := audiences[key.ID]
+	mint := bearers[key.ID]
 	if bctx == nil {
 		// Nothing to carry the token on. Sending the key without it reaches
 		// DefaultAzureCredential, so this refuses.
 		return nil, fmt.Errorf("account: credential %s: %w: no request context carries the token",
 			key.ID, ErrWorkloadIdentityTokenUnavailable)
 	}
-	if a.identityTokens == nil {
-		return nil, fmt.Errorf("account: credential %s: %w: no token source is configured",
-			key.ID, ErrWorkloadIdentityTokenUnavailable)
+	if mint == nil {
+		return nil, fmt.Errorf("account: credential %s: %w: no token minter", key.ID, ErrWorkloadIdentityTokenUnavailable)
 	}
-	token, err := a.identityTokens.IDToken(ctx, audience)
+	token, err := mint(ctx)
 	if err != nil || strings.TrimSpace(token) == "" {
-		// The error can name the metadata server's answer; it is logged here
-		// and never returned to the caller, whose error names the reason only.
-		a.logger.WarnContext(ctx, "rejected provider credential: could not mint the workload-identity ID token",
-			"reason", WorkloadIdentityTokenUnavailableReason,
-			"error_code", gatewaycodes.CodeWorkloadIdentityTokenUnavailable,
+		if err == nil {
+			err = ErrWorkloadIdentityTokenUnavailable
+		}
+		reason := credentialRejectionReason(err)
+		a.logger.WarnContext(ctx, "rejected provider credential: could not obtain the workload-identity token",
+			"reason", reason,
+			"error_code", gatewaycodes.ErrorCodeForAccountReason(reason),
 			"provider", string(schemas.Azure),
 			"project_id", projectID,
 			"key_id", key.ID,
-			"err", err,
 		)
-		return nil, fmt.Errorf("account: credential %s: %w", key.ID, ErrWorkloadIdentityTokenUnavailable)
+		clearDialIdentityToken(bctx)
+		return nil, fmt.Errorf("account: credential %s: %w", key.ID, err)
 	}
 	bctx.SetValue(azure.AzureAuthorizationTokenKey, token)
 	return keys, nil

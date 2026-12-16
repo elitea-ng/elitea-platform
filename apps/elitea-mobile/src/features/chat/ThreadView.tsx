@@ -79,6 +79,7 @@ import {
   skillInsert,
   skillRows,
   skillsEntryMatches,
+  skillSubtitle,
   slashPhase,
   toolInsert,
   toolkitInsert,
@@ -658,7 +659,7 @@ export function ThreadView({
           message: skills.data === null || skills.error ? 'No skills to offer here.' : skills.data?.length === 0 ? 'This agent has no skills.' : null,
           items: (skills.data ?? [])
             .filter((sk) => matches(sk.name, trigger.query))
-            .map((sk) => ({ key: `skill-${sk.name}`, title: sk.name, subtitle: sk.description || 'Skill', initial: '~' })),
+            .map((sk) => ({ key: `skill-${sk.name}`, title: sk.name, subtitle: skillSubtitle(sk), initial: '~' })),
         };
       case '/':
         // Only what can be shown opens the strip: a path like "/etc/hosts" in a chat with no toolkits must not.

@@ -44,6 +44,8 @@ import * as zod from "zod";
 import { SkillTrustState } from "./skillTrustState.zod";
 import { SkillVersion } from "./skillVersion.zod";
 
+export const skillArgumentHintMax = 256;
+
 export const Skill = zod
   .object({
     id: zod.string(),
@@ -83,6 +85,19 @@ export const Skill = zod
     trust: SkillTrustState.optional().describe(
       "What this project trusts of the skill's current base text (client contract 1.63, ADR-0051 amendment 1, A1.6), so a list shows the Untrusted badge without one getSkillTrust call per row. Absent when the skill has no base version.",
     ),
+    user_invocable: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Client contract 1.134 (issue 3895). False when the skill's frontmatter says `user-invocable: false`: the chat skill menus (the `~` and `/skill` picker and the + menu's Skills) do not offer it, and the model can still use it. Read from the base version on listSkills and from the current version on getSkill and getSkillVersion; on listApplicationSkills, from the attached version. A missing frontmatter key, or a value that is not a boolean, is true. Absent (another operation, or a server before 1.134) means true.",
+      ),
+    argument_hint: zod
+      .string()
+      .max(skillArgumentHintMax)
+      .optional()
+      .describe(
+        "Client contract 1.134 (issue 3895). The skill's `argument-hint` frontmatter, shown beside the skill in the chat skill menus: what to write after `~name`. One line (whitespace collapsed); a hint longer than 256 characters, or one that is not a string, is left out. Set on the same rows as user_invocable; absent when the skill has no hint.",
+      ),
     created_at: zod.iso.datetime({ offset: true }),
     updated_at: zod.iso.datetime({ offset: true }),
   })

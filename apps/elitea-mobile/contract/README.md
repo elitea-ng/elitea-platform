@@ -179,6 +179,18 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.134
+
+| Area | What |
+|---|---|
+| Skill menu frontmatter (issue 3895) | `Skill` gains `user_invocable` and `argument_hint` on `listSkills` and on the `items` of `listApplicationSkills`. The `~` picker, the `/skill` picker and the conversation sheet's skill list leave out a skill with `user_invocable: false` (the `/skill` picker keeps one that is pinned, so it can be unpinned) and show its `argument_hint` before the description (`fetchAgentSkills`, `fetchProjectSkills`, `skillSubtitle`). An older server sends neither field: every skill is offered with no hint. |
+
+## Client contract 1.133
+
+| Area | What |
+|---|---|
+| Pipeline schedule time zone and 5-minute floor (issue 3782) | Web only: `PipelineSchedule` and `PipelineScheduleUpdate` gain `timezone`, and `savePipelineSchedule` answers `PipelineScheduleRefusal`. The app has no schedule screen and uses neither operation, so no operation it uses changes; the generated header moves. |
+
 ## Client contract 1.132
 
 | Area | What |

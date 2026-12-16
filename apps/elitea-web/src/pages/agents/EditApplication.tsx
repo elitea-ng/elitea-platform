@@ -148,7 +148,7 @@ export function EditApplication(): ReactNode {
    */
   const versionFields = useEditApplicationVersionFields(activeVersion);
 
-  const { form, handleSave, isSaving, saveError, isDirty } = useEditApplicationForm(
+  const { form, handleSave, isSaving, saveError, isDirty, isValid } = useEditApplicationForm(
     detail,
     activeVersion,
     projectId,
@@ -326,7 +326,7 @@ export function EditApplication(): ReactNode {
                   {!isReadOnlyView && (
                     <EditApplicationSaveBar
                       onSave={handleSave}
-                      canSave={canSaveApplication(form.formState.isValid && versionFields.isSoulValid, isSaving, isDirty, isFetching)}
+                      canSave={canSaveApplication(isValid && versionFields.isSoulValid, isSaving, isDirty, isFetching)}
                       isSaving={isSaving}
                       isDirty={isDirty}
                       onDiscarded={handleDiscarded}

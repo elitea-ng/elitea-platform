@@ -386,6 +386,11 @@ var globalProviderSecretFields = []string{
 var globalProviderSettingFields = []string{
 	"api_version", "aws_access_key_id", "aws_region_name",
 	"vertex_project", "vertex_location", "use_anthropic_endpoints",
+	// The keyless fields of #3887 (a role ARN, an Entra tenant and client,
+	// a federation provider, a service account email): none is a secret.
+	configurationapp.CredentialAWSRoleARNField, configurationapp.CredentialAWSRoleSessionNameField,
+	configurationapp.CredentialAzureTenantIDField, configurationapp.CredentialAzureClientIDField,
+	configurationapp.CredentialVertexWIFProviderField, configurationapp.CredentialVertexServiceAccountField,
 }
 
 // listGlobalProvidersSQL reads the public project's shared credential rows.
@@ -822,7 +827,7 @@ func globalProviderChanges(body map[string]any, stored storedGlobalProvider, bef
 // keyless mode. A switch back to the key mode must not keep them: the merge
 // above would otherwise resurrect a stale `token_audience` the dialog no
 // longer shows or sends.
-var keyModeOnlyFields = []string{configurationapp.CredentialTokenAudienceField}
+var keyModeOnlyFields = configurationapp.KeylessOnlyFields
 
 // dropMergedModeFields removes what the merge brought back that the merged
 // auth mode does not use. Only keys the body did NOT send are touched: a value
@@ -843,7 +848,7 @@ func dropMergedModeFields(data map[string]any, sent map[string]struct{}) {
 	}
 	drop := keyModeOnlyFields
 	if mode == configurationapp.CredentialAuthModeWorkloadIdentity {
-		drop = globalProviderSecretFields
+		drop = keylessClearedFields
 	}
 	for _, field := range drop {
 		if _, typed := sent[field]; !typed {

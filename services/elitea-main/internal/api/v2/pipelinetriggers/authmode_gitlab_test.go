@@ -206,6 +206,10 @@ func TestPresentedSecretReadsTheGitLabTokenHeader(t *testing.T) {
 		{"a wrong bearer beside gitlab is the value compared", map[string]string{"Authorization": "Bearer wrong", GitLabTokenHeader: "right"}, "", "wrong"},
 		{"basic auth beside gitlab falls through", map[string]string{"Authorization": "Basic dXNlcjpwYXNz", GitLabTokenHeader: "right"}, "", "right"},
 		{"a whitespace-only elitea header falls through", map[string]string{TriggerTokenHeader: "   ", GitLabTokenHeader: "right"}, "", "right"},
+		{"x-webhook-token alone", map[string]string{WebhookTokenHeader: "s3cret"}, "", "s3cret"},
+		{"gitlab wins over x-webhook-token", map[string]string{GitLabTokenHeader: "first", WebhookTokenHeader: "second"}, "", "first"},
+		{"bearer wins over x-webhook-token", map[string]string{"Authorization": "Bearer first", WebhookTokenHeader: "second"}, "", "first"},
+		{"x-webhook-token wins over the query string", map[string]string{WebhookTokenHeader: "first"}, "?token=second", "first"},
 		{"a padded gitlab header is trimmed", map[string]string{GitLabTokenHeader: "  right  "}, "", "right"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

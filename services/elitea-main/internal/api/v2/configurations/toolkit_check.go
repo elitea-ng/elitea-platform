@@ -578,10 +578,12 @@ func githubAppJWT(appID, privateKeyPEM string, now time.Time) (string, error) {
 //
 // GitHub issues PKCS#1 ("BEGIN RSA PRIVATE KEY"); a key round-tripped through
 // other tooling often comes back as PKCS#8 ("BEGIN PRIVATE KEY"), so both are
-// accepted. Nothing derived from the input reaches an error message: every
-// failure is one of the static errors below.
+// accepted. A key whose line breaks were lost on the way in (a single-line
+// paste, #3900) is rebuilt first; see normalizePEM. Nothing derived from the
+// input reaches an error message: every failure is one of the static errors
+// below.
 func parseRSAPrivateKey(privateKeyPEM string) (*rsa.PrivateKey, error) {
-	block, _ := pem.Decode([]byte(strings.TrimSpace(privateKeyPEM)))
+	block, _ := pem.Decode([]byte(normalizePEM(strings.TrimSpace(privateKeyPEM))))
 	if block == nil {
 		return nil, errors.New("the stored GitHub App key is not a PEM block")
 	}

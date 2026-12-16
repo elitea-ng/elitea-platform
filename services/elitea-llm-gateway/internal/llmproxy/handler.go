@@ -288,10 +288,24 @@ func WithEgressPolicy(p EgressPolicy) HandlerOption {
 // operator-configured public project (ELITEA_AI_PROJECT_ID); tokens mints the
 // ADC tokens. A probe is admitted only when enabled is true, tokens is not
 // nil, AND the SIGNED project of the request is publicProjectID.
-func WithWorkloadIdentity(enabled bool, publicProjectID string, tokens workloadidentity.Tokens) HandlerOption {
+func WithWorkloadIdentity(
+	enabled bool, publicProjectID string, tokens workloadidentity.Tokens, federation *workloadidentity.Federation,
+) HandlerOption {
 	return func(h *Handler) {
+		if federation == nil && enabled && tokens != nil {
+			// The #1340 shape: a Google token source and no named source is
+			// the gcp source.
+			federation = workloadidentity.NewFederation(workloadidentity.FederationConfig{
+				Source: workloadidentity.SourceConfig{
+					Kind:          workloadidentity.SourceGCP,
+					AWSAudience:   workloadidentity.DefaultAWSAudience,
+					AzureAudience: workloadidentity.DefaultAzureAudience,
+				},
+				IDTokens: tokens,
+			})
+		}
 		h.workloadIdentity = probeWorkloadIdentity{
-			enabled: enabled, publicProjectID: publicProjectID, tokens: tokens,
+			enabled: enabled, publicProjectID: publicProjectID, tokens: tokens, federation: federation,
 		}
 	}
 }

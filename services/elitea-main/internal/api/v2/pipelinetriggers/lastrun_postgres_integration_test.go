@@ -62,7 +62,7 @@ func lastRunFields(view map[string]any) [3]any {
 func TestScheduleReadCarriesTheOutcomeOfItsLastRun(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly cleanup", ownerUserID)
-	h.saveSchedule(t, versionID, "* * * * *", true)
+	h.saveSchedule(t, versionID, "*/5 * * * *", true)
 
 	// Before any fire: no run, no outcome.
 	if fields := lastRunFields(h.readSchedule(t, versionID)); fields != [3]any{nil, nil, nil} {
@@ -150,7 +150,7 @@ func TestAnotherScheduleRunIsNotThisOutcome(t *testing.T) {
 	h := newHarness(t)
 	first := seedPipeline(t, h.pool, homeSchema, "First", ownerUserID)
 	second := seedPipeline(t, h.pool, homeSchema, "Second", ownerUserID)
-	h.saveSchedule(t, first, "* * * * *", true)
+	h.saveSchedule(t, first, "*/5 * * * *", true)
 	now := time.Now().UTC().Truncate(time.Minute).Add(5 * time.Second)
 	if _, err := h.handler.RunDueSchedules(context.Background(), now); err != nil {
 		t.Fatalf("tick: %v", err)
@@ -174,7 +174,7 @@ func TestAnotherScheduleRunIsNotThisOutcome(t *testing.T) {
 func TestALaterFireThatStartedNothingHidesTheOlderRun(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly cleanup", ownerUserID)
-	h.saveSchedule(t, versionID, "* * * * *", true)
+	h.saveSchedule(t, versionID, "*/5 * * * *", true)
 	now := time.Now().UTC().Truncate(time.Minute).Add(5 * time.Second)
 	if _, err := h.handler.RunDueSchedules(context.Background(), now); err != nil {
 		t.Fatalf("tick: %v", err)
@@ -205,7 +205,7 @@ func TestALaterFireThatStartedNothingHidesTheOlderRun(t *testing.T) {
 func TestAResumedReviewReadsTheContinuation(t *testing.T) {
 	h := newHarness(t)
 	versionID := seedPipeline(t, h.pool, homeSchema, "Nightly review", ownerUserID)
-	h.saveSchedule(t, versionID, "* * * * *", true)
+	h.saveSchedule(t, versionID, "*/5 * * * *", true)
 	now := time.Now().UTC().Truncate(time.Minute).Add(5 * time.Second)
 	if _, err := h.handler.RunDueSchedules(context.Background(), now); err != nil {
 		t.Fatalf("tick: %v", err)

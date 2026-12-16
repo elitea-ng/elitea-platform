@@ -24,6 +24,8 @@ import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/r
 import { eliteaFetch } from '@/shared/api/generated/mutator';
 import { inventoryConfig, type InventorySettings } from '@/entities/inventory';
 
+import { settingsWithScope, type SourceScope } from '../lib/sourceScope';
+
 /**
  * The toolkit types this facade can expand into source credentials.
  *
@@ -85,19 +87,56 @@ export function settingsWithSources(
 export function useSaveSources(): UseMutationResult<unknown, Error, SaveSourcesInput> {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: SaveSourcesInput) => {
-      const path = `/elitea_core/tool/prompt_lib/${input.projectId}/${input.toolkitId}`;
-      return eliteaFetch<unknown>(path, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...input.toolkit,
-          settings: settingsWithSources(input.settings, input.sourceIds),
-        }),
-      });
-    },
+    mutationFn: async (input: SaveSourcesInput) =>
+      putToolkitSettings(input, settingsWithSources(input.settings, input.sourceIds)),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['inventory'] });
     },
+  });
+}
+
+/** What a scope save needs: the row as last read, the source, and its new scope. */
+export interface SaveSourceScopeInput {
+  readonly projectId: string;
+  readonly toolkitId: string;
+  readonly toolkit: Readonly<Record<string, unknown>>;
+  readonly settings: InventorySettings;
+  readonly sourceId: string;
+  readonly scope: SourceScope;
+}
+
+/**
+ * Save one source's scope into `source_configs` (issue 3889).
+ *
+ * THE SAME PUT as a source list: the scope is a field of the toolkit's
+ * settings, and the facade reads it from there at every ingestion
+ * (`mergeSourceConfig`). There is no other place to keep it, and no other
+ * route to save it through.
+ */
+export function useSaveSourceScope(): UseMutationResult<unknown, Error, SaveSourceScopeInput> {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: SaveSourceScopeInput) =>
+      putToolkitSettings(input, settingsWithScope(input.settings, input.sourceId, input.scope)),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['inventory'] });
+    },
+  });
+}
+
+/** PUT the whole toolkit row with new settings. */
+function putToolkitSettings(
+  input: {
+    readonly projectId: string;
+    readonly toolkitId: string;
+    readonly toolkit: Readonly<Record<string, unknown>>;
+  },
+  settings: InventorySettings,
+): Promise<unknown> {
+  const path = `/elitea_core/tool/prompt_lib/${input.projectId}/${input.toolkitId}`;
+  return eliteaFetch<unknown>(path, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...input.toolkit, settings }),
   });
 }

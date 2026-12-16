@@ -90,13 +90,13 @@ describe('SecretField', () => {
       expect(onReveal).toHaveBeenCalledTimes(1);
     });
 
-    it('hides the toggle button when passwordVisibilityToggle is false', () => {
+    it('hides the toggle button when entry.visibilityToggle is false', () => {
       const { queryByRole } = renderWithTheme(
         <SecretField
           value="s3cr3t"
           onChange={() => {}}
           label="API key"
-          passwordVisibilityToggle={false}
+          entry={{ visibilityToggle: false }}
         />,
       );
       expect(queryByRole('button', { name: 'Show value' })).not.toBeInTheDocument();

@@ -31,13 +31,12 @@ package eliteacore
 //
 // ## What it deliberately does NOT carry, and why
 //
-// One of the legacy frontmatter keys has no producer on this side, so it is
-// OMITTED rather than emitted empty — a key whose value is a guess is worse
-// than an absent key, because the importer cannot tell them apart:
+// A frontmatter key with no value is OMITTED rather than emitted empty — a key
+// whose value is a guess is worse than an absent key, because the importer
+// cannot tell them apart.
 //
-//   - `pipeline_settings` (the visual graph). `exportedVersions` does not
-//     select it, so a pipeline's markdown carries its nodes but not their
-//     on-screen positions.
+// `pipeline_settings` (the visual graph) was a first such key. It is now
+// written when the version has a layout, and the import stores it back (#3787).
 //
 // `skills` was a second. It is now written: `exportedSkills` builds the array
 // `_extract_skills_for_md` reads, and `skillBlocks` below renders it (#611).

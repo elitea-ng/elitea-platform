@@ -63,6 +63,14 @@ func TestApplicationsRepoCachesSchemaProbesOnlyAfterPositiveResult(t *testing.T)
 
 func TestApplicationsRepoCachesTenantSchemaProbesPerSchema(t *testing.T) {
 	repo := &ApplicationsRepo{}
+	// The entity_id probe gets the QUOTED identifier, as CreateVersion passes
+	// it (tenantSchema); the bound value must be the bare name
+	// information_schema stores (#2927).
+	p1, err := tenantSchema("1")
+	require.NoError(t, err)
+	p2, err := tenantSchema("2")
+	require.NoError(t, err)
+	require.Equal(t, `"p_1"`, p1)
 	orphansTable := "p_1.agent_memory_orphans"
 	exec := &scriptedExecutor{
 		rowResults: []scriptedRow{
@@ -74,22 +82,24 @@ func TestApplicationsRepoCachesTenantSchemaProbesPerSchema(t *testing.T) {
 		},
 	}
 
-	ok, err := repo.hasEntityToolID(context.Background(), exec, "p_1")
+	ok, err := repo.hasEntityToolID(context.Background(), exec, p1)
 	require.NoError(t, err)
 	require.False(t, ok)
+	require.Equal(t, []any{"p_1"}, exec.rowCalls[0].args)
 
-	ok, err = repo.hasEntityToolID(context.Background(), exec, "p_1")
+	ok, err = repo.hasEntityToolID(context.Background(), exec, p1)
 	require.NoError(t, err)
 	require.True(t, ok)
 
 	// Cached hit for p_1 does not skip p_2.
-	ok, err = repo.hasEntityToolID(context.Background(), exec, "p_1")
+	ok, err = repo.hasEntityToolID(context.Background(), exec, p1)
 	require.NoError(t, err)
 	require.True(t, ok)
 
-	ok, err = repo.hasEntityToolID(context.Background(), exec, "p_2")
+	ok, err = repo.hasEntityToolID(context.Background(), exec, p2)
 	require.NoError(t, err)
 	require.True(t, ok)
+	require.Equal(t, []any{"p_2"}, exec.rowCalls[2].args)
 
 	ok, err = repo.hasMemoryOrphans(context.Background(), exec, "p_1")
 	require.NoError(t, err)

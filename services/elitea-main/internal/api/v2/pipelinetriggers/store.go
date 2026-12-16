@@ -77,10 +77,12 @@ type triggerRow struct {
 
 // scheduleRow is one `pipeline_schedules` row.
 type scheduleRow struct {
-	ID              int64
-	ApplicationID   int64
-	VersionID       int64
-	Cron            string
+	ID            int64
+	ApplicationID int64
+	VersionID     int64
+	Cron          string
+	// Timezone is the IANA zone the cron is evaluated in (0261). Nil is UTC.
+	Timezone        *string
 	Active          bool
 	UserInput       string
 	AuthorID        int64
@@ -294,7 +296,7 @@ func (h *Handler) stampTriggerUse(ctx context.Context, schema string, triggerID 
 
 const scheduleColumns = `id, application_id, version_id, cron, active, user_input, author_id,
 	created_at, updated_at, last_run, last_result, last_result_at, last_result_detail, last_execution_id,
-	target_kind, target_conversation_uuid::text, target_prompt, target_grant`
+	target_kind, target_conversation_uuid::text, target_prompt, target_grant, timezone`
 
 func scanSchedule(row pgx.Row) (scheduleRow, error) {
 	var schedule scheduleRow
@@ -305,6 +307,7 @@ func scanSchedule(row pgx.Row) (scheduleRow, error) {
 		&schedule.LastResult, &schedule.LastResultAt, &schedule.LastResultText,
 		&schedule.LastExecutionID,
 		&schedule.TargetKind, &schedule.Target.ConversationUUID, &schedule.Target.Prompt, &schedule.Target.Grant,
+		&schedule.Timezone,
 	); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return scheduleRow{}, ErrNotFound
@@ -332,15 +335,16 @@ func (h *Handler) scheduleByVersion(ctx context.Context, schema string, versionI
 // target writes NULL into all three.
 func upsertSchedule(
 	ctx context.Context, db pgx.Tx, schema string, applicationID, versionID, authorID int64,
-	cron string, active bool, userInput string, kind string, target threadTarget,
+	cron string, timezone *string, active bool, userInput string, kind string, target threadTarget,
 ) (scheduleRow, error) {
 	return scanSchedule(db.QueryRow(ctx, fmt.Sprintf(`
 INSERT INTO %s.pipeline_schedules
 	(application_id, version_id, cron, active, user_input, author_id,
-	 target_kind, target_conversation_uuid, target_prompt, target_grant)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid, $9, $10::jsonb)
+	 target_kind, target_conversation_uuid, target_prompt, target_grant, timezone)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8::uuid, $9, $10::jsonb, $11)
 ON CONFLICT (version_id) DO UPDATE SET
 	cron = EXCLUDED.cron,
+	timezone = EXCLUDED.timezone,
 	active = EXCLUDED.active,
 	user_input = EXCLUDED.user_input,
 	author_id = EXCLUDED.author_id,
@@ -352,7 +356,7 @@ ON CONFLICT (version_id) DO UPDATE SET
 	updated_at = now()
 RETURNING %s`, schema, scheduleColumns),
 		applicationID, versionID, cron, active, userInput, authorID,
-		kind, target.ConversationUUID, target.Prompt, target.grantArg()))
+		kind, target.ConversationUUID, target.Prompt, target.grantArg(), timezone))
 }
 
 func (h *Handler) deleteSchedule(ctx context.Context, schema string, versionID int64) error {

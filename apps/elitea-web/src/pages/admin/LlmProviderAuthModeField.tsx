@@ -1,6 +1,6 @@
 /**
  * The provider dialog's Authentication choice, for the types that can run
- * without a stored key (Vertex AI and DIAL).
+ * without a stored key (Bedrock, Azure OpenAI, Vertex AI and DIAL).
  *
  * Its own file because it reads a fact about ANOTHER SERVICE: whether the LLM
  * gateway can mint workload-identity tokens at all. That is a Helm value, not a
@@ -52,8 +52,8 @@ export function LlmProviderAuthModeField({
           control={<Radio size="small" />}
           data-testid="llm-provider-auth-mode-workload-identity"
           label={t(
-            'pages.admin.llmProviders.field.authModeWorkloadIdentity',
-            'Workload identity (GKE service account)',
+            'pages.admin.llmProviders.field.authModeWorkloadIdentityAny',
+            'Workload identity',
           )}
         />
         {workloadIdentityOff ? (
