@@ -1,11 +1,10 @@
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { WikiManifest } from '@/entities/wiki';
+import { manifestPages, type WikiManifest } from '@/entities/wiki';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { DEFAULT_BRAND_PACK, DEFAULT_COLOR_SCHEME, buildEliteaTheme } from '@/shared/brand';
 import { server } from '@/test/setup';
@@ -22,12 +21,21 @@ const WIKI: WikiManifest = {
   pages: ['wiki_pages/architecture/router.md', 'wiki_pages/architecture/storage.md'],
 };
 
-function show(wiki: WikiManifest = WIKI, renderContent?: (markdown: string, pageKey: string) => React.ReactNode) {
+function show(
+  wiki: WikiManifest = WIKI,
+  page: string = manifestPages(wiki)[0]?.key ?? '',
+  renderContent?: (markdown: string, pageKey: string) => React.ReactNode,
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
       <ThemeProvider theme={theme} defaultMode={DEFAULT_COLOR_SCHEME}>
-        <WikiPageView projectId="7" wiki={wiki} {...(renderContent === undefined ? {} : { renderContent })} />
+        <WikiPageView
+          projectId="7"
+          wiki={wiki}
+          page={page}
+          {...(renderContent === undefined ? {} : { renderContent })}
+        />
       </ThemeProvider>
     </QueryClientProvider>,
   );
@@ -57,9 +65,7 @@ afterEach(() => {
 });
 
 describe('WikiPageView', () => {
-  it('opens the FIRST page without a click, and asks for it by manifest key', async () => {
-    // A list that needs a click before it shows anything reads as an empty
-    // screen on a wiki with one page, which is the common case.
+  it('asks for the page by manifest key and renders it as markdown', async () => {
     let asked: string | null = null;
     server.use(
       http.get(OBJECT_ROUTE, ({ params }) => {
@@ -98,36 +104,19 @@ describe('WikiPageView', () => {
     await screen.findByTestId('wiki-page-content');
   });
 
-  it('switches page when another is chosen', async () => {
-    const user = userEvent.setup();
+  it('reads the page it is given, not the first one', async () => {
+    let asked: string | null = null;
     server.use(
-      http.get(OBJECT_ROUTE, ({ params }) =>
-        HttpResponse.text(String(params['0']).includes('storage') ? '# Storage' : '# Router'),
-      ),
+      http.get(OBJECT_ROUTE, ({ params }) => {
+        asked = String(params['0']);
+        return HttpResponse.text('# Storage');
+      }),
     );
-
-    show();
-    await screen.findByTestId('wiki-page-content');
-    await user.click(screen.getByText('wiki_pages/architecture/storage.md'));
+    show(WIKI, 'wiki_pages/architecture/storage.md');
     await waitFor(() => {
-      expect(screen.getByTestId('wiki-page-content')).toHaveTextContent('Storage');
+      expect(asked).toBe('acme--service--main/wiki_pages/architecture/storage.md');
     });
-  });
-
-  it('lists the pages the MANIFEST claims, not what the bucket happens to hold', () => {
-    // An index rebuilt from the filesystem would show files the generation
-    // never recorded.
-    server.use(http.get(OBJECT_ROUTE, () => HttpResponse.text('# Router')));
-    show();
-    expect(screen.getByText('wiki_pages/architecture/router.md')).toBeVisible();
-    expect(screen.getByText('wiki_pages/architecture/storage.md')).toBeVisible();
-    expect(screen.queryByText(/orphan/i)).toBeNull();
-  });
-
-  it('says a wiki records no pages rather than rendering an empty viewer', async () => {
-    show({ ...WIKI, pages: [] });
-    expect(await screen.findByTestId('wiki-page-none')).toBeVisible();
-    expect(screen.queryByTestId('wiki-page-view')).toBeNull();
+    expect(await screen.findByTestId('wiki-page-content')).toHaveTextContent('Storage');
   });
 
   it('reports a page that could not be loaded', async () => {
@@ -147,7 +136,7 @@ describe('WikiPageView', () => {
   });
 
   describe('version-3 manifests (#3985)', () => {
-    it('each version reads its OWN page bodies, and lists pages by title', async () => {
+    it('each version reads its OWN page bodies', async () => {
       const bodies: Record<string, string> = {
         'acme--service--main/versions/v1/wiki_pages/architecture/router.md': '# Router, version one',
         'acme--service--main/versions/v2/wiki_pages/architecture/router.md': '# Router, version two',
@@ -156,7 +145,6 @@ describe('WikiPageView', () => {
 
       const older = show(v3('v1'));
       expect(await screen.findByTestId('wiki-page-content')).toHaveTextContent('version one');
-      expect(screen.getByText('Request router')).toBeVisible();
       older.unmount();
 
       show(v3('v2'));
@@ -166,7 +154,7 @@ describe('WikiPageView', () => {
     it('hands the page key OF THE VERSION being read to the renderer, which saves edits back to it', async () => {
       server.use(http.get(OBJECT_ROUTE, () => HttpResponse.text('# Router')));
       const keys: string[] = [];
-      show(v3('v1'), (markdown, pageKey) => {
+      show(v3('v1'), undefined, (markdown, pageKey) => {
         keys.push(pageKey);
         return markdown;
       });
@@ -175,7 +163,6 @@ describe('WikiPageView', () => {
     });
 
     it('says a failed page failed, with its error, and does not read the empty object', async () => {
-      const user = userEvent.setup();
       const asked: string[] = [];
       server.use(
         http.get(OBJECT_ROUTE, ({ params }) => {
@@ -183,9 +170,7 @@ describe('WikiPageView', () => {
           return HttpResponse.text('# Router');
         }),
       );
-      show(v3('v1', 'failed'));
-      await screen.findByTestId('wiki-page-content');
-      await user.click(screen.getByText('Storage layer'));
+      show(v3('v1', 'failed'), 'acme--service--main/versions/v1/wiki_pages/architecture/storage.md');
       expect(await screen.findByTestId('wiki-page-failed')).toHaveTextContent('the model refused');
       expect(asked.some((key) => key.endsWith('storage.md'))).toBe(false);
     });

@@ -1,0 +1,132 @@
+/**
+ * The DeepWiki workspace's surfaces around the reader (issue 3984): the
+ * generation panel under the header, the page tree's drawer on narrow
+ * screens, and the drawers and dialogs over the workspace.
+ */
+import Box from '@mui/material/Box';
+import Collapse from '@mui/material/Collapse';
+import type { SxProps, Theme } from '@mui/material/styles';
+
+import type { ToolkitSettings } from '@/entities/wiki';
+import { t } from '@/shared/i18n';
+import { ResizableDrawer, ResizableDrawerBody, ResizableDrawerHeader } from '@/shared/ui/ResizableDrawer';
+
+import type { WikiChatTarget } from '../api/wikiChatApi';
+import { WikiChatDrawer } from './WikiChatDrawer';
+import { WikiGenerationPanel } from './WikiGenerationPanel';
+import { WikiPageEditor } from './WikiPageEditor';
+import { WikiSettingsDrawer } from './WikiSettingsDrawer';
+
+/** The one surface open over the workspace at a time. The page editor is apart: it holds a page. */
+export type Overlay = 'chat' | 'settings' | 'delete' | 'tree' | null;
+
+const panelSx: SxProps<Theme> = { paddingX: 3, paddingBottom: 2 };
+
+/** Below 900px the page tree is a drawer, opened from the header. */
+export function TreeDrawer({
+  open,
+  onClose,
+  children,
+}: {
+  readonly open: boolean;
+  readonly onClose: () => void;
+  readonly children: React.ReactNode;
+}): React.JSX.Element {
+  const title = t('deepwiki.tree.label', 'Wiki pages');
+  return (
+    <ResizableDrawer
+      open={open}
+      onClose={onClose}
+      width={{ xs: '85%', sm: '20rem' }}
+      modal
+      aria-label={title}
+      data-testid="wiki-tree-drawer"
+    >
+      <ResizableDrawerHeader title={title} onClose={onClose} />
+      <ResizableDrawerBody>{children}</ResizableDrawerBody>
+    </ResizableDrawer>
+  );
+}
+
+interface GenerationAreaProps {
+  readonly projectId: string;
+  readonly toolkitId: string | undefined;
+  readonly settings: ToolkitSettings | undefined;
+  readonly hasWiki: boolean | undefined;
+  readonly open: boolean;
+}
+
+/**
+ * The generation panel under the header, behind the Generate button. COLLAPSED,
+ * not unmounted: a run resumed after a reload keeps polling while it is closed.
+ */
+export function GenerationArea({
+  projectId,
+  toolkitId,
+  settings,
+  hasWiki,
+  open,
+}: GenerationAreaProps): React.JSX.Element | null {
+  if (toolkitId === undefined || settings === undefined) return null;
+  return (
+    <Collapse in={open}>
+      <Box sx={panelSx}>
+        <WikiGenerationPanel projectId={projectId} toolkitId={toolkitId} settings={settings} hasWiki={hasWiki} />
+      </Box>
+    </Collapse>
+  );
+}
+
+interface WorkspaceDrawersProps {
+  readonly projectId: string;
+  readonly toolkitId: string | undefined;
+  readonly settings: ToolkitSettings | undefined;
+  readonly toolkit: Record<string, unknown> | undefined;
+  readonly overlay: Overlay;
+  readonly onClose: () => void;
+  readonly chatTarget: WikiChatTarget | null;
+  /** The open version's pages a question can attach: failed pages left out, titled. */
+  readonly contextPages: readonly { readonly id: string; readonly title?: string | undefined }[];
+  readonly editing: { readonly pageKey: string; readonly markdown: string } | null;
+  readonly onCloseEditor: () => void;
+}
+
+/**
+ * The surfaces over the workspace. The settings and chat drawers stay MOUNTED
+ * while closed: the settings panel keeps its "saved" notice across the listing
+ * reload a save causes, and the chat keeps its conversation.
+ */
+export function WorkspaceDrawers(props: WorkspaceDrawersProps): React.JSX.Element {
+  const { projectId, toolkitId, settings, toolkit, overlay, onClose, chatTarget, editing } = props;
+  return (
+    <>
+      {editing === null ? null : (
+        <WikiPageEditor
+          open
+          onClose={props.onCloseEditor}
+          projectId={projectId}
+          pageKey={editing.pageKey}
+          markdown={editing.markdown}
+        />
+      )}
+      {toolkitId === undefined || settings === undefined || toolkit === undefined ? null : (
+        <WikiSettingsDrawer
+          open={overlay === 'settings'}
+          onClose={onClose}
+          projectId={projectId}
+          toolkitId={toolkitId}
+          toolkit={toolkit}
+          settings={settings}
+        />
+      )}
+      {chatTarget === null ? null : (
+        <WikiChatDrawer
+          open={overlay === 'chat'}
+          onClose={onClose}
+          target={chatTarget}
+          contextPages={props.contextPages}
+        />
+      )}
+    </>
+  );
+}

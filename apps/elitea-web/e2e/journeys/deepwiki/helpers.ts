@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 
@@ -21,8 +21,11 @@ export const SEEDED = {
     wikiTitle: 'E2E Service Wiki',
     repository: 'acme/e2e-service',
     page: 'wiki_pages/architecture/router.md',
+    /** The page's id in the tree and in `?page=`: its path under wiki_pages/, without `.md`. */
+    pageId: 'architecture/router',
     pageHeading: 'Router',
     brokenPage: 'wiki_pages/architecture/request-flow.md',
+    brokenPageId: 'architecture/request-flow',
   },
   mutable: {
     toolkitId: '9002',
@@ -50,6 +53,31 @@ export async function openDeepWiki(page: Page, path: string): Promise<void> {
   await page.waitForLoadState('networkidle');
   await expect(page.getByText(NOT_FOUND_TEXT)).toHaveCount(0);
   await expect(page.getByText(ERROR_BOUNDARY_TEXT)).toHaveCount(0);
+}
+
+/** A page's row in the wiki's page tree, by its id (issue 3984). */
+export function treePage(page: Page, pageId: string): Locator {
+  return page.locator(`[data-testid="wiki-tree-page"][data-page-id="${pageId}"]`);
+}
+
+/** Picks an item from the wiki header's ⋮ menu (Settings, Copy link, Delete wiki). */
+export async function pickHeaderMenu(page: Page, testId: string): Promise<void> {
+  await page.getByTestId('wiki-header-menu').click();
+  await page.getByTestId(testId).click();
+}
+
+/**
+ * Opens the generation panel under the header. It opens by itself when the
+ * listing finds no wiki, so the listing is waited for first: a click before it
+ * answers could race that and close the panel again.
+ */
+export async function openGenerationPanel(page: Page): Promise<void> {
+  await expect(page.getByTestId('wiki-header-meta').or(page.getByText(/No wiki has been generated/i))).toBeVisible({
+    timeout: 20_000,
+  });
+  const toggle = page.getByTestId('wiki-generate-toggle');
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(page.getByTestId('wiki-generate').or(page.getByTestId('wiki-generate-stop')).first()).toBeVisible();
 }
 
 /** The artifact object route the wiki browser reads pages from — used to verify what LANDED, not what the screen says. */

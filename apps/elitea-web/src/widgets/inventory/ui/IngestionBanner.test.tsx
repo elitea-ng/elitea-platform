@@ -27,6 +27,7 @@ function run(overrides: Partial<IngestionRun> = {}): IngestionRun {
     artifacts: [],
     start: vi.fn(),
     stop: vi.fn(),
+    stopRunning: vi.fn(),
     ...overrides,
   };
 }

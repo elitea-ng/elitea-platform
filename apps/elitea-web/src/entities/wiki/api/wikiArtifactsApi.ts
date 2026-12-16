@@ -125,6 +125,22 @@ export async function fetchWikiManifest(
 }
 
 /**
+ * The engine's `{wiki_id}/analysis/wiki_structure_*.json`: section names and
+ * every page body, in structure order. The page tree reads its titles and
+ * order from it (issue 3984). Only the outer shape is checked here — an object
+ * with a `sections` array; the tree reads the rest defensively, because the
+ * file is the engine's export, not a contract.
+ */
+export async function fetchWikiStructure(
+  projectId: string | number,
+  key: string,
+  bucket: string = WIKI_BUCKET,
+): Promise<Record<string, unknown> | undefined> {
+  const response = await eliteaFetch<unknown>(objectPath(projectId, bucket, key));
+  return unwrapData(response, (v) => (Array.isArray(v.sections) ? v : undefined));
+}
+
+/**
  * One wiki page's markdown.
  *
  * NOT `unwrapData`. A page is TEXT, not JSON: the transport hands back a string

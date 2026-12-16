@@ -66,11 +66,16 @@ export interface WikiManifest {
   analysis_key?: string;
   repository?: string;
   branch?: string;
-  /** Object keys (`schema_version` 2) or page descriptions (3). */
+  /**
+   * Object keys (`schema_version` 2) or page descriptions (3, issue 3985):
+   * `manifestPages` and the page tree (`buildWikiTree`) read both.
+   */
   pages?: (string | WikiManifestPage)[];
   provider_type?: string;
   /** Version 3: the sections, in reading order. */
   sections?: { section: string; title: string; order: number }[];
+  /** The commit the wiki was generated at; what pins a source link to exact lines. */
+  commit_hash?: string | null;
 }
 
 /** One object in an artifact bucket listing. */

@@ -1,5 +1,13 @@
 import { expect, test } from '@playwright/test';
-import { SEEDED, listKeys, openDeepWiki, readObject, replaceEditorText } from './helpers';
+import {
+  SEEDED,
+  listKeys,
+  openDeepWiki,
+  openGenerationPanel,
+  pickHeaderMenu,
+  readObject,
+  replaceEditorText,
+} from './helpers';
 
 /**
  * DWIKI-014 — the REAL analysis engine, end to end through the product
@@ -88,7 +96,7 @@ test('DWIKI-014: the real engine generates a wiki that lands and renders', async
   // Point the toolkit at the repository and the models this stack serves,
   // through the panel. First, so that the delete below removes the wiki of
   // THIS repository.
-  await page.getByTestId('wiki-settings-toggle').click();
+  await pickHeaderMenu(page, 'wiki-settings-toggle');
   await expect(page.getByTestId('wiki-settings-panel')).toBeVisible();
   await replaceEditorText(
     page,
@@ -110,7 +118,7 @@ test('DWIKI-014: the real engine generates a wiki that lands and renders', async
   // A wiki left by an earlier run (a kept stack) is deleted through the
   // product first, so what is asserted below is THIS run's output only.
   if ((await listKeys(page, WIKI_ID, KEY_LIMIT)).length > 0) {
-    await page.getByTestId('wiki-delete').click();
+    await pickHeaderMenu(page, 'wiki-delete');
     await page
       .getByRole('dialog')
       .getByRole('button', { name: /delete/i })
@@ -121,6 +129,7 @@ test('DWIKI-014: the real engine generates a wiki that lands and renders', async
     expect(await listKeys(page, WIKI_ID, KEY_LIMIT)).toEqual([]);
   }
 
+  await openGenerationPanel(page);
   await page.getByTestId('wiki-generate').click();
   await expect(page.getByTestId('wiki-generation-status')).toHaveAttribute('data-status', 'running', {
     timeout: 30_000,
