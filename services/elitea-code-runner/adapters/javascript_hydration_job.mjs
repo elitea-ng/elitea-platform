@@ -25,14 +25,18 @@ export async function hydrateJavaScript(
     clock = () => performance.now(),
   } = {},
 ) {
+  // A spent or missing phase budget is a deadline failure, never reported as a
+  // dependency mismatch: the bundle may be intact on a slow runner.
   const check = () => {
     if (signal?.aborted) {
       throw new DOMException("Hydration cancelled", "AbortError");
     }
-    if (
-      !Number.isFinite(deadlineMonotonicMs) ||
-      clock() >= deadlineMonotonicMs
-    ) fail();
+    if (!Number.isFinite(deadlineMonotonicMs)) {
+      throw new RangeError("Hydration phase deadline is invalid");
+    }
+    if (clock() >= deadlineMonotonicMs) {
+      throw new DOMException("Hydration deadline exceeded", "TimeoutError");
+    }
   };
   const phaseRoot = `${workspace}/native-bundle` +
     (ownedPhase ? "/.elitea-native-finalizing" : "");

@@ -22,6 +22,16 @@ async function rejects(fn) {
   }
   throw new Error("Invalid identity was accepted");
 }
+// A spent phase budget must surface as a deadline, not as a dependency mismatch.
+async function timesOut(fn) {
+  try {
+    await fn();
+  } catch (error) {
+    if (error?.name === "TimeoutError") return;
+    throw error;
+  }
+  throw new Error("Expired hydration deadline was accepted");
+}
 function job() {
   return {
     revision: 2,
@@ -310,14 +320,19 @@ Deno.test("hydration staging and both verification passes share one phase deadli
   const workspace = await Deno.makeTempDir();
   try {
     const payload = await hydrationFixture(workspace);
-    const deadline = performance.now() + 1000;
+    // The injected clock keeps the budget independent of runner speed (#4004);
+    // each pass spends part of it, and the second pass still gets the same deadline.
+    const deadline = 1000;
+    let now = 0;
     const seen = [];
     await hydrateJavaScript({
       workspace,
       platformCheck: () => true,
       deadlineMonotonicMs: deadline,
+      clock: () => now,
       verify: (_directory, _digest, options) => {
         seen.push(options.deadlineMonotonicMs);
+        now += 400;
         return payload;
       },
     });
@@ -331,7 +346,7 @@ Deno.test("hydration cannot restart the phase budget after the first verificatio
   try {
     const payload = await hydrationFixture(workspace);
     let calls = 0, now = 100;
-    await rejects(() =>
+    await timesOut(() =>
       hydrateJavaScript({
         workspace,
         platformCheck: () => true,
@@ -345,6 +360,51 @@ Deno.test("hydration cannot restart the phase budget after the first verificatio
       })
     );
     assert(calls === 1);
+    await noReady(workspace);
+  } finally {
+    await Deno.remove(workspace, { recursive: true });
+  }
+});
+Deno.test("hydration staging past the phase deadline reports a deadline, not a mismatch", async () => {
+  const workspace = await Deno.makeTempDir();
+  try {
+    const payload = await hydrationFixture(workspace);
+    let calls = 0, reads = 0;
+    await timesOut(() =>
+      hydrateJavaScript({
+        workspace,
+        platformCheck: () => true,
+        deadlineMonotonicMs: 200,
+        // A stalled file system: the budget runs out while objects are staged.
+        clock: () => (reads++ < 2 ? 100 : 201),
+        verify: () => {
+          calls++;
+          return payload;
+        },
+      })
+    );
+    assert(calls === 0);
+    await noReady(workspace);
+  } finally {
+    await Deno.remove(workspace, { recursive: true });
+  }
+});
+Deno.test("hydration rejects a missing phase deadline as invalid, not as a mismatch", async () => {
+  const workspace = await Deno.makeTempDir();
+  try {
+    const payload = await hydrationFixture(workspace);
+    let error;
+    try {
+      await hydrateJavaScript({
+        workspace,
+        platformCheck: () => true,
+        deadlineMonotonicMs: Number.NaN,
+        verify: () => payload,
+      });
+    } catch (e) {
+      error = e;
+    }
+    assert(error instanceof RangeError);
     await noReady(workspace);
   } finally {
     await Deno.remove(workspace, { recursive: true });
