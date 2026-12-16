@@ -12,6 +12,10 @@ Inventory ingests one or more source repositories into a knowledge graph — fil
 - An `llm_model` set on the Inventory toolkit — ingestion is refused without one.
 - A GitHub source can use a token, a username and password, or a GitHub App credential (see [GitHub App sources](#github-app-sources)).
 
+## The Inventory workspace
+
+The top of the workspace shows the toolkit's name and, if it has one, its description. Below them, one line sums up the inventory: how many sources it has, how many entities and relations they contributed, and when the last completed run finished. An entity that two sources both contain is counted once for each source, so for exact totals use **Statistics**. An inventory with no entities yet says **Add a source, then run ingestion**.
+
 ## Build a knowledge graph
 
 <Steps>
@@ -109,6 +113,10 @@ Inventory runs on the deployment's engine sidecar, not the Rust/Python agent wor
 
 <Note>
 "Service stopped while the invocation was running" means the replica running the ingestion stopped before the run finished: a rollout, a node drain, or (on older charts, or with an autoscaling source other than `keda-postgresql`) a scale-in. The run is not resumed; start it again. An ingestion saves its graph only at the end, so a run that is cut off keeps nothing. An operator can make long runs safe: see [Scale-in waits until the fleet is idle](/deployment/scaling#scale-in-waits-until-the-fleet-is-idle) and [Drain and grace periods](/deployment/scaling#drain-and-grace-periods). The drain must be longer than your longest ingestion.
+</Note>
+
+<Note>
+A source that shows Error with "Interrupted: the ingestion run … stopped before it finished" had a run that stopped without recording its end, for example because the engine was restarted in the middle of it. Nothing from that run was saved. A source counts as Ingesting only while a run actually holds the inventory, so an interrupted run doesn't block **Run ingestion**. Run ingestion again.
 </Note>
 
 <Note>

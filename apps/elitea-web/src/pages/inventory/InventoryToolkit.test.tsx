@@ -80,6 +80,9 @@ describe('InventoryToolkit', () => {
 
     renderWithProviders(<InventoryToolkit projectId="7" toolkitId="42" />);
     expect(await screen.findByTestId('inventory-workspace', undefined, { timeout: 10_000 })).toBeVisible();
+    // The name the page resolved reaches the header (issue 3922): with two
+    // inventories in a project, the workspace says which one is open.
+    expect(screen.getByTestId('inventory-header-name')).toHaveTextContent('E2E Inventory');
   });
 
   it('reads a row saved by the old application, whose settings are under toolkit_config', async () => {

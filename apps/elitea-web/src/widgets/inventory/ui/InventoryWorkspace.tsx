@@ -27,8 +27,11 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { useQueryClient } from '@tanstack/react-query';
 
 import {
+  INVENTORY_FAMILY,
   inventoryConfig,
+  inventoryDocuments,
   inventoryToolkitToolsKey,
+  useInventoryTool,
   useSourceToolkitNames,
   type InventorySettings,
   type InventoryTarget,
@@ -61,6 +64,8 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseTab } from '@/shared/ui/BaseTab';
 import { BaseTabs } from '@/shared/ui/BaseTabs';
 
+import { headerSummary, toolkitDescription } from '../lib/headerSummary';
+import { InventoryHeader } from './InventoryHeader';
 import { InventorySourcesTab } from './InventorySourcesTab';
 
 /**
@@ -94,6 +99,8 @@ type WorkspaceTab = 'sources' | 'graph' | 'stats';
 export interface InventoryWorkspaceProps {
   readonly projectId: string;
   readonly toolkitId: string;
+  /** The toolkit's name, shown above the tabs (the id when the row has none). */
+  readonly name: string;
   readonly settings: InventorySettings;
   /**
    * The toolkit row as last read. Saving a source list is a PUT that REPLACES
@@ -105,6 +112,7 @@ export interface InventoryWorkspaceProps {
 export function InventoryWorkspace({
   projectId,
   toolkitId,
+  name,
   settings,
   toolkit,
 }: InventoryWorkspaceProps): React.JSX.Element {
@@ -142,6 +150,20 @@ export function InventoryWorkspace({
     () => inventoryConfig.sourceIds(settings),
     [settings],
   );
+
+  // The header's counts come from the SAME read the Sources tab makes (one
+  // query key, so one invocation), kept on while another tab is open because
+  // the header is on screen on every tab.
+  const statusRead = useInventoryTool(target, INVENTORY_FAMILY, 'get_sources_status', {});
+  const summary = useMemo(
+    () =>
+      headerSummary(
+        configuredSourceIds.length,
+        statusRead.data === undefined ? null : inventoryDocuments.sourceStatuses(statusRead.data.document),
+      ),
+    [configuredSourceIds.length, statusRead.data],
+  );
+  const description = toolkitDescription(toolkit);
 
   /**
    * Every repository toolkit in the project that is not already a source.
@@ -185,6 +207,7 @@ export function InventoryWorkspace({
 
   return (
     <Box sx={pageSx} data-testid="inventory-workspace">
+      <InventoryHeader name={name} description={description} summary={summary} />
       <Box sx={tabBarSx}>
         <BaseTabs
           value={tab}

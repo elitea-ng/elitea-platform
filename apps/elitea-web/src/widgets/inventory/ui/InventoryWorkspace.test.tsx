@@ -121,14 +121,9 @@ function serveInventory(
   return invoked;
 }
 
-function renderWorkspace() {
+function renderWorkspace(toolkit: Readonly<Record<string, unknown>> = { id: 42, name: 'E2E Inventory', type: 'inventory' }) {
   return renderWithProviders(
-    <InventoryWorkspace
-      projectId="7"
-      toolkitId="42"
-      settings={SETTINGS}
-      toolkit={{ id: 42, name: 'E2E Inventory', type: 'inventory' }}
-    />,
+    <InventoryWorkspace projectId="7" toolkitId="42" name="E2E Inventory" settings={SETTINGS} toolkit={toolkit} />,
   );
 }
 
@@ -150,6 +145,50 @@ describe('InventoryWorkspace', () => {
     // screen produces neither.
     expect(row).toHaveTextContent('e2e-github');
     expect(within(row).getByTestId('inventory-source-status')).toHaveAttribute('data-status', 'done');
+  });
+
+  it('names the inventory above the tabs and summarises its status (issue 3922)', async () => {
+    serveInventory({
+      get_sources_status: {
+        sources: [
+          {
+            source: 'github:9110',
+            status: 'completed',
+            entity_count: 6,
+            relation_count: 5,
+            last_updated: '2026-12-16T09:30:00.000000',
+          },
+        ],
+      },
+    });
+    renderWorkspace({ id: 42, name: 'E2E Inventory', type: 'inventory', description: 'Checkout services' });
+
+    expect(screen.getByTestId('inventory-header-name')).toHaveTextContent('E2E Inventory');
+    expect(screen.getByTestId('inventory-header-description')).toHaveTextContent('Checkout services');
+    const summary = await screen.findByTestId('inventory-header-summary', undefined, { timeout: 10_000 });
+    expect(summary).toHaveTextContent('Sources: 1 · Entities: 6 · Relations: 5 · Last completed run:');
+    expect(screen.queryByTestId('inventory-header-empty')).toBeNull();
+  });
+
+  it('keeps the header on another tab, from the same status read', async () => {
+    const invoked = serveInventory();
+    renderWorkspace();
+    await screen.findByTestId('inventory-header-summary', undefined, { timeout: 10_000 });
+
+    await userEvent.click(screen.getByTestId('inventory-tab-stats'));
+    await screen.findByTestId('inventory-stat-entities', undefined, { timeout: 10_000 });
+    expect(screen.getByTestId('inventory-header-summary')).toHaveTextContent('Entities: 6');
+    // One status read serves the header and the Sources tab.
+    expect(invoked.filter((tool) => tool === 'get_sources_status')).toHaveLength(1);
+  });
+
+  it('tells a reader of an empty inventory what to do first', async () => {
+    serveInventory({ get_sources_status: { sources: [] } });
+    renderWorkspace();
+
+    const hint = await screen.findByTestId('inventory-header-empty', undefined, { timeout: 10_000 });
+    expect(hint).toHaveTextContent('Add a source, then run ingestion');
+    expect(screen.getByTestId('inventory-header-summary')).toHaveTextContent('No completed run yet');
   });
 
   it('does NOT read the graph while the Graph tab is closed', async () => {
