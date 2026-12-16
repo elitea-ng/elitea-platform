@@ -5,7 +5,14 @@
  * count toward the composition root's complexity) and file-length-400
  * budget. See `PlusChatButton.helpers.ts` for the pure (non-JSX) helpers.
  */
-import type { ReactNode } from 'react';
+import { useState } from 'react';
+import type { ReactNode, RefObject } from 'react';
+
+import { useRouterState } from '@tanstack/react-router';
+
+import AddIcon from '@mui/icons-material/Add';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
 
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
@@ -15,6 +22,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 import { AddUserIcon } from '@/shared/ui/icons/add-user-icon';
 import { ArrowRightIcon } from '@/shared/ui/icons/arrow-right-icon';
+import { ComposerIconButton } from '@/shared/ui/native-composer';
 import { MenuRowIcon, MenuRowText, menuRowSx } from '@/shared/ui/native-menu';
 
 import { AttachmentButton } from './AttachmentButton';
@@ -194,5 +202,71 @@ export function MenuPaper({ children, fixedWidth = false }: { readonly children:
     >
       {children}
     </Paper>
+  );
+}
+
+/**
+ * The tooltip never takes the pointer: its popper sits over the button's top
+ * edge, and an interactive tooltip there swallowed the click meant for the
+ * button (WebKit, e2e J12). `disableInteractive` stops it keeping itself open
+ * under the pointer; the popper's own `pointer-events: none` stops it catching
+ * a click while it is shown.
+ */
+const TOOLTIP_SLOT_PROPS = { popper: { style: { pointerEvents: 'none' as const } } };
+
+interface PlusTriggerProps {
+  readonly native: boolean;
+  readonly anchorRef: RefObject<HTMLButtonElement | null>;
+  readonly onClick: () => void;
+  /** The menu is open: the tooltip stays closed, so it never covers the menu or the button. */
+  readonly menuOpen: boolean;
+}
+
+/** The "+" trigger, in the web's or the desktop composer's look; the same id, name and handler either way. */
+export function PlusTrigger({ native, anchorRef, onClick, menuOpen }: PlusTriggerProps) {
+  if (native) {
+    return (
+      <ComposerIconButton ref={anchorRef} label={plusTooltip()} data-testid="plus-menu-button" onClick={onClick}>
+        <AddIcon />
+      </ComposerIconButton>
+    );
+  }
+  return <TooltipPlusTrigger anchorRef={anchorRef} onClick={onClick} menuOpen={menuOpen} />;
+}
+
+function plusTooltip(): string {
+  return t('widgets.chat.plusChatButton.tooltip', 'Add files, agents, toolkits and more...');
+}
+
+/**
+ * The web's "+" with its tooltip. The tooltip belongs to the page it opened
+ * on (issue 3911): a navigation that keeps the composer mounted sends no
+ * pointer-leave, so an open flag alone stayed up over the next page. It is
+ * kept as the path it opened at. Only this look reads the route.
+ */
+function TooltipPlusTrigger({ anchorRef, onClick, menuOpen }: Omit<PlusTriggerProps, 'native'>) {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const [hintedAt, setHintedAt] = useState<string | null>(null);
+  return (
+    <Tooltip
+      title={plusTooltip()}
+      placement="top"
+      disableInteractive
+      open={hintedAt === pathname && !menuOpen}
+      onOpen={() => setHintedAt(pathname)}
+      onClose={() => setHintedAt(null)}
+      slotProps={TOOLTIP_SLOT_PROPS}
+    >
+      <IconButton
+        ref={anchorRef}
+        color="secondary"
+        aria-label={t('widgets.chat.plusChatButton.ariaLabel', 'plus menu')}
+        data-testid="plus-menu-button"
+        onClick={onClick}
+        sx={{ marginLeft: 0 }}
+      >
+        <AddIcon fontSize="small" />
+      </IconButton>
+    </Tooltip>
   );
 }

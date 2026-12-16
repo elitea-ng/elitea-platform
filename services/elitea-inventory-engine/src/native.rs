@@ -1014,7 +1014,7 @@ impl NativeRunner {
         key: GraphKey,
         params: &Map<String, Value>,
     ) -> Result<Value, EngineError> {
-        let document = sources::status_document(&self.pool, key)
+        let document = sources::live_status_document(&self.pool, key)
             .await
             .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))?;
         let summary = status_summary(&document);
@@ -1031,7 +1031,7 @@ impl NativeRunner {
         key: GraphKey,
         params: &Map<String, Value>,
     ) -> Result<Value, EngineError> {
-        let document = sources::status_document(&self.pool, key)
+        let document = sources::live_status_document(&self.pool, key)
             .await
             .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))?;
         let running: Vec<&Value> = document["sources"]
@@ -1311,6 +1311,10 @@ fn report(
             // What the graph holds of the source (get_sources_status).
             "entities_in_graph": counts.entities_stored,
             "relations_in_graph": counts.relations_stored,
+            // Files the model read only in part, and their failed chunks:
+            // the next run reads those files again (#3925).
+            "failed_files": counts.failed_model_files,
+            "failed_chunks": counts.failed_model_chunks,
             "errors": errors.iter().take(10).collect::<Vec<_>>(),
             "duration_seconds": seconds,
         }));
@@ -1332,6 +1336,9 @@ fn report(
         outcome.entities_added,
         outcome.relations_added
     );
+    if let Some(warning) = ingest::incomplete_warning(outcome) {
+        output.push_str(&format!("\n**Warning:** {warning}\n"));
+    }
     if !errors.is_empty() {
         output.push_str(&format!("\n**Warnings/Errors ({}):**\n", errors.len()));
         for error in errors.iter().take(5) {
@@ -1417,7 +1424,14 @@ fn status_text(summary: &Value) -> String {
             text("relations_count", "0"),
         ));
         if let Some(error) = source["error_message"].as_str().filter(|e| !e.is_empty()) {
-            out.push_str(&format!("  - Error: {error}\n"));
+            // A completed row's message is a warning (#3925: files the
+            // model read only in part).
+            let label = if source["status"] == "completed" {
+                "Warning"
+            } else {
+                "Error"
+            };
+            out.push_str(&format!("  - {label}: {error}\n"));
         }
         if let Some(branch) = source["branch"].as_str().filter(|b| !b.is_empty()) {
             out.push_str(&format!("  - Branch: {branch}\n"));
@@ -1609,6 +1623,38 @@ mod tests {
         assert_eq!(as_json["entities_in_graph"], json!(7));
         assert_eq!(as_json["relations_in_graph"], json!(3));
         assert_eq!(as_json["success"], json!(true));
+        assert_eq!(as_json["failed_files"], json!(0));
+        assert_eq!(as_json["failed_chunks"], json!(0));
+        assert!(!text.contains("**Warning:**"), "{text}");
+    }
+
+    #[test]
+    fn a_run_with_failed_files_reports_them() {
+        let outcome = Outcome {
+            documents_processed: 5,
+            failed_model_files: 2,
+            failed_model_chunks: 3,
+            ..Outcome::default()
+        };
+        let text = report("repo", "github", Ok(&outcome), 1.0, false);
+        assert!(
+            text.contains("**Warning:** Completed with 2 files failed: the model failed on part of them after every retry. The next run reads them again."),
+            "{text}"
+        );
+        let as_json: Value =
+            serde_json::from_str(&report("repo", "github", Ok(&outcome), 1.0, true))
+                .unwrap_or_default();
+        assert_eq!(as_json["failed_files"], json!(2));
+        assert_eq!(as_json["failed_chunks"], json!(3));
+        let document = json!({"sources": {"5": {
+            "toolkit_id": "5", "toolkit_name": "repo", "toolkit_type": "github",
+            "status": "completed", "error_message": "Completed with 2 files failed"
+        }}});
+        let status = status_text(&status_summary(&document));
+        assert!(
+            status.contains("  - Warning: Completed with 2 files failed\n"),
+            "{status}"
+        );
     }
 
     #[test]

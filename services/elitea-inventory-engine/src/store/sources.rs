@@ -166,7 +166,7 @@ pub async fn complete(
     graph: &Graph,
     completion: &Completion<'_>,
 ) -> Result<i64> {
-    commit_run(pool, key, graph, completion, None).await
+    commit_run(pool, key, graph, completion, None, None).await
 }
 
 /// [`complete`], publishing the graph's entity vectors through `vectors`
@@ -182,7 +182,25 @@ pub async fn complete_with(
     completion: &Completion<'_>,
     vectors: Option<&EntityVectors>,
 ) -> Result<i64> {
-    commit_run(pool, key, graph, completion, vectors).await
+    commit_run(pool, key, graph, completion, vectors, None).await
+}
+
+/// [`complete_with`], with `warning` as the `completed` row's
+/// `error_message`, in the same transaction: the run completed, but not
+/// everything was read (#3925, files the model read only in part).
+///
+/// # Errors
+///
+/// See [`super::save_with`].
+pub async fn complete_warned(
+    pool: &PgPool,
+    key: GraphKey,
+    graph: &Graph,
+    completion: &Completion<'_>,
+    vectors: Option<&EntityVectors>,
+    warning: &str,
+) -> Result<i64> {
+    commit_run(pool, key, graph, completion, vectors, Some(warning)).await
 }
 
 async fn commit_run(
@@ -191,9 +209,10 @@ async fn commit_run(
     graph: &Graph,
     completion: &Completion<'_>,
     vectors: Option<&EntityVectors>,
+    warning: Option<&str>,
 ) -> Result<i64> {
     let prepared = prepare(pool, key, graph, vectors).await?;
-    let written = commit_prepared(pool, key, graph, completion, &prepared).await;
+    let written = commit_prepared(pool, key, graph, completion, warning, &prepared).await;
     prepared.settle(pool, key, vectors, written.is_ok()).await;
     written
 }
@@ -203,6 +222,7 @@ async fn commit_prepared(
     key: GraphKey,
     graph: &Graph,
     completion: &Completion<'_>,
+    warning: Option<&str>,
     prepared: &Prepared,
 ) -> Result<i64> {
     let mut transaction = pool.begin().await?;
@@ -244,7 +264,7 @@ async fn commit_prepared(
     sqlx::query(
         "UPDATE inventory_graph.sources
             SET status = 'completed', entities_count = $4, relations_count = $5,
-                documents_processed = $6, error_message = NULL, progress_message = NULL,
+                documents_processed = $6, error_message = $8, progress_message = NULL,
                 commit_sha = $7, last_updated = clock_timestamp()
           WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3",
     )
@@ -255,6 +275,7 @@ async fn commit_prepared(
     .bind(completion.counts.relations)
     .bind(completion.counts.documents)
     .bind(completion.commit_sha)
+    .bind(warning)
     .execute(&mut *transaction)
     .await?;
     transaction.commit().await?;
@@ -376,6 +397,123 @@ pub async fn status_document(pool: &PgPool, key: GraphKey) -> Result<Value> {
         );
     }
     Ok(json!({"sources": sources, "last_modified": last_modified}))
+}
+
+/// [`status_document`] as the status tools answer it (#3921): a source left
+/// `in_progress` counts as running only while some session holds the
+/// graph's ingestion lease. A run takes the lease BEFORE it marks its source
+/// (`ingest::run_in`), and a process that dies mid-run loses its lease with
+/// its connection but never writes its `error`, so an `in_progress` row with
+/// the lease free is a run that was interrupted: it is answered as `error`,
+/// saying so. Nothing is written; the next run overwrites the row.
+///
+/// The lease is per graph, so at most one run is live: while it is held,
+/// only the newest `in_progress` row (by `started_at`) is running, and an
+/// older one is a run interrupted earlier.
+///
+/// The lease is looked at, never taken, so a run starting now is not
+/// refused. After a free lease was seen the rows are read again and the
+/// lease looked at once more. A row is called interrupted only when the
+/// lease is still free and it is the same run in both reads (same
+/// `started_at`): a run that ended in between answers its own end, and a run
+/// that took the lease in between answers as running (its row may still be
+/// the old one until `start` writes it: running is the safe answer).
+///
+/// # Errors
+///
+/// [`StoreError::Database`].
+pub async fn live_status_document(pool: &PgPool, key: GraphKey) -> Result<Value> {
+    let mut first = status_document(pool, key).await?;
+    let seen = running(&first);
+    if seen.is_empty() {
+        return Ok(first);
+    }
+    if lease_held(pool, key).await? {
+        mark_older_runs(&mut first);
+        return Ok(first);
+    }
+    let mut second = status_document(pool, key).await?;
+    if lease_held(pool, key).await? {
+        mark_older_runs(&mut second);
+        return Ok(second);
+    }
+    for (toolkit_id, started_at) in running(&second) {
+        if seen.contains(&(toolkit_id.clone(), started_at.clone())) {
+            mark_interrupted(&mut second, &toolkit_id, &started_at);
+        }
+    }
+    Ok(second)
+}
+
+/// The `in_progress` rows of a status document: `(toolkit_id, started_at)`.
+fn running(document: &Value) -> Vec<(String, Value)> {
+    document["sources"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, row)| row["status"] == json!("in_progress"))
+        .map(|(id, row)| (id.clone(), row["started_at"].clone()))
+        .collect()
+}
+
+/// With the lease held, every `in_progress` row but the newest is interrupted.
+fn mark_older_runs(document: &mut Value) {
+    let rows = running(document);
+    // ISO 8601 text of one format: its order is the time order.
+    let newest = rows
+        .iter()
+        .max_by(|a, b| a.1.as_str().unwrap_or("").cmp(b.1.as_str().unwrap_or("")))
+        .map(|(id, _)| id.clone());
+    for (toolkit_id, started_at) in rows {
+        if Some(&toolkit_id) != newest.as_ref() {
+            mark_interrupted(document, &toolkit_id, &started_at);
+        }
+    }
+}
+
+/// Answer `toolkit_id`'s row as the interrupted run it is.
+fn mark_interrupted(document: &mut Value, toolkit_id: &str, started_at: &Value) {
+    if let Some(row) = document["sources"][toolkit_id].as_object_mut() {
+        row.insert("status".to_owned(), json!("error"));
+        row.insert("error_message".to_owned(), json!(interrupted(started_at)));
+        row.insert("progress_message".to_owned(), Value::Null);
+    }
+}
+
+/// What an interrupted run's source says.
+fn interrupted(started_at: &Value) -> String {
+    let since = started_at
+        .as_str()
+        .map(|at| format!(" (started {at} UTC)"))
+        .unwrap_or_default();
+    format!(
+        "Interrupted: the ingestion run{since} stopped before it finished, \
+         most likely because the Inventory engine was restarted. Nothing it read was \
+         committed; run ingestion again."
+    )
+}
+
+/// Whether some session holds the ingestion lease of `key` now. Read from
+/// `pg_locks` (the lock `take_lock` takes: two int4 keys, shown as
+/// `classid`/`objid` with `objsubid` 2), so the lease is never taken and a
+/// run starting at the same moment is never refused.
+///
+/// # Errors
+///
+/// [`StoreError::Database`].
+pub async fn lease_held(pool: &PgPool, key: GraphKey) -> Result<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM pg_locks
+              WHERE locktype = 'advisory' AND granted AND objsubid = 2
+                AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
+                AND classid::int8 = (hashtext('elitea_inventory.ingest')::int8 & 4294967295)
+                AND objid::int8 = (hashtext($1 || '/' || $2)::int8 & 4294967295))",
+    )
+    .bind(key.project_id.to_string())
+    .bind(key.application_id.to_string())
+    .fetch_one(pool)
+    .await?)
 }
 
 /// The right to ingest into one graph: a session advisory lock held on its

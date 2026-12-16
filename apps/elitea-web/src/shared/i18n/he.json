@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "פעולות נוספות",
   "features.agentLifecycle.menu.publish": "פרסום",
   "features.agentLifecycle.menu.shareEntity": "שיתוף",
+  "features.agentLifecycle.menu.sharePipeline": "שיתוף",
   "features.agentLifecycle.menu.shareVersion": "שיתוף",
   "features.agentLifecycle.menu.unpublish": "ביטול פרסום",
   "features.agentLifecycle.menu.versionGroup": "גרסה",
@@ -4913,6 +4914,7 @@
   "desktop.chats.renameLabel": "שם השיחה",
   "desktop.chats.show": "הצגת צ'אטים",
   "desktop.chats.showMore": "הצגת עוד",
+  "desktop.chats.showAllInGroup": "הצג את כל הצ'אטים",
   "desktop.chats.today": "היום",
   "desktop.chats.unpin": "ביטול הצמדה",
   "desktop.chats.untitled": "צ'אט ללא כותרת",
@@ -5118,5 +5120,10 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. הוא מופעל עבור הסוכן הזה: אפשר לכבות אותו.",
   "shared.ui.filterBar.clear": "ניקוי מסננים",
   "pages.admin.accessHistory.filter.group": "מסנני היסטוריית גישה",
-  "features.agentLifecycle.publish.blockedByPolicy": "הפרסום חסום בפריסה הזו עבור הפרויקט הזה. מנהל מערכת יכול לשנות זאת בתכונות, תחת פרסום סוכנים."
+  "features.agentLifecycle.publish.blockedByPolicy": "הפרסום חסום בפריסה הזו עבור הפרויקט הזה. מנהל מערכת יכול לשנות זאת בתכונות, תחת פרסום סוכנים.",
+  "chat-participants.modal.save": "שמירה",
+  "chat-participants.modal.wholeTeam": "כל הצוות ({{count}})",
+  "shared.ui.markdown.codeCopied": "הועתק",
+  "shared.ui.markdown.copyCode": "העתקת קוד",
+  "inventory.ask.citationMissing": "לא נמצא בגרף הזה"
 }

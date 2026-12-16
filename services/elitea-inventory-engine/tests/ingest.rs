@@ -861,6 +861,94 @@ async fn one_ingestion_per_graph_at_a_time() {
     assert!(retaken.is_some(), "released when dropped");
 }
 
+/// Issue 3921: a run killed mid-way (its pod deleted) never writes its
+/// `error`, so its source stays `in_progress`. The status tools call such a
+/// row running only while the graph's lease is held, and never take the
+/// lease to find out.
+#[tokio::test]
+async fn an_in_progress_row_without_its_lease_reads_as_interrupted() {
+    let Some(pool) = database("stale_run").await else {
+        return;
+    };
+    let key = GraphKey::new(3, 30).expect("key");
+    let status = sources::SourceStatus {
+        toolkit_id: "5".to_owned(),
+        toolkit_name: "repo".to_owned(),
+        toolkit_type: "github".to_owned(),
+        branch: Some("main".to_owned()),
+    };
+    let source = |document: &Value| document["sources"]["5"].clone();
+
+    // A live run: the lease is held, so the row is running.
+    let run = sources::lease(&pool, key)
+        .await
+        .expect("lease")
+        .expect("free");
+    sources::start(&pool, key, &status).await.expect("start");
+    assert!(sources::lease_held(&pool, key).await.expect("held"));
+    let live = sources::live_status_document(&pool, key)
+        .await
+        .expect("status");
+    assert_eq!(source(&live)["status"], json!("in_progress"), "{live}");
+    // Looking did not take the lease: another graph's lease is not seen as
+    // this one's, and this one is still refused to a second run.
+    assert!(
+        !sources::lease_held(&pool, GraphKey::new(3, 31).expect("key"))
+            .await
+            .expect("held")
+    );
+    assert!(sources::lease(&pool, key).await.expect("lease").is_none());
+
+    // The run dies without reaching `fail`: its lease goes with its
+    // connection, its row stays `in_progress`.
+    run.release().await.expect("release");
+    assert!(!sources::lease_held(&pool, key).await.expect("held"));
+    let stored = sources::status_document(&pool, key).await.expect("status");
+    assert_eq!(source(&stored)["status"], json!("in_progress"));
+    let interrupted = sources::live_status_document(&pool, key)
+        .await
+        .expect("status");
+    let row = source(&interrupted);
+    assert_eq!(row["status"], json!("error"), "{interrupted}");
+    assert!(
+        row["error_message"]
+            .as_str()
+            .is_some_and(|m| m.starts_with("Interrupted: ")),
+        "{row}"
+    );
+    assert_eq!(row["progress_message"], Value::Null);
+    assert_eq!(row["started_at"], source(&stored)["started_at"]);
+    // Reading wrote nothing, and the lease is free for the next run, which
+    // makes the row its own again.
+    assert_eq!(
+        source(&sources::status_document(&pool, key).await.expect("status"))["status"],
+        json!("in_progress")
+    );
+    // Another source left `in_progress` by an earlier interrupted run.
+    let other = sources::SourceStatus {
+        toolkit_id: "6".to_owned(),
+        ..status.clone()
+    };
+    sources::start(&pool, key, &other).await.expect("start");
+    let next = sources::lease(&pool, key)
+        .await
+        .expect("lease")
+        .expect("a free lease");
+    sources::start(&pool, key, &status).await.expect("start");
+    let running = sources::live_status_document(&pool, key)
+        .await
+        .expect("status");
+    assert_eq!(source(&running)["status"], json!("in_progress"));
+    // The lease is per graph: one run is live, the newest; the older
+    // `in_progress` row of another source is not the current run.
+    assert_eq!(
+        running["sources"]["6"]["status"],
+        json!("error"),
+        "{running}"
+    );
+    next.release().await.expect("release");
+}
+
 fn by_name(graph: &Graph, name: &str, kind: &str) -> String {
     let found = graph
         .nodes()
@@ -1135,6 +1223,322 @@ async fn a_source_with_a_model_gets_entities_facts_and_relations() {
         "the file contains what the model found"
     );
     assert_eq!(graph.node(&file).expect("file")["fact_count"], json!(1));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A model for the #3925 runs: `fail` decides, per prompt, the error a
+/// call gets instead of an answer; every call is counted.
+fn scripted_model(
+    calls: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    fail: impl Fn(&str) -> Option<elitea_engine_core::errors::EngineError> + Send + Sync + 'static,
+) -> elitea_inventory_engine::extract::Model {
+    let fail = std::sync::Arc::new(fail);
+    elitea_inventory_engine::extract::Model::new(move |prompt: String| {
+        calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let refused = fail(&prompt);
+        Box::pin(async move {
+            match refused {
+                Some(error) => Err(error),
+                None => Ok("[]".to_owned()),
+            }
+        })
+    })
+}
+
+/// A model that finds two entities in the refund policy (so the relation
+/// step reads it) and answers every relation prompt with `relation`.
+fn two_entity_model(
+    relation: impl Fn() -> Result<String, elitea_engine_core::errors::EngineError>
+    + Send
+    + Sync
+    + 'static,
+) -> elitea_inventory_engine::extract::Model {
+    let relation = std::sync::Arc::new(relation);
+    elitea_inventory_engine::extract::Model::new(move |prompt: String| {
+        let answer = if prompt.starts_with("Extract SEMANTIC relationships") {
+            relation()
+        } else if prompt.starts_with("Extract semantic entities")
+            && prompt.contains("Refund policy")
+        {
+            Ok(r#"[{"type": "Business Rules", "name": "Refund window", "line_start": 3, "line_end": 9},
+                   {"type": "service", "name": "Billing Service", "line_start": 4, "line_end": 9}]"#
+                .to_owned())
+        } else {
+            Ok("[]".to_owned())
+        };
+        Box::pin(async move { answer })
+    })
+}
+
+fn quick_model_options(model: elitea_inventory_engine::extract::Model) -> ingest::RunOptions {
+    let mut options = ingest::ModelOptions::new(model);
+    options.tuning.retry_unit = std::time::Duration::ZERO;
+    ingest::RunOptions {
+        model: Some(options),
+        ..ingest::RunOptions::default()
+    }
+}
+
+fn refund_policy() -> String {
+    format!(
+        "# Refund policy\n\nRefunds are accepted within 30 days.\n{}",
+        "Customers ask support for a refund and support files it.\n".repeat(20)
+    )
+}
+
+// #3925: a file whose model extraction failed in part was recorded with its
+// version, so every later run skipped it as unchanged. It is recorded as
+// incomplete, the run and the status row say so, and the next run reads it
+// again.
+#[cfg(feature = "loopback-git-http")]
+#[tokio::test]
+async fn a_file_the_model_failed_on_is_read_again_by_the_next_run() {
+    use elitea_engine_core::errors::{EngineError, ErrorType};
+    let Some(pool) = database("incomplete").await else {
+        return;
+    };
+    let root = scratch("incomplete");
+    repository(&root);
+    publish(
+        &root,
+        &[("docs/refunds.md", Some(refund_policy().as_str()))],
+    );
+    let port = serve(&root).await;
+    let key = GraphKey::new(1, 10).expect("key");
+    let settings = settings(&root.join("jobs"), "127.0.0.1");
+    let (context, _lines, _) = context();
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+
+    let flaky = scripted_model(std::sync::Arc::clone(&calls), |prompt| {
+        prompt.starts_with("Extract semantic entities").then(|| {
+            EngineError::new(
+                ErrorType::Runtime,
+                "Chat completion inference failed: HTTP 502 for model 'm' after 3 attempts",
+            )
+        })
+    });
+    let first = ingest::run(
+        &pool,
+        key,
+        &loopback_source(port),
+        &settings,
+        &quick_model_options(flaky),
+        &context,
+    )
+    .await
+    .expect("a failed chunk does not fail the run");
+    assert_eq!(first.failed_model_files, 1, "{first:?}");
+    assert!(first.failed_model_chunks >= 1, "{first:?}");
+    let versions = sources::document_versions(&pool, key, "repo")
+        .await
+        .expect("versions");
+    assert_eq!(versions["docs/refunds.md"], ingest::INCOMPLETE_VERSION);
+    assert_ne!(versions["README.md"], ingest::INCOMPLETE_VERSION);
+    let status = sources::status_document(&pool, key).await.expect("status");
+    assert_eq!(status["sources"]["5"]["status"], json!("completed"));
+    let warning = status["sources"]["5"]["error_message"]
+        .as_str()
+        .unwrap_or_default();
+    assert!(
+        warning.starts_with("Completed with 1 file failed"),
+        "{status}"
+    );
+
+    // Nothing changed in the repository: only the incomplete file is read.
+    let healthy = scripted_model(std::sync::Arc::clone(&calls), |_| None);
+    let second = ingest::run(
+        &pool,
+        key,
+        &loopback_source(port),
+        &settings,
+        &quick_model_options(healthy),
+        &context,
+    )
+    .await
+    .expect("the second run");
+    assert_eq!(
+        (second.documents_processed, second.failed_model_files),
+        (1, 0),
+        "{second:?}"
+    );
+    let versions = sources::document_versions(&pool, key, "repo")
+        .await
+        .expect("versions");
+    assert_ne!(versions["docs/refunds.md"], ingest::INCOMPLETE_VERSION);
+    let status = sources::status_document(&pool, key).await.expect("status");
+    assert_eq!(status["sources"]["5"]["error_message"], Value::Null);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+// #3925: a spent budget was retried like any error, for every chunk of
+// every file, and the files were recorded half-empty. The run now stops at
+// the first refusal, saves nothing and says why.
+#[cfg(feature = "loopback-git-http")]
+#[tokio::test]
+async fn a_spent_budget_stops_the_run_at_once() {
+    use elitea_engine_core::errors::{EngineError, ErrorType};
+    let Some(pool) = database("budget").await else {
+        return;
+    };
+    let root = scratch("budget");
+    repository(&root);
+    publish(
+        &root,
+        &[("docs/refunds.md", Some(refund_policy().as_str()))],
+    );
+    let port = serve(&root).await;
+    let key = GraphKey::new(1, 10).expect("key");
+    let (context, _lines, _) = context();
+    let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let spent = scripted_model(std::sync::Arc::clone(&calls), |_| {
+        Some(EngineError::new(
+            ErrorType::Value,
+            "The project model budget is exhausted: HTTP 402 for model 'm': spent",
+        ))
+    });
+    let error = ingest::run(
+        &pool,
+        key,
+        &loopback_source(port),
+        &settings(&root.join("jobs"), "127.0.0.1"),
+        &quick_model_options(spent),
+        &context,
+    )
+    .await
+    .expect_err("a spent budget fails the run");
+    assert!(
+        error
+            .message
+            .starts_with("Ingestion stopped: the project's LLM budget is exhausted"),
+        "{}",
+        error.message
+    );
+    let chunks =
+        elitea_inventory_engine::extract::chunk::chunks("docs/refunds.md", &refund_policy()).len();
+    assert!(
+        calls.load(std::sync::atomic::Ordering::SeqCst) <= chunks + 1,
+        "no call was retried: one entity call per chunk and one fact call at most"
+    );
+    let status = sources::status_document(&pool, key).await.expect("status");
+    assert_eq!(status["sources"]["5"]["status"], json!("error"));
+    assert!(
+        status["sources"]["5"]["error_message"]
+            .as_str()
+            .is_some_and(|m| m.contains("the project's LLM budget is exhausted")),
+        "{status}"
+    );
+    assert!(
+        sources::document_versions(&pool, key, "repo")
+            .await
+            .expect("versions")
+            .is_empty(),
+        "nothing was saved"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+// #3925 review: a refusal after every file was read (here: in the relation
+// step) used to throw the whole run away. What the run read is committed;
+// the files whose relations were not read are recorded as incomplete; the
+// run still fails, saying what was kept. A relation step that fails for a
+// passing reason marks its file incomplete the same way.
+#[cfg(feature = "loopback-git-http")]
+#[tokio::test]
+async fn a_refusal_after_the_files_are_read_keeps_what_was_read() {
+    use elitea_engine_core::errors::{EngineError, ErrorType};
+    let Some(pool) = database("late_refusal").await else {
+        return;
+    };
+    let root = scratch("late_refusal");
+    repository(&root);
+    publish(
+        &root,
+        &[("docs/refunds.md", Some(refund_policy().as_str()))],
+    );
+    let port = serve(&root).await;
+    let key = GraphKey::new(1, 10).expect("key");
+    let settings = settings(&root.join("jobs"), "127.0.0.1");
+    let (context, _lines, _) = context();
+
+    let refused = two_entity_model(|| {
+        Err(EngineError::new(
+            ErrorType::Value,
+            "The project model budget is exhausted: HTTP 402 for model 'm': spent",
+        ))
+    });
+    let error = ingest::run(
+        &pool,
+        key,
+        &loopback_source(port),
+        &settings,
+        &quick_model_options(refused),
+        &context,
+    )
+    .await
+    .expect_err("the refusal still fails the run");
+    assert!(
+        error
+            .message
+            .contains("the project's LLM budget is exhausted")
+            && error.message.contains("The files this run read were saved"),
+        "{}",
+        error.message
+    );
+    let (graph, _) = store::load(&pool, key)
+        .await
+        .expect("load")
+        .expect("the read files were committed");
+    assert!(
+        graph
+            .nodes()
+            .any(|(_, n)| n["name"] == json!("Billing Service")),
+        "the model's entities are kept"
+    );
+    let versions = sources::document_versions(&pool, key, "repo")
+        .await
+        .expect("versions");
+    assert_eq!(versions["docs/refunds.md"], ingest::INCOMPLETE_VERSION);
+    assert_ne!(versions["README.md"], ingest::INCOMPLETE_VERSION);
+    let status = sources::status_document(&pool, key).await.expect("status");
+    assert_eq!(status["sources"]["5"]["status"], json!("error"));
+
+    // A passing failure of the relation step: completed, file incomplete.
+    publish(
+        &root,
+        &[(
+            "docs/refunds.md",
+            Some(format!("{}\nMore.\n", refund_policy()).as_str()),
+        )],
+    );
+    let flaky = two_entity_model(|| {
+        Err(EngineError::new(
+            ErrorType::Runtime,
+            "Chat completion request for model 'm' hit a timeout after 120 s",
+        ))
+    });
+    let outcome = ingest::run(
+        &pool,
+        key,
+        &loopback_source(port),
+        &settings,
+        &quick_model_options(flaky),
+        &context,
+    )
+    .await
+    .expect("a passing relation failure completes the run");
+    assert_eq!(outcome.failed_model_files, 1, "{outcome:?}");
+    let versions = sources::document_versions(&pool, key, "repo")
+        .await
+        .expect("versions");
+    assert_eq!(versions["docs/refunds.md"], ingest::INCOMPLETE_VERSION);
+    let status = sources::status_document(&pool, key).await.expect("status");
+    assert_eq!(status["sources"]["5"]["status"], json!("completed"));
+    assert!(
+        status["sources"]["5"]["error_message"]
+            .as_str()
+            .is_some_and(|m| m.starts_with("Completed with 1 file failed")),
+        "{status}"
+    );
     let _ = std::fs::remove_dir_all(&root);
 }
 

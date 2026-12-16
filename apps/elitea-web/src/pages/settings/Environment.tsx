@@ -331,7 +331,7 @@ export const Environment = memo(function Environment() {
   if (!isPublic) return null;
 
   return (
-    <Box sx={styles.content}>
+    <Box sx={styles.content} data-testid="settings-environment">
       {isError && (
         <Typography
           role="alert"
@@ -363,8 +363,8 @@ const styles: Record<string, SxProps<Theme>> = {
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
-    padding: `${theme.spacing(2.75)}rem`,
-    gap: theme.spacing(3),
+    p: 3,
+    gap: 3,
     backgroundColor: theme.vars.palette.background.tabPanel,
     height: '100%',
     overflowY: 'auto',
