@@ -79,7 +79,10 @@ export function InventorySourcesTab({
         runningSourceId={ingestion.runningSourceId}
         canIngest={inventoryConfig.llmModel(target.settings) !== ''}
         onIngest={estimate.request}
-        onStop={ingestion.stop}
+        onStop={(invocationId) => {
+          if (invocationId === null) ingestion.stop();
+          else ingestion.stopRunning(invocationId);
+        }}
         onAddSource={() => {
           setAddSourceOpen(true);
         }}

@@ -150,36 +150,93 @@ export function useInventoryToolkits(
   });
 }
 
+/** One project toolkit as the sources screen knows it. */
+interface SourceToolkitRow {
+  readonly name: string;
+  readonly type: string;
+  /**
+   * The repository it reads, normalised for comparison: the toolkit type, the
+   * provider host when its configuration names one, and `project/repository`
+   * (Azure DevOps) or `repository`, lowercase; '' when the row names none.
+   * GitHub `acme/app` and GitLab `acme/app` are different repositories.
+   */
+  readonly repository: string;
+  /** The branch it reads by default: the engine's order, then `main`. */
+  readonly branch: string;
+}
+
 /**
- * The names of the source toolkits a project holds, by id.
+ * The provider host a toolkit's `<type>_configuration` names (`base_url`,
+ * `organization_url` or `url`), lowercase without its scheme; '' when none
+ * does (a credential reference, say).
+ */
+function hostOf(settings: InventorySettings): string {
+  for (const [key, value] of Object.entries(settings)) {
+    if (!key.endsWith('_configuration') || typeof value !== 'object' || value === null || Array.isArray(value)) {
+      continue;
+    }
+    const config = value as Record<string, unknown>;
+    const url = scalar(config['base_url']) || scalar(config['organization_url']) || scalar(config['url']);
+    if (url !== '') {
+      return url
+        .trim()
+        .toLowerCase()
+        .replace(/^[a-z]+:\/\//, '')
+        .replace(/\/+$/, '');
+    }
+  }
+  return '';
+}
+
+/** The engine's repository identity of a toolkit's settings (ingest/source.rs), with its type and host. */
+function repositoryOf(type: string, settings: InventorySettings): string {
+  const repository = scalar(settings['repository_id']) || scalar(settings['repository']);
+  if (repository === '') return '';
+  const project = scalar(settings['project']);
+  const path = (project === '' ? repository : `${project}/${repository}`).trim().toLowerCase();
+  return `${type.trim().toLowerCase()}|${hostOf(settings)}|${path}`;
+}
+
+/** The engine's default branch of a toolkit's settings: active, then base, then `main`. */
+function branchOf(settings: InventorySettings): string {
+  return scalar(settings['active_branch']) || scalar(settings['base_branch']) || 'main';
+}
+
+/**
+ * The names of the source toolkits a project holds, by id, with the
+ * repository and branch each reads (the Add Source dialog warns about a second
+ * source on the same repository and branch, issue 3924).
  *
  * A source is stored as a bare id in `sources`, and an id is not something a
  * user recognises. This resolves the listing ONCE for the whole panel rather
  * than fetching each source toolkit separately: a project with eight sources
  * would otherwise make eight requests to render eight labels.
  */
-export async function fetchSourceToolkitNames(
-  projectId: string,
-): Promise<ReadonlyMap<string, { readonly name: string; readonly type: string }>> {
+export async function fetchSourceToolkitNames(projectId: string): Promise<ReadonlyMap<string, SourceToolkitRow>> {
   const rows = unwrapList<ToolkitRow>(
     await eliteaFetch<unknown>(`/elitea_core/tools/prompt_lib/${projectId}?limit=100`),
     'inventorySourceToolkitList',
   );
-  const names = new Map<string, { name: string; type: string }>();
+  const names = new Map<string, SourceToolkitRow>();
   for (const row of rows) {
     const id = scalar(row.id);
     if (id === '') continue;
     const name = scalar(row.name);
-    names.set(id, { name: name === '' ? id : name, type: scalar(row.type) });
+    const settings = settingsOf(row);
+    const type = scalar(row.type);
+    names.set(id, {
+      name: name === '' ? id : name,
+      type,
+      repository: repositoryOf(type, settings),
+      branch: branchOf(settings),
+    });
   }
   return names;
 }
 
 const sourceToolkitNamesKey = (projectId: string) => ['inventory', 'sources', 'names', projectId] as const;
 
-export function useSourceToolkitNames(
-  projectId: string,
-): UseQueryResult<ReadonlyMap<string, { readonly name: string; readonly type: string }>, Error> {
+export function useSourceToolkitNames(projectId: string): UseQueryResult<ReadonlyMap<string, SourceToolkitRow>, Error> {
   return useQuery({
     queryKey: sourceToolkitNamesKey(projectId),
     enabled: projectId !== '',
