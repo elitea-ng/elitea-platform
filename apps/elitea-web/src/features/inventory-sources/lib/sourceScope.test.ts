@@ -19,6 +19,8 @@ const SETTINGS = {
 describe('source scope', () => {
   it('shows the stored patterns one per line', () => {
     expect(patternLines(' a/* ,b/*,, ')).toBe('a/*\nb/*');
+    // A scope saved through the API one glob per line (issue 3901).
+    expect(patternLines('a/*\r\n b/* \n\nc/*, d/*')).toBe('a/*\nb/*\nc/*\nd/*');
     expect(storedScope(SETTINGS, '1')).toEqual({ branch: 'dev', include: 'a/*\nb/*', exclude: '' });
     expect(storedScope(SETTINGS, '9')).toEqual({ branch: '', include: '', exclude: '' });
   });

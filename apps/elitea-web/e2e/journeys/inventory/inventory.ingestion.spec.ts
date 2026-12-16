@@ -82,7 +82,21 @@ test.describe('Inventory ingestion', () => {
     // toolkit seeded without one would make this journey pass on a click that
     // silently did nothing.
     await expect(runButton).toBeEnabled({ timeout: 60_000 });
+    // The estimate's invoke, read off the wire: the REAL facade reads
+    // `toolkit_id` as a row id, and the screen once sent the string the
+    // settings store, which the facade refused with a 400 that the refusal
+    // branch below accepted as an answer (issue 3901). The request is
+    // asserted here so that regression cannot pass as "the stack refused".
+    const estimateInvoke = page.waitForRequest(
+      (request) =>
+        request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/run_ingestion/invoke'),
+    );
     await runButton.click();
+    const invokeBody = (await estimateInvoke).postDataJSON() as {
+      parameters?: { toolkit_id?: unknown; estimate_only?: unknown };
+    };
+    expect(invokeBody.parameters?.toolkit_id).toBe(Number(SOURCE.toolkitId));
+    expect(invokeBody.parameters?.estimate_only).toBe(true);
 
     // The click asks for the ESTIMATE first (issue 3889): the dialog shows
     // what the run would read, and the run starts only from there. The
@@ -98,6 +112,8 @@ test.describe('Inventory ingestion', () => {
       // expansion the run gets), so it is asserted, not skipped: readable, in
       // the provider's own words, and no run can start from it.
       await expect(estimateError).not.toBeEmpty();
+      // Never the facade refusing the id the screen wrote (issue 3901).
+      await expect(estimateError).not.toContainText('cannot expand');
       for (const key of ENVELOPE_KEYS) {
         await expect(estimateError).not.toContainText(key);
       }
