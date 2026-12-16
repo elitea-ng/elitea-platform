@@ -80,6 +80,15 @@ Filter entities by source, type and layer, and search by name. Select an entity 
 
 Select **Ask this inventory** to open a question panel over the graph. Answers name the entities they came from, rather than answering from general knowledge.
 
+Your question shows as its own bubble, above the answer. The answer is rendered as Markdown: headings, lists, bold text, tables, links and code. HTML written in an answer is not rendered. Each code block has a **Copy code** button that copies the code exactly as written; the button shows **Copied** for a moment after you use it.
+
+Under the answer, chips show what it cites:
+
+- An **entity** chip shows the entity's name. Select it to open that entity on the Graph tab. If the graph has no entity with that name, the chip is disabled and shows **Not found in this graph** instead.
+- A **file** chip shows the source and the file path, for example `code › src/checkout/service.py`. Hover over it to see the full path. File chips do not open anything yet.
+
+An answer that cites nothing shows no chips.
+
 ## Statistics and maintenance
 
 The Stats view breaks the graph down by layer and entity type, and reports cache size and cached-graph count. **Maintenance** normalizes type-name variations (for example "Feature" vs. "feature") and rebuilds the name, type, file and source indices.
