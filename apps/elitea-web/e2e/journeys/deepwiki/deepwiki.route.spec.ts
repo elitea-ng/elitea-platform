@@ -142,10 +142,16 @@ test.describe('DeepWiki', () => {
     await expect(page.getByTestId('wiki-reader')).toHaveAttribute('data-page-id', SEEDED.pageId, { timeout: 20_000 });
     await expect(page.getByTestId('wiki-page-content').locator('h1#router')).toBeVisible();
 
-    // The keyboard walks pages: `[` goes back to the previous one.
+    // The keyboard walks pages in tree order. With no structure file that is
+    // the manifest's order, and the seed lists router.md FIRST: `[` has no
+    // page before it, `]` goes on to Request Flow, and `[` comes back.
     await page.getByTestId('wiki-page-content').click();
     await page.keyboard.press('[');
+    await expect(page.getByTestId('wiki-reader')).toHaveAttribute('data-page-id', SEEDED.pageId);
+    await page.keyboard.press(']');
     await expect(page.getByTestId('wiki-reader')).toHaveAttribute('data-page-id', SEEDED.brokenPageId);
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('wiki-reader')).toHaveAttribute('data-page-id', SEEDED.pageId);
 
     // Settings open in a drawer beside the wiki, from the header's menu.
     await pickHeaderMenu(page, 'wiki-settings-toggle');
