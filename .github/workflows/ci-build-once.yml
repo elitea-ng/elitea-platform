@@ -307,7 +307,14 @@ jobs:
         run: |
           set -euo pipefail
           image="$(node -e 'const e = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))["elitea-web"]; console.log(e.ref + "@" + e.digest)' "$DIGESTS_FILE")"
-          docker pull -q "$image" > /dev/null
+          # Bounded retry, as pull-stack-images does: ghcr is a network, and a reset
+          # connection is not a finding about the image.
+          for attempt in 1 2 3 4; do
+            if docker pull -q "$image" > /dev/null; then break; fi
+            [ "$attempt" -lt 4 ] || { echo "::error::could not pull $image"; exit 1; }
+            echo "pull of $image failed (attempt $attempt), retrying"
+            sleep $((attempt * 10))
+          done
           user="$(docker image inspect --format '{{.Config.User}}' "$image")"
           echo "elitea-web config user: '${user}'"
           case "${user%%:*}" in
@@ -431,7 +438,14 @@ jobs:
           set -euo pipefail
           digest="$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))["rust-runtime"].digest)' "$DIGESTS_FILE")"
           image="ghcr.io/elitea-ng/ci-elitea-code-runner@${digest}"
-          docker pull -q "$image" > /dev/null
+          # Bounded retry, as pull-stack-images does: ghcr is a network, and a reset
+          # connection is not a finding about the image.
+          for attempt in 1 2 3 4; do
+            if docker pull -q "$image" > /dev/null; then break; fi
+            [ "$attempt" -lt 4 ] || { echo "::error::could not pull $image"; exit 1; }
+            echo "pull of $image failed (attempt $attempt), retrying"
+            sleep $((attempt * 10))
+          done
           writable="$(docker run --rm --network none --entrypoint sh "$image" -c '
             id -u
             find -L $(echo "$PATH" | tr ":" " ") -maxdepth 0 -perm -o+w 2>/dev/null
