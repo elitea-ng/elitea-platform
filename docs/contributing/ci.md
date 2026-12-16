@@ -150,7 +150,11 @@ Each way a job pulls takes the mirror differently, and `scripts/ci/check-dockerh
   rather than restarting it, so a job's service containers keep running. The daemon still falls back to Docker
   Hub when the mirror does not answer. The check counts a step as a docker step when it runs docker, compose or
   kind, uses a `docker/*` build action on the default builder or `helm/kind-action`, sets `COMPOSE_BIN`,
-  `CONTAINER_BIN` or `KIND_ENGINE` to docker, or runs a local action or a repo script that does any of these.
+  `CONTAINER_BIN` or `KIND_ENGINE` to docker, or runs a local action or a repo script that does any of these. A
+  node, Python or TypeScript script counts when it starts docker with an argv such as
+  `spawnSync("docker", ["run", …])` or defaults a container-CLI variable to docker, as the OTel collector checks
+  in `helm-lint.yml` do. An explicit `docker.io/` reference is a Docker Hub pull like any other, and the daemon
+  mirror covers it.
 - **kind.** `helm/kind-action` names its node image through the mirror, with the digest the kind release pins.
   Bump it with the kind version.
 - **The eng-runner pool** has no Docker daemon, and its services run as processes, so no pool job pulls an

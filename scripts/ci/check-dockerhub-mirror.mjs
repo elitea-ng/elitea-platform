@@ -45,7 +45,7 @@ const ROOT = path.resolve(path.dirname(SELF), "..", "..");
 
 export const MIRROR = "mirror.gcr.io";
 export const MIRROR_ACTION = "./.github/actions/dockerhub-mirror";
-/** Below the 50 workflows, 31 daemon jobs and 8 buildx builders counted when this was written: a reader that stops seeing them fails. */
+/** Below the 50 workflows, 34 daemon jobs and 8 buildx builders counted when this was written: a reader that stops seeing them fails. */
 export const MINIMUM_WORKFLOWS = 40;
 export const MINIMUM_DAEMON_JOBS = 20;
 export const MINIMUM_BUILDX_STEPS = 8;
@@ -99,16 +99,31 @@ const DAEMON_RUN = [
 // rule 2 covers.
 const BUILDX_RUN = /(?:^|[\s;&|(`$"'])docker\s+buildx\s+(?:build|bake)\b(?!.*--print\b)/;
 const BUILDX_USES = [/^docker\/build-push-action@/, /^docker\/bake-action@/];
-// Inside a repo script: the same, and the engine variables CI sets to docker.
-const DAEMON_SCRIPT = [...DAEMON_RUN, BUILDX_RUN, /\$\{?(?:COMPOSE_BIN|CONTAINER_BIN|ENGINE)\b/];
+// Inside a shell script: the same, and the engine variables CI sets to docker.
+const DAEMON_SHELL = [...DAEMON_RUN, BUILDX_RUN, /\$\{?(?:COMPOSE_BIN|CONTAINER_BIN|ENGINE)\b/];
+// Inside a node, Python or TypeScript script, whose messages quote command
+// lines freely: only an argv that starts "docker", "run" (spawnSync("docker",
+// ["run", ...]), ['docker', 'compose', ...]) or a container-CLI variable that
+// defaults to docker (otel-collector-mtls.mjs, #4000).
+const DAEMON_PROGRAM = [
+  /["'`]docker["'`]\s*,\s*\[?\s*["'`](?:pull|run|create|build|compose)["'`]/,
+  /\b\w*CONTAINER_(?:CLI|BIN)\b.*["'`]docker["'`]/,
+];
 const DAEMON_ENV = /^(?:COMPOSE_BIN|CONTAINER_BIN|KIND_ENGINE)$/;
-const SCRIPT_PATH = /((?:[\w.-]+\/)*[\w.-]+\.(?:sh|bash))\b/g;
+const SCRIPT_PATH = /((?:[\w.-]+\/)*[\w.-]+\.(?:sh|bash|mjs|js|ts|py))\b/g;
 // A script RUN by another (not one it merely names, as a path list or a test fixture does).
-const INVOCATION = /(?:^|[;&|(]|\bthen\b|\bdo\b|\belse\b)\s*(?:(?:bash|sh|source|exec|\.)\s+.*?|["']?[^\s="']*)\.(?:sh|bash)\b/;
+const INVOCATION = /(?:^|[;&|(]|\bthen\b|\bdo\b|\belse\b)\s*(?:(?:bash|sh|source|exec|node|python3?|tsx|\.)\s+.*?|["']?[^\s="']*)\.(?:sh|bash|mjs|js|ts|py)\b/;
+// Only a shell script is followed into the scripts it runs; a node, Python or
+// TypeScript script is read for its own docker use (its imports and messages
+// name other files without running them).
+const SHELL = /\.(?:sh|bash)$/;
+// node's unit tests of CI scripts hold docker command lines as fixtures, never as commands.
+const NODE_TEST = /\.test\.(?:mjs|js|ts)$/;
 
 /** Repo scripts that pull through the daemon, themselves or through a script they run. Memoised per root. */
 function scriptPulls(root, file, memo, stack = new Set()) {
   if (memo.has(file)) return memo.get(file);
+  if (NODE_TEST.test(file)) return false;
   if (stack.has(file)) return false;
   stack.add(file);
   let pulls = false;
@@ -119,9 +134,10 @@ function scriptPulls(root, file, memo, stack = new Set()) {
     text = null;
   }
   if (text !== null) {
-    const lines = stripComments(text);
-    pulls = lines.some((l) => DAEMON_SCRIPT.some((p) => p.test(l)));
-    if (!pulls) {
+    const lines = stripComments(text).map((l) => (SHELL.test(file) ? l : l.replace(/^\s*\/\/.*$/, "")));
+    const patterns = SHELL.test(file) ? DAEMON_SHELL : DAEMON_PROGRAM;
+    pulls = lines.some((l) => patterns.some((p) => p.test(l)));
+    if (!pulls && SHELL.test(file)) {
       const invoked = lines.filter((l) => INVOCATION.test(l)).join("\n");
       for (const ref of referencedScripts(root, invoked, path.dirname(file))) {
         if (scriptPulls(root, ref, memo, stack)) {

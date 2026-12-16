@@ -145,6 +145,29 @@ test("a local composite action and a repo script carry their docker use to the j
   assert.deepEqual(run({ steps: [CHECKOUT, { run: "bash scripts/lists.sh" }] }, { root }).daemonJobs, []);
 });
 
+test("a node or Python script that runs docker carries it to the job, docker.io/ prefix or not (#4000 helm-lint)", () => {
+  const root = tree({
+    // otel-collector-mtls.mjs: a container-CLI variable that defaults to docker, then `run docker.io/...`.
+    "scripts/ci/otel.mjs": 'const CLI = process.env.OTEL_MTLS_CONTAINER_CLI || "docker";\nspawnSync(CLI, ["run", "docker.io/otel/opentelemetry-collector-contrib:0.166.0"]);\n',
+    "scripts/runtime/probe.py": 'subprocess.run(["docker", "compose", "-f", "x.yml", "up"])\n',
+    // Quoting a command in a message, or in a test fixture, runs nothing.
+    "scripts/ci/message.mjs": 'report.fail(where, "a `docker buildx bake` run inherits the cache");\n// docker run x\n',
+    "scripts/ci/fixture.test.mjs": 'spawnSync("docker", ["run", "x"]);\n',
+  });
+  for (const run of ["node scripts/ci/otel.mjs", "python3 scripts/runtime/probe.py"]) {
+    assert.match(errors({ steps: [CHECKOUT, { run }] }, { root }).join(), /which pulls through the daemon, but the job never runs/, run);
+  }
+  for (const run of ["node scripts/ci/message.mjs", "node --test scripts/ci/fixture.test.mjs"]) {
+    assert.deepEqual(run_({ steps: [CHECKOUT, { run }] }, root).daemonJobs, [], run);
+  }
+  // An explicit docker.io/ reference is a Docker Hub pull like any other: the daemon mirror covers it, and
+  // the job without that mirror fails.
+  assert.match(errors({ steps: [CHECKOUT, { run: "docker run --rm docker.io/otel/opentelemetry-collector-contrib:0.166.0 validate" }] }).join(), /never runs/);
+  assert.equal(isBareDockerHub("docker.io/otel/opentelemetry-collector-contrib:0.166.0"), true);
+});
+
+const run_ = (job, root) => run(job, { root });
+
 test("kind's node image is named through the mirror", () => {
   assert.match(errors({ steps: [CHECKOUT, MIRROR_STEP, { uses: "helm/kind-action@v1" }] }).join(), /kind's default node image from Docker Hub/);
   assert.match(errors({ steps: [CHECKOUT, MIRROR_STEP, { uses: "helm/kind-action@v1", with: { node_image: "kindest/node:v1.37.0" } }] }).join(), /kindest\/node/);
