@@ -389,6 +389,25 @@ fn bucket(params: &Map<String, Value>) -> String {
 
 fn run_ingestion(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
     let label = source_label_for(params);
+    if params.get("estimate_only").is_some_and(py_truthy) {
+        // The host fixture's estimate (`fixtureEstimate`, #3889): numbers,
+        // and nothing landed.
+        let document = json!({
+            "source": label, "branch": "main",
+            "file_patterns": null, "exclude_patterns": null,
+            "files_selected": 12, "files": 12, "unchanged_files": 0,
+            "bytes": 48_000, "model_files": 12, "chunks": 60, "model_calls": 132,
+            "threshold": {"files": 2_000, "chunks": 20_000},
+            "confirmation_required": false,
+        });
+        return answer(
+            params,
+            &document,
+            format!(
+                "Estimate for source {label} (branch main): 12 files to read (46.8 KB, 0 unchanged), 60 chunks for the model, at most 132 model calls."
+            ),
+        );
+    }
     let document = graph_document(graph, &label);
     let status = json!({"sources": [{
         "source": label, "status": "completed",
@@ -961,6 +980,23 @@ mod tests {
         assert_eq!(graph.entities.len(), 6);
         assert_eq!(graph.relations.len(), 5);
         assert_eq!(graph.source_names(), ["code", "docs"]);
+    }
+
+    #[test]
+    fn an_estimate_answers_numbers_and_no_artifacts() {
+        let graph = FixtureGraph::parse(PACKAGED_GRAPH).unwrap_or_else(|e| panic!("{e}"));
+        let params = json!({
+            "estimate_only": true, "output_format": "json",
+            "source": {"type": "github", "toolkit_id": 12},
+        });
+        let params = params.as_object().unwrap_or_else(|| unreachable!());
+        let reply = run_ingestion(&graph, params);
+        assert_eq!(reply.get("artifacts"), None, "{reply}");
+        let document: Value = serde_json::from_str(reply["result"].as_str().unwrap_or_default())
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(document["source"], json!("github:12"));
+        assert_eq!(document["chunks"], json!(60));
+        assert_eq!(document["confirmation_required"], json!(false));
     }
 
     #[test]

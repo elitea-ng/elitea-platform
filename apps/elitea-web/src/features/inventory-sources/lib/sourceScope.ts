@@ -1,0 +1,109 @@
+/**
+ * A source's scope: the branch it reads and the include and exclude patterns
+ * that select its files (issue 3889).
+ *
+ * THE STORED FORM IS THE ENGINE'S. `source_configs[<id>]` keeps
+ * `file_patterns` and `exclude_patterns` as ONE comma-separated string each,
+ * and the engine splits them on commas (`ingest/source.rs` `patterns`). The
+ * editor shows one pattern per line, which is easier to read and to change;
+ * these functions are the only place the two forms meet.
+ *
+ * A PATTERN WITH A COMMA CANNOT BE STORED. The engine would split it into two
+ * patterns that select something else, so the editor refuses it rather than
+ * saving a scope that reads differently from what the user typed.
+ */
+import { inventoryConfig, type InventorySettings } from '@/entities/inventory';
+
+/** What the scope editor edits. */
+export interface SourceScope {
+  readonly branch: string;
+  /** One pattern per line. */
+  readonly include: string;
+  /** One pattern per line. */
+  readonly exclude: string;
+}
+
+/** The stored comma-separated patterns as lines. */
+export function patternLines(stored: string): string {
+  return stored
+    .split(',')
+    .map((pattern) => pattern.trim())
+    .filter((pattern) => pattern !== '')
+    .join('\n');
+}
+
+/** The patterns of the editor's lines, without empty lines. */
+function patternsOf(lines: string): readonly string[] {
+  return lines
+    .split('\n')
+    .map((pattern) => pattern.trim())
+    .filter((pattern) => pattern !== '');
+}
+
+/** The lines that hold a comma, which the engine would split. */
+export function invalidPatterns(lines: string): readonly string[] {
+  return patternsOf(lines).filter((pattern) => pattern.includes(','));
+}
+
+/** The scope saved for one source, in the editor's form. */
+export function storedScope(settings: InventorySettings, toolkitId: string): SourceScope {
+  const config = inventoryConfig.sourceConfig(settings, toolkitId);
+  return {
+    branch: config.branch,
+    include: patternLines(config.filePatterns),
+    exclude: patternLines(config.excludePatterns),
+  };
+}
+
+/** A shallow copy of a JSON object; anything else is an empty one. */
+function copyOf(value: unknown): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  return { ...(value as Record<string, unknown>) };
+}
+
+/** The legacy UI's name for `source_configs`. */
+const LEGACY_KEY = 'toolkit_configuration_source_configs';
+
+/**
+ * The stored per-source map, with the reader's precedence
+ * (`inventoryConfig.sourceConfig`): `source_configs` unless it is unset or
+ * empty, then the legacy alias. The editor shows what this map holds, so a
+ * save must start from the same map.
+ */
+function storedConfigs(settings: InventorySettings): unknown {
+  const bare = settings['source_configs'];
+  if (bare !== undefined && bare !== null && bare !== '') return bare;
+  return settings[LEGACY_KEY];
+}
+
+/**
+ * The settings with one source's scope replaced.
+ *
+ * Every other key of the source's entry (a `preset`) and every other source's
+ * entry are kept. An empty field is REMOVED rather than saved empty: the
+ * facade reads an empty stored value as "not set" anyway, and a source whose
+ * entry ends up empty is removed so the stored settings do not fill up with
+ * `{}` entries.
+ */
+export function settingsWithScope(
+  settings: InventorySettings,
+  toolkitId: string,
+  scope: SourceScope,
+): InventorySettings {
+  const all = copyOf(storedConfigs(settings));
+  const fields: ReadonlyArray<readonly [string, string]> = [
+    ['branch', scope.branch.trim()],
+    ['file_patterns', patternsOf(scope.include).join(',')],
+    ['exclude_patterns', patternsOf(scope.exclude).join(',')],
+  ];
+  const kept = Object.entries(copyOf(all[toolkitId])).filter(([key]) => !fields.some(([field]) => field === key));
+  const entry = Object.fromEntries([...kept, ...fields.filter(([, value]) => value !== '')]);
+  const others = Object.fromEntries(Object.entries(all).filter(([id]) => id !== toolkitId));
+  // The legacy alias goes: its entries are carried over above, and the
+  // facade reads only `source_configs` (`mergeSourceConfig`).
+  const rest = Object.fromEntries(Object.entries(settings).filter(([key]) => key !== LEGACY_KEY));
+  return {
+    ...rest,
+    source_configs: Object.keys(entry).length === 0 ? others : { ...others, [toolkitId]: entry },
+  };
+}

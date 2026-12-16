@@ -32,7 +32,7 @@ On the App's settings page copy the **App ID**, then under **Private keys** sele
 </Step>
 </Steps>
 
-At run time the platform signs a short-lived request with the private key, finds the App's installation for the toolkit's repository, and asks GitHub for an installation token limited to that one repository. It keeps the token in memory only, reuses it until five minutes before it expires, and asks for a new one if GitHub refuses it. The token is never shown to the agent, logged or stored. It is used for the repository tools (reading, writing, indexing) and for pushing a cloud workspace's changes to a new branch.
+At run time the platform signs a short-lived request with the private key, finds the App's installation for the toolkit's repository, and asks GitHub for an installation token limited to that one repository. It keeps the token in memory only, reuses it until five minutes before it expires, and asks for a new one if GitHub refuses it. The token is never shown to the agent, logged or stored. It is used for the repository tools (reading, writing, indexing), for pushing a cloud workspace's changes to a new branch, and for cloning the repository when the toolkit is an [Inventory](/integrations/apps/inventory#github-app-sources) source. To ingest only, the App needs only Contents read and Metadata read.
 
 **Test connection** on a credential checks the App id and key (a credential names no repository). Checking a toolkit also checks that the App is installed on the toolkit's repository. Two errors are specific to Apps:
 

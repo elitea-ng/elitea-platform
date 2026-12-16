@@ -26,6 +26,8 @@
 use elitea_engine_core::errors::{EngineError, ErrorType};
 use serde_json::{Map, Value, json};
 
+pub mod github_app;
+
 /// The source types read when `ELITEA_INVENTORY_SOURCE_TYPES` is unset.
 pub const DEFAULT_SOURCE_TYPES: [&str; 2] = ["github", "ado_repos"];
 
@@ -251,9 +253,10 @@ impl Source {
     /// # Errors
     ///
     /// A `ValueError` when the credential block is absent (the facade did
-    /// not forward the toolkit's settings), when a GitHub source names only
-    /// a GitHub App (an app installation token is not minted here), or when
-    /// the repository (and, for Azure DevOps, the project) is missing.
+    /// not forward the toolkit's settings), or when the repository (and,
+    /// for Azure DevOps, the project) is missing. A GitHub App credential
+    /// maps as it is: the clone swaps it for an installation token
+    /// ([`github_app::clone_config`]).
     pub fn repo_config(&self) -> Result<Value, EngineError> {
         let key = self.kind.credential_key();
         let Some(Value::Object(credentials)) = self.settings.get(key) else {
@@ -266,15 +269,6 @@ impl Source {
         let field = |name: &str| truthy(self.settings.get(name)).map(text);
         match self.kind {
             SourceKind::GitHub => {
-                let has_basic_or_token = ["access_token", "username", "password"]
-                    .iter()
-                    .any(|name| truthy(credentials.get(*name)).is_some());
-                if !has_basic_or_token && truthy(credentials.get("app_id")).is_some() {
-                    return Err(invalid(format!(
-                        "source '{}' authenticates as a GitHub App, which this engine cannot clone with yet; give the toolkit an access token",
-                        self.name
-                    )));
-                }
                 let repository = field("repository").ok_or_else(|| {
                     invalid(format!("source '{}' names no repository", self.name))
                 })?;
@@ -433,16 +427,34 @@ mod tests {
             "has no 'github_configuration'",
         );
         mapped(
-            json!({"type": "github", "github_configuration": {"app_id": "1", "app_private_key": "k"}, "repository": "o/r"}),
-            "GitHub App",
-        );
-        mapped(
             json!({"type": "github", "github_configuration": {}}),
             "names no repository",
         );
         mapped(
             json!({"type": "ado_repos", "ado_configuration": {}, "repository_id": "R"}),
             "names no project",
+        );
+    }
+
+    #[test]
+    fn a_github_app_source_maps_to_a_clone() {
+        // The clone swaps the App for an installation token
+        // (`github_app`); mapping no longer refuses it (#3886).
+        let Ok(source) = parse(&json!({
+            "type": "github",
+            "github_configuration": {"app_id": "1", "app_private_key": "k"},
+            "repository": "o/r",
+        })) else {
+            panic!("parses");
+        };
+        assert_eq!(
+            source.repo_config().ok(),
+            Some(json!({
+                "provider_type": "github",
+                "provider_config": {"app_id": "1", "app_private_key": "k"},
+                "repository": "o/r",
+                "branch": "main",
+            }))
         );
     }
 

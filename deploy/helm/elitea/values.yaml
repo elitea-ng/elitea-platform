@@ -7892,6 +7892,10 @@ inventory:
     # Ingestion model calls in flight at once (default 8; set to the chat model
     # server's concurrent slots):
     #   ELITEA_INVENTORY_MODEL_CONCURRENCY
+    # The confirmation threshold of a run (#3889): an ingestion estimated above
+    # this many files to read or chunks for the model needs an explicit
+    # confirmation (defaults 2000 and 20000):
+    #   ELITEA_INVENTORY_CONFIRM_FILES, ELITEA_INVENTORY_CONFIRM_CHUNKS
 
   # Sensitive values from Kubernetes Secrets. ELITEA_INVENTORY_DATABASE_URL
   # defaults to the chart-wide postgresql secret when one is set, exactly as
