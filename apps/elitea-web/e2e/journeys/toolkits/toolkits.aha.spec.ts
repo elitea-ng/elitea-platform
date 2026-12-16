@@ -589,39 +589,25 @@ test('AHA-7: a long Toolkit Name is accepted, and Description stays optional', a
 });
 
 /**
- * AHA-7b: an empty Toolkit Name does not block Save at all — a product gap.
- * Confirmed live: clicking Save with the Toolkit Name field cleared still
- * fires `POST /elitea_core/tools/prompt_lib/{p}` (observed on the wire), with
- * no disabled button and no inline validation message anywhere in the DOM.
+ * AHA-7b: an empty Toolkit Name blocks Save (#3777, formerly the ELITEA-2577
+ * product gap). Save stays clickable so the click reveals the required-field
+ * message, and no create request fires.
  */
-test('AHA-7b: an empty Toolkit Name should block Save', async ({ page }) => {
-  /* onetest: ELITEA-2577 — product gap: Save is not prevented when Toolkit
-     Name is empty; the create request fires anyway. */
-  test.fail(
-    true,
-    'ELITEA-2577: product gap — clicking Save with an empty Toolkit Name still POSTs ' +
-      '/elitea_core/tools/prompt_lib/{p}; no disabled state and no validation message block it',
-  );
-  await gotoCreateAhaToolkit(page);
-  await page.getByRole('textbox', { name: 'Toolkit Name' }).fill('');
-
+test('AHA-7b: an empty Toolkit Name blocks Save', async ({ page }) => {
+  /* onetest: ELITEA-2577 — Save is prevented when Toolkit Name is empty. */
   let sawCreatePost = false;
-  page.on('response', (response) => {
-    if (response.request().method() === 'POST' && /\/elitea_core\/tools\/prompt_lib\//.test(response.url())) {
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && /\/elitea_core\/tools\/prompt_lib\//.test(request.url())) {
       sawCreatePost = true;
-      // Best-effort cleanup for the row this gap creates — never awaited
-      // inline (the listener cannot be async-blocking), and never allowed to
-      // throw past this handler.
-      void response
-        .json()
-        .then((body: { id?: string | number }) => {
-          if (body.id !== undefined) createdToolkitIds.push(String(body.id));
-        })
-        .catch(() => {});
     }
   });
+  await gotoCreateAhaToolkit(page);
+  const nameBox = page.getByRole('textbox', { name: 'Toolkit Name' });
+  await nameBox.fill('');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await page.waitForTimeout(3_000);
+
+  // Other required fields may show the same text; read the name field's own helper.
+  await expect(nameBox).toHaveAccessibleDescription('Field is required');
   expect(sawCreatePost, 'Save must not create a toolkit while Toolkit Name is empty').toBe(false);
 });
 

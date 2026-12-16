@@ -11,6 +11,8 @@ metadata:
   name: {{ include "otel-collector.serverSecretName" . }}
   labels:
     {{- include "otel-collector.labels" . | nindent 4 }}
+  annotations:
+    {{- include "otel-collector.certificateSyncWave" . | nindent 4 }}
 spec:
   secretName: {{ include "otel-collector.serverSecretName" . }}
   duration: {{ $m.duration | default "2160h" }}

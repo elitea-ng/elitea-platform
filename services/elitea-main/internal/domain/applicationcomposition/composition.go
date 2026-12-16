@@ -1108,7 +1108,9 @@ func label(name string) string {
 // definition. A definition the save-time admission refuses or that does not
 // parse has none: the Worker refuses it on its own.
 func ReadPipeline(instructions string) (nodes []AgentNode, staticPause bool, parallelNode string, llmBranches int) {
-	if pipelinelimits.Check(instructions) != nil {
+	// A Code node on a deployment with no sandbox is refused at save and run,
+	// but a pipeline stored before that still has real edges to read.
+	if err := pipelinelimits.Check(instructions); err != nil && !pipelinelimits.IsSandboxRefusal(err) {
 		return nil, false, "", 0
 	}
 	var document yaml.Node

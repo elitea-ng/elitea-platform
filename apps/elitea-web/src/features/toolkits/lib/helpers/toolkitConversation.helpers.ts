@@ -91,6 +91,8 @@ export function generateLlmSettings(model: LlmSettingsModelLike | null | undefin
 
 export interface ToolkitConversationValues {
   readonly type?: string;
+  /** The toolkit's name; sent so the chat participant is not shown as the fallback "Elitea" (#3363). */
+  readonly name?: string;
   readonly settings?: Readonly<Record<string, unknown>>;
 }
 
@@ -134,6 +136,11 @@ export interface CreateToolkitConversationOptions {
   readonly meta?: Readonly<Record<string, unknown>>;
 }
 
+/** The participant's `entity_meta`: the id, the project and, when there is one, the name (#3363). */
+function toolkitParticipantMeta(toolkitId: string, projectId: string | undefined, name: string | undefined): Readonly<Record<string, unknown>> {
+  return { id: toolkitId, project_id: projectId, ...(name?.trim() ? { name } : {}) };
+}
+
 /**
  * Creates a private conversation whose only participant is `toolkitId`,
  * carrying `values.settings` (plus `toolkit_type`/`llm_settings`) as that
@@ -161,12 +168,10 @@ export async function createToolkitConversationWithParticipant(
     throw new Error('toolkitId is required to create a toolkit conversation');
   }
 
+  const toolkitEntityMeta = toolkitParticipantMeta(toolkitId, projectId, values.name);
   const toolkitSingleParticipant = {
     entity_name: ChatParticipantType.Toolkits,
-    entity_meta: {
-      id: toolkitId,
-      project_id: projectId,
-    },
+    entity_meta: toolkitEntityMeta,
   };
 
   const conversationResult = await createConversation({
@@ -192,10 +197,7 @@ export async function createToolkitConversationWithParticipant(
     participants: [
       {
         entity_name: ChatParticipantType.Toolkits,
-        entity_meta: {
-          id: toolkitId,
-          project_id: projectId,
-        },
+        entity_meta: toolkitEntityMeta,
         entity_settings: {
           ...values.settings,
           toolkit_type: values.type,

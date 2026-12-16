@@ -34,12 +34,7 @@ import { eventEmitter } from '@/shared/lib/eventEmitter';
 
 import { useCredentialSaveGate } from './useCredentialSaveGate';
 import type { CredentialSaveGate } from './useCredentialSaveGate';
-
-/** `ToolkitForm`'s own validation report, republished by `ConfigurationTab`. Not exported: `ToolkitSaveControls` names it structurally and nothing outside this file needs the name. */
-interface ToolkitValidationState {
-  readonly hasErrors: boolean;
-  readonly triggerValidation: () => void;
-}
+import { CLEAN_VALIDATION, type ToolkitValidationState } from './toolkitFormTypes';
 
 export interface UseToolkitSaveControlsParams {
   /** The page's own edit-dirty flag; the Save/Cancel pair is gated on it exactly as the agent editor's is. */
@@ -67,10 +62,6 @@ export interface ToolkitSaveControls {
   /** The last save's failure message, or `undefined`. Rendered as the page's own alert. */
   readonly saveError: string | undefined;
 }
-
-function noopTriggerValidation(): void {}
-
-const CLEAN_VALIDATION: ToolkitValidationState = { hasErrors: false, triggerValidation: noopTriggerValidation };
 
 export function useToolkitSaveControls({ isDirty, onSaved, onDiscarded }: UseToolkitSaveControlsParams): ToolkitSaveControls {
   const [validation, setValidation] = useState<ToolkitValidationState>(CLEAN_VALIDATION);
@@ -110,11 +101,11 @@ export function useToolkitSaveControls({ isDirty, onSaved, onDiscarded }: UseToo
   // page destructures every field, and each field is already stable on its
   // own.
   return {
-    // Dirty ONLY — `SaveToolkitButton`'s own gate. An invalid form keeps a
-    // clickable Save so the click can REVEAL the errors (`onSave` above);
-    // disabling it there leaves the user with a refused button and no
-    // statement of what is wrong.
-    canSave: isDirty,
+    // Dirty and not over a limit (#3777). A form with other errors (a blank
+    // required name) keeps a clickable Save so the click can REVEAL them
+    // (`onSave` above); an over-limit field already says what is wrong, and a
+    // click that sent nothing was the bug.
+    canSave: isDirty && validation.overLimit !== true,
     isSaving,
     credentialWarning: gate.warning,
     onSave,

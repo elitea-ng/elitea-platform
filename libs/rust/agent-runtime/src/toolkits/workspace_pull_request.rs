@@ -20,8 +20,8 @@
 //! `open_pull_request` pushes the same way, then opens a pull request
 //! (GitHub) or merge request (GitLab) from that branch into the upstream
 //! branch; with `push: false` it opens one from a branch `git_push` pushed
-//! earlier in the turn. Where a push is not possible (a GitHub App or
-//! anonymous configuration has no git credential, or the host offers no
+//! earlier in the turn. Where a push is not possible (an anonymous
+//! configuration has no git credential, or the host offers no
 //! push source) a GitHub pull request falls back to the API path: a branch
 //! from the upstream commit and the text diff applied through the contents
 //! API, with that path's limits (1 MiB, 100 files, no binary).
@@ -64,6 +64,7 @@ pub use super::git_receive_pack::PushPack;
 use super::git_receive_pack::{GitCredential, PushRequest, push_new_branch};
 use super::snapshot::{AdmittedToolSnapshot, FrozenToolKind};
 use crate::egress::{EgressTransport, RunEgress};
+use elitea_connectors::github::client::{GitHubClientError, GitHubClientErrorCode};
 
 /// The pull (merge) request tool's name.
 pub const OPEN_PULL_REQUEST: &str = "open_pull_request";
@@ -459,12 +460,36 @@ pub struct PullRequestTarget {
     repository: String,
     /// `https://host[:port]/`, the forge's web and git origin.
     web_origin: Url,
-    /// `None`: the configuration cannot push over git.
+    /// `None`: the configuration has no fixed git credential (a GitHub App
+    /// mints one per push, see [`Self::pushes_over_git`]; anonymous has none).
     git: Option<GitCredential>,
     opener: Opener,
 }
 
 impl PullRequestTarget {
+    /// Whether a push over git is possible: a fixed credential, or a GitHub
+    /// App whose installation token is minted for the push.
+    fn pushes_over_git(&self) -> bool {
+        self.git.is_some() || matches!(&self.opener, Opener::GitHub(client) if client.uses_app())
+    }
+
+    /// The credential for a push when there is no fixed one: an installation
+    /// token minted (or reused from the in-memory cache) for a GitHub App.
+    async fn app_git_credential(&self) -> Result<GitCredential, Value> {
+        if let Opener::GitHub(client) = &self.opener {
+            match client.app_git_secret().await {
+                Ok(Some(secret)) => {
+                    return Ok(GitCredential::basic("x-access-token", &secret));
+                }
+                Ok(None) => {}
+                Err(failure) => {
+                    return Err(answer("error", app_token_sentence(&failure)));
+                }
+            }
+        }
+        Err(cannot_push(self))
+    }
+
     #[must_use]
     pub fn toolkit_name(&self) -> &str {
         &self.toolkit_name
@@ -1002,8 +1027,12 @@ impl Shared {
         branch: &str,
         prepared: PreparedPush,
     ) -> Result<PushOutcome, Value> {
-        let Some(credential) = target.git.as_ref() else {
-            return Err(cannot_push(&target));
+        let minted;
+        let credential = if let Some(fixed) = target.git.as_ref() {
+            fixed
+        } else {
+            minted = target.app_git_credential().await?;
+            &minted
         };
         let Some(repository_url) = target.git_url() else {
             return Err(answer("refused", "The repository's git URL is not valid."));
@@ -1068,12 +1097,25 @@ impl Shared {
     }
 }
 
-/// A configuration without a git credential (a GitHub App, anonymous).
+/// What the user is told when no installation token could be minted for a
+/// push. Data-free: GitHub's answer is never echoed.
+fn app_token_sentence(failure: &GitHubClientError) -> String {
+    let reason = match failure.code() {
+        GitHubClientErrorCode::AppNotInstalled => {
+            "the GitHub App is not installed on this repository"
+        }
+        GitHubClientErrorCode::AppLacksPermission => "the GitHub App lacks permission",
+        _ => "an installation token could not be obtained for the GitHub App",
+    };
+    format!("Nothing was pushed: {reason}.")
+}
+
+/// A configuration without a git credential (anonymous).
 fn cannot_push(target: &PullRequestTarget) -> Value {
     answer(
         "refused",
         format!(
-            "`{}` cannot push over git (a GitHub App or anonymous configuration); choose a credential with a token or a password.",
+            "`{}` cannot push over git (an anonymous configuration); choose a credential with a token, a password or a GitHub App.",
             target.toolkit_name
         ),
     )
@@ -1159,7 +1201,7 @@ impl GitPushTool {
         not_upstream(branch, &upstream)?;
         // One redemption for the call, before anything is prepared.
         let target = shared.target(&choice, &upstream).await?;
-        if target.git.is_none() {
+        if !target.pushes_over_git() {
             return Err(cannot_push(&target));
         }
         let prepared = shared.prepare(&upstream).await?;
@@ -1247,7 +1289,7 @@ impl OpenPullRequestTool {
         not_upstream(branch, &upstream)?;
         // One redemption for the call, before anything is prepared.
         let target = shared.target(&choice, &upstream).await?;
-        if target.git.is_none() {
+        if !target.pushes_over_git() {
             // A configuration that cannot push over git opens through the
             // API: no pack is prepared for it.
             let diff = shared

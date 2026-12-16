@@ -117,9 +117,8 @@ if (typeof Element.prototype.scrollIntoView !== 'function') {
 
 /**
  * Reach a save-ready create form: pick the type, pick the credential. The name
- * field is deliberately left blank — this page gates Save on nothing local (see
- * `CreateToolkit.tsx`'s disclosed gap), and typing into it only lengthens the
- * test.
+ * name is typed too: a blank name is refused on the page before any request
+ * (#3779), and these tests are about the SERVER's refusal.
  */
 async function fillCreateForm(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(await screen.findByText('GitHub'));
@@ -128,6 +127,7 @@ async function fillCreateForm(user: ReturnType<typeof userEvent.setup>): Promise
   await waitFor(() => {
     expect(screen.getByRole('combobox', { name: /Github Configuration/i })).toHaveTextContent('CI Bot Token');
   });
+  await user.type(await screen.findByRole('textbox', { name: /toolkit name/i }), 'ci-bot');
 }
 
 beforeEach(() => {

@@ -194,6 +194,20 @@ Pass (dict "ctx" $ "component" "<valuesKey>").
 {{- end }}
 
 {{/*
+otel-collector.certificateSyncWave — the Argo CD sync-wave of every collector
+Certificate (the server one and each component's client one). elitea-vector
+is in wave -5 and mounts its client Secret, and Argo CD waits for a wave to be
+healthy before the next, so a Certificate in a later wave deadlocks the sync
+(#3842). -5 is the earliest wave of any workload that mounts one of them, and
+it is after the internal CA issuers (-15). The collector's Deployment and the
+other components, in wave 0 or later, simply find the Secrets ready.
+deploy/helm/tests/render-sync-waves.sh holds the rule.
+*/}}
+{{- define "otel-collector.certificateSyncWave" -}}
+argocd.argoproj.io/sync-wave: "-5"
+{{- end }}
+
+{{/*
 elitea.otelClientCertificate — one exporting component's client Certificate,
 from the INTERNAL issuer (certManager.issuers.internal, or
 otelCollector.mtls.issuerRef), the CA the collector's server certificate also
@@ -211,6 +225,8 @@ metadata:
   labels:
     {{- include "otel-collector.labels" .ctx | nindent 4 }}
     app.kubernetes.io/component: otel-client
+  annotations:
+    {{- include "otel-collector.certificateSyncWave" .ctx | nindent 4 }}
 spec:
   secretName: {{ $name }}
   duration: {{ $m.duration | default "2160h" }}

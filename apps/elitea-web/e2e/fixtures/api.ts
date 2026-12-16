@@ -3555,3 +3555,17 @@ export async function gotoAppRoute(
     }
   }
 }
+
+/**
+ * Whether the deployment serves a code sandbox, read from the same
+ * `/runtime_capabilities` answer the web app reads (#3780): only a stated Rust
+ * worker with an empty `code_sandbox_languages` has none. Without one the
+ * Add-node menu withholds Code and a Code-node pipeline is refused.
+ */
+export async function codeSandboxAvailable(request: APIRequestContext): Promise<boolean> {
+  const resp = await request.get(`${API_BASE}/elitea_core/runtime_capabilities`);
+  if (!resp.ok()) throw new Error(`runtime_capabilities answered ${resp.status()}`);
+  const body = (await resp.json()) as { worker?: string; code_sandbox_languages?: readonly string[] };
+  if (body.worker !== 'rust') return true;
+  return body.code_sandbox_languages === undefined || body.code_sandbox_languages.length > 0;
+}

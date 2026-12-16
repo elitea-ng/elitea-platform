@@ -4,6 +4,7 @@ import { useGetApplication } from '@/shared/api/generated/applications/applicati
 import type { ApplicationDetail } from '@/shared/api/generated/model';
 
 import type { AgentToolAssociation } from '../lib/types';
+import { resolveToolkitId } from '../lib/toolRelation';
 
 export interface ToolMenuEntityDetail {
   readonly numericApplicationId: number | undefined;
@@ -27,8 +28,11 @@ function toApplicationTool(tool: unknown): AgentToolAssociation {
 function computeAddedToolkitIds(currentTools: readonly AgentToolAssociation[]): ReadonlySet<string | number> {
   const ids = currentTools
     .filter((tool) => tool.type !== 'application')
-    .map((tool) => tool.id)
-    .filter((id): id is string | number => id !== undefined);
+    // The menu's rows are keyed by the toolkit instance id; `tool.id` is the attachment row's (#3776).
+    .map(resolveToolkitId)
+    .filter((id): id is string | number => id !== undefined)
+    // Strings: the list's rows carry string ids while a version's tools[] carry numbers.
+    .map(String);
   return new Set(ids);
 }
 
