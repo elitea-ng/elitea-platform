@@ -11,12 +11,18 @@
  *   `get_sources_status`         whether it has been ingested, and what came
  *                                out
  *
+ * WHILE A RUN IS GOING, THE INGESTION STATUS IS READ AGAIN every few seconds
+ * (issue 3924). The engine writes the run's progress on the source's status
+ * row, so this is how every viewer — a reloaded tab, a second user — sees it.
+ * Only then: each read is an invocation on the engine. When the run ends the
+ * source statuses are read again, so the row's chip and counts move on too.
+ *
  * The JOIN itself is `lib/joinSources.ts`, deliberately outside this hook: a
  * row rendered with the wrong status, or a row silently dropped, is a screen
  * that reads perfectly and says something false, and a pure function with its
  * own tests is the way to hold that.
  */
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 
 import {
   INVENTORY_FAMILY,
@@ -40,18 +46,42 @@ export interface InventorySourcesView {
   readonly statusError: string | null;
 }
 
+/** How often the ingestion status is read while a run is going. */
+export const LIVE_STATUS_POLL_MS = 4000;
+
 function messageOf(error: unknown): string | null {
   return error instanceof Error && error.message !== '' ? error.message : null;
 }
 
 export function useInventorySources(
   target: InventoryTarget,
-  options: { readonly enabled?: boolean } = {},
+  options: {
+    readonly enabled?: boolean;
+    /** This browser started a run that is still going: poll before the status says so. */
+    readonly live?: boolean;
+  } = {},
 ): InventorySourcesView {
   const enabled = options.enabled ?? true;
   const names = useSourceToolkitNames(target.projectId);
   const statuses = useInventoryTool(target, INVENTORY_FAMILY, 'get_sources_status', {}, { enabled });
-  const ingestion = useInventoryTool(target, INVENTORY_FAMILY, 'get_ingestion_status', {}, { enabled });
+  // The status's own answer decides whether to keep polling: a run this
+  // browser did not start is found by the first read, and polled from there.
+  const live = options.live ?? false;
+  const ingestion = useInventoryTool(target, INVENTORY_FAMILY, 'get_ingestion_status', {}, {
+    enabled,
+    refetchInterval: (last) =>
+      live || inventoryDocuments.ingestionStatus(last?.document).running ? LIVE_STATUS_POLL_MS : false,
+  });
+  const ingestionStatus = inventoryDocuments.ingestionStatus(ingestion.data?.document);
+
+  // A run that ended while this screen watched it: its row's status and
+  // counts changed too.
+  const wasRunning = useRef(false);
+  const refetchStatuses = statuses.refetch;
+  useEffect(() => {
+    if (wasRunning.current && !ingestionStatus.running) void refetchStatuses();
+    wasRunning.current = ingestionStatus.running;
+  }, [ingestionStatus.running, refetchStatuses]);
 
   const configured = useMemo<readonly ConfiguredSource[]>(() => {
     return inventoryConfig.sourceIds(target.settings).map((toolkitId) => {
@@ -79,7 +109,7 @@ export function useInventorySources(
     // A document that never arrived reads as `running: false` rather than as
     // an absent value: "no ingestion is running" is the honest reading of a
     // status nobody could obtain, and it is what the panel must render.
-    ingestion: inventoryDocuments.ingestionStatus(ingestion.data?.document),
+    ingestion: ingestionStatus,
     // The NAMES query is not part of pending: a listing that is still loading
     // costs the rows their labels, not their existence, and waiting for it
     // would leave the panel blank while the ids are already known.

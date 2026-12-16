@@ -27,9 +27,10 @@ pub async fn start(pool: &PgPool, key: GraphKey, source: &SourceStatus) -> Resul
     sqlx::query(
         "INSERT INTO inventory_graph.sources
              (project_id, application_id, toolkit_id, toolkit_name, toolkit_type, status,
-              started_at, last_updated, documents_processed, error_message, progress_message, branch)
+              started_at, last_updated, documents_processed, error_message, progress_message, branch,
+              progress, heartbeat_at)
          VALUES ($1, $2, $3, $4, $5, 'in_progress', clock_timestamp(), clock_timestamp(), 0, NULL,
-                 'Starting ingestion...', $6)
+                 'Starting ingestion...', $6, NULL, clock_timestamp())
          ON CONFLICT (project_id, application_id, toolkit_id) DO UPDATE SET
              toolkit_name = EXCLUDED.toolkit_name,
              toolkit_type = EXCLUDED.toolkit_type,
@@ -39,7 +40,9 @@ pub async fn start(pool: &PgPool, key: GraphKey, source: &SourceStatus) -> Resul
              documents_processed = 0,
              error_message = NULL,
              progress_message = EXCLUDED.progress_message,
-             branch = EXCLUDED.branch",
+             branch = EXCLUDED.branch,
+             progress = NULL,
+             heartbeat_at = EXCLUDED.heartbeat_at",
     )
     .bind(key.project_id)
     .bind(key.application_id)
@@ -52,24 +55,76 @@ pub async fn start(pool: &PgPool, key: GraphKey, source: &SourceStatus) -> Resul
     Ok(())
 }
 
-/// The progress line a running source shows.
+/// The live progress of a running source (#3924, migration 0011): its
+/// progress line, its progress object and its heartbeat. Only a row that is
+/// still `in_progress` is written, so a write that races the run's own
+/// `complete` or `fail` cannot bring back the progress of a finished run.
+/// `last_updated` is not touched: it says when the status last changed.
+/// Returns whether a row was written.
 ///
 /// # Errors
 ///
 /// [`StoreError::Database`].
-pub async fn progress(pool: &PgPool, key: GraphKey, toolkit_id: &str, message: &str) -> Result<()> {
-    sqlx::query(
+pub async fn progress(
+    pool: &PgPool,
+    key: GraphKey,
+    toolkit_id: &str,
+    message: &str,
+    progress: &Value,
+) -> Result<bool> {
+    let written = sqlx::query(
         "UPDATE inventory_graph.sources
-            SET progress_message = $4, last_updated = clock_timestamp()
-          WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3",
+            SET progress_message = $4, progress = $5, heartbeat_at = clock_timestamp()
+          WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3
+            AND status = 'in_progress'",
     )
     .bind(key.project_id)
     .bind(key.application_id)
     .bind(toolkit_id)
     .bind(message)
+    .bind(Json(progress))
     .execute(pool)
     .await?;
-    Ok(())
+    Ok(written.rows_affected() > 0)
+}
+
+/// The `run_ingestion` invocation running into one graph (#3924).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunningInvocation {
+    pub invocation_id: String,
+    /// A stop was asked for and the run has not ended yet: a viewer shows
+    /// it as stopping rather than offering Stop again.
+    pub stop_requested: bool,
+}
+
+/// The `run_ingestion` that is running into the graph `key`, from the
+/// host's invocation store (migration 0009, which the host writes in this
+/// schema): the one a viewer that did not start the run needs to stop it.
+/// `None` when none is in flight, or when the host keeps its invocations in
+/// memory. One run holds a graph at a time (the lease), so the newest
+/// unfinished one is it, preferring one that was not asked to stop.
+///
+/// # Errors
+///
+/// [`StoreError::Database`].
+pub async fn running_invocation(pool: &PgPool, key: GraphKey) -> Result<Option<RunningInvocation>> {
+    let row: Option<(String, bool)> = sqlx::query_as(
+        "SELECT invocation_id, stop_requested FROM inventory_graph.invocations
+          WHERE tool_name = 'run_ingestion' AND finished_at IS NULL
+            AND labels ->> 'project' = $1 AND labels ->> 'toolkit' = $2
+          ORDER BY stop_requested, created_at DESC
+          LIMIT 1",
+    )
+    .bind(key.project_id.to_string())
+    .bind(key.application_id.to_string())
+    .fetch_optional(pool)
+    .await?;
+    Ok(
+        row.map(|(invocation_id, stop_requested)| RunningInvocation {
+            invocation_id,
+            stop_requested,
+        }),
+    )
 }
 
 /// `fail_ingestion`: the run ended in `error`, saying why.
@@ -80,7 +135,7 @@ pub async fn progress(pool: &PgPool, key: GraphKey, toolkit_id: &str, message: &
 pub async fn fail(pool: &PgPool, key: GraphKey, toolkit_id: &str, error: &str) -> Result<()> {
     sqlx::query(
         "UPDATE inventory_graph.sources
-            SET status = 'error', error_message = $4, progress_message = NULL,
+            SET status = 'error', error_message = $4, progress_message = NULL, progress = NULL,
                 last_updated = clock_timestamp()
           WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3",
     )
@@ -265,7 +320,7 @@ async fn commit_prepared(
         "UPDATE inventory_graph.sources
             SET status = 'completed', entities_count = $4, relations_count = $5,
                 documents_processed = $6, error_message = $8, progress_message = NULL,
-                commit_sha = $7, last_updated = clock_timestamp()
+                progress = NULL, commit_sha = $7, last_updated = clock_timestamp()
           WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3",
     )
     .bind(key.project_id)
@@ -361,7 +416,8 @@ pub async fn status_document(pool: &PgPool, key: GraphKey) -> Result<Value> {
                 to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') AS started_at,
                 to_char(last_updated AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') AS last_updated,
                 entities_count, relations_count, documents_processed,
-                error_message, progress_message, branch
+                error_message, progress_message, branch, progress,
+                to_char(heartbeat_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US') AS heartbeat_at
            FROM inventory_graph.sources
           WHERE project_id = $1 AND application_id = $2
           ORDER BY toolkit_id",
@@ -393,6 +449,8 @@ pub async fn status_document(pool: &PgPool, key: GraphKey) -> Result<Value> {
                 "error_message": row.try_get::<Option<String>, _>("error_message")?,
                 "progress_message": row.try_get::<Option<String>, _>("progress_message")?,
                 "branch": row.try_get::<Option<String>, _>("branch")?,
+                "progress": row.try_get::<Option<Json<Value>>, _>("progress")?.map(|p| p.0),
+                "heartbeat_at": row.try_get::<Option<String>, _>("heartbeat_at")?,
             }),
         );
     }
@@ -471,24 +529,43 @@ fn mark_older_runs(document: &mut Value) {
     }
 }
 
-/// Answer `toolkit_id`'s row as the interrupted run it is.
+/// Answer `toolkit_id`'s row as the interrupted run it is. Its live
+/// progress (#3924) is a dead run's, so it is not answered as progress; the
+/// message says where the run was when it was last heard from.
 fn mark_interrupted(document: &mut Value, toolkit_id: &str, started_at: &Value) {
     if let Some(row) = document["sources"][toolkit_id].as_object_mut() {
+        let message = interrupted(
+            started_at,
+            row.get("progress_message").unwrap_or(&Value::Null),
+            row.get("heartbeat_at").unwrap_or(&Value::Null),
+        );
         row.insert("status".to_owned(), json!("error"));
-        row.insert("error_message".to_owned(), json!(interrupted(started_at)));
+        row.insert("error_message".to_owned(), json!(message));
         row.insert("progress_message".to_owned(), Value::Null);
+        row.insert("progress".to_owned(), Value::Null);
     }
 }
 
-/// What an interrupted run's source says.
-fn interrupted(started_at: &Value) -> String {
+/// What an interrupted run's source says: when it started and, from its
+/// last progress write, the step it was in and when.
+fn interrupted(started_at: &Value, last_step: &Value, heartbeat_at: &Value) -> String {
     let since = started_at
         .as_str()
         .map(|at| format!(" (started {at} UTC)"))
         .unwrap_or_default();
+    let step = last_step
+        .as_str()
+        .map(|step| step.trim_end_matches('.').trim())
+        .filter(|step| !step.is_empty());
+    let last_seen = match (step, heartbeat_at.as_str()) {
+        (Some(step), Some(at)) => format!(" It was last heard from at {at} UTC ({step})."),
+        (Some(step), None) => format!(" Its last step: {step}."),
+        (None, Some(at)) => format!(" It was last heard from at {at} UTC."),
+        (None, None) => String::new(),
+    };
     format!(
         "Interrupted: the ingestion run{since} stopped before it finished, \
-         most likely because the Inventory engine was restarted. Nothing it read was \
+         most likely because the Inventory engine was restarted.{last_seen} Nothing it read was \
          committed; run ingestion again."
     )
 }

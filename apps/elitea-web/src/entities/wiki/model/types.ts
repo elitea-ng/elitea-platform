@@ -45,8 +45,15 @@ export interface WikiManifest {
   analysis_key?: string;
   repository?: string;
   branch?: string;
+  /**
+   * The page keys, as manifest v2 writes them. Manifest v3 (issue 3985)
+   * writes objects with a `key`, title, section, order and status instead;
+   * the page tree reads both (`features/wiki-browser`'s `buildWikiTree`).
+   */
   pages?: string[];
   provider_type?: string;
+  /** The commit the wiki was generated at; what pins a source link to exact lines. */
+  commit_hash?: string | null;
 }
 
 /** One object in an artifact bucket listing. */

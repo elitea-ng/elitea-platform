@@ -20,7 +20,9 @@
 import Box from '@mui/material/Box';
 
 import { useWikiToolkit } from '@/entities/wiki';
+import type { WikiLink } from '@/features/wiki-browser';
 import { DeepWiki } from '@/pages/deepwiki/DeepWiki';
+import type { WikiLinkChange } from '@/widgets/deepwiki';
 import { t } from '@/shared/i18n';
 import { BannerMessage } from '@/shared/ui/BannerMessage';
 
@@ -29,11 +31,16 @@ import { RoutePending } from '@/routes/-ui/RouteStatus';
 export interface DeepWikiToolkitProps {
   readonly projectId: string;
   readonly toolkitId: string;
+  /** The route's deep link (`useWikiRouteLink`); absent in tests, where it is local state. */
+  readonly link?: WikiLink;
+  readonly onLinkChange?: WikiLinkChange;
 }
 
 export function DeepWikiToolkit({
   projectId,
   toolkitId,
+  link,
+  onLinkChange,
 }: DeepWikiToolkitProps): React.JSX.Element {
   const query = useWikiToolkit(projectId, toolkitId);
 
@@ -44,7 +51,7 @@ export function DeepWikiToolkit({
   // this screen never learned the name of.
   if (query.isError) {
     return (
-      <Box data-testid="deepwiki-toolkit-error" sx={{ p: '1.5rem' }}>
+      <Box data-testid="deepwiki-toolkit-error" sx={{ p: 3 }}>
         <BannerMessage
           variant="error"
           message={t(
@@ -63,6 +70,8 @@ export function DeepWikiToolkit({
       toolkitId={toolkitId}
       settings={query.data.settings}
       toolkit={query.data.toolkit as Record<string, unknown>}
+      {...(link === undefined ? {} : { link })}
+      {...(onLinkChange === undefined ? {} : { onLinkChange })}
     />
   );
 }

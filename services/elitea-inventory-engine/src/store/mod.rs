@@ -84,6 +84,10 @@ const EMBEDDED: &[(&str, &str)] = &[
         "0010_host_stop_fences.sql",
         include_str!("../../migrations/0010_host_stop_fences.sql"),
     ),
+    (
+        "0011_source_progress.sql",
+        include_str!("../../migrations/0011_source_progress.sql"),
+    ),
 ];
 
 /// The released migrations that were rewritten, with the checksum of every
