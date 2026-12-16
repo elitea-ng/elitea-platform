@@ -69,9 +69,8 @@ export interface VersionTool {
   readonly name?: string;
   readonly toolkit_name?: string;
   readonly meta?: { readonly mcp?: boolean };
-  readonly settings?: Readonly<Record<string, unknown>> & {
-    readonly available_mcp_tools?: readonly { readonly value?: string; readonly label?: string; readonly args_schema?: unknown }[];
-  };
+  /** MCP tools and schemas: `available_mcp_tools` (names, or legacy `{ value, label?, args_schema }` objects) and `available_mcp_tool_schemas`; read them through `toolkitTools.mcpToolOptionsFromSettings`. */
+  readonly settings?: Readonly<Record<string, unknown>>;
 }
 
 /**
@@ -121,7 +120,7 @@ export interface UseFunctionInputMappingResult {
   readonly toolkit: string | undefined;
   /**
    * Whether a real tool schema was found for `selectedTool` (an MCP
-   * toolkit's `available_mcp_tools`) — `false` for a static-schema'd
+   * toolkit's saved tool schemas, #3783) — `false` for a static-schema'd
    * toolkit type does NOT mean "no inputs needed", it means this hook
    * could not resolve one; see file header item 5's disclosed backend gap.
    * Exposed so a future pass on the consuming node/select UI (out of this
@@ -215,6 +214,19 @@ function shouldReadToolCatalogue(toolkit: VersionTool | undefined): boolean {
   return !Array.isArray(selected) || selected.length === 0;
 }
 
+/** The selected MCP toolkit's argument schemas by tool name, from wherever "Load Tools" stored them. */
+function mcpArgsSchemasOf(toolkit: VersionTool | undefined): Readonly<Record<string, unknown>> {
+  const acc: Record<string, unknown> = {};
+  for (const tool of toolkitTools.mcpToolOptionsFromSettings(toolkit?.settings) ?? []) {
+    if (tool.args_schema && tool.value) acc[tool.value] = tool.args_schema;
+  }
+  return acc;
+}
+
+function isMcpSchemaResolved(toolkit: VersionTool | undefined, mcpArgsSchemas: Readonly<Record<string, unknown>>, tool: string): boolean {
+  return isMcpToolkitLike(toolkit) && tool !== '' && Object.hasOwn(mcpArgsSchemas, tool);
+}
+
 export function useFunctionInputMapping({ id, yamlJsonObject, setYamlJsonObject, versionTools }: UseFunctionInputMappingArgs): UseFunctionInputMappingResult {
   const projectId = useSelectedProjectId();
   const { toolkitTypeSchemas: toolkitTypes } = useToolkitTypeSchemas(projectId);
@@ -246,23 +258,17 @@ export function useFunctionInputMapping({ id, yamlJsonObject, setYamlJsonObject,
   });
   const dynamicToolNames = dynamicTools.toolNames;
 
-  const mcpArgsSchemas = useMemo(() => {
-    const acc: Record<string, unknown> = {};
-    for (const tool of selectedToolkit?.settings?.available_mcp_tools ?? []) {
-      if (tool.args_schema && tool.value) acc[tool.value] = tool.args_schema;
-    }
-    return acc;
-  }, [selectedToolkit?.settings?.available_mcp_tools]);
+  // "Load Tools" stores the schemas beside the names, not inside them, so
+  // `available_mcp_tools[].args_schema` alone finds nothing for a toolkit
+  // loaded in this app (#3783). Read both places, as the Test pane does.
+  const mcpArgsSchemas = useMemo(() => mcpArgsSchemasOf(selectedToolkit), [selectedToolkit]);
 
-  // Only an MCP toolkit's schema is ever actually resolved here (`mcpArgsSchemas`,
-  // above) — for anything else the "dynamic schema fetch" gap (file header, item 5)
-  // means no real schema was found. `Boolean(selectedToolkit)` used to be OR'd in
-  // here, which made this always `true` and made `getDefaultInputMappingOfTool`'s
-  // "preserve the existing saved input_mapping while unresolved" branch
-  // (`flowEditorInputMapping.helpers.ts`'s own `!isSchemaResolved` check)
-  // unreachable — silently collapsing an already-saved input_mapping to `{}` for
-  // any non-MCP toolkit needing that missing fetch.
-  const isSchemaResolved = isMcpToolkitLike(selectedToolkit);
+  // A schema counts as resolved only when one was actually found for the tool.
+  // An MCP toolkit without one (names only, never loaded) must keep the saved
+  // `input_mapping` (`flowEditorInputMapping.helpers.ts`'s `!isSchemaResolved`
+  // branch), not collapse it to `{}`, which the run then rejects (#3783).
+  // A non-MCP toolkit is never resolved here: see file header, item 5.
+  const isSchemaResolved = isMcpSchemaResolved(selectedToolkit, mcpArgsSchemas, selectedTool);
 
   const [requiredInputs, setRequiredInputs] = useState<readonly string[]>([]);
   const [inputMappings, setInputMappings] = useState<Record<string, unknown>>({});
@@ -275,7 +281,7 @@ export function useFunctionInputMapping({ id, yamlJsonObject, setYamlJsonObject,
       toolkitTypes,
       selectedTool,
       yamlNode?.input_mapping,
-      selectedToolkit as never,
+      selectedToolkit,
       argsSchemas as never,
       isSchemaResolved,
     );
@@ -295,7 +301,7 @@ export function useFunctionInputMapping({ id, yamlJsonObject, setYamlJsonObject,
   }, [dynamicArgsSchemas, mcpArgsSchemas, toolkitTypes, selectedTool, selectedToolkit, requiredInputs, isSchemaResolved]);
 
   useEffect(() => {
-    const { required } = FlowEditorHelpers.getRequiredInputsAndTooltips(toolkitTypes, selectedTool, selectedToolkit as never, dynamicArgsSchemas as never);
+    const { required } = FlowEditorHelpers.getRequiredInputsAndTooltips(toolkitTypes, selectedTool, selectedToolkit, dynamicArgsSchemas as never);
     setRequiredInputs(required);
   }, [dynamicArgsSchemas, selectedTool, selectedToolkit, toolkitTypes]);
 
@@ -310,16 +316,17 @@ export function useFunctionInputMapping({ id, yamlJsonObject, setYamlJsonObject,
           toolkitTypes,
           newValue,
           currentInputMapping,
-          selectedToolkit as never,
+          selectedToolkit,
           argsSchemas as never,
-          isSchemaResolved,
+          // A new MCP tool owns none of the old tool's mapping, so it is never carried over.
+          isMcpToolkitLike(selectedToolkit),
         );
         FlowEditorHelpers.batchUpdateYamlNode(id, { tool: newValue, input_mapping: { ...mapping } }, yamlJsonObject, setYamlJsonObject);
       } else {
         FlowEditorHelpers.batchUpdateYamlNode(id, { tool: undefined, input_mapping: undefined }, yamlJsonObject, setYamlJsonObject);
       }
     },
-    [dynamicArgsSchemas, mcpArgsSchemas, id, selectedToolkit, setYamlJsonObject, toolkitTypes, yamlJsonObject, isSchemaResolved],
+    [dynamicArgsSchemas, mcpArgsSchemas, id, selectedToolkit, setYamlJsonObject, toolkitTypes, yamlJsonObject],
   );
 
   const onChangeMapping = useCallback(

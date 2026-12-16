@@ -47,7 +47,7 @@ Calls one tool from a connected MCP server, the same way the Toolkit node calls 
 | Field | What it does |
 |---|---|
 | MCP server / Tool | Which connected MCP server and which of its tools |
-| Input mapping | Maps the tool's parameters, same as the Toolkit node |
+| Input mapping | Maps the tool's parameters, same as the Toolkit node. The parameters come from the schemas **Load Tools** saved on the MCP toolkit; if a tool has no saved schema, run **Load Tools** on the toolkit again. Until then the node keeps the mapping it already has |
 | Structured output | Parse the tool's result into named state variables instead of `messages` |
 
 <Screenshot id="pipeline-toolkit-node" alt="Toolkit node configuration panel with parameter mapping" />

@@ -52,6 +52,7 @@ import {
   useToolkitValidationStore,
   useValidateToolkit,
 } from './api/useValidateToolkit';
+import { mcpToolOptionsFromSettings } from './model/mcpToolOptions';
 
 export type { Toolkit, ToolkitAuthor, ToolkitPage, ToolkitTypeSchemaMap } from './model/types';
 export { isMcpToolkit, isOnlineToolkit, sortToolkitsByName, toolkitDisplayName } from './model/selectors';
@@ -71,9 +72,10 @@ export const toolkitValidation = {
   buildToolkitValidationKey,
 } as const;
 
-/** `api/toolkitToolsApi.ts`'s dynamic tool catalogue (#440), bundled into one slot — same convention as `toolkitValidation` above. `useToolkitTools` is the hook every picker uses; the two plain fetchers are exposed for a caller that needs the read outside React. */
+/** `api/toolkitToolsApi.ts`'s dynamic tool catalogue (#440), bundled into one slot — same convention as `toolkitValidation` above. `useToolkitTools` is the hook every picker uses; the two plain fetchers are exposed for a caller that needs the read outside React. `mcpToolOptionsFromSettings` (`model/mcpToolOptions.ts`) is the saved-settings side of the same question, "which tools, with which argument schema": the toolkit Test pane and the pipeline editor both read it (#2124, #3783). */
 export const toolkitTools = {
   useToolkitTools,
   fetchAvailableTools,
   discoverToolkitTools,
+  mcpToolOptionsFromSettings,
 } as const;
