@@ -146,6 +146,7 @@ fn options(model: Model, full_rebuild: bool) -> RunOptions {
         }),
         embeddings: None,
         full_rebuild,
+        ..RunOptions::default()
     }
 }
 
@@ -324,14 +325,35 @@ async fn a_stopped_run_is_resumed_without_asking_about_finished_files() {
         .expect("status");
     assert_eq!(status["sources"]["5"]["status"], json!("error"));
 
-    // The resume: a normal run asks only about Delta.
+    // The resume: a normal run asks only about Delta. While it does, the
+    // live progress counts Alpha and Charlie (reused) as done already.
     let (context, stop) = new_context();
-    let (third, calls) = model(stop, normal);
-    let outcome = fx
-        .run(&options(third, false), &context)
-        .await
-        .expect("the resumed run");
+    let progress = ingest::progress::Progress::default();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let (third, calls) = model(stop, {
+        let (progress, seen) = (progress.clone(), Arc::clone(&seen));
+        move |kind, marker| {
+            if kind == "entity" && marker == "Delta" {
+                let snapshot = progress.snapshot();
+                seen.lock().expect("seen").push((
+                    snapshot["files_done"].clone(),
+                    snapshot["files_total"].clone(),
+                ));
+            }
+            normal(kind, marker)
+        }
+    });
+    let mut resume = options(third, false);
+    resume.progress = progress;
+    let outcome = fx.run(&resume, &context).await.expect("the resumed run");
     assert_eq!(extracted(&calls), ["Delta"], "{outcome:?}");
+    let seen = seen.lock().expect("seen").clone();
+    assert!(!seen.is_empty());
+    assert!(
+        seen.iter()
+            .all(|(done, total)| *done == json!(2) && *total == json!(3)),
+        "the reused files count as done: {seen:?}"
+    );
     let (graph, _) = store::load(&fx.pool, fx.key)
         .await
         .expect("load")

@@ -86,6 +86,10 @@ const EMBEDDED: &[(&str, &str)] = &[
         include_str!("../../migrations/0010_host_stop_fences.sql"),
     ),
     (
+        "0011_source_progress.sql",
+        include_str!("../../migrations/0011_source_progress.sql"),
+    ),
+    (
         "0012_extraction_checkpoints.sql",
         include_str!("../../migrations/0012_extraction_checkpoints.sql"),
     ),
