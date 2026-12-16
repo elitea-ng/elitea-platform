@@ -94,11 +94,13 @@ pub struct Outcome {
     /// Files the model was not asked about (small, license, barrel).
     pub model_skipped: usize,
     /// Chunks whose model extraction (entities or facts) failed after
-    /// every retry.
+    /// every retry for a passing reason (a timeout, a busy or failing
+    /// model); a chunk that fails the same way every time is not counted.
     pub failed_model_chunks: usize,
-    /// Files with one or more such chunks. Each is recorded with
-    /// [`INCOMPLETE_VERSION`], not the version read, so the next run reads
-    /// it again instead of keeping a half-extracted file as current (#3925).
+    /// Files with one or more such chunks, or whose model relation step
+    /// failed. Each is recorded with [`INCOMPLETE_VERSION`], not the
+    /// version read, so the next run reads it again instead of keeping a
+    /// half-extracted file as current (#3925).
     pub failed_model_files: usize,
     /// Edges the quality pass removed.
     pub pruned_edges: usize,
@@ -115,14 +117,21 @@ pub struct Outcome {
 pub const INCOMPLETE_VERSION: &str = "incomplete";
 
 impl Outcome {
-    /// Record `path` as not fully read ([`INCOMPLETE_VERSION`]).
-    fn mark_incomplete(&mut self, path: &str) {
+    /// Record `path` as not fully read ([`INCOMPLETE_VERSION`]) and count
+    /// it in [`Outcome::failed_model_files`], once however many steps
+    /// failed on it.
+    pub fn mark_incomplete(&mut self, path: &str) {
+        let Some(state) = self.documents.get_mut(path) else {
+            return;
+        };
+        if state.version == INCOMPLETE_VERSION {
+            return;
+        }
+        INCOMPLETE_VERSION.clone_into(&mut state.version);
         if let Some(hash) = self.hashes.get_mut(path) {
             INCOMPLETE_VERSION.clone_into(hash);
         }
-        if let Some(state) = self.documents.get_mut(path) {
-            INCOMPLETE_VERSION.clone_into(&mut state.version);
-        }
+        self.failed_model_files += 1;
     }
 }
 
@@ -419,7 +428,6 @@ pub fn assemble(
             entities.extend(model.entities.iter());
             outcome.failed_model_chunks += model.failed_chunks;
             if model.failed_chunks > 0 {
-                outcome.failed_model_files += 1;
                 outcome.mark_incomplete(&file.path);
             }
         }
@@ -735,6 +743,11 @@ mod tests {
         assert_eq!(outcome.documents["docs/a.md"].acl, Acl::Project);
         assert_eq!(outcome.documents["docs/b.md"].version, "v1");
         assert_eq!(outcome.documents_processed, 2, "both are in the graph");
+        // A later step failing on the same file counts it once.
+        outcome.mark_incomplete("docs/a.md");
+        outcome.mark_incomplete("docs/b.md");
+        assert_eq!(outcome.failed_model_files, 2);
+        assert_eq!(outcome.documents["docs/b.md"].version, INCOMPLETE_VERSION);
     }
 
     /// The parse is keyed by the relative path on every OS, whatever the

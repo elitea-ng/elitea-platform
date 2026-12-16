@@ -1638,7 +1638,7 @@ mod tests {
         };
         let text = report("repo", "github", Ok(&outcome), 1.0, false);
         assert!(
-            text.contains("**Warning:** Completed with 2 files failed: the model could not read 3 chunks after every retry. The next run reads them again."),
+            text.contains("**Warning:** Completed with 2 files failed: the model failed on part of them after every retry. The next run reads them again."),
             "{text}"
         );
         let as_json: Value =

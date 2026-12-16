@@ -49,12 +49,21 @@ fn is_cancel(error: &EngineError) -> bool {
 /// The start of every error [`halting`] gives.
 const HALTED: &str = "Ingestion stopped: ";
 
+/// What a run that ends at a refusal before its commit says it kept.
+const NOTHING_SAVED: &str =
+    "Nothing from this run was saved: the graph is as the last completed run left it.";
+
+/// What it says when the refusal came after the files were read, and the
+/// run committed them first ([`halted_after_commit`]).
+const READ_FILES_SAVED: &str = "The files this run read were saved; what the refusal left undone (the files without model relations, the community labels, the embeddings) is done by the next run.";
+
 /// The run-ending error for a model refusal no retry can change (#3925):
-/// the LLM budget is exhausted (HTTP 402), or the credential was refused
-/// (HTTP 401 / 403, or the client certificate). Every remaining call would
-/// get the same answer, so the run stops at the first one, with a message
-/// that says why and what to do; `None` for any other failure, which keeps
-/// its retries. An error this already rewrote is returned as it is.
+/// the LLM budget is exhausted (HTTP 402), or the gateway refused the
+/// credential (HTTP 401, or the client certificate) or the access (HTTP
+/// 403). Every remaining call would get the same answer, so the run stops
+/// at the first one, with a message that says why and what to do; `None`
+/// for any other failure, which keeps its retries. An error this already
+/// rewrote is returned as it is.
 #[must_use]
 pub fn halting(error: &EngineError) -> Option<EngineError> {
     use elitea_model_client::{BudgetScope, FinalRefusal};
@@ -66,27 +75,55 @@ pub fn halting(error: &EngineError) -> Option<EngineError> {
             "your member LLM budget is exhausted",
             "Ask a project admin to raise the budget",
         ),
-        FinalRefusal::Budget(_) => (
+        FinalRefusal::Budget(BudgetScope::Project) => (
             "the project's LLM budget is exhausted",
             "Raise the project's budget",
+        ),
+        FinalRefusal::Budget(BudgetScope::Unscoped) => (
+            "the LLM budget or the model provider's quota is exhausted",
+            "Raise the budget or the provider's quota",
         ),
         FinalRefusal::Credential => (
             "the model credential was refused",
             "Check the model's credential",
         ),
+        FinalRefusal::Forbidden => (
+            "the gateway refused access to the model",
+            "Check that the project's model access policy permits this model and its credential",
+        ),
     };
     Some(EngineError {
         message: format!(
-            "{HALTED}{why} ({}). Nothing from this run was saved: the graph is as the last completed run left it. {then}, then run the ingestion again.",
+            "{HALTED}{why} ({}). {NOTHING_SAVED} {then}, then run the ingestion again.",
             error.message
         ),
         ..error.clone()
     })
 }
 
-/// Whether `error` ends the extraction at once: a stop, or [`halting`].
-fn ends_run(error: &EngineError) -> bool {
-    is_cancel(error) || error.message.starts_with(HALTED)
+/// A [`halting`] error that came after every file was read: the run
+/// committed what it had first, and its message says so.
+#[must_use]
+pub fn halted_after_commit(error: &EngineError) -> EngineError {
+    EngineError {
+        message: error.message.replacen(NOTHING_SAVED, READ_FILES_SAVED, 1),
+        ..error.clone()
+    }
+}
+
+/// Why a model call gave no usable answer after every attempt.
+#[derive(Debug)]
+enum Unanswered {
+    /// A stop, or a refusal that ends the run ([`halting`]).
+    Ended(EngineError),
+    /// The last attempt failed in a way a later run may not meet (a
+    /// timeout, a busy or failing model: `transient_failure`). The chunk
+    /// is counted, and its file read again by the next run.
+    Transient(String),
+    /// The last attempt failed in a way a later run would meet too (an
+    /// answer that is not JSON, a refused request): the chunk gives
+    /// nothing, as in Python, and is not read again.
+    Persistent(String),
 }
 
 /// A model answer in flight.
@@ -215,32 +252,35 @@ async fn ask_json(
     tuning: Tuning,
     delay: impl Fn(u32) -> Duration,
     stop: &StopSignal,
-) -> Result<Vec<Value>, EngineError> {
-    let mut last = String::new();
+) -> Result<Vec<Value>, Unanswered> {
+    let mut last = Unanswered::Persistent(String::new());
     for attempt in 1..=tuning.attempts.max(1) {
         if stop.is_requested() {
-            return Err(EngineError::cancelled());
+            return Err(Unanswered::Ended(EngineError::cancelled()));
         }
         match model.ask(prompt.to_owned()).await {
             Ok(text) => match json::parse_model_json(&text) {
                 Some(value) => return Ok(as_list(value)),
-                None => "the answer is not JSON".clone_into(&mut last),
+                None => last = Unanswered::Persistent("the answer is not JSON".to_owned()),
             },
-            Err(error) if is_cancel(&error) => return Err(error),
+            Err(error) if is_cancel(&error) => return Err(Unanswered::Ended(error)),
             // No retry: every attempt would get the same refusal.
             Err(error) => match halting(&error) {
-                Some(halted) => return Err(halted),
-                None => last = error.message,
+                Some(halted) => return Err(Unanswered::Ended(halted)),
+                None if elitea_model_client::transient_failure(&error) => {
+                    last = Unanswered::Transient(error.message);
+                }
+                None => last = Unanswered::Persistent(error.message),
             },
         }
         if attempt < tuning.attempts {
             tokio::select! {
                 () = tokio::time::sleep(delay(attempt)) => {}
-                () = stop.stopped() => return Err(EngineError::cancelled()),
+                () = stop.stopped() => return Err(Unanswered::Ended(EngineError::cancelled())),
             }
         }
     }
-    Err(EngineError::new(ErrorType::Runtime, last))
+    Err(last)
 }
 
 fn text_of(value: Option<&Value>) -> Option<String> {
@@ -272,7 +312,7 @@ async fn chunk_entities(
     source_toolkit: &str,
     tuning: Tuning,
     stop: &StopSignal,
-) -> Result<Vec<Map<String, Value>>, EngineError> {
+) -> Result<Vec<Map<String, Value>>, Unanswered> {
     let prompt = assets::render(
         &assets::assets().prompts.entity,
         &[
@@ -348,12 +388,7 @@ fn dedupe_entities(entities: Vec<Map<String, Value>>) -> Vec<Map<String, Value>>
     kept
 }
 
-/// `FactExtractor.extract` / `extract_code` for one chunk. `Ok(None)`: the
-/// chunk failed after every retry (it is counted, as an entity chunk is).
-///
-/// # Errors
-///
-/// A stop, or a refusal that ends the run ([`halting`]).
+/// `FactExtractor.extract` / `extract_code` for one chunk.
 async fn chunk_facts(
     model: &Model,
     chunk: &chunk::Chunk,
@@ -362,7 +397,7 @@ async fn chunk_facts(
     code: bool,
     tuning: Tuning,
     stop: &StopSignal,
-) -> Result<Option<Vec<Map<String, Value>>>, EngineError> {
+) -> Result<Vec<Map<String, Value>>, Unanswered> {
     let tables = assets::assets();
     let prompt = if code {
         assets::render(
@@ -382,47 +417,41 @@ async fn chunk_facts(
             ],
         )
     };
-    // A fact chunk that fails gives no fact, as in Python, but is counted:
-    // its file is read again by the next run (#3925).
-    let answer = match ask_json(model, &prompt, tuning, |n| tuning.retry_unit * n, stop).await {
-        Ok(answer) => answer,
-        Err(error) if ends_run(&error) => return Err(error),
-        Err(_) => return Ok(None),
-    };
+    // A fact chunk that fails gives no fact, as in Python; one that failed
+    // for a passing reason is counted, and its file read again (#3925).
+    let answer = ask_json(model, &prompt, tuning, |n| tuning.retry_unit * n, stop).await?;
     let allowed = if code {
         &tables.code_fact_types
     } else {
         &tables.fact_types
     };
-    Ok(Some(
-        answer
-            .into_iter()
-            .filter_map(|value| match value {
-                Value::Object(fields) => Some(fields),
-                _ => None,
-            })
-            .filter_map(|mut fact| {
-                let fact_type = text_of(fact.get("fact_type"))
-                    .unwrap_or_default()
-                    .to_lowercase();
-                if !allowed.contains(&fact_type) {
-                    return None;
-                }
-                if !fact.contains_key("id") {
-                    let key = if code { "subject" } else { "title" };
-                    let seed = format!(
-                        "{file_path}:{}:{fact_type}",
-                        text_of(fact.get(key)).unwrap_or_default()
-                    );
-                    fact.insert("id".to_owned(), json!(&md5_hex(&seed)[..12]));
-                }
-                fact.insert("source_toolkit".to_owned(), json!(source_toolkit));
-                fact.insert("file_path".to_owned(), json!(file_path));
-                fact.entry("confidence").or_insert(json!(0.7));
-                Some(fact)
-            })
-            .collect(),
-    ))
+    Ok(answer
+        .into_iter()
+        .filter_map(|value| match value {
+            Value::Object(fields) => Some(fields),
+            _ => None,
+        })
+        .filter_map(|mut fact| {
+            let fact_type = text_of(fact.get("fact_type"))
+                .unwrap_or_default()
+                .to_lowercase();
+            if !allowed.contains(&fact_type) {
+                return None;
+            }
+            if !fact.contains_key("id") {
+                let key = if code { "subject" } else { "title" };
+                let seed = format!(
+                    "{file_path}:{}:{fact_type}",
+                    text_of(fact.get(key)).unwrap_or_default()
+                );
+                fact.insert("id".to_owned(), json!(&md5_hex(&seed)[..12]));
+            }
+            fact.insert("source_toolkit".to_owned(), json!(source_toolkit));
+            fact.insert("file_path".to_owned(), json!(file_path));
+            fact.entry("confidence").or_insert(json!(0.7));
+            Some(fact)
+        })
+        .collect())
 }
 
 fn md5_hex(text: &str) -> String {
@@ -585,9 +614,12 @@ pub struct FileInput<'a> {
 /// # Errors
 ///
 /// A stop, or a refusal that ends the run ([`halting`]): the budget is
-/// exhausted or the credential refused. Any other failed chunk (its
-/// entities or its facts) is counted in `failed_chunks`, and the ingestion
-/// does not record the file as read (#3925).
+/// exhausted or the gateway refused the call. A chunk whose entities or
+/// facts failed for a passing reason (`transient_failure`) is counted in
+/// `failed_chunks`, and the ingestion does not record the file as read
+/// (#3925); one that failed for a lasting reason (an answer that is not
+/// JSON, a refused request) gives nothing, as in Python, since reading it
+/// again would fail the same way.
 pub async fn extract_file(
     model: &Model,
     input: &FileInput<'_>,
@@ -618,12 +650,17 @@ pub async fn extract_file(
         let mut facts = Vec::new();
         let mut failed = HashSet::new();
         for (index, chunk) in chunks.iter().enumerate() {
-            let Some(found) =
-                chunk_facts(model, chunk, path, source_toolkit, code, tuning, stop).await?
-            else {
-                failed.insert(index);
-                continue;
-            };
+            let found =
+                match chunk_facts(model, chunk, path, source_toolkit, code, tuning, stop).await {
+                    Ok(found) => found,
+                    Err(Unanswered::Ended(error)) => return Err(error),
+                    Err(unanswered) => {
+                        if unanswered_chunk(path, chunk.start_line, "facts", &unanswered) {
+                            failed.insert(index);
+                        }
+                        continue;
+                    }
+                };
             for mut fact in found {
                 shift_lines(&mut fact, chunk.start_line);
                 facts.push(fact);
@@ -644,9 +681,11 @@ pub async fn extract_file(
                 shift_lines(&mut entity, start_line);
                 entity
             })),
-            Err(error) if ends_run(&error) => return Err(error),
-            Err(_) => {
-                failed.insert(index);
+            Err(Unanswered::Ended(error)) => return Err(error),
+            Err(unanswered) => {
+                if unanswered_chunk(path, start_line, "entities", &unanswered) {
+                    failed.insert(index);
+                }
             }
         }
     }
@@ -658,6 +697,22 @@ pub async fn extract_file(
         entities,
         failed_chunks,
     })
+}
+
+/// Log a chunk the model gave nothing for; whether it counts as failed
+/// (its file is read again): only for a passing reason.
+fn unanswered_chunk(path: &str, start_line: usize, what: &str, unanswered: &Unanswered) -> bool {
+    match unanswered {
+        Unanswered::Transient(reason) => {
+            tracing::warn!(path, start_line, what, %reason, "a model chunk failed after every retry; the next run reads the file again");
+            true
+        }
+        Unanswered::Persistent(reason) => {
+            tracing::debug!(path, start_line, what, %reason, "a model chunk gave nothing");
+            false
+        }
+        Unanswered::Ended(_) => false,
+    }
 }
 
 /// The citation of a model item in `input`'s file.
@@ -944,8 +999,10 @@ impl IdResolver {
 ///
 /// # Errors
 ///
-/// A stop, or a refusal that ends the run ([`halting`]); any other failed
-/// call yields no relation, as in Python.
+/// A stop, or a refusal that ends the run ([`halting`]). `Ok(None)`: the
+/// call failed for a passing reason (`transient_failure`), and the file
+/// must be read again (#3925); a call that failed for a lasting reason
+/// yields no relation, as in Python.
 pub async fn extract_relations(
     model: &Model,
     path: &str,
@@ -954,7 +1011,7 @@ pub async fn extract_relations(
     resolver: &IdResolver,
     tuning: Tuning,
     stop: &StopSignal,
-) -> Result<Vec<PendingRelation>, EngineError> {
+) -> Result<Option<Vec<PendingRelation>>, EngineError> {
     let listed: Vec<&(String, String, String)> = file_entities
         .iter()
         .filter(|(_, name, kind)| {
@@ -969,7 +1026,7 @@ pub async fn extract_relations(
         .take(20)
         .collect();
     if listed.len() < 2 {
-        return Ok(Vec::new());
+        return Ok(Some(Vec::new()));
     }
     let entities_list = listed
         .iter()
@@ -988,8 +1045,12 @@ pub async fn extract_relations(
     let delay = |n: u32| tuning.retry_unit / 10 * 2u32.saturating_pow(n - 1);
     let answer = match ask_json(model, &prompt, tuning, delay, stop).await {
         Ok(answer) => answer,
-        Err(error) if ends_run(&error) => return Err(error),
-        Err(_) => return Ok(Vec::new()),
+        Err(Unanswered::Ended(error)) => return Err(error),
+        Err(Unanswered::Transient(reason)) => {
+            tracing::warn!(path, %reason, "the model relation step failed after every retry; the next run reads the file again");
+            return Ok(None);
+        }
+        Err(Unanswered::Persistent(_)) => return Ok(Some(Vec::new())),
     };
     let mut relations: Vec<PendingRelation> = Vec::new();
     for relation in answer {
@@ -1020,7 +1081,7 @@ pub async fn extract_relations(
             is_cross_file: false,
         });
     }
-    Ok(relations)
+    Ok(Some(relations))
 }
 
 #[cfg(test)]

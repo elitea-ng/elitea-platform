@@ -252,21 +252,33 @@ pub async fn model_files(
     Ok(results)
 }
 
+/// What the model relation step gave.
+#[derive(Debug, Default)]
+pub struct ModelRelations {
+    pub relations: Vec<parse::PendingRelation>,
+    /// The files whose relations were not read: the call failed for a
+    /// passing reason, or a refusal ([`Self::halted`]) stopped the step
+    /// before them. Each is recorded as incomplete (#3925).
+    pub unread: Vec<String>,
+    /// The refusal that stopped the step ([`extract::halting`]); the
+    /// relations read before it are kept.
+    pub halted: Option<EngineError>,
+}
+
 /// The model relation step: each file with two or more entities this run
 /// is read once more for the relations between them, resolved against the
 /// whole graph.
 ///
 /// # Errors
 ///
-/// A stop was requested, or a refusal ends the run
-/// ([`extract::halting`]).
+/// A stop was requested.
 pub async fn model_relations(
     options: &ModelOptions,
     graph: &Graph,
     to_read: &[FileToRead],
     per_file: &FileEntities,
     context: &Context,
-) -> Result<Vec<parse::PendingRelation>, EngineError> {
+) -> Result<ModelRelations, EngineError> {
     let resolver =
         std::sync::Arc::new(extract::IdResolver::new(graph.nodes().map(|(id, node)| {
             (
@@ -284,10 +296,12 @@ pub async fn model_relations(
         options.tuning.parallel_files.max(1),
     ));
     let mut tasks = tokio::task::JoinSet::new();
+    let mut pending = std::collections::BTreeSet::new();
     for file in to_read {
         let Some(entities) = per_file.get(&file.path).filter(|e| e.len() >= 2) else {
             continue;
         };
+        pending.insert(file.path.clone());
         let (model, tuning, stop, semaphore, resolver) = (
             options.model.clone(),
             options.tuning,
@@ -308,16 +322,42 @@ pub async fn model_relations(
         });
     }
     let mut by_file: BTreeMap<String, Vec<parse::PendingRelation>> = BTreeMap::new();
+    let mut halted = None;
     while let Some(joined) = tasks.join_next().await {
-        let (path, relations) = joined.map_err(|join| {
-            EngineError::new(
-                ErrorType::Runtime,
-                format!("a model task ended abnormally ({join})"),
-            )
-        })?;
-        by_file.insert(path, relations?);
+        let (path, relations) = match joined {
+            Ok(done) => done,
+            // Aborted below, after a refusal: the file stays unread.
+            Err(join) if join.is_cancelled() => continue,
+            Err(join) => {
+                return Err(EngineError::new(
+                    ErrorType::Runtime,
+                    format!("a model task ended abnormally ({join})"),
+                ));
+            }
+        };
+        match relations {
+            Ok(Some(relations)) => {
+                pending.remove(&path);
+                by_file.insert(path, relations);
+            }
+            // A passing failure: the file stays unread.
+            Ok(None) => {}
+            Err(error) if error == EngineError::cancelled() => return Err(error),
+            Err(error) => {
+                // A refusal (extract::halting): every other call gets the
+                // same answer.
+                if halted.is_none() {
+                    tasks.abort_all();
+                    halted = Some(error);
+                }
+            }
+        }
     }
-    Ok(by_file.into_values().flatten().collect())
+    Ok(ModelRelations {
+        relations: by_file.into_values().flatten().collect(),
+        unread: pending.into_iter().collect(),
+        halted,
+    })
 }
 
 /// Where one run clones, removed when the run ends.
@@ -348,6 +388,16 @@ pub(crate) fn store_error(error: &StoreError) -> EngineError {
 
 /// Steps 4c onwards over the read files: the model stage, the graph's
 /// nodes, the parser and model relations, the quality pass.
+///
+/// `Ok(Some(refusal))`: a refusal ([`extract::halting`]) came after every
+/// file was read, in the relation step, the community labels or the
+/// embeddings. The steps after it were skipped (communities are detected
+/// without labels); what the run read is still committed, then the run
+/// fails with the refusal (#3925).
+///
+/// # Errors
+///
+/// A stop, a refusal during the file extraction, or a failed step.
 async fn build(
     graph: &mut Graph,
     source: &Source,
@@ -356,7 +406,7 @@ async fn build(
     outcome: &mut Outcome,
     options: &RunOptions,
     context: &Context,
-) -> Result<(), EngineError> {
+) -> Result<Option<EngineError>, EngineError> {
     let model = options.model.as_ref();
     let modelled = match model {
         Some(options) => model_files(options, source, to_read, parsed, outcome, context).await?,
@@ -365,13 +415,19 @@ async fn build(
     let (relations, per_file) =
         assemble(graph, source, to_read, parsed, &modelled, outcome, context)?;
     add_parser_relations(graph, &relations, source, outcome, context);
+    let mut halted = None;
     if let Some(options) = model {
         context.thinking(format!(
             "[relations] 🔗 Extracting semantic relations from {} files...",
             per_file.values().filter(|e| e.len() >= 2).count()
         ));
         let found = model_relations(options, graph, to_read, &per_file, context).await?;
-        outcome.relations_added += parse::add_relations(graph, &found, &source.name, "llm");
+        outcome.relations_added +=
+            parse::add_relations(graph, &found.relations, &source.name, "llm");
+        for path in &found.unread {
+            outcome.mark_incomplete(path);
+        }
+        halted = found.halted;
     }
     let pruned = quality_pass(graph);
     outcome.pruned_edges += pruned;
@@ -381,36 +437,50 @@ async fn build(
         ));
     }
     context.checkpoint()?;
-    communities(graph, model, outcome, context).await?;
-    if let Some(client) = &options.embeddings {
+    let labeller = model.filter(|_| halted.is_none());
+    if let Some(refused) = communities(graph, labeller, outcome, context).await? {
+        halted = Some(refused);
+    }
+    if let Some(client) = options.embeddings.as_ref().filter(|_| halted.is_none()) {
         context.thinking("[embeddings] 🧮 Generating entity embeddings...".to_owned());
-        let count = crate::embed::embed_graph(
+        let embedded = crate::embed::embed_graph(
             graph,
             client,
             &crate::clock::now_iso(),
             &context.stop_signal(),
         )
-        .await
-        .map_err(|error| extract::halting(&error).unwrap_or(error))?;
-        outcome.embeddings_generated = count;
-        context.thinking(format!(
-            "[embeddings] ✅ Generated embeddings for {count} entities"
-        ));
+        .await;
+        match embedded {
+            Ok(count) => {
+                outcome.embeddings_generated = count;
+                context.thinking(format!(
+                    "[embeddings] ✅ Generated embeddings for {count} entities"
+                ));
+            }
+            // The graph is unchanged by a failed embedding call; the next
+            // run embeds every entity that has no vector yet.
+            Err(error) => match extract::halting(&error) {
+                Some(refused) => halted = Some(refused),
+                None => return Err(error),
+            },
+        }
     }
-    Ok(())
+    Ok(halted)
 }
 
 /// `_run_community_detection`: Leiden over the whole graph (10 nodes or
 /// more), labelled and summarised by the model when there is one.
+/// `Ok(Some(refusal))`: the labelling was refused ([`extract::halting`]);
+/// the communities keep the labels set before it.
 async fn communities(
     graph: &mut Graph,
     model: Option<&ModelOptions>,
     outcome: &mut Outcome,
     context: &Context,
-) -> Result<(), EngineError> {
+) -> Result<Option<EngineError>, EngineError> {
     context.thinking("[communities] 🔍 Detecting communities...".to_owned());
     let Some(mut data) = crate::communities::detect(graph, 1.0) else {
-        return Ok(());
+        return Ok(None);
     };
     let count = data
         .get("num_communities")
@@ -423,22 +493,29 @@ async fn communities(
     context.thinking(format!(
         "[communities] 🏘️ Detected {count} communities (modularity={modularity:.3})"
     ));
+    let mut halted = None;
     if let Some(options) = model.filter(|_| count > 0) {
         context.thinking(format!(
             "[communities] 🏷️ Generating labels for {count} communities..."
         ));
-        crate::communities::label_and_summarize(
+        let labelled = crate::communities::label_and_summarize(
             &options.model,
             &mut data,
             graph,
             options.tuning,
             &context.stop_signal(),
         )
-        .await?;
+        .await;
+        if let Err(error) = labelled {
+            match extract::halting(&error) {
+                Some(refused) => halted = Some(refused),
+                None => return Err(error),
+            }
+        }
     }
     outcome.communities = usize::try_from(count).unwrap_or(usize::MAX);
     graph.set_community_data(data);
-    Ok(())
+    Ok(halted)
 }
 
 /// One whole run (steps 1–5) of `source` into the graph `key`.
@@ -629,7 +706,7 @@ async fn run_started(
     let mut outcome = outcome;
     context.checkpoint()?;
 
-    build(
+    let halted = build(
         &mut graph,
         source,
         &to_read,
@@ -660,20 +737,25 @@ async fn run_started(
     };
     // A rebuild commits as any run does: the graph, and this source's
     // documents (all replaced) and status.
-    graphs
-        .complete(key, &graph, &completion)
-        .await
-        .map_err(|e| store_error(&e))?;
-    if let Some(warning) = incomplete_warning(&outcome) {
-        // Still under the lease: no other run can start in between. The
-        // run itself is committed; a failure to add the warning is only
-        // logged (the files are re-read either way).
-        if let Err(store) =
-            crate::store::sources::warn_completed(graphs.pool(), key, &toolkit_id, &warning).await
-        {
-            tracing::warn!(%store, "the completed ingestion's warning was not recorded");
+    // The warning (files the model read only in part, #3925) is committed
+    // with the run, on its `completed` status.
+    let warning = incomplete_warning(&outcome);
+    match &warning {
+        Some(warning) => {
+            graphs
+                .complete_with_warning(key, &graph, &completion, warning)
+                .await
         }
+        None => graphs.complete(key, &graph, &completion).await,
+    }
+    .map_err(|e| store_error(&e))?;
+    if let Some(warning) = &warning {
         context.thinking(format!("[complete] ⚠️ {warning}"));
+    }
+    if let Some(refused) = halted {
+        // A refusal after every file was read: what the run read is
+        // committed above, and the run still fails, saying so.
+        return Err(extract::halted_after_commit(&refused));
     }
     context.thinking(format!(
         "[complete] {} files read, {} unchanged, {} removed",
@@ -690,18 +772,13 @@ pub fn incomplete_warning(outcome: &Outcome) -> Option<String> {
     if files == 0 {
         return None;
     }
-    let (file_word, chunk_word) = (
-        if files == 1 { "file" } else { "files" },
-        if outcome.failed_model_chunks == 1 {
-            "chunk"
-        } else {
-            "chunks"
-        },
-    );
+    let (file_word, them) = if files == 1 {
+        ("file", "it")
+    } else {
+        ("files", "them")
+    };
     Some(format!(
-        "Completed with {files} {file_word} failed: the model could not read {} {chunk_word} after every retry. The next run reads {} again.",
-        outcome.failed_model_chunks,
-        if files == 1 { "it" } else { "them" }
+        "Completed with {files} {file_word} failed: the model failed on part of {them} after every retry. The next run reads {them} again."
     ))
 }
 
