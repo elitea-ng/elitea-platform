@@ -30,6 +30,8 @@ import { BannerMessage } from '@/shared/ui/BannerMessage';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { NoResultsMessage } from '@/shared/ui/NoResultsMessage';
 
+import { isResumable } from '../lib/resumable';
+import { ResumeIngestionButton } from './ResumeIngestionButton';
 import { SourceScopeSummary } from './SourceScopeSummary';
 import { SourceStatusChip } from './SourceStatusChip';
 
@@ -55,6 +57,11 @@ export interface InventorySourcesPanelProps {
   readonly runningSourceId: string | null;
   /** False when the toolkit configures no `llm_model`: ingestion would be refused. */
   readonly canIngest: boolean;
+  /**
+   * Starts a run of the source, through the estimate. Resume (issue 3926)
+   * calls it too: a resume is an ordinary run that reuses the files the
+   * stopped run finished.
+   */
   readonly onIngest: (sourceToolkitId: string) => void;
   readonly onStop: () => void;
   readonly onAddSource: () => void;
@@ -235,6 +242,14 @@ function SourceRow({
       <TableCell align="right">
         {orphan ? null : (
           <Stack direction="row" spacing={1} sx={rowActionsSx}>
+            {!running && isResumable(source.status) ? (
+              <ResumeIngestionButton
+                disabled={busy || !canIngest}
+                onResume={() => {
+                  onIngest(source.toolkitId);
+                }}
+              />
+            ) : null}
             <BaseBtn
               variant="secondary"
               size="small"

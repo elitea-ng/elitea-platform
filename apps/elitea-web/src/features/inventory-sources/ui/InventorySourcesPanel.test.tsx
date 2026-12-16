@@ -183,6 +183,44 @@ describe('InventorySourcesPanel', () => {
     expect(screen.getByTestId('inventory-source-error')).toHaveTextContent('branch "dev" not found');
   });
 
+  it('offers Resume on a failed or interrupted row, and it starts an ordinary run (issue 3926)', async () => {
+    const user = userEvent.setup();
+    const props = show({
+      sources: [
+        source({ status: 'error', errorMessage: 'cancelled' }),
+        source({ toolkitId: '9011', name: 'Docs', status: 'interrupted' }),
+        source({ toolkitId: '9012', name: 'Wiki', status: 'completed' }),
+      ],
+    });
+    const rows = screen.getAllByTestId('inventory-source-row');
+    expect(within(rows[2] as HTMLElement).queryByTestId('inventory-resume-ingestion')).not.toBeInTheDocument();
+    const resume = within(rows[1] as HTMLElement).getByTestId('inventory-resume-ingestion');
+    expect(resume).toHaveTextContent('Resume');
+    await user.hover(resume);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Files the last run finished are reused, so only the unfinished files are sent to the model.',
+    );
+    await user.click(resume);
+    // The same callback as Run ingestion: the estimate, then a normal run.
+    expect(props.onIngest).toHaveBeenCalledWith('9011');
+    expect(within(rows[0] as HTMLElement).getByTestId('inventory-resume-ingestion')).toBeEnabled();
+  });
+
+  it('offers no Resume on the running row, and disables it while another run is going', () => {
+    show({
+      sources: [source({ status: 'error' }), source({ toolkitId: '9011', name: 'Docs', status: 'error' })],
+      runningSourceId: '9010',
+    });
+    const rows = screen.getAllByTestId('inventory-source-row');
+    expect(within(rows[0] as HTMLElement).queryByTestId('inventory-resume-ingestion')).not.toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByTestId('inventory-resume-ingestion')).toBeDisabled();
+  });
+
+  it('disables Resume when no model is configured', () => {
+    show({ sources: [source({ status: 'error' })], canIngest: false });
+    expect(screen.getByTestId('inventory-resume-ingestion')).toBeDisabled();
+  });
+
   it('shows the effective scope on the row and opens its editor (issue 3889)', async () => {
     const props = show({
       sources: [source({ filePatterns: 'services/a/*,docs/*', excludePatterns: '*_test.go' })],

@@ -257,6 +257,8 @@ async fn commit_prepared(
     .bind(completion.commit_sha)
     .execute(&mut *transaction)
     .await?;
+    // The run is in the graph now: its extraction checkpoints are spent.
+    super::checkpoints::clear_source(&mut transaction, key, completion.source_name).await?;
     transaction.commit().await?;
     Ok(revision)
 }
@@ -324,6 +326,7 @@ async fn remove_prepared(
     .bind(toolkit_id)
     .execute(&mut *transaction)
     .await?;
+    super::checkpoints::clear_source(&mut transaction, key, source_name).await?;
     transaction.commit().await?;
     Ok(revision)
 }

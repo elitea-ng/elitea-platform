@@ -399,3 +399,43 @@ async fn a_limited_model_keeps_at_most_its_permits_in_flight_and_a_stop_drops_th
     let _ = holder.await;
     assert_eq!(limit.available_permits(), 1);
 }
+
+// An extraction checkpoint (#3907) is reused only under the prompt version
+// it was written with: a prompt change that does not bump the version
+// would reuse answers to the old prompts.
+#[test]
+fn the_prompt_version_is_bumped_with_the_prompts() {
+    assert_eq!(
+        crate::ingest::files::content_hash(assets::ASSET),
+        PROMPTS_SHA256,
+        "the prompts asset changed: bump extract::PROMPT_VERSION and set PROMPTS_SHA256 to the new digest"
+    );
+}
+
+#[tokio::test]
+async fn a_stored_extraction_reads_back_as_it_was() {
+    let (model, _) = scripted(
+        |_| {
+            r#"[{"id": "r", "type": "Business Rules", "name": "Refund window", "line_start": 3,
+                 "line_end": 9, "properties": {"description": "Refunds within 30 days"}}]"#
+                .to_owned()
+        },
+        |_| r#"[{"fact_type": "decision", "title": "Refunds go through Billing"}]"#.to_owned(),
+        |_| "[]".to_owned(),
+    );
+    let names = HashSet::new();
+    let input = FileInput {
+        path: "docs/refunds.md",
+        text: "# Refunds\n\nRefunds are accepted within 30 days.\n",
+        content_hash: "h1",
+        source_toolkit: "repo",
+        parser_names: &names,
+    };
+    let extraction = extract_file(&model, &input, quick(), &StopSignal::default())
+        .await
+        .expect("extracted");
+    assert_eq!(extraction.entities.len(), 2, "{extraction:?}");
+    let stored = extraction_to_value(&extraction);
+    assert_eq!(extraction_from_value(&stored), Some(extraction));
+    assert_eq!(extraction_from_value(&json!({"entities": "no"})), None);
+}

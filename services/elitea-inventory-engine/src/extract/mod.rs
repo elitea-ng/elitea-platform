@@ -118,6 +118,18 @@ pub fn gateway_model(client: elitea_model_client::chat::ChatClient, stop: StopSi
     })
 }
 
+/// The version of what the model stage makes of a file: the prompts and
+/// type tables ([`assets`]), the chunking ([`chunk`]) and the conversion
+/// of an answer. An extraction checkpoint (#3907) written under another
+/// version is never reused, so bump this whenever any of them changes. A
+/// test fails while the prompts asset differs from [`PROMPTS_SHA256`]:
+/// update both together.
+pub const PROMPT_VERSION: &str = "1";
+
+/// The SHA-256 of the prompts asset ([`assets::ASSET`]) that
+/// [`PROMPT_VERSION`] was set for.
+pub const PROMPTS_SHA256: &str = "72cf48ae618ef4d6fe1a3073fa1ed7c04dc037f2ee0871035400a80718189616";
+
 /// How the extractors retry a failed call (a refusal, a transport error,
 /// an answer that is not JSON) and how much runs at once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -884,6 +896,19 @@ pub async fn extract_relations(
     tuning: Tuning,
     stop: &StopSignal,
 ) -> Result<Vec<PendingRelation>, EngineError> {
+    let Some(prompt) = relation_prompt(text, file_entities) else {
+        return Ok(Vec::new());
+    };
+    Ok(ask_relations(model, &prompt, tuning, stop)
+        .await?
+        .map(|answer| resolve_relations(&answer, path, resolver))
+        .unwrap_or_default())
+}
+
+/// The relation prompt of one file ([`extract_relations`]), or `None` when
+/// fewer than two of its entities are listed (no call is made).
+#[must_use]
+pub fn relation_prompt(text: &str, file_entities: &[(String, String, String)]) -> Option<String> {
     let listed: Vec<&(String, String, String)> = file_entities
         .iter()
         .filter(|(_, name, kind)| {
@@ -898,7 +923,7 @@ pub async fn extract_relations(
         .take(20)
         .collect();
     if listed.len() < 2 {
-        return Ok(Vec::new());
+        return None;
     }
     let entities_list = listed
         .iter()
@@ -906,20 +931,44 @@ pub async fn extract_relations(
         .collect::<Vec<_>>()
         .join("\n");
     let content: String = text.chars().take(4000).collect();
-    let prompt = assets::render(
+    Some(assets::render(
         &assets::assets().prompts.relation,
         &[
             ("content", &content),
             ("entities_list", &entities_list),
             ("schema_section", ""),
         ],
-    );
+    ))
+}
+
+/// The model's answer to a relation prompt, or `None` when every attempt
+/// failed (no relation, as in Python).
+///
+/// # Errors
+///
+/// Only a stop.
+pub async fn ask_relations(
+    model: &Model,
+    prompt: &str,
+    tuning: Tuning,
+    stop: &StopSignal,
+) -> Result<Option<Vec<Value>>, EngineError> {
     let delay = |n: u32| tuning.retry_unit / 10 * 2u32.saturating_pow(n - 1);
-    let answer = match ask_json(model, &prompt, tuning, delay, stop).await {
-        Ok(answer) => answer,
-        Err(error) if is_cancel(&error) => return Err(error),
-        Err(_) => return Ok(Vec::new()),
-    };
+    match ask_json(model, prompt, tuning, delay, stop).await {
+        Ok(answer) => Ok(Some(answer)),
+        Err(error) if is_cancel(&error) => Err(error),
+        Err(_) => Ok(None),
+    }
+}
+
+/// The relations of a relation answer found in `path`, resolved against
+/// `resolver`: both ends known and confidence 0.5 or more.
+#[must_use]
+pub fn resolve_relations(
+    answer: &[Value],
+    path: &str,
+    resolver: &IdResolver,
+) -> Vec<PendingRelation> {
     let mut relations: Vec<PendingRelation> = Vec::new();
     for relation in answer {
         let Value::Object(relation) = relation else {
@@ -949,7 +998,52 @@ pub async fn extract_relations(
             is_cross_file: false,
         });
     }
-    Ok(relations)
+    relations
+}
+
+/// The stored form of a file's model extraction (an extraction
+/// checkpoint, #3907).
+#[must_use]
+pub fn extraction_to_value(extraction: &ModelExtraction) -> Value {
+    let entities: Vec<Value> = extraction
+        .entities
+        .iter()
+        .map(|entity| {
+            json!({
+                "id": entity.id,
+                "name": entity.name,
+                "entity_type": entity.entity_type,
+                "citation": entity.citation.to_value(),
+                "properties": entity.properties,
+            })
+        })
+        .collect();
+    json!({"entities": entities, "failed_chunks": extraction.failed_chunks})
+}
+
+/// [`extraction_to_value`] read back; `None` for a value it did not write.
+#[must_use]
+pub fn extraction_from_value(value: &Value) -> Option<ModelExtraction> {
+    let text = |entity: &Value, key: &str| entity.get(key)?.as_str().map(str::to_owned);
+    let entities = value
+        .get("entities")?
+        .as_array()?
+        .iter()
+        .map(|entity| {
+            Some(ParsedEntity {
+                id: text(entity, "id")?,
+                name: text(entity, "name")?,
+                entity_type: text(entity, "entity_type")?,
+                citation: Citation::from_value(entity.get("citation")?),
+                properties: entity.get("properties")?.as_object()?.clone(),
+            })
+        })
+        .collect::<Option<Vec<_>>>()?;
+    let failed_chunks = usize::try_from(value.get("failed_chunks")?.as_u64()?).ok()?;
+    Some(ModelExtraction {
+        entities,
+        failed_chunks,
+    })
 }
 
 #[cfg(test)]

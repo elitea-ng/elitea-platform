@@ -982,7 +982,11 @@ impl NativeRunner {
             )
         });
         let options = RunOptions {
-            model: Some(ModelOptions::new(model)),
+            model: Some(ModelOptions {
+                // Extraction checkpoints (#3907) are reused by the same model only.
+                model_key: llm_model.to_owned(),
+                ..ModelOptions::new(model)
+            }),
             embeddings,
             full_rebuild: full_rebuild(params),
         };
