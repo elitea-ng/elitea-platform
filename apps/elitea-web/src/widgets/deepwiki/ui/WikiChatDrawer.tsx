@@ -42,7 +42,7 @@ import {
   readLocalWikiMessages,
 } from '../lib/chatStorage';
 import { ResearchTodosPanel } from './ResearchTodosPanel';
-import { WikiChatComposer } from './WikiChatComposer';
+import { WikiChatComposer, type WikiChatComposerProps } from './WikiChatComposer';
 import { WikiChatMessages } from './WikiChatMessages';
 import { WikiChatSessions } from './WikiChatSessions';
 import type { WikiFileAttachment } from './WikiFileAttach';
@@ -66,7 +66,7 @@ export interface WikiChatDrawerProps {
    * from the manifest the page already has open, so the picker can only offer
    * what the provider will accept for that version.
    */
-  readonly contextPages?: readonly string[];
+  readonly contextPages?: WikiChatComposerProps['contextPages'];
   /** A fresh identifier. Injected so a test can make ids predictable. */
   readonly newId?: () => string;
 }

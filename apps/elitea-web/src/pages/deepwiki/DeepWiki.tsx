@@ -27,7 +27,7 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { useWikiList, WikiList, WikiPageView } from '@/features/wiki-browser';
 import {
   chatPinsFor,
-  manifestPageKeys,
+  attachablePages,
   type RepositoryIdentity,
   type ToolkitSettings,
   type WikiManifest,
@@ -206,7 +206,7 @@ export function DeepWiki({
             setChatOpen(false);
           }}
           target={chatTarget}
-          contextPages={manifestPageKeys(open)}
+          contextPages={attachablePages(open)}
         />
       )}
     </Box>

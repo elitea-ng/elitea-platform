@@ -22,7 +22,7 @@ export { getArtifactSource, readArtifactSource } from './lib/artifactSource';
 export { wikiPageObjectKey } from './lib/pageKey';
 // Added with real versions (#3985): a manifest lists keys (v2) or page
 // descriptions (v3), and every reader goes through one normaliser.
-export { manifestPageKeys, manifestPages } from './lib/manifestPages';
+export { attachablePages, manifestPages } from './lib/manifestPages';
 export { chatPinsFor } from './lib/chatPins';
 export {
   fetchWikiManifest,

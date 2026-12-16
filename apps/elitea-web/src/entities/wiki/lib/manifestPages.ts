@@ -54,7 +54,14 @@ export function manifestPages(manifest: WikiManifest): WikiPageEntry[] {
   return entries;
 }
 
-/** The page keys of `manifest`: what a selection of pages names. */
-export function manifestPageKeys(manifest: WikiManifest | undefined): string[] {
-  return manifest === undefined ? [] : manifestPages(manifest).map((page) => page.key);
+/**
+ * The pages of `manifest` a question can be grounded in: every page but a
+ * failed one, whose object is empty. Attaching it would send an empty context
+ * block and an answer that looks grounded in a page it never saw.
+ */
+export function attachablePages(manifest: WikiManifest | undefined): { id: string; title: string }[] {
+  if (manifest === undefined) return [];
+  return manifestPages(manifest)
+    .filter((page) => !page.failed)
+    .map((page) => ({ id: page.key, title: page.title }));
 }

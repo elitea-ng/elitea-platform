@@ -16,7 +16,7 @@ import { waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { manifestPageKeys, type WikiManifest } from '@/entities/wiki';
+import { manifestPages, type WikiManifest } from '@/entities/wiki';
 import { getListObjectsResponseMock } from '@/shared/api/generated/artifacts/artifacts.msw';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
@@ -75,7 +75,7 @@ describe('the listing and the manifest agree', () => {
   // draft of this data listed two of the manifest's five pages).
   it('every page the manifest names is in the listing', () => {
     const listed = new Set(getListObjectsResponseMock().objects.map((o) => o.key));
-    expect(manifestPageKeys(MANIFEST).filter((page) => !listed.has(page))).toEqual([]);
+    expect(manifestPages(MANIFEST).map((page) => page.key).filter((page) => !listed.has(page))).toEqual([]);
   });
 
   it('no key speaks the legacy artifact path family', () => {

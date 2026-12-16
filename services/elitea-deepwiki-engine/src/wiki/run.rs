@@ -6,8 +6,7 @@
 use super::compose::{ComposeInput, Composed, FailedPage, VersionClock, compose, wrapper_message};
 use super::export::{ArtifactExporter, exporter_wiki_id};
 use super::pages::{
-    GeneratedPages, PAGE_FAILED_PREFIX, PageGenerator, generate_pages, max_symbols_per_page,
-    split_overloaded_pages,
+    GeneratedPages, PageGenerator, generate_pages, max_symbols_per_page, split_overloaded_pages,
 };
 use super::search::PageSearch;
 use super::spec::{PageStatus, WikiStructureSpec};
@@ -52,18 +51,6 @@ pub fn symbol_cap(node_count: usize, file_count: usize) -> usize {
     }
 }
 
-/// A failed page's error message: the page phase's error line for that
-/// title (`Page generation failed for {title}: {message}`), the message
-/// only; empty when there is none.
-fn page_error(errors: &[String], title: &str) -> String {
-    let prefix = format!("{PAGE_FAILED_PREFIX}{title}: ");
-    errors
-        .iter()
-        .find_map(|line| line.strip_prefix(&prefix))
-        .unwrap_or_default()
-        .to_owned()
-}
-
 /// Generate, export and compose.
 ///
 /// `started` is when `generate_wiki` began (the result's
@@ -93,7 +80,11 @@ pub async fn generate_wiki_pages<S: PageSearch + 'static>(
             page_id: p.page_id.clone(),
             title: p.title.clone(),
             status: p.status.as_str().to_owned(),
-            error: page_error(&pages.errors, &p.title),
+            error: pages
+                .page_errors
+                .get(&p.page_id)
+                .cloned()
+                .unwrap_or_default(),
         })
         .collect();
     let exporter = ArtifactExporter {
@@ -133,20 +124,4 @@ pub async fn generate_wiki_pages<S: PageSearch + 'static>(
         pages,
         composed,
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_failed_pages_error_is_its_own_line() {
-        let errors = [
-            "Page generation failed for Setup: timeout".to_owned(),
-            "Page generation failed for Setup guide: model refused".to_owned(),
-        ];
-        assert_eq!(page_error(&errors, "Setup guide"), "model refused");
-        assert_eq!(page_error(&errors, "Setup"), "timeout");
-        assert_eq!(page_error(&errors, "Other"), "");
-    }
 }

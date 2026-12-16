@@ -75,16 +75,63 @@ func manifestsOf(store *fakeStore, wikiID string) []string {
 
 func TestVersionsToPruneKeepsTheNewestFiveAndNeverTheCurrentOne(t *testing.T) {
 	ids := []string{stamp(1), stamp(2), stamp(3), stamp(4), stamp(5), stamp(6), "fixture-1"}
-	if got, want := run.VersionsToPrune(ids, stamp(6), 5), []string{stamp(1), "fixture-1"}; !reflect.DeepEqual(got, want) {
+	if got, want := run.VersionsToPrune(ids, nil, stamp(6), 5), []string{stamp(1), "fixture-1"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("pruned %v, want %v (an unstamped id counts as the oldest)", got, want)
 	}
 	// The version just written is kept even when its id is not the newest.
-	got := run.VersionsToPrune([]string{stamp(1), stamp(2), stamp(3), stamp(4), stamp(5), stamp(6)}, stamp(1), 5)
+	got := run.VersionsToPrune([]string{stamp(1), stamp(2), stamp(3), stamp(4), stamp(5), stamp(6)}, nil, stamp(1), 5)
 	if want := []string{stamp(2)}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("pruned %v, want %v", got, want)
 	}
-	if got := run.VersionsToPrune([]string{stamp(1), stamp(2)}, stamp(2), 5); got != nil {
+	if got := run.VersionsToPrune([]string{stamp(1), stamp(2)}, nil, stamp(2), 5); got != nil {
 		t.Fatalf("pruned %v from two versions", got)
+	}
+}
+
+// Version-2 manifests are kept until the wiki has five version-3 versions:
+// the first generations after the upgrade do not cut its history at once.
+func TestVersion2ManifestsGoOnlyOnceFiveVersion3VersionsExist(t *testing.T) {
+	legacy := map[string]bool{"20251101T000000Z-aaaaaaaa": true, "20251102T000000Z-bbbbbbbb": true}
+	old := []string{"20251101T000000Z-aaaaaaaa", "20251102T000000Z-bbbbbbbb"}
+	if got := run.VersionsToPrune(append([]string{stamp(1), stamp(2), stamp(3)}, old...), legacy, stamp(3), 5); got != nil {
+		t.Fatalf("three version-3 versions pruned %v", got)
+	}
+	got := run.VersionsToPrune(append([]string{stamp(1), stamp(2), stamp(3), stamp(4), stamp(5)}, old...), legacy, stamp(5), 5)
+	if want := []string{"20251102T000000Z-bbbbbbbb", "20251101T000000Z-aaaaaaaa"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("pruned %v, want %v", got, want)
+	}
+	// The first generation after the upgrade, over a wiki with many v2 versions.
+	store := versionedBucket(0)
+	for i := 1; i <= 9; i++ {
+		store.objects[fmt.Sprintf("%s/wiki_manifest_2025090%dT000000Z-0000000%d.json", versionedWiki, i, i)] = `{"pages": []}`
+	}
+	body, err := invoke(t, generationRunner(store, stamp(1)), "generate_wiki",
+		githubRequest("Document the notes service", map[string]any{"llm_settings": transport}))
+	if err != nil || body["status"] != "Completed" {
+		t.Fatalf("%v / %v", err, body)
+	}
+	if len(store.deleted) != 0 {
+		t.Fatalf("the first version-3 generation pruned %v", store.deleted)
+	}
+}
+
+// A wiki whose prune names more keys than one batch takes is pruned in
+// several batches of at most MaxDeleteBatch.
+func TestALargePruneIsBatched(t *testing.T) {
+	store := versionedBucket(6)
+	for i := 0; i < run.MaxDeleteBatch+5; i++ {
+		store.objects[fmt.Sprintf("%s/versions/%s/wiki_pages/s/p%04d.md", versionedWiki, stamp(1), i)] = "x"
+	}
+	if _, err := run.PruneWikiVersions(context.Background(), store, run.DefaultBucket, versionedWiki, stamp(6)); err != nil {
+		t.Fatal(err)
+	}
+	if store.largestBatch > run.MaxDeleteBatch {
+		t.Fatalf("a batch named %d keys", store.largestBatch)
+	}
+	for key := range store.objects {
+		if strings.Contains(key, "/versions/"+stamp(1)+"/") {
+			t.Fatalf("%s survived", key)
+		}
 	}
 }
 

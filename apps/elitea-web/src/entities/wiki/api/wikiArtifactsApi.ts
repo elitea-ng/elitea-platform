@@ -29,11 +29,24 @@ const WIKI_BUCKET = 'wiki-artifacts';
 /** A wiki manifest object key, e.g. `acme--repo--main/wiki_manifest_2026….json`. */
 const MANIFEST_KEY = /(^|\/)wiki_manifest[^/]*\.json$/;
 
-interface ObjectListEnvelope {
-  data?: { objects?: WikiObject[]; common_prefixes?: string[] };
+interface ObjectListPage {
   objects?: WikiObject[];
   common_prefixes?: string[];
+  /** Omitted when the listing is exhausted. */
+  next_cursor?: string;
 }
+
+interface ObjectListEnvelope extends ObjectListPage {
+  data?: ObjectListPage;
+}
+
+/**
+ * The most pages one listing follows. The route answers at most 1000 keys a
+ * page; a wiki keeps up to five versions of its pages (#3985), so a project
+ * with several wikis passes one page easily. A cursor that never ends is a
+ * server fault, and following it forever would hang the screen.
+ */
+const MAX_LIST_PAGES = 200;
 
 /**
  * Unwrap the eliteaFetch envelope.
@@ -74,13 +87,26 @@ function objectPath(projectId: string | number, bucket: string, key: string): st
   return `${objectsPath(projectId, bucket)}/${encodedKey}`;
 }
 
-/** Every object in the project's wiki bucket. */
+/**
+ * Every object in the project's wiki bucket, following the route's cursor to
+ * the end: a listing cut at its first page drops the wikis late in key order,
+ * and a delete built from it leaves their objects behind.
+ */
 export async function listWikiObjects(
   projectId: string | number,
   bucket: string = WIKI_BUCKET,
 ): Promise<WikiObject[]> {
-  const response = await eliteaFetch<ObjectListEnvelope>(objectsPath(projectId, bucket));
-  return unwrapData(response, (v) => v.objects as WikiObject[] | undefined) ?? [];
+  const objects: WikiObject[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
+    const query = cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`;
+    const response = await eliteaFetch<ObjectListEnvelope>(`${objectsPath(projectId, bucket)}${query}`);
+    objects.push(...(unwrapData(response, (v) => v.objects as WikiObject[] | undefined) ?? []));
+    const next = unwrapData(response, (v) => (typeof v.next_cursor === 'string' ? v.next_cursor : undefined));
+    if (next === undefined || next === '') return objects;
+    cursor = next;
+  }
+  throw new Error(`The wiki bucket listing did not end after ${String(MAX_LIST_PAGES)} pages.`);
 }
 
 /** The object keys that are wiki manifests. */

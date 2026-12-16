@@ -21,7 +21,11 @@ package run
 // manifest (written before #3985) has no folder: its pages are the shared
 // unversioned `{wiki_id}/wiki_pages/…` objects, which the newer version-2
 // manifests still name, so pruning one removes the manifest only; the shared
-// pages go with the wiki (delete_wiki). A folder whose manifest is gone (an
+// pages go with the wiki (delete_wiki). Version-2 manifests are pruned only
+// once the wiki holds KeptWikiVersions version-3 versions: the first
+// generations after the upgrade do not take a wiki's history from twenty
+// versions down to five at once, and a wiki ends at five either way. A folder
+// whose manifest is gone (an
 // earlier prune that removed the manifest and then failed) is a version too,
 // so the next prune finishes it.
 //
@@ -30,10 +34,12 @@ package run
 // fixture runners' `fixture-1`) counts as older than any stamped one. The
 // version just uploaded is never pruned, whatever its id.
 //
-// HOW. The manifests go first, in one batch, then the folders' objects in a
-// second: a reader that lists versions finds only complete ones, and a
-// failure between the two leaves folders the next prune collects. Failures
-// are logged by the caller and never fail the generation.
+// HOW. The manifests go first, then the folders' objects, each in batches of
+// at most MaxDeleteBatch keys (the artifact route's own cap): a reader that
+// lists versions finds only complete ones, and a failure between the two
+// leaves folders the next prune collects. A batch that fails stops the prune
+// before the folders of a version whose manifest survived are touched.
+// Failures are logged by the caller and never fail the generation.
 
 import (
 	"context"
@@ -106,23 +112,60 @@ func newer(a, b string) bool {
 	return a > b
 }
 
-// VersionsToPrune is which of ids go: everything but current and the newest
-// keep-1 others. The result is oldest last, deterministic for any input.
-func VersionsToPrune(ids []string, current string, keep int) []string {
-	others := make([]string, 0, len(ids))
+// VersionsToPrune is which of ids go. Of the versioned ids, everything but
+// current and the newest keep-1 others. The legacy (version-2) ids go only
+// when keep versioned versions remain; until then they are all kept. The
+// result is deterministic for any input, newest first within each kind.
+func VersionsToPrune(ids []string, legacy map[string]bool, current string, keep int) []string {
+	var others, old []string
 	seen := map[string]bool{current: true}
 	for _, id := range ids {
-		if !seen[id] {
-			seen[id] = true
+		if seen[id] {
+			continue
+		}
+		seen[id] = true
+		if legacy[id] {
+			old = append(old, id)
+		} else {
 			others = append(others, id)
 		}
 	}
-	sort.Slice(others, func(i, j int) bool { return newer(others[i], others[j]) })
-	kept := max(keep-1, 0)
-	if len(others) <= kept {
-		return nil
+	byAge := func(list []string) {
+		sort.Slice(list, func(i, j int) bool { return newer(list[i], list[j]) })
 	}
-	return others[kept:]
+	byAge(others)
+	byAge(old)
+	kept := max(keep-1, 0)
+	var pruned []string
+	if len(others) > kept {
+		pruned = append(pruned, others[kept:]...)
+	}
+	if min(len(others), kept)+1 >= keep {
+		pruned = append(pruned, old...)
+	}
+	return pruned
+}
+
+// MaxDeleteBatch is the most keys one batch delete names: the artifact
+// route refuses a larger batch.
+const MaxDeleteBatch = 1000
+
+// DeleteInBatches deletes keys in batches of at most MaxDeleteBatch, in order,
+// and stops at the first batch that errors. It answers what was deleted and
+// which keys failed across every batch it sent.
+func DeleteInBatches(ctx context.Context, store artifacts.Store, bucket string, keys []string) ([]string, []artifacts.Failure, error) {
+	var deleted []string
+	var failed []artifacts.Failure
+	for start := 0; start < len(keys); start += MaxDeleteBatch {
+		batch := keys[start:min(start+MaxDeleteBatch, len(keys))]
+		gone, refused, err := store.DeleteBatch(ctx, bucket, batch)
+		deleted = append(deleted, gone...)
+		failed = append(failed, refused...)
+		if err != nil {
+			return deleted, failed, err
+		}
+	}
+	return deleted, failed, nil
 }
 
 // PruneWikiVersions removes the versions of wikiID beyond the newest
@@ -138,10 +181,14 @@ func PruneWikiVersions(ctx context.Context, store artifacts.Store, bucket, wikiI
 	}
 	versions := wikiVersions(wikiID, listed)
 	ids := make([]string, 0, len(versions))
-	for id := range versions {
+	legacy := map[string]bool{}
+	for id, v := range versions {
 		ids = append(ids, id)
+		// A manifest with no version folder is a version-2 one: its pages are
+		// the shared unversioned objects.
+		legacy[id] = id != current && len(v.objects) == 0
 	}
-	pruned := VersionsToPrune(ids, current, KeptWikiVersions)
+	pruned := VersionsToPrune(ids, legacy, current, KeptWikiVersions)
 	if len(pruned) == 0 {
 		return 0, nil
 	}
@@ -154,7 +201,7 @@ func PruneWikiVersions(ctx context.Context, store artifacts.Store, bucket, wikiI
 		if len(batch) == 0 {
 			continue
 		}
-		_, failed, err := store.DeleteBatch(ctx, bucket, batch)
+		_, failed, err := DeleteInBatches(ctx, store, bucket, batch)
 		if err != nil {
 			return 0, fmt.Errorf("deleting %d objects of older versions: %w", len(batch), err)
 		}

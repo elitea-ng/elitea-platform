@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { manifestPageKeys, manifestPages } from './manifestPages';
+import { attachablePages, manifestPages } from './manifestPages';
 
 describe('manifestPages (#3985)', () => {
   it('reads a version-2 manifest: keys only, titled by file name', () => {
@@ -38,10 +38,19 @@ describe('manifestPages (#3985)', () => {
 
   it('drops an entry with no key instead of listing a page that cannot load', () => {
     const pages = ['', { key: '' }, 'w/wiki_pages/a.md'] as unknown as string[];
-    expect(manifestPageKeys({ wiki_id: 'w', pages })).toEqual(['w/wiki_pages/a.md']);
+    expect(manifestPages({ wiki_id: 'w', pages }).map((page) => page.key)).toEqual(['w/wiki_pages/a.md']);
   });
 
-  it('answers no keys for no manifest', () => {
-    expect(manifestPageKeys(undefined)).toEqual([]);
+  it('offers every page but a failed one as attachable context, with its title', () => {
+    expect(
+      attachablePages({
+        wiki_id: 'w',
+        pages: [
+          { key: 'w/versions/v/wiki_pages/a.md', title: 'A', status: 'ok' },
+          { key: 'w/versions/v/wiki_pages/b.md', title: 'B', status: 'failed', error: 'timeout' },
+        ],
+      }),
+    ).toEqual([{ id: 'w/versions/v/wiki_pages/a.md', title: 'A' }]);
+    expect(attachablePages(undefined)).toEqual([]);
   });
 });
