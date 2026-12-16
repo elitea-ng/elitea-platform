@@ -5118,5 +5118,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. È attivo per questo agente: puoi disattivarlo.",
   "shared.ui.filterBar.clear": "Cancella filtri",
   "pages.admin.accessHistory.filter.group": "Filtri della cronologia degli accessi",
-  "features.agentLifecycle.publish.blockedByPolicy": "La pubblicazione è bloccata su questo deployment per questo progetto. Un amministratore può cambiarlo in Funzionalità, sotto Pubblicazione degli agenti."
+  "features.agentLifecycle.publish.blockedByPolicy": "La pubblicazione è bloccata su questo deployment per questo progetto. Un amministratore può cambiarlo in Funzionalità, sotto Pubblicazione degli agenti.",
+  "chat-participants.modal.save": "Salva",
+  "chat-participants.modal.wholeTeam": "Tutto il team: {{count}} colleghi"
 }

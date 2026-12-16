@@ -78,14 +78,27 @@ export interface AddParticipantParams {
   readonly participants: readonly ParticipantAddInput[];
 }
 
-/** Response: the participants of THIS request only, in request order (added or already present; legacy parity, F5). */
-export async function addParticipantIntoConversation(params: AddParticipantParams): Promise<Participant[]> {
+/** `addConversationParticipants` takes at most this many rows per request (v2.yaml `maxItems: 100`). */
+const PARTICIPANT_BATCH_LIMIT = 100;
+
+/**
+ * Response: the participants of THIS request only, in request order (added or already present; legacy parity, F5).
+ *
+ * A longer list (a whole team, issue 3909) is sent in batches of `PARTICIPANT_BATCH_LIMIT`, one after another. Each
+ * batch is all-or-nothing on the server and a repeated add is answered with the existing row, so retrying after a
+ * failed batch is safe.
+ */
+export function addParticipantIntoConversation(params: AddParticipantParams): Promise<Participant[]> {
   const { projectId, conversationId, participants } = params;
-  const wire = await fetchData<readonly ParticipantWire[]>(
-    `/elitea_core/participants/prompt_lib/${String(projectId)}/${conversationId}`,
-    { method: 'POST', body: JSON.stringify(participants), headers: { 'Content-Type': 'application/json' } },
-  );
-  return normaliseParticipants(wire);
+  const url = `/elitea_core/participants/prompt_lib/${String(projectId)}/${conversationId}`;
+  const batches: (readonly ParticipantAddInput[])[] = [];
+  for (let start = 0; start === 0 || start < participants.length; start += PARTICIPANT_BATCH_LIMIT) {
+    batches.push(participants.slice(start, start + PARTICIPANT_BATCH_LIMIT));
+  }
+  // Sequential on purpose: each batch is its own transaction, and the answer keeps the request's order.
+  const post = (batch: readonly ParticipantAddInput[]) =>
+    fetchData<readonly ParticipantWire[]>(url, { method: 'POST', body: JSON.stringify(batch), headers: { 'Content-Type': 'application/json' } }).then(normaliseParticipants);
+  return batches.reduce<Promise<Participant[]>>((prior, batch) => prior.then(async (rows) => [...rows, ...(await post(batch))]), Promise.resolve([]));
 }
 
 export function useAddParticipantMutation(): UseMutationResult<Participant[], Error, AddParticipantParams> {

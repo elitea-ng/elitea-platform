@@ -5118,5 +5118,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}。このエージェントではオンになっています。オフにできます。",
   "shared.ui.filterBar.clear": "フィルターをクリア",
   "pages.admin.accessHistory.filter.group": "アクセス履歴のフィルター",
-  "features.agentLifecycle.publish.blockedByPolicy": "このデプロイメントでは、このプロジェクトの公開がブロックされています。管理者は「機能」の「エージェント公開」で変更できます。"
+  "features.agentLifecycle.publish.blockedByPolicy": "このデプロイメントでは、このプロジェクトの公開がブロックされています。管理者は「機能」の「エージェント公開」で変更できます。",
+  "chat-participants.modal.save": "保存",
+  "chat-participants.modal.wholeTeam": "チーム全員: {{count}} 人のメンバー"
 }

@@ -5,7 +5,7 @@ import type { ChatBoxInvite } from './hooks/useChatBoxInvite';
 import { ChatBoxInvitePicker } from './ChatBoxInvitePicker';
 
 function invite(overrides: Partial<ChatBoxInvite['picker']> = {}): ChatBoxInvite {
-  return { menu: { count: 0, onOpen: vi.fn() }, wrapCreated: (onCreated) => onCreated, picker: { open: false, onClose: vi.fn(), onAddUsers: vi.fn(), participants: [], error: undefined, onDismissError: vi.fn(), ...overrides } };
+  return { menu: { count: 0, onOpen: vi.fn() }, wrapCreated: (onCreated) => onCreated, picker: { open: false, onClose: vi.fn(), onAddUsers: vi.fn(), selected: [], error: undefined, onDismissError: vi.fn(), ...overrides } };
 }
 
 describe('ChatBoxInvitePicker', () => {

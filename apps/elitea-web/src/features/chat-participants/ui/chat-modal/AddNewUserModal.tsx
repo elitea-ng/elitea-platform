@@ -30,6 +30,8 @@ import { useGetCurrentAuthor } from '@/shared/api/generated/social/social';
 
 import { t } from '@/shared/i18n';
 
+import { WholeTeamOption } from './WholeTeamOption';
+
 /**
  * "Currently selected project id" — local duplicate of `features/chat-input/
  * api/useSelectedProjectId.ts` (and every other Wave-2 feature slice's own
@@ -86,7 +88,23 @@ interface AddNewUserModalProps {
   types?: string[];
   /** The project filter. */
   projectFilter?: 'all' | 'public' | 'teamProject';
+  /**
+   * People already invited, shown checked when the picker opens (issue 3910). They can be unchecked, so the
+   * confirmation answers the WHOLE invited set, and it is enabled even when everybody was unchecked.
+   */
+  initialSelected?: readonly Record<string, unknown>[];
 }
+
+/** The confirmation: "Save" when the picker opened on people already invited, since it then answers the whole set. */
+function ConfirmButton({ editsInvited, count, onClick }: { readonly editsInvited: boolean; readonly count: number; readonly onClick: () => void }): React.ReactElement {
+  return (
+    <Button onClick={onClick} disabled={count === 0 && !editsInvited} variant="contained" data-testid="add-participants-confirm">
+      {editsInvited ? t('chat-participants.modal.save', 'Save') : t('chat-participants.modal.addSelected', 'Add Selected')}
+    </Button>
+  );
+}
+
+const NOBODY: readonly Record<string, unknown>[] = [];
 
 /**
  * Current-user identity, resolved the same way every other Wave-2 unit's own
@@ -110,12 +128,13 @@ function useCurrentAuthorProfile(): SocialAuthorProfile | undefined {
  * to a conversation.
  */
 const AddNewUserModal = memo((props: AddNewUserModalProps): React.ReactElement => {
-  const { open, onClose, onAddUsers, participants, types = ['user'], projectFilter } = props;
+  const { open, onClose, onAddUsers, participants, types = ['user'], projectFilter, initialSelected = NOBODY } = props;
+  const editsInvited = initialSelected.length > 0;
 
   const projectId = useSelectedProjectId();
   const currentAuthor = useCurrentAuthorProfile();
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedUsers, setSelectedUsers] = useState<Record<string, unknown>[]>([]);
+  const [selectedUsers, setSelectedUsers] = useState<Record<string, unknown>[]>(() => [...initialSelected]);
 
   // Use the entity hook for candidate aggregation
   const { participants: candidates, isLoading } = useParticipants({
@@ -154,8 +173,8 @@ const AddNewUserModal = memo((props: AddNewUserModalProps): React.ReactElement =
 
   const handleSelectUser = useCallback((user: Record<string, unknown>) => {
     setSelectedUsers((prev) => {
-      const exists = prev.some((u) => u.id === user.id);
-      if (exists) return prev.filter((u) => u.id !== user.id);
+      const exists = prev.some((u) => String(u.id) === String(user.id));
+      if (exists) return prev.filter((u) => String(u.id) !== String(user.id));
       return [...prev, user];
     });
   }, []);
@@ -171,11 +190,11 @@ const AddNewUserModal = memo((props: AddNewUserModalProps): React.ReactElement =
   // the current selection immediately, matching the "Add Selected" button.
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLDivElement>) => {
-      if (event.key !== 'Enter' || selectedUsers.length === 0) return;
+      if (event.key !== 'Enter' || (selectedUsers.length === 0 && !editsInvited)) return;
       event.preventDefault();
       handleAddSelected();
     },
-    [selectedUsers, handleAddSelected],
+    [selectedUsers, editsInvited, handleAddSelected],
   );
 
   return (
@@ -198,6 +217,7 @@ const AddNewUserModal = memo((props: AddNewUserModalProps): React.ReactElement =
           {!isLoading && visibleCandidates.length === 0 && (
             <Typography variant="bodyMedium" component="p" color="text.disabled">{t('chat-participants.modal.noResults', 'No participants found')}</Typography>
           )}
+          <WholeTeamOption candidates={visibleCandidates} searchQuery={searchQuery} selectedUsers={selectedUsers} setSelectedUsers={setSelectedUsers} />
           {visibleCandidates.map((candidate) => {
             // `candidate` is a `ParticipantEntityItem` (`label`/`data`, not
             // `entity_meta`/`id`) — `candidate.data` is the raw wire row
@@ -205,7 +225,7 @@ const AddNewUserModal = memo((props: AddNewUserModalProps): React.ReactElement =
             const candidateId = candidate.data?.id;
             const rowKey = typeof candidateId === 'string' || typeof candidateId === 'number' ? String(candidateId) : candidate.label;
             const name = candidate.label || t('chat-participants.common.unknown', 'Unknown');
-            const isSelected = selectedUsers.some((u) => u.id === candidateId);
+            const isSelected = selectedUsers.some((u) => String(u.id) === String(candidateId));
             return (
               <Box
                 key={rowKey}
@@ -242,14 +262,7 @@ const AddNewUserModal = memo((props: AddNewUserModalProps): React.ReactElement =
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{t('chat-participants.modal.cancel', 'Cancel')}</Button>
-        <Button
-          onClick={handleAddSelected}
-          disabled={selectedUsers.length === 0}
-          variant="contained"
-          data-testid="add-participants-confirm"
-        >
-          {t('chat-participants.modal.addSelected', 'Add Selected')}
-        </Button>
+        <ConfirmButton editsInvited={editsInvited} count={selectedUsers.length} onClick={handleAddSelected} />
       </DialogActions>
     </Dialog>
   );

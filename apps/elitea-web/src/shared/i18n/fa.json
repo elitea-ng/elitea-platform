@@ -5118,5 +5118,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. برای این عامل روشن است: می‌توانید آن را خاموش کنید.",
   "shared.ui.filterBar.clear": "پاک کردن فیلترها",
   "pages.admin.accessHistory.filter.group": "فیلترهای سابقه دسترسی",
-  "features.agentLifecycle.publish.blockedByPolicy": "انتشار در این استقرار برای این پروژه مسدود است. مدیر می‌تواند آن را در بخش قابلیت‌ها، زیر انتشار عامل تغییر دهد."
+  "features.agentLifecycle.publish.blockedByPolicy": "انتشار در این استقرار برای این پروژه مسدود است. مدیر می‌تواند آن را در بخش قابلیت‌ها، زیر انتشار عامل تغییر دهد.",
+  "chat-participants.modal.save": "ذخیره",
+  "chat-participants.modal.wholeTeam": "کل تیم: {{count}} هم‌تیمی"
 }

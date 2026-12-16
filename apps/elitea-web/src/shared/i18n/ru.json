@@ -5118,5 +5118,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}. Для этого агента он включён: его можно выключить.",
   "shared.ui.filterBar.clear": "Очистить фильтры",
   "pages.admin.accessHistory.filter.group": "Фильтры истории доступа",
-  "features.agentLifecycle.publish.blockedByPolicy": "Публикация заблокирована в этом развёртывании для этого проекта. Администратор может изменить это в разделе «Функции», «Публикация агентов»."
+  "features.agentLifecycle.publish.blockedByPolicy": "Публикация заблокирована в этом развёртывании для этого проекта. Администратор может изменить это в разделе «Функции», «Публикация агентов».",
+  "chat-participants.modal.save": "Сохранить",
+  "chat-participants.modal.wholeTeam": "Вся команда: {{count}} участников"
 }
