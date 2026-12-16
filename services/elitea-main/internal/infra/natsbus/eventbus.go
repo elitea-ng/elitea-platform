@@ -16,6 +16,7 @@
 //
 //	project:123:presence → elitea.events.project.123.presence  (PresenceSubjectRoot)
 //	project:123:events   → gateway.events.project.123.events   (SubjectRoot)
+//	security:signals     → elitea.events.security.signals      (PresenceSubjectRoot)
 //
 // The families are separate on purpose (#1076). elitea.events.> is
 // elitea-main's own subject space in its own NATS account (MAIN), and only
@@ -89,6 +90,12 @@ const workspaceSuffix = ":workspace"
 // presence.
 const conversationsSuffix = ":conversations"
 
+// securitySignalsChannel is the security signal live feed (ADR-0058 E5.12):
+// security:signals → elitea.events.security.signals, elitea-main's own
+// account, like presence. One platform-wide subject, not a project family:
+// the stream route filters each frame by the viewer's projects.
+const securitySignalsChannel = "security:signals"
+
 // ConnectTimeout bounds the initial dial and every request the client makes so
 // a NATS partition fails fast rather than hanging (design §8.5, matches the
 // gateway NATS client's 1s Timeout).
@@ -104,6 +111,7 @@ type natsConn interface {
 	RTT() (time.Duration, error)
 	Drain() error
 	IsClosed() bool
+	IsConnected() bool
 	Close()
 }
 
@@ -174,6 +182,9 @@ func New(conn natsConn, source string, opts ...Option) *EventBus {
 func subjectFor(channel string) string {
 	if channel == "" {
 		return SubjectRoot
+	}
+	if channel == securitySignalsChannel {
+		return PresenceSubjectRoot + ".security.signals"
 	}
 	if (strings.HasSuffix(channel, presenceSuffix) || strings.HasSuffix(channel, workspaceSuffix) ||
 		strings.HasSuffix(channel, conversationsSuffix)) &&
@@ -264,6 +275,13 @@ func (eb *EventBus) Subscribe(ctx context.Context, channel string, handler Event
 			}
 		}
 	}()
+}
+
+// Live reports whether the bus is connected to its server right now: false
+// while it reconnects or after it closed. A subscription made on a bus that is
+// not live carries nothing until the connection returns.
+func (eb *EventBus) Live() bool {
+	return eb != nil && eb.conn != nil && !eb.conn.IsClosed() && eb.conn.IsConnected()
 }
 
 // Raw returns a receive-only channel of decoded events for a channel, plus a

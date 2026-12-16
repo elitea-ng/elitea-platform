@@ -41,6 +41,11 @@ impl DockerSupervisor {
         {
             return Err(SupervisorError::Invalid);
         }
+        // Skill-script wheel bundles are verified and mounted read-only at
+        // `/workspace/wheels` during `provision_inert`; no Pyodide/Deno export applies.
+        if request.skill_script().is_some() {
+            return Ok(());
+        }
         // Python metadata and native ready proofs are committed after complete hydration.
         // Native metadata alone does not prove language-owned hydration finished.
         // No network transfer occurs after this proof and before durable dispatch.

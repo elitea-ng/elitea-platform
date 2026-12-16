@@ -20,6 +20,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/db/sqlcgen"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applications"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenant"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/tenantschema"
@@ -69,6 +70,13 @@ func (r *ApplicationsRepo) hasLifecycleRegistry(ctx context.Context, q sqlExecut
 	return ready, nil
 }
 
+// hasEntityToolID reports whether the tenant's entity_tool_mapping has the
+// entity_id column (tenant migration 0125). schema is the QUOTED identifier
+// every caller here interpolates (`"p_1"`, from tenantSchema);
+// information_schema stores the bare name, so the probe compares the name with
+// its quotes removed. Comparing the quoted form never matched, the copy then
+// left out the NOT NULL entity_id, and Save As Version with tools failed with
+// 23502 (#2927).
 func (r *ApplicationsRepo) hasEntityToolID(ctx context.Context, q sqlExecutor, schema string) (bool, error) {
 	if _, ok := r.entityToolIDReady.Load(schema); ok {
 		return true, nil
@@ -78,7 +86,7 @@ func (r *ApplicationsRepo) hasEntityToolID(ctx context.Context, q sqlExecutor, s
 		SELECT EXISTS (
 			SELECT 1 FROM information_schema.columns
 			WHERE table_schema = $1 AND table_name = 'entity_tool_mapping' AND column_name = 'entity_id'
-		)`, schema).Scan(&ready); err != nil {
+		)`, strings.Trim(schema, `"`)).Scan(&ready); err != nil {
 		return false, err
 	}
 	if ready {
@@ -486,6 +494,8 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 	}
 
 	selectArgs := append([]any{}, args...)
+	selectArgs = append(selectArgs, kinds, access.ActorID)
+	pinnedFirst := pinnedFirstSQL(s, "a.id", fmt.Sprintf("$%d", len(selectArgs)-1), fmt.Sprintf("$%d", len(selectArgs)))
 	limitIdx := len(selectArgs) + 1
 	// Every tag of every version of the application, by name, deduplicated
 	// and sorted.
@@ -521,7 +531,10 @@ func (r *ApplicationsRepo) List(ctx context.Context, req applications.ListReques
 		// The old join gave the list the account whose user id happened to
 		// equal the project id — user 1 in nearly every deployment.
 		` LEFT JOIN public.auth_core__user u ON u.id = av.author_id` + where +
-		fmt.Sprintf(` ORDER BY %s %s, a.id ASC LIMIT $%d OFFSET $%d`, applicationListSort(s, req.SortBy), strings.ToUpper(req.SortOrder), limitIdx, limitIdx+1)
+		// The caller's pinned entities come first, whatever the sort: "Pin to top"
+		// is a promise about the list order, not only about the Pinned group
+		// (#3793). The pin is the caller's own, so two users see different heads.
+		fmt.Sprintf(` ORDER BY %s DESC, %s %s, a.id ASC LIMIT $%d OFFSET $%d`, pinnedFirst, applicationListSort(s, req.SortBy), strings.ToUpper(req.SortOrder), limitIdx, limitIdx+1)
 	offset := (page - 1) * pageSize
 	if req.Offset != nil {
 		offset = *req.Offset
@@ -857,6 +870,10 @@ func (r *ApplicationsRepo) Delete(ctx context.Context, projectID, applicationID 
 	if err := r.deleteApplicationRows(ctx, tx, s, projectID, applicationID); err != nil {
 		return err
 	}
+	// The skill versions the agent's publishes froze go with it (#3714).
+	if err := PurgeUnreferencedFrozenSkillVersionsTx(ctx, tx, s, projectID); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
@@ -889,6 +906,21 @@ func (r *ApplicationsRepo) deleteApplicationRows(ctx context.Context, tx pgx.Tx,
 	}
 	if err := deleteSubAgentReferencesOf(ctx, tx, s, applicationID); err != nil {
 		return err
+	}
+	// The skill attachments of the versions. The table has no version foreign
+	// key, so they outlived the agent, and the frozen skill versions a publish
+	// pinned through them could never be purged (#3714).
+	var skillMapping *string
+	if err := tx.QueryRow(ctx, `SELECT to_regclass($1)::text`,
+		"p_"+projectID+".entity_skill_mapping").Scan(&skillMapping); err != nil {
+		return fmt.Errorf("applications: delete: probe entity_skill_mapping: %w", err)
+	}
+	if skillMapping != nil {
+		if _, err := tx.Exec(ctx, fmt.Sprintf(
+			`DELETE FROM %[1]s.entity_skill_mapping WHERE entity_version_id IN (SELECT id FROM %[1]s.application_versions WHERE application_id = $1)`, s),
+			applicationID); err != nil {
+			return fmt.Errorf("applications: delete skill attachments: %w", err)
+		}
 	}
 	if _, err := tx.Exec(ctx, fmt.Sprintf(`DELETE FROM %s.application_versions WHERE application_id = $1`, s), applicationID); err != nil {
 		return fmt.Errorf("applications: delete versions: %w", err)
@@ -1116,6 +1148,15 @@ func (r *ApplicationsRepo) CreateVersion(ctx context.Context, projectID, applica
 				SourceVersionID: v.CopySkillsFromVersionID,
 				TargetVersionID: created.ID,
 			}); err != nil {
+				return err
+			}
+			// A version made from a PUBLISHED one is a draft: it follows the
+			// live skills, not the copies frozen at the publish (#3714).
+			targetID, convErr := strconv.ParseInt(created.ID, 10, 64)
+			if convErr != nil {
+				return fmt.Errorf("applications: create version: id %q: %w", created.ID, convErr)
+			}
+			if err := ThawSkillAttachmentsTx(ctx, tx, s, targetID); err != nil {
 				return err
 			}
 		}
@@ -1438,7 +1479,8 @@ func (r *ApplicationsRepo) updateVersion(ctx context.Context, q relationReader, 
 		if err != nil {
 			return applications.Version{}, err
 		}
-		appendSet("meta = COALESCE(meta, '{}'::jsonb) || $%d::jsonb", encoded)
+		// A stored sandbox switch goes with the save on a deployment without one (#3751).
+		appendSet("meta = "+internaltools.StripSQL("COALESCE(meta, '{}'::jsonb) || $%[1]d::jsonb"), encoded)
 	}
 	if v.PipelineSettings != nil {
 		encoded, err := encodeJSONObject(v.PipelineSettings)

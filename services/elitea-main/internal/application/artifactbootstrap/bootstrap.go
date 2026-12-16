@@ -29,7 +29,7 @@ const (
 // internal/api/router.go's artifactRepoAdapter uses.
 type Repository interface {
 	GetBucket(ctx context.Context, projectID int64, name string) (repos.BucketRow, error)
-	ListBuckets(ctx context.Context, projectID int64) ([]repos.BucketRow, error)
+	ListBucketsForTeardown(ctx context.Context, projectID int64) ([]repos.BucketRow, error)
 	CreateBucket(ctx context.Context, input repos.NewBucketInput) (repos.BucketRow, error)
 	SoftDeleteBucket(ctx context.Context, id int64) error
 	DeleteObjects(ctx context.Context, bucketID int64, keys []string) error
@@ -87,7 +87,8 @@ func (b *Bootstrapper) BootstrapProjectBuckets(ctx context.Context, projectID st
 }
 
 // TeardownProjectBuckets soft-deletes EVERY live bucket of the project, the
-// system pair and every bucket a user created, and purges every object in
+// system pair, the hidden workspace bucket (#3530) and every bucket a user
+// created, and purges every object in
 // them: the physical bytes (ObjectStore.DeleteBatch) and their metadata rows
 // (Repository.DeleteObjects). It is idempotent: a project with no live bucket
 // is a no-op.
@@ -102,7 +103,7 @@ func (b *Bootstrapper) TeardownProjectBuckets(ctx context.Context, projectID str
 	if err != nil {
 		return err
 	}
-	buckets, err := b.repo.ListBuckets(ctx, id)
+	buckets, err := b.repo.ListBucketsForTeardown(ctx, id)
 	if err != nil {
 		return fmt.Errorf("list project buckets: %w", err)
 	}

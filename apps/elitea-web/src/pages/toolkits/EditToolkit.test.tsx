@@ -668,6 +668,25 @@ describe('EditToolkit credential warning on the stored credential check', () => 
     await waitFor(() => expect(saveToolkit).toHaveBeenCalledTimes(1));
   });
 
+  // #3777: an over-limit name turns Save off (it used to stay lit and a click sent nothing).
+  it('turns Save off while the name is over 128 characters', async () => {
+    mockCredentialEndpoints([]);
+    const saveToolkit = vi.fn().mockResolvedValue({ id: 'tk-1' });
+    const user = userEvent.setup();
+
+    renderToolkitsRoute(withShell(<EditToolkit deps={{ saveToolkit }} />), '/toolkits/latest/tk-1', { projectId: 'proj-1' });
+
+    await screen.findByText('My GitHub');
+    await editToolkitName(user);
+    const saveButton = screen.getByTestId('toolkit-save-button');
+    await waitFor(() => expect(saveButton).toBeEnabled());
+
+    await user.click(screen.getByRole('textbox', { name: /Toolkit Name/i }));
+    await user.paste('n'.repeat(130));
+    await waitFor(() => expect(saveButton).toBeDisabled());
+    expect(saveToolkit).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['unreachable', 'Could not reach the provider with this credential.'],
     ['unsupported_type', 'Checking connection is not supported yet for configuration type github'],

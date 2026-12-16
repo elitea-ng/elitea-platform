@@ -14,6 +14,7 @@ var builtInServerCapabilities = []string{
 	runtimedomain.CapabilityPausedWriter,
 	runtimedomain.CapabilityGovernedSecurityContext,
 	runtimedomain.CapabilityPipelineTraceV1,
+	runtimedomain.CapabilityPipelineStateWritersV1,
 	runtimedomain.CapabilityWorkerEgressProxyRenewal,
 }
 
@@ -93,6 +94,10 @@ func (s *Server) serverCapabilitiesForClaim(command *runtimev1.WorkerCommandV1) 
 			return nil, err
 		}
 		caps, err = caps.With(runtimedomain.CapabilityPipelineTraceV1)
+		if err != nil {
+			return nil, err
+		}
+		caps, err = caps.With(runtimedomain.CapabilityPipelineStateWritersV1)
 		if err != nil {
 			return nil, err
 		}

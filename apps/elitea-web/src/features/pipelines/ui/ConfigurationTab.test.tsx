@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import type { ComponentProps } from 'react';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -158,7 +159,36 @@ describe('ConfigurationTab', () => {
     await user.click(historyButtons[0] as HTMLElement);
 
     expect(await screen.findByTestId('run-history')).toBeInTheDocument();
-    expect(screen.queryByTestId('configuration-form')).not.toBeInTheDocument();
+    expect(screen.getByTestId('configuration-form')).not.toBeVisible();
+  });
+
+  it('keeps the test chat mounted while the run history is open, so closing it does not clear the conversation (#3786)', async () => {
+    const user = userEvent.setup();
+    let mounts = 0;
+    function ChatSlot() {
+      useEffect(() => {
+        mounts += 1;
+      }, []);
+      return <div data-testid="chat-slot" />;
+    }
+    renderConfigurationTab({
+      slots: {
+        renderConfigurationForm: () => <div data-testid="configuration-form" />,
+        renderChat: () => <ChatSlot />,
+        renderRunHistory: ({ onClose }) => (
+          <button type="button" onClick={onClose}>
+            close-history
+          </button>
+        ),
+      },
+    });
+
+    await screen.findByTestId('chat-slot');
+    await user.click(screen.getAllByTestId('pipeline-history-tab')[0] as HTMLElement);
+    await user.click(await screen.findByRole('button', { name: 'close-history' }));
+
+    expect(await screen.findByTestId('configuration-form')).toBeVisible();
+    expect(mounts).toBe(1);
   });
 
   it('run-history\'s onClose closes the history view (handleCloseHistory), returning to the two-panel layout', async () => {

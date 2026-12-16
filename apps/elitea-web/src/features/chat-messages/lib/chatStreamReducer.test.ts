@@ -12,6 +12,7 @@ import { fanoutFixture } from '../__tests__/fanoutFixtures';
 import { sha256Hex } from '@/shared/lib/hash/sha256';
 import { ToolActionStatus } from '@/shared/lib/chat';
 
+import { findAskUserAction } from './askUserSummary';
 import { applyChatStreamFrame, mcpSessionFromFrame, type ChatStreamContext, type ToolAction } from './chatStreamReducer';
 import { HANDLED_STREAM_TYPES, SocketMessageType, isChatStreamFrame } from './chatStreamFrame';
 import type { ChatMessage } from './convertMessagesToChatHistory';
@@ -443,6 +444,48 @@ describe('the tool lifecycle', () => {
     expect(action.status).toBe('complete');
     expect(action['isError']).toBeUndefined();
     expect(action['ended_at']).toBe('2026-10-05T00:00:01Z');
+  });
+
+  it('drops the pause marker once the continued run ends the same call (issue 3718)', () => {
+    const paused = applyChatStreamFrame(
+      withStartedTool(),
+      toolFrame(SocketMessageType.AgentToolPaused, {
+        finish_reason: 'interrupt',
+        error: null,
+        pause: { interrupt_id: 'hitl_1', guardrail_type: 'ask_user' },
+      }),
+      CONTEXT,
+    );
+    const pausedAction = paused[0]?.toolActions?.[0] as ToolAction;
+    expect(pausedAction.toolMeta).toHaveProperty('pause');
+
+    const answered = applyChatStreamFrame(
+      paused,
+      toolFrame(SocketMessageType.AgentToolEnd, { tool_output: 'User answered:\n- Which city?: Bergen' }),
+      CONTEXT,
+    );
+    const action = answered[0]?.toolActions?.[0] as ToolAction;
+
+    expect(answered[0]?.toolActions).toHaveLength(1);
+    expect(action.toolMeta).not.toHaveProperty('pause');
+    expect(action['toolOutputs']).toBe('User answered:\n- Which city?: Bergen');
+    expect(findAskUserAction([{ ...action, name: 'ask_user' }])).not.toBeNull();
+  });
+
+  it.each([
+    ['an end with no output (a wrapper end or a replay before the answer)', {}],
+    ['a non-final output chunk', { tool_output: 'User answ', tool_output_chunk_v1: { offset_bytes: 0, total_bytes: 40, sha256: 'a'.repeat(64), final: false } }],
+  ])('keeps the pause marker on %s', (_label, extra) => {
+    const paused = applyChatStreamFrame(
+      withStartedTool(),
+      toolFrame(SocketMessageType.AgentToolPaused, { finish_reason: 'interrupt', error: null, pause: { interrupt_id: 'hitl_1', guardrail_type: 'ask_user' } }),
+      CONTEXT,
+    );
+    const ended = applyChatStreamFrame(paused, toolFrame(SocketMessageType.AgentToolEnd, extra), CONTEXT);
+    const action = ended[0]?.toolActions?.[0] as ToolAction;
+
+    expect(action.toolMeta).toHaveProperty('pause');
+    expect(findAskUserAction([{ ...action, name: 'ask_user', status: 'complete' }])).toBeNull();
   });
 
   it('does not duplicate an action when the same run id starts twice', () => {

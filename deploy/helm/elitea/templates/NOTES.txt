@@ -98,7 +98,11 @@ Certificates stay not Ready.
 {{- $ns := .Release.Namespace }}
 {{- $mainEnv := .Values.main.env | default dict }}
 {{- $gcs := and .Values.main.enabled (eq (get $mainEnv "STORAGE_BACKEND" | toString) "gcs") (not (get $mainEnv "GCS_ENDPOINT")) }}
-{{- $vertex := and .Values.llmGateway.enabled .Values.llmGateway.workloadIdentity.enabled }}
+{{- $wi := dict "enabled" false }}
+{{- if .Values.llmGateway.enabled }}{{- $wi = include "elitea-llm-gateway.workloadIdentity" . | fromJson }}{{- end }}
+{{- $wiSource := get $wi "source" | default "" }}
+{{- $vertex := eq $wiSource "gcp" }}
+{{- $other := and (ne $wiSource "") (ne $wiSource "gcp") }}
 {{- if or $gcs $vertex }}
 
 GKE WORKLOAD IDENTITY. The chart cannot check the IAM side. Run these once.
@@ -118,7 +122,7 @@ Workload Identity.
     --member "serviceAccount:{{ $gsa }}" --role roles/storage.admin
 {{- end }}
 {{- if $vertex }}
-{{- $gsa := get (.Values.llmGateway.serviceAccount.annotations | default dict) "iam.gke.io/gcp-service-account" | default "GSA_OF_THE_LLM_GATEWAY" }}
+{{- $gsa := get ($wi.annotations) "iam.gke.io/gcp-service-account" | default (get (.Values.llmGateway.serviceAccount.annotations | default dict) "iam.gke.io/gcp-service-account") | default "GSA_OF_THE_LLM_GATEWAY" }}
 {{- $project := regexReplaceAll "^[^@]+@([^.]+)\\.iam\\.gserviceaccount\\.com$" $gsa "${1}" }}
 {{- if eq $project $gsa }}{{- $project = "PROJECT_ID" }}{{- end }}
 
@@ -129,5 +133,45 @@ Workload Identity.
     --member "serviceAccount:{{ $project }}.svc.id.goog[{{ $ns }}/{{ include "elitea-llm-gateway.serviceAccountName" . }}]"
   gcloud projects add-iam-policy-binding {{ $project }} \
     --member "serviceAccount:{{ $gsa }}" --role roles/aiplatform.user
+{{- end }}
+{{- end }}
+{{- if $other }}
+
+KEYLESS LLM PROVIDERS (llmGateway.workloadIdentity.source={{ $wiSource }}). The chart cannot check
+the cloud side. A platform provider row then sets `auth_mode: workload_identity`
+and holds no key.
+{{- if eq $wiSource "kubernetes" }}
+
+  # Trust this cluster's service-account issuer in each target, for the subject
+  # system:serviceaccount:{{ $ns }}:{{ include "elitea-llm-gateway.serviceAccountName" . }}
+  # (AWS: an IAM OIDC provider and a role trusting it; Entra: a federated
+  # credential on the app; Google: a workload identity pool provider). The
+  # projected token files are aws, azure and gcp under
+  # /var/run/secrets/elitea.ai/workload-identity.
+{{- else if eq $wiSource "aws-irsa" }}
+
+  # Allow the role to be assumed by system:serviceaccount:{{ $ns }}:{{ include "elitea-llm-gateway.serviceAccountName" . }}
+  # through the cluster's IAM OIDC provider, and grant it
+  # bedrock:InvokeModel and bedrock:InvokeModelWithResponseStream.
+{{- else if eq $wiSource "aws-pod-identity" }}
+
+  aws eks create-pod-identity-association --cluster-name CLUSTER_NAME \
+    --namespace {{ $ns }} --service-account {{ include "elitea-llm-gateway.serviceAccountName" . }} \
+    --role-arn arn:aws:iam::ACCOUNT_ID:role/ROLE_NAME
+  # The EKS Pod Identity Agent add-on must run. Grant the role
+  # bedrock:InvokeModel and bedrock:InvokeModelWithResponseStream.
+{{- else if eq $wiSource "azure-workload-identity" }}
+
+  az identity federated-credential create --name elitea-llm-gateway \
+    --identity-name IDENTITY_NAME --resource-group RESOURCE_GROUP \
+    --issuer AKS_OIDC_ISSUER_URL \
+    --subject system:serviceaccount:{{ $ns }}:{{ include "elitea-llm-gateway.serviceAccountName" . }}
+  # Assign "Cognitive Services OpenAI User" on the Azure OpenAI resource.
+{{- else if eq $wiSource "azure-managed-identity" }}
+
+  # Assign "Cognitive Services OpenAI User" on the Azure OpenAI resource to
+  # the node pool's managed identity (or the user-assigned one named in
+  # azureManagedIdentity.clientId). Every pod on that node can reach IMDS, so
+  # prefer azure-workload-identity where AKS supports it.
 {{- end }}
 {{- end }}

@@ -1487,7 +1487,12 @@ mod tests {
             models.get(&6),
             Some(&ModelChoice::parse("gpt-5", Some("high")).unwrap())
         );
-        let bad = agent_models_of(vec![entry(6, "gpt-5", Some("max"))]).unwrap_err();
+        let max_models = agent_models_of(vec![entry(6, "gpt-5", Some("max"))]).unwrap();
+        assert_eq!(
+            max_models.get(&6),
+            Some(&ModelChoice::parse("gpt-5", Some("max")).unwrap())
+        );
+        let bad = agent_models_of(vec![entry(6, "gpt-5", Some("ultra"))]).unwrap_err();
         assert_eq!(bad.code, "invalid_request");
         let many = (1..=65).map(|id| entry(id, "gpt-5", None)).collect();
         assert_eq!(agent_models_of(many).unwrap_err().code, "invalid_request");

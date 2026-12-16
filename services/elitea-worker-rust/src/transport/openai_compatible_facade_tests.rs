@@ -1218,10 +1218,10 @@ fn after_tool(response: serde_json::Value) -> LlmRequest {
 #[tokio::test(flavor = "current_thread")]
 async fn no_setting_sends_no_thinking_form_even_with_tools() {
     let mut invocation = test_model_facade_invocation();
-    invocation.model_name = "gpt-5.6-terra".to_owned();
+    invocation.model_name = "qwen3.5".to_owned();
     invocation.reasoning_effort = None;
     let mut request = tool_request(vec![Content::new("user").with_text("double 21")]);
-    request.model = "gpt-5.6-terra".to_owned();
+    request.model = "qwen3.5".to_owned();
     let bodies = thinking_bodies(invocation, vec![request]).await;
     assert!(bodies[0].get("reasoning_effort").is_none());
     assert!(bodies[0].get("chat_template_kwargs").is_none());
@@ -1859,9 +1859,9 @@ async fn o_series_role_and_configuration_boundaries_are_explicit() {
     .expect("model gateway client");
     let mut invocation = test_model_facade_invocation();
     invocation.model_name = "o3-mini".to_owned();
-    // Explicit unset reasoning keeps this test on /chat/completions to verify
+    // Explicit off reasoning keeps this test on /chat/completions to verify
     // the "developer" instruction role boundary when Responses API is not used.
-    invocation.reasoning_effort = None;
+    invocation.reasoning_effort = Some(ModelReasoningEffort::None);
     let bound = client
         .bind_ordinary(
             &ClaimScopedEliteaContext::fixture(17, TOKEN),
@@ -3471,6 +3471,92 @@ async fn gpt5_tool_turn_uses_responses_endpoint_and_emits_reasoning_summary_with
     );
 }
 
+/// #3927: with no reasoning level set, a `gpt-5` alias goes to
+/// `/llm/v1/responses`. A vLLM server behind it (its XML tool parsers on the
+/// Responses API) returns every parameter as text, so `ask_user` arrived as
+/// `{"questions": "[...]"}`, which the clarification reader refuses: the turn
+/// ended as INTERNAL "The runtime operation failed." with no question card.
+/// The facade decodes JSON text for a parameter the tool declared as an
+/// array, and the call reaches `ask_user` as the model meant it.
+#[tokio::test(flavor = "current_thread")]
+async fn responses_tool_arguments_returned_as_json_text_reach_ask_user_typed() {
+    let questions = serde_json::json!([
+        {"id": "city", "question": "Which city?", "options": ["Oslo", "Tromso", "Bergen"]},
+        {"id": "topics", "question": "Which topics?", "options": ["Food", "Museums", "Hiking"], "multi_select": true},
+        {"id": "note", "question": "Anything else?", "optional": true}
+    ])
+    .to_string();
+    let arguments = serde_json::json!({"questions": questions}).to_string();
+    let added = serde_json::json!({"type": "response.output_item.added", "output_index": 0,
+        "item": {"type": "function_call", "call_id": "call_ask", "name": "ask_user", "arguments": ""}});
+    let delta = serde_json::json!({"type": "response.function_call_arguments.delta",
+        "output_index": 0, "delta": arguments});
+    let done = serde_json::json!({"type": "response.output_item.done", "output_index": 0,
+        "item": {"type": "function_call", "call_id": "call_ask", "name": "ask_user", "arguments": arguments}});
+    let raw = format!(
+        "event: response.created\ndata: {{\"type\":\"response.created\",\"response\":{{\"id\":\"resp_ask\"}}}}\n\n\
+         event: response.reasoning_summary_text.delta\ndata: {{\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"Asking first\"}}\n\n\
+         event: response.output_item.added\ndata: {added}\n\n\
+         event: response.function_call_arguments.delta\ndata: {delta}\n\n\
+         event: response.output_item.done\ndata: {done}\n\n\
+         event: response.completed\ndata: {{\"type\":\"response.completed\",\"response\":{{\"status\":\"completed\",\"usage\":{{\"input_tokens\":10,\"output_tokens\":7,\"total_tokens\":17}}}}}}\n\n"
+    );
+    let (client, captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(
+            test_model_gateway_response(Body::new(Full::new(Bytes::from(raw)))),
+        )],
+        test_model_gateway_config(),
+    )
+    .expect("model gateway client");
+    let mut invocation = test_model_facade_invocation();
+    invocation.model_name = "global.openai.gpt-5.6-terra".to_owned();
+    invocation.reasoning_effort = None;
+    let bound = client
+        .bind_ordinary(
+            &ClaimScopedEliteaContext::fixture(17, TOKEN),
+            17,
+            invocation,
+        )
+        .expect("bound gpt-5.6");
+    let mut request = test_model_request("unused");
+    request.model = "global.openai.gpt-5.6-terra".to_owned();
+    request.contents = vec![Content::new("user").with_text("Plan my trip.")];
+    request.tools.insert(
+        "ask_user".to_owned(),
+        serde_json::json!({
+            "description": "Ask the user clarifying questions.",
+            "parameters": {
+                "type": "object",
+                "properties": {"questions": {"type": "array", "items": {"type": "object"}}},
+                "required": ["questions"]
+            }
+        }),
+    );
+    let responses = drain(bound.generate_for_test(request).await.expect("stream"))
+        .await
+        .expect("the turn streams");
+
+    assert_eq!(
+        captured.lock().expect("captured")[0].uri.path(),
+        "/llm/v1/responses"
+    );
+    let terminal = responses.last().expect("terminal");
+    let args = terminal
+        .content
+        .iter()
+        .flat_map(|content| content.parts.iter())
+        .find_map(|part| match part {
+            Part::FunctionCall { name, args, .. } if name == "ask_user" => Some(args.clone()),
+            _ => None,
+        })
+        .expect("the ask_user call");
+    assert!(args["questions"].is_array(), "{args}");
+    assert!(
+        crate::agents::internal_tools::AskUserRequest::from_arguments(&args).is_ok(),
+        "the clarification reader accepts the call: {args}"
+    );
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn gpt6_dot_prefixed_and_toolless_turns_route_to_responses_with_summary_and_preamble() {
     let raw = concat!(
@@ -3593,4 +3679,543 @@ async fn an_unadmitted_tool_call_raises_one_definition_changed_signal() {
     assert_eq!(drafts[0].labels(), ["reason:undeclared_call"]);
     assert_eq!(drafts[0].tool_name(), Some("gh"));
     assert!(!format!("{drafts:?}").contains("planted-undeclared-marker-0f3d"));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn gpt5_unset_effort_routes_to_responses_with_summary_auto_and_dedups_fallbacks() {
+    let delta_plus_done_sse = concat!(
+        "data: {\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"Plan \"}\n\n",
+        "data: {\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"step.\"}\n\n",
+        "data: {\"type\":\"response.reasoning_summary_text.done\",\"text\":\"Plan step.\"}\n\n",
+        "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"reasoning\",\"summary\":[{\"type\":\"summary_text\",\"text\":\"Plan step.\"}]}}\n\n",
+        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Answer.\"}\n\n",
+        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":5,\"output_tokens\":4,\"total_tokens\":9}}}\n\n",
+    );
+    let done_only_sse = concat!(
+        "data: {\"type\":\"response.reasoning_summary_text.done\",\"text\":\"Fallback summary\"}\n\n",
+        "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"reasoning\",\"summary\":[{\"type\":\"summary_text\",\"text\":\"Fallback summary\"}]}}\n\n",
+        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Answer 2.\"}\n\n",
+        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n",
+    );
+    let item_only_sse = concat!(
+        "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"reasoning\",\"summary\":[{\"type\":\"summary_text\",\"text\":\"Item summary\"}]}}\n\n",
+        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Answer 3.\"}\n\n",
+        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n",
+    );
+
+    for (sse, expected_thought, expected_answer) in [
+        (delta_plus_done_sse, "Plan step.", "Answer."),
+        (done_only_sse, "Fallback summary", "Answer 2."),
+        (item_only_sse, "Item summary", "Answer 3."),
+    ] {
+        let (client, captured) = test_model_gateway_client(
+            vec![TestModelGatewayOutcome::Response(
+                test_model_gateway_response(Body::new(Full::new(Bytes::from(sse)))),
+            )],
+            test_model_gateway_config(),
+        )
+        .expect("model gateway client");
+        let mut invocation = test_model_facade_invocation();
+        invocation.model_name = "gpt-5.4".to_owned();
+        invocation.reasoning_effort = None;
+        invocation.reasoning = crate::agents::request::ModelReasoning::parse("effort", false);
+        let bound = client
+            .bind_ordinary(
+                &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
+                17,
+                invocation,
+            )
+            .expect("bound gpt-5.4");
+        let mut req = test_model_request("think first");
+        req.model = "gpt-5.4".to_owned();
+        let responses = drain(bound.generate_for_test(req).await.expect("stream"))
+            .await
+            .expect("ok");
+
+        let recorded = captured.lock().expect("captured");
+        assert_eq!(recorded[0].uri.path(), "/llm/v1/responses");
+        let sent: serde_json::Value = serde_json::from_slice(&recorded[0].body).expect("json");
+        assert_eq!(sent["reasoning"], serde_json::json!({"summary": "auto"}));
+
+        let collected_thinking: String = responses
+            .iter()
+            .filter_map(|r| r.content.as_ref())
+            .flat_map(|c| c.parts.iter())
+            .filter_map(|p| match p {
+                Part::Thinking { thinking, .. } => Some(thinking.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(collected_thinking, expected_thought);
+        assert_eq!(
+            bound.take_completion_for_test().as_deref(),
+            Ok(expected_answer)
+        );
+    }
+
+    // FixedOff never routes to /responses even when reasoning_effort is None.
+    let sse = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+    let (fixed_off_client, fixed_off_captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(
+            test_model_gateway_response(Body::new(Full::new(Bytes::from(sse)))),
+        )],
+        test_model_gateway_config(),
+    )
+    .expect("fixed_off client");
+    let mut fixed_off_inv = test_model_facade_invocation();
+    fixed_off_inv.model_name = "gpt-5.4".to_owned();
+    fixed_off_inv.reasoning_effort = None;
+    fixed_off_inv.reasoning = crate::agents::request::ModelReasoning::parse("fixed_off", false);
+    let bound_fixed_off = fixed_off_client
+        .bind_ordinary(
+            &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
+            17,
+            fixed_off_inv,
+        )
+        .expect("bound fixed_off");
+    let mut fixed_off_req = test_model_request("hi");
+    fixed_off_req.model = "gpt-5.4".to_owned();
+    drain(
+        bound_fixed_off
+            .generate_for_test(fixed_off_req)
+            .await
+            .expect("stream"),
+    )
+    .await
+    .expect("ok");
+    assert_eq!(
+        fixed_off_captured.lock().expect("captured")[0].uri.path(),
+        "/llm/v1/chat/completions"
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+#[allow(clippy::too_many_lines)] // End-to-end tool-turn proof across explicit levels and auto tool_steps policies.
+async fn gpt5_responses_thinking_before_and_after_tool_calls_across_levels_and_auto() {
+    fn tool_call_sse(thought: &str) -> String {
+        format!(
+            concat!(
+                "data: {{\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"{}\"}}\n\n",
+                "data: {{\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{{\"type\":\"function_call\",\"call_id\":\"call_1\",\"name\":\"lookup\",\"arguments\":\"{{\\\"q\\\":\\\"x\\\"}}\"}}}}\n\n",
+                "data: {{\"type\":\"response.completed\",\"response\":{{\"status\":\"completed\"}}}}\n\n",
+            ),
+            thought
+        )
+    }
+    fn final_answer_sse(thought: &str, text: &str) -> String {
+        format!(
+            concat!(
+                "data: {{\"type\":\"response.reasoning_summary_text.delta\",\"delta\":\"{}\"}}\n\n",
+                "data: {{\"type\":\"response.output_text.delta\",\"delta\":\"{}\"}}\n\n",
+                "data: {{\"type\":\"response.completed\",\"response\":{{\"status\":\"completed\"}}}}\n\n",
+            ),
+            thought, text
+        )
+    }
+    fn tool_request(contents: Vec<Content>) -> LlmRequest {
+        let mut req = test_model_request("unused");
+        req.model = "gpt-5.4".to_owned();
+        req.contents = contents;
+        req.tools.insert(
+            "lookup".to_owned(),
+            serde_json::json!({
+                "description": "lookup value",
+                "parameters": {"type": "object", "properties": {"q": {"type": "string"}}}
+            }),
+        );
+        req
+    }
+
+    // 1) Explicit levels (low..max, with max -> xhigh): thinking emitted before & after tool call.
+    for (effort, wire_effort) in [
+        (ModelReasoningEffort::Low, "low"),
+        (ModelReasoningEffort::Medium, "medium"),
+        (ModelReasoningEffort::High, "high"),
+        (ModelReasoningEffort::XHigh, "xhigh"),
+        (ModelReasoningEffort::Max, "xhigh"),
+    ] {
+        let (client, captured) = test_model_gateway_client(
+            vec![
+                TestModelGatewayOutcome::Response(test_model_gateway_response(Body::new(
+                    Full::new(Bytes::from(tool_call_sse("step 1 think"))),
+                ))),
+                TestModelGatewayOutcome::Response(test_model_gateway_response(Body::new(
+                    Full::new(Bytes::from(final_answer_sse("step 2 think", "Done."))),
+                ))),
+            ],
+            test_model_gateway_config(),
+        )
+        .expect("gateway");
+        let mut inv = test_model_facade_invocation();
+        inv.model_name = "gpt-5.4".to_owned();
+        inv.reasoning_effort = Some(effort);
+        inv.reasoning = crate::agents::request::ModelReasoning::parse("effort", false);
+        let bound = client
+            .bind_ordinary(
+                &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
+                17,
+                inv,
+            )
+            .expect("bound");
+
+        let step1 = drain(
+            bound
+                .generate_for_test(tool_request(vec![Content::new("user").with_text("go")]))
+                .await
+                .expect("step1"),
+        )
+        .await
+        .expect("step1 ok");
+        assert!(step1.iter().any(|r| {
+            r.content.as_ref().is_some_and(|c| {
+                c.parts.iter().any(
+                    |p| matches!(p, Part::Thinking { thinking, .. } if thinking == "step 1 think"),
+                )
+            })
+        }));
+
+        let step2 = drain(
+            bound
+                .generate_for_test(tool_request(vec![
+                    Content::new("user").with_text("go"),
+                    Content {
+                        role: "model".to_owned(),
+                        parts: vec![Part::FunctionCall {
+                            name: "lookup".to_owned(),
+                            args: serde_json::json!({"q": "x"}),
+                            id: Some("call_1".to_owned()),
+                            thought_signature: None,
+                        }],
+                    },
+                    Content {
+                        role: "function".to_owned(),
+                        parts: vec![Part::FunctionResponse {
+                            function_response: adk_rust::FunctionResponseData::new(
+                                "lookup",
+                                serde_json::json!({"text": "ok"}),
+                            ),
+                            id: Some("call_1".to_owned()),
+                            annotations: None,
+                        }],
+                    },
+                ]))
+                .await
+                .expect("step2"),
+        )
+        .await
+        .expect("step2 ok");
+        assert!(step2.iter().any(|r| {
+            r.content.as_ref().is_some_and(|c| {
+                c.parts.iter().any(
+                    |p| matches!(p, Part::Thinking { thinking, .. } if thinking == "step 2 think"),
+                )
+            })
+        }));
+
+        let recorded = captured.lock().expect("captured");
+        assert_eq!(recorded.len(), 2);
+        for req in recorded.iter() {
+            assert_eq!(req.uri.path(), "/llm/v1/responses");
+            let body: serde_json::Value = serde_json::from_slice(&req.body).expect("json");
+            assert_eq!(body["reasoning"]["effort"], wire_effort, "{body}");
+            assert_eq!(body["reasoning"]["summary"], "auto", "{body}");
+        }
+    }
+
+    // 2) Auto with tool_steps = true keeps medium + summary on step 1 and ToolFollowUp.
+    let (client_on, captured_on) = test_model_gateway_client(
+        vec![
+            TestModelGatewayOutcome::Response(test_model_gateway_response(Body::new(Full::new(
+                Bytes::from(tool_call_sse("plan")),
+            )))),
+            TestModelGatewayOutcome::Response(test_model_gateway_response(Body::new(Full::new(
+                Bytes::from(final_answer_sse("follow", "ok")),
+            )))),
+        ],
+        test_model_gateway_config(),
+    )
+    .expect("gateway");
+    let mut auto_on = test_model_facade_invocation();
+    auto_on.model_name = "gpt-5.4".to_owned();
+    auto_on.reasoning_effort = Some(ModelReasoningEffort::Auto);
+    auto_on.reasoning = crate::agents::request::ModelReasoning::parse("effort", true);
+    let bound_on = client_on
+        .bind_ordinary(
+            &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
+            17,
+            auto_on,
+        )
+        .expect("bound auto_on");
+    drain(
+        bound_on
+            .generate_for_test(tool_request(vec![Content::new("user").with_text("go")]))
+            .await
+            .expect("s1"),
+    )
+    .await
+    .expect("ok");
+    drain(
+        bound_on
+            .generate_for_test(tool_request(vec![
+                Content::new("user").with_text("go"),
+                Content {
+                    role: "function".to_owned(),
+                    parts: vec![Part::FunctionResponse {
+                        function_response: adk_rust::FunctionResponseData::new(
+                            "lookup",
+                            serde_json::json!({"text": "ok"}),
+                        ),
+                        id: Some("call_1".to_owned()),
+                        annotations: None,
+                    }],
+                },
+            ]))
+            .await
+            .expect("s2"),
+    )
+    .await
+    .expect("ok");
+    {
+        let recorded = captured_on.lock().expect("captured");
+        let b1: serde_json::Value = serde_json::from_slice(&recorded[0].body).expect("json");
+        let b2: serde_json::Value = serde_json::from_slice(&recorded[1].body).expect("json");
+        assert_eq!(
+            b1["reasoning"],
+            serde_json::json!({"effort": "medium", "summary": "auto"})
+        );
+        assert_eq!(
+            b2["reasoning"],
+            serde_json::json!({"effort": "medium", "summary": "auto"})
+        );
+    }
+
+    // 3) Auto with tool_steps = false turns routine follow-up off and recovery back on.
+    let (client_off, captured_off) = test_model_gateway_client(
+        vec![
+            TestModelGatewayOutcome::Response(test_model_gateway_response(Body::new(Full::new(
+                Bytes::from(final_answer_sse("", "routine")),
+            )))),
+            TestModelGatewayOutcome::Response(test_model_gateway_response(Body::new(Full::new(
+                Bytes::from(final_answer_sse("recover", "fixed")),
+            )))),
+        ],
+        test_model_gateway_config(),
+    )
+    .expect("gateway");
+    let mut auto_off = test_model_facade_invocation();
+    auto_off.model_name = "gpt-5.4".to_owned();
+    auto_off.reasoning_effort = Some(ModelReasoningEffort::Auto);
+    auto_off.reasoning = crate::agents::request::ModelReasoning::parse("effort", false);
+    let bound_off = client_off
+        .bind_ordinary(
+            &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
+            17,
+            auto_off.clone(),
+        )
+        .expect("bound auto_off");
+    drain(
+        bound_off
+            .generate_for_test(tool_request(vec![
+                Content::new("user").with_text("go"),
+                Content {
+                    role: "function".to_owned(),
+                    parts: vec![Part::FunctionResponse {
+                        function_response: adk_rust::FunctionResponseData::new(
+                            "lookup",
+                            serde_json::json!({"text": "ok"}),
+                        ),
+                        id: Some("call_1".to_owned()),
+                        annotations: None,
+                    }],
+                },
+            ]))
+            .await
+            .expect("routine"),
+    )
+    .await
+    .expect("ok");
+    let bound_off_recovery = client_off
+        .bind_ordinary(
+            &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
+            17,
+            auto_off,
+        )
+        .expect("bound auto_off_recovery");
+    drain(
+        bound_off_recovery
+            .generate_for_test(tool_request(vec![
+                Content::new("user").with_text("go"),
+                Content {
+                    role: "function".to_owned(),
+                    parts: vec![Part::FunctionResponse {
+                        function_response: adk_rust::FunctionResponseData::new(
+                            "lookup",
+                            serde_json::json!({"error": "denied"}),
+                        ),
+                        id: Some("call_1".to_owned()),
+                        annotations: None,
+                    }],
+                },
+            ]))
+            .await
+            .expect("recovery"),
+    )
+    .await
+    .expect("ok");
+    let recorded = captured_off.lock().expect("captured");
+    let routine_body: serde_json::Value = serde_json::from_slice(&recorded[0].body).expect("json");
+    let recovery_body: serde_json::Value = serde_json::from_slice(&recorded[1].body).expect("json");
+    assert_eq!(
+        routine_body["reasoning"],
+        serde_json::json!({"effort": "none"})
+    );
+    assert_eq!(
+        recovery_body["reasoning"],
+        serde_json::json!({"effort": "medium", "summary": "auto"})
+    );
+}
+
+#[tokio::test]
+async fn gpt5_unset_effort_omits_temperature_while_explicit_none_keeps_it() {
+    let answer_sse = concat!(
+        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"done\"}\n\n",
+        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":5,\"output_tokens\":2,\"total_tokens\":7}}}\n\n",
+        "data: [DONE]\n\n"
+    );
+    let (client, captured) = test_model_gateway_client(
+        vec![
+            TestModelGatewayOutcome::Response(test_model_gateway_response(Body::new(Full::new(
+                Bytes::from(answer_sse),
+            )))),
+            TestModelGatewayOutcome::Response(test_model_gateway_response(Body::new(Full::new(
+                Bytes::from(
+                    "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n",
+                ),
+            )))),
+        ],
+        test_model_gateway_config(),
+    )
+    .expect("gateway");
+
+    let mut unset_inv = test_model_facade_invocation();
+    unset_inv.model_name = "gpt-5.4".to_owned();
+    unset_inv.reasoning_effort = None;
+    unset_inv.temperature = Some(0.7);
+    let bound_unset = client
+        .bind_ordinary(
+            &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
+            17,
+            unset_inv,
+        )
+        .expect("bound unset");
+    let mut req_unset = tool_request(vec![Content::new("user").with_text("hi")]);
+    req_unset.model = "gpt-5.4".to_owned();
+    req_unset
+        .config
+        .get_or_insert_with(Default::default)
+        .temperature = Some(0.7);
+    drain(
+        bound_unset
+            .generate_for_test(req_unset)
+            .await
+            .expect("unset turn"),
+    )
+    .await
+    .expect("ok");
+
+    let mut none_inv = test_model_facade_invocation();
+    none_inv.model_name = "gpt-5.4".to_owned();
+    none_inv.reasoning_effort = Some(ModelReasoningEffort::None);
+    none_inv.temperature = Some(0.7);
+    let bound_none = client
+        .bind_ordinary(
+            &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
+            17,
+            none_inv,
+        )
+        .expect("bound none");
+    let mut req_none = tool_request(vec![Content::new("user").with_text("hi")]);
+    req_none.model = "gpt-5.4".to_owned();
+    req_none
+        .config
+        .get_or_insert_with(Default::default)
+        .temperature = Some(0.7);
+    drain(
+        bound_none
+            .generate_for_test(req_none)
+            .await
+            .expect("none turn"),
+    )
+    .await
+    .expect("ok");
+
+    let recorded = captured.lock().expect("captured");
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(recorded[0].uri.path(), "/llm/v1/responses");
+    let unset_body: serde_json::Value = serde_json::from_slice(&recorded[0].body).expect("json");
+    assert_eq!(
+        unset_body["reasoning"],
+        serde_json::json!({"summary": "auto"})
+    );
+    assert!(
+        unset_body.get("temperature").is_none(),
+        "temperature must be omitted beside active unset reasoning: {unset_body}"
+    );
+
+    assert_eq!(recorded[1].uri.path(), "/llm/v1/chat/completions");
+    let none_body: serde_json::Value = serde_json::from_slice(&recorded[1].body).expect("json");
+    assert_eq!(none_body["reasoning_effort"], "none");
+    let temp = none_body["temperature"].as_f64().expect("temperature kept");
+    assert!((temp - 0.7).abs() < 1e-4, "temp={temp}");
+}
+
+#[tokio::test]
+async fn gpt5_responses_deduplicates_multipart_summary_done_and_output_item_done() {
+    let sse = concat!(
+        "data: {\"type\":\"response.reasoning_summary_text.done\",\"text\":\"Part A\"}\n\n",
+        "data: {\"type\":\"response.reasoning_summary_text.done\",\"text\":\"Part B\"}\n\n",
+        "data: {\"type\":\"response.output_item.done\",\"output_index\":0,\"item\":{\"type\":\"reasoning\",\"summary\":[{\"type\":\"summary_text\",\"text\":\"Part A\"},{\"type\":\"summary_text\",\"text\":\"Part B\"}]}}\n\n",
+        "data: {\"type\":\"response.output_item.done\",\"output_index\":1,\"item\":{\"type\":\"reasoning\",\"summary\":[{\"type\":\"summary_text\",\"text\":\"Second item\"}]}}\n\n",
+        "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Final answer\"}\n\n",
+        "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"usage\":{\"input_tokens\":5,\"output_tokens\":2,\"total_tokens\":7}}}\n\n",
+        "data: [DONE]\n\n"
+    );
+    let (client, _captured) = test_model_gateway_client(
+        vec![TestModelGatewayOutcome::Response(
+            test_model_gateway_response(Body::new(Full::new(Bytes::from(sse)))),
+        )],
+        test_model_gateway_config(),
+    )
+    .expect("gateway");
+    let mut inv = test_model_facade_invocation();
+    inv.model_name = "gpt-5.4".to_owned();
+    inv.reasoning_effort = Some(ModelReasoningEffort::Medium);
+    let bound = client
+        .bind_ordinary(
+            &crate::transport::runtime_context::ClaimScopedEliteaContext::fixture(17, TOKEN),
+            17,
+            inv,
+        )
+        .expect("bound");
+    let mut req = tool_request(vec![Content::new("user").with_text("go")]);
+    req.model = "gpt-5.4".to_owned();
+    let events = drain(bound.generate_for_test(req).await.expect("stream"))
+        .await
+        .expect("ok");
+
+    let mut thinking = Vec::new();
+    let mut text = String::new();
+    for ev in &events {
+        if let Some(content) = &ev.content {
+            for part in &content.parts {
+                match part {
+                    Part::Thinking { thinking: t, .. } => thinking.push(t.clone()),
+                    Part::Text { text: t } => text.push_str(t),
+                    _ => {}
+                }
+            }
+        }
+    }
+    assert_eq!(thinking, vec!["Part A", "Part B", "Second item"]);
+    assert_eq!(text, "Final answer");
 }

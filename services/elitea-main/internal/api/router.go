@@ -967,6 +967,10 @@ type RouterConfig struct {
 	// proxy list, the sealed network range and the notice webhook. The
 	// router adds the readers of the break_glass section and the Mailer.
 	PostureBreakGlass adminaccess.BreakGlassPostureSources
+	// PosturePlaintextCredentials counts the AI provider credential rows that
+	// hold a secret in plain text, per project (issue 3719). Nil leaves the
+	// posture check saying it did not look.
+	PosturePlaintextCredentials func(context.Context) ([]adminaccess.PlaintextCredentialCount, error)
 	// SealedCredentials reads the sealed credential list of the console
 	// (ADR-0059 R2.17). Nil reads it from Pool; a test router with an
 	// unconnected pool sets a lister of its own.
@@ -1033,6 +1037,14 @@ type RouterConfig struct {
 	// production composition); tests set a fake. With neither, the routes
 	// answer 503.
 	SecuritySignalStore v2security.Store
+	// SecuritySignalFeed is the live-update bus the security signal live
+	// feed reads (ADR-0058 E5.12, issue 2414): the subject
+	// elitea.events.security.signals. Nil (the live-update plane is off)
+	// answers 503 on the stream route; the list still reads.
+	SecuritySignalFeed v2security.FeedSource
+	// SecuritySignalFeedHealth tells the stream route whether this replica's
+	// feed failed to publish recently (issue 3760); nil reports healthy.
+	SecuritySignalFeedHealth *securitysignal.FeedHealth
 	// SecuritySignalNotifier is the notification delivery engine of the
 	// security signal routes (ADR-0058 E5.6b, issue 2671), for the
 	// operator's run-now. nil answers 503 there.
@@ -2643,6 +2655,12 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 	// The run caps (ADR-0041 decision 3), built once: the version save, the
 	// two import routes and the override route below share them.
 	runCaps := newRunCapsServices(cfg.Pool, cfg.RunCapsCache)
+	// Tells a user another user added to a chat or a project (issues 3706,
+	// 3707): the conversations, project-invite and bulk-invite routes.
+	var membershipNotifier *dbrepos.MembershipNotificationRepo
+	if cfg.Pool != nil {
+		membershipNotifier = dbrepos.NewMembershipNotificationRepo(cfg.Pool)
+	}
 	coreHandler := v2core.NewHandler(
 		cfg.Pool,
 		v2core.WithRunCapsChecker(runCaps.checker),
@@ -2654,6 +2672,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithMaintenanceState(cfg.MaintenanceState),
 		v2core.WithObjectStore(cfg.ObjectStore),
 		v2core.WithInviteMailer(inviteMailer),
+		v2core.WithMembershipNotifier(membershipNotifier),
 		v2core.WithPrebuiltMCPCatalogue(prebuiltMCPStore, prebuiltMCPVault),
 		v2core.WithDelegatedAuthToolkitSettingsResolver(cfg.DelegatedAuthToolkitSettings),
 		v2core.WithMCPDCRClients(mcpOAuthClientStore(cfg.Pool)),
@@ -2669,6 +2688,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 		v2core.WithDelegationGrants(delegationHook),
 		v2core.WithImportModelCatalog(cfg.AgentImportModels),
 		v2core.WithChainLinkKeys(cfg.ChainLinkKeys),
+		// Issue 3721: the version validator's toolkit_errors use the toolkit
+		// page's own credential check, from the one configurations handler.
+		v2core.WithToolkitCredentialChecker(configurationsHandler),
 	)
 	agentLifecycle.ComposePublisher(coreHandler)
 	// An approved upgrade or upstream merge is applied by the handler that owns
@@ -2703,6 +2725,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 			WithNamer(conversationNamer(cfg.PredictCompleter))
 		if cfg.Pool != nil {
 			convHandler.WithParticipantCandidates(dbrepos.NewParticipantCandidatesRepo(cfg.Pool))
+			convHandler.WithMembershipNotifier(membershipNotifier)
 		}
 		// A refused or narrowed delegation's notice is served with what this
 		// viewer may do about it (#2161). A nil reviewer serves it unstamped.
@@ -3117,6 +3140,7 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					admin.WithAgentToolsCache(cfg.AgentToolsCache),
 					admin.WithBrandingAssets(brandingAssets),
 					admin.WithMailer(adminMailer),
+					admin.WithMembershipNotifier(membershipNotifier),
 					admin.WithEmailSettings(emailResolver.Store(), emailResolver),
 					admin.WithBrandingPackages(brandingPackages),
 					// The same store the SCIM tree writes through. One store, so
@@ -3295,6 +3319,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				}
 				v2adminconsole.NewSuggestionHandler(suggestions).Register(r,
 					requireAccessRolesView, central(adminaccess.ModelsAdminAuditTrailView))
+				// The Audit Trail's event-type vocabulary (ADR-0058 E10.8,
+				// issue 3646): the type filter's options. Behind the
+				// trail's own permission; it reads no table.
+				r.With(central(adminaccess.ModelsAdminAuditTrailView)).
+					Get("/audit/event_types", v2core.AuditEventTypes)
 				// The access history (R0.10b, R3.17): role changes, elevations
 				// and central overrides in one list, from the registered
 				// sources. The elevation reason text only for a standing
@@ -3416,8 +3445,9 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				// gate of the other Access reads. A scoped token that holds
 				// access.roles.view reads it.
 				postureSources := adminaccess.PostureSources{
-					InitialGlobalAdmins: append([]string(nil), cfg.PostureInitialGlobalAdmins...),
-					BreakGlass:          cfg.PostureBreakGlass,
+					InitialGlobalAdmins:  append([]string(nil), cfg.PostureInitialGlobalAdmins...),
+					BreakGlass:           cfg.PostureBreakGlass,
+					PlaintextCredentials: cfg.PosturePlaintextCredentials,
 				}
 				if mailer := cfg.Mailer; mailer != nil && postureSources.BreakGlass.MailerConfigured == nil {
 					postureSources.BreakGlass.MailerConfigured = mailer.Configured
@@ -4001,6 +4031,11 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// (E5.2b, issue 2668), on the same gate.
 					r.With(view).Get(v2security.AdminAggregatePath, signals.AdminAggregate)
 					r.With(view).Get(v2security.AdminReferencePath, signals.AdminReference)
+					// The live feed (E5.12, issue 2414): security.signals.view
+					// OR security.signals.project.view in some project, decided
+					// in the handler before the stream starts; each frame is
+					// relayed only to a viewer who may see its project.
+					r.Get(v2security.StreamPath, securitySignalStream(cfg, permissionResolver, coreResolver).Serve)
 					// An evidence reference that a signal carries (ADR-0058
 					// E7.1b): runs.evidence.read in the administration mode,
 					// and the handler checks the caller's view of the
@@ -4029,6 +4064,15 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// elevation, the action table). No delete route exists.
 					// A nil service answers 503.
 					v2security.NewRulesHandler(cfg.SecuritySignalRules).
+						MountAdmin(r, view, central(v2security.PermissionManage))
+					// The notification routes (ADR-0058 E5.6d, issue 2673):
+					// the reads behind security.signals.view, the writes
+					// behind security.signals.manage (`deny` under an
+					// elevation). No pool answers 503.
+					// A reader sees how many named users a route reaches,
+					// not who: the ids need security.signals.manage.
+					v2security.NewRoutesHandler(securitySignalRoutes(cfg), v2security.HoldsCentral(apimw.HoldsPermissionIn(
+						permissionResolver, platformauth.PermissionModeAdministration, v2security.PermissionManage))).
 						MountAdmin(r, view, central(v2security.PermissionManage))
 					// The triage (ADR-0058 E5.5a, issue 2407): the review
 					// and the response actions behind security.signals.review
@@ -5448,7 +5492,10 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 					// it declares the transcript's own permission rather than
 					// a new name: anybody who may read the messages may keep
 					// a copy of them, and nobody else. No migration needed.
-					r.With(projectPermission("models.chat.messages.list")).
+					// The zip carries file bytes, which the attachment download
+					// gates on the conversation read permission; the zip needs
+					// it too (issue 3748), where md and json do not.
+					r.With(projectPermission("models.chat.messages.list"), zipExportNeeds(requireConversationRead)).
 						Get("/conversation_export/prompt_lib/{projectID}/{conversationID}", convHandler.Export)
 					r.With(requireMessageDelete).
 						Delete("/messages/prompt_lib/{projectID}/{conversationID}", convHandler.DeleteMessages)
@@ -5620,7 +5667,16 @@ func newProductionRouter(cfg RouterConfig) chi.Router {
 				if cfg.SharedChatStore != nil {
 					sharedChatHandler := sharedchat.NewHandler(
 						cfg.SharedChatStore, cfg.SharedChatTranscript, []byte(cfg.SessionSecret)).
-						WithPreviousSecrets(cfg.SessionSecretPrevious...)
+						WithPreviousSecrets(cfg.SessionSecretPrevious...).
+						WithLifetimeSource(func(ctx context.Context) platformconfig.ShareLinkLifetime {
+							// A read that fails answers the 30-day default,
+							// never the longer ceiling.
+							lifetime, err := platformconfig.LoadShareLinkMaxLifetime(ctx, cfg.Pool)
+							if err != nil {
+								slog.WarnContext(ctx, "share links: the longest lifetime could not be read; using the 30-day default", "err", err)
+							}
+							return lifetime
+						})
 					r.With(projectPermission("models.chat.conversation.details")).
 						Get("/shared_chat_links/prompt_lib/{projectID}/{conversationID}", sharedChatHandler.List)
 					r.With(projectPermission("models.chat.conversation.update")).
@@ -7424,6 +7480,24 @@ func securitySignalReidentify(cfg RouterConfig) *v2security.ReidentifyHandler {
 	return v2security.NewReidentifyHandler(store)
 }
 
+// securitySignalStream composes the security signal live feed route
+// (ADR-0058 E5.12): central viewers by security.signals.view in the
+// administration mode, project-only viewers by
+// security.signals.project.view, held in some project to open the stream
+// and in a frame's project to receive it.
+func securitySignalStream(cfg RouterConfig, central RouterPermissionResolver, project platformauth.PermissionResolver) *v2security.Stream {
+	return v2security.NewStream(v2security.StreamConfig{
+		Source: cfg.SecuritySignalFeed,
+		Health: cfg.SecuritySignalFeedHealth,
+		Central: func(r *http.Request) (bool, error) {
+			return apimw.HoldsCentralPermission(r.Context(), central, v2security.PermissionView)
+		},
+		Member: apimw.HoldsMembershipPermission(central, platformauth.PermissionModeDefault, v2security.PermissionProjectView),
+		InProject: v2security.HoldsInProject(apimw.HoldsPermissionIn(project,
+			platformauth.PermissionModeDefault, v2security.PermissionProjectView)),
+	})
+}
+
 // securitySignalReviewStore is the triage store: the configured signal
 // store when it is one, else the ledger in cfg.Pool.
 func securitySignalReviewStore(cfg RouterConfig) v2security.ReviewStore {
@@ -7431,6 +7505,15 @@ func securitySignalReviewStore(cfg RouterConfig) v2security.ReviewStore {
 		return store
 	}
 	return v2security.NewPostgresStore(cfg.Pool)
+}
+
+// securitySignalRoutes is the notification routes' service, or nil (503)
+// without a pool.
+func securitySignalRoutes(cfg RouterConfig) v2security.RouteService {
+	if cfg.Pool == nil {
+		return nil
+	}
+	return notify.NewRouteManager(cfg.Pool)
 }
 
 // securitySignalResponses is the responses' store, or nil (503) without an
@@ -7490,4 +7573,20 @@ func newEvidenceReferenceHandler(cfg RouterConfig, steps *dbrepos.RunSteps, cont
 	return v2runevidence.NewReferenceHandler(v2runevidence.ReferenceConfig{
 		Store: store, Content: content, Keys: cfg.EvidenceReferenceKeys, View: v2runevidence.SignalView(central, project), Signals: cfg.EvidenceReadSignals,
 	})
+}
+
+// zipExportNeeds applies extra to an export request for `format=zip` only.
+// The zip streams the conversation's files, so it needs what the attachment
+// download needs on top of the message read the transcript formats need.
+func zipExportNeeds(extra func(http.Handler) http.Handler) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		gated := extra(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("format")), "zip") {
+				gated.ServeHTTP(w, r)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
 }

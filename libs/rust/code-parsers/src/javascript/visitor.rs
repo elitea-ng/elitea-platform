@@ -19,10 +19,14 @@
 use crate::java::source::Source;
 use crate::limits;
 use crate::model::{ParseResult, Range, Relationship, RelationshipType, Scope, Symbol, SymbolType};
+use crate::visit_support::{
+    is_clean_ident_segment, is_clean_member_key, member_root_ident, next_scope_ordinal,
+    single_unquoted_string_fragment,
+};
 use indexmap::IndexMap;
 use regex::Regex;
 use serde_json::{Map, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 use tree_sitter::Node;
 
@@ -274,6 +278,9 @@ pub(super) fn parse_source_with(
     }
     let mut visitor = Visitor::new(source, file_path);
     visitor.enhanced_graph = enhanced_graph;
+    if enhanced_graph {
+        visitor.collect_js_anon_callback_scopes(tree.root_node());
+    }
     visitor.visit(tree.root_node());
     visitor.flush_jsx_usages();
     visitor.extract_defines();
@@ -427,6 +434,67 @@ impl JsDoc {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum JsParentKind {
+    Object,
+    ExportStatement,
+    Other,
+}
+
+impl JsParentKind {
+    fn from_kind(kind: &str) -> Self {
+        match kind {
+            "object" => Self::Object,
+            "export_statement" => Self::ExportStatement,
+            _ => Self::Other,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum JsLocalKind {
+    OpaqueLocal,
+    CallableOrClass,
+}
+
+struct JsRawAssignTarget {
+    name: String,
+    parent: Option<String>,
+    sym_type: SymbolType,
+    is_syn: bool,
+    recv_range: Option<Range>,
+}
+
+impl JsRawAssignTarget {
+    fn func(name: String, is_syn: bool) -> Self {
+        Self {
+            name,
+            parent: None,
+            sym_type: SymbolType::Function,
+            is_syn,
+            recv_range: None,
+        }
+    }
+
+    fn method(name: String, parent: Option<String>, recv_range: Option<Range>) -> Self {
+        Self {
+            name,
+            parent,
+            sym_type: SymbolType::Method,
+            is_syn: false,
+            recv_range,
+        }
+    }
+}
+
+struct JsAssignTarget {
+    name: String,
+    parent: Option<String>,
+    sym_type: SymbolType,
+    is_syn: bool,
+    recv_loc: Option<String>,
+}
+
 /// The per-file visitor state (`_reset_file_state`).
 struct Visitor<'s, 't> {
     source: &'s Source,
@@ -442,14 +510,25 @@ struct Visitor<'s, 't> {
     imports: IndexMap<String, ImportBinding>,
     exports: Vec<ExportEntry>,
     reexports: Vec<JsReExport>,
-    /// `(raw tag, range, enclosing scope, is_local)` per capitalised JSX tag.
-    jsx_usages: Vec<(String, Range, String, bool)>,
+    /// `(raw tag, range, enclosing scope, is_local, shadowed_root)` per capitalised JSX tag.
+    jsx_usages: Vec<(String, Range, String, bool, bool)>,
     /// `(full name, declaration)` of every function and method, for the
     /// body scan.
     bodies: Vec<(String, Node<'t>)>,
     exports_complete: bool,
     enhanced_graph: bool,
-    local_binding_scopes: Vec<HashSet<String>>,
+    fn_depth: usize,
+    parent_kinds: Vec<JsParentKind>,
+    in_default_export: bool,
+    call_expr_depth: usize,
+    current_prev_named: Option<Node<'t>>,
+    claimed_callables: HashMap<usize, bool>,
+    claimed_object_names: HashMap<usize, String>,
+    object_stack: Vec<(usize, String, Option<String>)>,
+    anon_cbs_with_decls: HashMap<usize, bool>,
+    declared_containers: HashMap<String, bool>,
+    local_binding_scopes: Vec<HashMap<String, JsLocalKind>>,
+    scope_ordinals: HashMap<(String, String), usize>,
 }
 
 impl<'s, 't> Visitor<'s, 't> {
@@ -470,17 +549,347 @@ impl<'s, 't> Visitor<'s, 't> {
             bodies: Vec::new(),
             exports_complete: true,
             enhanced_graph: false,
+            fn_depth: 0,
+            parent_kinds: Vec::new(),
+            in_default_export: false,
+            call_expr_depth: 0,
+            current_prev_named: None,
+            claimed_callables: HashMap::new(),
+            claimed_object_names: HashMap::new(),
+            object_stack: Vec::new(),
+            anon_cbs_with_decls: HashMap::new(),
+            declared_containers: HashMap::new(),
             local_binding_scopes: Vec::new(),
+            scope_ordinals: HashMap::new(),
         }
     }
 
-    fn is_local_binding(&self, name: &str) -> bool {
+    fn enclosing_object_parent(&self) -> String {
+        let depth = self.scope.len();
+        let mut parts: Vec<String> = self.scope.clone();
+        for (sl, seg, _) in &self.object_stack {
+            if *sl == depth {
+                parts.push(seg.clone());
+            }
+        }
+        parts.join(".")
+    }
+
+    fn push_active_object_segments(&mut self) {
+        let depth = self.scope.len();
+        let active: Vec<String> = self
+            .object_stack
+            .iter()
+            .filter(|(sl, _, _)| *sl == depth)
+            .map(|(_, seg, _)| seg.clone())
+            .collect();
+        self.scope.extend(active);
+    }
+
+    fn active_anon_object_location(&self) -> Option<String> {
+        let depth = self.scope.len();
+        self.object_stack
+            .iter()
+            .rev()
+            .find_map(|(sl, _, loc)| (*sl == depth).then(|| loc.clone()).flatten())
+    }
+
+    fn unwrap_object_expr(mut expr: Node<'t>) -> Option<Node<'t>> {
+        let mut steps = 0usize;
+        while steps < 8 && expr.kind() == "parenthesized_expression" {
+            let Some(inner) = children(expr).into_iter().find(Node::is_named) else {
+                break;
+            };
+            expr = inner;
+            steps += 1;
+        }
+        (expr.kind() == "object").then_some(expr)
+    }
+
+    fn js_receiver_chain(&self, node: Node<'_>) -> Option<String> {
+        match node.kind() {
+            "identifier" => {
+                let s = self.text(node);
+                (!s.is_empty()).then(|| s.to_owned())
+            }
+            "member_expression" => {
+                let obj = node.child_by_field_name("object")?;
+                let prop = node.child_by_field_name("property")?;
+                if !matches!(prop.kind(), "property_identifier" | "identifier") {
+                    return None;
+                }
+                let p = self.text(prop);
+                if p.is_empty() {
+                    return None;
+                }
+                if obj.kind() == "identifier" && self.text(obj) == "module" && p == "exports" {
+                    return Some("exports".to_owned());
+                }
+                let o = self.js_receiver_chain(obj)?;
+                Some(format!("{o}.{p}"))
+            }
+            _ => None,
+        }
+    }
+
+    fn collect_js_anon_callback_scopes(&mut self, root: Node<'t>) {
+        let mut claimed_ids: HashMap<usize, bool> = HashMap::new();
+        let mut stack: Vec<(Node<'t>, Option<usize>)> = vec![(root, None)];
+        while let Some((cur, enclosing_cb)) = stack.pop() {
+            let is_decl_in_cb = self.inspect_js_cb_decl(cur, &mut claimed_ids);
+            if is_decl_in_cb && let Some(cb_id) = enclosing_cb {
+                self.anon_cbs_with_decls.insert(cb_id, true);
+            }
+            let child_cb = match cur.kind() {
+                "function_declaration"
+                | "generator_function_declaration"
+                | "method_definition"
+                | "class_declaration" => None,
+                "arrow_function" | "function_expression" | "function" | "generator_function" => {
+                    let is_named = matches!(
+                        cur.kind(),
+                        "function_expression" | "function" | "generator_function"
+                    ) && find_child(cur, &["identifier"]).is_some();
+                    if is_named || claimed_ids.contains_key(&cur.id()) {
+                        None
+                    } else {
+                        Some(cur.id())
+                    }
+                }
+                _ => enclosing_cb,
+            };
+            for child in children(cur) {
+                stack.push((child, child_cb));
+            }
+        }
+    }
+
+    fn inspect_js_cb_decl(&self, cur: Node<'_>, claimed_ids: &mut HashMap<usize, bool>) -> bool {
+        match cur.kind() {
+            "function_declaration" | "generator_function_declaration" | "class_declaration" => {
+                find_child(cur, &["identifier"]).is_some()
+            }
+            "method_definition" => {
+                find_child(cur, &["property_identifier", "identifier"]).is_some()
+            }
+            "function_expression" | "function" | "generator_function" => {
+                !claimed_ids.contains_key(&cur.id()) && find_child(cur, &["identifier"]).is_some()
+            }
+            "variable_declarator" => {
+                if let Some(lhs) = cur.child_by_field_name("name") {
+                    if lhs.kind() == "identifier" {
+                        if let Some(val) = cur.child_by_field_name("value")
+                            && let Some(fn_node) = self.unwrap_js_callable(val)
+                        {
+                            claimed_ids.insert(fn_node.id(), true);
+                        }
+                        true
+                    } else {
+                        let is_require = find_child(cur, &["object_pattern"]).is_some()
+                            && find_child(cur, &["call_expression"])
+                                .and_then(|c| find_child(c, &["identifier"]))
+                                .is_some_and(|id| self.text(id) == "require");
+                        if is_require {
+                            false
+                        } else {
+                            let mut names = Vec::new();
+                            self.collect_js_pattern_idents(lhs, &mut names);
+                            !names.is_empty()
+                        }
+                    }
+                } else {
+                    false
+                }
+            }
+            "pair" => {
+                if cur.parent().is_some_and(|p| p.kind() == "object")
+                    && let (Some(key), Some(val)) = (
+                        cur.child_by_field_name("key"),
+                        cur.child_by_field_name("value"),
+                    )
+                    && self.js_pair_key_name(key).is_some()
+                    && let Some(fn_node) = self.unwrap_js_callable(val)
+                {
+                    claimed_ids.insert(fn_node.id(), true);
+                    true
+                } else {
+                    false
+                }
+            }
+            "assignment_expression" => {
+                let lhs = cur
+                    .child_by_field_name("left")
+                    .or_else(|| children(cur).into_iter().next());
+                if let (Some(l), Some(rhs)) = (lhs, cur.child_by_field_name("right"))
+                    && let Some(fn_node) = self.unwrap_js_callable(rhs)
+                    && self.has_js_assignment_callable_target(l, fn_node)
+                {
+                    claimed_ids.insert(fn_node.id(), true);
+                    true
+                } else {
+                    false
+                }
+            }
+            "export_statement" if has_child(cur, "default") => {
+                if let Some(val) = children(cur)
+                    .into_iter()
+                    .find(|c| c.is_named() && c.kind() != "comment")
+                {
+                    if matches!(
+                        val.kind(),
+                        "function_declaration" | "generator_function_declaration"
+                    ) && find_child(val, &["identifier"]).is_none()
+                    {
+                        claimed_ids.insert(val.id(), true);
+                    } else if self.extract_default_export_ident(val, 0).is_none()
+                        && let Some(fn_node) = self.unwrap_js_callable(val)
+                    {
+                        claimed_ids.insert(fn_node.id(), true);
+                    }
+                }
+                false
+            }
+            _ => false,
+        }
+    }
+
+    fn anon_callback_segment_name(&mut self, cb_node: Node<'_>) -> String {
+        let mut cur = cb_node;
+        for _ in 0..2 {
+            let Some(p) = cur.parent() else { break };
+            if p.kind() == "parenthesized_expression" {
+                cur = p;
+            } else {
+                break;
+            }
+        }
+        let mut label = "anon".to_owned();
+        if let Some(args) = cur.parent()
+            && args.kind() == "arguments"
+            && let Some(call) = args.parent()
+            && call.kind() == "call_expression"
+            && let Some(callee) = call
+                .child_by_field_name("function")
+                .or_else(|| children(call).into_iter().find(Node::is_named))
+        {
+            let ident_node = match callee.kind() {
+                "identifier" => Some(callee),
+                "member_expression" => callee
+                    .child_by_field_name("property")
+                    .filter(|p| matches!(p.kind(), "property_identifier" | "identifier")),
+                _ => None,
+            };
+            if let Some(id_node) = ident_node {
+                let s = self.text(id_node);
+                if is_clean_ident_segment(s) {
+                    s.clone_into(&mut label);
+                }
+            }
+        }
+        let enclosing = self.scope_or_module();
+        next_scope_ordinal(&mut self.scope_ordinals, enclosing, &label)
+    }
+
+    fn collect_js_declarator_bindings(&self, decl: Node<'_>, out: &mut Vec<(String, JsLocalKind)>) {
+        let Some(lhs) = decl.child_by_field_name("name") else {
+            return;
+        };
+        if lhs.kind() == "identifier"
+            && decl
+                .child_by_field_name("value")
+                .and_then(|v| self.unwrap_js_callable(v))
+                .is_some()
+        {
+            let nm = self.text(lhs).to_owned();
+            if !nm.is_empty() {
+                out.push((nm, JsLocalKind::CallableOrClass));
+            }
+            return;
+        }
+        let is_require = find_child(decl, &["object_pattern"]).is_some()
+            && find_child(decl, &["call_expression"])
+                .and_then(|c| find_child(c, &["identifier"]))
+                .is_some_and(|id| self.text(id) == "require");
+        if is_require {
+            return;
+        }
+        let mut names = Vec::new();
+        self.collect_js_pattern_idents(lhs, &mut names);
+        for nm in names {
+            out.push((nm, JsLocalKind::OpaqueLocal));
+        }
+    }
+
+    fn seed_js_hoisted_fn_locals(&mut self, fn_node: Node<'_>) {
+        if !self.enhanced_graph {
+            return;
+        }
+        let Some(body) = find_child(fn_node, &["statement_block"]) else {
+            return;
+        };
+        let mut entries: Vec<(String, JsLocalKind)> = Vec::new();
+        let mut stack = vec![body];
+        while let Some(cur) = stack.pop() {
+            for ch in children(cur) {
+                match ch.kind() {
+                    "variable_declaration" => {
+                        for decl in children(ch) {
+                            if decl.kind() == "variable_declarator" {
+                                self.collect_js_declarator_bindings(decl, &mut entries);
+                            }
+                        }
+                    }
+                    "function_declaration" | "generator_function_declaration" => {
+                        if let Some(id) = find_child(ch, &["identifier"]) {
+                            entries.push((self.text(id).to_owned(), JsLocalKind::CallableOrClass));
+                        }
+                    }
+                    "for_in_statement" => {
+                        if has_child(ch, "var")
+                            && let Some(left) = ch.child_by_field_name("left")
+                        {
+                            let mut names = Vec::new();
+                            self.collect_js_pattern_idents(left, &mut names);
+                            for nm in names {
+                                entries.push((nm, JsLocalKind::OpaqueLocal));
+                            }
+                        }
+                        stack.push(ch);
+                    }
+                    "statement_block" | "if_statement" | "else_clause" | "for_statement"
+                    | "while_statement" | "do_statement" | "switch_statement" | "switch_body"
+                    | "switch_case" | "switch_default" | "try_statement" | "catch_clause"
+                    | "finally_clause" | "labeled_statement" => {
+                        stack.push(ch);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if let Some(scope) = self.local_binding_scopes.last_mut() {
+            for (nm, kind) in entries {
+                scope.insert(nm, kind);
+            }
+        }
+    }
+
+    fn lookup_local_kind(&self, name: &str) -> Option<JsLocalKind> {
         self.enhanced_graph
-            && self
-                .local_binding_scopes
-                .iter()
-                .rev()
-                .any(|s| s.contains(name))
+            .then(|| {
+                self.local_binding_scopes
+                    .iter()
+                    .rev()
+                    .find_map(|s| s.get(name).copied())
+            })
+            .flatten()
+    }
+
+    fn is_opaque_local(&self, name: &str) -> bool {
+        self.lookup_local_kind(name) == Some(JsLocalKind::OpaqueLocal)
+    }
+
+    fn is_shadowed_by_local(&self, name: &str) -> bool {
+        self.lookup_local_kind(name).is_some()
     }
 
     fn seed_js_fn_params(&mut self, fn_node: Node<'_>) {
@@ -499,7 +908,7 @@ impl<'s, 't> Visitor<'s, 't> {
         }
         if let Some(scope) = self.local_binding_scopes.last_mut() {
             for nm in names {
-                scope.insert(nm);
+                scope.insert(nm, JsLocalKind::OpaqueLocal);
             }
         }
     }
@@ -549,6 +958,9 @@ impl<'s, 't> Visitor<'s, 't> {
     /// `_visit_node`: a handled kind goes to its handler (which decides
     /// whether to descend); any other node descends into every child.
     fn visit(&mut self, node: Node<'t>) {
+        if self.enhanced_graph && self.claimed_callables.contains_key(&node.id()) {
+            return;
+        }
         match node.kind() {
             "import_statement" => self.import_statement(node),
             "export_statement" => self.export_statement(node),
@@ -557,36 +969,37 @@ impl<'s, 't> Visitor<'s, 't> {
                 self.function_declaration(node);
             }
             "class_declaration" => self.class_declaration(node),
+            "class" if self.enhanced_graph => self.class_declaration(node),
             "method_definition" => self.method_definition(node),
             "field_definition" => self.field_definition(node),
             "lexical_declaration" | "variable_declaration" => self.lexical_declaration(node),
-            "assignment_expression" if self.enhanced_graph => self.assignment_expression(node),
-            "arrow_function" | "function_expression" | "function" if self.enhanced_graph => {
-                self.local_binding_scopes.push(HashSet::new());
-                self.seed_js_fn_params(node);
+            "object" if self.enhanced_graph => {
+                let (seg, loc) =
+                    if let Some(claimed) = self.claimed_object_names.get(&node.id()).cloned() {
+                        (claimed, None)
+                    } else {
+                        let enclosing = self.enclosing_object_parent();
+                        let r = self.range(node);
+                        (
+                            next_scope_ordinal(&mut self.scope_ordinals, enclosing, "obj"),
+                            Some(format!("{}:{}", r.start.line, r.start.column)),
+                        )
+                    };
+                self.object_stack.push((self.scope.len(), seg, loc));
                 self.visit_children(node);
-                self.local_binding_scopes.pop();
+                self.object_stack.pop();
+            }
+            "pair" if self.enhanced_graph => self.pair_property(node),
+            "assignment_expression" if self.enhanced_graph => self.assignment_expression(node),
+            "arrow_function" | "function_expression" | "function" | "generator_function"
+                if self.enhanced_graph =>
+            {
+                self.visit_js_unclaimed_callable(node);
             }
             "statement_block" | "for_statement" | "for_in_statement" | "catch_clause"
                 if self.enhanced_graph && !self.local_binding_scopes.is_empty() =>
             {
-                let mut block = HashSet::new();
-                let mut names = Vec::new();
-                if node.kind() == "catch_clause"
-                    && let Some(param) = node.child_by_field_name("parameter")
-                {
-                    self.collect_js_pattern_idents(param, &mut names);
-                } else if node.kind() == "for_in_statement"
-                    && let Some(left) = node.child_by_field_name("left")
-                {
-                    self.collect_js_pattern_idents(left, &mut names);
-                }
-                for nm in names {
-                    block.insert(nm);
-                }
-                self.local_binding_scopes.push(block);
-                self.visit_children(node);
-                self.local_binding_scopes.pop();
+                self.visit_js_scoped_block(node);
             }
             "call_expression" => self.call_expression(node),
             "new_expression" => self.new_expression(node),
@@ -596,27 +1009,86 @@ impl<'s, 't> Visitor<'s, 't> {
     }
 
     fn visit_children(&mut self, node: Node<'t>) {
+        self.parent_kinds.push(JsParentKind::from_kind(node.kind()));
+        let prev_default = std::mem::replace(&mut self.in_default_export, false);
+        let mut prev_named: Option<Node<'t>> = None;
         for child in children(node) {
+            self.current_prev_named = prev_named;
             self.visit(child);
+            if child.is_named() {
+                prev_named = Some(child);
+            }
         }
+        self.current_prev_named = None;
+        self.in_default_export = prev_default;
+        self.parent_kinds.pop();
+    }
+
+    fn visit_js_scoped_block(&mut self, node: Node<'t>) {
+        let mut block = HashMap::new();
+        let mut entries: Vec<(String, JsLocalKind)> = Vec::new();
+        if node.kind() == "catch_clause"
+            && let Some(param) = node.child_by_field_name("parameter")
+        {
+            let mut names = Vec::new();
+            self.collect_js_pattern_idents(param, &mut names);
+            for nm in names {
+                entries.push((nm, JsLocalKind::OpaqueLocal));
+            }
+        } else if node.kind() == "for_in_statement"
+            && let Some(left) = node.child_by_field_name("left")
+        {
+            let mut names = Vec::new();
+            self.collect_js_pattern_idents(left, &mut names);
+            for nm in names {
+                entries.push((nm, JsLocalKind::OpaqueLocal));
+            }
+        } else if node.kind() == "for_statement"
+            && let Some(init) = node.child_by_field_name("initializer")
+            && init.kind() == "lexical_declaration"
+        {
+            for decl in children(init) {
+                if decl.kind() == "variable_declarator" {
+                    self.collect_js_declarator_bindings(decl, &mut entries);
+                }
+            }
+        } else if node.kind() == "statement_block" {
+            for ch in children(node) {
+                match ch.kind() {
+                    "lexical_declaration" => {
+                        for decl in children(ch) {
+                            if decl.kind() == "variable_declarator" {
+                                self.collect_js_declarator_bindings(decl, &mut entries);
+                            }
+                        }
+                    }
+                    "class_declaration"
+                    | "function_declaration"
+                    | "generator_function_declaration" => {
+                        if let Some(id) = find_child(ch, &["identifier"]) {
+                            entries.push((self.text(id).to_owned(), JsLocalKind::CallableOrClass));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        for (nm, kind) in entries {
+            block.insert(nm, kind);
+        }
+        self.local_binding_scopes.push(block);
+        self.visit_children(node);
+        self.local_binding_scopes.pop();
     }
 
     /// `_get_preceding_jsdoc`: a `/**` comment that is the previous named
     /// sibling, else the previous named sibling of an enclosing
     /// `export_statement`.
-    fn preceding_jsdoc(&self, node: Node<'_>) -> Option<&'s str> {
-        let jsdoc = |sibling: Option<Node<'_>>| {
-            sibling
-                .filter(|p| p.kind() == "comment")
-                .map(|p| self.text(p))
-                .filter(|t| t.starts_with("/**"))
-        };
-        if let Some(text) = jsdoc(node.prev_named_sibling()) {
-            return Some(text);
-        }
-        node.parent()
-            .filter(|p| p.kind() == "export_statement")
-            .and_then(|p| jsdoc(p.prev_named_sibling()))
+    fn preceding_jsdoc(&self, _node: Node<'_>) -> Option<&'s str> {
+        self.current_prev_named
+            .filter(|p| p.kind() == "comment")
+            .map(|p| self.text(p))
+            .filter(|t| t.starts_with("/**"))
     }
 
     /// `_emit_jsdoc_references`.
@@ -647,33 +1119,50 @@ impl<'s, 't> Visitor<'s, 't> {
         };
         let Some(clause) = clause else {
             // A side-effect import: the specifier itself is the target.
-            let rel =
-                self.relationship(self.module.clone(), source_path, RelationshipType::Imports);
+            let mut rel = self.relationship(
+                self.module.clone(),
+                source_path.clone(),
+                RelationshipType::Imports,
+            );
+            if self.enhanced_graph {
+                rel.source_range = Some(self.range(node));
+                rel.annotations
+                    .insert("source_module".to_owned(), Value::from(source_path));
+                rel.annotations
+                    .insert("import_type".to_owned(), Value::from("side_effect"));
+            }
             self.relationships.push(rel);
             return;
         };
+        let stmt_range = self.enhanced_graph.then(|| self.range(node));
         for item in children(clause) {
             match item.kind() {
                 "identifier" => {
                     let local = self.text(item).to_owned();
-                    self.bind(ImportBinding {
-                        local,
-                        source_path: source_path.clone(),
-                        imported: None,
-                        is_namespace: false,
-                        is_default: true,
-                    });
+                    self.bind(
+                        ImportBinding {
+                            local,
+                            source_path: source_path.clone(),
+                            imported: None,
+                            is_namespace: false,
+                            is_default: true,
+                        },
+                        stmt_range,
+                    );
                 }
                 "namespace_import" => {
                     if let Some(ident) = find_child(item, &["identifier"]) {
                         let local = self.text(ident).to_owned();
-                        self.bind(ImportBinding {
-                            local,
-                            source_path: source_path.clone(),
-                            imported: Some("*".to_owned()),
-                            is_namespace: true,
-                            is_default: false,
-                        });
+                        self.bind(
+                            ImportBinding {
+                                local,
+                                source_path: source_path.clone(),
+                                imported: Some("*".to_owned()),
+                                is_namespace: true,
+                                is_default: false,
+                            },
+                            stmt_range,
+                        );
                     }
                 }
                 "named_imports" => {
@@ -720,25 +1209,31 @@ impl<'s, 't> Visitor<'s, 't> {
                                 Some(local.clone())
                             };
                             if let Some(local) = local {
-                                self.bind(ImportBinding {
-                                    local,
-                                    source_path: source_path.clone(),
-                                    imported,
-                                    is_namespace: false,
-                                    is_default,
-                                });
+                                self.bind(
+                                    ImportBinding {
+                                        local,
+                                        source_path: source_path.clone(),
+                                        imported,
+                                        is_namespace: false,
+                                        is_default,
+                                    },
+                                    stmt_range,
+                                );
                             }
                         } else if let Some((first, is_def_kw)) = parts.into_iter().next() {
                             let is_default =
                                 self.enhanced_graph && (is_def_kw || first == "default");
                             if !first.is_empty() {
-                                self.bind(ImportBinding {
-                                    local: first.clone(),
-                                    source_path: source_path.clone(),
-                                    imported: (!is_default).then_some(first),
-                                    is_namespace: false,
-                                    is_default,
-                                });
+                                self.bind(
+                                    ImportBinding {
+                                        local: first.clone(),
+                                        source_path: source_path.clone(),
+                                        imported: (!is_default).then_some(first),
+                                        is_namespace: false,
+                                        is_default,
+                                    },
+                                    stmt_range,
+                                );
                             }
                         }
                     }
@@ -749,12 +1244,28 @@ impl<'s, 't> Visitor<'s, 't> {
     }
 
     /// Record an ES import binding and its `imports` relationship.
-    fn bind(&mut self, binding: ImportBinding) {
-        let rel = self.relationship(
+    fn bind(&mut self, binding: ImportBinding, stmt_range: Option<Range>) {
+        let mut rel = self.relationship(
             self.module.clone(),
             binding.local.clone(),
             RelationshipType::Imports,
         );
+        if self.enhanced_graph {
+            rel.source_range = stmt_range;
+            rel.annotations.insert(
+                "source_module".to_owned(),
+                Value::from(binding.source_path.clone()),
+            );
+            let import_type = if binding.is_namespace {
+                "namespace"
+            } else if binding.is_default {
+                "default"
+            } else {
+                "named"
+            };
+            rel.annotations
+                .insert("import_type".to_owned(), Value::from(import_type));
+        }
         self.relationships.push(rel);
         self.imports.insert(binding.local.clone(), binding);
     }
@@ -830,6 +1341,12 @@ impl<'s, 't> Visitor<'s, 't> {
             "identifier" => {
                 let s = self.text(expr);
                 (!s.is_empty()).then(|| s.to_owned())
+            }
+            "function_expression" | "function" | "generator_function" | "class" => {
+                find_child(expr, &["identifier"]).and_then(|id| {
+                    let s = self.text(id);
+                    (!s.is_empty()).then(|| s.to_owned())
+                })
             }
             "parenthesized_expression" => children(expr)
                 .into_iter()
@@ -1003,29 +1520,74 @@ impl<'s, 't> Visitor<'s, 't> {
             && !kids.iter().any(|c| c.kind() == "export_clause")
             && !kids.iter().any(|c| c.kind() == "namespace_export")
         {
-            let internal_symbol = kids
+            let val_node = kids
                 .iter()
-                .find(|c| {
-                    c.is_named()
-                        && !matches!(
-                            c.kind(),
-                            "comment" | "export_clause" | "namespace_export" | "string"
-                        )
-                })
-                .and_then(|expr| self.extract_default_export_ident(*expr, 0))
+                .find(|c| c.is_named() && c.kind() != "comment")
+                .copied();
+            let ident_name = val_node
+                .and_then(|expr| self.extract_default_export_ident(expr, 0))
                 .unwrap_or_default();
-            self.exports.push(ExportEntry {
-                name: DEFAULT_EXPORT.to_owned(),
-                internal_symbol,
-                is_default: true,
-            });
+            if ident_name.is_empty()
+                && let Some(val) = val_node
+                && let Some(fn_node) = self.unwrap_js_callable(val)
+            {
+                self.emit_js_default_callable(val, fn_node);
+            } else if ident_name.is_empty()
+                && let Some(val) = val_node
+                && matches!(val.kind(), "class" | "class_declaration")
+            {
+                self.exports.push(ExportEntry {
+                    name: DEFAULT_EXPORT.to_owned(),
+                    internal_symbol: "default".to_owned(),
+                    is_default: true,
+                });
+            } else {
+                if ident_name.is_empty()
+                    && let Some(val) = val_node
+                    && let Some(obj_node) = Self::unwrap_object_expr(val)
+                {
+                    self.claimed_object_names
+                        .insert(obj_node.id(), "default".to_owned());
+                }
+                self.exports.push(ExportEntry {
+                    name: DEFAULT_EXPORT.to_owned(),
+                    internal_symbol: ident_name,
+                    is_default: true,
+                });
+            }
+        } else if self.enhanced_graph
+            && is_default
+            && let Some(val) = kids
+                .iter()
+                .find(|c| declares(c) && find_child(**c, &["identifier"]).is_none())
+                .copied()
+        {
+            if val.kind() == "class_declaration" {
+                self.exports.push(ExportEntry {
+                    name: DEFAULT_EXPORT.to_owned(),
+                    internal_symbol: "default".to_owned(),
+                    is_default: true,
+                });
+            } else {
+                self.emit_js_default_callable(val, val);
+            }
         }
         let has_var_export = kids
             .iter()
             .any(|c| matches!(c.kind(), "lexical_declaration" | "variable_declaration"));
+        self.parent_kinds.push(JsParentKind::from_kind(node.kind()));
+        let prev_default = std::mem::replace(&mut self.in_default_export, is_default);
+        let mut prev_named = self.current_prev_named.take();
         for child in kids {
+            self.current_prev_named = prev_named;
             self.visit(child);
+            if child.is_named() {
+                prev_named = Some(child);
+            }
         }
+        self.current_prev_named = None;
+        self.in_default_export = prev_default;
+        self.parent_kinds.pop();
         if self.enhanced_graph
             && !is_default
             && !has_var_export
@@ -1033,6 +1595,129 @@ impl<'s, 't> Visitor<'s, 't> {
             && self.exports.len() == before_exports
         {
             self.exports_complete = false;
+        }
+    }
+
+    fn emit_js_default_callable(&mut self, span_node: Node<'t>, fn_node: Node<'t>) {
+        let full_name = self.qualify("default");
+        let doc = self.preceding_jsdoc(span_node).map(JsDoc::parse);
+        let mut symbol = Symbol::new(
+            "default".to_owned(),
+            SymbolType::Function,
+            Scope::Function,
+            self.range(span_node),
+            self.file_path,
+        );
+        symbol.parent_symbol = Some(self.scope_or_module());
+        symbol.full_name = Some(full_name.clone());
+        symbol.source_text = limits::kept_str(self.text(span_node));
+        if let Some(doc) = &doc {
+            symbol.metadata = doc.callable_metadata();
+        }
+        symbol
+            .metadata
+            .insert("is_exported".to_owned(), Value::Bool(true));
+        symbol
+            .metadata
+            .insert("synthetic".to_owned(), Value::Bool(true));
+        symbol
+            .metadata
+            .insert("is_default_export".to_owned(), Value::Bool(true));
+        let range = symbol.range;
+        self.declared_containers.insert(full_name.clone(), true);
+        self.symbols.push(symbol);
+        if let Some(doc) = &doc {
+            self.emit_jsdoc_references(doc, &full_name, range);
+        }
+        self.exports.push(ExportEntry {
+            name: DEFAULT_EXPORT.to_owned(),
+            internal_symbol: "default".to_owned(),
+            is_default: true,
+        });
+        self.bodies.push((full_name, fn_node));
+        self.claimed_callables.insert(fn_node.id(), true);
+        self.walk_js_callable_with_scope(fn_node, Some("default"));
+    }
+
+    fn walk_js_callable_with_scope(&mut self, fn_node: Node<'t>, push_name: Option<&str>) {
+        self.local_binding_scopes.push(HashMap::new());
+        self.seed_js_fn_params(fn_node);
+        self.seed_js_hoisted_fn_locals(fn_node);
+        if let Some(n) = push_name {
+            self.scope.push(n.to_owned());
+        }
+        self.fn_depth += 1;
+        self.visit_children(fn_node);
+        self.fn_depth -= 1;
+        if push_name.is_some() {
+            self.scope.pop();
+        }
+        self.local_binding_scopes.pop();
+    }
+
+    fn visit_js_unclaimed_callable(&mut self, node: Node<'t>) {
+        if matches!(
+            node.kind(),
+            "function_expression" | "function" | "generator_function"
+        ) && let Some(id) = find_child(node, &["identifier"])
+        {
+            let name = self.text(id).to_owned();
+            let doc = self.preceding_jsdoc(node).map(JsDoc::parse);
+            let mut symbol = Symbol::new(
+                name.clone(),
+                SymbolType::Function,
+                Scope::Function,
+                self.range(node),
+                self.file_path,
+            );
+            symbol.parent_symbol = Some(self.scope_or_module());
+            let full_name = self.qualify(&name);
+            symbol.full_name = Some(full_name.clone());
+            symbol.source_text = limits::kept_str(self.text(node));
+            if let Some(doc) = &doc {
+                symbol.metadata = doc.callable_metadata();
+            }
+            let range = symbol.range;
+            self.declared_containers.insert(full_name.clone(), true);
+            self.symbols.push(symbol);
+            if let Some(doc) = &doc {
+                self.emit_jsdoc_references(doc, &full_name, range);
+            }
+            self.bodies.push((full_name, node));
+            if self.scope.len() > 1
+                && let Some(outer_scope) = self.local_binding_scopes.last_mut()
+            {
+                outer_scope.insert(name.clone(), JsLocalKind::CallableOrClass);
+            }
+            self.walk_js_callable_with_scope(node, Some(&name));
+        } else if self.anon_cbs_with_decls.contains_key(&node.id()) {
+            let r = self.range(node);
+            let seg = self.anon_callback_segment_name(node);
+            let full_name = self.qualify(&seg);
+            let mut symbol = Symbol::new(
+                seg.clone(),
+                SymbolType::Function,
+                Scope::Function,
+                r,
+                self.file_path,
+            );
+            symbol.parent_symbol = Some(self.scope_or_module());
+            symbol.full_name = Some(full_name.clone());
+            symbol
+                .metadata
+                .insert("synthetic".to_owned(), Value::Bool(true));
+            symbol
+                .metadata
+                .insert("anonymous_callback".to_owned(), Value::Bool(true));
+            symbol.metadata.insert(
+                "source_location".to_owned(),
+                Value::String(format!("{}:{}", r.start.line, r.start.column)),
+            );
+            self.symbols.push(symbol);
+            self.bodies.push((full_name, node));
+            self.walk_js_callable_with_scope(node, Some(&seg));
+        } else {
+            self.walk_js_callable_with_scope(node, None);
         }
     }
 
@@ -1061,6 +1746,9 @@ impl<'s, 't> Visitor<'s, 't> {
             symbol.metadata = doc.callable_metadata();
         }
         let range = symbol.range;
+        if self.enhanced_graph {
+            self.declared_containers.insert(full_name.clone(), true);
+        }
         self.symbols.push(symbol);
         if let Some(doc) = &doc {
             self.emit_jsdoc_references(doc, &full_name, range);
@@ -1070,16 +1758,19 @@ impl<'s, 't> Visitor<'s, 't> {
             && self.scope.len() > 1
             && let Some(outer_scope) = self.local_binding_scopes.last_mut()
         {
-            outer_scope.insert(name.clone());
+            outer_scope.insert(name.clone(), JsLocalKind::CallableOrClass);
         }
         if self.enhanced_graph {
-            self.local_binding_scopes.push(HashSet::new());
+            self.local_binding_scopes.push(HashMap::new());
             self.seed_js_fn_params(node);
+            self.seed_js_hoisted_fn_locals(node);
+            self.fn_depth += 1;
         }
         self.scope.push(name);
         self.visit_children(node);
         self.scope.pop();
         if self.enhanced_graph {
+            self.fn_depth -= 1;
             self.local_binding_scopes.pop();
         }
     }
@@ -1088,10 +1779,21 @@ impl<'s, 't> Visitor<'s, 't> {
     /// after `extends` is an `inheritance` (`extends React.Component` and
     /// `extends mixin(A)` are not), and its source is the BARE class name.
     fn class_declaration(&mut self, node: Node<'t>) {
-        let Some(name_node) = find_child(node, &["identifier"]) else {
+        let name_node = find_child(node, &["identifier"]);
+        let is_anon_default = self.enhanced_graph
+            && name_node.is_none()
+            && self.parent_kinds.last().copied() == Some(JsParentKind::ExportStatement)
+            && self.in_default_export;
+        let name = if let Some(n) = name_node {
+            self.text(n).to_owned()
+        } else if is_anon_default {
+            "default".to_owned()
+        } else {
+            if self.enhanced_graph && node.kind() == "class" {
+                self.visit_children(node);
+            }
             return;
         };
-        let name = self.text(name_node).to_owned();
         let mut symbol = Symbol::new(
             name.clone(),
             SymbolType::Class,
@@ -1100,8 +1802,28 @@ impl<'s, 't> Visitor<'s, 't> {
             self.file_path,
         );
         symbol.parent_symbol = Some(self.scope_or_module());
-        symbol.full_name = Some(self.qualify(&name));
+        let full_name = self.qualify(&name);
+        symbol.full_name = Some(full_name.clone());
         symbol.source_text = limits::kept_str(self.text(node));
+        if is_anon_default {
+            symbol
+                .metadata
+                .insert("is_exported".to_owned(), Value::Bool(true));
+            symbol
+                .metadata
+                .insert("synthetic".to_owned(), Value::Bool(true));
+            symbol
+                .metadata
+                .insert("is_default_export".to_owned(), Value::Bool(true));
+        }
+        if self.enhanced_graph {
+            if self.scope.len() > 1
+                && let Some(outer_scope) = self.local_binding_scopes.last_mut()
+            {
+                outer_scope.insert(name.clone(), JsLocalKind::CallableOrClass);
+            }
+            self.declared_containers.insert(full_name, true);
+        }
         self.symbols.push(symbol);
         let kids = children(node);
         let base = if let Some(heritage) = find_child(node, &["class_heritage"]) {
@@ -1124,9 +1846,14 @@ impl<'s, 't> Visitor<'s, 't> {
         }
         self.scope.push(name.clone());
         self.class_scope.push(name);
+        self.parent_kinds.push(JsParentKind::from_kind(node.kind()));
+        let prev_default = std::mem::replace(&mut self.in_default_export, false);
         for child in kids {
+            self.current_prev_named = None;
             self.visit(child);
         }
+        self.in_default_export = prev_default;
+        self.parent_kinds.pop();
         self.class_scope.pop();
         self.scope.pop();
     }
@@ -1134,14 +1861,62 @@ impl<'s, 't> Visitor<'s, 't> {
     /// `_handle_method_definition`, for class AND object-literal methods.
     /// Python quirk: a `#private`, computed or string-named method has no
     /// `property_identifier` name, so it is skipped with its whole body.
+    #[allow(clippy::too_many_lines)]
     fn method_definition(&mut self, node: Node<'t>) {
+        let is_obj_method =
+            self.enhanced_graph && self.parent_kinds.last().copied() == Some(JsParentKind::Object);
+        let saved_prev_named = self.current_prev_named.take();
+        if self.enhanced_graph {
+            self.parent_kinds.push(JsParentKind::from_kind(node.kind()));
+            let prev_default = std::mem::replace(&mut self.in_default_export, false);
+            for child in children(node) {
+                if matches!(child.kind(), "decorator" | "computed_property_name") {
+                    self.current_prev_named = None;
+                    self.visit(child);
+                }
+            }
+            self.in_default_export = prev_default;
+            self.parent_kinds.pop();
+        }
         let Some(name_node) = find_child(node, &["property_identifier", "identifier"]) else {
+            if self.enhanced_graph {
+                self.parent_kinds.push(JsParentKind::from_kind(node.kind()));
+                let prev_default = std::mem::replace(&mut self.in_default_export, false);
+                self.local_binding_scopes.push(HashMap::new());
+                self.seed_js_fn_params(node);
+                self.seed_js_hoisted_fn_locals(node);
+                self.fn_depth += 1;
+                for child in children(node) {
+                    if !matches!(child.kind(), "decorator" | "computed_property_name") {
+                        self.current_prev_named = None;
+                        self.visit(child);
+                    }
+                }
+                self.fn_depth -= 1;
+                self.local_binding_scopes.pop();
+                self.in_default_export = prev_default;
+                self.parent_kinds.pop();
+            }
             return;
         };
         let name = self.text(name_node).to_owned();
-        let full_name = self.qualify(&name);
+        let parent_symbol = if is_obj_method {
+            self.enclosing_object_parent()
+        } else {
+            self.scope_or_module()
+        };
+        let full_name = if is_obj_method {
+            format!("{parent_symbol}.{name}")
+        } else {
+            self.qualify(&name)
+        };
+        self.current_prev_named = saved_prev_named;
         let doc = self.preceding_jsdoc(node).map(JsDoc::parse);
-        let symbol_type = if name == "constructor" {
+        self.current_prev_named = None;
+        let obj_loc = is_obj_method
+            .then(|| self.active_anon_object_location())
+            .flatten();
+        let symbol_type = if name == "constructor" && !is_obj_method {
             SymbolType::Constructor
         } else {
             SymbolType::Method
@@ -1153,12 +1928,17 @@ impl<'s, 't> Visitor<'s, 't> {
             self.range(node),
             self.file_path,
         );
-        symbol.parent_symbol = Some(self.scope_or_module());
+        symbol.parent_symbol = Some(parent_symbol);
         symbol.full_name = Some(full_name.clone());
         symbol.source_text = limits::kept_str(self.text(node));
         symbol.is_static = has_child(node, "static");
         if let Some(doc) = &doc {
             symbol.metadata = doc.callable_metadata();
+        }
+        if let Some(loc) = obj_loc {
+            symbol
+                .metadata
+                .insert("source_location".to_owned(), Value::String(loc));
         }
         let range = symbol.range;
         self.symbols.push(symbol);
@@ -1167,13 +1947,31 @@ impl<'s, 't> Visitor<'s, 't> {
         }
         self.bodies.push((full_name, node));
         if self.enhanced_graph {
-            self.local_binding_scopes.push(HashSet::new());
+            self.local_binding_scopes.push(HashMap::new());
             self.seed_js_fn_params(node);
+            self.seed_js_hoisted_fn_locals(node);
+            self.fn_depth += 1;
+        }
+        let saved_scope_len = self.scope.len();
+        if is_obj_method {
+            self.push_active_object_segments();
         }
         self.scope.push(name);
-        self.visit_children(node);
-        self.scope.pop();
+        self.parent_kinds.push(JsParentKind::from_kind(node.kind()));
+        let prev_default = std::mem::replace(&mut self.in_default_export, false);
+        for child in children(node) {
+            if !self.enhanced_graph
+                || !matches!(child.kind(), "decorator" | "computed_property_name")
+            {
+                self.current_prev_named = None;
+                self.visit(child);
+            }
+        }
+        self.in_default_export = prev_default;
+        self.parent_kinds.pop();
+        self.scope.truncate(saved_scope_len);
         if self.enhanced_graph {
+            self.fn_depth -= 1;
             self.local_binding_scopes.pop();
         }
     }
@@ -1181,10 +1979,25 @@ impl<'s, 't> Visitor<'s, 't> {
     /// `_handle_field_definition`: a class field (`x = 1`, `static y`,
     /// `#secret`). A computed field name is skipped with its initializer.
     fn field_definition(&mut self, node: Node<'t>) {
+        let is_static = has_child(node, "static");
+        let val_id = node.child_by_field_name("value").map(|v| v.id());
         let Some(name_node) = find_child(
             node,
             &["property_identifier", "private_property_identifier"],
         ) else {
+            if self.enhanced_graph {
+                for child in children(node) {
+                    if !matches!(child.kind(), "static" | "=" | ";") {
+                        if !is_static && Some(child.id()) == val_id {
+                            self.fn_depth += 1;
+                            self.visit(child);
+                            self.fn_depth -= 1;
+                        } else {
+                            self.visit(child);
+                        }
+                    }
+                }
+            }
             return;
         };
         let name = self.text(name_node).to_owned();
@@ -1215,7 +2028,7 @@ impl<'s, 't> Visitor<'s, 't> {
         symbol.parent_symbol = Some(self.scope_path());
         symbol.full_name = Some(full_name.clone());
         symbol.source_text = limits::kept_str(self.text(node));
-        symbol.is_static = has_child(node, "static");
+        symbol.is_static = is_static;
         symbol.visibility = Some(if is_private { "private" } else { "public" }.to_owned());
         symbol.metadata = metadata;
         let range = symbol.range;
@@ -1228,7 +2041,13 @@ impl<'s, 't> Visitor<'s, 't> {
                 child.kind(),
                 "property_identifier" | "private_property_identifier" | "static" | "=" | ";"
             ) {
-                self.visit(child);
+                if self.enhanced_graph && !is_static && Some(child.id()) == val_id {
+                    self.fn_depth += 1;
+                    self.visit(child);
+                    self.fn_depth -= 1;
+                } else {
+                    self.visit(child);
+                }
             }
         }
     }
@@ -1240,10 +2059,25 @@ impl<'s, 't> Visitor<'s, 't> {
     /// child, so `const {a} = obj` declares a constant `obj` (the value),
     /// and `const {a} = f()` none; the parent is always the module while
     /// the full name follows the scope (`mod.fn.x`).
-    fn unwrap_js_callable<'n>(&self, init: Node<'n>) -> Option<Node<'n>> {
+    fn unwrap_js_callable<'n>(&self, mut init: Node<'n>) -> Option<Node<'n>> {
+        if self.enhanced_graph {
+            let mut steps = 0usize;
+            while steps < 8 && init.kind() == "parenthesized_expression" {
+                let mut next = None;
+                for c in children(init) {
+                    if c.is_named() {
+                        next = Some(c);
+                        break;
+                    }
+                }
+                let Some(n) = next else { break };
+                init = n;
+                steps += 1;
+            }
+        }
         if matches!(
             init.kind(),
-            "arrow_function" | "function_expression" | "function"
+            "arrow_function" | "function_expression" | "function" | "generator_function"
         ) {
             return Some(init);
         }
@@ -1257,34 +2091,24 @@ impl<'s, 't> Visitor<'s, 't> {
             return None;
         }
         let args = find_child(init, &["arguments"])?;
-        children(args).into_iter().find(|c| {
-            matches!(
+        for c in children(args) {
+            if matches!(
                 c.kind(),
-                "arrow_function" | "function_expression" | "function"
-            )
-        })
+                "arrow_function" | "function_expression" | "function" | "generator_function"
+            ) {
+                return Some(c);
+            }
+        }
+        None
     }
 
     #[allow(clippy::too_many_lines)]
     fn lexical_declaration(&mut self, node: Node<'t>) {
-        let is_export = node
-            .parent()
-            .is_some_and(|p| p.kind() == "export_statement");
-        let in_call_cb = {
-            let mut cur = node.parent();
-            let mut inside = false;
-            while let Some(p) = cur {
-                if p.kind() == "call_expression" {
-                    inside = true;
-                    break;
-                }
-                cur = p.parent();
-            }
-            inside
-        };
+        let is_export = self.parent_kinds.last().copied() == Some(JsParentKind::ExportStatement);
+        let in_call_cb = self.call_expr_depth > 0;
         let is_module_top = self.scope.len() <= 1 && !in_call_cb;
         let kids = children(node);
-        let mut arrow_scopes: Vec<(Node<'t>, String)> = Vec::new();
+        let mut arrow_scopes: Vec<(Node<'t>, Node<'t>, Node<'t>, String)> = Vec::new();
         for child in kids.iter().filter(|c| c.kind() == "variable_declarator") {
             if self.enhanced_graph {
                 let Some(lhs) = child.child_by_field_name("name") else {
@@ -1292,12 +2116,18 @@ impl<'s, 't> Visitor<'s, 't> {
                 };
                 if lhs.kind() == "identifier" {
                     let name = self.text(lhs).to_owned();
-                    let callable_node = children(*child)
-                        .into_iter()
-                        .find_map(|c| self.unwrap_js_callable(c));
+                    let val_node = child.child_by_field_name("value");
+                    let callable_node = val_node.and_then(|v| self.unwrap_js_callable(v));
                     let is_callable = callable_node.is_some();
                     if !is_module_top && let Some(scope) = self.local_binding_scopes.last_mut() {
-                        scope.insert(name.clone());
+                        scope.insert(
+                            name.clone(),
+                            if is_callable {
+                                JsLocalKind::CallableOrClass
+                            } else {
+                                JsLocalKind::OpaqueLocal
+                            },
+                        );
                     }
                     let (sym_type, sym_scope, parent) = if is_callable {
                         (
@@ -1329,10 +2159,20 @@ impl<'s, 't> Visitor<'s, 't> {
                     symbol.parent_symbol = parent;
                     symbol.full_name = Some(full_name.clone());
                     symbol.source_text = limits::kept_str(self.text(*child));
+                    if is_callable {
+                        self.declared_containers.insert(full_name.clone(), true);
+                    }
                     self.symbols.push(symbol);
-                    if let Some(fn_node) = callable_node {
+                    if let (Some(val), Some(fn_node)) = (val_node, callable_node) {
                         self.bodies.push((full_name, fn_node));
-                        arrow_scopes.push((*child, name.clone()));
+                        self.claimed_callables.insert(fn_node.id(), true);
+                        arrow_scopes.push((*child, val, fn_node, name.clone()));
+                    } else if let Some(val) = val_node
+                        && let Some(obj_node) = Self::unwrap_object_expr(val)
+                        && !name.is_empty()
+                    {
+                        self.claimed_object_names
+                            .insert(obj_node.id(), name.clone());
                     }
                     if is_export {
                         self.exports.push(ExportEntry {
@@ -1352,7 +2192,7 @@ impl<'s, 't> Visitor<'s, 't> {
                     for name in names {
                         if !is_require {
                             if let Some(scope) = self.local_binding_scopes.last_mut() {
-                                scope.insert(name.clone());
+                                scope.insert(name.clone(), JsLocalKind::OpaqueLocal);
                             }
                             let (sym_type, sym_scope, parent) = if is_module_top {
                                 (
@@ -1414,15 +2254,29 @@ impl<'s, 't> Visitor<'s, 't> {
                 self.register_require_bindings(*child);
             }
         }
+        self.parent_kinds.push(JsParentKind::from_kind(node.kind()));
+        let prev_default = std::mem::replace(&mut self.in_default_export, false);
         for child in kids {
-            if let Some((_, fn_name)) = arrow_scopes.iter().find(|(n, _)| *n == child) {
-                self.scope.push(fn_name.clone());
-                self.visit(child);
-                self.scope.pop();
+            let mut matched = None;
+            for entry in &arrow_scopes {
+                if entry.0 == child {
+                    matched = Some((entry.1, entry.2, entry.3.clone()));
+                    break;
+                }
+            }
+            if let Some((val, fn_node, fn_name)) = matched {
+                self.walk_js_callable_with_scope(fn_node, Some(&fn_name));
+                if val.id() != fn_node.id() {
+                    self.current_prev_named = None;
+                    self.visit(val);
+                }
             } else {
+                self.current_prev_named = None;
                 self.visit(child);
             }
         }
+        self.in_default_export = prev_default;
+        self.parent_kinds.pop();
     }
 
     /// `_try_register_require_bindings`: `const { X, Y: Z } = require("./m")`
@@ -1528,13 +2382,320 @@ impl<'s, 't> Visitor<'s, 't> {
         }
     }
 
+    fn is_js_cjs_root(&self, node: Node<'_>) -> bool {
+        match node.kind() {
+            "identifier" => self.text(node) == "exports",
+            "member_expression" => {
+                let obj = node.child_by_field_name("object");
+                let prop = node.child_by_field_name("property");
+                obj.is_some_and(|o| o.kind() == "identifier" && self.text(o) == "module")
+                    && prop.is_some_and(|p| {
+                        matches!(p.kind(), "property_identifier" | "identifier")
+                            && self.text(p) == "exports"
+                    })
+            }
+            _ => false,
+        }
+    }
+
+    fn js_pair_key_name(&self, key: Node<'_>) -> Option<String> {
+        match key.kind() {
+            "property_identifier" | "identifier" | "number" => {
+                let s = self.text(key);
+                is_clean_member_key(s).then(|| s.to_owned())
+            }
+            "string" => single_unquoted_string_fragment(key).and_then(|frag| {
+                let s = self.text(frag);
+                is_clean_member_key(s).then(|| s.to_owned())
+            }),
+            _ => None,
+        }
+    }
+
+    fn pair_property(&mut self, node: Node<'t>) {
+        if self.parent_kinds.last().copied() == Some(JsParentKind::Object)
+            && let (Some(key), Some(val)) = (
+                node.child_by_field_name("key"),
+                node.child_by_field_name("value"),
+            )
+        {
+            let doc = self.preceding_jsdoc(node).map(JsDoc::parse);
+            self.parent_kinds.push(JsParentKind::from_kind(node.kind()));
+            let prev_default = std::mem::replace(&mut self.in_default_export, false);
+            if key.kind() == "computed_property_name" {
+                self.current_prev_named = None;
+                self.visit(key);
+            }
+            if let Some(name) = self.js_pair_key_name(key) {
+                if let Some(fn_node) = self.unwrap_js_callable(val) {
+                    let parent_sym = self.enclosing_object_parent();
+                    let obj_loc = self.active_anon_object_location();
+                    let full_name = format!("{parent_sym}.{name}");
+                    let mut symbol = Symbol::new(
+                        name.clone(),
+                        SymbolType::Method,
+                        Scope::Function,
+                        self.range(node),
+                        self.file_path,
+                    );
+                    symbol.parent_symbol = Some(parent_sym);
+                    symbol.full_name = Some(full_name.clone());
+                    symbol.source_text = limits::kept_str(self.text(node));
+                    if let Some(doc) = &doc {
+                        symbol.metadata = doc.callable_metadata();
+                    }
+                    if let Some(loc) = obj_loc {
+                        symbol
+                            .metadata
+                            .insert("source_location".to_owned(), Value::String(loc));
+                    }
+                    let range = symbol.range;
+                    self.symbols.push(symbol);
+                    if let Some(doc) = &doc {
+                        self.emit_jsdoc_references(doc, &full_name, range);
+                    }
+                    self.bodies.push((full_name, fn_node));
+                    self.claimed_callables.insert(fn_node.id(), true);
+                    let saved_scope_len = self.scope.len();
+                    self.push_active_object_segments();
+                    self.walk_js_callable_with_scope(fn_node, Some(&name));
+                    self.scope.truncate(saved_scope_len);
+                    if val.id() != fn_node.id() {
+                        self.current_prev_named = None;
+                        self.visit(val);
+                    }
+                    self.in_default_export = prev_default;
+                    self.parent_kinds.pop();
+                    return;
+                }
+                if let Some(obj_node) = Self::unwrap_object_expr(val) {
+                    self.claimed_object_names.insert(obj_node.id(), name);
+                }
+            }
+            self.current_prev_named = None;
+            self.visit(val);
+            self.in_default_export = prev_default;
+            self.parent_kinds.pop();
+            return;
+        }
+        self.visit_children(node);
+    }
+
+    fn resolve_js_assignment_callable_target(
+        &self,
+        lhs: Node<'_>,
+        fn_node: Node<'_>,
+    ) -> Option<JsRawAssignTarget> {
+        let member_result =
+            |name: String, recv_opt: Option<String>, fallback_node: Node<'_>| match recv_opt {
+                Some(recv) => JsRawAssignTarget::method(name, Some(self.qualify(&recv)), None),
+                None => JsRawAssignTarget::method(name, None, Some(self.range(fallback_node))),
+            };
+        if self.is_js_cjs_root(lhs) {
+            if let Some(id) = find_child(fn_node, &["identifier"]) {
+                let s = self.text(id);
+                if !s.is_empty() {
+                    return Some(JsRawAssignTarget::func(s.to_owned(), false));
+                }
+            }
+            return Some(JsRawAssignTarget::func("default".to_owned(), true));
+        }
+        if lhs.kind() == "member_expression" {
+            let (o, p) = (
+                lhs.child_by_field_name("object")?,
+                lhs.child_by_field_name("property")?,
+            );
+            if !matches!(p.kind(), "property_identifier" | "identifier") {
+                return None;
+            }
+            let prop_name = self.text(p);
+            if prop_name.is_empty() {
+                return None;
+            }
+            if o.kind() == "this" {
+                let custom_parent = (self.scope.len() <= 1).then(|| self.qualify("this"));
+                return Some(JsRawAssignTarget::method(
+                    prop_name.to_owned(),
+                    custom_parent,
+                    None,
+                ));
+            }
+            if o.kind() == "member_expression"
+                && let (Some(inner_obj), Some(inner_prop)) = (
+                    o.child_by_field_name("object"),
+                    o.child_by_field_name("property"),
+                )
+                && matches!(inner_prop.kind(), "property_identifier" | "identifier")
+                && self.text(inner_prop) == "prototype"
+            {
+                return Some(member_result(
+                    prop_name.to_owned(),
+                    self.js_receiver_chain(inner_obj),
+                    inner_obj,
+                ));
+            }
+            let recv_opt = if self.is_js_cjs_root(o) {
+                Some("exports".to_owned())
+            } else {
+                self.js_receiver_chain(o)
+            };
+            return Some(member_result(prop_name.to_owned(), recv_opt, o));
+        }
+        if lhs.kind() == "subscript_expression"
+            && let Some(idx) = lhs.child_by_field_name("index")
+            && idx.kind() == "string"
+            && let Some(frag) = single_unquoted_string_fragment(idx)
+        {
+            let s = self.text(frag);
+            if !is_clean_member_key(s) {
+                return None;
+            }
+            let obj_node = lhs.child_by_field_name("object");
+            let recv_opt = match obj_node {
+                None => Some("exports".to_owned()),
+                Some(o) if self.is_js_cjs_root(o) => Some("exports".to_owned()),
+                Some(o) => self.js_receiver_chain(o),
+            };
+            return Some(member_result(
+                s.to_owned(),
+                recv_opt,
+                obj_node.unwrap_or(lhs),
+            ));
+        }
+        if lhs.kind() == "identifier" {
+            let s = self.text(lhs);
+            return (!s.is_empty()).then(|| JsRawAssignTarget::func(s.to_owned(), false));
+        }
+        None
+    }
+
+    fn has_js_assignment_callable_target(&self, lhs: Node<'_>, fn_node: Node<'_>) -> bool {
+        self.resolve_js_assignment_callable_target(lhs, fn_node)
+            .is_some()
+    }
+
+    fn js_assignment_callable_target(
+        &mut self,
+        lhs: Node<'_>,
+        fn_node: Node<'_>,
+    ) -> Option<JsAssignTarget> {
+        let raw = self.resolve_js_assignment_callable_target(lhs, fn_node)?;
+        let (parent, recv_loc) = if let Some(r) = raw.recv_range {
+            let enclosing = self.scope_or_module();
+            let recv = next_scope_ordinal(&mut self.scope_ordinals, enclosing, "recv");
+            (
+                Some(self.qualify(&recv)),
+                Some(format!("{}:{}", r.start.line, r.start.column)),
+            )
+        } else {
+            (raw.parent, None)
+        };
+        Some(JsAssignTarget {
+            name: raw.name,
+            parent,
+            sym_type: raw.sym_type,
+            is_syn: raw.is_syn,
+            recv_loc,
+        })
+    }
+
     fn assignment_expression(&mut self, node: Node<'t>) {
-        if let Some(lhs) = node
+        let lhs = node
             .child_by_field_name("left")
-            .or_else(|| children(node).into_iter().next())
-            && self.is_cjs_exports_target(lhs)
+            .or_else(|| children(node).into_iter().next());
+        if let Some(l) = lhs
+            && self.is_cjs_exports_target(l)
         {
             self.exports_complete = false;
+        }
+        if let (Some(l), Some(rhs)) = (lhs, node.child_by_field_name("right")) {
+            if let Some(fn_node) = self.unwrap_js_callable(rhs)
+                && let Some(JsAssignTarget {
+                    name,
+                    parent: custom_parent,
+                    sym_type,
+                    is_syn,
+                    recv_loc,
+                }) = self.js_assignment_callable_target(l, fn_node)
+            {
+                let doc = self.preceding_jsdoc(node).map(JsDoc::parse);
+                self.parent_kinds.push(JsParentKind::from_kind(node.kind()));
+                let prev_default = std::mem::replace(&mut self.in_default_export, false);
+                self.current_prev_named = None;
+                self.visit(l);
+                self.in_default_export = prev_default;
+                self.parent_kinds.pop();
+                let parent = custom_parent
+                    .clone()
+                    .unwrap_or_else(|| self.scope_or_module());
+                let full_name = if parent.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{parent}.{name}")
+                };
+                let mut symbol = Symbol::new(
+                    name.clone(),
+                    sym_type,
+                    Scope::Function,
+                    self.range(node),
+                    self.file_path,
+                );
+                symbol.parent_symbol = Some(parent);
+                symbol.full_name = Some(full_name.clone());
+                symbol.source_text = limits::kept_str(self.text(node));
+                if let Some(doc) = &doc {
+                    symbol.metadata = doc.callable_metadata();
+                }
+                if is_syn {
+                    symbol
+                        .metadata
+                        .insert("synthetic".to_owned(), Value::Bool(true));
+                    symbol
+                        .metadata
+                        .insert("is_cjs_export".to_owned(), Value::Bool(true));
+                }
+                if let Some(loc) = recv_loc {
+                    symbol
+                        .metadata
+                        .insert("source_location".to_owned(), Value::String(loc));
+                }
+                let range = symbol.range;
+                if sym_type == SymbolType::Function {
+                    if let Some(scope) = self.local_binding_scopes.last_mut()
+                        && l.kind() == "identifier"
+                    {
+                        scope.insert(name.clone(), JsLocalKind::CallableOrClass);
+                    }
+                    self.declared_containers.insert(full_name.clone(), true);
+                }
+                self.symbols.push(symbol);
+                if let Some(doc) = &doc {
+                    self.emit_jsdoc_references(doc, &full_name, range);
+                }
+                self.bodies.push((full_name, fn_node));
+                self.claimed_callables.insert(fn_node.id(), true);
+                if let Some(cp) = custom_parent {
+                    let saved = std::mem::replace(&mut self.scope, vec![cp, name]);
+                    self.walk_js_callable_with_scope(fn_node, None);
+                    self.scope = saved;
+                } else {
+                    self.walk_js_callable_with_scope(fn_node, Some(&name));
+                }
+                if rhs.id() != fn_node.id() {
+                    self.visit(rhs);
+                }
+                return;
+            }
+            if let Some(obj_node) = Self::unwrap_object_expr(rhs) {
+                let obj_name = if self.is_js_cjs_root(l) {
+                    Some("exports".to_owned())
+                } else {
+                    self.js_receiver_chain(l)
+                };
+                if let Some(oname) = obj_name {
+                    self.claimed_object_names.insert(obj_node.id(), oname);
+                }
+            }
         }
         self.visit_children(node);
     }
@@ -1569,6 +2730,7 @@ impl<'s, 't> Visitor<'s, 't> {
         {
             let mut recv_cls: Option<String> = None;
             let mut is_local = false;
+            let mut shadowed_root = false;
             if self.enhanced_graph {
                 if callee.kind() == "member_expression"
                     && let (Some(obj), Some(prop)) = (
@@ -1581,11 +2743,17 @@ impl<'s, 't> Visitor<'s, 't> {
                 {
                     recv_cls = Some(cls.clone());
                     target = format!("{cls}.{}", self.text(prop));
-                } else if callee.kind() == "identifier"
-                    && !target.contains('.')
-                    && self.is_local_binding(&target)
+                } else if callee.kind() == "identifier" && !target.contains('.') {
+                    if self.is_opaque_local(&target) {
+                        is_local = true;
+                    } else if self.is_shadowed_by_local(&target) {
+                        shadowed_root = true;
+                    }
+                } else if callee.kind() == "member_expression"
+                    && let Some(root_id) = member_root_ident(callee)
+                    && self.is_shadowed_by_local(self.text(root_id))
                 {
-                    is_local = true;
+                    shadowed_root = true;
                 }
             }
             let mut rel =
@@ -1598,12 +2766,20 @@ impl<'s, 't> Visitor<'s, 't> {
                 rel.annotations
                     .insert("local".to_owned(), Value::Bool(true));
             }
+            if shadowed_root {
+                rel.annotations
+                    .insert("_shadowed_root".to_owned(), Value::Bool(true));
+            }
             if self.enhanced_graph {
                 rel.source_range = Some(self.range(node));
+                rel.annotations
+                    .insert("inside_function".to_owned(), Value::Bool(self.fn_depth > 0));
             }
             self.relationships.push(rel);
         }
+        self.call_expr_depth += 1;
         self.visit_children(node);
+        self.call_expr_depth -= 1;
     }
 
     /// `_extract_callee_name`: `a.b.c`, `this.m`, `super.m`. Python quirk: a
@@ -1654,9 +2830,23 @@ impl<'s, 't> Visitor<'s, 't> {
             rel.confidence = 0.95;
             if self.enhanced_graph {
                 rel.source_range = Some(self.range(node));
-                if !name.contains('.') && self.is_local_binding(&name) {
+                rel.annotations
+                    .insert("inside_function".to_owned(), Value::Bool(self.fn_depth > 0));
+                if !name.contains('.') {
+                    if self.is_opaque_local(&name) {
+                        rel.annotations
+                            .insert("local".to_owned(), Value::Bool(true));
+                    } else if self.is_shadowed_by_local(&name) {
+                        rel.annotations
+                            .insert("_shadowed_root".to_owned(), Value::Bool(true));
+                    }
+                } else if find_child(node, &["identifier"]).is_none()
+                    && let Some(mem) = find_child(node, &["member_expression"])
+                    && let Some(root_id) = member_root_ident(mem)
+                    && self.is_shadowed_by_local(self.text(root_id))
+                {
                     rel.annotations
-                        .insert("local".to_owned(), Value::Bool(true));
+                        .insert("_shadowed_root".to_owned(), Value::Bool(true));
                 }
             }
             rel.annotations
@@ -1666,6 +2856,7 @@ impl<'s, 't> Visitor<'s, 't> {
                 .scope
                 .last()
                 .is_some_and(|s| s == "constructor" || s == "<init>")
+                && (!self.enhanced_graph || !self.class_scope.is_empty())
             {
                 let mut rel = self.relationship(source, name, RelationshipType::Composition);
                 if self.enhanced_graph {
@@ -1698,15 +2889,26 @@ impl<'s, 't> Visitor<'s, 't> {
         }
         let enclosing = self.scope_or_module();
         let range = self.range(name_node);
-        let is_local = self.enhanced_graph && !raw.contains('.') && self.is_local_binding(&raw);
-        self.jsx_usages.push((raw, range, enclosing, is_local));
+        let (is_local, shadowed_root) = if self.enhanced_graph {
+            if raw.contains('.') {
+                (false, self.is_shadowed_by_local(first))
+            } else {
+                let loc = self.is_opaque_local(&raw);
+                (loc, !loc && self.is_shadowed_by_local(&raw))
+            }
+        } else {
+            (false, false)
+        };
+        self.jsx_usages
+            .push((raw, range, enclosing, is_local, shadowed_root));
     }
 
     /// `_flush_jsx_usages`: one `references` per (scope, tag), the first
     /// occurrence's range.
     fn flush_jsx_usages(&mut self) {
         let mut seen = HashSet::new();
-        for (raw, range, enclosing, is_local) in std::mem::take(&mut self.jsx_usages) {
+        for (raw, range, enclosing, is_local, shadowed_root) in std::mem::take(&mut self.jsx_usages)
+        {
             if !seen.insert((enclosing.clone(), raw.clone())) {
                 continue;
             }
@@ -1715,6 +2917,10 @@ impl<'s, 't> Visitor<'s, 't> {
             if is_local {
                 rel.annotations
                     .insert("local".to_owned(), Value::Bool(true));
+            }
+            if shadowed_root {
+                rel.annotations
+                    .insert("_shadowed_root".to_owned(), Value::Bool(true));
             }
             self.relationships.push(rel);
         }
@@ -1795,10 +3001,14 @@ impl<'s, 't> Visitor<'s, 't> {
                     s.symbol_type,
                     SymbolType::Constant | SymbolType::Function | SymbolType::Class
                 ) && s
-                    .full_name
-                    .as_deref()
-                    .and_then(|f| f.strip_prefix(&module_prefix))
-                    == Some(s.name.as_str())
+                    .metadata
+                    .get("anonymous_callback")
+                    .and_then(Value::as_bool)
+                    != Some(true)
+                    && s.full_name
+                        .as_deref()
+                        .and_then(|f| f.strip_prefix(&module_prefix))
+                        == Some(s.name.as_str())
             })
             .map(|s| s.name.as_str())
             .collect();
@@ -1823,8 +3033,9 @@ impl<'s, 't> Visitor<'s, 't> {
             exclude.extend(self.local_var_names(body));
             exclude.insert(full_name.rsplit('.').next().unwrap_or_default());
             let mut seen: HashSet<&str> = HashSet::new();
-            let mut stack = children(body);
-            while let Some(node) = stack.pop() {
+            let mut stack: Vec<(Node<'t>, bool)> =
+                children(body).into_iter().map(|c| (c, false)).collect();
+            while let Some((node, is_var_decl_first)) = stack.pop() {
                 if node.kind() == "identifier" {
                     let name = self.text(node);
                     if known.contains(name)
@@ -1832,10 +3043,7 @@ impl<'s, 't> Visitor<'s, 't> {
                         && !JS_KEYWORDS.contains(&name)
                         && !seen.contains(name)
                     {
-                        let is_declared_name = node.parent().is_some_and(|p| {
-                            p.kind() == "variable_declarator" && p.child(0) == Some(node)
-                        });
-                        if is_declared_name {
+                        if is_var_decl_first {
                             continue;
                         }
                         seen.insert(name);
@@ -1853,7 +3061,10 @@ impl<'s, 't> Visitor<'s, 't> {
                         found.push(rel);
                     }
                 }
-                stack.extend(children(node));
+                let is_var_decl = node.kind() == "variable_declarator";
+                for (idx, child) in children(node).into_iter().enumerate() {
+                    stack.push((child, is_var_decl && idx == 0));
+                }
             }
         }
         self.relationships.extend(found);

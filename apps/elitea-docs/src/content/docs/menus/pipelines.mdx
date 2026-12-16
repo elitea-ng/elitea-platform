@@ -19,7 +19,7 @@ The **Editor notes** section, below **Advanced**, holds free-text notes about th
 
 ## Attach toolkits, agents, MCPs, and nested pipelines
 
-Pick tools in the nodes. A Toolkit, MCP or LLM node lists every toolkit or MCP of the project, and an Agent node lists every agent and pipeline of the project. A tool you pick is added to the pipeline. **Tools**, which appears after the first save, lists what the nodes use and which nodes use each one.
+Pick tools in the nodes. A Toolkit, MCP or LLM node lists every toolkit or MCP of the project, and an Agent node lists every agent and pipeline of the project. A tool you pick is added to the pipeline. **Tools**, which appears after the first save, lists what the nodes use and which nodes use each one. Click a node name under **Used by** to select that node on the canvas and open its settings (in **Flow** view).
 
 The change is stored when you select **Save**. Save adds the tools the nodes picked before it saves the version, and removes a tool that no node uses any more after the version is saved. For a toolkit, Save stores only the tools its nodes call. **Discard** puts back the tools the version had. If a tool cannot be added, the page shows why and the version is not saved. If a tool cannot be removed, the page shows why and the next Save removes it.
 
@@ -29,9 +29,13 @@ An agent or pipeline that nests agents too deeply is shown disabled with the rea
 
 Every pipeline starts with two built-in state variables: `inputs` (the triggering input) and `messages` (the conversation history). Add your own under **State** with a name and optional default value, then reference them in any node as `{{state.variable_name}}`. State Modifier nodes read and write state during execution.
 
+The names `result`, `output`, `session_id` and `chat_history` are reserved for the runtime. If you type one, the row stays open with the reason under the name; change the name, or press Escape to cancel. Names such as `result2` or `code_output` are fine.
+
 ## Design the workflow
 
 Toggle between **Flow** and **YAML** at the top of the center panel. In a narrow window the chat panel, and then the configuration panel, start folded so the canvas stays at least 480px wide; select **»** or **«** on a folded panel to open it.
+
+In a node's YAML view, text that does not parse is not applied to the pipeline. While it is invalid the editor shows the parser's reason, **Save** stays disabled, and leaving the YAML view (**Flow**) or closing the panel opens an **Invalid node YAML** dialog: **Keep editing** returns to the text, **Discard YAML changes** shows the node as it was last valid. The copy button in the YAML view confirms with "The code has been copied to the clipboard."
 
 <Tabs>
   <Tab title="Flow editor">
@@ -42,6 +46,14 @@ Toggle between **Flow** and **YAML** at the top of the center panel. In a narrow
   </Tab>
 </Tabs>
 
+### Outputs of an LLM node
+
+An LLM node writes one state variable unless **Structured output** is on. When you pick a second output with Structured output off, a notice under **Output** says so. Turn on Structured output, or keep one output.
+
+### Save, duplicate and run history
+
+**Save** is disabled while nothing has changed, and a notice says "The pipeline has been updated" after a save. **Duplicate node** shows a notice such as "MCP_1 duplicated as MCP_1_copy". Deleting a node, including an entry point or a Human-in-the-loop node, removes it from the canvas and from the YAML. Opening **Run history** keeps your test conversation: closing it brings you back to the same chat.
+
 ## File attachments
 
 Turn on **Attachments** in Modules to let users upload files in a pipeline conversation. Elitea adds an `input_attachments` state variable automatically (and removes it if you turn attachments off) and injects a file-storage toolkit at execution time — no manual toolkit setup needed.
@@ -51,6 +63,8 @@ Turn on **Attachments** in Modules to let users upload files in a pipeline conve
 The embedded chat panel lets you pick a model, adjust its settings, and run the pipeline interactively. Each execution is captured as a pipeline run with its inputs, outputs, and state changes; when context management is on, a Context Budget widget tracks token usage during the run. See [Pipeline runs](/how-tos/pipelines/pipeline-runs).
 
 ## Versions, publishing, export, and fork
+
+In the editor's run history, each Test run lists the start of its input, and selecting a run shows its input and response above the trace. The **Status** filter narrows the runs of the page that is loaded; the input and response come from the loaded part of the test conversation, and a run older than that part shows "Not available in the loaded history." The **⋮** menu's link item reads **Share pipeline link** for a pipeline.
 
 Pipelines version, publish, export/import, and fork the same way agents do — select **Save As Version** to branch, use the version dropdown to switch, and reach **Export**, **Fork**, and **Publish** from the toolbar's overflow menu. See [Entity versioning](/how-tos/agents-pipelines/entity-versioning), [Import/export](/how-tos/agents-pipelines/import-export), and [Forking](/how-tos/agents-pipelines/forking). A project Viewer gets the pipeline read-only: the canvas cannot be changed, and there is no **Save**, **Save As Version**, **Delete**, **Test Pipeline** or run history, and no **Import** on the Pipelines page. A Viewer can still switch versions, chat with the pipeline from **Chat**, and open the **⋮** menu, which offers only the items their role allows.
 

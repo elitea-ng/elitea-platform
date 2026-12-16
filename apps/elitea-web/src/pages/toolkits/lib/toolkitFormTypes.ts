@@ -18,3 +18,17 @@ import { ToolkitForm } from '@/features/toolkits';
  * being re-derived twice.
  */
 export type EditToolDetail = NonNullable<ComponentProps<typeof ToolkitForm>['editToolDetail']>;
+
+/** `ToolkitForm`'s own validation report, as the pages that gate Save on it hold it. */
+export interface ToolkitValidationState {
+  readonly hasErrors: boolean;
+  /** A name or description past its limit: Save is off until it is shortened. */
+  readonly overLimit?: boolean;
+  /** The name is blank (and required) or over its limit — the only local errors the create page refuses a Save for. */
+  readonly nameInvalid?: boolean;
+  readonly triggerValidation: () => void;
+}
+
+function noopTriggerValidation(): void {}
+
+export const CLEAN_VALIDATION: ToolkitValidationState = { hasErrors: false, triggerValidation: noopTriggerValidation };

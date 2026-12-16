@@ -1,7 +1,9 @@
 // Package workloadidentity holds the gateway's keyless credential mode: a
-// PLATFORM credential that authenticates with the gateway pod's own Google
-// identity (GKE Workload Identity, read through Application Default
-// Credentials) instead of a stored secret.
+// PLATFORM credential that authenticates with the gateway pod's own identity
+// instead of a stored secret. This file is the GKE half (#1340): the pod's
+// Google identity, read through Application Default Credentials. source.go
+// and federation.go are the cross-cloud half (#3887): a token from one
+// configured source, exchanged at AWS STS, Entra or Google STS.
 //
 // # Why this is a separate, narrow mode
 //

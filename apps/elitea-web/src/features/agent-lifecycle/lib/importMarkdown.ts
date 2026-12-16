@@ -148,11 +148,19 @@ export function collectSkills(front: Front, agentName: string): SkillBlocks {
  */
 const META_BLOCKS = ['memory', 'context', 'proactivity', 'tool_envelope', 'capabilities', 'run_caps', 'output_contract', 'citations'] as const;
 
-/** The version's `meta`: the step limit, the internal tools and every rich block the file names. */
+const NOTES_MAX_LENGTH = 1000;
+
+/** The editor's Notes field takes a string of at most 1000 characters; anything else in a file is not carried. */
+function importedNotes(raw: unknown): string | undefined {
+  return typeof raw === 'string' && Array.from(raw).length <= NOTES_MAX_LENGTH ? raw : undefined;
+}
+
+/** The version's `meta`: the step limit, the internal tools, the editor notes and every rich block the file names. */
 function frontMeta(front: Front): Front {
   return defined({
     step_limit: front['step_limit'],
     internal_tools: front['internal_tools'],
+    notes: importedNotes(front['notes']),
     ...Object.fromEntries(META_BLOCKS.map((key) => [key, front[key]])),
   });
 }
@@ -239,11 +247,18 @@ export function buildEntry({
         welcome_message: str(front['welcome_message']),
         tags: asTags(front['tags']),
         ...soulField(front),
+        ...layoutField(front),
         ...(avatarPack === undefined ? {} : { avatar_pack: avatarPack }),
       },
     ],
     ...applicationExtras(front),
   };
+}
+
+/** The flow editor's layout (#3787): nodes' positions, edges, orientation. Only an object is carried. */
+function layoutField(front: Front): { pipeline_settings?: unknown } {
+  const settings = front['pipeline_settings'];
+  return typeof settings === 'object' && settings !== null && !Array.isArray(settings) ? { pipeline_settings: settings } : {};
 }
 
 function soulField(front: Front): { soul?: unknown } {

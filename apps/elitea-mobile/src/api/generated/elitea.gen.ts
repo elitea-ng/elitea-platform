@@ -4,7 +4,7 @@
  * Types derived from services/elitea-main/api/openapi/v2.yaml (this repository), pruned to
  * contract/client-operations.json. scripts/check-generated-client.mjs fails when it is stale.
  *
- * client contract:    1.124
+ * client contract:    1.134
  * operations sha256:  d2abab2f9673b3c3fc4fa4a55cbf8adaa9061bbfefb470b2ed00cbcbfad19d93
  */
 export interface paths {
@@ -2721,7 +2721,7 @@ export interface components {
                  * @description ADR-0038 decision 1. auto lets the runtime choose per step; off asks for no thinking. Absent means auto on a model whose catalogue row declares a reasoning_control.
                  * @enum {string}
                  */
-                reasoning_effort?: "auto" | "off" | "low" | "medium" | "high";
+                reasoning_effort?: "auto" | "high" | "low" | "max" | "medium" | "off" | "xhigh";
                 temperature?: number;
             };
             /** @description A short, specific name. */
@@ -4504,6 +4504,8 @@ export interface components {
             forked_messages?: {
                 [key: string]: string;
             };
+            /** @description Whether a message of the conversation carries a file (an upload or an agent-produced file). Only the conversation list rows of the rail carry it (issue 3748); the row menu enables "Export with attachments (.zip)" on it. Absent means false. */
+            has_attachments?: boolean;
             id: number;
             /** @description Client contract 1.10. The conversation is archived in its project (archiveConversation). The archive is shared by the project, as the pin is: every member who can see the row sees the same value. An archived row keeps its `is_pinned`; a client leaves archived rows out of its pinned section. An archive or unarchive re-delivers the row in the `changes_since` delta of every member who can see it; it does not change `updated_at`. A server before 1.10 omits the field, which means not archived. */
             is_archived: boolean;
@@ -4770,7 +4772,7 @@ export interface components {
             max_tokens?: number;
             model_name?: string;
             /**
-             * @description The thinking setting (ADR-0038 decision 1): auto, off, low, medium or high. A stored none reads as off. Not an enum in this schema, because the field was a free string in client contract 1 and an enum would narrow it. The model's catalogue reasoning_control translates it: reasoning_effort for effort and budget, chat_template_kwargs.enable_thinking for toggle, nothing for a fixed form. auto thinks at the medium level, as one call has no steps. 400 for any other value, for off on a model that always thinks, and for a level on a model that cannot think (internal/api/v2/predict/reasoning.go). Absent sends nothing.
+             * @description The thinking setting (ADR-0038 decision 1): auto, off, low, medium, high, xhigh or max. A stored none reads as off. Not an enum in this schema, because the field was a free string in client contract 1 and an enum would narrow it. The model's catalogue reasoning_control translates it: reasoning_effort for effort and budget, chat_template_kwargs.enable_thinking for toggle, nothing for a fixed form. auto thinks at the medium level, as one call has no steps. 400 for any other value, for off on a model that always thinks, and for a level on a model that cannot think (internal/api/v2/predict/reasoning.go). Absent sends nothing.
              * @example auto
              */
             reasoning_effort?: string;
@@ -4941,7 +4943,7 @@ export interface components {
             model_name?: string;
             /** @description Stored as string or number depending on writer; ExportImportGet normalizes float64 to a numeric string (internal/api/v2/eliteacore/handler.go:2590-2597). */
             model_project_id?: string | number;
-            /** @description One of auto, off, low, medium or high (ADR-0038 decision 1). A stored none reads as off. auto lets the runtime choose per step from the model's reasoning_control. A save refuses off on a fixed_on model and a level on a fixed_off model. A model whose reasoning_control is effort, budget or undeclared takes no temperature beside a thinking setting (anything other than off): the native worker refuses a profile carrying both (services/ elitea-worker-rust/src/agents/assembly.rs, parse_reasoning_effort), and the web write path encodes the same rule (apps/elitea-web/src/ shared/api/agentLlmSettings.ts, selectEffortAndTemperature). A toggle or fixed model takes both. */
+            /** @description One of auto, off, low, medium, high, xhigh or max (ADR-0038 decision 1). A stored none reads as off. auto lets the runtime choose per step from the model's reasoning_control. A save refuses off on a fixed_on model and a level on a fixed_off model. A model whose reasoning_control is effort, budget or undeclared takes no temperature beside a thinking setting (anything other than off): the native worker refuses a profile carrying both (services/ elitea-worker-rust/src/agents/assembly.rs, parse_reasoning_effort), and the web write path encodes the same rule (apps/elitea-web/src/ shared/api/agentLlmSettings.ts, selectEffortAndTemperature). A toggle or fixed model takes both. */
             reasoning_effort?: string;
             temperature?: number;
             top_p?: number;
@@ -5530,8 +5532,22 @@ export interface components {
             event_type: string;
             id: number;
             is_seen: boolean;
-            /** @description Per `event_type`. For `chat_user_mentioned` (client contract 1.1) the server writes `conversation_id` (the conversation UUID), `message_id` (the mentioning message's `question_id`), `project_id`, `sender_user_id` and `sender` (internal/infra/db/repos/chat_mention_notification.go). A row a pre-Go deployment wrote carries the NUMERIC conversation id, `initiator_name` and no `sender`; getConversation resolves either id form, so open the conversation with whatever `conversation_id` holds. For `run_finished` (client contract 1.32, ADR-0045 decision 5) the server writes ids and the outcome only, never content: `outcome` (`completed`, `failed`, `waiting` or `limit_reached`), `limit` (`continuations`, `spend` or `deadline`, only for `limit_reached`), `project_id`, `conversation_uuid`, `thread_id` (a desktop chain, when known), `chain_root_execution_id`, `execution_id` (the chain's last run), `origin` (`cloud` or `desktop`) and `continuations` (internal/infra/db/repos/run_finished.go). One row per chain end. For `agent_heartbeat` (ADR-0050 decision 2) a proactive agent wrote to its owner: `conversation_id` (the home thread UUID), `message_id`, `project_id`, `application_id`, `agent_name`, `outcome` (`notify`, `act_degraded` or `paused`), `reason_code` `text` (the first 280 bytes of the message) and `message` (the agent's name, the text and an empty `[...]()` link to the conversation) (internal/infra/db/repos/agent_heartbeats.go, PostToOwner). */
+            /** @description Per `event_type`. For `chat_user_mentioned` (client contract 1.1) the server writes `conversation_id` (the conversation UUID), `message_id` (the mentioning message's `question_id`), `project_id`, `sender_user_id` and `sender` (internal/infra/db/repos/chat_mention_notification.go). A row a pre-Go deployment wrote carries the NUMERIC conversation id, `initiator_name` and no `sender`; getConversation resolves either id form, so open the conversation with whatever `conversation_id` holds. For `run_finished` (client contract 1.32, ADR-0045 decision 5) the server writes ids and the outcome only, never content: `outcome` (`completed`, `failed`, `waiting` or `limit_reached`), `limit` (`continuations`, `spend` or `deadline`, only for `limit_reached`), `project_id`, `conversation_uuid`, `thread_id` (a desktop chain, when known), `chain_root_execution_id`, `execution_id` (the chain's last run), `origin` (`cloud` or `desktop`) and `continuations` (internal/infra/db/repos/run_finished.go). One row per chain end. For `agent_heartbeat` (ADR-0050 decision 2) a proactive agent wrote to its owner: `conversation_id` (the home thread UUID), `message_id`, `project_id`, `application_id`, `agent_name`, `outcome` (`notify`, `act_degraded` or `paused`), `reason_code` `text` (the first 280 bytes of the message) and `message` (the agent's name, the text and an empty `[...]()` link to the conversation) (internal/infra/db/repos/agent_heartbeats.go, PostToOwner). For `chat_user_added` (issue 3706) another user added the recipient to a conversation, through createConversation's participants or addConversationParticipants; one row per person who was not a participant before, never the actor: `conversation_id` (the conversation UUID), `conversation_name`, `project_id`, `project_name`, `actor`, `initiator_name` (the actor's name, for readers that predate `actor`) and `message` ("<actor> added you to [<conversation>]() in the <project> project."; the `[...]()` link opens the conversation). For `user_was_added_to_some_project_as_teammate` (issue 3707) another user made the recipient a member of a project: a project invite, or a bulk invite pair that made them a member (a role added to a member, and a membership given provisionally under an elevation, write none); `project_id`, `project_name`, `actor`, `initiator_name` and `message` ("You have been added to [<project>]() project."; the link opens the project's chats). Both rows are written only for a member of the row's project. A row an older release wrote carries other keys (`users`, `initiator_name`) and may have no `message` (internal/infra/db/repos/membership_notification.go). */
             meta: {
+                /** @description `chat_user_added` and `user_was_added_to_some_project_as_teammate` (issues 3706, 3707): who added the recipient. `name` is empty when it could not be resolved. */
+                actor?: {
+                    /** Format: int64 */
+                    id: number;
+                    name: string;
+                };
+                /** @description `chat_user_added`: the name of the conversation the recipient was added to. */
+                conversation_name?: string;
+                /** @description `chat_user_added` and `user_was_added_to_some_project_as_teammate`: the actor's name, the key older readers render. Rows a pre-Go deployment wrote for `chat_user_mentioned` carry it too. */
+                initiator_name?: string;
+                /** @description A sentence to show for the row. A `[text]()` span is a link whose target the client derives from the event type and the other keys. Not every event type writes one. */
+                message?: string;
+                /** @description `chat_user_added` and `user_was_added_to_some_project_as_teammate`: the name of the project. Empty when it could not be resolved. */
+                project_name?: string;
                 /** @description `chat_user_mentioned`: who mentioned the recipient. `name` is empty when it could not be resolved. */
                 sender?: {
                     /** Format: int64 */
@@ -5959,6 +5975,11 @@ export interface components {
         SelectedTools: unknown;
         /** @description NOTE(W2): `config` is never populated in responses, `is_default` (the boolean property, unrelated to `default_version_id`) is always false, `type` is always the literal "skill", and `updated_at` is always the zero sentinel "0001-01-01T00:00:00Z" — the skills table itself has no updated_at/is_default columns (migrations/001_initial.sql). instructions/tags/versions/ version_details/default_version_id, in contrast, DO round-trip. */
         Skill: {
+            /**
+             * @description Client contract 1.134 (issue 3895). The skill's `argument-hint` frontmatter, shown beside the skill in the chat skill menus: what to write after `~name`. One line (whitespace collapsed); a hint longer than 256 characters, or one that is not a string, is left out. Set on the same rows as user_invocable; absent when the skill has no hint.
+             * @example [file] [focus]
+             */
+            argument_hint?: string;
             config?: {
                 [key: string]: unknown;
             };
@@ -5980,6 +6001,11 @@ export interface components {
             type: string;
             /** Format: date-time */
             updated_at: string;
+            /**
+             * @description Client contract 1.134 (issue 3895). False when the skill's frontmatter says `user-invocable: false`: the chat skill menus (the `~` and `/skill` picker and the + menu's Skills) do not offer it, and the model can still use it. Read from the base version on listSkills and from the current version on getSkill and getSkillVersion; on listApplicationSkills, from the attached version. A missing frontmatter key, or a value that is not a boolean, is true. Absent (another operation, or a server before 1.134) means true.
+             * @example true
+             */
+            user_invocable?: boolean;
             /** @description The CURRENT version (see `instructions`), not always versions[0]. */
             version_details?: components["schemas"]["SkillVersion"];
             /** @description EVERY version of the skill (issue 874), `base` first — not just `base`, as before issue 874. getSkill/getSkillVersion both carry the full set; there is no separate list-versions endpoint. */
@@ -6115,6 +6141,8 @@ export interface components {
             revision: number;
             /** @description One of `pending` (waits for the next safe point), `injected` (the model read it; `message_id` names the conversation message), `removed` (the author removed it) and `turn_ended` (the turn ended first; it waits for the hand-off) and `handed_off` (final: a client or the server took it as the next turn's message). A client treats an unknown value as `pending`. */
             state: string;
+            /** @description Optional child subagent call or agent id targeted by this message, or null for the root agent. */
+            target_call_id?: string | null;
             /** Format: date-time */
             updated_at: string;
         };
@@ -6126,6 +6154,8 @@ export interface components {
         SteeringMessageRequest: {
             /** @description The message, at most 16 KiB of UTF-8 and not only white space. */
             content: string;
+            /** @description Optional running non-pipeline child subagent call or agent id to steer mid-flight. */
+            target_call_id?: string | null;
         };
         /** @description Client contract 1.48 (ADR-0050 decision 4), nesting 1.50 (issue 1872). A temporary sub-agent a cloud run started with `spawn_agent`, as the answer keeps it (`metadata.subagents_v1`). Untrusted text: render it as plain text. */
         SubAgentLane: {
@@ -7991,8 +8021,8 @@ export interface operations {
     exportConversation: {
         parameters: {
             query?: {
-                /** @description `md` (the default) is the readable document — a title, a short header block and one section per message. `json` is the faithful one, carrying every field the transcript read returns. Any other value is a 400 rather than a silent fallback, because a client that asked for a format it did not get would save the wrong extension. */
-                format?: "md" | "markdown" | "json";
+                /** @description `md` (the default) is the readable document — a title, a short header block and one section per message. `json` is the faithful one, carrying every field the transcript read returns. `zip` (issue 3748) is `transcript.json` plus the conversation's attachments and agent-produced files, each under `attachments/<name>`; every message lists its files under `attachments` with that path, and `included: false` for a file the caller cannot be given. Only files in the conversation's own attachment space are added. The archive is streamed. A conversation with more than 200 files, or more than 256 MiB of files, is refused with 413 `export_too_large` before anything is sent. Any other value is a 400 rather than a silent fallback, because a client that asked for a format it did not get would save the wrong extension. */
+                format?: "md" | "markdown" | "json" | "zip";
             };
             header?: {
                 /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
@@ -8008,7 +8038,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The transcript document. `text/markdown` for `format=md`, `application/json` for `format=json`. */
+            /** @description The transcript document. `text/markdown` for `format=md`, `application/json` for `format=json`, `application/zip` for `format=zip`. */
             200: {
                 headers: {
                     /** @description `attachment` plus the derived filename. Exposed to browser fetch through Access-Control-Expose-Headers, because the web client names the saved file from it. */
@@ -8017,6 +8047,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ConversationExport"];
+                    "application/zip": string;
                     "text/markdown": string;
                 };
             };
@@ -8032,6 +8063,15 @@ export interface operations {
             401: components["responses"]["401"];
             403: components["responses"]["403"];
             404: components["responses"]["404"];
+            /** @description `export_too_large`: `format=zip` and the conversation's files are more than 200 or more than 256 MiB. Nothing was sent; use `json` or `md` for the transcript alone. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             426: components["responses"]["ClientUpgradeRequired"];
             500: components["responses"]["500"];
         };
@@ -10149,7 +10189,10 @@ export interface operations {
     };
     listChatExecutionSteering: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Optional child subagent call or agent id filter. */
+                target_call_id?: string;
+            };
             header?: {
                 /** @description The native client's version, MAJOR.MINOR.PATCH with an optional -prerelease (ADR-0025 decision 5). Judged only for a caller authenticated by a native access token (and on the native token endpoint): below the minimum answers 426, a value that does not parse answers 400. Ignored for every other caller. */
                 "X-Client-Version"?: components["parameters"]["XClientVersion"];

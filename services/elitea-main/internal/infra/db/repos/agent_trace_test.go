@@ -1138,6 +1138,7 @@ func TestWave5BPipelineAndFanoutTraceContracts(t *testing.T) {
 				"keys":          []any{"summary"},
 				"internal_keys": []any{"messages"},
 				"truncated":     false,
+				"writers":       map[string]any{"summary": "llm_1"},
 			},
 		}
 		delta := currentAgentTraceDelta{
@@ -1202,6 +1203,39 @@ func TestWave5BPipelineAndFanoutTraceContracts(t *testing.T) {
 		}
 		if err := validateCurrentAgentPipelineTraceDelta(badDelta); err == nil {
 			t.Fatal("expected inconsistent fanout_summary_v1 counter sum to fail")
+		}
+
+		// Negative: omitted/empty/unknown writers entries in pipeline_state_v1 fail closed.
+		for _, badWriters := range []any{
+			map[string]any{},
+			map[string]any{"messages": "node_1"},
+			map[string]any{"__elitea_internal": "node_1"},
+			map[string]any{"summary": ""},
+		} {
+			badPsMd := map[string]any{
+				"node_type": "pipeline_state",
+				"pipeline_state_v1": map[string]any{
+					"revision":      1,
+					"keys":          []any{"summary"},
+					"internal_keys": []any{},
+					"truncated":     false,
+					"writers":       badWriters,
+				},
+			}
+			badPsDelta := currentAgentTraceDelta{
+				toolCalls: []currentAgentToolCall{{
+					key: "ps-bad",
+					entry: map[string]any{
+						"tool_name":   "Pipe / state",
+						"metadata":    badPsMd,
+						"tool_meta":   map[string]any{"name": "Pipe / state", "metadata": badPsMd},
+						"tool_output": `{"summary":"ok"}`,
+					},
+				}},
+			}
+			if err := validateCurrentAgentPipelineTraceDelta(badPsDelta); err == nil {
+				t.Fatalf("expected invalid pipeline_state_v1 writers %#v to fail", badWriters)
+			}
 		}
 	})
 

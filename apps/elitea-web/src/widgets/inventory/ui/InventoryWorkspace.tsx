@@ -27,8 +27,10 @@ import type { SxProps, Theme } from '@mui/material/styles';
 import { useQueryClient } from '@tanstack/react-query';
 
 import {
+  INVENTORY_FAMILY,
   inventoryConfig,
   inventoryToolkitToolsKey,
+  useInventoryTool,
   useSourceToolkitNames,
   type InventorySettings,
   type InventoryTarget,
@@ -45,8 +47,6 @@ import {
 } from '@/features/inventory-browser';
 import { InventoryAskPanel, useInventoryAsk } from '@/features/inventory-chat';
 import {
-  AddSourceDialog,
-  InventorySourcesPanel,
   SOURCE_TOOLKIT_TYPES,
   useIngestionRun,
   useInventorySources,
@@ -63,7 +63,9 @@ import { BaseBtn } from '@/shared/ui/BaseBtn';
 import { BaseTab } from '@/shared/ui/BaseTab';
 import { BaseTabs } from '@/shared/ui/BaseTabs';
 
-import { IngestionBanner } from './IngestionBanner';
+import { headerSummary, toolkitDescription } from '../lib/headerSummary';
+import { InventoryHeader } from './InventoryHeader';
+import { InventorySourcesTab } from './InventorySourcesTab';
 
 /**
  * The app's page recipe (pages/toolkits/Toolkits.tsx): the screen owns its
@@ -80,22 +82,28 @@ const tabBarSx: SxProps<Theme> = {
   gap: 1,
   borderBottom: 1,
   borderColor: 'divider',
-  padding: '0 1.5rem',
+  px: 3,
 };
-const tabPanelSx: SxProps<Theme> = { flex: 1, minHeight: 0, overflowY: 'auto', padding: '1.5rem' };
+const tabPanelSx: SxProps<Theme> = { flex: 1, minHeight: 0, overflowY: 'auto', p: 3 };
 const graphSx: SxProps<Theme> = {
   display: 'grid',
   gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 2fr) minmax(0, 1fr)' },
   gap: 3,
   alignItems: 'start',
 };
-const drawerPaperSx: SxProps<Theme> = { width: { xs: '100%', sm: '28rem' }, padding: '1.5rem' };
+/** The ask drawer: full width on a phone, a 56-unit column from `sm` up. */
+const drawerPaperSx: SxProps<Theme> = (theme) => ({
+  width: { xs: '100%', sm: theme.spacing(56) },
+  p: 3,
+});
 
 type WorkspaceTab = 'sources' | 'graph' | 'stats';
 
 export interface InventoryWorkspaceProps {
   readonly projectId: string;
   readonly toolkitId: string;
+  /** The toolkit's name, shown above the tabs (the id when the row has none). */
+  readonly name: string;
   readonly settings: InventorySettings;
   /**
    * The toolkit row as last read. Saving a source list is a PUT that REPLACES
@@ -107,6 +115,7 @@ export interface InventoryWorkspaceProps {
 export function InventoryWorkspace({
   projectId,
   toolkitId,
+  name,
   settings,
   toolkit,
 }: InventoryWorkspaceProps): React.JSX.Element {
@@ -119,7 +128,6 @@ export function InventoryWorkspace({
   const [filter, setFilter] = useState<GraphFilter>(EMPTY_GRAPH_FILTER);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [askOpen, setAskOpen] = useState(false);
-  const [addSourceOpen, setAddSourceOpen] = useState(false);
 
   const openEntity = useCallback((entityId: string) => {
     setSelectedId(entityId);
@@ -145,6 +153,20 @@ export function InventoryWorkspace({
     () => inventoryConfig.sourceIds(settings),
     [settings],
   );
+
+  // The header's counts come from the SAME read the Sources tab makes (one
+  // query key, so one invocation), kept on while another tab is open because
+  // the header is on screen on every tab.
+  const statusRead = useInventoryTool(target, INVENTORY_FAMILY, 'get_sources_status', {});
+  // `sources` reads the same query's cached answer even while its tab is
+  // closed (a disabled query still returns cached data), so the header joins
+  // the statuses exactly as the Sources tab does.
+  const summary = useMemo(
+    () => headerSummary(sources.sources, statusRead.data !== undefined),
+    [sources.sources, statusRead.data],
+  );
+  const statusFailed = statusRead.isError;
+  const description = toolkitDescription(toolkit);
 
   /**
    * Every repository toolkit in the project that is not already a source.
@@ -188,6 +210,7 @@ export function InventoryWorkspace({
 
   return (
     <Box sx={pageSx} data-testid="inventory-workspace">
+      <InventoryHeader name={name} description={description} summary={summary} statusFailed={statusFailed} />
       <Box sx={tabBarSx}>
         <BaseTabs
           value={tab}
@@ -213,39 +236,15 @@ export function InventoryWorkspace({
 
       <Box sx={tabPanelSx}>
         {tab === 'sources' ? (
-          <Box>
-            <IngestionBanner run={ingestion} />
-            <InventorySourcesPanel
-              sources={sources.sources}
-              ingestion={sources.ingestion}
-              isPending={sources.isPending}
-              statusError={sources.statusError}
-              runningSourceId={ingestion.runningSourceId}
-              canIngest={inventoryConfig.llmModel(settings) !== ''}
-              onIngest={(sourceToolkitId) => {
-                ingestion.start(sourceToolkitId, false);
-              }}
-              onStop={ingestion.stop}
-              onAddSource={() => {
-                setAddSourceOpen(true);
-              }}
-              onRemoveSource={(sourceToolkitId) => {
-                saveSourceIds(configuredSourceIds.filter((id) => id !== sourceToolkitId));
-              }}
-            />
-            <AddSourceDialog
-              open={addSourceOpen}
-              candidates={candidates}
-              allAdded={allEligibleAdded}
-              onAdd={(sourceToolkitId) => {
-                setAddSourceOpen(false);
-                saveSourceIds([...configuredSourceIds, sourceToolkitId]);
-              }}
-              onClose={() => {
-                setAddSourceOpen(false);
-              }}
-            />
-          </Box>
+          <InventorySourcesTab
+            target={target}
+            toolkit={toolkit}
+            sources={sources}
+            ingestion={ingestion}
+            candidates={candidates}
+            allEligibleAdded={allEligibleAdded}
+            onSaveSourceIds={saveSourceIds}
+          />
         ) : null}
 
         {tab === 'graph' ? (
@@ -314,6 +313,10 @@ export function InventoryWorkspace({
           onAsk={ask.ask}
           onStop={ask.stop}
           onClear={ask.clear}
+          // The panel resolved the cited name to an id first, so the
+          // selection is an id like a list click's: neighbours and the row
+          // highlight both key on it.
+          resolveEntity={ask.resolveEntity}
           onOpenEntity={(entityId) => {
             setAskOpen(false);
             openEntity(entityId);

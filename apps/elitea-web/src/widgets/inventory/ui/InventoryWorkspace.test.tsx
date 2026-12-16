@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import type { InventorySettings } from '@/entities/inventory';
 import { configureGeneratedClient, resetGeneratedClient } from '@/shared/api/generated/mutator';
 import { server } from '@/test/setup';
 
@@ -72,24 +73,47 @@ const DOCUMENTS: Readonly<Record<string, unknown>> = {
     entity_id: ENTITY.id,
     related: [{ entity_id: 'code:place-order', relation_type: 'defines', direction: 'outgoing' }],
   },
+  // The engine's own shape: `citations`, an entity by NAME and a source file.
   investigate: {
     answer: 'CheckoutService places orders.',
-    entities: ['code:checkout-service'],
+    citations: [
+      { entity_name: 'CheckoutService' },
+      { source_toolkit: 'code', file_path: 'src/checkout/service.py' },
+    ],
+    tool_calls: [],
+    tokens_in: 10,
+    tokens_out: 5,
+    total_tokens: 15,
+  },
+  // The estimate `run_ingestion` answers with `estimate_only` (issue 3889).
+  run_ingestion: {
+    files: 12,
+    files_selected: 12,
+    bytes: 48_000,
+    chunks: 60,
+    model_calls: 132,
+    threshold: { files: 2000, chunks: 20_000 },
+    confirmation_required: false,
   },
 };
 
 /** Every tool the workspace can reach, answered from one table. */
-function serveInventory(): string[] {
+function serveInventory(
+  overrides: Readonly<Record<string, unknown>> = {},
+  bodies: Array<Record<string, unknown>> = [],
+): string[] {
   const invoked: string[] = [];
   server.use(
-    http.post(INVOKE_ROUTE, ({ params }) => {
+    http.post(INVOKE_ROUTE, async ({ params, request }) => {
       const tool = String(params['tool']);
       invoked.push(tool);
+      const body = (await request.json()) as { parameters?: Record<string, unknown> };
+      bodies.push({ tool, ...body.parameters });
       return HttpResponse.json({ invocation_id: tool, status: 'Started' });
     }),
     http.get(INVOCATION_ROUTE, ({ params }) => {
       const tool = String(params['tool']);
-      const document = DOCUMENTS[tool] ?? {};
+      const document = overrides[tool] ?? DOCUMENTS[tool] ?? {};
       return HttpResponse.json({
         invocation_id: tool,
         status: 'Completed',
@@ -106,14 +130,14 @@ function serveInventory(): string[] {
   return invoked;
 }
 
-function renderWorkspace() {
+const TOOLKIT = { id: 42, name: 'E2E Inventory', type: 'inventory' };
+
+function renderWorkspace(
+  toolkit: Readonly<Record<string, unknown>> = TOOLKIT,
+  settings: InventorySettings = SETTINGS,
+) {
   return renderWithProviders(
-    <InventoryWorkspace
-      projectId="7"
-      toolkitId="42"
-      settings={SETTINGS}
-      toolkit={{ id: 42, name: 'E2E Inventory', type: 'inventory' }}
-    />,
+    <InventoryWorkspace projectId="7" toolkitId="42" name="E2E Inventory" settings={settings} toolkit={toolkit} />,
   );
 }
 
@@ -135,6 +159,121 @@ describe('InventoryWorkspace', () => {
     // screen produces neither.
     expect(row).toHaveTextContent('e2e-github');
     expect(within(row).getByTestId('inventory-source-status')).toHaveAttribute('data-status', 'done');
+  });
+
+  it('names the inventory above the tabs and summarises its status (issue 3922)', async () => {
+    serveInventory({
+      get_sources_status: {
+        sources: [
+          {
+            source: 'github:9110',
+            status: 'completed',
+            entity_count: 6,
+            relation_count: 5,
+            last_updated: '2026-12-16T09:30:00.000000',
+          },
+        ],
+      },
+    });
+    renderWorkspace({ id: 42, name: 'E2E Inventory', type: 'inventory', description: 'Checkout services' });
+
+    expect(screen.getByTestId('inventory-header-name')).toHaveTextContent('E2E Inventory');
+    expect(screen.getByTestId('inventory-header-description')).toHaveTextContent('Checkout services');
+    const summary = await screen.findByTestId('inventory-header-summary', undefined, { timeout: 10_000 });
+    expect(summary).toHaveTextContent('Sources: 1 · Entities: 6 · Relations: 5 · Last completed run:');
+    expect(screen.queryByTestId('inventory-header-empty')).toBeNull();
+  });
+
+  it('keeps the header on another tab, from the same status read', async () => {
+    const invoked = serveInventory();
+    renderWorkspace();
+    await screen.findByTestId('inventory-header-summary', undefined, { timeout: 10_000 });
+
+    await userEvent.click(screen.getByTestId('inventory-tab-stats'));
+    await screen.findByTestId('inventory-stat-entities', undefined, { timeout: 10_000 });
+    expect(screen.getByTestId('inventory-header-summary')).toHaveTextContent('Entities: 6');
+    // One status read serves the header and the Sources tab.
+    expect(invoked.filter((tool) => tool === 'get_sources_status')).toHaveLength(1);
+  });
+
+  it('tells a reader of an inventory with no source to add one first', async () => {
+    serveInventory({ get_sources_status: { sources: [] } });
+    renderWorkspace(TOOLKIT, { ...SETTINGS, sources: [], source_configs: {} });
+
+    const hint = await screen.findByTestId('inventory-header-empty', undefined, { timeout: 10_000 });
+    expect(hint).toHaveTextContent('Add a source, then run ingestion');
+    expect(screen.getByTestId('inventory-header-summary')).toHaveTextContent('Sources: 0');
+    expect(screen.getByTestId('inventory-header-summary')).toHaveTextContent('No completed run yet');
+  });
+
+  it('asks for a run, not a source, when the inventory has a source but no entities', async () => {
+    serveInventory({
+      get_sources_status: {
+        sources: [{ source: 'github:9110', status: 'error', entity_count: 0, error_message: 'Interrupted: …' }],
+      },
+    });
+    renderWorkspace();
+
+    const hint = await screen.findByTestId('inventory-header-empty', undefined, { timeout: 10_000 });
+    expect(hint).toHaveTextContent('Run ingestion to build');
+    expect(hint).not.toHaveTextContent('Add a source');
+  });
+
+  it('shows no hint while the first run is under way', async () => {
+    serveInventory({
+      get_sources_status: { sources: [{ source: 'github:9110', status: 'in_progress', entity_count: 0 }] },
+    });
+    renderWorkspace();
+
+    await screen.findByTestId('inventory-header-summary', undefined, { timeout: 10_000 });
+    expect(screen.queryByTestId('inventory-header-empty')).toBeNull();
+  });
+
+  it('counts the entities removed sources left in the graph, but not the sources', async () => {
+    // The e2e fixture's shape: one configured source not ingested yet, and two
+    // removed sources whose entities are still in the graph.
+    serveInventory({
+      get_sources_status: {
+        sources: [
+          { source: 'code', status: 'completed', entity_count: 4, relation_count: 3 },
+          { source: 'docs', status: 'completed', entity_count: 2, relation_count: 2 },
+        ],
+      },
+    });
+    renderWorkspace();
+
+    const summary = await screen.findByTestId('inventory-header-summary', undefined, { timeout: 10_000 });
+    expect(summary).toHaveTextContent('Sources: 1 · Entities: 6 · Relations: 5');
+    expect(screen.queryByTestId('inventory-header-empty')).toBeNull();
+  });
+
+  it('leaves out what the status rows do not report, as the e2e fixture does', async () => {
+    // Removed sources reported Done with entity counts only: no relation
+    // count and no time. Unknown is not 0, and Done is not "never run".
+    serveInventory({
+      get_sources_status: {
+        sources: [
+          { source: 'code', status: 'completed', entity_count: 4 },
+          { source: 'docs', status: 'completed', entity_count: 2 },
+        ],
+      },
+    });
+    renderWorkspace();
+
+    const summary = await screen.findByTestId('inventory-header-summary', undefined, { timeout: 10_000 });
+    expect(summary).toHaveTextContent(/^Sources: 1 · Entities: 6$/);
+    expect(screen.queryByTestId('inventory-header-empty')).toBeNull();
+  });
+
+  it('says so when the status cannot be read', async () => {
+    serveInventory();
+    server.use(http.post(INVOKE_ROUTE, () => HttpResponse.json({ detail: 'down' }, { status: 503 })));
+    renderWorkspace();
+
+    expect(
+      await screen.findByTestId('inventory-header-status-failed', undefined, { timeout: 10_000 }),
+    ).toHaveTextContent('could not be read');
+    expect(screen.queryByTestId('inventory-header-summary')).toBeNull();
   });
 
   it('does NOT read the graph while the Graph tab is closed', async () => {
@@ -167,7 +306,8 @@ describe('InventoryWorkspace', () => {
   });
 
   it('follows a citation from the ask drawer onto the Graph tab', async () => {
-    serveInventory();
+    const bodies: Array<Record<string, unknown>> = [];
+    serveInventory({}, bodies);
     renderWorkspace();
     await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 });
 
@@ -176,8 +316,10 @@ describe('InventoryWorkspace', () => {
     await userEvent.type(input, 'What places orders?');
     await userEvent.click(screen.getByTestId('inventory-ask-send'));
 
-    const citation = await screen.findByTestId('inventory-ask-citation', undefined, { timeout: 15_000 });
-    await userEvent.click(citation);
+    const citations = await screen.findAllByTestId('inventory-ask-citation', undefined, { timeout: 15_000 });
+    expect(citations).toHaveLength(2);
+    const entityChip = citations.find((chip) => chip.dataset['citationKind'] === 'entity');
+    await userEvent.click(entityChip as HTMLElement);
 
     // Three things at once, and any two can work while the third is silent:
     // the drawer closes, the Graph tab is selected, and the entity opens.
@@ -186,6 +328,14 @@ describe('InventoryWorkspace', () => {
     });
     const detail = await screen.findByTestId('inventory-entity-detail', undefined, { timeout: 10_000 });
     expect(detail).toHaveTextContent('CheckoutService');
+    // The cited NAME is resolved first, then the entity opens by its ID — the
+    // neighbours read takes an exact id, so opening by name left the
+    // relations empty (#3969 review).
+    const entityReads = bodies.filter((body) => body['tool'] === 'get_entity').map((body) => body['entity_name']);
+    expect(entityReads[0]).toBe('CheckoutService');
+    await waitFor(() => {
+      expect(bodies.find((body) => body['tool'] === 'get_entity_neighbors')?.['entity_id']).toBe(ENTITY.id);
+    });
   });
 
   it('shows the statistics and the maintenance controls on the Statistics tab', async () => {
@@ -210,17 +360,120 @@ describe('InventoryWorkspace', () => {
     const empty = await screen.findByTestId('inventory-no-candidates');
     expect(empty).toHaveTextContent(/already a source/i);
   });
-  it('starts an ingestion for the source the reader chose, and shows what it does', async () => {
+  it('offers only the repository toolkits that are not sources yet', async () => {
     serveInventory();
+    server.use(
+      http.get(TOOLKITS_ROUTE, () =>
+        HttpResponse.json({
+          rows: [
+            { id: 9110, name: 'e2e-github', type: 'github' },
+            { id: 9111, name: 'docs-repo', type: 'GitHub' },
+            { id: 9200, name: 'team-chat', type: 'slack' },
+          ],
+          total: 3,
+        }),
+      ),
+    );
+    renderWorkspace();
+    await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 });
+
+    await userEvent.click(screen.getByTestId('inventory-add-source'));
+    // 9110 is already a source and 9200 is not a repository: only 9111 is offered.
+    const candidates = await screen.findAllByTestId('inventory-source-candidate');
+    expect(candidates.map((row) => row.getAttribute('data-toolkit-id'))).toEqual(['9111']);
+  });
+
+  it('shows the estimate first, then starts the ingestion the reader confirmed', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    serveInventory({}, bodies);
     renderWorkspace();
     await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 });
 
     await userEvent.click(screen.getByTestId('inventory-run-ingestion'));
 
+    // The click asks for the ESTIMATE, not the run (issue 3889): the numbers
+    // are on screen before anything is read for the model.
+    const dialog = await screen.findByTestId('inventory-estimate-dialog');
+    expect(
+      await within(dialog).findByTestId('inventory-estimate-chunks', undefined, { timeout: 10_000 }),
+    ).toHaveTextContent('60');
+    expect(bodies.filter((body) => body['tool'] === 'run_ingestion')).toEqual([
+      { tool: 'run_ingestion', toolkit_id: 9110, estimate_only: true, output_format: 'json' },
+    ]);
+
+    await userEvent.click(screen.getByTestId('inventory-estimate-run'));
+
     // The BANNER is the evidence: an ingestion is minutes long, and a spinner
     // for minutes is indistinguishable from a request that was never sent.
     const banner = await screen.findByTestId('inventory-ingestion-banner', undefined, { timeout: 10_000 });
     expect(banner).toBeVisible();
+    // The run carries the confirmation: the user saw the numbers.
+    expect(bodies.filter((body) => body['tool'] === 'run_ingestion').at(-1)).toEqual({
+      tool: 'run_ingestion',
+      toolkit_id: 9110,
+      confirm: true,
+    });
+  });
+
+  it('runs a run above the threshold only after the reader accepts its numbers', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    serveInventory(
+      {
+        run_ingestion: {
+          ...(DOCUMENTS['run_ingestion'] as Record<string, unknown>),
+          files: 26_037,
+          chunks: 302_000,
+          model_calls: 626_000,
+          confirmation_required: true,
+        },
+      },
+      bodies,
+    );
+    renderWorkspace();
+    await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 });
+
+    await userEvent.click(screen.getByTestId('inventory-run-ingestion'));
+    const accept = await screen.findByTestId('inventory-estimate-accept', undefined, { timeout: 10_000 });
+    // The confirmation NAMES the numbers it confirms.
+    expect(accept).toHaveTextContent((26_037).toLocaleString());
+    expect(accept).toHaveTextContent((626_000).toLocaleString());
+    const run = screen.getByTestId('inventory-estimate-run');
+    expect(run).toBeDisabled();
+
+    await userEvent.click(within(accept).getByRole('checkbox'));
+    expect(run).toBeEnabled();
+    await userEvent.click(run);
+    await waitFor(() => {
+      expect(bodies.filter((body) => body['tool'] === 'run_ingestion')).toHaveLength(2);
+    });
+  });
+
+  it('saves a source scope into source_configs, one pattern per line', async () => {
+    serveInventory();
+    const saved: unknown[] = [];
+    server.use(
+      http.put(`${BASE}/elitea_core/tool/prompt_lib/:projectId/:toolkitId`, async ({ request }) => {
+        const body = (await request.json()) as { settings?: { source_configs?: unknown } };
+        saved.push(body.settings?.source_configs);
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    renderWorkspace();
+    const row = await screen.findByTestId('inventory-source-row', undefined, { timeout: 10_000 });
+    expect(within(row).getByTestId('inventory-source-scope')).toHaveTextContent('every supported file');
+
+    await userEvent.click(screen.getByTestId('inventory-edit-scope'));
+    await userEvent.type(await screen.findByTestId('inventory-scope-include'), 'services/a/*.go{Enter}docs/*');
+    await userEvent.type(screen.getByTestId('inventory-scope-exclude'), '*_test.go');
+    await userEvent.click(screen.getByTestId('inventory-scope-save'));
+
+    await waitFor(() => {
+      expect(saved).toEqual([
+        {
+          '9110': { branch: 'main', file_patterns: 'services/a/*.go,docs/*', exclude_patterns: '*_test.go' },
+        },
+      ]);
+    });
   });
 
   it('saves a source list without the source the reader removed', async () => {

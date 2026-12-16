@@ -20,6 +20,7 @@ import (
 	eliteacoreapi "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/eliteacore"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
 )
 
@@ -110,6 +111,9 @@ func (executor *postgresInternalApplicationExecutor) Execute(
 		return invokeInternalHandler(ctx, http.MethodGet, query, nil,
 			map[string]string{"projectID": project}, executor.applications.List)
 	case internalCreateApplication:
+		if refusal := unrunnableCreateAgentType(arguments); refusal != "" {
+			return internalApplicationBadRequest(refusal)
+		}
 		return invokeInternalHandler(ctx, http.MethodPost, nil, bodyWithout(arguments, "project_id"),
 			map[string]string{"projectID": project}, executor.applications.Create)
 	case internalGetApplication:
@@ -418,4 +422,22 @@ func jsonExecution(status int, value any) (internalApplicationExecution, error) 
 		return internalApplicationExecution{}, err
 	}
 	return internalApplicationExecution{status: status, body: encoded}, nil
+}
+
+// unrunnableCreateAgentType returns the refusal for a create whose versions
+// carry an agent_type the runtime cannot run (#3742), or "".
+func unrunnableCreateAgentType(arguments map[string]any) string {
+	versions, _ := arguments["versions"].([]any)
+	for _, raw := range versions {
+		version, _ := raw.(map[string]any)
+		if value, present := version["agent_type"]; present && value != nil && value != "" {
+			text, _ := value.(string)
+			normalized, accepted := agenttype.Normalize(text)
+			if !accepted {
+				return agenttype.Message(fmt.Sprint(value))
+			}
+			version["agent_type"] = normalized
+		}
+	}
+	return ""
 }

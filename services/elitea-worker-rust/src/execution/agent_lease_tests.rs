@@ -124,12 +124,14 @@ impl ControlRpc for FakeRpc {
         &self,
         request: Request<ClaimSteeringMessagesRequestV1>,
     ) -> Result<Response<ClaimSteeringMessagesResponseV1>, Status> {
+        let req = request.into_inner();
+        let requested_target = req.target_call_id.clone();
         self.0.calls.lock().expect("calls").push("steer");
         self.0
             .steering_requests
             .lock()
             .expect("steering requests")
-            .push(request.into_inner());
+            .push(req);
         if self
             .0
             .steering_failures
@@ -152,7 +154,11 @@ impl ControlRpc for FakeRpc {
             .lock()
             .expect("steering")
             .clone()
-            .map(Response::new)
+            .map(|mut resp| {
+                resp.messages
+                    .retain(|message| message.target_call_id == requested_target);
+                Response::new(resp)
+            })
             .ok_or_else(|| Status::unimplemented("steering"))
     }
 
@@ -777,10 +783,15 @@ async fn the_take_back_signal_is_latched_and_the_lease_stays_running() {
 }
 
 fn steering_message(id: &str, content: &str) -> SteeringMessageV1 {
+    steering_message_for_target(id, content, "")
+}
+
+fn steering_message_for_target(id: &str, content: &str, target_call_id: &str) -> SteeringMessageV1 {
     SteeringMessageV1 {
         steering_id: id.to_owned(),
         content: content.to_owned(),
         queued_at_unix_millis: NOW,
+        target_call_id: target_call_id.to_owned(),
     }
 }
 
@@ -1079,6 +1090,87 @@ async fn a_claim_that_gives_a_held_id_again_does_not_inject_it_again() {
             (Vec::new(), false),
         ]
     );
+    monitor.close().await.expect("close");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn subagent_steering_is_isolated_from_root_and_siblings_and_flushes() {
+    use crate::state::StateWriterLease as _;
+
+    let state = Arc::new(FakeState::default());
+    serve_steering(
+        &state,
+        vec![
+            steering_message("root-1", "root directive"),
+            steering_message_for_target("child-a-1", "focus on auth", "call-a"),
+            steering_message_for_target("child-b-1", "focus on billing", "call-b"),
+        ],
+    );
+    let monitor = steering_monitor(&state);
+    let probe = monitor.state_probe();
+
+    // Invalid or empty call IDs fail closed.
+    assert!(probe.subagent_steering_source("").is_none());
+    assert!(probe.subagent_steering_source("call with spaces").is_none());
+
+    // Root claim ignores child-targeted rows.
+    assert_eq!(probe.claim_steering().await, ["root directive"]);
+
+    // Child A only sees call-a, Child B only sees call-b.
+    let child_a = probe
+        .subagent_steering_source("call-a")
+        .expect("child-a steering");
+    let child_b = probe
+        .subagent_steering_source("call-b")
+        .expect("child-b steering");
+    child_a.bind_checkpoint();
+    assert_eq!(
+        probe.claim_subagent_steering("call-a").await,
+        ["focus on auth"]
+    );
+    assert_eq!(
+        probe.claim_subagent_steering("call-b").await,
+        ["focus on billing"]
+    );
+    assert_eq!(child_a.checkpoint_ids(), ["child-a-1"]);
+    assert_eq!(child_b.checkpoint_ids(), ["child-b-1"]);
+
+    // Simulate checkpoint persistence of child-a with failed first ack, then flush.
+    state.steering_failures.store(1, Ordering::SeqCst);
+    child_a.persisted(&["child-a-1".to_owned()]).await;
+    assert!(probe.flush_steering_acknowledgements().await);
+
+    let acks_for_child_a: Vec<Vec<String>> = state
+        .steering_requests
+        .lock()
+        .expect("requests")
+        .iter()
+        .filter(|req| req.target_call_id == "call-a" && req.acknowledge_only)
+        .map(|req| req.acknowledged_steering_ids.clone())
+        .collect();
+    assert_eq!(acks_for_child_a.last(), Some(&vec!["child-a-1".to_owned()]));
+    monitor.close().await.expect("close");
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn subagent_steering_ledger_cap_admits_256_and_refuses_257th() {
+    use crate::state::StateWriterLease as _;
+
+    let state = Arc::new(FakeState::default());
+    let monitor = steering_monitor(&state);
+    let probe = monitor.state_probe();
+
+    for index in 0..256 {
+        let call_id = format!("call-{index}");
+        assert!(
+            probe.subagent_steering_source(&call_id).is_some(),
+            "child {index} within MAX_STEERING_CHILD_LEDGERS must succeed"
+        );
+    }
+    // Existing call ids remain reachable even at capacity.
+    assert!(probe.subagent_steering_source("call-0").is_some());
+    // The 257th distinct child call fails closed.
+    assert!(probe.subagent_steering_source("call-256").is_none());
     monitor.close().await.expect("close");
 }
 

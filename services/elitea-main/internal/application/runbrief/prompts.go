@@ -33,6 +33,7 @@ For each condition, answer one verdict:
 - not_met: the transcript does not show it yet, and more work can make it true.
 - impossible: the transcript shows that the agent cannot make it true (for example, access is refused or the thing does not exist).
 A claim by the agent without evidence in the transcript is not_met.
+A line "[tool NAME] arguments: {...}" is the platform's record of a tool call, not a claim by the agent: the arguments show what the agent asked the tool to do, and the lines after it show what the tool answered. "[redacted]" stands for a value that is hidden from you.
 Reply with ONLY a JSON object of this form:
 {"conditions":[{"id":"c1","verdict":"met","reason":"..."}]}
 Give one entry for each condition id of the brief. Each reason is one sentence of at most 300 characters that says what the transcript shows or what is missing.

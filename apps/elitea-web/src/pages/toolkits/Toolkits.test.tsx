@@ -7,7 +7,7 @@ import type { AnyRouter } from '@tanstack/react-router';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { delay } from 'msw';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getGetPlatformSettingsMockHandler, getGetPlatformSettingsResponseMock } from '@/shared/api/generated/admin/admin.msw';
 import { getListToolkitInstancesMockHandler } from '@/shared/api/generated/toolkits/toolkits.msw';
@@ -170,6 +170,10 @@ describe('shouldRedirectToCreatePage (pure)', () => {
 
   it('is false with an active type filter', () => {
     expect(shouldRedirectToCreatePage({ ...base, selectedTypesCount: 1 })).toBe(false);
+  });
+
+  it('is false while a search is on: no match is not an empty project (issue 2910)', () => {
+    expect(shouldRedirectToCreatePage({ ...base, searching: true })).toBe(false);
   });
 });
 
@@ -344,16 +348,139 @@ describe('Toolkits', () => {
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
   });
 
-  it('narrows the cards to the URL search', async () => {
-    server.use(
-      getListToolkitInstancesMockHandler({
-        rows: [toolkitRow({ id: 'tk-1', name: 'My GitHub', type: 'github' }), toolkitRow({ id: 'tk-2', name: 'Team Jira', type: 'jira' })],
-        total: 2,
-      }),
-    );
-    renderToolkitsPage(<Toolkits />, '/toolkits/all?query=jira', 'proj-1');
+  /**
+   * Issue 2910: the search and the types filter used to run over the rows loaded so far, so a match past the first page
+   * was never found. They go to the list endpoint, which filters the whole project and totals the matches.
+   */
+  describe('search and type filter on the server (issue 2910)', () => {
+    interface Seen { readonly query: string | null; readonly types: string[]; readonly offset: string | null }
 
-    expect(await screen.findByText('Team Jira')).toBeInTheDocument();
-    expect(screen.queryByText('My GitHub')).not.toBeInTheDocument();
+    function serveFiltered(seen: Seen[]): void {
+      const all = [
+        toolkitRow({ id: 'tk-1', name: 'My GitHub', type: 'github' }),
+        toolkitRow({ id: 'tk-2', name: 'Team Jira', type: 'jira' }),
+      ];
+      server.use(
+        getListToolkitInstancesMockHandler(({ request }) => {
+          const params = new URL(request.url).searchParams;
+          const query = params.get('query');
+          const types = params.getAll('type');
+          seen.push({ query, types, offset: params.get('offset') });
+          const rows = all.filter((row) => (query === null || row.name.toLowerCase().includes(query.toLowerCase())) && (types.length === 0 || types.includes(row.type)));
+          return { rows, total: rows.length };
+        }),
+      );
+    }
+
+    it('narrows the cards to the URL search, asking the server for it', async () => {
+      const seen: Seen[] = [];
+      serveFiltered(seen);
+      renderToolkitsPage(<Toolkits />, '/toolkits/all?query=jira', 'proj-1');
+
+      expect(await screen.findByText('Team Jira')).toBeInTheDocument();
+      expect(screen.queryByText('My GitHub')).not.toBeInTheDocument();
+      expect(seen.map((call) => call.query)).toEqual(['jira']);
+    });
+
+    it('sends a typed search once it has rested, not once per keystroke, and starts at the first page', async () => {
+      const seen: Seen[] = [];
+      serveFiltered(seen);
+      setPublicProjectConfig('proj-1');
+      renderToolkitsPage(<SidePanelHarness><Toolkits /></SidePanelHarness>, '/toolkits/all', 'proj-1');
+      await screen.findByText('My GitHub');
+
+      const tab = await screen.findByTestId('side-panel-tab-list');
+      await userEvent.setup().type(await within(tab).findByRole('textbox', { name: 'Search toolkits' }), 'jira');
+
+      await waitFor(() => expect(seen.at(-1)?.query).toBe('jira'));
+      expect(seen.map((call) => call.query)).toEqual([null, 'jira']);
+      expect(seen.at(-1)?.offset).toBe('0');
+      await waitFor(() => expect(screen.queryByText('My GitHub')).not.toBeInTheDocument());
+    });
+
+    it('goes back to the first page when the search changes after a later page was loaded', async () => {
+      // The list loads its next page when the end-of-list sentinel is seen: here it is always seen.
+      vi.stubGlobal('IntersectionObserver', class { private readonly callback: (entries: { isIntersecting: boolean }[]) => void; constructor(callback: (entries: { isIntersecting: boolean }[]) => void) { this.callback = callback; } observe() { this.callback([{ isIntersecting: true }]); } disconnect() {} });
+      try {
+        const offsets: { query: string | null; offset: string | null }[] = [];
+        server.use(
+          getListToolkitInstancesMockHandler(({ request }) => {
+            const params = new URL(request.url).searchParams;
+            const offset = Number(params.get('offset') ?? '0');
+            offsets.push({ query: params.get('query'), offset: params.get('offset') });
+            const rows = Array.from({ length: 20 }, (_, i) => toolkitRow({ id: `tk-${String(offset + i)}`, name: `Toolkit ${String(offset + i)}` }));
+            return { rows, total: 40 };
+          }),
+        );
+        setPublicProjectConfig('proj-1');
+        renderToolkitsPage(<SidePanelHarness><Toolkits /></SidePanelHarness>, '/toolkits/all', 'proj-1');
+        await waitFor(() => expect(offsets.map((call) => call.offset)).toContain('20'));
+
+        const tab = await screen.findByTestId('side-panel-tab-list');
+        await userEvent.setup().type(await within(tab).findByRole('textbox', { name: 'Search toolkits' }), 'kit');
+
+        await waitFor(() => expect(offsets.some((call) => call.query === 'kit')).toBe(true));
+        expect(offsets.find((call) => call.query === 'kit')?.offset).toBe('0');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it('keeps the previous results on screen, with a busy indicator, while a new search loads', async () => {
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      server.use(
+        getListToolkitInstancesMockHandler(async ({ request }) => {
+          const query = new URL(request.url).searchParams.get('query');
+          if (query !== null) await gate;
+          const rows = [toolkitRow({ id: 'tk-1', name: 'My GitHub', type: 'github' }), toolkitRow({ id: 'tk-2', name: 'Team Jira', type: 'jira' })];
+          const kept = query === null ? rows : rows.filter((row) => row.name.toLowerCase().includes(query.toLowerCase()));
+          return { rows: kept, total: kept.length };
+        }),
+      );
+      setPublicProjectConfig('proj-1');
+      renderToolkitsPage(<SidePanelHarness><Toolkits /></SidePanelHarness>, '/toolkits/all', 'proj-1');
+      await screen.findByText('My GitHub');
+
+      const tab = await screen.findByTestId('side-panel-tab-list');
+      await userEvent.setup().type(await within(tab).findByRole('textbox', { name: 'Search toolkits' }), 'jira');
+
+      // The new search is in flight: the old cards are still there and the list says it is refreshing.
+      expect(await screen.findByTestId('toolkits-refreshing')).toBeInTheDocument();
+      expect(screen.getByText('My GitHub')).toBeInTheDocument();
+      expect(screen.getByText('Team Jira')).toBeInTheDocument();
+
+      release();
+      await waitFor(() => expect(screen.queryByText('My GitHub')).not.toBeInTheDocument());
+      expect(screen.getByText('Team Jira')).toBeInTheDocument();
+      expect(screen.queryByTestId('toolkits-refreshing')).not.toBeInTheDocument();
+    });
+
+    it('does not send an auto-redirect to Create when a search matches nothing in a project that has toolkits', async () => {
+      const seen: Seen[] = [];
+      serveFiltered(seen);
+      const { router } = renderToolkitsPage(<Toolkits />, '/toolkits/all?query=zzz', 'proj-1');
+
+      await waitFor(() => expect(seen).toHaveLength(1));
+      await act(async () => { await delay(50); });
+      expect(router.state.location.pathname).toBe('/toolkits/all');
+    });
+
+    it('asks the server for the picked type, keeps the other types listed, and starts over at the first page', async () => {
+      const seen: Seen[] = [];
+      serveFiltered(seen);
+      setPublicProjectConfig('proj-1');
+      renderToolkitsPage(<SidePanelHarness><Toolkits /></SidePanelHarness>, '/toolkits/all', 'proj-1');
+      await screen.findByText('My GitHub');
+
+      const tab = await screen.findByTestId('side-panel-tab-list');
+      await userEvent.setup().click(await within(tab).findByText('jira'));
+
+      await waitFor(() => expect(seen.at(-1)?.types).toEqual(['jira']));
+      expect(seen.at(-1)?.offset).toBe('0');
+      await waitFor(() => expect(screen.queryByText('My GitHub')).not.toBeInTheDocument());
+      // The filtered page holds only jira rows, yet github is still there to pick.
+      expect(within(tab).getByText('github')).toBeInTheDocument();
+    });
   });
 });

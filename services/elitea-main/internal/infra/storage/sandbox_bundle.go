@@ -16,11 +16,17 @@ import (
 )
 
 const (
-	sandboxBundleMetadataLimit = 128 * 1024
-	sandboxBundleContentLimit  = 128 * 1024 * 1024
-	sandboxBundleFileLimit     = 32 * 1024 * 1024
-	sandboxBundleBucket        = "sandbox-dependencies"
-	sandboxBundleLock          = "elitea-python-lock.json"
+	sandboxBundleMetadataLimit   = 128 * 1024
+	sandboxBundleContentLimit    = 128 * 1024 * 1024
+	sandboxSkillWheelsTotalLimit = 132 * 1024 * 1024
+	sandboxBundleFileLimit       = 32 * 1024 * 1024
+	sandboxSkillWheelsTarLimit   = 128 * 1024 * 1024
+	sandboxSkillWheelsLockLimit  = 4 * 1024 * 1024
+	sandboxBundleBucket          = "sandbox-dependencies"
+	sandboxBundleLock            = "elitea-python-lock.json"
+	sandboxSkillWheelsTar        = "skill-wheels.tar"
+	sandboxPyodideRuntime        = "pyodide-0.29.0"
+	sandboxSkillWheelsRuntime    = "cpython-3.12-skill-wheels"
 )
 
 // SandboxBundleScope comes from verified sandbox authority, never request headers.
@@ -83,7 +89,7 @@ func sandboxASCII(value string) bool {
 	return true
 }
 
-func sandboxFileName(value string) bool {
+func sandboxFileName(runtime, value string) bool {
 	if value == "" || len(value) > 256 {
 		return false
 	}
@@ -91,6 +97,9 @@ func sandboxFileName(value string) bool {
 		if (value < '0' || value > '9') && (value < 'a' || value > 'z') && (value < 'A' || value > 'Z') && !strings.ContainsRune("_.+-", rune(value)) {
 			return false
 		}
+	}
+	if runtime == sandboxSkillWheelsRuntime {
+		return value == sandboxBundleLock || value == sandboxSkillWheelsTar
 	}
 	return value == sandboxBundleLock || strings.HasSuffix(value, ".whl")
 }
@@ -116,7 +125,7 @@ func ParsePythonSandboxBundle(native []byte, expectedRoot string) (*PythonSandbo
 	if err := decoder.Decode(&record); err != nil {
 		return nil, ErrContentRejected
 	}
-	if decoder.Decode(new(any)) != io.EOF || record.Revision != 1 || record.Runtime != "pyodide-0.29.0" || record.Digest != expectedRoot || record.Requirements == nil || len(record.Requirements) > 128 || len(record.Files) == 0 || len(record.Files) > 257 {
+	if decoder.Decode(new(any)) != io.EOF || record.Revision != 1 || (record.Runtime != sandboxPyodideRuntime && record.Runtime != sandboxSkillWheelsRuntime) || record.Digest != expectedRoot || record.Requirements == nil || len(record.Requirements) > 128 || len(record.Files) == 0 || len(record.Files) > 257 {
 		return nil, ErrContentRejected
 	}
 	for _, requirement := range record.Requirements {
@@ -128,16 +137,26 @@ func ParsePythonSandboxBundle(native []byte, expectedRoot string) (*PythonSandbo
 	lockFound := false
 	for index, file := range record.Files {
 		limit := int64(sandboxBundleFileLimit)
-		if file.Name == sandboxBundleLock {
+		if record.Runtime == sandboxSkillWheelsRuntime && file.Name == sandboxSkillWheelsTar {
+			limit = sandboxSkillWheelsTarLimit
+		} else if file.Name == sandboxBundleLock {
 			lockFound = true
-			limit = 1024 * 1024
+			if record.Runtime == sandboxSkillWheelsRuntime {
+				limit = sandboxSkillWheelsLockLimit
+			} else {
+				limit = 1024 * 1024
+			}
 		}
-		if !sandboxFileName(file.Name) || !sandboxDigest(file.SHA256) || file.Bytes < 0 || file.Bytes > limit || index > 0 && file.Name <= record.Files[index-1].Name {
+		if !sandboxFileName(record.Runtime, file.Name) || !sandboxDigest(file.SHA256) || file.Bytes < 0 || file.Bytes > limit || index > 0 && file.Name <= record.Files[index-1].Name {
 			return nil, ErrContentRejected
 		}
 		total += file.Bytes
 	}
-	if !lockFound || total > sandboxBundleContentLimit {
+	contentLimit := int64(sandboxBundleContentLimit)
+	if record.Runtime == sandboxSkillWheelsRuntime {
+		contentLimit = sandboxSkillWheelsTotalLimit
+	}
+	if !lockFound || total > contentLimit {
 		return nil, ErrContentRejected
 	}
 	content, err := sandboxJSON(record.sandboxBundleContent)

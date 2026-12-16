@@ -37,6 +37,8 @@ export const ADMIN_ACTION = {
   secretsDelete: 'secrets_delete',
   /** The Export tab of Security signals: the sink read, test and re-drive (no item carries it). */
   securityExportManage: 'security_export_manage',
+  /** A rule's edit and reset on the Rules tab of Security signals (the item is read-level). */
+  securitySignalsManage: 'security_signals_manage',
   /** A security signal's triage state and responses (the Security signals item is read-level). */
   securitySignalsReview: 'security_signals_review',
   /** Suspend agent from a signal drawer, with the review action. */
@@ -45,6 +47,8 @@ export const ADMIN_ACTION = {
   runsEvidenceRead: 'runs_evidence_read',
   /** Open user from a signal drawer (no built-in role holds it). */
   securitySignalsReidentify: 'security_signals_reidentify',
+  /** Throttle user from a signal drawer, with the review action (llm.policy.manage). */
+  llmPolicyManage: 'llm_policy_manage',
 } as const satisfies Record<string, AdminConsoleAction>;
 
 export const ADMIN_ITEM = {

@@ -6,8 +6,8 @@
 //! purpose is marked "Python quirk".
 
 use super::ast::{
-    self, ClassDef, Const, Ctx, Expr, ExprKind, FunctionDef, Node, Stmt, StmtKind, walk,
-    walk_module,
+    self, BoolOp, ClassDef, Const, Ctx, Expr, ExprKind, FunctionDef, Node, Stmt, StmtKind, UnaryOp,
+    walk, walk_module,
 };
 use super::text::{cleandoc, is_upper, repr_bytes, repr_float, repr_imaginary};
 use super::unparse::unparse;
@@ -553,11 +553,26 @@ pub fn extract_relationships(
     symbols: &[Symbol],
     global_classes: &HashSet<String>,
 ) -> (Vec<Relationship>, Vec<Symbol>) {
+    extract_relationships_with_options(file, module, symbols, global_classes, false)
+}
+
+pub fn extract_relationships_with_options(
+    file: &str,
+    module: &[Stmt],
+    symbols: &[Symbol],
+    global_classes: &HashSet<String>,
+    enhanced_graph: bool,
+) -> (Vec<Relationship>, Vec<Symbol>) {
     let local_classes: HashSet<&str> = symbols
         .iter()
         .filter(|s| s.symbol_type == SymbolType::Class)
         .map(|s| s.name.as_str())
         .collect();
+    let tc_aliases = if enhanced_graph {
+        collect_type_checking_aliases(module)
+    } else {
+        HashMap::new()
+    };
     let mut extractor = RelationshipExtractor {
         file,
         stem: stem(file),
@@ -565,6 +580,9 @@ pub fn extract_relationships(
         global_classes,
         relationships: Vec::new(),
         current: None,
+        enhanced_graph,
+        import_ctx: ImportContext::default(),
+        tc_aliases,
     };
     for stmt in module {
         extractor.visit(Node::Stmt(stmt));
@@ -576,6 +594,66 @@ pub fn extract_relationships(
     (relationships, fields)
 }
 
+fn collect_type_checking_aliases(module: &[Stmt]) -> HashMap<String, bool> {
+    let mut aliases = HashMap::new();
+    walk_module(module, &mut |node| {
+        let Node::Stmt(stmt) = node else {
+            return;
+        };
+        if let StmtKind::ImportFrom {
+            module: Some(mod_name),
+            names,
+            ..
+        } = &stmt.kind
+            && matches!(mod_name.as_str(), "typing" | "typing_extensions")
+        {
+            for alias in names {
+                if alias.name == "TYPE_CHECKING" {
+                    let local = alias.asname.as_deref().unwrap_or(&alias.name);
+                    aliases.insert(local.to_owned(), true);
+                }
+            }
+        }
+    });
+    aliases
+}
+
+fn is_type_checking_expr(expr: &Expr, tc_aliases: &HashMap<String, bool>) -> Option<bool> {
+    match &expr.kind {
+        ExprKind::Name { id, .. } => {
+            (id == "TYPE_CHECKING" || tc_aliases.contains_key(id.as_str())).then_some(true)
+        }
+        ExprKind::Attribute { value, attr, .. }
+            if attr == "TYPE_CHECKING"
+                && matches!(
+                    value.kind,
+                    ExprKind::Name { .. } | ExprKind::Attribute { .. }
+                ) =>
+        {
+            Some(true)
+        }
+        ExprKind::UnaryOp {
+            op: UnaryOp::Not,
+            operand,
+        } => is_type_checking_expr(operand, tc_aliases).map(|pol| !pol),
+        ExprKind::BoolOp {
+            op: BoolOp::And,
+            values,
+        } => values
+            .iter()
+            .find_map(|v| is_type_checking_expr(v, tc_aliases))
+            .filter(|&pol| pol),
+        _ => None,
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct ImportContext {
+    in_try: bool,
+    in_type_checking: bool,
+    in_function: bool,
+}
+
 struct RelationshipExtractor<'a> {
     file: &'a str,
     stem: String,
@@ -584,6 +662,9 @@ struct RelationshipExtractor<'a> {
     relationships: Vec<Relationship>,
     /// `current_symbol`: the enclosing class or function NAME.
     current: Option<String>,
+    enhanced_graph: bool,
+    import_ctx: ImportContext,
+    tc_aliases: HashMap<String, bool>,
 }
 
 impl RelationshipExtractor<'_> {
@@ -592,23 +673,71 @@ impl RelationshipExtractor<'_> {
             Node::Stmt(stmt) => match &stmt.kind {
                 StmtKind::ClassDef(def) => self.class(node, def),
                 StmtKind::FunctionDef(def) => self.function(node, def),
+                StmtKind::Try { .. } if self.enhanced_graph => {
+                    let old_try = self.import_ctx.in_try;
+                    self.import_ctx.in_try = true;
+                    self.generic(node);
+                    self.import_ctx.in_try = old_try;
+                }
+                StmtKind::If { test, body, orelse } if self.enhanced_graph => {
+                    self.visit(Node::Expr(test));
+                    let polarity = is_type_checking_expr(test, &self.tc_aliases);
+                    let old_tc = self.import_ctx.in_type_checking;
+                    if polarity == Some(true) {
+                        self.import_ctx.in_type_checking = true;
+                    }
+                    for s in body {
+                        self.visit(Node::Stmt(s));
+                    }
+                    self.import_ctx.in_type_checking = if polarity == Some(false) {
+                        true
+                    } else {
+                        old_tc
+                    };
+                    for s in orelse {
+                        self.visit(Node::Stmt(s));
+                    }
+                    self.import_ctx.in_type_checking = old_tc;
+                }
                 StmtKind::Import(names) => {
                     for alias in names {
                         let imported = alias.asname.as_ref().unwrap_or(&alias.name);
-                        self.import(imported, stmt.loc);
+                        self.record_import(
+                            imported,
+                            stmt.loc,
+                            "import",
+                            0,
+                            &alias.name,
+                            None,
+                            alias.asname.as_deref(),
+                            false,
+                        );
                     }
                 }
-                StmtKind::ImportFrom { module, names, .. } => {
-                    let module = module.as_deref().unwrap_or("");
+                StmtKind::ImportFrom {
+                    module,
+                    level,
+                    names,
+                } => {
+                    let mod_str = module.as_deref().unwrap_or("");
                     for alias in names {
                         let target = match &alias.asname {
                             Some(asname) => asname.clone(),
-                            None if !module.is_empty() && alias.name != "*" => {
-                                format!("{module}.{}", alias.name)
+                            None if !mod_str.is_empty() && alias.name != "*" => {
+                                format!("{mod_str}.{}", alias.name)
                             }
                             None => alias.name.clone(),
                         };
-                        self.import(&target, stmt.loc);
+                        self.record_import(
+                            &target,
+                            stmt.loc,
+                            "from",
+                            *level,
+                            mod_str,
+                            Some(alias.name.as_str()),
+                            alias.asname.as_deref(),
+                            alias.name == "*",
+                        );
                     }
                 }
                 _ => self.generic(node),
@@ -629,8 +758,19 @@ impl RelationshipExtractor<'_> {
         ast::for_each_child(node, &mut |child| self.visit(child));
     }
 
-    fn import(&mut self, target: &str, loc: ast::Loc) {
-        let relationship = relationship(
+    #[allow(clippy::too_many_arguments)]
+    fn record_import(
+        &mut self,
+        target: &str,
+        loc: ast::Loc,
+        import_kind: &str,
+        level: u32,
+        module: &str,
+        imported_name: Option<&str>,
+        alias: Option<&str>,
+        is_star: bool,
+    ) {
+        let mut relationship = relationship(
             &self.stem,
             target,
             RelationshipType::Imports,
@@ -639,6 +779,40 @@ impl RelationshipExtractor<'_> {
             1.0,
             0.5,
         );
+        if self.enhanced_graph {
+            relationship.annotations.insert(
+                "import_kind".to_owned(),
+                Value::String(import_kind.to_owned()),
+            );
+            relationship
+                .annotations
+                .insert("level".to_owned(), Value::from(level));
+            relationship
+                .annotations
+                .insert("module".to_owned(), Value::String(module.to_owned()));
+            relationship.annotations.insert(
+                "imported_name".to_owned(),
+                imported_name.map_or(Value::Null, |n| Value::String(n.to_owned())),
+            );
+            relationship.annotations.insert(
+                "alias".to_owned(),
+                alias.map_or(Value::Null, |a| Value::String(a.to_owned())),
+            );
+            relationship
+                .annotations
+                .insert("is_star".to_owned(), Value::Bool(is_star));
+            relationship
+                .annotations
+                .insert("in_try".to_owned(), Value::Bool(self.import_ctx.in_try));
+            relationship.annotations.insert(
+                "in_type_checking".to_owned(),
+                Value::Bool(self.import_ctx.in_type_checking),
+            );
+            relationship.annotations.insert(
+                "in_function".to_owned(),
+                Value::Bool(self.import_ctx.in_function),
+            );
+        }
         self.relationships.push(relationship);
     }
 
@@ -760,7 +934,10 @@ impl RelationshipExtractor<'_> {
                 &mut self.relationships,
             );
         }
+        let old_fn = self.import_ctx.in_function;
+        self.import_ctx.in_function = true;
         self.generic(node);
+        self.import_ctx.in_function = old_fn;
         self.current = old;
     }
 
@@ -1342,6 +1519,14 @@ fn fields_and_composition(
 /// `_extract_module_info`: imports (breadth first over the whole tree, so
 /// a nested import comes after every shallower one) and `__all__`.
 pub fn module_info(module: &[Stmt]) -> (Vec<String>, Vec<String>) {
+    module_info_inner(module, false)
+}
+
+pub fn module_imports_enhanced(module: &[Stmt]) -> Vec<String> {
+    module_info_inner(module, true).0
+}
+
+fn module_info_inner(module: &[Stmt], keep_relative_dots: bool) -> (Vec<String>, Vec<String>) {
     let mut imports = Vec::new();
     let mut exports = Vec::new();
     walk_module(module, &mut |node| {
@@ -1350,10 +1535,23 @@ pub fn module_info(module: &[Stmt]) -> (Vec<String>, Vec<String>) {
         };
         match &stmt.kind {
             StmtKind::Import(names) => imports.extend(names.iter().map(|a| a.name.clone())),
-            StmtKind::ImportFrom { module, names, .. } => {
+            StmtKind::ImportFrom {
+                module,
+                level,
+                names,
+            } => {
+                let dots: String = if keep_relative_dots {
+                    std::iter::repeat_n('.', *level as usize).collect()
+                } else {
+                    String::new()
+                };
                 let module = module.as_deref().unwrap_or("");
                 for alias in names {
-                    imports.push(format!("{module}.{}", alias.name));
+                    if keep_relative_dots && module.is_empty() {
+                        imports.push(format!("{dots}{}", alias.name));
+                    } else {
+                        imports.push(format!("{dots}{module}.{}", alias.name));
+                    }
                 }
             }
             StmtKind::Assign { targets, value } => {

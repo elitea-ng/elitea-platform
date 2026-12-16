@@ -17,6 +17,7 @@ import { test, expect } from '@playwright/test';
 
 import { BASE_URL } from '../../../playwright.config';
 import { API_BASE, AUTOTEST_PREFIX, DEFAULT_PROJECT_ID } from '../../fixtures/api';
+import { expectSkillInstructions } from '../../fixtures/skillEditor';
 
 /** A name unique per run, so two runs on one stack cannot collide. */
 function uniqueName(stem: string): string {
@@ -95,7 +96,7 @@ test('SKILL-2: create a version, edit it independently, compare, and restore it 
     await page.waitForURL(new RegExp(`/skills/all/${skillId}/`), { timeout: 15_000 });
 
     const instructions = page.getByTestId('skill-instructions-input');
-    await expect(instructions).toHaveValue('base instructions');
+    await expectSkillInstructions(instructions, 'base instructions', { name });
     await instructions.fill('v2 instructions — much better');
     const savedV2 = page.waitForResponse(
       (response) => response.request().method() === 'PUT' && response.url().includes(`/skill/prompt_lib/`),

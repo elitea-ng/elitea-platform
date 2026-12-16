@@ -17,17 +17,23 @@
  * this is where a user meets it.
  */
 import Box from '@mui/material/Box';
+import FormControlLabel from '@mui/material/FormControlLabel';
 import MenuItem from '@mui/material/MenuItem';
+import Radio from '@mui/material/Radio';
+import RadioGroup from '@mui/material/RadioGroup';
 import Select from '@mui/material/Select';
 import TextField from '@mui/material/TextField';
 import Typography from '@mui/material/Typography';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useState } from 'react';
 
-import { SHARED_CHAT_LINKS_QUERY_KEY, useCreateShareLinkMutation, useRevokeShareLinkMutation, useShareLinksQuery, type ShareLinkExpiry, type SharedChatLink } from '@/entities/conversation';
+import { conversationApi, SHARED_CHAT_LINKS_QUERY_KEY, useCreateShareLinkMutation, shareLinkExpiriesWithin, useRevokeShareLinkMutation, useShareLinkMaxLifetime, useShareLinksQuery, type ShareLinkExpiry, type SharedChatLink } from '@/entities/conversation';
+import { unwrapListPage } from '@/shared/api/unwrap';
 import { t } from '@/shared/i18n';
 import { BaseBtn } from '@/shared/ui/BaseBtn';
+import { BaseCheckbox } from '@/shared/ui/BaseCheckbox';
 import { BaseModal } from '@/shared/ui/BaseModal';
+import { DeleteEntityModal } from '@/shared/ui/DeleteEntityModal';
 
 import { buildSharedConversationUrl, getConversationShareBasename } from '../lib/shareUrl';
 
@@ -36,15 +42,35 @@ const EXPIRY_OPTIONS: readonly { readonly value: ShareLinkExpiry; readonly label
   { value: '1d', label: t('features.chatConversationList.shareLink.expiry.1d', '1 day') },
   { value: '7d', label: t('features.chatConversationList.shareLink.expiry.7d', '7 days') },
   { value: '30d', label: t('features.chatConversationList.shareLink.expiry.30d', '30 days') },
+  { value: '90d', label: t('features.chatConversationList.shareLink.expiry.90d', '90 days') },
+  { value: '1y', label: t('features.chatConversationList.shareLink.expiry.1y', '1 year') },
+  { value: 'never', label: t('features.chatConversationList.shareLink.expiry.never', 'Never expires') },
 ];
 
 /**
- * There is no "Never" option, and its absence is the point: the server refuses
- * an expiry it does not recognise rather than defaulting, and `expires_at` is
- * NOT NULL in the table. A link with no end of life is unrepresentable, not
- * merely un-offered here.
+ * The dialog offers only the expiries up to the platform's "Longest share-link
+ * lifetime", and "Never expires" only when that setting is `never` (issue
+ * 3749). The list is a convenience: the server refuses a longer expiry on
+ * create whatever this sends.
  */
 const MIN_PASSWORD_LENGTH = 8;
+
+/** The picker reads the transcript in one page, as playback does. */
+const PICKER_PAGE_SIZE = 100;
+const PREVIEW_LENGTH = 80;
+
+type ShareScope = 'all' | 'partial';
+
+/** The two fields of a message group the picker needs; the rest of the wire row is not its concern. */
+interface PickableMessage {
+  readonly id: string | number;
+  readonly content?: string;
+}
+
+/** The chosen expiry while the setting allows it, else the longest it allows. */
+function effectiveExpiry(chosen: ShareLinkExpiry, offered: readonly ShareLinkExpiry[]): ShareLinkExpiry {
+  return offered.includes(chosen) ? chosen : (offered.at(-1) ?? '1d');
+}
 
 export interface ShareLinkDialogProps {
   readonly open: boolean;
@@ -54,20 +80,43 @@ export interface ShareLinkDialogProps {
   readonly onClose: () => void;
 }
 
+/** Keyed by conversation so the scope and picked messages of one chat can never ride along to another. */
 export function ShareLinkDialog(props: ShareLinkDialogProps): React.JSX.Element {
+  return <ShareLinkDialogBody key={String(props.conversationId)} {...props} />;
+}
+
+function ShareLinkDialogBody(props: ShareLinkDialogProps): React.JSX.Element {
   const { open, projectId, conversationId, conversationName, onClose } = props;
   const queryClient = useQueryClient();
 
-  const [expiry, setExpiry] = useState<ShareLinkExpiry>('7d');
+  const maxLifetime = useShareLinkMaxLifetime(open);
+  const offered = shareLinkExpiriesWithin(maxLifetime);
+  const [chosenExpiry, setExpiry] = useState<ShareLinkExpiry>('7d');
+  // A choice the setting no longer allows (it loaded after the choice, or was lowered) falls to the longest allowed.
+  const expiry = effectiveExpiry(chosenExpiry, offered);
   const [password, setPassword] = useState('');
   const [createdUrl, setCreatedUrl] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [scope, setScope] = useState<ShareScope>('all');
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(new Set());
+  const [revokeCandidate, setRevokeCandidate] = useState<number | null>(null);
 
   const links = useShareLinksQuery({ projectId, conversationId }, open);
   const create = useCreateShareLinkMutation();
   const revoke = useRevokeShareLinkMutation();
 
   const passwordValid = password.trim() === '' || password.trim().length >= MIN_PASSWORD_LENGTH;
+  // The server refuses a partial share that names nothing, so do not offer the click.
+  const scopeValid = scope === 'all' || selectedIds.size > 0;
+
+  const toggleMessage = useCallback((id: number) => {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
 
   const invalidate = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: [SHARED_CHAT_LINKS_QUERY_KEY, String(projectId), String(conversationId)] });
@@ -80,6 +129,8 @@ export function ShareLinkDialog(props: ShareLinkDialogProps): React.JSX.Element 
         projectId,
         conversationId,
         expiry,
+        scope,
+        ...(scope === 'partial' ? { message_group_ids: [...selectedIds] } : {}),
         ...(password.trim() !== '' ? { password: password.trim() } : {}),
       },
       {
@@ -103,14 +154,16 @@ export function ShareLinkDialog(props: ShareLinkDialogProps): React.JSX.Element 
         onError: () => setError(t('features.chatConversationList.shareLink.createFailed', 'Could not create the link. Please try again.')),
       },
     );
-  }, [conversationId, create, expiry, invalidate, password, projectId]);
+  }, [conversationId, create, expiry, invalidate, password, projectId, scope, selectedIds]);
 
   const handleRevoke = useCallback(
     (linkId: number) => {
+      setError('');
       revoke.mutate(
         { projectId, conversationId, linkId },
         {
           onSuccess: invalidate,
+          onSettled: () => setRevokeCandidate(null),
           onError: () => setError(t('features.chatConversationList.shareLink.revokeFailed', 'Could not revoke the link. Please try again.')),
         },
       );
@@ -122,6 +175,9 @@ export function ShareLinkDialog(props: ShareLinkDialogProps): React.JSX.Element 
     setCreatedUrl(null);
     setPassword('');
     setError('');
+    setScope('all');
+    setSelectedIds(new Set());
+    setRevokeCandidate(null);
     onClose();
   }, [onClose]);
 
@@ -132,12 +188,27 @@ export function ShareLinkDialog(props: ShareLinkDialogProps): React.JSX.Element 
       </Typography>
 
       <Select value={expiry} onChange={(event) => setExpiry(event.target.value)} inputProps={{ 'aria-label': t('features.chatConversationList.shareLink.expiryLabel', 'Link expires after') }} data-testid="share-link-expiry">
-        {EXPIRY_OPTIONS.map((option) => (
+        {EXPIRY_OPTIONS.filter((option) => offered.includes(option.value)).map((option) => (
           <MenuItem key={option.value} value={option.value}>
             {option.label}
           </MenuItem>
         ))}
       </Select>
+
+      <RadioGroup
+        row
+        value={scope}
+        onChange={(event) => setScope(event.target.value as ShareScope)}
+        aria-label={t('features.chatConversationList.shareLink.scopeLabel', 'Which messages')}
+        data-testid="share-link-scope"
+      >
+        <FormControlLabel value="all" control={<Radio size="small" />} label={t('features.chatConversationList.shareLink.scopeAll', 'All messages')} />
+        <FormControlLabel value="partial" control={<Radio size="small" />} label={t('features.chatConversationList.shareLink.scopePartial', 'Selected messages')} />
+      </RadioGroup>
+
+      {scope === 'partial' && (
+        <MessagePicker projectId={projectId} conversationId={conversationId} selectedIds={selectedIds} onToggle={toggleMessage} />
+      )}
 
       <TextField
         type="password"
@@ -151,14 +222,14 @@ export function ShareLinkDialog(props: ShareLinkDialogProps): React.JSX.Element 
       />
 
       {error !== '' && (
-        <Typography variant="bodyMedium" component="p" color="error.main" data-testid="share-link-error">
+        <Typography variant="bodyMedium" component="p" color="role.dangerFill" data-testid="share-link-error">
           {error}
         </Typography>
       )}
 
       {createdUrl !== null && (
         <Box sx={createdSx} data-testid="share-link-created">
-          <Typography variant="bodyMedium" component="p" color="text.secondary" sx={urlSx} data-testid="share-link-created-url">
+          <Typography variant="bodyMedium" component="p" color="role.textMuted" sx={urlSx} data-testid="share-link-created-url">
             {createdUrl}
           </Typography>
           <Typography variant="bodySmall" color="text.disabled">
@@ -167,7 +238,7 @@ export function ShareLinkDialog(props: ShareLinkDialogProps): React.JSX.Element 
         </Box>
       )}
 
-      <Typography variant="bodyMedium" component="p" color="text.secondary">
+      <Typography variant="bodyMedium" component="p" color="role.textMuted">
         {t('features.chatConversationList.shareLink.activeLinks', 'Links on this conversation')}
       </Typography>
       {links.data === undefined || links.data.length === 0 ? (
@@ -175,30 +246,100 @@ export function ShareLinkDialog(props: ShareLinkDialogProps): React.JSX.Element 
           {t('features.chatConversationList.shareLink.noLinks', 'No links yet.')}
         </Typography>
       ) : (
-        links.data.map((link) => <ShareLinkRow key={link.id} link={link} onRevoke={handleRevoke} />)
+        links.data.map((link) => <ShareLinkRow key={link.id} link={link} onRevoke={setRevokeCandidate} />)
       )}
     </Box>
   );
 
   return (
-    <BaseModal
-      open={open}
-      onClose={handleClose}
-      title={conversationName ?? t('features.chatConversationList.shareLink.title', 'Share by link')}
-      content={content}
-      actions={{
-        node: (
-          <>
-            <BaseBtn variant="secondary" onClick={handleClose}>
-              {t('features.chatConversationList.shareLink.close', 'Close')}
-            </BaseBtn>
-            <BaseBtn disabled={!passwordValid || create.isPending} onClick={handleCreate} data-testid="share-link-create">
-              {t('features.chatConversationList.shareLink.create', 'Create link')}
-            </BaseBtn>
-          </>
-        ),
-      }}
-    />
+    <>
+      <DeleteEntityModal
+        open={open && revokeCandidate !== null}
+        onClose={() => setRevokeCandidate(null)}
+        onConfirm={() => {
+          if (revokeCandidate !== null) handleRevoke(revokeCandidate);
+        }}
+        confirming={revoke.isPending}
+        copy={{
+          title: t('features.chatConversationList.shareLink.revokeConfirmTitle', 'Revoke link'),
+          textContent: t('features.chatConversationList.shareLink.revokeConfirmText', 'Revoke this link? People with the link can no longer open the chat.'),
+          confirmText: t('features.chatConversationList.shareLink.revoke', 'Revoke'),
+          cancelText: t('features.chatConversationList.shareLink.revokeCancel', 'Cancel'),
+        }}
+        content={{ inline: '' }}
+        data-testid="share-link-revoke-confirm"
+      />
+      <BaseModal
+        open={open}
+        onClose={handleClose}
+        title={conversationName ?? t('features.chatConversationList.shareLink.title', 'Share by link')}
+        content={content}
+        actions={{
+          node: (
+            <>
+              <BaseBtn variant="secondary" onClick={handleClose}>
+                {t('features.chatConversationList.shareLink.close', 'Close')}
+              </BaseBtn>
+              <BaseBtn disabled={!passwordValid || !scopeValid || create.isPending} onClick={handleCreate} data-testid="share-link-create">
+                {t('features.chatConversationList.shareLink.create', 'Create link')}
+              </BaseBtn>
+            </>
+          ),
+        }}
+      />
+    </>
+  );
+}
+
+function MessagePicker(props: {
+  readonly projectId: string | number;
+  readonly conversationId: string | number;
+  readonly selectedIds: ReadonlySet<number>;
+  readonly onToggle: (id: number) => void;
+}): React.JSX.Element {
+  const { projectId, conversationId, selectedIds, onToggle } = props;
+  const [pageSize, setPageSize] = useState(PICKER_PAGE_SIZE);
+  const messages = conversationApi.useMessageList({
+    projectId,
+    conversationId,
+    page: 0,
+    pageSize,
+    params: { sort_by: 'created_at', sort_order: 'asc' },
+  });
+  const { rows: pickable, total } = unwrapListPage<PickableMessage>(messages.data, 'conversation.messageList');
+
+  return (
+    <Box sx={pickerSx} data-testid="share-link-picker">
+      {messages.isError ? (
+        <Typography variant="bodySmall" color="role.dangerFill" role="alert">
+          {t('features.chatConversationList.shareLink.pickerError', 'Could not load the messages. Close the dialog and try again.')}
+        </Typography>
+      ) : pickable.length === 0 ? (
+        <Typography variant="bodySmall" color="text.disabled">
+          {messages.isPending
+            ? t('features.chatConversationList.shareLink.pickerLoading', 'Loading messages...')
+            : t('features.chatConversationList.shareLink.pickerEmpty', 'This conversation has no messages to share.')}
+        </Typography>
+      ) : (
+        pickable.map((message) => {
+          const id = Number(message.id);
+          const text = (message.content ?? '').trim();
+          return (
+            <FormControlLabel
+              key={id}
+              control={<BaseCheckbox size="small" checked={selectedIds.has(id)} onChange={() => onToggle(id)} />}
+              label={text.length > PREVIEW_LENGTH ? `${text.slice(0, PREVIEW_LENGTH)}…` : text || t('features.chatConversationList.shareLink.pickerNoText', '(no text)')}
+              data-testid="share-link-picker-item"
+            />
+          );
+        })
+      )}
+      {total > pickable.length && (
+        <BaseBtn variant="secondary" onClick={() => setPageSize((current) => current + PICKER_PAGE_SIZE)} data-testid="share-link-picker-more">
+          {t('features.chatConversationList.shareLink.pickerMore', 'Load more messages')}
+        </BaseBtn>
+      )}
+    </Box>
   );
 }
 
@@ -207,13 +348,13 @@ function ShareLinkRow(props: { readonly link: SharedChatLink; readonly onRevoke:
   return (
     <Box sx={rowSx} data-testid="share-link-row">
       <Box sx={rowMetaSx}>
-        <Typography variant="bodySmall" color="text.secondary">
+        <Typography variant="bodySmall" color="role.textMuted">
           {link.active ? t('features.chatConversationList.shareLink.active', 'Active') : t('features.chatConversationList.shareLink.inactive', 'Revoked or expired')}
           {link.has_password ? t('features.chatConversationList.shareLink.protected', ' · Password protected') : ''}
         </Typography>
         <Typography variant="bodySmall" color="text.disabled">
           {t('features.chatConversationList.shareLink.expires', 'Expires ')}
-          {new Date(link.expires_at).toLocaleString()}
+          {link.expires_at === null ? t('features.chatConversationList.shareLink.neverExpires', 'never') : new Date(link.expires_at).toLocaleString()}
           {t('features.chatConversationList.shareLink.views', ' · Opened ')}
           {String(link.access_count)}
         </Typography>
@@ -228,6 +369,7 @@ function ShareLinkRow(props: { readonly link: SharedChatLink; readonly onRevoke:
 }
 
 const contentSx = { display: 'flex', flexDirection: 'column', gap: '1rem', minWidth: '24rem' } as const;
+const pickerSx = { display: 'flex', flexDirection: 'column', maxHeight: '12rem', overflowY: 'auto' } as const;
 const createdSx = { display: 'flex', flexDirection: 'column', gap: '0.25rem' } as const;
 /**
  * The link, and nothing else, on its own line.

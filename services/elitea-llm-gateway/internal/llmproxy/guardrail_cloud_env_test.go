@@ -17,11 +17,11 @@ func TestGuardrailEnvGoogleTokenOnlyWhenArmed(t *testing.T) {
 	if h.guardrailEnv().GoogleAccessToken != nil {
 		t.Fatal("an unarmed gateway handed out its Google identity")
 	}
-	WithWorkloadIdentity(false, "1", fakeGoogleTokens{})(h)
+	WithWorkloadIdentity(false, "1", fakeGoogleTokens{}, nil)(h)
 	if h.guardrailEnv().GoogleAccessToken != nil {
 		t.Fatal("a disabled workload identity handed out its Google identity")
 	}
-	WithWorkloadIdentity(true, "1", fakeGoogleTokens{})(h)
+	WithWorkloadIdentity(true, "1", fakeGoogleTokens{}, nil)(h)
 	mint := h.guardrailEnv().GoogleAccessToken
 	if mint == nil {
 		t.Fatal("an armed gateway gave no Google token minter")

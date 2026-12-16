@@ -206,6 +206,39 @@ describe('Project pickers and AgentVersionSelect', () => {
     ).toBeInTheDocument();
   });
 
+  /* Issue 3789 — the Agent node's Version field: an agent with two versions offers both and reports the pick. */
+  it('AgentVersionSelect offers both versions of an agent and reports the picked one', async () => {
+    const user = userEvent.setup();
+    const onVersionChange = vi.fn();
+    server.use(
+      http.get(`${BASE}/elitea_core/application/prompt_lib/${PROJECT_ID}/42`, () =>
+        HttpResponse.json({
+          id: 42,
+          name: 'Bot',
+          versions: [
+            { id: 1, name: 'base', created_at: '2026-12-01T00:00:00Z' },
+            { id: 2, name: 'v-shallow', created_at: '2026-12-10T00:00:00Z' },
+          ],
+        }),
+      ),
+    );
+    const { findByRole, findByTestId } = renderWithRouterAndProject(
+      <AgentVersionSelect
+        projectId={PROJECT_ID}
+        onVersionChange={onVersionChange}
+        tool={{ type: 'application', name: 'Bot', settings: { application_id: 42, application_version_id: 1 } }}
+        data-testid="version-select"
+      />,
+      PROJECT_ID,
+    );
+    const combobox = (await findByTestId('version-select')).querySelector('[role="combobox"]') as Element;
+    await vi.waitFor(() => expect(combobox).not.toHaveAttribute('aria-disabled', 'true'));
+    await user.click(combobox);
+    expect(await findByRole('option', { name: /base/ })).toBeInTheDocument();
+    await user.click(await findByRole('option', { name: /v-shallow/ }));
+    expect(onVersionChange).toHaveBeenCalledWith(42, expect.objectContaining({ id: 2 }));
+  });
+
   it('ProjectAgentPicker attachedOnly handles attachment & wire shapes without self-disabling or duplicating and filters by search', async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();

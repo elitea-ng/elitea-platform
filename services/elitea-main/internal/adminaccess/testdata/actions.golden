@@ -168,6 +168,7 @@ PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	run_caps	none	fal
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	security_signals	none	false	deny	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	service_descriptors	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	session_policy	none	false	allow	allowed
+PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	share_links	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	skill_publishing	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	support_assistant	none	false	allow	allowed
 PUT	/api/v2/admin/plugin_config_values/administration/{plugin}	voice_features	none	false	allow	allowed
@@ -192,8 +193,12 @@ POST	/api/v2/admin/scim_group_bindings/administration	-	critical	true	deny	never
 DELETE	/api/v2/admin/scim_group_bindings/administration/{id}	-	critical	true	deny	never
 PUT	/api/v2/admin/scim_group_bindings/administration/{id}	-	critical	true	deny	never
 POST	/api/v2/admin/security_signal_responses/{response_id}:end	-	none	false	flag	allowed
+POST	/api/v2/admin/security_signal_routes	-	none	false	deny	allowed
+DELETE	/api/v2/admin/security_signal_routes/{route_id}	-	none	false	deny	allowed
+PUT	/api/v2/admin/security_signal_routes/{route_id}	-	none	false	deny	allowed
 PUT	/api/v2/admin/security_signal_rules/{rule_id}	-	none	false	deny	allowed
 POST	/api/v2/admin/security_signal_rules/{rule_id}/reset	-	none	false	deny	allowed
+POST	/api/v2/admin/security_signal_rules/{rule_id}:dry_run	-	none	false	deny	allowed
 POST	/api/v2/admin/security_signals/administration/reidentify	-	none	false	deny	allowed
 POST	/api/v2/admin/security_signals/{signal_id}/actions/{action}	-	none	false	flag	allowed
 PUT	/api/v2/admin/security_signals/{signal_id}/review	-	none	false	flag	allowed

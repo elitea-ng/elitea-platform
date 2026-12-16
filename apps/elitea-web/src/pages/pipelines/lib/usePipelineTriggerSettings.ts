@@ -13,7 +13,8 @@ import {
   useGetPipelineInboundTrigger,
   useGetPipelineSchedule,
 } from '@/shared/api/generated/applications/applications';
-import type { PipelineInboundTrigger, PipelineSchedule } from '@/shared/api/generated/model';
+import type { PipelineInboundTrigger, PipelineInboundTriggerModeRequest, PipelineSchedule } from '@/shared/api/generated/model';
+import { scheduleRefusalMessage } from '@/shared/lib/scheduleRefusal';
 
 /**
  * The data half of the pipeline's "Triggers & schedules" section — the
@@ -35,7 +36,7 @@ import type { PipelineInboundTrigger, PipelineSchedule } from '@/shared/api/gene
  * this document, including the writes. Driving a rotate or a revoke through
  * `useQuery` would re-run it on a refetch, so the write functions are called
  * directly and the affected query key is invalidated — the same shape
- * `features/settings/ui/project-general/AgentPipelineBuilder.tsx` uses.
+ * `pages/settings/DefaultModules.tsx` uses.
  *
  * ## The credential is state, not cache
  *
@@ -52,12 +53,16 @@ export interface PipelineTriggerSettings {
   readonly secretUrl: string | undefined;
   /** The last write that failed, as a message the section can render. */
   readonly error: string | undefined;
+  /** The sentence for a refused schedule save (too frequent, unknown time zone), when that is why the last write failed. */
+  readonly refusal: string | undefined;
   readonly isBusy: boolean;
-  readonly rotate: () => Promise<void>;
+  /** Creates or rotates the trigger; `mode` is the webhook type to write, and absent keeps the stored one. */
+  readonly rotate: (mode?: PipelineInboundTriggerModeRequest) => Promise<void>;
   readonly reveal: () => Promise<void>;
   readonly revoke: () => Promise<void>;
   readonly hideSecret: () => void;
-  readonly saveSchedule: (cron: string, active: boolean) => Promise<void>;
+  /** `timezone` is an IANA zone name; UTC when the schedule has none. */
+  readonly saveSchedule: (cron: string, active: boolean, timezone: string) => Promise<void>;
   readonly removeSchedule: () => Promise<void>;
 }
 
@@ -81,6 +86,7 @@ export function usePipelineTriggerSettings(input: PipelineTriggerSettingsInput):
 
   const [secretUrl, setSecretUrl] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
+  const [refusal, setRefusal] = useState<string | undefined>(undefined);
   const [isBusy, setIsBusy] = useState(false);
 
   const triggerQuery = useGetPipelineInboundTrigger(projectId ?? 0, versionId ?? 0, {
@@ -107,11 +113,13 @@ export function usePipelineTriggerSettings(input: PipelineTriggerSettingsInput):
       if (!enabled) return;
       setIsBusy(true);
       setError(undefined);
+      setRefusal(undefined);
       try {
         const revealed = await action();
         if (revealed !== undefined) setSecretUrl(revealed);
         await refresh();
       } catch (cause) {
+        setRefusal(scheduleRefusalMessage(cause));
         setError(cause instanceof Error ? cause.message : String(cause));
       } finally {
         setIsBusy(false);
@@ -121,9 +129,9 @@ export function usePipelineTriggerSettings(input: PipelineTriggerSettingsInput):
   );
 
   const rotate = useCallback(
-    () =>
+    (mode?: PipelineInboundTriggerModeRequest) =>
       run(async () => {
-        const response = await rotatePipelineInboundTrigger(projectId ?? 0, versionId ?? 0);
+        const response = await rotatePipelineInboundTrigger(projectId ?? 0, versionId ?? 0, mode);
         return response.status === 200 ? response.data.secret_url : undefined;
       }),
     [run, projectId, versionId],
@@ -149,9 +157,9 @@ export function usePipelineTriggerSettings(input: PipelineTriggerSettingsInput):
   );
 
   const saveScheduleAction = useCallback(
-    (cron: string, active: boolean) =>
+    (cron: string, active: boolean, timezone: string) =>
       run(async () => {
-        await savePipelineSchedule(projectId ?? 0, versionId ?? 0, { cron, active });
+        await savePipelineSchedule(projectId ?? 0, versionId ?? 0, { cron, active, timezone });
         return undefined;
       }),
     [run, projectId, versionId],
@@ -181,6 +189,7 @@ export function usePipelineTriggerSettings(input: PipelineTriggerSettingsInput):
     isLoading: enabled && (triggerQuery.isLoading || scheduleQuery.isLoading),
     secretUrl,
     error,
+    refusal,
     isBusy,
     rotate,
     reveal,

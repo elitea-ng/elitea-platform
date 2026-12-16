@@ -2198,6 +2198,7 @@ pub(crate) fn assembly_failure(error: &NativeAgentAssemblyError) -> RuntimeFailu
                 // kind a Parallel branch cannot run (an inline LLM node until
                 // FU-247), is fixed by editing the pipeline.
                 cause.code() == crate::agents::pipeline::UNSERVED_DIRECT_TOOLKIT_CODE
+                    || cause.code() == crate::agents::graph::compiler::CODE_SANDBOX_UNAVAILABLE_CODE
                     || crate::agents::graph::compiler::FanoutChildRefusal::is_code(cause.code())
                     || crate::agents::pipeline::composition::is_saved_code_refusal(cause.code())
             }) =>
@@ -2420,6 +2421,29 @@ mod taxonomy_tests {
             RuntimeFailureKind::Internal
         );
         assert_eq!(super::model_failure(None), RuntimeFailureKind::Internal);
+    }
+
+    /// #3780: a Code node on a deployment with no sandbox backend ends as the
+    /// registered, data-free deployment message, not as the generic
+    /// "Configuration type is not supported."
+    #[test]
+    fn a_code_node_without_a_sandbox_ends_as_the_registered_deployment_message() {
+        use crate::agents::graph::compiler::{
+            CODE_SANDBOX_UNAVAILABLE_MESSAGE, PipelineConfigurationError,
+        };
+
+        let error = crate::agents::runtime::pipeline_configuration_assembly_error(
+            &PipelineConfigurationError::Unsupported(CODE_SANDBOX_UNAVAILABLE_MESSAGE),
+            "fixture",
+        );
+        assert_eq!(
+            error.code(),
+            NativeAgentAssemblyErrorCode::UnsupportedCapability
+        );
+        assert_eq!(
+            assembly_failure(&error),
+            RuntimeFailureKind::PipelineNodeTypeNotAvailable
+        );
     }
 
     /// An unknown node type keeps the generic unsupported-capability message; only

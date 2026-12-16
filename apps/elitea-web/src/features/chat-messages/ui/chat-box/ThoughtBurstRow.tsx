@@ -8,6 +8,7 @@ import Typography from '@mui/material/Typography';
 import { t } from '@/shared/i18n';
 
 import { formatActionsDuration } from '../../lib/stepCategory';
+import { useModelDisplayName } from '../../model/modelDisplayName';
 import { useTraceStepDetail } from '../../model/traceStepDetail';
 import { calmPlainThoughtBodySx } from './CalmActivity.styles';
 
@@ -24,6 +25,7 @@ interface ThoughtBurstAction {
   readonly ended_at?: unknown;
   readonly traceStepId?: number | undefined;
   readonly traceMessageGroupId?: number | undefined;
+  readonly toolMeta?: Readonly<Record<string, unknown>> | undefined;
 }
 
 export interface ThoughtBurstRowProps {
@@ -31,6 +33,15 @@ export interface ThoughtBurstRowProps {
   readonly isStreaming?: boolean;
   readonly liveNowMs?: number | undefined;
   readonly defaultExpanded?: boolean;
+}
+
+/** The model the step ran on, as the step reports it (issue 3913). */
+function stepModelId(action: ThoughtBurstAction): string | undefined {
+  for (const key of ['ls_model_name', 'model_name'] as const) {
+    const value = action.toolMeta?.[key];
+    if (typeof value === 'string' && value.trim() !== '') return value;
+  }
+  return undefined;
 }
 
 function resolveInlineThoughtText(action: ThoughtBurstAction): string {
@@ -66,6 +77,7 @@ export function ThoughtBurstRow({
   const displayText = inlineText || hydratedText;
   const isError = Boolean(action.isError || action.status === 'error');
   const durationLabel = formatActionsDuration([action], isStreaming && action.status === 'processing', liveNowMs);
+  const model = useModelDisplayName(stepModelId(action));
 
   const handleToggle = useCallback(() => {
     setExpanded((prev) => !prev);
@@ -116,6 +128,11 @@ export function ThoughtBurstRow({
         <Typography variant="bodySmall" component="span" sx={{ fontWeight: 500, fontVariantNumeric: 'tabular-nums' }}>
           {t('features.chatMessages.thoughtBurstFor', 'Thought for {{duration}}', { duration: durationLabel })}
         </Typography>
+        {model !== undefined && (
+          <Typography variant="bodySmall" component="span" data-testid="chat-thought-burst-model" sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
+            {t('features.chatMessages.thoughtBurstModel', '· {{model}}', { model })}
+          </Typography>
+        )}
       </Box>
       <Collapse in={expanded}>
         <Box sx={calmPlainThoughtBodySx} data-testid="chat-thought-burst-body">

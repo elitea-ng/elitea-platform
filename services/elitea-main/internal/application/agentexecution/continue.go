@@ -817,6 +817,7 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 			ConversationUUID:    request.ConversationUUID,
 			TargetParticipantID: target.TargetParticipantID,
 			QuestionID:          target.QuestionID, UserInput: target.UserInput,
+			replayedInput: true,
 		}
 		resolved, err := service.resolver.ResolveCurrentApplication(ctx, start)
 		if err != nil {
@@ -851,6 +852,10 @@ func (service *CurrentApplicationStartService) currentContinuationInput(
 			return nil, nil, "", err
 		}
 		resolved.VersionDetails = frozen
+		start.attachedSkillPackages, err = service.resolveAttachedSkillPackages(ctx, request.ProjectID, resolved.VersionDetails)
+		if err != nil {
+			return nil, nil, "", err
+		}
 		// #870: the person's memories are recalled on turn START only:
 		// ContinueCurrentAgent resumes an interrupted (e.g. HITL-paused) turn
 		// that already began with whatever recall its own start performed, so

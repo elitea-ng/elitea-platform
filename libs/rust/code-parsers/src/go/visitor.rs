@@ -90,6 +90,8 @@ pub(super) fn parse_source(file_path: &str, source: &str) -> ParseResult {
 /// `mod.rs` links without re-parsing type strings.
 pub(super) struct ParsedGoFile {
     pub result: ParseResult,
+    pub package_name: Option<String>,
+    pub build_ignored: bool,
     pub func_returns: HashMap<String, String>,
     pub method_returns: HashMap<(String, String), String>,
     pub struct_fields: HashMap<(String, String), String>,
@@ -117,6 +119,8 @@ pub(super) fn parse_source_with_facts(
     if parser.set_language(&language).is_err() {
         return ParsedGoFile {
             result: failed(file_path, "Tree-sitter Go parser not available"),
+            package_name: None,
+            build_ignored: super::is_go_ignored_filename(file_path),
             func_returns: HashMap::new(),
             method_returns: HashMap::new(),
             struct_fields: HashMap::new(),
@@ -126,6 +130,8 @@ pub(super) fn parse_source_with_facts(
     let Some(tree) = parser.parse(source, None) else {
         return ParsedGoFile {
             result: failed(file_path, "Tree-sitter Go parser returned no tree"),
+            package_name: None,
+            build_ignored: super::is_go_ignored_filename(file_path),
             func_returns: HashMap::new(),
             method_returns: HashMap::new(),
             struct_fields: HashMap::new(),
@@ -135,6 +141,8 @@ pub(super) fn parse_source_with_facts(
     if limits::too_deep(tree.root_node()) {
         return ParsedGoFile {
             result: failed(file_path, limits::RECURSION_ERROR),
+            package_name: None,
+            build_ignored: super::is_go_ignored_filename(file_path),
             func_returns: HashMap::new(),
             method_returns: HashMap::new(),
             struct_fields: HashMap::new(),
@@ -152,6 +160,8 @@ pub(super) fn parse_source_with_facts(
             relationships: visitor.relationships,
             ..ParseResult::new(file_path, "go")
         },
+        package_name: visitor.package_name,
+        build_ignored: visitor.build_ignored,
         func_returns: visitor.func_returns,
         method_returns: visitor.method_returns,
         struct_fields: visitor.field_types_by_owner.into_iter().collect(),
@@ -193,6 +203,8 @@ struct Visitor<'s> {
     fn_sig_types: HashMap<String, Vec<String>>,
     current_struct_type_params: HashSet<String>,
     local_bound_names: HashSet<String>,
+    package_name: Option<String>,
+    build_ignored: bool,
 }
 
 impl<'s> Visitor<'s> {
@@ -222,6 +234,8 @@ impl<'s> Visitor<'s> {
             fn_sig_types: HashMap::new(),
             current_struct_type_params: HashSet::new(),
             local_bound_names: HashSet::new(),
+            package_name: None,
+            build_ignored: super::is_go_ignored_filename(file),
         }
     }
 
@@ -268,18 +282,95 @@ impl<'s> Visitor<'s> {
         self.relationships.push(relationship);
     }
 
+    fn comments_require_ignore_tag(
+        comments: &[(&str, usize, usize)],
+        pkg_row: Option<usize>,
+    ) -> bool {
+        let plus_build_limit = match pkg_row {
+            Some(prow) => {
+                let mut cutoff = prow;
+                let mut limit = comments.len();
+                for &(_, start_row, end_row) in comments.iter().rev() {
+                    if end_row + 1 >= cutoff {
+                        cutoff = start_row;
+                        limit -= 1;
+                    } else {
+                        break;
+                    }
+                }
+                limit
+            }
+            None => comments.len(),
+        };
+
+        let mut has_go_build = false;
+        let mut go_build_val = BuildTruth::True;
+        let mut has_plus_build = false;
+        let mut plus_build_val = BuildTruth::True;
+
+        for (idx, &(text, _, _)) in comments.iter().enumerate() {
+            let Some(after_slashes) = text.strip_prefix("//") else {
+                continue;
+            };
+            if let Some(rest) = after_slashes.strip_prefix("go:build")
+                && (rest.is_empty() || rest.starts_with([' ', '\t']))
+            {
+                has_go_build = true;
+                let line_val = eval_go_build_expr(rest).unwrap_or(BuildTruth::Unknown);
+                go_build_val = go_build_val.and(line_val);
+                continue;
+            }
+            if idx < plus_build_limit {
+                let trimmed = after_slashes.trim_start_matches([' ', '\t']);
+                if let Some(rest) = trimmed.strip_prefix("+build")
+                    && rest.starts_with([' ', '\t'])
+                {
+                    has_plus_build = true;
+                    plus_build_val = plus_build_val.and(eval_plus_build_line(rest));
+                }
+            }
+        }
+
+        if has_go_build {
+            go_build_val == BuildTruth::False
+        } else if has_plus_build {
+            plus_build_val == BuildTruth::False
+        } else {
+            false
+        }
+    }
+
     fn visit_top_level(&mut self, root: Node<'_>) {
+        let mut saw_package = false;
+        let mut pkg_row = None;
+        let mut pre_pkg_comments = Vec::new();
         for child in children(root) {
             match child.kind() {
+                "comment" if !saw_package => {
+                    pre_pkg_comments.push((
+                        self.text(child),
+                        child.start_position().row,
+                        child.end_position().row,
+                    ));
+                }
+                "package_clause" => {
+                    saw_package = true;
+                    pkg_row = Some(child.start_position().row);
+                    if let Some(id) = child_of_kind(child, "package_identifier") {
+                        self.package_name = Some(self.text(id).to_owned());
+                    }
+                }
                 "import_declaration" => self.import_declaration(child),
                 "type_declaration" => self.type_declaration(child),
                 "function_declaration" => self.function_declaration(child),
                 "method_declaration" => self.method_declaration(child),
                 "const_declaration" => self.const_declaration(child),
                 "var_declaration" => self.var_declaration(child),
-                // `package_clause` only sets a package name nothing reads.
                 _ => {}
             }
+        }
+        if !self.build_ignored && Self::comments_require_ignore_tag(&pre_pkg_comments, pkg_row) {
+            self.build_ignored = true;
         }
     }
 
@@ -2075,4 +2166,189 @@ pub(super) fn strip_pointer_slice(type_str: &str) -> &str {
         }
     }
     py_strip(s)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BuildTruth {
+    False,
+    True,
+    Unknown,
+}
+
+impl BuildTruth {
+    fn not(self) -> Self {
+        match self {
+            Self::False => Self::True,
+            Self::True => Self::False,
+            Self::Unknown => Self::Unknown,
+        }
+    }
+
+    fn and(self, rhs: Self) -> Self {
+        match (self, rhs) {
+            (Self::False, _) | (_, Self::False) => Self::False,
+            (Self::True, other) | (other, Self::True) => other,
+            (Self::Unknown, Self::Unknown) => Self::Unknown,
+        }
+    }
+
+    fn or(self, rhs: Self) -> Self {
+        match (self, rhs) {
+            (Self::True, _) | (_, Self::True) => Self::True,
+            (Self::False, other) | (other, Self::False) => other,
+            (Self::Unknown, Self::Unknown) => Self::Unknown,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BuildTok {
+    LParen,
+    RParen,
+    Not,
+    And,
+    Or,
+    Tag(bool),
+}
+
+fn eval_go_build_expr(expr: &str) -> Option<BuildTruth> {
+    let mut toks = Vec::new();
+    let mut chars = expr.chars().peekable();
+    while let Some(&c) = chars.peek() {
+        match c {
+            ' ' | '\t' | '\r' | '\n' => {
+                chars.next();
+            }
+            '(' => {
+                chars.next();
+                toks.push(BuildTok::LParen);
+            }
+            ')' => {
+                chars.next();
+                toks.push(BuildTok::RParen);
+            }
+            '!' => {
+                chars.next();
+                toks.push(BuildTok::Not);
+            }
+            '&' => {
+                chars.next();
+                if chars.next() != Some('&') {
+                    return None;
+                }
+                toks.push(BuildTok::And);
+            }
+            '|' => {
+                chars.next();
+                if chars.next() != Some('|') {
+                    return None;
+                }
+                toks.push(BuildTok::Or);
+            }
+            c if c.is_alphanumeric() || c == '_' || c == '.' => {
+                let mut tag = String::new();
+                while let Some(&tc) = chars.peek() {
+                    if tc.is_alphanumeric() || tc == '_' || tc == '.' {
+                        tag.push(tc);
+                        chars.next();
+                    } else {
+                        break;
+                    }
+                }
+                toks.push(BuildTok::Tag(tag == "ignore"));
+            }
+            _ => return None,
+        }
+    }
+    let mut pos = 0usize;
+    let val = parse_build_or(&toks, &mut pos, 0)?;
+    (pos == toks.len()).then_some(val)
+}
+
+fn parse_build_or(toks: &[BuildTok], pos: &mut usize, depth: usize) -> Option<BuildTruth> {
+    let mut lhs = parse_build_and(toks, pos, depth)?;
+    while toks.get(*pos) == Some(&BuildTok::Or) {
+        *pos += 1;
+        lhs = lhs.or(parse_build_and(toks, pos, depth)?);
+    }
+    Some(lhs)
+}
+
+fn parse_build_and(toks: &[BuildTok], pos: &mut usize, depth: usize) -> Option<BuildTruth> {
+    let mut lhs = parse_build_unary(toks, pos, depth)?;
+    while toks.get(*pos) == Some(&BuildTok::And) {
+        *pos += 1;
+        lhs = lhs.and(parse_build_unary(toks, pos, depth)?);
+    }
+    Some(lhs)
+}
+
+fn parse_build_unary(toks: &[BuildTok], pos: &mut usize, depth: usize) -> Option<BuildTruth> {
+    if depth >= 64 {
+        return None;
+    }
+    match toks.get(*pos).copied()? {
+        BuildTok::Not => {
+            *pos += 1;
+            Some(parse_build_unary(toks, pos, depth + 1)?.not())
+        }
+        BuildTok::LParen => {
+            *pos += 1;
+            let inner = parse_build_or(toks, pos, depth + 1)?;
+            if toks.get(*pos) != Some(&BuildTok::RParen) {
+                return None;
+            }
+            *pos += 1;
+            Some(inner)
+        }
+        BuildTok::Tag(is_ignore) => {
+            *pos += 1;
+            Some(if is_ignore {
+                BuildTruth::False
+            } else {
+                BuildTruth::Unknown
+            })
+        }
+        _ => None,
+    }
+}
+
+fn eval_plus_build_line(rest: &str) -> BuildTruth {
+    let mut any_clause = false;
+    let mut line_val = BuildTruth::False;
+    for clause in rest.split_whitespace() {
+        any_clause = true;
+        let mut clause_val = BuildTruth::True;
+        let mut any_term = false;
+        for term in clause.split(',') {
+            if term.is_empty() {
+                clause_val = clause_val.and(BuildTruth::Unknown);
+                continue;
+            }
+            any_term = true;
+            let term_val = if let Some(inner) = term.strip_prefix('!') {
+                if inner.is_empty() || inner.starts_with('!') {
+                    BuildTruth::Unknown
+                } else if inner == "ignore" {
+                    BuildTruth::True
+                } else {
+                    BuildTruth::Unknown
+                }
+            } else if term == "ignore" {
+                BuildTruth::False
+            } else {
+                BuildTruth::Unknown
+            };
+            clause_val = clause_val.and(term_val);
+        }
+        if !any_term {
+            clause_val = BuildTruth::Unknown;
+        }
+        line_val = line_val.or(clause_val);
+    }
+    if any_clause {
+        line_val
+    } else {
+        BuildTruth::Unknown
+    }
 }

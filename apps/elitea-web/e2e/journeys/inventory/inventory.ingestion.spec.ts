@@ -56,8 +56,10 @@ const ENVELOPE_KEYS = ['object_type', 'result_target'] as const;
 test.describe('Inventory ingestion', () => {
   test.use({ storageState: STORAGE_STATE.member });
   // Two reads settle before the button can be clicked, and the run itself is
-  // an invoke plus a poll; the fixture paces each step at a second.
-  test.describe.configure({ timeout: 180_000 });
+  // an invoke plus a poll; the fixture paces each step at a second. The
+  // estimate (a clone, up to 120 s here) and then the run (up to 150 s to
+  // settle) share this budget.
+  test.describe.configure({ timeout: 330_000 });
 
   test('INV-009: starting an ingestion reports the provider’s own answer, readably', async ({
     page,
@@ -80,7 +82,51 @@ test.describe('Inventory ingestion', () => {
     // toolkit seeded without one would make this journey pass on a click that
     // silently did nothing.
     await expect(runButton).toBeEnabled({ timeout: 60_000 });
+    // The estimate's invoke, read off the wire: the REAL facade reads
+    // `toolkit_id` as a row id, and the screen once sent the string the
+    // settings store, which the facade refused with a 400 that the refusal
+    // branch below accepted as an answer (issue 3901). The request is
+    // asserted here so that regression cannot pass as "the stack refused".
+    const estimateInvoke = page.waitForRequest(
+      (request) =>
+        request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/run_ingestion/invoke'),
+    );
     await runButton.click();
+    const invokeBody = (await estimateInvoke).postDataJSON() as {
+      parameters?: { toolkit_id?: unknown; estimate_only?: unknown };
+    };
+    expect(invokeBody.parameters?.toolkit_id).toBe(Number(SOURCE.toolkitId));
+    expect(invokeBody.parameters?.estimate_only).toBe(true);
+
+    // The click asks for the ESTIMATE first (issue 3889): the dialog shows
+    // what the run would read, and the run starts only from there. The
+    // estimate is `run_ingestion` with `estimate_only`, so it is expanded as
+    // the run is, and a refusal of the expansion arrives here.
+    const estimate = page.getByTestId('inventory-estimate-dialog');
+    await expect(estimate).toBeVisible({ timeout: 30_000 });
+    await expect(estimate.getByTestId('inventory-estimate-pending')).toHaveCount(0, { timeout: 120_000 });
+    const runFromEstimate = estimate.getByTestId('inventory-estimate-run');
+    const estimateError = estimate.getByTestId('inventory-estimate-error');
+    if ((await estimateError.count()) === 1) {
+      // A REFUSED ESTIMATE is the provider's answer to this source (the same
+      // expansion the run gets), so it is asserted, not skipped: readable, in
+      // the provider's own words, and no run can start from it.
+      await expect(estimateError).not.toBeEmpty();
+      // Never the facade refusing the id the screen wrote (issue 3901).
+      await expect(estimateError).not.toContainText('cannot expand');
+      for (const key of ENVELOPE_KEYS) {
+        await expect(estimateError).not.toContainText(key);
+      }
+      await expect(runFromEstimate).toBeDisabled();
+      return;
+    }
+    // Above the threshold the run needs the confirmation that names the
+    // numbers; this journey gives it, so the run path below is still covered.
+    const accept = estimate.getByTestId('inventory-estimate-accept');
+    if ((await accept.count()) === 1) await accept.click();
+    await expect(runFromEstimate).toBeEnabled();
+    await runFromEstimate.click();
+    await expect(estimate).toHaveCount(0);
 
     // A run started. The banner renders as soon as one does, so on its own it
     // proves only that the button fired — which is why it is not the assertion

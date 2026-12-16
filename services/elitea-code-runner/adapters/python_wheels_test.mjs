@@ -139,3 +139,76 @@ Deno.test("materialization refuses a frozen wheel outside the mirror before any 
     await Deno.remove(directory, { recursive: true });
   }
 });
+
+// #3715: a mirror that serves only an HTML simple index (PEP 503, no JSON)
+// gives micropip links with a `#sha256=` fragment, and the frozen lock keeps
+// the URL with it. The wheel must still download from the mirror host alone,
+// and its bytes must match the locked digest (the author lock pins the same
+// digest). The mirror is stubbed at `fetch`: no network, no Pyodide.
+Deno.test("an HTML-index wheel link downloads from the mirror host and is checked against the lock digest", async () => {
+  const mirror = ["pypi.mirror.example"];
+  const name = "demo-1-py3-none-any.whl";
+  const link = (hash) => `https://pypi.mirror.example/packages/${name}#${hash}`;
+  const realFetch = globalThis.fetch;
+  const requested = [];
+  let served = "hello";
+  globalThis.fetch = (input) => {
+    requested.push(new URL(String(input)));
+    return Promise.resolve(new Response(served));
+  };
+  const directory = await Deno.makeTempDir();
+  try {
+    const lock = {
+      packages: { demo: { file_name: link(`sha256=${digest}`), sha256: digest } },
+    };
+    await materializeWheels(lock, directory, mirror);
+    if (requested.length !== 1 || requested[0].hostname !== mirror[0]) {
+      throw new Error("The wheel was not downloaded from the mirror host");
+    }
+    if (lock.packages.demo.file_name !== name) {
+      throw new Error("The fragment leaked into the portable lock");
+    }
+    if (await Deno.readTextFile(`${directory}/${name}`) !== "hello") {
+      throw new Error("The wheel was not cached");
+    }
+
+    // Bytes that do not match the locked digest are refused and not cached,
+    // whatever digest the index fragment names.
+    await Deno.remove(`${directory}/${name}`);
+    served = "tampered";
+    const forged = {
+      packages: { demo: { file_name: link(`sha256=${digest}`), sha256: digest } },
+    };
+    let rejected = false;
+    try {
+      await materializeWheels(forged, directory, mirror);
+    } catch (error) {
+      rejected = String(error).includes("digest does not match");
+    }
+    if (!rejected) throw new Error("A wheel with the wrong digest was accepted");
+
+    // A fragment naming another digest than the lock is refused before any
+    // download.
+    requested.length = 0;
+    let refused = false;
+    try {
+      await materializeWheels(
+        {
+          packages: {
+            demo: { file_name: link(`sha256=${"0".repeat(64)}`), sha256: digest },
+          },
+        },
+        directory,
+        mirror,
+      );
+    } catch (error) {
+      refused = String(error).includes("requires a PyPI source and SHA-256 digest");
+    }
+    if (!refused || requested.length !== 0) {
+      throw new Error("A fragment that disagrees with the lock was followed");
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+    await Deno.remove(directory, { recursive: true });
+  }
+});

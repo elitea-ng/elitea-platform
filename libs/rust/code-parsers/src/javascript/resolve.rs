@@ -10,7 +10,9 @@
 use super::visitor::{
     ExportEntry, FileOutput, ImportBinding, JsReExport, JsReExportKind, file_stem,
 };
+use crate::input::Sources;
 use crate::model::{ParseResult, Relationship, RelationshipType, SymbolType};
+use crate::typescript::tsconfig::{self, TsConfigIndex};
 use indexmap::IndexMap;
 use rayon::prelude::*;
 use serde_json::Value;
@@ -35,6 +37,8 @@ struct Index<'a> {
     reexports: &'a [Vec<JsReExport>],
     /// `declared_top`: per-file top-level `Class | Function | Constant | Variable` bare names.
     declared_top: Vec<HashSet<String>>,
+    has_default_symbol: Vec<bool>,
+    default_members: Vec<HashMap<String, bool>>,
     /// `global_exports`: export name → `(file, entry)`, file order.
     global_exports: HashMap<&'a str, Vec<(usize, usize)>>,
     /// `per_file_method_index`: per file, class name → method names.
@@ -43,6 +47,8 @@ struct Index<'a> {
     method_files: Vec<usize>,
     /// `global_symbol_registry`: top-level name → first file.
     registry: HashMap<String, usize>,
+    /// Discovered `tsconfig.json` / `jsconfig.json` path rules under `enhanced_graph`.
+    ts_configs: Option<TsConfigIndex>,
 }
 
 impl Index<'_> {
@@ -103,6 +109,7 @@ impl Exists<'_> {
 #[allow(clippy::too_many_lines)]
 pub(super) fn resolve_cross_file(
     files: &[String],
+    sources: Sources<'_>,
     outputs: Vec<FileOutput>,
     listing: Option<&BTreeMap<String, &[u8]>>,
     enhanced_graph: bool,
@@ -121,10 +128,30 @@ pub(super) fn resolve_cross_file(
     }
 
     let mut declared_top: Vec<HashSet<String>> = Vec::with_capacity(results.len());
+    let mut has_default_symbol: Vec<bool> = Vec::with_capacity(results.len());
+    let mut default_members: Vec<HashMap<String, bool>> = Vec::with_capacity(results.len());
     for result in &results {
-        let prefix = format!("{}.", file_stem(&result.file_path));
+        let stem = file_stem(&result.file_path);
+        let prefix = format!("{stem}.");
+        let default_parent = format!("{stem}.default");
         let mut names = HashSet::new();
+        let mut has_def = false;
+        let mut def_members = HashMap::new();
         for symbol in &result.symbols {
+            let is_anon_cb = symbol
+                .metadata
+                .get("anonymous_callback")
+                .and_then(Value::as_bool)
+                == Some(true);
+            if is_anon_cb {
+                continue;
+            }
+            if enhanced_graph
+                && symbol.symbol_type == SymbolType::Method
+                && symbol.parent_symbol.as_deref() == Some(default_parent.as_str())
+            {
+                def_members.insert(symbol.name.clone(), true);
+            }
             if matches!(
                 symbol.symbol_type,
                 SymbolType::Class
@@ -137,10 +164,15 @@ pub(super) fn resolve_cross_file(
                 .and_then(|f| f.strip_prefix(&prefix))
                 == Some(symbol.name.as_str())
             {
+                if symbol.name == "default" {
+                    has_def = true;
+                }
                 names.insert(symbol.name.clone());
             }
         }
         declared_top.push(names);
+        has_default_symbol.push(has_def);
+        default_members.push(def_members);
     }
 
     let mut global_exports: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
@@ -158,9 +190,20 @@ pub(super) fn resolve_cross_file(
     let mut registry: HashMap<String, usize> = HashMap::new();
     for (file, result) in results.iter().enumerate() {
         let mut classes: HashMap<String, HashSet<String>> = HashMap::new();
+        let declared_classes: HashMap<&str, bool> = if enhanced_graph {
+            result
+                .symbols
+                .iter()
+                .filter(|s| s.symbol_type == SymbolType::Class)
+                .map(|s| (s.full_name.as_deref().unwrap_or(s.name.as_str()), true))
+                .collect()
+        } else {
+            HashMap::new()
+        };
         for symbol in &result.symbols {
             if symbol.symbol_type == SymbolType::Method
                 && let Some(parent) = symbol.parent_symbol.as_deref().filter(|p| !p.is_empty())
+                && (!enhanced_graph || declared_classes.contains_key(parent))
             {
                 let class = parent.rsplit('.').next().unwrap_or_default();
                 classes
@@ -176,6 +219,14 @@ pub(super) fn resolve_cross_file(
 
         let prefix = format!("{}.", file_stem(&result.file_path));
         for symbol in &result.symbols {
+            if symbol
+                .metadata
+                .get("anonymous_callback")
+                .and_then(Value::as_bool)
+                == Some(true)
+            {
+                continue;
+            }
             if matches!(
                 symbol.symbol_type,
                 SymbolType::Class | SymbolType::Function | SymbolType::Constant
@@ -204,10 +255,13 @@ pub(super) fn resolve_cross_file(
         imports_by_file: &imports,
         reexports: &reexports,
         declared_top,
+        has_default_symbol,
+        default_members,
         global_exports,
         methods,
         method_files,
         registry,
+        ts_configs: enhanced_graph.then(|| TsConfigIndex::discover(files, sources)),
     };
     results
         .par_iter_mut()
@@ -229,19 +283,7 @@ fn resolve_bindings<'a>(
     let mut resolved = HashMap::new();
     for (local, binding) in bindings {
         let target = resolve_import_path(&index.files[file], &binding.source_path, &index.exists)
-            .and_then(|t| index.by_path.get(t.as_str()).copied())
-            .or_else(|| {
-                if index.enhanced_graph {
-                    crate::typescript::resolve_module_specifier(
-                        &index.files[file],
-                        &binding.source_path,
-                        &index.by_path,
-                        index.files,
-                    )
-                } else {
-                    None
-                }
-            });
+            .and_then(|t| index.by_path.get(t.as_str()).copied());
         let candidates: Vec<Candidate<'a>> = if let Some(target) = target {
             let entries = index.exports[target].iter().map(|e| (target, e));
             if binding.is_namespace {
@@ -306,16 +348,20 @@ enum ResolvedJsBinding {
 }
 
 fn resolve_js_spec(from_file: usize, spec: &str, index: &Index<'_>) -> Option<usize> {
-    resolve_import_path(&index.files[from_file], spec, &index.exists)
-        .and_then(|t| index.by_path.get(t.as_str()).copied())
-        .or_else(|| {
-            crate::typescript::resolve_module_specifier(
-                &index.files[from_file],
-                spec,
-                &index.by_path,
-                index.files,
-            )
-        })
+    let cfg = index
+        .ts_configs
+        .as_ref()
+        .and_then(|cfgs| cfgs.for_file(from_file));
+    let hit = tsconfig::resolve_module_specifier_with_config(
+        &index.files[from_file],
+        spec,
+        &index.by_path,
+        cfg,
+    )?;
+    if matches!(index.exists, Exists::Disk(_)) && !index.exists.is_file(&index.files[hit]) {
+        return None;
+    }
+    Some(hit)
 }
 
 fn resolve_explicit_reexport(
@@ -552,7 +598,8 @@ fn apply_dotted_js_binding(
                         annotate(rel, "call_kind", "namespace_function");
                     }
                     rel.target_symbol = if !symbol.is_empty()
-                        && symbol != "default"
+                        && (symbol != "default"
+                            || (index.enhanced_graph && index.has_default_symbol[tf]))
                         && symbol != super::visitor::DEFAULT_EXPORT
                     {
                         symbol
@@ -581,7 +628,12 @@ fn apply_dotted_js_binding(
             if *tf != file {
                 rel.target_file = Some(index.files[*tf].clone());
             }
-            if !symbol.is_empty()
+            if index.enhanced_graph
+                && (symbol == "default" || symbol == super::visitor::DEFAULT_EXPORT)
+                && index.default_members[*tf].contains_key(member)
+            {
+                rel.target_symbol = format!("default.{member}");
+            } else if !symbol.is_empty()
                 && symbol != "default"
                 && symbol != super::visitor::DEFAULT_EXPORT
                 && *symbol != ns
@@ -601,7 +653,14 @@ fn apply_js_binding_to_rel(
     resolved: &HashMap<&str, ResolvedJsBinding>,
     index: &Index<'_>,
 ) {
-    if index.enhanced_graph && rel.annotations.get("local").and_then(Value::as_bool) == Some(true) {
+    if index.enhanced_graph
+        && (rel.annotations.get("local").and_then(Value::as_bool) == Some(true)
+            || rel
+                .annotations
+                .get("_shadowed_root")
+                .and_then(Value::as_bool)
+                == Some(true))
+    {
         return;
     }
     let root = rel.target_symbol.split('.').next().unwrap_or_default();
@@ -641,7 +700,8 @@ fn apply_js_binding_to_rel(
                     annotate(rel, "call_kind", "imported_function");
                 }
                 if !symbol.is_empty()
-                    && symbol != "default"
+                    && (symbol != "default"
+                        || (index.enhanced_graph && index.has_default_symbol[*tf]))
                     && symbol != super::visitor::DEFAULT_EXPORT
                 {
                     rel.target_symbol.clone_from(symbol);
@@ -656,6 +716,50 @@ fn apply_js_binding_to_rel(
                 annotate(rel, "ambiguous_reexport", true);
             }
         }
+    }
+}
+
+fn enhance_js_import_rel(
+    file: usize,
+    rel: &mut Relationship,
+    resolved: &HashMap<&str, ResolvedJsBinding>,
+    unexported: &HashSet<&str>,
+    index: &Index<'_>,
+    cfg: Option<&tsconfig::ResolvedTsConfig>,
+) {
+    let spec = rel
+        .annotations
+        .get("source_module")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    if let Some(spec_str) = spec.as_deref() {
+        let kind = tsconfig::classify_specifier(spec_str, cfg);
+        annotate(rel, "specifier_kind", kind.as_str());
+        if let Some(init_file) = resolve_js_spec(file, spec_str, index)
+            && init_file != file
+        {
+            annotate(rel, "module_file", index.files[init_file].clone());
+            if rel.annotations.get("import_type").and_then(Value::as_str) == Some("side_effect") {
+                rel.target_file = Some(index.files[init_file].clone());
+                return;
+            }
+        } else if rel.annotations.get("import_type").and_then(Value::as_str) == Some("side_effect")
+        {
+            return;
+        }
+    }
+    if let Some(hit) = resolved.get(rel.target_symbol.as_str()) {
+        match hit {
+            ResolvedJsBinding::Symbol { file: f, .. }
+            | ResolvedJsBinding::Namespace { file: f } => {
+                rel.target_file = Some(index.files[*f].clone());
+            }
+            ResolvedJsBinding::Ambiguous => {
+                annotate(rel, "ambiguous_reexport", true);
+            }
+        }
+    } else if unexported.contains(rel.target_symbol.as_str()) {
+        annotate(rel, "unexported", true);
     }
 }
 
@@ -704,22 +808,14 @@ fn enhance_with_bindings(
         }
     }
 
+    let cfg = index
+        .ts_configs
+        .as_ref()
+        .and_then(|cfgs| cfgs.for_file(file));
     for rel in &mut result.relationships {
         match rel.relationship_type {
             RelationshipType::Imports => {
-                if let Some(hit) = resolved.get(rel.target_symbol.as_str()) {
-                    match hit {
-                        ResolvedJsBinding::Symbol { file: f, .. }
-                        | ResolvedJsBinding::Namespace { file: f } => {
-                            rel.target_file = Some(index.files[*f].clone());
-                        }
-                        ResolvedJsBinding::Ambiguous => {
-                            annotate(rel, "ambiguous_reexport", true);
-                        }
-                    }
-                } else if unexported.contains(rel.target_symbol.as_str()) {
-                    annotate(rel, "unexported", true);
-                }
+                enhance_js_import_rel(file, rel, &resolved, &unexported, index, cfg);
             }
             RelationshipType::References
             | RelationshipType::Calls
@@ -871,6 +967,7 @@ fn resolve_method_calls(
     }
     let all_files = 0..index.files.len();
     for rel in &mut result.relationships {
+        let shadowed_root = rel.annotations.remove("_shadowed_root") == Some(Value::Bool(true));
         if rel.relationship_type != RelationshipType::Calls {
             continue;
         }
@@ -921,7 +1018,7 @@ fn resolve_method_calls(
                 }
             }
             _ => {
-                if index.enhanced_graph && bindings.contains_key(root.as_str()) {
+                if index.enhanced_graph && (shadowed_root || bindings.contains_key(root.as_str())) {
                     continue;
                 }
                 if index.has_method(file, &root, &member) {

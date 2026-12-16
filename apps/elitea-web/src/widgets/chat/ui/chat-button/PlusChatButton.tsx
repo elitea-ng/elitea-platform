@@ -1,20 +1,16 @@
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
-import AddIcon from '@mui/icons-material/Add';
 import Box from '@mui/material/Box';
 import ClickAwayListener from '@mui/material/ClickAwayListener';
-import IconButton from '@mui/material/IconButton';
 import Popper from '@mui/material/Popper';
-import Tooltip from '@mui/material/Tooltip';
 
 import { agentEditorHooks } from '@/features/agents';
 import { t } from '@/shared/i18n';
-import { ComposerIconButton } from '@/shared/ui/native-composer';
 
 import { AttachmentButton } from './AttachmentButton';
 import type { AttachmentButtonHandle } from './AttachmentButton';
-import { AttachmentsPanel, MainMenuList, MenuPaper } from './PlusChatButton.parts';
+import { AttachmentsPanel, InviteRow, MainMenuList, MenuPaper, PlusTrigger } from './PlusChatButton.parts';
 import {
   createRowLabel,
   resolveActiveSubmenuView,
@@ -73,7 +69,7 @@ import { PlusChatSubmenu } from './PlusChatSubmenu';
  *     hidden mount `useNewChatInputAttachmentBridge` (features/chat-input) finds `ref.current === null`
  *     and silently discards every file dropped or pasted onto the chat surface.
  */
-export type { PlusChatButtonEntitySubmenus, PlusChatButtonSkills } from './PlusChatButton.helpers';
+export type { PlusChatButtonEntitySubmenus, PlusChatButtonInvite, PlusChatButtonSkills } from './PlusChatButton.helpers';
 
 export interface PlusChatButtonProps {
   onAttachFiles?: (files: readonly File[]) => void;
@@ -96,57 +92,8 @@ export interface PlusChatButtonProps {
   skills?: PlusChatButtonSkills | undefined;
 }
 
-/**
- * The tooltip never takes the pointer: its popper sits over the button's top
- * edge, and an interactive tooltip there swallowed the click meant for the
- * button (WebKit, e2e J12). `disableInteractive` stops it keeping itself open
- * under the pointer; the popper's own `pointer-events: none` stops it catching
- * a click while it is shown.
- */
-const TOOLTIP_SLOT_PROPS = { popper: { style: { pointerEvents: 'none' as const } } };
-
-interface PlusTriggerProps {
-  readonly native: boolean;
-  readonly anchorRef: RefObject<HTMLButtonElement | null>;
-  readonly onClick: () => void;
-  /** The menu is open: the tooltip stays closed, so it never covers the menu or the button. */
-  readonly menuOpen: boolean;
-}
-
-/** The "+" trigger, in the web's or the desktop composer's look; the same id, name and handler either way. */
-function PlusTrigger({ native, anchorRef, onClick, menuOpen }: PlusTriggerProps) {
-  const [hinting, setHinting] = useState(false);
-  const tooltip = t('widgets.chat.plusChatButton.tooltip', 'Add files, agents, toolkits and more...');
-  if (native) {
-    return (
-      <ComposerIconButton ref={anchorRef} label={tooltip} data-testid="plus-menu-button" onClick={onClick}>
-        <AddIcon />
-      </ComposerIconButton>
-    );
-  }
-  return (
-    <Tooltip
-      title={tooltip}
-      placement="top"
-      disableInteractive
-      open={hinting && !menuOpen}
-      onOpen={() => setHinting(true)}
-      onClose={() => setHinting(false)}
-      slotProps={TOOLTIP_SLOT_PROPS}
-    >
-      <IconButton
-        ref={anchorRef}
-        color="secondary"
-        aria-label={t('widgets.chat.plusChatButton.ariaLabel', 'plus menu')}
-        data-testid="plus-menu-button"
-        onClick={onClick}
-        sx={{ marginLeft: 0 }}
-      >
-        <AddIcon fontSize="small" />
-      </IconButton>
-    </Tooltip>
-  );
-}
+/** No bundle supplied: nothing to open and no invite row. */
+const NO_SUBMENUS: PlusChatButtonEntitySubmenus = {};
 
 export const PlusChatButton = memo(
   ({
@@ -180,7 +127,7 @@ export const PlusChatButton = memo(
     const availableTools = agentEditorHooks.useAvailableInternalTools();
     const isMcpVisible = agentEditorHooks.useIsMcpVisible();
 
-    const onOpen = entitySubmenus?.onOpen;
+    const { onOpen, invite } = entitySubmenus ?? NO_SUBMENUS;
     // `onOpen` is called OUTSIDE the `setMenuOpen` updater on purpose: React
     // may invoke an updater twice (StrictMode double-render), and this one
     // starts network requests.
@@ -334,6 +281,7 @@ export const PlusChatButton = memo(
                 <MainMenuList
                   items={visibleMenuItems(isMcpVisible, skills)}
                   onSelectSubmenu={handleSubmenuOpen}
+                  inviteRow={<InviteRow invite={invite} onHover={closeSubmenu} onPicked={closeMenu} />}
                   attachRow={
                     <Box onMouseEnter={closeSubmenu}>
                       <AttachmentButton

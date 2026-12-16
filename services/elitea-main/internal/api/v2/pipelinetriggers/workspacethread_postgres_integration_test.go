@@ -285,14 +285,14 @@ func TestAThreadScheduleFiresSkipsAndOverlaps(t *testing.T) {
 	versionID := seedPipeline(t, h.pool, homeSchema, "Thread anchor", ownerUserID)
 	thread := seedThread(t, h, ownerUserID)
 	response := h.do(t, http.MethodPut, scheduleRoute(versionID), threadBody(t, map[string]any{
-		"cron": "* * * * *", "active": true, "input": "ignored", "target_kind": "workspace_thread",
+		"cron": "*/5 * * * *", "active": true, "input": "ignored", "target_kind": "workspace_thread",
 		"conversation_uuid": thread, "prompt": "Run the nightly checks.", "on_approval_required": "skip",
 	}), nil)
 	if response.Code != http.StatusOK {
 		t.Fatalf("save: status = %d, body = %s", response.Code, response.Body.String())
 	}
 
-	now := time.Now().UTC().Truncate(time.Minute).Add(5 * time.Second)
+	now := time.Now().UTC().Truncate(5 * time.Minute).Add(5 * time.Second)
 	result, err := h.handler.RunDueSchedules(context.Background(), now)
 	if err != nil || result.Dispatched != 1 {
 		t.Fatalf("tick = %+v, %v", result, err)
@@ -330,7 +330,7 @@ func TestAThreadScheduleFiresSkipsAndOverlaps(t *testing.T) {
 
 	// OVERLAP through last_execution_id.
 	threads.set(nil, true)
-	result, err = h.handler.RunDueSchedules(context.Background(), now.Add(2*time.Minute))
+	result, err = h.handler.RunDueSchedules(context.Background(), now.Add(5*time.Minute))
 	if err != nil || result.Skipped != 1 || threads.count() != 1 {
 		t.Fatalf("overlap tick = %+v, %v", result, err)
 	}
@@ -343,7 +343,7 @@ func TestAThreadScheduleFiresSkipsAndOverlaps(t *testing.T) {
 
 	// BUSY: the thread is not CLOUD_IDLE.
 	threads.set(fmt.Errorf("wrapped: %w", handoffcontinue.ErrThreadBusy), false)
-	result, err = h.handler.RunDueSchedules(context.Background(), now.Add(4*time.Minute))
+	result, err = h.handler.RunDueSchedules(context.Background(), now.Add(10*time.Minute))
 	if err != nil || result.Skipped != 1 {
 		t.Fatalf("busy tick = %+v, %v", result, err)
 	}
@@ -366,7 +366,7 @@ func TestAThreadScheduleFiresSkipsAndOverlaps(t *testing.T) {
 	busyAt := view["last_result_at"]
 	// A second tick in the same cron slot: not due, so no second result and
 	// no second audit row, although the thread is still busy.
-	result, err = h.handler.RunDueSchedules(context.Background(), now.Add(4*time.Minute+30*time.Second))
+	result, err = h.handler.RunDueSchedules(context.Background(), now.Add(10*time.Minute+30*time.Second))
 	if err != nil || result.Considered != 0 {
 		t.Fatalf("same-slot tick = %+v, %v", result, err)
 	}
@@ -376,7 +376,7 @@ func TestAThreadScheduleFiresSkipsAndOverlaps(t *testing.T) {
 
 	// GONE: the existing missing result.
 	threads.set(workspacehandoff.ErrNotFound, false)
-	if _, err := h.handler.RunDueSchedules(context.Background(), now.Add(6*time.Minute)); err != nil {
+	if _, err := h.handler.RunDueSchedules(context.Background(), now.Add(15*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if view := h.readSchedule(t, versionID); view["last_result"] != "skipped_missing_version" {
@@ -618,7 +618,7 @@ func TestAThreadOccurrenceChecksTheWriterAgain(t *testing.T) {
 	versionID := seedPipeline(t, h.pool, homeSchema, "Thread anchor", ownerUserID)
 	thread := seedThread(t, h, ownerUserID)
 	if response := h.do(t, http.MethodPut, scheduleRoute(versionID), threadBody(t, map[string]any{
-		"cron": "* * * * *", "active": true, "target_kind": "workspace_thread",
+		"cron": "*/5 * * * *", "active": true, "target_kind": "workspace_thread",
 		"conversation_uuid": thread, "prompt": "Run the nightly checks.",
 	}), nil); response.Code != http.StatusOK {
 		t.Fatalf("save: status = %d, body = %s", response.Code, response.Body.String())
@@ -743,7 +743,7 @@ func newGovernedThreadHarness(t *testing.T) (*governedHarness, *fakeThreadRuns, 
 		Target: handoffcontinue.Target{ConversationUUID: thread, ParticipantID: 3, Agent: true}, VersionID: versionID,
 	}
 	if response := g.do(t, http.MethodPut, scheduleRoute(versionID), threadBody(t, map[string]any{
-		"cron": "* * * * *", "active": true, "target_kind": "workspace_thread",
+		"cron": "*/5 * * * *", "active": true, "target_kind": "workspace_thread",
 		"conversation_uuid": thread, "prompt": "Go.",
 	}), nil); response.Code != http.StatusOK {
 		t.Fatalf("save: status = %d, body = %s", response.Code, response.Body.String())

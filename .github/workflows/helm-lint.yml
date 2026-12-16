@@ -286,6 +286,15 @@ jobs:
         if: ${{ !cancelled() }}
         run: bash deploy/helm/tests/render-scaling.sh
 
+      # The pins above prove the sub-app hosts' keda-postgresql SQL did not
+      # change; this runs it on a real PostgreSQL over the engines' own
+      # migrations (#3904): a busy fleet is held at its live replicas, an idle
+      # one scales in, scale-out is the plain count. The runner image ships
+      # the PostgreSQL server binaries; the script fails without them.
+      - name: The sub-app scaler never scales in under running work
+        if: ${{ !cancelled() }}
+        run: bash deploy/helm/tests/scaling-subapp-query-pg.sh
+
       # The shared provider shape (templates/_provider.tpl). Every invariant
       # here is one several templates have to agree on, and every disagreement
       # is silent: a migration Job pointed at a different database migrates it
@@ -454,6 +463,17 @@ jobs:
           # The sandbox supervisor's metrics port and its scraper-only
           # NetworkPolicy rule (ADR-0058 E8.19, #2691).
           bash deploy/helm/tests/render-sandbox-supervisor-metrics.sh
+
+      # #3842: the 7.11.0 upgrade traps. No workload in an early Argo CD wave
+      # mounts a Secret a later wave produces, and the issuer-kind and
+      # plain-http OTLP guards refuse their shapes and nothing near them.
+      - name: Sync waves and the chart upgrade guards render
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -c "import yaml" 2>/dev/null \
+            || python3 -m pip install --quiet --disable-pip-version-check pyyaml
+          bash deploy/helm/tests/render-sync-waves.sh
+          bash deploy/helm/tests/render-chart-upgrade-guards.sh
 
       # externalSecrets: one ExternalSecret per Secret the pods read. The test
       # derives the read set from the RENDERED workloads, so a template that

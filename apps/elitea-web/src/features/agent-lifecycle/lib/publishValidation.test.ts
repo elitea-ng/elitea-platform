@@ -76,6 +76,22 @@ describe('normalizePublishValidation', () => {
     expect(result.criticalIssues[0]?.fix).toBe('Remove the loop');
   });
 
+  // #3755: a finding names the agent or sub-agent and the model it is about;
+  // the context was sent and dropped.
+  it('keeps the context that names the agent and the model', () => {
+    const result = normalizePublishValidation({
+      status: 'FAIL',
+      critical_issues: [
+        { field: 'llm_settings', issue: 'model is not shared', context: 'sub-agent: Planner (v2), model: gpt-4o' },
+        { field: 'llm_settings', issue: 'cycle', context: null },
+        { field: 'llm_settings', issue: 'blank', context: '' },
+      ],
+    });
+    expect(result.criticalIssues[0]?.context).toBe('sub-agent: Planner (v2), model: gpt-4o');
+    expect(result.criticalIssues[1]?.context).toBeUndefined();
+    expect(result.criticalIssues[2]?.context).toBeUndefined();
+  });
+
   it('falls back to the rule name rather than rendering a blank finding', () => {
     const result = normalizePublishValidation({ status: 'FAIL', critical_issues: [{ rule: 'unknown_rule' }] });
     expect(result.criticalIssues[0]?.text).toBe('unknown_rule');

@@ -181,6 +181,33 @@ func TestAnIngestionLandsTheGraphAndItsCompanionsUnderTheRequestsSource(t *testi
 	}
 }
 
+// An estimate (#3889) answers numbers and lands nothing: the screen asks for it
+// before every run, so a fixture that ran a whole ingestion for it would
+// upload a graph the user never confirmed.
+func TestAnEstimateAnswersItsNumbersAndLandsNothing(t *testing.T) {
+	h := fixtureHarness(t)
+	body, err := h.invoke("inventory", "inventory", "run_ingestion",
+		expandedSource(map[string]any{"estimate_only": true, "output_format": "json"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(h.uploads.uploads) != 0 {
+		t.Fatalf("an estimate uploaded %d objects", len(h.uploads.uploads))
+	}
+	var estimate map[string]any
+	if err := json.Unmarshal([]byte(message(t, body)), &estimate); err != nil {
+		t.Fatalf("the estimate is not a JSON document: %v", err)
+	}
+	for _, key := range []string{"files", "bytes", "chunks", "model_calls", "confirmation_required"} {
+		if _, ok := estimate[key]; !ok {
+			t.Errorf("the estimate has no %q: %v", key, estimate)
+		}
+	}
+	if estimate["source"] != "github:12" {
+		t.Errorf("the estimate names %v, not the request's source", estimate["source"])
+	}
+}
+
 // The graph that lands is a graph: a journey reads it back out of the bucket
 // and renders it, so an empty or unparseable document would be a screen with
 // nothing on it and a green test.

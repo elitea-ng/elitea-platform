@@ -338,8 +338,28 @@ func fixtureHandlers() map[string]fixtureFunc {
 	}
 }
 
+// fixtureEstimate is what `run_ingestion` with `estimate_only` answers: the
+// twelve files the canned ingestion reports, and the native engine's default
+// confirmation threshold (#3889). It writes nothing, as the engine's
+// estimate writes nothing.
+func fixtureEstimate(label string) map[string]any {
+	return map[string]any{
+		"source": label, "branch": "main",
+		"file_patterns": nil, "exclude_patterns": nil,
+		"files_selected": 12, "files": 12, "unchanged_files": 0,
+		"bytes": 48000, "model_files": 12, "chunks": 60, "model_calls": 132,
+		"threshold":             map[string]any{"files": 2000, "chunks": 20000},
+		"confirmation_required": false,
+	}
+}
+
 func fixtureRunIngestion(_, _ string, params Params) map[string]any {
 	label := SourceLabelFor(params)
+	if Truthy(params["estimate_only"]) {
+		return fixtureAnswer(params, fixtureEstimate(label), fmt.Sprintf(
+			"Estimate for source %s (branch main): 12 files to read (46.8 KB, 0 unchanged), "+
+				"60 chunks for the model, at most 132 model calls.", label))
+	}
 	graph := pyDumps(FixtureGraph(label))
 	status := pyDumps(pyObject{{"sources", []any{pyObject{
 		{"source", label},
@@ -626,20 +646,33 @@ func fixtureQueryGraph(_, _ string, params Params) map[string]any {
 		fmt.Sprintf("# Query: %s\n\n%d matching entities.\n", query, len(matches)))
 }
 
+// fixtureInvestigate answers the document the engine's `investigate` does:
+// `answer` and `citations`, each citation `{entity_name}` or
+// `{source_toolkit, file_path}` (services/elitea-inventory-engine/src/
+// investigate/mod.rs). Entities are cited by NAME, as the engine cites the
+// identifiers an answer names, then each distinct source file once. The Rust
+// fixture (services/elitea-inventory-engine/src/fixture.rs) answers the same.
 func fixtureInvestigate(_, _ string, params Params) map[string]any {
 	question := strings.TrimSpace(str(firstTruthy(params["question"], params["query"], "")))
 	matches := fixtureMatch(strings.ToLower(question))
-	cited := make([]any, 0, len(matches))
+	citations := make([]any, 0, 2*len(matches))
+	var files []any
+	seenFiles := map[string]bool{}
 	var lines strings.Builder
 	for _, entity := range matches {
-		cited = append(cited, entity.ID)
+		citations = append(citations, map[string]any{"entity_name": entity.Name})
+		if key := entity.Source + "\x00" + entity.FilePath; !seenFiles[key] {
+			seenFiles[key] = true
+			files = append(files, map[string]any{"source_toolkit": entity.Source, "file_path": entity.FilePath})
+		}
 		fmt.Fprintf(&lines, "- %s (%s)\n", entity.Name, entity.FilePath)
 	}
+	citations = append(citations, files...)
 	answer := fmt.Sprintf(
 		"[fixture] Answer to %s, from the canned graph:\n\n%s",
 		pyRepr(question), lines.String())
 	return fixtureAnswer(params,
-		map[string]any{"question": question, "answer": answer, "entities": cited}, answer)
+		map[string]any{"question": question, "answer": answer, "citations": citations}, answer)
 }
 
 func fixtureListPresets(_, _ string, params Params) map[string]any {

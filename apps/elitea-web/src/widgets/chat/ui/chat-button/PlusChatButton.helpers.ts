@@ -31,6 +31,17 @@ export interface PlusChatButtonEntitySubmenus {
    * and this widget, and the two travel together by definition.
    */
   readonly onOpen?: () => void;
+  /**
+   * "Invite Users" (issue 3708): a direct action row at the foot of the menu, offered only to a new chat in a team
+   * project, before its first message. Absent: no row.
+   */
+  readonly invite?: PlusChatButtonInvite | undefined;
+}
+
+/** The "Invite Users" row: `count` people are already waiting to join the chat, `onOpen` opens the picker. */
+export interface PlusChatButtonInvite {
+  readonly count: number;
+  readonly onOpen: () => void;
 }
 
 /** One project skill in the "+" menu's Skills submenu (ADR-0050 amendment 3, decision 9). */
@@ -41,6 +52,8 @@ interface PlusChatSkillItem {
   readonly pinned: boolean;
   /** A pin or an unpin of this skill is in flight. */
   readonly pending?: boolean;
+  /** The skill's `argument-hint` (client contract 1.134), shown under its name. */
+  readonly argumentHint?: string;
 }
 
 /**
@@ -118,6 +131,8 @@ interface SubmenuItem {
   /** A tool this deployment cannot run (issue 3362): shown off and disabled, with `reason`. */
   disabled?: boolean;
   reason?: string;
+  /** Quiet text under the label (a skill's argument hint); `reason` wins when both are set. */
+  secondary?: string;
 }
 
 /** A Modules row: `available`/`unavailableReason` are `useAvailableInternalTools`' answer from `/runtime_capabilities`. */
@@ -156,6 +171,7 @@ function toSkillItems(skills: PlusChatButtonSkills | undefined): SubmenuItem[] {
     checked: item.pinned,
     onClick: () => skills.onToggle(item),
     ...(item.pending === true ? { pending: true } : {}),
+    ...(item.argumentHint !== undefined ? { secondary: item.argumentHint } : {}),
   }));
 }
 

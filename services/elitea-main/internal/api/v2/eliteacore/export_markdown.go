@@ -31,13 +31,12 @@ package eliteacore
 //
 // ## What it deliberately does NOT carry, and why
 //
-// One of the legacy frontmatter keys has no producer on this side, so it is
-// OMITTED rather than emitted empty — a key whose value is a guess is worse
-// than an absent key, because the importer cannot tell them apart:
+// A frontmatter key with no value is OMITTED rather than emitted empty — a key
+// whose value is a guess is worse than an absent key, because the importer
+// cannot tell them apart.
 //
-//   - `pipeline_settings` (the visual graph). `exportedVersions` does not
-//     select it, so a pipeline's markdown carries its nodes but not their
-//     on-screen positions.
+// `pipeline_settings` (the visual graph) was a first such key. It is now
+// written when the version has a layout, and the import stores it back (#3787).
 //
 // `skills` was a second. It is now written: `exportedSkills` builds the array
 // `_extract_skills_for_md` reads, and `skillBlocks` below renders it (#611).
@@ -366,6 +365,12 @@ func skillBlocks(references []any, skills []any) []any {
 		block := newOrderedMap()
 		block.setAlways("name", skill["name"])
 		block.setAlways("description", skill["description"])
+		if frozen, _ := version[frozenSkillVersionKey].(bool); frozen {
+			// A frozen copy (#3714) is the published text, not a version the
+			// skill has: the markdown names the skill's base, as the JSON
+			// import resolves it.
+			versionName = "base"
+		}
 		block.setAlways("version", versionName)
 		block.setAlways("instructions", version["instructions"])
 		blocks = append(blocks, block)
@@ -403,7 +408,9 @@ func markdownAgentType(raw string) string {
 		return "agent"
 	}
 	if raw == "" {
-		return "react"
+		// An empty stored type is a plain agent; `react` is a type the runtime
+		// cannot run, and import refuses it (#3742).
+		return "agent"
 	}
 	return raw
 }
@@ -452,6 +459,11 @@ func applicationToMarkdown(app map[string]any, toolkits, skills []any, nested ne
 	if meta, ok := version["meta"].(map[string]any); ok {
 		front.set("step_limit", meta["step_limit"])
 		front.set("internal_tools", meta["internal_tools"])
+		// #3754: the editor's Notes field lives at meta.notes. The import
+		// reads the same key back, so a round trip keeps it.
+		if notes, ok := meta["notes"].(string); ok && strings.TrimSpace(notes) != "" {
+			front.set("notes", notes)
+		}
 	}
 
 	front.set("tags", versionTagNames(version))

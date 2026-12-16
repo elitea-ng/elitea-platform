@@ -70,6 +70,13 @@ pub enum GitHubClientErrorCode {
     /// GitHub refused a write because the target changed or is already
     /// there (409).
     Conflict,
+    /// The GitHub App is not installed on the configured repository (the
+    /// installation lookup answered 404, or the installation does not
+    /// include the repository).
+    AppNotInstalled,
+    /// The GitHub App is installed but GitHub refused to mint an installation
+    /// token (403): the App lacks a permission the request needs.
+    AppLacksPermission,
     /// A write was sent and its outcome cannot be told (the answer was lost,
     /// timed out or was a server error): the change may have been made.
     UnknownOutcome,
@@ -133,6 +140,12 @@ impl fmt::Display for GitHubClientError {
                 "the GitHub host is not on the egress allowlist"
             }
             GitHubClientErrorCode::Conflict => "GitHub reported a conflict with the target",
+            GitHubClientErrorCode::AppNotInstalled => {
+                "the GitHub App is not installed on the configured repository"
+            }
+            GitHubClientErrorCode::AppLacksPermission => {
+                "the GitHub App lacks permission for this repository"
+            }
             GitHubClientErrorCode::UnknownOutcome => {
                 "the outcome of the GitHub write is unknown and must be reconciled"
             }
@@ -156,8 +169,8 @@ pub enum GitHubRequestKind {
 /// disabled and request paths are appended to the admitted base URL, so tool
 /// arguments cannot select another origin.
 pub struct GitHubRest {
-    transport: Arc<dyn Transport>,
-    config: GitHubToolkitConfig,
+    pub(super) transport: Arc<dyn Transport>,
+    pub(super) config: GitHubToolkitConfig,
 }
 
 impl GitHubRest {
@@ -182,7 +195,9 @@ impl GitHubRest {
     ///
     /// Anonymous configuration remains a validation-only success, matching the
     /// current SDK. Token/basic credentials use `/user`; GitHub App credentials
-    /// use `/app` and deliberately do not require an installation.
+    /// read `/app` with the App JWT and then check that the App is installed
+    /// on the configured repository (minting, and caching, the installation
+    /// token a real request uses).
     pub async fn probe(&self) -> Result<(), GitHubClientError> {
         if self.config.auth_kind() == GitHubAuthKind::Anonymous {
             return Ok(());
@@ -199,9 +214,20 @@ impl GitHubRest {
             .execute(request)
             .await
             .map_err(map_transport_error)?;
-        map_status(response.status(), response.headers())
+        map_status(response.status(), response.headers())?;
+        if self.config.auth_kind() == GitHubAuthKind::App {
+            // A cached token would answer "installed" for up to an hour after
+            // the App was removed: check the installation now.
+            self.forget_installation_token();
+            self.prepare().await?;
+        }
+        Ok(())
     }
 
+    /// Build a request. A GitHub App request kind other than the probe takes
+    /// the cached installation token: call [`Self::prepare`] first (every
+    /// async entry point here does); without one the request is refused as
+    /// an authentication failure and nothing is sent.
     pub fn build_request_at(
         &self,
         kind: GitHubRequestKind,
@@ -210,6 +236,13 @@ impl GitHubRest {
         timeout: Duration,
         now: SystemTime,
     ) -> Result<Request, GitHubClientError> {
+        // `/user` is not an installation's endpoint: refuse it up front, not
+        // as GitHub's 403.
+        if kind == GitHubRequestKind::AuthenticatedUser
+            && self.config.auth_kind() == GitHubAuthKind::App
+        {
+            return Err(unsupported_authentication());
+        }
         let endpoint = match kind {
             GitHubRequestKind::Probe if self.config.auth_kind() == GitHubAuthKind::App => {
                 self.endpoint(&["app"])?
@@ -300,7 +333,10 @@ impl GitHubRest {
         }
         if let Some((app_id, private_key)) = self.config.auth().app() {
             if kind != GitHubRequestKind::Probe {
-                return Err(unsupported_authentication());
+                let token = self
+                    .cached_installation_token(now)
+                    .ok_or_else(|| error(GitHubClientErrorCode::Authentication))?;
+                return secret_header("Bearer ", &token).map(Some);
             }
             let jwt = github_app_jwt(app_id, private_key, now)?;
             return secret_header("Bearer ", &jwt).map(Some);
@@ -315,9 +351,21 @@ impl GitHubRest {
         query: &[(&str, String)],
         max_response_bytes: usize,
     ) -> Result<Value, GitHubClientError> {
+        self.prepare().await?;
         let request =
             self.build_request_at(kind, path, query, REQUEST_TIMEOUT, SystemTime::now())?;
-        self.execute_json_request(request, max_response_bytes).await
+        match self.execute_json_request(request, max_response_bytes).await {
+            Err(failure) if self.token_was_refused(&failure) => {
+                // The installation token was revoked or expired early: one
+                // fresh token, one retry (a read, so the retry is safe).
+                self.forget_installation_token();
+                self.prepare().await?;
+                let request =
+                    self.build_request_at(kind, path, query, REQUEST_TIMEOUT, SystemTime::now())?;
+                self.execute_json_request(request, max_response_bytes).await
+            }
+            other => other,
+        }
     }
 
     /// Send one write (or any JSON request) and return GitHub's answer
@@ -337,22 +385,37 @@ impl GitHubRest {
         body: Option<&Value>,
         max_response_bytes: usize,
     ) -> Result<EffectReply, GitHubClientError> {
-        let mut request = self.build_request_at(
-            GitHubRequestKind::Repository,
-            path,
-            query,
-            REQUEST_TIMEOUT,
-            SystemTime::now(),
-        )?;
-        *request.method_mut() = method;
-        if let Some(body) = body {
-            let bytes = serde_json::to_vec(body).map_err(|_| invalid_input())?;
-            request
-                .headers_mut()
-                .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-            *request.body_mut() = Some(bytes.into());
+        let bytes = match body {
+            Some(body) => Some(serde_json::to_vec(body).map_err(|_| invalid_input())?),
+            None => None,
+        };
+        let mut refreshed = false;
+        loop {
+            self.prepare().await?;
+            let mut request = self.build_request_at(
+                GitHubRequestKind::Repository,
+                path,
+                query,
+                REQUEST_TIMEOUT,
+                SystemTime::now(),
+            )?;
+            *request.method_mut() = method.clone();
+            if let Some(bytes) = &bytes {
+                request
+                    .headers_mut()
+                    .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+                *request.body_mut() = Some(bytes.clone().into());
+            }
+            let reply = self.execute_effect(request, max_response_bytes).await?;
+            // A 401 means GitHub applied nothing, so one retry with a fresh
+            // installation token cannot repeat the effect.
+            if !refreshed && self.uses_app() && reply.status() == StatusCode::UNAUTHORIZED {
+                refreshed = true;
+                self.forget_installation_token();
+                continue;
+            }
+            return Ok(reply);
         }
-        self.execute_effect(request, max_response_bytes).await
     }
 
     /// [`Self::send_effect`] for a request already built (GraphQL mutations).
@@ -397,8 +460,39 @@ impl GitHubRest {
         payload: &Value,
         max_response_bytes: usize,
     ) -> Result<Value, GitHubClientError> {
+        self.prepare().await?;
         let request = self.build_graphql_request_at(payload, SystemTime::now())?;
-        self.execute_json_request(request, max_response_bytes).await
+        match self.execute_json_request(request, max_response_bytes).await {
+            Err(failure) if self.token_was_refused(&failure) => {
+                self.forget_installation_token();
+                self.prepare().await?;
+                let request = self.build_graphql_request_at(payload, SystemTime::now())?;
+                self.execute_json_request(request, max_response_bytes).await
+            }
+            other => other,
+        }
+    }
+
+    /// One GraphQL mutation: GitHub's answer whatever its status (see
+    /// [`Self::send_effect`] for the failure rules), with one retry on a 401
+    /// under a GitHub App (nothing was applied).
+    pub async fn post_graphql_effect(
+        &self,
+        payload: &Value,
+        max_response_bytes: usize,
+    ) -> Result<EffectReply, GitHubClientError> {
+        let mut refreshed = false;
+        loop {
+            self.prepare().await?;
+            let request = self.build_graphql_request_at(payload, SystemTime::now())?;
+            let reply = self.execute_effect(request, max_response_bytes).await?;
+            if !refreshed && self.uses_app() && reply.status() == StatusCode::UNAUTHORIZED {
+                refreshed = true;
+                self.forget_installation_token();
+                continue;
+            }
+            return Ok(reply);
+        }
     }
 
     pub async fn execute_json_request(
@@ -603,7 +697,7 @@ pub fn map_status(status: StatusCode, headers: &HeaderMap) -> Result<(), GitHubC
     }
 }
 
-fn github_rate_limited(headers: &HeaderMap) -> bool {
+pub(super) fn github_rate_limited(headers: &HeaderMap) -> bool {
     headers
         .get("x-ratelimit-remaining")
         .and_then(|value| value.to_str().ok())
@@ -611,7 +705,7 @@ fn github_rate_limited(headers: &HeaderMap) -> bool {
         || headers.contains_key(RETRY_AFTER)
 }
 
-fn map_transport_error(source: TransportError) -> GitHubClientError {
+pub(super) fn map_transport_error(source: TransportError) -> GitHubClientError {
     if source.is_refused() {
         return error_code(GitHubClientErrorCode::EgressRefused);
     }
@@ -624,7 +718,7 @@ fn map_transport_error(source: TransportError) -> GitHubClientError {
     invalid_response()
 }
 
-fn github_app_jwt(
+pub(super) fn github_app_jwt(
     app_id: &str,
     private_key: &str,
     now: SystemTime,
@@ -663,12 +757,22 @@ fn github_app_jwt(
 // The decoded DER and all JWT buffers are zeroized by this module. `ring` does
 // not promise zeroization of `RsaKeyPair`'s internal key schedule, so complete
 // erasure remains a process-isolation and process-termination property.
+//
+// A key whose line breaks were lost on the way in still parses (#3900): a
+// single-line control drops them (header, body and footer run together), a
+// copy may turn them into spaces, and a JSON or shell round trip may leave
+// them as the two characters `\n`. The armour is found by its markers, not
+// by its lines, every whitespace character is dropped from the body, and an
+// escaped break is read as the break it stands for (no base64 body contains
+// a backslash).
 fn parse_rsa_key(private_key: &str) -> Result<RsaKeyPair, GitHubClientError> {
     const PKCS1_BEGIN: &str = "-----BEGIN RSA PRIVATE KEY-----";
     const PKCS1_END: &str = "-----END RSA PRIVATE KEY-----";
     const PKCS8_BEGIN: &str = "-----BEGIN PRIVATE KEY-----";
     const PKCS8_END: &str = "-----END PRIVATE KEY-----";
 
+    let unescaped = unescape_line_breaks(private_key);
+    let private_key = unescaped.as_str();
     let (kind, body) = if private_key.contains(PKCS1_BEGIN) {
         (
             PemKind::Pkcs1,
@@ -704,6 +808,23 @@ fn parse_rsa_key(private_key: &str) -> Result<RsaKeyPair, GitHubClientError> {
     .map_err(|_| invalid_configuration())
 }
 
+/// `private_key` with every escaped line break (`\n`, `\r`) replaced by a
+/// real one. Written into a buffer sized up front, so the key text is never
+/// left behind in a reallocated, unzeroized copy.
+fn unescape_line_breaks(private_key: &str) -> Zeroizing<String> {
+    let mut unescaped = Zeroizing::new(String::with_capacity(private_key.len()));
+    let mut characters = private_key.chars().peekable();
+    while let Some(character) = characters.next() {
+        if character == '\\' && matches!(characters.peek(), Some('n' | 'r')) {
+            characters.next();
+            unescaped.push('\n');
+        } else {
+            unescaped.push(character);
+        }
+    }
+    unescaped
+}
+
 fn remove_pem_markers<'a>(
     value: &'a str,
     begin: &str,
@@ -725,7 +846,7 @@ enum PemKind {
     Pkcs8,
 }
 
-fn secret_header(prefix: &str, secret: &str) -> Result<HeaderValue, GitHubClientError> {
+pub(super) fn secret_header(prefix: &str, secret: &str) -> Result<HeaderValue, GitHubClientError> {
     let mut value = Zeroizing::new(String::with_capacity(
         prefix.len().saturating_add(secret.len()),
     ));

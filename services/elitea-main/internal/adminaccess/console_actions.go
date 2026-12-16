@@ -51,6 +51,9 @@ var consoleActions = []ConsoleAction{
 	// A guardrail row of LLM Governance; the legacy name is its alternative.
 	consoleAction("guardrails_manage", LLMGuardrailsManage, ConfigurationGovernance),
 	consoleAction("legal_hold_manage", LegalHoldManage),
+	// Throttle user from a security signal drawer (ADR-0058 E5.14c): the
+	// throttle route needs llm.policy.manage beside the review action.
+	consoleAction("llm_policy_manage", LLMPolicyManage),
 	consoleAction("mcp_catalogue_manage", MCPCatalogueManage),
 	consoleAction("microsoft_apps_manage", ConfigurationMicrosoftApps),
 	consoleAction("native_clients_manage", ConfigurationNativeClients),
@@ -79,6 +82,9 @@ var consoleActions = []ConsoleAction{
 	// The Export tab of Security signals (ADR-0058 E5.10): the sink read,
 	// test and re-drive routes; no console item carries it.
 	consoleAction("security_export_manage", SecurityExportManage),
+	// The Rules tab of Security signals (ADR-0058 E5.13c): a rule's edit and
+	// reset; the Security signals item is read-level, so it cannot say this.
+	consoleAction("security_signals_manage", SecuritySignalsManage),
 	// Open user from a security signal drawer (ADR-0058 E5.5b): no built-in
 	// role holds it and no console item carries it.
 	consoleAction("security_signals_reidentify", SecuritySignalsReidentify),

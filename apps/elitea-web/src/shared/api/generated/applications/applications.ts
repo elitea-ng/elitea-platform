@@ -222,6 +222,7 @@ import type {
   PipelineInboundTriggerRunAccepted,
   PipelineInboundTriggerRunRequest,
   PipelineSchedule,
+  PipelineScheduleRefusal,
   PipelineScheduleUpdate,
   PipelineThreadTargetRefusal,
   PredictLLMRequest,
@@ -34051,9 +34052,14 @@ export const getValidateApplicationVersionUrl = (
 };
 
 /**
- * NOTE(W2): internal/api/v2/eliteacore/handler.go:1239-1249 — existence
- * check only; responds {"valid": bool}.
- * @summary Validate that a version belongs to the application
+ * NOTE(W2): internal/api/v2/eliteacore/handler.go VersionValidator.
+ * Always 200. `valid` says the version belongs to the application.
+ * `toolkit_errors` (issue 3721) lists each attached toolkit whose
+ * credential does not resolve or that the provider rejected, checked
+ * with the toolkit page's own connection check: at most 20 credential
+ * references, 4 at a time, under one deadline. A check that reaches no
+ * verdict about the credential reports nothing.
+ * @summary Validate a version and the credentials of its toolkits
  */
 export const validateApplicationVersion = async (
   projectId: string,
@@ -34216,7 +34222,7 @@ export function useValidateApplicationVersion<
   queryKey: DataTag<QueryKey, TData, TError>;
 };
 /**
- * @summary Validate that a version belongs to the application
+ * @summary Validate a version and the credentials of its toolkits
  */
 
 export function useValidateApplicationVersion<
@@ -43892,7 +43898,7 @@ export type savePipelineScheduleResponse200 = {
 };
 
 export type savePipelineScheduleResponse400 = {
-  data: ErrorResponse;
+  data: PipelineScheduleRefusal;
   status: 400;
 };
 
@@ -44019,7 +44025,11 @@ export const getSavePipelineScheduleQueryKey = (
 
 export const getSavePipelineScheduleQueryOptions = <
   TData = Awaited<ReturnType<typeof savePipelineSchedule>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError =
+    | PipelineScheduleRefusal
+    | ErrorResponse
+    | MandateRefusal
+    | PipelineThreadTargetRefusal,
 >(
   projectId: number,
   versionId: number,
@@ -44073,11 +44083,18 @@ export type SavePipelineScheduleQueryResult = NonNullable<
   Awaited<ReturnType<typeof savePipelineSchedule>>
 >;
 export type SavePipelineScheduleQueryError =
-  ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal;
+  | PipelineScheduleRefusal
+  | ErrorResponse
+  | MandateRefusal
+  | PipelineThreadTargetRefusal;
 
 export function useSavePipelineSchedule<
   TData = Awaited<ReturnType<typeof savePipelineSchedule>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError =
+    | PipelineScheduleRefusal
+    | ErrorResponse
+    | MandateRefusal
+    | PipelineThreadTargetRefusal,
 >(
   projectId: number,
   versionId: number,
@@ -44106,7 +44123,11 @@ export function useSavePipelineSchedule<
 };
 export function useSavePipelineSchedule<
   TData = Awaited<ReturnType<typeof savePipelineSchedule>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError =
+    | PipelineScheduleRefusal
+    | ErrorResponse
+    | MandateRefusal
+    | PipelineThreadTargetRefusal,
 >(
   projectId: number,
   versionId: number,
@@ -44135,7 +44156,11 @@ export function useSavePipelineSchedule<
 };
 export function useSavePipelineSchedule<
   TData = Awaited<ReturnType<typeof savePipelineSchedule>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError =
+    | PipelineScheduleRefusal
+    | ErrorResponse
+    | MandateRefusal
+    | PipelineThreadTargetRefusal,
 >(
   projectId: number,
   versionId: number,
@@ -44160,7 +44185,11 @@ export function useSavePipelineSchedule<
 
 export function useSavePipelineSchedule<
   TData = Awaited<ReturnType<typeof savePipelineSchedule>>,
-  TError = ErrorResponse | MandateRefusal | PipelineThreadTargetRefusal,
+  TError =
+    | PipelineScheduleRefusal
+    | ErrorResponse
+    | MandateRefusal
+    | PipelineThreadTargetRefusal,
 >(
   projectId: number,
   versionId: number,
@@ -44527,7 +44556,8 @@ export const getRunPipelineInboundTriggerUrl = (
  * shared-chat routes. Its ONLY credential is the per-pipeline secret,
  * presented as `Authorization: Bearer <secret>`, as
  * `X-Elitea-Trigger-Token`, as `X-Gitlab-Token` (what a GitLab webhook
- * with a secret token sends), or as the `token` query parameter. The
+ * with a secret token sends), as `X-Webhook-Token`, or as the `token`
+ * query parameter. The
  * header forms are preferred: a URL is written to proxy and browser logs,
  * and a credential in one outlives the request.
  *

@@ -155,3 +155,82 @@ refused for the same reason.
 {{- end -}}
 {{- end -}}
 {{- end }}
+
+{{/*
+elitea-llm-gateway.workloadIdentity — the resolved keyless-credential wiring
+(#3887), as JSON for fromJson. ONE value, llmGateway.workloadIdentity.source,
+picks where the gateway's identity comes from; the deployment, the
+ServiceAccount, the NetworkPolicy and NOTES.txt all read this one result, so
+they cannot disagree.
+
+  enabled      false: the settings of every source are inert and nothing else
+               is validated or rendered (a stale source block never fails an
+               install that has the mode off)
+  source       gcp | kubernetes | aws-irsa | aws-pod-identity |
+               azure-workload-identity | azure-managed-identity
+  annotations  ServiceAccount annotations the source needs, merged into
+               llmGateway.serviceAccount.annotations; a different value already
+               there for the same key fails the render rather than silently
+               winning
+  podLabels    pod labels the source's webhook keys on
+  env          extra GATEWAY_WORKLOAD_IDENTITY_* variables
+  audiences    kubernetes source: target name -> projected token audience
+  expirationSeconds  kubernetes source: projected token lifetime
+  metadata     link-local identity endpoint(s) the NetworkPolicy opens:
+               gcp (today's two GKE rules), azure-imds, aws-agent, or none
+*/}}
+{{- define "elitea-llm-gateway.workloadIdentity" -}}
+{{- $wi := .Values.llmGateway.workloadIdentity | default dict -}}
+{{- if not (kindIs "bool" (get $wi "enabled")) -}}{{- fail "llmGateway.workloadIdentity.enabled must be true or false" -}}{{- end -}}
+{{- if not $wi.enabled -}}
+{{- dict "enabled" false "annotations" (dict) "podLabels" (dict) "env" (dict) "audiences" (dict) "metadata" "none" | toJson -}}
+{{- else -}}
+{{- $source := (get $wi "source") | default "gcp" -}}
+{{- $sources := list "gcp" "kubernetes" "aws-irsa" "aws-pod-identity" "azure-workload-identity" "azure-managed-identity" -}}
+{{- if not (and (kindIs "string" $source) (has $source $sources)) -}}{{- fail (printf "llmGateway.workloadIdentity.source %v is unknown: use one of %s" $source (join ", " $sources)) -}}{{- end -}}
+{{- $annotations := dict -}}
+{{- $labels := dict -}}
+{{- $env := dict -}}
+{{- $audiences := dict -}}
+{{- $expiry := 3600 -}}
+{{- $metadata := "none" -}}
+{{- if eq $source "gcp" -}}
+{{- $g := get $wi "gcp" | default dict -}}
+{{- if $g.serviceAccount -}}{{- $_ := set $annotations "iam.gke.io/gcp-service-account" (toString $g.serviceAccount) -}}{{- end -}}
+{{- if $g.awsAudience -}}{{- $_ := set $env "GATEWAY_WORKLOAD_IDENTITY_AWS_AUDIENCE" (toString $g.awsAudience) -}}{{- end -}}
+{{- if $g.azureAudience -}}{{- $_ := set $env "GATEWAY_WORKLOAD_IDENTITY_AZURE_AUDIENCE" (toString $g.azureAudience) -}}{{- end -}}
+{{- $metadata = "gcp" -}}
+{{- else if eq $source "kubernetes" -}}
+{{- $k := get $wi "kubernetes" | default dict -}}
+{{- $a := get $k "audiences" | default dict -}}
+{{- range $t := list "aws" "azure" "gcp" -}}
+{{- if get $a $t -}}{{- $_ := set $audiences $t (toString (get $a $t)) -}}{{- end -}}
+{{- end -}}
+{{- if not $audiences -}}{{- fail "llmGateway.workloadIdentity.source is kubernetes but llmGateway.workloadIdentity.kubernetes.audiences names no target: set at least one of aws, azure or gcp to the audience that target's token exchange expects" -}}{{- end -}}
+{{- if $k.expirationSeconds -}}{{- $expiry = int $k.expirationSeconds -}}{{- end -}}
+{{- if lt $expiry 600 -}}{{- fail "llmGateway.workloadIdentity.kubernetes.expirationSeconds must be at least 600 (the API server's minimum)" -}}{{- end -}}
+{{- $_ := set $env "GATEWAY_WORKLOAD_IDENTITY_TOKEN_DIR" "/var/run/secrets/elitea.ai/workload-identity" -}}
+{{- else if eq $source "aws-irsa" -}}
+{{- $r := get $wi "awsIrsa" | default dict -}}
+{{- if not $r.roleArn -}}{{- fail "llmGateway.workloadIdentity.source is aws-irsa but llmGateway.workloadIdentity.awsIrsa.roleArn is empty: it becomes the eks.amazonaws.com/role-arn ServiceAccount annotation the EKS pod identity webhook acts on" -}}{{- end -}}
+{{- $_ := set $annotations "eks.amazonaws.com/role-arn" (toString $r.roleArn) -}}
+{{- else if eq $source "aws-pod-identity" -}}
+{{- $metadata = "aws-agent" -}}
+{{- else if eq $source "azure-workload-identity" -}}
+{{- $z := get $wi "azureWorkloadIdentity" | default dict -}}
+{{- if not $z.clientId -}}{{- fail "llmGateway.workloadIdentity.source is azure-workload-identity but llmGateway.workloadIdentity.azureWorkloadIdentity.clientId is empty: it becomes the azure.workload.identity/client-id ServiceAccount annotation the AKS webhook acts on" -}}{{- end -}}
+{{- $_ := set $annotations "azure.workload.identity/client-id" (toString $z.clientId) -}}
+{{- if $z.tenantId -}}{{- $_ := set $annotations "azure.workload.identity/tenant-id" (toString $z.tenantId) -}}{{- end -}}
+{{- $_ := set $labels "azure.workload.identity/use" "true" -}}
+{{- else if eq $source "azure-managed-identity" -}}
+{{- $m := get $wi "azureManagedIdentity" | default dict -}}
+{{- if $m.clientId -}}{{- $_ := set $env "GATEWAY_WORKLOAD_IDENTITY_AZURE_CLIENT_ID" (toString $m.clientId) -}}{{- end -}}
+{{- $metadata = "azure-imds" -}}
+{{- end -}}
+{{- $existing := .Values.llmGateway.serviceAccount.annotations | default dict -}}
+{{- range $key, $value := $annotations -}}
+{{- if and (hasKey $existing $key) (ne (toString (get $existing $key)) $value) -}}{{- fail (printf "llmGateway.serviceAccount.annotations.%q is %q but llmGateway.workloadIdentity (source %s) sets %q: keep one of them" $key (toString (get $existing $key)) $source $value) -}}{{- end -}}
+{{- end -}}
+{{- dict "enabled" true "source" $source "annotations" $annotations "podLabels" $labels "env" $env "audiences" $audiences "expirationSeconds" $expiry "metadata" $metadata | toJson -}}
+{{- end -}}
+{{- end }}

@@ -46,6 +46,12 @@ export const SteeringMessage = zod
   .object({
     id: zod.uuid(),
     response_message_id: zod.uuid(),
+    target_call_id: zod
+      .string()
+      .nullish()
+      .describe(
+        "Optional child subagent call or agent id targeted by this message, or null for the root agent.",
+      ),
     queue_order: zod
       .int()
       .describe(

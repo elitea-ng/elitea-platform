@@ -125,6 +125,34 @@ func HoldsPermissionIn(
 	}
 }
 
+// HoldsMembershipPermission answers whether the caller holds permission in
+// mode in AT LEAST ONE project they are a member of (the union
+// RequireResolvedMembershipPermissions gates on), for a handler that
+// combines it with another check. A missing principal or resolver, and
+// auth.ErrPermissionDenied, answer false; any other resolution failure is
+// returned.
+func HoldsMembershipPermission(
+	resolver auth.MembershipPermissionResolver,
+	mode string,
+	permission string,
+) func(*http.Request) (bool, error) {
+	return func(r *http.Request) (bool, error) {
+		user, ok := auth.UserFromContext(r.Context())
+		if !ok || resolver == nil {
+			return false, nil
+		}
+		resolution, err := resolver.ResolveMembershipPermissions(r.Context(), user, mode)
+		if errors.Is(err, auth.ErrPermissionDenied) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		_, held := permissionSet(resolution.Permissions)[permission]
+		return held, nil
+	}
+}
+
 // RequireCentralPermissions gates a route on a CENTRAL (project-less)
 // permission — the `administration` and `developer` modes, where
 // `legacyrbac.PostgresResolver` reads auth_core__user_role/auth_core__role

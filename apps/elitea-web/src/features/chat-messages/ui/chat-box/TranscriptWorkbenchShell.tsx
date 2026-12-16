@@ -72,6 +72,7 @@ export interface TranscriptWorkbenchShellProps {
   readonly onHitlResume?: ((payload: HitlResumePayload) => void) | undefined;
   readonly staticPause?: ApplicationAnswerStaticPause | undefined;
   readonly staticPauseMessageId?: string | undefined;
+  readonly projectId?: string | number | undefined;
   readonly footer?: ReactNode;
   readonly centered?: boolean;
   readonly children: ReactNode;
@@ -86,6 +87,7 @@ export function TranscriptWorkbenchShell({
   onHitlResume,
   staticPause,
   staticPauseMessageId,
+  projectId,
   footer,
   centered = false,
   children,
@@ -100,6 +102,7 @@ export function TranscriptWorkbenchShell({
       onHitlResume={onHitlResume}
       staticPause={staticPause}
       staticPauseMessageId={staticPauseMessageId}
+      projectId={projectId}
     >
       <WorkbenchBody footer={footer} centered={centered}>{children}</WorkbenchBody>
     </TranscriptViewerProvider>

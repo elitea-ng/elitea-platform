@@ -2,6 +2,7 @@ import { useContext, useMemo, useState } from 'react';
 
 import type { PipelineInboundTrigger, PipelineSchedule } from '@/shared/api/generated/model';
 import { hasBackendCapability } from '@/shared/config';
+import { computeHasInteractiveElements } from '@/shared/lib/pipelineInteractive';
 import type { SingleSelectOption } from '@/shared/ui/SingleSelect';
 
 import { usePipelineTriggers, type UsePipelineTriggersResult } from '../../api/usePipelineTriggers';
@@ -15,7 +16,6 @@ import {
   type TriggerListEntry,
   buildTriggerList,
   buildTriggerTooltip,
-  computeHasInteractiveElements,
   currentTriggerKind,
   useAutoResetTriggerOnInteractive,
   useTriggerActions,

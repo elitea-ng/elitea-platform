@@ -13,6 +13,8 @@ import { MentionToolItem } from '../MentionToolItem';
 export interface MentionTool {
   name: string;
   description?: string;
+  /** Secondary text beside the name, such as a skill's argument hint. */
+  hint?: string;
   /** A section title: shown above the first row of each run of rows with the same group. */
   group?: string;
   /** Small labels after the name (a trust state, "Pinned"). */
@@ -122,6 +124,7 @@ export function MentionToolList({
                 <MentionToolItem
                   label={tool.name}
                   {...(tool.description !== undefined ? { description: tool.description } : {})}
+                  {...(tool.hint !== undefined ? { hint: tool.hint } : {})}
                   {...(tool.badges !== undefined ? { badges: tool.badges } : {})}
                   onClick={() => onSelectTool(tool.name)}
                   isHighlighted={index === highlightedIndex}

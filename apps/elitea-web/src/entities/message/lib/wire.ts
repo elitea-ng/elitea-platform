@@ -191,6 +191,15 @@ export interface ToolCallStepWire {
   readonly pause?: unknown;
 }
 
+/** Untrusted cross-project skill script provenance emitted on `sensitive_tool` HITL pauses. */
+export interface SkillScriptConfirmationDetail {
+  readonly skill_name?: string;
+  readonly publisher_project_id?: number;
+  readonly script_path?: string;
+  readonly script_sha256?: string | null;
+  readonly input_artifacts?: readonly string[];
+}
+
 /** Raw persisted HITL interrupt dict (chat.helpers.js:85-105). */
 export interface HitlInterruptRawWire {
   readonly message?: string;
@@ -209,6 +218,7 @@ export interface HitlInterruptRawWire {
   readonly child_thread_id?: string;
   readonly parent_agent_name?: string;
   readonly thread_id?: string;
+  readonly skill_script_confirmation?: unknown;
 }
 
 /** `message_group.meta` (lines 45, 121, 131-139, 271-275). */

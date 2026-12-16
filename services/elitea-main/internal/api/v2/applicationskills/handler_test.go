@@ -13,6 +13,7 @@ import (
 	apimw "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/middleware/authtest"
 	handler "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/applicationskills"
+	v2skills "github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 )
 
@@ -67,6 +68,10 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 				// other: `created_at` must come from the row, and the zero
 				// value must still marshal to a parseable instant.
 				CreatedAt: time.Date(2026, time.March, 4, 5, 6, 7, 0, time.UTC),
+				// Issue 3895: what the attached version's frontmatter says
+				// reaches the published `items` half only. The second row
+				// carries none, which reads as invocable with no hint.
+				Invocation: &v2skills.Invocation{UserInvocable: false, ArgumentHint: "[environment]"},
 			},
 			{
 				Name:           "review",
@@ -122,10 +127,12 @@ func TestCurrentApplicationSkillsRoutePreservesExactCurrentContract(t *testing.T
 	want := "{\"items\":[" +
 		"{\"id\":\"17\",\"project_id\":\"7\",\"name\":\"deploy\"," +
 		"\"description\":\"Deploy safely\",\"type\":\"skill\",\"is_default\":false," +
+		"\"user_invocable\":false,\"argument_hint\":\"[environment]\"," +
 		"\"created_at\":\"2026-03-04T05:06:07Z\"," +
 		"\"updated_at\":\"0001-01-01T00:00:00Z\"}," +
 		"{\"id\":\"18\",\"project_id\":\"7\",\"name\":\"review\"," +
 		"\"description\":\"Review changes\",\"type\":\"skill\",\"is_default\":false," +
+		"\"user_invocable\":true," +
 		"\"created_at\":\"0001-01-01T00:00:00Z\"," +
 		"\"updated_at\":\"0001-01-01T00:00:00Z\"}]," +
 		"\"total\":2,\"page\":1,\"page_size\":2,\"total_pages\":1," +

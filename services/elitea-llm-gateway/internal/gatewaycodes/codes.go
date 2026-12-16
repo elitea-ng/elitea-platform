@@ -97,6 +97,12 @@ const (
 	CodeWorkloadIdentityTokenUnavailable   = "workload_identity_token_unavailable"
 	ReasonWorkloadIdentityTokenUnavailable = "WORKLOAD_IDENTITY_TOKEN_UNAVAILABLE"
 
+	CodeWorkloadIdentitySourceUnsupported   = "workload_identity_source_unsupported"
+	ReasonWorkloadIdentitySourceUnsupported = "WORKLOAD_IDENTITY_SOURCE_UNSUPPORTED"
+
+	CodeWorkloadIdentityExchangeFailed   = "workload_identity_exchange_failed"
+	ReasonWorkloadIdentityExchangeFailed = "WORKLOAD_IDENTITY_EXCHANGE_FAILED"
+
 	CodeWorkloadIdentityAmbiguous   = "workload_identity_credential_ambiguous"
 	ReasonWorkloadIdentityAmbiguous = "WORKLOAD_IDENTITY_CREDENTIAL_AMBIGUOUS"
 
@@ -121,7 +127,7 @@ const (
 	CodeAborted          = "aborted"
 	ReasonHandlerAborted = "HANDLER_ABORTED"
 
-	CodeInternalPanic = "internal.panic"
+	CodeInternalPanic   = "internal.panic"
 	ReasonInternalPanic = "INTERNAL_PANIC"
 
 	CodeResponseTooLarge   = "response_too_large"
@@ -356,6 +362,22 @@ var accountRefusals = []Refusal{
 		Reason:     ReasonWorkloadIdentityTokenUnavailable,
 		GRPCCode:   codes.Unavailable,
 		Message:    "workload identity token is temporarily unavailable",
+	},
+	{
+		HTTPStatus: http.StatusBadRequest,
+		ErrorType:  "invalid_request_error",
+		ErrorCode:  CodeWorkloadIdentitySourceUnsupported,
+		Reason:     ReasonWorkloadIdentitySourceUnsupported,
+		GRPCCode:   codes.FailedPrecondition,
+		Message:    "the gateway's workload identity source cannot serve this credential",
+	},
+	{
+		HTTPStatus: http.StatusBadGateway,
+		ErrorType:  "api_error",
+		ErrorCode:  CodeWorkloadIdentityExchangeFailed,
+		Reason:     ReasonWorkloadIdentityExchangeFailed,
+		GRPCCode:   codes.Unavailable,
+		Message:    "the cloud refused or could not complete the workload identity exchange",
 	},
 	{
 		HTTPStatus: http.StatusBadRequest,

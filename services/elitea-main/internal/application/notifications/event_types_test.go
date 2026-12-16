@@ -41,6 +41,7 @@ var knownWriterFiles = []string{
 	"internal/infra/db/repos/approval_unattended.go",
 	"internal/infra/db/repos/chat_mention_notification.go",
 	"internal/infra/db/repos/credential_inventory.go",
+	"internal/infra/db/repos/membership_notification.go",
 	"internal/infra/db/repos/pat_expiry_notification.go",
 	"internal/infra/db/repos/run_finished.go",
 	"internal/infra/db/repos/workspace_handoffs.go",

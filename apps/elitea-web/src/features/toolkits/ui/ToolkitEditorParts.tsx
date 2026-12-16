@@ -164,7 +164,7 @@ export interface ToolkitEditorBodyProps {
   readonly disabled: boolean;
   readonly projectId: string | undefined;
   readonly revertCredentialsRef: { current: (() => void) | undefined };
-  readonly onValidationStateChange: (state: { readonly hasErrors: boolean; readonly triggerValidation: () => void }) => void;
+  readonly onValidationStateChange: (state: { readonly hasErrors: boolean; readonly overLimit?: boolean; readonly nameInvalid?: boolean; readonly triggerValidation: () => void }) => void;
   /** #613 — the server's per-field save refusal, produced by `ToolkitEditor`'s `useToolkitSaveValidation` from the `CreateToolkitButton`/`SaveToolkitButton` rejection below. */
   readonly toolkitValidation: ToolkitValidationInjected;
   /** `deps.useFormSlots`' result: without it Load Tools stayed disabled in the chat's editor (issue 3538). */
@@ -234,7 +234,7 @@ export function ToolkitEditorBody({
   );
 }
 
-type ValidationState = { readonly hasErrors: boolean; readonly triggerValidation: () => void };
+type ValidationState = { readonly hasErrors: boolean; readonly overLimit?: boolean; readonly nameInvalid?: boolean; readonly triggerValidation: () => void };
 
 export interface ToolkitEditorSaveButtonProps {
   readonly isCreating: boolean;
@@ -272,7 +272,8 @@ export function ToolkitEditorSaveButton({
         values={{ ...editToolDetail }}
         isDirty={isDirty}
         hasErrors={validationState.hasErrors}
-        triggerValidation={validationState.triggerValidation}
+        // A refused Create says why nothing happened, as Save does (#2016, #3704).
+        triggerValidation={() => { validationState.triggerValidation(); onBlocked?.(); }}
         projectId={createProjectId}
         createToolkit={deps.createToolkit}
         onToolkitCreated={onToolkitCreated}

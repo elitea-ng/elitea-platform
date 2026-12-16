@@ -352,22 +352,29 @@ The current source paths above are relative to `legacy/centry/<main runtime>/plu
 catalogue intentionally excludes plaintext `Get Secret`, deletion, hiding,
 bulk replacement, and every administration-vault operation. List returns only
 secret names, `{{secret.NAME}}` placeholders, and the existing `is_default`
-flag. Create and update return the same safe metadata and never the supplied
-value.
+flag.
 
-The executor reuses the exact `secrets.Handler` instance used by REST/UI and by
-prebuilt-MCP credential materialization. Vault encryption, malformed-master-key
-failure, absent-versus-unreadable handling, duplicate checks, and
-collision-safe writes therefore remain one implementation path. The endpoint
-project and authenticated actor are server-owned. Secret names are bounded to
-128 ASCII letters, digits, or underscores before handler invocation, matching
-the placeholder resolver and Main vault writer.
+Create and update never take or store a value (#3798, a deliberate departure
+from the legacy runtime): a value passed as a tool argument has already gone
+through the model provider and stays in the conversation's history and traces.
+Neither schema has a `value` property. Both answer with the secret's name, its
+`{{secret.NAME}}` reference and a link to the web Secrets settings
+(`/app/settings/secrets?createSecret=1&name=NAME&project_id=ID` to create,
+`?name=NAME&project_id=ID` to replace; the page refuses to open a pre-filled
+row while another project is selected), where the person types the value. A call that still
+sends `value` is refused with `CREDENTIALS_VIA_FORM` before the vault is
+reached, and the refusal never repeats the value.
 
-Update is value rotation, not rename. Although the current OpenAPI description
-says “name and/or value”, the legacy runtime overwrites the body `name` with the
-path `secret` before validation. The fixed MCP schema consequently exposes the
-existing `secret` name and replacement `value`, but no misleading rename
-field. Unknown arguments never cross into the handler.
+Only list goes through the `secrets.Handler` instance used by REST/UI and by
+prebuilt-MCP credential materialization; the form writes through that same
+handler, so vault encryption, duplicate checks, default-secret policy and
+collision-safe writes remain one implementation path. The endpoint project and
+authenticated actor are server-owned. Secret names are bounded to 128 ASCII
+letters, digits, or underscores, matching the placeholder resolver and Main
+vault writer.
+
+Update is value replacement, not rename: the schema exposes only the existing
+`secret` name. Unknown arguments are ignored.
 
 Main does not currently read the legacy runtime's `elitea_core.default_secret_keys` or
 `ignore_default_secret_api` plugin configuration. Its existing REST response

@@ -15,6 +15,7 @@
 //! Python's Go parser does not call `BaseParser.validate_result`, so neither
 //! does this one: duplicate and orphaned relationships are kept.
 
+mod gomod;
 mod visitor;
 
 #[cfg(test)]
@@ -93,6 +94,8 @@ impl LanguageParser for GoParser {
                 })
                 .unwrap_or_else(|error| visitor::ParsedGoFile {
                     result: visitor::failed(path, error),
+                    package_name: None,
+                    build_ignored: is_go_ignored_filename(path),
                     func_returns: HashMap::new(),
                     method_returns: HashMap::new(),
                     struct_fields: HashMap::new(),
@@ -100,6 +103,8 @@ impl LanguageParser for GoParser {
                 }),
                 Err(error) => visitor::ParsedGoFile {
                     result: visitor::failed(path, error),
+                    package_name: None,
+                    build_ignored: is_go_ignored_filename(path),
                     func_returns: HashMap::new(),
                     method_returns: HashMap::new(),
                     struct_fields: HashMap::new(),
@@ -108,6 +113,8 @@ impl LanguageParser for GoParser {
             })
             .collect();
         let mut results: Vec<ParseResult> = Vec::with_capacity(parsed_files.len());
+        let mut package_names: Vec<Option<String>> = Vec::with_capacity(parsed_files.len());
+        let mut build_ignored: Vec<bool> = Vec::with_capacity(parsed_files.len());
         let mut ast_func_returns: Vec<HashMap<String, String>> =
             Vec::with_capacity(parsed_files.len());
         let mut ast_method_returns: Vec<HashMap<(String, String), String>> =
@@ -118,6 +125,8 @@ impl LanguageParser for GoParser {
             Vec::with_capacity(parsed_files.len());
         for pf in parsed_files {
             results.push(pf.result);
+            package_names.push(pf.package_name);
+            build_ignored.push(pf.build_ignored);
             ast_func_returns.push(pf.func_returns);
             ast_method_returns.push(pf.method_returns);
             ast_struct_fields.push(pf.struct_fields);
@@ -126,7 +135,10 @@ impl LanguageParser for GoParser {
         if options.enhanced_graph {
             link_enhanced(
                 files,
+                sources,
                 &mut results,
+                &package_names,
+                &build_ignored,
                 &ast_func_returns,
                 &ast_method_returns,
                 &ast_struct_fields,
@@ -399,10 +411,38 @@ fn go_pkg_dir(path: &str) -> &str {
     path.rsplit_once('/').map_or("", |(d, _)| d)
 }
 
-#[allow(clippy::too_many_lines)]
+pub(super) fn is_go_ignored_filename(path: &str) -> bool {
+    let Some(name) = std::path::Path::new(path)
+        .file_name()
+        .and_then(|s| s.to_str())
+    else {
+        return false;
+    };
+    name.starts_with('_') || name.starts_with('.')
+}
+
+fn is_go_test_file(path: &str) -> bool {
+    let Some(name) = std::path::Path::new(path)
+        .file_name()
+        .and_then(|s| s.to_str())
+    else {
+        return false;
+    };
+    !is_go_ignored_filename(path) && name.ends_with("_test.go")
+}
+
+fn is_external_test_pkg(pkg: &str) -> bool {
+    pkg.strip_suffix("_test")
+        .is_some_and(|prefix| !prefix.is_empty())
+}
+
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn link_enhanced(
     files: &[String],
+    sources: Sources<'_>,
     results: &mut [ParseResult],
+    package_names: &[Option<String>],
+    build_ignored: &[bool],
     ast_func_returns: &[HashMap<String, String>],
     ast_method_returns: &[HashMap<(String, String), String>],
     ast_struct_fields: &[HashMap<(String, String), String>],
@@ -478,9 +518,54 @@ fn link_enhanced(
         }
     }
 
-    // Resolve `Imports` specifiers -> matching corpus package directory
-    let mut all_pkg_dirs: Vec<&str> = pkg_files.keys().copied().collect();
-    all_pkg_dirs.sort_by_key(|d| std::cmp::Reverse(d.len()));
+    let mut pkg_expected_pkg: HashMap<&str, Option<&str>> = HashMap::with_capacity(pkg_files.len());
+    for (&dir, dir_files) in &pkg_files {
+        let mut found: Option<&str> = None;
+        let mut ambiguous = false;
+        for &f in dir_files {
+            if build_ignored[f] || is_go_test_file(&files[f]) {
+                continue;
+            }
+            if let Some(pkg) = package_names[f].as_deref().filter(|p| !p.is_empty()) {
+                match found {
+                    None => found = Some(pkg),
+                    Some(prev) if prev == pkg => {}
+                    Some(_) => {
+                        ambiguous = true;
+                        break;
+                    }
+                }
+            }
+        }
+        pkg_expected_pkg.insert(dir, (!ambiguous).then_some(found).flatten());
+    }
+
+    for (idx, (path, result)) in files.iter().zip(results.iter_mut()).enumerate() {
+        let is_test = is_go_test_file(path);
+        if let Some(pkg) = package_names[idx].as_ref().filter(|p| !p.is_empty()) {
+            result
+                .metadata
+                .insert("package_name".to_owned(), Value::String(pkg.clone()));
+        }
+        result
+            .metadata
+            .insert("build_ignored".to_owned(), Value::Bool(build_ignored[idx]));
+        result
+            .metadata
+            .insert("is_test".to_owned(), Value::Bool(is_test));
+        result.metadata.insert(
+            "is_external_test".to_owned(),
+            Value::Bool(
+                is_test
+                    && package_names[idx]
+                        .as_deref()
+                        .is_some_and(is_external_test_pkg),
+            ),
+        );
+    }
+
+    // Resolve `Imports` specifiers via `go.mod` module prefix & local `replace` directives
+    let workspace = gomod::GoWorkspace::discover(files, sources);
     let mut file_imported_pkgs: Vec<std::collections::BTreeMap<String, String>> =
         vec![std::collections::BTreeMap::new(); files.len()];
     for (idx, result) in results.iter_mut().enumerate() {
@@ -488,11 +573,38 @@ fn link_enhanced(
             if rel.relationship_type != RelationshipType::Imports {
                 continue;
             }
-            let imp_path = rel.target_symbol.trim_end_matches('/');
-            let matched_dir = all_pkg_dirs.iter().copied().find(|&dir| {
-                !dir.is_empty() && (imp_path == dir || imp_path.ends_with(&format!("/{dir}")))
-            });
-            if let Some(dir) = matched_dir {
+            rel.target_file = None;
+            let imp_path = rel.target_symbol.clone();
+            let res = workspace.resolve_import(idx, &imp_path);
+            rel.annotations
+                .insert("in_module".to_owned(), Value::Bool(res.in_module));
+            if let Some(mod_path) = res.module_path {
+                rel.annotations
+                    .insert("module_path".to_owned(), Value::String(mod_path));
+            }
+            if let Some(mod_root) = res.module_root {
+                rel.annotations
+                    .insert("module_root".to_owned(), Value::String(mod_root));
+            }
+            if let Some(in_dir) = res.in_module_dir {
+                rel.annotations
+                    .insert("in_module_dir".to_owned(), Value::String(in_dir));
+            }
+            if res.replaced {
+                rel.annotations
+                    .insert("replaced".to_owned(), Value::Bool(true));
+            }
+            if let Some(dir) = res.resolved_dir
+                && let Some(dir_files) = pkg_files.get(dir.as_str())
+            {
+                rel.annotations
+                    .insert("resolved_dir".to_owned(), Value::String(dir.clone()));
+                if let Some(Some(exp_pkg)) = pkg_expected_pkg.get(dir.as_str()) {
+                    rel.annotations.insert(
+                        "target_package".to_owned(),
+                        Value::String((*exp_pkg).to_owned()),
+                    );
+                }
                 let local = rel
                     .annotations
                     .get("alias")
@@ -502,15 +614,38 @@ fn link_enhanced(
                         || {
                             imp_path
                                 .rsplit_once('/')
-                                .map_or_else(|| imp_path.to_owned(), |(_, r)| r.to_owned())
+                                .map_or_else(|| imp_path.clone(), |(_, r)| r.to_owned())
                         },
                         str::to_owned,
                     );
-                file_imported_pkgs[idx].insert(local, dir.to_owned());
-                if let Some(first_file) = pkg_files.get(dir).and_then(|v| v.first())
-                    && *first_file != idx
-                {
-                    rel.target_file = Some(files[*first_file].clone());
+                file_imported_pkgs[idx].insert(local, dir);
+                let target_idx = dir_files
+                    .iter()
+                    .copied()
+                    .find(|&f| {
+                        f != idx
+                            && !crate::linkers::tests::is_test_path(&files[f])
+                            && !build_ignored[f]
+                            && package_names[f]
+                                .as_deref()
+                                .is_some_and(|p| p != "main" && !p.ends_with("_test"))
+                    })
+                    .or_else(|| {
+                        dir_files.iter().copied().find(|&f| {
+                            f != idx
+                                && !crate::linkers::tests::is_test_path(&files[f])
+                                && !build_ignored[f]
+                        })
+                    })
+                    .or_else(|| {
+                        dir_files
+                            .iter()
+                            .copied()
+                            .find(|&f| f != idx && !build_ignored[f])
+                    })
+                    .or_else(|| dir_files.iter().copied().find(|&f| f != idx));
+                if let Some(fidx) = target_idx {
+                    rel.target_file = Some(files[fidx].clone());
                 }
             }
         }

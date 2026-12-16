@@ -20,7 +20,17 @@ fn parse_repo(
         .iter()
         .map(|(k, v)| ((*k).to_owned(), v.as_bytes()))
         .collect();
-    let files: Vec<String> = map.keys().cloned().collect();
+    let files: Vec<String> = map
+        .keys()
+        .filter(|p| {
+            !matches!(p.rsplit('/').next(), Some("go.mod" | "Cargo.toml"))
+                && !std::path::Path::new(p)
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| e.eq_ignore_ascii_case("json"))
+        })
+        .cloned()
+        .collect();
     parser.parse_with(&files, Sources::MemoryOnly(&map), options)
 }
 
@@ -315,6 +325,7 @@ public class Child extends Base {
 #[test]
 fn p3a_go_clean_names_not_expression_or_type_text() {
     let entries = [
+        ("pkg/go.mod", "module pkg\n\ngo 1.23\n"),
         (
             "pkg/pb/cart.go",
             "package pb\n\ntype CartItem struct{}\n\nfunc (c *CartItem) GetProductId() string { return \"\" }\n",
@@ -467,21 +478,49 @@ export function createStorage(store: { getItem(k: string): string | null; setIte
             .any(|r| r.relationship_type == RelationshipType::Calls && r.target_symbol == "test")
     );
 
-    // Object literal method `remove(key)` emits calls to `check` and `prefixed` under `storage.createStorage`
-    let has_call_at = |line: u32, target: &str| {
+    // Object literal methods `remove(key)` / `getVal(key)` and callable `writePair` emit their own Method symbols and calls
+    for name in ["remove", "getVal", "writePair"] {
+        assert!(
+            storage.symbols.iter().any(|s| {
+                s.symbol_type == elitea_code_parsers::model::SymbolType::Method
+                    && s.parent_symbol.as_deref() == Some("storage.createStorage.obj#1")
+                    && s.full_name.as_deref()
+                        == Some(&format!("storage.createStorage.obj#1.{name}"))
+            }),
+            "missing object-literal Method symbol storage.createStorage.obj#1.{name}: {:?}",
+            storage.symbols
+        );
+    }
+    let has_call_at = |line: u32, source: &str, target: &str| {
         storage.relationships.iter().any(|r| {
             r.relationship_type == RelationshipType::Calls
-                && r.source_symbol == "storage.createStorage"
+                && r.source_symbol == source
                 && r.target_symbol == target
                 && r.source_range.is_some_and(|rg| rg.start.line == line)
         })
     };
-    assert!(has_call_at(27, "storage.createStorage.check"));
-    assert!(has_call_at(28, "storage.prefixed"));
+    assert!(has_call_at(
+        27,
+        "storage.createStorage.obj#1.remove",
+        "storage.createStorage.check"
+    ));
+    assert!(has_call_at(
+        28,
+        "storage.createStorage.obj#1.remove",
+        "storage.prefixed"
+    ));
 
     // Object literal method `getVal` and `pair > arrow_function` `writePair` emit calls to `get`/`set`
-    assert!(has_call_at(32, "storage.createStorage.get"));
-    assert!(has_call_at(35, "storage.createStorage.set"));
+    assert!(has_call_at(
+        32,
+        "storage.createStorage.obj#1.getVal",
+        "storage.createStorage.get"
+    ));
+    assert!(has_call_at(
+        35,
+        "storage.createStorage.obj#1.writePair",
+        "storage.createStorage.set"
+    ));
 }
 
 #[test]
@@ -518,6 +557,10 @@ fn review_js_barrel_probe_ambiguity_unexported_ns_refs_and_trailing_slash() {
         (
             "ui/memoComp.js",
             "function SendButton() { return null; }\nexport default memo(SendButton);\n",
+        ),
+        (
+            "client/jsconfig.json",
+            "{\"compilerOptions\":{\"paths\":{\"@/*\":[\"./src/*\"]}}}\n",
         ),
         (
             "client/src/[fsd]/widgets/llm-model-selector/lib/index.js",

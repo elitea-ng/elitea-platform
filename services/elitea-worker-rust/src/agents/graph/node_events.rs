@@ -545,7 +545,7 @@ impl PipelineNodeEventSender {
         }
     }
 
-    async fn send_application_event_scoped(
+    pub(super) async fn send_application_event_scoped(
         &self,
         tool_name: &str,
         call_id: &str,

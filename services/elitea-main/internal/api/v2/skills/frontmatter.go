@@ -8,11 +8,13 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/apierr"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/pkg/entitylimits"
 )
 
 const (
@@ -23,15 +25,19 @@ const (
 	MaxYAMLNodes               = 4096
 	MaxYAMLDepth               = 16
 
-	EliteaMetadataPrefix  = "elitea-"
-	LegacyRunSettingsKey  = "elitea_run_settings"
-	LegacyVersionKey      = "elitea_version"
-	ModelInvocationKey    = "disable-model-invocation"
-	UserInvocationKey     = "user-invocable"
-	ArgumentHintKey       = "argument-hint"
-	TagsMetadataKey       = "elitea-tags"
-	VersionMetadataKey    = "elitea-version"
-	autoMaxTokensSentinel = -1
+	EliteaMetadataPrefix = "elitea-"
+	// DisplayNameMetadataKey is the SKILL.md `metadata` key that carries a
+	// skill's display name when it is not a valid spec name (#3775): export
+	// writes the slug as `name` and the display name here; import restores it.
+	DisplayNameMetadataKey = "display_name"
+	LegacyRunSettingsKey   = "elitea_run_settings"
+	LegacyVersionKey       = "elitea_version"
+	ModelInvocationKey     = "disable-model-invocation"
+	UserInvocationKey      = "user-invocable"
+	ArgumentHintKey        = "argument-hint"
+	TagsMetadataKey        = "elitea-tags"
+	VersionMetadataKey     = "elitea-version"
+	autoMaxTokensSentinel  = -1
 )
 
 var (
@@ -242,7 +248,42 @@ func ParseAndValidateSkillMarkdown(content string) (ParsedSkillDocument, error) 
 	if err != nil {
 		return ParsedSkillDocument{}, err
 	}
-	return validateSkillDocument(rawFM, body)
+	doc, err := validateSkillDocument(rawFM, body)
+	if err != nil {
+		return ParsedSkillDocument{}, err
+	}
+	display, err := skillDisplayName(rawFM)
+	if err != nil {
+		return ParsedSkillDocument{}, err
+	}
+	if display != "" {
+		doc.Name = display
+	}
+	return doc, nil
+}
+
+// skillDisplayName reads metadata.display_name from a SKILL.md header (#3775):
+// the skill's display name, or "" when the header has none. The header's
+// `name` must still be a valid spec name; the display name only has to fit the
+// skill name limit, as a name saved from the form does.
+func skillDisplayName(rawFM map[string]any) (string, error) {
+	meta, _ := rawFM["metadata"].(map[string]any)
+	raw, ok := meta[DisplayNameMetadataKey]
+	if !ok || raw == nil {
+		return "", nil
+	}
+	display, isStr := raw.(string)
+	if !isStr {
+		return "", apierr.BadRequest(fmt.Sprintf(`"metadata.%s" must be a string`, DisplayNameMetadataKey))
+	}
+	display = strings.TrimSpace(display)
+	if strings.IndexFunc(display, unicode.IsControl) >= 0 {
+		return "", apierr.BadRequest(fmt.Sprintf(`"metadata.%s" must not contain control characters`, DisplayNameMetadataKey))
+	}
+	if err := entitylimits.CheckName("metadata."+DisplayNameMetadataKey, display); err != nil {
+		return "", err
+	}
+	return display, nil
 }
 
 func validateSkillDocument(rawFM map[string]any, body string) (ParsedSkillDocument, error) {
@@ -267,46 +308,9 @@ func validateSkillDocument(rawFM map[string]any, body string) (ParsedSkillDocume
 		return ParsedSkillDocument{}, err
 	}
 
-	var metaMap map[string]any
-	if rawMeta, ok := rawFM["metadata"]; ok && rawMeta != nil {
-		m, ok := rawMeta.(map[string]any)
-		if !ok {
-			return ParsedSkillDocument{}, apierr.BadRequest(`field "metadata" must be a mapping`)
-		}
-		metaMap = m
-	}
-
-	tags, runSettings, err := decodeEliteaMetadata(metaMap)
+	tags, runSettings, err := decodeHeaderTagsAndRunSettings(rawFM)
 	if err != nil {
 		return ParsedSkillDocument{}, err
-	}
-	if rawTags, ok := rawFM["tags"]; ok && rawTags != nil {
-		parsedTags, err := parseStringList(rawTags, "tags")
-		if err != nil {
-			return ParsedSkillDocument{}, err
-		}
-		tags = parsedTags
-	}
-	if rawVersion, ok := rawFM[LegacyVersionKey]; ok && rawVersion != nil {
-		v, ok := rawVersion.(string)
-		if !ok || strings.TrimSpace(v) == "" {
-			return ParsedSkillDocument{}, apierr.BadRequest(`"elitea_version" must be a non-empty string`)
-		}
-	}
-	if rawRS, ok := rawFM[LegacyRunSettingsKey]; ok && rawRS != nil {
-		rsMap, ok := rawRS.(map[string]any)
-		if !ok {
-			return ParsedSkillDocument{}, apierr.BadRequest(fmt.Sprintf(`"%s" must be a YAML mapping`, LegacyRunSettingsKey))
-		}
-		if err := validateLegacyRunSettingsKeys(rsMap); err != nil {
-			return ParsedSkillDocument{}, err
-		}
-		runSettings = normalizeLegacyRunSettings(rsMap)
-	}
-	if runSettings != nil {
-		if _, err := ValidateRunSettings(runSettings); err != nil {
-			return ParsedSkillDocument{}, err
-		}
 	}
 
 	return ParsedSkillDocument{
@@ -318,6 +322,55 @@ func validateSkillDocument(rawFM map[string]any, body string) (ParsedSkillDocume
 		RunSettings: runSettings,
 		UnusedKeys:  ListUnusedFrontmatterKeys(passthrough),
 	}, nil
+}
+
+// decodeHeaderTagsAndRunSettings reads the tags and run settings a SKILL.md
+// header carries: metadata.elitea-*, a top-level `tags` list, and the legacy
+// elitea_run_settings block.
+func decodeHeaderTagsAndRunSettings(rawFM map[string]any) ([]string, map[string]any, error) {
+	var metaMap map[string]any
+	if rawMeta, ok := rawFM["metadata"]; ok && rawMeta != nil {
+		m, ok := rawMeta.(map[string]any)
+		if !ok {
+			return nil, nil, apierr.BadRequest(`field "metadata" must be a mapping`)
+		}
+		metaMap = m
+	}
+
+	tags, runSettings, err := decodeEliteaMetadata(metaMap)
+	if err != nil {
+		return nil, nil, err
+	}
+	if rawTags, ok := rawFM["tags"]; ok && rawTags != nil {
+		parsedTags, err := parseStringList(rawTags, "tags")
+		if err != nil {
+			return nil, nil, err
+		}
+		tags = parsedTags
+	}
+	if rawVersion, ok := rawFM[LegacyVersionKey]; ok && rawVersion != nil {
+		v, ok := rawVersion.(string)
+		if !ok || strings.TrimSpace(v) == "" {
+			return nil, nil, apierr.BadRequest(`"elitea_version" must be a non-empty string`)
+		}
+	}
+	if rawRS, ok := rawFM[LegacyRunSettingsKey]; ok && rawRS != nil {
+		rsMap, ok := rawRS.(map[string]any)
+		if !ok {
+			return nil, nil, apierr.BadRequest(fmt.Sprintf(`"%s" must be a YAML mapping`, LegacyRunSettingsKey))
+		}
+		if err := validateLegacyRunSettingsKeys(rsMap); err != nil {
+			return nil, nil, err
+		}
+		runSettings = normalizeLegacyRunSettings(rsMap)
+	}
+	if runSettings != nil {
+		if _, err := ValidateRunSettings(runSettings); err != nil {
+			return nil, nil, err
+		}
+	}
+
+	return tags, runSettings, nil
 }
 
 // ValidateAndCleanFrontmatter validates Agent Skills Spec frontmatter fields
@@ -544,7 +597,7 @@ func dropEliteaMetadata(meta map[string]any) map[string]any {
 	}
 	out := make(map[string]any)
 	for k, v := range meta {
-		if !strings.HasPrefix(k, EliteaMetadataPrefix) {
+		if !strings.HasPrefix(k, EliteaMetadataPrefix) && k != DisplayNameMetadataKey {
 			out[k] = v
 		}
 	}
@@ -752,6 +805,7 @@ func composeExportYAML(sk Skill) (string, error) {
 		passthrough = sk.VersionDetails.Frontmatter
 		runSettings = sk.VersionDetails.RunSettings
 	}
+	instructions, tags, passthrough, runSettings = dropStoredInstructionsHeader(instructions, tags, passthrough, runSettings)
 	eliteaMeta := encodeEliteaMetadata(versionName, tags, runSettings)
 
 	remaining := make(map[string]any)
@@ -762,8 +816,12 @@ func composeExportYAML(sk Skill) (string, error) {
 	}
 
 	orderedKeys := []string{"name", "description"}
+	// A name that is not a valid spec name is written as its slug, with the
+	// display name in metadata.display_name for import to restore (#3775). A
+	// valid name is written as it is, with no display name.
+	specName := SlugifySkillName(sk.Name)
 	orderedVals := map[string]any{
-		"name":        sk.Name,
+		"name":        specName,
 		"description": sk.Description,
 	}
 
@@ -784,6 +842,9 @@ func composeExportYAML(sk Skill) (string, error) {
 	delete(remaining, "metadata")
 	for k, v := range eliteaMeta {
 		mergedMeta[k] = v
+	}
+	if specName != sk.Name {
+		mergedMeta[DisplayNameMetadataKey] = sk.Name
 	}
 	if len(mergedMeta) > 0 {
 		orderedKeys = append(orderedKeys, "metadata")

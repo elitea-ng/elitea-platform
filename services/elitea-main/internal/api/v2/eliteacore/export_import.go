@@ -11,6 +11,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agentsoul"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/internaltools"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/ownership"
 )
 
@@ -118,6 +119,9 @@ type exportedVersionRow struct {
 	// avatarPackText is the pack (ADR-0050 decision 6, tenant 0165); nil
 	// for none.
 	avatarPackText *string
+	// pipelineSettingsText is the pipeline_settings column, the layout of the
+	// flow editor (#3787); nil for none.
+	pipelineSettingsText *string
 }
 
 // exportedVersions reads every version of one application, with its tools,
@@ -204,6 +208,18 @@ func (h *Handler) exportedVersions(
 				entry["soul"] = soul
 			}
 		}
+		// #3787: the layout of a pipeline (nodes' positions, edges, orientation)
+		// was left out, so an export then an import rebuilt it from the YAML.
+		// Written only when the version has one, so an agent's file is unchanged.
+		if row.pipelineSettingsText != nil {
+			var settings map[string]any
+			if err := json.Unmarshal([]byte(*row.pipelineSettingsText), &settings); err != nil {
+				return nil, fmt.Errorf("decode pipeline_settings of version %d in %q: %w", row.id, schema, err)
+			}
+			if len(settings) > 0 {
+				entry["pipeline_settings"] = settings
+			}
+		}
 		// #1853: the pack used to be left out, so an export then an import
 		// lost it silently while meta.icon_meta kept the source's still URL.
 		if err := h.exportedAvatarPack(ctx, projectID, entry, row.avatarPackText, metaMap); err != nil {
@@ -221,7 +237,8 @@ func (h *Handler) exportedVersionRows(ctx context.Context, schema, applicationID
 			COALESCE(llm_settings::text, '{}'), COALESCE(conversation_starters::text, '[]'),
 			COALESCE(meta::text, '{}'), COALESCE(uuid::text, ''), application_id, COALESCE(author_id, 0),
 			soul::text,
-			CASE WHEN jsonb_typeof(avatar_pack) = 'object' THEN avatar_pack::text END
+			CASE WHEN jsonb_typeof(avatar_pack) = 'object' THEN avatar_pack::text END,
+			CASE WHEN jsonb_typeof(pipeline_settings) = 'object' AND pipeline_settings <> '{}'::jsonb THEN pipeline_settings::text END
 		FROM %s.application_versions WHERE application_id = $1
 		ORDER BY created_at`, schema), applicationID)
 	if err != nil {
@@ -234,7 +251,7 @@ func (h *Handler) exportedVersionRows(ctx context.Context, schema, applicationID
 		var row exportedVersionRow
 		if err := rows.Scan(&row.id, &row.name, &row.status, &row.agentType,
 			&row.instructions, &row.welcomeMsg, &row.llmText, &row.startersText,
-			&row.metaText, &row.uuid, &row.applicationID, &row.authorID, &row.soulText, &row.avatarPackText); err != nil {
+			&row.metaText, &row.uuid, &row.applicationID, &row.authorID, &row.soulText, &row.avatarPackText, &row.pipelineSettingsText); err != nil {
 			return nil, fmt.Errorf("scan a version of application %q in %q: %w", applicationID, schema, err)
 		}
 		collected = append(collected, row)
@@ -581,8 +598,15 @@ func (h *Handler) exportedSkillVersions(
 	// into. The legacy runtime leaves it out of the export model for the same
 	// reason (legacy/plugins/elitea_core/models/pd/skill_version.py,
 	// SkillVersionExportModel).
+	//
+	// `status` IS read for one thing and kept out of the document: a frozen
+	// copy an agent publish made (#3714) is exported only when an attachment
+	// in the file names it — that is, for the published version that runs it.
+	// It is never part of the skill's history, and the entry carries
+	// `frozen: true` so the import does not write it as a version.
 	rows, err := h.pool.Query(ctx, fmt.Sprintf(`
-		SELECT id, skill_id, name, instructions, COALESCE(meta::text, '{}'), author_id
+		SELECT id, skill_id, name, instructions, COALESCE(meta::text, '{}'), author_id,
+		       COALESCE(status, '') = 'embedded'
 		FROM %s.skill_versions WHERE skill_id = ANY($1) ORDER BY skill_id, id`, schema), skillIDs)
 	if err != nil {
 		return nil, nil, fmt.Errorf("query the versions of the attached skills of %q: %w", schema, err)
@@ -593,7 +617,8 @@ func (h *Handler) exportedSkillVersions(
 	for rows.Next() {
 		var versionID, skillID, authorID int
 		var name, instructions, metaText string
-		if err := rows.Scan(&versionID, &skillID, &name, &instructions, &metaText, &authorID); err != nil {
+		var frozen bool
+		if err := rows.Scan(&versionID, &skillID, &name, &instructions, &metaText, &authorID, &frozen); err != nil {
 			return nil, nil, fmt.Errorf("scan a version of an attached skill of %q: %w", schema, err)
 		}
 		var meta any
@@ -603,10 +628,19 @@ func (h *Handler) exportedSkillVersions(
 		if meta == nil {
 			meta = map[string]any{}
 		}
-		all[skillID] = append(all[skillID], map[string]any{
+		if frozen && !selectedVersions[skillID][name] {
+			continue
+		}
+		entry := map[string]any{
 			"id": versionID, "name": name, "instructions": instructions,
 			"author_id": authorID, "meta": meta,
-		})
+		}
+		if frozen {
+			// The import lands it on the target skill's live version, never as
+			// a version of its own (importSkill, liveSkillVersions).
+			entry[frozenSkillVersionKey] = true
+		}
+		all[skillID] = append(all[skillID], entry)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, nil, fmt.Errorf("read the versions of the attached skills of %q: %w", schema, err)
@@ -977,6 +1011,16 @@ func importedJSONObject(source map[string]any, key string) (string, error) {
 	return importedJSONEncode(key, value)
 }
 
+// importedLayout encodes a version's pipeline_settings. The layout is cosmetic
+// (the canvas is rebuilt from the YAML without it), so a value that is not an
+// object is left out and the version still imports (#3787).
+func importedLayout(source map[string]any) (string, error) {
+	if _, isObject := source["pipeline_settings"].(map[string]any); !isObject {
+		return "{}", nil
+	}
+	return importedJSONObject(source, "pipeline_settings")
+}
+
 // importedJSONArray encodes one key that a jsonb column holds as a JSON array:
 // `conversation_starters`.
 func importedJSONArray(source map[string]any, key string) (string, error) {
@@ -1028,4 +1072,13 @@ func importedJSONEncode(key string, value any) (string, error) {
 		return "", fmt.Errorf("unable to encode %s: %w", key, err)
 	}
 	return string(encoded), nil
+}
+
+// dropUnavailableImportedTools removes the Code sandbox name from an imported
+// version's meta.internal_tools when this install has no sandbox (#3751). The
+// file may come from an install that has one; the version still imports.
+func dropUnavailableImportedTools(version map[string]any) {
+	if meta, isObject := version["meta"].(map[string]any); isObject {
+		internaltools.DropUnavailable(meta)
+	}
 }

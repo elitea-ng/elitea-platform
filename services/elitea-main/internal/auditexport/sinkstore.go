@@ -141,6 +141,10 @@ type SinkService struct {
 	Appender auditAppender
 	// Now is the clock of a generated pseudonym key (tests).
 	Now func() time.Time
+
+	// backlogs keeps each sink's lag and backlog for a few seconds
+	// (sink_backlog.go); nil reads them on every read.
+	backlogs *backlogCache
 }
 
 // ErrSinkServiceIncomplete refuses a service without its database or an
@@ -154,6 +158,7 @@ func NewSinkService(svc SinkService) (*SinkService, error) {
 	if err := svc.complete(); err != nil {
 		return nil, err
 	}
+	svc.backlogs = newBacklogCache(nil)
 	return &svc, nil
 }
 
@@ -221,6 +226,12 @@ type AdminSink struct {
 	// many of them wait for a re-drive.
 	DeadLetters int64
 	Redriving   int64
+	// Backlog is the events waiting across the sink's stream positions and
+	// LagSeconds the age of the oldest of them (sink_backlog.go), with the
+	// detail per stream; nil while the sink has no position yet.
+	Backlog        *int64
+	LagSeconds     *int64
+	BacklogStreams []SinkStreamBacklog
 }
 
 // SinkInput is a new administrator sink.
@@ -414,11 +425,12 @@ SELECT sink_id::text, name, updated_at FROM elitea_runtime.audit_export_sink_sec
 	if err != nil {
 		return nil, fmt.Errorf("read the export sink secrets: %w", err)
 	}
+	backlogs := sinkBacklogs(ctx, s.DB, s.backlogs, ids)
 	enabled := s.enabled()
 	out := make([]AdminSink, len(records))
 	projectSinks := false
 	for i, r := range records {
-		out[i] = sinkView(r.AdminSink, stored, enabled)
+		out[i] = withBacklog(sinkView(r.AdminSink, stored, enabled), backlogs[r.ID])
 		projectSinks = projectSinks || r.Origin == SinkOriginProject
 	}
 	if projectSinks {

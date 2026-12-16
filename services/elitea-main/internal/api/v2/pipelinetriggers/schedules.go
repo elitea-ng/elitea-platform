@@ -61,8 +61,10 @@ const maxScheduleInput = 4096
 
 // scheduleView is what the settings tab reads.
 type scheduleView struct {
-	Configured      bool       `json:"configured"`
-	Cron            string     `json:"cron,omitempty"`
+	Configured bool   `json:"configured"`
+	Cron       string `json:"cron,omitempty"`
+	// Timezone is the IANA zone the cron is evaluated in. Absent means UTC.
+	Timezone        *string    `json:"timezone,omitempty"`
 	Active          bool       `json:"active"`
 	Input           string     `json:"input,omitempty"`
 	AuthorID        int64      `json:"author_id,omitempty"`
@@ -96,6 +98,7 @@ func scheduleViewOf(row scheduleRow) scheduleView {
 	view := scheduleView{
 		Configured:   true,
 		Cron:         row.Cron,
+		Timezone:     row.Timezone,
 		Active:       row.Active,
 		Input:        row.UserInput,
 		AuthorID:     row.AuthorID,
@@ -115,20 +118,10 @@ func scheduleViewOf(row scheduleRow) scheduleView {
 	if row.LastExecutionID != nil {
 		view.LastExecutionID = *row.LastExecutionID
 	}
-	if next, ok := nextRun(row.Cron, time.Now().UTC()); ok {
+	if next, ok := nextRunIn(row.Cron, scheduleZoneOf(row.Timezone), time.Now().UTC()); ok {
 		view.NextRun = &next
 	}
 	return view
-}
-
-// nextRun is the preview. It reports false for an expression the parser
-// refuses, so the tab shows no next run rather than an invented one.
-func nextRun(expression string, after time.Time) (time.Time, bool) {
-	parsed, err := scheduleCronParser.Parse(expression)
-	if err != nil {
-		return time.Time{}, false
-	}
-	return parsed.Next(after), true
 }
 
 // scheduleBody is the accepted write.
@@ -141,6 +134,9 @@ type scheduleBody struct {
 	Cron   string  `json:"cron"`
 	Active *bool   `json:"active"`
 	Input  *string `json:"input"`
+	// Timezone is an IANA zone name. Absent keeps the stored zone, and null
+	// or an empty string means UTC (0261).
+	Timezone json.RawMessage `json:"timezone"`
 	// OnApprovalRequired is parsed by parseOnApprovalRequired; absent keeps
 	// the stored value.
 }
@@ -201,6 +197,10 @@ func (h *Handler) SaveSchedule(w http.ResponseWriter, r *http.Request) {
 			"this cron expression cannot be parsed; five fields are required, and names such as @daily are not accepted")
 		return
 	}
+	timezone, ok := h.scheduleTimezoneOf(w, r, schema, versionID, body.Timezone)
+	if !ok {
+		return
+	}
 	input := ""
 	if body.Input != nil {
 		input = *body.Input
@@ -212,6 +212,11 @@ func (h *Handler) SaveSchedule(w http.ResponseWriter, r *http.Request) {
 	active := false
 	if body.Active != nil {
 		active = *body.Active
+	}
+	// The floor applies to a schedule that will fire. A paused row is saved
+	// as it is, so a schedule saved before the rule can always be stopped.
+	if !h.checkScheduleCadence(w, expression, active) {
+		return
 	}
 	requested, err := parseThreadTarget(raw)
 	if err == nil {
@@ -256,7 +261,7 @@ func (h *Handler) SaveSchedule(w http.ResponseWriter, r *http.Request) {
 	err = pgx.BeginFunc(r.Context(), h.pool, func(tx pgx.Tx) error {
 		var writeErr error
 		row, writeErr = upsertSchedule(r.Context(), tx, schema,
-			target.ApplicationID, versionID, actorID, expression, active, input, kind, thread)
+			target.ApplicationID, versionID, actorID, expression, timezone, active, input, kind, thread)
 		if writeErr != nil {
 			return writeErr
 		}
@@ -271,6 +276,69 @@ func (h *Handler) SaveSchedule(w http.ResponseWriter, r *http.Request) {
 	view := scheduleViewOf(row)
 	view.OnApprovalRequired = h.viewOnApprovalRequired(r.Context(), projectID, approvalTargetSchedule, versionID)
 	writeJSON(w, http.StatusOK, view)
+}
+
+// scheduleTimezoneOf is the zone a save writes: the requested one, validated,
+// or the stored one when the body has no `timezone`. ok false means the
+// response is written.
+func (h *Handler) scheduleTimezoneOf(
+	w http.ResponseWriter, r *http.Request, schema string, versionID int64, requested json.RawMessage,
+) (*string, bool) {
+	if len(requested) == 0 {
+		existing, err := h.scheduleByVersion(r.Context(), schema, versionID)
+		switch {
+		case errors.Is(err, ErrNotFound):
+			return nil, true
+		case err != nil:
+			h.log().Error("pipelinetriggers: read schedule", "err", err)
+			writeError(w, http.StatusInternalServerError, "the schedule could not be read")
+			return nil, false
+		}
+		return existing.Timezone, true
+	}
+	var name *string
+	if err := json.Unmarshal(requested, &name); err != nil {
+		writeCodedError(w, http.StatusBadRequest, ScheduleTimezoneCode, scheduleTimezoneMessage)
+		return nil, false
+	}
+	if name == nil || strings.TrimSpace(*name) == "" {
+		return nil, true
+	}
+	if _, err := loadScheduleZone(*name); err != nil {
+		writeCodedError(w, http.StatusBadRequest, ScheduleTimezoneCode, scheduleTimezoneMessage)
+		return nil, false
+	}
+	canonical := strings.TrimSpace(*name)
+	if strings.EqualFold(canonical, utcZone) {
+		canonical = utcZone
+	}
+	return &canonical, true
+}
+
+// scheduleTimezoneMessage and the two messages below are what the settings tab
+// shows next to the field.
+const (
+	scheduleTimezoneMessage = "the time zone is not an IANA zone name such as Europe/Berlin or America/New_York"
+	scheduleTooFrequentText = "this schedule would run more often than every 5 minutes; use a cron expression whose runs are at least 5 minutes apart"
+	scheduleCronZoneText    = "the cron expression must not carry its own time zone; choose the time zone in the time zone field"
+)
+
+// checkScheduleCadence refuses, for a schedule that will fire, an expression
+// that names its own zone and one whose runs can come closer than the floor.
+// A paused save is never refused, so any older row can be stopped.
+func (h *Handler) checkScheduleCadence(w http.ResponseWriter, expression string, active bool) bool {
+	if !active {
+		return true
+	}
+	if err := rejectCronZonePrefix(expression); err != nil {
+		writeCodedError(w, http.StatusBadRequest, ScheduleCronZoneCode, scheduleCronZoneText)
+		return false
+	}
+	if err := checkScheduleFloor(expression, time.Now().UTC()); err != nil {
+		writeCodedError(w, http.StatusBadRequest, ScheduleTooFrequentCode, scheduleTooFrequentText)
+		return false
+	}
+	return true
 }
 
 // scheduleTargetOf is the target a save writes. A body with no

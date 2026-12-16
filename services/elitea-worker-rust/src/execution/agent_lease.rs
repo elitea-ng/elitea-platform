@@ -238,13 +238,16 @@ enum MonitorCommand {
     CheckNow(oneshot::Sender<Result<(), ClaimLeaseError>>),
 }
 
+const MAX_STEERING_CHILD_LEDGERS: usize = 256;
+
 /// One steering call (client contract 1.27): the acknowledgements, whether
-/// it only acknowledges, and the reply. The reply is `None` when Main did not
-/// answer (the acknowledgements are not confirmed), else the claimed
-/// `(id, text)` pairs, oldest first.
+/// it only acknowledges, optional child `target_call_id`, and the reply. The
+/// reply is `None` when Main did not answer (the acknowledgements are not
+/// confirmed), else the claimed `(id, text)` pairs, oldest first.
 struct SteeringClaim {
     acknowledged: Vec<String>,
     acknowledge_only: bool,
+    target_call_id: Option<String>,
     reply: oneshot::Sender<Option<Vec<(String, String)>>>,
 }
 
@@ -311,6 +314,10 @@ pub struct ClaimLeaseMonitor {
     steering: mpsc::Sender<SteeringClaim>,
     assertions: mpsc::Sender<AssertionClaim>,
     steering_ledger: Arc<std::sync::Mutex<SteeringLedger>>,
+    child_steering_ledgers: Arc<
+        std::sync::Mutex<std::collections::HashMap<String, Arc<std::sync::Mutex<SteeringLedger>>>>,
+    >,
+    child_steering_overflow_warned: Arc<AtomicBool>,
     state: watch::Receiver<MonitorState>,
     /// ADR-0034 take back: latched true once a renewal says
     /// `workspace_wrap_up`.
@@ -341,6 +348,10 @@ pub(crate) struct ClaimLeaseStateProbe {
     supervision_live: Arc<AtomicBool>,
     steering: mpsc::Sender<SteeringClaim>,
     steering_ledger: Arc<std::sync::Mutex<SteeringLedger>>,
+    child_steering_ledgers: Arc<
+        std::sync::Mutex<std::collections::HashMap<String, Arc<std::sync::Mutex<SteeringLedger>>>>,
+    >,
+    child_steering_overflow_warned: Arc<AtomicBool>,
     assertions: mpsc::Sender<AssertionClaim>,
 }
 
@@ -355,6 +366,8 @@ impl Clone for ClaimLeaseStateProbe {
             supervision_live: Arc::clone(&self.supervision_live),
             steering: self.steering.clone(),
             steering_ledger: Arc::clone(&self.steering_ledger),
+            child_steering_ledgers: Arc::clone(&self.child_steering_ledgers),
+            child_steering_overflow_warned: Arc::clone(&self.child_steering_overflow_warned),
             assertions: self.assertions.clone(),
         }
     }
@@ -403,11 +416,35 @@ impl ClaimLeaseStateProbe {
     /// messages, and the queued ones wait for the next safe point (or for the
     /// next turn, once this one ends).
     pub(crate) async fn claim_steering(&self) -> Vec<String> {
-        let acknowledged = self.ledger(|ledger| ledger.unacknowledged());
-        let Some(claimed) = self.steering_call(acknowledged.clone(), false).await else {
+        self.claim_steering_with_ledger(&self.steering_ledger, None)
+            .await
+    }
+
+    pub(crate) async fn claim_subagent_steering(&self, target_call_id: &str) -> Vec<String> {
+        let Some(ledger) = self.child_ledger(target_call_id) else {
             return Vec::new();
         };
-        let (fresh, checkpointed) = self.ledger(|ledger| {
+        self.claim_steering_with_ledger(&ledger, Some(target_call_id))
+            .await
+    }
+
+    async fn claim_steering_with_ledger(
+        &self,
+        ledger_lock: &std::sync::Mutex<SteeringLedger>,
+        target_call_id: Option<&str>,
+    ) -> Vec<String> {
+        let acknowledged = with_ledger(ledger_lock, |ledger| ledger.unacknowledged());
+        let Some(claimed) = self
+            .steering_call(
+                acknowledged.clone(),
+                false,
+                target_call_id.map(str::to_owned),
+            )
+            .await
+        else {
+            return Vec::new();
+        };
+        let (fresh, checkpointed) = with_ledger(ledger_lock, |ledger| {
             ledger.acknowledged.extend(acknowledged);
             // Main also gives again the rows that this or an older lease
             // epoch claimed and that are not acknowledged, so a lost reply
@@ -426,8 +463,9 @@ impl ClaimLeaseStateProbe {
             // No checkpoint will hold them: the model request that follows
             // is the only proof, so acknowledge now.
             let ids: Vec<String> = fresh.iter().map(|(id, _)| id.clone()).collect();
-            self.ledger(|ledger| ledger.add_persisted(&ids));
-            self.acknowledge().await;
+            with_ledger(ledger_lock, |ledger| ledger.add_persisted(&ids));
+            self.acknowledge_with_ledger(ledger_lock, target_call_id)
+                .await;
         }
         fresh.into_iter().map(|(_, text)| text).collect()
     }
@@ -439,9 +477,33 @@ impl ClaimLeaseStateProbe {
     /// [`STEERING_ACK_FLUSH_ATTEMPTS`] times and never fails. It returns
     /// `true` when nothing stays unconfirmed.
     pub(crate) async fn flush_steering_acknowledgements(&self) -> bool {
+        let mut ok = self.flush_one_ledger(&self.steering_ledger, None).await;
+        let children: Vec<(String, Arc<std::sync::Mutex<SteeringLedger>>)> = {
+            let guard = self
+                .child_steering_ledgers
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            guard
+                .iter()
+                .map(|(call_id, ledger)| (call_id.clone(), Arc::clone(ledger)))
+                .collect()
+        };
+        for (call_id, ledger) in children {
+            if !self.flush_one_ledger(&ledger, Some(&call_id)).await {
+                ok = false;
+            }
+        }
+        ok
+    }
+
+    async fn flush_one_ledger(
+        &self,
+        ledger_lock: &std::sync::Mutex<SteeringLedger>,
+        target_call_id: Option<&str>,
+    ) -> bool {
         let mut backoff = STEERING_ACK_FLUSH_BACKOFF;
         for attempt in 1..=STEERING_ACK_FLUSH_ATTEMPTS {
-            if self.ledger(|ledger| ledger.unacknowledged().is_empty()) {
+            if with_ledger(ledger_lock, |ledger| ledger.unacknowledged().is_empty()) {
                 return true;
             }
             if self.ensure_running().is_err() {
@@ -451,14 +513,16 @@ impl ClaimLeaseStateProbe {
                 tokio::time::sleep(backoff).await;
                 backoff = backoff.saturating_mul(2);
             }
-            self.acknowledge().await;
+            self.acknowledge_with_ledger(ledger_lock, target_call_id)
+                .await;
         }
-        let pending = self.ledger(|ledger| ledger.unacknowledged().len());
+        let pending = with_ledger(ledger_lock, |ledger| ledger.unacknowledged().len());
         if pending == 0 {
             return true;
         }
         tracing::warn!(
             pending,
+            target_call_id = target_call_id.unwrap_or(""),
             "the steering acknowledgements are not confirmed before the turn settles"
         );
         false
@@ -466,16 +530,31 @@ impl ClaimLeaseStateProbe {
 
     /// Acknowledge, without a claim, what persisted checkpoints hold.
     async fn acknowledge(&self) {
-        let acknowledged = self.ledger(|ledger| ledger.unacknowledged());
+        self.acknowledge_with_ledger(&self.steering_ledger, None)
+            .await;
+    }
+
+    async fn acknowledge_with_ledger(
+        &self,
+        ledger_lock: &std::sync::Mutex<SteeringLedger>,
+        target_call_id: Option<&str>,
+    ) {
+        let acknowledged = with_ledger(ledger_lock, |ledger| ledger.unacknowledged());
         if acknowledged.is_empty() {
             return;
         }
         if self
-            .steering_call(acknowledged.clone(), true)
+            .steering_call(
+                acknowledged.clone(),
+                true,
+                target_call_id.map(str::to_owned),
+            )
             .await
             .is_some()
         {
-            self.ledger(|ledger| ledger.acknowledged.extend(acknowledged));
+            with_ledger(ledger_lock, |ledger| {
+                ledger.acknowledged.extend(acknowledged);
+            });
         }
     }
 
@@ -483,6 +562,7 @@ impl ClaimLeaseStateProbe {
         &self,
         acknowledged: Vec<String>,
         acknowledge_only: bool,
+        target_call_id: Option<String>,
     ) -> Option<Vec<(String, String)>> {
         self.ensure_running().ok()?;
         let (reply, answer) = oneshot::channel();
@@ -490,6 +570,7 @@ impl ClaimLeaseStateProbe {
             .send(SteeringClaim {
                 acknowledged,
                 acknowledge_only,
+                target_call_id,
                 reply,
             })
             .await
@@ -498,11 +579,35 @@ impl ClaimLeaseStateProbe {
     }
 
     fn ledger<T>(&self, use_ledger: impl FnOnce(&mut SteeringLedger) -> T) -> T {
-        let mut ledger = self
-            .steering_ledger
+        with_ledger(&self.steering_ledger, use_ledger)
+    }
+
+    fn child_ledger(&self, target_call_id: &str) -> Option<Arc<std::sync::Mutex<SteeringLedger>>> {
+        if !crate::protocol::control::valid_target_call_id(target_call_id) {
+            return None;
+        }
+        let mut guard = self
+            .child_steering_ledgers
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        use_ledger(&mut ledger)
+        if let Some(existing) = guard.get(target_call_id) {
+            return Some(Arc::clone(existing));
+        }
+        if guard.len() >= MAX_STEERING_CHILD_LEDGERS {
+            if !self
+                .child_steering_overflow_warned
+                .swap(true, Ordering::AcqRel)
+            {
+                tracing::warn!(
+                    limit = MAX_STEERING_CHILD_LEDGERS,
+                    "refusing child steering ledger creation past per-turn child cap"
+                );
+            }
+            return None;
+        }
+        let created = Arc::default();
+        guard.insert(target_call_id.to_owned(), Arc::clone(&created));
+        Some(created)
     }
 
     fn ensure_live_margin(&self) -> Result<(), ClaimLeaseError> {
@@ -547,6 +652,70 @@ impl StateWriterLease for ClaimLeaseStateProbe {
 
     fn steering_source(&self) -> Option<Arc<dyn crate::state::TurnSteering>> {
         Some(Arc::new(self.clone()))
+    }
+
+    fn subagent_steering_source(
+        &self,
+        target_call_id: &str,
+    ) -> Option<Arc<dyn crate::state::TurnSteering>> {
+        let ledger = self.child_ledger(target_call_id)?;
+        Some(Arc::new(SubAgentSteeringSource {
+            probe: self.clone(),
+            target_call_id: target_call_id.to_owned(),
+            ledger,
+        }))
+    }
+}
+
+fn with_ledger<T>(
+    ledger_lock: &std::sync::Mutex<SteeringLedger>,
+    use_ledger: impl FnOnce(&mut SteeringLedger) -> T,
+) -> T {
+    let mut ledger = ledger_lock
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    use_ledger(&mut ledger)
+}
+
+/// Child-scoped steering source bound to one exact non-pipeline subagent `call_id`.
+#[derive(Clone)]
+pub(crate) struct SubAgentSteeringSource {
+    probe: ClaimLeaseStateProbe,
+    target_call_id: String,
+    ledger: Arc<std::sync::Mutex<SteeringLedger>>,
+}
+
+#[async_trait::async_trait]
+impl crate::state::TurnSteering for SubAgentSteeringSource {
+    fn bind_checkpoint(&self) {
+        with_ledger(&self.ledger, |ledger| ledger.checkpointed = true);
+    }
+
+    fn checkpoint_ids(&self) -> Vec<String> {
+        with_ledger(&self.ledger, |ledger| ledger.taken.clone())
+    }
+
+    fn restored(&self, ids: &[String]) {
+        with_ledger(&self.ledger, |ledger| ledger.add_persisted(ids));
+    }
+
+    async fn persisted(&self, ids: &[String]) {
+        with_ledger(&self.ledger, |ledger| ledger.add_persisted(ids));
+        self.probe
+            .acknowledge_with_ledger(&self.ledger, Some(&self.target_call_id))
+            .await;
+    }
+}
+
+#[async_trait::async_trait]
+impl adk_rust::agent::SteeringSource for SubAgentSteeringSource {
+    async fn take(&self, _ctx: Arc<dyn adk_rust::InvocationContext>) -> Vec<adk_rust::Content> {
+        self.probe
+            .claim_steering_with_ledger(&self.ledger, Some(&self.target_call_id))
+            .await
+            .into_iter()
+            .map(|text| adk_rust::Content::new("user").with_text(text))
+            .collect()
     }
 }
 
@@ -773,6 +942,8 @@ impl ClaimLeaseMonitor {
             steering: steering_sender,
             assertions: assertion_sender,
             steering_ledger: Arc::default(),
+            child_steering_ledgers: Arc::default(),
+            child_steering_overflow_warned: Arc::new(AtomicBool::new(false)),
             state: state_receiver,
             wrap_up: wrap_up_receiver,
             shutdown: shutdown_sender,
@@ -844,6 +1015,8 @@ impl ClaimLeaseMonitor {
             supervision_live: Arc::clone(&self.supervision_live),
             steering: self.steering.clone(),
             steering_ledger: Arc::clone(&self.steering_ledger),
+            child_steering_ledgers: Arc::clone(&self.child_steering_ledgers),
+            child_steering_overflow_warned: Arc::clone(&self.child_steering_overflow_warned),
             assertions: self.assertions.clone(),
         }
     }
@@ -1068,6 +1241,7 @@ async fn run_lease_actor<R, K>(
                             &lease,
                             call.acknowledged,
                             call.acknowledge_only,
+                            call.target_call_id.as_deref(),
                         ) => steering_claim_result(claimed, &mut steering_served),
                     }
                 } else {

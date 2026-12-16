@@ -12,6 +12,7 @@ use std::{
 const INPUT_LIMIT: u64 = 8 * 1024 * 1024;
 const CONTENT_HEADER_LIMIT: usize = 4096;
 const CONTENT_FILE_LIMIT: u64 = 32 * 1024 * 1024;
+const SKILL_WHEELS_TAR_LIMIT: u64 = 128 * 1024 * 1024;
 const CONTENT_CHUNK_BYTES: usize = 64 * 1024;
 
 #[derive(Deserialize)]
@@ -209,6 +210,11 @@ fn content_header(
 ) -> io::Result<ContentHeader> {
     let line = header_line(input, false)?.ok_or_else(invalid)?;
     let header: ContentHeader = serde_json::from_slice(&line).map_err(|_| invalid())?;
+    let file_limit = if header.name == "skill-wheels.tar" {
+        SKILL_WHEELS_TAR_LIMIT
+    } else {
+        CONTENT_FILE_LIMIT
+    };
     if header.name.is_empty()
         || header.name.len() > 256
         || matches!(header.name.as_str(), "." | "..")
@@ -216,7 +222,7 @@ fn content_header(
             .name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'+' | b'-'))
-        || header.bytes > CONTENT_FILE_LIMIT
+        || header.bytes > file_limit
     {
         return Err(invalid());
     }

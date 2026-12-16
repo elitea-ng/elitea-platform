@@ -5,11 +5,13 @@ import Typography from '@mui/material/Typography';
 import type { SxProps, Theme } from '@mui/material/styles';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from '@tanstack/react-router';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 
 import { CreateToolkitToolTabBar, ToolkitForm, ToolkitTypeSelector, type ToolkitEditorDeps, toolkitEditorHooks, useToolkitCreate } from '@/features/toolkits';
 import { getListToolkitInstancesQueryKey } from '@/shared/api/generated/toolkits/toolkits';
 import { t } from '@/shared/i18n';
+import { SearchParams } from '@/shared/lib/params';
+import { safeReturnHref, withNewToolkitId } from '@/shared/lib/returnUrl';
 import { usePageCrumbs } from '@/shared/ui/page-chrome';
 import { PageToolbar, pageSx, useListSearchQuery } from '@/widgets/page-header';
 
@@ -19,7 +21,7 @@ import { useMcpLoadTools } from './lib/useMcpLoadTools';
 import { SHAREPOINT_AUTH_MODALS } from './lib/sharepointAuthModals';
 import { useSelectedProjectId } from './lib/useSelectedProjectId';
 import { useProjectScopeIsTeam } from './lib/usePersonalProjectId';
-import type { EditToolDetail } from './lib/toolkitFormTypes';
+import { CLEAN_VALIDATION, type EditToolDetail, type ToolkitValidationState } from './lib/toolkitFormTypes';
 
 /**
  * The TYPE PICKER paints its own full-bleed filter band and divider
@@ -121,10 +123,13 @@ function resolveSearchPlaceholder(isApplication: boolean, isMCP: boolean): strin
  *    the created entity's detail route (`createdEntityKind` above — the
  *    baseline's `CreateToolkitToolTabBar.jsx:148-166` destination branch;
  *    replace so Back does not reopen a stale, still-dirty create form).
- *    NOT YET PORTED from that same baseline block: the `ReturnUrl`/
- *    `SourceApplicationId` round-trip (returning to a source agent/pipeline
- *    with `newToolkitId` for auto-association) — no create route in this
- *    app declares those search params yet, so there is nothing to read.
+ *    The exception is the `ReturnUrl`/`SourceApplicationId` round trip
+ *    (issue 3684): opened from an agent or pipeline's + Toolkit / + MCP
+ *    "Create new", Save of a toolkit or MCP goes back to `return_url` with
+ *    `?newToolkitId=`, which `features/agents/ui/ToolMenu.tsx` attaches (an
+ *    application create keeps its own destination). Only an in-app
+ *    `return_url` is honoured (`shared/lib/returnUrl`); anything else falls
+ *    back to the detail route.
  *  - **The baseline's `CreateToolkitToolTabBar` save button used to fire a
  *    global `eventEmitter` event another component listened for.** The
  *    ALREADY-PORTED `CreateToolkitToolTabBar.tsx` (this same unit) dropped
@@ -191,6 +196,7 @@ export function CreateToolkit({ isMCP = false, isApplication = false, deps }: Cr
   const [formValues, setFormValues] = useState<Readonly<Record<string, unknown>>>({ type: params.toolkitType ?? '' });
   const [isDirty, setIsDirty] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
+  const [validation, setValidation] = useState<ToolkitValidationState>(CLEAN_VALIDATION);
   const [createError, setCreateError] = useState<unknown>(undefined);
   /**
    * #613. The server now refuses a save whose credential reference does not
@@ -261,21 +267,42 @@ export function CreateToolkit({ isMCP = false, isApplication = false, deps }: Cr
     setEditToolDetail(null);
     setFormValues({ type: params.toolkitType ?? '' });
     setIsDirty(false);
+    setValidation(CLEAN_VALIDATION);
   }, [params.toolkitType]);
+
+  // Opened from an agent or pipeline's "Create new" (issue 3684): Save goes back there with the toolkit to attach.
+  const search = useSearch({ strict: false }) as Readonly<Record<string, unknown>>;
+  const returnHref = safeReturnHref(search[SearchParams.ReturnUrl]);
+  const navigateToCreated = useCallback(
+    (type: string, id: string) => {
+      // An application id is not a toolkit id: the agent would attach whatever toolkit shares it.
+      if (returnHref !== undefined && !isApplication) {
+        void navigate({ href: withNewToolkitId(returnHref, id), replace: true });
+        return;
+      }
+      const kind = createdEntityKind(isMCP, isApplication, type);
+      if (kind === 'mcp') {
+        void navigate({ to: '/mcps/$tab/$mcpId', params: { tab: 'all', mcpId: id }, replace: true });
+      } else if (kind === 'app') {
+        void navigate({ to: '/apps/$tab/$appId', params: { tab: 'all', appId: id }, replace: true });
+      } else {
+        void navigate({ to: '/toolkits/$tab/$toolkitId', params: { tab: 'all', toolkitId: id }, replace: true });
+      }
+    },
+    [navigate, returnHref, isMCP, isApplication],
+  );
 
   const handleSave = useCallback(async () => {
     if (projectId === undefined || editToolDetail?.type === undefined) return;
     // A refusal that is still on screen is not re-submitted: the body has not
     // changed, so the answer would not either. Any real edit drops it
     // (handleChangeToolDetail below), which is what re-arms Save.
-    //
-    // DISCLOSED, NOT FIXED HERE: this page still passes no
-    // `onValidationStateChange`, so LOCAL field errors — a blank name on a type
-    // whose schema requires one — do not gate Save the way they do on the other
-    // two save paths (`SaveToolkitButton`/`CreateToolkitButton`). Wiring that
-    // gate makes a nameless create impossible, which is a separate behaviour
-    // change from this one and breaks three existing tests that deliberately
-    // save without a name.
+    // A blank or over-limit name stops the save and shows on its field (#3779, #3777).
+    // Only the name gates here: other required fields (a credential) are the server's call, as before.
+    if (validation.nameInvalid === true || validation.overLimit === true) {
+      validation.triggerValidation();
+      return;
+    }
     if (saveValidation.toolkitValidation.isError) return;
     setIsCreating(true);
     setCreateError(undefined);
@@ -295,18 +322,10 @@ export function CreateToolkit({ isMCP = false, isApplication = false, deps }: Cr
       // stayed dirty and a second Save duplicated the toolkit. Baseline
       // parity (`CreateToolkitToolTabBar.jsx:148-166`): REPLACE the create
       // route with the created entity's detail route, so Back does not
-      // reopen a stale create form. See the module doc for the not-yet-
-      // ported `ReturnUrl`/`SourceApplicationId` round-trip.
+      // reopen a stale create form, or back to the agent that asked for it
+      // (issue 3684, see the module doc).
       setIsDirty(false);
-      const kind = createdEntityKind(isMCP, isApplication, editToolDetail.type);
-      const id = String(created.id);
-      if (kind === 'mcp') {
-        void navigate({ to: '/mcps/$tab/$mcpId', params: { tab: 'all', mcpId: id }, replace: true });
-      } else if (kind === 'app') {
-        void navigate({ to: '/apps/$tab/$appId', params: { tab: 'all', appId: id }, replace: true });
-      } else {
-        void navigate({ to: '/toolkits/$tab/$toolkitId', params: { tab: 'all', toolkitId: id }, replace: true });
-      }
+      navigateToCreated(editToolDetail.type, String(created.id));
     } catch (error) {
       // A refusal that names fields is shown ON those fields; the generic
       // banner is kept for everything else (a 500, a dropped connection),
@@ -315,7 +334,7 @@ export function CreateToolkit({ isMCP = false, isApplication = false, deps }: Cr
     } finally {
       setIsCreating(false);
     }
-  }, [projectId, editToolDetail, formValues, createToolkitMutation, navigate, isMCP, isApplication, saveValidation]);
+  }, [projectId, editToolDetail, formValues, createToolkitMutation, navigateToCreated, saveValidation, validation]);
 
   // The page's name is the shell's crumb (`Toolkits ▸ New Toolkit`): the section crumb leads back to the list.
   usePageCrumbs([{ label: resolveCreateTitle(isApplication, isMCP) }]);
@@ -328,7 +347,7 @@ export function CreateToolkit({ isMCP = false, isApplication = false, deps }: Cr
           secondaryActions={
             <CreateToolkitToolTabBar
               toolkitType={editToolDetail.type}
-              isDirty={isDirty}
+              isDirty={isDirty && validation.overLimit !== true}
               isSaving={isCreating}
               isMCP={isMCP}
               isApplication={isApplication}
@@ -361,6 +380,7 @@ export function CreateToolkit({ isMCP = false, isApplication = false, deps }: Cr
             hideOperationButtons
             isMCP={isMCP}
             onSave={noopSave}
+            onValidationStateChange={setValidation}
             toolkitValidation={saveValidation.toolkitValidation}
             slots={toolkitFormSlots}
           />

@@ -30,6 +30,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skillpublish"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilllimit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/dbtest"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/migrate"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/keys"
@@ -406,6 +407,52 @@ func TestValidateTokenSkipsRevalidationAndDiesOnEdit(t *testing.T) {
 	}
 }
 
+// TestMissingIconWarnsAndStillPublishes is #3359: a skill with no custom icon
+// gets an "icon" WARNING in the validation results and a token, and the publish
+// that follows (here without a token, so the gate re-runs inline) succeeds.
+func TestMissingIconWarnsAndStillPublishes(t *testing.T) {
+	pool := newSkillPublishPool(t)
+	router := newRouter(skillpublish.NewHandler(pool))
+
+	// seedSkill writes meta '{}': no icon_meta.
+	skillID, versionID := seedSkill(t, pool, userSchema, "pr-reviewer", goodDescription, goodInstructions, []string{"review"})
+
+	validated := do(t, router, http.MethodPost,
+		fmt.Sprintf("/elitea_core/publish_skill_validate/prompt_lib/%s/%d/%d", userProject, skillID, versionID),
+		map[string]any{"version_name": "v1.0-initial", "category": "Development"})
+	if validated.Code != http.StatusOK {
+		t.Fatalf("validate status = %d, want 200 (body %s)", validated.Code, validated.Body.String())
+	}
+	result := decode(t, validated)
+	if result["status"] != "WARN" {
+		t.Errorf("status = %v, want WARN", result["status"])
+	}
+	if token, _ := result["validation_token"].(string); token == "" {
+		t.Error("a skill missing only its icon got no validation token")
+	}
+	iconWarned := false
+	warnings, _ := result["warnings"].([]any)
+	for _, item := range warnings {
+		if entry, _ := item.(map[string]any); entry["field"] == "icon" {
+			iconWarned = true
+		}
+	}
+	if !iconWarned {
+		t.Errorf("warnings = %v, want one on icon", warnings)
+	}
+	criticals, _ := result["critical_issues"].([]any)
+	if len(criticals) != 0 {
+		t.Errorf("critical issues = %v, want none", criticals)
+	}
+
+	published := do(t, router, http.MethodPost,
+		fmt.Sprintf("/elitea_core/publish_skill/prompt_lib/%s/%d/%d", userProject, skillID, versionID),
+		map[string]any{"version_name": "v1.0-initial", "category": "Development"})
+	if published.Code != http.StatusOK {
+		t.Fatalf("publish without an icon status = %d, want 200 (body %s)", published.Code, published.Body.String())
+	}
+}
+
 // TestPublishAcceptsATokenIssuedByAnotherReplica is #2100: replicas derive the
 // signing key from the shared APPLICATION_SECRET_KEY, so a token minted by
 // replica A verifies on replica B (the registry's publish_validation purpose). A token from a replica with a different key
@@ -734,6 +781,64 @@ func TestAttachForksTheSkillAndWritesTheMapping(t *testing.T) {
 	}
 	if first["icon_meta"] == nil {
 		t.Error("agents_with_skill dropped icon_meta, which the picker renders")
+	}
+}
+
+// TestAttachRefusesAFullAgent is #3710: "Use this skill in an agent" took a
+// 51st skill onto an agent at 50/50. The full agent gets a per-agent refusal
+// the dialog shows, the agent with room still gets the skill, and the full
+// agent keeps 50 rows.
+func TestAttachRefusesAFullAgent(t *testing.T) {
+	pool := newSkillPublishPool(t)
+	router := newRouter(skillpublish.NewHandler(pool))
+	ctx := context.Background()
+
+	skillID, versionID := seedSkill(t, pool, userSchema, "pr-reviewer", goodDescription, goodInstructions, []string{"review"})
+	published := decode(t, do(t, router, http.MethodPost,
+		fmt.Sprintf("/elitea_core/publish_skill/prompt_lib/%s/%d/%d", userProject, skillID, versionID),
+		map[string]any{"version_name": "v1.0-initial"}))
+	publicSkillID := intField(t, published, "public_skill_id")
+	publicVersionID := intField(t, published, "public_version_id")
+
+	fullAgent := seedAgent(t, pool, userSchema, "full")
+	freeAgent := seedAgent(t, pool, userSchema, "free")
+	for i := range skilllimit.MaxPerEntityVersion {
+		filler, fillerVersion := seedSkill(t, pool, userSchema, fmt.Sprintf("filler-%02d", i), goodDescription, goodInstructions, nil)
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO p_2.entity_skill_mapping (entity_version_id, entity_type, skill_id, skill_version_id, created_at)
+			VALUES ($1, 'agent', $2, $3, now() AT TIME ZONE 'UTC')`, fullAgent, filler, fillerVersion); err != nil {
+			t.Fatalf("seed attachment %d: %v", i, err)
+		}
+	}
+
+	recorder := do(t, router, http.MethodPost,
+		"/elitea_core/attach_public_skill/prompt_lib/"+userProject,
+		map[string]any{
+			"public_skill_id":   publicSkillID,
+			"public_version_id": publicVersionID,
+			"agent_version_ids": []int{fullAgent, freeAgent},
+		})
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("attach status = %d, want 200 (body %s)", recorder.Code, recorder.Body.String())
+	}
+	results, _ := decode(t, recorder)["results"].([]any)
+	if len(results) != 2 {
+		t.Fatalf("attach returned %d results, want 2", len(results))
+	}
+	full, _ := results[0].(map[string]any)
+	if ok, _ := full["ok"].(bool); ok || full["error"] != skilllimit.Message() {
+		t.Errorf("full agent result = %v, want ok=false with the skill limit message", full)
+	}
+	if free, _ := results[1].(map[string]any); free["ok"] != true {
+		t.Errorf("free agent result = %v, want ok=true", free)
+	}
+	if count := countRows(t, pool,
+		`SELECT COUNT(*) FROM p_2.entity_skill_mapping WHERE entity_version_id = $1`, fullAgent); count != skilllimit.MaxPerEntityVersion {
+		t.Errorf("full agent carries %d skills after the attach, want %d", count, skilllimit.MaxPerEntityVersion)
+	}
+	if count := countRows(t, pool,
+		`SELECT COUNT(*) FROM p_2.entity_skill_mapping WHERE entity_version_id = $1`, freeAgent); count != 1 {
+		t.Errorf("free agent carries %d skills after the attach, want 1", count)
 	}
 }
 

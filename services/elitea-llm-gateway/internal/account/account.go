@@ -41,6 +41,7 @@ import (
 
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/gatewaycodes"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/hopmarker"
+	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/metrics"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/overhead"
 	"github.com/elitea-ng/elitea-platform/services/elitea-llm-gateway/internal/workloadidentity"
 )
@@ -197,6 +198,7 @@ type EliteaAccount struct {
 	// mode is off.
 	workloadIdentityEnabled bool
 	identityTokens          workloadidentity.Tokens
+	federation              *workloadidentity.Federation
 
 	// egressSignals publishes the egress allowlist refusals (ADR-0058
 	// E3.5b, egress_signal.go); empty until SetSignalPublisher, and then a
@@ -270,6 +272,10 @@ type Config struct {
 	// sends. nil with the mode armed selects workloadidentity.NewADC; tests
 	// supply a fake.
 	IdentityTokens workloadidentity.Tokens
+	// Federation exchanges the gateway's identity for Bedrock, Azure OpenAI
+	// and federated Vertex AI credentials (#3887). nil with the mode armed
+	// builds one for the gcp source over IdentityTokens.
+	Federation *workloadidentity.Federation
 	// Logger is used for structured logging; never logs secret material. When
 	// nil, slog.Default is used.
 	Logger *slog.Logger
@@ -307,14 +313,37 @@ func New(cfg Config) (*EliteaAccount, error) {
 	}
 	// Mode off means no token source at all, so no code path can mint a
 	// platform token by mistake.
-	var tokens workloadidentity.Tokens
+	var (
+		tokens     workloadidentity.Tokens
+		federation *workloadidentity.Federation
+	)
 	if cfg.WorkloadIdentityEnabled {
-		tokens = cfg.IdentityTokens
-		if tokens == nil {
-			tokens = workloadidentity.NewADC()
+		federation = cfg.Federation
+		if federation == nil {
+			if tokens = cfg.IdentityTokens; tokens == nil {
+				tokens = workloadidentity.NewADC()
+			}
+			federation = workloadidentity.NewFederation(workloadidentity.FederationConfig{
+				Source: workloadidentity.SourceConfig{
+					Kind:          workloadidentity.SourceGCP,
+					AWSAudience:   workloadidentity.DefaultAWSAudience,
+					AzureAudience: workloadidentity.DefaultAzureAudience,
+				},
+				IDTokens: tokens,
+				Logger:   logger,
+			})
+		} else if federation.Source().Kind == workloadidentity.SourceGCP {
+			// Only the gcp source mints Google tokens; every other source
+			// leaves the ADC minter unset, so no path can reach it.
+			if tokens = cfg.IdentityTokens; tokens == nil {
+				tokens = workloadidentity.NewADC()
+			}
 		}
+		// The exchanges obey the account's egress allowlist.
+		federation.BindEgress(egress.allows)
 	}
 	return &EliteaAccount{
+		federation:              federation,
 		workloadIdentityEnabled: cfg.WorkloadIdentityEnabled,
 		identityTokens:          tokens,
 		db:                      cfg.DB,
@@ -523,6 +552,9 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 	// dialAudiences maps the Key ID of every admitted workload-identity DIAL
 	// key to its ID-token audience (workload_identity.go).
 	dialAudiences := map[string]string{}
+	// azureBearers maps the Key ID of every admitted keyless Azure key (DIAL
+	// or Azure OpenAI) to the function that mints its bearer token.
+	azureBearers := map[string]bearerFunc{}
 	// skipped is the first refused keyless row of an unlinked request. It is
 	// returned only when no other credential is left, so a set of nothing but
 	// refused rows still fails with the named reason, not as "no key".
@@ -587,7 +619,7 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 		// is the silent substitution credential_selector.go forbids.
 		wi, err := a.admitWorkloadIdentity(provider, c)
 		var audience string
-		if err == nil && wi && provider == schemas.Azure {
+		if err == nil && wi && provider == schemas.Azure && c.configType == DialCredentialType {
 			var aerr error
 			if audience, aerr = workloadidentity.Audience(c.apiBase, c.tokenAudience); aerr != nil {
 				err = fmt.Errorf("%w: api_base", ErrIncompleteCredential)
@@ -623,7 +655,14 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 		// It is one row's state, refused like a refused keyless row: skipped
 		// on an unlinked request, so the provider's sealed credentials keep
 		// serving; named when the model links it.
-		if a.rejectLiterals && c.holdsLiteral() {
+		holdsLiteral := c.holdsLiteral()
+		if holdsLiteral && !a.rejectLiterals {
+			// Counted so an operator sees how many selections the switch to
+			// reject would refuse (issue #3719).
+			metrics.LiteralCredentials.Inc("accepted")
+		}
+		if a.rejectLiterals && holdsLiteral {
+			metrics.LiteralCredentials.Inc("rejected")
 			reason := credentialRejectionReason(ErrLiteralCredential)
 			a.logger.WarnContext(ctx, "rejected provider credential",
 				"reason", reason,
@@ -685,6 +724,38 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 		}
 		apiKey := applyMaterial(&c, res.Material)
 
+		// Keyless rows (#3887): exchange the gateway's identity for the
+		// target's short-lived credentials. After every guard, and after the
+		// secret resolve that a keyless row passes with nothing to resolve. A
+		// failed exchange on a LINKED request fails the call with its named
+		// reason: the model names this row, and serving another credential
+		// would move the traffic to an account nobody chose. On an unlinked
+		// request the row is skipped, like a keyless row refused at admit:
+		// one broken platform row must not take the provider's other
+		// credentials down.
+		if c.workloadIdentity {
+			if err := a.prepareWorkloadIdentity(ctx, provider, &c, azureBearers, dialAudiences); err != nil {
+				reason := credentialRejectionReason(err)
+				a.logger.WarnContext(ctx, "rejected provider credential",
+					"reason", reason,
+					"error_code", gatewaycodes.ErrorCodeForAccountReason(reason),
+					"project_id", projectID,
+					"credential_project_id", c.ownerProjectID,
+					"provider", gatewaycodes.NormalizeProvider(string(provider)),
+					"config_id", c.configID,
+					"skipped", !linked,
+				)
+				refusal := fmt.Errorf("account: credential %s: %w", c.configID, err)
+				if linked {
+					return nil, refusal
+				}
+				if skipped == nil {
+					skipped = refusal
+				}
+				continue
+			}
+		}
+
 		key, err := buildKey(provider, c, apiKey, requestModelFromContext(ctx), dispatchKindFromContext(ctx))
 		if err != nil {
 			reason := credentialRejectionReason(err)
@@ -707,7 +778,7 @@ func (a *EliteaAccount) GetKeysForProvider(ctx context.Context, provider schemas
 		return nil, skipped
 	}
 	if provider == schemas.Azure {
-		return a.bindDialIdentityToken(ctx, projectID, keys, dialAudiences)
+		return a.bindAzureBearer(ctx, projectID, keys, azureBearers)
 	}
 	return keys, nil
 }
@@ -727,6 +798,12 @@ func credentialRejectionReason(err error) string {
 		return WorkloadIdentityNotAllowedReason
 	case errors.Is(err, ErrWorkloadIdentityTokenUnavailable):
 		return WorkloadIdentityTokenUnavailableReason
+	case errors.Is(err, ErrWorkloadIdentitySourceUnsupported):
+		return WorkloadIdentitySourceUnsupportedReason
+	case errors.Is(err, ErrWorkloadIdentityExchangeFailed):
+		return WorkloadIdentityExchangeFailedReason
+	case errors.Is(err, ErrEgressNotAllowed):
+		return EgressNotAllowedReason
 	case errors.Is(err, ErrInvalidAuthMode):
 		return InvalidAuthModeReason
 	case errors.Is(err, ErrWorkloadIdentityAmbiguous):
@@ -855,6 +932,23 @@ func buildKey(
 		// An incomplete Bedrock credential MUST NOT reach core: core accepts a
 		// Bedrock key with no configuration and AWS then uses the ambient
 		// credentials of the pod.
+		if c.workloadIdentity {
+			// An admitted keyless row (#3887): the gateway exchanged its own
+			// identity for these three values. The same rule holds: every
+			// part present, or no key. RoleARN is never set, so bifrost does
+			// not run an AssumeRole of its own from the pod's chain.
+			s := c.awsSession
+			if s == nil || s.AccessKeyID == "" || s.SecretAccessKey == "" || s.SessionToken == "" || c.awsRegion == "" {
+				return schemas.Key{}, missingCredentialFields("exchanged aws credentials")
+			}
+			key.BedrockKeyConfig = &schemas.BedrockKeyConfig{
+				AccessKey:    plainSecret(s.AccessKeyID),
+				SecretKey:    plainSecret(s.SecretAccessKey),
+				SessionToken: schemas.Ptr(plainSecret(s.SessionToken)),
+				Region:       schemas.Ptr(plainSecret(c.awsRegion)),
+			}
+			return key, nil
+		}
 		var missing []string
 		if c.awsAccessKeyID == "" {
 			missing = append(missing, "aws_access_key_id")
@@ -888,8 +982,23 @@ func buildKey(
 		// use the pod's own Google identity (workload_identity.go). Every other
 		// Vertex credential must carry one, or that same fallback would serve a
 		// tenant with the platform's identity.
-		if c.vertexCredentialsRef == "" && !c.workloadIdentity {
-			missing = append(missing, "vertex_credentials")
+		authCredentials := c.vertexCredentialsRef
+		switch {
+		case !c.workloadIdentity:
+			if c.vertexCredentialsRef == "" {
+				missing = append(missing, "vertex_credentials")
+			}
+		case c.vertexPodIdentity:
+			// The gcp source: empty on purpose, bifrost uses the pod's
+			// Google identity (#1340).
+			authCredentials = ""
+		default:
+			// A federated row (#3887) carries the gateway-built configuration;
+			// without it the empty value would reach the pod's identity.
+			if c.vertexExternalAccount == "" {
+				missing = append(missing, "vertex_workload_identity_provider")
+			}
+			authCredentials = c.vertexExternalAccount
 		}
 		if len(missing) > 0 {
 			return schemas.Key{}, missingCredentialFields(missing...)
@@ -897,7 +1006,7 @@ func buildKey(
 		key.VertexKeyConfig = &schemas.VertexKeyConfig{
 			ProjectID:       plainSecret(c.vertexProject),
 			Region:          plainSecret(c.vertexLocation),
-			AuthCredentials: plainSecret(c.vertexCredentialsRef),
+			AuthCredentials: plainSecret(authCredentials),
 		}
 	case schemas.VLLM:
 		// Bifrost appends /v1 to this URL. The stored api_base follows the

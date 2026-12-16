@@ -23,6 +23,15 @@ pub(crate) trait StateWriterLease: Send + Sync {
     fn steering_source(&self) -> Option<std::sync::Arc<dyn TurnSteering>> {
         None
     }
+
+    /// A child subagent steering queue scoped strictly to one running tool call
+    /// (`target_call_id`). Pipelines and pipeline descendants MUST NEVER receive one.
+    fn subagent_steering_source(
+        &self,
+        _target_call_id: &str,
+    ) -> Option<std::sync::Arc<dyn TurnSteering>> {
+        None
+    }
 }
 
 /// The steering queue of one turn, as the agent loop and the model checkpoint

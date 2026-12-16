@@ -35,11 +35,10 @@ import type { ToolMenuDropdownItem } from './ToolMenuDropdown';
  * keys are real, already-registered `paramSchemas` entries
  * (`src/routes/-search/params.ts`) that `/agents/$tab`/`/agents/$tab/
  * $agentId` already declare in their `validateSearch` — this file spends
- * them, it does not invent them. The RETURN half (the not-yet-built
- * toolkit-creation page reading these two params and appending
- * `?newToolkitId=`/`?mcp=` on its way back) is out of this unit's ownership
- * fence; `ToolMenu.tsx`'s own module doc comment covers the inbound half
- * this file's sibling owns.
+ * them, it does not invent them. The RETURN half is
+ * `pages/toolkits/CreateToolkit.tsx` (issue 3684): on Save it goes back to an
+ * in-app `return_url` with `?newToolkitId=`; `ToolMenu.tsx`'s own module doc
+ * comment covers the inbound half that attaches it.
  */
 
 /** `Application` row -> the `{data: {id}}` shape `useFilterAddedItems`'s `filterAgents`/`filterPipelines` match against. */
@@ -72,7 +71,7 @@ export function buildInstanceItems(
       (toolkit) =>
         toolkit.type !== 'application' &&
         isMcpToolkit(toolkit) === isMcp &&
-        !addedToolkitIds.has(toolkit.id) &&
+        !addedToolkitIds.has(String(toolkit.id)) &&
         (toolkit.name.toLowerCase().includes(lowerSearch) || (toolkit.description ?? '').toLowerCase().includes(lowerSearch)),
     )
     .sort((a, b) => a.name.localeCompare(b.name))

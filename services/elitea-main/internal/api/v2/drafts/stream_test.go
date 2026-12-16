@@ -332,7 +332,7 @@ func TestDraftStreamSendsTheResponseHeadBeforeTheFirstToken(t *testing.T) {
 func TestDraftStreamRefusesANonCanonicalReasoningEffortBeforeTheStream(t *testing.T) {
 	completer := &streamingStub{pieces: []string{validDraft}}
 	recorder := serveStream(t, completer,
-		`{"user_description":"an incident triager","llm_settings":{"model_name":"m","reasoning_effort":"max"}}`)
+		`{"user_description":"an incident triager","llm_settings":{"model_name":"m","reasoning_effort":"extreme"}}`)
 	if recorder.Code != http.StatusBadRequest || recorder.Header().Get("Content-Type") == "text/event-stream" {
 		t.Fatalf("status = %d content-type = %q body = %s", recorder.Code, recorder.Header().Get("Content-Type"), recorder.Body.String())
 	}

@@ -85,7 +85,7 @@ func TestCreateKeylessCredentialMatrix(t *testing.T) {
 		{"platform accepts vertex without a document", keylessVertexBody(keyless), true, http.StatusServiceUnavailable, ""},
 		{"platform accepts dial without a key", dial, true, http.StatusServiceUnavailable, ""},
 		{"platform refuses a new key", keylessVertexBody(withKey), true, http.StatusBadRequest, "data.vertex_credentials"},
-		{"platform refuses another type", openAI, true, http.StatusBadRequest, "vertex_ai and ai_dial"},
+		{"platform refuses another type", openAI, true, http.StatusBadRequest, "azure_open_ai and amazon_bedrock types"},
 		{"unknown mode", keylessVertexBody(map[string]any{
 			"vertex_project": "p", "vertex_location": "l", "vertex_credentials": "x", "auth_mode": "ambient",
 		}), true, http.StatusBadRequest, "data.auth_mode"},
@@ -93,6 +93,88 @@ func TestCreateKeylessCredentialMatrix(t *testing.T) {
 		{"key mode still requires the document", keylessVertexBody(map[string]any{
 			"vertex_project": "p", "vertex_location": "l",
 		}), false, http.StatusBadRequest, "data.vertex_credentials"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			recorder := keylessCreate(t, tc.body, tc.platform)
+			if recorder.Code != tc.status {
+				t.Fatalf("status = %d, want %d; body = %s", recorder.Code, tc.status, recorder.Body.String())
+			}
+			if tc.contains != "" && !strings.Contains(recorder.Body.String(), tc.contains) {
+				t.Errorf("body %s does not name %q", recorder.Body.String(), tc.contains)
+			}
+		})
+	}
+}
+
+// TestCreateFederatedCredentialMatrix (#3887): amazon_bedrock and
+// azure_open_ai gain the keyless mode on the platform surface only, every
+// keyless field is format-checked, and a keyless row never stores a new key.
+func TestCreateFederatedCredentialMatrix(t *testing.T) {
+	body := func(configType string, data map[string]any) map[string]any {
+		return map[string]any{"elitea_title": "platform_" + configType, "label": "Platform", "type": configType, "data": data}
+	}
+	bedrock := func(extra map[string]any) map[string]any {
+		data := map[string]any{
+			"auth_mode": "workload_identity", "aws_region_name": "eu-west-1",
+			"aws_role_arn": "arn:aws:iam::000000000000:role/elitea-bedrock",
+		}
+		for k, v := range extra {
+			data[k] = v
+		}
+		return body("amazon_bedrock", data)
+	}
+	azureOpenAI := func(extra map[string]any) map[string]any {
+		data := map[string]any{
+			"auth_mode": "workload_identity", "api_base": "https://elitea.openai.azure.com",
+			"azure_tenant_id": "00000000-0000-0000-0000-00000000000a",
+			"azure_client_id": "00000000-0000-0000-0000-00000000000b",
+		}
+		for k, v := range extra {
+			data[k] = v
+		}
+		return body("azure_open_ai", data)
+	}
+	vertex := func(extra map[string]any) map[string]any {
+		data := map[string]any{"vertex_project": "p", "vertex_location": "us-central1", "auth_mode": "workload_identity",
+			"vertex_workload_identity_provider": "projects/000000/locations/global/workloadIdentityPools/pool-1/providers/prov-1"}
+		for k, v := range extra {
+			data[k] = v
+		}
+		return keylessVertexBody(data)
+	}
+	cases := []struct {
+		name     string
+		body     map[string]any
+		platform bool
+		status   int
+		contains string
+	}{
+		{"project route refuses bedrock", bedrock(nil), false, http.StatusBadRequest, "platform provider"},
+		{"project route refuses azure_open_ai", azureOpenAI(nil), false, http.StatusBadRequest, "platform provider"},
+		{"project route refuses federated vertex", vertex(nil), false, http.StatusBadRequest, "platform provider"},
+		{"platform accepts bedrock", bedrock(nil), true, http.StatusServiceUnavailable, ""},
+		{"platform accepts bedrock without a role", bedrock(map[string]any{"aws_role_arn": ""}), true, http.StatusServiceUnavailable, ""},
+		{"platform accepts azure_open_ai", azureOpenAI(nil), true, http.StatusServiceUnavailable, ""},
+		{"platform accepts federated vertex", vertex(map[string]any{
+			"vertex_service_account": "caller@example-project.iam.gserviceaccount.com"}), true, http.StatusServiceUnavailable, ""},
+		{"bedrock needs a region", bedrock(map[string]any{"aws_region_name": ""}), true, http.StatusBadRequest, "data.aws_region_name"},
+		{"bedrock region is not a host", bedrock(map[string]any{"aws_region_name": "us-east-1.evil.example"}), true,
+			http.StatusBadRequest, "data.aws_region_name"},
+		{"bedrock role must be an ARN", bedrock(map[string]any{"aws_role_arn": "admin"}), true, http.StatusBadRequest, "data.aws_role_arn"},
+		{"bedrock session name", bedrock(map[string]any{"aws_role_session_name": "a b"}), true, http.StatusBadRequest, "data.aws_role_session_name"},
+		{"bedrock refuses a new secret", bedrock(map[string]any{"aws_secret_access_key": "s"}), true, http.StatusBadRequest,
+			"data.aws_secret_access_key"},
+		{"bedrock refuses a new access key id", bedrock(map[string]any{"aws_access_key_id": "AKIA"}), true, http.StatusBadRequest,
+			"data.aws_access_key_id"},
+		{"azure tenant is a GUID", azureOpenAI(map[string]any{"azure_tenant_id": "../common"}), true, http.StatusBadRequest,
+			"data.azure_tenant_id"},
+		{"azure refuses a new key", azureOpenAI(map[string]any{"api_key": "k"}), true, http.StatusBadRequest, "data.api_key"},
+		{"vertex provider format", vertex(map[string]any{"vertex_workload_identity_provider": "pool"}), true,
+			http.StatusBadRequest, "data.vertex_workload_identity_provider"},
+		{"vertex service account format", vertex(map[string]any{"vertex_service_account": "a@evil.example.com"}), true,
+			http.StatusBadRequest, "data.vertex_service_account"},
+		{"a non-string field", bedrock(map[string]any{"aws_role_arn": 7}), true, http.StatusBadRequest, "data.aws_role_arn"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -267,5 +349,51 @@ func TestCatalogueDescribesTheKeylessMode(t *testing.T) {
 		if field == "vertex_credentials" {
 			t.Error("vertex_credentials is required unconditionally; the keyless mode cannot be saved")
 		}
+	}
+}
+
+// TestFederatedFieldsAreListedAndFollowTheMode (#3887): the listing publishes
+// the keyless fields (the edit form prefills them), a switch to the keyless
+// mode drops the stored Bedrock key id, and a switch back to the key mode
+// drops every keyless field the body did not send.
+func TestFederatedFieldsAreListedAndFollowTheMode(t *testing.T) {
+	data, _ := json.Marshal(map[string]any{
+		"auth_mode": "workload_identity", "aws_region_name": "eu-west-1",
+		"aws_role_arn": "arn:aws:iam::000000000000:role/r", "aws_role_session_name": "s1",
+	})
+	item, err := scanGlobalProvider(func(dest ...any) error {
+		*dest[0].(*int) = 1
+		*dest[4].(*string) = "amazon_bedrock"
+		*dest[5].(*[]byte) = data
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if item.Settings["aws_role_arn"] != "arn:aws:iam::000000000000:role/r" || item.Settings["aws_role_session_name"] != "s1" ||
+		item.AuthMode != "workload_identity" {
+		t.Errorf("listing = %+v", item)
+	}
+
+	toKeyless := map[string]any{
+		"auth_mode": "workload_identity", "aws_access_key_id": "AKIA-STORED", "aws_secret_access_key": "{{secret.k}}",
+		"aws_region_name": "eu-west-1",
+	}
+	dropMergedModeFields(toKeyless, map[string]struct{}{"auth_mode": {}})
+	if _, kept := toKeyless["aws_access_key_id"]; kept {
+		t.Error("a switch to the keyless mode kept the stored access key id")
+	}
+	if _, kept := toKeyless["aws_secret_access_key"]; kept {
+		t.Error("a switch to the keyless mode kept the stored secret")
+	}
+
+	toKey := map[string]any{
+		"auth_mode": "key", "aws_role_arn": "arn:aws:iam::000000000000:role/r", "azure_tenant_id": "x",
+		"vertex_workload_identity_provider": "p", "vertex_service_account": "s", "aws_role_session_name": "n",
+		"azure_client_id": "c", "token_audience": "a",
+	}
+	dropMergedModeFields(toKey, map[string]struct{}{"auth_mode": {}})
+	if len(toKey) != 1 {
+		t.Errorf("a switch to the key mode kept keyless fields: %v", toKey)
 	}
 }

@@ -69,7 +69,7 @@ const (
 )
 
 // GitLabTokenHeader is the header a GitLab webhook sends its secret token in.
-// It is a fourth bearer carrier (inbound.go presentedSecret).
+// It is one of the bearer carriers (inbound.go presentedSecret).
 const GitLabTokenHeader = "X-Gitlab-Token" //nolint:gosec // header NAME, not a credential
 
 // The three Standard Webhooks headers. The signature header is what a

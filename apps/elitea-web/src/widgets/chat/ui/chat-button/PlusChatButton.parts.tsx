@@ -5,7 +5,14 @@
  * count toward the composition root's complexity) and file-length-400
  * budget. See `PlusChatButton.helpers.ts` for the pure (non-JSX) helpers.
  */
-import type { ReactNode } from 'react';
+import { useState } from 'react';
+import type { ReactNode, RefObject } from 'react';
+
+import { useRouterState } from '@tanstack/react-router';
+
+import AddIcon from '@mui/icons-material/Add';
+import IconButton from '@mui/material/IconButton';
+import Tooltip from '@mui/material/Tooltip';
 
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
@@ -13,11 +20,13 @@ import type { Theme } from '@mui/material/styles';
 import Typography from '@mui/material/Typography';
 
 import { t } from '@/shared/i18n';
+import { AddUserIcon } from '@/shared/ui/icons/add-user-icon';
 import { ArrowRightIcon } from '@/shared/ui/icons/arrow-right-icon';
+import { ComposerIconButton } from '@/shared/ui/native-composer';
 import { MenuRowIcon, MenuRowText, menuRowSx } from '@/shared/ui/native-menu';
 
 import { AttachmentButton } from './AttachmentButton';
-import type { MenuItemDef, SubmenuKey } from './PlusChatButton.helpers';
+import type { MenuItemDef, PlusChatButtonInvite, SubmenuKey } from './PlusChatButton.helpers';
 
 export interface AttachmentsPanelProps {
   readonly disableAttachments: boolean;
@@ -70,6 +79,8 @@ export interface MainMenuListProps {
   readonly onSelectSubmenu: (key: SubmenuKey, anchor: HTMLElement) => void;
   /** The "Attach files" row rendered above the categories — see this component's doc. */
   readonly attachRow: ReactNode;
+  /** The "Invite Users" row below the categories; hovering it closes any open submenu. */
+  readonly inviteRow?: ReactNode;
 }
 
 /** A row of the main menu: the native menu row (`menuRowSx`), clickable. */
@@ -106,7 +117,7 @@ const chevronSx = (theme: Theme) => ({
  * mid-move. That is the failure a leave-handler plus a re-entry timer is
  * usually written to paper over.
  */
-export function MainMenuList({ items, onSelectSubmenu, attachRow }: MainMenuListProps): ReactNode {
+export function MainMenuList({ items, onSelectSubmenu, attachRow, inviteRow }: MainMenuListProps): ReactNode {
   return (
     <Box role="menu" sx={{ padding: 0.5 }}>
       {attachRow}
@@ -131,6 +142,38 @@ export function MainMenuList({ items, onSelectSubmenu, attachRow }: MainMenuList
           <Box component="span" aria-hidden sx={chevronSx}><ArrowRightIcon /></Box>
         </Box>
       ))}
+      {inviteRow}
+    </Box>
+  );
+}
+
+/**
+ * "Invite Users" (issue 3708): a direct action like "Attach files", not a category, so it has no chevron. It names how
+ * many people are already waiting to join the chat once it is created.
+ */
+export function InviteRow({ invite, onHover, onPicked }: { readonly invite: PlusChatButtonInvite | undefined; readonly onHover: () => void; readonly onPicked: () => void }): ReactNode {
+  if (invite === undefined) return null;
+  const onPick = () => {
+    invite.onOpen();
+    onPicked();
+  };
+  const label = t('widgets.chat.plusChatButton.menuInvite', 'Invite Users');
+  return (
+    <Box
+      role="menuitem"
+      tabIndex={0}
+      data-testid="plus-menu-invite"
+      sx={rowSx}
+      onMouseEnter={onHover}
+      onClick={onPick}
+      onKeyDown={(e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        onPick();
+      }}
+    >
+      <MenuRowIcon><AddUserIcon /></MenuRowIcon>
+      <MenuRowText>{invite.count > 0 ? `${label} (${String(invite.count)})` : label}</MenuRowText>
     </Box>
   );
 }
@@ -159,5 +202,71 @@ export function MenuPaper({ children, fixedWidth = false }: { readonly children:
     >
       {children}
     </Paper>
+  );
+}
+
+/**
+ * The tooltip never takes the pointer: its popper sits over the button's top
+ * edge, and an interactive tooltip there swallowed the click meant for the
+ * button (WebKit, e2e J12). `disableInteractive` stops it keeping itself open
+ * under the pointer; the popper's own `pointer-events: none` stops it catching
+ * a click while it is shown.
+ */
+const TOOLTIP_SLOT_PROPS = { popper: { style: { pointerEvents: 'none' as const } } };
+
+interface PlusTriggerProps {
+  readonly native: boolean;
+  readonly anchorRef: RefObject<HTMLButtonElement | null>;
+  readonly onClick: () => void;
+  /** The menu is open: the tooltip stays closed, so it never covers the menu or the button. */
+  readonly menuOpen: boolean;
+}
+
+/** The "+" trigger, in the web's or the desktop composer's look; the same id, name and handler either way. */
+export function PlusTrigger({ native, anchorRef, onClick, menuOpen }: PlusTriggerProps) {
+  if (native) {
+    return (
+      <ComposerIconButton ref={anchorRef} label={plusTooltip()} data-testid="plus-menu-button" onClick={onClick}>
+        <AddIcon />
+      </ComposerIconButton>
+    );
+  }
+  return <TooltipPlusTrigger anchorRef={anchorRef} onClick={onClick} menuOpen={menuOpen} />;
+}
+
+function plusTooltip(): string {
+  return t('widgets.chat.plusChatButton.tooltip', 'Add files, agents, toolkits and more...');
+}
+
+/**
+ * The web's "+" with its tooltip. The tooltip belongs to the page it opened
+ * on (issue 3911): a navigation that keeps the composer mounted sends no
+ * pointer-leave, so an open flag alone stayed up over the next page. It is
+ * kept as the path it opened at. Only this look reads the route.
+ */
+function TooltipPlusTrigger({ anchorRef, onClick, menuOpen }: Omit<PlusTriggerProps, 'native'>) {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const [hintedAt, setHintedAt] = useState<string | null>(null);
+  return (
+    <Tooltip
+      title={plusTooltip()}
+      placement="top"
+      disableInteractive
+      open={hintedAt === pathname && !menuOpen}
+      onOpen={() => setHintedAt(pathname)}
+      onClose={() => setHintedAt(null)}
+      slotProps={TOOLTIP_SLOT_PROPS}
+    >
+      <IconButton
+        ref={anchorRef}
+        color="secondary"
+        aria-label={t('widgets.chat.plusChatButton.ariaLabel', 'plus menu')}
+        data-testid="plus-menu-button"
+        onClick={onClick}
+        sx={{ marginLeft: 0 }}
+      >
+        <AddIcon fontSize="small" />
+      </IconButton>
+    </Tooltip>
   );
 }

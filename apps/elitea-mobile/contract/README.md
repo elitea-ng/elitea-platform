@@ -179,6 +179,66 @@ does not animate WebP: Android builds with `expo.webp.animated=false`, iOS anima
 video state its poster, each with the default motion. An SVG is not drawn (the still, then the old icon).
 Reduced motion shows the still only and downloads nothing else.
 
+## Client contract 1.134
+
+| Area | What |
+|---|---|
+| Skill menu frontmatter (issue 3895) | `Skill` gains `user_invocable` and `argument_hint` on `listSkills` and on the `items` of `listApplicationSkills`. The `~` picker, the `/skill` picker and the conversation sheet's skill list leave out a skill with `user_invocable: false` (the `/skill` picker keeps one that is pinned, so it can be unpinned) and show its `argument_hint` before the description (`fetchAgentSkills`, `fetchProjectSkills`, `skillSubtitle`). An older server sends neither field: every skill is offered with no hint. |
+
+## Client contract 1.133
+
+| Area | What |
+|---|---|
+| Pipeline schedule time zone and 5-minute floor (issue 3782) | Web only: `PipelineSchedule` and `PipelineScheduleUpdate` gain `timezone`, and `savePipelineSchedule` answers `PipelineScheduleRefusal`. The app has no schedule screen and uses neither operation, so no operation it uses changes; the generated header moves. |
+
+## Client contract 1.132
+
+| Area | What |
+|---|---|
+| Signal feed degraded frame, plain-text credential posture (issues 3760 and 3719) | Web only: the admin signal stream adds the `security_signal.degraded` event (`SecuritySignalStreamDegraded`) and the access posture adds the check id `plaintext_provider_credentials`. The app opens neither the stream nor the posture, so no operation it uses changes; the generated header moves. |
+
+## Client contract 1.131
+
+| Area | What |
+|---|---|
+| Zip export, share-link lifetime (issues 3748 and 3749) | Web only: `exportConversation` accepts `format=zip`, `ConversationSummary` adds `has_attachments`, `PlatformSettings` adds `share_link_max_lifetime`. The app shares a transcript as text and has no share dialog, so no operation it uses changes; the generated header moves. |
+
+## Client contract 1.130
+
+| Area | What |
+|---|---|
+| Added to a chat or a project (issues 3706 and 3707) | `Notification.meta` types the optional `actor` (`{id, name}`), `conversation_name`, `project_name`, `initiator_name` and `message`. The server writes `chat_user_added` and `user_was_added_to_some_project_as_teammate`; the inbox titles both, a `chat_user_added` row opens its conversation, and a project row is text. |
+
+## Client contract 1.129
+
+| Area | What |
+|---|---|
+| Version validator toolkit errors (issue 3721) | Web agent editor only: `VersionValidatorResponse` adds `toolkit_errors` (`VersionToolkitError`). No operation the app uses changes; the generated header moves. |
+
+## Client contract 1.128
+
+| Area | What |
+|---|---|
+| Security signal routes, responses and rule dry run (ADR-0058 E5.6d, E5.14c and E5.15, issues 2673, 2677 and 2417) | Admin only: the notification routes API (`listSecuritySignalRoutes`, `getSecuritySignalRoute`, `createSecuritySignalRoute`, `updateSecuritySignalRoute`, `deleteSecuritySignalRoute`), the rule dry run `dryRunSecuritySignalRule` and the console action `llm_policy_manage`. No operation the app uses changes; the generated header moves. |
+
+## Client contract 1.127
+
+| Area | What |
+|---|---|
+| Security signals live feed and sink backlog (ADR-0058 E5.12 and E4, issues 2414 and 3634) | Admin only: the new stream `streamSecuritySignals` (`GET /admin/security_signals/stream`) and `backlog`, `lag_seconds` and `backlog_streams` on `AuditExportSink`. No operation the app uses changes; the generated header moves. |
+
+## Client contract 1.126
+
+| Area | What |
+|---|---|
+| Audit Trail event types (ADR-0058 E10.8, issue 3646) | Admin only: the new read `listAuditEventTypes` (`GET /admin/audit/event_types`) and `400 audit.event_type_unknown` on the Audit Trail reads for an `event_type` outside it. No operation the app uses changes; the generated header moves. |
+
+## Client contract 1.125
+
+| Area | What |
+|---|---|
+| Security signal rules (ADR-0058 E5.13c, issue 2675) | Admin console only: the console action `security_signals_manage` and the required `group_key` and `severity` of `SecuritySignalRule`. No operation the app uses changes; the generated header moves. |
+
 ## Client contract 1.124
 
 | Area | What |

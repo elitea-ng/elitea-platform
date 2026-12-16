@@ -183,9 +183,17 @@ export interface ProjectSkillOption {
   description: string;
   /** A skill written in another project that this project has not trusted (client contract 1.63; a server before it never says). */
   untrusted: boolean;
+  /** The skill's `argument-hint` frontmatter (client contract 1.134; a server before it never says). */
+  argumentHint?: string;
+  /** `false` when the skill's frontmatter says `user-invocable: false` (client contract 1.134): offered only while pinned, so it can be unpinned. */
+  userInvocable?: false;
 }
 
-/** One page of the project's skills (the server's largest), the ones a person can pin. */
+/**
+ * One page of the project's skills (the server's largest), the ones a person can pin or pick. A skill whose
+ * frontmatter says `user-invocable: false` (client contract 1.134, issue 3895) is marked `userInvocable: false`
+ * and the pickers leave it out unless it is pinned; a server before 1.134 never says, so every skill is offered.
+ */
 export async function fetchProjectSkills(
   projectId: number,
   client: ApiClient = sessionApiClient(),
@@ -200,6 +208,7 @@ export async function fetchProjectSkills(
   return rows
     .flatMap((row): ProjectSkillOption[] => {
       const id = Number(row.id);
+      const hint = typeof row.argument_hint === 'string' ? row.argument_hint.trim().slice(0, 256) : '';
       return SkillId.safeParse(id).success && typeof row.name === 'string' && row.name.trim() !== ''
         ? [
             {
@@ -207,6 +216,8 @@ export async function fetchProjectSkills(
               name: row.name.trim(),
               description: typeof row.description === 'string' ? row.description.trim().slice(0, 200) : '',
               untrusted: row.trust?.state === 'untrusted',
+              ...(hint !== '' ? { argumentHint: hint } : {}),
+              ...(row.user_invocable === false ? { userInvocable: false as const } : {}),
             },
           ]
         : [];

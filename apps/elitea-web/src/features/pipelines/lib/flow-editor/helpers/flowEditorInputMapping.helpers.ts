@@ -21,20 +21,16 @@
  * extraction; behaviour is unchanged, verified by this file's own tests
  * against both call sites).
  */
-import { ToolTypes } from '@/entities/toolkit';
+import { ToolTypes, toolkitTools } from '@/entities/toolkit';
 
 import type { YamlInputMappingEntry } from './pipelineFlow.types';
 
 interface ToolkitLike {
   readonly type?: string;
   readonly meta?: { readonly mcp?: boolean };
-  readonly settings?: {
+  /** MCP tool schemas are read through `toolkitTools.mcpToolOptionsFromSettings`, which knows both places "Load Tools" has stored them. */
+  readonly settings?: Readonly<Record<string, unknown>> & {
     readonly variables?: readonly { readonly name: string; readonly value?: unknown }[];
-    readonly available_mcp_tools?: readonly {
-      readonly value?: string;
-      readonly label?: string;
-      readonly args_schema?: JsonSchemaLike;
-    }[];
   };
   readonly variables?: readonly { readonly name: string; readonly value?: unknown }[];
 }
@@ -177,14 +173,21 @@ const getMappingValue = (
   return value.default !== undefined ? value.default : defaultValueForType;
 };
 
-/** Extracts a Remote-MCP tool's `args_schema` from a toolkit's `available_mcp_tools` list, by value or label. */
+/**
+ * A Remote-MCP tool's argument schema, by value or label: the
+ * `available_mcp_tool_schemas` map "Load Tools" writes, or a legacy
+ * `available_mcp_tools[].args_schema` (#3783).
+ */
 const findMcpToolSchema = (selectedToolkit: ToolkitLike | undefined, selectedTool: string | undefined) =>
-  selectedToolkit?.settings?.available_mcp_tools?.find(
-    tool => tool.value === selectedTool || tool.label === selectedTool,
-  )?.args_schema;
+  toolkitTools
+    .mcpToolOptionsFromSettings<JsonSchemaLike>(selectedToolkit?.settings)
+    ?.find(tool => tool.value === selectedTool || tool.label === selectedTool)?.args_schema;
 
-const isMcpToolkit = (selectedToolkit: ToolkitLike | undefined): boolean =>
-  Boolean(selectedToolkit?.meta?.mcp || selectedToolkit?.type === 'mcp');
+/** The same predicate as `useFunctionInputMapping`'s `isMcpToolkitLike`: `type` `mcp` or `mcp_*`, or the top-level `meta.mcp` flag. */
+const isMcpToolkit = (selectedToolkit: ToolkitLike | undefined): boolean => {
+  const type = selectedToolkit?.type ?? '';
+  return selectedToolkit?.meta?.mcp === true || type === 'mcp' || type.startsWith('mcp_');
+};
 
 /** The direct (non-MCP-fallback) schema lookup shared by both public functions below. */
 const resolveDirectToolSchema = (
@@ -244,7 +247,7 @@ const buildMappingFromProperties = (
   return { mapping, defaultValues, mappingInfo };
 };
 
-/** `resolveDirectToolSchema`, then the MCP `available_mcp_tools` fallback if nothing was found directly. */
+/** `resolveDirectToolSchema`, then the MCP saved-schema fallback (`findMcpToolSchema`) if nothing was found directly. */
 const resolveSchemaForTool = (
   toolkitTypeSchemas: ToolkitTypeSchemas | undefined,
   selectedTool: string | undefined,
@@ -253,10 +256,7 @@ const resolveSchemaForTool = (
 ): JsonSchemaLike | undefined => {
   const direct = resolveDirectToolSchema(toolkitTypeSchemas, selectedTool, selectedToolkit, dynamicArgsSchemas);
   if (direct) return direct;
-  if (isMcpToolkit(selectedToolkit) && selectedToolkit?.settings?.available_mcp_tools) {
-    return findMcpToolSchema(selectedToolkit, selectedTool);
-  }
-  return undefined;
+  return isMcpToolkit(selectedToolkit) ? findMcpToolSchema(selectedToolkit, selectedTool) : undefined;
 };
 
 /** For MCP tools, checks both `properties` and `inputSchema.properties`; for everything else, just `properties`. */
@@ -305,12 +305,9 @@ const createApplicationTooltips = (selectedToolkit: ToolkitLike | undefined): Re
   return tooltips;
 };
 
-/** Whether `getRequiredInputsAndTooltips` should still try the MCP `available_mcp_tools` fallback: the directly-resolved schema found neither `properties` nor `inputSchema` at all. */
+/** Whether `getRequiredInputsAndTooltips` should still try the MCP saved-schema fallback: the directly-resolved schema found neither `properties` nor `inputSchema` at all. */
 const shouldTryMcpRequiredFallback = (schemaForTool: JsonSchemaLike, selectedToolkit: ToolkitLike | undefined): boolean =>
-  !schemaForTool.properties &&
-  !schemaForTool.inputSchema &&
-  isMcpToolkit(selectedToolkit) &&
-  Boolean(selectedToolkit?.settings?.available_mcp_tools);
+  !schemaForTool.properties && !schemaForTool.inputSchema && isMcpToolkit(selectedToolkit);
 
 export const getRequiredInputsAndTooltips = (
   toolkitTypes: ToolkitTypeSchemas | undefined,

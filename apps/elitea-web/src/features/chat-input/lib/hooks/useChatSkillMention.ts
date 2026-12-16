@@ -33,7 +33,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
-import { normaliseSkills } from '@/entities/skill';
+import { isUserInvocable, normaliseSkills } from '@/entities/skill';
 import type { Skill, SkillWire } from '@/entities/skill';
 import type { Participant } from '@/entities/participant';
 import { useListApplicationSkills } from '@/shared/api/generated/skills/skills';
@@ -43,7 +43,7 @@ import { MentionPhase, SKILL_TRIGGER } from '../constants/mention.constants';
 import type { MentionPhaseValue } from '../constants/mention.constants';
 import { parseMentionRanges } from '../utils/instructionsMention.utils';
 import { handleSkillListKey } from './skillMentionKeys';
-import { useProjectSkillList } from './useProjectSkillList';
+import { invocableEntries, useProjectSkillList } from './useProjectSkillList';
 import { useSkillPins } from './useSkillPins';
 import { untrustedSkillIds } from './useSkillPickerTrust';
 import type { ProjectSkillEntry, ProjectSkillList } from './useProjectSkillList';
@@ -68,6 +68,8 @@ interface SkillMentionItem extends MentionableItem {
   readonly pinned?: boolean;
   /** The skill's text was written in another project and this project has not trusted it (A1.6): the model gets it as quoted data. */
   readonly untrusted?: boolean;
+  /** The skill's `argument-hint` frontmatter (client contract 1.134): what to write after `~name`, shown beside it. */
+  readonly argumentHint?: string;
 }
 
 /** A committed "~skill" reference found in the current input text. Not exported beyond this module — same rationale as `SkillMentionItem` above. */
@@ -89,15 +91,22 @@ function toVersionIdNumber(value: string | number | undefined): number | undefin
   return Number.isFinite(parsed) && parsed !== 0 ? parsed : undefined;
 }
 
+/** A skill's description and argument hint (client contract 1.134), each only when it has one. */
+function optionalText(skill: { readonly description?: string | undefined; readonly argumentHint?: string | undefined }): Pick<SkillMentionItem, 'description' | 'argumentHint'> {
+  return { ...(skill.description !== undefined ? { description: skill.description } : {}), ...(skill.argumentHint !== undefined ? { argumentHint: skill.argumentHint } : {}) };
+}
+
+/** The agent version's skills the menu offers: a skill whose frontmatter says `user-invocable: false` is left out (client contract 1.134, issue 3895). */
 function toSkillMentionItems(skills: readonly Skill[]): SkillMentionItem[] {
   return skills
+    .filter(isUserInvocable)
     .map(
       (skill): SkillMentionItem => ({
         name: skill.name,
         skillId: skill.id,
         isToolkit: false,
         isProject: false,
-        ...(skill.description !== undefined ? { description: skill.description } : {}),
+        ...optionalText(skill),
       }),
     )
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -153,7 +162,7 @@ export function withProjectSkills(
   const taken = new Set(versionItems.map((item) => item.name.trim().toLowerCase()));
   const extra = project
     .filter((skill) => !taken.has(skill.name.trim().toLowerCase()))
-    .map((skill): SkillMentionItem => ({ name: skill.name, skillId: skill.id, isToolkit: false, isProject: true, ...(skill.description !== undefined ? { description: skill.description } : {}) }))
+    .map((skill): SkillMentionItem => ({ name: skill.name, skillId: skill.id, isToolkit: false, isProject: true, ...optionalText(skill) }))
     // The conversation's pinned skills first (ADR-0050 amendment 1), then the rest, each group alphabetical.
     .sort((a, b) => Number(pinnedIds.has(String(b.skillId))) - Number(pinnedIds.has(String(a.skillId))) || a.name.localeCompare(b.name));
   return [...versionItems, ...extra];
@@ -220,7 +229,7 @@ function useProjectSkillIds(
     async (text: string): Promise<readonly string[]> => {
       const known = projectSkillIdsFor(text);
       if (known !== null) return known;
-      return mentionedProjectSkillIds(text, withProjectSkills(versionItems, await resolveProject()));
+      return mentionedProjectSkillIds(text, withProjectSkills(versionItems, invocableEntries(await resolveProject())));
     },
     [projectSkillIdsFor, versionItems, resolveProject],
   );
@@ -279,7 +288,7 @@ export function useChatSkillMention({ chatInput, activeParticipant, fallbackAppV
   }, [applicationSkillsQuery.data]);
 
   const projectEntries = projectSkills.entries;
-  const mentionableItems = useMemo(() => withProjectSkills(versionItems, projectEntries, pinnedIds), [versionItems, projectEntries, pinnedIds]);
+  const mentionableItems = useMemo(() => withProjectSkills(versionItems, invocableEntries(projectEntries), pinnedIds), [versionItems, projectEntries, pinnedIds]);
 
   const resetSkill = useCallback(() => {
     mentionAnchorRef.current = null;
@@ -315,8 +324,11 @@ export function useChatSkillMention({ chatInput, activeParticipant, fallbackAppV
   const untrustedIds = useMemo(() => untrustedSkillIds(pins, projectEntries), [pins, projectEntries]);
   const filteredItems = useMemo(() => markItems(matchingItems, pinnedIds, untrustedIds), [matchingItems, pinnedIds, untrustedIds]);
   const pinnableSkills = useMemo(
-    () => (conversationId === undefined || !canUseProjectSkills ? undefined : markItems(mentionableItems.filter((item) => item.isProject), pinnedIds, untrustedIds)),
-    [conversationId, canUseProjectSkills, mentionableItems, pinnedIds, untrustedIds],
+    () =>
+      conversationId === undefined || !canUseProjectSkills
+        ? undefined
+        : markItems(withProjectSkills(versionItems, invocableEntries(projectEntries, pinnedIds), pinnedIds).filter((item) => item.isProject), pinnedIds, untrustedIds),
+    [conversationId, canUseProjectSkills, versionItems, projectEntries, pinnedIds, untrustedIds],
   );
 
   useEffect(() => {

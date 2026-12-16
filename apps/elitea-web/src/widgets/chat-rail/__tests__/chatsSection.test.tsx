@@ -5,7 +5,8 @@
  * conversation opens for it), the open conversation highlighted (also after
  * the list is read again), Local work threads left out, Archive asks first
  * and takes the row away (and keeps it away when the list mounts again), Fork
- * opens the new chat, and the trailing "Archived" row opens the archived chats page.
+ * opens the new chat, a folder delete the server refuses is told in a toast,
+ * and the trailing "Archived" row opens the archived chats page.
  */
 import { useState } from 'react';
 
@@ -40,7 +41,7 @@ const LISTING = {
   total_folders: 0,
 };
 
-function Section({ canArchive = true }: { readonly canArchive?: boolean }): React.JSX.Element {
+function Section({ canArchive = true, canDeleteFolder = false }: { readonly canArchive?: boolean; readonly canDeleteFolder?: boolean }): React.JSX.Element {
   const location = useLocation();
   // A remount of the list over the same query cache (the sidebar collapsed and opened again).
   const [shown, setShown] = useState(true);
@@ -49,15 +50,15 @@ function Section({ canArchive = true }: { readonly canArchive?: boolean }): Reac
       <button type="button" onClick={() => setShown((current) => !current)}>
         toggle list
       </button>
-      {shown && <ChatsSection projectId="42" pathname={location.pathname} canArchive={canArchive} />}
+      {shown && <ChatsSection projectId="42" pathname={location.pathname} canArchive={canArchive} canDeleteFolder={canDeleteFolder} />}
       <p data-testid="where">{location.pathname}</p>
       <Outlet />
     </>
   );
 }
 
-function mount(path = '/chat/72', canArchive = true) {
-  const rootRoute = createRootRoute({ component: () => <Section canArchive={canArchive} /> });
+function mount(path = '/chat/72', canArchive = true, canDeleteFolder = false) {
+  const rootRoute = createRootRoute({ component: () => <Section canArchive={canArchive} canDeleteFolder={canDeleteFolder} /> });
   const page = () => null;
   const router = createRouter({
     routeTree: rootRoute.addChildren([
@@ -225,6 +226,24 @@ describe('ChatsSection', () => {
     expect(archived).toEqual(['75']);
   });
 
+  it('tells the person when a folder cannot be deleted, and keeps the folder (issue 3702)', async () => {
+    server.use(
+      http.get('*/elitea_core/folder/prompt_lib/:projectId', () =>
+        HttpResponse.json({ ...LISTING, folders: [{ id: 'f1', name: 'Alpha', owner_id: 3, conversations: [row('79', 'In a folder', { folder_id: 1 })], total: 1, offset: 1 }], total_folders: 1 }),
+      ),
+      http.delete('*/elitea_core/folder/prompt_lib/:projectId/:folderId', () => HttpResponse.json({ error: 'the folder could not be deleted' }, { status: 409 })),
+    );
+    const user = userEvent.setup();
+    mount('/chat/72', true, true);
+    const folder = await screen.findByTestId('shell-chats-folder');
+    await user.click(within(folder).getByTestId('shell-chats-folder-more'));
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete…' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('the folder could not be deleted');
+    expect(screen.getByTestId('shell-chats-folder')).toHaveTextContent('Alpha');
+  });
+
   it('disables Archive without the archive right (the server would answer 403)', async () => {
     const user = userEvent.setup();
     mount('/chat/72', false);
@@ -360,5 +379,83 @@ describe('ChatsSection', () => {
     } finally {
       registry.restore();
     }
+  });
+});
+
+/**
+ * Issue 3915: a group's "N needs you" finds those chats. One among the rows
+ * the list holds opens; more than one filters the group to them.
+ */
+describe('ChatsSection — "N needs you" finds the chats (issue 3915)', () => {
+  const now = new Date().toISOString();
+  const waiting = { activity: { state: 'needs_you', since: now }, last_activity_at: now, unread: true };
+  const idle = { activity: { state: 'idle', since: now }, last_activity_at: now, unread: false };
+  const listing = (today: readonly ReturnType<typeof row>[], yesterday: readonly ReturnType<typeof row>[]) =>
+    http.get('*/elitea_core/folder/prompt_lib/:projectId', () =>
+      HttpResponse.json({
+        pinned: { conversations: [], needs_you: 0 },
+        folders: [],
+        date_groups: [
+          { name: 'Today', total: today.length, offset: today.length, conversations: today },
+          { name: 'Yesterday', total: yesterday.length, offset: yesterday.length, conversations: yesterday },
+        ],
+        total_folders: 0,
+      }),
+    );
+
+  it('opens the one chat that needs the person, from a closed group', async () => {
+    server.use(listing([row('72', 'quick overview', idle)], [row('75', 'waiting on me', waiting), row('76', 'old notes', idle)]));
+    const user = userEvent.setup();
+    const router = mount('/chat');
+    const button = await screen.findByRole('button', { name: '1 needs you' });
+    await user.click(button);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/chat/75'));
+  });
+
+  it('loads the next page instead of showing an empty filter when none of the waiting chats is loaded yet', async () => {
+    const pages: string[] = [];
+    server.use(
+      http.get('*/elitea_core/folder/prompt_lib/:projectId', ({ request }) => {
+        const url = new URL(request.url);
+        if (url.searchParams.has('date_group')) {
+          pages.push(url.searchParams.get('date_group') ?? '');
+          return HttpResponse.json({ conversations: [row('77', 'paged-in wait', waiting)], total: 3 });
+        }
+        return HttpResponse.json({
+          pinned: { conversations: [], needs_you: 0 },
+          folders: [],
+          date_groups: [{ name: 'Today', total: 3, offset: 2, needs_you: 1, conversations: [row('72', 'first idle', idle), row('73', 'second idle', idle)] }],
+          total_folders: 0,
+        });
+      }),
+    );
+    const user = userEvent.setup();
+    mount('/chat');
+    await screen.findByText('second idle');
+    await user.click(screen.getByRole('button', { name: '1 needs you' }));
+    await waitFor(() => expect(pages).toEqual(['Today']));
+    expect(screen.queryByTestId('shell-chats-show-all')).toBeNull();
+    expect(screen.getByText('first idle')).toBeInTheDocument();
+    expect(await screen.findByText('paged-in wait')).toBeInTheDocument();
+  });
+
+  it('shows only the chats that need the person, and all of them again on "Show all chats"', async () => {
+    server.use(listing([row('72', 'first wait', waiting), row('73', 'just chatting', idle), row('74', 'second wait', waiting)], []));
+    const user = userEvent.setup();
+    const router = mount('/chat');
+    await screen.findByText('just chatting');
+
+    const button = screen.getByRole('button', { name: '2 needs you' });
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('just chatting')).toBeNull();
+    expect(screen.getByText('first wait')).toBeInTheDocument();
+    expect(screen.getByText('second wait')).toBeInTheDocument();
+    // The group header's own button is untouched: the group stays open and nothing navigates.
+    expect(router.state.location.pathname).toBe('/chat');
+
+    await user.click(within(screen.getByTestId('shell-chats-show-all')).getByRole('button'));
+    expect(await screen.findByText('just chatting')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '2 needs you' })).toHaveAttribute('aria-pressed', 'false');
   });
 });

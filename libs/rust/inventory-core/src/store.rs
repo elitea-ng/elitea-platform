@@ -256,6 +256,21 @@ pub trait GraphStore: Send + Sync {
         completion: &Completion<'_>,
     ) -> impl Future<Output = Result<i64, Self::Error>> + Send;
 
+    /// [`GraphStore::complete`], with `warning` on the `completed` status
+    /// (its `error_message`) in the same transaction: the run completed,
+    /// but not everything was read (#3925). A store that keeps no warning
+    /// commits as `complete` does.
+    fn complete_with_warning(
+        &self,
+        key: GraphKey,
+        graph: &Graph,
+        completion: &Completion<'_>,
+        warning: &str,
+    ) -> impl Future<Output = Result<i64, Self::Error>> + Send {
+        let _ = warning;
+        self.complete(key, graph, completion)
+    }
+
     /// The `sources_status.json` document of the graph:
     /// `{sources: {toolkit_id: {...}}, last_modified}`.
     fn status_document(

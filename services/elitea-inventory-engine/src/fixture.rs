@@ -389,6 +389,25 @@ fn bucket(params: &Map<String, Value>) -> String {
 
 fn run_ingestion(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
     let label = source_label_for(params);
+    if params.get("estimate_only").is_some_and(py_truthy) {
+        // The host fixture's estimate (`fixtureEstimate`, #3889): numbers,
+        // and nothing landed.
+        let document = json!({
+            "source": label, "branch": "main",
+            "file_patterns": null, "exclude_patterns": null,
+            "files_selected": 12, "files": 12, "unchanged_files": 0,
+            "bytes": 48_000, "model_files": 12, "chunks": 60, "model_calls": 132,
+            "threshold": {"files": 2_000, "chunks": 20_000},
+            "confirmation_required": false,
+        });
+        return answer(
+            params,
+            &document,
+            format!(
+                "Estimate for source {label} (branch main): 12 files to read (46.8 KB, 0 unchanged), 60 chunks for the model, at most 132 model calls."
+            ),
+        );
+    }
     let document = graph_document(graph, &label);
     let status = json!({"sources": [{
         "source": label, "status": "completed",
@@ -766,7 +785,24 @@ fn query_graph(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
 fn investigate(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
     let question = first_str(params, &["question", "query"]).trim().to_owned();
     let matches = graph.matching(&question.to_lowercase());
-    let cited: Vec<&str> = matches.iter().map(|entity| entity.id.as_str()).collect();
+    // The engine's `citations` shape (src/investigate/mod.rs): entities by
+    // NAME, then each distinct source file once — as the Go fixture answers.
+    let mut citations: Vec<Value> = matches
+        .iter()
+        .map(|entity| json!({"entity_name": entity.name}))
+        .collect();
+    let mut files: Vec<(&str, &str)> = Vec::new();
+    for entity in &matches {
+        let file = (entity.source_toolkit.as_str(), entity.file_path.as_str());
+        if !files.contains(&file) {
+            files.push(file);
+        }
+    }
+    citations.extend(
+        files
+            .iter()
+            .map(|(source, path)| json!({"source_toolkit": source, "file_path": path})),
+    );
     let lines: Vec<String> = matches
         .iter()
         .map(|entity| format!("- {} ({})", entity.name, entity.file_path))
@@ -781,7 +817,7 @@ fn investigate(graph: &FixtureGraph, params: &Map<String, Value>) -> Value {
     }
     answer(
         params,
-        &json!({"question": question, "answer": text, "entities": cited}),
+        &json!({"question": question, "answer": text, "citations": citations}),
         text,
     )
 }
@@ -961,6 +997,23 @@ mod tests {
         assert_eq!(graph.entities.len(), 6);
         assert_eq!(graph.relations.len(), 5);
         assert_eq!(graph.source_names(), ["code", "docs"]);
+    }
+
+    #[test]
+    fn an_estimate_answers_numbers_and_no_artifacts() {
+        let graph = FixtureGraph::parse(PACKAGED_GRAPH).unwrap_or_else(|e| panic!("{e}"));
+        let params = json!({
+            "estimate_only": true, "output_format": "json",
+            "source": {"type": "github", "toolkit_id": 12},
+        });
+        let params = params.as_object().unwrap_or_else(|| unreachable!());
+        let reply = run_ingestion(&graph, params);
+        assert_eq!(reply.get("artifacts"), None, "{reply}");
+        let document: Value = serde_json::from_str(reply["result"].as_str().unwrap_or_default())
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(document["source"], json!("github:12"));
+        assert_eq!(document["chunks"], json!(60));
+        assert_eq!(document["confirmation_required"], json!(false));
     }
 
     #[test]

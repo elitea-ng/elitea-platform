@@ -26,6 +26,7 @@ mod source;
 mod symbols;
 #[cfg(test)]
 mod tests;
+pub(crate) mod tsconfig;
 
 use super::LanguageParser;
 use super::ParseOptions;
@@ -39,6 +40,8 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 /// Maximum barrel re-export (`export ... from`) hops followed in TS/JS.
 pub const MAX_BARREL_HOPS: usize = 6;
+
+pub(in crate::typescript) type FieldOwnerKey = (usize, String, String);
 
 pub(super) fn is_ts_excluded_receiver_type(name: &str) -> bool {
     matches!(
@@ -87,7 +90,666 @@ pub(super) fn is_ts_excluded_receiver_type(name: &str) -> bool {
             | "arraybuffer"
             | "sharedarraybuffer"
             | "dataview"
+            | "returntype"
+            | "instancetype"
+            | "parameters"
+            | "constructorparameters"
+            | "thisparametertype"
+            | "omitthisparameter"
+            | "awaited"
+            | "nonnullable"
+            | "extract"
+            | "exclude"
     )
+}
+
+#[derive(Default)]
+pub(in crate::typescript) struct TsTypeScopeFrame {
+    pub(in crate::typescript) names: HashMap<String, bool>,
+    pub(in crate::typescript) local_types: HashMap<String, bool>,
+    pub(in crate::typescript) poison_all: bool,
+}
+
+#[derive(Default)]
+pub(in crate::typescript) struct TsBlockedTypeScopes {
+    frames: Vec<TsTypeScopeFrame>,
+}
+
+impl TsBlockedTypeScopes {
+    pub(in crate::typescript) fn push_type_params(
+        &mut self,
+        node: tree_sitter::Node<'_>,
+        source: &Source,
+    ) {
+        self.frames.push(collect_ts_type_param_frame(node, source));
+    }
+
+    pub(in crate::typescript) fn push_local_types(
+        &mut self,
+        container: tree_sitter::Node<'_>,
+        source: &Source,
+    ) {
+        self.frames
+            .push(collect_ts_local_type_frame(container, source));
+    }
+
+    pub(in crate::typescript) fn push_single_local_type(&mut self, name: &str) {
+        let mut frame = TsTypeScopeFrame::default();
+        if !name.is_empty() {
+            frame.local_types.insert(name.to_owned(), true);
+        }
+        self.frames.push(frame);
+    }
+
+    pub(in crate::typescript) fn pop(&mut self) {
+        self.frames.pop();
+    }
+
+    pub(in crate::typescript) fn is_blocked(&self, name: &str) -> bool {
+        self.frames
+            .iter()
+            .rev()
+            .any(|f| f.poison_all || f.names.contains_key(name) || f.local_types.contains_key(name))
+    }
+
+    pub(in crate::typescript) fn is_poisoned(&self) -> bool {
+        self.frames.iter().rev().any(|f| f.poison_all)
+    }
+
+    pub(in crate::typescript) fn is_local_type_or_ns(&self, name: &str) -> bool {
+        self.frames
+            .iter()
+            .rev()
+            .any(|f| f.local_types.contains_key(name))
+    }
+
+    pub(in crate::typescript) fn is_type_param_or_poisoned(&self, name: &str) -> bool {
+        self.frames
+            .iter()
+            .rev()
+            .any(|f| f.poison_all || f.names.contains_key(name))
+    }
+
+    pub(in crate::typescript) fn has_type_param(&self, name: &str) -> bool {
+        self.frames.iter().rev().any(|f| f.names.contains_key(name))
+    }
+
+    pub(in crate::typescript) fn current_local_type_names(&self) -> Vec<String> {
+        self.frames
+            .last()
+            .map(|f| f.local_types.keys().cloned().collect())
+            .unwrap_or_default()
+    }
+}
+
+fn is_ts_type_param_modifier(name: &str) -> bool {
+    matches!(name, "" | "in" | "out" | "const")
+}
+
+fn commit_ts_param_slot_tokens(
+    slot_tokens: &mut Vec<String>,
+    names: &mut HashMap<String, bool>,
+    extracted_any: &mut bool,
+    saw_bad: &mut bool,
+) {
+    if slot_tokens.is_empty() {
+        return;
+    }
+    let orig_len = slot_tokens.len();
+    let mut idx = 0usize;
+    while idx + 1 < orig_len && is_ts_type_param_modifier(&slot_tokens[idx]) {
+        idx += 1;
+    }
+    if idx + 1 == orig_len {
+        let cand = &slot_tokens[idx];
+        let allow_as_param_name = !is_ts_type_param_modifier(cand)
+            || (orig_len >= 2 && matches!(cand.as_str(), "out" | "in"));
+        if allow_as_param_name && !cand.is_empty() {
+            names.insert(cand.clone(), true);
+            *extracted_any = true;
+        } else {
+            *saw_bad = true;
+        }
+    } else {
+        *saw_bad = true;
+    }
+    slot_tokens.clear();
+}
+
+fn collect_ts_error_type_param_step(
+    ch: tree_sitter::Node<'_>,
+    source: &Source,
+    names: &mut HashMap<String, bool>,
+    extracted_any: &mut bool,
+    saw_bad: &mut bool,
+    skip_until_comma: &mut bool,
+    slot_tokens: &mut Vec<String>,
+) {
+    match ch.kind() {
+        "comment" | "<" | ">" => {}
+        "," => {
+            commit_ts_param_slot_tokens(slot_tokens, names, extracted_any, saw_bad);
+            *skip_until_comma = false;
+        }
+        "extends" | "=" | ":" | "constraint" | "default_type" | "type_annotation"
+        | "type_arguments" => {
+            commit_ts_param_slot_tokens(slot_tokens, names, extracted_any, saw_bad);
+            *skip_until_comma = true;
+        }
+        "in" | "out" | "const" => {
+            if !*skip_until_comma {
+                slot_tokens.push(ch.kind().to_owned());
+            }
+        }
+        "type_identifier" | "identifier" => {
+            if !*skip_until_comma {
+                let nm = ast::text(source, ch);
+                if !nm.is_empty() {
+                    slot_tokens.push(nm.to_owned());
+                }
+            }
+        }
+        "ERROR" | "type_parameter" | "type_parameters" => {
+            collect_ts_error_type_param_idents_inner(
+                ch,
+                source,
+                names,
+                extracted_any,
+                saw_bad,
+                skip_until_comma,
+                slot_tokens,
+            );
+        }
+        _ => {
+            if ch.is_missing() || ch.kind() == "missing" {
+                if !*skip_until_comma {
+                    *saw_bad = true;
+                }
+                return;
+            }
+            if !*skip_until_comma && !ch.is_named() && ast::text(source, ch).is_empty() {
+                return;
+            }
+            if !*skip_until_comma && !ast::children(ch).is_empty() {
+                collect_ts_error_type_param_idents_inner(
+                    ch,
+                    source,
+                    names,
+                    extracted_any,
+                    saw_bad,
+                    skip_until_comma,
+                    slot_tokens,
+                );
+            } else if !*skip_until_comma {
+                *saw_bad = true;
+            }
+        }
+    }
+}
+
+fn collect_ts_error_type_param_idents_inner(
+    node: tree_sitter::Node<'_>,
+    source: &Source,
+    names: &mut HashMap<String, bool>,
+    extracted_any: &mut bool,
+    saw_bad: &mut bool,
+    skip_until_comma: &mut bool,
+    slot_tokens: &mut Vec<String>,
+) {
+    for ch in ast::children(node) {
+        collect_ts_error_type_param_step(
+            ch,
+            source,
+            names,
+            extracted_any,
+            saw_bad,
+            skip_until_comma,
+            slot_tokens,
+        );
+    }
+}
+
+fn collect_ts_error_type_param_idents(
+    node: tree_sitter::Node<'_>,
+    source: &Source,
+    names: &mut HashMap<String, bool>,
+    extracted_any: &mut bool,
+    skip_until_comma: &mut bool,
+) -> bool {
+    let mut saw_bad = false;
+    let mut slot_tokens = Vec::new();
+    collect_ts_error_type_param_idents_inner(
+        node,
+        source,
+        names,
+        extracted_any,
+        &mut saw_bad,
+        skip_until_comma,
+        &mut slot_tokens,
+    );
+    commit_ts_param_slot_tokens(&mut slot_tokens, names, extracted_any, &mut saw_bad);
+    saw_bad
+}
+
+#[derive(Default, PartialEq, Eq)]
+enum RawAngleState {
+    #[default]
+    Idle,
+    Open,
+    Closed,
+}
+
+#[derive(Default)]
+struct RawAngleParamScan {
+    state: RawAngleState,
+    skip_until_comma: bool,
+    extracted: bool,
+    saw_bad: bool,
+    slot_tokens: Vec<String>,
+}
+
+impl RawAngleParamScan {
+    fn start(&mut self) {
+        self.state = RawAngleState::Open;
+        self.skip_until_comma = false;
+        self.extracted = false;
+        self.saw_bad = false;
+        self.slot_tokens.clear();
+    }
+
+    fn is_open(&self) -> bool {
+        self.state == RawAngleState::Open
+    }
+
+    fn step(&mut self, ch: tree_sitter::Node<'_>, source: &Source, frame: &mut TsTypeScopeFrame) {
+        if ch.kind() == ">" && !ch.is_missing() {
+            commit_ts_param_slot_tokens(
+                &mut self.slot_tokens,
+                &mut frame.names,
+                &mut self.extracted,
+                &mut self.saw_bad,
+            );
+            self.state = RawAngleState::Closed;
+            if !self.extracted || self.saw_bad {
+                frame.poison_all = true;
+            }
+        } else {
+            collect_ts_error_type_param_step(
+                ch,
+                source,
+                &mut frame.names,
+                &mut self.extracted,
+                &mut self.saw_bad,
+                &mut self.skip_until_comma,
+                &mut self.slot_tokens,
+            );
+        }
+    }
+}
+
+fn scan_pre_lparen_params(
+    formal_params: tree_sitter::Node<'_>,
+    source: &Source,
+    frame: &mut TsTypeScopeFrame,
+    raw: &mut RawAngleParamScan,
+    has_type_params: bool,
+) {
+    let mut pre = RawAngleParamScan::default();
+    let mut saw_pre = false;
+    for pc in ast::children(formal_params) {
+        if pc.kind() == "(" {
+            break;
+        }
+        if pc.kind() == "comment" {
+            continue;
+        }
+        saw_pre = true;
+        if raw.is_open() {
+            raw.step(pc, source, frame);
+        } else {
+            pre.step(pc, source, frame);
+        }
+    }
+    if saw_pre && !pre.slot_tokens.is_empty() {
+        commit_ts_param_slot_tokens(
+            &mut pre.slot_tokens,
+            &mut frame.names,
+            &mut pre.extracted,
+            &mut pre.saw_bad,
+        );
+    }
+    if saw_pre && (!pre.extracted || pre.saw_bad) && !has_type_params && !raw.is_open() {
+        frame.poison_all = true;
+    }
+}
+
+fn split_ts_type_param_header<'a>(
+    node: tree_sitter::Node<'a>,
+    source: &Source,
+    frame: &mut TsTypeScopeFrame,
+) -> Option<tree_sitter::Node<'a>> {
+    let mut params_opt = None;
+    let mut raw = RawAngleParamScan::default();
+    for ch in ast::children(node) {
+        if matches!(
+            ch.kind(),
+            "interface_body"
+                | "class_body"
+                | "formal_parameters"
+                | "statement_block"
+                | "type_annotation"
+                | "enum_body"
+        ) {
+            if ch.kind() == "formal_parameters" {
+                scan_pre_lparen_params(ch, source, frame, &mut raw, params_opt.is_some());
+            }
+            break;
+        }
+        if raw.is_open() {
+            raw.step(ch, source, frame);
+            continue;
+        }
+        if ch.kind() == "<" {
+            raw.start();
+            continue;
+        }
+        match ch.kind() {
+            "type_parameters" => {
+                params_opt = Some(ch);
+            }
+            "ERROR" | "type_arguments" => {
+                let mut skip_until_comma = false;
+                let mut extracted = false;
+                let saw_bad = collect_ts_error_type_param_idents(
+                    ch,
+                    source,
+                    &mut frame.names,
+                    &mut extracted,
+                    &mut skip_until_comma,
+                );
+                if !extracted || saw_bad {
+                    frame.poison_all = true;
+                }
+            }
+            kind if ch.has_error()
+                && !matches!(
+                    kind,
+                    "class_heritage"
+                        | "extends_type_clause"
+                        | "implements_clause"
+                        | "decorator"
+                        | "computed_property_name"
+                ) =>
+            {
+                let mut skip_until_comma = false;
+                let mut extracted = false;
+                let saw_bad = collect_ts_error_type_param_idents(
+                    ch,
+                    source,
+                    &mut frame.names,
+                    &mut extracted,
+                    &mut skip_until_comma,
+                );
+                if !extracted || saw_bad {
+                    frame.poison_all = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    if raw.is_open() {
+        frame.poison_all = true;
+    }
+    params_opt
+}
+
+pub(in crate::typescript) fn collect_ts_type_param_frame(
+    node: tree_sitter::Node<'_>,
+    source: &Source,
+) -> TsTypeScopeFrame {
+    let mut frame = TsTypeScopeFrame::default();
+    let Some(params) = split_ts_type_param_header(node, source, &mut frame) else {
+        return frame;
+    };
+    if params.has_error() {
+        let has_close_angle = ast::children(params)
+            .into_iter()
+            .any(|c| c.kind() == ">" && !c.is_missing());
+        let mut skip_until_comma = false;
+        let mut extracted = false;
+        let saw_bad = collect_ts_error_type_param_idents(
+            params,
+            source,
+            &mut frame.names,
+            &mut extracted,
+            &mut skip_until_comma,
+        );
+        if !extracted || saw_bad || !has_close_angle {
+            frame.poison_all = true;
+        }
+        return frame;
+    }
+    let mut saw_unparsed = false;
+    for ch in ast::children(params) {
+        match ch.kind() {
+            "type_parameter" => {
+                if let Some(id) = ch
+                    .child_by_field_name("name")
+                    .or_else(|| ast::find_child(ch, &["type_identifier", "identifier"]))
+                {
+                    let nm = ast::text(source, id);
+                    let has_modifier = ast::children(ch)
+                        .into_iter()
+                        .any(|c| is_ts_type_param_modifier(c.kind()));
+                    if nm.is_empty()
+                        || (is_ts_type_param_modifier(nm)
+                            && (!has_modifier || !matches!(nm, "out" | "in")))
+                    {
+                        saw_unparsed = true;
+                    } else {
+                        frame.names.insert(nm.to_owned(), true);
+                    }
+                } else {
+                    saw_unparsed = true;
+                }
+            }
+            "," | "<" | ">" | "comment" => {}
+            _ => {
+                saw_unparsed = true;
+            }
+        }
+    }
+    if saw_unparsed {
+        frame.poison_all = true;
+    }
+    frame
+}
+
+fn leftmost_nested_ident<'n>(node: tree_sitter::Node<'_>, source: &'n Source) -> Option<&'n str> {
+    let mut cur = node;
+    for _ in 0..16 {
+        match cur.kind() {
+            "identifier" | "type_identifier" => {
+                let s = ast::text(source, cur);
+                return (!s.is_empty()).then_some(s);
+            }
+            "nested_identifier" | "nested_type_identifier" => {
+                let first = ast::children(cur).into_iter().find(|c| {
+                    matches!(
+                        c.kind(),
+                        "identifier"
+                            | "type_identifier"
+                            | "nested_identifier"
+                            | "nested_type_identifier"
+                    )
+                })?;
+                cur = first;
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+fn collect_stmt_local_types(
+    stmt: tree_sitter::Node<'_>,
+    source: &Source,
+    out: &mut HashMap<String, bool>,
+) {
+    match stmt.kind() {
+        "class_declaration"
+        | "abstract_class_declaration"
+        | "interface_declaration"
+        | "type_alias_declaration" => {
+            if let Some(id) = ast::find_child(stmt, &["type_identifier", "identifier"]) {
+                let nm = ast::text(source, id);
+                if !nm.is_empty() {
+                    out.insert(nm.to_owned(), true);
+                }
+            }
+        }
+        "enum_declaration" => {
+            if let Some(id) = stmt
+                .child_by_field_name("name")
+                .or_else(|| ast::find_child(stmt, &["identifier"]))
+            {
+                let nm = ast::text(source, id);
+                if !nm.is_empty() {
+                    out.insert(nm.to_owned(), true);
+                }
+            }
+        }
+        "import_alias" => {
+            if let Some(id) = ast::find_child(stmt, &["identifier", "type_identifier"]) {
+                let nm = ast::text(source, id);
+                if !nm.is_empty() {
+                    out.insert(nm.to_owned(), true);
+                }
+            }
+        }
+        "import_statement" => {
+            for ch in ast::children(stmt) {
+                if ch.kind() == "import_alias" {
+                    collect_stmt_local_types(ch, source, out);
+                }
+            }
+        }
+        "internal_module" | "module" if stmt.is_named() => {
+            if let Some(name_node) = stmt.child_by_field_name("name")
+                && let Some(root) = leftmost_nested_ident(name_node, source)
+            {
+                out.insert(root.to_owned(), true);
+            }
+        }
+        "export_statement" => {
+            for ch in ast::children(stmt) {
+                if ch.is_named() {
+                    collect_stmt_local_types(ch, source, out);
+                }
+            }
+        }
+        "ambient_declaration" => {
+            let is_global = ast::find_child(stmt, &["property_identifier", "identifier"])
+                .is_some_and(|n| ast::text(source, n) == "global");
+            if !is_global {
+                for ch in ast::children(stmt) {
+                    if ch.is_named() {
+                        collect_stmt_local_types(ch, source, out);
+                    }
+                }
+            }
+        }
+        "expression_statement" => {
+            for ch in ast::children(stmt) {
+                if matches!(ch.kind(), "internal_module" | "module") && ch.is_named() {
+                    collect_stmt_local_types(ch, source, out);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+pub(in crate::typescript) fn collect_ts_local_type_frame(
+    container: tree_sitter::Node<'_>,
+    source: &Source,
+) -> TsTypeScopeFrame {
+    let mut frame = TsTypeScopeFrame::default();
+    if container.kind() == "switch_body" {
+        for arm in ast::children(container) {
+            if matches!(arm.kind(), "switch_case" | "switch_default") {
+                for ch in ast::children(arm) {
+                    collect_stmt_local_types(ch, source, &mut frame.local_types);
+                }
+            }
+        }
+    } else {
+        for ch in ast::children(container) {
+            collect_stmt_local_types(ch, source, &mut frame.local_types);
+        }
+    }
+    frame
+}
+
+pub(in crate::typescript) fn is_error_recovered_module_block(node: tree_sitter::Node<'_>) -> bool {
+    if node.kind() != "statement_block" {
+        return false;
+    }
+    if let Some(parent) = node.parent() {
+        if matches!(
+            parent.kind(),
+            "internal_module" | "module" | "ambient_declaration"
+        ) {
+            return false;
+        }
+        if matches!(
+            parent.kind(),
+            "ERROR"
+                | "interface_declaration"
+                | "interface_body"
+                | "object_type"
+                | "type_alias_declaration"
+                | "call_signature"
+                | "method_signature"
+                | "construct_signature"
+        ) {
+            return true;
+        }
+    } else {
+        return true;
+    }
+    ast::children(node)
+        .into_iter()
+        .any(|c| matches!(c.kind(), "export_statement" | "import_statement"))
+}
+
+pub(in crate::typescript) fn ts_function_type_return(
+    node: tree_sitter::Node<'_>,
+    source: &Source,
+    scopes: &TsBlockedTypeScopes,
+) -> (Option<String>, Option<String>) {
+    let Some(ty) = ts_unwrap_non_nullish_type(node, source) else {
+        return (None, None);
+    };
+    if ty.kind() != "function_type" {
+        return (None, None);
+    }
+    let own = collect_ts_type_param_frame(ty, source);
+    if own.poison_all {
+        return (None, None);
+    }
+    let ret = ty.child_by_field_name("return_type").or_else(|| {
+        ast::children(ty)
+            .into_iter()
+            .rfind(|c| c.is_named() && !matches!(c.kind(), "formal_parameters" | "type_parameters"))
+    });
+    match ret {
+        Some(r) => (
+            ts_single_named_type(r, source, scopes).filter(|n| !own.names.contains_key(n)),
+            ts_awaited_single_named_type(r, source, scopes).filter(|n| !own.names.contains_key(n)),
+        ),
+        None => (None, None),
+    }
 }
 
 pub(in crate::typescript) fn ts_nested_type_name(
@@ -147,16 +809,17 @@ fn is_ts_nullish_type_node(node: tree_sitter::Node<'_>, source: &Source) -> bool
 pub(in crate::typescript) fn ts_single_named_type(
     node: tree_sitter::Node<'_>,
     source: &Source,
+    scopes: &TsBlockedTypeScopes,
 ) -> Option<String> {
     match node.kind() {
         "type_annotation" => ast::children(node)
             .into_iter()
             .find(|c| c.kind() != ":")
-            .and_then(|c| ts_single_named_type(c, source)),
+            .and_then(|c| ts_single_named_type(c, source, scopes)),
         "parenthesized_type" => ast::children(node)
             .into_iter()
             .find(tree_sitter::Node::is_named)
-            .and_then(|c| ts_single_named_type(c, source)),
+            .and_then(|c| ts_single_named_type(c, source, scopes)),
         "readonly_type" => {
             let inner = ast::children(node)
                 .into_iter()
@@ -164,7 +827,7 @@ pub(in crate::typescript) fn ts_single_named_type(
             if matches!(inner.kind(), "array_type" | "tuple_type") {
                 None
             } else {
-                ts_single_named_type(inner, source)
+                ts_single_named_type(inner, source, scopes)
             }
         }
         "union_type" => {
@@ -175,7 +838,7 @@ pub(in crate::typescript) fn ts_single_named_type(
                 .filter(|a| !is_ts_nullish_type_node(*a, source))
                 .collect();
             if let [only] = non_nullish[..] {
-                ts_single_named_type(only, source)
+                ts_single_named_type(only, source, scopes)
             } else {
                 None
             }
@@ -184,12 +847,21 @@ pub(in crate::typescript) fn ts_single_named_type(
             node,
             &["type_identifier", "nested_type_identifier", "identifier"],
         )
-        .and_then(|b| ts_single_named_type(b, source)),
+        .and_then(|b| ts_single_named_type(b, source, scopes)),
         "type_identifier" | "identifier" => {
             let s = ast::text(source, node);
-            (!s.is_empty() && !is_ts_excluded_receiver_type(s)).then(|| s.to_owned())
+            (!s.is_empty() && !is_ts_excluded_receiver_type(s) && !scopes.is_blocked(s))
+                .then(|| s.to_owned())
         }
         "nested_type_identifier" => {
+            if scopes.is_poisoned() {
+                return None;
+            }
+            if let Some(root) = leftmost_nested_ident(node, source)
+                && scopes.is_local_type_or_ns(root)
+            {
+                return None;
+            }
             let joined = ts_nested_type_name(node, source)?;
             (!is_ts_excluded_receiver_type(&joined)).then_some(joined)
         }
@@ -197,19 +869,156 @@ pub(in crate::typescript) fn ts_single_named_type(
     }
 }
 
+pub(in crate::typescript) fn ts_unwrap_non_nullish_type<'n>(
+    mut node: tree_sitter::Node<'n>,
+    source: &Source,
+) -> Option<tree_sitter::Node<'n>> {
+    for _ in 0..8 {
+        match node.kind() {
+            "type_annotation" => {
+                node = ast::children(node).into_iter().find(|c| c.kind() != ":")?;
+            }
+            "parenthesized_type" => {
+                node = ast::children(node)
+                    .into_iter()
+                    .find(tree_sitter::Node::is_named)?;
+            }
+            "readonly_type" => {
+                let inner = ast::children(node)
+                    .into_iter()
+                    .find(|c| c.is_named() && c.kind() != "readonly")?;
+                if matches!(inner.kind(), "array_type" | "tuple_type") {
+                    return None;
+                }
+                node = inner;
+            }
+            "union_type" => {
+                let mut arms = Vec::new();
+                collect_ts_union_arms(node, &mut arms);
+                let non_nullish: Vec<_> = arms
+                    .into_iter()
+                    .filter(|a| !is_ts_nullish_type_node(*a, source))
+                    .collect();
+                if let [only] = non_nullish.as_slice() {
+                    node = *only;
+                } else {
+                    return None;
+                }
+            }
+            _ => return Some(node),
+        }
+    }
+    Some(node)
+}
+
+fn ts_unwrap_container_type<'n>(
+    mut node: tree_sitter::Node<'n>,
+    source: &Source,
+) -> Option<tree_sitter::Node<'n>> {
+    for _ in 0..8 {
+        match node.kind() {
+            "type_annotation" => {
+                node = ast::children(node).into_iter().find(|c| c.kind() != ":")?;
+            }
+            "parenthesized_type" => {
+                node = ast::children(node)
+                    .into_iter()
+                    .find(tree_sitter::Node::is_named)?;
+            }
+            "readonly_type" => {
+                node = ast::children(node)
+                    .into_iter()
+                    .find(|c| c.is_named() && c.kind() != "readonly")?;
+            }
+            "union_type" => {
+                let mut arms = Vec::new();
+                collect_ts_union_arms(node, &mut arms);
+                let non_nullish: Vec<_> = arms
+                    .into_iter()
+                    .filter(|a| !is_ts_nullish_type_node(*a, source))
+                    .collect();
+                if let [only] = non_nullish.as_slice() {
+                    node = *only;
+                } else {
+                    return None;
+                }
+            }
+            _ => return Some(node),
+        }
+    }
+    Some(node)
+}
+
+pub(in crate::typescript) fn ts_iterable_element_type(
+    node: tree_sitter::Node<'_>,
+    source: &Source,
+    scopes: &TsBlockedTypeScopes,
+) -> Option<String> {
+    let ty = ts_unwrap_container_type(node, source)?;
+    match ty.kind() {
+        "array_type" => ast::children(ty)
+            .into_iter()
+            .find(|c| c.is_named() && !matches!(c.kind(), "[" | "]"))
+            .and_then(|elem| ts_single_named_type(elem, source, scopes)),
+        "generic_type" => {
+            let base = ast::find_child(ty, &["type_identifier"])?;
+            if !matches!(
+                ast::text(source, base),
+                "Array"
+                    | "ReadonlyArray"
+                    | "Set"
+                    | "ReadonlySet"
+                    | "Iterable"
+                    | "IterableIterator"
+                    | "Generator"
+            ) {
+                return None;
+            }
+            let args = ast::find_child(ty, &["type_arguments"])?;
+            let first = ast::children(args)
+                .into_iter()
+                .find(|c| c.is_named() && !matches!(c.kind(), "<" | ">" | ","))?;
+            ts_single_named_type(first, source, scopes)
+        }
+        _ => None,
+    }
+}
+
+pub(in crate::typescript) fn ts_map_value_type(
+    node: tree_sitter::Node<'_>,
+    source: &Source,
+    scopes: &TsBlockedTypeScopes,
+) -> Option<String> {
+    let ty = ts_unwrap_container_type(node, source)?;
+    if ty.kind() != "generic_type" {
+        return None;
+    }
+    let base = ast::find_child(ty, &["type_identifier"])?;
+    if !matches!(ast::text(source, base), "Map" | "ReadonlyMap") {
+        return None;
+    }
+    let args = ast::find_child(ty, &["type_arguments"])?;
+    let second = ast::children(args)
+        .into_iter()
+        .filter(|c| c.is_named() && !matches!(c.kind(), "<" | ">" | ","))
+        .nth(1)?;
+    ts_single_named_type(second, source, scopes)
+}
+
 pub(in crate::typescript) fn ts_awaited_single_named_type(
     node: tree_sitter::Node<'_>,
     source: &Source,
+    scopes: &TsBlockedTypeScopes,
 ) -> Option<String> {
     match node.kind() {
         "type_annotation" => ast::children(node)
             .into_iter()
             .find(|c| c.kind() != ":")
-            .and_then(|c| ts_awaited_single_named_type(c, source)),
+            .and_then(|c| ts_awaited_single_named_type(c, source, scopes)),
         "parenthesized_type" => ast::children(node)
             .into_iter()
             .find(tree_sitter::Node::is_named)
-            .and_then(|c| ts_awaited_single_named_type(c, source)),
+            .and_then(|c| ts_awaited_single_named_type(c, source, scopes)),
         "union_type" => {
             let mut arms = Vec::new();
             collect_ts_union_arms(node, &mut arms);
@@ -218,7 +1027,7 @@ pub(in crate::typescript) fn ts_awaited_single_named_type(
                 .filter(|a| !is_ts_nullish_type_node(*a, source))
                 .collect();
             if let [only] = non_nullish[..] {
-                ts_awaited_single_named_type(only, source)
+                ts_awaited_single_named_type(only, source, scopes)
             } else {
                 None
             }
@@ -232,97 +1041,10 @@ pub(in crate::typescript) fn ts_awaited_single_named_type(
             let first = ast::children(args)
                 .into_iter()
                 .find(|c| c.is_named() && !matches!(c.kind(), "<" | ">" | ","))?;
-            ts_single_named_type(first, source)
+            ts_single_named_type(first, source, scopes)
         }
         _ => None,
     }
-}
-
-/// Resolve a TypeScript/JavaScript import specifier (`./`, `../`, `@/...`, `~/...`)
-/// against a corpus file map, trying TS/JS extensions and `index.*` barrels.
-pub(crate) fn resolve_module_specifier(
-    from_file: &str,
-    specifier: &str,
-    file_to_idx: &HashMap<&str, usize>,
-    files: &[String],
-) -> Option<usize> {
-    const EXTS: &[&str] = &[".ts", ".tsx", ".d.ts", ".js", ".jsx", ".mjs", ".cjs"];
-    const INDEX_EXTS: &[&str] = &["/index.ts", "/index.tsx", "/index.js", "/index.jsx"];
-
-    let try_candidates = |raw_base: &str| -> Option<usize> {
-        let base = raw_base.trim_end_matches('/');
-        if let Some(&idx) = file_to_idx.get(base) {
-            return Some(idx);
-        }
-        let stem_base = EXTS
-            .iter()
-            .find_map(|ext| base.strip_suffix(ext))
-            .unwrap_or(base);
-        for ext in EXTS {
-            let cand = format!("{stem_base}{ext}");
-            if let Some(&idx) = file_to_idx.get(cand.as_str()) {
-                return Some(idx);
-            }
-        }
-        for idx_ext in INDEX_EXTS {
-            let cand = format!("{base}{idx_ext}");
-            if let Some(&idx) = file_to_idx.get(cand.as_str()) {
-                return Some(idx);
-            }
-        }
-        None
-    };
-
-    if specifier.starts_with("./") || specifier.starts_with("../") {
-        let mut parts: Vec<&str> = from_file
-            .rsplit_once('/')
-            .map_or("", |(d, _)| d)
-            .split('/')
-            .filter(|s| !s.is_empty())
-            .collect();
-        for seg in specifier.split('/') {
-            match seg {
-                "" | "." => {}
-                ".." => {
-                    parts.pop();
-                }
-                _ => parts.push(seg),
-            }
-        }
-        let collapsed = parts.join("/");
-        return try_candidates(&collapsed);
-    }
-
-    if let Some(alias_rest) = specifier
-        .strip_prefix("@/")
-        .or_else(|| specifier.strip_prefix("~/"))
-    {
-        let alias_rest = alias_rest.trim_end_matches('/');
-        if alias_rest.is_empty() {
-            return None;
-        }
-        for prefix in ["", "src/", "app/"] {
-            if let Some(hit) = try_candidates(&format!("{prefix}{alias_rest}")) {
-                return Some(hit);
-            }
-        }
-        // Shortest suffix match across corpus files
-        let mut suffix_cands = Vec::new();
-        for ext in EXTS {
-            suffix_cands.push(format!("/{alias_rest}{ext}"));
-        }
-        for idx_ext in INDEX_EXTS {
-            suffix_cands.push(format!("/{alias_rest}{idx_ext}"));
-        }
-        return files
-            .iter()
-            .enumerate()
-            .filter(|(_, f)| *f == alias_rest || suffix_cands.iter().any(|s| f.ends_with(s)))
-            .min_by_key(|(_, f)| f.len())
-            .map(|(i, _)| i);
-    }
-
-    None
 }
 
 /// The TypeScript language parser.
@@ -336,8 +1058,29 @@ const WORKER_STACK: usize = 64 * 1024 * 1024;
 struct ParsedTsFile {
     result: ParseResult,
     exports_complete: bool,
+    type_prop_types: HashMap<(String, String), String>,
+    exported_iterable_elems: HashMap<String, String>,
+    exported_map_values: HashMap<String, String>,
     fn_returns: HashMap<String, Option<String>>,
     fn_awaited_returns: HashMap<String, Option<String>>,
+    fn_obj_returns: HashMap<String, Option<HashMap<String, symbols::TsRetPropSource>>>,
+    fn_awaited_obj_returns: HashMap<String, Option<HashMap<String, symbols::TsRetPropSource>>>,
+}
+
+impl ParsedTsFile {
+    fn empty(result: ParseResult) -> Self {
+        Self {
+            result,
+            exports_complete: false,
+            type_prop_types: HashMap::new(),
+            exported_iterable_elems: HashMap::new(),
+            exported_map_values: HashMap::new(),
+            fn_returns: HashMap::new(),
+            fn_awaited_returns: HashMap::new(),
+            fn_obj_returns: HashMap::new(),
+            fn_awaited_obj_returns: HashMap::new(),
+        }
+    }
 }
 
 impl LanguageParser for TypeScriptParser {
@@ -382,21 +1125,44 @@ impl LanguageParser for TypeScriptParser {
         };
         let mut results: Vec<ParseResult> = Vec::with_capacity(parsed.len());
         let mut exports_complete: Vec<bool> = Vec::with_capacity(parsed.len());
+        let mut type_prop_types: Vec<HashMap<(String, String), String>> =
+            Vec::with_capacity(parsed.len());
+        let mut exported_iterable_elems: Vec<HashMap<String, String>> =
+            Vec::with_capacity(parsed.len());
+        let mut exported_map_values: Vec<HashMap<String, String>> =
+            Vec::with_capacity(parsed.len());
         let mut fn_returns: Vec<HashMap<String, Option<String>>> = Vec::with_capacity(parsed.len());
         let mut fn_awaited_returns: Vec<HashMap<String, Option<String>>> =
             Vec::with_capacity(parsed.len());
+        let mut fn_obj_returns: Vec<
+            HashMap<String, Option<HashMap<String, symbols::TsRetPropSource>>>,
+        > = Vec::with_capacity(parsed.len());
+        let mut fn_awaited_obj_returns: Vec<
+            HashMap<String, Option<HashMap<String, symbols::TsRetPropSource>>>,
+        > = Vec::with_capacity(parsed.len());
         for p in parsed {
             results.push(p.result);
             exports_complete.push(p.exports_complete);
+            type_prop_types.push(p.type_prop_types);
+            exported_iterable_elems.push(p.exported_iterable_elems);
+            exported_map_values.push(p.exported_map_values);
             fn_returns.push(p.fn_returns);
             fn_awaited_returns.push(p.fn_awaited_returns);
+            fn_obj_returns.push(p.fn_obj_returns);
+            fn_awaited_obj_returns.push(p.fn_awaited_obj_returns);
         }
         resolve_cross_file(
             files,
+            sources,
             &mut results,
             &exports_complete,
+            &type_prop_types,
+            &exported_iterable_elems,
+            &exported_map_values,
             &fn_returns,
             &fn_awaited_returns,
+            &fn_obj_returns,
+            &fn_awaited_obj_returns,
             options.enhanced_graph,
         );
         files.iter().cloned().zip(results).collect()
@@ -413,23 +1179,13 @@ fn parse_path_facts(path: &str, sources: Sources<'_>, options: ParseOptions) -> 
                 .unwrap_or_else(|error| {
                     let mut result = ParseResult::new(path, "typescript");
                     result.errors.push(error.to_owned());
-                    ParsedTsFile {
-                        result,
-                        exports_complete: false,
-                        fn_returns: HashMap::new(),
-                        fn_awaited_returns: HashMap::new(),
-                    }
+                    ParsedTsFile::empty(result)
                 })
         }
         Err(error) => {
             let mut result = ParseResult::new(path, "typescript");
             result.errors.push(format!("Parse error: {error}"));
-            ParsedTsFile {
-                result,
-                exports_complete: false,
-                fn_returns: HashMap::new(),
-                fn_awaited_returns: HashMap::new(),
-            }
+            ParsedTsFile::empty(result)
         }
     }
 }
@@ -457,35 +1213,20 @@ fn parse_file_with_facts(path: &str, source: &Source, options: ParseOptions) -> 
         result
             .errors
             .push("Tree-sitter parser not available".to_owned());
-        return ParsedTsFile {
-            result,
-            exports_complete: false,
-            fn_returns: HashMap::new(),
-            fn_awaited_returns: HashMap::new(),
-        };
+        return ParsedTsFile::empty(result);
     }
     let Some(tree) = parser.parse(source.bytes(), None) else {
         result
             .errors
             .push("Failed to parse TypeScript file".to_owned());
-        return ParsedTsFile {
-            result,
-            exports_complete: false,
-            fn_returns: HashMap::new(),
-            fn_awaited_returns: HashMap::new(),
-        };
+        return ParsedTsFile::empty(result);
     };
     let root = tree.root_node();
     if limits::too_deep(root) {
         result
             .errors
             .push(format!("Parse error: {}", limits::RECURSION_ERROR));
-        return ParsedTsFile {
-            result,
-            exports_complete: false,
-            fn_returns: HashMap::new(),
-            fn_awaited_returns: HashMap::new(),
-        };
+        return ParsedTsFile::empty(result);
     }
 
     let mut symbol_walk = symbols::SymbolExtractor::new(source, path, options.enhanced_graph);
@@ -493,9 +1234,28 @@ fn parse_file_with_facts(path: &str, source: &Source, options: ParseOptions) -> 
     let symbols = std::mem::take(&mut symbol_walk.symbols);
     let field_relationships = std::mem::take(&mut symbol_walk.relationships);
     let field_receiver_types = std::mem::take(&mut symbol_walk.field_receiver_types);
+    let type_prop_types = std::mem::take(&mut symbol_walk.type_prop_types);
+    let exported_iterable_elems = std::mem::take(&mut symbol_walk.exported_iterable_elems);
+    let exported_map_values = std::mem::take(&mut symbol_walk.exported_map_values);
     let exports_complete = symbol_walk.exports_complete;
     let fn_returns = std::mem::take(&mut symbol_walk.fn_returns);
     let fn_awaited_returns = std::mem::take(&mut symbol_walk.fn_awaited_returns);
+    let fn_obj_returns = std::mem::take(&mut symbol_walk.fn_obj_returns);
+    let fn_awaited_obj_returns = std::mem::take(&mut symbol_walk.fn_awaited_obj_returns);
+    let mut imported_names: HashMap<String, bool> = HashMap::new();
+    if options.enhanced_graph {
+        for rel in &field_relationships {
+            if rel.relationship_type == RelationshipType::Imports
+                && let Some(local) = rel
+                    .annotations
+                    .get("local_name")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+            {
+                imported_names.insert(local.to_owned(), true);
+            }
+        }
+    }
 
     let mut relationship_walk = relations::RelationshipExtractor::new(
         source,
@@ -503,6 +1263,8 @@ fn parse_file_with_facts(path: &str, source: &Source, options: ParseOptions) -> 
         &symbols,
         options.enhanced_graph,
         field_receiver_types,
+        type_prop_types.clone(),
+        imported_names,
     );
     relationship_walk.call_receivers = options.call_receivers;
     relationship_walk.visit(root);
@@ -517,20 +1279,32 @@ fn parse_file_with_facts(path: &str, source: &Source, options: ParseOptions) -> 
     ParsedTsFile {
         result,
         exports_complete,
+        type_prop_types,
+        exported_iterable_elems,
+        exported_map_values,
         fn_returns,
         fn_awaited_returns,
+        fn_obj_returns,
+        fn_awaited_obj_returns,
     }
 }
 
 /// Passes 2 and 3 of `parse_multiple_files`. `results` is in the caller's
 /// order; the registries are filled in that order so the last file to
 /// register a name wins, as in Python.
+#[allow(clippy::too_many_arguments)]
 fn resolve_cross_file(
     files: &[String],
+    sources: Sources<'_>,
     results: &mut [ParseResult],
     exports_complete: &[bool],
+    type_prop_types: &[HashMap<(String, String), String>],
+    exported_iterable_elems: &[HashMap<String, String>],
+    exported_map_values: &[HashMap<String, String>],
     fn_returns: &[HashMap<String, Option<String>>],
     fn_awaited_returns: &[HashMap<String, Option<String>>],
+    fn_obj_returns: &[HashMap<String, Option<HashMap<String, symbols::TsRetPropSource>>>],
+    fn_awaited_obj_returns: &[HashMap<String, Option<HashMap<String, symbols::TsRetPropSource>>>],
     enhanced_graph: bool,
 ) {
     #[derive(Default)]
@@ -544,10 +1318,16 @@ fn resolve_cross_file(
     if enhanced_graph {
         resolve_cross_file_enhanced(
             files,
+            sources,
             results,
             exports_complete,
+            type_prop_types,
+            exported_iterable_elems,
+            exported_map_values,
             fn_returns,
             fn_awaited_returns,
+            fn_obj_returns,
+            fn_awaited_obj_returns,
         );
         return;
     }
@@ -784,28 +1564,62 @@ fn resolve_ts_export_step(
     TsExportRes::Missing
 }
 
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn resolve_cross_file_enhanced(
     files: &[String],
+    sources: Sources<'_>,
     results: &mut [ParseResult],
     file_exports_complete: &[bool],
+    type_prop_types: &[HashMap<(String, String), String>],
+    exported_iterable_elems: &[HashMap<String, String>],
+    exported_map_values: &[HashMap<String, String>],
     fn_returns: &[HashMap<String, Option<String>>],
     fn_awaited_returns: &[HashMap<String, Option<String>>],
+    fn_obj_returns: &[HashMap<String, Option<HashMap<String, symbols::TsRetPropSource>>>],
+    fn_awaited_obj_returns: &[HashMap<String, Option<HashMap<String, symbols::TsRetPropSource>>>],
 ) {
+    let tsconfig_index = tsconfig::TsConfigIndex::discover(files, sources);
     let file_to_idx: HashMap<&str, usize> = files
         .iter()
         .enumerate()
         .map(|(i, p)| (p.as_str(), i))
         .collect();
 
-    // Per-file local declared symbol map + type-only map + exported symbol map + barrel re-exports
+    // Per-file local declared symbol map + lexical-only map + type-only map + container map + exported symbol map + barrel re-exports
     let mut file_locals: Vec<HashMap<String, String>> = vec![HashMap::new(); files.len()];
+    let mut file_lexical_locals: Vec<HashMap<String, String>> = vec![HashMap::new(); files.len()];
     let mut file_type_locals: Vec<HashMap<String, String>> = vec![HashMap::new(); files.len()];
+    let mut file_non_static_class_members: Vec<HashMap<String, bool>> =
+        vec![HashMap::new(); files.len()];
+    let mut file_static_or_ns_members: Vec<HashMap<String, bool>> =
+        vec![HashMap::new(); files.len()];
+    let mut file_top_classes_or_enums: Vec<HashMap<String, bool>> =
+        vec![HashMap::new(); files.len()];
+    let mut file_top_value_fallbacks: Vec<HashMap<String, bool>> =
+        vec![HashMap::new(); files.len()];
     let mut file_exported_locals: Vec<HashMap<String, String>> = vec![HashMap::new(); files.len()];
     let mut file_barrels: Vec<Vec<TsBarrelEdge>> = vec![Vec::new(); files.len()];
     for (idx, (path, result)) in files.iter().zip(results.iter()).enumerate() {
         let fstem = ast::stem(path);
         let stem_prefix = format!("{fstem}.");
+        let namespace_full_names: HashMap<&str, bool> = result
+            .symbols
+            .iter()
+            .filter(|s| s.symbol_type == SymbolType::Namespace)
+            .filter_map(|s| s.full_name.as_deref().map(|f| (f, true)))
+            .collect();
+        let class_or_iface_full_names: HashMap<&str, bool> = result
+            .symbols
+            .iter()
+            .filter(|s| matches!(s.symbol_type, SymbolType::Class | SymbolType::Interface))
+            .filter_map(|s| s.full_name.as_deref().map(|f| (f, true)))
+            .collect();
+        let enum_or_ns_full_names: HashMap<&str, bool> = result
+            .symbols
+            .iter()
+            .filter(|s| matches!(s.symbol_type, SymbolType::Enum | SymbolType::Namespace))
+            .filter_map(|s| s.full_name.as_deref().map(|f| (f, true)))
+            .collect();
         for sym in &result.symbols {
             if matches!(sym.symbol_type, SymbolType::Module | SymbolType::Parameter) {
                 continue;
@@ -816,15 +1630,29 @@ fn resolve_cross_file_enhanced(
                 .filter(|f| !f.is_empty())
                 .unwrap_or(&sym.name);
             let stripped = full.strip_prefix(&stem_prefix).unwrap_or(full).to_owned();
+            let is_anon_cb = sym
+                .metadata
+                .get("anonymous_callback")
+                .and_then(Value::as_bool)
+                == Some(true);
+            let is_member_sym = matches!(
+                sym.symbol_type,
+                SymbolType::Method
+                    | SymbolType::Field
+                    | SymbolType::Property
+                    | SymbolType::Constructor
+                    | SymbolType::Namespace
+            );
             let is_top_decl = (sym.parent_symbol.as_deref() == Some(fstem.as_str())
                 || sym.parent_symbol.is_none())
-                && !matches!(
-                    sym.symbol_type,
-                    SymbolType::Method
-                        | SymbolType::Field
-                        | SymbolType::Property
-                        | SymbolType::Constructor
-                );
+                && !is_member_sym
+                && !is_anon_cb;
+            let is_ns_member_fn = sym.symbol_type == SymbolType::Method
+                && sym
+                    .parent_symbol
+                    .as_deref()
+                    .is_some_and(|p| namespace_full_names.contains_key(p));
+            let is_lexical_sym = (!is_member_sym || is_ns_member_fn) && !is_anon_cb;
             let is_type_sym = matches!(
                 sym.symbol_type,
                 SymbolType::Class
@@ -841,6 +1669,14 @@ fn resolve_cross_file_enhanced(
                 file_locals[idx]
                     .entry(sym.name.clone())
                     .or_insert_with(|| full.to_owned());
+                file_lexical_locals[idx]
+                    .entry(sym.name.clone())
+                    .or_insert_with(|| full.to_owned());
+                if matches!(sym.symbol_type, SymbolType::Class | SymbolType::Enum) {
+                    file_top_classes_or_enums[idx].insert(sym.name.clone(), true);
+                } else if !is_type_sym {
+                    file_top_value_fallbacks[idx].insert(sym.name.clone(), true);
+                }
                 if is_type_sym {
                     file_type_locals[idx]
                         .entry(sym.name.clone())
@@ -851,10 +1687,41 @@ fn resolve_cross_file_enhanced(
                         .entry(sym.name.clone())
                         .or_insert_with(|| full.to_owned());
                 }
+            } else if sym.symbol_type == SymbolType::Namespace
+                && (sym.parent_symbol.as_deref() == Some(fstem.as_str())
+                    || sym.parent_symbol.is_none())
+            {
+                file_top_value_fallbacks[idx].insert(sym.name.clone(), true);
+            }
+            if matches!(
+                sym.symbol_type,
+                SymbolType::Method
+                    | SymbolType::Field
+                    | SymbolType::Property
+                    | SymbolType::Constructor
+            ) && let Some(parent) = sym.parent_symbol.as_deref()
+            {
+                if is_ns_member_fn || enum_or_ns_full_names.contains_key(parent) {
+                    file_static_or_ns_members[idx].insert(stripped.clone(), true);
+                    file_static_or_ns_members[idx].insert(full.to_owned(), true);
+                } else if class_or_iface_full_names.contains_key(parent) {
+                    if sym.is_static {
+                        file_static_or_ns_members[idx].insert(stripped.clone(), true);
+                        file_static_or_ns_members[idx].insert(full.to_owned(), true);
+                    } else {
+                        file_non_static_class_members[idx].insert(stripped.clone(), true);
+                        file_non_static_class_members[idx].insert(full.to_owned(), true);
+                    }
+                }
             }
             file_locals[idx]
                 .entry(stripped.clone())
                 .or_insert_with(|| full.to_owned());
+            if is_lexical_sym {
+                file_lexical_locals[idx]
+                    .entry(stripped.clone())
+                    .or_insert_with(|| full.to_owned());
+            }
             if is_type_sym {
                 file_type_locals[idx]
                     .entry(stripped.clone())
@@ -869,8 +1736,14 @@ fn resolve_cross_file_enhanced(
         for rel in &result.relationships {
             if rel.relationship_type == RelationshipType::Exports {
                 let src_mod = rel.annotations.get("source_module").and_then(Value::as_str);
-                let src_file =
-                    src_mod.and_then(|s| resolve_module_specifier(path, s, &file_to_idx, files));
+                let src_file = src_mod.and_then(|s| {
+                    tsconfig::resolve_module_specifier_with_config(
+                        path,
+                        s,
+                        &file_to_idx,
+                        tsconfig_index.for_file(idx),
+                    )
+                });
                 let has_source_module = src_mod.is_some();
                 let is_wildcard = rel
                     .annotations
@@ -936,21 +1809,47 @@ fn resolve_cross_file_enhanced(
     let mut per_file_bindings: Vec<HashMap<String, TsBindingEntry>> =
         vec![HashMap::new(); files.len()];
     for (idx, (path, result)) in files.iter().zip(results.iter_mut()).enumerate() {
+        let cfg = tsconfig_index.for_file(idx);
         for rel in &mut result.relationships {
             if rel.relationship_type != RelationshipType::Imports {
                 continue;
             }
-            let Some(spec) = rel.annotations.get("source_module").and_then(Value::as_str) else {
+            let Some(spec) = rel
+                .annotations
+                .get("source_module")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+            else {
                 continue;
             };
-            let Some(init_file) = resolve_module_specifier(path, spec, &file_to_idx, files) else {
-                continue;
-            };
+            let kind = tsconfig::classify_specifier(&spec, cfg);
+            rel.annotations.insert(
+                "specifier_kind".to_owned(),
+                Value::String(kind.as_str().to_owned()),
+            );
             let import_type = rel
                 .annotations
                 .get("import_type")
                 .and_then(Value::as_str)
-                .unwrap_or("named");
+                .unwrap_or("named")
+                .to_owned();
+            let Some(init_file) =
+                tsconfig::resolve_module_specifier_with_config(path, &spec, &file_to_idx, cfg)
+            else {
+                continue;
+            };
+            if init_file != idx {
+                rel.annotations.insert(
+                    "module_file".to_owned(),
+                    Value::String(files[init_file].clone()),
+                );
+            }
+            if import_type == "side_effect" {
+                if init_file != idx {
+                    rel.target_file = Some(files[init_file].clone());
+                }
+                continue;
+            }
             let imported_name = rel
                 .annotations
                 .get("imported_name")
@@ -1030,8 +1929,10 @@ fn resolve_cross_file_enhanced(
     for (idx, (path, result)) in files.iter().zip(results.iter_mut()).enumerate() {
         let bindings = &per_file_bindings[idx];
         let locals = &file_locals[idx];
+        let lexical_locals = &file_lexical_locals[idx];
         let type_locals = &file_type_locals[idx];
-        let stem_prefix = format!("{}.", ast::stem(path));
+        let fstem = ast::stem(path);
+        let stem_prefix = format!("{fstem}.");
         for rel in &mut result.relationships {
             if !matches!(
                 rel.relationship_type,
@@ -1044,7 +1945,13 @@ fn resolve_cross_file_enhanced(
             ) {
                 continue;
             }
-            if rel.annotations.get("local").and_then(Value::as_bool) == Some(true) {
+            let shadowed_root = rel.annotations.remove("_shadowed_root").is_some();
+            if rel.annotations.get("local").and_then(Value::as_bool) == Some(true) || shadowed_root
+            {
+                if shadowed_root {
+                    rel.annotations
+                        .insert("local".to_owned(), Value::Bool(true));
+                }
                 rel.target_file = None;
                 continue;
             }
@@ -1125,15 +2032,18 @@ fn resolve_cross_file_enhanced(
                 let scoped_hit = if type_only_rel {
                     None
                 } else {
-                    let src_scope = rel
-                        .source_symbol
-                        .strip_prefix(&stem_prefix)
-                        .unwrap_or(rel.source_symbol.as_str());
+                    let src_scope = if rel.source_symbol == fstem {
+                        ""
+                    } else {
+                        rel.source_symbol
+                            .strip_prefix(&stem_prefix)
+                            .unwrap_or(rel.source_symbol.as_str())
+                    };
                     let mut hit: Option<&String> = None;
                     let mut cur = src_scope;
                     while !cur.is_empty() {
                         let cand = format!("{cur}.{raw}");
-                        if let Some(canon) = locals.get(&cand) {
+                        if let Some(canon) = lexical_locals.get(&cand) {
                             hit = Some(canon);
                             break;
                         }
@@ -1160,7 +2070,12 @@ fn resolve_cross_file_enhanced(
                                 .insert("ambiguous_reexport".to_owned(), Value::Bool(true));
                         }
                         None => {
-                            if let Some(canon) = same_file_map.get(raw) {
+                            let bare_map = if type_only_rel {
+                                type_locals
+                            } else {
+                                lexical_locals
+                            };
+                            if let Some(canon) = bare_map.get(raw) {
                                 rel.target_symbol.clone_from(canon);
                             }
                         }
@@ -1173,13 +2088,39 @@ fn resolve_cross_file_enhanced(
     // Build method & inheritance indices plus unique sync/awaited return maps for PB5 & PB8
     let mut class_methods: HashMap<(usize, String, String), String> = HashMap::new();
     let mut class_bases: HashMap<(usize, String), Vec<(usize, String)>> = HashMap::new();
+    let mut all_type_props: HashMap<(usize, String, String), String> = HashMap::new();
     let mut ret_sync_map: HashMap<(usize, String), Option<String>> = HashMap::new();
     let mut ret_await_map: HashMap<(usize, String), Option<String>> = HashMap::new();
+    let mut obj_ret_sync_map: HashMap<
+        (usize, String),
+        Option<HashMap<String, symbols::TsRetPropSource>>,
+    > = HashMap::new();
+    let mut obj_ret_await_map: HashMap<
+        (usize, String),
+        Option<HashMap<String, symbols::TsRetPropSource>>,
+    > = HashMap::new();
     for (idx, (path, result)) in files.iter().zip(results.iter()).enumerate() {
-        let stem_prefix = format!("{}.", ast::stem(path));
+        let fstem = ast::stem(path);
+        let stem_prefix = format!("{fstem}.");
+        for ((owner, prop), prop_ty) in &type_prop_types[idx] {
+            all_type_props.insert((idx, owner.clone(), prop.clone()), prop_ty.clone());
+        }
+        let mut declared_type_owners: HashMap<&str, bool> = HashMap::new();
+        for sym in &result.symbols {
+            if matches!(sym.symbol_type, SymbolType::Class | SymbolType::Interface) {
+                let is_top = sym.parent_symbol.as_deref() == Some(fstem.as_str())
+                    || sym.parent_symbol.is_none();
+                declared_type_owners.insert(
+                    sym.full_name.as_deref().unwrap_or(sym.name.as_str()),
+                    is_top,
+                );
+            }
+        }
+        let mut class_method_is_top: HashMap<(String, String), bool> = HashMap::new();
         for sym in &result.symbols {
             if sym.symbol_type == SymbolType::Method
                 && let Some(parent) = sym.parent_symbol.as_deref()
+                && let Some(&is_top_owner) = declared_type_owners.get(parent)
             {
                 let owner_short = parent.rsplit('.').next().unwrap_or(parent);
                 let full_sym = sym
@@ -1188,40 +2129,57 @@ fn resolve_cross_file_enhanced(
                     .filter(|f| !f.is_empty())
                     .unwrap_or(&sym.name);
                 if !owner_short.is_empty() {
-                    class_methods
-                        .entry((idx, owner_short.to_owned(), sym.name.clone()))
-                        .or_insert_with(|| full_sym.to_owned());
+                    let key = (idx, owner_short.to_owned(), sym.name.clone());
+                    let top_key = (owner_short.to_owned(), sym.name.clone());
+                    if is_top_owner && !class_method_is_top.get(&top_key).copied().unwrap_or(false)
+                    {
+                        class_methods.insert(key, full_sym.to_owned());
+                        class_method_is_top.insert(top_key, true);
+                    } else if let std::collections::hash_map::Entry::Vacant(e) =
+                        class_methods.entry(key)
+                    {
+                        e.insert(full_sym.to_owned());
+                        class_method_is_top.insert(top_key, is_top_owner);
+                    }
                 }
             }
         }
-        for (full, ret_opt) in &fn_returns[idx] {
-            for key in [
-                full.as_str(),
-                full.strip_prefix(&stem_prefix).unwrap_or(full),
-            ] {
-                ret_sync_map
-                    .entry((idx, key.to_owned()))
-                    .and_modify(|e| {
-                        if e.as_ref() != ret_opt.as_ref() {
-                            *e = None;
-                        }
-                    })
-                    .or_insert_with(|| ret_opt.clone());
+        for (items, map) in [
+            (&fn_returns[idx], &mut ret_sync_map),
+            (&fn_awaited_returns[idx], &mut ret_await_map),
+        ] {
+            for (full, ret_opt) in items {
+                for key in [
+                    full.as_str(),
+                    full.strip_prefix(&stem_prefix).unwrap_or(full),
+                ] {
+                    map.entry((idx, key.to_owned()))
+                        .and_modify(|e| {
+                            if e.as_ref() != ret_opt.as_ref() {
+                                *e = None;
+                            }
+                        })
+                        .or_insert_with(|| ret_opt.clone());
+                }
             }
         }
-        for (full, ret_opt) in &fn_awaited_returns[idx] {
-            for key in [
-                full.as_str(),
-                full.strip_prefix(&stem_prefix).unwrap_or(full),
-            ] {
-                ret_await_map
-                    .entry((idx, key.to_owned()))
-                    .and_modify(|e| {
-                        if e.as_ref() != ret_opt.as_ref() {
-                            *e = None;
-                        }
-                    })
-                    .or_insert_with(|| ret_opt.clone());
+        for (items, map) in [
+            (&fn_obj_returns[idx], &mut obj_ret_sync_map),
+            (&fn_awaited_obj_returns[idx], &mut obj_ret_await_map),
+        ] {
+            for (full, ret_opt) in items {
+                for key in [
+                    full.as_str(),
+                    full.strip_prefix(&stem_prefix).unwrap_or(full),
+                ] {
+                    map.entry((idx, key.to_owned()))
+                        .and_modify(|e| {
+                            if e.as_ref() != ret_opt.as_ref() {
+                                *e = None;
+                            }
+                        })
+                        .or_insert_with(|| ret_opt.clone());
+                }
             }
         }
         for rel in &result.relationships {
@@ -1319,11 +2277,32 @@ fn resolve_cross_file_enhanced(
         None
     };
 
+    let lookup_lexical_local = |caller_idx: usize, src_scope: &str, name: &str| -> Option<String> {
+        let mut cur = src_scope;
+        while !cur.is_empty() {
+            let cand = format!("{cur}.{name}");
+            if let Some(canon) = file_lexical_locals[caller_idx].get(&cand) {
+                return Some(canon.clone());
+            }
+            cur = cur.rsplit_once('.').map_or("", |(p, _)| p);
+        }
+        None
+    };
+
     // Resolve `Calls` in ascending span order so chained calls resolve inner -> outer (PB5 & PB8)
     for (idx, (path, result)) in files.iter().zip(results.iter_mut()).enumerate() {
         let bindings = &per_file_bindings[idx];
         let locals = &file_locals[idx];
-        let stem_prefix = format!("{}.", ast::stem(path));
+        let lexical_locals = &file_lexical_locals[idx];
+        let fstem = ast::stem(path);
+        let stem_prefix = format!("{fstem}.");
+        let caller_scope_of = |sym: &str| -> String {
+            if sym == fstem {
+                String::new()
+            } else {
+                sym.strip_prefix(&stem_prefix).unwrap_or(sym).to_owned()
+            }
+        };
         let mut call_indices: Vec<usize> = result
             .relationships
             .iter()
@@ -1351,12 +2330,71 @@ fn resolve_cross_file_enhanced(
                 .annotations
                 .remove("_receiver_call_source")
                 .and_then(|v| v.as_str().map(str::to_owned));
+            let recv_call_prop = rel
+                .annotations
+                .remove("_receiver_call_prop")
+                .and_then(|v| v.as_str().map(str::to_owned));
+            let recv_type_prop_owner = rel
+                .annotations
+                .remove("_receiver_type_prop_owner")
+                .and_then(|v| v.as_str().map(str::to_owned));
+            let recv_member_type_owner = rel
+                .annotations
+                .remove("_receiver_member_type_owner")
+                .and_then(|v| v.as_str().map(str::to_owned));
+            let recv_member_name = rel
+                .annotations
+                .remove("_receiver_member_name")
+                .and_then(|v| v.as_str().map(str::to_owned));
+            let recv_imported_iter = rel
+                .annotations
+                .remove("_receiver_imported_iter")
+                .and_then(|v| v.as_str().map(str::to_owned));
+            let recv_imported_map_val = rel
+                .annotations
+                .remove("_receiver_imported_map_val")
+                .and_then(|v| v.as_str().map(str::to_owned));
             let recv_call_awaited = rel.annotations.remove("_receiver_call_awaited").is_some();
+            let shadowed_root = rel.annotations.remove("_shadowed_root").is_some();
 
             if rel.annotations.get("local").and_then(Value::as_bool) == Some(true) {
                 rel.target_file = None;
                 continue;
             }
+
+            let resolve_call_target_in =
+                |caller_idx: usize, caller_sym: &str, csrc: &str| -> Option<(usize, String)> {
+                    let cbindings = &per_file_bindings[caller_idx];
+                    let cstem_prefix = format!("{}.", ast::stem(&files[caller_idx]));
+                    let rel_sym = caller_sym.strip_prefix(&cstem_prefix);
+                    if let Some((h, t)) = csrc.split_once('.') {
+                        if h == "this" {
+                            return rel_sym
+                                .unwrap_or(caller_sym)
+                                .rsplit('.')
+                                .nth(1)
+                                .map(|cls| (caller_idx, format!("{cls}.{t}")));
+                        }
+                        if let Some(TsBindingEntry::Resolved(binding)) = cbindings.get(h)
+                            && binding.is_namespace
+                            && let (TsExportRes::Found(tf, sym), _) =
+                                resolve_export(binding.target_file, t)
+                        {
+                            return Some((tf, sym));
+                        }
+                        return None;
+                    }
+                    let src_scope = rel_sym.unwrap_or("");
+                    if let Some(canon) = lookup_lexical_local(caller_idx, src_scope, csrc) {
+                        return Some((caller_idx, canon));
+                    }
+                    if let Some(TsBindingEntry::Resolved(binding)) = cbindings.get(csrc) {
+                        return Some((binding.target_file, binding.resolved_symbol.clone()));
+                    }
+                    file_locals[caller_idx]
+                        .get(csrc)
+                        .map(|sym| (caller_idx, sym.clone()))
+                };
 
             let raw = rel.target_symbol.clone();
             let mut typed_recv: Option<(usize, String)> = if let Some(ref k) = inner_key {
@@ -1366,40 +2404,171 @@ fn resolve_cross_file_enhanced(
             } else if let Some(rt) = rel.annotations.get("receiver_type").and_then(Value::as_str) {
                 resolve_ts_type_decl(idx, rt)
             } else if let Some(ref csrc) = recv_call_src {
-                let callee_target = if let Some((h, t)) = csrc.split_once('.') {
-                    if h == "this" {
-                        rel.source_symbol
-                            .strip_prefix(&stem_prefix)
-                            .unwrap_or(rel.source_symbol.as_str())
-                            .rsplit('.')
-                            .nth(1)
-                            .map(|cls| (idx, format!("{cls}.{t}")))
-                    } else if let Some(TsBindingEntry::Resolved(binding)) = bindings.get(h)
-                        && binding.is_namespace
-                        && let (TsExportRes::Found(tf, sym), _) =
-                            resolve_export(binding.target_file, t)
-                    {
-                        Some((tf, sym))
+                resolve_call_target_in(idx, &rel.source_symbol, csrc).and_then(|(cf, csym)| {
+                    if let Some(ref prop) = recv_call_prop {
+                        let obj_map = if recv_call_awaited {
+                            obj_ret_await_map.get(&(cf, csym.clone()))
+                        } else {
+                            obj_ret_sync_map.get(&(cf, csym.clone()))
+                        };
+                        let from_obj = obj_map
+                            .and_then(Option::as_ref)
+                            .and_then(|m| m.get(prop))
+                            .and_then(|src| match src {
+                                symbols::TsRetPropSource::NamedType(t) => {
+                                    resolve_ts_type_decl(cf, t)
+                                }
+                                symbols::TsRetPropSource::Call { callee, awaited } => {
+                                    resolve_call_target_in(cf, &csym, callee).and_then(
+                                        |(ncf, ncsym)| {
+                                            let nret = if *awaited {
+                                                ret_await_map
+                                                    .get(&(ncf, ncsym))
+                                                    .and_then(Option::as_ref)
+                                            } else {
+                                                ret_sync_map
+                                                    .get(&(ncf, ncsym))
+                                                    .and_then(Option::as_ref)
+                                            };
+                                            nret.and_then(|r| resolve_ts_type_decl(ncf, r))
+                                        },
+                                    )
+                                }
+                            });
+                        from_obj.or_else(|| {
+                            let ret_opt = if recv_call_awaited {
+                                ret_await_map.get(&(cf, csym)).and_then(Option::as_ref)
+                            } else {
+                                ret_sync_map.get(&(cf, csym)).and_then(Option::as_ref)
+                            };
+                            ret_opt
+                                .and_then(|ret| resolve_ts_type_decl(cf, ret))
+                                .and_then(|(tf, tshort)| {
+                                    all_type_props
+                                        .get(&(tf, tshort, prop.clone()))
+                                        .and_then(|pty| resolve_ts_type_decl(tf, pty))
+                                })
+                        })
                     } else {
-                        None
+                        let ret_opt = if recv_call_awaited {
+                            ret_await_map.get(&(cf, csym)).and_then(Option::as_ref)
+                        } else {
+                            ret_sync_map.get(&(cf, csym)).and_then(Option::as_ref)
+                        };
+                        ret_opt.and_then(|ret| resolve_ts_type_decl(cf, ret))
                     }
-                } else if let Some(TsBindingEntry::Resolved(binding)) = bindings.get(csrc) {
-                    Some((binding.target_file, binding.resolved_symbol.clone()))
+                })
+            } else if let (Some(owner_ty), Some(meth_name)) = (
+                recv_member_type_owner.as_deref(),
+                recv_member_name.as_deref(),
+            ) {
+                resolve_ts_type_decl(idx, owner_ty).and_then(|(def_file, type_short)| {
+                    let mut queue = VecDeque::new();
+                    let mut visited = HashSet::new();
+                    queue.push_back((def_file, type_short.clone()));
+                    visited.insert((def_file, type_short));
+                    for _ in 0..8 {
+                        let level = queue.len();
+                        if level == 0 {
+                            break;
+                        }
+                        for _ in 0..level {
+                            let Some((cur_f, cur_ty)) = queue.pop_front() else {
+                                break;
+                            };
+                            let mkey = (cur_f, format!("{cur_ty}.{meth_name}"));
+                            if let Some(ref prop) = recv_call_prop {
+                                let obj_map = if recv_call_awaited {
+                                    obj_ret_await_map.get(&mkey)
+                                } else {
+                                    obj_ret_sync_map.get(&mkey)
+                                };
+                                let from_obj = obj_map
+                                    .and_then(Option::as_ref)
+                                    .and_then(|m| m.get(prop))
+                                    .and_then(|src| match src {
+                                        symbols::TsRetPropSource::NamedType(t) => {
+                                            resolve_ts_type_decl(cur_f, t)
+                                        }
+                                        symbols::TsRetPropSource::Call { .. } => None,
+                                    });
+                                if let Some(hit) = from_obj {
+                                    return Some(hit);
+                                }
+                                let ret_opt = if recv_call_awaited {
+                                    ret_await_map.get(&mkey).and_then(Option::as_ref)
+                                } else {
+                                    ret_sync_map.get(&mkey).and_then(Option::as_ref)
+                                };
+                                if let Some((tf, tshort)) =
+                                    ret_opt.and_then(|r| resolve_ts_type_decl(cur_f, r))
+                                {
+                                    return all_type_props
+                                        .get(&(tf, tshort, prop.clone()))
+                                        .and_then(|pty| resolve_ts_type_decl(tf, pty));
+                                }
+                            } else {
+                                let ret_opt = if recv_call_awaited {
+                                    ret_await_map.get(&mkey).and_then(Option::as_ref)
+                                } else {
+                                    ret_sync_map.get(&mkey).and_then(Option::as_ref)
+                                };
+                                if let Some(hit) =
+                                    ret_opt.and_then(|ret| resolve_ts_type_decl(cur_f, ret))
+                                {
+                                    return Some(hit);
+                                }
+                            }
+                            if let Some(bases) = class_bases.get(&(cur_f, cur_ty)) {
+                                for (bf, bt) in bases {
+                                    if visited.insert((*bf, bt.clone())) {
+                                        queue.push_back((*bf, bt.clone()));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    None
+                })
+            } else if let Some(ref imp_name) = recv_imported_iter {
+                if let Some(TsBindingEntry::Resolved(binding)) =
+                    per_file_bindings[idx].get(imp_name)
+                    && !binding.is_namespace
+                {
+                    exported_iterable_elems[binding.target_file]
+                        .get(&binding.resolved_symbol)
+                        .and_then(|ty| resolve_ts_type_decl(binding.target_file, ty))
                 } else {
-                    locals.get(csrc).map(|sym| (idx, sym.clone()))
-                };
-                callee_target.and_then(|(cf, csym)| {
-                    let ret_opt = if recv_call_awaited {
-                        ret_await_map.get(&(cf, csym)).and_then(Option::as_ref)
-                    } else {
-                        ret_sync_map.get(&(cf, csym)).and_then(Option::as_ref)
-                    };
-                    ret_opt.and_then(|ret| resolve_ts_type_decl(cf, ret))
+                    None
+                }
+            } else if let Some(ref imp_name) = recv_imported_map_val {
+                if let Some(TsBindingEntry::Resolved(binding)) =
+                    per_file_bindings[idx].get(imp_name)
+                    && !binding.is_namespace
+                {
+                    exported_map_values[binding.target_file]
+                        .get(&binding.resolved_symbol)
+                        .or_else(|| {
+                            exported_iterable_elems[binding.target_file]
+                                .get(&binding.resolved_symbol)
+                        })
+                        .and_then(|ty| resolve_ts_type_decl(binding.target_file, ty))
+                } else {
+                    None
+                }
+            } else if let (Some(owner_ty), Some(prop)) =
+                (recv_type_prop_owner.as_deref(), recv_call_prop.as_deref())
+            {
+                resolve_ts_type_decl(idx, owner_ty).and_then(|(tf, tshort)| {
+                    all_type_props
+                        .get(&(tf, tshort, prop.to_owned()))
+                        .and_then(|pty| resolve_ts_type_decl(tf, pty))
                 })
             } else {
                 None
             };
 
+            let dot_split = raw.split_once('.');
             let mut resolved_fn: Option<(usize, String)> = None;
             if let Some((def_file, type_short)) = typed_recv.take() {
                 rel.annotations
@@ -1413,18 +2582,41 @@ fn resolve_cross_file_enhanced(
                     }
                     resolved_fn = Some((m_file, full_meth));
                 }
-            } else if let Some((head, tail)) = raw.split_once('.') {
+            } else if shadowed_root {
+                rel.annotations
+                    .insert("local".to_owned(), Value::Bool(true));
+            } else if let Some((head, tail)) = dot_split {
+                let called_on_class_value =
+                    match rel.annotations.get("receiver").and_then(Value::as_str) {
+                        Some("name") => {
+                            rel.annotations.get("receiver_name").and_then(Value::as_str)
+                                == Some(head)
+                                && !rel.annotations.contains_key("receiver_type")
+                        }
+                        Some("attribute") => !rel.annotations.contains_key("receiver_type"),
+                        _ => false,
+                    };
                 match bindings.get(head) {
                     Some(TsBindingEntry::Resolved(binding)) => {
                         if binding.is_namespace {
                             let (res, saw_incomplete) = resolve_export(binding.target_file, tail);
                             match res {
                                 TsExportRes::Found(tgt_file, resolved_sym) => {
-                                    if tgt_file != idx {
-                                        rel.target_file = Some(files[tgt_file].clone());
+                                    let is_instance_member = called_on_class_value
+                                        && file_non_static_class_members[tgt_file]
+                                            .contains_key(&resolved_sym)
+                                        && !file_static_or_ns_members[tgt_file]
+                                            .contains_key(&resolved_sym);
+                                    if is_instance_member {
+                                        rel.annotations
+                                            .insert("local".to_owned(), Value::Bool(true));
+                                    } else {
+                                        if tgt_file != idx {
+                                            rel.target_file = Some(files[tgt_file].clone());
+                                        }
+                                        rel.target_symbol.clone_from(&resolved_sym);
+                                        resolved_fn = Some((tgt_file, resolved_sym));
                                     }
-                                    rel.target_symbol.clone_from(&resolved_sym);
-                                    resolved_fn = Some((tgt_file, resolved_sym));
                                 }
                                 TsExportRes::Namespace(tgt_file) => {
                                     if tgt_file != idx {
@@ -1443,9 +2635,6 @@ fn resolve_cross_file_enhanced(
                                 }
                             }
                         } else {
-                            if binding.target_file != idx {
-                                rel.target_file = Some(files[binding.target_file].clone());
-                            }
                             let base_name = if binding.imported_name == "default" {
                                 binding
                                     .resolved_symbol
@@ -1456,12 +2645,25 @@ fn resolve_cross_file_enhanced(
                                 binding.imported_name.as_str()
                             };
                             let cand = format!("{base_name}.{tail}");
-                            if let Some(canon) = file_locals[binding.target_file].get(&cand) {
-                                rel.target_symbol.clone_from(canon);
-                                resolved_fn = Some((binding.target_file, canon.clone()));
+                            let is_instance_member = called_on_class_value
+                                && file_non_static_class_members[binding.target_file]
+                                    .contains_key(&cand)
+                                && !file_static_or_ns_members[binding.target_file]
+                                    .contains_key(&cand);
+                            if is_instance_member {
+                                rel.annotations
+                                    .insert("local".to_owned(), Value::Bool(true));
                             } else {
-                                rel.target_symbol.clone_from(&cand);
-                                resolved_fn = Some((binding.target_file, cand));
+                                if binding.target_file != idx {
+                                    rel.target_file = Some(files[binding.target_file].clone());
+                                }
+                                if let Some(canon) = file_locals[binding.target_file].get(&cand) {
+                                    rel.target_symbol.clone_from(canon);
+                                    resolved_fn = Some((binding.target_file, canon.clone()));
+                                } else {
+                                    rel.target_symbol.clone_from(&cand);
+                                    resolved_fn = Some((binding.target_file, cand));
+                                }
                             }
                         }
                     }
@@ -1470,9 +2672,19 @@ fn resolve_cross_file_enhanced(
                             .insert("ambiguous_reexport".to_owned(), Value::Bool(true));
                     }
                     None => {
-                        if let Some(canon) = locals.get(&raw) {
+                        let is_instance_member = called_on_class_value
+                            && file_non_static_class_members[idx].contains_key(&raw)
+                            && !file_static_or_ns_members[idx].contains_key(&raw);
+                        if !is_instance_member && let Some(canon) = locals.get(&raw) {
                             rel.target_symbol.clone_from(canon);
                             resolved_fn = Some((idx, canon.clone()));
+                        } else if is_instance_member
+                            || (called_on_class_value
+                                && file_top_classes_or_enums[idx].contains_key(head)
+                                && !file_top_value_fallbacks[idx].contains_key(head))
+                        {
+                            rel.annotations
+                                .insert("local".to_owned(), Value::Bool(true));
                         }
                     }
                 }
@@ -1482,23 +2694,11 @@ fn resolve_cross_file_enhanced(
                 .and_then(Value::as_str)
                 .is_none_or(|r| r == "none")
             {
-                let src_scope = rel
-                    .source_symbol
-                    .strip_prefix(&stem_prefix)
-                    .unwrap_or(rel.source_symbol.as_str());
-                let mut scoped_hit: Option<&String> = None;
-                let mut cur = src_scope;
-                while !cur.is_empty() {
-                    let cand = format!("{cur}.{raw}");
-                    if let Some(canon) = locals.get(&cand) {
-                        scoped_hit = Some(canon);
-                        break;
-                    }
-                    cur = cur.rsplit_once('.').map_or("", |(p, _)| p);
-                }
+                let src_scope = caller_scope_of(&rel.source_symbol);
+                let scoped_hit = lookup_lexical_local(idx, &src_scope, &raw);
                 if let Some(canon) = scoped_hit {
-                    rel.target_symbol.clone_from(canon);
-                    resolved_fn = Some((idx, canon.clone()));
+                    rel.target_symbol.clone_from(&canon);
+                    resolved_fn = Some((idx, canon));
                 } else {
                     match bindings.get(&raw) {
                         Some(TsBindingEntry::Resolved(binding)) => {
@@ -1518,7 +2718,7 @@ fn resolve_cross_file_enhanced(
                                 .insert("ambiguous_reexport".to_owned(), Value::Bool(true));
                         }
                         None => {
-                            if let Some(canon) = locals.get(&raw) {
+                            if let Some(canon) = lexical_locals.get(&raw) {
                                 rel.target_symbol.clone_from(canon);
                                 resolved_fn = Some((idx, canon.clone()));
                             }

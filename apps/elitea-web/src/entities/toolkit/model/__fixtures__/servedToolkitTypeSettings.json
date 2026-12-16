@@ -2312,15 +2312,71 @@
         "stepback_summary_index"
       ]
     },
+    "name_required": true,
     "properties": {
+      "additional_fields": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Additional Fields"
+      },
+      "api_version": {
+        "enum": [
+          "Auto",
+          "2",
+          "3"
+        ],
+        "title": "Api Version",
+        "type": "string"
+      },
+      "custom_headers": {
+        "anyOf": [
+          {
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Custom Headers"
+      },
+      "embedding_model": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "configuration_model": "embedding",
+        "title": "Embedding Model"
+      },
       "jira_configuration": {
         "$ref": "#/$defs/jira",
         "configuration_types": [
           "jira"
         ]
       },
-      "password": {
-        "type": "string"
+      "labels": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Labels"
+      },
+      "limit": {
+        "title": "Limit",
+        "type": "integer"
       },
       "selected_tools": {
         "args_schemas": {
@@ -2343,15 +2399,28 @@
             "type": "object"
           }
         },
+        "items": {
+          "enum": [
+            "index_data",
+            "list_indexes",
+            "search_index",
+            "stepback_search_index",
+            "stepback_summary_index",
+            "remove_index"
+          ],
+          "type": "string"
+        },
+        "title": "Selected Tools",
         "type": "array"
       },
-      "url": {
-        "type": "string"
-      },
-      "username": {
-        "type": "string"
+      "verify_ssl": {
+        "title": "Verify Ssl",
+        "type": "boolean"
       }
     },
+    "required": [
+      "jira_configuration"
+    ],
     "title": "jira",
     "type": "object"
   },

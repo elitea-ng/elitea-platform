@@ -746,7 +746,7 @@ fn require_code_runtime<'a>(
             .any(|branch| matches!(branch, OwnedBranch::Code(_)))
     {
         return Err(PipelineConfigurationError::Unsupported(
-            "Code execution requires an admitted sandbox backend",
+            crate::agents::graph::compiler::CODE_SANDBOX_UNAVAILABLE_MESSAGE,
         ));
     }
     Ok(())

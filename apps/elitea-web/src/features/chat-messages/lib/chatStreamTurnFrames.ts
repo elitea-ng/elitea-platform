@@ -13,7 +13,7 @@ import { appendToolOutputChunk } from './toolOutputChunks';
 import { convertJsonToString } from '@/shared/lib/json';
 import { TOOL_ACTION_TYPES, ToolActionStatus } from '@/shared/lib/chat';
 
-import { applyThinkingStep, isEmptyTransition } from './chatStreamThinkingFrames';
+import { applyThinkingStep, isEmptyTransition, settlePrimaryLlmAction } from './chatStreamThinkingFrames';
 import { normalizeExecutionHierarchy } from './executionHierarchy';
 import { applyReasoningDelta, reasoningActionId, settleReasoning, splitWholeResponse } from './chatStreamReasoning';
 import {
@@ -32,6 +32,12 @@ import { blockedNoticeOf } from '@elitea/client-core/stream';
 function frameText(frame: ChatStreamFrame, inBlock: boolean): string {
   if (frame.content === undefined || frame.content === null) return '';
   return convertJsonToString(frame.content, inBlock);
+}
+
+/** A thinking step of a pipeline's LLM node. */
+function isPipelineLlmNodeStep(step: NonNullable<NonNullable<ChatStreamFrame['response_metadata']>['thinking_steps']>[number]): boolean {
+  const nodeType = step.message?.response_metadata?.metadata?.['node_type'] ?? step.metadata?.['node_type'];
+  return nodeType === 'llm' || nodeType === 'llm_node';
 }
 
 /**
@@ -112,6 +118,7 @@ export function reduceTurnFrame(
         } : {}),
         isStreaming: true,
         isLoading: true,
+        llmEndedAt: undefined,
         references: continuingOutput ? current.references : [],
         exception: undefined,
         ...(!continuingOutput ? { failureCode: undefined, failureCap: undefined, blockedNotice: undefined } : {}),
@@ -126,7 +133,7 @@ export function reduceTurnFrame(
     // for a message that may not exist until the first chunk arrives.
     case SocketMessageType.AgentLlmStart: {
       if (index === -1) return [...history, { ...createAssistantMessage(frame, context), ...(frame.created_at ? { lastLlmStartAt: frame.created_at } : {}) }];
-      return replaceAt(history, index, { isStreaming: true, isLoading: true, ...(frame.created_at ? { lastLlmStartAt: frame.created_at } : {}) });
+      return replaceAt(history, index, { isStreaming: true, isLoading: true, llmEndedAt: undefined, ...(frame.created_at ? { lastLlmStartAt: frame.created_at } : {}) });
     }
 
     // The three chunk flavours are one behaviour: append the delta.
@@ -206,8 +213,7 @@ export function reduceTurnFrame(
         if (!stepRunId) continue;
         let target = next.find((action) => action.id === stepRunId);
         const hasStepThinking = typeof step.thinking === 'string' && step.thinking.trim() !== '';
-        const stepNodeType = step.message?.response_metadata?.metadata?.['node_type'] ?? step.metadata?.['node_type'];
-        const isPipelineLlmStep = stepNodeType === 'llm' || stepNodeType === 'llm_node';
+        const isPipelineLlmStep = isPipelineLlmNodeStep(step);
         if (!target && (childOutput || hasStepThinking || isPipelineLlmStep)) {
           target = {
             id: stepRunId,
@@ -242,7 +248,7 @@ export function reduceTurnFrame(
           action.id === primaryId &&
           action.status !== ToolActionStatus.complete &&
           action.status !== ToolActionStatus.actionRequired
-            ? ({ ...action, status: ToolActionStatus.complete, ended_at: frame.created_at } as ToolAction)
+            ? settlePrimaryLlmAction(action, frame.created_at)
             : action,
         );
       }
@@ -260,6 +266,12 @@ export function reduceTurnFrame(
       const unchanged = settled.actions === actions;
       return replaceAt(history, index, {
         isLoading: false,
+        // The model is done and the answer is on screen: "Worked for" stops
+        // here, not at `pipeline_finish` (issue 3914). Not for a fragmented
+        // step before its last fragment (`primaryId` is unset then), and not
+        // for a pipeline's LLM node, which other nodes may follow. Only a
+        // server time: the steps' times are the server's, not this clock's.
+        ...(primaryId && frame.created_at !== undefined && !steps.some(isPipelineLlmNodeStep) ? { llmEndedAt: frame.created_at } : {}),
         ...(unchanged ? {} : { toolActions: settled.actions }),
         ...(settled.content === current.content ? {} : { content: settled.content }),
       });

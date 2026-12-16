@@ -16,6 +16,7 @@ import (
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/entitydiscovery"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/audit"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/agenttype"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/applicationcomposition"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/pipelinelimits"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db/repos"
@@ -1147,6 +1148,12 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID, actorID 
 			if mergeErr != "" {
 				return jsonExecution(http.StatusBadRequest, map[string]any{"status": "invalid", "message": mergeErr})
 			}
+			// `agent` is `openai`: normalize before the diff so it reads unchanged.
+			if value, isText := afterState["agent_type"].(string); isText {
+				if normalized, accepted := agenttype.Normalize(value); accepted {
+					afterState["agent_type"] = normalized
+				}
+			}
 			if len(computeFieldDiff(beforeState, afterState)) == 0 {
 				return jsonExecution(http.StatusOK, map[string]any{"status": "unchanged", "message": "Nothing to change."})
 			}
@@ -1179,6 +1186,9 @@ func (h *Handler) executeBuilderPropose(ctx context.Context, projectID, actorID 
 		}
 	}
 
+	if errMsg := builderAgentTypeRefusal(beforeState, afterState); errMsg != "" {
+		return jsonExecution(http.StatusBadRequest, map[string]any{"status": "invalid", "message": errMsg})
+	}
 	if errMsg := h.validateBuilderLimitsAndComposition(ctx, projectID, entityType, eidPtr, vidPtr, entityName, afterState); errMsg != "" {
 		return jsonExecution(http.StatusBadRequest, map[string]any{
 			"status":  "invalid",
@@ -1470,7 +1480,7 @@ func (h *Handler) executeBuilderApply(r *http.Request, projectID, actorID int64,
 			EntityName: auditName,
 		})
 	}
-	return res, nil
+	return withAppliedEntityLink(res, claimed.EntityType, claimed.Op, claimed.EntityID, appliedName), nil
 }
 
 func (h *Handler) dispatchClaimedChangeset(
@@ -2001,3 +2011,23 @@ func (h *Handler) ConfirmChangeset(w http.ResponseWriter, r *http.Request) {
 }
 
 var _ = pgxpool.Pool{}
+
+// builderAgentTypeRefusal refuses a changeset that sets an agent_type the
+// runtime cannot run (#3742). A value the stored agent already has is left
+// alone, so an agent stored with an older type can still be edited; only a
+// change to a value that is not runnable is refused.
+func builderAgentTypeRefusal(before, after map[string]any) string {
+	raw, present := after["agent_type"]
+	if !present || raw == nil || raw == "" {
+		return ""
+	}
+	value, _ := raw.(string)
+	if normalized, accepted := agenttype.Normalize(value); accepted {
+		after["agent_type"] = normalized
+		return ""
+	}
+	if stored, ok := before["agent_type"].(string); ok && stored == value {
+		return ""
+	}
+	return agenttype.Message(fmt.Sprint(raw))
+}

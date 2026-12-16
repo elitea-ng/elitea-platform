@@ -142,7 +142,7 @@ func (c *GatewayConnectionChecker) ListProviderModels(
 
 		AuthMode:      strVal(data, "auth_mode"),
 		TokenAudience: strVal(data, "token_audience"),
-	}
+	}.withKeylessFields(data)
 	raw, err := json.Marshal(body)
 	if err != nil {
 		return ProviderModelListing{}, fmt.Errorf("list provider models: encode request: %w", err)

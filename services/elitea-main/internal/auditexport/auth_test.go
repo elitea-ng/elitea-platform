@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"log/slog"
 	"net/http"
 	"os"
@@ -220,10 +221,15 @@ func TestFileStaticHeaderSourceReloadsAndChecks(t *testing.T) {
 	write(`{"DD-API-KEY":"bad-` + headerSecret + `\nvalue"}`)
 	now = now.Add(staticHeadersReloadInterval)
 	var logs bytes.Buffer
-	previous := slog.Default()
+	previous, previousOut, previousFlags := slog.Default(), log.Writer(), log.Flags()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
 	got, _ = src(context.Background())
+	// SetDefault also points the log package at the handler; putting the
+	// logger back does not undo that, so every later default log line of
+	// the process would land in logs.
 	slog.SetDefault(previous)
+	log.SetOutput(previousOut)
+	log.SetFlags(previousFlags)
 	if got[0].Value.Reveal() != "rotated-"+headerSecret {
 		t.Fatal("a broken rewrite replaced the last good set")
 	}

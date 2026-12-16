@@ -12749,12 +12749,8 @@ export const getBatchReplaceVersionReferencesResponseMock = (
   overrideResponse: Partial<Extract<OkResponse, object>> = {},
 ): OkResponse => ({ ok: faker.datatype.boolean(), ...overrideResponse });
 
-export const getValidateApplicationVersionResponseMock = (
-  overrideResponse: Partial<Extract<VersionValidatorResponse, object>> = {},
-): VersionValidatorResponse => ({
-  valid: faker.datatype.boolean(),
-  ...overrideResponse,
-});
+export const getValidateApplicationVersionResponseMock =
+  (): VersionValidatorResponse => ({ valid: true, toolkit_errors: [] });
 
 export const getExportApplicationResponseMock = () =>
   (() => ({ ok: true, applications: [], toolkits: [] }))();
@@ -16604,6 +16600,7 @@ export const getGetPipelineScheduleResponseMock = (): PipelineSchedule => ({
     "the workspace thread was not idle in the cloud; no turn started",
   last_result_at: "2026-11-04T07:00:00Z",
   next_run: "2026-11-05T07:00:00Z",
+  timezone: "Europe/Berlin",
   on_approval_required: "fail",
 });
 
@@ -16624,6 +16621,7 @@ export const getSavePipelineScheduleResponseMock = (): PipelineSchedule => ({
   created_at: "2026-11-03T18:00:00Z",
   updated_at: "2026-11-03T18:00:00Z",
   next_run: "2026-11-05T07:00:00Z",
+  timezone: "Europe/Berlin",
   on_approval_required: "fail",
 });
 

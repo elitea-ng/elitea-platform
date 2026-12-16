@@ -33,11 +33,19 @@ type fakeRules struct {
 	updates []rules.OverrideInput
 	authors []int64
 	resets  []string
+	// dryRuns records each dry run; dryRun is its answer.
+	dryRuns []rules.DryRunInput
+	dryRun  rules.DryRunResult
+	// dryRunErr, when set, is every dry run's answer.
+	dryRunErr error
 }
 
 func (f *fakeRules) state() rules.RuleState {
 	d := rules.EffectiveSettings(f.rule, rules.Override{}, nil)
-	return rules.RuleState{Listing: rules.Listing{ID: f.rule.ID, Title: f.rule.Title, Types: f.rule.Types, Default: d, Effective: d}}
+	return rules.RuleState{Listing: rules.Listing{
+		ID: f.rule.ID, Title: f.rule.Title, Types: f.rule.Types, Default: d, Effective: d,
+		GroupBy: f.rule.GroupBy, Severity: securitysignal.SeverityHigh,
+	}}
 }
 
 func (f *fakeRules) List(context.Context) ([]rules.RuleState, error) {
@@ -68,6 +76,25 @@ func (f *fakeRules) Reset(_ context.Context, id string, author int64) (rules.Rul
 	}
 	f.resets, f.authors = append(f.resets, id), append(f.authors, author)
 	return f.state(), nil
+}
+
+func (f *fakeRules) DryRun(_ context.Context, id string, in rules.DryRunInput) (rules.DryRunResult, error) {
+	if f.dryRunErr != nil {
+		return rules.DryRunResult{}, f.dryRunErr
+	}
+	if id != f.rule.ID {
+		return rules.DryRunResult{}, rules.ErrUnknownRule
+	}
+	if err := rules.CheckOverride(f.rule, rules.Override{Threshold: in.Draft.Threshold, MinConfidence: in.Draft.MinConfidence}); err != nil {
+		return rules.DryRunResult{}, err
+	}
+	if !in.Since.IsZero() && !in.Until.IsZero() && in.Until.Sub(in.Since) > rules.DryRunMaxRange {
+		return rules.DryRunResult{}, rules.ErrDryRunRange
+	}
+	f.dryRuns = append(f.dryRuns, in)
+	res := f.dryRun
+	res.RuleID = f.rule.ID
+	return res, nil
 }
 
 // gate admits a request whose X-Test-Permissions header lists permission,
@@ -139,6 +166,24 @@ func TestRulesAPIGates(t *testing.T) {
 	}
 }
 
+// The list names each rule's group key and severity (ADR-0058 E5.13c), the
+// two columns of the Rules tab.
+func TestRulesAPIListsGroupKeyAndSeverity(t *testing.T) {
+	rec, _ := serveRule(t, rulesRouter(newFakeRules()), ruleCall{method: http.MethodGet, path: AdminRulesPath, permissions: []string{PermissionView}})
+	var list struct {
+		Rules []map[string]any `json:"rules"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil || len(list.Rules) != 1 {
+		t.Fatalf("list %s: %v", rec.Body, err)
+	}
+	if got := list.Rules[0]["group_key"]; got != "actor" {
+		t.Errorf("group_key = %v, want actor", got)
+	}
+	if got := list.Rules[0]["severity"]; got != "high" {
+		t.Errorf("severity = %v, want high", got)
+	}
+}
+
 // No rule can be deleted: no DELETE route answers, whatever the caller holds.
 func TestRulesAPIHasNoDeleteRoute(t *testing.T) {
 	h := rulesRouter(newFakeRules())
@@ -161,8 +206,8 @@ func TestRulesAPIHasNoDeleteRoute(t *testing.T) {
 			t.Errorf("a DELETE route is mounted: %s", route)
 		}
 	}
-	if len(routes) != 3 {
-		t.Errorf("routes %v, want the list, the update and the reset", routes)
+	if len(routes) != 4 {
+		t.Errorf("routes %v, want the list, the update, the reset and the dry run", routes)
 	}
 }
 

@@ -26,6 +26,7 @@ export interface TranscriptViewerContextValue {
   readonly onHitlResume?: ((payload: HitlResumePayload) => void) | undefined;
   readonly staticPause?: ApplicationAnswerStaticPause | undefined;
   readonly staticPauseMessageId?: string | undefined;
+  readonly projectId?: string | number | undefined;
 }
 
 const TranscriptViewerContext = createContext<TranscriptViewerContextValue | undefined>(undefined);
@@ -43,6 +44,7 @@ export interface TranscriptViewerProviderProps {
   readonly onHitlResume?: ((payload: HitlResumePayload) => void) | undefined;
   readonly staticPause?: ApplicationAnswerStaticPause | undefined;
   readonly staticPauseMessageId?: string | undefined;
+  readonly projectId?: string | number | undefined;
   readonly children: ReactNode;
 }
 
@@ -55,6 +57,7 @@ export function TranscriptViewerProvider({
   onHitlResume,
   staticPause,
   staticPauseMessageId,
+  projectId,
   children,
 }: TranscriptViewerProviderProps): ReactNode {
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
@@ -130,7 +133,8 @@ export function TranscriptViewerProvider({
     onHitlResume,
     staticPause,
     staticPauseMessageId,
-  }), [onSteerRun, onStopRun, isStopping, hideHitlActions, onHitlResume, staticPause, staticPauseMessageId]);
+    projectId,
+  }), [onSteerRun, onStopRun, isStopping, hideHitlActions, onHitlResume, staticPause, staticPauseMessageId, projectId]);
 
   const value = useMemo<TranscriptViewerContextValue>(() => ({
     runs,

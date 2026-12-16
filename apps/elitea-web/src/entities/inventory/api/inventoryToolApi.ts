@@ -186,6 +186,32 @@ export interface RunToolOptions {
   readonly signal?: AbortSignal | undefined;
   readonly intervalMs?: number | undefined;
   readonly timeoutMs?: number | undefined;
+  /**
+   * Stop the INVOCATION too when `signal` aborts, not only the waiting. For
+   * work nobody else follows, such as the estimate of a run (issue 3889): its
+   * clone would otherwise go on after the screen let go of it.
+   */
+  readonly cancelOnAbort?: boolean | undefined;
+}
+
+/**
+ * Cancel the invocation once `signal` aborts (at once if it already has).
+ * Answers the function that stops listening. The cancel is best effort: a
+ * failed DELETE leaves an invocation that ends on its own.
+ */
+function cancelWhenAborted(signal: AbortSignal | undefined, cancel: () => Promise<void>): () => void {
+  if (signal === undefined) return () => {};
+  const onAbort = () => {
+    cancel().catch(() => {});
+  };
+  if (signal.aborted) {
+    onAbort();
+    return () => {};
+  }
+  signal.addEventListener('abort', onAbort, { once: true });
+  return () => {
+    signal.removeEventListener('abort', onAbort);
+  };
 }
 
 /**
@@ -213,7 +239,32 @@ export async function runInventoryTool(
   const interval = options.intervalMs ?? READ_POLL_INTERVAL_MS;
   const deadline = Date.now() + (options.timeoutMs ?? READ_TIMEOUT_MS);
   const invocationId = await startInventoryTool(target, family, tool, params);
+  const detach =
+    options.cancelOnAbort === true
+      ? cancelWhenAborted(options.signal, () =>
+          cancelInventoryTool(target, family, tool, invocationId),
+        )
+      : () => {};
+  try {
+    return await waitForInventoryTool(target, family, tool, invocationId, {
+      interval,
+      deadline,
+      signal: options.signal,
+    });
+  } finally {
+    detach();
+  }
+}
 
+/** Poll one started invocation until it ends, the deadline or the abort. */
+async function waitForInventoryTool(
+  target: InventoryTarget,
+  family: string,
+  tool: string,
+  invocationId: string,
+  wait: { readonly interval: number; readonly deadline: number; readonly signal: AbortSignal | undefined },
+): Promise<ToolRun> {
+  const { interval, deadline } = wait;
   for (;;) {
     const poll = await pollInventoryTool(target, family, tool, invocationId);
     if (isTerminalPoll(poll) && poll !== undefined) {
@@ -233,6 +284,6 @@ export async function runInventoryTool(
       // provider's own status tools can still report it afterwards.
       throw new Error(`Inventory did not finish '${tool}' in time.`);
     }
-    await sleep(interval, options.signal);
+    await sleep(interval, wait.signal);
   }
 }

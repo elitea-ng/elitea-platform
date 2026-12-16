@@ -801,6 +801,13 @@ describe('the Security area', () => {
     await vi.waitFor(() => expect(navItem('security-signals')).toHaveAttribute('aria-current', 'page'));
   }, testTimeout(30_000));
 
+  // E5.13c (issue 2675): so is the Rules tab.
+  it('keeps Security signals active on the Rules tab', async () => {
+    serveDocument(goldenDocument('super_admin'));
+    await mountAdmin('/security/signals/rules');
+    await vi.waitFor(() => expect(navItem('security-signals')).toHaveAttribute('aria-current', 'page'));
+  }, testTimeout(30_000));
+
   it('hides Security signals without security.signals.view and refuses its typed URL', async () => {
     serveDocument(goldenDocument('llm_manager'));
     await mountAdmin('/security/signals');

@@ -24,6 +24,37 @@ func passingRow() skillVersionRow {
 		SkillDescription: "Helps reviewers analyze pull request diffs and generates a concise risk summary.",
 		Instructions:     "Review the pull request diff, summarise the risky changes, and propose concrete follow-up actions for the reviewer before merging.",
 		Tags:             []string{"review"},
+		Meta:             map[string]any{"icon_meta": map[string]any{"name": "reviewer.png", "url": "/icons/reviewer.png"}},
+	}
+}
+
+// A skill without a custom icon publishes: the missing icon is a warning in the
+// validation results, never a critical issue (#3359). The reference blocked on
+// it; a token is still minted because the status is WARN, not FAIL.
+func TestMissingIconWarnsWithoutBlocking(t *testing.T) {
+	for name, meta := range map[string]map[string]any{
+		"no meta":          nil,
+		"no icon_meta":     {"other": true},
+		"empty icon_meta":  {"icon_meta": map[string]any{}},
+		"icon_meta string": {"icon_meta": "reviewer.png"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			row := passingRow()
+			row.Meta = meta
+			result := runDeterministicChecks(row, "v1.0-initial", "Development", defaultSkillCategories, false)
+			if result.Status != "WARN" {
+				t.Fatalf("status = %s, want WARN (critical %v)", result.Status, result.CriticalIssues)
+			}
+			if len(result.CriticalIssues) != 0 {
+				t.Errorf("critical issues = %v, want none: a missing icon must not block a publish", result.CriticalIssues)
+			}
+			if len(result.Warnings) != 1 || result.Warnings[0].Field != "icon" {
+				t.Errorf("warnings = %v, want one on icon", result.Warnings)
+			}
+			if result.Counts["warnings"] != 1 {
+				t.Errorf("counts.warnings = %d, want 1", result.Counts["warnings"])
+			}
+		})
 	}
 }
 
