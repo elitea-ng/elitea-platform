@@ -3,9 +3,12 @@
 **What changed.** The DeepWiki screen (`/deepwiki` and `/deepwiki/<toolkit>`)
 has a new layout: a page header with the wiki's repository, branch, commit,
 generation time and page count; a **Version** picker that lists every
-generation of the wiki; a page tree with section and page titles; and a reader
+generation of the wiki (it selects the manifest: commit, time and page list;
+page text is the latest generation's until versioned page keys land in
+issue 3985); a page tree with section and page titles; and a reader
 with previous and next links. Toolkit settings open in a side drawer from the
-header's **⋮** menu, as do **Copy link** and **Delete wiki**.
+header's **⋮** menu, as do **Copy link** and **Delete wiki**. Delete removes
+every object under the wiki id, so every version, and its dialog now says so.
 
 The open page is now in the URL: `?page=<id>`, where the id is the page's
 path under `wiki_pages/` without `.md` (for example

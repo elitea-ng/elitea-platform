@@ -68,7 +68,7 @@ function AnchoredReader({
   readonly slug: string | null;
 }): React.JSX.Element {
   const ref = useRef<HTMLDivElement>(null);
-  useHeadingAnchors(ref, markdown, slug);
+  useHeadingAnchors(ref, pageKey, markdown, slug);
   return (
     <Box ref={ref}>
       <WikiPageReader projectId={projectId} pageKey={pageKey} markdown={markdown} />

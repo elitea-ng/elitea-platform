@@ -97,6 +97,16 @@ function bitbucketLink(t: Target): string {
 }
 
 /**
+ * Azure DevOps Services lives at dev.azure.com (a `*.visualstudio.com` URL is
+ * the same service, under its old host); any other host is an Azure DevOps
+ * Server, which keeps the collection as the first path segment.
+ */
+function adoOrigin(origin: string): string {
+  const host = new URL(origin).hostname.toLowerCase();
+  return host === 'dev.azure.com' || host.endsWith('.visualstudio.com') ? PUBLIC_HOSTS.ado : origin;
+}
+
+/**
  * Azure DevOps addresses a repository as organisation / project / repository.
  * A `*.visualstudio.com` URL carries the organisation in its host, and
  * `parseRepositoryIdentity` has already lifted it into the path.
@@ -104,7 +114,7 @@ function bitbucketLink(t: Target): string {
 function adoLink(t: Target): string | null {
   if (t.repo.length < 3) return null;
   const [organization = '', project = '', ...rest] = t.repo;
-  const base = `${PUBLIC_HOSTS.ado}/${encodeURIComponent(organization)}/${encodeURIComponent(project)}/_git/${encodePath(rest)}`;
+  const base = `${adoOrigin(t.origin)}/${encodeURIComponent(organization)}/${encodeURIComponent(project)}/_git/${encodePath(rest)}`;
   const params = [`path=/${encodePath(t.file)}`, `version=GC${t.sha}`];
   if (t.start !== undefined) {
     const end = rangeEnd(t) ?? t.start;

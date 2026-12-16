@@ -171,13 +171,11 @@ export function cleanHeading(text: string): { label: string; citations: WikiCita
     cursor = item.end;
   }
   label += text.slice(cursor);
-  label = label
-    .replace(LINK, '$1')
-    .replace(/`/g, '')
-    .replace(/\*\*|__/g, '')
-    .replace(/\s+/g, ' ')
-    .replace(/\s+(?:in|from)\s*$/i, '')
-    .replace(/[\s:–—-]+$/u, '')
-    .trim();
+  label = label.replace(LINK, '$1').replace(/`/g, '').replace(/\*\*|__/g, '').replace(/\s+/g, ' ');
+  // "`Router` in <code_source …>" leaves a dangling "in": strip it only when a
+  // marker was cut from the END, so "How to log in" keeps its last word.
+  const last = located.at(-1);
+  if (last !== undefined && text.slice(last.end).trim() === '') label = label.replace(/\s+(?:in|from)\s*$/i, '');
+  label = label.replace(/[\s:–—-]+$/u, '').trim();
   return { label, citations: located.map((item) => item.citation) };
 }

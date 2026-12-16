@@ -91,6 +91,13 @@ describe('cleanHeading', () => {
     });
   });
 
+  it('keeps a heading that ends in "in" or "from" when nothing was cut', () => {
+    expect(cleanHeading('How to log in').label).toBe('How to log in');
+    expect(cleanHeading('Data you import from').label).toBe('Data you import from');
+    // …and still drops the "in" a removed marker leaves behind.
+    expect(cleanHeading('Routing in <code_source: src/router.go>').label).toBe('Routing');
+  });
+
   it('drops a bare marker and a bare range', () => {
     expect(cleanHeading('Store layer (L5-L6) <code_source: src/store.py>').label).toBe('Store layer');
   });

@@ -2,6 +2,9 @@
  * The version picker on the header's meta line (issue 3984), replacing the
  * list of manifests that sat above the reader. Options read
  * `Dec 16, 14:02 · 1a2b3c4d`; the newest is labelled "Latest".
+ *
+ * Versions share their page keys until issue 3985, so the menu says that a
+ * version picks the manifest (commit, time, page list), not older page text.
  */
 import { useState } from 'react';
 
@@ -72,6 +75,16 @@ export function WikiVersionPicker({ options, selectedId, onSelect }: WikiVersion
             </MenuItem>
           );
         })}
+        {options.length > 1 ? (
+          <MenuItem disabled data-testid="wiki-version-note" sx={{ whiteSpace: 'normal', maxWidth: 360 }}>
+            <ListItemText
+              secondary={t(
+                'deepwiki.version.note',
+                'A version sets the commit and time shown above. Page text is from the latest generation until versions keep their own pages.',
+              )}
+            />
+          </MenuItem>
+        ) : null}
       </Menu>
     </>
   );

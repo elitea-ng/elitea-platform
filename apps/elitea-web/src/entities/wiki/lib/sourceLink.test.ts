@@ -57,6 +57,10 @@ describe('buildSourceLink', () => {
       `https://dev.azure.com/org/project/_git/repo?path=/src/a.cs&version=GC${SHA}` +
         '&line=3&lineEnd=3&lineStartColumn=1&lineEndColumn=1',
     );
+    // Azure DevOps Server: its own host, the collection first in the path.
+    expect(buildSourceLink({ ...base, repository: 'https://tfs.corp.example/Collection/proj/_git/repo' })).toBe(
+      `https://tfs.corp.example/Collection/proj/_git/repo?path=/src/a.cs&version=GC${SHA}`,
+    );
   });
 
   it('is null without a commit, for an unknown provider, or when the repository is incomplete', () => {

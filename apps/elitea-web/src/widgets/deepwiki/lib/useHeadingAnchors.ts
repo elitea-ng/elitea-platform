@@ -12,7 +12,7 @@
  * The reader's own renderer (W2, issue 3986) will write these ids as it
  * renders; until then they are set on the DOM after each render of the page.
  */
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { parseWikiDocument } from '@/entities/wiki';
 
@@ -50,17 +50,28 @@ function assignHeadingIds(container: HTMLElement, markdown: string, slug: string
  * After the page renders: anchor its headings, then bring the link's heading
  * into view — or the top of the page when the link names none, so opening
  * another page does not land halfway down it.
+ *
+ * The scroll happens once per page and slug. The same page re-rendered with
+ * new text (a save, a diagram quick fix) gets its ids again but keeps the
+ * reader's place.
  */
 export function useHeadingAnchors(
   container: React.RefObject<HTMLElement | null>,
+  pageKey: string,
   markdown: string,
   slug: string | null,
 ): void {
+  const scrolledFor = useRef<string | null>(null);
   useEffect(() => {
     const root = container.current;
     if (root === null) return;
     const target = assignHeadingIds(root, markdown, slug);
+    const place = `${pageKey}#${slug ?? ''}`;
+    if (scrolledFor.current === place) return;
     const into = target ?? (slug === null ? root : null);
-    if (into !== null && typeof into.scrollIntoView === 'function') into.scrollIntoView({ block: 'start' });
-  }, [container, markdown, slug]);
+    // A slug whose heading is not rendered yet waits for the next render.
+    if (into === null) return;
+    scrolledFor.current = place;
+    if (typeof into.scrollIntoView === 'function') into.scrollIntoView({ block: 'start' });
+  }, [container, pageKey, markdown, slug]);
 }

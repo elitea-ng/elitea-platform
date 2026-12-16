@@ -53,6 +53,12 @@ function serveBucket(keys: string[], failed: string[] = []) {
 }
 
 describe('DeleteWikiDialog', () => {
+  it('says it deletes every version, not only the open one', async () => {
+    serveBucket([]);
+    show(<DeleteWikiDialog projectId="7" wiki={WIKI} open onClose={vi.fn()} onDeleted={vi.fn()} />);
+    expect(await screen.findByTestId('wiki-delete-all-versions')).toHaveTextContent(/every version of this wiki/);
+  });
+
   it('deletes every key under the wiki, and ONLY those, in one batch', async () => {
     const user = userEvent.setup();
     // The key set is read at delete time: the analysis file is not in the

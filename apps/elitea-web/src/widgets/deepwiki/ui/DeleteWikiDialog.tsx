@@ -7,6 +7,9 @@
  * still listed. Here the keys the server could not delete are shown BY NAME —
  * a partial result is a fact the operator has to act on, not a success count.
  *
+ * Versions share the `wiki_id`, so this deletes EVERY version; the dialog
+ * says so, since it opens beside a version picker.
+ *
  * CONTROLLED (issue 3984): the trigger is the header's ⋮ menu, so this
  * renders the confirmation and the outcome, not a button of its own.
  */
@@ -81,6 +84,16 @@ export function DeleteWikiDialog({ projectId, wiki, open, onClose, onDeleted }: 
         onConfirm={() => void confirm()}
         name={wiki.wiki_title ?? wikiId}
         confirming={remove.isPending}
+        content={{
+          extra: (
+            <Typography variant="bodySmall" sx={{ color: 'role.textMuted' }} data-testid="wiki-delete-all-versions">
+              {t(
+                'deepwiki.delete.allVersions',
+                'This deletes every version of this wiki and all its pages, not only the version that is open.',
+              )}
+            </Typography>
+          ),
+        }}
       />
     </Stack>
   );

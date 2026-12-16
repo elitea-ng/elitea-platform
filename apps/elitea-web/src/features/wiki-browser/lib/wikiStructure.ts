@@ -79,8 +79,28 @@ function text(value: unknown): string {
 }
 
 /** A page's title: the first heading of its content, else none. */
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+const ATX = /^ {0,3}#{1,6}[ \t]+\S/;
+
+/** The first heading line outside a fenced block, by a line scan: the whole page is never lexed. */
+function firstHeadingLine(content: string): string | null {
+  let fence: string | null = null;
+  for (const line of content.split('\n')) {
+    const marker = FENCE.exec(line)?.[1];
+    if (marker !== undefined) {
+      if (fence === null) fence = marker[0] ?? null;
+      else if (marker.startsWith(fence)) fence = null;
+      continue;
+    }
+    if (fence === null && ATX.test(line)) return line;
+  }
+  return null;
+}
+
+/** The page's first heading, cleaned the way the reader cleans it. */
 function pageTitle(content: string): string {
-  return content === '' ? '' : (parseWikiDocument(content).headings[0]?.label ?? '');
+  const line = firstHeadingLine(content);
+  return line === null ? '' : (parseWikiDocument(line).headings[0]?.label ?? '');
 }
 
 /** Read a structure file into title maps. Anything malformed is skipped, never thrown. */

@@ -132,10 +132,38 @@ function useSlashFocus(filter: React.RefObject<HTMLDivElement | null>): void {
   }, [filter]);
 }
 
+/**
+ * Which sections are collapsed. A page opened from outside the tree (Next,
+ * `[`/`]`, a link) lives in a section that may be collapsed on a big wiki;
+ * that section opens so the active row is visible and stays the tab stop.
+ */
+function useCollapsed(tree: WikiTree, activeId: string | null) {
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => initialCollapsed(tree, activeId));
+  const [seenActive, setSeenActive] = useState(activeId);
+  if (activeId !== seenActive) {
+    setSeenActive(activeId);
+    const sectionId = tree.order.find((page) => page.id === activeId)?.sectionId ?? null;
+    if (sectionId !== null && collapsed.has(sectionId)) {
+      const next = new Set(collapsed);
+      next.delete(sectionId);
+      setCollapsed(next);
+    }
+  }
+  const toggle = useCallback((sectionId: string, expand: boolean) => {
+    setCollapsed((previous) => {
+      const next = new Set(previous);
+      if (expand) next.delete(sectionId);
+      else next.add(sectionId);
+      return next;
+    });
+  }, []);
+  return [collapsed, toggle] as const;
+}
+
 export function WikiPageTree({ tree, activeId, onOpen }: WikiPageTreeProps): React.JSX.Element {
   const overviewTitle = t('deepwiki.tree.overview', 'Overview');
   const [query, setQuery] = useState('');
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => initialCollapsed(tree, activeId));
+  const [collapsed, toggle] = useCollapsed(tree, activeId);
   const [focusIndex, setFocusIndex] = useState(-1);
   const filterRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -146,15 +174,6 @@ export function WikiPageTree({ tree, activeId, onOpen }: WikiPageTreeProps): Rea
   const rows = useMemo(() => visibleRows(shown, filtering ? new Set() : collapsed), [shown, filtering, collapsed]);
   const activeIndex = rows.findIndex((row) => row.kind === 'page' && row.page.id === activeId);
   const tabStop = focusIndex >= 0 && focusIndex < rows.length ? focusIndex : Math.max(activeIndex, 0);
-
-  const toggle = useCallback((sectionId: string, expand: boolean) => {
-    setCollapsed((previous) => {
-      const next = new Set(previous);
-      if (expand) next.delete(sectionId);
-      else next.add(sectionId);
-      return next;
-    });
-  }, []);
 
   const focusRow = useCallback((index: number) => {
     setFocusIndex(index);
@@ -191,9 +210,11 @@ export function WikiPageTree({ tree, activeId, onOpen }: WikiPageTreeProps): Rea
         />
       </Box>
       {rows.length === 0 ? (
-        <Typography variant="bodySmall" sx={{ color: 'role.textMuted', paddingX: 1 }} data-testid="wiki-tree-no-match">
-          {t('deepwiki.tree.noMatch', 'No page matches the filter.')}
-        </Typography>
+        filtering ? (
+          <Typography variant="bodySmall" sx={{ color: 'role.textMuted', paddingX: 1 }} data-testid="wiki-tree-no-match">
+            {t('deepwiki.tree.noMatch', 'No page matches the filter.')}
+          </Typography>
+        ) : null
       ) : (
         <Box role="tree" aria-label={t('deepwiki.tree.label', 'Wiki pages')} sx={listSx}>
           {rows.map((row, index) => (

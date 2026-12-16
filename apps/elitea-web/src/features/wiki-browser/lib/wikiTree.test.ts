@@ -93,6 +93,34 @@ describe('buildWikiTree with the structure file', () => {
   });
 });
 
+describe('buildWikiTree ranking', () => {
+  it('puts a page the structure file does not know after the pages it places', () => {
+    const structure = readStructure({
+      sections: [{ section_name: 'S', pages: [{ page_name: 'b.md' }, { page_name: 'c.md' }, { page_name: 'd.md' }] }],
+    });
+    // `a.md` is first in the manifest but unknown to the structure file: on
+    // one scale with the structure's order it would have ranked 0 and led.
+    const tree = buildWikiTree({
+      wikiId: 'w',
+      pages: ['w/wiki_pages/s/a.md', 'w/wiki_pages/s/d.md', 'w/wiki_pages/s/c.md', 'w/wiki_pages/s/b.md'],
+      structure,
+    });
+    expect(tree.order.map((p) => p.id)).toEqual(['s/b', 's/c', 's/d', 's/a']);
+  });
+
+  it('reads a title past a tilde fence, and only the first heading', () => {
+    const structure = readStructure({
+      sections: [
+        {
+          section_name: 'S',
+          pages: [{ page_name: 'x.md', page_content: '~~~\n# no\n~~~\n## Real `X` (L1-L2)\n# Later' }],
+        },
+      ],
+    });
+    expect(structure.pages.get('s/x.md')?.title).toBe('Real X');
+  });
+});
+
 describe('buildWikiTree with manifest v3 entries', () => {
   it('reads title, section title, order and status from the entry', () => {
     const tree = buildWikiTree({

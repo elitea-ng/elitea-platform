@@ -3261,7 +3261,6 @@
   "deepwiki.generate.slotsBusy": "All slots busy",
   "deepwiki.generate.start": "Generate wiki",
   "deepwiki.generate.stop": "Stop generation",
-  "deepwiki.settings.hide": "Hide settings",
   "deepwiki.settings.save": "Save settings",
   "deepwiki.settings.saveFailed": "The settings were not saved: {{reason}}",
   "deepwiki.settings.saved": "Settings saved. The next generation will use them.",
@@ -9541,5 +9540,7 @@
   "deepwiki.tree.overview": "Overview",
   "deepwiki.version.button": "Version",
   "deepwiki.version.label": "Version: {{version}}",
-  "deepwiki.version.latest": "{{label}} (Latest)"
+  "deepwiki.version.latest": "{{label}} (Latest)",
+  "deepwiki.delete.allVersions": "This deletes every version of this wiki and all its pages, not only the version that is open.",
+  "deepwiki.version.note": "A version sets the commit and time shown above. Page text is from the latest generation until versions keep their own pages."
 }

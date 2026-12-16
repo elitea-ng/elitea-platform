@@ -103,7 +103,10 @@ function objectKey(key: string, wikiId: string): string {
 }
 
 interface Placed extends WikiTreePage {
-  readonly rank: number;
+  /** The v3 entry's or the structure file's order; null for a page neither places. */
+  readonly rank: number | null;
+  /** Position in the manifest: the tie-break, and the order of unplaced pages. */
+  readonly index: number;
   readonly sectionTitle: string;
 }
 
@@ -134,9 +137,21 @@ function place(entry: Entry, index: number, input: BuildWikiTreeInput): Placed {
     overview: path.toLowerCase() === 'readme.md',
     failed: isFailed(entry, input),
     sectionId: sectionId === '' ? null : sectionId,
-    rank: entry.order ?? fromStructure?.order ?? index,
+    rank: entry.order ?? fromStructure?.order ?? null,
+    index,
     sectionTitle: entry.sectionTitle ?? input.structure?.sections.get(sectionId) ?? titleFromSlug(sectionId),
   };
+}
+
+/**
+ * One scale: placed pages by their order, then pages nothing placed (a name
+ * the structure file does not know) after them, each in manifest order.
+ */
+function byRank(a: Placed, b: Placed): number {
+  if (a.rank !== null && b.rank !== null) return a.rank - b.rank || a.index - b.index;
+  if (a.rank !== null) return -1;
+  if (b.rank !== null) return 1;
+  return a.index - b.index;
 }
 
 function strip(page: Placed): WikiTreePage {
@@ -167,7 +182,7 @@ export function buildWikiTree(input: BuildWikiTreeInput): WikiTree {
     .map(readEntry)
     .filter((entry): entry is Entry => entry !== null)
     .map((entry, index) => place(entry, index, input))
-    .sort((a, b) => a.rank - b.rank);
+    .sort(byRank);
   const readme = placed.find((page) => page.overview);
   const overview = readme === undefined ? null : strip(readme);
   const sections = group(placed.filter((page) => !page.overview));
