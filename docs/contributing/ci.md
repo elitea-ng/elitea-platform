@@ -138,7 +138,16 @@ Each way a job pulls takes the mirror differently, and `scripts/ci/check-dockerh
 - **`services:`, `container:` and `docker://` images** are pulled before any step runs, so they name the
   mirror: `mirror.gcr.io/library/postgres:18` for an official image, `mirror.gcr.io/qdrant/qdrant:v1.19.2` for
   another. In the pool-empty expression only the image changes
-  (`check-runner-routing.mjs` reads either spelling).
+  (`check-runner-routing.mjs` reads either spelling). These references have no Docker Hub fallback, so a new
+  image or tag is checked against the mirror before it lands: `curl -fsI -H 'Accept:
+  application/vnd.oci.image.index.v1+json' https://mirror.gcr.io/v2/library/postgres/manifests/18` answers
+  200. The mirror fetches an image it has not cached on demand; every image named this way answered 200 when
+  this was written, `kindest/node` by its digest included.
+- **Release builds.** `publish.yml` builds through the same buildx mirror. A pinned digest is the same image
+  either way. An unpinned base tag (`golang:1.27-trixie`, `node:26-alpine`) resolves through the mirror's copy
+  of the tag, which can trail a fresh Docker Hub push by the mirror's refresh time. On 2026-12-16 the
+  release Containerfiles' unpinned tags resolved to the same digests on both. A release that must have a base
+  pushed minutes ago pins it by digest.
 - **buildx builders.** Every `docker/setup-buildx-action` step passes
   `buildkitd-config-inline` with `[registry."docker.io"] mirrors = ["mirror.gcr.io"]`. That covers each `FROM`
   and the `# syntax=docker/dockerfile` frontend of a build on that builder (bake, `build-push-action`, the
@@ -573,12 +582,12 @@ A routed job keeps its `services:` block for hosted runners, and names every ima
 `poolEmptyImage(<image>)` from `scripts/ci/check-runner-routing.mjs`:
 
 ```yaml
-image: ${{ !(<the routing condition>) && 'postgres:18' || '' }}
+image: ${{ !(<the routing condition>) && 'mirror.gcr.io/library/postgres:18' || '' }}
 ```
 
 The condition is the routing condition, word for word, so the image is empty exactly where the job runs on
 the pool, and GitHub does not start a service whose image is empty. (The inverted form,
-`<condition> && '' || 'postgres:18'`, is always the image: `''` is falsy.) The job then runs
+`<condition> && '' || 'mirror.gcr.io/library/postgres:18'`, is always the image: `''` is falsy.) The job then runs
 `./.github/actions/native-services` after `eng-runner-env`. On the pool that action starts the same servers
 from the image's binaries (PostgreSQL 18, nats-server, Qdrant, OpenBao, and with `storage: "true"` RustFS,
 Azurite and fake-gcs-server in place of `deploy/docker-compose.storage-test.yml`). They run as the runner user

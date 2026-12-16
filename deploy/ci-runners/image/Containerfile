@@ -109,7 +109,8 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # Package indexes by hash (#4000): fetching Packages by the hash InRelease
 # names cannot mix two archive sync states ("File has unexpected size ...
 # Mirror sync in progress?"), and a transient fetch failure is retried. The
-# Ubuntu archive serves by-hash; the PGDG source below opts out.
+# Ubuntu archive serves by-hash; the PGDG source below opts out. The drop-in
+# is the build's only: the install-deps step, apt's last use, removes it.
 # Every Ubuntu pocket, noble-security included, comes from ONE host,
 # archive.ubuntu.com (which serves noble-security too): security.ubuntu.com's
 # pool has lagged its own index (an index naming python3.12
@@ -286,7 +287,9 @@ RUN --mount=type=bind,from=playwright,source=/usr/bin/node,target=/opt/build-nod
       fi; \
     done; \
     DEBIAN_FRONTEND=noninteractive /opt/build-node/node package/cli.js install-deps chromium webkit; \
-    cd /; rm -rf "$work" /var/lib/apt/lists/*
+    # The build's forced by-hash (above) ends with the last apt use: the
+    # shipped image keeps apt's defaults for any source added later.
+    cd /; rm -rf "$work" /var/lib/apt/lists/* /etc/apt/apt.conf.d/99-by-hash
 
 COPY --from=playwright /ms-playwright /ms-playwright
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
