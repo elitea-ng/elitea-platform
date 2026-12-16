@@ -310,7 +310,7 @@ fn get_subgraph_never_answers_more_than_the_cap_and_keeps_the_nearest_and_most_c
     // Only the edges between returned nodes.
     let returned: BTreeSet<&str> = kept.iter().map(String::as_str).collect();
     let edges = cut["edges"].as_array().cloned().unwrap_or_default();
-    assert!(!edges.is_empty());
+    assert_ne!(edges, Vec::<Value>::new(), "the kept nodes are connected");
     for edge in &edges {
         assert!(
             returned.contains(edge["source"].as_str().unwrap_or_default())
