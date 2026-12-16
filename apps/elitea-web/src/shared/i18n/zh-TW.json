@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "更多操作",
   "features.agentLifecycle.menu.publish": "釋出",
   "features.agentLifecycle.menu.shareEntity": "共享",
+  "features.agentLifecycle.menu.sharePipeline": "共享",
   "features.agentLifecycle.menu.shareVersion": "共享",
   "features.agentLifecycle.menu.unpublish": "取消釋出",
   "features.agentLifecycle.menu.versionGroup": "版本",

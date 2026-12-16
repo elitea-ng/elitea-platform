@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "더 많은 작업",
   "features.agentLifecycle.menu.publish": "게시",
   "features.agentLifecycle.menu.shareEntity": "공유",
+  "features.agentLifecycle.menu.sharePipeline": "공유",
   "features.agentLifecycle.menu.shareVersion": "공유",
   "features.agentLifecycle.menu.unpublish": "게시 취소",
   "features.agentLifecycle.menu.versionGroup": "버전",

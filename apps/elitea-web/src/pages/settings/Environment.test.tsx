@@ -165,3 +165,27 @@ describe('Environment settings — no duplicate configuration rows', () => {
     expect(writes).toHaveLength(0);
   });
 });
+
+/*
+ * #3146: the content padding was `${theme.spacing(2.75)}rem`, which renders as
+ * `calc(...)rem`. That is invalid CSS, so the browser dropped the declaration
+ * and the page had no padding at all.
+ */
+describe('Environment settings — content padding', () => {
+  it('emits a valid padding declaration for the content box', async () => {
+    server.use(listHandler({ items: [EXISTING_ROW], total: 1, offset: 0, limit: 100 }));
+    await mountEnvironment();
+
+    const content = screen.getByTestId('settings-environment');
+    const classes = Array.from(content.classList).filter((name) => name.startsWith('css-'));
+    expect(classes.length).toBeGreaterThan(0);
+    const css = Array.from(document.querySelectorAll('style'))
+      .map((style) => style.textContent ?? '')
+      .join('\n');
+    const rules = classes.flatMap((name) => css.match(new RegExp(`\\.${name}\\{[^}]*\\}`, 'g')) ?? []);
+    const padding = rules.join('').match(/padding:([^;}]*)/)?.[1];
+    // Present and valid; the exact form (calc over the spacing variable, or a length) is the theme's business.
+    expect(padding?.trim()).toBeTruthy();
+    expect(padding).not.toMatch(/\)\s*rem/);
+  });
+});

@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "Más acciones",
   "features.agentLifecycle.menu.publish": "Publicar",
   "features.agentLifecycle.menu.shareEntity": "Compartir",
+  "features.agentLifecycle.menu.sharePipeline": "Compartir",
   "features.agentLifecycle.menu.shareVersion": "Compartir",
   "features.agentLifecycle.menu.unpublish": "Anular publicación",
   "features.agentLifecycle.menu.versionGroup": "VERSIÓN",

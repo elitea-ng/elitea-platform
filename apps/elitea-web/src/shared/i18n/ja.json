@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "その他のアクション",
   "features.agentLifecycle.menu.publish": "公開",
   "features.agentLifecycle.menu.shareEntity": "共有",
+  "features.agentLifecycle.menu.sharePipeline": "共有",
   "features.agentLifecycle.menu.shareVersion": "共有",
   "features.agentLifecycle.menu.unpublish": "公開を取り消す",
   "features.agentLifecycle.menu.versionGroup": "バージョン",
