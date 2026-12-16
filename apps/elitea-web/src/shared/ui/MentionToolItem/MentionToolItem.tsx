@@ -77,7 +77,11 @@ export function MentionToolItem({
           {label}
         </Typography>
         {hint && (
-          <Typography variant="bodySmall" color="text.secondary" data-testid="mention-tool-hint" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          <Typography
+            variant="bodySmall"
+            data-testid="mention-tool-hint"
+            sx={(theme: Theme) => ({ color: theme.vars.palette.role.textMuted, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}
+          >
             {hint}
           </Typography>
         )}
