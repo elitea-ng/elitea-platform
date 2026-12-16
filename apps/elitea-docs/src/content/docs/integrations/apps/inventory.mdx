@@ -14,7 +14,7 @@ Inventory ingests one or more source repositories into a knowledge graph — fil
 
 ## The Inventory workspace
 
-The top of the workspace shows the toolkit's name and, if it has one, its description. Below them, one line sums up the inventory: how many sources it has, how many entities and relations they contributed, and when the last completed run finished. An entity that two sources both contain is counted once for each source, so for exact totals use **Statistics**. Only sources the toolkit still has are counted. An inventory with no sources says **Add a source, then run ingestion**. One that has sources but no entities yet, and no run under way, says **Run ingestion**.
+The top of the workspace shows the toolkit's name and, if it has one, its description. Below them, one line sums up the inventory: how many sources it has, how many entities and relations are in the graph, and when the last completed run finished. The source count includes only the sources the toolkit still has. The entity and relation counts also include what removed sources left in the graph. An entity that two sources both contain is counted once for each source, so for exact totals use **Statistics**. An inventory with no sources and no entities says **Add a source, then run ingestion**. One that has sources but no entities yet, and no run under way, says **Run ingestion**.
 
 ## Build a knowledge graph
 

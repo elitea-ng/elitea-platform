@@ -33,21 +33,21 @@ function instant(value: string): number {
 }
 
 /**
- * `sources` are the Sources tab's joined rows. Only CONFIGURED ones count: a
- * row the toolkit no longer names (a removed source whose status the engine
- * still holds, joined with no toolkit id) would add counts and a last run to
- * a header whose source count leaves it out.
+ * `sources` are the Sources tab's joined rows. The SOURCE COUNT is the
+ * configured ones only; the entities, relations and last run cover every row,
+ * a removed source's included (joined with no toolkit id): the graph keeps
+ * what a removed source contributed, and the Statistics tab counts it.
  */
 export function headerSummary(sources: readonly InventorySource[], loaded: boolean): HeaderSummary {
-  const configured = sources.filter((source) => source.toolkitId !== '');
+  const configured = sources.filter((source) => source.toolkitId !== '').length;
   if (!loaded) {
-    return { sources: configured.length, entities: null, relations: null, lastCompletedRun: '', running: false };
+    return { sources: configured, entities: null, relations: null, lastCompletedRun: '', running: false };
   }
   let entities = 0;
   let relations = 0;
   let latest = Number.NaN;
   let lastCompletedRun = '';
-  for (const row of configured) {
+  for (const row of sources) {
     entities += row.entityCount ?? 0;
     relations += row.relationCount ?? 0;
     if (row.status !== 'completed' || row.lastUpdated === '') continue;
@@ -56,8 +56,8 @@ export function headerSummary(sources: readonly InventorySource[], loaded: boole
     latest = at;
     lastCompletedRun = new Date(at).toISOString();
   }
-  const running = configured.some((row) => row.status === 'in_progress');
-  return { sources: configured.length, entities, relations, lastCompletedRun, running };
+  const running = sources.some((row) => row.status === 'in_progress');
+  return { sources: configured, entities, relations, lastCompletedRun, running };
 }
 
 /** The toolkit row's description, or '' when it has none. */

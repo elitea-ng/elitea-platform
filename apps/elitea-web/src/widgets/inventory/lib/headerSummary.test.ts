@@ -52,16 +52,23 @@ describe('headerSummary', () => {
     });
   });
 
-  it('leaves out a removed source whose status the engine still holds', () => {
-    // joinSources keeps such a row with no toolkit id.
+  it('counts a removed source’s entities and run, but not the source', () => {
+    // joinSources keeps such a row with no toolkit id; its entities stay in the graph.
     const summary = headerSummary(
       [
-        row({ entityCount: 10, relationCount: 4, lastUpdated: '2026-12-15T08:00:00' }),
-        row({ toolkitId: '', name: 'github:old', entityCount: 30, relationCount: 9, lastUpdated: '2026-12-16T08:00:00' }),
+        row({ status: '', entityCount: null, relationCount: null }),
+        row({ toolkitId: '', name: 'code', entityCount: 4, relationCount: 3, lastUpdated: '2026-12-16T08:00:00' }),
+        row({ toolkitId: '', name: 'docs', entityCount: 2, relationCount: 2, lastUpdated: '2026-12-15T08:00:00' }),
       ],
       true,
     );
-    expect(summary).toMatchObject({ sources: 1, entities: 10, relations: 4, lastCompletedRun: '2026-12-15T08:00:00.000Z' });
+    expect(summary).toEqual({
+      sources: 1,
+      entities: 6,
+      relations: 5,
+      lastCompletedRun: '2026-12-16T08:00:00.000Z',
+      running: false,
+    });
   });
 
   it('keeps a timestamp that already names its zone', () => {

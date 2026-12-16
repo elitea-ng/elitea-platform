@@ -221,19 +221,22 @@ describe('InventoryWorkspace', () => {
     expect(screen.queryByTestId('inventory-header-empty')).toBeNull();
   });
 
-  it('leaves a removed source out of the header’s counts', async () => {
+  it('counts the entities removed sources left in the graph, but not the sources', async () => {
+    // The e2e fixture's shape: one configured source not ingested yet, and two
+    // removed sources whose entities are still in the graph.
     serveInventory({
       get_sources_status: {
         sources: [
-          { source: 'github:9110', status: 'completed', entity_count: 10, relation_count: 4 },
-          { source: 'github:9999', status: 'completed', entity_count: 30, relation_count: 9 },
+          { source: 'code', status: 'completed', entity_count: 4, relation_count: 3 },
+          { source: 'docs', status: 'completed', entity_count: 2, relation_count: 2 },
         ],
       },
     });
     renderWorkspace();
 
     const summary = await screen.findByTestId('inventory-header-summary', undefined, { timeout: 10_000 });
-    expect(summary).toHaveTextContent('Sources: 1 · Entities: 10 · Relations: 4');
+    expect(summary).toHaveTextContent('Sources: 1 · Entities: 6 · Relations: 5');
+    expect(screen.queryByTestId('inventory-header-empty')).toBeNull();
   });
 
   it('says so when the status cannot be read', async () => {
