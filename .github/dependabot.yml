@@ -107,6 +107,7 @@ updates:
       - /.github/actions/ci-scripts-deps
       - /.github/actions/code-runner-images
       - /.github/actions/desktop-host-checks
+      - /.github/actions/local-tools-macos-checks
       - /.github/actions/desktop-macos-package
       - /.github/actions/desktop-windows-package
       - /.github/actions/desktop-linux-package
