@@ -27,8 +27,8 @@ pub mod source;
 // stays the same. The functions that took the git `Source` keep that
 // signature here and pass its selection on.
 pub use elitea_inventory_core::ingest::{
-    FileEntities, FileToRead, Outcome, SourceSelection, files, ids, ingest_documents, parse,
-    quality_pass,
+    FileEntities, FileToRead, INCOMPLETE_VERSION, Outcome, SourceSelection, files, ids,
+    ingest_documents, parse, quality_pass,
 };
 
 use crate::extract;
@@ -179,7 +179,8 @@ impl ModelOptions {
 ///
 /// # Errors
 ///
-/// A stop was requested.
+/// A stop was requested, or a refusal ends the run
+/// ([`extract::halting`]): the files still in flight are dropped.
 pub async fn model_files(
     options: &ModelOptions,
     source: &Source,
@@ -257,7 +258,8 @@ pub async fn model_files(
 ///
 /// # Errors
 ///
-/// A stop was requested.
+/// A stop was requested, or a refusal ends the run
+/// ([`extract::halting`]).
 pub async fn model_relations(
     options: &ModelOptions,
     graph: &Graph,
@@ -388,7 +390,8 @@ async fn build(
             &crate::clock::now_iso(),
             &context.stop_signal(),
         )
-        .await?;
+        .await
+        .map_err(|error| extract::halting(&error).unwrap_or(error))?;
         outcome.embeddings_generated = count;
         context.thinking(format!(
             "[embeddings] ✅ Generated embeddings for {count} entities"
@@ -661,11 +664,45 @@ async fn run_started(
         .complete(key, &graph, &completion)
         .await
         .map_err(|e| store_error(&e))?;
+    if let Some(warning) = incomplete_warning(&outcome) {
+        // Still under the lease: no other run can start in between. The
+        // run itself is committed; a failure to add the warning is only
+        // logged (the files are re-read either way).
+        if let Err(store) =
+            crate::store::sources::warn_completed(graphs.pool(), key, &toolkit_id, &warning).await
+        {
+            tracing::warn!(%store, "the completed ingestion's warning was not recorded");
+        }
+        context.thinking(format!("[complete] ⚠️ {warning}"));
+    }
     context.thinking(format!(
         "[complete] {} files read, {} unchanged, {} removed",
         outcome.documents_processed, outcome.unchanged, outcome.removed_files
     ));
     Ok(outcome)
+}
+
+/// What a completed run says about the files the model read only in part
+/// (#3925); `None` when there are none.
+#[must_use]
+pub fn incomplete_warning(outcome: &Outcome) -> Option<String> {
+    let files = outcome.failed_model_files;
+    if files == 0 {
+        return None;
+    }
+    let (file_word, chunk_word) = (
+        if files == 1 { "file" } else { "files" },
+        if outcome.failed_model_chunks == 1 {
+            "chunk"
+        } else {
+            "chunks"
+        },
+    );
+    Some(format!(
+        "Completed with {files} {file_word} failed: the model could not read {} {chunk_word} after every retry. The next run reads {} again.",
+        outcome.failed_model_chunks,
+        if files == 1 { "it" } else { "them" }
+    ))
 }
 
 /// A process-unique suffix for a scratch directory.

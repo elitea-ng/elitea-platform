@@ -14,6 +14,7 @@ use crate::ingest::parse::ParsedEntity;
 pub struct ModelExtraction {
     /// File-level deduplicated entities, then facts.
     pub entities: Vec<ParsedEntity>,
-    /// Chunks whose entity extraction failed after every retry.
+    /// Chunks whose entity or fact extraction failed after every retry:
+    /// any makes the file incomplete (`ingest::INCOMPLETE_VERSION`).
     pub failed_chunks: usize,
 }

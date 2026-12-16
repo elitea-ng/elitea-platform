@@ -112,5 +112,13 @@ Inventory runs on the deployment's engine sidecar, not the Rust/Python agent wor
 </Note>
 
 <Note>
+"Ingestion stopped: the project's LLM budget is exhausted" (or "your member LLM budget is exhausted") means the model gateway refused a call because the budget it is billed to is spent. "Ingestion stopped: the model credential was refused" means the gateway refused the model credential. The run stops at the first such refusal instead of retrying every remaining file, and saves nothing: the graph stays as the last completed run left it. Raise the budget, or fix the model's credential, then run the ingestion again. Other model errors (a timeout, a busy or failing model) are still retried.
+</Note>
+
+<Note>
+A source that shows **Done** with "Completed with N files failed: the model could not read M chunks after every retry" completed, but the model failed on part of those files even after its retries. Their file nodes and everything the model did read are in the graph. The files are not recorded as read, so the next run reads them again even if they did not change. The run result also counts them (`failed_files`, `failed_chunks`). If the same files fail on every run, check the model's error rate and timeouts.
+</Note>
+
+<Note>
 If the ingestion status can't be read, the per-source states shown are stale, not necessarily current — re-check after a refresh rather than assuming a source is still Pending.
 </Note>

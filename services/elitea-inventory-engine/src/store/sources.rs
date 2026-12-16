@@ -152,6 +152,34 @@ pub async fn restricted_documents(
         .collect()
 }
 
+/// A warning on a `completed` row (its `error_message`): the run completed,
+/// but not everything was read (#3925, files the model read only in part).
+/// A row in any other status is left alone.
+///
+/// # Errors
+///
+/// [`StoreError::Database`].
+pub async fn warn_completed(
+    pool: &PgPool,
+    key: GraphKey,
+    toolkit_id: &str,
+    warning: &str,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE inventory_graph.sources
+            SET error_message = $4
+          WHERE project_id = $1 AND application_id = $2 AND toolkit_id = $3
+            AND status = 'completed'",
+    )
+    .bind(key.project_id)
+    .bind(key.application_id)
+    .bind(toolkit_id)
+    .bind(warning)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 /// Commit a completed run in ONE transaction: the graph, the source's file
 /// hashes, and its `completed` status. A run that fails before this leaves
 /// the previous graph and hashes in place, so the next run re-reads exactly

@@ -46,6 +46,49 @@ fn is_cancel(error: &EngineError) -> bool {
     *error == EngineError::cancelled()
 }
 
+/// The start of every error [`halting`] gives.
+const HALTED: &str = "Ingestion stopped: ";
+
+/// The run-ending error for a model refusal no retry can change (#3925):
+/// the LLM budget is exhausted (HTTP 402), or the credential was refused
+/// (HTTP 401 / 403, or the client certificate). Every remaining call would
+/// get the same answer, so the run stops at the first one, with a message
+/// that says why and what to do; `None` for any other failure, which keeps
+/// its retries. An error this already rewrote is returned as it is.
+#[must_use]
+pub fn halting(error: &EngineError) -> Option<EngineError> {
+    use elitea_model_client::{BudgetScope, FinalRefusal};
+    if error.message.starts_with(HALTED) {
+        return Some(error.clone());
+    }
+    let (why, then) = match elitea_model_client::final_refusal(error)? {
+        FinalRefusal::Budget(BudgetScope::Member) => (
+            "your member LLM budget is exhausted",
+            "Ask a project admin to raise the budget",
+        ),
+        FinalRefusal::Budget(_) => (
+            "the project's LLM budget is exhausted",
+            "Raise the project's budget",
+        ),
+        FinalRefusal::Credential => (
+            "the model credential was refused",
+            "Check the model's credential",
+        ),
+    };
+    Some(EngineError {
+        message: format!(
+            "{HALTED}{why} ({}). Nothing from this run was saved: the graph is as the last completed run left it. {then}, then run the ingestion again.",
+            error.message
+        ),
+        ..error.clone()
+    })
+}
+
+/// Whether `error` ends the extraction at once: a stop, or [`halting`].
+fn ends_run(error: &EngineError) -> bool {
+    is_cancel(error) || error.message.starts_with(HALTED)
+}
+
 /// A model answer in flight.
 pub type Answer = Pin<Box<dyn Future<Output = Result<String, EngineError>> + Send>>;
 
@@ -184,7 +227,11 @@ async fn ask_json(
                 None => "the answer is not JSON".clone_into(&mut last),
             },
             Err(error) if is_cancel(&error) => return Err(error),
-            Err(error) => last = error.message,
+            // No retry: every attempt would get the same refusal.
+            Err(error) => match halting(&error) {
+                Some(halted) => return Err(halted),
+                None => last = error.message,
+            },
         }
         if attempt < tuning.attempts {
             tokio::select! {
@@ -301,7 +348,12 @@ fn dedupe_entities(entities: Vec<Map<String, Value>>) -> Vec<Map<String, Value>>
     kept
 }
 
-/// `FactExtractor.extract` / `extract_code` for one chunk.
+/// `FactExtractor.extract` / `extract_code` for one chunk. `Ok(None)`: the
+/// chunk failed after every retry (it is counted, as an entity chunk is).
+///
+/// # Errors
+///
+/// A stop, or a refusal that ends the run ([`halting`]).
 async fn chunk_facts(
     model: &Model,
     chunk: &chunk::Chunk,
@@ -310,7 +362,7 @@ async fn chunk_facts(
     code: bool,
     tuning: Tuning,
     stop: &StopSignal,
-) -> Vec<Map<String, Value>> {
+) -> Result<Option<Vec<Map<String, Value>>>, EngineError> {
     let tables = assets::assets();
     let prompt = if code {
         assets::render(
@@ -330,42 +382,47 @@ async fn chunk_facts(
             ],
         )
     };
-    // A fact chunk that fails is skipped, as in Python.
-    let Ok(answer) = ask_json(model, &prompt, tuning, |n| tuning.retry_unit * n, stop).await else {
-        return Vec::new();
+    // A fact chunk that fails gives no fact, as in Python, but is counted:
+    // its file is read again by the next run (#3925).
+    let answer = match ask_json(model, &prompt, tuning, |n| tuning.retry_unit * n, stop).await {
+        Ok(answer) => answer,
+        Err(error) if ends_run(&error) => return Err(error),
+        Err(_) => return Ok(None),
     };
     let allowed = if code {
         &tables.code_fact_types
     } else {
         &tables.fact_types
     };
-    answer
-        .into_iter()
-        .filter_map(|value| match value {
-            Value::Object(fields) => Some(fields),
-            _ => None,
-        })
-        .filter_map(|mut fact| {
-            let fact_type = text_of(fact.get("fact_type"))
-                .unwrap_or_default()
-                .to_lowercase();
-            if !allowed.contains(&fact_type) {
-                return None;
-            }
-            if !fact.contains_key("id") {
-                let key = if code { "subject" } else { "title" };
-                let seed = format!(
-                    "{file_path}:{}:{fact_type}",
-                    text_of(fact.get(key)).unwrap_or_default()
-                );
-                fact.insert("id".to_owned(), json!(&md5_hex(&seed)[..12]));
-            }
-            fact.insert("source_toolkit".to_owned(), json!(source_toolkit));
-            fact.insert("file_path".to_owned(), json!(file_path));
-            fact.entry("confidence").or_insert(json!(0.7));
-            Some(fact)
-        })
-        .collect()
+    Ok(Some(
+        answer
+            .into_iter()
+            .filter_map(|value| match value {
+                Value::Object(fields) => Some(fields),
+                _ => None,
+            })
+            .filter_map(|mut fact| {
+                let fact_type = text_of(fact.get("fact_type"))
+                    .unwrap_or_default()
+                    .to_lowercase();
+                if !allowed.contains(&fact_type) {
+                    return None;
+                }
+                if !fact.contains_key("id") {
+                    let key = if code { "subject" } else { "title" };
+                    let seed = format!(
+                        "{file_path}:{}:{fact_type}",
+                        text_of(fact.get(key)).unwrap_or_default()
+                    );
+                    fact.insert("id".to_owned(), json!(&md5_hex(&seed)[..12]));
+                }
+                fact.insert("source_toolkit".to_owned(), json!(source_toolkit));
+                fact.insert("file_path".to_owned(), json!(file_path));
+                fact.entry("confidence").or_insert(json!(0.7));
+                Some(fact)
+            })
+            .collect(),
+    ))
 }
 
 fn md5_hex(text: &str) -> String {
@@ -527,7 +584,10 @@ pub struct FileInput<'a> {
 ///
 /// # Errors
 ///
-/// Only a stop: a failed chunk is counted, a failed fact chunk skipped.
+/// A stop, or a refusal that ends the run ([`halting`]): the budget is
+/// exhausted or the credential refused. Any other failed chunk (its
+/// entities or its facts) is counted in `failed_chunks`, and the ingestion
+/// does not record the file as read (#3925).
 pub async fn extract_file(
     model: &Model,
     input: &FileInput<'_>,
@@ -543,11 +603,12 @@ pub async fn extract_file(
     let chunks = chunk::chunks(path, text);
     let code = is_code_like(path);
     let semaphore = Arc::new(tokio::sync::Semaphore::new(tuning.parallel_chunks.max(1)));
-    let entity_calls = chunks.iter().map(|chunk| {
+    let entity_calls = chunks.iter().enumerate().map(|(index, chunk)| {
         let semaphore = Arc::clone(&semaphore);
         async move {
             let _permit = semaphore.acquire().await;
             (
+                index,
                 chunk.start_line,
                 chunk_entities(model, chunk, path, source_toolkit, tuning, stop).await,
             )
@@ -555,33 +616,42 @@ pub async fn extract_file(
     });
     let fact_calls = async {
         let mut facts = Vec::new();
-        for chunk in &chunks {
-            for mut fact in
-                chunk_facts(model, chunk, path, source_toolkit, code, tuning, stop).await
-            {
+        let mut failed = HashSet::new();
+        for (index, chunk) in chunks.iter().enumerate() {
+            let Some(found) =
+                chunk_facts(model, chunk, path, source_toolkit, code, tuning, stop).await?
+            else {
+                failed.insert(index);
+                continue;
+            };
+            for mut fact in found {
                 shift_lines(&mut fact, chunk.start_line);
                 facts.push(fact);
             }
         }
-        dedupe_facts(facts)
+        Ok::<_, EngineError>((dedupe_facts(facts), failed))
     };
     let (entity_results, facts) =
         tokio::join!(futures_util::future::join_all(entity_calls), fact_calls);
     if stop.is_requested() {
         return Err(EngineError::cancelled());
     }
-    let mut failed_chunks = 0;
+    let (facts, mut failed) = facts?;
     let mut raw_entities = Vec::new();
-    for (start_line, result) in entity_results {
+    for (index, start_line, result) in entity_results {
         match result {
             Ok(entities) => raw_entities.extend(entities.into_iter().map(|mut entity| {
                 shift_lines(&mut entity, start_line);
                 entity
             })),
-            Err(error) if is_cancel(&error) => return Err(error),
-            Err(_) => failed_chunks += 1,
+            Err(error) if ends_run(&error) => return Err(error),
+            Err(_) => {
+                failed.insert(index);
+            }
         }
     }
+    // A chunk whose entities or facts failed is one failed chunk.
+    let failed_chunks = failed.len();
     let mut entities = convert_entities(raw_entities, input);
     entities.extend(convert_facts(facts, input));
     Ok(ModelExtraction {
@@ -874,7 +944,8 @@ impl IdResolver {
 ///
 /// # Errors
 ///
-/// Only a stop; a failed call yields no relation, as in Python.
+/// A stop, or a refusal that ends the run ([`halting`]); any other failed
+/// call yields no relation, as in Python.
 pub async fn extract_relations(
     model: &Model,
     path: &str,
@@ -917,7 +988,7 @@ pub async fn extract_relations(
     let delay = |n: u32| tuning.retry_unit / 10 * 2u32.saturating_pow(n - 1);
     let answer = match ask_json(model, &prompt, tuning, delay, stop).await {
         Ok(answer) => answer,
-        Err(error) if is_cancel(&error) => return Err(error),
+        Err(error) if ends_run(&error) => return Err(error),
         Err(_) => return Ok(Vec::new()),
     };
     let mut relations: Vec<PendingRelation> = Vec::new();

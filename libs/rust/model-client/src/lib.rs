@@ -38,6 +38,6 @@ pub use settings::{
 };
 pub use tokens::count_tokens;
 pub use transport::{
-    BudgetScope, ClientIdentityFiles, EXECUTION_HEADER, PROJECT_HEADER, Timeouts, Transport,
-    TransportSettings, budget_scope, refusal_code, retryable,
+    BudgetScope, ClientIdentityFiles, EXECUTION_HEADER, FinalRefusal, PROJECT_HEADER, Timeouts,
+    Transport, TransportSettings, budget_scope, final_refusal, refusal_code, retryable,
 };

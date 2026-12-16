@@ -93,14 +93,37 @@ pub struct Outcome {
     pub parse_errors: Vec<String>,
     /// Files the model was not asked about (small, license, barrel).
     pub model_skipped: usize,
-    /// Chunks whose model extraction failed after every retry.
+    /// Chunks whose model extraction (entities or facts) failed after
+    /// every retry.
     pub failed_model_chunks: usize,
+    /// Files with one or more such chunks. Each is recorded with
+    /// [`INCOMPLETE_VERSION`], not the version read, so the next run reads
+    /// it again instead of keeping a half-extracted file as current (#3925).
+    pub failed_model_files: usize,
     /// Edges the quality pass removed.
     pub pruned_edges: usize,
     /// Communities detected.
     pub communities: usize,
     /// Entities embedded.
     pub embeddings_generated: usize,
+}
+
+/// The version recorded for a file whose model extraction failed in part
+/// ([`Outcome::failed_model_files`]). No source gives it, so the next run
+/// sees the file as changed: it removes what the file said and reads it
+/// again. The file keeps its document row (and so its ACL) meanwhile.
+pub const INCOMPLETE_VERSION: &str = "incomplete";
+
+impl Outcome {
+    /// Record `path` as not fully read ([`INCOMPLETE_VERSION`]).
+    fn mark_incomplete(&mut self, path: &str) {
+        if let Some(hash) = self.hashes.get_mut(path) {
+            INCOMPLETE_VERSION.clone_into(hash);
+        }
+        if let Some(state) = self.documents.get_mut(path) {
+            INCOMPLETE_VERSION.clone_into(&mut state.version);
+        }
+    }
 }
 
 /// A selected file whose content changed (or is new): it is read this run.
@@ -365,7 +388,9 @@ pub type FileEntities = BTreeMap<String, Vec<(String, String, String)>>;
 /// Step 4c: add each file's file node, parser entities and model entities
 /// (in that order, path order), every type through the graph's
 /// normaliser (`KnowledgeGraph.add_entity`). Returns the parser relations
-/// to add once every file is in the graph, and each file's entities.
+/// to add once every file is in the graph, and each file's entities. A
+/// file the model read only in part is recorded as incomplete
+/// ([`INCOMPLETE_VERSION`]).
 ///
 /// # Errors
 ///
@@ -393,6 +418,10 @@ pub fn assemble(
         if let Some(model) = modelled.get(&file.path) {
             entities.extend(model.entities.iter());
             outcome.failed_model_chunks += model.failed_chunks;
+            if model.failed_chunks > 0 {
+                outcome.failed_model_files += 1;
+                outcome.mark_incomplete(&file.path);
+            }
         }
         let owned: Vec<parse::ParsedEntity> = entities.iter().map(|e| (*e).clone()).collect();
         let node = files::file_node(&file.path, &file.text, &source.name, parse::counts(&owned));
@@ -653,6 +682,59 @@ mod tests {
         let parsed = results.values().filter(|r| r.errors.is_empty()).count();
         assert_eq!(parsed, 1, "{results:?}");
         assert_eq!(results.len(), 20);
+    }
+
+    /// #3925: a file the model read only in part was recorded with the
+    /// version read, so every later run kept it as unchanged and never
+    /// read it again. It is recorded as incomplete (its ACL kept), and
+    /// counted; a file read in full keeps its version.
+    #[test]
+    fn a_file_with_failed_model_chunks_is_not_recorded_as_read() {
+        let (context, _) = context();
+        let to_read = vec![file("docs/a.md", "a\n"), file("docs/b.md", "b\n")];
+        let mut outcome = Outcome::default();
+        for read in &to_read {
+            outcome.hashes.insert(read.path.clone(), "v1".to_owned());
+            outcome.documents.insert(
+                read.path.clone(),
+                DocumentState {
+                    version: "v1".to_owned(),
+                    mime: read.mime.clone(),
+                    acl: Acl::Project,
+                },
+            );
+        }
+        let modelled: HashMap<String, extract::ModelExtraction> = [
+            (
+                "docs/a.md".to_owned(),
+                extract::ModelExtraction {
+                    entities: Vec::new(),
+                    failed_chunks: 2,
+                },
+            ),
+            ("docs/b.md".to_owned(), extract::ModelExtraction::default()),
+        ]
+        .into_iter()
+        .collect();
+        assemble(
+            &mut Graph::default(),
+            &SourceSelection::all("repo"),
+            &to_read,
+            &BTreeMap::new(),
+            &modelled,
+            &mut outcome,
+            &context,
+        )
+        .unwrap_or_else(|error| panic!("{error:?}"));
+        assert_eq!(
+            (outcome.failed_model_files, outcome.failed_model_chunks),
+            (1, 2)
+        );
+        assert_eq!(outcome.documents["docs/a.md"].version, INCOMPLETE_VERSION);
+        assert_eq!(outcome.hashes["docs/a.md"], INCOMPLETE_VERSION);
+        assert_eq!(outcome.documents["docs/a.md"].acl, Acl::Project);
+        assert_eq!(outcome.documents["docs/b.md"].version, "v1");
+        assert_eq!(outcome.documents_processed, 2, "both are in the graph");
     }
 
     /// The parse is keyed by the relative path on every OS, whatever the
