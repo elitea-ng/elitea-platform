@@ -40,9 +40,13 @@ import { NoResultsMessage } from '@/shared/ui/NoResultsMessage';
 import { useSelectedProjectStore } from '@/widgets/app-shell';
 
 import { RouteError, RoutePending } from '../-ui/RouteStatus';
+import { pickParams } from '../-search/params';
 import { DeepWikiToolkit } from '@/pages/deepwiki/DeepWikiToolkit';
+import { useWikiRouteLink } from '@/pages/deepwiki/useWikiRouteLink';
 
 export const Route = createFileRoute('/_shell/deepwiki/')({
+  // `?page=` is the open wiki page; the heading rides in the hash (issue 3984).
+  validateSearch: pickParams('page'),
   pendingComponent: RoutePending,
   errorComponent: RouteError,
   component: DeepWikiIndexRoute,
@@ -52,13 +56,14 @@ function DeepWikiIndexRoute(): React.JSX.Element | null {
   const projectId = useSelectedProjectStore((state) => state.project?.id ?? '');
   const query = useWikiToolkits(projectId);
   const navigate = useNavigate();
+  const { link, onLinkChange } = useWikiRouteLink();
 
   if (!hasBackendCapability('deepwiki')) return null;
   if (query.isPending) return <RoutePending />;
 
   if (query.isError) {
     return (
-      <Box data-testid="deepwiki-toolkits-error" sx={{ p: '1.5rem' }}>
+      <Box data-testid="deepwiki-toolkits-error" sx={{ p: 3 }}>
         <BannerMessage
           variant="error"
           message={t('deepwiki.toolkitsFailed', 'The wiki toolkits for this project could not be listed.')}
@@ -74,7 +79,7 @@ function DeepWikiIndexRoute(): React.JSX.Element | null {
     // wiki has no pages" are different facts, and only the first one tells the
     // user what to do next.
     return (
-      <Box data-testid="deepwiki-no-toolkits" sx={{ p: '1.5rem' }}>
+      <Box data-testid="deepwiki-no-toolkits" sx={{ p: 3 }}>
         <NoResultsMessage
           title={t('deepwiki.noToolkitsTitle', 'No wiki toolkit')}
           description={t(
@@ -87,7 +92,9 @@ function DeepWikiIndexRoute(): React.JSX.Element | null {
   }
 
   if (toolkits.length === 1 && toolkits[0]) {
-    return <DeepWikiToolkit projectId={projectId} toolkitId={toolkits[0].id} />;
+    return (
+      <DeepWikiToolkit projectId={projectId} toolkitId={toolkits[0].id} link={link} onLinkChange={onLinkChange} />
+    );
   }
 
   return (

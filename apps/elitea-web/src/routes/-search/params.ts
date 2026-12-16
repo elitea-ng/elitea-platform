@@ -236,6 +236,10 @@ export const paramSchemas = {
   prefill_name: text(),
   section: text(),
 
+  // ── deepwiki (issue 3984) ───────────────────────────────────────────────
+  /** The open wiki page, `?page=architecture/router` (the heading is the `#hash`): `pages/deepwiki/useWikiRouteLink.ts`. */
+  page: text(),
+
   // ── indexes panel (PARAM-047, PARAM-070) ─────────────────────────────────
   index_name: text(),
 

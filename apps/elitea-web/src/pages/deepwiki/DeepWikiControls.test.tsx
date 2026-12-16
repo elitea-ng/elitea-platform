@@ -1,5 +1,6 @@
 /**
- * The DeepWiki page's HEADER and the three panels it opens (issue 77).
+ * The DeepWiki page's HEADER and the panels it opens (issue 77; the header
+ * became a PageHeader with a ⋮ menu in issue 3984).
  *
  * `DeepWiki.test.tsx` beside this one renders the page WITHOUT `settings` and
  * WITHOUT `toolkit`, because it is about which wiki version is remembered. That
@@ -15,7 +16,7 @@
  */
 import { ThemeProvider } from '@mui/material/styles';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -78,6 +79,12 @@ function show() {
   );
 }
 
+/** Opens the header's ⋮ menu and picks an item. */
+async function pickFromMenu(user: ReturnType<typeof userEvent.setup>, testId: string): Promise<void> {
+  await user.click(await screen.findByTestId('wiki-header-menu'));
+  await user.click(await screen.findByTestId(testId));
+}
+
 beforeEach(() => {
   window.localStorage.clear();
   configureGeneratedClient({ baseUrl: BASE });
@@ -89,32 +96,40 @@ afterEach(() => {
 
 describe('DeepWiki header controls', () => {
   it('shows the toolkit-owned controls only when a toolkit is known', async () => {
+    const user = userEvent.setup();
     show();
 
     // Both are gated on `hasToolkit`, which needs BOTH a toolkit id and its
     // settings. The version-selection suite passes only the id, so neither of
     // these had ever rendered.
-    expect(await screen.findByTestId('wiki-settings-toggle')).toBeInTheDocument();
-    expect(screen.getByText('Ask about this repository')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Ask about this repository' })).toBeInTheDocument();
+    expect(screen.getByTestId('wiki-generate-toggle')).toBeInTheDocument();
+    await user.click(screen.getByTestId('wiki-header-menu'));
+    expect(await screen.findByTestId('wiki-settings-toggle')).toHaveTextContent('Settings');
   });
 
-  it('opens and closes the settings panel from the header', async () => {
+  it('shows the real meta line and no slots chip in the header', async () => {
+    show();
+    const meta = await screen.findByTestId('wiki-header-meta');
+    expect(meta).toHaveTextContent('acme/notes-service · main · 1 page');
+    expect(screen.getByTestId('wiki-header')).not.toHaveTextContent(/slots/i);
+  });
+
+  it('opens the settings in a drawer from the menu, and closes it', async () => {
     const user = userEvent.setup();
     show();
+    await screen.findByTestId('wiki-header-meta');
 
-    const toggle = await screen.findByTestId('wiki-settings-toggle');
-    expect(toggle).toHaveTextContent('Settings');
+    await pickFromMenu(user, 'wiki-settings-toggle');
+    const drawer = await screen.findByTestId('wiki-settings-drawer');
+    // In a drawer, not inline: the panel is inside the side panel, beside the
+    // wiki, and nothing above the reader grew.
+    expect(drawer).toContainElement(screen.getByTestId('wiki-settings-panel'));
+    expect(screen.getByTestId('wiki-reader-column')).not.toContainElement(screen.getByTestId('wiki-settings-panel'));
 
-    await user.click(toggle);
-    // The label is the state: a toggle that never changes its own text is how a
-    // panel that failed to open reads as one that opened.
+    await user.click(within(drawer).getByRole('button', { name: 'Close' }));
     await waitFor(() => {
-      expect(screen.getByTestId('wiki-settings-toggle')).toHaveTextContent('Hide settings');
-    });
-
-    await user.click(screen.getByTestId('wiki-settings-toggle'));
-    await waitFor(() => {
-      expect(screen.getByTestId('wiki-settings-toggle')).toHaveTextContent('Settings');
+      expect(screen.getByTestId('wiki-settings-panel')).not.toBeVisible();
     });
   });
 
@@ -122,7 +137,7 @@ describe('DeepWiki header controls', () => {
     const user = userEvent.setup();
     show();
 
-    await user.click(await screen.findByText('Ask about this repository'));
+    await user.click(await screen.findByRole('button', { name: 'Ask about this repository' }));
 
     // The drawer is rendered by the page only when `chatTargetFor` produced a
     // target, which needs the toolkit id AND the settings — the same pair the
@@ -141,10 +156,9 @@ describe('DeepWiki header controls', () => {
     const user = userEvent.setup();
     show();
 
-    await screen.findByText('notes-service (main)');
-    const remove = await screen.findByRole('button', { name: /delete/i });
-    await user.click(remove);
-    // The confirmation the delete button asks for.
+    await screen.findByTestId('wiki-header-meta');
+    await pickFromMenu(user, 'wiki-delete');
+    // The confirmation the delete item asks for.
     const confirm = await screen.findByRole('button', { name: /^delete$/i });
     await user.click(confirm);
 
@@ -183,7 +197,8 @@ describe('DeepWiki header controls', () => {
     );
     const { rerender } = render(page(IDENTITY, SETTINGS));
 
-    await user.click(await screen.findByTestId('wiki-settings-toggle'));
+    await screen.findByTestId('wiki-header-meta');
+    await pickFromMenu(user, 'wiki-settings-toggle');
     await user.click(await screen.findByTestId('wiki-settings-save'));
     await screen.findByTestId('wiki-settings-saved');
 
@@ -196,7 +211,7 @@ describe('DeepWiki header controls', () => {
     // The new listing is still pending; the panel and its notice are not
     // replaced by a page-wide loading state.
     await waitFor(() => {
-      expect(screen.queryByText('notes-service (main)')).toBeNull();
+      expect(screen.queryByTestId('wiki-header-meta')).toBeNull();
     });
     expect(screen.getByTestId('wiki-settings-panel')).toBeInTheDocument();
     expect(screen.getByTestId('wiki-settings-saved')).toBeVisible();

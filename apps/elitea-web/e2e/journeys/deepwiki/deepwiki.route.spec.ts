@@ -33,7 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 
 import { STORAGE_STATE } from '../../../playwright.config';
-import { openDeepWiki, SEEDED as FIXTURE } from './helpers';
+import { openDeepWiki, pickHeaderMenu, SEEDED as FIXTURE, treePage } from './helpers';
 
 /**
  * The catalogue card's name, read from the bundle the app ships (ADR-0024
@@ -106,8 +106,10 @@ test.describe('DeepWiki', () => {
     const content = page.getByTestId('wiki-page-content');
     await expect(content).toBeVisible({ timeout: 20_000 });
 
-    // The page is listed by the key the MANIFEST claims.
-    await expect(page.getByText(SEEDED.page)).toBeVisible();
+    // The page is listed in the tree under the id the MANIFEST's key gives it,
+    // by a human title — not the file path (issue 3984).
+    await expect(treePage(page, SEEDED.pageId)).toHaveText(SEEDED.pageHeading);
+    await expect(page.getByTestId('wiki-page-tree')).not.toContainText('wiki_pages/');
 
     // Rendered as MARKDOWN, not as source: the heading is an <h1> and the
     // literal `#` is gone. A viewer that dumped the text would pass a
@@ -119,6 +121,41 @@ test.describe('DeepWiki', () => {
     // reader that mis-decodes a text object shows, and it renders content-free.
     await expect(page.getByTestId('wiki-page-error')).toHaveCount(0);
     await expect(page.getByTestId('wiki-page-unreadable')).toHaveCount(0);
+  });
+
+  test('DWIKI-020: the page tree, deep links and the settings drawer', async ({ page }) => {
+    // Issue 3984. The read-only wiki has no structure file, so titles come
+    // from the file names, title-cased.
+    await openDeepWiki(page, `/app/deepwiki/${SEEDED.toolkitId}`);
+    const flow = treePage(page, SEEDED.brokenPageId);
+    await expect(flow).toHaveText('Request Flow', { timeout: 20_000 });
+
+    // A page opened from the tree is in the URL, so a reload or a shared link
+    // opens the same page.
+    await flow.click();
+    await expect(page).toHaveURL(/[?&]page=architecture%2Frequest-flow(&|#|$)/);
+    await expect(page.getByTestId('wiki-reader')).toHaveAttribute('data-page-id', SEEDED.brokenPageId);
+    await expect(page.getByTestId('wiki-breadcrumb')).toContainText('Request Flow');
+
+    // A deep link to a heading opens that page, with the heading's anchor set.
+    await openDeepWiki(page, `/app/deepwiki/${SEEDED.toolkitId}?page=${SEEDED.pageId}#router`);
+    await expect(page.getByTestId('wiki-reader')).toHaveAttribute('data-page-id', SEEDED.pageId, { timeout: 20_000 });
+    await expect(page.getByTestId('wiki-page-content').locator('h1#router')).toBeVisible();
+
+    // The keyboard walks pages in tree order. With no structure file that is
+    // the manifest's order, and the seed lists router.md FIRST: `[` has no
+    // page before it, `]` goes on to Request Flow, and `[` comes back.
+    await page.getByTestId('wiki-page-content').click();
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('wiki-reader')).toHaveAttribute('data-page-id', SEEDED.pageId);
+    await page.keyboard.press(']');
+    await expect(page.getByTestId('wiki-reader')).toHaveAttribute('data-page-id', SEEDED.brokenPageId);
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('wiki-reader')).toHaveAttribute('data-page-id', SEEDED.pageId);
+
+    // Settings open in a drawer beside the wiki, from the header's menu.
+    await pickHeaderMenu(page, 'wiki-settings-toggle');
+    await expect(page.getByTestId('wiki-settings-drawer').getByTestId('wiki-settings-panel')).toBeVisible();
   });
 
   test('DWIKI-001b: a toolkit that does not exist is reported, not rendered empty', async ({
