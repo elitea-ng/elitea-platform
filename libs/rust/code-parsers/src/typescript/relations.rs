@@ -2386,8 +2386,10 @@ impl<'a> RelationshipExtractor<'a> {
                             } else if let Some(field_name) = this_field
                                 && let Some(cls) =
                                     self.class_scope_stack.last().filter(|c| !c.is_empty())
-                                && let Some(ft) =
-                                    self.class_field_types.get(&(cls.clone(), field_name))
+                                && let Some(ft) = self
+                                    .class_field_types
+                                    .get(&(cls.clone(), field_name))
+                                    .filter(|t| !self.is_type_parameter(t))
                             {
                                 resolved_recv_type = Some(ft.clone());
                                 out = format!("{ft}.{meth}");

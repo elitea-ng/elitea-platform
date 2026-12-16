@@ -141,6 +141,7 @@ pub(super) struct SymbolExtractor<'a> {
     pub(super) fn_obj_returns: HashMap<String, Option<HashMap<String, TsRetPropSource>>>,
     pub(super) fn_awaited_obj_returns: HashMap<String, Option<HashMap<String, TsRetPropSource>>>,
     scope_stack: Vec<String>,
+    type_param_scopes: Vec<HashMap<String, bool>>,
     current_decorators: Vec<Value>,
     in_non_top_ctx: usize,
     namespace_depth: usize,
@@ -178,6 +179,7 @@ impl<'a> SymbolExtractor<'a> {
             fn_obj_returns: HashMap::new(),
             fn_awaited_obj_returns: HashMap::new(),
             scope_stack: Vec::new(),
+            type_param_scopes: Vec::new(),
             current_decorators: Vec::new(),
             in_non_top_ctx: 0,
             namespace_depth: 0,
@@ -267,12 +269,52 @@ impl<'a> SymbolExtractor<'a> {
             .or_insert(await_obj);
     }
 
+    fn push_type_params_list(&mut self, params: Vec<String>) {
+        if !self.enhanced_graph {
+            return;
+        }
+        let mut set = HashMap::new();
+        for p in params {
+            if !p.is_empty() {
+                set.insert(p, true);
+            }
+        }
+        self.type_param_scopes.push(set);
+    }
+
+    fn push_type_params(&mut self, node: Node<'_>) {
+        if !self.enhanced_graph {
+            return;
+        }
+        let params = self.generic_parameters(node);
+        self.push_type_params_list(params);
+    }
+
+    fn pop_type_params(&mut self) {
+        if self.enhanced_graph {
+            self.type_param_scopes.pop();
+        }
+    }
+
+    fn is_type_parameter(&self, name: &str) -> bool {
+        self.type_param_scopes
+            .iter()
+            .rev()
+            .any(|s| s.contains_key(name))
+    }
+
+    fn filter_non_type_param(&self, ty: Option<String>) -> Option<String> {
+        ty.filter(|name| !self.is_type_parameter(name))
+    }
+
     fn record_return_pair(
         &mut self,
         full_name: &str,
         sync_ret: Option<String>,
         await_ret: Option<String>,
     ) {
+        let sync_ret = self.filter_non_type_param(sync_ret);
+        let await_ret = self.filter_non_type_param(await_ret);
         self.fn_returns
             .entry(full_name.to_owned())
             .and_modify(|e| {
@@ -311,7 +353,8 @@ impl<'a> SymbolExtractor<'a> {
                     if ch.kind() == "property_signature"
                         && let Some(id) = find_child(ch, &["property_identifier", "identifier"])
                         && let Some(ann) = find_child(ch, &["type_annotation"])
-                        && let Some(prop_ty) = super::ts_single_named_type(ann, self.source)
+                        && let Some(prop_ty) = self
+                            .filter_non_type_param(super::ts_single_named_type(ann, self.source))
                     {
                         let prop_name = self.text(id);
                         if !prop_name.is_empty() {
@@ -490,7 +533,12 @@ impl<'a> SymbolExtractor<'a> {
                             if lhs.kind() == "identifier" {
                                 let vname = self.text(lhs);
                                 let explicit = find_child(decl, &["type_annotation"])
-                                    .and_then(|a| super::ts_single_named_type(a, self.source))
+                                    .and_then(|a| {
+                                        self.filter_non_type_param(super::ts_single_named_type(
+                                            a,
+                                            self.source,
+                                        ))
+                                    })
                                     .map(TsRetPropSource::NamedType);
                                 let inferred = explicit.or_else(|| {
                                     decl.child_by_field_name("value")
@@ -786,11 +834,13 @@ impl<'a> SymbolExtractor<'a> {
         }
         self.symbols.push(symbol);
 
+        self.push_type_params(node);
         self.scope_stack.push(name);
         if let Some(body) = find_child(node, &["class_body"]) {
             self.visit_children_with_ctx(body);
         }
         self.scope_stack.pop();
+        self.pop_type_params();
 
         for (targets, rel_type) in [
             (extends_types, RelationshipType::Inheritance),
@@ -834,11 +884,13 @@ impl<'a> SymbolExtractor<'a> {
         symbol.metadata = metadata;
         self.symbols.push(symbol);
 
+        self.push_type_params(node);
         self.scope_stack.push(name);
         if let Some(body) = find_child(node, &["interface_body"]) {
             self.visit_children_with_ctx(body);
         }
         self.scope_stack.pop();
+        self.pop_type_params();
 
         for target in extends_types {
             let mut rel = Relationship::new(
@@ -907,18 +959,26 @@ impl<'a> SymbolExtractor<'a> {
         if self.enhanced_graph
             && let Some(rhs_node) = Self::unwrap_type_alias_rhs(node)
         {
+            self.push_type_params_list(generic_params);
             let mut props = HashMap::new();
             self.collect_object_type_props_inner(rhs_node, &mut props);
             for (prop_name, prop_src) in props {
-                if let TsRetPropSource::NamedType(prop_ty) = prop_src {
+                if let TsRetPropSource::NamedType(prop_ty) = prop_src
+                    && !self.is_type_parameter(&prop_ty)
+                {
                     self.type_prop_types
                         .insert((name.clone(), prop_name), prop_ty);
                 }
             }
             let fn_ret = super::ts_function_type_return(rhs_node, self.source);
+            let fn_ret = (
+                self.filter_non_type_param(fn_ret.0),
+                self.filter_non_type_param(fn_ret.1),
+            );
             if fn_ret.0.is_some() || fn_ret.1.is_some() {
                 self.fn_type_aliases.insert(name, fn_ret);
             }
+            self.pop_type_params();
         }
     }
 
@@ -1025,6 +1085,7 @@ impl<'a> SymbolExtractor<'a> {
             self.declared_containers.insert(full_name.clone(), true);
         }
         self.symbols.push(symbol);
+        self.push_type_params(node);
         self.record_return_type(&full_name, node);
         self.push_parameters(&parameters, &full_name, fallback, None);
         if self.enhanced_graph
@@ -1038,6 +1099,7 @@ impl<'a> SymbolExtractor<'a> {
             self.in_non_top_ctx -= 1;
             self.scope_stack.pop();
         }
+        self.pop_type_params();
     }
 
     fn visit_function_signature(&mut self, node: Node<'_>) {
@@ -1083,7 +1145,9 @@ impl<'a> SymbolExtractor<'a> {
         symbol.metadata = metadata;
         self.declared_containers.insert(full_name.clone(), true);
         self.symbols.push(symbol);
+        self.push_type_params(node);
         self.record_return_type(&full_name, node);
+        self.pop_type_params();
     }
 
     fn visit_method(&mut self, node: Node<'_>) {
@@ -1138,6 +1202,7 @@ impl<'a> SymbolExtractor<'a> {
         symbol.metadata = metadata;
         let fallback = symbol.range;
         self.symbols.push(symbol);
+        self.push_type_params(node);
         self.record_return_type(&full_name, node);
         self.push_parameters(&parameters, &full_name, fallback, obj_loc.as_deref());
         if self.enhanced_graph
@@ -1155,6 +1220,7 @@ impl<'a> SymbolExtractor<'a> {
             self.in_non_top_ctx -= 1;
             self.scope_stack.truncate(saved_len);
         }
+        self.pop_type_params();
     }
 
     fn extract_constructor(&mut self, node: Node<'_>) {
@@ -1187,7 +1253,8 @@ impl<'a> SymbolExtractor<'a> {
                     && (has_modifier(param, "readonly") || self.access_modifier(param).is_some())
                     && let Some(id) = find_child(param, &["identifier"])
                     && let Some(ann) = find_child(param, &["type_annotation"])
-                    && let Some(recv_ty) = super::ts_single_named_type(ann, self.source)
+                    && let Some(recv_ty) =
+                        self.filter_non_type_param(super::ts_single_named_type(ann, self.source))
                 {
                     let param_name = self.text(id);
                     if !param_name.is_empty() {
@@ -1257,7 +1324,9 @@ impl<'a> SymbolExtractor<'a> {
             limits::kept_text(crate::visit_support::byte_len(node), || self.text(node));
         symbol.is_abstract = true;
         self.symbols.push(symbol);
+        self.push_type_params(node);
         self.record_return_type(&full_name, node);
+        self.pop_type_params();
     }
 
     fn visit_property_signature(&mut self, node: Node<'_>) {
@@ -1292,7 +1361,8 @@ impl<'a> SymbolExtractor<'a> {
             && self.enhanced_graph
         {
             if let Some(owner) = self.scope_stack.last().filter(|o| !o.is_empty())
-                && let Some(prop_ty) = super::ts_single_named_type(ann, self.source)
+                && let Some(prop_ty) =
+                    self.filter_non_type_param(super::ts_single_named_type(ann, self.source))
             {
                 self.type_prop_types
                     .insert((owner.clone(), name.clone()), prop_ty);
@@ -1376,7 +1446,8 @@ impl<'a> SymbolExtractor<'a> {
             return;
         };
         if let Some(owner) = self.scope_stack.last().filter(|o| !o.is_empty())
-            && let Some(recv_ty) = super::ts_single_named_type(ann, self.source)
+            && let Some(recv_ty) =
+                self.filter_non_type_param(super::ts_single_named_type(ann, self.source))
         {
             self.field_receiver_types
                 .insert((owner.clone(), field_name.to_owned()), recv_ty.clone());
@@ -1827,6 +1898,7 @@ impl<'a> SymbolExtractor<'a> {
         if let Some(name) = scope_push {
             self.scope_stack.push(name.to_owned());
         }
+        self.push_type_params(fn_node);
         self.in_non_top_ctx += 1;
         self.fn_body_depth += 1;
         if let Some(body) = find_child(fn_node, &["statement_block"]) {
@@ -1850,6 +1922,7 @@ impl<'a> SymbolExtractor<'a> {
         }
         self.fn_body_depth -= 1;
         self.in_non_top_ctx -= 1;
+        self.pop_type_params();
         if scope_push.is_some() {
             self.scope_stack.pop();
         }
@@ -1963,7 +2036,9 @@ impl<'a> SymbolExtractor<'a> {
             self.declared_containers.insert(full_name.clone(), true);
         }
         self.symbols.push(symbol);
+        self.push_type_params(fn_node);
         self.record_return_type(&full_name, fn_node);
+        self.pop_type_params();
         full_name
     }
 
@@ -2385,9 +2460,11 @@ impl<'a> SymbolExtractor<'a> {
             self.declared_containers.insert(full_name, true);
             self.symbols.push(symbol);
             if let Some(body) = find_child(val, &["class_body"]) {
+                self.push_type_params(val);
                 self.scope_stack.push("default".to_owned());
                 self.visit_children_with_ctx(body);
                 self.scope_stack.pop();
+                self.pop_type_params();
             }
             return;
         }
@@ -2845,6 +2922,7 @@ impl<'a> SymbolExtractor<'a> {
         } else {
             None
         };
+        self.push_type_params(arrow);
         if let Some((fn_sync, fn_await)) = decl_fn_ret {
             self.record_return_pair(full_name, fn_sync, fn_await);
         } else {
@@ -2913,6 +2991,7 @@ impl<'a> SymbolExtractor<'a> {
             self.in_non_top_ctx -= 1;
             self.scope_stack.pop();
         }
+        self.pop_type_params();
         let _ = fallback;
     }
 

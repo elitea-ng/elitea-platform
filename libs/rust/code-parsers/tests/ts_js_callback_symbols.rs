@@ -3366,3 +3366,381 @@ export function withAnonObj() {
         ping_meth.metadata.get("source_location")
     );
 }
+
+#[test]
+fn ts_declaring_generic_type_parameters_do_not_bind_to_same_named_concrete_types() {
+    let state_types_ts = r"
+export interface RemoteState {
+  run(): void;
+}
+export interface Db {
+  run(): void;
+}
+export class ConcreteCache {
+  ping(): void {}
+}
+";
+    let generic_owners_ts = r"
+import { RemoteState, Db, ConcreteCache } from './state_types';
+
+export interface State {
+  run(): void;
+}
+
+export class Store<State> {
+  get(): State {
+    throw new Error('abstract');
+  }
+  selfRun() {
+    this.get().run();
+  }
+}
+
+export class RemoteStore<RemoteState> {
+  get(): RemoteState {
+    throw new Error('abstract');
+  }
+}
+
+export class Picker {
+  pick<Db>(v: Db): Db {
+    return v;
+  }
+}
+
+export function first<Db>(xs: Db[]): Db {
+  return xs[0];
+}
+
+export interface Box<Db> {
+  get(): Db;
+}
+
+export interface HookBag<Db> {
+  make: () => Db;
+}
+
+export type Factory<Db> = () => Db;
+
+export class Holder<Db> {
+  constructor(private item: Db) {}
+  use() {
+    this.item.run();
+  }
+}
+
+export class ConcreteHolder {
+  constructor(private cache: ConcreteCache) {}
+  get(): ConcreteCache {
+    return this.cache;
+  }
+  use() {
+    this.cache.ping();
+  }
+}
+
+export function exerciseGenerics(
+  box: Box<ConcreteCache>,
+  hooks: HookBag<ConcreteCache>,
+  fac: Factory<ConcreteCache>,
+  inlineFac: <Db>() => Db,
+) {
+  new Store<ConcreteCache>().get().run();
+  new RemoteStore<ConcreteCache>().get().run();
+  new Picker().pick(new ConcreteCache()).run();
+  first([new ConcreteCache()]).run();
+  box.get().run();
+  hooks.make().run();
+  fac().run();
+  inlineFac().run();
+  new ConcreteHolder(new ConcreteCache()).get().ping();
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[
+            ("state_types.ts", state_types_ts),
+            ("generic_owners.ts", generic_owners_ts),
+        ],
+        ParseOptions::ekg_v2(),
+    );
+    let doc = &res["generic_owners.ts"];
+    let calls: Vec<_> = doc
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+
+    for forbidden in [
+        "State.run",
+        "generic_owners.State.run",
+        "RemoteState.run",
+        "state_types.RemoteState.run",
+        "Db.run",
+        "state_types.Db.run",
+    ] {
+        assert!(
+            !calls.iter().any(|r| r.target_symbol == forbidden),
+            "declaring generic type parameter falsely bound to {forbidden}: {calls:#?}"
+        );
+    }
+
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "generic_owners.ConcreteHolder.use"
+                && r.target_file.as_deref() == Some("state_types.ts")
+                && r.target_symbol == "state_types.ConcreteCache.ping"
+        }),
+        "missing positive concrete constructor property call: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.source_symbol == "generic_owners.exerciseGenerics"
+                && r.target_file.as_deref() == Some("state_types.ts")
+                && r.target_symbol == "state_types.ConcreteCache.ping"
+        }),
+        "missing positive concrete return call: {calls:#?}"
+    );
+}
+
+#[test]
+fn ts_utility_types_ctor_params_imported_maps_unions_frames_and_partial_object_returns() {
+    let lib_ts = r"
+export class Db {
+  run(): void {}
+  execVal(): void {}
+  shadowRun(): void {}
+  unshadowedRun(): void {}
+}
+export class ConcreteCache {
+  ping(): void {}
+  inSwitchPing(): void {}
+  inSwitchFallthrough(): void {}
+  afterSwitchLeak(): void {}
+  inNamespacePing(): void {}
+  afterNamespaceLeak(): void {}
+  partialLeak(): void {}
+  fullBagPing(): void {}
+}
+export const dbMap: Map<string, Db> = new Map();
+export const dbList: Db[] = [];
+";
+    let caller_ts = r"
+import { Db, ConcreteCache, dbMap, dbList } from './lib';
+
+export interface ReturnType {
+  exec(): void;
+}
+
+export interface ParamCollision {
+  fetch(): ConcreteCache;
+  fromGenericPing(): void;
+}
+
+function makeUntyped(): any {
+  return {};
+}
+
+export function checkUtilityTypes() {
+  const r: ReturnType<typeof makeUntyped> = makeUntyped();
+  r.exec();
+}
+
+export class PlainCtor {
+  [key: string]: any;
+  constructor(plain: Db, readonly kept: ConcreteCache) {}
+  check() {
+    this.plain.run();
+    this.kept.ping();
+  }
+}
+
+export function checkImportedMapAndUnshadowedArray() {
+  for (const entry of dbMap) {
+    entry.run();
+  }
+  for (const val of dbMap.values()) {
+    val.execVal();
+  }
+  for (const item of dbList) {
+    item.unshadowedRun();
+  }
+}
+
+export function checkImportedArrayShadowed() {
+  const dbList = makeUntyped();
+  for (const shadowed of dbList) {
+    shadowed.shadowRun();
+  }
+}
+
+export function fromGenericParam<ParamCollision>(p: ParamCollision) {
+  const res = p.fetch();
+  res.fromGenericPing();
+}
+
+type EitherLoader = (() => Db) | (() => ConcreteCache);
+export function checkUnionFnTypes(
+  fnA: EitherLoader,
+  fnB: (() => Db) | (() => ConcreteCache),
+) {
+  const a = fnA();
+  a.run();
+  const b = fnB();
+  b.ping();
+}
+
+export function checkSwitchFrame(tag: number, item: any) {
+  switch (tag) {
+    case 1:
+      const item = new ConcreteCache();
+      item.inSwitchPing();
+      break;
+    case 2:
+      item.inSwitchFallthrough();
+      break;
+  }
+  item.afterSwitchLeak();
+}
+
+namespace ScopedBox {
+  const localCache = new ConcreteCache();
+  export function runInside() {
+    localCache.inNamespacePing();
+  }
+}
+export function checkNamespaceLeak(localCache: any) {
+  localCache.afterNamespaceLeak();
+}
+
+function partialBag(flag: boolean) {
+  const c = new ConcreteCache();
+  if (flag) {
+    return { c };
+  }
+  return null;
+}
+
+function emptyReturnBag(flag: boolean) {
+  const c = new ConcreteCache();
+  if (flag) {
+    return { c };
+  }
+  return;
+}
+
+function fullBag() {
+  const c = new ConcreteCache();
+  return { c };
+}
+
+export function checkObjectReturns() {
+  const { c: p } = partialBag(true);
+  p.partialLeak();
+  const { c: e } = emptyReturnBag(true);
+  e.partialLeak();
+  const { c: ok } = fullBag();
+  ok.fullBagPing();
+}
+";
+    let res = parse_repo(
+        "typescript",
+        &[("lib.ts", lib_ts), ("caller.ts", caller_ts)],
+        ParseOptions::ekg_v2(),
+    );
+    let doc = &res["caller.ts"];
+    let calls: Vec<_> = doc
+        .relationships
+        .iter()
+        .filter(|r| r.relationship_type == RelationshipType::Calls)
+        .collect();
+
+    assert!(
+        !calls.iter().any(|r| {
+            r.annotations
+                .get("receiver_type")
+                .and_then(serde_json::Value::as_str)
+                == Some("ReturnType")
+                || r.target_symbol == "caller.ReturnType.exec"
+                || r.target_symbol == "ReturnType.exec"
+        }),
+        "ReturnType utility generic should not be treated as receiver owner: {calls:#?}"
+    );
+    assert!(
+        !calls
+            .iter()
+            .any(|r| r.target_symbol == "lib.Db.run" && r.source_symbol == "caller.PlainCtor.check"),
+        "plain constructor param should not become class field: {calls:#?}"
+    );
+    assert!(
+        calls
+            .iter()
+            .any(|r| r.target_symbol == "lib.ConcreteCache.ping"
+                && r.source_symbol == "caller.PlainCtor.check"),
+        "readonly constructor param should resolve field call: {calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.target_symbol == "lib.Db.run"
+                && r.source_symbol == "caller.checkImportedMapAndUnshadowedArray"
+        }),
+        "direct for..of over Map should not resolve map values: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.target_symbol == "lib.Db.execVal"
+                && r.source_symbol == "caller.checkImportedMapAndUnshadowedArray"
+        }),
+        "for..of over imported Map.values() should resolve value method: {calls:#?}"
+    );
+    assert!(
+        calls.iter().any(|r| {
+            r.target_symbol == "lib.Db.unshadowedRun"
+                && r.source_symbol == "caller.checkImportedMapAndUnshadowedArray"
+        }),
+        "for..of over imported array should resolve element method without shadow: {calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.target_symbol == "lib.Db.shadowRun"
+                && r.source_symbol == "caller.checkImportedArrayShadowed"
+        }),
+        "local variable should shadow imported array iterable: {calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.target_symbol == "caller.ParamCollision.fetch"
+                || r.target_symbol == "caller.ParamCollision.fromGenericPing"
+                || r.target_symbol == "lib.ConcreteCache.fromGenericPing"
+        }),
+        "type parameter member calls should stay unresolved: {calls:#?}"
+    );
+    assert!(
+        !calls.iter().any(|r| {
+            r.source_symbol == "caller.checkUnionFnTypes"
+                && (r.target_symbol == "lib.Db.run" || r.target_symbol == "lib.ConcreteCache.ping")
+        }),
+        "union function types should not narrow to a single arm: {calls:#?}"
+    );
+    for expected in [
+        "lib.ConcreteCache.inSwitchPing",
+        "lib.ConcreteCache.inSwitchFallthrough",
+        "lib.ConcreteCache.inNamespacePing",
+        "lib.ConcreteCache.fullBagPing",
+    ] {
+        assert!(
+            calls.iter().any(|r| r.target_symbol == expected),
+            "expected positive call {expected} missing: {calls:#?}"
+        );
+    }
+    for leaked in [
+        "lib.ConcreteCache.afterSwitchLeak",
+        "lib.ConcreteCache.afterNamespaceLeak",
+        "lib.ConcreteCache.partialLeak",
+    ] {
+        assert!(
+            !calls.iter().any(|r| r.target_symbol == leaked),
+            "unexpected leaked call {leaked}: {calls:#?}"
+        );
+    }
+}

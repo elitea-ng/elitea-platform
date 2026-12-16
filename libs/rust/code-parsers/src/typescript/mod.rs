@@ -101,6 +101,17 @@ pub(super) fn is_ts_excluded_receiver_type(name: &str) -> bool {
     )
 }
 
+fn is_own_ts_type_param(ty: tree_sitter::Node<'_>, source: &Source, name: &str) -> bool {
+    let Some(params) = ast::find_child(ty, &["type_parameters"]) else {
+        return false;
+    };
+    ast::children(params).into_iter().any(|tp| {
+        tp.kind() == "type_parameter"
+            && ast::find_child(tp, &["type_identifier"])
+                .is_some_and(|id| ast::text(source, id) == name)
+    })
+}
+
 pub(in crate::typescript) fn ts_function_type_return(
     node: tree_sitter::Node<'_>,
     source: &Source,
@@ -118,8 +129,9 @@ pub(in crate::typescript) fn ts_function_type_return(
     });
     match ret {
         Some(r) => (
-            ts_single_named_type(r, source),
-            ts_awaited_single_named_type(r, source),
+            ts_single_named_type(r, source).filter(|n| !is_own_ts_type_param(ty, source, n)),
+            ts_awaited_single_named_type(r, source)
+                .filter(|n| !is_own_ts_type_param(ty, source, n)),
         ),
         None => (None, None),
     }
