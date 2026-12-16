@@ -12,6 +12,10 @@ Inventory ingests one or more source repositories into a knowledge graph — fil
 - An `llm_model` set on the Inventory toolkit — ingestion is refused without one.
 - A GitHub source can use a token, a username and password, or a GitHub App credential (see [GitHub App sources](#github-app-sources)).
 
+## The Inventory workspace
+
+The top of the workspace shows the toolkit's name and, if it has one, its description. Below them, one line sums up the inventory: how many sources it has, how many entities and relations are in the graph, and when the last completed run finished. The source count includes only the sources the toolkit still has. The entity and relation counts also include what removed sources left in the graph. An entity that two sources both contain is counted once for each source, so for exact totals use **Statistics**. A count that no source reports is left out, not shown as 0, and the run time is left out when the finished runs don't record one. An inventory with no sources and no entities says **Add a source, then run ingestion**. One that has sources but no entities yet, and no run under way, says **Run ingestion**.
+
 ## Build a knowledge graph
 
 <Steps>
@@ -117,6 +121,10 @@ Inventory runs on the deployment's engine sidecar, not the Rust/Python agent wor
 
 <Note>
 A source that shows **Done** with a warning, "Completed with N files failed: the model failed on part of them after every retry", completed, but the model failed on part of those files even after its retries: a timeout, or a busy or failing model. Their file nodes and everything the model did read are in the graph. The files are not recorded as read, so the next run reads them again even if they did not change. The run result also counts them (`failed_files`, `failed_chunks`). A part of a file that fails the same way every time (the model never answers in the expected format, or the request is refused) is skipped and does not make the file fail, so an unchanged repository is not re-read on every run. If the same files fail on every run, check the model's error rate and timeouts.
+</Note>
+
+<Note>
+A source that shows Error with "Interrupted: the ingestion run … stopped before it finished" had a run that stopped without recording its end, for example because the engine was restarted in the middle of it. Nothing from that run was saved. A source counts as Ingesting only while a run actually holds the inventory, so an interrupted run doesn't block **Run ingestion**. Run ingestion again.
 </Note>
 
 <Note>

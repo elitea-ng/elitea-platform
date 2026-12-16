@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/application/foldervisibility"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/domain/skilllimit"
@@ -150,14 +151,20 @@ func (r *SkillsRepo) List(ctx context.Context, projectID string, params skills.L
 		sortDir = "ASC"
 	}
 
-	limitIdx := len(args) + 1
-	offsetIdx := len(args) + 2
+	// The caller's pinned skills come first, whatever the sort, as the agents
+	// and pipelines lists do (#3916, #3793). The two binds follow the filter
+	// binds and are not part of the count query, which does not order.
+	selectArgs := append([]any{}, args...)
+	selectArgs = append(selectArgs, []string{string(entityfolders.KindSkill)}, access.ActorID)
+	pinnedFirst := pinnedFirstSQL(s, "sk.id", fmt.Sprintf("$%d", len(selectArgs)-1), fmt.Sprintf("$%d", len(selectArgs)))
+	limitIdx := len(selectArgs) + 1
+	offsetIdx := len(selectArgs) + 2
 
 	q := fmt.Sprintf(`SELECT %s %s`, skillsSelectColumns, skillsFromJoin(s)) + where +
-		fmt.Sprintf(` GROUP BY sk.id, sv.id ORDER BY %s %s, sk.id ASC LIMIT $%d OFFSET $%d`, sortColumn, sortDir, limitIdx, offsetIdx)
+		fmt.Sprintf(` GROUP BY sk.id, sv.id ORDER BY %s DESC, %s %s, sk.id ASC LIMIT $%d OFFSET $%d`, pinnedFirst, sortColumn, sortDir, limitIdx, offsetIdx)
 
-	queryArgs := append(append([]any{}, args...), limit, offset)
-	rows, err := r.pool.Query(ctx, q, queryArgs...)
+	selectArgs = append(selectArgs, limit, offset)
+	rows, err := r.pool.Query(ctx, q, selectArgs...)
 	if err != nil {
 		return skills.ListResponse{}, fmt.Errorf("skills: list: %w", err)
 	}

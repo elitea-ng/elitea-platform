@@ -14,6 +14,7 @@ import { collectToolReferences, groupAttachmentsByKind } from '../../lib/tool-pi
 import { PICKER_KINDS } from '../../lib/tool-picker/toolPicker.constants';
 import type { PickerToolEntry, PipelineYamlDocument } from '../../lib/tool-picker/toolPicker.types';
 import { useIsVersionLocked } from '../../lib/tool-picker/useIsVersionLocked';
+import { useFlowNodeSelector } from '../../model/flowNodeSelectorStore';
 import { usePipelineAttachmentsStore } from '../../model/pipelineAttachmentsStore';
 import { useReconciledTools } from '../../model/usePipelineAttachmentsPlane';
 import { usePipelineYamlStore } from '../../model/pipelineYamlStore';
@@ -46,6 +47,8 @@ export const PipelineAttachmentsList = memo(function PipelineAttachmentsList({
   const setTools = usePipelineAttachmentsStore((state) => state.setTools);
   const yamlJsonObject = usePipelineYamlStore((state) => state.yamlJsonObject) as PipelineYamlDocument;
   const isMcpVisible = useIsMcpVisible();
+  // The canvas's select callback; a "Used by" chip selects its node (#3783 follow-up).
+  const selectNode = useFlowNodeSelector();
   const isVersionLocked = useIsVersionLocked(versionStatus);
   const { toolkitTypeSchemas } = useToolkitTypeSchemas(projectId);
   const { getToolkitNameFromSchema } = useGetToolkitNameFromSchema(toolkitTypeSchemas);
@@ -89,6 +92,7 @@ export const PipelineAttachmentsList = memo(function PipelineAttachmentsList({
             tool={item.tool}
             kind={item.kind}
             usedBy={item.usedBy}
+            onSelectNode={selectNode ?? undefined}
             projectId={projectId}
             onRemove={canRemove && item.usedBy.length === 0 ? onRemove : undefined}
           />

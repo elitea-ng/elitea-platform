@@ -1014,7 +1014,7 @@ impl NativeRunner {
         key: GraphKey,
         params: &Map<String, Value>,
     ) -> Result<Value, EngineError> {
-        let document = sources::status_document(&self.pool, key)
+        let document = sources::live_status_document(&self.pool, key)
             .await
             .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))?;
         let summary = status_summary(&document);
@@ -1031,7 +1031,7 @@ impl NativeRunner {
         key: GraphKey,
         params: &Map<String, Value>,
     ) -> Result<Value, EngineError> {
-        let document = sources::status_document(&self.pool, key)
+        let document = sources::live_status_document(&self.pool, key)
             .await
             .map_err(|e| EngineError::new(ErrorType::Runtime, e.to_string()))?;
         let running: Vec<&Value> = document["sources"]

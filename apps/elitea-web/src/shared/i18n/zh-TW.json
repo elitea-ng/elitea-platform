@@ -3681,6 +3681,7 @@
   "features.agentLifecycle.menu.open": "更多操作",
   "features.agentLifecycle.menu.publish": "釋出",
   "features.agentLifecycle.menu.shareEntity": "共享",
+  "features.agentLifecycle.menu.sharePipeline": "共享",
   "features.agentLifecycle.menu.shareVersion": "共享",
   "features.agentLifecycle.menu.unpublish": "取消釋出",
   "features.agentLifecycle.menu.versionGroup": "版本",
@@ -5118,5 +5119,7 @@
   "features.agents.internalTools.unavailableTurnOff": "{{reason}}。此代理程式已開啟它：你可以將其關閉。",
   "shared.ui.filterBar.clear": "清除篩選條件",
   "pages.admin.accessHistory.filter.group": "存取歷史篩選條件",
-  "features.agentLifecycle.publish.blockedByPolicy": "此部署已阻止此專案發布。管理員可以在「功能」下的「代理發布」中更改。"
+  "features.agentLifecycle.publish.blockedByPolicy": "此部署已阻止此專案發布。管理員可以在「功能」下的「代理發布」中更改。",
+  "chat-participants.modal.save": "儲存",
+  "chat-participants.modal.wholeTeam": "整個團隊（{{count}}）"
 }

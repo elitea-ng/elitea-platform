@@ -4,12 +4,14 @@ import (
 	"context"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/entityfolders"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/api/v2/skills"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/auth"
 	"github.com/elitea-ng/elitea-platform/services/elitea-main/internal/infra/db"
@@ -28,6 +30,8 @@ func newSkillsTestPool(t *testing.T) *pgxpool.Pool {
 	if err := db.RunMigrations(ctx, pool); err != nil {
 		t.Fatalf("run baseline migrations: %v", err)
 	}
+	// The list orders by the caller's pins (#3916).
+	applyTenantPinsTables(ctx, t, pool)
 	return pool
 }
 
@@ -173,6 +177,63 @@ func TestSkillsRepoPostgres_SearchAndSort(t *testing.T) {
 	}
 	if len(resp.Items) != 3 || resp.Items[0].Name != "Gamma Writer" || resp.Items[2].Name != "Alpha Reviewer" {
 		t.Fatalf("unexpected desc order: %+v", namesOf(resp.Items))
+	}
+}
+
+// "Pin to top" (#3916): the caller's pinned skills come first, for any sort,
+// as the agents and pipelines lists do (#3793). Another member's list keeps
+// its own order, and unpinning puts the skill back.
+func TestSkillsRepoPostgres_ListPutsTheCallersPinsFirst(t *testing.T) {
+	pool := newSkillsTestPool(t)
+	repo := NewSkillsRepo(pool)
+	folders := NewEntityFoldersRepo(pool)
+	ctx, cancel := context.WithTimeout(auth.ContextWithUser(context.Background(), auth.User{UserID: "1"}), 20*time.Second)
+	defer cancel()
+
+	var gammaID int
+	for _, name := range []string{"Alpha", "Beta", "Gamma"} {
+		created, err := repo.Create(ctx, "1", skills.Skill{AuthorID: 1, Name: name})
+		if err != nil {
+			t.Fatalf("create %q: %v", name, err)
+		}
+		if name == "Gamma" {
+			if gammaID, err = strconv.Atoi(created.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	order := func(c context.Context, sortBy, sortOrder string) []string {
+		t.Helper()
+		resp, err := repo.List(c, "1", skills.ListParams{Page: 1, PageSize: 20, SortBy: sortBy, SortOrder: sortOrder})
+		if err != nil {
+			t.Fatalf("list %s %s: %v", sortBy, sortOrder, err)
+		}
+		return namesOf(resp.Items)
+	}
+	if err := folders.SetPin(ctx, "1", entityfolders.KindSkill, gammaID, true); err != nil {
+		t.Fatalf("pin: %v", err)
+	}
+	for _, tc := range []struct {
+		sortBy, sortOrder string
+		want              []string
+	}{
+		{"name", "asc", []string{"Gamma", "Alpha", "Beta"}},
+		{"name", "desc", []string{"Gamma", "Beta", "Alpha"}},
+		{"", "asc", []string{"Gamma", "Alpha", "Beta"}},
+	} {
+		if got := order(ctx, tc.sortBy, tc.sortOrder); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("sort %q %s = %v, want the pinned Gamma first: %v", tc.sortBy, tc.sortOrder, got, tc.want)
+		}
+	}
+	other := auth.ContextWithUser(ctx, auth.User{ID: "2", UserID: "2"})
+	if got := order(other, "name", "asc"); !reflect.DeepEqual(got, []string{"Alpha", "Beta", "Gamma"}) {
+		t.Errorf("another member's list = %v, want no pin applied", got)
+	}
+	if err := folders.SetPin(ctx, "1", entityfolders.KindSkill, gammaID, false); err != nil {
+		t.Fatalf("unpin: %v", err)
+	}
+	if got := order(ctx, "name", "asc"); !reflect.DeepEqual(got, []string{"Alpha", "Beta", "Gamma"}) {
+		t.Errorf("after unpin = %v", got)
 	}
 }
 

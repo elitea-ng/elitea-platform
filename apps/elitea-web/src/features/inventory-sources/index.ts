@@ -18,4 +18,5 @@ export { AddSourceDialog, type SourceCandidate } from './ui/AddSourceDialog';
 export { SourceScopeDialog } from './ui/SourceScopeDialog';
 export { IngestionEstimateDialog } from './ui/IngestionEstimateDialog';
 export { storedScope } from './lib/sourceScope';
+export { sourceStatusView } from './lib/sourceStatus';
 export { SOURCE_TOOLKIT_TYPES, useSaveSources, useSaveSourceScope } from './api/inventorySourcesApi';

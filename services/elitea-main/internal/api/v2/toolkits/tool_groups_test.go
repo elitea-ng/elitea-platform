@@ -93,7 +93,8 @@ func TestClassifyToolGroupTakesTheFirstRecognisedVerb(t *testing.T) {
 func TestToolkitTypeCatalogueServesAToolGroupForEverySDKTool(t *testing.T) {
 	t.Parallel()
 
-	body := getToolkitTypeCatalogue(t, toolkits.WithArgumentSchemas(pinnedSnapshot(t)))
+	// With the catalogue: jira has no hand-written entry since #3918.
+	body := getToolkitTypeCatalogue(t, catalogueOptions(t, "")...)
 
 	for _, toolkitType := range []string{"github", "jira", "artifact"} {
 		selectedTools := selectedToolsSchema(t, body, toolkitType)
