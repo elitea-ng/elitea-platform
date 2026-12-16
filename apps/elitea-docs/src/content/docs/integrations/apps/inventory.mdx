@@ -10,6 +10,7 @@ Inventory ingests one or more source repositories into a knowledge graph — fil
 - An Inventory toolkit with at least one source added.
 - A source toolkit of an allowed type — by default **GitHub** or **ADO Repos** (a deployment can widen this with `ELITEA_INVENTORY_SOURCE_TYPES`; GitLab and Bitbucket are not supported as sources even when connected as toolkits elsewhere).
 - An `llm_model` set on the Inventory toolkit — ingestion is refused without one.
+- A GitHub source can use a token, a username and password, or a GitHub App credential (see [GitHub App sources](#github-app-sources)).
 
 ## Build a knowledge graph
 
@@ -38,6 +39,19 @@ Select **Ask this inventory** to open a question panel over the graph. Answers n
 ## Statistics and maintenance
 
 The Stats view breaks the graph down by layer and entity type, and reports cache size and cached-graph count. **Maintenance** normalizes type-name variations (for example "Feature" vs. "feature") and rebuilds the name, type, file and source indices.
+
+## GitHub App sources
+
+A GitHub source toolkit whose credential is a GitHub App (an App ID and private key, with no token) can be ingested. For each clone, Inventory gets a short-lived installation token limited to the source repository, and git uses it over HTTPS as the `x-access-token` user. The token carries the permissions the App has on that repository, so give an App used only for Inventory read permissions only. The token is kept in memory only. It is not written to the clone, not logged, and not shown in errors. If the credential also has a token, the token is used, as it is for the GitHub toolkit.
+
+The App needs these repository permissions:
+
+- **Contents**: read
+- **Metadata**: read (GitHub always grants this one)
+
+Install the App on the source repository. If the App is not installed on it, the run fails with a message that the GitHub App is not installed on the repository. If GitHub refuses the clone, the error adds a reminder to check the installation and the Contents (read) and Metadata (read) permissions. A clone never starts with a token that could expire before the clone's time limit (`ELITEA_INVENTORY_CLONE_TIMEOUT_SECONDS`, 10 minutes by default): Inventory asks for a token that lasts the time limit plus 5 minutes, and gets a new one if the cached token has less time left. A new token lasts about an hour, so a time limit above 45 minutes makes a GitHub App source fail at the start, with an error that names the setting.
+
+The token request is checked against the same git-host allowlist as the clone (`ELITEA_INVENTORY_GIT_ALLOWLIST`), and no other entry is needed. With `github.com` listed, a GitHub App source works: the engine asks `api.github.com` for the token and clones from `github.com`. For GitHub Enterprise Server, set the credential's base URL to `https://<your host>/api/v3` and list that host, as a token-based clone already needs. The engine asks for a token only from the host it clones from, or from `api.github.com` for `github.com`.
 
 ## Common issues
 
