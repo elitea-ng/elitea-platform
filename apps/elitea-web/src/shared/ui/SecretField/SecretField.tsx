@@ -1,4 +1,4 @@
-import type { ChangeEvent, ClipboardEvent, MouseEvent, ReactNode } from 'react';
+import type { ChangeEvent, ClipboardEvent, DragEvent, MouseEvent, ReactNode } from 'react';
 import { useCallback, useState } from 'react';
 
 // [S1-H] Same fallback rationale `BaseModal`'s doc comment records for
@@ -69,8 +69,9 @@ function sanitizeSecretInput(raw: string, multiline: boolean): string {
  * Masks a textarea's text while it is hidden. A textarea has no
  * `type="password"`, so the mask is the text-security property (every
  * engine the web and desktop builds run on), with a blur where an engine
- * lacks it. Copy and cut are refused while masked, as a password input
- * refuses them.
+ * lacks it. The mask is VISUAL, as a password input's is: the value is in
+ * the DOM either way. Copy, cut and drag are refused while masked, as a
+ * password input refuses them.
  */
 const MASKED_TEXTAREA_SX = {
   '& textarea': {
@@ -79,7 +80,7 @@ const MASKED_TEXTAREA_SX = {
   },
 } as const;
 
-function refuseWhileMasked(event: ClipboardEvent<HTMLElement>): void {
+function refuseWhileMasked(event: ClipboardEvent<HTMLElement> | DragEvent<HTMLElement>): void {
   event.preventDefault();
 }
 
@@ -139,11 +140,13 @@ function PasswordField({
             multiline: true,
             minRows: 4,
             maxRows: 12,
-            ...(showPassword ? {} : { sx: MASKED_TEXTAREA_SX, onCopy: refuseWhileMasked, onCut: refuseWhileMasked }),
+            ...(showPassword
+              ? {}
+              : { sx: MASKED_TEXTAREA_SX, onCopy: refuseWhileMasked, onCut: refuseWhileMasked, onDragStart: refuseWhileMasked }),
           }
         : {})}
       slotProps={{
-        htmlInput: { spellCheck: false, 'data-masked': showPassword ? 'false' : 'true' },
+        ...(multiline ? { htmlInput: { spellCheck: false, 'data-masked': showPassword ? 'false' : 'true' } } : {}),
         input: {
           endAdornment: onToggleVisibility && (
             <InputAdornment position="end">

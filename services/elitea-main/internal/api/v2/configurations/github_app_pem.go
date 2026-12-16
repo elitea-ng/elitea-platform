@@ -28,13 +28,15 @@ var pemEscapedBreaks = strings.NewReplacer(`\r\n`, "\n", `\n`, "\n", `\r`, "\n")
 // character from the body (base64 has none of its own), wraps it at 64
 // columns and puts the armour back on its own lines.
 //
-// A value that is not one armoured block, or whose BEGIN and END types
-// differ, is returned unchanged for pem.Decode to refuse. Nothing here
+// A value that is not one armoured block, whose BEGIN and END types differ,
+// or whose body holds more than base64 and whitespace (a second block's
+// armour, an encrypted key's Proc-Type/DEK-Info headers), is returned
+// unchanged for pem.Decode to read or refuse as it always has. Nothing here
 // reports on the input: it returns a value or the value it was given.
 func normalizePEM(value string) string {
 	trimmed := strings.TrimSpace(pemEscapedBreaks.Replace(value))
 	match := pemArmor.FindStringSubmatch(trimmed)
-	if match == nil || match[1] != match[3] {
+	if match == nil || match[1] != match[3] || strings.ContainsAny(match[2], "-:") {
 		return value
 	}
 	body := strings.Join(strings.Fields(match[2]), "")

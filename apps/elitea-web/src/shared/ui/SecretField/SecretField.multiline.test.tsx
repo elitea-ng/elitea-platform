@@ -97,6 +97,8 @@ describe('SecretField — multiline (PEM material)', () => {
     const field = getByLabelText('App private key', { exact: false });
     expect(field).toHaveAttribute('data-masked', 'true');
     expect(fireEvent.copy(field)).toBe(false);
+    expect(fireEvent.cut(field)).toBe(false);
+    expect(fireEvent.dragStart(field)).toBe(false);
 
     await user.click(getByRole('button', { name: 'Show value' }));
 
@@ -118,6 +120,7 @@ describe('SecretField — multiline (PEM material)', () => {
     const field = getByLabelText('API key', { exact: false });
     expect(field.tagName).toBe('INPUT');
     expect(field).toHaveAttribute('type', 'password');
+    expect(field).not.toHaveAttribute('data-masked');
     fireEvent.change(field, { target: { value: 'sk-\nlive' } });
     expect(onChange).toHaveBeenCalledWith('sk-live');
   });

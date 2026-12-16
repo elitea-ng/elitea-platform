@@ -189,12 +189,16 @@ function hasMultilineHint(node: ConfigSchemaNode): boolean {
 /**
  * Key names whose secret is PEM material (or similar multi-line text). A
  * private key is the case #3900 is about: GitHub's App key is a `.pem` of
- * about thirty lines.
+ * about thirty lines. Only the key's LAST words count: `private_key_passphrase`
+ * or `certificate_password` is a one-line secret that merely belongs to a
+ * key, and a newline typed into it would be saved as part of the value.
  */
 function isMultilineKeyName(key: string): boolean {
   const words = keyWords(key);
-  if (words.includes('pem') || words.includes('certificate')) return true;
-  return words.some((word, index) => word === 'private' && words[index + 1] === 'key');
+  const last = words[words.length - 1] ?? '';
+  const previous = words.length > 1 ? (words[words.length - 2] ?? '') : '';
+  if (last === 'pem' || last === 'certificate') return true;
+  return previous === 'private' && last === 'key';
 }
 
 /**

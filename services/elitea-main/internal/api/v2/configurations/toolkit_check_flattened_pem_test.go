@@ -75,6 +75,7 @@ func TestToolkitCheckRefusesAFlattenedPEMItCannotReadWithoutEchoingIt(t *testing
 		"a body cut short":        flat[:len(flat)/2] + "-----END RSA PRIVATE KEY-----",
 		"mismatched armour types": strings.Replace(flat, "-----END RSA PRIVATE KEY-----", "-----END PRIVATE KEY-----", 1),
 		"an empty body":           "-----BEGIN RSA PRIVATE KEY----- -----END RSA PRIVATE KEY-----",
+		"two blocks run together": flat + flat,
 	} {
 		t.Run(name, func(t *testing.T) {
 			stub := newProviderStub(t, http.StatusOK)
@@ -96,5 +97,24 @@ func TestToolkitCheckRefusesAFlattenedPEMItCannotReadWithoutEchoingIt(t *testing
 				t.Fatalf("the message echoed the key material: %q", outcome.Message)
 			}
 		})
+	}
+}
+
+// Two well-formed blocks keep the behaviour pem.Decode always had: the first
+// one is read. Normalising must not merge them into one corrupt body.
+func TestToolkitCheckStillReadsTheFirstOfTwoWellFormedBlocks(t *testing.T) {
+	_, first := testAppKey(t)
+	_, second := testAppKey(t)
+	stub := newProviderStub(t, http.StatusOK)
+	checker := handler.NewToolkitConnectionChecker(allowAnyHost())
+
+	outcome := checker.CheckToolkit(context.Background(), "github", map[string]any{
+		"base_url":        stub.server.URL,
+		"app_id":          "424242",
+		"app_private_key": first + second,
+	})
+
+	if outcome.Reason != handler.ToolkitCheckReasonOK {
+		t.Fatalf("the first of two well-formed blocks must still sign, got %+v", outcome)
 	}
 }

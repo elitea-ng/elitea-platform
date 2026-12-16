@@ -364,6 +364,12 @@ describe('isMultilineSecretField', () => {
     ).toBe(true);
   });
 
+  it('stays single-line for a one-line secret that only names a key or certificate', () => {
+    expect(isMultilineSecretField('private_key_passphrase', { type: 'string', format: 'password' })).toBe(false);
+    expect(isMultilineSecretField('client_certificate_password', { type: 'string', format: 'password' })).toBe(false);
+    expect(isMultilineSecretField('pem_password', { type: 'string', format: 'password' })).toBe(false);
+  });
+
   it('stays single-line for ordinary secrets', () => {
     expect(isMultilineSecretField('access_token', { type: 'string', format: 'password' })).toBe(false);
     expect(isMultilineSecretField('api_key', { type: 'string', format: 'password' })).toBe(false);
